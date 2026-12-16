@@ -192,6 +192,11 @@ def store_relations(
                 evidence=refs,
                 resolution=row.get("resolution", "declared"),
             )
+            if section is _Section.REQUIRES and "effective_uses" in row:
+                body["uses"] = [
+                    {"type": entry["type_name"], "members": entry["members"]}
+                    for entry in _records(body.pop("effective_uses"))
+                ]
             if incomplete:
                 body["origin_evidence_incomplete"] = True
             if section in {_Section.MODULE_IMPORT, _Section.COMPONENT_IMPORT}:

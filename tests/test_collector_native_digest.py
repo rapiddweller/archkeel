@@ -15,6 +15,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import tomllib
 from collections.abc import Callable
 from pathlib import Path
 
@@ -43,7 +44,7 @@ def _require_cargo() -> None:
 def _copy(source: Path, destination: Path) -> Path:
     """Copy the frozen `native/` into `destination`: no build output, no file in change."""
     shutil.copytree(source, destination, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".git"))
-    return destination / "src" / "native"
+    return destination / "src" / "engine"
 
 
 @pytest.fixture
@@ -117,8 +118,13 @@ def _new_file_in_new_directory_of_dependency(workspace: Path) -> None:
     (nested / "extra.rs").write_text("pub const EXTRA: u8 = 1;\n")
 
 
+def _collector(workspace: Path) -> Path:
+    members = tomllib.loads((workspace / "Cargo.toml").read_text())["workspace"]["members"]
+    return workspace / next(member for member in members if member.endswith("/typescript"))
+
+
 def _new_file_in_new_directory_of_collector(workspace: Path) -> None:
-    nested = workspace / "typescript/src/nested"
+    nested = _collector(workspace) / "src/nested"
     nested.mkdir()
     (nested / "extra.rs").write_text("pub const EXTRA: u8 = 1;\n")
 
@@ -168,12 +174,12 @@ def test_a_source_change_changes_the_digest(
 
 
 @pytest.mark.parametrize(
-    "planted",
-    ["target/planted.rs", "typescript/target/planted.rs"],
+    "nested",
+    [False, True],
     ids=["root-target", "nested-target"],
 )
 def test_a_source_in_a_target_directory_keeps_the_digest(
-    tmp_path: Path, frozen_root: Path, planted: str
+    tmp_path: Path, frozen_root: Path, nested: bool
 ) -> None:
     """Build output is not an input: a `target` directory at any depth is skipped.
 
@@ -186,7 +192,7 @@ def test_a_source_in_a_target_directory_keeps_the_digest(
     _edit_dependency_source(reference)
     with_build_output = _copy(frozen_root, tmp_path / "with-build-output")
     _edit_dependency_source(with_build_output)
-    path = with_build_output / planted
+    path = (_collector(with_build_output) if nested else with_build_output) / "target/planted.rs"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("pub const PLANTED: u8 = 1;\n")
     assert _digest(with_build_output) == _digest(reference)

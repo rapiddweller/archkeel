@@ -1,0 +1,154 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "native-dart",
+  "responsibilities": [
+    "Survey the Dart sources of one request: discovery, directives and SDK constraints; publish typed imports, unknowns and directly written class and enum declarations with their source evidence. Preserve the existing unique library and part ownership.",
+    "Keep unsupported declarations, parse errors, ambiguous or missing part ownership, duplicate identities and incomplete member inventories visible as unknown. Do not strengthen import, dependency-symbol, interface, rule or verdict coverage from symbol observations. Reuse the existing projection and digest-checked source query.",
+    "Use the existing Tree-sitter parse and typed Facts for named classes and enums. Bind each definition to its physical file, exact line and unique library owner. For a directly written field publish its own definition_id and evidence for the same physical file and field line, including in part files. Publish attribute and method member inventories as partial unless complete membership is proven. Do not infer generated members, data-class semantics, types, bindings, resolver results or runtime behavior."
+  ],
+  "forbidden_responsibilities": [
+    "Deciding a rule or a verdict: an observed form is a fact, not a decision (AD-1720).",
+    "Dropping an observed candidate to express doubt, or admitting one for a model use from a flag or an empty detector (AD-1720).",
+    "Treating an unreported loader or parser effect as proof of stability (AD-1720).",
+    "Reading Rust, Python or TypeScript source.",
+    "Using the store, the decision components or the collector runner (AD-406).",
+    "Selecting one branch of a conditional import, or reading a package outside the snapshot root.",
+    "Writing a reply on the standard output of the core (the binary does)."
+  ],
+  "requires": [
+    {
+      "component": "native-build-support",
+      "rationale": "dart emits build provenance metadata through build-support: emit.",
+      "through": ["public.emit"]
+    },
+    {
+      "component": "native-dart-grammar",
+      "rationale": "Load the vendored Dart grammar as the one Tree-sitter language of the parser (AD-342). DRAFT by intent; the architect decides.",
+      "through": ["public.language"]
+    },
+    {
+      "component": "native-facts",
+      "rationale": "dart builds or reads typed evidence with the shared kernel: gaps_are_unknowns, package_of, sha256_hex, stable_id. Use ClassKind.Mixin for named mixins and ValueData.declared, SymbolCategory.TypeAlias and SymbolFact.TypeAlias for named function typedefs (AD-796). Read identifier text for import targets and source sites.",
+      "through": [
+        "identifiers",
+        "public.gaps_are_unknowns",
+        "public.package_of",
+        "digests.sha256_hex",
+        "evidence-identity.stable_id",
+        "source-identity",
+        "source-snapshot",
+        "source-files",
+        "import-evidence",
+        "declarations",
+        "scope-evidence",
+        "runtime-evidence",
+        "file-ownership",
+        "exception-names",
+        "class-header",
+        "source-record",
+        "module-path",
+        "import-route",
+        "gap-location"
+      ],
+      "decided_by": "agent",
+      "types": ["DartRequest", "Provenance", "AnalysisCapabilities", "Declared", "Fields", "Kind", "OperationAnchor", "Part", "PythonRequest", "RustRequest", "TypeScriptRequest"],
+      "uses": [
+        {
+          "type": "ClassKind",
+          "members": ["Mixin"]
+        },
+        {
+          "type": "SymbolFact",
+          "members": ["TypeAlias"]
+        },
+        {
+          "type": "SymbolCategory",
+          "members": ["TypeAlias"]
+        },
+        {
+          "type": "Reply",
+          "members": ["facts"]
+        },
+        {
+          "type": "ValueData",
+          "members": ["declared"]
+        },
+        {
+          "type": "Facts",
+          "members": ["coverage", "excluded_sources", "files", "imports", "owned_files", "profile_limits", "scope_premise", "sections"]
+        },
+        {
+          "type": "Record",
+          "members": ["fact_id", "payload", "evidence_ids", "data", "id"]
+        },
+        {
+          "type": "Request",
+          "members": ["protocol_version", "resolver", "scope", "snapshot", "excludes_test_sources"]
+        }
+      ]
+    },
+    {
+      "component": "native-pytext",
+      "rationale": "dart splits and measures source lines with Python line-ending semantics through pytext: line_count, rstrip, splitlines.",
+      "through": ["public.line_count", "public.rstrip", "public.splitlines"]
+    },
+    {
+      "component": "native-snapshot",
+      "rationale": "Read the snapshot and attach its physical line counts to Dart files (AD-1870).",
+      "through": ["public.dirname", "public.is_outside", "public.join", "public.normpath", "public.within"],
+      "decided_by": "architect",
+      "uses": [
+        {
+          "type": "Snapshot",
+          "members": ["measure_files", "check_root", "is_file", "is_link", "listing", "new", "problems", "read_walked", "is_dir", "read", "inputs", "size_gap"]
+        }
+      ],
+      "types": ["Entry", "Hidden", "RootCheck"]
+    },
+    {
+      "component": "native-wire",
+      "rationale": "dart speaks the collector wire only through the wire crate: assemble, decode_dart.",
+      "through": ["public.assemble", "public.decode_dart", "stream-records", "trailer"],
+      "decided_by": "agent",
+      "types": ["SectionSink", "Head", "TypedSections"]
+    }
+  ],
+  "decided_by": "architect",
+  "layer": "collector",
+  "provides": [
+    {
+      "id": "public",
+      "operations": [
+        {
+          "name": "check",
+          "binding": "native.archkeel_dart_collector:check"
+        },
+        {
+          "name": "decode",
+          "binding": "native.archkeel_dart_collector:decode"
+        },
+        {
+          "name": "typed_reply",
+          "binding": "native.archkeel_dart_collector:typed_reply"
+        },
+        {
+          "name": "package_name",
+          "binding": "native.archkeel_dart_collector:package_name"
+        },
+        {
+          "name": "provenance",
+          "binding": "native.archkeel_dart_collector:provenance"
+        }
+      ]
+    }
+  ],
+  "constants": [
+    {
+      "name": "TEST_FEATURES",
+      "binding": "native.archkeel_dart_collector:TEST_FEATURES",
+      "type": {
+        "list": "text"
+      }
+    }
+  ]
+}

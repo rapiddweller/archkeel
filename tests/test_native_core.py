@@ -85,7 +85,7 @@ def test_the_frozen_copy_holds_the_files_that_native_includes_from_outside(tmp_p
     """The copy must hold files that a native Rust source includes from outside native/."""
     from frozen_native import live_files
 
-    source = tmp_path / "src/native/src/lib.rs"
+    source = tmp_path / "src/engine/src/lib.rs"
     source.parent.mkdir(parents=True)
     source.write_text('const DATA: &str = include_str!("../../../schema/data.txt");\n')
     data = tmp_path / "schema/data.txt"
@@ -96,7 +96,7 @@ def test_the_frozen_copy_holds_the_files_that_native_includes_from_outside(tmp_p
         "src/studio/app.ts",
         "tools/rustc-facts/src/main.rs",
         "src/studio/node_modules/pkg/.archkeel.json",
-        "src/native/target/lib",
+        "src/engine/target/lib",
     ):
         (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / path).touch()
@@ -106,4 +106,4 @@ def test_the_frozen_copy_holds_the_files_that_native_includes_from_outside(tmp_p
     )
     assert "src/studio/app.ts" not in files
     assert "src/studio/node_modules/pkg/.archkeel.json" not in files
-    assert "src/native/target/lib" not in files
+    assert "src/engine/target/lib" not in files

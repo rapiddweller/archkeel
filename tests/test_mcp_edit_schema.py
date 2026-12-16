@@ -9,7 +9,7 @@ from pathlib import Path
 
 from jsonschema import Draft202012Validator
 
-from archkeel.cli.core_contract import INITIAL_REVISION, run_edit
+from archkeel.cli.core_contract import INITIAL_REVISION, Cause, run_edit
 from archkeel.cli.core_edit_schema import contract_edit_schema, edit_input_schema
 
 
@@ -58,6 +58,7 @@ def test_each_discoverable_edit_works_with_the_writer(tmp_path: Path, release_co
             **api,
             "data_type": {"kind": "alias", "name": "Item", "binding": "db:Item"},
         },
+        {"op": "set_interface_members", **service, "uses": []},
         {"op": "remove_type", **api, "name": "Item"},
         {"op": "add_grant", **core, "grant": grant},
         {"op": "set_grant", **core, "grant": {**grant, "rationale": "Load."}},
@@ -82,7 +83,10 @@ def test_each_discoverable_edit_works_with_the_writer(tmp_path: Path, release_co
             },
         },
         {"op": "add_rule", "rule": rule},
-        {"op": "set_rule", "rule": {**rule, "rationale": "Keep dependencies acyclic."}},
+        {
+            "op": "set_rule",
+            "rule": {**rule, "effect": "warn", "rationale": "Keep dependencies acyclic."},
+        },
         {"op": "remove_rule", "id": "NO-CYCLES"},
     ]
     (tmp_path / "AD-1").write_text("Decision.", encoding="utf-8")
@@ -100,16 +104,81 @@ def test_each_discoverable_edit_works_with_the_writer(tmp_path: Path, release_co
         assert not validator.is_valid({**edit, "unrecognized": True})
         result = run_edit(tmp_path, release_core, revision, edit)
         assert result.applied, (edit, result)
+        if edit["op"] == "set_rule":
+            assert json.loads((tmp_path / ".archkeel.json").read_text())["rules"] == [edit["rule"]]
+            assert not validator.is_valid({**edit, "rule": {**rule, "effect": "measure"}})
         revision = result.revision
 
 
 def test_nested_edits_expose_the_generated_field_constraints() -> None:
     for op, payload in (
         ("add_operation", {"interface": "data", "operation": {"name": "read", "binding": "db"}}),
-        ("add_grant", {"grant": {"component": "db", "rationale": "Read.", "through": ["read"]}}),
+        ("add_grant", {"grant": {"component": "db", "rationale": "Read.", "through": ["store."]}}),
         ("set_lifecycle", {"lifecycle": "retired"}),
+        ("set_interface_members", {"interface": "store", "uses": [{"type": "Item"}]}),
     ):
         schema = contract_edit_schema(op)
         assert not Draft202012Validator(schema).is_valid({"op": op, "component": "a", **payload})
     layout = Draft202012Validator(contract_edit_schema("set_layout"))
     assert not layout.is_valid({"op": "set_layout", "positions": [{"id": "ui", "x": "1", "y": 2}]})
+
+
+def test_interface_members_edit_uses_the_generated_member_schema() -> None:
+    schema = contract_edit_schema("set_interface_members")
+    assert schema["properties"]["uses"] == {"type": "array", "items": {"$ref": "#/$defs/Use"}}
+    validator = Draft202012Validator(schema)
+    edit = {"op": "set_interface_members", "component": "api", "interface": "store"}
+    assert not validator.is_valid(edit)
+    validator.validate({**edit, "uses": []})
+    validator.validate({**edit, "uses": [{"type": "Item", "members": ["key"]}]})
+
+
+def test_interface_members_edit_preserves_operations_and_refuses_invalid_changes(
+    tmp_path: Path, release_core: Path
+) -> None:
+    operation = {"name": "load", "binding": "db:load"}
+    uses = [{"type": "Item", "members": ["key"]}]
+    edit = {"op": "set_interface_members", "component": "api"}
+    revision = INITIAL_REVISION
+    for request in (
+        {"op": "init_contract", "id": "app", "responsibilities": ["Run."]},
+        {"op": "add_component", "id": "api", "directory": "api", "responsibilities": ["Read."]},
+        {
+            "op": "add_type",
+            "component": "api",
+            "data_type": {
+                "kind": "record",
+                "name": "Item",
+                "binding": "db:Item",
+                "fields": [{"name": "key", "type": "text"}],
+            },
+        },
+        {"op": "add_interface", "component": "api", "id": "store", "operation": operation},
+        {**edit, "interface": "store", "uses": uses},
+        {**edit, "interface": "identifiers", "uses": uses},
+    ):
+        result = run_edit(tmp_path, release_core, revision, request)
+        assert result.applied, (request, result)
+        revision = result.revision
+
+    path = tmp_path / "api" / ".archkeel.json"
+    before = path.read_bytes()
+    assert json.loads(before)["provides"] == [
+        {"id": "store", "operations": [operation], "uses": uses},
+        {"id": "identifiers", "operations": [], "uses": uses},
+    ]
+    for request in (
+        {**edit, "interface": "missing", "uses": []},
+        {**edit, "interface": "identifiers", "uses": []},
+        {**edit, "interface": "store", "uses": [{"type": "Item", "members": ["missing"]}]},
+    ):
+        result = run_edit(tmp_path, release_core, revision, request)
+        assert not result.applied and result.cause == Cause.INVALID, (request, result)
+        assert path.read_bytes() == before
+
+    result = run_edit(tmp_path, release_core, revision, {**edit, "interface": "store", "uses": []})
+    assert result.applied, result
+    assert json.loads(path.read_bytes())["provides"] == [
+        {"id": "store", "operations": [operation]},
+        {"id": "identifiers", "operations": [], "uses": uses},
+    ]

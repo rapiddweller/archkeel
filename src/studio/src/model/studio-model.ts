@@ -1,6 +1,8 @@
 import type { DeclaredUml, MapCoverage, MapMetric, MapEdge as GeneratedMapEdge, MapResponse as GeneratedMapResponse, RelationOrigin } from "./map-page.js";
 import type { TypeShape } from "./type-shape.js";
 
+export type JsonValue = string | number | boolean | null | readonly JsonValue[] | { readonly [key: string]: JsonValue };
+
 export interface DeclarationSite {
   path: string; line: number; evidence_id: string; reference: string;
 }

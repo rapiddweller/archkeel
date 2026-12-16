@@ -1,4 +1,4 @@
-import type { DataType, Grant, Interface, Operation, TypeExpr } from "./contract-6.js";
+import type { DataType, Grant, Interface, Operation, TypeExpr, Use } from "./contract-6.js";
 import { validateDataType, validateGrant, validateInterface } from "./contract-validate.js";
 import type {
   ContractNodeView, DesignConsumer, DesignDataType, DesignInterface, DesignOperation, JsonValue,
@@ -8,7 +8,9 @@ import type {
 // It reads `provides` and `types` after the generated validator of the frozen schema has accepted each entry.
 // It adds no operation, error, field or type that the document lacks.
 
-function isInterface(value: unknown): value is Interface {
+type InterfaceWithUses = Interface & { uses?: readonly Use[] };
+
+function isInterface(value: unknown): value is InterfaceWithUses {
   return validateInterface(value) === true;
 }
 
@@ -103,7 +105,7 @@ interface ParsedDocument {
   componentId: string;
   /** The `id` of the document: the name that a grant of another document uses. */
   contractId: string | null;
-  entries: Interface[];
+  entries: InterfaceWithUses[];
   types: DataType[];
   grants: Grant[];
 }
@@ -114,7 +116,7 @@ function parse(componentId: string, view: ContractNodeView, refused: string[]): 
     if (found === "refused") refused.push(`${componentId}: ${key} is not a list`);
     return found === null || found === "refused" ? [] : found;
   };
-  const entries: Interface[] = [];
+  const entries: InterfaceWithUses[] = [];
   for (const entry of listOf("provides")) {
     if (isInterface(entry)) entries.push(entry); else refused.push(`${componentId}: an interface`);
   }
@@ -153,28 +155,37 @@ function uniqueProvider(index: ReadonlyMap<string, readonly ParsedDocument[]>, i
 function declaredConsumers(
   parsed: readonly ParsedDocument[], providers: ReadonlyMap<string, readonly ParsedDocument[]>, refused: string[],
 ): Map<string, DesignConsumer[]> {
-  const consumers = new Map<string, Map<string, string[]>>();
+  const consumers = new Map<string, Map<string, DesignConsumer>>();
   for (const consumer of parsed) {
     for (const grant of consumer.grants) {
       const provider = uniqueProvider(providers, grant.component);
       for (const reference of grant.through) {
         const [interfaceId, operationName, ...rest] = reference.split(".");
         const found = provider?.entries.filter(entry => entry.id === interfaceId) ?? [];
-        const operations = found.flatMap(entry => entry.operations.filter(operation => operation.name === operationName));
-        if (provider === undefined || rest.length || found.length !== 1 || operations.length !== 1) {
-          refused.push(`${consumer.componentId}: grant ${grant.component}.${reference} does not resolve to one interface operation`);
+        const operations = found.flatMap(entry => entry.operations.filter(operation =>
+          operationName === undefined ? operation.lifecycle !== "planned" : operation.name === operationName));
+        if (provider === undefined || rest.length || found.length !== 1 || (operationName !== undefined && operations.length !== 1)) {
+          refused.push(`${consumer.componentId}: grant ${grant.component}.${reference} does not resolve to one interface or operation`);
           continue;
         }
         const key = `${provider.componentId}:${interfaceId}`;
-        const byConsumer = consumers.get(key) ?? new Map<string, string[]>();
-        byConsumer.set(consumer.componentId, [...(byConsumer.get(consumer.componentId) ?? []),
-          `${provider.componentId}:${reference}`]);
+        const byConsumer = consumers.get(key) ?? new Map<string, DesignConsumer>();
+        const previous = byConsumer.get(consumer.componentId);
+        const members = operationName === undefined
+          ? found[0].uses?.flatMap(use => use.members.map(member => `${use.type}.${member}`)) ?? [] : [];
+        byConsumer.set(consumer.componentId, {
+          componentId: consumer.componentId, basis: "declared",
+          ...(grant.lifecycle === "planned" ? { planned: true } : {}),
+          operationIds: [...new Set([...(previous?.operationIds ?? []),
+            ...operations.map(operation => `${provider.componentId}:${interfaceId}.${operation.name}`)])],
+          ...(previous?.members?.length || members.length
+            ? { members: [...new Set([...(previous?.members ?? []), ...members])] } : {}),
+        });
         consumers.set(key, byConsumer);
       }
     }
   }
-  return new Map([...consumers].map(([key, byConsumer]) => [key, [...byConsumer].map(([componentId, operationIds]) => ({
-    componentId, basis: "declared" as const, operationIds }))]));
+  return new Map([...consumers].map(([key, byConsumer]) => [key, [...byConsumer.values()]]));
 }
 
 export function interfacesFromDocuments(documents: ReadonlyMap<string, ContractNodeView>): V6Projection {
@@ -219,9 +230,9 @@ export function interfacesFromDocuments(documents: ReadonlyMap<string, ContractN
         if (type) dataTypes.push(dataTypeOf(type, id, operationIds));
       }
       interfaces.push({
-        id, name: entry.id, providerId: document.componentId, operations, dataTypes,
+        id, name: entry.id, providerId: document.componentId, operations, dataTypes, uses: entry.uses,
         consumers: consumersOf.get(id) ?? [],
-        proposal: entry.operations.every(operation => operation.lifecycle === "planned"),
+        proposal: entry.operations.length > 0 && !entry.uses?.length && entry.operations.every(operation => operation.lifecycle === "planned"),
         origin: "declared",
       });
     }

@@ -1,0 +1,181 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "native-typescript",
+  "responsibilities": ["Collect the TypeScript sources of one request: the imports, the exports, the constructs and the declarations, and write the typed reply (AD-406).", "Resolve a TypeScript import with the compiler configuration of the project."],
+  "forbidden_responsibilities": [
+    "Deciding a rule or a verdict: an observed form is a fact, not a decision (AD-1720).",
+    "Dropping an observed candidate to express doubt, or admitting one for a model use from a flag or an empty detector (AD-1720).",
+    "Treating an unreported loader or parser effect as proof of stability (AD-1720).",
+    "Reading Rust, Python or Dart source.",
+    "Using the store, the decision components or the collector runner (AD-406).",
+    "Resolving which scanned code reads which global (TypeScript is supported at import level in 5.0)."
+  ],
+  "layer": "collector",
+  "provides": [
+    {
+      "id": "public",
+      "operations": [
+        {
+          "name": "reply",
+          "binding": "native.archkeel_typescript_collector:reply"
+        },
+        {
+          "name": "typed_reply",
+          "binding": "native.archkeel_typescript_collector:typed_reply"
+        },
+        {
+          "name": "provenance",
+          "binding": "native.archkeel_typescript_collector:provenance"
+        },
+        {
+          "name": "is_test_source",
+          "binding": "native.archkeel_typescript_collector:is_test_source"
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "enumeration",
+      "name": "Mode",
+      "binding": "native.archkeel_typescript_collector:Mode",
+      "values": ["Discovery", "CodeIndex", "Verification", "Exports"]
+    }
+  ],
+  "constants": [
+    {
+      "name": "TEST_FEATURES",
+      "type": {
+        "list": "text"
+      },
+      "binding": "native.archkeel_typescript_collector:TEST_FEATURES"
+    }
+  ],
+  "decided_by": "architect",
+  "requires": [
+    {
+      "component": "native-build-support",
+      "rationale": "typescript emits build provenance metadata through build-support: emit.",
+      "through": ["public.emit"]
+    },
+    {
+      "component": "native-facts",
+      "rationale": "typescript builds or reads typed evidence with the shared kernel: inside, module_identity, native_provenance, outside_script_id, package_of, stable_id, test_features. The architect approved access to HttpGet to publish connector evidence in 5.0 (AD-2415). Read identifier text for script and module identities. Attach the installed witness to each source resolution gap (AD-4057). Build TypeScript declarations and calls from measured files, imports and evidence (AD-4069).",
+      "decided_by": "architect",
+      "through": [
+        "identifiers",
+        "public.inside",
+        "public.module_identity",
+        "public.native_provenance",
+        "public.outside_script_id",
+        "public.package_of",
+        "evidence-identity.stable_id",
+        "public.test_features",
+        "source-identity",
+        "source-snapshot",
+        "source-files",
+        "import-evidence",
+        "declarations",
+        "calls",
+        "producer-profile",
+        "scope-evidence",
+        "language-identity",
+        "javascript-settings",
+        "class-members",
+        "module-path",
+        "value-type",
+        "signature-source",
+        "gap-scope"
+      ],
+      "types": [
+        "CommonData",
+        "IntoSection",
+        "TypeScriptRequest",
+        "HttpGet",
+        "CollectorFailure",
+        "AnalysisCapabilities",
+        "DartRequest",
+        "Fields",
+        "OperationAnchor",
+        "Part",
+        "Provenance",
+        "PythonRequest",
+        "RustRequest"
+      ],
+      "uses": [
+        {
+          "type": "Reply",
+          "members": ["collection_mut", "facts"]
+        },
+        {
+          "type": "Declared",
+          "members": ["module", "qualified_name", "visibility"]
+        },
+        {
+          "type": "ImportData",
+          "members": ["binding"]
+        },
+        {
+          "type": "CallData",
+          "members": ["compiler_target", "reason", "source_definition_id"]
+        },
+        {
+          "type": "Facts",
+          "members": ["capabilities", "evidence", "excluded_sources", "files", "http_gets", "page_loads", "profile_limits", "scope_premise", "sections"]
+        },
+        {
+          "type": "Record",
+          "members": ["fact_id", "payload", "evidence_ids", "unknown_gap"]
+        },
+        {
+          "type": "Request",
+          "members": ["protocol_version", "resolver", "scope", "snapshot", "excludes_test_sources"]
+        },
+        {
+          "type": "Profile",
+          "members": ["as_str"]
+        },
+        {
+          "type": "SectionName",
+          "members": ["as_str"]
+        }
+      ]
+    },
+    {
+      "component": "native-snapshot",
+      "rationale": "typescript reads the scanned snapshot only through the snapshot reader: basename, bounded, open_root, depth_limit, dirname, is_outside, join, normpath, refuse_depth, within.",
+      "decided_by": "architect",
+      "through": ["public.basename", "public.bounded", "public.depth_limit", "public.dirname", "public.is_outside", "public.join", "public.normpath", "public.refuse_depth", "public.within"],
+      "uses": [
+        {
+          "type": "Snapshot",
+          "members": [
+            "measure_files",
+            "capture",
+            "entries",
+            "hidden_entries",
+            "input_digest",
+            "inputs",
+            "is_dir",
+            "is_file",
+            "new",
+            "open_root",
+            "problems",
+            "read",
+            "real",
+            "select",
+            "size_gap"
+          ]
+        }
+      ],
+      "types": ["Entry", "Hidden", "RootCheck", "WorkLimit"]
+    },
+    {
+      "component": "native-wire",
+      "rationale": "typescript speaks the collector wire only through the wire crate: assemble, encode_stream.",
+      "decided_by": "agent",
+      "through": ["public.assemble", "public.encode_stream", "stream-records", "stream-sections"],
+      "types": ["Tail", "Head", "Sections", "TypedSections"]
+    }
+  ]
+}

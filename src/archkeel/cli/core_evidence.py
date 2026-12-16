@@ -36,7 +36,7 @@ class ViolationDetail:
     members: tuple[str, ...] | None = None
     path: tuple[_PathStep, ...] | None = None
     possible: bool = False
-    line_count: int | None = None
+    value: int | None = None
     published: Mapping[str, object] | None = None
 
 
@@ -179,7 +179,22 @@ def check_inventory(
             raise CoreError(f"window inventory count differs for {rule}")
         if rule in passing and item.get("complete") is not True:
             raise CoreError(f"incomplete window inventory for passing rule {rule}")
-        if sum(window.is_open for window in rows) != violations.get(rule, 0):
+        observed = _strings(item.get("observations", []), "window_inventory.observations")
+        open_ids = {window.id for window in rows if window.is_open}
+        if len({window.id for window in rows}) != len(rows):
+            raise CoreError(f"duplicate window for {rule}")
+        if len(set(observed)) != len(observed) or not set(observed) <= open_ids:
+            raise CoreError(f"inconsistent window observations for {rule}")
+        holds = as_object(frame.get("rule_holds", {}), "rule_holds").get(rule, [])
+        held = {
+            key
+            for value in _list(holds, "rule_holds")
+            for key in _strings(as_object(value, "hold").get("gap_ids", []), "gap_ids")
+        }
+        unresolved = open_ids - set(observed)
+        if violations.get(rule, 0) == 0 and rule not in passing and unresolved <= held:
+            continue
+        if len(unresolved) != violations.get(rule, 0):
             raise CoreError(f"open windows differ from the violation count for {rule}")
     result = as_object(frame["verification"], "verification")
     reported = _list(result.get("windows"), "verification.windows")
@@ -307,9 +322,7 @@ def read_details(value: object) -> dict[str, tuple[ViolationDetail, ...]]:
                     None if members is None else _strings(members, "detail.members"),
                     _path(item["path"]) if "path" in item else None,
                     item.get("possible") is True,
-                    as_count(item["line_count"], "detail.line_count")
-                    if "line_count" in item
-                    else None,
+                    as_count(item["value"], "detail.value") if "value" in item else None,
                     item,
                 )
             )
@@ -368,11 +381,11 @@ def read_collection_gaps(value: object) -> tuple[CollectionGap, ...]:
         item = as_object(row, "collection gap")
         gaps.append(
             CollectionGap(
-                as_text(item["kind"], "collection gap.kind"),
-                _strings(item["subjects"], "collection gap.subjects"),
-                as_text(item["reason"], "collection gap.reason"),
-                _strings(item["evidence"], "collection gap.evidence"),
-                as_text(item["id"], "collection gap.id"),
+                as_text(item.get("kind"), "collection gap.kind"),
+                _strings(item.get("subjects"), "collection gap.subjects"),
+                as_text(item.get("reason"), "collection gap.reason"),
+                _strings(item.get("evidence"), "collection gap.evidence"),
+                as_text(item.get("id"), "collection gap.id"),
                 as_text(item["detail"], "collection gap.detail")
                 if "detail" in item  # the core omits an absent detail; a null is no text
                 else None,

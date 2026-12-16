@@ -8,11 +8,14 @@ type CanvasTool = "select" | "pan" | "connect";
 interface ExistingGrantInfo {
   readonly through: readonly string[];
   readonly rationale: string;
+  readonly planned?: boolean;
+  readonly otherPermissions?: string;
 }
 
 export interface DesignAuthoringProps {
   readonly available: boolean;
   providerOperations(providerContractId: string): readonly string[];
+  providerInterfaces(providerContractId: string): readonly { id: string; uses?: readonly { type: string; members: readonly string[] }[] }[];
   existingGrant(consumerContractId: string, providerContractId: string): ExistingGrantInfo | null;
   renderComponentForm(parentId: string, close: () => void): ReactNode;
   readonly pendingComponents: ReactNode;
@@ -51,7 +54,7 @@ export function DesignCanvas({ board, dropped, authoring }: {
   const [connectTarget, setConnectTarget] = useState<StudioItem | null>(null);
   const [selectedOps, setSelectedOps] = useState<readonly string[]>([]);
   const [grantRationale, setGrantRationale] = useState("");
-  const [grantExists, setGrantExists] = useState(false);
+  const [currentGrant, setCurrentGrant] = useState<ExistingGrantInfo | null>(null);
 
   const canAuthor = authoring?.available === true;
 
@@ -60,7 +63,7 @@ export function DesignCanvas({ board, dropped, authoring }: {
     setConnectTarget(null);
     setSelectedOps([]);
     setGrantRationale("");
-    setGrantExists(false);
+    setCurrentGrant(null);
     setTool("select");
   }
 
@@ -92,13 +95,15 @@ export function DesignCanvas({ board, dropped, authoring }: {
       setConnectTarget(item);
       setSelectedOps(existing ? [...existing.through] : []);
       setGrantRationale(existing?.rationale ?? "");
-      setGrantExists(existing !== null);
+      setCurrentGrant(existing);
     },
   } : board;
 
   const providerOps = connectTarget && authoring
     ? authoring.providerOperations(contractIdOf(connectTarget))
     : [];
+  const providerInterfaces = connectTarget && authoring
+    ? authoring.providerInterfaces(contractIdOf(connectTarget)) : [];
 
   function toggleOp(op: string) {
     setSelectedOps(previous => previous.includes(op)
@@ -149,17 +154,28 @@ export function DesignCanvas({ board, dropped, authoring }: {
           providerId: contractIdOf(connectTarget),
           through: selectedOps,
           rationale: grantRationale.trim(),
-          existing: grantExists,
+           existing: currentGrant !== null,
         });
         cancelConnect();
       }}>
-      <h3>{grantExists ? "Update grant" : "Add grant"}: {connectSource.display_name ?? connectSource.name} → {connectTarget.display_name ?? connectTarget.name}</h3>
+      <h3>{currentGrant ? "Update grant" : "Add grant"}: {connectSource.display_name ?? connectSource.name} → {connectTarget.display_name ?? connectTarget.name}</h3>
+      {currentGrant?.planned ? <p>This grant is planned and is not active.</p> : null}
+      {currentGrant?.otherPermissions && <p>{currentGrant.otherPermissions}</p>}
       <fieldset className="studio-author-ops">
-        <legend>Provider interface operations</legend>
+        <legend>Provider interfaces and operations</legend>
+        <p>Whole interfaces include future active operations.</p>
+        <p>Select operations separately to keep them when you remove a whole interface.</p>
         {providerOps.length > 0 ? providerOps.map(op => <label key={op} className="studio-author-check">
           <input type="checkbox" checked={selectedOps.includes(op)} onChange={() => toggleOp(op)} />
           <code>{op}</code>
-        </label>) : <p className="studio-author-muted">Provider declares no interface operations.</p>}
+        </label>) : <p className="studio-author-muted">Provider declares no interfaces.</p>}
+        {selectedOps.filter(op => !providerOps.includes(op)).map(op => <label key={op} className="studio-author-check">
+          <input type="checkbox" checked onChange={() => toggleOp(op)} /><code>{op}</code> (not offered)
+        </label>)}
+        {providerInterfaces.filter(face => selectedOps.includes(face.id)).flatMap(face =>
+          (face.uses ?? []).map(use => <p key={`${face.id}:${use.type}`}>
+            {face.id} includes {use.type}: {use.members.join(", ")}.
+          </p>))}
       </fieldset>
       <label>Rationale
         <input id="design-connect-rationale" type="text" value={grantRationale}
@@ -167,7 +183,7 @@ export function DesignCanvas({ board, dropped, authoring }: {
           onChange={event => setGrantRationale(event.currentTarget.value)} required />
       </label>
       <div className="studio-author-actions">
-        <button type="submit" id="design-connect-submit">{grantExists ? "Stage grant update" : "Stage grant"}</button>
+        <button type="submit" id="design-connect-submit">{currentGrant ? "Stage grant update" : "Stage grant"}</button>
         <button type="button" onClick={cancelConnect}>Cancel</button>
       </div>
     </form> : null}

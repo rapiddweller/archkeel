@@ -15,7 +15,7 @@ decoders of the shell (`core_evidence`, `core_explain`, `core_topology`, `core_b
 2. The refusal on stderr is the typed `refusal::Refusal`. Its schema,
    `schema/archkeel-core-refusal-1.schema.json`, is generated beside the frame schema and a core
    test compares both files with the generated text.
-3. `core_schema.py` checks a frame and a refusal against these files. Every decoder of the shell
+3. The tests check a frame and a refusal against these files (AD-596, amendment of December 2026). Every decoder of the shell
    calls `as_object` and reads the names it needs. No decoder holds an allowed-field list: the
    schema already refused a missing or an unknown field. `as_fields` and the lists are deleted.
 4. The meaning checks stay in the shell (counts against budgets, closed paths, explaining rows, the

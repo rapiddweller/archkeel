@@ -19,7 +19,7 @@ function stringArray(value: JsonValue | undefined): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
 }
 
-interface DeclaredGrant { component: string; rationale: string | null; through: string[]; constants: string[] }
+interface DeclaredGrant { component: string; rationale: string | null; through: string[]; constants: string[]; planned: boolean }
 
 function readDeclaredGrants(node: JsonValue | null): DeclaredGrant[] {
   if (!isJsonObject(node) || !Array.isArray(node.requires)) return [];
@@ -31,6 +31,7 @@ function readDeclaredGrants(node: JsonValue | null): DeclaredGrant[] {
       rationale: typeof entry.rationale === "string" && entry.rationale.trim() ? entry.rationale : null,
       through: stringArray(entry.through),
       constants: stringArray(entry.constants),
+      planned: entry.lifecycle === "planned",
     });
   }
   return grants;
@@ -44,8 +45,9 @@ export function withDeclaredGrantConstants(
     const consumer = contracts.get(dependency.source.id)?.node;
     const provider = contracts.get(dependency.target.id)?.node;
     if (!consumer || !isJsonObject(provider) || typeof provider.id !== "string") return dependency;
-    const constants = readDeclaredGrants(consumer).find(grant => grant.component === provider.id)?.constants;
-    return constants?.length ? { ...dependency, grantedConstants: constants } : dependency;
+    const grant = readDeclaredGrants(consumer).find(entry => entry.component === provider.id);
+    return grant ? { ...dependency, ...(grant.constants.length ? { grantedConstants: grant.constants } : {}),
+      ...(grant.planned ? { planned: true } : {}) } : dependency;
   });
 }
 
@@ -75,7 +77,6 @@ export function relationsFromContracts(
         kind: "requires",
         resolution: "declared",
         through: grant.through,
-        granted_operations: grant.through,
         type_bindings: [],
         ...(grant.rationale ? { rationale: grant.rationale } : {}),
       });
@@ -130,17 +131,18 @@ export function projectSystemContainerDependencies(
         targetId,
         sourceName: sourceItem?.display_name ?? sourceItem?.name ?? sourceId,
         targetName: targetItem?.display_name ?? targetItem?.name ?? grant.component,
-        grantedOperations: grant.through,
+        through: grant.through,
         grantedConstants: grant.constants,
         typeBindings: [],
         rationale: grant.rationale,
+        ...(grant.planned ? { planned: true } : {}),
       });
       grouped.set(pairKey, bucket);
     }
   }
   const projected: DesignDependency[] = [];
   for (const { source, target, grants } of grouped.values()) {
-    const ops = [...new Set(grants.flatMap(entry => entry.grantedOperations))];
+    const ops = [...new Set(grants.flatMap(entry => entry.through))];
     const rationale = grants.length === 1
       ? grants[0].rationale
       : `${grants.length} declared cross-container grants (${grants.map(g => `${g.sourceName} → ${g.targetName}`).join("; ")})`;
@@ -151,7 +153,6 @@ export function projectSystemContainerDependencies(
       kind: "requires",
       resolution: "declared",
       through: ops,
-      granted_operations: ops,
       type_bindings: [],
       ...(rationale ? { rationale } : {}),
       drawn: true,
@@ -163,7 +164,6 @@ export function projectSystemContainerDependencies(
       source,
       target,
       through: ops,
-      grantedOperations: ops,
       typeBindings: [],
       projectedFrom: grants,
       rationale,
@@ -225,7 +225,7 @@ export function scopeFromPublished(
     const hasSplit = relation.granted_operations !== undefined || relation.type_bindings !== undefined;
     const grantedOperations = hasSplit ? (relation.granted_operations ?? []) : undefined;
     const typeBindings = relation.type_bindings ?? [];
-    const through = grantedOperations ?? relation.through ?? [];
+    const through = relation.through ?? [];
     dependencies.push({
       edge, source, target, through,
       ...(grantedOperations !== undefined ? { grantedOperations } : {}),

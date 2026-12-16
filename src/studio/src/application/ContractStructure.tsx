@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   describeGrantPermissions, describeOperation, mergeOperation, operationFields, dataTypeInput, setAliasBindings, type ContractEdit, type NodeDocument,
-  type WrittenOperation,
+  offeredSelectors, type WrittenOperation,
 } from "../model/contract-edit-model.js";
 import { typeKindExplanation } from "../model/studio-model.js";
 import { Choose, Field } from "./ContractFields.js";
@@ -10,7 +10,7 @@ interface Props { component: string; document: NodeDocument; ids: readonly strin
   stage(edit: ContractEdit): void }
 
 // Interfaces, operations and data types of one component. Each button stages one typed edit; the Writer decides.
-export function InterfaceEditor({ component, document, stage, enforcement }: Pick<Props, "component" | "document" | "stage"> & { enforcement: string }) {
+export function InterfaceEditor({ component, document, all, stage, enforcement }: Pick<Props, "component" | "document" | "all" | "stage"> & { enforcement: string }) {
   const [face, setFace] = useState("");
   const [newFace, setNewFace] = useState("");
   const [name, setName] = useState("");
@@ -18,6 +18,11 @@ export function InterfaceEditor({ component, document, stage, enforcement }: Pic
   const [parameters, setParameters] = useState("");
   const [returns, setReturns] = useState("");
   const [errors, setErrors] = useState("");
+  const [memberFace, setMemberFace] = useState("");
+  const [memberNewFace, setMemberNewFace] = useState("");
+  const [memberDraft, setMemberDraft] = useState<{
+    component: string; interface: string; baseline: string; text: string;
+  } | null>(null);
   // The written operation that is being changed. The change starts from this complete record.
   const [base, setBase] = useState<WrittenOperation | null>(null);
   const form = base ? operationFields(base) : null;
@@ -25,6 +30,24 @@ export function InterfaceEditor({ component, document, stage, enforcement }: Pic
   const [typeName, setTypeName] = useState("");
   const [typeFields, setTypeFields] = useState("");
   const faces = document.provides ?? [];
+  const affected = all.filter(candidate => candidate.requires?.some(grant =>
+    grant.component === component && grant.lifecycle !== "planned" && grant.through?.includes(face)));
+  const planned = all.filter(candidate => candidate.requires?.some(grant =>
+    grant.component === component && grant.lifecycle === "planned" && grant.through?.includes(face)));
+  const memberTarget = memberFace || memberNewFace.trim();
+  const memberInterface = faces.find(entry => entry.id === memberTarget);
+  const memberBaseline = JSON.stringify(memberInterface ?? null);
+  const memberCurrent = memberDraft !== null && memberDraft.component === component &&
+    memberDraft.interface === memberTarget && memberDraft.baseline === memberBaseline;
+  const memberLines = (memberDraft?.text ?? "").split("\n").map(line => line.trim()).filter(Boolean);
+  const memberRows = memberLines.map(line => {
+    const parts = line.split(":");
+    return { type: parts[0].trim(), members: (parts[1] ?? "").split(",").map(value => value.trim()).filter(Boolean),
+      valid: parts.length === 2 && parts[0].trim().length > 0 &&
+        (parts[1].trim() === "" || parts[1].split(",").every(value => value.trim().length > 0)) };
+  });
+  const memberAffected = all.filter(candidate => candidate.requires?.some(grant =>
+    grant.component === component && grant.lifecycle !== "planned" && grant.through?.includes(memberTarget)));
   const operation = () => mergeOperation({ name: name.trim() }, { binding, parameters, returns, errors });
   // Switching component clears the edited operation so a prior component's base is never reused.
   useEffect(() => {
@@ -38,6 +61,9 @@ export function InterfaceEditor({ component, document, stage, enforcement }: Pic
     setReturns("");
     setErrors("");
     setBase(null);
+    setMemberFace("");
+    setMemberNewFace("");
+    setMemberDraft(null);
   }, [component]);
   // Clear a stale base when the operation was removed or changed on disk by a save or reload.
   useEffect(() => {
@@ -57,11 +83,18 @@ export function InterfaceEditor({ component, document, stage, enforcement }: Pic
           Edit {op.name}</button>{" "}
         <button type="button" onClick={() => stage({ op: "remove_operation", component, interface: entry.id, name: op.name })}>
           Remove {op.name}</button>{" "}</span>)}
+      {(entry.uses ?? []).map(use => <span key={use.type}> {use.type}: {use.members.join(", ")} </span>)}
       <button type="button" onClick={() => stage({ op: "remove_interface", component, id: entry.id })}>
         Remove interface {entry.id}</button></li>)}</ul>
     {faces.length === 0 ? <p className="ce-note">No interface: this component publishes no operation to a consumer.</p> : null}
     <Choose id="ce-if-select" label="Interface" value={face} options={faces.map(entry => entry.id)}
       onChange={next => { setFace(next); setBase(null); }} />
+    {face && affected.length > 0 ? <p className="ce-note" id="ce-op-affected">
+      New active operations in {face} are granted to: {affected.map(entry => entry.id).join(", ")}.
+    </p> : null}
+    {face && planned.length > 0 ? <p className="ce-note" id="ce-op-planned">
+      Planned grants for {face}: {planned.map(entry => entry.id).join(", ")}. These grants are not active.
+    </p> : null}
     <Field id="ce-if-id" label="New interface id (to add an interface)" value={newFace} onChange={setNewFace} />
     {form ? <p id="ce-op-kept" className="ce-note">Changing {base?.name}: every property that is not edited here is kept as written
       {form.kept.length ? ` (kept, not editable: ${form.kept.join(", ")})` : ""}.{" "}
@@ -84,6 +117,31 @@ export function InterfaceEditor({ component, document, stage, enforcement }: Pic
     <button type="button" id="ce-if-add"
       onClick={() => { stage({ op: "add_interface", component, id: newFace.trim(), operation: operation() }); setBase(null); }}>
       Add new interface with this operation</button>
+
+    <h3>Interface type members</h3>
+    <Choose id="ce-members-interface" label="Existing interface" value={memberFace} options={faces.map(entry => entry.id)}
+      onChange={setMemberFace} />
+    {!memberFace ? <Field id="ce-members-new-interface" label="New interface id" value={memberNewFace}
+      onChange={setMemberNewFace} /> : null}
+    <button type="button" id="ce-members-load" disabled={!memberTarget}
+      onClick={() => setMemberDraft({
+        component, interface: memberTarget, baseline: memberBaseline,
+        text: (memberInterface?.uses ?? []).map(use => `${use.type}: ${use.members.join(", ")}`).join("\n"),
+      })}>Load members</button>
+    {memberDraft && !memberCurrent ? <p role="status">The interface or component changed. Load members again.</p> : null}
+    {memberCurrent && memberDraft ? <>
+      <Field id="ce-members-uses" label="Members (type: member, member per line)" value={memberDraft.text}
+        onChange={text => setMemberDraft({ ...memberDraft, text })} multiline />
+      <p className="ce-note">An empty list removes all member groups. The Writer keeps existing operations.</p>
+      {memberAffected.length ? <p className="ce-note" id="ce-members-affected">
+        Changes affect active whole-interface grants to: {memberAffected.map(entry => entry.id).join(", ")}.
+      </p> : null}
+      <button type="button" id="ce-members-set"
+        disabled={memberRows.some(row => !row.valid) || (!memberInterface && memberRows.length === 0)}
+        onClick={() => stage({ op: "set_interface_members", component, interface: memberTarget,
+          uses: memberRows.map(({ type, members }) => ({ type, members })) })}>
+        Stage interface members</button>
+    </> : null}
 
     <h3>Data types</h3>
     <ul id="ce-types">{(document.types ?? []).map(type => {
@@ -125,8 +183,7 @@ export function DependencyEditor({ component, document, ids, all, stage }: Props
   const [selectedAliases, setSelectedAliases] = useState<readonly string[] | null>(null);
   const target = all.find(candidate => candidate.id === provider);
   const aliases = target?.types?.filter(type => type.kind === "alias").map(type => type.name) ?? [];
-  const offered = target?.provides
-    ?.flatMap(face => face.operations.map(operation => `${face.id}.${operation.name}`)) ?? [];
+  const offered = offeredSelectors(target);
   const declared = (document.requires ?? []).find(need => need.component === provider);
   const original = { ...declared, component: provider, rationale, through };
   const grant = selectedAliases === null ? original : setAliasBindings(original, aliases, selectedAliases);
@@ -135,6 +192,7 @@ export function DependencyEditor({ component, document, ids, all, stage }: Props
     <p className="ce-note">Declared dependencies only. An observed dependency is not authorized by this list.</p>
     <ul id="ce-requires">{(document.requires ?? []).map(need => <li key={need.component}>
       {need.component} through {describeGrantPermissions(need)}: {need.rationale ?? "no reason"}{" "}
+      {need.lifecycle === "planned" ? "(planned, not active) " : null}
       <button type="button" onClick={() => { setProvider(need.component); setRationale(need.rationale ?? "");
         setThrough(need.through ?? []); setSelectedAliases(null); }}>Edit {need.component}</button>{" "}
       <button type="button" onClick={() => stage({ op: "remove_grant", component, provider: need.component })}>
@@ -147,10 +205,17 @@ export function DependencyEditor({ component, document, ids, all, stage }: Props
         setRationale(existing?.rationale ?? "");
         setSelectedAliases(null);
       }} />
-    <label className="ce-field">Operations used
+    <label className="ce-field">Interfaces and operations granted
+      <span className="ce-note">Whole interfaces include future active operations.</span>
+      <span className="ce-note">Select operations separately to keep them when you remove a whole interface.</span>
       <select id="ce-grant-through" multiple value={[...through]}
         onChange={event => setThrough([...event.currentTarget.selectedOptions].map(option => option.value))}>
-        {offered.map(operation => <option key={operation} value={operation}>{operation}</option>)}</select></label>
+        {[...offered, ...through.filter(entry => !offered.includes(entry))].map(operation =>
+          <option key={operation} value={operation}>{operation}</option>)}</select></label>
+    {target?.provides?.filter(face => through.includes(face.id)).flatMap(face =>
+      (face.uses ?? []).map(use => <p className="ce-note" key={`${face.id}:${use.type}`}>
+        {face.id} includes {use.type}: {use.members.join(", ")}.
+      </p>))}
     {aliases.length > 0 && <label className="ce-field">Alias bindings
       <select id="ce-grant-aliases" multiple value={grant.uses?.map(entry => entry.type) ?? []}
         onChange={event => setSelectedAliases([...event.currentTarget.selectedOptions].map(option => option.value))}>

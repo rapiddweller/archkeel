@@ -5,6 +5,9 @@ a verdict. You need the native-core development build installed (`archkeel --ver
 
 ## 0. Inspect before drafting (optional)
 
+Start with one component. What does it own? Which services does it offer? Who needs them?
+The [shipbuilding example](architecture/boundaries-interfaces-evidence.md) shows which details belong in the plan.
+
 Run `archkeel studio` at the project root. With no contract, Studio opens Discovery.
 The core reads the project manifests. For example, a TypeScript project can start with
 `tsconfig.json` alone. Studio writes neither an ArchKeel configuration nor a contract.
@@ -138,6 +141,14 @@ Every `contract_edit` call writes **DRAFT intent** (`authorized: false`) through
 Contract Writer and never auto-approves observed dependencies. Authorization happens in protected Git
 review. For non-MCP shell scripts, `archkeel contract revision` and `archkeel contract edit` send
 the same typed operations (`add_responsibility`, `add_grant`, `add_rule`, `set_layer`, etc.).
+
+Use `set_interface_members` to replace the `uses` of a provider interface. The Writer keeps its
+operations. A nonempty `uses` list creates the interface with `operations: []` if the id is new.
+An empty list clears `uses` on an existing interface only if the resulting contract is valid.
+
+```json
+{"op":"set_interface_members","component":"orders","interface":"identifiers","uses":[{"type":"OrderId","members":["as_str"]}]}
+```
 
 1. Replace each `TODO` in `responsibilities` (`add_responsibility` / `remove_responsibility`) with
    one sentence: what the component owns.

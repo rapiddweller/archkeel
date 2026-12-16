@@ -40,7 +40,7 @@ def resolve_core_bin() -> Path:
     env_core = os.environ.get("ARCHKEEL_CORE_BIN")
     if env_core and Path(env_core).is_file():
         return Path(env_core)
-    candidate = ROOT / "src" / "native" / "target" / "release" / "archkeel-core"
+    candidate = ROOT / "src" / "engine" / "target" / "release" / "archkeel-core"
     if candidate.is_file():
         return candidate
     pytest.skip("archkeel-core binary is not available")
@@ -403,13 +403,15 @@ def test_stale_and_invalid_cursors_are_explicitly_refused(
             running.result(timeout=3)
 
 
+@pytest.mark.parametrize("inherited", [False, True], ids=["direct", "interface"])
 def test_target_mode_without_source_scan_discloses_missing_verification_evidence(
-    tmp_path: Path, core_bin: Path
+    tmp_path: Path, core_bin: Path, inherited: bool
 ) -> None:
     root = tmp_path / "target_repo"
     (root / "provider").mkdir(parents=True)
     (root / "consumer").mkdir(parents=True)
     (root / ".archkeel.json").write_text(json.dumps(node("app")), encoding="utf-8")
+    uses = [{"type": "Item", "members": ["ok"]}]
     prov = node(
         "provider",
         provides=[
@@ -419,7 +421,8 @@ def test_target_mode_without_source_scan_discloses_missing_verification_evidence
                     {"name": "fetch", "binding": "app.provider:fetch"},
                     {"name": "future", "binding": "app.provider:future", "lifecycle": "planned"},
                 ],
-            }
+            },
+            {"id": "access", "operations": [], "uses": uses},
         ],
         types=[
             {
@@ -431,9 +434,8 @@ def test_target_mode_without_source_scan_discloses_missing_verification_evidence
         ],
     )
     (root / "provider" / ".archkeel.json").write_text(json.dumps(prov), encoding="utf-8")
-    (root / "consumer" / ".archkeel.json").write_text(
-        json.dumps(req(["api.fetch"], uses=[{"type": "Item", "members": ["ok"]}])), encoding="utf-8"
-    )
+    consumer = req(["api.fetch", "access"]) if inherited else req(["api.fetch"], uses=uses)
+    (root / "consumer" / ".archkeel.json").write_text(json.dumps(consumer), encoding="utf-8")
     contract = core_target.read_contract(root.resolve(), core_bin)
     snap = tmp_path / "target.sqlite3"
     ident = SnapshotIdentity(contract.revision.digest, "p", "target")

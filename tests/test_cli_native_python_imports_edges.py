@@ -8,14 +8,44 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 from corpus_support import commit_tree
 from test_cli_core_only_scan import command
-from test_cli_native_python_imports import BASE, RULE, project, rows, rules, verdict
+from test_cli_native_python_imports import BASE, RULE, edit_json, project, rows, rules, verdict
 from v6_projects import PYTHON_DEFAULTS
 from v6_tree import node
+
+
+@pytest.mark.parametrize("crosses", [False, True])
+def test_a_warning_on_a_granted_pair_is_only_an_observation(
+    release_core: Path, tmp_path: Path, crosses: bool
+) -> None:
+    files = {**BASE, "src/app/client.py": "import app.service\n" if crosses else ""}
+    forbid, *checks = rules()
+    checks.append({**RULE, "id": "REQ", "kind": "complete_requires"})
+    root = project(tmp_path, files, contract_rules=checks)
+    subprocess.run([sys.executable, "-B", "-c", "import app.client"], cwd=root / "src", check=True)
+    before = verdict(release_core, root)
+    warning = {**forbid, "effect": "warn"}
+    edit_json(root, ".archkeel.json", lambda doc: doc["rules"].append(warning))
+    after = verdict(release_core, root)
+    assert after["status"] == before["status"] == "PASS"
+    assert after["exit_code"] == before["exit_code"] == 0
+    assert rows(after) == rows(before) and not after["frame"]["gaps"]
+    group = after["frame"]["engineering"]["FORBID"]
+    assert group["complete"] and group["effect"] == "warn"
+    assert len(group["sites"]) == (1 if crosses else 0)
+
+    edit_json(root, ".archkeel.json", lambda doc: doc["rules"][-1].update(effect="enforce"))
+    enforced = verdict(release_core, root)
+    assert enforced["status"] == ("FAIL" if crosses else "UNKNOWN")
+    assert enforced["exit_code"] == (1 if crosses else 3)
+    assert "closed_world.observed_forbidden" in {gap["kind"] for gap in enforced["frame"]["gaps"]}
+    if crosses:
+        assert enforced["frame"]["details"]["FORBID"] == group["sites"]
 
 
 @pytest.mark.parametrize(

@@ -158,7 +158,7 @@ def generate_writer_edits(output: Path) -> None:
     lines = [
         "// Generated from core_edit_schema.py by tools/studio_ui.py.",
         "export type WriterEdit<Operation, DataType, Grant, Rule, Position, "
-        "NodeDocumentWindowClass> =",
+        "NodeDocumentWindowClass, Use> =",
     ]
     for op, fields in EDIT_FIELDS.items():
         members = [f'op: "{op}"']

@@ -49,12 +49,15 @@ def test_discovery_uses_compiler_roots_inherited_from_a_package(
     }
 
 
-def test_oversized_runtime_keeps_the_import_gap_and_a_proven_violation(
+def test_installed_runtime_needs_a_target_but_not_its_contents(
     tmp_path: Path, release_core: Path
 ) -> None:
-    for name, local, expected in [
-        ("external", "", "UNKNOWN"),
-        ("both", 'import "../b/b.js";', "FAIL"),
+    oversized = {"node_modules/pkg/index.js": " " * (4 * 1024 * 1024 + 1)}
+    for name, runtime, local, expected in [
+        ("external", oversized, "", "PASS"),
+        ("missing", {}, "", "UNKNOWN"),
+        ("both", {}, 'import "../b/b.js";', "FAIL"),
+        ("local", oversized, 'import "../b/b.js";', "FAIL"),
     ]:
         result = _validate(
             tmp_path / name,
@@ -64,14 +67,20 @@ def test_oversized_runtime_keeps_the_import_gap_and_a_proven_violation(
                 "src/a/a.ts": f'import {{ x }} from "pkg"; export const y = x; {local}',
                 "node_modules/pkg/package.json": '{"types":"index.d.ts","main":"index.js"}',
                 "node_modules/pkg/index.d.ts": "export declare const x: number;",
-                "node_modules/pkg/index.js": " " * (4 * 1024 * 1024 + 1),
+                **runtime,
             },
         )
         frame = result["frame"]
         assert frame["rules"]["REQUIRES"][1] == expected, frame["rules"]
-        gap = next(g for g in frame["collection_gaps"] if "size limit" in g["reason"])
-        assert "node_modules/pkg/index.js" in gap["reason"]
-        assert frame["locations"][gap["evidence"][0]]["path"] == "src/a/a.ts"
+        if runtime:
+            assert not frame["collection_gaps"]
+        else:
+            [gap] = frame["collection_gaps"]
+            assert gap["reason"] == "Unresolved module: pkg"
+            assert frame["locations"][gap["evidence"][0]]["path"] == "src/a/a.ts"
+        if local:
+            [finding] = frame["details"]["REQUIRES"]
+            assert (finding["source_component"], finding["target_component"]) == ("a", "b")
 
 
 def test_discovery_finds_nested_projects_once(tmp_path: Path, release_core: Path) -> None:

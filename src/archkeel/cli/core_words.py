@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+from collections.abc import Mapping
 from enum import StrEnum
 from pathlib import Path
 from typing import Final
@@ -86,7 +87,7 @@ FIXES: Final = {
 
 
 class _RefusedPart(StrEnum):
-    """Each part of the scan that the collector refuses by name (`src/native/collect/src`, AD-735).
+    """Named collection refusals (`src/engine/collection/runner/src`, AD-735).
 
     A collector refusal reads `<part>: <reason>` once the machine prefix is removed. A test reads
     the Rust sources, so that each part that can reach the user is here.
@@ -341,3 +342,11 @@ def plain(text: str, typed_root: Path | None = None, resolved_root: Path | None 
     if typed_root is not None and resolved_root is not None:
         text = text.replace(str(resolved_root), str(typed_root))
     return text
+
+
+def file_limit(row: Mapping[str, object]) -> str:
+    """Show the value, ceiling and origin exactly as published by Core."""
+    if "max" not in row:
+        return ""
+    metric = str(row["metric"]).replace("_", " ")
+    return f"{row['value']} {metric} · limit {row['max']} ({row['limit_scope']})"

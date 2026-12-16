@@ -41,6 +41,8 @@ AREAS: dict[str, tuple[str, ...]] = {
         "test_proposals_*.py",  # The operation `proposals` of the Shared Query (AD-3424).
         "test_studio_*.py",  # The Studio contract, vocabulary and TypeScript tests.
         "test_design_inspector.py",
+        "test_engineering_zero_hits.py",  # Scans a project with the release core, through the CLI.
+        "test_scoped_file_limits.py",  # The same: file limits observed through the CLI.
         "test_live_schemas_ship.py",  # The schemas that the wheel ships.
         "test_native_interface_boundary.py",
         "test_project_demo_snapshots.py",
@@ -221,7 +223,7 @@ NATIVE_OBSERVERS: dict[str, frozenset[str] | None] = {
     "core scans": CORE,
     "CLI and core": CORE,
     "native impl oracle": frozenset(),  # The fast area runs only the text-difference tests.
-    "native collector evidence": None,  # The Rust oracle scans src/native/ itself.
+    "native collector evidence": None,  # The Rust oracle scans src/engine/ itself.
     "native collectors": None,  # The build-digest tests read the whole native tree.
     "collectors": CORE,
     "reports": CORE | {"archkeel-report"},  # The Rust crate publishes the verification result.
@@ -265,7 +267,7 @@ def _native_areas(paths: list[str], root: Path) -> set[str]:
                     "--format-version",
                     "1",
                     "--manifest-path",
-                    "src/native/Cargo.toml",
+                    "src/engine/Cargo.toml",
                 ],
                 cwd=root,
                 capture_output=True,
@@ -322,7 +324,7 @@ def areas_of_change(paths: list[str], *, root: Path = ROOT) -> list[str]:
     chosen: set[str] = set()
     native = []
     for path in paths:
-        if path.startswith("src/native/"):
+        if path.startswith("src/engine/"):
             native.append(path)
             continue
         if path.endswith(".py"):
@@ -351,14 +353,14 @@ GATE_FILES = frozenset(
 
 def rust_checks(paths: list[str]) -> bool:
     return any(
-        path.startswith(("src/native/", "tools/rustc-facts/")) or path in GATE_FILES
+        path.startswith(("src/engine/", "tools/rustc-facts/")) or path in GATE_FILES
         for path in paths
     )
 
 
 # AD-1062: a change to these paths can change the result of a real project, so the PR gate fetches
 # the pinned sources of the real-project fixtures (`fixtures/matrix.json`). Native Python and Dart
-# collectors live under `src/native/`; no Python collector remains.
+# collectors live under `src/engine/`; no Python collector remains.
 FETCH_FILES = frozenset(
     {
         "tools/fixture_source.py",
@@ -371,7 +373,7 @@ FETCH_FILES = frozenset(
 
 def fetch_sources(paths: list[str]) -> bool:
     return any(
-        path.startswith(("src/native/", "fixtures/", "tools/rustc-facts/")) or path in FETCH_FILES
+        path.startswith(("src/engine/", "fixtures/", "tools/rustc-facts/")) or path in FETCH_FILES
         for path in paths
     )
 

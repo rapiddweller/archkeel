@@ -1,0 +1,218 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "native-rust",
+  "responsibilities": [
+    "Collect the Rust sources of one request: the module tree, the written doors, the declared items and the signatures, and join the compiler evidence of the receipts to them (AD-406, AD-2190).",
+    "Write the typed reply and its claims check; the facts are observations, and each doubt stays a named gap."
+  ],
+  "forbidden_responsibilities": [
+    "Deciding a rule or a verdict: an observed form is a fact, not a decision (AD-1720).",
+    "Dropping an observed candidate to express doubt, or admitting one for a model use from a flag or an empty detector (AD-1720).",
+    "Treating an unreported loader or parser effect as proof of stability (AD-1720).",
+    "Reading Python, TypeScript or Dart source.",
+    "Using the store, the decision components or the collector runner (AD-406)."
+  ],
+  "requires": [
+    {
+      "component": "native-build-support",
+      "rationale": "rust emits build provenance metadata through build-support: emit.",
+      "through": ["public.emit"]
+    },
+    {
+      "component": "native-facts",
+      "rationale": "rust builds or reads typed evidence with the shared kernel: inventory_written, matrix, native_provenance, package_of, sha256_hex, stable_id, test_features. The architect added only OperationAnchor.of, RuntimeSite.exact and RuntimeSiteKind.RustDispatch for generic callback evidence. Read identifier text for import routes and call sites. Complete import routes and signatures before admission.",
+      "through": [
+        "identifiers",
+        "public.inventory_written",
+        "public.matrix",
+        "public.native_provenance",
+        "public.package_of",
+        "digests.sha256_hex",
+        "evidence-identity.stable_id",
+        "public.test_features",
+        "source-identity",
+        "source-snapshot",
+        "source-files",
+        "import-evidence",
+        "declarations",
+        "calls",
+        "fact-fields",
+        "producer-profile",
+        "scope-evidence",
+        "runtime-evidence",
+        "compiler-receipts",
+        "rust-settings",
+        "platform",
+        "visibility",
+        "class-members",
+        "declaration-location",
+        "module-path",
+        "compiler-import",
+        "compiler-call",
+        "value-type",
+        "signature-source",
+        "gap-scope",
+        "unique-declaration"
+      ],
+      "decided_by": "architect",
+      "types": ["CommonData", "FactsRefusal", "IntoSection", "RustRequest", "AnalysisCapabilities", "DartRequest", "Kind", "Part", "Provenance", "PythonRequest", "TypeScriptRequest"],
+      "uses": [
+        {
+          "type": "Binding",
+          "members": ["original_identity", "reexport_definition"]
+        },
+        {
+          "type": "Reply",
+          "members": ["collection_mut"]
+        },
+        {
+          "type": "OperationAnchor",
+          "members": ["of"]
+        },
+        {
+          "type": "RuntimeSiteKind",
+          "members": ["RustDispatch"]
+        },
+        {
+          "type": "Facts",
+          "members": ["capabilities", "direct_calls", "evidence", "files", "inputs", "profile_limits", "scope_premise", "sections", "written_sites"]
+        },
+        {
+          "type": "Record",
+          "members": ["callable_mut", "fact_id", "import_mut", "payload", "evidence_ids", "compiler_facts_refusal", "unknown_gap"]
+        },
+        {
+          "type": "Request",
+          "members": ["protocol_version", "resolver", "scope", "snapshot", "excludes_test_sources"]
+        },
+        {
+          "type": "Profile",
+          "members": ["as_str"]
+        }
+      ]
+    },
+    {
+      "component": "native-snapshot",
+      "rationale": "Read the snapshot, verify compiler receipts and attach the physical line counts (AD-1870).",
+      "through": ["public.basename", "public.dirname", "public.is_outside", "public.join", "public.normpath", "public.within"],
+      "decided_by": "architect",
+      "uses": [
+        {
+          "type": "Snapshot",
+          "members": [
+            "measure_files",
+            "entries",
+            "input_digest",
+            "is_dir",
+            "is_file",
+            "new",
+            "problems",
+            "read",
+            "select",
+            "size_gap",
+            "inputs",
+            "listing",
+            "real"
+          ]
+        }
+      ],
+      "types": ["Entry", "Hidden", "RootCheck"]
+    },
+    {
+      "component": "native-wire",
+      "rationale": "rust speaks the collector wire only through the wire crate: assemble, encode_stream.",
+      "through": ["public.assemble", "public.encode_stream", "stream-records", "stream-sections", "trailer"],
+      "decided_by": "agent",
+      "types": ["Head", "Sections", "TypedSections"]
+    }
+  ],
+  "decided_by": "architect",
+  "layer": "collector",
+  "provides": [
+    {
+      "id": "public",
+      "operations": [
+        {
+          "name": "check",
+          "binding": "native.archkeel_rust_collector:check"
+        },
+        {
+          "name": "encoded_reply",
+          "binding": "native.archkeel_rust_collector:encoded_reply"
+        },
+        {
+          "name": "provenance",
+          "binding": "native.archkeel_rust_collector:provenance"
+        },
+        {
+          "name": "typed_reply",
+          "binding": "native.archkeel_rust_collector:typed_reply"
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "record",
+      "name": "WorkspaceMembers",
+      "binding": "native.archkeel_rust_collector:WorkspaceMembers",
+      "fields": [
+        {
+          "name": "roots",
+          "type": {
+            "list": "text"
+          }
+        },
+        {
+          "name": "dirs",
+          "type": {
+            "set": "text"
+          }
+        },
+        {
+          "name": "names",
+          "type": {
+            "set": "text"
+          }
+        },
+        {
+          "name": "held",
+          "type": {
+            "set": "text"
+          }
+        },
+        {
+          "name": "test_features",
+          "type": {
+            "map": [
+              "text",
+              {
+                "set": "text"
+              }
+            ]
+          }
+        },
+        {
+          "name": "test_targets",
+          "type": {
+            "map": [
+              "text",
+              {
+                "set": "text"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "constants": [
+    {
+      "name": "TEST_FEATURES",
+      "binding": "native.archkeel_rust_collector:TEST_FEATURES",
+      "type": {
+        "list": "text"
+      }
+    }
+  ]
+}

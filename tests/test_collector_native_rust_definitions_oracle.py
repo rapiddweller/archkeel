@@ -50,7 +50,7 @@ def _collector_rows(binary: Path, root: Path) -> set[Row]:
     request = {
         "protocol_version": "9.0.0",
         "snapshot": {"root": str(root), "git_head": "0" * 40, "dirty": False},
-        "scope": {"roots": ["src/native"], "namespace": "native", "exclude_test_sources": True},
+        "scope": {"roots": ["src/engine"], "namespace": "native", "exclude_test_sources": True},
         "resolver": {"language": "rust"},
     }
     done = subprocess.run([str(binary)], input=json.dumps(request).encode(), capture_output=True)
@@ -92,7 +92,7 @@ def _rustdoc(root: Path, target: Path) -> dict[str, Any]:
             "json",
             "--document-private-items",
         ],
-        cwd=root / "src/native",
+        cwd=root / "src/engine",
         capture_output=True,
         text=True,
         env={**os.environ, "RUSTC_BOOTSTRAP": "1", "CARGO_TARGET_DIR": str(target)},
@@ -146,7 +146,7 @@ class _Docs:
             if int(identifier) in members or item["crate_id"] != 0 or kind not in KINDS:
                 continue
             if item.get("span"):
-                file = "src/native/" + item["span"]["filename"]
+                file = "src/engine/" + item["span"]["filename"]
                 found.add((file, item["name"], KINDS[kind], self.visibility(item), None))
         return found
 
@@ -166,7 +166,7 @@ class _Docs:
             if "function" not in item["inner"]:
                 continue
             visible = self.visibility(trait or item)
-            file = "src/native/" + item["span"]["filename"]
+            file = "src/engine/" + item["span"]["filename"]
             rows.add((file, item["name"], "method", visible, holder))
         return rows
 
@@ -187,7 +187,7 @@ def test_the_only_definition_that_rustdoc_lacks_is_the_build_script(
 ) -> None:
     collector, rustdoc = compared
     assert collector - rustdoc <= {
-        ("src/native/rust/build.rs", "main", "function", "private", None)
+        ("src/engine/collection/collectors/rust/build.rs", "main", "function", "private", None)
     }
 
 

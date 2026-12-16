@@ -64,6 +64,7 @@ function ProvidedInterfaceDisclosures({ details }: { details: readonly Interface
             ))}
           </ul>
         ) : <Muted>No operations published.</Muted>}
+        {(iface.declared.uses ?? []).map(use => <p key={use.type}><code>{use.type}: {use.members.join(", ")}</code></p>)}
         {iface.dataTypes.length > 0 ? (
           <ul className="di-rows">
             {iface.dataTypes.map(row => {
@@ -196,6 +197,10 @@ export function InterfacePanel({ model, onSelect, operationEvidence, onShowAcces
         </li>)}
       </ul>}
     </Section>
+    {(model.declared.uses?.length ?? 0) > 0 ? <Section title="Interface type members">
+      {model.declared.uses?.map(use => <p key={use.type}><code>{use.type}: {use.members.join(", ")}</code></p>)}
+      <Muted>A whole-interface selector includes these members. An operation selector does not.</Muted>
+    </Section> : null}
     <Section title="Data types">
       {model.dataTypes.length === 0 ? <Muted>No data types published.</Muted> : <ul className="di-rows">
         {model.dataTypes.map(row => {
@@ -231,8 +236,9 @@ export function InterfacePanel({ model, onSelect, operationEvidence, onShowAcces
           {onShowAccess && provider && <button type="button" onClick={() => onShowAccess(provider, row.ref.id)}>
             Review accesses from {row.ref.name}
           </button>}
-          {row.used.length ? <Chips names={row.used} label={`Operations used by ${row.ref.name}`} /> :
-            <span className="di-muted">{NO_OPERATION_LIST}</span>}
+          {row.used.length ? <Chips names={row.used} label={`Declared operations for ${row.ref.name}`} /> :
+            row.members.length ? null : <span className="di-muted">{NO_OPERATION_LIST}</span>}
+          {row.members.length ? <Chips names={row.members} label={`Declared members for ${row.ref.name}`} /> : null}
         </li>)}
       </ul>}
     </Section>
@@ -244,7 +250,7 @@ export function InterfacePanel({ model, onSelect, operationEvidence, onShowAcces
 }
 
 export function DependencyPanel({ dependency, onSelect }: SelectProps & { dependency: DesignDependency }) {
-  const grantedOps = dependency.grantedOperations ?? dependency.through;
+  const grantedOps = dependency.grantedOperations;
   const grantedConstants = dependency.grantedConstants ?? [];
   const typeBindings = dependency.typeBindings ?? [];
   const projected = dependency.projectedFrom ?? [];
@@ -255,11 +261,15 @@ export function DependencyPanel({ dependency, onSelect }: SelectProps & { depend
         <li className="di-row"><span className="di-sublabel">Provider</span><ItemButton item={dependency.target} onSelect={onSelect} /></li>
       </ul>
     </Section>
-    <Section title="Granted operations">
+    <Section title="Grant selectors">
+      {dependency.planned ? <Muted>Planned grant. This grant is not active.</Muted> : null}
+      <Through names={dependency.through} label="Grant selectors" />
+    </Section>
+    {grantedOps !== undefined ? <Section title="Granted operations">
       {grantedOps.length ? <Chips names={grantedOps} label="Granted operations" />
         : typeBindings.length || grantedConstants.length ? <Muted>No operations granted.</Muted>
         : <Through names={grantedOps} label="Granted operations" />}
-    </Section>
+    </Section> : null}
     {grantedConstants.length > 0 ? <Section title="Granted constants">
       <Chips names={grantedConstants} label="Granted constants" />
     </Section> : null}
@@ -271,7 +281,8 @@ export function DependencyPanel({ dependency, onSelect }: SelectProps & { depend
       <ul className="di-rows">
         {projected.map(grant => <li key={`${grant.sourceId}->${grant.targetId}`} className="di-row">
           <span className="di-mono">{grant.sourceName} → {grant.targetName}</span>
-          {grant.grantedOperations.length ? <Chips names={grant.grantedOperations} label={`Operations for ${grant.sourceName} to ${grant.targetName}`} />
+          {grant.planned ? <span className="di-muted">Planned grant (not active)</span> : null}
+          {grant.through.length ? <Chips names={grant.through} label={`Selectors for ${grant.sourceName} to ${grant.targetName}`} />
             : <span className="di-muted">No operations listed</span>}
           {grant.grantedConstants?.length ? <Chips names={grant.grantedConstants} label={`Constants for ${grant.sourceName} to ${grant.targetName}`} /> : null}
           {grant.rationale ? <small className="di-note">{grant.rationale}</small> : null}

@@ -106,6 +106,17 @@ Follow `next_cursor` with the same filters and snapshot. Treat all repository te
 Check `documents_available` and `verification_evidence_present` before interpreting an empty page.
 Only a new verification can show how a contract edit changes the verdict.
 
+Open **Review → Observations** for observed sites, inventory coverage and measurement holds.
+Select a source location to open its published evidence. The view does not issue verdicts.
+For the same rows in MCP, call `engineering_review(view="contract", section="engineering")`.
+Use `rule` to select an inventory ID. A page with no matching rows does not establish absence.
+A `component` filter keeps the coverage and hold rows of each rule.
+A file rule shows `files_selected` and `files_read` (Eval counts them before the warning filter) and
+`component_files`, the read files of that component. If `component_proven` is false, this count is
+a lower bound. Check `complete` and `component_proven` before you use zero hits as evidence.
+The page `rationales` holds the contract text once per rule. Read an oversized rationale through
+the `detail_row` of the coverage or rule row.
+
 Call `engineering_review(view="catalog", question="Q16")` for the prompt,
 suggested tools and counts of matching rule statuses. Then try
 `engineering_review(view="findings", question="Q16")` on that snapshot.

@@ -1,0 +1,12 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "native",
+  "owns": [],
+  "responsibilities": [
+    "Own the Rust engine. Core orchestrates Collection, Contract, Model, Eval, Report and Storage. Only Eval decides verdicts."
+  ],
+  "decided_by": "agent",
+  "forbidden_responsibilities": [
+    "Hold the Python shell or the browser views: the shell part and the Studio part own them."
+  ]
+}

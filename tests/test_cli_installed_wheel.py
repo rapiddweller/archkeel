@@ -75,12 +75,12 @@ def wheel(
         shutil.copytree(
             ROOT / name,
             source / name,
-            ignore=shutil.ignore_patterns("__pycache__", "_version.py", "native"),
+            ignore=shutil.ignore_patterns("__pycache__", "_version.py", "engine"),
         )
     shutil.copy2(ROOT / "pyproject.toml", source)
     shutil.copy2(ROOT / "README.md", source)
-    (source / "src/native").mkdir()
-    shutil.copy2(ROOT / "src/native/hatch_build.py", source / "src/native")
+    (source / "src/engine").mkdir()
+    shutil.copy2(ROOT / "src/engine/hatch_build.py", source / "src/engine")
     _uv(
         *("build", "--wheel", "--no-sources", "--out-dir", str(output), str(source)),
         ARCHKEEL_BUNDLE_NATIVE=str(reference),
@@ -355,14 +355,14 @@ def test_the_lookup_never_runs_a_binary_of_the_project_the_directory_or_the_path
     changed: Installed, reference: Path, crate: Path, tmp_path: Path
 ) -> None:
     cwd, tools = tmp_path / "cwd", tmp_path / "tools"
-    (crate / "src/native/core").mkdir(parents=True)
-    (crate / "src/native/core/Cargo.toml").write_text('[package]\nname = "archkeel-core"\n')
+    (crate / "src/engine/core").mkdir(parents=True)
+    (crate / "src/engine/core/Cargo.toml").write_text('[package]\nname = "archkeel-core"\n')
     places = (
         crate,
         crate / "_native",
         crate / "archkeel/_native",
         crate / "native/target/release",
-        crate / "src/native/target/release",
+        crate / "src/engine/target/release",
     )
     _plant(reference, *places, cwd, cwd / "_native", tools)
     contract = crate / ".archkeel.json"
@@ -388,10 +388,10 @@ def test_an_installed_package_never_runs_a_build_output_beside_its_environment(
 ) -> None:
     """The checkout lookup is for a package below `src/` of a checkout, not for an install."""
     beside = changed.core.parents[3]
-    (beside / "src/native/core").mkdir(parents=True)
-    (beside / "src/native/core/Cargo.toml").write_text('[package]\nname = "archkeel-core"\n')
+    (beside / "src/engine/core").mkdir(parents=True)
+    (beside / "src/engine/core/Cargo.toml").write_text('[package]\nname = "archkeel-core"\n')
     (beside / "pyproject.toml").write_text('[project]\nname = "archkeel"\n')
-    _plant(reference, beside / "src/native/target/release", beside / "src/native/target/debug")
+    _plant(reference, beside / "src/engine/target/release", beside / "src/engine/target/debug")
     shutil.rmtree(changed.core.parent)
 
     refusal = changed.refusal(crate)

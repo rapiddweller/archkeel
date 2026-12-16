@@ -1,14 +1,9 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""One renderer of the published verification result, in three styles.
+"""Render Core's verification result as plain text, ANSI or GitHub Markdown.
 
-Input: `verification` in the core frame (`src/native/report/src/verification.rs`). This module
-reads it and decides nothing: it counts nothing, groups nothing and never maps a status. The core
-published the counters, the findings, the gaps, the unknown rules and the premises.
-
-Styles: `PLAIN` (no escape code; the default), `ANSI` (a terminal that allows colour) and
-`MARKDOWN` (the GitHub job summary). A status is always a text label; colour only adds to it.
+Core owns verdicts, counts and crossing identities. Keep all status labels in plain text.
 """
 
 from __future__ import annotations
@@ -19,7 +14,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Final, TextIO
 
-from .core_words import GAP_ACTIONS, kind_label, plain, readable, unknown_cause
+from .core_words import GAP_ACTIONS, file_limit, kind_label, plain, readable, unknown_cause
 
 LABELS: Final = {
     "PASS": "PASS",
@@ -88,9 +83,7 @@ def _path_lines(steps: list[Mapping[str, object]]) -> list[str]:
 
 
 def _place(places: object) -> str:
-    if not isinstance(places, Sequence) or not places:
-        return "no source location"
-    first = places[0]
+    first = places[0] if isinstance(places, Sequence) and places else None
     if not isinstance(first, Mapping):
         return "no source location"
     column = first.get("column")
@@ -100,9 +93,7 @@ def _place(places: object) -> str:
 
 def _ends(row: Mapping[str, object]) -> str:
     source, target = row.get("source_component"), row.get("target_component")
-    if source and target:
-        return f"{source} -> {target}"
-    return str(source or target or "-")
+    return f"{source} -> {target}" if source and target else str(source or target or "-")
 
 
 def render(
@@ -146,6 +137,8 @@ class _Writer:
             f"coverage gaps: {self.result.get('gaps_count', 0)}"
         )
         scope = f"Scope: {self.result.get('scope')} · revision {head} ({state}) · contract {digest}"
+        if self.result.get("contract_mode") == "static_structure":
+            scope += " · Static boundaries. Runtime dispatch is unverified. Loader checks apply."
         if self.style is Style.MARKDOWN:
             table = ["| " + " | ".join(_label(w) for w in LABELS) + " |", "|---|---|---|---|"]
             table.append("| " + " | ".join(str(counts.get(w, 0)) for w in LABELS) + " |")
@@ -209,6 +202,7 @@ class _Writer:
             self.tag("FAIL"),
             f"{row.get('rule')}  {_ends(row)}  {_place(site)}",
             source_line,
+            file_limit(row),
             f"reason: {_text(row.get('cause'))}",
             observed,
             f"declaration: {_text(decl)}" if decl else "",
@@ -225,6 +219,14 @@ class _Writer:
         if not rows:
             return []
         out = self.section("Findings", int(str(self.result.get("findings_count", len(rows)))))
+        crossings, remaining = self.cut(self.rows("related_crossings"))
+        for crossing in crossings:
+            rules = ", ".join(str(rule) for rule in _items(crossing["rules"]))
+            out.append(
+                f"  {_text(crossing['consumer'])} -> {_text(crossing['provider'])}"
+                f" via {_text(crossing['binding'])} ({rules})"
+            )
+        out += self.more(remaining, "related crossings")
         totals: dict[tuple[str, str, str], int] = {}
         for row in all_rows:
             totals[_finding_group_key(row)] = totals.get(_finding_group_key(row), 0) + 1
@@ -256,8 +258,7 @@ class _Writer:
         by_rule: dict[str, list[Mapping[str, object]]] = {}
         for row in rows:
             by_rule.setdefault(str(row.get("rule") or ""), []).append(row)
-        # WHY: render rules that own concrete window sites first so summary truncation never hides
-        # actionable site lines behind dozens of rule-level window counters.
+        # Show sites before counters when the summary is truncated.
         ordered = sorted(rules, key=lambda r: 0 if by_rule.get(str(r.get("rule") or "")) else 1)
         shown_rules, more_rules = self.cut(ordered)
         for rule in shown_rules:
@@ -288,8 +289,7 @@ class _Writer:
                 for h in _items(row.get("holds"))
                 if isinstance(h, Mapping)
             ]
-            # WHY: omit a single hold line when it repeats `missing` verbatim; keep multi-hold lists
-            # intact so `--all` truncation counts match Core's published hold count.
+            # Keep every hold unless the only one repeats the summary.
             if len(holds) == 1 and holds[0] == f"hold: {missing_text}":
                 holds = []
             shown_holds = holds if self.limit is None else holds[:HOLDS_SHOWN]
@@ -444,7 +444,6 @@ def _finding_group_key(row: Mapping[str, object]) -> tuple[str, str, str]:
 
 
 def _action(code: str) -> str:
-    """The words of a gap action that the core named, or the code when the shell has none."""
     return next((words for known, words in GAP_ACTIONS.items() if str(known) == code), code)
 
 

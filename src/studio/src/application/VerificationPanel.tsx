@@ -3,7 +3,7 @@ import { FindingPath } from "./DependencyMatrix.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fetchComparison, fetchItem } from "../api/studio-api.js";
 import type { StudioItem } from "../model/studio-model.js";
-import { selectFindings, shownStatus, type Verification, type VerificationFinding, type VerdictWord } from "../model/verification-model.js";
+import { fileLimitLabel, selectFindings, shownStatus, type Verification, type VerificationFinding, type VerdictWord } from "../model/verification-model.js";
 import type { VerificationState, VerificationSummary, Workspace } from "../workspace/contracts.js";
 import { canOpenScope } from "../workspace/workspace-state.js";
 import { Source } from "../inspector/index.js";
@@ -271,6 +271,7 @@ export function VerificationPanel({
       {head && verification && status ? <>
         <p id="verification-status" data-status={status}>
           <strong>{label(status)}</strong> · scope {verification.scope}
+          {verification.contract_mode === "static_structure" ? " · Static boundaries only. Runtime dispatch is unverified." : ""}
           {verification.revision.git_head ? ` · commit ${verification.revision.git_head.slice(0, 8)}${verification.revision.dirty ? " (dirty)" : ""}` : ""}
         </p>
         <ul id="verification-counts" aria-label="Rules by verdict">
@@ -360,7 +361,7 @@ export function VerificationPanel({
                   event.preventDefault();
                   event.currentTarget.click();
                 }
-              }}>{row.rule}: {row.cause}</summary>
+              }}>{row.rule}: {row.cause}{fileLimitLabel(row)}</summary>
                 <FindingPath finding={row} />
                 <p>Evidence {row.evidence.length ? row.evidence.join(", ") : "none listed"}</p>
                 <p>Rationale: {head?.rationales[row.rule] ?? "none published for this rule"}</p>

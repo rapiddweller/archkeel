@@ -5,11 +5,14 @@
 
 import json
 import re
+from pathlib import Path
 
 import pytest
 
 from archkeel.cli import core_arguments, core_exit, core_only
 from archkeel.cli.core_frame import CoreCommand
+from archkeel.explorer_mcp_contract import contract_handlers
+from archkeel.explorer_mcp_session import _Mode
 
 
 @pytest.mark.parametrize("command", [command.value for command in CoreCommand])
@@ -99,6 +102,8 @@ def test_contract_help_lists_typed_edit_operations_and_identifier_formats(
         "init_contract",
         "add_component",
         "add_interface",
+        "set_interface_members",
+        "A nonempty uses list creates a missing interface with operations: []",
         "add_operation",
         "set_operation",
         "add_grant",
@@ -108,8 +113,25 @@ def test_contract_help_lists_typed_edit_operations_and_identifier_formats(
         "set_layout",
         "module.path:Symbol",
         "interface.operation",
+        "ownership or topology.cycle_path",
+        "through: [] grants no operations",
+        "including future ones",
+        "provider interface's explicit optional uses groups",
+        "explicit operation grants no uses group",
+        "Do not overlap selectors",
+        "operations: [] and nonempty uses",
+        "Transporting a type does not grant access to its members",
     ):
         assert expected in text, (argv, expected, text)
+
+
+def test_mcp_contract_edit_help_describes_grant_selectors(tmp_path: Path) -> None:
+    handlers = list(contract_handlers(tmp_path, mode=_Mode.LIVE_PART))
+    edit = next(handler for handler in handlers if handler.__name__ == "contract_edit")
+    assert edit.__doc__ is not None
+    assert "ownership or topology.cycle_path" in edit.__doc__
+    assert "explicit operation grants no uses group" in edit.__doc__
+    assert "through: [] grants no operations" in edit.__doc__
 
 
 def test_studio_and_common_help_document_text_no_color_and_discovery(

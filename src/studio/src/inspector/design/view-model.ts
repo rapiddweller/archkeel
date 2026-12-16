@@ -71,6 +71,7 @@ interface ConsumerRow {
   basisLabel: string;
   /** Operation names, or the published text when an id names no operation. Empty means no list published. */
   used: readonly string[];
+  members: readonly string[];
 }
 
 // One interface as the Inspector shows it. It holds what `scope.interfaces` holds and nothing else.
@@ -153,7 +154,7 @@ function consumersOf(scope: DesignScope, id: string): readonly DependencyLink[] 
 const BASIS_LABEL: Record<DesignConsumer["basis"], string> = {
   calls: "declared call",
   "requires-through": "requires, through (text)",
-  declared: "declared grant (provider, interface and operation exist)",
+  declared: "declared grant",
 };
 
 const interfacesOf = (scope: DesignScope): readonly DesignInterface[] => interfaceItems(scope.interfaces);
@@ -177,8 +178,9 @@ function consumerRows(scope: DesignScope, declared: DesignInterface): readonly C
   return ordered.map(consumer => ({
     ref: componentRef(scope, consumer.componentId),
     basis: consumer.basis,
-    basisLabel: BASIS_LABEL[consumer.basis],
+    basisLabel: consumer.planned ? "planned grant (not active)" : BASIS_LABEL[consumer.basis],
     used: operationNames(declared, consumer.operationIds),
+    members: consumer.members ?? [],
   }));
 }
 

@@ -182,16 +182,18 @@ def test_explorer_keeps_a_proven_failure_an_independent_hold_and_a_disjoint_rule
                 "decided_by": "architect",
             }
         )
-        for rule_id, source, max_lines in (
+        for rule_id, source, limit in (
             ("FILE-SIZE-A", "src/a/a.ts", 1),
             ("FILE-SIZE-B", "src/b/t.ts", 500),
         ):
             contract["rules"].append(
                 {
                     "id": rule_id,
-                    "kind": "file_size",
+                    "kind": "limit",
+                    "metric": "physical_lines",
+                    "unit": "file",
                     "source": {"include": [source]},
-                    "max_lines": max_lines,
+                    "max": limit,
                     "rationale": "Limit the source file length.",
                     "provenance": ["README.md"],
                     "decided_by": "architect",

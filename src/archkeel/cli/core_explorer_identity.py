@@ -21,7 +21,7 @@ from .core_frame import CoreError
 from .native_scan import identity, tracked_and_unignored
 
 CONNECTORS = ".archkeel.connectors.json"
-# The name of the switch in `src/native/collect/src/rustc_facts_preparation.rs` (AD-1130).
+# The name of the switch in `src/engine/collection/runner/src/rustc_facts_preparation.rs` (AD-1130).
 _ALLOW_BUILD = "ARCHKEEL_ALLOW_BUILD"
 CARGO_MANIFEST = "Cargo.toml"
 CARGO_LOCK = "Cargo.lock"

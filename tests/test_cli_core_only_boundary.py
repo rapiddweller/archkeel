@@ -21,7 +21,7 @@ CORE_ONLY_VARIABLE = "ARCHKEEL_CORE_ONLY"
 
 
 def test_interrupted_discovery_identifies_the_scan_without_claiming_a_cause() -> None:
-    from archkeel.cli.core_frame import read_discovery
+    from archkeel.cli.core_document import read_discovery
     from archkeel.cli.core_json import CoreExecutionError
 
     with pytest.raises(CoreExecutionError, match=r"Discovery.*project.*signal 9"):
@@ -165,11 +165,12 @@ def test_a_collection_gap_detail_that_is_no_text_is_refused(detail: object) -> N
         _read(document)
 
 
-def test_a_collection_gap_has_no_other_extra_field() -> None:
-    document = _stated_once_frame()
-    document["collection_gaps"][0]["note"] = "x"
-    with pytest.raises(CoreError):
-        _read(document)
+def test_the_frame_schema_closes_a_collection_gap_and_the_topology() -> None:
+    from schema_oracle import FRAME, validator
+
+    gap = _stated_once_frame()["collection_gaps"][0]
+    assert validator(FRAME, "CollectionGap").is_valid(gap)
+    assert not validator(FRAME, "CollectionGap").is_valid({**gap, "note": "x"})
 
 
 def _document(status: Status) -> dict:

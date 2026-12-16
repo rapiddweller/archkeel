@@ -12,8 +12,199 @@ from studio_dataset import topology
 from test_explorer_review_drilldown import _pub
 
 from archkeel.explorer_finding import VerdictRows
+from archkeel.explorer_pages import ANSWER_BYTES
 from archkeel.explorer_queries import query
 from archkeel.explorer_source import location_reference
+
+
+@pytest.fixture(scope="session")
+def studio_assets() -> None:
+    return
+
+
+def test_oversized_hold_does_not_block_later_rows(tmp_path: Path) -> None:
+    rationale = "Limit file size. " * 1100
+    holds = [{"kind": "other", "reason": str(i), "gap_ids": []} for i in range(101)]
+    holds.insert(50, {"kind": "other", "reason": "x" * 17000, "gap_ids": ["large"]})
+    holds.insert(51, {"kind": "other", "reason": "many", "gap_ids": [f"G{i}" for i in range(800)]})
+
+    def store(db: sqlite3.Connection) -> None:
+        db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
+        frame = {
+            "rule_rationales": {"R": rationale},
+            "engineering": {"R": {"complete": False, "holds": holds, "sites": []}},
+        }
+        db.execute("INSERT INTO frame VALUES (?)", (json.dumps(frame),))
+
+    snap = _pub(
+        tmp_path,
+        "large.sqlite",
+        topology([], 3, part=False),
+        VerdictRows("UNKNOWN", 1, 0, 0, "d", {}, (), (), {}),
+        store,
+    )
+    args = {"view": "contract", "section": "engineering", "rule": "R", "limit": 25}
+    cursor = ""
+    rows = []
+    detail_row = ""
+    while True:
+        page = query(snap, tmp_path, "engineering_review", args | {"cursor": cursor})
+        assert len(json.dumps(page).encode()) <= ANSWER_BYTES
+        for row in page["items"]:
+            if row.get("detail_truncated"):
+                detail_row = row["detail_row"]
+                parts = []
+                detail_cursor = ""
+                while True:
+                    detail = query(
+                        snap,
+                        tmp_path,
+                        "engineering_review",
+                        args | {"detail_row": row["detail_row"], "detail_cursor": detail_cursor},
+                    )
+                    assert len(json.dumps(detail).encode()) <= ANSWER_BYTES
+                    parts.append(detail["text"])
+                    detail_cursor = detail["next_cursor"]
+                    if not detail_cursor:
+                        break
+                row = json.loads("".join(parts))
+            rows.append(row)
+        assert page["truncated"] == (len(rows) < page["total"])
+        if not page["truncated"]:
+            break
+        cursor = page["next_cursor"]
+        assert cursor and len(rows) <= page["total"]
+    assert len(rows) == page["total"] == 903
+    assert rows[0]["rationale"] == rationale
+    assert {row["reason"] for row in rows if row.get("kind") == "engineering hold"} == {
+        hold["reason"] for hold in holds
+    }
+    assert [row["gap_ids"][0] for row in rows if row.get("reason") == "many"] == [
+        f"G{i}" for i in range(800)
+    ]
+    assert [row["reason"] for row in rows if row.get("reason", "").isdecimal()] == [
+        str(i) for i in range(101)
+    ]
+    with pytest.raises(ValueError, match="cursor"):
+        query(
+            snap, tmp_path, "engineering_review", args | {"rule": "other", "detail_row": detail_row}
+        )
+
+
+def test_missing_inventory_stays_visible_under_a_rule_filter(tmp_path: Path) -> None:
+    hold = {
+        "kind": "reply_refused",
+        "reason": "missing input: no valid collector reply",
+        "gap_ids": [],
+    }
+
+    def store(db: sqlite3.Connection) -> None:
+        db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
+        frame = {"engineering_unavailable": hold, "verification": {"rules": [], "gaps": []}}
+        db.execute("INSERT INTO frame VALUES (?)", (json.dumps(frame),))
+
+    snap = _pub(
+        tmp_path,
+        "missing.sqlite",
+        topology([], 3, part=False),
+        VerdictRows("UNKNOWN", 1, 0, 0, "d", {}, (), (), {}),
+        store,
+    )
+    args = {"view": "contract", "section": "engineering", "rule": "PYTHON-DEFAULT/app/getattr"}
+    page = query(snap, tmp_path, "engineering_review", args)
+    assert page["engineering_unavailable"] == hold
+    assert not page["items"] and page["total"] == 0 and not page["truncated"]
+
+
+def test_engineering_pages_keep_coverage_sites_and_sources_apart_from_decisions(
+    tmp_path: Path,
+) -> None:
+    data = topology([], 3, part=False)
+    data["modules"] = [{"name": "m", "path": "m.py", "component": "flat-1"}]
+    reference = location_reference("m.py", 1)
+
+    def store(db: sqlite3.Connection) -> None:
+        db.execute("UPDATE location SET digest=? WHERE id=?", ("digest", reference))
+        db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
+        frame = {
+            "verification": {"rules": [{"id": "R", "status": "FAIL"}]},
+            "rule_rationales": {"getattr": "Avoid dynamic access.", "R": "Unrelated."},
+            "engineering": {
+                "getattr": {
+                    "complete": False,
+                    "holds": [{"kind": "other", "reason": "missing input", "gap_ids": ["G"]}],
+                    "sites": [{"fact_ids": ["F"], "evidence": ["E"], "source": "m"}],
+                },
+                "hasattr": {
+                    "complete": True,
+                    "holds": [],
+                    "sites": [],
+                    "files": {
+                        "selected": 3,
+                        "read": 3,
+                        "by_component": {"flat-1": 2},
+                        "unattributed": 1,
+                    },
+                },
+            },
+            "locations": {"E": {"path": "m.py", "line": 1}},
+        }
+        db.execute("INSERT INTO frame VALUES (?)", (json.dumps(frame),))
+
+    snap = _pub(
+        tmp_path,
+        "engineering.sqlite",
+        data,
+        VerdictRows("FAIL", 1, 0, 0, "d", {}, (), (), {}),
+        store,
+    )
+
+    def read(**args):
+        return query(snap, tmp_path, "engineering_review", {"view": "contract", **args})
+
+    options = {"section": "engineering", "rule": "getattr", "limit": 1}
+    first = read(**options)
+    assert first["total"] == 3 and first["truncated"]
+    assert first["items"] == [
+        {"kind": "engineering coverage", "rule": "getattr", "complete": False}
+    ]
+    second = read(**options, cursor=first["next_cursor"])
+    assert second["items"][0]["kind"] == "engineering hold"
+    assert second["items"][0]["gap_ids"] == ["G"]
+    third = read(**options, cursor=second["next_cursor"])
+    assert third["total"] == 3 and third["next_cursor"] is None
+    assert third["items"][0]["kind"] == "engineering observation"
+    assert third["items"][0]["fact_ids"] == ["F"]
+    assert third["items"][0]["source_references"] == [reference]
+    assert "status" not in third["items"][0]
+    assert read(section="engineering")["total"] == 4
+    assert first["rationales"] == {"getattr": "Avoid dynamic access."}
+    assert third["rationales"] == {"getattr": "Avoid dynamic access."}
+    covered = {
+        "kind": "engineering coverage",
+        "rule": "hasattr",
+        "complete": True,
+        "files_selected": 3,
+        "files_read": 3,
+        "files_unattributed": 1,
+    }
+    assert read(section="engineering", rule="hasattr")["items"] == [covered]
+    # The filter keeps each rule's coverage and holds, so zero hits differ from no measurement.
+    in_one = read(section="engineering", component="flat-1")["items"]
+    assert [i["kind"] for i in in_one] == [
+        "engineering coverage",
+        "engineering hold",
+        "engineering observation",
+        "engineering coverage",
+    ]
+    assert in_one[2] == third["items"][0]
+    # One read file has no unique owner, so the component count is not proven complete.
+    assert in_one[3] == covered | {"component_files": 2, "component_proven": False}
+    empty = read(section="engineering", rule="hasattr", component="flat-2")
+    assert empty["items"] == [covered | {"component_files": 0, "component_proven": False}]
+    assert read(section="engineering", component="flat-2")["total"] == 3
+    with pytest.raises(ValueError, match="cursor"):
+        read(rule="getattr", cursor=first["next_cursor"])
 
 
 def test_basis_and_impact_keep_distinct_links_and_scope(tmp_path: Path) -> None:

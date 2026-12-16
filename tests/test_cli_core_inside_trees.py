@@ -278,8 +278,7 @@ def test_the_binding_refuses_incomplete_or_changed_file_identity(
     result = json.loads(capsys.readouterr().out)
     # AD-735: a refusal has no verdict, so its status is null.
     assert result["status"] is None
-    # The schema of the frame refuses a missing list before the binding reads it.
-    assert result["refusal"]["kind"] == ("core_error" if fault == "no-list" else "request_mismatch")
+    assert result["refusal"]["kind"] == "request_mismatch"
 
 
 def test_a_tree_of_nested_nodes_starts_one_core_process(

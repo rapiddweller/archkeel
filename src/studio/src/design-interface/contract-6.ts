@@ -71,7 +71,7 @@ export type OperationRef = string;
 export type ModulePath = string;
 
 /**
- * REVIEW ONLY. Entry points #/$defs/RootNode (repository root), #/$defs/ChildNode (every other file) and #/$defs/LayoutFile (.archkeel.layout.json); the path decides. The schema is a necessary-condition filter: patterns are HINTS written beside the reader predicates (copied from native/contract/src/names.rs and policy/reference.rs); parity.py runs the corpus through predicate, pattern and today's Core. Rule kinds and fields come from archkeel_contract::rule_forms().
+ * Entry points are RootNode, ChildNode and LayoutFile. The file path selects the entry point. Semantic rules need checks beyond JSON Schema.
  */
 export interface ContractParts {
   interface?: Interface;
@@ -81,9 +81,15 @@ export interface ContractParts {
 export interface Interface {
   id: Slug;
   /**
+   * An empty list requires at least one member grant in `uses`.
+   */
+  operations: Operation[];
+  /**
+   * Explicit member grants on types of this component. Only a whole-interface selector grants them.
+   *
    * @minItems 1
    */
-  operations: [Operation, ...Operation[]];
+  uses?: [Use, ...Use[]];
 }
 export interface Operation {
   name: Name;
@@ -148,6 +154,13 @@ export interface Tuple {
    */
   tuple: [TypeExpr, TypeExpr, ...TypeExpr[]];
 }
+/**
+ * The members of one provider type that the consumer may use: methods, fields or variants. Without an entry the consumer may name and pass the type, and use no member.
+ */
+export interface Use {
+  type: Name;
+  members: Name[];
+}
 export interface Field {
   name: Name;
   type: TypeExpr;
@@ -172,7 +185,7 @@ export interface Grant {
    */
   lifecycle?: "planned";
   /**
-   * REQUIRED: the operations the consumer may call, `interface.operation`. There is no default: an absent `through` is refused, so a provider that gains an operation never widens an existing grant. `[]` grants no operation.
+   * Required. Select an entire `interface` or one `interface.operation`. An entire interface grants its active operations with explicit bindings and its declared member uses. `[]` grants neither.
    */
   through: OperationRef[];
   /**
@@ -184,6 +197,12 @@ export interface Grant {
    */
   modules?: [ModulePath, ...ModulePath[]];
   /**
+   * Transport these provider types without granting any members.
+   *
+   * @minItems 1
+   */
+  types?: [Name, ...Name[]];
+  /**
    * @minItems 1
    */
   uses?: [Use, ...Use[]];
@@ -193,11 +212,4 @@ export interface Grant {
    * @minItems 1
    */
   constants?: [Name, ...Name[]];
-}
-/**
- * The members of one provider type that the consumer may use: methods, fields or variants. Without an entry the consumer may name and pass the type, and use no member.
- */
-export interface Use {
-  type: Name;
-  members: Name[];
 }

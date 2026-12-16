@@ -86,8 +86,8 @@ def test_provider_interface_shows_signature_types_and_consumers(
             ".map(b => b.closest('li').innerText.split('\\n')[0])"
         )
         assert set(rows) == {
-            "orchestrationdeclared grant (provider, interface and operation exist)",
-            "publisherdeclared grant (provider, interface and operation exist)",
+            "orchestrationdeclared grant",
+            "publisherdeclared grant",
         }
         # The interface selection does not replace the component selection.
         assert (

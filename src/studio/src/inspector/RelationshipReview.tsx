@@ -117,7 +117,9 @@ function FindingDetails({ finding, snapshot, focused }: {
       {evidence.length > 0 && <div className="inspector-muted">Evidence IDs: <code>{evidence.join(", ")}</code></div>}
     </>}
     {finding.observed_binding && <div className="inspector-muted">Observed binding: <code>{finding.observed_binding}</code></div>}
-    {finding.contract_declaration && <div className="inspector-muted">Contract declaration: <code>{finding.contract_declaration}</code></div>}
+    {finding.contract_declaration && <div className="inspector-muted">Contract declaration: <code>{
+      typeof finding.contract_declaration === "string" ? finding.contract_declaration : JSON.stringify(finding.contract_declaration)
+    }</code></div>}
     {finding.guidance && <div className="inspector-muted" data-finding-guidance="">Fix: {finding.guidance}</div>}
     <LocationButtons snapshot={snapshot} locations={finding.locations} references={finding.source_references}
       prefix={finding.id ?? "finding"} focused={focused} />

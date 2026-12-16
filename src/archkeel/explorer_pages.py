@@ -37,16 +37,36 @@ def bounded(answer: dict[str, object]) -> dict[str, object]:
     return answer
 
 
-def fit_page(render: Callable[[int], dict[str, object]], start_shown: int) -> dict[str, object]:
+def fit_page(
+    render: Callable[[int], dict[str, object]], start_shown: int, budget: int = ANSWER_BYTES
+) -> dict[str, object]:
     """Keep at least one result when available so the caller can advance or reject the row."""
     low, high = min(1, start_shown), start_shown
     best = None
     while low < high:
         middle = (low + high + 1) // 2
         candidate = render(middle)
-        if len(json.dumps(candidate).encode()) <= ANSWER_BYTES:
+        if len(json.dumps(candidate).encode()) <= budget:
             low = middle
             best = candidate
         else:
             high = middle - 1
     return best if best is not None else render(low)
+
+
+def detail_page(snapshot: str, row: str, text: str, cursor: str, scope: str) -> dict[str, object]:
+    """Page the JSON text of an independently addressable row."""
+    offset = parse_cursor(cursor, scope, len(text), "detail")
+
+    def render(size: int) -> dict[str, object]:
+        end = offset + size
+        return {
+            "snapshot": snapshot,
+            "detail_row": row,
+            "offset": offset,
+            "text": text[offset:end],
+            "total": len(text),
+            "next_cursor": f"{scope}:{end}" if end < len(text) else None,
+        }
+
+    return bounded(fit_page(render, len(text) - offset, ANSWER_BYTES - 1024))

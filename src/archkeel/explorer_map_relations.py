@@ -306,16 +306,15 @@ def collect_grants(
     for (raw,) in db.execute(f"SELECT body FROM relation WHERE {where} ORDER BY id", params):
         body: Row = json.loads(raw)
         src, dst = str(body.get("source_name") or ""), str(body.get("target_name") or "")
-        uses: object = body.get("uses")
-        if uses is None and src in docs:
-            uses = next(
-                (
-                    r.get("uses")
-                    for r in dict_list(docs[src].get("requires"))
-                    if r.get("component") == dst
-                ),
-                None,
+        declared = (
+            next(
+                (r for r in dict_list(docs[src].get("requires")) if r.get("component") == dst),
+                {},
             )
+            if src in docs
+            else {}
+        )
+        uses = body.get("uses", declared.get("uses"))
         grants.append(
             {
                 "id": body["id"],
@@ -325,6 +324,7 @@ def collect_grants(
                 "granted_operations": str_list(body.get("granted_operations")),
                 "through": str_list(body.get("through")),
                 "type_bindings": str_list(body.get("type_bindings")),
+                "types": str_list(declared.get("types")),
                 "uses": list(uses) if isinstance(uses, list) else [],
                 "rationale": body.get("rationale"),
                 "decided_by": body.get("decided_by"),

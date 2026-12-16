@@ -126,7 +126,14 @@ def test_missing_compiler_users_cannot_convict_a_reexport(
         },
         rules=(
             rule("USERS", "unused_public", source="native.base_crate.inner"),
-            rule("SIZE", "file_size", source={"include": ["**/*.rs"]}, max_lines=1),
+            rule(
+                "SIZE",
+                "limit",
+                metric="physical_lines",
+                unit="file",
+                source={"include": ["**/*.rs"]},
+                max=1,
+            ),
         ),
     )
     _, document = outcome(root, allow_build=False)

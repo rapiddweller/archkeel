@@ -20,6 +20,33 @@ def studio_assets() -> None:
     return
 
 
+@pytest.mark.parametrize("size, delivered", [(9500, 1), (18000, 0)])
+def test_keep_a_grant_when_it_fits_with_the_first_site(size: int, delivered: int) -> None:
+    grant = {"uses": [{"type": "Item", "members": ["x" * size]}]}
+    site = {"id": 1, "binding": "Item.read"}
+    answer = fit_review_answer(
+        {
+            "contract_grants": [grant],
+            "observed_accesses": [site],
+            "findings": [{"id": i, "detail": "y" * 1000} for i in range(8)],
+        },
+        has_scan=True,
+        grant_count=1,
+        total=1,
+        offset=0,
+        scope="scope",
+        scope_desc="pair:consumer->provider",
+        unres_count=0,
+        boundary_for=lambda _: None,
+    )
+    assert len(json.dumps(answer).encode()) <= 16 * 1024
+    assert answer["observed_accesses"] == [site]
+    assert answer["contract_grants"] == [grant][:delivered]
+    assert answer["drilldown"]["findings"]["total"] == 8
+    if not delivered:
+        assert answer["drilldown"]["contract_grants"]["total"] == 1
+
+
 def test_large_provider_metadata_does_not_consume_every_access_page() -> None:
     accesses = [{"id": i, "payload": "x" * 300} for i in range(255)]
     modules = [{"name": f"module_{i}", "detail": "y" * 160} for i in range(80)]

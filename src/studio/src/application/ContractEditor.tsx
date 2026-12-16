@@ -76,7 +76,7 @@ export function ContractEditor({ draft, hint, enforcement }: { draft: ContractDr
     <Choose id="ce-component" label="Component" value={component} options={ids} onChange={setChosen} />
     {document ? <section aria-label="Component">
       <ComponentFields component={component} document={document} stage={draft.stage} />
-      <InterfaceEditor component={component} document={document} stage={draft.stage} enforcement={enforcement} />
+      <InterfaceEditor component={component} document={document} all={documents} stage={draft.stage} enforcement={enforcement} />
       <DependencyEditor key={component} component={component} document={document} ids={ids} all={documents} stage={draft.stage} />
     </section> : <p>Choose a component.</p>}
     <NewComponent draft={draft} parentId={component} />

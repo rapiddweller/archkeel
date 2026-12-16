@@ -6,7 +6,13 @@ own built-in check, for example `PYTHON-DEFAULT/app/string_literal_compare`.
 An existing rule covering the entire namespace keeps its ID. Verification
 reports built-in and declared checks separately.
 
-## What fails
+Set `"contract_mode": "structural"` in the root `.archkeel.json` to publish
+the five automatic checks as engineering observations instead. Each namespace
+keeps all five inventories, even when a declared rule covers the same sites.
+Declared rules still decide conformity. An observation never approves a window.
+See [AD-4104](decisions/ad-4104-separate-structural-rules-from-engineering-observations.md).
+
+## What fails under a binding check
 
 The collector reads the Python AST. These expressions produce a violation
 at the written comparison, even if a different form remains unresolved.

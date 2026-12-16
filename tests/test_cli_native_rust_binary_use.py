@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -69,6 +70,8 @@ def test_written_sites_count_only_production_uses(
             "pub fn run() { let _ = base_crate::Used; }\n"
             "#[test] fn only_test() { let _ = base_crate::TestOnly; }\n"
             '#[cfg(feature = "fixture")] fn helper() { let _ = base_crate::TestOnly; }\n'
+            'fn nested() { #[cfg(feature = "fixture")] let _ = base_crate::TestOnly; }\n'
+            '#[cfg(any(feature = "fixture", missing_cfg))] fn still_unbuilt() {}\n'
         ),
     }
     root = repository(
@@ -81,6 +84,12 @@ def test_written_sites_count_only_production_uses(
     with (root / "archkeel.toml").open("a") as config:
         config.write("exclude_test_sources = true\n")
     _rustc_accepts(root)
+    subprocess.run(
+        ["cargo", "check", "--locked", "--offline", "--features", "app/fixture"],
+        cwd=root / "crates",
+        capture_output=True,
+        check=True,
+    )
     result = validate(root)
     unknown = {
         gap["subject"].rsplit(":", 1)[-1]
@@ -88,6 +97,15 @@ def test_written_sites_count_only_production_uses(
         if gap["kind"] == "interface.usage_unknown"
     }
     assert unknown == {"Unused", "TestOnly"}, result["gaps"]
+    frame = result["frame"]
+    causes = [
+        cause
+        for cause in frame["verification"]["access_causes"]
+        if cause["example"]["reason"] == "written site does not resolve cross-component port"
+    ]
+    assert len(causes) == 1, causes
+    assert causes[0]["count"] == 1, causes
+    assert [site["line"] for site in causes[0]["locations"]] == [5], causes
 
 
 @needs_rustc_dev

@@ -12,7 +12,7 @@ from collections.abc import Callable
 from contextlib import ExitStack
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol, TypeVar
+from typing import TYPE_CHECKING, Literal, Protocol, TypeVar
 
 from .cli.core_binary import installed_version, locate_core
 from .cli.core_binding import ProjectRoot
@@ -150,14 +150,19 @@ def _verdict_tools(
         cursor: str = "",
         limit: int = 8,
         hide_tests: bool = False,
+        section: Literal["", "engineering"] = "",
+        detail_row: str = "",
+        detail_cursor: str = "",
     ) -> Row:
         """Find prompts and tools via view=catalog with principle=SPOT or question=Q11.
         In Discovery use view=coupling for imports and children for observed declarations.
         Surface and dependencies need components. Filter view=findings by question or rule.
         Use view=contract with rule, declaration or component to follow published evidence.
+        Select section=engineering to read only observations, coverage and holds.
         Finding links cite the published contract reference, not proof that the declaration exists.
         verified identifies the scan type. Read check_status_counts even for zero files.
-        Pass snapshot to bind follow-ups to this scan. Page with next_cursor and limit 1..25."""
+        Pass snapshot to bind follow-ups to this scan. Page with next_cursor and limit 1..25.
+        For a truncated row, pass detail_row and page its text with detail_cursor."""
         return page(
             "engineering_review",
             view=view,
@@ -167,6 +172,9 @@ def _verdict_tools(
             principle=principle,
             rule=rule,
             declaration=declaration,
+            section=section,
+            detail_row=detail_row,
+            detail_cursor=detail_cursor,
             hide_tests=hide_tests,
             cursor=cursor,
             limit=limit,
@@ -192,11 +200,15 @@ def _verdict_tools(
         match: str | None = None,
         snapshot: str | None = None,
         observed_binding: str | None = None,
+        detail_row: str = "",
+        detail_cursor: str = "",
     ) -> Row:
         """Group by pair and cause with group_by=pair_cause. Use group_by=pair_binding to
         rank repeated accesses by observed binding. For details set match to the grouping,
         copy cause, endpoints and observed_binding if present. Omit null values to match
-        only null. Keep the same snapshot and rule filters. Limit 1..100, default 25."""
+        only null. Keep the same snapshot and rule filters. Limit 1..100, default 25.
+        For a row with detail_truncated, pass its finding_row as detail_row. Follow detail_cursor.
+        Join the text parts in order and decode the JSON to recover the complete finding."""
         return page(
             "findings",
             expected=snapshot,
@@ -210,6 +222,8 @@ def _verdict_tools(
             group_by=group_by or None,
             match=match,
             observed_binding=observed_binding,
+            detail_row=detail_row or None,
+            detail_cursor=detail_cursor or None,
         )
 
     def unknowns(kind: str = "", cursor: str = "", limit: int = 25) -> Row:

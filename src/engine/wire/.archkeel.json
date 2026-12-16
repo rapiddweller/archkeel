@@ -1,0 +1,313 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "native-wire",
+  "responsibilities": ["The collector wire that every native collector shares: requests and replies."],
+  "forbidden_responsibilities": ["Reading source of any language, and using a collector crate."],
+  "requires": [
+    {
+      "component": "native-facts",
+      "rationale": "wire encodes and decodes collector requests and replies using typed kernel records and envelope structures.",
+      "through": [],
+      "uses": [
+        {
+          "type": "Capabilities",
+          "members": ["of"]
+        },
+        {
+          "type": "Coverage",
+          "members": ["measures", "of"]
+        },
+        {
+          "type": "Facts",
+          "members": [
+            "adapter",
+            "capabilities",
+            "candidate_evidence",
+            "coverage",
+            "direct_calls",
+            "evidence",
+            "excluded_sources",
+            "files",
+            "imports",
+            "indirect_calls",
+            "inputs",
+            "namespace_packages",
+            "owned_files",
+            "page_loads",
+            "profile",
+            "profile_limits",
+            "provider_bindings",
+            "runtime",
+            "scope_premise",
+            "sections",
+            "source",
+            "source_call_candidates",
+            "state",
+            "type_shapes",
+            "uncertain_reexports",
+            "validation",
+            "written_sites"
+          ]
+        },
+        {
+          "type": "IntoSection",
+          "members": ["section", "section_name"]
+        },
+        {
+          "type": "ProtocolVersion",
+          "members": ["as_str"]
+        },
+        {
+          "type": "Provenance",
+          "members": ["adapter", "profile", "runtime"]
+        },
+        {
+          "type": "Reply",
+          "members": ["facts", "protocol_version", "provider_sources"]
+        },
+        {
+          "type": "Request",
+          "members": ["dart", "python", "rust", "typescript", "validate", "protocol_version", "resolver", "scope", "snapshot", "excludes_test_sources"]
+        },
+        {
+          "type": "Source",
+          "members": ["of", "source_digest"]
+        },
+        {
+          "type": "Version",
+          "members": ["as_str", "compressed"]
+        }
+      ],
+      "decided_by": "agent",
+      "types": ["AnalysisCapabilities", "DartRequest", "Declared", "Fields", "Kind", "OperationAnchor", "PythonRequest", "RustRequest", "TypeScriptRequest"]
+    }
+  ],
+  "decided_by": "architect",
+  "layer": "transport",
+  "provides": [
+    {
+      "id": "public",
+      "operations": [
+        {
+          "name": "assemble",
+          "binding": "native.archkeel_wire.typed:assemble"
+        },
+        {
+          "name": "decode",
+          "binding": "native.archkeel_wire.request:decode"
+        },
+        {
+          "name": "decode_dart",
+          "binding": "native.archkeel_wire.request:decode_dart"
+        },
+        {
+          "name": "decode_python",
+          "binding": "native.archkeel_wire.request:decode_python"
+        },
+        {
+          "name": "decode_rust",
+          "binding": "native.archkeel_wire.request:decode_rust"
+        },
+        {
+          "name": "encode_stream",
+          "binding": "native.archkeel_wire.stream:encode_stream"
+        }
+      ]
+    },
+    {
+      "id": "stream-records",
+      "operations": [],
+      "uses": [
+        {
+          "type": "RecordWriter",
+          "members": ["write", "write_all"]
+        }
+      ]
+    },
+    {
+      "id": "stream-sections",
+      "operations": [],
+      "uses": [
+        {
+          "type": "SectionSink",
+          "members": ["write_typed_section"]
+        }
+      ]
+    },
+    {
+      "id": "header",
+      "operations": [],
+      "uses": [
+        {
+          "type": "Head",
+          "members": ["provenance", "git_head", "dirty", "scope", "sections", "features", "constructs", "inputs", "source_digest", "files", "imports", "validation"]
+        }
+      ]
+    },
+    {
+      "id": "trailer",
+      "operations": [],
+      "uses": [
+        {
+          "type": "Tail",
+          "members": ["measures", "selected_files", "files_read", "gaps", "evidence"]
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "record",
+      "name": "Head",
+      "binding": "native.archkeel_wire.stream:Head",
+      "fields": [
+        {
+          "name": "provenance",
+          "type": "native-facts.Provenance"
+        },
+        {
+          "name": "git_head",
+          "type": "text"
+        },
+        {
+          "name": "dirty",
+          "type": "text"
+        },
+        {
+          "name": "scope",
+          "type": {
+            "list": "text"
+          }
+        },
+        {
+          "name": "sections",
+          "type": {
+            "list": "text"
+          }
+        },
+        {
+          "name": "features",
+          "type": {
+            "list": "text"
+          }
+        },
+        {
+          "name": "constructs",
+          "type": {
+            "list": {
+              "tuple": ["text", "text"]
+            }
+          }
+        },
+        {
+          "name": "inputs",
+          "type": {
+            "list": "native-facts.Input"
+          }
+        },
+        {
+          "name": "source_digest",
+          "type": {
+            "optional": "text"
+          }
+        },
+        {
+          "name": "files",
+          "type": {
+            "list": "native-facts.FileFact"
+          }
+        },
+        {
+          "name": "imports",
+          "type": {
+            "list": "native-facts.Target"
+          }
+        },
+        {
+          "name": "validation",
+          "type": "native-facts.Validation"
+        }
+      ]
+    },
+    {
+      "kind": "opaque",
+      "name": "RecordWriter",
+      "binding": "native.archkeel_wire.stream:RecordWriter",
+      "methods": [
+        {
+          "name": "write"
+        },
+        {
+          "name": "write_all"
+        }
+      ]
+    },
+    {
+      "kind": "opaque",
+      "name": "SectionSink",
+      "binding": "native.archkeel_wire.stream:SectionSink",
+      "methods": [
+        {
+          "name": "write_typed_section"
+        }
+      ]
+    },
+    {
+      "kind": "opaque",
+      "name": "Sections",
+      "binding": "native.archkeel_wire.stream:Sections",
+      "methods": [
+        {
+          "name": "write_typed_section"
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "Tail",
+      "binding": "native.archkeel_wire.stream:Tail",
+      "fields": [
+        {
+          "name": "measures",
+          "type": {
+            "optional": {
+              "list": "native-facts.FileMeasures"
+            }
+          }
+        },
+        {
+          "name": "selected_files",
+          "type": {
+            "list": "text"
+          }
+        },
+        {
+          "name": "files_read",
+          "type": "integer"
+        },
+        {
+          "name": "gaps",
+          "type": {
+            "list": "native-facts.Record"
+          }
+        },
+        {
+          "name": "evidence",
+          "type": {
+            "list": "native-facts.Evidence"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "opaque",
+      "name": "TypedSections",
+      "binding": "native.archkeel_wire.typed:TypedSections",
+      "methods": [
+        {
+          "name": "write_typed_section"
+        }
+      ]
+    }
+  ]
+}

@@ -15,7 +15,45 @@ endif
 .PHONY: native-test-compiler type-reach-setup gate full-test ci ci-check ci-core-check ci-pr-check ci-pr-static decision-index fast-test pr-native-lint pr-gate pr-gate-report pr-precheck pr-selected-test ci-artifacts-clean check test typescript-compiler-check lint typecheck flutter-demo-check compass-pinned-build plugin plugin-release build sdist smoke release-check studio-ui-install studio-typecheck studio-ui-generate studio-ui-check studio-ui-assets core core-run native-check native-test native-fmt native-driver-fmt native-clippy native-clippy-min native-clippy-features native-deny self-check self-check-run native-report rustc-facts-e2e rustc-facts-clippy native-tools cargo-deny-install native-wheel report-gallery
 
 # These stages consume the previous stage's success, even with make -j.
-.NOTPARALLEL: gate full-test release-check ci ci-check ci-core-check ci-pr-check ci-pr-static pr-gate
+.NOTPARALLEL: gate full-test release-check ci ci-check ci-core-check ci-pr-check ci-pr-static pr-gate schemas
+
+GENERATED_SCHEMAS := \
+	schema/archkeel-contract-6.schema.json \
+	schema/archkeel-edit-outcomes-1.json \
+	schema/archkeel-core-contract-2.schema.json \
+	schema/archkeel-core-frame-2.schema.json \
+	schema/archkeel-core-refusal-1.schema.json \
+	src/engine/facts/schema/archkeel-facts-15.schema.json \
+	src/engine/facts/schema/archkeel-request.schema.json
+HANDWRITTEN_SCHEMAS := schema/archkeel.schema.json schema/studio-map-page.schema.json schema/studio-proposals.schema.json
+
+.PHONY: schemas schema-inventory $(GENERATED_SCHEMAS)
+
+schema-inventory:
+	@printf '%s\n' $(GENERATED_SCHEMAS) $(HANDWRITTEN_SCHEMAS)
+
+schemas: $(GENERATED_SCHEMAS) studio-ui-generate
+
+schema/archkeel-contract-6.schema.json:
+	cd src/engine && ARCHKEEL_CONTRACT_SCHEMA_OUT="$(CURDIR)/$@" cargo test --locked -p archkeel-contract --lib -- --ignored write_the_contract_schema
+
+schema/archkeel-edit-outcomes-1.json:
+	cd src/engine && cargo test --locked -p archkeel-core --bin archkeel-core -- --ignored write_outcomes_file
+
+schema/archkeel-core-contract-2.schema.json:
+	cd src/engine && cargo test --locked -p archkeel-core --bin archkeel-core -- --ignored write_contract_schema
+
+schema/archkeel-core-frame-2.schema.json:
+	cd src/engine && cargo test --locked -p archkeel-core --bin archkeel-core -- --ignored write_the_frame_schema
+
+schema/archkeel-core-refusal-1.schema.json:
+	cd src/engine && cargo test --locked -p archkeel-core --bin archkeel-core -- --ignored write_the_refusal_schema
+
+src/engine/facts/schema/archkeel-facts-15.schema.json:
+	cd src/engine && cargo test --locked -p archkeel-facts --lib -- --ignored write_the_schema
+
+src/engine/facts/schema/archkeel-request.schema.json:
+	cd src/engine && cargo test --locked -p archkeel-facts --lib -- --ignored write_the_request_schema
 
 ci: ci-check
 
@@ -30,7 +68,7 @@ studio-ui-install:
 	npm ci --prefix tools/browser-runtime --no-audit --no-fund
 
 studio-typecheck: studio-ui-install
-	cd src/native && cargo test --locked -p archkeel-typescript-collector studio_typecheck -- --ignored
+	cd src/engine && cargo test --locked -p archkeel-typescript-collector studio_typecheck -- --ignored
 
 studio-ui-generate: studio-typecheck
 	$(UV) run --locked python tools/studio_ui.py
@@ -86,21 +124,21 @@ pr-precheck:
 pr-gate-report: core
 	$(UV) run --locked python tools/pr_report.py --mode report --base "$(PR_BASE)"
 
-# AD-756: Rust format and lint in the PR gate when the change touches src/native/: `cargo fmt --check` for the
+# AD-756: Rust format and lint in the PR gate when the change touches src/engine/: `cargo fmt --check` for the
 # whole workspace (about 2 s) and `clippy -D warnings` for the touched crates only (tools/native_touched.py).
 # PR_HOSTED=1 (the hosted PR gate): the `native` job runs `native-check` (the same fmt, the driver rustfmt and
 # the workspace clippy), so this recipe leaves out each of them. A local run keeps all of them.
 pr-native-lint:
 	@crates="$$($(UV) run --locked python tools/native_touched.py "$(PR_BASE)")"; \
-	if [ -z "$$crates" ]; then echo "native lint: src/native/ is unchanged, nothing to check"; exit 0; fi; \
+	if [ -z "$$crates" ]; then echo "native lint: src/engine/ is unchanged, nothing to check"; exit 0; fi; \
 	status=0; \
 	echo "native lint: fmt and clippy for '$$crates'"; \
 	if [ -z "$(PR_HOSTED)" ]; then \
-		(cd src/native && cargo fmt --all -- --check) || status=1; \
-		(cd src/native && rustfmt --edition 2021 --check ../../tools/rustc-facts/src/main.rs) || status=1; \
+		(cd src/engine && cargo fmt --all -- --check) || status=1; \
+		(cd src/engine && rustfmt --edition 2021 --check ../../tools/rustc-facts/src/main.rs) || status=1; \
 	fi; \
 	if [ -z "$(PR_HOSTED)" ] && [ "$$crates" != "-" ]; then \
-		(cd src/native && cargo clippy --locked --all-targets $$crates -- -D warnings) || status=1; \
+		(cd src/engine && cargo clippy --locked --all-targets $$crates -- -D warnings) || status=1; \
 	fi; exit $$status
 
 pr-selected-test: core
@@ -130,57 +168,57 @@ CARGO_DENY_VERSION := 0.20.2
 CARGO_DENY_SHA256 := 9f12ed4c49936e09b48bf862b595cde2fe64fcbd9d74dfacac6131ca824c8d5f
 CARGO_AUDITABLE_VERSION := 0.7.7
 
-# AD-674: the Python tests of src/native/ (tools/areas.py) run in the area jobs of the main tier, so native-check
+# AD-674: the Python tests of src/engine/ (tools/areas.py) run in the area jobs of the main tier, so native-check
 # holds the Rust checks only. The system check runs through self-check: with
 # compiler facts (AD-1047) its 9 cold `cargo check` runs do not fit into the 15-minute job of native-check.
-# Rust code in src/native/ (AD-316). Run from src/native/ so that rust-toolchain.toml selects the toolchain.
+# Rust code in src/engine/ (AD-316). Run from src/engine/ so that rust-toolchain.toml selects the toolchain.
 native-check:
 	$(MAKE) -k native-fmt native-driver-fmt native-clippy native-clippy-min native-clippy-features native-deny native-test
 
 native-fmt:
-	cd src/native && cargo fmt --all --check
+	cd src/engine && cargo fmt --all --check
 
 native-driver-fmt:
-	cd src/native && rustfmt --edition 2021 --check ../../tools/rustc-facts/src/main.rs
+	cd src/engine && rustfmt --edition 2021 --check ../../tools/rustc-facts/src/main.rs
 
 native-clippy:
-	cd src/native && cargo clippy --locked --all-targets -- -D warnings
+	cd src/engine && cargo clippy --locked --all-targets -- -D warnings
 
 native-clippy-min:
-	cd src/native && cargo clippy --locked --all-targets --no-default-features -- -D warnings
+	cd src/engine && cargo clippy --locked --all-targets --no-default-features -- -D warnings
 
 native-clippy-features:
-	cd src/native && cargo clippy --locked --all-targets --features dump,harness -- -D warnings
+	cd src/engine && cargo clippy --locked --all-targets --features dump,harness -- -D warnings
 
 native-deny:
 	@cargo deny --version 2>/dev/null | grep -qx "cargo-deny $(CARGO_DENY_VERSION)" || \
 		{ echo "native-check needs cargo-deny $(CARGO_DENY_VERSION): run make native-tools"; exit 2; }
-	cd src/native && cargo deny --locked check
+	cd src/engine && cargo deny --locked check
 
 # AD-1047: the compiler type-reach facts (the contract needs them and the operator allows the build) need the pinned channel with the
 # components of tools/rustc-facts/rust-toolchain.toml: `rustc-dev` for the driver and `llvm-tools`, which
 # holds the libLLVM that the driver links (without it the link fails). They add about 160 MB, so only the
-# jobs that run the self-check of src/native/ install them; the wheel jobs do not. Each `rustup toolchain
+# jobs that run the self-check of src/engine/ install them; the wheel jobs do not. Each `rustup toolchain
 # install` reads the toolchain file of its directory and adds what the channel lacks. The producer runs
-# `cargo check --offline` on the whole workspace of src/native/, with its dev-dependencies. A cold runner has only
+# `cargo check --offline` on the whole workspace of src/engine/, with its dev-dependencies. A cold runner has only
 # the crates of the core build, so the check fails; `cargo fetch` is the one online step that prevents it.
 type-reach-setup:
-	cd src/native && rustup toolchain install
+	cd src/engine && rustup toolchain install
 	cd tools/rustc-facts && rustup toolchain install
-	cd src/native && cargo fetch --locked
+	cd src/engine && cargo fetch --locked
 
 # Use the embedded source and cache that the built core uses for a scan.
 .PHONY: rustc-facts-driver
 rustc-facts-driver:
-	@src/native/target/release/archkeel-core prepare-rustc-facts
+	@src/engine/target/release/archkeel-core prepare-rustc-facts
 
 # AD-1047: the producer tests that run the real toolchain need the pinned channel with `rustc-dev`. They are
 # ignored in `cargo test`; run `make type-reach-setup` first. One thread: the tests share one driver build.
 # The collect tests produce the facts and write descriptors; the reader tests of the Rust collector read them.
 rustc-facts-e2e:
-	rm -rf src/native/target/e2e-facts && mkdir -p src/native/target/e2e-facts
-	cd src/native && ARCHKEEL_E2E_OUT=$(CURDIR)/src/native/target/e2e-facts cargo test --locked --no-fail-fast -p archkeel-collect --lib -- --ignored --test-threads=1 --nocapture rustc_facts
-	cd src/native && ARCHKEEL_E2E_OUT=$(CURDIR)/src/native/target/e2e-facts cargo test --locked --no-fail-fast -p archkeel-rust-collector --lib -- --ignored --test-threads=1 --nocapture type_reach::real_tests
+	rm -rf src/engine/target/e2e-facts && mkdir -p src/engine/target/e2e-facts
+	cd src/engine && ARCHKEEL_E2E_OUT=$(CURDIR)/src/engine/target/e2e-facts cargo test --locked --no-fail-fast -p archkeel-collect --lib -- --ignored --test-threads=1 --nocapture rustc_facts
+	cd src/engine && ARCHKEEL_E2E_OUT=$(CURDIR)/src/engine/target/e2e-facts cargo test --locked --no-fail-fast -p archkeel-rust-collector --lib -- --ignored --test-threads=1 --nocapture type_reach::real_tests
 
 # AD-1047: the driver is outside the workspace, so `native-check` does not lint it. Needs `rustc-dev`.
 rustc-facts-clippy:
@@ -190,11 +228,11 @@ rustc-facts-clippy:
 # `ARCHKEEL_ALLOW_BUILD=1`: `native-test-compiler` runs them in their own CI job with its own timeout, so the
 # 15-minute budget of `native-check` stays. `native-test` runs the other packages.
 native-test:
-	cd src/native && cargo test --locked --no-fail-fast --workspace --exclude archkeel-core --exclude archkeel-collect
+	cd src/engine && cargo test --locked --no-fail-fast --workspace --exclude archkeel-core --exclude archkeel-collect
 
 native-test-compiler:
-	cd src/native && ARCHKEEL_ALLOW_BUILD=1 cargo test --locked --no-fail-fast -p archkeel-collect
-	cd src/native && ARCHKEEL_ALLOW_BUILD=1 cargo test --locked --no-fail-fast -p archkeel-core
+	cd src/engine && ARCHKEEL_ALLOW_BUILD=1 cargo test --locked --no-fail-fast -p archkeel-collect
+	cd src/engine && ARCHKEEL_ALLOW_BUILD=1 cargo test --locked --no-fail-fast -p archkeel-core
 
 # AD-754: the gate builds the core with a fast profile: no LTO, 16 codegen units, opt-level 1. The verdicts do not depend
 # on it; the shipped wheel, the nightly run and a build without ARCHKEEL_CORE_PROFILE keep the release profile.
@@ -214,20 +252,20 @@ core self-check:
 	@ARCHKEEL_HEAVY_LOCK= $(if $(findstring n,$(firstword -$(MAKEFLAGS))),,$(ARCHKEEL_HEAVY_LOCK)) $(MAKE) --no-print-directory -f $(firstword $(MAKEFILE_LIST)) $@-run
 
 core-run:
-	@core=src/native/target/release/archkeel-core$(if $(filter Windows_NT,$(OS)),.exe); \
-	stamp=src/native/target/release/archkeel-core.tree; tree="$$ARCHKEEL_NATIVE_TREE"; \
-	build_core() { (cd src/native && $(CORE_PROFILE_ENV) cargo build --locked --release -p archkeel-core); }; \
-	if [ "$$ARCHKEEL_CORE_SOURCE" = cache ] && [ -n "$$tree" ] && [ -x "$$core" ] && [ "$$(cat "$$stamp" 2>/dev/null)" = "$$tree" ] && "$$core" --check-build-tree src/native; then \
+	@core=src/engine/target/release/archkeel-core$(if $(filter Windows_NT,$(OS)),.exe); \
+	stamp=src/engine/target/release/archkeel-core.tree; tree="$$ARCHKEEL_NATIVE_TREE"; \
+	build_core() { (cd src/engine && $(CORE_PROFILE_ENV) cargo build --locked --release -p archkeel-core); }; \
+	if [ "$$ARCHKEEL_CORE_SOURCE" = cache ] && [ -n "$$tree" ] && [ -x "$$core" ] && [ "$$(cat "$$stamp" 2>/dev/null)" = "$$tree" ] && "$$core" --check-build-tree src/engine; then \
 		echo "core: the release core of tree $$tree is used (AD-732)"; \
 	else \
 		rm -f "$$stamp" && build_core || exit $$?; \
-		if ! "$$core" --check-build-tree src/native; then \
-			ARCHKEEL_REFRESH_BUILD_TREE=1 build_core && "$$core" --check-build-tree src/native || exit $$?; \
+		if ! "$$core" --check-build-tree src/engine; then \
+			ARCHKEEL_REFRESH_BUILD_TREE=1 build_core && "$$core" --check-build-tree src/engine || exit $$?; \
 		fi; \
 		[ -z "$$tree" ] || echo "$$tree" > "$$stamp"; \
 	fi
 
-# AD-1130: `src/native/archkeel.toml` asks for compiler type reach, which runs cargo and the build scripts of the
+# AD-1130: `src/engine/archkeel.toml` asks for compiler type reach, which runs cargo and the build scripts of the
 # scanned workspace. Only the operator allows that, by the environment: this is the one place that does it
 # for the self-check.
 self-check-run: export ARCHKEEL_ALLOW_BUILD = 1
@@ -252,7 +290,7 @@ self-check-run:
 # AD-327: lint warnings only report; a Clippy failure fails the report.
 native-report:
 	@for lint in indexing_slicing arithmetic_side_effects cast_possible_truncation; do \
-		if output=$$(cd src/native && cargo clippy --locked --message-format short -- -W clippy::$$lint 2>&1); then :; \
+		if output=$$(cd src/engine && cargo clippy --locked --message-format short -- -W clippy::$$lint 2>&1); then :; \
 		else status=$$?; printf '%s\n' "$$output" >&2; exit $$status; fi; \
 		printf '%s: ' $$lint; \
 		printf '%s\n' "$$output" | grep -c '^[^ ]*: warning: ' || true; \
@@ -275,7 +313,7 @@ cargo-deny-install:
 
 LINT_PATHS := src tests tools/package_plugin.py \
 	tools/publish_release.py tools/ci_budget.py tools/ci_daily.py tools/phase_timings.py tools/pr_report.py tools/self_check_gate.py tools/self_check_summary.py tools/file_size.py tools/release_core.py tools/release_system.py tools/release_inputs.py tools/dart_grammar_parity.py tools/dart_unicode_tables.py tools/fixture_tree.py tools/fixture_source.py tools/compass_build.py tools/studio_ui.py \
- src/native/hatch_build.py
+ src/engine/hatch_build.py
 
 lint:
 	@status=0; $(UV) run --locked ruff format --check $(LINT_PATHS) || status=1; \
@@ -286,7 +324,7 @@ HATCHLING_VERSION := 1.33.0
 
 typecheck:
 	@status=0; $(UV) run --locked --extra mcp mypy src/archkeel tools/publish_release.py tools/ci_budget.py tools/ci_daily.py tools/phase_timings.py tools/self_check_gate.py tools/self_check_summary.py tools/file_size.py tools/release_core.py tools/release_system.py tools/dart_grammar_parity.py tools/dart_unicode_tables.py tools/compass_build.py || status=1; \
-	$(UV) run --locked --with hatchling==$(HATCHLING_VERSION) mypy --strict src/native/hatch_build.py || status=1; exit $$status
+	$(UV) run --locked --with hatchling==$(HATCHLING_VERSION) mypy --strict src/engine/hatch_build.py || status=1; exit $$status
 
 flutter-demo-check:
 	@command -v "$(FLUTTER_EXECUTABLE)" >/dev/null 2>&1 || test -x "$(FLUTTER_EXECUTABLE)" || { echo "Flutter SDK not found: $(FLUTTER_EXECUTABLE)"; exit 2; }

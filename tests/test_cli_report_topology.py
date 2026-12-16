@@ -136,8 +136,19 @@ def test_topology_is_byte_stable_and_text_names_its_limits(release_core: Path) -
         assert refused.returncode == 2
 
 
+def test_the_core_topology_matches_its_closed_schema(release_core: Path) -> None:
+    from schema_oracle import FRAME, validator
+
+    with case_root(HONEST) as root:
+        import_b(root)
+        topology = topology_frame(release_core, root)["topology"]
+    oracle = validator(FRAME, "Topology")
+    oracle.validate(topology)
+    assert not oracle.is_valid({**topology, "pass": True})
+
+
 @pytest.mark.parametrize(
-    "fault", ["absent", "version", "extra", "complete", "count", "budget", "resolution", "rule"]
+    "fault", ["absent", "version", "complete", "count", "budget", "resolution", "rule"]
 )
 def test_a_requested_old_or_forged_topology_is_refused(release_core: Path, fault: str) -> None:
     with case_root(HONEST) as root:
@@ -150,8 +161,6 @@ def test_a_requested_old_or_forged_topology_is_refused(release_core: Path, fault
             return
         elif fault == "version":
             topology["version"] = True
-        elif fault == "extra":
-            topology["pass"] = True
         elif fault == "complete":
             topology["complete"] = False
         elif fault == "count":

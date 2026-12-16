@@ -1,3 +1,4 @@
+import type { JsonValue } from "./studio-model.js";
 import type { WriterEdit } from "./writer-edit.js";
 
 // The typed edits that Studio sends to the one Contract Writer, and the answer of the Writer.
@@ -14,14 +15,15 @@ export const CAUSES: readonly EditCause[] = ["stale", "invalid", "unsafe", "stor
 // The form supplies explicit nulls to clear optional fields. It edits an existing
 // draft and does not author rules, propose window classes or replace a type.
 type Position = { id: string; x: number; y: number };
+type MemberUse = { type: string; members: readonly string[] };
 export type ContractEdit = Exclude<
-  WriterEdit<OperationInput, DataTypeInput, GrantInput, never, Position, never>,
+  WriterEdit<OperationInput, DataTypeInput, GrantInput, never, Position, never, MemberUse>,
   { op: "init_contract" | "set_type" | "add_rule" | "set_rule" | "remove_rule" | "add_window_class" }
 >;
 
 // An operation as the Contract writes it. Every key is kept, also the ones that Studio does not edit
 // (`async`, `lifecycle`, an `omittable` flag of a parameter, a type that is not a plain name).
-export type JsonValue = string | number | boolean | null | readonly JsonValue[] | { readonly [key: string]: JsonValue };
+export type { JsonValue };
 export type WrittenOperation = { name: string } & { [key: string]: JsonValue };
 export type OperationInput = WrittenOperation;
 type DataTypeInput =
@@ -32,7 +34,9 @@ type DataTypeInput =
 type GrantPermissions = {
   through?: readonly string[];
   constants?: readonly string[];
-  uses?: readonly { type: string; members: readonly string[] }[];
+  lifecycle?: "planned";
+  types?: readonly string[];
+  uses?: readonly MemberUse[];
 };
 export interface GrantInput extends GrantPermissions { component: string; rationale: string; through: readonly string[] }
 
@@ -62,10 +66,17 @@ export type NodeDocument = {
   forbidden_responsibilities?: readonly string[];
   layer?: string;
   lifecycle?: string;
-  provides?: readonly { id: string; operations: readonly WrittenOperation[] }[];
+  provides?: readonly { id: string; operations: readonly WrittenOperation[]; uses?: readonly MemberUse[] }[];
   requires?: readonly (GrantPermissions & { component: string; rationale?: string })[];
   types?: readonly { name: string; kind: string; binding?: string; reference?: string }[];
 };
+
+export function offeredSelectors(document: NodeDocument | undefined): readonly string[] {
+  return document?.provides?.flatMap(face => [
+    ...(face.operations.length || face.uses?.length ? [face.id] : []),
+    ...face.operations.map(operation => `${face.id}.${operation.name}`),
+  ]) ?? [];
+}
 
 // "name: Type" per line. A line without a colon is kept whole as a name with no type, which the Writer refuses.
 export function parseNamedTypes(text: string): { name: string; type: string }[] {
@@ -95,8 +106,10 @@ export function setAliasBindings(grant: GrantInput, offered: readonly string[], 
 export function describeGrantPermissions(grant: GrantPermissions): string {
   const operations = grant.through?.join(", ");
   const constants = grant.constants?.join(", ");
+  const types = grant.types?.join(", ");
   const uses = grant.uses?.map(entry => entry.members.length ? `${entry.type} (${entry.members.join(", ")})` : entry.type).join(", ");
-  return [operations, constants && `constants ${constants}`, uses && `types ${uses}`].filter(Boolean).join(" and ") || "no operations listed";
+  return [operations, constants && `constants ${constants}`, types && `transport only (no field rights): ${types}`,
+    uses && `explicit uses: ${uses}`].filter(Boolean).join(" · ") || "no operations listed";
 }
 
 // One line for the Changes view. It restates the edit, it does not predict the Contract.
@@ -106,6 +119,7 @@ export function describeEdit(edit: ContractEdit): string {
     case "add_responsibility": return `${edit.component}: add responsibility “${edit.text}”`;
     case "remove_responsibility": return `${edit.component}: remove responsibility “${edit.text}”`;
     case "add_interface": return `${edit.component}: add interface ${edit.id} with operation ${edit.operation.name}`;
+    case "set_interface_members": return `${edit.component}: set member groups of ${edit.interface} (${edit.uses.length})`;
     case "add_operation": return `${edit.component}: add operation ${edit.operation.name} to ${edit.interface}`;
     case "add_type": {
       const type = edit.data_type;

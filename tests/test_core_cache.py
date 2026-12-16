@@ -38,7 +38,7 @@ def _fake_cargo(tmp_path: Path, succeed: bool = True) -> dict[str, str]:
 def _make_core(
     tmp_path: Path, env: dict[str, str], tree: str | None, source: str = "cache"
 ) -> subprocess.CompletedProcess:
-    (tmp_path / "src" / "native").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "src" / "engine").mkdir(parents=True, exist_ok=True)
     env = {
         k: v for k, v in env.items() if k not in ("ARCHKEEL_NATIVE_TREE", "ARCHKEEL_CORE_SOURCE")
     }
@@ -60,7 +60,7 @@ def test_make_core_reuses_a_core_only_with_the_stamp_of_its_tree(tmp_path: Path)
     """AD-732: a binary of another tree is rebuilt; a failed build leaves no stamp."""
     env = _fake_cargo(tmp_path)
     calls = tmp_path / "cargo.log"
-    stamp = tmp_path / "src/native/target/release/archkeel-core.tree"
+    stamp = tmp_path / "src/engine/target/release/archkeel-core.tree"
     assert _make_core(tmp_path, env, "tree-a").returncode == 0
     assert stamp.read_text().strip() == "tree-a" and len(calls.read_text().splitlines()) == 1
     done = _make_core(tmp_path, env, "tree-a")
@@ -84,7 +84,7 @@ def test_make_core_reuses_a_core_only_with_the_stamp_of_its_tree(tmp_path: Path)
 def test_a_matching_cache_stamp_does_not_hide_a_stale_core(tmp_path: Path) -> None:
     env = _fake_cargo(tmp_path)
     assert _make_core(tmp_path, env, "tree-a").returncode == 0
-    binary = tmp_path / "src/native/target/release/archkeel-core"
+    binary = tmp_path / "src/engine/target/release/archkeel-core"
     original = binary.read_text()
     binary.write_text("#!/bin/sh\nexit 1\n")
     assert _make_core(tmp_path, env, "tree-a").returncode == 0
@@ -93,9 +93,9 @@ def test_a_matching_cache_stamp_does_not_hide_a_stale_core(tmp_path: Path) -> No
 
 
 @pytest.mark.skipif(shutil.which("cargo") is None, reason="cargo is the build oracle")
-@pytest.mark.parametrize("root", ["src/native", "tools/rustc-facts"])
+@pytest.mark.parametrize("root", ["src/engine", "tools/rustc-facts"])
 def test_make_core_rebuilds_after_a_new_root_input(tmp_path: Path, root: str) -> None:
-    native = tmp_path / "src" / "native"
+    native = tmp_path / "src" / "engine"
     driver = tmp_path / "tools" / "rustc-facts"
     driver.mkdir(parents=True)
     native.mkdir(parents=True)
@@ -116,14 +116,19 @@ def test_make_core_rebuilds_after_a_new_root_input(tmp_path: Path, root: str) ->
             }
             """)
     )
-    support = (ROOT / "src" / "native" / "build-support").as_posix()
+    support = native / "build-support"
+    shutil.copytree(ROOT / "src" / "engine" / "build-support" / "src", support / "src")
+    (support / "Cargo.toml").write_text(
+        '[package]\nname = "archkeel-build-support"\nversion = "0.0.0"\nedition = "2021"\n'
+        '[dependencies]\nsha2 = "0.10"\n'
+    )
     package = native / "archkeel-core"
     package.mkdir()
     (package / "Cargo.toml").write_text(
         '[package]\nname = "archkeel-core"\nversion = "0.0.0"\nedition = "2021"\n'
         '[[bin]]\nname = "archkeel-core"\npath = "../probe.rs"\n'
-        f'[dependencies]\narchkeel-build-support = {{ path = "{support}" }}\n'
-        f'[build-dependencies]\narchkeel-build-support = {{ path = "{support}" }}\n'
+        '[dependencies]\narchkeel-build-support = { path = "../build-support" }\n'
+        '[build-dependencies]\narchkeel-build-support = { path = "../build-support" }\n'
     )
     (package / "build.rs").write_text("fn main() { archkeel_build_support::emit(); }\n")
     env = {
@@ -133,12 +138,12 @@ def test_make_core_rebuilds_after_a_new_root_input(tmp_path: Path, root: str) ->
     }
     subprocess.run(
         ["cargo", "generate-lockfile", "--manifest-path", str(native / "Cargo.toml")],
-        cwd=ROOT / "src" / "native",
+        cwd=ROOT / "src" / "engine",
         env=env,
         check=True,
         timeout=60,
     )
-    shutil.copy2(ROOT / "src" / "native" / "rust-toolchain.toml", native)
+    shutil.copy2(ROOT / "src" / "engine" / "rust-toolchain.toml", native)
     built = _make_core(tmp_path, env, "tree-a")
     assert built.returncode == 0, built.stderr
     core = native / "target" / "release" / f"archkeel-core{SUFFIX}"
@@ -154,7 +159,7 @@ def test_make_core_rebuilds_after_a_new_root_input(tmp_path: Path, root: str) ->
 
 
 def test_the_core_refuses_a_different_checkout(tmp_path: Path, release_core: Path) -> None:
-    native = tmp_path / "src" / "native"
+    native = tmp_path / "src" / "engine"
     native.mkdir(parents=True)
     (native / "Cargo.toml").write_text("[workspace]\n")
     (tmp_path / "tools/rustc-facts").mkdir(parents=True)

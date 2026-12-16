@@ -33,9 +33,9 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            src/native/target
-          key: rust-windows-check-${{ hashFiles('src/native/Cargo.lock', 'src/native/rust-toolchain.toml') }}
+            src/engine/target
+          key: rust-windows-check-${{ hashFiles('src/engine/Cargo.lock', 'src/engine/rust-toolchain.toml') }}
 
       - name: Check Windows native tests
-        working-directory: src/native
+        working-directory: src/engine
         run: cargo check --locked --tests

@@ -1,20 +1,16 @@
 fixtures/L-nest-realworld/resolver-inputs/** -text
 
-# The native collector embeds this file, so its bytes are the same on every platform.
-src/archkeel/analyzer/typescript/standard_libs.json text eol=lf
-native/typescript/standard_libs.json text eol=lf
-
 # The native digest hashes these bytes: they are LF on every platform (ARCHKEEL_CODE_DIGEST).
-native/**/*.rs text eol=lf
-native/**/Cargo.toml text eol=lf
-native/**/Cargo.lock text eol=lf
-native/**/rust-toolchain.toml text eol=lf
-native/**/*.c text eol=lf
-native/**/*.h text eol=lf
+src/engine/**/*.rs text eol=lf
+src/engine/**/Cargo.toml text eol=lf
+src/engine/**/Cargo.lock text eol=lf
+src/engine/**/rust-toolchain.toml text eol=lf
+src/engine/**/*.c text eol=lf
+src/engine/**/*.h text eol=lf
 
 # AD-342: the vendored parser of tree-sitter-dart 0.1.0 is generated code.
-native/dart-grammar/vendor/** linguist-vendored
-native/dart-grammar/vendor/src/parser.c linguist-generated
+src/engine/dart-grammar/vendor/** linguist-vendored
+src/engine/dart-grammar/vendor/src/parser.c linguist-generated
 
 # The demo tests classic Mac CR line endings; Git must keep these bytes.
 fixtures/python-newer-syntax-demo/sample/legacy.py -text

@@ -1,0 +1,528 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "native-report",
+  "responsibilities": [
+    "Publish the verification result of one run, once: the ruling of the frame, the typed evidence and the key `verification` with its counts, findings, gaps, unknown rules, premises and windows (AD-361, AD-388).",
+    "Preserve the semantics of Eval: write each status and rule verdict as Eval decided it, with the violation evidence, the explain part and the premises of each pass (AD-2610, AD-484, AD-664).",
+    "Encode the run proof and the rule kinds; name ruling errors and the reasons of UNKNOWN.",
+    "Build the bounded topology and the Explorer records from the model and the validated source records, and project the typed data of the harness rows.",
+    "Write the bytes of one engine frame of the core, and refuse a part of the core that holds a key of the ruling.",
+    "Publish the module part retained by the existing model in the existing optional topology part field. Do not infer a part from names, paths, FILE identities, contracts or missing data; unavailable or conflicting provenance remains unknown.",
+    "Preserve the joined system topology, its cross-part relationships, identities, counts, bounds and completeness when publishing part provenance. Do not present an unknown module or edge part as known.",
+    "Preserve each published fact or origin fact with its own known part and its existing truncation or completeness limits. Do not assign one part to a component-edge aggregate that combines parts or whose contributing part is unknown. Keep every observed relation and its counts visible; do not infer missing part attribution from a bounded evidence list.",
+    "Keep each existing joined component-edge aggregate, its ID and count when it combines parts. Publish a fact part only from its explicit collector origin; unknown or truncated contributors leave aggregate provenance unknown, not complete.",
+    "Receive each Facts value with its explicit optional collector part. Match fact and origin identities within that part; a collision, absent part or incomplete evidence cannot prove attribution. Preserve aggregate identities and counts.",
+    "For each aggregate import fact and origin, read its part only through the Graph provenance lookups. A fact and each cited evidence identity must resolve uniquely to the same part; otherwise leave the part unknown and mark provenance incomplete. Preserve aggregate IDs, counts, pagination, verdicts and old unqualified frames. Never infer complete provenance from a bounded list.",
+    "Resolve each collected import target through its explicit origin part and the Graph target lookup. Never select one part's target for another part with the same import ID. Recompute affected module edges with the existing target, resolution, EDGE identity and count rules; retain unaffected module edges, component-edge aggregates, verdicts and old unqualified frames. A previously incorrect module edge may change or disappear. If an origin or target is not proved, keep its evidence and expose incomplete coverage, never invent a target.",
+    "When an import target cannot be established, retain its original fact ID, source module, optional explicitly proven part and evidence references in an optional typed target_holds field of the existing topology frame. Each row has fact_id, source, optional part, evidence, evidence_total and evidence_truncated; each evidence entry has its original ID and an optional part only when the Graph evidence lookup uniquely proves that same part. The field has items, total and truncated. Bound items by the existing edges budget and evidence entries by the existing evidence_per_edge budget. Preserve every occurrence without merging ambiguous identities. State a topology gap and retain incomplete or truncated evidence as unknown. Do not invent a target, edge, verdict, proof or source location. Preserve existing edge IDs, counts, component aggregates and previously published frames."
+  ],
+  "forbidden_responsibilities": [
+    "Deciding a rule or a run verdict, or inferring one from the model, the evaluator or the contract.",
+    "Rendering a page or any markup: the interactive view belongs to Studio and the human text to the shell, which both read the published result.",
+    "Counting or grouping anywhere else: this crate is the one place that counts.",
+    "Using the core or a collector runner, or linking a collector (AD-359, AD-406).",
+    "Checking a collector payload: Store validates it once."
+  ],
+  "layer": "report",
+  "provides": [
+    {
+      "id": "public",
+      "operations": [
+        {
+          "name": "answer_sections",
+          "binding": "native.archkeel_report:answer_sections"
+        },
+        {
+          "name": "explorer_parts",
+          "binding": "native.archkeel_report:explorer_parts"
+        },
+        {
+          "name": "project_topology",
+          "binding": "native.archkeel_report:project_topology"
+        },
+        {
+          "name": "render_ruling",
+          "binding": "native.archkeel_report:render_ruling"
+        },
+        {
+          "name": "split_sections",
+          "binding": "native.archkeel_report:split_sections"
+        }
+      ]
+    },
+    {
+      "id": "ruling",
+      "operations": [],
+      "uses": [
+        {
+          "type": "Ruling",
+          "members": ["frame", "explain", "scope", "unsupported", "causes", "cited_facts", "contract_kind"]
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "enumeration",
+      "name": "BuildError",
+      "binding": "native.archkeel_report:BuildError",
+      "values": [
+        {
+          "name": "ReasonMismatch",
+          "fields": [
+            {
+              "name": "rule",
+              "type": "text"
+            }
+          ]
+        },
+        {
+          "name": "Unexplained",
+          "fields": [
+            {
+              "name": "value",
+              "type": {
+                "list": "Unexplained"
+              }
+            }
+          ]
+        },
+        {
+          "name": "DuplicateRule",
+          "fields": [
+            {
+              "name": "rule",
+              "type": "text"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "opaque",
+      "name": "EngineFrame",
+      "binding": "native.archkeel_report:EngineFrame",
+      "methods": [
+        {
+          "name": "into_document"
+        }
+      ]
+    },
+    {
+      "kind": "opaque",
+      "name": "Explain",
+      "binding": "native.archkeel_report:Explain"
+    },
+    {
+      "kind": "opaque",
+      "name": "ExplorerPart",
+      "binding": "native.archkeel_report:ExplorerPart",
+      "methods": [
+        {
+          "name": "set_part"
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "Named",
+      "binding": "native.archkeel_report:Named",
+      "fields": [
+        {
+          "name": "rules",
+          "type": {
+            "map": ["text", "native-model.Reason"]
+          }
+        },
+        {
+          "name": "notes",
+          "type": {
+            "map": ["text", "text"]
+          }
+        },
+        {
+          "name": "contract",
+          "type": {
+            "optional": {
+              "tuple": ["text", "native-facts.GapKind"]
+            }
+          }
+        },
+        {
+          "name": "fixed_runtime_load",
+          "type": {
+            "optional": "native-contract.FixedRuntimeLoadRule"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "opaque",
+      "name": "ObservedFile",
+      "binding": "native.archkeel_report:ObservedFile"
+    },
+    {
+      "kind": "enumeration",
+      "name": "RuleReasons",
+      "binding": "native.archkeel_report:RuleReasons",
+      "values": [
+        {
+          "name": "Each",
+          "fields": [
+            {
+              "name": "value",
+              "type": {
+                "map": ["text", "text"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "All",
+          "fields": [
+            {
+              "name": "value",
+              "type": "text"
+            }
+          ]
+        }
+      ],
+      "methods": [
+        {
+          "name": "is_empty"
+        }
+      ]
+    },
+    {
+      "kind": "opaque",
+      "name": "Ruling",
+      "binding": "native.archkeel_report:Ruling",
+      "methods": [
+        {
+          "name": "frame"
+        },
+        {
+          "name": "explain"
+        },
+        {
+          "name": "scope"
+        },
+        {
+          "name": "unsupported"
+        },
+        {
+          "name": "causes"
+        },
+        {
+          "name": "cited_facts"
+        },
+        {
+          "name": "contract_kind"
+        }
+      ]
+    },
+    {
+      "kind": "opaque",
+      "name": "SectionAnswer",
+      "binding": "native.archkeel_report:SectionAnswer"
+    },
+    {
+      "kind": "enumeration",
+      "name": "Section",
+      "binding": "native.archkeel_report:Section",
+      "values": [
+        "Metrics",
+        "Declarations",
+        "ScopeObservations",
+        "Packages",
+        "Modules",
+        "Symbols",
+        "Imports",
+        "DependencyEdges",
+        "PathObservations",
+        "Cycles",
+        "Calls",
+        "References",
+        "Bindings",
+        "TypingSignals",
+        "Constructs",
+        "Contexts",
+        "ContextEvidence",
+        "Violations",
+        "Unknowns",
+        "Evidence"
+      ]
+    },
+    {
+      "kind": "opaque",
+      "name": "Topology",
+      "binding": "native.archkeel_report:Topology"
+    },
+    {
+      "kind": "enumeration",
+      "name": "Unexplained",
+      "binding": "native.archkeel_report:Unexplained",
+      "values": ["FailWithoutViolation", "UnknownWithoutRow"]
+    },
+    {
+      "kind": "opaque",
+      "name": "Verification",
+      "binding": "native.archkeel_report:Verification"
+    }
+  ],
+  "decided_by": "architect",
+  "requires": [
+    {
+      "component": "native-contract",
+      "rationale": "report reads and writes the architecture through the typed interface of the contract: head_of.",
+      "decided_by": "agent",
+      "through": ["public.head_of", "rule-metadata", "windows"],
+      "types": [
+        "ConstructKind",
+        "ContractMode",
+        "DeclaredConstant",
+        "DeclaredPremise",
+        "DeclaredSignature",
+        "DeclaredTypeSpec",
+        "Entity",
+        "EntityKind",
+        "ExternalUser",
+        "MemberUse",
+        "Metric",
+        "Parameter",
+        "PresenceKind",
+        "PublicItemKind",
+        "Relationship",
+        "RuleEffect",
+        "Rule",
+        "RuleKind",
+        "SelectorRole",
+        "Signature",
+        "Target",
+        "TargetScope",
+        "TypeIgnore",
+        "Unit",
+        "Visibility"
+      ],
+      "uses": [
+        {
+          "type": "ComponentLabel",
+          "members": ["as_text"]
+        },
+        {
+          "type": "ItemId",
+          "members": ["as_text"]
+        },
+        {
+          "type": "Package",
+          "members": ["as_text"]
+        },
+        {
+          "type": "Selector",
+          "members": ["as_text"]
+        },
+        {
+          "type": "Component",
+          "members": ["exact_modules", "forbidden_responsibilities", "id", "label", "layer", "lifecycle", "planned", "public", "requires", "responsibilities"]
+        },
+        {
+          "type": "ConstructSelector",
+          "members": ["literal", "member", "receiver", "role"]
+        },
+        {
+          "type": "Contract",
+          "members": ["declarations", "digest", "rules", "contract_mode"]
+        },
+        {
+          "type": "LayerOrder",
+          "members": ["head", "layers"]
+        },
+        {
+          "type": "Requirement",
+          "members": ["component", "decided_by", "rationale", "through", "type_bindings", "uses", "granted_operations"]
+        }
+      ]
+    },
+    {
+      "component": "native-eval",
+      "rationale": "report reads rule shapes from eval metadata to build explain sections. It reports violations and their cited imports and evidence through the read-only methods of Cited.",
+      "decided_by": "agent",
+      "through": ["metadata.shape", "verdicts", "findings"],
+      "types": ["EvidenceOrigin", "RejectedApproval", "ClassDelta", "ClassDraft", "Conformity", "RunScope", "Shape"],
+      "uses": [
+        {
+          "type": "Cited",
+          "members": ["evidence", "import", "possible", "source_component", "source_module", "target_component", "target_module"]
+        },
+        {
+          "type": "EngineeringObservation",
+          "members": ["complete", "holds", "id", "sites", "findings", "effect", "coverage"]
+        },
+        {
+          "type": "RequiresCause",
+          "members": ["fix", "has_grant", "label"]
+        },
+        {
+          "type": "RulePremise",
+          "members": ["ExactSource"]
+        },
+        {
+          "type": "RunRows",
+          "members": ["engineering", "approvals", "builtins", "rules", "uml"]
+        },
+        {
+          "type": "Direction",
+          "members": ["word"]
+        },
+        {
+          "type": "RunOutcome",
+          "members": ["no_rules", "scope", "scope_holds", "status"]
+        }
+      ]
+    },
+    {
+      "component": "native-facts",
+      "rationale": "report builds or reads typed evidence with the shared kernel: stable_id. Read identifier text for source links in projections.",
+      "decided_by": "agent",
+      "through": [
+        "identifiers",
+        "evidence-identity.stable_id",
+        "source-identity",
+        "source-files",
+        "import-evidence",
+        "declarations",
+        "calls",
+        "fact-fields",
+        "analysis-profile",
+        "structural-evidence",
+        "call-inventory",
+        "class-view",
+        "declaration-location",
+        "file-evidence",
+        "import-summary",
+        "call-result",
+        "signature-view"
+      ],
+      "types": ["CommonData", "EntryPoints", "GapKind", "Kind", "OperationAnchor", "Part"],
+      "uses": [
+        {
+          "type": "ValueData",
+          "members": ["visibility_detail"]
+        },
+        {
+          "type": "Facts",
+          "members": ["analysis_capabilities", "direct_calls", "evidence", "files", "imports", "sections", "source_call_candidates"]
+        },
+        {
+          "type": "Record",
+          "members": ["fact_id", "payload", "evidence_ids", "evidence_class", "fact_ids"]
+        },
+        {
+          "type": "ImportFact",
+          "members": ["data"]
+        }
+      ]
+    },
+    {
+      "component": "native-model",
+      "rationale": "report reads ownership claims and evidence formatters from model.",
+      "decided_by": "agent",
+      "through": ["ownership.claims", "evidence.gap_kind", "evidence.indirect_anchor", "evidence.kind_word", "import-graph", "topology-view"],
+      "types": [
+        "Resolved",
+        "UsedPremise",
+        "ComponentId",
+        "Constructs",
+        "DoorInventory",
+        "Dynamic",
+        "ModuleId",
+        "ModuleSelection",
+        "Needs",
+        "Observed",
+        "PublicItem",
+        "RelatedSignature",
+        "RuntimeObservation",
+        "SymbolEdge",
+        "SymbolEntity",
+        "Symbols",
+        "TrojanHorseProblem",
+        "WindowComponent",
+        "WindowDiagnosis",
+        "WrittenCrossing"
+      ],
+      "uses": [
+        {
+          "type": "ConstructSite",
+          "members": ["evidence", "id", "owner"]
+        },
+        {
+          "type": "Graph",
+          "members": [
+            "part_of_module",
+            "part_of_import",
+            "part_of_evidence",
+            "target_of_import",
+            "cycles",
+            "edges",
+            "module_measure",
+            "module_package_name",
+            "module_rows",
+            "package_rows",
+            "symbol_count",
+            "analysis_of",
+            "coverage_gaps",
+            "imports",
+            "trojan_horses"
+          ]
+        },
+        {
+          "type": "Model",
+          "members": [
+            "default_rules",
+            "component",
+            "component_by_id",
+            "component_rows",
+            "contract",
+            "graph",
+            "has_written_coverage",
+            "owner",
+            "window_component",
+            "excluded_sources",
+            "observed_component_relationship_counts",
+            "observed_component_relationships",
+            "page_load_gaps",
+            "platform_coverage"
+          ]
+        },
+        {
+          "type": "Module",
+          "members": ["name", "file", "evidence", "exports", "fact_id", "compatibility_logic_free", "exports_literal"]
+        },
+        {
+          "type": "Held",
+          "members": ["ids", "origins", "pairs"]
+        },
+        {
+          "type": "InterfaceGap",
+          "members": ["word"]
+        },
+        {
+          "type": "Level",
+          "members": ["name"]
+        },
+        {
+          "type": "PairOrigin",
+          "members": ["word"]
+        },
+        {
+          "type": "Scoped",
+          "members": ["ids"]
+        },
+        {
+          "type": "TrojanHorses",
+          "members": ["applied"]
+        }
+      ]
+    }
+  ]
+}

@@ -103,6 +103,9 @@ function Card({ data, selected, width = 0, height = 0 }: NodeProps<BoardNode>) {
               {actions?.operationStatus?.(name, operation.name)}
             </span>;
           })}
+          {(card.definition.uses ?? []).map(use => <span className="ak-uml-operation" key={use.type}>
+            <code>{use.type}: {use.members.join(", ")}</code>
+          </span>)}
           {card.omittedTypeCount > 0 && (
             <small className="ak-uml-types-note">
               {card.omittedTypeCount} exchanged data types · select interface to inspect

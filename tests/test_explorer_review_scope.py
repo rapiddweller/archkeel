@@ -190,7 +190,9 @@ def test_verdict_page_shapes_each_finding_once_and_keeps_only_shown_rationales(
     from archkeel import explorer_verdict
 
     with sqlite3.connect(snapshot) as db:
-        db.execute("UPDATE violation SET body=json_set(body,'$.rationale',?)", ("é" * 1700,))
+        # Each finding fits on its own. The two rows and their rule texts exceed the page.
+        db.execute("UPDATE violation SET body=json_set(body,'$.rationale',?)", ("é" * 900,))
+        db.execute("UPDATE rationale SET text=?", ("𐍈" * 300,))
     seen = []
     original = explorer_verdict.present_finding
 
@@ -202,9 +204,11 @@ def test_verdict_page_shapes_each_finding_once_and_keeps_only_shown_rationales(
     first = query(snapshot, tmp_path, "findings", {"limit": 100})
     assert len(seen) == len(set(seen)) == first["total"] == 2
     assert len(first["items"]) == 1 and first["truncated"]
+    assert not first["items"][0].get("detail_truncated")
     assert set(first["rationales"]) == {first["items"][0]["rule"]}
     second = query(snapshot, tmp_path, "findings", {"cursor": first["next_cursor"]})
     assert len(second["items"]) == 1 and not second["truncated"]
+    assert not second["items"][0].get("detail_truncated")
     assert second["next_cursor"] is None and first["items"] != second["items"]
     assert all(len(json.dumps(p).encode()) <= 16 * 1024 for p in (first, second))
 

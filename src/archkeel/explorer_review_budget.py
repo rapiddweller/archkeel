@@ -71,10 +71,12 @@ def _can_shrink(answer: Row, key: _Bucket) -> bool:
     return len(_bucket_items(answer, key)) > minimum
 
 
-def _bucket_bytes(answer: Row, key: _Bucket) -> int:
+def _shrink_priority(answer: Row, key: _Bucket) -> tuple[bool, int]:
+    # Only the first page carries the grant. Keep it with the first site when both fit.
+    items = _bucket_items(answer, key)
     if key is _Bucket.MIGRATION_CANDIDATES_SITES:
-        return len(json.dumps(answer.get("migration_candidates", [])).encode())
-    return len(json.dumps(_bucket_items(answer, key)).encode())
+        return True, len(json.dumps(answer.get("migration_candidates", [])).encode())
+    return key is not _Bucket.CONTRACT_GRANTS or len(items) > 1, len(json.dumps(items).encode())
 
 
 def _shrink_bucket(answer: Row, key: _Bucket) -> bool:
@@ -478,8 +480,7 @@ def fit_review_answer(
         candidates = [k for k in (*_PRIMARY_BUCKETS, *_FALLBACK_BUCKETS) if _can_shrink(answer, k)]
         if not candidates:
             break
-        heaviest = max(candidates, key=lambda k: _bucket_bytes(answer, k))
-        if not _shrink_bucket(answer, heaviest):
+        if not _shrink_bucket(answer, max(candidates, key=lambda k: _shrink_priority(answer, k))):
             break
         trimmed = True
         _refresh_metadata(

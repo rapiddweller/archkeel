@@ -1,7 +1,7 @@
 import { CopyMcp, sourceAction } from "./CopyMcp.js";
 import { useEffect, useState } from "react";
-import { fetchCanonicalFindings, fetchGroupedFindings } from "../api/studio-api.js";
-import type { CanonicalFindingsPage, GroupedFindingRow, GroupedFindingsPage } from "../model/review-model.js";
+import { fetchCanonicalFindings, fetchFindingDetail, fetchGroupedFindings } from "../api/studio-api.js";
+import type { CanonicalFindingsPage, GroupedFindingRow, GroupedFindingsPage, ReviewFinding } from "../model/review-model.js";
 import type { Workspace } from "../workspace/contracts.js";
 import { Source } from "../inspector/index.js";
 
@@ -120,23 +120,65 @@ function Details({ row, snapshot, rule, component, onActivateFinding }: Scope & 
     <CopyMcp name="findings" args={args} />
     <ul className="verification-canonical-list">
       {page?.items.map((finding, idx) => (
-        <li key={finding.id ?? `${finding.rule}:${idx}`} className="verification-canonical-item">
+        <li key={finding.finding_row ?? finding.id ?? `${finding.rule}:${idx}`} className="verification-canonical-item">
+          {finding.detail_truncated ? <FindingDetail snapshot={snapshot} row={finding} onActivateFinding={onActivateFinding} /> : <>
           <button type="button"
             aria-label={`Inspect finding ${finding.id ?? finding.rule}`}
             onClick={() => onActivateFinding({ snapshot: page.snapshot, finding })}>
             <code>{finding.id ?? finding.rule}</code> · {finding.observed_binding ?? finding.source}
           </button>
           {finding.target && finding.target !== finding.observed_binding && <div>{finding.target}</div>}
-          {finding.contract_declaration && <div>Contract: <code>{finding.contract_declaration}</code></div>}
+          {finding.contract_declaration && <div>Contract: <code>{typeof finding.contract_declaration === "string"
+            ? finding.contract_declaration : JSON.stringify(finding.contract_declaration)}</code></div>}
           {finding.guidance && <div>Suggested action: {finding.guidance}</div>}
           {finding.locations.map((loc, locIdx) => (
             <Source pageAction={sourceAction} snapshot={snapshot} key={`${loc.path}:${loc.line}:${locIdx}`}
               reference={finding.source_references?.[locIdx]} path={loc.path} line={loc.line}
               label={`${loc.path}:${loc.line}`} />
           ))}
+          </>}
         </li>
       ))}
     </ul>
     {controls}
   </>;
+}
+
+type DetailState = { status: "idle" | "loading" } | { status: "error"; message: string } |
+  { status: "ready"; finding: ReviewFinding; text: string };
+
+function FindingDetail({ snapshot, row, onActivateFinding }: {
+  snapshot: string; row: ReviewFinding; onActivateFinding: Workspace["selectRelationship"];
+}) {
+  const [state, setState] = useState<DetailState>({ status: "idle" });
+  useEffect(() => {
+    if (state.status !== "loading" || !row.finding_row) return;
+    const request = new AbortController();
+    void fetchFindingDetail(snapshot, row, request.signal).then(
+      detail => { if (!request.signal.aborted) setState({ status: "ready", ...detail }); },
+      (reason: unknown) => {
+        if (!request.signal.aborted) setState({ status: "error", message: reason instanceof Error ? reason.message : "Could not load finding detail." });
+      },
+    );
+    return () => request.abort();
+  }, [state.status, snapshot, row]);
+  const finding = state.status === "ready" ? state.finding : null;
+  return <div>
+    {state.status === "error" && <p role="alert">{state.message}</p>}
+    {!finding && <button type="button" disabled={state.status === "loading"} onClick={() => setState({ status: "loading" })}>
+      {state.status === "loading" ? "Loading finding…" : state.status === "error" ? "Retry finding" : `Read finding ${row.id ?? row.rule}`}
+    </button>}
+    {state.status === "ready" && <div>
+      <button type="button" onClick={() => onActivateFinding({ snapshot, finding: state.finding })}>Inspect finding {state.finding.id ?? state.finding.rule}</button>
+      <p>{state.finding.source} · {state.finding.cause}</p>
+      {state.finding.target && <p>Target: {state.finding.target}</p>}
+      {state.finding.guidance && <p>Suggested action: {state.finding.guidance}</p>}
+      {state.finding.rationale && <p>Rationale: {state.finding.rationale}</p>}
+      <p>Evidence entries: {state.finding.evidence.length}</p>
+      {state.finding.locations.map((loc, i) => <Source pageAction={sourceAction} snapshot={snapshot}
+        key={`${loc.path}:${loc.line}:${i}`} reference={state.finding.source_references?.[i]}
+        path={loc.path} line={loc.line} label={`${loc.path}:${loc.line}`} />)}
+      <details><summary>Inspect complete finding JSON</summary><pre>{state.text}</pre></details>
+    </div>}
+  </div>;
 }

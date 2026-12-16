@@ -304,6 +304,7 @@ def test_init_contract_creates_the_root_and_never_overwrites_or_writes_the_scan_
     assert code == 0, done
     assert done["files"] == [".archkeel.json"]
     assert sorted(path.name for path in root.iterdir()) == [".archkeel.json"], "no archkeel.toml"
+    assert json.loads((root / ".archkeel.json").read_text())["contract_mode"] == "structural"
     before = _files(root)
     code, again = _edit(root, capsys, core_contract.INITIAL_REVISION, init)
     assert (code, again["outcome"], again["cause"]) == (1, "refused", "exists"), again

@@ -1,6 +1,6 @@
 import type {
   CanonicalFindingsPage, GroupedFindingsPage, ReviewCondition, ReviewFreshness, ReviewLocation,
-  ReviewObservedAccess, ReviewResponse,
+  ReviewFinding, ReviewObservedAccess, ReviewResponse,
 } from "../model/review-model.js";
 import { isCount, isRecord, isStringList } from "./studio-api-records.js";
 import { isLineNumber } from "./studio-api-source.js";
@@ -45,12 +45,37 @@ function isFindingsList(value: unknown): boolean {
     isRecord(row) && typeof row.rule === "string" && typeof row.cause === "string" &&
     typeof row.source === "string" && isNullableString(row.target) &&
     (row.observed_binding === undefined || isNullableString(row.observed_binding)) &&
-    (row.contract_declaration === undefined || isNullableString(row.contract_declaration)) &&
+    (row.contract_declaration === undefined || isNullableString(row.contract_declaration) ||
+      isRecord(row.contract_declaration)) &&
     (row.guidance === undefined || isNullableString(row.guidance)) &&
     isNullableString(row.source_component) && isNullableString(row.target_component) &&
+    (row.detail_truncated === undefined || (row.detail_truncated === true && typeof row.finding_row === "string")) &&
+    (row.summary_truncated_fields === undefined || isStringList(row.summary_truncated_fields)) &&
     Array.isArray(row.locations) && row.locations.every(isReviewLocation) &&
     (row.source_references === undefined || (Array.isArray(row.source_references) &&
       row.source_references.length === row.locations.length && row.source_references.every(isNullableString))));
+}
+
+function isFinding(value: unknown): value is ReviewFinding {
+  if (!isRecord(value) || !isFindingsList([value])) return false;
+  const cause = value.requires_cause;
+  return isNullableString(value.id) && isStringList(value.evidence) &&
+    (value.finding_row === undefined || typeof value.finding_row === "string") &&
+    (value.status === undefined || typeof value.status === "string") &&
+    (value.origin === undefined || typeof value.origin === "string") &&
+    (value.rationale === undefined || isNullableString(value.rationale)) &&
+    (value.from_declared_reach === undefined || typeof value.from_declared_reach === "boolean") &&
+    (value.source_element === undefined || isNullableString(value.source_element)) &&
+    (value.target_element === undefined || isNullableString(value.target_element)) &&
+    (value.source_module_element === undefined || isNullableString(value.source_module_element)) &&
+    (cause === undefined || (isRecord(cause) &&
+      (cause.kind === "undeclared" || cause.kind === "missing_port" || cause.kind === "unused_required_grant" ||
+       (cause.kind === "denied_member" && typeof cause.type_name === "string" && typeof cause.member === "string"))));
+}
+
+export function decodeFindingDetail(value: unknown): ReviewFinding {
+  if (!isFinding(value)) throw new Error("Invalid finding detail.");
+  return value;
 }
 
 function isContractGrant(value: unknown): boolean {

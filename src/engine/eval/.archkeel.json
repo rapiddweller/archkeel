@@ -1,0 +1,1928 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "native-eval",
+  "responsibilities": [
+    "Decide each rule of the complete contract over the evidence of the model: one outcome for each rule, with its violations, its approvals and its holds.",
+    "Give a rule UNKNOWN with its cause when its evidence is missing or its scope is not proved; give PASS only with a proved scope.",
+    "Fold the outcomes of all rules into the verdict of the run in the fixed order FAIL, UNKNOWN, CONDITIONAL PASS, PASS (AD-2260 rule 9), and state the scope of the run.",
+    "Apply the window approvals and the rule allowances of the contract to the findings, and name the premise of each CONDITIONAL PASS.",
+    "Tell which evidence a rule needs and which profiles it reads, so a rule over one profile does not wait for another.",
+    "Assess the declarations of the contract (hygiene), the construct selectors, the public items and the written doors that rules read, and the UML target."
+  ],
+  "forbidden_responsibilities": [
+    "Reading source files, snapshots or the repository, and linking a collector.",
+    "Deriving ownership, edges, cycles or ranks from facts.",
+    "Parsing, checking the grammar of or writing contract files.",
+    "Choosing the request, the output format or the exit code, and writing a frame or a page.",
+    "Taking a status, a digest or an approval from a caller without its own check."
+  ],
+  "layer": "evaluation",
+  "provides": [
+    {
+      "id": "verification",
+      "operations": [
+        {
+          "name": "evaluate_verification",
+          "binding": "native.archkeel_eval:evaluate_verification"
+        },
+        {
+          "name": "decide_run",
+          "binding": "native.archkeel_eval:decide_run"
+        }
+      ]
+    },
+    {
+      "id": "hygiene",
+      "operations": [
+        {
+          "name": "contract_hygiene",
+          "binding": "native.archkeel_eval:contract_hygiene"
+        }
+      ]
+    },
+    {
+      "id": "premises",
+      "operations": [
+        {
+          "name": "decide_reach",
+          "binding": "native.archkeel_eval:decide_reach"
+        },
+        {
+          "name": "static_serving",
+          "binding": "native.archkeel_eval:static_serving"
+        }
+      ]
+    },
+    {
+      "id": "metadata",
+      "operations": [
+        {
+          "name": "shape",
+          "binding": "native.archkeel_eval:shape"
+        },
+        {
+          "name": "rule_window_kinds",
+          "binding": "native.archkeel_eval:rule_window_kinds"
+        }
+      ]
+    },
+    {
+      "id": "verdicts",
+      "operations": [],
+      "uses": [
+        {
+          "type": "AccessDecision",
+          "members": ["rule", "verdict", "fact_id", "evidence", "source_component", "target_component", "observed_binding", "contract_declaration", "granted_operation", "reason"]
+        },
+        {
+          "type": "Evaluated",
+          "members": ["rows", "run"]
+        },
+        {
+          "type": "Inventory",
+          "members": ["observations", "result", "findings", "complete", "violations"]
+        },
+        {
+          "type": "Outcome",
+          "members": ["rule", "kind", "result", "violations", "access_decisions", "declared_reach", "gap"]
+        },
+        {
+          "type": "RuleResult",
+          "members": ["conformity", "premises", "windows", "holds", "reason"]
+        },
+        {
+          "type": "UmlResult",
+          "members": ["comparison", "result"]
+        },
+        {
+          "type": "WindowApprovals",
+          "members": ["classes", "delta", "get", "rejected"]
+        },
+        {
+          "type": "WindowDecision",
+          "members": ["premise_id", "decided_by", "authored_by", "approved_by", "pattern_id"]
+        }
+      ]
+    },
+    {
+      "id": "findings",
+      "operations": [],
+      "uses": [
+        {
+          "type": "ConstructViolation",
+          "members": ["id", "rule", "source", "owner", "construct", "facts", "evidence", "provenance", "selector"]
+        },
+        {
+          "type": "CycleStep",
+          "members": ["possible", "from", "to", "from_component", "to_component", "imports", "evidence"]
+        },
+        {
+          "type": "Cyclic",
+          "members": ["id", "rule", "members", "facts", "evidence", "edges", "path", "evidence_origin"]
+        },
+        {
+          "type": "Layered",
+          "members": ["id", "rule", "receipt", "evidence", "source_component", "target_component", "source_layer", "target_layer", "rationale"]
+        },
+        {
+          "type": "MismatchedSignature",
+          "members": ["id", "rule", "component", "operation", "declaration", "binding", "place", "declared", "observed", "evidence"]
+        },
+        {
+          "type": "FileReading",
+          "members": ["id", "rule", "path", "metric", "unit", "value", "max", "limit_scope", "cause"]
+        },
+        {
+          "type": "FileCoverage",
+          "members": ["selected", "read", "by_component", "unattributed"]
+        },
+        {
+          "type": "Published",
+          "members": ["id", "rule", "cited", "name", "component"]
+        },
+        {
+          "type": "RuntimeLoad",
+          "members": ["result", "loads"]
+        },
+        {
+          "type": "UmlDiff",
+          "members": ["subject", "fact", "cause", "evidence"]
+        },
+        {
+          "type": "UnusedItem",
+          "members": ["id", "rule", "module", "name", "kind", "fact_id", "evidence"]
+        },
+        {
+          "type": "Violation",
+          "members": [
+            "Limit",
+            "SignatureMismatch",
+            "Unassigned",
+            "NotAllowedChild",
+            "OutsideScope",
+            "Undeclared",
+            "Forbidden",
+            "Peer",
+            "Unrequired",
+            "OuterLayer",
+            "Cycle",
+            "Construct",
+            "PrivateImport",
+            "Publication",
+            "UnusedPublic",
+            "id",
+            "rule"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "run-output",
+      "operations": [],
+      "uses": [
+        {
+          "type": "HygieneRows",
+          "members": ["findings", "observations", "unread"]
+        },
+        {
+          "type": "RunRows",
+          "members": ["engineering", "rules", "uml", "approvals"]
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "record",
+      "name": "AccessDecision",
+      "binding": "native.archkeel_eval:AccessDecision",
+      "fields": [
+        {
+          "name": "rule",
+          "type": "text"
+        },
+        {
+          "name": "verdict",
+          "type": "AccessVerdict"
+        },
+        {
+          "name": "fact_id",
+          "type": {
+            "optional": "text"
+          }
+        },
+        {
+          "name": "evidence",
+          "type": {
+            "list": "text"
+          }
+        },
+        {
+          "name": "source_component",
+          "type": "text"
+        },
+        {
+          "name": "target_component",
+          "type": "text"
+        },
+        {
+          "name": "observed_binding",
+          "type": {
+            "optional": "text"
+          }
+        },
+        {
+          "name": "contract_declaration",
+          "type": {
+            "optional": "text"
+          }
+        },
+        {
+          "name": "granted_operation",
+          "type": {
+            "optional": "text"
+          }
+        },
+        {
+          "name": "reason",
+          "type": {
+            "optional": "text"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "enumeration",
+      "name": "AccessVerdict",
+      "binding": "native.archkeel_eval:AccessVerdict",
+      "values": ["Covered", "Undecided"]
+    },
+    {
+      "kind": "enumeration",
+      "name": "ApprovalRejection",
+      "binding": "native.archkeel_eval:ApprovalRejection",
+      "values": ["AmbiguousOperation", "WitnessChanged", "IncompleteInventory", "ClassChanged", "DigestChanged", "HumanAuthorizationMissing"]
+    },
+    {
+      "kind": "opaque",
+      "name": "Cited",
+      "binding": "native.archkeel_eval:Cited",
+      "methods": [
+        {
+          "name": "possible"
+        },
+        {
+          "name": "import"
+        },
+        {
+          "name": "source_module"
+        },
+        {
+          "name": "target_module"
+        },
+        {
+          "name": "source_component"
+        },
+        {
+          "name": "target_component"
+        },
+        {
+          "name": "evidence"
+        }
+      ]
+    },
+    {
+      "kind": "enumeration",
+      "name": "Conformity",
+      "binding": "native.archkeel_eval:Conformity",
+      "values": ["Pass", "ConditionalPass", "Unknown", "Fail"]
+    },
+    {
+      "kind": "record",
+      "name": "ConstructViolation",
+      "binding": "native.archkeel_eval:ConstructViolation",
+      "fields": [
+        {
+          "name": "id",
+          "type": "text"
+        },
+        {
+          "name": "rule",
+          "type": "text"
+        },
+        {
+          "name": "source",
+          "type": "text"
+        },
+        {
+          "name": "owner",
+          "type": "text"
+        },
+        {
+          "name": "construct",
+          "type": "text"
+        },
+        {
+          "name": "facts",
+          "type": {
+            "list": "text"
+          }
+        },
+        {
+          "name": "evidence",
+          "type": {
+            "list": "text"
+          }
+        },
+        {
+          "name": "provenance",
+          "type": {
+            "list": "text"
+          }
+        },
+        {
+          "name": "selector",
+          "type": {
+            "optional": "native-contract.ConstructSelector"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "CycleStep",
+      "binding": "native.archkeel_eval:CycleStep",
+      "fields": [
+        {
+          "name": "possible",
+          "type": "bool"
+        },
+        {
+          "name": "from",
+          "type": "text"
+        },
+        {
+          "name": "to",
+          "type": "text"
+        },
+        {
+          "name": "from_component",
+          "type": {
+            "optional": "text"
+          }
+        },
+        {
+          "name": "to_component",
+          "type": {
+            "optional": "text"
+          }
+        },
+        {
+          "name": "imports",
+          "type": {
+            "list": "text"
+          }
+        },
+        {
+          "name": "evidence",
+          "type": {
+            "list": "text"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "Cyclic",
+      "binding": "native.archkeel_eval:Cyclic",
+      "fields": [
+        {
+          "name": "id",
+          "type": "text"
+        },
+        {
+          "name": "rule",
+          "type": "text"
+        },
+        {
+          "name": "members",
+          "type": {
+            "list": "text"
+          }
+        },
+        {
+          "name": "facts",
+          "type": {
+            "list": "text"
+          }
+        },
+        {
+          "name": "evidence",
+          "type": {
+            "list": "text"
+          }
+        },
+        {
+          "name": "edges",
+          "type": {
+            "optional": {
+              "list": "text"
+            }
+          }
+        },
+        {
+          "name": "path",
+          "type": {
+            "list": "CycleStep"
+          }
+        }
+      ],
+      "methods": [
+        {
+          "name": "evidence_origin"
+        }
+      ]
+    },
+    {
+      "kind": "enumeration",
+      "name": "Direction",
+      "binding": "native.archkeel_eval:Direction",
+      "values": ["Forbids", "Requires", "Isolates", "Orders", "Acyclic", "None"],
+      "methods": [
+        {
+          "name": "word"
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "EngineeringObservation",
+      "binding": "native.archkeel_eval:EngineeringObservation",
+      "fields": [
+        {"name": "effect", "type": {"optional": "native-contract.RuleEffect"}},
+        {"name": "findings", "type": {"list": "Violation"}},
+        {"name": "coverage", "type": {"optional": "FileCoverage"}},
+        {
+          "name": "id",
+          "type": "text"
+        },
+        {
+          "name": "sites",
+          "type": {
+            "list": "native-model.ConstructSite"
+          }
+        },
+        {
+          "name": "holds",
+          "type": {
+            "list": "native-model.Reason"
+          }
+        }
+      ],
+      "methods": [
+        {
+          "name": "complete"
+        }
+      ]
+    },
+    {
+      "kind": "opaque",
+      "name": "Evaluated",
+      "binding": "native.archkeel_eval:Evaluated",
+      "methods": [
+        {
+          "name": "rows"
+        },
+        {
+          "name": "run"
+        }
+      ]
+    },
+    {
+      "kind": "enumeration",
+      "name": "EvidenceOrigin",
+      "binding": "native.archkeel_eval:EvidenceOrigin",
+      "values": ["Observed", "Declared", "Unspecified"]
+    },
+    {
+      "kind": "record",
+      "name": "HygieneRows",
+      "binding": "native.archkeel_eval:HygieneRows",
+      "fields": [
+        {
+          "name": "findings",
+          "type": {
+            "list": {
+              "tuple": [
+                "text",
+                {
+                  "optional": "text"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "observations",
+          "type": {
+            "list": "text"
+          }
+        },
+        {
+          "name": "unread",
+          "type": {
+            "list": {
+              "tuple": ["text", "text"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "Inventory",
+      "binding": "native.archkeel_eval:Inventory",
+      "fields": [
+        {
+          "name": "observations",
+          "type": {
+            "list": "text"
+          }
+        },
+        {
+          "name": "result",
+          "type": "RuleResult"
+        },
+        {
+          "name": "findings",
+          "type": {
+            "optional": {
+              "list": "native-model.Window"
+            }
+          }
+        },
+        {
+          "name": "complete",
+          "type": "bool"
+        }
+      ],
+      "methods": [
+        {
+          "name": "violations"
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "Layered",
+      "binding": "native.archkeel_eval:Layered",
+      "fields": [
+        {
+          "name": "id",
+          "type": "text"
+        },
+        {
+          "name": "rule",
+          "type": "text"
+        },
+        {
+          "name": "receipt",
+          "type": "text"
+        },
+        {
+          "name": "evidence",
+          "type": "text"
+        },
+        {
+          "name": "source_component",
+          "type": "text"
+        },
+        {
+          "name": "target_component",
+          "type": "text"
+        },
+        {
+          "name": "source_layer",
+          "type": "text"
+        },
+        {
+          "name": "target_layer",
+          "type": "text"
+        },
+        {
+          "name": "rationale",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "MismatchedSignature",
+      "binding": "native.archkeel_eval:MismatchedSignature",
+      "fields": [
+        {
+          "name": "id",
+          "type": "text"
+        },
+        {
+          "name": "rule",
+          "type": "text"
+        },
+        {
+          "name": "component",
+          "type": "text"
+        },
+        {
+          "name": "operation",
+          "type": "text"
+        },
+        {
+          "name": "declaration",
+          "type": "text"
+        },
+        {
+          "name": "binding",
+          "type": {
+            "optional": "text"
+          }
+        },
+        {
+          "name": "place",
+          "type": "text"
+        },
+        {
+          "name": "declared",
+          "type": "text"
+        },
+        {
+          "name": "observed",
+          "type": "text"
+        },
+        {
+          "name": "evidence",
+          "type": {
+            "list": "text"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "opaque",
+      "name": "Outcome",
+      "binding": "native.archkeel_eval:Outcome",
+      "methods": [
+        {
+          "name": "rule"
+        },
+        {
+          "name": "kind"
+        },
+        {
+          "name": "result"
+        },
+        {
+          "name": "violations"
+        },
+        {
+          "name": "access_decisions"
+        },
+        {
+          "name": "declared_reach"
+        },
+        {
+          "name": "gap"
+        },
+        {
+          "name": "unused_allowances"
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "FileCoverage",
+      "binding": "native.archkeel_eval.limit_check:FileCoverage",
+      "fields": [
+        {"name": "selected", "type": "integer"},
+        {"name": "read", "type": "integer"},
+        {"name": "by_component", "type": {"map": ["text", "integer"]}},
+        {"name": "unattributed", "type": "integer"}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "FileReading",
+      "binding": "native.archkeel_eval:FileReading",
+      "fields": [
+        {
+          "name": "id",
+          "type": "text"
+        },
+        {
+          "name": "rule",
+          "type": "text"
+        },
+        {
+          "name": "path",
+          "type": "text"
+        },
+        {"name": "metric", "type": "native-contract.Metric"},
+        {"name": "unit", "type": "native-contract.Unit"},
+        {
+          "name": "value",
+          "type": "integer"
+        },
+        {"name": "max", "type": "integer"},
+        {"name": "limit_scope", "type": "text"},
+        {"name": "cause", "type": "text"}
+      ]
+    },
+    {
+      "kind": "enumeration",
+      "name": "Owners",
+      "binding": "native.archkeel_eval:Owners",
+      "values": ["Declared", "Model"]
+    },
+    {
+      "kind": "record",
+      "name": "Published",
+      "binding": "native.archkeel_eval:Published",
+      "fields": [
+        {
+          "name": "id",
+          "type": "text"
+        },
+        {
+          "name": "rule",
+          "type": "text"
+        },
+        {
+          "name": "cited",
+          "type": "Cited"
+        },
+        {
+          "name": "name",
+          "type": "text"
+        },
+        {
+          "name": "component",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "RejectedApproval",
+      "binding": "native.archkeel_eval:RejectedApproval",
+      "fields": [
+        {
+          "name": "approval_id",
+          "type": "text"
+        },
+        {
+          "name": "reason",
+          "type": "ApprovalRejection"
+        }
+      ]
+    },
+    {
+      "kind": "enumeration",
+      "name": "RulePremise",
+      "binding": "native.archkeel_eval:RulePremise",
+      "values": [
+        {
+          "name": "ExternalUser",
+          "fields": [
+            {
+              "name": "symbol",
+              "type": "text"
+            },
+            {
+              "name": "digest",
+              "type": "text"
+            },
+            {
+              "name": "revision",
+              "type": "text"
+            },
+            {
+              "name": "approved_by",
+              "type": "text"
+            }
+          ]
+        },
+        {
+          "name": "Approved",
+          "fields": [
+            {
+              "name": "value",
+              "type": "WindowDecision"
+            }
+          ]
+        },
+        {
+          "name": "ExactSource",
+          "fields": [
+            {
+              "name": "value",
+              "type": "text"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "opaque",
+      "name": "RuleResult",
+      "binding": "native.archkeel_eval:RuleResult",
+      "methods": [
+        {
+          "name": "conformity"
+        },
+        {
+          "name": "premises"
+        },
+        {
+          "name": "windows"
+        },
+        {
+          "name": "holds"
+        },
+        {
+          "name": "reason"
+        }
+      ]
+    },
+    {
+      "kind": "enumeration",
+      "name": "RunGap",
+      "binding": "native.archkeel_eval:RunGap",
+      "values": [
+        {
+          "name": "Scope",
+          "fields": [
+            {
+              "name": "value",
+              "type": "native-model.Reason"
+            }
+          ]
+        },
+        {
+          "name": "Rule",
+          "fields": [
+            {
+              "name": "value",
+              "type": "text"
+            }
+          ]
+        },
+        {
+          "name": "NotPass",
+          "fields": [
+            {
+              "name": "value",
+              "type": "integer"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "opaque",
+      "name": "RunOutcome",
+      "binding": "native.archkeel_eval:RunOutcome",
+      "methods": [
+        {
+          "name": "status"
+        },
+        {
+          "name": "scope"
+        },
+        {
+          "name": "scope_holds"
+        },
+        {
+          "name": "no_rules"
+        }
+      ]
+    },
+    {
+      "kind": "opaque",
+      "name": "RunPass",
+      "binding": "native.archkeel_eval:RunPass"
+    },
+    {
+      "kind": "opaque",
+      "name": "RunRows",
+      "binding": "native.archkeel_eval:RunRows",
+      "methods": [
+        {
+          "name": "engineering"
+        },
+        {
+          "name": "rules"
+        },
+        {
+          "name": "uml"
+        },
+        {
+          "name": "approvals"
+        },
+        {
+          "name": "builtins"
+        }
+      ]
+    },
+    {
+      "kind": "enumeration",
+      "name": "RunScope",
+      "binding": "native.archkeel_eval:RunScope",
+      "values": [
+        "Complete",
+        {
+          "name": "Open",
+          "fields": [
+            {
+              "name": "value",
+              "type": "native-model.Reason"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "RuntimeLoad",
+      "binding": "native.archkeel_eval:RuntimeLoad",
+      "fields": [
+        {
+          "name": "result",
+          "type": "RuleResult"
+        },
+        {
+          "name": "loads",
+          "type": {
+            "list": "native-model.FixedRuntimeLoad"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "Shape",
+      "binding": "native.archkeel_eval:Shape",
+      "fields": [
+        {
+          "name": "kind",
+          "type": "native-contract.RuleKind"
+        },
+        {
+          "name": "direction",
+          "type": "Direction"
+        },
+        {
+          "name": "source",
+          "type": {
+            "list": "text"
+          }
+        },
+        {
+          "name": "target",
+          "type": {
+            "list": "text"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "UmlDiff",
+      "binding": "native.archkeel_eval:UmlDiff",
+      "fields": [
+        {
+          "name": "subject",
+          "type": "text"
+        },
+        {
+          "name": "fact",
+          "type": "text"
+        },
+        {
+          "name": "cause",
+          "type": "text"
+        },
+        {
+          "name": "evidence",
+          "type": {
+            "list": "text"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "enumeration",
+      "name": "UmlOutcome",
+      "binding": "native.archkeel_eval:UmlOutcome",
+      "values": [
+        "Pass",
+        {
+          "name": "Fail",
+          "fields": [
+            {
+              "name": "value",
+              "type": {
+                "list": "UmlDiff"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unknown",
+          "fields": [
+            {
+              "name": "value",
+              "type": "native-model.UmlGap"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "UmlResult",
+      "binding": "native.archkeel_eval:UmlResult",
+      "fields": [
+        {
+          "name": "comparison",
+          "type": "UmlOutcome"
+        },
+        {
+          "name": "result",
+          "type": "RuleResult"
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "UnusedItem",
+      "binding": "native.archkeel_eval:UnusedItem",
+      "fields": [
+        {
+          "name": "id",
+          "type": "text"
+        },
+        {
+          "name": "rule",
+          "type": "text"
+        },
+        {
+          "name": "module",
+          "type": "text"
+        },
+        {
+          "name": "name",
+          "type": "text"
+        },
+        {
+          "name": "kind",
+          "type": "text"
+        },
+        {
+          "name": "fact_id",
+          "type": "text"
+        },
+        {
+          "name": "evidence",
+          "type": {
+            "list": "text"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "enumeration",
+      "name": "Violation",
+      "binding": "native.archkeel_eval:Violation",
+      "values": [
+        {
+          "name": "Limit",
+          "fields": [
+            {
+              "name": "value",
+              "type": "FileReading"
+            }
+          ]
+        },
+        {
+          "name": "SignatureMismatch",
+          "fields": [
+            {
+              "name": "value",
+              "type": "MismatchedSignature"
+            }
+          ]
+        },
+        {
+          "name": "Unassigned",
+          "fields": [
+            {
+              "name": "id",
+              "type": "text"
+            },
+            {
+              "name": "rule",
+              "type": "text"
+            },
+            {
+              "name": "source",
+              "type": "text"
+            },
+            {
+              "name": "module",
+              "type": "native-model.ModuleId"
+            },
+            {
+              "name": "name",
+              "type": "text"
+            },
+            {
+              "name": "fact_id",
+              "type": "text"
+            },
+            {
+              "name": "evidence",
+              "type": "text"
+            }
+          ]
+        },
+        {
+          "name": "NotAllowedChild",
+          "fields": [
+            {
+              "name": "id",
+              "type": "text"
+            },
+            {
+              "name": "rule",
+              "type": "text"
+            },
+            {
+              "name": "root",
+              "type": "text"
+            },
+            {
+              "name": "child",
+              "type": "text"
+            },
+            {
+              "name": "allowed",
+              "type": {
+                "list": "text"
+              }
+            },
+            {
+              "name": "record",
+              "type": "native-model.ModuleId"
+            },
+            {
+              "name": "fact_id",
+              "type": "text"
+            },
+            {
+              "name": "evidence",
+              "type": "text"
+            }
+          ]
+        },
+        {
+          "name": "OutsideScope",
+          "fields": [
+            {
+              "name": "id",
+              "type": "text"
+            },
+            {
+              "name": "rule",
+              "type": "text"
+            },
+            {
+              "name": "dependency",
+              "type": "text"
+            },
+            {
+              "name": "cited",
+              "type": "Cited"
+            }
+          ]
+        },
+        {
+          "name": "Undeclared",
+          "fields": [
+            {
+              "name": "id",
+              "type": "text"
+            },
+            {
+              "name": "rule",
+              "type": "text"
+            },
+            {
+              "name": "source",
+              "type": "text"
+            },
+            {
+              "name": "dependency",
+              "type": "text"
+            },
+            {
+              "name": "cited",
+              "type": "Cited"
+            }
+          ]
+        },
+        {
+          "name": "Forbidden",
+          "fields": [
+            {
+              "name": "id",
+              "type": "text"
+            },
+            {
+              "name": "rule",
+              "type": "text"
+            },
+            {
+              "name": "cited",
+              "type": "Cited"
+            },
+            {
+              "name": "symbol",
+              "type": {
+                "optional": "text"
+              }
+            },
+            {
+              "name": "under_type_checking",
+              "type": "bool"
+            },
+            {
+              "name": "chain",
+              "type": {
+                "list": "CycleStep"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Peer",
+          "fields": [
+            {
+              "name": "id",
+              "type": "text"
+            },
+            {
+              "name": "rule",
+              "type": "text"
+            },
+            {
+              "name": "cited",
+              "type": "Cited"
+            },
+            {
+              "name": "source",
+              "type": "text"
+            }
+          ]
+        },
+        {
+          "name": "Unrequired",
+          "fields": [
+            {
+              "name": "id",
+              "type": "text"
+            },
+            {
+              "name": "rule",
+              "type": "text"
+            },
+            {
+              "name": "cited",
+              "type": "Cited"
+            },
+            {
+              "name": "source_component",
+              "type": "text"
+            },
+            {
+              "name": "target_component",
+              "type": "text"
+            },
+            {
+              "name": "cause",
+              "type": "RequiresCause"
+            },
+            {
+              "name": "symbol",
+              "type": {
+                "optional": "text"
+              }
+            }
+          ]
+        },
+        {
+          "name": "OuterLayer",
+          "fields": [
+            {
+              "name": "value",
+              "type": "Layered"
+            }
+          ]
+        },
+        {
+          "name": "Cycle",
+          "fields": [
+            {
+              "name": "value",
+              "type": "Cyclic"
+            }
+          ]
+        },
+        {
+          "name": "Construct",
+          "fields": [
+            {
+              "name": "value",
+              "type": "ConstructViolation"
+            }
+          ]
+        },
+        {
+          "name": "PrivateImport",
+          "fields": [
+            {
+              "name": "id",
+              "type": "text"
+            },
+            {
+              "name": "rule",
+              "type": "text"
+            },
+            {
+              "name": "cited",
+              "type": "Cited"
+            },
+            {
+              "name": "symbol",
+              "type": {
+                "optional": "text"
+              }
+            },
+            {
+              "name": "source_component",
+              "type": "text"
+            },
+            {
+              "name": "target_component",
+              "type": "text"
+            },
+            {
+              "name": "target_has_public",
+              "type": "bool"
+            }
+          ]
+        },
+        {
+          "name": "Publication",
+          "fields": [
+            {
+              "name": "value",
+              "type": "Published"
+            }
+          ]
+        },
+        {
+          "name": "UnusedPublic",
+          "fields": [
+            {
+              "name": "value",
+              "type": "UnusedItem"
+            }
+          ]
+        }
+      ],
+      "methods": [
+        {
+          "name": "id"
+        },
+        {
+          "name": "rule"
+        }
+      ]
+    },
+    {
+      "kind": "opaque",
+      "name": "WindowApprovals",
+      "binding": "native.archkeel_eval:WindowApprovals",
+      "methods": [
+        {
+          "name": "classes"
+        },
+        {
+          "name": "delta"
+        },
+        {
+          "name": "get"
+        },
+        {
+          "name": "rejected"
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "WindowDecision",
+      "binding": "native.archkeel_eval:WindowDecision",
+      "fields": [
+        {
+          "name": "premise_id",
+          "type": "text"
+        },
+        {
+          "name": "decided_by",
+          "type": "native-contract.DecidedBy"
+        },
+        {
+          "name": "authored_by",
+          "type": "native-contract.DecidedBy"
+        },
+        {
+          "name": "approved_by",
+          "type": "text"
+        },
+        {
+          "name": "pattern_id",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "kind": "opaque",
+      "name": "RequiresCause",
+      "binding": "native.archkeel_eval:RequiresCause",
+      "methods": [
+        {
+          "name": "has_grant"
+        },
+        {
+          "name": "label"
+        },
+        {
+          "name": "fix"
+        }
+      ]
+    },
+    {
+      "kind": "enumeration",
+      "name": "WindowKind",
+      "binding": "native.archkeel_eval:WindowKind",
+      "values": ["PairDispatch", "DynamicImport", "Edges", "Modules", "Symbols", "EveryModule", "RuntimeLoad", "All"]
+    },
+    {
+      "kind": "opaque",
+      "name": "WindowReviews",
+      "binding": "native.archkeel_eval:WindowReviews",
+      "methods": [
+        {
+          "name": "new"
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "VerificationRequest",
+      "binding": "native.archkeel_eval:VerificationRequest",
+      "fields": [
+        {
+          "name": "model",
+          "type": {
+            "result": [
+              "native-model.Model",
+              {
+                "tuple": [
+                  "native-model.Reason",
+                  {
+                    "optional": {
+                      "tuple": [
+                        "native-contract.Contract",
+                        {
+                          "map": ["text", "native-facts.FileSizes"]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "tree_hold",
+          "type": {
+            "optional": "native-model.Reason"
+          }
+        },
+        {
+          "name": "test_scope",
+          "type": {
+            "optional": "native-model.Reason"
+          }
+        },
+        {
+          "name": "uml",
+          "type": {
+            "optional": {
+              "tuple": ["text", "native-model.UmlTarget"]
+            }
+          }
+        },
+        {
+          "name": "fixed",
+          "type": {
+            "optional": "native-contract.FixedRuntimeLoadRule"
+          }
+        },
+        {
+          "name": "window_reviews",
+          "type": {
+            "optional": "WindowReviews"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "RunDecisionRequest",
+      "binding": "native.archkeel_eval:RunDecisionRequest",
+      "fields": [
+        {
+          "name": "rows",
+          "type": "RunRows"
+        },
+        {
+          "name": "model",
+          "type": {
+            "result": ["native-model.Model", "native-model.Reason"]
+          }
+        },
+        {
+          "name": "contract_gap",
+          "type": "bool"
+        },
+        {
+          "name": "named_checks",
+          "type": {
+            "map": ["text", "native-model.Reason"]
+          }
+        },
+        {
+          "name": "test_scope",
+          "type": {
+            "optional": "native-model.Reason"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "opaque",
+      "name": "ClassDraft",
+      "binding": "native.archkeel_eval:ClassDraft"
+    },
+    {
+      "kind": "opaque",
+      "name": "ClassDelta",
+      "binding": "native.archkeel_eval:ClassDelta"
+    }
+  ],
+  "decided_by": "agent",
+  "requires": [
+    {
+      "component": "native-contract",
+      "rationale": "eval reads and writes the architecture through the typed interface of the contract: declared_premise_id, head_of, kind_of. Eval compares a written access with the corresponding Requirement. Eval compares declared types, constants and signatures with observations. It checks member grants and matches reviewed sites to window evidence.",
+      "decided_by": "agent",
+      "through": ["public.declared_premise_id", "public.head_of", "public.is_binding", "public.requests_observations", "public.kind_of", "component-definition", "rule-metadata", "review", "windows", "rule-inputs", "uml-target", "provenance", "contract-queries"],
+      "types": [
+        "CompletenessMode",
+        "CycleLevel",
+        "ModifierKind",
+        "ParameterKind",
+        "ResolutionKind",
+        "SelectorMatch",
+        "TargetKind",
+        "VisibilityBasis",
+        "VisibilityKind",
+        "PremiseName",
+        "PresenceKind",
+        "Rule",
+        "RuleKind"
+      ],
+      "uses": [
+        {
+          "type": "ContractMode",
+          "members": ["Structural"]
+        },
+        {
+          "type": "DeclaredConstant",
+          "members": ["binding", "component", "lifecycle", "name", "ty"]
+        },
+        {
+          "type": "DeclaredField",
+          "members": ["name", "omittable", "ty"]
+        },
+        {
+          "type": "DeclaredParameter",
+          "members": ["name", "omittable", "ty"]
+        },
+        {
+          "type": "DeclaredSignature",
+          "members": ["binding", "component", "declaration", "errors", "is_async", "operation", "parameters", "returns"]
+        },
+        {
+          "type": "DeclaredTypeSpec",
+          "members": ["binding", "component", "fields", "kind", "lifecycle", "methods", "name", "variants", "checks_members", "declares_method"]
+        },
+        {
+          "type": "DeclaredVariant",
+          "members": ["fields", "name"]
+        },
+        {
+          "type": "MemberUse",
+          "members": ["members", "type_binding", "type_name"]
+        },
+        {
+          "type": "ReviewedSite",
+          "members": ["caller", "path", "witness"]
+        },
+        {
+          "type": "WindowClass",
+          "members": ["component", "cause", "sites", "excluded", "set_digest", "reviewable"]
+        },
+        {
+          "type": "ComponentLabel",
+          "members": ["as_text"]
+        },
+        {
+          "type": "ItemId",
+          "members": ["as_text"]
+        },
+        {
+          "type": "Package",
+          "members": ["as_text"]
+        },
+        {
+          "type": "Selector",
+          "members": ["as_text"]
+        },
+        {
+          "type": "EntityKind",
+          "members": ["word"]
+        },
+        {
+          "type": "ConstructKind",
+          "members": ["word"]
+        },
+        {
+          "type": "PublicItemKind",
+          "members": ["word"]
+        },
+        {
+          "type": "RelationshipKind",
+          "members": ["word"]
+        },
+        {
+          "type": "ScanScope",
+          "members": ["roots"]
+        }
+      ],
+      "constants": ["SIGNATURE_CAPABILITY"]
+    },
+    {
+      "component": "native-facts",
+      "rationale": "Identify records, bind external user reviews and compare module names. Use the canonical reason for an unproven binding (AD-4030).",
+      "decided_by": "architect",
+      "through": ["evidence-identity.stable_id", "digests.sha256_hex", "analysis-profile", "runtime-evidence", "construct-evidence", "structural-evidence"],
+      "types": ["Facts", "GapKind", "Declared", "Fields", "Kind", "OperationAnchor", "Part"],
+      "uses": [
+        {
+          "type": "ModuleName",
+          "members": ["as_str"]
+        },
+        {
+          "type": "Unproven",
+          "members": ["as_str"]
+        },
+        {
+          "type": "SelectorRole",
+          "members": ["as_str"]
+        }
+      ]
+    },
+    {
+      "component": "native-model",
+      "rationale": "Read ownership, topology, evidence and UML interfaces from Model. Explain unproven bindings with their builds and evidence (AD-4030). Cite the symbol edge reason only to explain an undecided access (AD-4054). Count an exact console binding as a user (AD-4061). Read the measured graph and the owners of observed modules. Graph members need separate permission.",
+      "decided_by": "architect",
+      "through": [
+        "ownership",
+        "topology.cycle_path",
+        "topology.cycles_of_components",
+        "topology.shortest_import_chains",
+        "evidence.nearby_reach_sites",
+        "evidence.reach_sites",
+        "evidence.withheld_cause",
+        "evidence.withheld_hops",
+        "uml",
+        "import-graph",
+        "source-coverage",
+        "symbol-evidence",
+        "paths"
+      ],
+      "types": [
+        "Doubt",
+        "Need",
+        "Resolved",
+        "UmlTarget",
+        "Producer",
+        "ComponentId",
+        "ComponentRelationship",
+        "Edge",
+        "FixedRuntimeLoad",
+        "Level",
+        "Link",
+        "ModuleId",
+        "Needs",
+        "PairOrigin",
+        "ReachQuery",
+        "RuntimeObservation",
+        "WindowComponent",
+        "WindowDiagnosis"
+      ],
+      "uses": [
+        {
+          "type": "Graph",
+          "members": [
+            "declared",
+            "imported_standard_types",
+            "constructs",
+            "constructs_under",
+            "coverage_gaps",
+            "evidence_all",
+            "evidence_under",
+            "incomplete",
+            "is_mixed",
+            "macro_bodies",
+            "module_count",
+            "module_rows",
+            "observed",
+            "settings",
+            "unresolved_imports",
+            "written_doors",
+            "analysis_of",
+            "authority_lost",
+            "builtins",
+            "cycles",
+            "every_profile",
+            "evidence_of",
+            "fixed_runtime_loads",
+            "imports",
+            "is_joined",
+            "linked",
+            "module",
+            "module_package_name",
+            "package_names",
+            "profile_graph",
+            "profile_of",
+            "published",
+            "renamed",
+            "symbol_count",
+            "trojan_horses",
+            "windows",
+            "written_door_sets",
+            "written_named_uses"
+          ]
+        },
+        {
+          "type": "Model",
+          "members": [
+            "default_rules",
+            "graph",
+            "module_owners",
+            "semantic_target",
+            "window_component",
+            "component",
+            "component_by_id",
+            "component_entries",
+            "component_rows",
+            "contract",
+            "declaration_symbols",
+            "declared_constants",
+            "declared_signatures",
+            "declared_types",
+            "effects",
+            "excluded_sources",
+            "file_size",
+            "observed_crossings",
+            "owner",
+            "page_load_gaps",
+            "pairs",
+            "profile_symbols",
+            "related_declaration",
+            "related_signatures",
+            "serial",
+            "static_serving_used",
+            "unassigned_modules",
+            "window",
+            "window_collection",
+            "windows"
+          ]
+        },
+        {
+          "type": "ModuleSelection",
+          "members": ["Exact", "Prefix", "matches"]
+        },
+        {
+          "type": "PairGap",
+          "members": [
+            "component_cycle",
+            "dispatch",
+            "execution",
+            "id",
+            "module_cycle",
+            "no_name_route",
+            "observed",
+            "origin",
+            "owners",
+            "source",
+            "target",
+            "target_external"
+          ]
+        },
+        {
+          "type": "RelatedSignature",
+          "members": ["declared", "relation"]
+        },
+        {
+          "type": "SignatureRelation",
+          "members": ["UnprovenBinding"]
+        },
+        {
+          "type": "Settings",
+          "members": ["in_namespace", "standard", "contract_evidence", "producer", "profile_name", "roots"]
+        },
+        {
+          "type": "Authority",
+          "members": ["hold"]
+        },
+        {
+          "type": "ComponentCycle",
+          "members": ["imports", "links", "members"]
+        },
+        {
+          "type": "Cycle",
+          "members": ["imports", "level", "members"]
+        },
+        {
+          "type": "Observed",
+          "members": [
+            "analysis",
+            "construct_kinds",
+            "construct_selectors",
+            "dynamic_imports",
+            "effects",
+            "git_unknown",
+            "has_page_loads",
+            "indirect_inventory_incomplete",
+            "inventory_complete",
+            "named_sites",
+            "namespace_packages",
+            "owned_files",
+            "profile_limits",
+            "runtime_load_gaps",
+            "runtime_requirement",
+            "scope_receipt",
+            "symbol_feature"
+          ]
+        },
+        {
+          "type": "Scoped",
+          "members": ["ids"]
+        },
+        {
+          "type": "TrojanHorseProblem",
+          "members": ["code", "text"]
+        },
+        {
+          "type": "TrojanHorses",
+          "members": ["applied", "problems"]
+        }
+      ]
+    }
+  ]
+}

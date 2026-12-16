@@ -253,7 +253,7 @@ This safe file output requires POSIX directory handles; other platforms refuse f
 The violation baseline is retired in 5.0 (`--baseline`, `--write-baseline`, the baseline file and the
 `baseline` object of the result). The shell refuses both options by name with exit 2, and the core
 refuses the request fields as unknown. A rising measure used to fail against the baseline. The
-replacement is the verdicts of the rules themselves: the cycle rules, `file_size` and the coupling and
+replacement is the verdicts of the rules themselves: the cycle rules, `limit` and the coupling and
 facade budgets (`max_names`). A numeric ratchet is not carried into 5.0. The measurement budgets
 `declarations.measurement_budgets` are retired with it, because they had no value of their own.
 

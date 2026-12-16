@@ -44,7 +44,7 @@ _CEILING_SECONDS: Final = 2 * 3600
 _CANCEL: ContextVar[threading.Event | None] = ContextVar("scan_cancel", default=None)
 # Git calls have no heartbeat: they keep one fixed limit.
 _GIT_TIMEOUT_SECONDS: Final = 1800
-# The fixed executable and the environment names of `src/native/collect/src/git.rs`, never `PATH`.
+# Executable and environment from `src/engine/collection/runner/src/git.rs`, never `PATH`.
 _GIT: Final = "C:/Program Files/Git/cmd/git.exe" if sys.platform == "win32" else "/usr/bin/git"
 _GIT_ENVIRONMENT: Final = ("HOME", "USERPROFILE", "XDG_CONFIG_HOME", "SystemRoot", "SYSTEMROOT")
 _OID: Final = "# branch.oid "

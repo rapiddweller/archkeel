@@ -13,20 +13,72 @@ from .explorer_filters import number_arg, require_component, text_arg
 from .explorer_finding import with_source_references
 from .explorer_map_relations import collect_grants
 from .explorer_ownership import element_owners, owned_elements
-from .explorer_pages import bounded, cursor_scope, fit_page, parse_cursor
+from .explorer_pages import ANSWER_BYTES, bounded, cursor_scope, detail_page, fit_page, parse_cursor
 from .explorer_records import ArtifactKind, _records, has_table, record_object, strings
 from .explorer_review_identity import review_identity
 from .explorer_source import Row
 
 _SYMBOL_PREMISES = frozenset({"exact_source", "external_user"})
+# Rule-wide rows belong to no component. A component filter keeps them: they prove that the rule
+# measured the files, so an empty result there is not a missing measurement.
+_RULE_WIDE = frozenset({"engineering coverage", "engineering hold"})
+
+
+def _hold_gaps(hold: Row) -> Iterator[str | None]:
+    gaps = strings(hold, "gap_ids") if hold.get("gap_ids") is not None else []
+    if not gaps:
+        yield None
+    yield from gaps
+
+
+def _engineering_links(
+    frame: Row, locations: Row, owners: dict[str, str], rule: str
+) -> Iterator[Row]:
+    for key, raw in record_object(frame.get("engineering") or {}).items():
+        if rule and key != rule:
+            continue
+        inventory = record_object(raw)
+        basis = {"rule": key, "complete": inventory["complete"]}
+        if "effect" in inventory:
+            basis["effect"] = inventory["effect"]
+        files = record_object(inventory.get("files") or {})
+        counts: Row = {}
+        if files:
+            counts = {
+                "files_selected": files["selected"],
+                "files_read": files["read"],
+                "files_unattributed": files["unattributed"],
+                "files_by_component": record_object(files["by_component"]),
+            }
+        yield {"kind": "engineering coverage", **basis, **counts}
+        for hold in _records(inventory["holds"]):
+            for gap in _hold_gaps(hold):
+                yield {
+                    **hold,
+                    "gap_ids": [gap] if gap is not None else [],
+                    "kind": "engineering hold",
+                    "hold_kind": hold["kind"],
+                    **basis,
+                }
+        for observation in _records(inventory["sites"]):
+            first = next(
+                (locations[e] for e in strings(observation, "evidence") if e in locations), {}
+            )
+            path = text_arg(record_object(first), "path", "")
+            if "max" in observation:
+                path = text_arg(observation, "source", "")
+            yield {
+                **basis,
+                **observation,
+                "kind": "engineering observation",
+                "component": owners.get(path),
+            }
 
 
 def _links(
     db: sqlite3.Connection, frame: Row, docs: dict[str, Row], owners: dict[str, str]
 ) -> Iterator[Row]:
     verification = record_object(frame.get("verification") or {})
-    for verdict in _records(verification.get("rules")):
-        yield {"kind": "rule", "rule": verdict["id"], "status": verdict["status"]}
     for component, doc in docs.items():
         for group, entries in record_object(doc.get("declarations") or {}).items():
             if not isinstance(entries, list):
@@ -102,10 +154,10 @@ def _links(
         unique[key] = None if key in unique else item
     for rule, holds in record_object(frame.get("rule_holds") or {}).items():
         for hold in _records(holds):
-            gaps = strings(hold, "gap_ids") if hold.get("gap_ids") is not None else []
-            if not gaps:
-                yield {"kind": "hold", "rule": rule, "reason": hold.get("reason")}
-            for gap in gaps:
+            for gap in _hold_gaps(hold):
+                if gap is None:
+                    yield {"kind": "hold", "rule": rule, "reason": hold.get("reason")}
+                    continue
                 link: Row = {"kind": "hold", "rule": rule, "gap": gap, "reason": hold.get("reason")}
                 if (detail := unique.get(gap)) is not None:
                     link["gap_reason"] = detail["reason"]
@@ -213,6 +265,10 @@ def contract_basis(
     """Return one page of published links. Missing links do not establish independence."""
     if text_arg(args, "question", "") or text_arg(args, "principle", ""):
         raise ValueError("the contract view accepts rule, declaration and component filters")
+    section = text_arg(args, "section", "")
+    if section not in ("", "engineering"):
+        raise ValueError("the contract view accepts only the engineering section filter")
+    engineering_only = section == "engineering"
     rule = text_arg(args, "rule", "")
     declaration = text_arg(args, "declaration", "")
     component = text_arg(args, "component", "")
@@ -223,15 +279,26 @@ def contract_basis(
     if kind is ArtifactKind.VERIFICATION and has_table(db, "frame"):
         row = db.execute(
             """SELECT json_object('premises',document->'premises',
-               'window_patterns',document->'window_patterns','rule_holds',document->'rule_holds',
-               'fail_from_declared_reach',document->'fail_from_declared_reach',
-               'rule_windows',document->'rule_windows',
-               'verification',json_object('rules',document->'$.verification.rules',
-               'windows',document->'$.verification.windows','gaps',document->'$.verification.gaps'))
-               FROM frame"""
+               'engineering',document->'engineering',
+               'engineering_unavailable',document->'engineering_unavailable',
+               'rule_rationales',document->'rule_rationales',
+               'locations',CASE WHEN document->'engineering' IS NOT NULL
+                                THEN document->'locations' END,
+                'window_patterns',CASE WHEN :all_links THEN document->'window_patterns' END,
+                'rule_holds',CASE WHEN :all_links THEN document->'rule_holds' END,
+                'fail_from_declared_reach',
+                    CASE WHEN :all_links THEN document->'fail_from_declared_reach' END,
+                'rule_windows',CASE WHEN :all_links THEN document->'rule_windows' END,
+                'verification',CASE WHEN :all_links THEN json_object(
+                    'rules',document->'$.verification.rules','windows',document->'$.verification.windows',
+                    'gaps',document->'$.verification.gaps') END)
+                FROM frame""",
+            {"all_links": not engineering_only},
         ).fetchone()
         if row:
             frame = json.loads(row[0])
+    if (hold := frame.get("engineering_unavailable")) is not None:
+        identity["engineering_unavailable"] = hold
     owners = {
         path: parent.removeprefix("component:")
         for path, parent in db.execute(
@@ -241,21 +308,31 @@ def contract_basis(
         if parent.startswith("component:")
     }
     scope = owned_elements(db, [f"component:{component}"]) if component else set()
-    links = list(_links(db, frame, docs, owners))
-    for grant in collect_grants(db, docs, "", "", "", None, False):
-        links.append(
-            {"kind": "grant", "component": grant["consumer"], "declaration": grant["declaration"]}
-        )
+    locations = record_object(frame.get("locations") or {})
+    verification = record_object(frame.get("verification") or {})
+    links: list[Row] = [
+        {"kind": "rule", "rule": verdict["id"], "status": verdict["status"]}
+        for verdict in _records(verification.get("rules"))
+    ]
+    links.extend(_engineering_links(frame, locations, owners, rule))
     ids: list[str] = []
-    if kind is ArtifactKind.VERIFICATION:
-        ids = _finding_ids(db, rule, declaration, scope)
-        for source, key, check in db.execute(
-            """SELECT DISTINCT source_component,json_extract(body,'$.contract_declaration'),
-                      json_extract(body,'$.rule') FROM access_conformance
-               WHERE json_extract(body,'$.contract_declaration') IS NOT NULL ORDER BY 1,2,3"""
-        ):
-            links.append({"kind": "access", "component": source, "declaration": key, "rule": check})
-    links.extend(_windows(frame, owners))
+    if not engineering_only:
+        links.extend(_links(db, frame, docs, owners))
+        links.extend(
+            {"kind": "grant", "component": grant["consumer"], "declaration": grant["declaration"]}
+            for grant in collect_grants(db, docs, "", "", "", None, False)
+        )
+        if kind is ArtifactKind.VERIFICATION:
+            ids = _finding_ids(db, rule, declaration, scope)
+            for source, key, check in db.execute(
+                """SELECT DISTINCT source_component,json_extract(body,'$.contract_declaration'),
+                          json_extract(body,'$.rule') FROM access_conformance
+                   WHERE json_extract(body,'$.contract_declaration') IS NOT NULL ORDER BY 1,2,3"""
+            ):
+                links.append(
+                    {"kind": "access", "component": source, "declaration": key, "rule": check}
+                )
+        links.extend(_windows(frame, owners))
     patterns = {
         r["declaration"]
         for r in links
@@ -272,24 +349,83 @@ def contract_basis(
             or f"component:{r.get('component')}" in scope
             or r.get("declared_in") == component
             or (not r.get("component") and r.get("declaration") in patterns)
+            or (engineering_only and r["kind"] in _RULE_WIDE)
         )
     ]
-    token = cursor_scope(snapshot, "contract", identity, bool(docs), rule, declaration, component)
+    token = cursor_scope(
+        snapshot, "contract", identity, bool(docs), rule, declaration, component, section
+    )
     total = len(items) + len(ids)
-    start = parse_cursor(text_arg(args, "cursor", ""), token, total, "contract")
-    stop = start + limit
+    detail_row = text_arg(args, "detail_row", "")
+    start = parse_cursor(detail_row or text_arg(args, "cursor", ""), token, total, "contract")
+    if detail_row:
+        if text_arg(args, "cursor", ""):
+            raise ValueError("detail row cannot be combined with a list cursor")
+    elif text_arg(args, "detail_cursor", ""):
+        raise ValueError("detail cursor requires a detail row")
+    stop = start + (1 if detail_row else limit)
     page_ids = ids[max(0, start - len(items)) : max(0, stop - len(items))]
     selected = items[start:stop]
     if page_ids:
         selected = [*selected, *_finding_links(db, page_ids)]
+    stated = record_object(frame.get("rule_rationales") or {})
+    # A large rationale must not block every page of the rule.
+    named_rules = {name for item in selected if isinstance(name := item.get("rule"), str)}
+    rationales = {
+        key: stated[key]
+        for key in named_rules
+        if key in stated and len(json.dumps({key: stated[key]}).encode()) <= ANSWER_BYTES // 4
+    }
+    for item in selected:
+        key = item.get("rule")
+        if (
+            item["kind"] in {"engineering coverage", "rule"}
+            and isinstance(key, str)
+            and key in stated
+            and key not in rationales
+        ):
+            item["rationale"] = stated[key]
+        if item["kind"] == "engineering observation":
+            item["locations"] = [locations[e] for e in strings(item, "evidence") if e in locations]
+        # The count is Eval's. The Explorer only picks the requested component from it.
+        by_component = item.pop("files_by_component", None)
+        if by_component is not None and component:
+            item["component_files"] = record_object(by_component).get(component, 0)
+            # Files without one owner may belong to this component, so its count is a lower bound.
+            item["component_proven"] = item["files_unattributed"] == 0
     page = [with_source_references(db, item) for item in selected]
+    if detail_row:
+        detail_scope = cursor_scope(token, "contract_detail", start)
+        return detail_page(
+            snapshot,
+            detail_row,
+            json.dumps(page[0]),
+            text_arg(args, "detail_cursor", ""),
+            detail_scope,
+        )
+    for index, item in enumerate(page):
+        if "rationale" in item or len(json.dumps(item).encode()) > ANSWER_BYTES // 2:
+            summary: Row = {
+                "kind": item["kind"],
+                "detail_truncated": True,
+                "detail_row": f"{token}:{start + index}",
+            }
+            for key in ("id", "rule"):
+                if (
+                    isinstance(value := item.get(key), str)
+                    and len(json.dumps(value).encode()) <= 256
+                ):
+                    summary[key] = value
+            page[index] = summary
 
     def render(size: int) -> Row:
         end = start + size
+        named = sorted({str(r["rule"]) for r in page[:size] if r.get("rule") in rationales})
         return identity | {
             "view": "contract",
             "untrusted": True,
             "documents_available": bool(docs),
+            "rationales": {rule: rationales[rule] for rule in named},
             "items": page[:size],
             "total": total,
             "truncated": end < total,

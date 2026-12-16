@@ -183,5 +183,9 @@ def test_unowned_discovery_cannot_measure_component_interfaces(tmp_path: Path) -
                 assert result == query(path, tmp_path, "engineering_review", args)
                 assert result["status"] == "not_available"
                 assert result["reason"] == "no component ownership"
+            args = {"view": "contract", "section": "engineering", "snapshot": path.stem}
+            result = (await client.call_tool("engineering_review", args)).structured_content
+            assert result == query(path, tmp_path, "engineering_review", args)
+            assert result["items"] == [] and not result["verification_evidence_present"]
 
     asyncio.run(drive())

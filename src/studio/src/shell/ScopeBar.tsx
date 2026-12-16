@@ -83,6 +83,7 @@ export function ScopeBar({
     {verification ? <section id="verification-summary" className="studio-verification-strip" aria-label="Verification summary">
       <strong className="studio-verdict-badge" data-verdict={verification.status}>
         {verdictLabel(verification.status)}
+        {workspace.verification.head?.verification?.contract_mode === "static_structure" ? " · Static" : ""}
       </strong>
       <span className="studio-verif-group" role="group" aria-label="Rules by verdict">
         {VERDICT_BUTTONS.map(word => <button key={word} type="button" className="studio-verif-count"

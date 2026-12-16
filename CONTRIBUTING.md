@@ -4,6 +4,13 @@ Thank you for helping. This page lists what a pull request needs to pass the loc
 CI runs on pull requests, on each push to `main`, nightly and by hand
 ([AD-2240](docs/architecture/decisions/ad-2240-restore-automatic-ci.md)).
 
+## Before changing a language analyzer
+
+Follow the [structural decision](docs/architecture/decisions/ad-4107-govern-structural-boundaries.md).
+Name the affected boundary, binding rule, missing fact and a runnable counterexample.
+Use existing compiler evidence first. If more precision cannot change a binding decision, keep the
+observation and stop. After two failed approaches, reassess the need before another experiment.
+
 ## Set up
 
 Install [uv](https://docs.astral.sh/uv/), then:
@@ -14,7 +21,7 @@ uv sync --locked
 ```
 
 `.python-version` pins 3.11.12: CI runs the gate on it. Full also runs the shell tests on 3.12.
-The Rust core decides each run (AD-432), so you need a Rust toolchain: `src/native/rust-toolchain.toml`
+The Rust core decides each run (AD-432), so you need a Rust toolchain: `src/engine/rust-toolchain.toml`
 pins it. Run `make core` to build `archkeel-core`. Without the core binary, `archkeel validate`
 refuses with exit 2. The tests build their own core; without `cargo` they are skipped locally.
 Browser checks and Mermaid rendering require Node.js 22 and npm.
@@ -22,7 +29,7 @@ Run `make typescript-compiler-check` for the native collector and strict UML pro
 Run `make studio-ui-check` to install Studio dependencies, check types and verify the bundle.
 Main supports Rust and TypeScript projects and the import rules of Python (AD-450) and Dart
 (AD-468) projects. Use archkeel 4.0.1 for the other Python and Dart rules.
-Native Python and Dart unit tests stay under `src/native/`. The tests that compared them with the
+Native Python and Dart unit tests stay under `src/engine/`. The tests that compared them with the
 Python collectors are deleted; the Python collectors are gone, and a release 4.0.1 oracle is not wired.
 
 ## Before you push
@@ -113,7 +120,7 @@ aggregate would count as passed.
 | PR gate: PR gate | pull request or dispatch | `make pr-gate PR_BASE=<base-sha>` |
 | CI: Tests: `<area>` | push to `main`, nightly, or by dispatch | `make fast-test AREA="<area>"` |
 | CI: Native: Rust checks and dependency policy | push to `main`, nightly, or by dispatch | `make native-check` |
-| Windows cache: Windows native type check | nightly at 02:43 UTC on `main`, or by dispatch | `cargo check --locked --tests` in `src/native/` on Windows |
+| Windows cache: Windows native type check | nightly at 02:43 UTC on `main`, or by dispatch | `cargo check --locked --tests` in `src/engine/` on Windows |
 | CI: All checks passed | push to `main`, nightly, or by dispatch | none: it needs every CI job and reports the time of each job ([AD-341](docs/architecture/decisions/ad-341-ci-has-a-time-budget-and-a-test-runs-on-any-free-worker.md)) |
 | Full: Architecture, build and report checks | nightly, dispatch, release | `make ci-core-check self-check SKIP_TESTS=1` |
 | Full: Tests: `<area>` | same as above | `make full-test AREA="<area>"` |
@@ -161,7 +168,7 @@ The Windows wheel job builds and checks the wheel. It also runs the disk-root Ru
 
 ## Rust documentation and helpers
 
-Each non-test `.rs` file under `src/native/` starts with a `//!` line that names its responsibility.
+Each non-test `.rs` file under `src/engine/` starts with a `//!` line that names its responsibility.
 Each public item has a short `///` that says what it is or what it means (`missing_docs` is
 `deny` for every crate). A macro that declares items takes the doc of each one from its input.
 
@@ -172,6 +179,9 @@ file, directory or crate is named `util`, `utils`, `common`, `helper`, `helpers`
 `shared`.
 
 ## Browser assets
+
+Run `make schemas` after a schema source changes. It regenerates the Rust schemas first, then the
+Studio types and validators. It also builds the Studio assets and installs the pinned dependencies.
 
 Edit the Studio TypeScript in `src/studio/src/`. Run `make studio-ui-generate` to build the assets
 in `src/archkeel/cli/assets/`. Git ignores the generated files. Run `make studio-ui-check` to
@@ -189,7 +199,7 @@ and near it, the import hotspots and the cycles. Run it before you change code a
 The gate decides the exit code. The full output is in
 `test-artifacts/selfcheck/self-validate.log` ([AD-1088](docs/architecture/decisions/ad-1088-make-self-check-prints-the-first-minute-of-a-change-in-40-lines.md)).
 
-ArchKeel checks the Rust source of `src/native/` with its own core (AD-432). No file lists accepted
+ArchKeel checks the Rust source of `src/engine/` with its own core (AD-432). No file lists accepted
 gaps, no run is compared with an earlier run, and no label approves anything
 ([AD-1260](docs/architecture/decisions/ad-1260-the-self-check-gate-checks-one-run-and-compares-nothing.md)).
 The README badge shows the verdict counts of main.
@@ -199,7 +209,7 @@ make self-check
 ```
 
 This builds the core, runs one system check of `docs/architecture/architecture-system.json` (the shell,
-`src/native/`, the Studio UI and the report Explorer) and prints the counts (rules PASS, FAIL and UNKNOWN,
+`src/engine/`, the Studio UI and the report Explorer) and prints the counts (rules PASS, FAIL and UNKNOWN,
 gap records, violations). The gate checks each part on its own rules. It is red when the result is missing,
 empty, malformed or a refusal, or when the core reports FAIL, UNKNOWN or a violation in any part.
 The gate log records `self-check gate: GREEN` or `self-check gate: RED (exit 1)`. A FAIL or a
@@ -208,7 +218,7 @@ checked code so the analyzer can see it; fix the instrument (AD-2260 rules 7 and
 full result is in ignored `test-artifacts/validation-system/result.json`.
 
 The system check reads the contract tree: the root node `.archkeel.json` and the nodes of the
-Rust core in `src/native/`, the Python shell in `src/archkeel` ([shell](docs/architecture/shell.md), AD-478)
+Rust core in `src/engine/`, the Python shell in `src/archkeel` ([shell](docs/architecture/shell.md), AD-478)
 and the Studio UI in `src/studio/`. One run scans each part once
 ([AD-1380](docs/architecture/decisions/ad-1380-the-self-check-scans-each-part-once.md)). To scan
 one part alone, run `archkeel report --config <its configuration>`. The tools have no architecture
@@ -225,18 +235,18 @@ contract.
   the old behaviour. Keep the decision short. The
   [roadmap](docs/roadmap.md) lists open work only.
 - **ArchKeel is the single point of truth for architecture drift.** ArchKeel is the single point of truth for every kind of architecture drift in this repository. An architecture rule goes into the contract tree (`.archkeel.json` and its nodes), or it becomes an ArchKeel feature. The self-check enforces it. Do not add a custom test, script, ledger, remembered number or CI gate for architecture drift.
-- **Keep the contract true.** A new crate or module in `src/native/` needs a node in
-  `src/native/<crate>/.archkeel.json`, and a new import between components needs a `requires`
+- **Keep the contract true.** A new crate or module in `src/engine/` needs a node in
+  `src/engine/<crate>/.archkeel.json`, and a new import between components needs a `requires`
   entry with its reason. A new module in `src/archkeel/` belongs to a component of the shell contract
   (AD-432). Its first docstring or `//!` line names one
   responsibility, and no `forbidden_responsibilities` item of its component applies to it.
   Never widen a rule to make a check pass.
 - **Keep each selected source file within ArchKeel's 500-line budget.** `make self-check` reports
-  sizes while M7.4 splits the oversized files. The self-contracts adopt `file_size` when the last split
+  sizes while M7.4 splits the oversized files. The self-contracts adopt `limit` when the last split
   lands ([AD-1870](docs/architecture/decisions/ad-1870-file-size-is-a-contract-rule.md)).
   Split source only at a real responsibility seam.
   Change generated files through their source or generator.
-- **A change in `src/native/` needs a Rust toolchain.** `src/native/rust-toolchain.toml` pins it. Run
+- **A change in `src/engine/` needs a Rust toolchain.** `src/engine/rust-toolchain.toml` pins it. Run
   `make native-tools` once for the pinned `cargo-deny` and `cargo-auditable`. Then run
   `make native-check` ([AD-316](docs/architecture/decisions/ad-316-native-collectors-live-in-native-and-reply-with-protocol-8.md)).
   Without `cargo`, the native tests are skipped locally. CI always has `cargo`, so they

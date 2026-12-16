@@ -274,6 +274,11 @@
           "size": 63
         },
         {
+          "path": "@mikro-orm/sql-highlighter/index.js",
+          "sha256": "5e9620677811e70b439ba993a178bc9e3a280096a2a6917eb528ea0d569e3edd",
+          "size": 665
+        },
+        {
           "path": "@mikro-orm/sql-highlighter/package.json",
           "sha256": "2cb30e15cf68ba0681de10669a8e2c22384b85d85a23d0fddb7db41f49ec31ee",
           "size": 1521
@@ -383,6 +388,11 @@
           "size": 288
         },
         {
+          "path": "@nestjs/swagger/dist/index.js",
+          "sha256": "5057488c21f6b91bcaaaad40dd0f108e3f03d42223e25eb2e7dc438237520218",
+          "size": 288
+        },
+        {
           "path": "@nestjs/swagger/package.json",
           "sha256": "0209914607f44ea13b103b75292a533bbdc8fb8d6b822c113debf9c839cb3a79",
           "size": 3739
@@ -416,6 +426,11 @@
     {
       "files": [
         {
+          "path": "class-transformer/cjs/index.js",
+          "sha256": "d2396ebe18beccd33a6cf13c38268373c084a1b3a75f82b0b5d0b742ec6834c3",
+          "size": 3679
+        },
+        {
           "path": "class-transformer/package.json",
           "sha256": "73490bf64a406c25ac02771de7990e65edafb55501166e3ccffad5b8030dc13d",
           "size": 891
@@ -448,6 +463,11 @@
     },
     {
       "files": [
+        {
+          "path": "class-validator/cjs/index.js",
+          "sha256": "7c96c4395a387339688a3acbceb49c56f2e6c3b8ed43524ba05e77a6d3b68066",
+          "size": 4114
+        },
         {
           "path": "class-validator/package.json",
           "sha256": "7cf635cde2fa6d4166fc105c71f1570307435dd444f8b4235326fc3a6a1a5dd2",
@@ -547,6 +567,11 @@
     },
     {
       "files": [
+        {
+          "path": "reflect-metadata/Reflect.js",
+          "sha256": "515c16dcde7492755691e3fca9eeca4656f1819b6e3307ecd4b0deaa93ad21e2",
+          "size": 64202
+        },
         {
           "path": "reflect-metadata/index.d.ts",
           "sha256": "8d6d51a5118d000ed3bfe6e1dd1335bebfff3fef23cd2af2f84a24d30f90cc90",

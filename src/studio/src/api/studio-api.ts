@@ -3,7 +3,7 @@ export type { AtlasData, AtlasComponent, AtlasModule, HotspotPage, HotspotView, 
 import type {
   MapResponse, StudioArtifact, StudioCoverage, StudioEdge, StudioItem,
 } from "../model/studio-model.js";
-import type { CanonicalFindingsPage, GroupedFindingsPage } from "../model/review-model.js";
+import type { CanonicalFindingsPage, GroupedFindingsPage, ReviewFinding } from "../model/review-model.js";
 import type { CheckedStory, StorySummary } from "../model/story-model.js";
 import { decodeSource } from "./studio-api-source.js";
 import { isMapPage } from "./studio-api-map.js";
@@ -11,7 +11,7 @@ import {
   isCheckedStep, isCount, isCoverage, isEdge, isEvidenceSite, isIdentity, isItem, isRecord,
   isStringList, optionalString, optionalStrings,
 } from "./studio-api-records.js";
-import { decodeCanonicalFindingsPage, decodeGroupedFindingsPage } from "./studio-api-review.js";
+import { decodeCanonicalFindingsPage, decodeFindingDetail, decodeGroupedFindingsPage } from "./studio-api-review.js";
 import { isVerificationPage, joinRowParts } from "./studio-api-verification.js";
 export { EditRejected, isEditAnswer, readContract, readContractRevision, rescanViews, sendEdit } from "./studio-api-contract.js";
 export { fetchReview, type ReviewQueryArgs } from "./studio-api-review.js";
@@ -55,8 +55,11 @@ async function request(
 
 export const fetchScopedOverview = (parent: string) => request("overview", { parent, limit: 1 });
 
-export async function fetchBasis(args: { snapshot: string; rule?: string; component?: string; declaration?: string; cursor?: string }) {
-  return decodeBasis(await request("engineering_review", { ...args, view: "contract" }), args.snapshot);
+export async function fetchBasis(args: {
+  snapshot: string; rule?: string; component?: string; declaration?: string; cursor?: string; section?: "engineering";
+}, signal?: AbortSignal) {
+  return decodeBasis(await request("engineering_review", { ...args, view: "contract" }, undefined, signal),
+    args.snapshot, args.section);
 }
 
 export type { AtlasMetric } from "./studio-api-records.js";
@@ -381,6 +384,36 @@ export async function fetchCanonicalFindings(args: FindingsFilterArgs & {
   match?: GroupedFindingsPage["group_by"]; observed_binding?: string;
 } = {}): Promise<CanonicalFindingsPage> {
   return decodeCanonicalFindingsPage(await request("findings", { ...args }));
+}
+
+export async function fetchFindingDetail(snapshot: string, row: ReviewFinding, signal: AbortSignal) {
+  const detail_row = row.finding_row;
+  if (!detail_row) throw new Error("Missing finding row.");
+  let text = "", detail_cursor: string | undefined, total: number | undefined;
+  const cursors = new Set<string>();
+  for (;;) {
+    const page = await request("findings", { snapshot, detail_row, detail_cursor }, undefined, signal);
+    signal.throwIfAborted();
+    if (!isRecord(page) || page.snapshot !== snapshot || page.detail_row !== detail_row ||
+        page.offset !== text.length || typeof page.text !== "string" || !isCount(page.total) ||
+        !Number.isSafeInteger(page.total) || (total !== undefined && total !== page.total)) {
+      throw new Error("Invalid finding detail reply.");
+    }
+    total = page.total;
+    text += page.text;
+    if (page.next_cursor === null && text.length === total) break;
+    if (text.length >= total || !page.text || typeof page.next_cursor !== "string" ||
+        !page.next_cursor || cursors.has(page.next_cursor)) {
+      throw new Error("Inconsistent finding detail. Refresh Studio.");
+    }
+    detail_cursor = page.next_cursor;
+    cursors.add(detail_cursor);
+  }
+  const finding = decodeFindingDetail(JSON.parse(text));
+  const cut = row.summary_truncated_fields ?? [];
+  if ((!cut.includes("id") && finding.id !== row.id) ||
+      (!cut.includes("rule") && finding.rule !== row.rule)) throw new Error("Finding detail changed.");
+  return { finding, text };
 }
 
 export async function fetchStories(): Promise<StorySummary[]> {

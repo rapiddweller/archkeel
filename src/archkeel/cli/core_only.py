@@ -20,6 +20,7 @@ from .core_binary import CoreBinaryNotFound, confirm, installed_version, locate_
 from .core_binding import CONTRACT_FILE, ProjectRoot, RootMode, request_started_ns, resolve_root
 from .core_catalog import catalog_output
 from .core_delivery import _deliver, _Refusal
+from .core_document import read_discovery
 from .core_exit import Outcome, envelope, exit_for, outcome_of
 from .core_frame import CoreCommand as Command
 from .core_frame import (
@@ -27,7 +28,6 @@ from .core_frame import (
     CoreFrame,
     GapKind,
     RefusalKind,
-    read_discovery,
     read_frame,
 )
 from .core_help import help_for

@@ -2,12 +2,20 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isEditAnswer } from "../../src/studio/src/api/studio-api-contract.js";
 import {
-  afterLostAnswer, dataTypeInput, describeEdit, setAliasBindings, mergeOperation, operationFields, parseNamedTypes, refusalOf, type EditAnswer,
+  afterLostAnswer, dataTypeInput, describeEdit, offeredSelectors, setAliasBindings, mergeOperation, operationFields, parseNamedTypes, refusalOf, type EditAnswer,
 } from "../../src/studio/src/model/contract-edit-model.js";
 
 const answer = (fields: Partial<EditAnswer>): EditAnswer => ({
   outcome: "refused", cause: "stale", revision: "r2", files: [], message: "m", authorized: false,
   read_revision_before_retry: false, ...fields,
+});
+
+test("both editors offer whole nonempty interfaces and explicit operations, not individual type members", () => {
+  assert.deepEqual(offeredSelectors({ id: "facts", provides: [
+    { id: "identifiers", operations: [], uses: [{ type: "FactId", members: ["as_str"] }] },
+    { id: "topology", operations: [{ name: "cycle_path" }] },
+    { id: "empty", operations: [] },
+  ] }), ["identifiers", "topology", "topology.cycle_path"]);
 });
 
 test("a stale refusal is a conflict that names the current revision and keeps the draft", () => {
@@ -93,10 +101,13 @@ test("the editor stages exact identities and edits only explicit alias uses", ()
   assert.deepEqual(alias, { kind: "alias", name: "Element", binding: "pkg.xml:Element" });
   assert.deepEqual(external, { kind: "external", name: "Random", reference: "random:Random" });
   assert.match(describeEdit({ op: "add_type", component: "app", data_type: external }), /random:Random/);
-  const previous = { component: "api", rationale: "Use XML.", through: [], constants: ["VERSION"] };
+  const previous = { component: "api", rationale: "Use XML.", through: [], constants: ["VERSION"], types: ["Token"] };
   const use = { type: "Document", members: ["read"] };
   const changed = setAliasBindings({ ...previous, uses: [use] }, ["Element", "Other"], ["Element"]);
   assert.deepEqual(changed.uses, [use, { type: "Element", members: [] }]);
   assert.deepEqual(setAliasBindings(changed, ["Element"], []), { ...previous, uses: [use] });
   assert.deepEqual(setAliasBindings({ ...previous, uses: [{ type: "Element", members: [] }] }, ["Element"], []), previous);
+  const summary = describeEdit({ op: "set_grant", component: "app", grant: changed });
+  assert.match(summary, /transport only \(no field rights\): Token/);
+  assert.match(summary, /explicit uses: Document \(read\), Element/);
 });

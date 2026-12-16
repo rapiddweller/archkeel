@@ -28,7 +28,7 @@ def _reply(binary: Path, root: Path) -> bytes:
     request = {
         "protocol_version": "8.0.0",
         "snapshot": {"root": str(root), "git_head": "0" * 40, "dirty": False},
-        "scope": {"roots": ["src/native"], "namespace": "native"},
+        "scope": {"roots": ["src/engine"], "namespace": "native"},
         "resolver": {"language": "rust"},
     }
     done = subprocess.run([str(binary)], input=json.dumps(request).encode(), capture_output=True)
@@ -58,7 +58,7 @@ def _edges(facts: dict[str, Any]) -> set[tuple[str, str]]:
 def _metadata() -> dict[str, list[str]]:
     out = subprocess.run(
         ["cargo", "metadata", "--format-version", "1", "--locked", "--no-deps"],
-        cwd=ROOT / "src" / "native",
+        cwd=ROOT / "src" / "engine",
         check=True,
         capture_output=True,
         text=True,
@@ -95,7 +95,7 @@ def test_two_runs_give_the_same_bytes_also_from_another_directory(
     rust_binary: Path, tmp_path: Path, frozen_root: Path
 ) -> None:
     copy = tmp_path / "copy"
-    shutil.copytree(frozen_root / "src/native", copy / "src/native")
+    shutil.copytree(frozen_root / "src/engine", copy / "src/engine")
 
     first = _reply(rust_binary, frozen_root)
 

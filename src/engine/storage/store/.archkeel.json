@@ -1,0 +1,177 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "native-store",
+  "responsibilities": ["Validate one collector reply once (its shape, its references and the consistency of its witnesses) and keep its typed facts as evidence for the model (AD-346, AD-1720).", "Derive family-wide standard-library sets from the pinned names for each version."],
+  "forbidden_responsibilities": ["Parsing source or reading a snapshot.", "Turning a valid reply into a certificate for a model use (AD-1720).", "Deciding a rule or reading the contract."],
+  "layer": "transport",
+  "provides": [
+    {
+      "id": "public",
+      "operations": [
+        {
+          "name": "ingest_reply",
+          "binding": "native.archkeel_store:ingest_reply"
+        },
+        {
+          "name": "ingest_typed",
+          "binding": "native.archkeel_store:ingest_typed"
+        },
+        {
+          "name": "sdk_libraries",
+          "binding": "native.archkeel_store:sdk_libraries"
+        },
+        {
+          "name": "standard_library",
+          "binding": "native.archkeel_store:standard_library"
+        },
+        {
+          "name": "standard_library_at",
+          "binding": "native.archkeel_store:standard_library_at"
+        },
+        {
+          "name": "standard_library_everywhere",
+          "binding": "native.archkeel_store:standard_library_everywhere"
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "Ingested",
+      "binding": "native.archkeel_store:Ingested",
+      "methods": [
+        {
+          "name": "reply"
+        },
+        {
+          "name": "linked"
+        },
+        {
+          "name": "analysis_capabilities"
+        },
+        {
+          "name": "facts"
+        },
+        {
+          "name": "facts_with_origin"
+        }
+      ]
+    },
+    {
+      "kind": "opaque",
+      "name": "StoreFacts",
+      "binding": "native.archkeel_store:StoreFacts",
+      "methods": [
+        {
+          "name": "admit"
+        }
+      ]
+    }
+  ],
+  "decided_by": "architect",
+  "requires": [
+    {
+      "component": "native-facts",
+      "rationale": "Store checks reply shapes, record identities, input digests, source ownership, evidence ranges and coverage gaps before admission. It checks script effect IDs with the FACTS text and number parts (AD-4059). It normalizes archive claims and checks names across pinned standard library versions and SDK families (AD-4060).",
+      "decided_by": "architect",
+      "through": [
+        "identifiers",
+        "public.inside",
+        "public.library_family",
+        "public.owner_table_rows",
+        "evidence-identity.stable_id",
+        "public.versioned_owner",
+        "standard-library.pinned_names",
+        "source-identity",
+        "source-snapshot",
+        "source-files",
+        "import-evidence",
+        "declarations",
+        "calls",
+        "fact-fields",
+        "analysis-profile",
+        "producer-profile",
+        "scope-evidence",
+        "construct-evidence",
+        "publication",
+        "compiler-receipts",
+        "language-identity",
+        "syntax",
+        "file-ownership",
+        "evidence-sources",
+        "class-identity",
+        "candidate-links",
+        "record-format",
+        "file-evidence",
+        "import-identity",
+        "call-result",
+        "signature-evidence",
+        "record-index"
+      ],
+      "constants": ["SDK_LIBRARIES", "STANDARD_LIBRARY"],
+      "types": ["CommonData", "IntoSection", "Declared", "OperationAnchor"],
+      "uses": [
+        {
+          "type": "Part",
+          "members": ["Number", "Text"]
+        },
+        {
+          "type": "ProtocolVersion",
+          "members": ["as_str"]
+        },
+        {
+          "type": "Reply",
+          "members": ["collection_mut", "observations", "protocol_version"]
+        },
+        {
+          "type": "Section",
+          "members": ["invariants", "name", "is_empty", "len"]
+        },
+        {
+          "type": "SourceFileFact",
+          "members": ["evidence_id", "id", "rel_path"]
+        },
+        {
+          "type": "GapData",
+          "members": ["effect", "module", "resolution_dimension", "source_module"]
+        },
+        {
+          "type": "Facts",
+          "members": [
+            "adapter",
+            "capabilities",
+            "coverage",
+            "direct_calls",
+            "evidence",
+            "files",
+            "imports",
+            "inputs",
+            "owned_files",
+            "profile_limits",
+            "runtime",
+            "scope_premise",
+            "sections",
+            "source",
+            "source_call_candidates",
+            "validation",
+            "written_sites",
+            "analysis_capabilities"
+          ]
+        },
+        {
+          "type": "Record",
+          "members": ["fact_id", "kind", "payload", "evidence_ids", "area", "evidence_class", "fact_ids", "subjects", "invariants"]
+        },
+        {
+          "type": "FactData",
+          "members": ["fields", "wire_kind"]
+        },
+        {
+          "type": "SectionName",
+          "members": ["as_str"]
+        }
+      ]
+    }
+  ]
+}

@@ -1,16 +1,30 @@
 # AGENTS.md
 
-## The model
+## Product mission: measure deeply, govern structurally
 
-The [one model](docs/architecture/decisions/ad-2260-doors-and-windows-the-one-model.md) is the owner decision:
-doors are written dependencies; windows are run-time choices.
-The contract is the one truth. Use one resolver per language. No cameras.
-Fix the instrument, not user code. Work in hours, not weeks.
-ArchKeel never claims more than it can prove. Results: PASS, CONDITIONAL PASS (approved premises), FAIL, UNKNOWN (evidence or coverage missing); FAIL > UNKNOWN > CONDITIONAL PASS > PASS. Not found is not absent: coverage is evidence. Only `eval` produces verdicts.
-Eval alone decides counting units and verdicts. The Python shell and Studio must not make these decisions again.
-Measure, do not prove: code that needs a long analysis to decide is a window; tell the agent at the site.
-The target has priority: a rule, test or gate that contradicts the model is changed or removed, never worked around; report the contradiction.
-The older rules below describe the current implementation until the rebuild lands.
+Follow [AD-4107](docs/architecture/decisions/ad-4107-govern-structural-boundaries.md)
+and the [shipbuilding map](docs/architecture/boundaries-interfaces-evidence.md).
+The contract describes intent. Source code implements it. Collectors supply evidence.
+Model derives relationships. Only Eval decides counting units and verdicts.
+Report, CLI, Studio and MCP preserve those decisions.
+
+Protect ownership, responsibilities, dependencies, layers, interfaces and encapsulation.
+An internal refactoring that preserves all commitments must not require a contract edit.
+Keep binding decisions, measurements, engineering observations and missing coverage distinct.
+The release target is zero FAIL and zero UNKNOWN for binding decisions.
+FAIL > UNKNOWN > CONDITIONAL PASS (approved premises) > PASS. Absence requires coverage.
+
+### Stop before extending a language analyzer
+
+1. Name the binding rule, the affected boundary and a real example that changes its decision.
+2. Identify the missing fact. Check existing evidence, the compiler and the language's one resolver first.
+3. If no binding decision needs more proof, keep the observation and stop.
+4. If missing evidence can change a decision, retain UNKNOWN with its cause and next action.
+5. After two failed approaches, stop and challenge the assumption before spending more effort.
+
+Never optimize a count by changing application code, hiding observations or weakening coverage.
+Do not pursue complete language semantics as a product goal. Report conflicting rules or tests
+and correct them at their owner with a counterexample. Do not work around them.
 
 ## Protect the architecture
 
@@ -116,33 +130,22 @@ Guidance for coding agents that change Archkeel. People and agents follow the sa
   algorithms. An independent tool can serve as a test oracle. It is never a second source of truth.
 - Measure first, guess never. The core decides with evidence. A guess is an UNKNOWN, never a PASS.
   The agent explains and asks. It does not decide a verdict.
-- Doors and windows ([AD-1720](docs/architecture/decisions/ad-1720-the-self-contract-states-the-evidence-first-target.md)).
-  A door is written structure: an import, a published name. A rule over doors gives PASS or FAIL.
-  A literal target in the language's import syntax is a door, even when loading is deferred.
-  A proved fixed target passed to a runtime loader API is a door and fails `FIXED-RUNTIME-LOAD`.
-  A window is code whose effect the scan cannot bound: `exec`, reflection, a plugin, an unseen dispatch, an
-  `Any` type, a string-driven branch. An unapproved window is FAIL with its site, cause and first action
-  (AD-2260); missing evidence or coverage is UNKNOWN, never a window.
-  Only two actions close a window: an approval in the contract that a person other than its author decides
-  (the rule reads CONDITIONAL PASS with its premise id), or a code change that turns the window into a door.
-- Never build a workaround that hides a window. Do not add a proof form, an exemption, an allow-list
-  entry or a default that makes a window read as PASS. Do not read an absent value or an empty detector
-  result as proof. Replace a proven input with an opaque one: the result must not get stronger.
-  A change that only makes a count smaller, without evidence, is rejected.
+- Written dependencies, runtime choices and missing evidence are different facts. Retain all sites.
+  Follow the selected contract policy. Do not infer independence from a missing target.
+  Replace a proven input with an opaque one: the result must not get stronger.
 - Quality criteria, for ArchKeel's own code and for every contract it checks:
   one source of truth for each piece of logic (SPOT); separation of concerns (each file belongs to one
   component and holds none of its `forbidden_responsibilities`); at most 500 lines in each file
-  (the `file_size` rules); explicit interfaces and typed data. `Any`, `object` as a data type, `cast`,
-  `type: ignore`, `getattr`/`setattr`/`hasattr` with a computed name, string-shaped types and string-driven
-  control flow are windows: make them visible, then make them doors or put them under an approved contract.
-- Interfaces and ports. Each component publishes a small public interface. Its `public` list is the narrow door
-  and the one source of truth ([AD-2220](docs/architecture/decisions/ad-2220-put-the-narrow-door-at-the-provider.md)).
-  Other components use only that interface, never its internals. A `requires A -> B` entry grants A the public
-  interface of B, not its internals. A per-caller `through` list narrows a grant only as a deliberate, visible
-  exception with its reason. A shared kernel (FACTS, [AD-1840](docs/architecture/decisions/ad-1840-facts-is-the-native-shared-kernel.md))
+  (the `limit` rules); explicit interfaces and typed data. `Any`, `object` as a data type, `cast`,
+  `type: ignore`, computed attribute access, string-shaped types and string-driven control flow deserve
+  engineering review. A language construct alone does not establish an architecture violation.
+- Interfaces and ports. A provider publishes named capabilities in `provides`. Consumers select them
+  in `requires.through`. Use exact operations for narrower rights. An empty selection grants no operations.
+  Review the affected consumers when a provider extends a whole interface.
+  A shared kernel (FACTS, [AD-1840](docs/architecture/decisions/ad-1840-facts-is-the-native-shared-kernel.md))
   needs an explicit architect decision. Every new permission is a visible contract decision with `decided_by`.
   A type transport in `requires` does not grant access to its members or fields. Member access needs explicit
-  `uses` or an owner method.
+  provider or consumer member rights, or an owner operation. Never infer transitive member rights.
 - Why ArchKeel exists: agents write much of the code now, so the beauty and quality of the architecture and the
   implementation matter more. A person and agents use ArchKeel to build beautiful systems of high quality together.
 - When in doubt, decide for a clean object-oriented architecture in the spirit of Java Enterprise

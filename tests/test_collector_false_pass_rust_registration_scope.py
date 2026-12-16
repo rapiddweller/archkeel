@@ -1,12 +1,13 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""AD-2010: exclude generated registration reach only for a test-excluding scan."""
+"""AD-4099: verification excludes both harnesses. The code index still builds them."""
 
 import json
 from pathlib import Path
 
 import pytest
+from discovery_support import discover
 from rust_repository import repository, validate
 from rustc_dev_support import needs_rustc_dev
 
@@ -73,7 +74,7 @@ CONTROLS = (
 
 
 @pytest.mark.parametrize("reexported", [False, True], ids=["standard", "reexported"])
-def test_only_a_standard_harness_emits_a_written_registration(
+def test_only_the_code_index_builds_the_test_harness(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, reexported: bool
 ) -> None:
     cache = tmp_path / "facts"
@@ -97,20 +98,25 @@ def test_only_a_standard_harness_emits_a_written_registration(
     assert not any(
         "type-reach facts are unavailable" in g["reason"] for g in frame["collection_gaps"]
     )
-    test_units = 0
-    for path in cache.glob("work-v2/*/*/raw/app-*-test.jsonl"):
+    configurations = []
+    for path in cache.glob("work-v2/*/*/raw/app-*.jsonl"):
         header, names, *records = map(json.loads, path.read_text().splitlines())
-        assert header["test"] and header["exclude_test_registrations"]
-        assert not any(record["k"] == "test_registry" for record in records)
-        registrations = [record for record in records if record["k"] == "test_registration"]
-        if reexported:
-            assert not registrations
-        else:
-            [registration] = registrations
-            table = names["v"]
-            assert table[registration["unit"]] == header["unit"]
-            assert table[registration["file"]] == "crates/app/src/lib.rs"
-            assert table[registration["item"]].partition("#")[0] == "app::registered"
-            assert table[registration["wrapper"]].endswith("::{closure#0}")
-        test_units += 1
-    assert test_units == 3
+        configurations.append(header["cfg"])
+        assert not header["test"] and header["exclude_test_registrations"]
+        assert "registered" not in names["v"]
+        assert not any(row["k"] in {"test_registry", "test_registration"} for row in records)
+    assert sorted(configurations) == ["all-features", "default", "no-default-features"]
+
+    monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
+    discover(root, release_core, code_index=True)
+    [receipt] = cache.glob("work-v2/*/default/raw/app-*-test.jsonl")
+    header, names, *records = map(json.loads, receipt.read_text().splitlines())
+    assert header["test"] and not header["exclude_test_registrations"]
+    bindings = {
+        names["v"][binding[0]]
+        for row in records
+        if row["k"] == "door_bindings" and names["v"][row["file"]] == "crates/app/src/lib.rs"
+        for binding in row["bindings"]
+    }
+    assert "registered" in bindings
+    assert bindings & {"main", "run_tests"} == {"run_tests" if reexported else "main"}

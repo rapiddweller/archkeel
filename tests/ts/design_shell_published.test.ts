@@ -128,6 +128,8 @@ test("live contract snapshot builds hierarchy with contract identity and cross-c
   assert.equal(studioToShell.projectedFrom?.length, 1);
   assert.equal(studioToShell.projectedFrom?.[0].sourceId, "component:api");
   assert.equal(studioToShell.projectedFrom?.[0].targetId, "component:shell");
+  assert.deepEqual(studioToShell.projectedFrom?.[0].through, ["studio-http.map"]);
+  assert.equal(studioToShell.grantedOperations, undefined);
 
   // Never invent edges when no cross-container grant exists.
   const noGrants = projectSystemContainerDependencies(tree.root, members, tree.items, new Map(), []);
@@ -153,7 +155,7 @@ test("scopeFromPublished separates granted_operations and type_bindings directly
   };
   const { scope } = scopeFromPublished("components", root, [consumer, provider], items, [edge], new Map());
   assert.equal(scope.dependencies.length, 1);
-  assert.deepEqual(scope.dependencies[0].through, ["public.sha256_hex", "public.stable_id"]);
+  assert.deepEqual(scope.dependencies[0].through, ["facts:sha256_hex", "facts:stable_id"]);
   assert.deepEqual(scope.dependencies[0].grantedOperations, ["public.sha256_hex", "public.stable_id"]);
   assert.deepEqual(scope.dependencies[0].typeBindings, ["facts:Envelope", "facts:Status", "facts:Record"]);
 });
