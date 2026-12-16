@@ -105,6 +105,8 @@ function Ranking(props: Props & { view: HotspotView; onCoupling(): void }) {
       {capped_evidence && <strong>Evidence capped</strong>}
       {page.freshness !== "fresh" && <strong>Freshness · {page.freshness}</strong>}
       {!page.verified && <span>Observations only</span>}
+      {page.view === "findings" && <span>Snapshot checks · {Object.entries(page.check_status_counts)
+        .map(([status, count]) => `${status} ${count}`).join(" · ") || "No status reported"}</span>}
       {page.unlocated != null && page.unlocated > 0 && <span>Unlocated findings · {page.unlocated}</span>}
       {page.unavailable != null && page.unavailable > 0 && <span>Missing measurements · {page.unavailable}</span>}
       {(truncated || end < total) && !next && <strong>Partial result · no continuation available</strong>}

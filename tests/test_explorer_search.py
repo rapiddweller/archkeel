@@ -37,6 +37,12 @@ def test_language_search_uses_published_modules_in_scope(tmp_path: Path) -> None
     args = {"text": "Python"}
     page = query(snapshot, tmp_path, "search", args)
     assert [row["name"] for row in page["items"]] == ["a", "b"]
+    cursor = query(snapshot, tmp_path, "search", dict(args, limit=1))["next_cursor"]
+    for changed in (dict(args, parent="component:A"), {"text": "a"}):
+        with pytest.raises(ValueError, match="cursor"):
+            query(snapshot, tmp_path, "search", dict(changed, cursor=cursor))
+    with pytest.raises(ValueError, match="cursor"):
+        query(snapshot, tmp_path, "search", dict(args, cursor=cursor + "-unknown"))
     system = query(snapshot, tmp_path, "search", dict(args, parent="system"))
     assert system["items"] == page["items"]
     scoped = query(snapshot, tmp_path, "search", dict(args, parent="component:A"))

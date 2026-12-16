@@ -1,6 +1,4 @@
-import type { Verification, VerificationPage } from "../model/verification-model.js";
-
-const WORDS = ["PASS", "CONDITIONAL_PASS", "UNKNOWN", "FAIL"] as const;
+import { verdictWords as WORDS, type Verification, type VerificationPage } from "../model/verification-model.js";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);

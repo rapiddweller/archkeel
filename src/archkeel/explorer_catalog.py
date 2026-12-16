@@ -12,7 +12,7 @@ from .explorer_source import Row
 
 _TOOLS = {
     "Architecture": ("engineering_review", "relationship_review", "findings"),
-    "Interfaces": ("map", "contract_read", "relationship_review"),
+    "Interfaces": ("map", "engineering_review", "relationship_review"),
     "Atlas": ("engineering_review", "map"),
     "Explore": ("search", "relations", "source"),
     "Scenarios": ("stories", "story_read", "source"),

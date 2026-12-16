@@ -269,6 +269,7 @@ def test_hotspot_selection_uses_the_finding_page_when_verification_is_unavailabl
         page.evaluate("document.getElementById('engineering-review').click()")
         action = "document.querySelector('.hotspot-actions .review-primary')"
         page.wait(f"{action} !== null", 8)
+        page.wait("document.querySelector('.hotspot-scope').innerText.includes('FAIL ')", 5)
         page.evaluate(f"{action}.click()")
         _inspect_first_finding(page, ".review-rule-detail")
 

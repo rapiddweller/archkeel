@@ -79,7 +79,6 @@ def read_session_page(
 ) -> Row:
     """Read one page from the currently selected snapshot and its session caches."""
     generation = session.current(expected)
-    current, digests = unpack_fingerprint(fingerprint)
     # Omit absent parameters but preserve explicitly empty endpoint names.
     data = {key: value for key, value in args.items() if value is not None}
     return query(
@@ -87,8 +86,7 @@ def read_session_page(
         root,
         operation,
         data,
-        current=current,
-        digests=digests,
+        fingerprint=fingerprint,
         map_pages=generation.maps,
         verification_cache=generation.cache,
     )

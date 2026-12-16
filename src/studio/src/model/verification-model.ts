@@ -1,6 +1,7 @@
 // The verification result that Studio shows: the key `verification` of the stored frame, as the core publishes it
 // (native/report/src/verification.rs). The client reads these fields and decides, counts and invents nothing.
-export type VerdictWord = "PASS" | "CONDITIONAL_PASS" | "UNKNOWN" | "FAIL";
+export const verdictWords = ["PASS", "CONDITIONAL_PASS", "UNKNOWN", "FAIL"] as const;
+export type VerdictWord = typeof verdictWords[number];
 
 // `current`: the snapshot matches the tree now. `historical`: it does not, or its identity is not known.
 // `discovery`: a scan without a verdict.

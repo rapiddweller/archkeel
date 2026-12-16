@@ -202,7 +202,13 @@ def test_no_located_findings_does_not_decide_a_question(tmp_path: Path, status: 
     assert page["total"] == 0
     assert page["check_status_counts"] == {status: 2}
     assert _review(snap, question="Q16", rule="A")["check_status_counts"] == {status: 1}
-    prompt = _review(snap, view="catalog", question="Q16")
+    prompt = query(
+        snap,
+        tmp_path,
+        "engineering_review",
+        {"view": "catalog", "question": "Q16"},
+        fingerprint=lambda: pytest.fail("The catalog must only read the snapshot"),
+    )
     assert prompt["check_status_counts"] == {status: 2}
     assert "rules" in prompt["items"][0]["tools"]
 

@@ -10,12 +10,13 @@ from collections.abc import Callable, Iterator, Mapping
 from enum import Enum
 from pathlib import Path
 
+from .cli.core_explorer_identity import FingerprintResult, unpack_fingerprint
 from .cli.core_words import readable
 from .explorer.snapshot.store import SnapshotIdentity, open_snapshot, read_system_map
 from .explorer_call_paths import code_projection, store_inventory
 from .explorer_compare import store_definition_digests
 from .explorer_elements import store_elements, store_symbols
-from .explorer_engineering import read_engineering_review
+from .explorer_engineering import EngineeringView, read_engineering_review
 from .explorer_files import store_files
 from .explorer_filters import bool_arg, hide_test_paths, number_arg, text_arg
 from .explorer_finding import dict_list, is_sha256_text
@@ -30,7 +31,7 @@ from .explorer_map import (
     map_search,
     map_view,
 )
-from .explorer_pages import ANSWER_BYTES
+from .explorer_pages import ANSWER_BYTES, cursor_scope
 from .explorer_projections import ProjectionCache, SnapshotProjections
 from .explorer_proposals import proposals
 from .explorer_records import (
@@ -225,6 +226,7 @@ def query(
     *,
     current: SnapshotIdentity | None = None,
     digests: Mapping[str, str] | None = None,
+    fingerprint: Callable[[], FingerprintResult] | None = None,
     map_pages: MapScopePages | None = None,
     verification_cache: ProjectionCache | None = None,
 ) -> Row:
@@ -261,6 +263,9 @@ def query(
                 else SnapshotProjections()
             )
         if op is _Operation.ENGINEERING_REVIEW:
+            review_view = EngineeringView(text_arg(args, "view", EngineeringView.FINDINGS))
+            if fingerprint and review_view is not EngineeringView.CATALOG:
+                current, digests = unpack_fingerprint(fingerprint)
             return read_engineering_review(
                 db,
                 root,
@@ -268,6 +273,7 @@ def query(
                 path.stem,
                 current,
                 digests,
+                view=review_view,
                 kind=artifact["kind"],
                 coverage=json.loads(coverage) if coverage else {},
                 pages=projections.engineering,
@@ -286,6 +292,17 @@ def query(
                     hide_tests=hide_tests,
                 ),
             }
+        if fingerprint and (
+            op in _ANSWERS
+            or op
+            in {
+                _Operation.RELATIONSHIP_REVIEW,
+                _Operation.VERIFICATION,
+                _Operation.PROPOSALS,
+                _Operation.WINDOWS,
+            }
+        ):
+            current, digests = unpack_fingerprint(fingerprint)
         if op is _Operation.RELATIONSHIP_REVIEW:
             return _relationship_review(
                 db,
@@ -411,10 +428,19 @@ def query(
         table = "relation" if op is _Operation.RELATIONS else "element"
         limit = number_arg(args, "limit", 50, 200)
         cursor = text_arg(args, "cursor", "")
+        prefix = ""
         if op is _Operation.SEARCH and "id" not in args:
-            # Keep the existing element ID cursor. Recover its rank from this snapshot
-            # so a page cut by the byte limit can resume across the exact-match boundary.
             term = text_arg(args, "text")
+            identity = tuple(db.execute("SELECT revision,source,contract FROM snapshot").fetchone())
+            prefix = (
+                cursor_scope(path.stem, op.value, identity, term, args.get("parent"), hide_tests)
+                + ":"
+            )
+            if cursor:
+                if not cursor.startswith(prefix) or cursor == prefix:
+                    raise ValueError("stale or invalid search cursor")
+                cursor = cursor[len(prefix) :]
+            # Include the anchor to distinguish a missing row from the end of the result.
             rows = db.execute(
                 "WITH ranked AS NOT MATERIALIZED ("
                 "SELECT id,body,CASE WHEN name=? OR json_extract(body,'$.display_name')=? "
@@ -422,10 +448,14 @@ def query(
                 "lower(json_extract(body,'$.display_name'))=lower(?) THEN 1 ELSE 2 END "
                 "AS priority FROM element WHERE "
                 f"{where}) SELECT id,body FROM ranked "
-                "WHERE (priority,id) > (coalesce((SELECT priority FROM ranked WHERE id=?),0),?) "
+                "WHERE ?='' OR (priority,id) >= ((SELECT priority FROM ranked WHERE id=?),?) "
                 "ORDER BY priority,id LIMIT ?",
-                (term, term, term, term, *params, cursor, cursor, limit + 1),
+                (term, term, term, term, *params, cursor, cursor, cursor, limit + 1 + bool(cursor)),
             ).fetchall()
+            if cursor:
+                if not rows or rows[0][0] != cursor:
+                    raise ValueError("stale or invalid search cursor")
+                rows = rows[1:]
         else:
             rows = db.execute(
                 f"SELECT id,body FROM {table} WHERE {where} AND id>? ORDER BY id LIMIT ?",
@@ -450,5 +480,5 @@ def query(
             shown -= max(1, shown // 4)
         return result | {
             "items": items[:shown],
-            "next_cursor": rows[shown - 1][0] if len(rows) > shown else None,
+            "next_cursor": prefix + rows[shown - 1][0] if len(rows) > shown else None,
         }

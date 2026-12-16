@@ -303,12 +303,12 @@ def read_engineering_review(
     current: SnapshotIdentity | None,
     digests: Mapping[str, str] | None,
     *,
+    view: EngineeringView,
     kind: ArtifactKind,
     coverage: Row,
     pages: EngineeringPages | None = None,
 ) -> Row:
     """Return one ordered page. Cursors bind to the scan, unit and active filters."""
-    view = EngineeringView(text_arg(args, "view", EngineeringView.FINDINGS))
     if view is EngineeringView.CONTRACT:
         return contract_basis(db, root, args, snapshot, current, digests, kind)
     if text_arg(args, "declaration", ""):

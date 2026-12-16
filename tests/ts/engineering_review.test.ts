@@ -33,8 +33,10 @@ test("only file findings can carry a source reference and an unlocated count", (
     target: "store", question_ids: ["Q09"], source_reference: "L12"};
   const result = {snapshot: "s", view: "findings", verified: true, partial_scope: false, capped_evidence: false,
     freshness: "fresh", total: 1, truncated: false, next_cursor: null, unlocated: 1, unavailable: null,
+    check_status_counts: {UNKNOWN: 2, FAIL: 1},
     check_status_counts: {FAIL: 1}, items: [file]};
   assert.deepEqual(decodeHotspots(result, "s", "findings"), result);
+  assert.throws(() => decodeHotspots({...result, check_status_counts: {UNKNOWN: -1}}, "s", "findings"));
   assert.throws(() => decodeHotspots({...result, verified: false}, "s", "findings"));
   assert.throws(() => decodeHotspots({...result, items: [{...file, lower_bound: true}]}, "s", "findings"));
   assert.throws(() => decodeHotspots({...result, items: [{...file, line: null}]}, "s", "findings"));

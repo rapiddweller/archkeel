@@ -2,6 +2,7 @@ import { type AtlasMetric, isAtlasMetric, isCount, isRecord, isStringList } from
 import { isLineNumber } from "./studio-api-source.js";
 import { isReviewLocation } from "./studio-api-review.js";
 import type { ReviewLocation } from "../model/review-model.js";
+import { verdictWords, type VerdictWord } from "../model/verification-model.js";
 
 type ContractLink = {
   premise_kind?: string | null; subject?: string; window_rule?: string;
@@ -75,7 +76,8 @@ export type HotspotPage = {
   truncated: boolean;
   next_cursor: string | null;
 } & (
-  | { view: "findings"; items: FileFinding[]; verified: true; unlocated: number; unavailable: null }
+  | { view: "findings"; items: FileFinding[]; verified: true; unlocated: number; unavailable: null;
+      check_status_counts: Partial<Record<VerdictWord, number>> }
   | { view: "coupling"; items: Coupling[]; unlocated: null; unavailable: number }
   | { view: "surface"; items: (AtlasMetric & {component: string})[]; unlocated: null; unavailable: number }
   | { view: "dependencies"; items: Dependency[]; unlocated: null; unavailable: null }
@@ -135,7 +137,9 @@ function page(value: unknown, snapshot: string, view: HotspotView): value is Hot
     typeof value.partial_scope === "boolean" && typeof value.capped_evidence === "boolean" &&
     typeof value.verified === "boolean" && (view !== "findings" || value.verified) &&
     (value.freshness === "fresh" || value.freshness === "stale" || value.freshness === "unknown") &&
-    (view === "findings" ? isCount(value.unlocated) : value.unlocated === null) &&
+    (view === "findings" ? isCount(value.unlocated) && isRecord(value.check_status_counts) &&
+      Object.entries(value.check_status_counts).every(([status, count]) =>
+        verdictWords.some(word => word === status) && isCount(count)) : value.unlocated === null) &&
     (view === "surface" || view === "coupling" ? isCount(value.unavailable) : value.unavailable === null) &&
     isCount(value.total) && typeof value.truncated === "boolean" && nullableText(value.next_cursor) &&
     Array.isArray(value.items) && value.items.length <= value.total &&
