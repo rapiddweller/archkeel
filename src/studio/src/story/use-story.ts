@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { SOURCE_LINES, type SourcePage } from "../inspector/SourceExcerpt.js";
-import { draftStory, fetchSource, fetchStories, fetchStory } from "../api/studio-api.js";
+import { SOURCE_LINES } from "../inspector/SourceExcerpt.js";
+import { draftStory, fetchSource, fetchStories, fetchStory, type SourcePage } from "../api/studio-api.js";
 import type { CheckedStory, StorySummary } from "../model/story-model.js";
 
 type Playback = "idle" | "overview" | "transitions" | "reading" | "drawing" | "single" | "paused" | "paused-single";

@@ -1,8 +1,7 @@
 import { useMemo, type ReactNode } from "react";
 import { sourceTokens } from "./source-syntax.js";
-import type { fetchSource } from "../api/studio-api.js";
+import type { SourcePage } from "../api/studio-api.js";
 
-export type SourcePage = Awaited<ReturnType<typeof fetchSource>>;
 export const SOURCE_LINES = 32;
 
 // The two views number their lines in different, pinned formats, so the caller gives the row label.
