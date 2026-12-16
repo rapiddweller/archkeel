@@ -74,7 +74,7 @@ class Freshness(StrEnum):
 
 
 _Db = sqlite3.Connection
-_Shape = Callable[[list[Row]], Row]
+_Shape = Callable[[list[tuple[str, Row]]], Row]
 _Current = SnapshotIdentity | None
 _Digests = Mapping[str, str] | None
 
@@ -335,11 +335,9 @@ def _page(
     total = _count(db, table, condition, params)
     freshness = snapshot_freshness(db, root, current, digests)
 
-    page = shape([json.loads(body) for _, body in fetched[:limit]])
+    page = shape([(row_id, json.loads(body)) for row_id, body in fetched[:limit]])
     items = page.pop("items")
     assert isinstance(items, list)
-    if table == "violation":
-        items = [compact_finding(item, row[0]) for item, row in zip(items, fetched, strict=False)]
     header = {"snapshot": snapshot, **freshness, **page, "total": total}
     rationales = header.get("rationales")
     if isinstance(rationales, dict):
@@ -350,7 +348,6 @@ def _page(
         return {"truncated": cut, "next_cursor": fetched[n - 1][0] if cut and n else None}
 
     # Count each row and each distinct rationale once. json.dumps escapes non-ASCII.
-    # Joining two non-empty objects replaces their inner braces with a comma and space.
     size = len(json.dumps(header | {"items": []}))
     rules: set[str] = set()
     shown = 0
@@ -423,13 +420,16 @@ def read_findings(
         require_rule(db, text_arg(args, "rule", ""))
     require_component(db, text_arg(args, "component", ""))
 
-    def shape(items: list[Row]) -> Row:
-        rules = sorted({str(item["rule"]) for item in items})
+    def shape(items: list[tuple[str, Row]]) -> Row:
+        rules = sorted({str(item["rule"]) for _, item in items})
         marks = ",".join("?" * len(rules))
         text = dict(db.execute(f"SELECT rule,text FROM rationale WHERE rule IN ({marks})", rules))
         element_cache: dict[tuple[str, str], str | None] = {}
         return {
-            "items": [present_finding(db, item, cache=element_cache) for item in items],
+            "items": [
+                compact_finding(present_finding(db, item, cache=element_cache), row_id)
+                for row_id, item in items
+            ],
             "rationales": {rule: untrusted_text(text[rule]) for rule in rules if rule in text},
         }
 
@@ -454,9 +454,9 @@ def read_unknowns(
     # One shape with and without a frame: `frame` says whether an empty text is a stated premise.
     premise = {**untrusted_text(stated or ""), "frame": stated is not None}
 
-    def shape(items: list[Row]) -> Row:
+    def shape(items: list[tuple[str, Row]]) -> Row:
         return {
-            "items": [item | {"reason": untrusted_text(str(item["reason"]))} for item in items],
+            "items": [item | {"reason": untrusted_text(str(item["reason"]))} for _, item in items],
             "scope_premise": premise,
         }
 
@@ -480,7 +480,7 @@ def read_rules(
         snap,
         "rule_verdict",
         ("1=1", ()),
-        lambda items: {"verdict": view, "items": with_causes(db, items)},
+        lambda items: {"verdict": view, "items": with_causes(db, [item for _, item in items])},
         current,
         digests,
     )

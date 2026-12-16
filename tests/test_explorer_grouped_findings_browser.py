@@ -149,3 +149,81 @@ createRoot(document.body).render(createElement(Findings));
         assert copied["arguments"]["observed_binding"] == "B.read"
         assert copied["arguments"]["match"] == "pair_binding"
         assert copied["arguments"]["snapshot"] == "saved"
+
+
+def test_oversized_finding_loads_once_and_resets_on_snapshot_change(tmp_path: Path) -> None:
+    studio = Path(__file__).resolve().parents[1] / "src/studio"
+    script = """
+import { createElement, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { GroupedFindings } from './src/application/GroupedFindings.tsx';
+import { decodeFindingDetail } from './src/api/studio-api-review.ts';
+window.parts = 0;
+window.hold = false;
+const finding = {id:'F1', rule:'R', source:'a', target:null, cause:'cycle',
+  source_component:'A', target_component:null, locations:[], evidence:['E1'],
+  contract_declaration:{interface:'api'}, guidance:'Break the cycle.'};
+try { decodeFindingDetail({...finding, evidence:[null]}); window.badAccepted = true; }
+catch { window.badAccepted = false; }
+const text = JSON.stringify(finding);
+window.fetch = async path => {
+  const p = new URL(path, location.href).searchParams;
+  const snapshot = p.get('snapshot');
+  if (p.has('detail_row')) {
+    window.parts++;
+    if (window.hold && snapshot === 'two')
+      await new Promise(resolve => { window.release = resolve; });
+    const offset = p.has('detail_cursor') ? 30 : 0;
+    return Response.json({snapshot, detail_row:'00000000', offset,
+      text: text.slice(offset, offset ? undefined : 30), total:text.length,
+      next_cursor: offset ? null : 'next'});
+  }
+  if (p.has('group_by')) return Response.json({snapshot, freshness:'fresh', rationales:{},
+    group_by:'pair_cause', total_findings:1, total:1, truncated:false, next_cursor:null,
+    items:[{consumer:'A', provider:null, cause:'cycle', rule_ids:['R'], count:1,
+      sample_finding_ids:['F1']}]});
+  return Response.json({snapshot, freshness:'fresh', rationales:{}, total:1, truncated:false,
+    next_cursor:null, items:[{...finding, locations:[], evidence:[], finding_row:'00000000',
+      detail_truncated:true}]});
+};
+function App() {
+  const [snapshot, setSnapshot] = useState('one');
+  window.changeSnapshot = value => setSnapshot(value);
+  return createElement(GroupedFindings, {open:true, available:true, rule:'', component:'', snapshot,
+    onActivateFinding: input => { window.selected = input.finding; }});
+}
+createRoot(document.body).render(createElement(App));
+"""
+    subprocess.run(
+        ["node_modules/.bin/esbuild", "--bundle", f"--outfile={tmp_path / 'test.js'}"],
+        cwd=studio,
+        input=script,
+        text=True,
+        check=True,
+    )
+    (tmp_path / "index.html").write_text('<body><script src="test.js"></script></body>')
+    with serve(tmp_path) as url, browser(tmp_path / "profile") as page:
+        page.send("Page.navigate", url=url)
+        page.wait("!!document.querySelector('[aria-expanded=false]')", timeout=5)
+        page.evaluate("document.querySelector('[aria-expanded=false]').click()")
+        page.wait("document.body.innerText.includes('Read finding F1')", timeout=5)
+        page.evaluate("document.querySelector('.verification-canonical-item button').click()")
+        page.wait("document.body.innerText.includes('Break the cycle.')", timeout=5)
+        assert page.evaluate("window.parts") == 2
+        assert not page.evaluate("window.badAccepted")
+        assert page.evaluate("!document.querySelector('details[open] pre')")
+        page.evaluate("document.querySelector('.verification-canonical-item button').click()")
+        assert page.evaluate("window.selected.guidance") == "Break the cycle."
+        page.evaluate("window.changeSnapshot('two')")
+        page.wait("!document.body.innerText.includes('Break the cycle.')", timeout=5)
+        page.wait("!!document.querySelector('[aria-expanded=false]')", timeout=5)
+        page.evaluate("document.querySelector('[aria-expanded=false]').click()")
+        page.wait("document.body.innerText.includes('Read finding F1')", timeout=5)
+        page.evaluate(
+            "window.hold = true; "
+            "document.querySelector('.verification-canonical-item button').click()"
+        )
+        page.wait("typeof window.release === 'function'", timeout=5)
+        page.evaluate("window.changeSnapshot('three'); window.release()")
+        page.wait("!!document.querySelector('[aria-expanded=false]')", timeout=5)
+        assert not page.evaluate("document.body.innerText.includes('Break the cycle.')")

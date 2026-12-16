@@ -199,8 +199,8 @@ def _verdict_tools(
         rank repeated accesses by observed binding. For details set match to the grouping,
         copy cause, endpoints and observed_binding if present. Omit null values to match
         only null. Keep the same snapshot and rule filters. Limit 1..100, default 25.
-        For a row with detail_truncated, pass detail_row and follow detail_cursor. Join the
-        text parts in order and decode the JSON to recover the complete finding."""
+        For a row with detail_truncated, pass its finding_row as detail_row. Follow detail_cursor.
+        Join the text parts in order and decode the JSON to recover the complete finding."""
         return page(
             "findings",
             expected=snapshot,

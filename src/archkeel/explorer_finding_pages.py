@@ -33,8 +33,23 @@ def compact_finding(row: Row, row_id: str) -> Row:
         "origin",
         "finding_row",
     )
-    result = {key: row[key] for key in fields if key in row}
-    result.update({"evidence": [], "locations": [], "detail_row": row_id, "detail_truncated": True})
+    result: Row = {}
+    truncated: list[str] = []
+    for key in fields:
+        if key not in row:
+            continue
+        value = row[key]
+        if len(json.dumps(value).encode()) > 256:
+            truncated.append(key)
+            if key in ("rule", "source", "cause", "subject"):
+                result[key] = value[:32] if isinstance(value, str) else ""
+            elif key in ("id", "source_component", "target_component", "target"):
+                result[key] = None
+        else:
+            result[key] = value
+    result.update({"evidence": [], "locations": [], "detail_truncated": True})
+    if truncated:
+        result["summary_truncated_fields"] = truncated
     for key in ("evidence", "locations", "fact_ids", "source_references"):
         if isinstance(value := row.get(key), list):
             result[f"{key}_total"] = len(value)

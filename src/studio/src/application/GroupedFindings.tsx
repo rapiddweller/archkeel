@@ -122,20 +122,22 @@ function Details({ row, snapshot, rule, component, onActivateFinding }: Scope & 
     <ul className="verification-canonical-list">
       {page?.items.map((finding, idx) => (
         <li key={finding.finding_row ?? finding.id ?? `${finding.rule}:${idx}`} className="verification-canonical-item">
+          {finding.detail_truncated ? <FindingDetail snapshot={snapshot} row={finding} onActivateFinding={onActivateFinding} /> : <>
           <button type="button"
             aria-label={`Inspect finding ${finding.id ?? finding.rule}`}
             onClick={() => onActivateFinding({ snapshot: page.snapshot, finding })}>
             <code>{finding.id ?? finding.rule}</code> · {finding.observed_binding ?? finding.source}
           </button>
           {finding.target && finding.target !== finding.observed_binding && <div>{finding.target}</div>}
-          {finding.contract_declaration && <div>Contract: <code>{finding.contract_declaration}</code></div>}
+          {finding.contract_declaration && <div>Contract: <code>{typeof finding.contract_declaration === "string"
+            ? finding.contract_declaration : JSON.stringify(finding.contract_declaration)}</code></div>}
           {finding.guidance && <div>Suggested action: {finding.guidance}</div>}
-          {finding.detail_row && <FindingDetail snapshot={snapshot} row={finding} />}
           {finding.locations.map((loc, locIdx) => (
             <Source pageAction={sourceAction} snapshot={snapshot} key={`${loc.path}:${loc.line}:${locIdx}`}
               reference={finding.source_references?.[locIdx]} path={loc.path} line={loc.line}
               label={`${loc.path}:${loc.line}`} />
           ))}
+          </>}
         </li>
       ))}
     </ul>
@@ -143,52 +145,61 @@ function Details({ row, snapshot, rule, component, onActivateFinding }: Scope & 
   </>;
 }
 
-function FindingDetail({ snapshot, row }: { snapshot: string; row: ReviewFinding }) {
-  const [text, setText] = useState("");
-  const [cursor, setCursor] = useState<string | undefined>();
-  const [total, setTotal] = useState<number | null>(null);
-  const [complete, setComplete] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [detail, setDetail] = useState<ReviewFinding | null>(null);
-  const load = async () => {
-    if (!row.detail_row) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const page = await fetchFindingDetail(snapshot, row.detail_row, cursor);
-      if (page.offset !== text.length || (total !== null && total !== page.total) ||
-          (!page.next_cursor && page.offset + page.text.length !== page.total) ||
-          (page.next_cursor !== null && (!page.text || page.next_cursor === cursor))) {
-        throw new Error("Inconsistent finding detail. Refresh Studio.");
-      }
-      const next = text + page.text;
-      if (!page.next_cursor) {
-        const found = decodeFindingDetail(JSON.parse(next));
-        if (found.id !== row.id || found.rule !== row.rule) throw new Error("Finding detail changed.");
-        setDetail(found);
-      }
-      setText(next);
-      setTotal(page.total);
-      setCursor(page.next_cursor ?? undefined);
-      setComplete(page.next_cursor === null);
-    } catch (reason: unknown) {
-      setError(reason instanceof Error ? reason.message : "Could not load finding detail.");
-    } finally {
-      setLoading(false);
+type DetailState = { status: "idle" | "loading" } | { status: "error"; message: string } |
+  { status: "ready"; finding: ReviewFinding; text: string };
+
+function FindingDetail({ snapshot, row, onActivateFinding }: {
+  snapshot: string; row: ReviewFinding; onActivateFinding: Workspace["selectRelationship"];
+}) {
+  const [state, setState] = useState<DetailState>({ status: "idle" });
+  useEffect(() => {
+    if (state.status !== "loading" || !row.finding_row) return;
+    let active = true;
+    const rowId = row.finding_row;
+    async function load() {
+      let text = "", cursor: string | undefined, total: number | undefined;
+      const cursors = new Set<string>();
+      do {
+        const page = await fetchFindingDetail(snapshot, rowId, cursor);
+        if (!active) return;
+        if (page.offset !== text.length || (total !== undefined && total !== page.total) ||
+            (!page.next_cursor && page.offset + page.text.length !== page.total) ||
+            (page.next_cursor !== null && (!page.text || cursors.has(page.next_cursor)))) {
+          throw new Error("Inconsistent finding detail. Refresh Studio.");
+        }
+        text += page.text;
+        total = page.total;
+        cursor = page.next_cursor ?? undefined;
+        if (cursor) cursors.add(cursor);
+      } while (cursor);
+      const finding = decodeFindingDetail(JSON.parse(text));
+      const cut = row.summary_truncated_fields ?? [];
+      if ((!cut.includes("id") && finding.id !== row.id) ||
+          (!cut.includes("rule") && finding.rule !== row.rule)) throw new Error("Finding detail changed.");
+      if (active) setState({ status: "ready", finding, text });
     }
-  };
+    void load().catch((reason: unknown) => {
+      if (active) setState({ status: "error", message: reason instanceof Error ? reason.message : "Could not load finding detail." });
+    });
+    return () => { active = false; };
+  }, [state.status, snapshot, row]);
+  const finding = state.status === "ready" ? state.finding : null;
   return <div>
-    <p>Finding detail is paged. {total !== null && `${text.length} of ${total} characters loaded.`}</p>
-    {error && <p role="alert">{error}</p>}
-    {!complete && <button type="button" disabled={loading} onClick={() => void load()}>
-      {loading ? "Loading detail…" : error ? "Retry detail" : "Load finding detail"}
+    {state.status === "error" && <p role="alert">{state.message}</p>}
+    {!finding && <button type="button" disabled={state.status === "loading"} onClick={() => setState({ status: "loading" })}>
+      {state.status === "loading" ? "Loading finding…" : state.status === "error" ? "Retry finding" : `Read finding ${row.id ?? row.rule}`}
     </button>}
-    {complete && detail && <details><summary>Complete finding evidence and source references</summary>
-      {detail.locations.map((loc, i) => <Source pageAction={sourceAction} snapshot={snapshot}
-        key={`${loc.path}:${loc.line}:${i}`} reference={detail.source_references?.[i]}
+    {state.status === "ready" && <div>
+      <button type="button" onClick={() => onActivateFinding({ snapshot, finding: state.finding })}>Inspect finding {state.finding.id ?? state.finding.rule}</button>
+      <p>{state.finding.source} · {state.finding.cause}</p>
+      {state.finding.target && <p>Target: {state.finding.target}</p>}
+      {state.finding.guidance && <p>Suggested action: {state.finding.guidance}</p>}
+      {state.finding.rationale && <p>Rationale: {state.finding.rationale}</p>}
+      <p>Evidence entries: {state.finding.evidence.length}</p>
+      {state.finding.locations.map((loc, i) => <Source pageAction={sourceAction} snapshot={snapshot}
+        key={`${loc.path}:${loc.line}:${i}`} reference={state.finding.source_references?.[i]}
         path={loc.path} line={loc.line} label={`${loc.path}:${loc.line}`} />)}
-      <pre>{text}</pre>
-    </details>}
+      <details><summary>Inspect complete finding JSON</summary><pre>{state.text}</pre></details>
+    </div>}
   </div>;
 }

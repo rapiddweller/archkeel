@@ -113,7 +113,7 @@ export interface ReviewFinding {
   readonly source: string;
   readonly target: string | null;
   readonly observed_binding?: string | null;
-  readonly contract_declaration?: string | null;
+  readonly contract_declaration?: string | Readonly<Record<string, unknown>> | null;
   readonly cause: string;
   /** Set on `REQUIRES` findings: the one typed cause of Eval. `cause` holds its text. */
   readonly requires_cause?:
@@ -122,8 +122,8 @@ export interface ReviewFinding {
   readonly evidence: readonly string[];
   readonly locations: readonly ReviewLocation[];
   readonly source_references?: readonly (string | null)[];
-  readonly detail_row?: string;
   readonly detail_truncated?: true;
+  readonly summary_truncated_fields?: readonly string[];
   readonly origin?: string;
   readonly guidance?: string | null;
   readonly rationale?: string | null;
