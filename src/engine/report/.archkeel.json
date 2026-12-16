@@ -356,7 +356,7 @@
         },
         {
           "type": "EngineeringObservation",
-          "members": ["complete", "holds", "id", "sites", "files", "effect", "coverage"]
+          "members": ["complete", "holds", "id", "sites", "findings", "effect", "coverage"]
         },
         {
           "type": "RequiresCause",

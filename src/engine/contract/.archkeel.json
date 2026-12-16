@@ -39,6 +39,10 @@
           "binding": "native.archkeel_contract:is_binding"
         },
         {
+          "name": "requests_observations",
+          "binding": "native.archkeel_contract:requests_observations"
+        },
+        {
           "name": "head_of",
           "binding": "native.archkeel_contract:head_of"
         },
@@ -151,7 +155,7 @@
       "uses": [
         {
           "type": "RuleHead",
-          "members": ["decided_by", "id", "provenance", "rationale"]
+          "members": ["decided_by", "effect", "id", "provenance", "rationale"]
         },
         {
           "type": "FixedRuntimeLoadRule",
@@ -213,7 +217,7 @@
         },
         {
           "type": "Limit",
-          "members": ["head", "metric", "unit", "max", "applications", "effect"]
+          "members": ["head", "metric", "unit", "max", "applications"]
         },
         {
           "type": "LocalLimit",
@@ -1016,7 +1020,6 @@
       "binding": "native.archkeel_contract:Limit",
       "methods": [
         {"name": "applications"},
-        {"name": "effect"},
         {
           "name": "head"
         },
@@ -1744,6 +1747,7 @@
       "name": "RuleHead",
       "binding": "native.archkeel_contract.model:RuleHead",
       "methods": [
+        {"name": "effect", "signature": {"parameters": [], "returns": {"optional": "RuleEffect"}}},
         {
           "name": "decided_by"
         },
