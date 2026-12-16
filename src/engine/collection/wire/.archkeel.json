@@ -83,7 +83,7 @@
     }
   ],
   "decided_by": "architect",
-  "layer": "wire",
+  "layer": "collection-input",
   "provides": [
     {
       "id": "public",

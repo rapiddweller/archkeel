@@ -5,7 +5,7 @@
   "forbidden_responsibilities": ["Reading the source of a scanned project or deciding a verdict.", "Importing a collector crate."],
   "requires": [],
   "decided_by": "architect",
-  "layer": "build-support",
+  "layer": "foundation",
   "provides": [
     {
       "id": "public",

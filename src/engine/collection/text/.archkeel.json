@@ -5,7 +5,7 @@
   "forbidden_responsibilities": ["Reading a snapshot, parsing source or building facts.", "Using any other crate of the workspace."],
   "requires": [],
   "decided_by": "architect",
-  "layer": "text",
+  "layer": "foundation",
   "provides": [
     {
       "id": "public",

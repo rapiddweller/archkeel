@@ -24,7 +24,7 @@
     }
   ],
   "decided_by": "architect",
-  "layer": "source",
+  "layer": "collection-input",
   "provides": [
     {
       "id": "public",

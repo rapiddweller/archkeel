@@ -25,12 +25,16 @@ hierarchy. Their presence grants no dependency. The root `LAYERS` rule
 orders the 17 crates. `REQUIRES` checks declared access and
 `NATIVE-ASSIGNMENT-COMPLETE` checks module ownership.
 
-`LAYERS` orders dependencies from low to high:
-`build-support`, `facts`, `text`, `grammar`, `source`, `wire`, `admission`,
-`collectors`, `runner`, `contract`, `model`, `eval`, `report`, `core`.
+`LAYERS` checks the direction of `requires` entries in the contract.
+Adding a Cargo dependency alone does not create an entry. The layers, from low to high, are:
+`foundation`, `collection-input`, `collectors`, `admission`, `runner`,
+`contract`, `model`, `eval`, `report`, `core`.
+Foundation groups build support, Facts, text rules and the Dart grammar.
+Collection input groups source reads and the wire codec.
 The layer name `eval` matches its directory. A crate can use its own layer or a lower one
 only through a declared grant. The order describes dependencies, not execution time.
 The runner calls Admission after collection. Collectors cannot call Admission.
+Neither collectors nor the runner can depend on Contract.
 The source reader uses the shared text rules to measure lines.
 
 ## Workspace crates

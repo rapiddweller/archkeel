@@ -8,7 +8,7 @@
     "Own the exact lookup of pinned standard-library names by owner key. Report when the list is absent."
   ],
   "forbidden_responsibilities": ["Reading a snapshot, parsing source or storing facts.", "Representing the admission of a fact for a model use as a field that a collector sets (AD-1720).", "Deciding a rule or a verdict."],
-  "layer": "facts",
+  "layer": "foundation",
   "provides": [
     {
       "id": "identifiers",

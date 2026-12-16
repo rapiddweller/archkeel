@@ -24,10 +24,10 @@
     {
       "kind": "layer_order",
       "id": "LAYERS",
-      "rationale": "The architect approved the engine pipeline layout. A crate can use only its own layer or a lower layer, with an explicit grant and no cycle. The runner calls the collectors and submits their replies to admission.",
+      "rationale": "Foundation supplies shared definitions and build inputs. Source reads and wire formats stay below collectors. Collectors cannot admit their own replies. Only the runner coordinates collection and admission. Collection cannot use the contract. Model relates admitted evidence to intent. Eval decides, Report publishes and Core coordinates the run.",
       "provenance": ["docs/architecture/native.md"],
       "decided_by": "agent",
-      "layers": ["build-support", "facts", "text", "grammar", "source", "wire", "admission", "collectors", "runner", "contract", "model", "eval", "report", "core"],
+      "layers": ["foundation", "collection-input", "collectors", "admission", "runner", "contract", "model", "eval", "report", "core"],
       "components": [
         "native-admission",
         "native-build-support",
