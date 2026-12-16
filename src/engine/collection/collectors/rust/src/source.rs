@@ -2,19 +2,19 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! What is specific to Rust in the read of a snapshot. `archkeel-snapshot` owns the reads, the
+//! What is specific to Rust in the read of a snapshot. `archkeel-source` owns the reads, the
 //! containment, the symlink rule and the size limit; this file only names a failed read and
 //! lists the source files below a directory.
 
 use std::collections::BTreeSet;
 
-use archkeel_snapshot::Snapshot;
+use archkeel_source::Snapshot;
 
 /// The deepest directory that the walk enters.
 const MAX_DEPTH: usize = 128;
 
 /// Read a file as text. The reason of a failure names the file. A path that leaves the snapshot
-/// is never read: `archkeel-snapshot` refuses it and records a problem, which is a gap.
+/// is never read: `archkeel-source` refuses it and records a problem, which is a gap.
 pub(crate) fn read_text(snapshot: &mut Snapshot, rel: &str) -> Result<String, String> {
     match snapshot.read(rel) {
         Some(bytes) => {
@@ -65,7 +65,7 @@ fn walk_into(
         return;
     }
     let manifest_here = files.iter().any(|name| name == "Cargo.toml");
-    let child = |name: &str| archkeel_snapshot::paths::join(rel, name);
+    let child = |name: &str| archkeel_source::paths::join(rel, name);
     found.extend(files.iter().map(|name| child(name)));
     for name in directories {
         if !(manifest_here && name == "target") && !name.starts_with('.') {

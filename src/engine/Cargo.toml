@@ -5,7 +5,25 @@
 # The workspace lives in engine/: a root Cargo.toml would be a stray file in the repository root.
 [workspace]
 resolver = "2"
-members = ["facts", "wire", "storage/snapshot", "build-support", "collection/collectors/typescript", "collection/collectors/rust", "storage/store", "dart-grammar", "pytext", "contract", "model", "eval", "core", "collection/collectors/dart", "collection/collectors/python", "report", "collection/runner"]
+members = [
+    "facts",
+    "contract",
+    "collection/runner",
+    "collection/source",
+    "collection/wire",
+    "collection/text",
+    "collection/collectors/dart",
+    "collection/collectors/dart/grammar",
+    "collection/collectors/python",
+    "collection/collectors/rust",
+    "collection/collectors/typescript",
+    "admission",
+    "model",
+    "eval",
+    "report",
+    "core",
+    "build-support",
+]
 
 [workspace.package]
 version = "0.0.0"
@@ -15,11 +33,12 @@ license = "MIT"
 publish = false
 
 [workspace.dependencies]
+archkeel-admission = { path = "admission" }
 archkeel-build-support = { path = "build-support" }
 archkeel-facts = { path = "facts" }
-archkeel-pytext = { path = "pytext" }
-archkeel-snapshot = { path = "storage/snapshot" }
-archkeel-wire = { path = "wire" }
+archkeel-source = { path = "collection/source" }
+archkeel-text = { path = "collection/text" }
+archkeel-wire = { path = "collection/wire" }
 flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
 # AD-345: the JSON schema of archkeel-facts is generated from the types. The exact pin keeps the
 # committed schema stable: a new schemars release can change the generated text.

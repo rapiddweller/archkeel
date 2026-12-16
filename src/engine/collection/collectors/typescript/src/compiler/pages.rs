@@ -15,7 +15,7 @@ use super::runtime::Effect;
 use crate::page_loads::{
     Load, PageInput, PageState as State, Pages, ScriptCode as Code, Target, Write,
 };
-use archkeel_snapshot::paths::{dirname, is_outside, join, within};
+use archkeel_source::paths::{dirname, is_outside, join, within};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 

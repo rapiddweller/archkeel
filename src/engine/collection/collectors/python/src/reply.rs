@@ -20,7 +20,7 @@ use archkeel_facts::sections::SignalFact;
 use archkeel_facts::{
     CallFact, ConstructFact, GapFact, ImportFact, Record, ReferenceFact, SymbolFact,
 };
-use archkeel_snapshot::Snapshot;
+use archkeel_source::Snapshot;
 use archkeel_wire::stream::{encode_stream, Head, SectionSink, Tail};
 use archkeel_wire::typed::assemble;
 

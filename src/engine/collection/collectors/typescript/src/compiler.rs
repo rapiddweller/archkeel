@@ -20,7 +20,7 @@ mod tests;
 
 use archkeel_facts::envelope::CollectorFailure;
 use archkeel_facts::request::TypeScriptRequest;
-use archkeel_snapshot::work;
+use archkeel_source::work;
 pub use inputs::Mode;
 pub(super) use inputs::Scope;
 use inputs::{Measured, Request, Result, relative};

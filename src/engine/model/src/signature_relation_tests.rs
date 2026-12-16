@@ -161,7 +161,7 @@ fn missing_definition_coverage_distinguishes_clean_scanned_module_from_gapped_or
             }
         }
         let mod_name = reply.facts.files[0].module.as_str().to_owned();
-        let ingested = archkeel_store::ingest_typed(reply).expect("ingests");
+        let ingested = archkeel_admission::ingest_typed(reply).expect("ingests");
         let settings = Settings::new("shop".to_owned(), Profile::Rust.as_str().to_owned(), vec![])
             .with_roots(vec!["src".to_owned()])
             .with_producer(Producer::Trusted);
@@ -252,7 +252,7 @@ fn non_callable_declaration_matches_without_signature() {
     reply.facts.profile = Profile::Rust;
     reply.facts.adapter.name = Profile::Rust.as_str().to_owned();
     let mod_name = reply.facts.files[0].module.as_str().to_owned();
-    let ingested = archkeel_store::ingest_typed(reply).expect("ingests");
+    let ingested = archkeel_admission::ingest_typed(reply).expect("ingests");
     let settings = Settings::new("shop".to_owned(), Profile::Rust.as_str().to_owned(), vec![])
         .with_roots(vec!["src".to_owned()])
         .with_producer(Producer::Trusted);

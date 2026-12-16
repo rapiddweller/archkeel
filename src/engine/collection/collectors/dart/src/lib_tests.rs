@@ -7,7 +7,7 @@
 
 use archkeel_facts::envelope::{Profile, Provenance, SectionName};
 use archkeel_facts::protocol::reply_version;
-use archkeel_snapshot::test_tree::Tree;
+use archkeel_source::test_tree::Tree;
 use serde_json::json;
 
 use super::{decode, typed_reply};

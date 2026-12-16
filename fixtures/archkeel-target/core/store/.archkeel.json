@@ -10,7 +10,7 @@
       "operations": [
         {
           "name": "admit",
-          "binding": "archkeel_store:admit"
+          "binding": "archkeel_admission:admit"
         }
       ]
     }

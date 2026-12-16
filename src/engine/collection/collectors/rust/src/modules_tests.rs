@@ -9,8 +9,8 @@ use super::*;
 use crate::crates::discover;
 use crate::source::walk as list_files;
 use crate::tree::walk;
-use archkeel_snapshot::test_tree::Tree;
-use archkeel_snapshot::Snapshot;
+use archkeel_source::test_tree::Tree;
+use archkeel_source::Snapshot;
 
 fn outcome(files: &[(&str, &str)], module: &str, path: &str) -> Outcome {
     let mut all = vec![(

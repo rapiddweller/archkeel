@@ -10,7 +10,7 @@ use std::collections::HashSet;
 use archkeel_facts::pyminor::PyMinor;
 use archkeel_facts::vocab::ExceptionName;
 use archkeel_facts::{GapFact, Record};
-use archkeel_snapshot::Snapshot;
+use archkeel_source::Snapshot;
 
 use super::failures::{self, early, NOT_FOUND};
 use crate::discover::{self, Unseen};

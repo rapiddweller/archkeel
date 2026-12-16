@@ -16,7 +16,7 @@
     "Choosing the request, the output format or the exit code, and writing a frame or a page.",
     "Taking a status, a digest or an approval from a caller without its own check."
   ],
-  "layer": "evaluation",
+  "layer": "eval",
   "provides": [
     {
       "id": "verification",

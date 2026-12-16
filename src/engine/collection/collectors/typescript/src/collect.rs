@@ -14,8 +14,8 @@ use archkeel_facts::identity::module_identity;
 use archkeel_facts::ids::ModuleName;
 use archkeel_facts::request::TypeScriptRequest;
 use archkeel_facts::{GapFact, Record};
-use archkeel_snapshot::Snapshot;
-use archkeel_snapshot::paths::{join, within};
+use archkeel_source::Snapshot;
+use archkeel_source::paths::{join, within};
 use archkeel_wire::stream::Head;
 
 use crate::page_loads::{self, Pages};

@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 use crate::collect::tests::{assembled_facts, reply, request};
-use archkeel_snapshot::test_tree::Tree;
+use archkeel_source::test_tree::Tree;
 
 #[test]
 fn matching_page_and_artifact_still_require_the_exact_manifest_bytes() {

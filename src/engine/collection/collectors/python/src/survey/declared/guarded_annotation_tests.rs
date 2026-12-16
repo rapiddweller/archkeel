@@ -4,7 +4,7 @@
 
 use crate::survey::targets::tests::survey_version;
 use archkeel_facts::ConstructFact;
-use archkeel_snapshot::test_tree::Tree;
+use archkeel_source::test_tree::Tree;
 
 fn held(source: &str, provider: &str) -> bool {
     let tree = Tree::new(&[

@@ -12,15 +12,15 @@ use std::time::Duration;
 
 use crate::phase_clock::PhaseClock;
 use crate::refusal::{refused, Refusal, RefusalKind};
+use archkeel_admission::{Ingested, StoreFacts};
 #[cfg(test)]
 use archkeel_facts::envelope::Profile;
 use archkeel_facts::envelope::{EvidenceFacts, Facts, Reply, Source};
 use archkeel_facts::request::{Request, Scope};
-use archkeel_store::{Ingested, StoreFacts};
 
 pub use crate::producer::check;
 
-/// A typed request planned for the bounded collector and Store path.
+/// A typed request planned for the bounded collector and Admission path.
 pub(crate) struct Prepared<R, S> {
     pub(crate) request: Request<R, S>,
 }
@@ -61,7 +61,7 @@ impl CollectRequest<archkeel_facts::request::SourceScope>
     }
 }
 
-pub(crate) trait CollectedFacts: archkeel_store::StoreFacts {
+pub(crate) trait CollectedFacts: archkeel_admission::StoreFacts {
     fn source(&self) -> &Source;
     fn scope_paths(&self) -> impl Iterator<Item = &str>;
 }
@@ -104,7 +104,7 @@ where
         clock: Option<&PhaseClock>,
         produce: impl FnOnce(Request<R, S>) -> Result<Reply<F>, Refusal> + Send,
         check: impl FnOnce(&F) -> Result<(), String> + Send,
-    ) -> Result<(archkeel_store::Ingested<F>, Duration, Duration), Refusal> {
+    ) -> Result<(archkeel_admission::Ingested<F>, Duration, Duration), Refusal> {
         collect_timed(
             clock,
             move || {
@@ -142,9 +142,9 @@ where
 fn within_scope(roots: &[String], file: &str) -> bool {
     archkeel_facts::identity::inside(file)
         && roots.iter().any(|root| {
-            archkeel_snapshot::paths::within(
-                &archkeel_snapshot::paths::normpath(root),
-                &archkeel_snapshot::paths::normpath(file),
+            archkeel_source::paths::within(
+                &archkeel_source::paths::normpath(root),
+                &archkeel_source::paths::normpath(file),
             )
         })
 }
@@ -152,7 +152,7 @@ fn within_scope(roots: &[String], file: &str) -> bool {
 /// The Rust syntax walk needs more stack than the default thread stack.
 const STACK_BYTES: usize = 256 << 20;
 
-/// The typed reply of the request bytes, validated by the store, or why there is none.
+/// The typed reply of the request bytes, validated by Admission, or why there is none.
 #[cfg(test)]
 pub(crate) fn collect(profile: Profile, request: &[u8]) -> Result<Ingested, Refusal> {
     let request: Request =
@@ -184,7 +184,7 @@ pub(crate) fn collect_timed<F: StoreFacts + Send>(
     crate::progress::step();
     let collected = PhaseClock::elapsed(clock, started);
     let validating = clock.map(PhaseClock::now);
-    let ingested = archkeel_store::ingest_typed(reply).map_err(|reason| {
+    let ingested = archkeel_admission::ingest_typed(reply).map_err(|reason| {
         refused(
             "collector",
             format!("the store refuses the reply of the collector: {reason}"),
@@ -210,7 +210,7 @@ pub(crate) fn isolated<T: Send>(work: impl FnOnce() -> T + Send) -> Result<T, Re
         let handle = std::thread::Builder::new()
             .name("archkeel-collect".to_owned())
             .stack_size(STACK_BYTES)
-            .spawn_scoped(scope, move || archkeel_snapshot::work::bounded(work))
+            .spawn_scoped(scope, move || archkeel_source::work::bounded(work))
             .map_err(|error| {
                 refused(
                     "collector",
@@ -228,7 +228,7 @@ pub(crate) fn isolated<T: Send>(work: impl FnOnce() -> T + Send) -> Result<T, Re
     })
 }
 
-/// The typed reply without the store, for the comparison with the bytes of the binary.
+/// The typed reply without Admission, for the comparison with the bytes of the binary.
 #[cfg(test)]
 pub(crate) fn reply_of(profile: Profile, request: &[u8]) -> Result<Reply, String> {
     let request = serde_json::from_slice(request).map_err(|why| why.to_string())?;
@@ -331,7 +331,7 @@ mod source_port_tests {
         site.id = archkeel_facts::ids::EvidenceId::new("EVD-secret");
         site.file = "other/secret.yaml".to_owned();
         outside_evidence.facts.evidence.push(site);
-        assert!(archkeel_store::ingest_typed(outside_evidence.clone()).is_ok());
+        assert!(archkeel_admission::ingest_typed(outside_evidence.clone()).is_ok());
         let refusal = Prepared::new(request.clone())
             .collect(None, move |_| Ok(outside_evidence), |_| Ok(()))
             .err()

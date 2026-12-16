@@ -160,7 +160,7 @@ fn rust_graph_with_needs(opts: &RustOpts, canonical: &[u8], needs: &Needs) -> Gr
     if opts.coverage_gap {
         add_whole_scope_gap(&mut rs_reply, "EVD-rs-gap", "rs/lib.rs", "native.crate_a");
     }
-    let rs_ingested = archkeel_store::ingest_typed(rs_reply).expect("rust reply");
+    let rs_ingested = archkeel_admission::ingest_typed(rs_reply).expect("rust reply");
     let rs_settings = Settings::new(
         "native".to_owned(),
         Profile::Rust.as_str().to_owned(),
@@ -243,7 +243,7 @@ pub(super) fn unused_public_model(
         add_whole_scope_gap(&mut py_reply, "EVD-py-gap", "py/a/mod.py", "pyapp.a");
     }
     let needs = Needs::from_reasons([Need::UnusedPublic]);
-    let py_ingested = archkeel_store::ingest_typed(py_reply).expect("python reply");
+    let py_ingested = archkeel_admission::ingest_typed(py_reply).expect("python reply");
     let py_settings = Settings::new(
         "pyapp".to_owned(),
         Profile::Python.as_str().to_owned(),
@@ -363,7 +363,7 @@ fn signature_conformity_scoped_to_python_bindings_ignores_unrelated_rust_gaps() 
         "op",
     );
     let needs = Needs::from_reasons([Need::SignatureConformity]);
-    let py_ingested = archkeel_store::ingest_typed(py_reply).expect("python reply");
+    let py_ingested = archkeel_admission::ingest_typed(py_reply).expect("python reply");
     let py_settings = Settings::new(
         "pyapp".to_owned(),
         Profile::Python.as_str().to_owned(),
@@ -427,7 +427,7 @@ fn evaluate_mixed_ts_rust_symbol_ports(ts_has_symbol_port: bool) -> Vec<crate::O
     .comparison()
     .clone();
     let derive = |reply, ns: &str, profile: Profile, dir: &str| {
-        let ingested = archkeel_store::ingest_typed(reply).expect("reply");
+        let ingested = archkeel_admission::ingest_typed(reply).expect("reply");
         let settings = Settings::new(ns.to_owned(), profile.as_str().to_owned(), vec![])
             .with_roots(vec![dir.to_owned()])
             .with_producer(Producer::Trusted)

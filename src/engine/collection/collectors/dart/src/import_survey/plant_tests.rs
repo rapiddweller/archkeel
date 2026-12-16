@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 
-use archkeel_snapshot::test_tree::Tree;
+use archkeel_source::test_tree::Tree;
 use serde_json::json;
 
 use super::{gap_rows, survey};

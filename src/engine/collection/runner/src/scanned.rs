@@ -6,11 +6,11 @@
 
 use std::time::Duration;
 
+use archkeel_admission::Ingested;
 use archkeel_facts::data::entry_points::EntryPoints;
 use archkeel_facts::data::file_sizes::{FileSizeInventory, FileSizes};
 use archkeel_facts::envelope::Profile;
 use archkeel_facts::request::Request;
-use archkeel_store::Ingested;
 
 use crate::repository::{Over, Root};
 use crate::{entry_points, file_sizes, implicit_scope};

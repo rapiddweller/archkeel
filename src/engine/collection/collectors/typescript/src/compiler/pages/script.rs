@@ -51,7 +51,7 @@ pub(super) fn inspect(
         .ok_or("missing script source")?;
     crate::compiler::project::depth(
         source,
-        archkeel_snapshot::work::depth_limit().ok_or("missing script budget")?,
+        archkeel_source::work::depth_limit().ok_or("missing script budget")?,
     )?;
     let mut checker = program.get_type_checker_for_file_exclusive(project.context, source);
     let observed = runtime::collect_page(&mut checker, source, module, ranges)?;

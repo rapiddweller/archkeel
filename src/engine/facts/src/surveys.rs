@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 //! A check that each import survey shares (the Python survey, AD-450; the Dart survey, AD-468).
-//! The collectors run it in their own check (AD-688); the store does not, because a reply of
+//! The collectors run it in their own check (AD-688); Admission does not, because a reply of
 //! another collector may name an unknown that is not a coverage gap.
 
 use crate::envelope::Facts;

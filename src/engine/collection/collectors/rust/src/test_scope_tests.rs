@@ -9,7 +9,7 @@ use archkeel_facts::envelope::{Dirty, Profile, Provenance};
 use archkeel_facts::protocol::Version;
 use archkeel_facts::request::{RustRequest, RustSettings, Scope, Snapshot};
 use archkeel_facts::type_reach::{FactsRefusal, RefusalCause};
-use archkeel_snapshot::test_tree::Tree;
+use archkeel_source::test_tree::Tree;
 use std::collections::BTreeMap;
 
 fn survey(

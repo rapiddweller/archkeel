@@ -30,11 +30,11 @@ use serde_json::{Map, Value};
 use crate::discover::{Discovery, Source};
 use crate::pubspec::SdkState;
 use crate::syntax::{ConcernKind, Span, Syntax};
-use archkeel_pytext::splitlines;
+use archkeel_text::splitlines;
 
 #[cfg(test)]
-use crate::pytext::is_blank;
-use crate::pytext::rstrip;
+use crate::characters::is_blank;
+use crate::characters::rstrip;
 
 /// The reply sections of a discovery.
 #[cfg(test)]

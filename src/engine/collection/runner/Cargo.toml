@@ -26,9 +26,9 @@ test-phase-clock = []
 # name.
 [dependencies]
 archkeel-facts.workspace = true
-archkeel-pytext.workspace = true
-archkeel-snapshot.workspace = true
-archkeel-store = { path = "../../storage/store" }
+archkeel-text.workspace = true
+archkeel-source.workspace = true
+archkeel-admission.workspace = true
 archkeel-python-collector = { path = "../collectors/python" }
 archkeel-dart-collector = { path = "../collectors/dart" }
 archkeel-rust-collector = { path = "../collectors/rust" }
@@ -41,7 +41,7 @@ toml.workspace = true
 rustix = { version = "1.1.6", features = ["fs"] }
 
 [dev-dependencies]
-archkeel-snapshot = { workspace = true, features = ["test-tree"] }
+archkeel-source = { workspace = true, features = ["test-tree"] }
 flate2.workspace = true
 
 [lints]

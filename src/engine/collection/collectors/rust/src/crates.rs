@@ -15,8 +15,8 @@ use crate::manifest_lines::LineIndex;
 use crate::paths::normalize;
 use crate::source::read_text;
 use crate::toml::{self, Table};
-use archkeel_snapshot::paths::{dirname, join};
-use archkeel_snapshot::Snapshot;
+use archkeel_source::paths::{dirname, join};
+use archkeel_source::Snapshot;
 
 #[path = "redirects.rs"]
 mod redirects;
@@ -370,7 +370,7 @@ impl Workspace {
 }
 
 fn within(dir: &str, rel: &str) -> bool {
-    archkeel_snapshot::paths::within(if dir.is_empty() { "." } else { dir }, rel)
+    archkeel_source::paths::within(if dir.is_empty() { "." } else { dir }, rel)
 }
 
 impl Crate {

@@ -45,7 +45,7 @@ const NAMES_A_GAP: u8 = 3;
 /// The bytes of a scan request: the root, the config and a few flags. The core reads the files.
 const SCAN_REQUEST_LIMIT: u64 = 1 << 20;
 /// The bytes of a request that carries a collector reply as hex text (the harness and the check
-/// request): twice the largest reply that the store accepts.
+/// request): twice the largest reply that Admission accepts.
 #[cfg(any(test, feature = "harness"))]
 const REPLY_REQUEST_LIMIT: u64 = 1 << 30;
 

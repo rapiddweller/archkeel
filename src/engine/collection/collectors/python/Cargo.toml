@@ -19,9 +19,9 @@ test-features = ["dump"]
 dump = []
 
 [dependencies]
-archkeel-pytext.workspace = true
+archkeel-text.workspace = true
 archkeel-facts.workspace = true
-archkeel-snapshot.workspace = true
+archkeel-source.workspace = true
 archkeel-wire.workspace = true
 ruff_python_ast.workspace = true
 ruff_python_parser.workspace = true
@@ -34,7 +34,7 @@ archkeel-build-support.workspace = true
 
 [dev-dependencies]
 flate2.workspace = true
-archkeel-snapshot = { workspace = true, features = ["test-tree"] }
+archkeel-source = { workspace = true, features = ["test-tree"] }
 
 [lints]
 workspace = true

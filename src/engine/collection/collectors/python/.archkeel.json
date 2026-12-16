@@ -11,10 +11,10 @@
     "Dropping an observed candidate to express doubt, or admitting one for a model use from a flag or an empty detector (AD-1720).",
     "Treating an unreported loader or parser effect as proof of stability (AD-1720).",
     "Reading Rust, TypeScript or Dart source.",
-    "Using the store, the decision components or the collector runner (AD-406).",
+    "Using Admission, the decision components or the collector runner (AD-406).",
     "Reading the snapshot of a run beyond the request, or running the code that it scans."
   ],
-  "layer": "collector",
+  "layer": "collectors",
   "provides": [
     {
       "id": "public",
@@ -206,12 +206,12 @@
       ]
     },
     {
-      "component": "native-pytext",
-      "rationale": "python splits and measures source lines with Python line-ending semantics through pytext: line_count, rstrip, splitlines.",
+      "component": "native-text",
+      "rationale": "python splits and measures source lines with Python line-ending semantics through native-text: line_count, rstrip, splitlines.",
       "through": ["public.line_count", "public.rstrip", "public.splitlines"]
     },
     {
-      "component": "native-snapshot",
+      "component": "native-source",
       "rationale": "Read the snapshot and attach its physical line counts to Python files (AD-1870).",
       "decided_by": "architect",
       "through": ["public.is_cache_tag", "public.join"],

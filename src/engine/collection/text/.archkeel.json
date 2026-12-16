@@ -1,0 +1,28 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "native-text",
+  "responsibilities": ["Give the text rules of Python `str` (`splitlines`, line count, `rstrip`) to the collectors and the line measure, so that each component counts lines as Python does."],
+  "forbidden_responsibilities": ["Reading a snapshot, parsing source or building facts.", "Using any other crate of the workspace."],
+  "requires": [],
+  "decided_by": "architect",
+  "layer": "text",
+  "provides": [
+    {
+      "id": "public",
+      "operations": [
+        {
+          "name": "line_count",
+          "binding": "native.archkeel_text:line_count"
+        },
+        {
+          "name": "rstrip",
+          "binding": "native.archkeel_text:rstrip"
+        },
+        {
+          "name": "splitlines",
+          "binding": "native.archkeel_text:splitlines"
+        }
+      ]
+    }
+  ]
+}

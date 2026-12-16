@@ -9,7 +9,7 @@ use std::path::Path;
 
 use archkeel_facts::data::entry_points::EntryEvidence;
 use archkeel_facts::{Record, SymbolFact};
-use archkeel_snapshot::Snapshot;
+use archkeel_source::Snapshot;
 use ruff_python_ast::Stmt;
 
 use crate::inputs::PYPROJECT;

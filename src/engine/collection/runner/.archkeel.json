@@ -2,13 +2,13 @@
   "schema": "archkeel-contract-6",
   "id": "native-collect",
   "responsibilities": [
-    "Compose one scan: read the configuration, derive the profile, the scan roots, the namespace and the test scope, run the linked collector of the language and give the store the typed reply (AD-406).",
+    "Compose one scan: read the configuration, derive the profile, the scan roots, the namespace and the test scope, run the linked collector of the language and send the typed reply to Admission (AD-406).",
     "Own the compiler evidence of a Rust scan: the pinned toolchain, the driver build, the cargo matrix, the receipts and the facts cache (AD-3426).",
     "Measure the physical lines of the selected repository files (AD-1870) and read the entry points that the manifests declare (AD-1140).",
     "Own the typed refusals of a collection, the progress counter and the monotonic phase clock of a run."
   ],
   "forbidden_responsibilities": ["Deciding a rule, writing a frame or giving a verdict.", "Accepting reply bytes, a digest or a profile from a caller as the result of a collection (AD-406).", "Parsing a contract, or using the model, the evaluator, the report or the core."],
-  "layer": "collection",
+  "layer": "runner",
   "provides": [
     {
       "id": "public",
@@ -377,7 +377,7 @@
         },
         {
           "name": "reply",
-          "type": "native-store.Ingested"
+          "type": "native-admission.Ingested"
         },
         {
           "name": "prepared",
@@ -573,7 +573,7 @@
       "constants": ["MAX_FEATURES"]
     },
     {
-      "component": "native-pytext",
+      "component": "native-text",
       "rationale": "Count the lines of a selected file with the Python `splitlines` rule (AD-1870). DRAFT by intent; the architect decides.",
       "decided_by": "architect",
       "through": ["public.line_count"]
@@ -600,14 +600,14 @@
       "constants": ["TEST_FEATURES"]
     },
     {
-      "component": "native-snapshot",
-      "rationale": "Bound every read on the collector thread before a collector parses bytes (`bounded`, AD-420), and decide repository paths with the snapshot rules: normalise (`normpath`), contain (`within`) and skip a cache directory (`is_cache_tag`). DRAFT by intent; the architect decides.",
+      "component": "native-source",
+      "rationale": "Bound every read on the collector thread before a collector parses bytes (`bounded`, AD-420), and decide repository paths with the source rules: normalise (`normpath`), contain (`within`) and skip a cache directory (`is_cache_tag`). DRAFT by intent; the architect decides.",
       "through": ["public.bounded", "public.normpath", "public.within", "public.is_cache_tag", "public.join"],
       "constants": ["CACHE_SIGNATURE", "CACHE_TAG"],
       "types": ["WorkLimit"]
     },
     {
-      "component": "native-store",
+      "component": "native-admission",
       "rationale": "Validate the typed reply of the linked collector once, as a reply of bytes is validated (AD-406). DRAFT by intent; the architect decides. Read admitted facts without the wire envelope.",
       "through": ["public.ingest_typed"],
       "types": ["StoreFacts"],

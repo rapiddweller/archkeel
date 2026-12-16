@@ -8,7 +8,7 @@ use super::inputs::{
     Inputs, Mode, ROOT, Request, Result, Scope, installed as is_installed, relative,
 };
 use super::location::{Gap, diagnostic};
-use archkeel_snapshot::{
+use archkeel_source::{
     paths::{join, within},
     work,
 };

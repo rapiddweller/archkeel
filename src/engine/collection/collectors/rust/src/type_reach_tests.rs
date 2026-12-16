@@ -287,9 +287,9 @@ fn a_descriptor_whose_facts_do_not_match_the_scan_names_the_field() {
 #[test]
 fn the_matrix_requires_each_configuration_and_unchanged_sources() {
     let source_file = "a/src/lib.rs";
-    let tree = archkeel_snapshot::test_tree::Tree::new(&[(source_file, "fn original() {}")]);
+    let tree = archkeel_source::test_tree::Tree::new(&[(source_file, "fn original() {}")]);
     let dir = std::path::PathBuf::from(tree.path());
-    let mut snapshot = archkeel_snapshot::Snapshot::new(&tree.path());
+    let mut snapshot = archkeel_source::Snapshot::new(&tree.path());
     // No compiler unit used the other listed source. Its absence cannot invalidate this one.
     let files = [source_file.to_owned(), "foreign/absent.rs".to_owned()];
     let driver = "d".repeat(64);
@@ -429,8 +429,8 @@ fn written_evidence_requires_a_nonempty_list_of_source_pairs() {
 
 #[test]
 fn unavailable_receipts_do_not_read_sources() {
-    let tree = archkeel_snapshot::test_tree::Tree::new(&[("a.rs", "fn a() {}")]);
-    let mut source = archkeel_snapshot::Snapshot::new(&tree.path());
+    let tree = archkeel_source::test_tree::Tree::new(&[("a.rs", "fn a() {}")]);
+    let mut source = archkeel_source::Snapshot::new(&tree.path());
     let files = ["a.rs".into()];
     let why = Unavailable::ToolchainMissing.refusal();
     assert!(announced(None, &[], (false, false), &mut source, &files).is_none());

@@ -10,7 +10,7 @@ use archkeel_facts::protocol::Version;
 use archkeel_facts::request::{Scope, Snapshot as SnapshotRequest, TypeScriptSettings};
 
 use super::*;
-use archkeel_snapshot::test_tree::Tree;
+use archkeel_source::test_tree::Tree;
 
 pub(crate) fn request(tree: &Tree, exclude_test_sources: bool) -> TypeScriptRequest {
     TypeScriptRequest {
@@ -103,7 +103,7 @@ fn linked_reply_names_excluded_tests_and_keeps_production_names() {
 
 #[test]
 fn an_oversized_input_refuses_the_whole_program() {
-    let huge = "x".repeat(archkeel_snapshot::MAX_FILE_BYTES as usize + 1);
+    let huge = "x".repeat(archkeel_source::MAX_FILE_BYTES as usize + 1);
     let tree = Tree::new(&[
         ("tsconfig.json", "{}"),
         ("src/a.ts", ""),
@@ -260,7 +260,7 @@ fn the_index_does_not_observe_ignored_code_or_script_hosts() {
         ("src/built.js", "alert(1);"),
         ("src/report.html", "<script>unknown()</script>"),
     ]);
-    let mut snapshot = archkeel_snapshot::Snapshot::new(&tree.path());
+    let mut snapshot = archkeel_source::Snapshot::new(&tree.path());
     let paths = super::Inventory::discover(
         &mut snapshot,
         &request(&tree, false),
@@ -276,7 +276,7 @@ fn the_index_does_not_observe_ignored_code_or_script_hosts() {
 
 #[test]
 fn changed_input_is_refused_before_any_facts_are_admitted() {
-    let tree = archkeel_snapshot::test_tree::Tree::new(&[("src/a.ts", "export const x=1;")]);
+    let tree = archkeel_source::test_tree::Tree::new(&[("src/a.ts", "export const x=1;")]);
     let mut snapshot = Snapshot::new(&tree.path());
     snapshot.read("src/a.ts").unwrap();
     let measured = Measured {

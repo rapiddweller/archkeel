@@ -106,7 +106,7 @@ pub(crate) fn model_of(
         .with_producer(Producer::Trusted);
     let mut reply = crate::tests::reply_or_refusal(|_| {})?.reply().clone();
     reply.facts = facts.clone();
-    let ingested = archkeel_store::ingest_typed(reply)?;
+    let ingested = archkeel_admission::ingest_typed(reply)?;
     let graph =
         crate::tests::derive_graph(&ingested, settings).map_err(|reason| reason.to_string())?;
     Model::of_directories(contract, graph, None).map_err(|refused| refused.1.to_string().into())
@@ -333,7 +333,7 @@ fn only_a_window_that_can_change_the_selected_edges_links_the_rule() -> Result<(
                 records.push(record.clone());
             }
         }
-        let ingested = archkeel_store::ingest_typed(reply)?;
+        let ingested = archkeel_admission::ingest_typed(reply)?;
         let model = crate::tests::derive_model(
             &contract,
             &ingested,
@@ -426,7 +426,7 @@ fn a_linked_approval_cannot_apply_to_a_neighbor_or_two_copies() -> Result<(), St
                 records.clone_from(&observed);
             }
         }
-        let ingested = archkeel_store::ingest_typed(reply.clone())?;
+        let ingested = archkeel_admission::ingest_typed(reply.clone())?;
         let graph = crate::tests::derive_graph(
             &ingested,
             crate::tests::shop_settings().with_door_rules(true),

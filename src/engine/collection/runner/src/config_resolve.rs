@@ -259,7 +259,7 @@ pub(crate) fn code_index_sources(
         .map_err(|_| refused("collector", "a Git source path is not UTF-8"))?;
     let sources: Vec<String> = listing
         .split('\0')
-        .filter(|file| archkeel_snapshot::paths::within(part_dir, file))
+        .filter(|file| archkeel_source::paths::within(part_dir, file))
         .filter(|file| {
             if typescript {
                 archkeel_typescript_collector::is_test_source(file)
@@ -284,7 +284,7 @@ pub(crate) fn code_index_sources(
         .iter()
         .filter(|file| {
             !roots.iter().any(|root| {
-                archkeel_snapshot::paths::within(&archkeel_snapshot::paths::normpath(root), file)
+                archkeel_source::paths::within(&archkeel_source::paths::normpath(root), file)
             })
         })
         .cloned()

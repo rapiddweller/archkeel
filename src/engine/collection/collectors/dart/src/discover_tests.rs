@@ -6,8 +6,8 @@
 // cannot read must be a problem, so that the collection is never complete by omission. The
 // expected problems are the ones of `snapshot.read_snapshot` of the Python collector.
 
-use archkeel_snapshot::test_tree::Tree;
-use archkeel_snapshot::Snapshot;
+use archkeel_source::test_tree::Tree;
+use archkeel_source::Snapshot;
 
 use super::*;
 
@@ -151,7 +151,7 @@ fn a_pubspec_without_a_valid_name_stops_the_collection() {
 
 #[test]
 fn a_source_over_the_size_limit_is_a_problem_and_not_a_source() {
-    let large = "a".repeat(archkeel_snapshot::MAX_FILE_BYTES as usize + 1);
+    let large = "a".repeat(archkeel_source::MAX_FILE_BYTES as usize + 1);
     let tree = Tree::new(&[("pubspec.yaml", PUBSPEC), ("lib/big.dart", &large)]);
     let mut snapshot = Snapshot::new(&tree.path());
     let found = discover(&mut snapshot, "shop", &["lib".to_owned()], false).unwrap();

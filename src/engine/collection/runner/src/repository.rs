@@ -17,7 +17,7 @@ pub use crate::repository_root::{DirectoryReadError, Over};
 pub(crate) use crate::repository_root::{Root, MAX_ENTRIES};
 use archkeel_facts::envelope::Dirty;
 use archkeel_facts::request::Snapshot;
-use archkeel_snapshot::paths::{is_cache_tag, CACHE_SIGNATURE, CACHE_TAG};
+use archkeel_source::paths::{is_cache_tag, CACHE_SIGNATURE, CACHE_TAG};
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};

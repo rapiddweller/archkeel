@@ -63,14 +63,14 @@ pub(crate) const ALL_RULES: [&str; 9] = [
 ];
 
 /// The H-typescript reply after `change`, as the store accepts it.
-pub(crate) fn reply(change: impl FnOnce(&mut Value)) -> Option<archkeel_store::Ingested> {
+pub(crate) fn reply(change: impl FnOnce(&mut Value)) -> Option<archkeel_admission::Ingested> {
     reply_or_refusal(change).ok()
 }
 
 /// The H-typescript reply after `change`, or the refusal of the store.
 pub(crate) fn reply_or_refusal(
     change: impl FnOnce(&mut Value),
-) -> Result<archkeel_store::Ingested, String> {
+) -> Result<archkeel_admission::Ingested, String> {
     let mut value = read_json("tests/golden/typescript/h-typescript.json.gz");
     value["facts"]["adapter"]["version"] = json!("0");
     value["facts"]["adapter"]["code_digest"] = json!("0".repeat(64));
@@ -91,12 +91,12 @@ pub(crate) fn reply_or_refusal(
     let mut encoder = ZlibEncoder::new(Vec::new(), Compression::fast());
     let _ = encoder.write_all(value.to_string().as_bytes());
     let bytes = encoder.finish().unwrap_or_default();
-    archkeel_store::ingest_reply(&bytes, 1 << 30)
+    archkeel_admission::ingest_reply(&bytes, 1 << 30)
 }
 
 /// Derive a graph with default needs and no trojan horse reach for unit tests.
 pub(crate) fn derive_graph(
-    reply: &archkeel_store::Ingested,
+    reply: &archkeel_admission::Ingested,
     settings: Settings,
 ) -> Result<archkeel_model::Graph, archkeel_model::Reason> {
     archkeel_model::Graph::derive_for(
@@ -110,7 +110,7 @@ pub(crate) fn derive_graph(
 /// Derive a model with directory ownership for unit tests.
 pub(crate) fn derive_model(
     contract: &Contract,
-    reply: &archkeel_store::Ingested,
+    reply: &archkeel_admission::Ingested,
     settings: Settings,
 ) -> Result<Model, archkeel_model::Reason> {
     let graph = derive_graph(reply, settings)?;

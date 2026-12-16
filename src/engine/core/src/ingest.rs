@@ -4,7 +4,7 @@
 
 //! The `Ingest` request: the store validates the collector reply once.
 
-use archkeel_store::Ingested;
+use archkeel_admission::Ingested;
 
 /// What the engine knows of the reply.
 #[derive(Debug)]

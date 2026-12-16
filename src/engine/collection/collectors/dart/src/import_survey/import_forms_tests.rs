@@ -6,7 +6,7 @@
 // gives for each form of a Dart directive, by the rules of Dart and the files that exist. The
 // expected edges are written here, not read from an earlier output.
 
-use archkeel_snapshot::test_tree::Tree;
+use archkeel_source::test_tree::Tree;
 use serde_json::json;
 
 use super::{edge_rows, gap_rows, survey};

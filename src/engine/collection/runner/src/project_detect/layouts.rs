@@ -187,14 +187,14 @@ pub(super) fn detect_python(
             .map_err(Refusal::project)?
             .flatten()
     };
-    let src = archkeel_snapshot::paths::join(base_dir, declared.as_deref().unwrap_or("src"));
+    let src = archkeel_source::paths::join(base_dir, declared.as_deref().unwrap_or("src"));
     if !archkeel_facts::identity::inside(&src) {
         return Err(refused(
             "config",
             format!("{manifest}: python-source escapes repository"),
         ));
     }
-    if !archkeel_snapshot::paths::within(&dir_or_dot(base_dir), &src) {
+    if !archkeel_source::paths::within(&dir_or_dot(base_dir), &src) {
         return Err(Refusal::project(format!(
             "{manifest}: python-source escapes project"
         )));

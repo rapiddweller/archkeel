@@ -10,7 +10,7 @@ use std::cell::Cell;
 
 use tree_sitter::{Node, TreeCursor};
 
-use crate::pytext::first_chars;
+use crate::characters::first_chars;
 use crate::syntax::{Concern, ConcernKind, Declaration, DeclarationBody, Span};
 use archkeel_facts::vocab::ClassKind;
 

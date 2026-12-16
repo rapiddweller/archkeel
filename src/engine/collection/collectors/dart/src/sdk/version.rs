@@ -6,7 +6,7 @@
 
 use super::constraint::RawVersion;
 use super::work::{Stop, Work};
-use crate::pytext::decimal;
+use crate::characters::decimal;
 use std::cmp::Ordering;
 
 pub(super) const DIGIT_LIMIT: usize = 4300;

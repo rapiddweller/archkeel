@@ -34,12 +34,12 @@ fn navigation_to_a_decorated_function_is_incomplete_without_a_definition_record(
         .iter()
         .any(|candidate| candidate.target == "app.api.lease"));
     assert_eq!(coverage, archkeel_facts::envelope::CollectionState::Partial);
-    assert!(archkeel_store::ingest_typed(reply).is_ok());
+    assert!(archkeel_admission::ingest_typed(reply).is_ok());
 }
 
 fn reject_forged_navigation(forged: Reply) {
     assert_eq!(
-        archkeel_store::ingest_typed(forged.clone())
+        archkeel_admission::ingest_typed(forged.clone())
             .err()
             .as_deref(),
         Some("invalid source navigation evidence")
@@ -49,7 +49,7 @@ fn reject_forged_navigation(forged: Reply) {
         serde_json::to_value(&forged.facts.source_call_candidates).unwrap();
     let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
     serde_json::to_writer(&mut encoder, &archived).unwrap();
-    assert!(archkeel_store::ingest_reply(&encoder.finish().unwrap(), 1 << 20).is_err());
+    assert!(archkeel_admission::ingest_reply(&encoder.finish().unwrap(), 1 << 20).is_err());
 }
 
 #[test]
@@ -99,7 +99,7 @@ fn navigation_candidates_must_cite_existing_locations() {
                     if call.targets.contains(&written.target))
         }))
     }));
-    assert!(archkeel_store::ingest_typed(original.clone()).is_ok());
+    assert!(archkeel_admission::ingest_typed(original.clone()).is_ok());
     let unrelated = original
         .facts
         .evidence
@@ -207,7 +207,7 @@ fn imported_class_navigation_survives_typed_and_saved_validation() {
     assert!(reply.facts.source_call_candidates.iter().any(|candidate| {
         candidate.target == "app.api.Output" && candidate.expression == "endpoint.Output"
     }));
-    assert!(archkeel_store::ingest_typed(reply.clone()).is_ok());
+    assert!(archkeel_admission::ingest_typed(reply.clone()).is_ok());
     let mut reply = reply;
     reply.facts.coverage.scope_states = Some(archkeel_facts::envelope::ScopeStates {
         source: archkeel_facts::envelope::CollectionState::Complete,
@@ -216,7 +216,7 @@ fn imported_class_navigation_survives_typed_and_saved_validation() {
     });
     let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
     serde_json::to_writer(&mut encoder, &reply).unwrap();
-    let saved = archkeel_store::ingest_reply(&encoder.finish().unwrap(), 1 << 20).unwrap();
+    let saved = archkeel_admission::ingest_reply(&encoder.finish().unwrap(), 1 << 20).unwrap();
     assert_eq!(
         saved.facts().source_call_candidates.len(),
         reply.facts.source_call_candidates.len()
@@ -284,7 +284,7 @@ fn a_real_import_id_cannot_be_substituted_for_another_alias_of_the_same_class() 
     });
     let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
     serde_json::to_writer(&mut encoder, &saved).unwrap();
-    let archived = archkeel_store::ingest_reply(&encoder.finish().unwrap(), 1 << 20).unwrap();
+    let archived = archkeel_admission::ingest_reply(&encoder.finish().unwrap(), 1 << 20).unwrap();
     assert!(archived
         .facts()
         .source_call_candidates
@@ -299,7 +299,7 @@ fn a_real_import_id_cannot_be_substituted_for_another_alias_of_the_same_class() 
     forged.facts.coverage.scope_states = saved.facts.coverage.scope_states;
     let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
     serde_json::to_writer(&mut encoder, &forged).unwrap();
-    let archived = archkeel_store::ingest_reply(&encoder.finish().unwrap(), 1 << 20).unwrap();
+    let archived = archkeel_admission::ingest_reply(&encoder.finish().unwrap(), 1 << 20).unwrap();
     assert_eq!(
         crate::run::check(archived.facts()).err().as_deref(),
         Some("invalid source navigation binding")
@@ -396,7 +396,7 @@ fn a_same_named_method_in_another_class_is_not_the_binding() {
         serde_json::to_value(&forged.facts.source_call_candidates).unwrap();
     let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
     serde_json::to_writer(&mut encoder, &archived).unwrap();
-    let saved = archkeel_store::ingest_reply(&encoder.finish().unwrap(), 1 << 20).unwrap();
+    let saved = archkeel_admission::ingest_reply(&encoder.finish().unwrap(), 1 << 20).unwrap();
     assert!(saved
         .facts()
         .source_call_candidates
@@ -446,14 +446,14 @@ fn a_receiver_call_cannot_borrow_another_method_of_the_same_class() {
     forged.facts.source_call_candidates[draw].target = "app.service.A.erase".to_owned();
     forged.facts.source_call_candidates[draw].declaration_id = erase.fact_id().clone();
     forged.facts.source_call_candidates[draw].declaration_evidence = declaration_evidence;
-    assert!(archkeel_store::ingest_typed(forged.clone()).is_ok());
+    assert!(archkeel_admission::ingest_typed(forged.clone()).is_ok());
     assert_eq!(
         crate::run::check(&forged.facts).err().as_deref(),
         Some("invalid source navigation binding")
     );
     let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
     serde_json::to_writer(&mut encoder, &forged).unwrap();
-    let saved = archkeel_store::ingest_reply(&encoder.finish().unwrap(), 1 << 20).unwrap();
+    let saved = archkeel_admission::ingest_reply(&encoder.finish().unwrap(), 1 << 20).unwrap();
     assert_eq!(
         crate::run::check(saved.facts()).err().as_deref(),
         Some("invalid source navigation binding")

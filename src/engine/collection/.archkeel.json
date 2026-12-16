@@ -4,6 +4,6 @@
   "owns": [],
   "decided_by": "agent",
   "responsibilities": [
-    "Prepare one collection in the runner and dispatch to the language collectors."
+    "Own source reads, text rules, the collector wire and the language collectors. The runner prepares each scan and sends the typed reply to Admission."
   ]
 }

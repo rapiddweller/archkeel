@@ -6,9 +6,9 @@
 //! authorities that a join of several parts loses (AD-3432). A rule reads the graph of the profiles of the modules
 //! that it ranges over (`evidence_under`), never the union, which holds only the topology.
 
+use archkeel_admission::Ingested;
 use archkeel_facts::envelope::Facts;
 use archkeel_facts::profile_traits::AnalysisCapabilities;
-use archkeel_store::Ingested;
 
 use super::{Authority, DoorInventory, Graph};
 use crate::constructs::Constructs;
@@ -238,7 +238,7 @@ impl Graph {
 /// The facts of the reply, when the settings of the shell hold for it (AD-372, AD-1116).
 pub(super) fn admitted<'a>(reply: &'a Ingested, settings: &Settings) -> Result<&'a Facts, Reason> {
     let facts = reply.facts();
-    let pinned = archkeel_store::standard_library(&facts.validation.standard_library);
+    let pinned = archkeel_admission::standard_library(&facts.validation.standard_library);
     settings
         .check(facts.profile.as_str(), &pinned)
         .map_err(Reason::Refused)?;

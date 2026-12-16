@@ -21,7 +21,7 @@
     "Rendering a page or any markup: the interactive view belongs to Studio and the human text to the shell, which both read the published result.",
     "Counting or grouping anywhere else: this crate is the one place that counts.",
     "Using the core or a collector runner, or linking a collector (AD-359, AD-406).",
-    "Checking a collector payload: Store validates it once."
+    "Checking a collector payload: Admission validates it once."
   ],
   "layer": "report",
   "provides": [

@@ -7,8 +7,8 @@
 
 use tree_sitter::Node;
 
+use crate::characters::{is_space, is_word, strip};
 use crate::dartstr::{decode_dart_string, directive_uri, string_sequence};
-use crate::pytext::{is_space, is_word, strip};
 use crate::syntax::{Combinator, Concern, ConcernKind, Directive, DirectiveKind};
 use crate::tree::{
     children, first_identifier, first_in_walk, named, named_all, named_children, named_in,

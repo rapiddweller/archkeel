@@ -430,7 +430,7 @@ fn a_reply_that_names_the_python_or_the_dart_profile_meets_the_check_of_that_col
     ] {
         let mut reply = scanned.reply.reply().clone();
         reply.facts.profile = profile;
-        let ingested = archkeel_store::ingest_typed(reply).unwrap();
+        let ingested = archkeel_admission::ingest_typed(reply).unwrap();
         let refused = crate::check(ingested.facts()).err().unwrap_or_default();
         assert!(refused.contains(reason), "{profile:?}: {refused}");
     }

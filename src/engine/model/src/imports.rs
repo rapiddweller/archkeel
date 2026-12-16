@@ -5,7 +5,7 @@
 //! The imports of a reply, split as the reference engine splits them (slice S2).
 //! A covered import keeps its route for the audit without adding a second coverage failure.
 //!
-//! The store accepts a reply only when each import has exactly one typed target, so each
+//! Admission accepts a reply only when each import has exactly one typed target, so each
 //! import record has its target here.
 //!
 //! A macro body is not an import of the edges, the cycles or the ranks (AD-349). It stays as a

@@ -10,6 +10,7 @@
 
 #![forbid(unsafe_code)]
 #![deny(unreachable_pub)]
+mod characters;
 mod dartstr;
 mod directives;
 mod discover;
@@ -18,7 +19,6 @@ mod module;
 mod nesting;
 mod parse;
 mod pubspec;
-mod pytext;
 mod records;
 mod sdk;
 mod symbols;

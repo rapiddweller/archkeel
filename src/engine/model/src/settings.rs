@@ -16,7 +16,7 @@
 //! trusts a reply only when the shell claims a trusted producer and the reply names the collector
 //! of its own profile as its adapter (`bound`). So a caller cannot make the reply of another
 //! adapter trusted. The standard library of the shell must lie in the pinned list of the profile
-//! of the reply (`archkeel_store::standard_library`): a caller cannot widen it by word.
+//! of the reply (`archkeel_admission::standard_library`): a caller cannot widen it by word.
 //!
 //! Slice S5 adds the source of the root contract (AD-380): the reference engine cites the
 //! contract file in each `layer_order` row (`check/observation.py` `_layer_order_evidence`). The

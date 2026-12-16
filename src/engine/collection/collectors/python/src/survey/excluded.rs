@@ -15,8 +15,8 @@ use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{FactId, ModuleName};
 use archkeel_facts::vocab::{Area, ResolutionDimension};
 use archkeel_facts::{GapFact, ImportFact, Record};
-use archkeel_snapshot::paths::join;
-use archkeel_snapshot::{Hidden, Snapshot};
+use archkeel_source::paths::join;
+use archkeel_source::{Hidden, Snapshot};
 
 use super::failures::record;
 use crate::discover::{is_excluded_path, test_in_scope};

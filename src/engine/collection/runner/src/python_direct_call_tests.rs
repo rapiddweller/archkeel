@@ -24,12 +24,12 @@ fn direct_calls_need_the_live_links_to_the_caller_and_provider() {
     let original = reply(&tree);
     let witnesses = original.facts.direct_calls.as_ref().unwrap();
     assert_eq!(witnesses.len(), 1);
-    assert!(archkeel_store::ingest_typed(original.clone()).is_ok());
+    assert!(archkeel_admission::ingest_typed(original.clone()).is_ok());
 
     let mut forged = original.clone();
     forged.facts.direct_calls.as_mut().unwrap()[0].2 = None;
     assert_eq!(
-        archkeel_store::ingest_typed(forged).err().as_deref(),
+        archkeel_admission::ingest_typed(forged).err().as_deref(),
         Some("invalid direct-call witness")
     );
 
@@ -47,13 +47,15 @@ fn direct_calls_need_the_live_links_to_the_caller_and_provider() {
         reason: "missing provider resolution".to_owned(),
     };
     assert_eq!(
-        archkeel_store::ingest_typed(unresolved).err().as_deref(),
+        archkeel_admission::ingest_typed(unresolved)
+            .err()
+            .as_deref(),
         Some("invalid direct-call witness")
     );
 
     let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
     serde_json::to_writer(&mut encoder, &original).unwrap();
-    let saved = archkeel_store::ingest_reply(&encoder.finish().unwrap(), 1 << 20).unwrap();
+    let saved = archkeel_admission::ingest_reply(&encoder.finish().unwrap(), 1 << 20).unwrap();
     assert!(!saved.linked());
     assert_eq!(saved.facts().direct_calls.as_ref(), Some(witnesses));
 
@@ -62,7 +64,7 @@ fn direct_calls_need_the_live_links_to_the_caller_and_provider() {
     let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
     serde_json::to_writer(&mut encoder, &archived).unwrap();
     assert_eq!(
-        archkeel_store::ingest_reply(&encoder.finish().unwrap(), 1 << 20)
+        archkeel_admission::ingest_reply(&encoder.finish().unwrap(), 1 << 20)
             .err()
             .as_deref(),
         Some("invalid direct-call witness")
@@ -83,7 +85,7 @@ fn direct_calls_need_the_live_links_to_the_caller_and_provider() {
     let mut forged = original.clone();
     forged.facts.direct_calls.as_mut().unwrap()[0].1 = other;
     assert_eq!(
-        archkeel_store::ingest_typed(forged.clone())
+        archkeel_admission::ingest_typed(forged.clone())
             .err()
             .as_deref(),
         Some("invalid direct-call witness")
@@ -91,7 +93,7 @@ fn direct_calls_need_the_live_links_to_the_caller_and_provider() {
     let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
     serde_json::to_writer(&mut encoder, &forged).unwrap();
     assert_eq!(
-        archkeel_store::ingest_reply(&encoder.finish().unwrap(), 1 << 20)
+        archkeel_admission::ingest_reply(&encoder.finish().unwrap(), 1 << 20)
             .err()
             .as_deref(),
         Some("invalid direct-call witness")
@@ -122,7 +124,7 @@ fn assert_saved_keeps_call(
 ) {
     let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
     serde_json::to_writer(&mut encoder, partial_reply.reply.reply()).unwrap();
-    let saved = archkeel_store::ingest_reply(&encoder.finish().unwrap(), 1 << 22).unwrap();
+    let saved = archkeel_admission::ingest_reply(&encoder.finish().unwrap(), 1 << 22).unwrap();
     assert!(!saved.facts().coverage.full_scope);
     assert!(saved
         .facts()

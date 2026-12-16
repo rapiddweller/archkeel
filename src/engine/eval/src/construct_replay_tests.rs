@@ -6,9 +6,9 @@
 
 use std::collections::BTreeSet;
 
+use archkeel_admission::Ingested;
 use archkeel_contract::Rule;
 use archkeel_model::{Producer, Settings};
-use archkeel_store::Ingested;
 use serde_json::{json, Value};
 
 fn recorded(case: &Value) -> Result<Ingested, String> {
@@ -18,7 +18,7 @@ fn recorded(case: &Value) -> Result<Ingested, String> {
         "facts": case["facts"],
     }))
     .map_err(|err| err.to_string())?;
-    archkeel_store::ingest_typed(reply)
+    archkeel_admission::ingest_typed(reply)
 }
 
 #[test]

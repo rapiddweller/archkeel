@@ -13,8 +13,8 @@ use std::collections::BTreeSet;
 
 use crate::source::read_text;
 use crate::toml;
-use archkeel_snapshot::paths::{dirname, join};
-use archkeel_snapshot::Snapshot;
+use archkeel_source::paths::{dirname, join};
+use archkeel_source::Snapshot;
 
 const CONFIGS: [&str; 2] = [".cargo/config.toml", ".cargo/config"];
 

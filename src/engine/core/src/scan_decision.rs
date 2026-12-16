@@ -185,7 +185,7 @@ pub(super) fn decide(
         .ok_or_else(|| crate::refusal::Error::contract("verification requires a contract"))?;
     let target = reply.facts().runtime.target_description.clone();
     let library_key = reply.facts().validation.standard_library.clone();
-    let sdk_libraries = archkeel_store::sdk_libraries(&library_key)
+    let sdk_libraries = archkeel_admission::sdk_libraries(&library_key)
         .into_iter()
         .map(str::to_owned)
         .collect();

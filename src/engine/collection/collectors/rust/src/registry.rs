@@ -10,8 +10,8 @@ use crate::manifest::{self, Manifest};
 use crate::registry_overrides::{self as overrides, Cited, Lines, Overrides};
 use crate::source::read_text;
 use crate::toml::{self, Table, Value};
-use archkeel_snapshot::paths::join;
-use archkeel_snapshot::Snapshot;
+use archkeel_source::paths::join;
+use archkeel_source::Snapshot;
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Debug, Default)]

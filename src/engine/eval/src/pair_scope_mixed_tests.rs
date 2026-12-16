@@ -75,7 +75,7 @@ fn mixed_profiles_keep_a_pair_in_its_measured_source() {
                     rows.push(gap);
                 }
             }
-            let ingested = archkeel_store::ingest_typed(reply).unwrap();
+            let ingested = archkeel_admission::ingest_typed(reply).unwrap();
             let settings = Settings::new(name.into(), profile.as_str().into(), Vec::new())
                 .with_roots(vec![dir.into()])
                 .with_producer(Producer::Trusted)

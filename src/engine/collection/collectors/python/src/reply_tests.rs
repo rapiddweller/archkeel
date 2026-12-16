@@ -10,7 +10,7 @@ use std::io::Read;
 use archkeel_facts::envelope::{ProtocolVersion, Reply, RequirementState};
 use archkeel_facts::request::PythonRequest;
 use archkeel_facts::CommonData;
-use archkeel_snapshot::test_tree::Tree;
+use archkeel_source::test_tree::Tree;
 use archkeel_wire::request::decode_python;
 use flate2::read::ZlibDecoder;
 use serde_json::{json, Value};

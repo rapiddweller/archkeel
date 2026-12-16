@@ -14,8 +14,8 @@
 
 use std::collections::HashSet;
 
-use archkeel_snapshot::paths::join;
-use archkeel_snapshot::{Hidden, Snapshot};
+use archkeel_source::paths::join;
+use archkeel_source::{Hidden, Snapshot};
 
 /// A file or directory that the native walk cannot read soundly.
 #[derive(Clone, Debug, PartialEq, Eq)]

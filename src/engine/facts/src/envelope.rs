@@ -95,7 +95,7 @@ impl<F> Reply<F> {
 }
 
 impl Reply {
-    /// Complete a collection before admission. Store only lends shared replies after admission.
+    /// Complete a collection before admission. After validation, callers get only shared references.
     pub fn collection_mut(&mut self) -> &mut Facts {
         &mut self.facts
     }
@@ -113,7 +113,7 @@ object! {
     pub struct Facts {
         /// The profile of the analyzer.
         pub profile: Profile,
-        /// The checks beyond the store's minimum, from the table of the collector (AD-688).
+        /// The checks beyond Admission's minimum, from the table of the collector (AD-688).
         pub validation: Validation,
         /// The linked collector's scope statements. Wire replies carry no live authority.
         #[serde(skip)]

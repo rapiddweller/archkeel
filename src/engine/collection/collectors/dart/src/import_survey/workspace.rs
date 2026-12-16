@@ -9,8 +9,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_facts::envelope::{Input, Role};
 use archkeel_facts::identity::sha256_hex;
-use archkeel_snapshot::paths::{normpath, within};
-use archkeel_snapshot::Snapshot;
+use archkeel_source::paths::{normpath, within};
+use archkeel_source::Snapshot;
 use saphyr::Yaml;
 
 use super::index::Index;

@@ -5,7 +5,7 @@
 //! The full-match grammar of `collect._valid_constraint`, without regex backtracking.
 
 use super::work::{Stop, Work};
-use crate::pytext::{decimal, is_space};
+use crate::characters::{decimal, is_space};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Operator {

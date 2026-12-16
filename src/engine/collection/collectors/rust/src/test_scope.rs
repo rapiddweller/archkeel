@@ -9,7 +9,7 @@
 //! directory, so the collector must treat each such file as test scope.
 
 use crate::crates::WorkspaceMembers;
-use archkeel_snapshot::paths::{dirname, join};
+use archkeel_source::paths::{dirname, join};
 use std::collections::BTreeSet;
 
 /// `explore_scope.NO_PRODUCTION_SOURCE`: the exclusion removed every file, so the scan is not complete.

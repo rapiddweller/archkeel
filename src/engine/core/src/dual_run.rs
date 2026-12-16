@@ -241,7 +241,7 @@ pub(crate) fn evaluate(run: Run, clock: Option<&PhaseClock>) -> Result<Evaluated
     let mut explorer = archkeel_report::explorer_parts(
         engine
             .reply()
-            .map(archkeel_store::Ingested::facts_with_origin),
+            .map(archkeel_admission::Ingested::facts_with_origin),
         explorer_enabled,
         run.entry_points,
         files,

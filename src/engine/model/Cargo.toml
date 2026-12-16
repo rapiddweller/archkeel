@@ -23,7 +23,7 @@ test-support = []
 [dependencies]
 archkeel-contract = { path = "../contract" }
 archkeel-facts.workspace = true
-archkeel-store = { path = "../storage/store" }
+archkeel-admission.workspace = true
 serde.workspace = true
 schemars.workspace = true
 

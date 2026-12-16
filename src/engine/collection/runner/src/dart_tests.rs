@@ -10,7 +10,7 @@ use std::fs;
 use archkeel_facts::envelope::{OwnedFile, Profile, Reply, Target};
 use archkeel_facts::ids::{ModuleName, PackageName};
 use archkeel_facts::{ImportFact, Section};
-use archkeel_snapshot::test_tree::Tree;
+use archkeel_source::test_tree::Tree;
 use serde_json::json;
 
 use super::*;
@@ -44,7 +44,7 @@ fn reply(tree: &Tree) -> Reply {
 
 /// The refusal by the store or the check of the collector (AD-688).
 fn refused(reply: Reply) -> String {
-    archkeel_store::ingest_typed(reply)
+    archkeel_admission::ingest_typed(reply)
         .and_then(|ingested| crate::check(ingested.facts()))
         .expect_err("the store or the collector must refuse the claim")
 }
@@ -71,7 +71,7 @@ fn the_store_accepts_the_survey_with_its_part_owner() {
     assert_eq!(reply.facts.coverage.files_parsed, 3);
     assert!(reply.facts.coverage.full_scope);
     bound(&root(&tree), &reply).unwrap();
-    archkeel_store::ingest_typed(reply).unwrap();
+    archkeel_admission::ingest_typed(reply).unwrap();
 }
 
 #[test]
@@ -86,7 +86,7 @@ fn a_part_alias_needs_the_library_that_owns_its_evidence() {
         ),
     ]);
     let mut survey = reply(&tree);
-    archkeel_store::ingest_typed(survey.clone()).unwrap();
+    archkeel_admission::ingest_typed(survey.clone()).unwrap();
 
     survey.facts.owned_files[0].owner = ModuleName::new("shop.b");
     assert!(refused(survey).contains("source record evidence disagrees with its module"));
@@ -104,7 +104,7 @@ fn a_part_does_not_hide_a_coverage_gap() {
     assert_eq!(reply.facts.coverage.files_parsed, 3);
     assert!(!reply.facts.coverage.full_scope);
     assert!(!reply.facts.coverage.gaps.is_empty());
-    archkeel_store::ingest_typed(reply).unwrap();
+    archkeel_admission::ingest_typed(reply).unwrap();
 }
 
 #[test]
@@ -246,12 +246,12 @@ fn the_survey_registers_its_sections_and_the_interface_needs_no_feature() {
         symbols.facts.profile_limits.unwrap().dependency_symbols,
         LimitSupport::Unsupported
     );
-    archkeel_store::ingest_typed(symbols).expect("the published sections are registered");
+    archkeel_admission::ingest_typed(symbols).expect("the published sections are registered");
     let mut interface = reply(&tree);
     if let Some(limits) = interface.facts.profile_limits.as_mut() {
         limits.interface_boundary = LimitSupport::Supported;
     }
-    archkeel_store::ingest_typed(interface).expect("the interface statement needs no feature");
+    archkeel_admission::ingest_typed(interface).expect("the interface statement needs no feature");
 }
 
 #[test]
@@ -264,7 +264,7 @@ fn the_store_accepts_physical_part_symbol_evidence_and_rejects_foreign_sites() {
     .unwrap();
     let reply = reply(&tree);
     bound(&root(&tree), &reply).unwrap();
-    archkeel_store::ingest_typed(reply.clone()).unwrap();
+    archkeel_admission::ingest_typed(reply.clone()).unwrap();
     let mut invalid = reply;
     let other = invalid
         .facts

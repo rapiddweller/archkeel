@@ -8,11 +8,11 @@
 
 use std::time::Duration;
 
+use archkeel_admission::Ingested;
 use archkeel_collect::PhaseClock;
 use archkeel_contract::Contract;
 use archkeel_facts::reason::GapKind;
 use archkeel_model::{Cause, Graph, Input, JoinRefusal, Model, Needs, Reason, Settings};
-use archkeel_store::Ingested;
 
 use crate::contract::{ContractState, Usable};
 use crate::ingest::ReplyState;
@@ -215,7 +215,7 @@ impl Engine {
         }
     }
 
-    /// The validated reply of the run, when the store accepted one.
+    /// The validated reply of the run, when Admission accepted one.
     pub(crate) fn reply(&self) -> Option<&Ingested> {
         self.reply.as_ref()
     }
@@ -294,7 +294,7 @@ impl Engine {
     /// Validate the collector facts at the harness byte boundary too (AD-688).
     #[cfg(any(test, feature = "harness"))]
     pub(crate) fn validate_reply(reply: &[u8], inflate_limit: u64) -> Result<Ingested, String> {
-        archkeel_store::ingest_reply(reply, inflate_limit)
+        archkeel_admission::ingest_reply(reply, inflate_limit)
             .and_then(|ingested| archkeel_collect::check(ingested.facts()).map(|()| ingested))
     }
 

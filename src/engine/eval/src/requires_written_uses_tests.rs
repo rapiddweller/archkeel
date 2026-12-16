@@ -118,7 +118,7 @@ fn evaluate_reply(
     ])
     .expect("tree");
 
-    let ingested = archkeel_store::ingest_typed(reply).expect("rust reply ingests");
+    let ingested = archkeel_admission::ingest_typed(reply).expect("rust reply ingests");
     let settings = Settings::new(
         "native".to_owned(),
         Profile::Rust.as_str().to_owned(),

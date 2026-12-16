@@ -8,9 +8,9 @@
 use std::ops::Range;
 use tree_sitter::{Node, Parser};
 
+use crate::characters::{is_assigned, is_space_byte};
 use crate::dartstr::unclosed_block_comment;
 use crate::directives::directives;
-use crate::pytext::{is_assigned, is_space_byte};
 use crate::syntax::{Concern, ConcernKind, Declaration, Directive, Span, Syntax};
 use crate::tree::{self, walk, Source};
 

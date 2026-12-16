@@ -69,7 +69,7 @@ fn admits_signature_type_links() {
     call.parameters[0].shape = Some(shape.clone());
 
     crate::run::check(&reply.facts).unwrap();
-    let linked = archkeel_store::ingest_typed(reply).unwrap();
+    let linked = archkeel_admission::ingest_typed(reply).unwrap();
     // With signature types the reply is Facts 15 as without them: one version, one writer.
     assert_eq!(
         linked.reply().protocol_version,
@@ -182,7 +182,7 @@ fn rejects_position_claims_for_comments_and_literals_in_real_source() {
             default_known: true,
             shape: None,
         });
-        assert!(archkeel_store::ingest_typed(reply.clone()).is_ok());
+        assert!(archkeel_admission::ingest_typed(reply.clone()).is_ok());
         assert!(crate::run::check(&reply.facts).is_err(), "{annotation}");
     }
 }

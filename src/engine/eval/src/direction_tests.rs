@@ -347,7 +347,7 @@ fn supported_profile_does_not_remove_the_per_import_symbol_check() {
             interface_boundary: LimitSupport::Supported,
             publication_surface: LimitSupport::Unsupported,
         });
-        let reply = archkeel_store::ingest_typed(reply).unwrap();
+        let reply = archkeel_admission::ingest_typed(reply).unwrap();
         let model = crate::tests::derive_model(&own, &reply, shop_settings()).unwrap();
         let matches = crate::dependency_match::named_imports(&model, rule);
         assert_eq!(

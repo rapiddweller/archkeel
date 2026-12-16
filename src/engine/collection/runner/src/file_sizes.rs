@@ -12,7 +12,7 @@
 use std::collections::BTreeMap;
 
 use archkeel_facts::data::file_sizes::{FileSizeInventory, FileSizes};
-use archkeel_pytext::line_count;
+use archkeel_text::line_count;
 
 #[cfg(feature = "test-prep-count")]
 use std::sync::atomic::AtomicUsize;

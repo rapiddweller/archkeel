@@ -15,7 +15,7 @@ use archkeel_facts::identity::{package_of, stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
 use archkeel_facts::vocab::{Area, EvidenceClass};
 use archkeel_facts::{data::ImportData, envelope::Target, ImportFact, Record};
-use archkeel_snapshot::Snapshot;
+use archkeel_source::Snapshot;
 
 use super::binding::{published, Binding, Surface};
 use super::index::{Index, Kind, Located, Owners};

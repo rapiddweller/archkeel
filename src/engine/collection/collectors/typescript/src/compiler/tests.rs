@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 use super::*;
-use archkeel_snapshot::test_tree::Tree;
+use archkeel_source::test_tree::Tree;
 use tsrs_core::{CompilerOptions, ModuleResolutionKind, ScriptTarget};
 
 #[test]
@@ -44,7 +44,7 @@ fn oversize_refused_before_parsing() {
         error.to_string(),
         format!(
             "Source file over the size limit of {} bytes: src/oversize.ts",
-            archkeel_snapshot::MAX_FILE_BYTES
+            archkeel_source::MAX_FILE_BYTES
         )
     );
 }
@@ -55,7 +55,7 @@ fn aggregate_input_refused_before_parsing() {
     for i in 0..17 {
         std::fs::File::create(project.root.join(format!("source{i:02}.ts")))
             .unwrap()
-            .set_len(archkeel_snapshot::MAX_FILE_BYTES)
+            .set_len(archkeel_source::MAX_FILE_BYTES)
             .unwrap();
     }
     let error = work::bounded(|| inspect(Request::new(project.path())))
@@ -89,7 +89,7 @@ fn a_declaration_import_does_not_read_the_installed_runtime_body() {
     ]);
     std::fs::File::create(tree.root.join("node_modules/pkg/index.js"))
         .unwrap()
-        .set_len(archkeel_snapshot::MAX_FILE_BYTES + 1)
+        .set_len(archkeel_source::MAX_FILE_BYTES + 1)
         .unwrap();
     let mut request = Request::new(tree.path());
     request.mode = Mode::Verification;

@@ -4,14 +4,16 @@
 
 //! Check the identity of a reply from the collector that runs in the core.
 
-use archkeel_store::Ingested;
+use archkeel_admission::Ingested;
 use serde_json::{json, Value};
 
 use crate::dual_run::{linked_trust, CODE_DIGEST, PRODUCER_NOT_VERIFIED};
 
 fn ingested(change: impl FnOnce(&mut Value)) -> Ingested {
     let reply = crate::engine::tests::golden_reply_with(change);
-    archkeel_store::ingest_reply(&reply, 1 << 30).ok().unwrap()
+    archkeel_admission::ingest_reply(&reply, 1 << 30)
+        .ok()
+        .unwrap()
 }
 
 fn ours(value: &mut Value) {
@@ -51,9 +53,9 @@ fn a_linked_rust_inventory_is_complete_coverage() -> Result<(), &'static str> {
         }],
         ..Default::default()
     });
-    let live = archkeel_store::ingest_typed(reply).unwrap();
+    let live = archkeel_admission::ingest_typed(reply).unwrap();
     assert!(live.linked());
-    let standard = archkeel_store::standard_library(&live.facts().validation.standard_library)
+    let standard = archkeel_admission::standard_library(&live.facts().validation.standard_library)
         .into_iter()
         .map(str::to_owned)
         .collect();
@@ -208,7 +210,7 @@ fn check_linked_compiler_inventory(
         .configurations
         .iter()
         .any(|config| !config.sites.is_empty()));
-    let live = archkeel_store::ingest_typed(reply).unwrap();
+    let live = archkeel_admission::ingest_typed(reply).unwrap();
     assert!(live.linked());
     Ok(())
 }

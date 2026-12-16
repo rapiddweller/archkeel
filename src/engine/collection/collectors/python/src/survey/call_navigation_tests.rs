@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 use crate::survey::targets::tests::survey_of;
-use archkeel_snapshot::test_tree::Tree;
+use archkeel_source::test_tree::Tree;
 
 #[test]
 fn a_class_call_keeps_its_written_declaration_without_a_direct_function_witness() {

@@ -13,7 +13,7 @@ use archkeel_facts::envelope::Target;
 use archkeel_facts::envelope::{Profile, Provenance};
 use archkeel_facts::request::{RustRequest, RustSettings, Scope, Snapshot};
 use archkeel_facts::{ImportFact, Record};
-use archkeel_snapshot::test_tree::Tree;
+use archkeel_source::test_tree::Tree;
 use std::collections::BTreeSet;
 
 pub(crate) const WORKSPACE: &str = "[workspace]\nmembers = [\"base\", \"app\"]\n\

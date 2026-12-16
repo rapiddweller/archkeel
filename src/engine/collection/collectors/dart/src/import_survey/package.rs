@@ -8,7 +8,7 @@
 //! A bounded YAML parse finds keys, not words in scalar values. An unreadable form keeps a gap.
 
 use archkeel_facts::envelope::Input;
-use archkeel_snapshot::Snapshot;
+use archkeel_source::Snapshot;
 
 use super::index::Index;
 use super::names::{GapName, Gaps, Place};

@@ -134,7 +134,7 @@ fn loader_and_mirror_words_in_strings_and_comments_are_not_identifiers() {
 #[test]
 fn an_absolute_config_entry_into_this_root_is_a_gap() {
     let tree =
-        archkeel_snapshot::test_tree::Tree::new(&[("pubspec.yaml", PUBSPEC), ("lib/a.dart", "")]);
+        archkeel_source::test_tree::Tree::new(&[("pubspec.yaml", PUBSPEC), ("lib/a.dart", "")]);
     let root = tree.root.canonicalize().unwrap();
     let inside = format!(
         r#"{{"name": "core", "rootUri": "file://{}/packages/core/", "packageUri": "lib/"}}"#,
@@ -284,7 +284,7 @@ fn an_external_loader_does_not_hide_the_isolate_import_window() {
 #[cfg(unix)]
 #[test]
 fn an_imported_workspace_member_can_link_into_the_scan() {
-    let tree = archkeel_snapshot::test_tree::Tree::new(&[
+    let tree = archkeel_source::test_tree::Tree::new(&[
         ("pubspec.yaml", "name: shop\nworkspace:\n  - other\n"),
         ("other/pubspec.yaml", "name: other\nresolution: workspace\n"),
         ("lib/a.dart", "import 'package:other/b.dart';"),
@@ -319,13 +319,13 @@ fn a_workspace_config_keeps_a_gap_for_external_links() {
 #[cfg(unix)]
 #[test]
 fn a_configured_external_package_can_link_into_the_scan() {
-    let tree = archkeel_snapshot::test_tree::Tree::new(&[
+    let tree = archkeel_source::test_tree::Tree::new(&[
         ("pubspec.yaml", "name: shop\nworkspace:\n  - other\n"),
         ("other/pubspec.yaml", "name: other\nresolution: workspace\n"),
         ("lib/a.dart", "import 'package:external/b.dart';"),
         ("lib/b.dart", ""),
     ]);
-    let external = archkeel_snapshot::test_tree::Tree::new(&[]);
+    let external = archkeel_source::test_tree::Tree::new(&[]);
     std::os::unix::fs::symlink(tree.root.join("lib"), external.root.join("lib")).unwrap();
     std::fs::create_dir_all(tree.root.join(".dart_tool")).unwrap();
     let entry = format!(
@@ -363,7 +363,7 @@ fn a_dense_source_below_the_byte_budget_is_over_the_token_budget() {
 #[cfg(unix)]
 #[test]
 fn a_linked_package_configuration_is_a_gap() {
-    let tree = archkeel_snapshot::test_tree::Tree::new(&[
+    let tree = archkeel_source::test_tree::Tree::new(&[
         ("pubspec.yaml", PUBSPEC),
         ("lib/a.dart", ""),
         ("real.json", &config(OWN)),

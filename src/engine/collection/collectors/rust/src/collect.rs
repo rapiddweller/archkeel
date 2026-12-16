@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::type_reach::Announced;
 use archkeel_facts::envelope::Provenance;
 use archkeel_facts::request::RustRequest;
-use archkeel_snapshot::Snapshot;
+use archkeel_source::Snapshot;
 
 use crate::builder::Builder;
 use crate::crates::{discover, unproven_members, Workspace, WorkspaceMembers};
@@ -26,7 +26,7 @@ use crate::toml;
 use crate::tree::{walk_sources, Module, Walked};
 use archkeel_facts::type_reach::{CompilerReceipts, FactsRefusal};
 use archkeel_facts::Record;
-use archkeel_snapshot::paths::{dirname, join, within};
+use archkeel_source::paths::{dirname, join, within};
 
 /// Collect one request with the workspace and compiler evidence supplied by collect.
 pub(crate) fn collect(

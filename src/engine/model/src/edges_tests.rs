@@ -50,7 +50,7 @@ pub(crate) fn golden() -> Option<Reply> {
     let mut encoder = ZlibEncoder::new(Vec::new(), Compression::fast());
     encoder.write_all(value.to_string().as_bytes()).ok()?;
     let bytes = encoder.finish().ok()?;
-    let ingested = archkeel_store::ingest_reply(&bytes, 1 << 30).ok()?;
+    let ingested = archkeel_admission::ingest_reply(&bytes, 1 << 30).ok()?;
     Some(ingested.reply().clone())
 }
 
@@ -283,7 +283,7 @@ fn only_two_accepted_profiles_have_typed_target_marks() {
             let _ = encoder.write_all(text.as_bytes());
             let bytes = encoder.finish().unwrap_or_default();
             let name = profile.as_str();
-            !archkeel_store::ingest_reply(&bytes, 1 << 30)
+            !archkeel_admission::ingest_reply(&bytes, 1 << 30)
                 .err()
                 .is_some_and(|message| message.contains(&format!("does not check {name} replies")))
         })

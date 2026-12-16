@@ -2,20 +2,20 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The validation block of a protocol 11 reply (AD-688): what the store checks of the reply beyond
+//! The validation block of a protocol 11 reply (AD-688): what Admission checks of the reply beyond
 //! its language-free minimum, stated by the collector from its own table.
 //!
-//! The block can only add checks. The store keeps its minimum for each reply: a feature that a
-//! registered set names must be a feature that the store can check, and the standard library is a
+//! The block can only add checks. Admission keeps its minimum for each reply: a feature that a
+//! registered set names must be a feature that Admission can check, and the standard library is a
 //! pinned table of this crate that the block only names by its owner key. A reply that a block
-//! would let through below that minimum is refused (`archkeel-store`).
+//! would let through below that minimum is refused (`archkeel-admission`).
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::envelope_vocab::{ConstructSupport, SectionName};
 
-/// What the store checks of one reply beyond its language-free minimum.
+/// What Admission checks of one reply beyond its language-free minimum.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Validation {
@@ -118,7 +118,7 @@ pub fn library_family(key: &str) -> &str {
 }
 
 /// The owner key of a version list: `owner@major.minor` of `version` (`3.12.1` gives `@3.12`).
-/// A version without two parts gives a key that no list has, so the store finds no table.
+/// A version without two parts gives a key that no list has, so Admission finds no table.
 pub fn versioned_owner(owner: &str, version: &str) -> String {
     let mut parts = version.split('.');
     let (major, minor) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));

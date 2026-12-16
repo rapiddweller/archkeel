@@ -1,19 +1,23 @@
 # Rust engine
 
-The Cargo workspace lives at `src/engine/`. Its directory contracts keep the
-existing `native-*` component identities and the `native` scan namespace.
+The Cargo workspace lives at `src/engine/`. Its directory contracts use
+`native-*` component IDs and the `native` scan namespace.
 
 | Directory under `src/engine/` | Responsibility |
 | --- | --- |
 | `core/` | Run the request and coordinate the engine |
 | `collection/runner/` | Prepare collection and dispatch to a language collector |
+| `collection/source/` | Read source files within the scan root and record input digests |
+| `collection/text/` | Define shared text and line rules |
+| `collection/wire/` | Decode collector requests and encode replies |
 | `collection/collectors/{dart,python,rust,typescript}/` | Measure language evidence |
+| `collection/collectors/dart/grammar/` | Supply the Dart grammar only to the Dart collector |
+| `admission/` | Validate a collector reply once and admit its typed facts |
 | `facts/`, `contract/` | Define evidence and architectural commitments respectively |
 | `model/` | Relate evidence to declared ownership |
 | `eval/` | Decide rule outcomes |
 | `report/` | Publish those decisions |
-| `storage/snapshot/`, `storage/store/` | Read a snapshot and validate collected facts |
-| `wire/`, `build-support/`, `pytext/`, `dart-grammar/` | Transport and supporting libraries |
+| `build-support/` | Record the digest of the engine build inputs |
 
 Run `make self-check` at the repository root. Each crate has a local
 `.archkeel.json`. The grouping directories give the contract tree its
@@ -21,18 +25,48 @@ hierarchy. Their presence grants no dependency. The root `LAYERS` rule
 orders the 17 crates. `REQUIRES` checks declared access and
 `NATIVE-ASSIGNMENT-COMPLETE` checks module ownership.
 
+`LAYERS` orders dependencies from low to high:
+`build-support`, `facts`, `text`, `grammar`, `source`, `wire`, `admission`,
+`collectors`, `runner`, `contract`, `model`, `eval`, `report`, `core`.
+The layer name `eval` matches its directory. A crate can use its own layer or a lower one
+only through a declared grant. The order describes dependencies, not execution time.
+The runner calls Admission after collection. Collectors cannot call Admission.
+The source reader uses the shared text rules to measure lines.
+
+## Workspace crates
+
+The table lists production and build dependencies within the workspace.
+Eval and Report also use Admission in tests only.
+
+| Crate | Role | Uses |
+|---|---|---|
+| `archkeel-facts` | Define the shared evidence vocabulary (AD-1840). | None |
+| `archkeel-contract` | Parse typed architecture commitments. | None |
+| `archkeel-build-support` | Compute build provenance. | None |
+| `archkeel-text` | Split lines, count them and trim text with Python `str` semantics. | None |
+| `archkeel-source` | Check paths, symlinks, size limits and parse budgets. Record digests and line counts. | `archkeel-facts`, `archkeel-text` |
+| `archkeel-wire` | Decode requests and build collector replies. | `archkeel-facts` |
+| `archkeel-dart-grammar` | Expose the vendored tree-sitter-dart 0.1.0 grammar (AD-342). | None |
+| `archkeel-dart-collector` | Measure Dart evidence. | `archkeel-build-support`, `archkeel-dart-grammar`, `archkeel-facts`, `archkeel-source`, `archkeel-text`, `archkeel-wire` |
+| `archkeel-python-collector` | Measure Python evidence. | `archkeel-build-support`, `archkeel-facts`, `archkeel-source`, `archkeel-text`, `archkeel-wire` |
+| `archkeel-rust-collector` | Measure Rust evidence. | `archkeel-build-support`, `archkeel-facts`, `archkeel-source`, `archkeel-wire` |
+| `archkeel-typescript-collector` | Measure TypeScript evidence. | `archkeel-build-support`, `archkeel-facts`, `archkeel-source`, `archkeel-wire` |
+| `archkeel-collect` | Run one collector and submit its typed reply to Admission (AD-406). | `archkeel-admission`, `archkeel-facts`, `archkeel-source`, `archkeel-text`, the four collectors |
+| `archkeel-admission` | Validate replies and provide pinned standard library names (AD-346). | `archkeel-facts` |
+| `archkeel-model` | Derive ownership, relationships and measures from admitted facts. | `archkeel-admission`, `archkeel-contract`, `archkeel-facts` |
+| `archkeel-eval` | Decide rule outcomes. | `archkeel-contract`, `archkeel-facts`, `archkeel-model` |
+| `archkeel-report` | Publish the ruling and its evidence. | `archkeel-contract`, `archkeel-eval`, `archkeel-facts`, `archkeel-model` |
+| `archkeel-core` | Coordinate the run and deliver the frame. | `archkeel-admission`, `archkeel-build-support`, `archkeel-collect`, `archkeel-contract`, `archkeel-eval`, `archkeel-facts`, `archkeel-model`, `archkeel-report` |
+
+`archkeel_source::Snapshot` reads the input tree. The shell's `shell-snapshot` instead
+keeps the result of a completed run for Explorer.
+
 ## Earlier architecture records
 
 Paths and rule names below refer to the revisions described in each record.
 
-The contract states the order first ([AD-588](decisions/ad-588-the-self-contract-states-layers-parts-and-crossings.md)).
-Each component has a `layer`, and rule `NATIVE-LAYER-ORDER` gives the layers from the inside to the outside:
-`foundation` (`facts`, `build`, `pytext`, `dart-grammar`), `transport` (`snapshot`, `wire`, `store`),
-`collector` (the parts of the four collectors), `collector-entry` (their entries), `collection` (`collect`),
-`contract`, `model`, `evaluation`, `report` and `core`.
-A declared `requires` points down or stays in its layer. A component without a layer holds every rule UNKNOWN.
-
-Below the order the contract has two levels. The crates are the base (`facts`, `wire`, `snapshot`, `store`, `contract`, `build`, `pytext`) and the core after the collector (`model`, `report`, `core`, AD-359). Each
+The earlier contract stated the layer order and the parts of each crate
+([AD-588](decisions/ad-588-the-self-contract-states-layers-parts-and-crossings.md)). Each
 collector crate is split into components by responsibility, and an arrow points down only:
 the entry calls the flow, the flow calls the parts (discover, parse, resolve, records), and
 the records component builds the records of the collector. Rule `NATIVE-REQUIRES-COMPLETE` allows only the
@@ -82,32 +116,6 @@ The `NATIVE-NO-*-TO-*` rules forbid each upward direction also when a `requires`
 access and language names on the core side, the order of the `requires`) are retired: the contract does
 not say them and no test checks them (owner decision 2026-11-27). #1075 lists what the scan of a Rust workspace misses.
 
-| Crate | Role | Uses |
-|---|---|---|
-| `archkeel-wire` | The collector wire: requests, replies and source identities. | `archkeel-facts` |
-| `archkeel-snapshot` | Owns contained reads, path and symlink rules, parse-work checks, and input digests (AD-420). Collectors turn read results into fact records (AD-926). | No workspace crate |
-| `archkeel-facts` | The one typed definition of each collector fact (AD-345). | no crate of the workspace |
-| `archkeel-store` | Validates a reply once and keeps the facts for the model; holds the pinned standard library (AD-346). | `archkeel-facts` |
-| `archkeel-contract` | Parses contract, amendment and baseline bytes into typed values, as Python does (AD-359, AD-375, AD-386). It reads no file. | no crate of the workspace |
-| `archkeel-model` | The typed model of one run: ids, tables, the components, the modules, packages and owners of slice S1, the imports and the module and package edges of slice S2, what the reply proves not seen, the cycles and ranks of slice S3, and the scope proof that a PASS needs: slice S4 checks each cause that makes the scope incomplete one time per model, the import matchers of the direction kinds of slice S5 that the evaluator and the scope proof share, and the scan roots, the component cycles, the cycle receipts and the rules that each pair gap can change of slice S7 (AD-363, AD-370, AD-372, AD-374, AD-378, AD-380, AD-384). | `archkeel-contract`, `archkeel-store`, `archkeel-facts` |
-| `archkeel-eval` | Decides each rule over the model: an outcome with a decision and its violations. Slice S1 decides `complete_assignment` and `root_layout`, slice S2 `external_dependency_scope` and `complete_external_scope`, slice S5 the direction kinds (`forbidden_dependency`, `allowed_dependency` as a declaration, `sibling_isolation`, `layer_order`, `complete_requires`), slice S7 `no_component_cycles`; each other kind names its slice (AD-370, AD-372, AD-380, AD-384). | `archkeel-model`, `archkeel-contract`, `archkeel-facts` |
-| `archkeel-report` | The engine ruling, its frame and the HTML presentation. The core writes its status and rule verdicts only through its `Ruling` (AD-388). A PASS needs the model and the run proof. The unused report v2 builder and checker are removed (AD-612). | `archkeel-eval`, `archkeel-model`, `archkeel-contract` |
-| `archkeel-core` | Handles the engine command, check request and scan request (AD-363, AD-390, AD-399). It delegates collection to `archkeel-collect` and reads the frame status from the report (AD-388). | `archkeel-collect`, `archkeel-report`, `archkeel-eval`, `archkeel-model`, `archkeel-contract`, `archkeel-store`, `archkeel-build-support` |
-| `archkeel-collect` | Reads the repository configuration. Passes a typed request to the selected collector and gives its reply to the store (AD-406). | `archkeel-store`, `archkeel-facts`, `archkeel-snapshot`, `archkeel-pytext`, the four collector libraries |
-| `archkeel-build-support` | The helper that the `build.rs` of each collector calls: the digest of the sources. | no crate of the workspace |
-| `archkeel-pytext` | The text rules of Python `str` that more than one collector repeats, such as `str.splitlines` (AD-327). | no crate of the workspace |
-| `archkeel-dart-grammar` | Gives the Dart grammar: the vendored C parser of tree-sitter-dart 0.1.0, the grammar of the Python collector (AD-342). It does not parse; only the Dart collector uses it (`deny.toml`). | no crate of the workspace |
-| `archkeel-dart-collector` | Reads Dart source. It holds discovery (AD-365), request decoding (AD-368), syntax and sites (AD-369, AD-376), SDK checks (AD-387), declarations (AD-392) and complete collection assembly from typed resolver answers (AD-400) and the typed import survey of one package with its own resolver (AD-454). `archkeel-collect` links its library. | `archkeel-wire`, `archkeel-snapshot`, `archkeel-facts`, `archkeel-pytext`, `archkeel-dart-grammar`, `archkeel-build-support` |
-| `archkeel-typescript-collector` | Reads TypeScript source and returns typed facts in the core (AD-406). | `archkeel-wire`, `archkeel-snapshot`, `archkeel-facts`, `archkeel-build-support` |
-| `archkeel-rust-collector` | Reads Rust source and verifies external compiler receipts in the core (AD-406). | `archkeel-wire`, `archkeel-snapshot`, `archkeel-facts`, `archkeel-build-support` |
-| `archkeel-python-collector` | Reads Python source with `ruff_python_parser`, pinned exactly ([AD-334](decisions/ad-334-the-native-python-collector-reads-the-interpreter-from-the-request.md)). Slice 1c-2d: the reply of the import survey, which the host does not read yet. | `archkeel-wire`, `archkeel-snapshot`, `archkeel-facts`, `archkeel-build-support` |
-
-A collector crate never uses another collector crate. Only a collector crate uses a parser crate.
-Only `archkeel-collect` uses a collector crate, and only `archkeel-core` uses `archkeel-collect`.
-`archkeel-collect` uses `facts`, `store`, `snapshot`, `pytext` and the collectors. A collector uses no
-`store` and no crate of the core side (`NATIVE-NO-*-TO-TYPESCRIPT`, `NATIVE-NO-*-TO-COLLECT`,
-`NATIVE-NO-COLLECT-TO-*`, `NATIVE-NO-<collector>-TO-*`, AD-406).
-
 The Python collection spine has three layers ([AD-389](decisions/ad-389-the-native-python-collector-checks-compiler-refusals-before-facts.md)):
 `py-survey` -> `py-unparse` -> `py-module`, `py-tree` and `py-parse`; `py-survey` also reads `py-declare`, which reads `py-module` and `facts` (AD-518).
 The arrows state the allowed direction, not a required call. Twelve `NATIVE-PY-*-NO-*` rules
@@ -145,7 +153,7 @@ The public wire reply omits these statements. Each live reply keeps them in type
 Slice S11 decides `forbidden_construct` from construct and typing-signal facts (AD-408).
 A known occurrence can FAIL with incomplete coverage. Absence needs the existing scope proof,
 a matching receipt and a complete construct capability. A partial capability remains UNKNOWN.
-The store validates the linked Python reply through the same typed boundary as the other
+Admission validates the linked Python reply through the same typed boundary as the other
 collectors (`src/native/collect/src/run.rs:58–62,79–91,145–163`).
 
 > **History.** The Python engine, `make dual-run` and the harness `tools/dual_run*.py` are deleted
@@ -243,12 +251,12 @@ It carries the repository root, the configuration file, and the Git head and dir
 shell, and no reply. `archkeel-collect` reads the configuration and the contract and derives the
 typed collection request. All collectors run on a bounded thread in the core with a 256 MiB stack.
 The TypeScript collector starts Node with the permitted compiler and verifies input digests before admission.
-The store validates the typed reply. The core checks the producer identity and code digest.
+Admission validates the typed reply. The core checks the producer identity and code digest.
 The frame records the request or refusal under `collect`. A release collector panic aborts the
 whole core, including a system scan. The shell reports execution failure without a verdict.
 
 `--self-test` compares what the core read: the rule ids and
-kinds of the contract bytes against the verdict map, and the reply that the store accepts. A
+kinds of the contract bytes against the verdict map, and the reply that Admission accepts. A
 part that is not ported answers with the slice that ports it, never with an empty result.
 
 <a id="execution-architecture"></a>
@@ -686,14 +694,14 @@ The invariant column is **DECIDED**. The state applies only to the IS at `324580
 | New evidence source: language, or later Docker or Helm | Shared `Request<R>` names language resolver types; core already carries Rust-specific premise and report paths. The current dispatcher selects a language collector (`src/native/facts/src/request.rs:24–43`; `src/native/collect/src/run.rs:145–184`; [U5](#u5)). | Add a producer and register it with a closed enum. No plugins, generic adapter infrastructure or universal ontology. A later Helm producer reports a deployment declaration, not execution or invented communication. Docker and Helm are outside round 4. |
 | New client, MCP query, Studio view, agent story or contract interview | The shell and client boundaries are traced in [Extension boundaries](shell.md#extension-boundaries). | All consume the one information model. An interview agent produces proposals only; the owner confirms the contract. |
 
-**STATIC.** The generated component graph below records imports. Use the diagrams above for execution.
+**Historical.** This graph records earlier component imports. The labels for text, source and admission use the current names. See [Workspace crates](#workspace-crates) for current dependencies.
 
 <!-- archkeel-component-graph -->
 ```mermaid
 flowchart LR
     n_41["report"]
     n_42["dart-parse"]
-    n_43["pytext"]
+    n_43["text"]
     n_41 --> n_5
     n_41 --> n_31
     n_41 --> n_1
@@ -712,8 +720,8 @@ flowchart LR
     n_11["rs-reply"]
     n_12["rs-text"]
     n_13["rs-workspace"]
-    n_14["snapshot"]
-    n_15["store"]
+    n_14["source"]
+    n_15["admission"]
     n_16["ts-declarations"]
     n_17["ts-discover"]
     n_19["ts-entry"]

@@ -7,7 +7,7 @@
 // that a module of the scan writes (AD-504).
 
 use archkeel_facts::GapFact;
-use archkeel_snapshot::{test_tree::Tree, MAX_FILE_BYTES};
+use archkeel_source::{test_tree::Tree, MAX_FILE_BYTES};
 
 use crate::survey::targets::tests::{surveyed, surveyed_at};
 

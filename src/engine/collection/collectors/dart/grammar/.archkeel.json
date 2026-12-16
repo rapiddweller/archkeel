@@ -1,0 +1,20 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "native-dart-grammar",
+  "responsibilities": ["Expose the vendored tree-sitter-dart 0.1.0 grammar as one Tree-sitter language for the Dart collector only (AD-342)."],
+  "forbidden_responsibilities": ["Parsing source, collecting facts or reading a snapshot.", "Using any other crate of the workspace."],
+  "requires": [],
+  "decided_by": "architect",
+  "layer": "grammar",
+  "provides": [
+    {
+      "id": "public",
+      "operations": [
+        {
+          "name": "language",
+          "binding": "native.archkeel_dart_grammar:LANGUAGE"
+        }
+      ]
+    }
+  ]
+}

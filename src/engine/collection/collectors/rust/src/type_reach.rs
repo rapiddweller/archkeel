@@ -263,7 +263,7 @@ pub(crate) fn announced(
     receipts: Option<Result<&CompilerReceipts, &FactsRefusal>>,
     analysis: &[VerifiedAnalysis],
     (excludes_tests, navigation): (bool, bool),
-    source: &mut archkeel_snapshot::Snapshot,
+    source: &mut archkeel_source::Snapshot,
     files: &[String],
 ) -> Announced {
     Some(receipts?.map_err(Clone::clone).and_then(|receipts| {

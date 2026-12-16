@@ -4,7 +4,7 @@
 
 //! The one path rule that is specific to Rust: the file of a `mod` or of a `#[path]`.
 
-use archkeel_snapshot::paths::{is_outside, normpath};
+use archkeel_source::paths::{is_outside, normpath};
 
 /// Remove `.` and `..` parts. `None` when the path leaves the snapshot or is not relative.
 pub(crate) fn normalize(path: &str) -> Option<String> {

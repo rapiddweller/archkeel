@@ -6,9 +6,9 @@
 
 use std::collections::BTreeMap;
 
+use archkeel_admission::Ingested;
 use archkeel_contract::RuleKind;
 use archkeel_facts::request::Request;
-use archkeel_store::Ingested;
 use serde::Serialize;
 
 use crate::section_rows::SectionRow;

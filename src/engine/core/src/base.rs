@@ -15,7 +15,7 @@
 
 use std::collections::BTreeMap;
 
-use archkeel_store::Ingested;
+use archkeel_admission::Ingested;
 
 use crate::contract::ContractInput;
 use crate::engine::Engine;

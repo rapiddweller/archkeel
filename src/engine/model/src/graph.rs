@@ -327,7 +327,7 @@ impl Graph {
         self.observed.analysis.language
     }
 
-    /// True only when the store validated the output of a linked evidence producer.
+    /// True only when Admission validated the output of a linked evidence producer.
     pub fn linked(&self) -> bool {
         self.linked
     }

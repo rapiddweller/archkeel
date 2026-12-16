@@ -135,14 +135,14 @@ fn a_stub_or_compiled_module_file_is_a_gap_and_a_cached_one_is_not() {
 fn an_unreadable_directory_is_a_gap() {
     use std::os::unix::fs::PermissionsExt;
 
-    let tree = archkeel_snapshot::test_tree::Tree::new(&[
+    let tree = archkeel_source::test_tree::Tree::new(&[
         ("src/app/__init__.py", ""),
         ("src/app/locked/hidden.py", ""),
     ]);
     let locked = tree.root.join("src/app/locked");
     std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
     let readable = std::fs::read_dir(&locked).is_ok();
-    let mut snapshot = archkeel_snapshot::Snapshot::new(&tree.path());
+    let mut snapshot = archkeel_source::Snapshot::new(&tree.path());
     let scope = crate::discover::scope(&mut snapshot, &["src".to_owned()], false, &[], false);
     std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
     if readable {
@@ -170,7 +170,7 @@ fn an_unreadable_directory_is_a_gap() {
 #[cfg(unix)]
 #[test]
 fn a_linked_directory_below_a_root_is_a_gap() {
-    let tree = archkeel_snapshot::test_tree::Tree::new(&[
+    let tree = archkeel_source::test_tree::Tree::new(&[
         ("src/app/__init__.py", ""),
         ("src/app/client/__init__.py", ""),
         ("elsewhere/sub/__init__.py", "import app.service\n"),
@@ -208,7 +208,7 @@ fn walked(root: &std::path::Path, base: &std::path::Path, found: &mut Vec<String
 
 #[test]
 fn the_survey_selects_each_source_file_that_an_independent_walk_finds() {
-    let tree = archkeel_snapshot::test_tree::Tree::new(&[
+    let tree = archkeel_source::test_tree::Tree::new(&[
         ("src/app/__init__.py", ""),
         ("src/app/a/b/c/deep.py", ""),
         ("src/app/.hidden/inner.py", ""),

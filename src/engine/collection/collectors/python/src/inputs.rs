@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 
 use archkeel_facts::envelope::{Input, Role};
 use archkeel_facts::identity::{sha256_hex, Sha256Stream};
-use archkeel_snapshot::Snapshot;
+use archkeel_source::Snapshot;
 
 pub(crate) const PYPROJECT: &str = "pyproject.toml";
 

@@ -71,7 +71,7 @@ Rule for every crossing below: decide by intent. EITHER the item is an intended 
 | `native.archkeel_contract.fixed_runtime_load:FixedRuntimeLoadRule` | `native/report/src/ruling_rows.rs:166` |
 | `native.archkeel_contract.window_patterns:WindowPattern` | `native/report/src/ruling_rows.rs:237` |
 
-## Branch `cutover/compiler-fix-1` (collectors, collect, python, rust, typescript, dart, pytext, build-support)
+## Branch `cutover/compiler-fix-1` (collectors, collect, python, rust, typescript, dart, shared text rules, build-support)
 ### native-rust -> native-facts (1 crossings)
 
 | Target item | Site |

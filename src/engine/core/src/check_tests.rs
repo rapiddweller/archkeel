@@ -143,7 +143,7 @@ fn a_request_without_a_reply_names_a_gap() {
 fn stage_one_shell_trust_trusts_only_the_collector_of_this_build() {
     let trusted = |name: Option<&str>, digest: &str| {
         let bytes = reply_with(name, digest);
-        let reply = archkeel_store::ingest_reply(&bytes, 1 << 30).ok();
+        let reply = archkeel_admission::ingest_reply(&bytes, 1 << 30).ok();
         let trust = stage_one_shell_trust("shop".to_owned(), reply.as_ref());
         (trust.settings.producer(), trust.gap)
     };
@@ -176,7 +176,8 @@ fn a_reply_with_the_standard_library_of_another_adapter_is_not_trusted() {
     value["facts"]["validation"]["standard_library"] = json!("archkeel-rust-imports");
     let mut encoder = ZlibEncoder::new(Vec::new(), Compression::fast());
     let _ = encoder.write_all(value.to_string().as_bytes());
-    let reply = archkeel_store::ingest_reply(&encoder.finish().unwrap_or_default(), 1 << 30).ok();
+    let reply =
+        archkeel_admission::ingest_reply(&encoder.finish().unwrap_or_default(), 1 << 30).ok();
     assert!(reply.is_some(), "the store makes no producer claim");
     let trust = stage_one_shell_trust("shop".to_owned(), reply.as_ref());
     assert_eq!(trust.settings.producer(), Producer::External);

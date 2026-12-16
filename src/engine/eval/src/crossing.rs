@@ -408,7 +408,7 @@ mod tests {
                 "app",
             )],
         );
-        let ingested = archkeel_store::ingest_typed(reply).expect("reply");
+        let ingested = archkeel_admission::ingest_typed(reply).expect("reply");
         let settings = Settings::new(
             "app".to_owned(),
             Profile::Python.as_str().to_owned(),

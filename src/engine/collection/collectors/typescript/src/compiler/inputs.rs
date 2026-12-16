@@ -4,7 +4,7 @@
 
 //! Expose only compiler-requested snapshot inputs through a read-only virtual root.
 
-use archkeel_snapshot::{
+use archkeel_source::{
     Snapshot,
     paths::{join, normpath},
     work,
@@ -246,7 +246,7 @@ impl FS for Inputs {
             (FileMode::None, i64::try_from(self.bytes(name)?.len()).ok()?)
         };
         Some(FileInfo {
-            name: archkeel_snapshot::paths::basename(name).to_owned(),
+            name: archkeel_source::paths::basename(name).to_owned(),
             size,
             mode,
             mod_time: None,

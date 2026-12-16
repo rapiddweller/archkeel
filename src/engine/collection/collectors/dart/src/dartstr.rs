@@ -9,7 +9,7 @@
 
 use std::borrow::Cow;
 
-use crate::pytext::is_word_byte;
+use crate::characters::is_word_byte;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Delimiter {

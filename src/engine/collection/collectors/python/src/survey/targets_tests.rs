@@ -6,7 +6,7 @@
 // or a missing gap can hide an edge, so each class and each gap condition has a case.
 
 use archkeel_facts::envelope::Target;
-use archkeel_snapshot::test_tree::Tree;
+use archkeel_source::test_tree::Tree;
 use archkeel_wire::request::decode_python;
 use serde_json::json;
 

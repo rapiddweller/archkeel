@@ -15,7 +15,7 @@ use archkeel_facts::pyminor::PyMinor;
 use archkeel_facts::request::PythonRequest;
 use archkeel_facts::sections::SignalFact;
 use archkeel_facts::{ConstructFact, GapFact, ImportFact, Record, SymbolFact};
-use archkeel_snapshot::Snapshot;
+use archkeel_source::Snapshot;
 use binders::Binders;
 use bound::Bound;
 use declared::project_annotations::annotations;
