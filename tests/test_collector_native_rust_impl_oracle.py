@@ -124,7 +124,7 @@ def _facts(binary: Path, root: Path) -> dict[str, Any]:
     request = {
         "protocol_version": "9.0.0",
         "snapshot": {"root": str(root), "git_head": "0" * 40, "dirty": False},
-        "scope": {"roots": ["src/native"], "namespace": "native", "exclude_test_sources": True},
+        "scope": {"roots": ["src/engine"], "namespace": "native", "exclude_test_sources": True},
         "resolver": {"language": "rust"},
     }
     done = subprocess.run([str(binary)], input=json.dumps(request).encode(), capture_output=True)
@@ -136,7 +136,7 @@ def _site(span: dict[str, Any]) -> str:
     """The file of the code that the author wrote: the call site of the outermost macro."""
     while span.get("expansion"):
         span = span["expansion"]["span"]
-    return f"src/native/{span['file_name']}"
+    return f"src/engine/{span['file_name']}"
 
 
 def _failing_files(work: Path, target: Path) -> set[str]:
@@ -148,7 +148,7 @@ def _failing_files(work: Path, target: Path) -> set[str]:
         filter(None, (rustflags, "--force-warn=unreachable_pub"))
     )
     checked = subprocess.run(
-        CHECK, cwd=work / "src/native", capture_output=True, text=True, env=env
+        CHECK, cwd=work / "src/engine", capture_output=True, text=True, env=env
     )
     failing: set[str] = set()
     for line in checked.stdout.splitlines():
@@ -213,7 +213,7 @@ def _candidates() -> list[Any]:
     """Each production file with impl blocks of one kind: a trait impl or an inherent impl."""
     root = Path(__file__).resolve().parents[1]
     found = []
-    for path in sorted((root / "src/native").glob("*/src/**/*.rs")):
+    for path in sorted((root / "src/engine").glob("*/src/**/*.rs")):
         relative = path.relative_to(root).as_posix()
         if path.name.endswith("_tests.rs") or "/tests/" in relative or path.name == "build.rs":
             continue

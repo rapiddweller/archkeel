@@ -19,7 +19,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-TABLE = ROOT / "src" / "native" / "facts" / "src" / "standard_library.txt"
+TABLE = ROOT / "src" / "engine" / "facts" / "src" / "standard_library.txt"
 PYTHON = "archkeel-python-analyzer"
 
 

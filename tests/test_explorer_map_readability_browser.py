@@ -248,7 +248,7 @@ def test_import_columns_fit_at_readable_zoom(tmp_path: Path, sparse: bool) -> No
                     "language": "python",
                     "files": [{"module": name, "path": f"src/{name}/main.py"} for name in folders]
                     + [
-                        {"module": "native", "path": "src/native.py"},
+                        {"module": "native", "path": "src/engine.py"},
                         {"module": "src", "path": "src/__init__.py"},
                     ],
                     "imports": [

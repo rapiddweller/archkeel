@@ -6,7 +6,7 @@
 `python tools/native_touched.py <base-ref>` reads `git diff --name-only --no-renames
 <base-ref>...HEAD` and prints one line for `make pr-native-lint`:
 
-- nothing: the change touches neither `src/native/` nor the Rust compiler driver;
+- nothing: the change touches neither `src/engine/` nor the Rust compiler driver;
 - `-`: a data file or the driver changed: the Rust format checks run;
 - `--workspace`: `Cargo.toml`, `Cargo.lock`, the toolchain or `clippy.toml` changed;
 - `-p <name> -p <name>`: the crates whose directory holds a changed file.
@@ -20,10 +20,10 @@ import sys
 from pathlib import Path
 
 WORKSPACE_FILES = {
-    "src/native/Cargo.toml",
-    "src/native/Cargo.lock",
-    "src/native/rust-toolchain.toml",
-    "src/native/clippy.toml",
+    "src/engine/Cargo.toml",
+    "src/engine/Cargo.lock",
+    "src/engine/rust-toolchain.toml",
+    "src/engine/clippy.toml",
 }
 
 
@@ -39,7 +39,7 @@ def crate_dirs(metadata: dict) -> dict[str, str]:
 
 def selection(changed: list[str], crates: dict[str, str]) -> str:
     """The line to print for the changed paths."""
-    native = [path for path in changed if path.startswith("src/native/")]
+    native = [path for path in changed if path.startswith("src/engine/")]
     if not native:
         return "-" if any(path.startswith("tools/rustc-facts/") for path in changed) else ""
     if any(path in WORKSPACE_FILES for path in native):
@@ -64,13 +64,13 @@ def main(argv: list[str]) -> int:
         check=True,
     )
     changed = [line for line in diff.stdout.splitlines() if line]
-    if not any(path.startswith("src/native/") for path in changed):
+    if not any(path.startswith("src/engine/") for path in changed):
         print(selection(changed, {}))
         return 0
     metadata = json.loads(
         subprocess.run(
             ["cargo", "metadata", "--format-version", "1", "--no-deps", "--locked"],
-            cwd="src/native",
+            cwd="src/engine",
             capture_output=True,
             text=True,
             check=True,

@@ -84,8 +84,8 @@ def test_a_release_collector_panic_fails_the_whole_run(
     """
     cargo = _cargo()
     copy_native(tmp_path)
-    native = tmp_path / "src/native"
-    library = native / "typescript/src/lib.rs"
+    native = tmp_path / "src/engine"
+    library = native / "collection/collectors/typescript/src/lib.rs"
     source = library.read_text(encoding="utf-8")
     body = "    let collected = collect::gather(request,"
     assert source.count(body) == 1

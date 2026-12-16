@@ -42,15 +42,15 @@ Read each row from left to right. The last column names who owns the decision or
 
 | Shipbuilding concept | Contract today | Implementation and evidence | Responsibility |
 |---|---|---|---|
-| Compartment and its bulkheads | Component `id`, node location and optional `owns` | [Ownership](../../src/native/model/src/ownership.rs) relates source modules to components. | The architect sets boundaries. Model derives the owner. |
+| Compartment and its bulkheads | Component `id`, node location and optional `owns` | [Ownership](../../src/engine/model/src/ownership.rs) relates source modules to components. | The architect sets boundaries. Model derives the owner. |
 | Purpose of a compartment | `responsibilities`, `forbidden_responsibilities` | Compare the work in a module with its owner's mandate. A dependency alone does not prove its purpose. | The component owner explains the work. Reviewers challenge misplaced work. |
-| Pump connections | Provider `provides`, interface `id`, operations and bindings | [Contract projection](../../src/native/contract/src/node6_grants.rs) connects names to source bindings. | The provider defines the service. An exported symbol alone grants no access. |
-| Approved pipe route | Consumer `requires.component`, `through`, `rationale` | [Eval](../../src/native/eval/src/requires.rs) compares observed crossings with effective grants. | The consumer justifies the dependency. The architect authorizes it. |
-| Instrument readings versus internal controls | `types`, interface `uses` and explicit consumer `uses` | [Written sites](../../src/native/eval/src/requires_written.rs) and [symbol evidence](../../src/native/eval/src/requires_uses.rs) identify member access. | The provider defines the data. Carrying a type does not permit access to its fields. |
-| Decks and routing restrictions | `layer`, `layer_order`, `no_component_cycles` and their scope | Model derives the graph. [Eval](../../src/native/eval/src/cycles.rs) checks the selected cycles. | The architect specifies prohibited relationships. Eval applies the rule as written. |
-| Scope of the survey | `scan` and the selected verification scope | [Collect](../../src/native/collect/.archkeel.json) selects production sources. Collectors record direct external bindings without surveying installed libraries. | Collect owns scope. Discovery can show tests without adding them to verification. |
-| Survey record / inspection notes | No list of observed calls in the contract | [FACTS](../../src/native/facts/.archkeel.json) defines identities, sites, evidence and gaps. [Model](../../src/native/model/.archkeel.json) derives relationships. | Language collectors supply evidence. Missing coverage cannot prove absence. |
-| Inspection decision / published result | Binding rules and approved premises | [Eval](../../src/native/eval/.archkeel.json) decides. [Report](../../src/native/report/.archkeel.json) publishes the result and supporting evidence. | Studio, CLI and MCP show the same decision. They do not decide again. |
+| Pump connections | Provider `provides`, interface `id`, operations and bindings | [Contract projection](../../src/engine/contract/src/node6_grants.rs) connects names to source bindings. | The provider defines the service. An exported symbol alone grants no access. |
+| Approved pipe route | Consumer `requires.component`, `through`, `rationale` | [Eval](../../src/engine/eval/src/requires.rs) compares observed crossings with effective grants. | The consumer justifies the dependency. The architect authorizes it. |
+| Instrument readings versus internal controls | `types`, interface `uses` and explicit consumer `uses` | [Written sites](../../src/engine/eval/src/requires_written.rs) and [symbol evidence](../../src/engine/eval/src/requires_uses.rs) identify member access. | The provider defines the data. Carrying a type does not permit access to its fields. |
+| Decks and routing restrictions | `layer`, `layer_order`, `no_component_cycles` and their scope | Model derives the graph. [Eval](../../src/engine/eval/src/cycles.rs) checks the selected cycles. | The architect specifies prohibited relationships. Eval applies the rule as written. |
+| Scope of the survey | `scan` and the selected verification scope | [Collect](../../src/engine/collection/runner/.archkeel.json) selects production sources. Collectors record direct external bindings without surveying installed libraries. | Collect owns scope. Discovery can show tests without adding them to verification. |
+| Survey record / inspection notes | No list of observed calls in the contract | [FACTS](../../src/engine/facts/.archkeel.json) defines identities, sites, evidence and gaps. [Model](../../src/engine/model/.archkeel.json) derives relationships. | Language collectors supply evidence. Missing coverage cannot prove absence. |
+| Inspection decision / published result | Binding rules and approved premises | [Eval](../../src/engine/eval/.archkeel.json) decides. [Report](../../src/engine/report/.archkeel.json) publishes the result and supporting evidence. | Studio, CLI and MCP show the same decision. They do not decide again. |
 
 ## What can the inspector conclude?
 
@@ -69,9 +69,9 @@ Keep every source site. Eval determines what the rule counts.
 ## Walk one dependency: Eval uses Model
 
 1. **Purpose.** Model determines which component owns a module. Eval checks rules. Eval must not implement a second ownership algorithm.
-2. **Provider.** [Model](../../src/native/model/.archkeel.json) publishes `claims`, `in_scope` and `owner_of` through `ownership`.
-3. **Consumer.** [Eval](../../src/native/eval/.archkeel.json) selects `ownership` as a whole. It selects only specific operations from `topology`.
-4. **Source.** Follow `archkeel_model::owner_of` in [Eval's proof code](../../src/native/eval/src/proof.rs) to [Model's implementation](../../src/native/model/src/model.rs).
+2. **Provider.** [Model](../../src/engine/model/.archkeel.json) publishes `claims`, `in_scope` and `owner_of` through `ownership`.
+3. **Consumer.** [Eval](../../src/engine/eval/.archkeel.json) selects `ownership` as a whole. It selects only specific operations from `topology`.
+4. **Source.** Follow `archkeel_model::owner_of` in [Eval's proof code](../../src/engine/eval/src/proof.rs) to [Model's implementation](../../src/engine/model/src/model.rs).
 5. **Counterexample.** Model also publishes `topology.measure_facts`. Eval's current selection does not grant that operation. Publishing it and permitting Eval to use it are separate decisions.
 6. **Correction.** If the work belongs in Model, keep it there. If Eval needs a new service, review the interface and the affected consumers. Keep the source site as evidence.
 

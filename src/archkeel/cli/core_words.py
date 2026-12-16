@@ -86,7 +86,7 @@ FIXES: Final = {
 
 
 class _RefusedPart(StrEnum):
-    """Each part of the scan that the collector refuses by name (`src/native/collect/src`, AD-735).
+    """Named collection refusals (`src/engine/collection/runner/src`, AD-735).
 
     A collector refusal reads `<part>: <reason>` once the machine prefix is removed. A test reads
     the Rust sources, so that each part that can reach the user is here.

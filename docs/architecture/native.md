@@ -1,10 +1,29 @@
-# The native workspace
+# Rust engine
 
-The Rust workspace in `src/native/` holds the collectors that read source for Archkeel.
-Archkeel checks this workspace with its own Rust collector and the contract tree in
-`.archkeel.json` and `src/native/**/.archkeel.json` ([AD-335](decisions/ad-335-archkeel-checks-the-rust-of-native-with-its-own-contract.md)).
-Run `make self-check` to check it. The target runs the system check, which scans this workspace as its Rust core part,
-which the core decides ([AD-432](decisions/ad-432-the-rust-core-is-the-only-decision-path.md)).
+The Cargo workspace lives at `src/engine/`. Its directory contracts keep the
+existing `native-*` component identities and the `native` scan namespace.
+
+| Directory under `src/engine/` | Responsibility |
+| --- | --- |
+| `core/` | Run the request and coordinate the engine |
+| `collection/runner/` | Prepare collection and dispatch to a language collector |
+| `collection/collectors/{dart,python,rust,typescript}/` | Measure language evidence |
+| `facts/`, `contract/` | Define evidence and architectural commitments respectively |
+| `model/` | Relate evidence to declared ownership |
+| `eval/` | Decide rule outcomes |
+| `report/` | Publish those decisions |
+| `storage/snapshot/`, `storage/store/` | Read a snapshot and validate collected facts |
+| `wire/`, `build-support/`, `pytext/`, `dart-grammar/` | Transport and supporting libraries |
+
+Run `make self-check` at the repository root. Each crate has a local
+`.archkeel.json`. The grouping directories give the contract tree its
+hierarchy. Their presence grants no dependency. The root `LAYERS` rule
+orders the 17 crates. `REQUIRES` checks declared access and
+`NATIVE-ASSIGNMENT-COMPLETE` checks module ownership.
+
+## Earlier architecture records
+
+Paths and rule names below refer to the revisions described in each record.
 
 The contract states the order first ([AD-588](decisions/ad-588-the-self-contract-states-layers-parts-and-crossings.md)).
 Each component has a `layer`, and rule `NATIVE-LAYER-ORDER` gives the layers from the inside to the outside:

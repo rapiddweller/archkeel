@@ -44,7 +44,7 @@ def _studio_checkout(root: Path, *, assets: bool, interrupted: bool = True) -> t
         '[tool.hatch.build.targets.wheel]\npackages = ["src/archkeel"]\n'
         '[tool.hatch.build.targets.wheel.hooks.custom]\npath = "hatch_build.py"\n'
     )
-    shutil.copyfile(ROOT / "src/native/hatch_build.py", root / "hatch_build.py")
+    shutil.copyfile(ROOT / "src/engine/hatch_build.py", root / "hatch_build.py")
     # A stand-in for tools/studio_ui.py that writes every asset into its own checkout.
     (root / "tools").mkdir(exist_ok=True)
     (root / "tools/studio_ui.py").write_text(

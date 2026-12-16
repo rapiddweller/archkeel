@@ -13,9 +13,9 @@ from native_touched import crate_dirs, selection  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 CRATES = {
-    "src/native/core/": "archkeel-core",
-    "src/native/python/": "archkeel-python-collector",
-    "src/native/report/": "archkeel-report",
+    "src/engine/core/": "archkeel-core",
+    "src/engine/collection/collectors/python/": "archkeel-python-collector",
+    "src/engine/report/": "archkeel-report",
 }
 
 
@@ -25,28 +25,32 @@ def test_a_change_outside_native_checks_no_rust() -> None:
 
 
 def test_a_change_in_a_crate_names_that_crate_and_a_data_file_checks_only_the_format() -> None:
-    assert selection(["src/native/core/src/main.rs"], CRATES) == "-p archkeel-core"
-    paths = ["src/native/python/src/a.rs", "src/native/report/src/b.rs", "src/native/core/src/c.rs"]
+    assert selection(["src/engine/core/src/main.rs"], CRATES) == "-p archkeel-core"
+    paths = [
+        "src/engine/collection/collectors/python/src/a.rs",
+        "src/engine/report/src/b.rs",
+        "src/engine/core/src/c.rs",
+    ]
     assert (
         selection(paths, CRATES)
         == "-p archkeel-core -p archkeel-python-collector -p archkeel-report"
     )
-    assert selection(["src/native/README.md"], CRATES) == "-"
+    assert selection(["src/engine/README.md"], CRATES) == "-"
 
 
 def test_a_workspace_file_checks_the_whole_workspace() -> None:
     for name in ("Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "clippy.toml"):
         assert (
-            selection([f"src/native/{name}", "src/native/core/src/a.rs"], CRATES) == "--workspace"
+            selection([f"src/engine/{name}", "src/engine/core/src/a.rs"], CRATES) == "--workspace"
         )
 
 
 def test_crate_dirs_maps_a_manifest_directory_to_its_package() -> None:
     metadata = {
-        "workspace_root": "/r/src/native",
-        "packages": [{"name": "archkeel-core", "manifest_path": "/r/src/native/core/Cargo.toml"}],
+        "workspace_root": "/r/src/engine",
+        "packages": [{"name": "archkeel-core", "manifest_path": "/r/src/engine/core/Cargo.toml"}],
     }
-    assert crate_dirs(metadata) == {"src/native/core/": "archkeel-core"}
+    assert crate_dirs(metadata) == {"src/engine/core/": "archkeel-core"}
 
 
 def _make(
@@ -58,7 +62,7 @@ def _make(
     """
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(exist_ok=True)
-    (tmp_path / "src" / "native").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "src" / "engine").mkdir(parents=True, exist_ok=True)
     log = tmp_path / "cargo.log"
     log.write_text("")
     uv = bin_dir / "uv"
