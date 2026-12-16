@@ -33,6 +33,51 @@ fn derive_gaps(facts: &Collected) -> Vec<&str> {
 }
 
 #[test]
+fn helper_proof_belongs_to_one_inventory_and_never_clears_a_member_hold() {
+    use archkeel_facts::vocab::{InventoryStatus, MemberKind};
+    use archkeel_facts::SymbolFact;
+
+    let source = r#"
+        #[derive(serde::Serialize)] #[serde(deny_unknown_fields)] #[derive(Debug)]
+        pub struct S { pub x: u8 }
+        #[derive(serde::Serialize)] #[serde(rename_all = "snake_case")] pub enum E { A, B }
+        mod nested { #[other] pub struct S { pub x: u8 } }
+        #[derive(serde::Serialize)] #[serde(deny_unknown_fields)]
+        pub struct Gated { #[cfg(unix)] pub x: u8 }
+        #[derive(serde::Serialize)] #[serde(rename_all = "snake_case")]
+        pub enum Conditional { #[cfg(unix)] A, B }
+        #[derive(serde::Serialize)] #[serde(transparent)] pub struct Tuple(u8);
+        #[serde(deny_unknown_fields)] #[derive(serde::Serialize)] pub struct Before;
+        mod shadow {
+            use mac::derive;
+            #[derive(serde::Serialize)] #[serde(deny_unknown_fields)] pub struct S;
+        }
+    "#;
+    for (lock, expected) in [(LOCK, 2), ("", 0)] {
+        let found = facts(MANIFEST, source, lock);
+        let mut complete = Vec::new();
+        let mut count = 0;
+        for symbol in &found.symbols {
+            let SymbolFact::Class(class) = symbol.payload() else {
+                continue;
+            };
+            let inventory = class
+                .member_inventories
+                .iter()
+                .find(|i| i.kind == MemberKind::Attribute)
+                .unwrap();
+            count += 1;
+            if inventory.status == InventoryStatus::Complete {
+                complete.push(class.qualified_name.as_str());
+            }
+        }
+        assert_eq!(count, 8);
+        complete.sort_unstable();
+        assert_eq!(complete, &["ns.app.a.E", "ns.app.a.S"][..expected]);
+    }
+}
+
+#[test]
 fn proven_registry_derives_keep_helper_paths_as_edges_without_an_expansion_gap() {
     for source in [
         "use serde::Serialize; #[derive(Serialize)] struct S { #[serde(with = \"crate::b::helper\")] x: u8 }",

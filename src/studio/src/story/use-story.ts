@@ -3,7 +3,7 @@ import { SOURCE_LINES, type SourcePage } from "../inspector/SourceExcerpt.js";
 import { draftStory, fetchSource, fetchStories, fetchStory } from "../api/studio-api.js";
 import type { CheckedStory, StorySummary } from "../model/story-model.js";
 
-type Playback = "idle" | "overview" | "reading" | "drawing" | "single" | "paused" | "paused-single";
+type Playback = "idle" | "overview" | "transitions" | "reading" | "drawing" | "single" | "paused" | "paused-single";
 
 interface StoryError {
   /** A new id for each error, so a repeated message shows again. */
@@ -22,6 +22,8 @@ export interface Story {
   error: StoryError | null;
   playing: boolean;
   overview: boolean;
+  transitions: boolean;
+  toggleTransitions(): void;
   motion: "moving" | "paused" | null;
   arrive(): void;
   next(): void;
@@ -66,12 +68,14 @@ export function useStory(initialStory: string | null): Story {
   const moving = playback === "drawing" || playback === "single";
   const playing = playback === "reading" || moving;
   const overview = playback === "overview";
+  const transitions = playback === "transitions";
+  const fullPath = overview || transitions;
   const [context, setContext] = useState<string | null>(null);
   const [intent, setIntent] = useState<Intent | null>(null);
   const [draftFailure, setDraftFailure] = useState<string | null>(null);
 
   function ask(next: Intent) {
-    setPlayback("idle");
+    if (!transitions || next.kind !== "source") setPlayback("idle");
     setIntent(next);
   }
 
@@ -140,7 +144,7 @@ export function useStory(initialStory: string | null): Story {
   }
 
   function select(index: number) {
-    if (!overview) setPlayback("idle");
+    if (!fullPath) setPlayback("idle");
     go(index);
   }
 
@@ -165,15 +169,16 @@ export function useStory(initialStory: string | null): Story {
     screen, error, playing, context, drafting: intent?.kind === "draft", draftFailure,
     openLibrary: selection => ask({ kind: "library", selection }),
     loadStory: id => ask({ kind: "story", id }),
-    overview,
+    overview, transitions,
+    toggleTransitions: () => setPlayback(transitions ? "idle" : "transitions"),
     motion: moving ? "moving" : paused ? "paused" : null,
     arrive,
     go: select,
-    stop: () => { if (!overview) setPlayback("idle"); },
+    stop: () => { if (!fullPath) setPlayback("idle"); },
     toggleOverview: () => setPlayback(overview ? "idle" : "overview"),
     next() {
       if (screen?.kind !== "story" || screen.index + 1 >= screen.story.steps.length) return;
-      if (overview || moving || paused || matchMedia("(prefers-reduced-motion: reduce)").matches)
+      if (fullPath || moving || paused || matchMedia("(prefers-reduced-motion: reduce)").matches)
         select(screen.index + 1);
       else {
         setIntent(null);
@@ -190,7 +195,7 @@ export function useStory(initialStory: string | null): Story {
       else if (playing) setPlayback("idle");
       else {
         setIntent(null);
-        if (overview || screen.index + 1 === screen.story.steps.length) go(0);
+        if (fullPath || screen.index + 1 === screen.story.steps.length) go(0);
         setPlayback("reading");
       }
     },

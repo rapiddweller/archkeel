@@ -12,6 +12,95 @@ use archkeel_snapshot::Snapshot;
 
 const MANIFEST: (&str, &str) = ("Cargo.toml", "[package]\nname = \"app\"\n");
 
+#[test]
+fn test_features_belong_to_one_member_and_never_own_a_production_file() {
+    let manifest = "[package]\nname = \"app\"\n[features]\nprobe = []\n[package.metadata.archkeel]\ntest-features = [\"probe\"]\n";
+    let root = Tree::new(&[
+        ("one/Cargo.toml", manifest),
+        (
+            "two/Cargo.toml",
+            "[package]\nname = \"other\"\n[features]\nprobe = []\n",
+        ),
+        (
+            "one/src/lib.rs",
+            r#"
+            #[cfg(any(test, feature = "probe"))] mod cases;
+            #[cfg(feature = "probe")] #[path = "real.rs"] mod alias;
+            #[cfg(not(feature = "probe"))] mod real;
+            mod inner;
+        "#,
+        ),
+        ("one/src/cases.rs", "mod child;"),
+        ("one/src/cases/child.rs", ""),
+        ("one/src/real.rs", "use external::Real;"),
+        ("one/src/inner.rs", "#![cfg(feature = \"probe\")]"),
+        ("two/src/lib.rs", "#[cfg(feature = \"probe\")] mod cases;"),
+        ("two/src/cases.rs", ""),
+    ]);
+    let mut source = Snapshot::new(&root.path());
+    let listed = list_files(&mut source, "").0;
+    let workspace = discover(&mut source, &listed, "ns");
+    let features = BTreeMap::from([("one".to_owned(), BTreeSet::from(["probe".to_owned()]))]);
+    let found = walk_sources(&mut source, &workspace, true, false, &features);
+    assert!(reasons(&found).is_empty(), "{:?}", reasons(&found));
+    assert_eq!(
+        modules(&found),
+        [
+            ("ns.app", "one/src/lib.rs"),
+            ("ns.app.real", "one/src/real.rs"),
+            ("ns.other", "two/src/lib.rs"),
+            ("ns.other.cases", "two/src/cases.rs"),
+        ]
+    );
+    for path in [
+        "one/src/cases.rs",
+        "one/src/cases/child.rs",
+        "one/src/inner.rs",
+    ] {
+        assert!(found.claimed.contains(path) && found.is_excluded(path));
+    }
+    assert!(!found.is_excluded("one/src/real.rs"));
+}
+
+#[test]
+fn an_unproved_declaration_keeps_the_source_and_reports_the_member_manifest() {
+    let root = Tree::new(&[
+        ("one/Cargo.toml", "[package]\nname = \"app\"\nmetadata.archkeel.test-features = \"invalid\"\n[features]\nprobe = []\n"),
+        ("one/src/lib.rs", "#[cfg(feature = \"probe\")] mod probe;"),
+        ("one/src/probe.rs", "use external::Real;"),
+    ]);
+    let mut source = Snapshot::new(&root.path());
+    let listed = list_files(&mut source, "").0;
+    let workspace = discover(&mut source, &listed, "ns");
+    let other = BTreeMap::from([("app".to_owned(), BTreeSet::from(["probe".to_owned()]))]);
+    let found = walk_sources(&mut source, &workspace, true, false, &other);
+    assert_eq!(found.modules.len(), 2);
+    assert_eq!(found.problems.len(), 1);
+    assert_eq!(found.problems[0].file, "one/Cargo.toml");
+    assert!(found.problems[0].reason.contains("test-features"));
+    let indexed = walk_sources(&mut source, &workspace, true, true, &other);
+    assert!(indexed.problems.is_empty());
+    assert_eq!(indexed.modules.len(), 2);
+}
+
+#[test]
+fn missing_member_evidence_reaches_the_collection_gap() {
+    let files = [
+        ("crates/a/Cargo.toml", "[package]\nname = \"app\"\n[package.metadata.archkeel]\ntest-features = [\"probe\"]\n[features]\nprobe = []\n"),
+        ("crates/a/src/lib.rs", "#[cfg(feature = \"probe\")] mod probe;"),
+        ("crates/a/src/probe.rs", "pub fn f() {}"),
+    ];
+    let facts = crate::collect::tests::run(&files, true);
+    assert!(facts.gaps.iter().any(
+        |gap| gap.title.contains("test-features") && gap.title.contains("crates/a/Cargo.toml")
+    ));
+    let full = crate::collect::tests::run(&files, false);
+    assert!(full
+        .gaps
+        .iter()
+        .all(|gap| !gap.title.contains("test-features")));
+}
+
 fn walked(files: &[(&str, &str)]) -> Walked {
     let mut all = vec![MANIFEST];
     all.extend_from_slice(files);

@@ -100,6 +100,50 @@ def hierarchy_groups(
     return list(groups.values())
 
 
+def _observed_branch(
+    root: str, nodes: list[MapNode]
+) -> tuple[list[MapNode], list[MapNode], list[tuple[str, str]]]:
+    """Keep loose files and open each observed part to its first directory split."""
+    folders = {n["id"]: n for n in nodes if n["kind"] is StructuralKind.DIRECTORY}
+    branches: dict[tuple[str, str | None], set[str]] = defaultdict(set)
+    parts: dict[str, set[str | None]] = defaultdict(set)
+    paths: list[tuple[MapNode, list[str]]] = []
+    for node in nodes:
+        if node["kind"] is not StructuralKind.MODULE:
+            continue
+        path: list[str] = []
+        key = node["parent"]
+        while key in folders:
+            path.append(key)
+            parts[key].add(node.get("part"))
+            parent = folders[key]["parent"]
+            branches[parent, node.get("part")].add(key)
+            key = parent
+        paths.append((node, path))
+    cards: dict[str, MapNode] = {}
+    aliases: list[tuple[str, str]] = []
+    for module, path in paths:
+        part = module.get("part")
+        for key in reversed(path):
+            folder = folders[key]
+            if len(parts[key]) > 1 or (
+                branches[key, part] and len(branches[folder["parent"], part]) == 1
+            ):
+                continue
+            card = cards.setdefault(key, folder)
+            card["module_count"] = (card.get("module_count") or 0) + 1
+            card["part"] = part
+            card["collapsed"] = True
+            aliases.append((key, module["id"]))
+            break
+        else:
+            module["collapsed"] = False
+            cards[module["id"]] = module
+    for card in cards.values():
+        card["parent"] = root
+    return list(cards.values()), [], aliases
+
+
 def _hierarchy_branch(
     parent: str,
     nodes: list[MapNode],
@@ -203,7 +247,7 @@ def scope_id(db: sqlite3.Connection, parent: str) -> tuple[StructuralKind, str, 
     else:
         kind, owner, name = StructuralKind.COMPONENT, parent, ""
     if (
-        owner != "system"
+        owner != StructuralKind.SYSTEM
         and db.execute(
             "SELECT 1 FROM element WHERE id=? AND kind IN ('component','part')", (owner,)
         ).fetchone()
@@ -236,7 +280,7 @@ def _scope_query(kind: StructuralKind, owner: str, name: str) -> tuple[str, tupl
         params = (owner,)
     return (
         "WITH RECURSIVE scope(id) AS (" + seed + " UNION SELECT element.id FROM element "
-        "JOIN scope ON element.parent=scope.id WHERE element.kind='component') "
+        "JOIN scope ON element.parent=scope.id WHERE element.kind IN ('part','component')) "
         "SELECT id,kind,body FROM element WHERE kind IN ('module','component') AND id!=? "
         "AND (id IN (SELECT id FROM scope) OR parent IN (SELECT id FROM scope))",
         (*params, owner),
@@ -353,7 +397,14 @@ def module_hierarchy(
         for node in nodes:
             if node["parent"] == owner:
                 node["parent"] = root
-    items, groups, aliases = _grouped_branch(root, nodes, collapse_packages=collapse_packages)
+    if (
+        root == StructuralKind.SYSTEM
+        and view is MapView.HIERARCHY
+        and all(node["kind"] is StructuralKind.MODULE for node in scoped)
+    ):
+        items, groups, aliases = _observed_branch(root, nodes)
+    else:
+        items, groups, aliases = _grouped_branch(root, nodes, collapse_packages=collapse_packages)
     if collapse_packages:
         items.sort(
             key=lambda item: (
@@ -395,8 +446,8 @@ def module_hierarchy(
     }, aliases
 
 
-def scoped_module_filter(db: sqlite3.Connection, parent: str, text: str) -> tuple[str, list[str]]:
-    """Search every scoped module, including the ones outside a flat overview."""
+def scoped_module_filter(db: sqlite3.Connection, parent: str) -> tuple[str, list[str]]:
+    """Select every scoped module, including the ones outside a flat overview."""
     params: tuple[str, ...]
     if range_scope(parent) is not None:
         layout, aliases = module_hierarchy(db, parent)
@@ -416,11 +467,7 @@ def scoped_module_filter(db: sqlite3.Connection, parent: str, text: str) -> tupl
     else:
         kind, owner, name = scope_id(db, parent)
         base, params = _scope_query(kind, owner, name)
-    where = (
-        f"id IN (SELECT id FROM ({base}) WHERE kind='module') AND "
-        "(instr(lower(name),lower(?))>0 OR instr(lower(json_extract(body,'$.path')),lower(?))>0)"
-    )
-    return where, [*params, text, text]
+    return f"id IN (SELECT id FROM ({base}) WHERE kind='module')", list(params)
 
 
 class ElementStatus(Enum):
@@ -432,7 +479,10 @@ class ElementStatus(Enum):
 
 def read_element_status(db: sqlite3.Connection, element: str) -> ElementStatus:
     """Check whether an element exists in the snapshot."""
-    if element == "system" or db.execute("SELECT 1 FROM element WHERE id=?", (element,)).fetchone():
+    if (
+        element == StructuralKind.SYSTEM
+        or db.execute("SELECT 1 FROM element WHERE id=?", (element,)).fetchone()
+    ):
         return ElementStatus.KNOWN
     if element.startswith("["):
         try:

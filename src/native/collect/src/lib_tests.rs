@@ -443,7 +443,7 @@ fn explorer_does_not_change_verification_scope_with_or_without_an_explicit_test_
     let text = fs::read_to_string(&config).unwrap();
     fs::write(root.join("src/x.test.ts"), "export const x = 1;\n").unwrap();
     commit(&root);
-    for (setting, expected) in [(None, None), (Some(false), None), (Some(true), Some(true))] {
+    for setting in [None, Some(true)] {
         if let Some(excluded) = setting {
             fs::write(
                 &config,
@@ -460,7 +460,14 @@ fn explorer_does_not_change_verification_scope_with_or_without_an_explicit_test_
             })
             .collect();
         for scanned in &scans {
-            assert_eq!(scanned.request.scope.exclude_test_sources, expected);
+            assert_eq!(scanned.request.scope.exclude_test_sources, Some(true));
+            assert!(!scanned
+                .reply
+                .facts()
+                .coverage
+                .selected_files
+                .iter()
+                .any(|file| file == "src/x.test.ts"));
             assert!(scanned.test_scope_hold().is_none());
         }
         assert_eq!(

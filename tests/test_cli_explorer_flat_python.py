@@ -40,3 +40,25 @@ def test_multiple_root_scripts_do_not_create_observed_parts(
     (tmp_path / "helper.py").write_text("pass\n")
     with pytest.raises(CoreRefused, match="no deterministic single-language project"):
         discover(tmp_path, release_core)
+
+
+def test_nested_projects_keep_their_own_tests_in_the_code_index(
+    tmp_path: Path, release_core: Path
+) -> None:
+    expected = {}
+    for folder, name in ((".", "app"), ("tools/worker", "worker")):
+        project = tmp_path / folder
+        package = project / "src" / name
+        package.mkdir(parents=True)
+        (project / "pyproject.toml").write_text(f'[project]\nname="{name}"\n')
+        (package / "__init__.py").write_text("value = 1\n")
+        (project / "tests").mkdir()
+        test = project / "tests" / f"test_{name}.py"
+        test.write_text(f"import {name}\n")
+        expected[folder] = {
+            p.relative_to(tmp_path).as_posix() for p in (package / "__init__.py", test)
+        }
+    result = discover(tmp_path, release_core, code_index=True)
+    assert {
+        part["part"]: {file["path"] for file in part["files"]} for part in result["explorer"]
+    } == expected

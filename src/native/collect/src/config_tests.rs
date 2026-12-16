@@ -29,7 +29,7 @@ fn a_typescript_scan_gives_its_settings_with_the_python_defaults() {
             bundler: false,
             assembly_manifest: None,
             assembly_page: None,
-            exclude_test_sources: false,
+            exclude_test_sources: true,
             python: None,
             import_roots_ambiguous: false,
             typescript_declarations: false,
@@ -42,6 +42,12 @@ fn a_typescript_scan_gives_its_settings_with_the_python_defaults() {
     // `_path` keeps the tsconfig text; the roots and the contract take their POSIX form.
     assert_eq!(set.tsconfig, "./tsconfig.app.json");
     assert!(set.bundler && set.exclude_test_sources);
+    let inclusive = format!("{BASE}exclude_test_sources = false\n");
+    assert!(
+        !parse(inclusive.as_bytes(), "archkeel.toml", false)
+            .unwrap()
+            .exclude_test_sources
+    );
 }
 
 #[test]

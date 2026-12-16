@@ -15,8 +15,12 @@ use crate::site::{
     type_tokens, Site, MAX_SIGNATURE_BYTES,
 };
 
-pub(super) fn read(syntax: &syn::Signature) -> Option<Signature> {
-    if syntax.variadic.is_some() {
+pub(super) fn read(
+    syntax: &syn::Signature,
+    attrs: &[syn::Attribute],
+    gates: &super::gates::Gates,
+) -> Option<Signature> {
+    if gates.gated() || !super::gates::signature_inert(attrs) || syntax.variadic.is_some() {
         return None;
     }
     let span = syntax.span();

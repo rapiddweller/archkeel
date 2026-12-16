@@ -159,7 +159,7 @@ fn run_release_check(
     let log = base.join("cargo.log");
     let mut cmd = cargo("check");
     cmd.arg("--message-format=json")
-        .args(flags(config))
+        .args(flags(config, job.members))
         .env("CARGO_TARGET_DIR", &target)
         .env("RUSTC_WORKSPACE_WRAPPER", job.driver)
         .stderr(std::fs::File::create(&log).ok()?);
@@ -177,10 +177,7 @@ fn cargo_targets(job: &Job<'_>, stdout: &str) -> Option<BTreeMap<(String, String
     let mut expected = BTreeMap::new();
     for line in stdout.lines() {
         let row: Value = serde_json::from_str(line).ok()?;
-        let manifests = &job.members.manifests;
-        if row.get("reason")?.as_str()? != "compiler-artifact"
-            || !manifests.contains(row.get("manifest_path")?.as_str()?)
-        {
+        if !job.members.workspace_artifact(&row)? {
             continue;
         }
         *expected.entry(cargo_target(&row, job.root)?).or_default() += 1;

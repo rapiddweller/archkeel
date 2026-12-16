@@ -14,7 +14,9 @@
 use std::collections::{HashMap, HashSet};
 
 use archkeel_facts::data::GapEffect;
-use archkeel_facts::envelope::{Coverage, Evidence, EvidenceFacts, Facts, Role};
+use archkeel_facts::envelope::{
+    Coverage, Evidence, EvidenceFacts, Facts, FileFact, Input, OwnedFile, Role,
+};
 use archkeel_facts::identity::inside;
 use archkeel_facts::{CallFact, FactData, GapFact, Section, SymbolFact};
 
@@ -25,19 +27,22 @@ pub(crate) fn unique<'a, I: IntoIterator<Item = &'a str>>(
 ) -> Result<HashSet<&'a str>, String> {
     let mut seen = HashSet::new();
     let mut count = 0usize;
-    let mut empty = false;
     for value in values {
         count += 1;
-        empty |= value.is_empty();
         seen.insert(value);
     }
-    if seen.len() != count {
+    check_keys(label, seen.len() != count, seen.contains(""))?;
+    Ok(seen)
+}
+
+fn check_keys(label: &str, duplicate: bool, empty: bool) -> Result<(), String> {
+    if duplicate {
         return Err(format!("duplicate {label}"));
     }
     if empty {
         return Err(format!("empty {label}"));
     }
-    Ok(seen)
+    Ok(())
 }
 
 fn relative(path: &str, label: &str) -> Result<(), String> {
@@ -134,68 +139,94 @@ fn coverage_checks(coverage: &Coverage) -> Result<HashSet<&str>, String> {
     Ok(selected)
 }
 
-/// The facts that the record checks read: the ids, the inputs and the selected inputs.
+/// The checked indexes for one reply. Only selected non-module files can have an owner.
 pub(crate) struct Envelope<'a> {
+    pub(crate) files: HashMap<&'a str, &'a FileFact>,
+    pub(crate) by_path: HashMap<&'a str, &'a str>,
+    pub(crate) owned: HashMap<&'a str, &'a str>,
     pub(crate) inputs: HashSet<&'a str>,
-    pub(crate) selected_inputs: HashSet<&'a str>,
     pub(crate) file_ids: HashSet<&'a str>,
-    pub(crate) evidence_ids: HashSet<&'a str>,
+    pub(crate) evidence: HashMap<&'a str, &'a Evidence>,
     pub(crate) features: HashSet<&'a str>,
+}
+
+fn evidence_index(sites: &[Evidence]) -> Result<HashMap<&str, &Evidence>, String> {
+    let index: HashMap<_, _> = sites.iter().map(|site| (site.id.as_str(), site)).collect();
+    check_keys(
+        "evidence id",
+        index.len() != sites.len(),
+        index.contains_key(""),
+    )?;
+    Ok(index)
+}
+
+fn input_paths<'a>(
+    entries: &'a [Input],
+    selected: &HashSet<&str>,
+) -> Result<(HashSet<&'a str>, HashSet<&'a str>), String> {
+    let inputs = unique(
+        entries.iter().map(|item| item.path.as_str()),
+        "resolution input",
+    )?;
+    let selected_inputs: HashSet<&str> = entries
+        .iter()
+        .filter(|item| item.role == Role::Selected)
+        .map(|item| item.path.as_str())
+        .collect();
+    if !selected_inputs.is_subset(selected) {
+        return Err("selected input is outside selected coverage".to_owned());
+    }
+    Ok((inputs, selected_inputs))
 }
 
 /// Keep the validated sets for reference checks on the same reply.
 pub(crate) fn envelope(facts: &Facts) -> Result<Envelope<'_>, String> {
     decoder_checks(facts)?;
     let selected = coverage_checks(&facts.coverage)?;
-    let inputs = unique(
-        facts.inputs.iter().map(|item| item.path.as_str()),
-        "resolution input",
-    )?;
-    let selected_inputs: HashSet<&str> = facts
-        .inputs
-        .iter()
-        .filter(|item| item.role == Role::Selected)
-        .map(|item| item.path.as_str())
-        .collect();
-    if !selected_inputs.is_subset(&selected) {
-        return Err("selected input is outside selected coverage".to_owned());
-    }
+    let (inputs, selected_inputs) = input_paths(&facts.inputs, &selected)?;
     let file_ids = unique(facts.files.iter().map(|item| item.id.as_str()), "file id")?;
-    let modules = unique(
-        facts.files.iter().map(|item| item.module.as_str()),
+    let mut modules = HashMap::with_capacity(facts.files.len());
+    let mut by_path = HashMap::with_capacity(facts.files.len());
+    for file in &facts.files {
+        modules.insert(file.module.as_str(), file);
+        by_path.insert(file.rel_path.as_str(), file.module.as_str());
+    }
+    check_keys(
         "module identity",
+        modules.len() != facts.files.len(),
+        modules.contains_key(""),
     )?;
-    if !facts
-        .files
-        .iter()
-        .all(|item| selected_inputs.contains(item.rel_path.as_str()))
-    {
+    if !by_path.keys().all(|path| selected_inputs.contains(path)) {
         return Err("observed module needs a selected input".to_owned());
     }
     let files = facts.files.len() as u64;
     if files > facts.coverage.files_parsed {
         return Err("observed modules exceed parsed files".to_owned());
     }
-    owned_files(facts, &modules, &selected_inputs)?;
+    let owned = owned_files(&facts.owned_files, &modules, &by_path, &selected_inputs)?;
     // A parsed file that belongs to another module (a Dart part, AD-468) has no module of its own.
-    let owned = facts.owned_files.len() as u64;
-    if files.checked_add(owned) != Some(facts.coverage.files_parsed) {
+    if files.checked_add(owned.len() as u64) != Some(facts.coverage.files_parsed) {
         return Err("each parsed source file needs an observed module".to_owned());
     }
     if facts.coverage.full_scope && facts.coverage.files_parsed > 0 && files == 0 {
         return Err("complete parsed source needs an observed module".to_owned());
     }
-    let evidence_ids = unique(
-        facts.evidence.iter().map(|item| item.id.as_str()),
-        "evidence id",
-    )?;
-    evidence_checks(facts, &inputs)?;
+    let evidence = evidence_index(&facts.evidence)?;
+    evidence_checks(facts, &inputs, &evidence)?;
+    navigation_checks(facts, &evidence, &modules)?;
     let features = capability_checks(facts)?;
+    check_keys(
+        "module path",
+        by_path.len() != facts.files.len(),
+        by_path.contains_key(""),
+    )?;
     Ok(Envelope {
+        files: modules,
+        by_path,
+        owned,
         inputs,
-        selected_inputs,
         file_ids,
-        evidence_ids,
+        evidence,
         features,
     })
 }
@@ -203,33 +234,38 @@ pub(crate) fn envelope(facts: &Facts) -> Result<Envelope<'_>, String> {
 /// Each owned file (a Dart part, AD-468) is a selected input that is no module file, has one owner
 /// that is a module, and names a module that is no module. The store relies on these files for the
 /// evidence of a part and for the parsed count (AD-688), so the check is part of its minimum.
-fn owned_files(
-    facts: &Facts,
-    modules: &HashSet<&str>,
+fn owned_files<'a>(
+    parts: &'a [OwnedFile],
+    modules: &HashMap<&str, &FileFact>,
+    by_path: &HashMap<&str, &str>,
     selected_inputs: &HashSet<&str>,
-) -> Result<(), String> {
-    // The owned files are few (the parts of a library), so a scan of the modules is cheap.
-    let is_module_file = |path: &str| facts.files.iter().any(|file| file.rel_path == path);
-    let mut owned: HashSet<&str> = HashSet::new();
-    for file in &facts.owned_files {
-        if is_module_file(&file.rel_path)
-            || !modules.contains(file.owner.as_str())
-            || modules.contains(file.module.as_str())
-            || !owned.insert(file.rel_path.as_str())
+) -> Result<HashMap<&'a str, &'a str>, String> {
+    let mut owned = HashMap::with_capacity(parts.len());
+    for file in parts {
+        let path = file.rel_path.as_str();
+        let owner = file.owner.as_str();
+        if by_path.contains_key(path)
+            || !modules.contains_key(owner)
+            || modules.contains_key(file.module.as_str())
+            || owned.insert(path, owner).is_some()
         {
             return Err(format!(
                 "the owned file {} has no unique owner",
                 file.rel_path
             ));
         }
-        if !selected_inputs.contains(file.rel_path.as_str()) {
+        if !selected_inputs.contains(path) {
             return Err("an owned file needs a selected input".to_owned());
         }
     }
-    Ok(())
+    Ok(owned)
 }
 
-fn evidence_checks(facts: &Facts, inputs: &HashSet<&str>) -> Result<(), String> {
+fn evidence_checks(
+    facts: &Facts,
+    inputs: &HashSet<&str>,
+    by_id: &HashMap<&str, &Evidence>,
+) -> Result<(), String> {
     for entry in &facts.evidence {
         if !inside(&entry.file) {
             return Err("evidence path escapes source snapshot".to_owned());
@@ -241,11 +277,6 @@ fn evidence_checks(facts: &Facts, inputs: &HashSet<&str>) -> Result<(), String> 
             return Err("invalid evidence range".to_owned());
         }
     }
-    let by_id: HashMap<&str, &Evidence> = facts
-        .evidence
-        .iter()
-        .map(|item| (item.id.as_str(), item))
-        .collect();
     for file in &facts.files {
         match by_id.get(file.evidence_id.as_str()) {
             None => return Err("file has dangling evidence reference".to_owned()),
@@ -255,8 +286,7 @@ fn evidence_checks(facts: &Facts, inputs: &HashSet<&str>) -> Result<(), String> 
             Some(_) => {}
         }
     }
-    signature_references(facts, &by_id)?;
-    navigation_checks(facts, &by_id)
+    signature_references(facts, by_id)
 }
 
 fn signature_references(facts: &Facts, by_id: &HashMap<&str, &Evidence>) -> Result<(), String> {
@@ -298,15 +328,14 @@ fn signature_range(site: &Evidence) -> Result<(), String> {
         .ok_or_else(|| "invalid signature evidence range".to_owned())
 }
 
-fn navigation_checks(facts: &Facts, by_id: &HashMap<&str, &Evidence>) -> Result<(), String> {
+fn navigation_checks(
+    facts: &Facts,
+    by_id: &HashMap<&str, &Evidence>,
+    files: &HashMap<&str, &FileFact>,
+) -> Result<(), String> {
     if facts.source_call_candidates.is_empty() {
         return Ok(());
     }
-    let files: HashMap<_, _> = facts
-        .files
-        .iter()
-        .map(|file| (file.module.as_str(), file.rel_path.as_str()))
-        .collect();
     let mut calls = HashMap::new();
     let mut symbols = HashMap::new();
     for section in &facts.sections {
@@ -341,8 +370,8 @@ fn navigation_checks(facts: &Facts, by_id: &HashMap<&str, &Evidence>) -> Result<
                 && data.expression == candidate.expression
                 && declaration.qualified_name == Some(candidate.target.as_str())
                 && target_module == candidate.target_module
-                && call_site.file == *source_file
-                && declaration_site.file == *target_file
+                && call_site.file == source_file.rel_path
+                && declaration_site.file == target_file.rel_path
                 && symbol_site.file == declaration_site.file
                 && symbol_site.line == declaration_site.line;
             record.then_some(())
@@ -389,19 +418,7 @@ pub(crate) fn source(facts: &EvidenceFacts) -> Result<(), String> {
         digest(&input.digest, "input.digest")?;
     }
     let selected = coverage_checks(&facts.coverage)?;
-    let inputs = unique(
-        facts.inputs.iter().map(|input| input.path.as_str()),
-        "resolution input",
-    )?;
-    let selected_inputs: HashSet<_> = facts
-        .inputs
-        .iter()
-        .filter(|input| input.role == Role::Selected)
-        .map(|input| input.path.as_str())
-        .collect();
-    if !selected_inputs.is_subset(&selected) {
-        return Err("selected input is outside selected coverage".to_owned());
-    }
+    let (inputs, selected_inputs) = input_paths(&facts.inputs, &selected)?;
     let observed = unique(
         facts.sources.iter().map(|source| source.rel_path.as_str()),
         "source path",
@@ -410,10 +427,7 @@ pub(crate) fn source(facts: &EvidenceFacts) -> Result<(), String> {
         facts.sources.iter().map(|source| source.id.as_str()),
         "source id",
     )?;
-    let evidence = unique(
-        facts.evidence.iter().map(|site| site.id.as_str()),
-        "evidence id",
-    )?;
+    let by_id = evidence_index(&facts.evidence)?;
     unique(
         facts.entities.iter().map(|entity| entity.id.as_str()),
         "entity id",
@@ -428,7 +442,6 @@ pub(crate) fn source(facts: &EvidenceFacts) -> Result<(), String> {
     {
         return Err("source paths disagree with selected coverage".to_owned());
     }
-    let by_id: HashMap<_, _> = facts.evidence.iter().map(|site| (&site.id, site)).collect();
     let files: HashMap<_, _> = facts
         .sources
         .iter()
@@ -439,7 +452,7 @@ pub(crate) fn source(facts: &EvidenceFacts) -> Result<(), String> {
             || !inputs.contains(source.rel_path.as_str())
             || !selected_inputs.contains(source.rel_path.as_str())
             || by_id
-                .get(&source.evidence_id)
+                .get(source.evidence_id.as_str())
                 .is_none_or(|site| site.file != source.rel_path)
         {
             return Err("source needs a selected input and file evidence".to_owned());
@@ -458,10 +471,9 @@ pub(crate) fn source(facts: &EvidenceFacts) -> Result<(), String> {
         let Some(file) = files.get(&entity.source_id) else {
             return Err("entity needs an observed source".to_owned());
         };
-        if !evidence.contains(entity.evidence_id.as_str())
-            || by_id
-                .get(&entity.evidence_id)
-                .is_none_or(|site| site.file != file.rel_path)
+        if by_id
+            .get(entity.evidence_id.as_str())
+            .is_none_or(|site| site.file != file.rel_path)
         {
             return Err("entity evidence disagrees with its source".to_owned());
         }

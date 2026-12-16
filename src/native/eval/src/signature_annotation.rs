@@ -12,6 +12,10 @@ use archkeel_contract::DeclaredType;
 pub(crate) use crate::annotation_core::Compared;
 use crate::annotation_core::{all, builtin, split_balanced, wrapped_by, Delims};
 
+pub(super) fn short_name(qualified: &str) -> &str {
+    qualified.rsplit('.').next().unwrap_or(qualified)
+}
+
 /// The source language syntax used to parse and compare written type annotations.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Language {
@@ -31,6 +35,8 @@ pub struct MismatchedSignature {
     pub component: String,
     /// The declared operation.
     pub operation: String,
+    /// The component-relative path of the declaration that differs.
+    pub declaration: String,
     /// The declared binding of the operation, e.g. `billing.api:charge`, when present.
     pub binding: Option<String>,
     /// The place of the difference: a parameter, `parameters`, `return` or `async`.
@@ -156,6 +162,7 @@ fn compare_in(declared: &DeclaredType, found: &Annotation) -> Compared {
         }
         DeclaredType::Optional(inner) => optional(inner, found),
         DeclaredType::List(inner) => arguments(&["list", "List"], found, &[inner]),
+        DeclaredType::Set(_) => Compared::Unmapped,
         DeclaredType::Map(key, value) => arguments(&["dict", "Dict"], found, &[key, value]),
         DeclaredType::Tuple(items) => {
             let wanted: Vec<&DeclaredType> = items.iter().collect();
@@ -279,12 +286,6 @@ fn parse_rust(raw: &str) -> Option<RustType> {
         }
         let args = parts
             .into_iter()
-            .map(str::trim)
-            .filter(|s| {
-                !s.strip_prefix('\'').is_some_and(|id| {
-                    !id.is_empty() && id.chars().all(|c| c.is_alphanumeric() || c == '_')
-                })
-            })
             .map(parse_rust)
             .collect::<Option<Vec<_>>>()?;
         return Some(RustType::Path(segments, args));
@@ -293,12 +294,19 @@ fn parse_rust(raw: &str) -> Option<RustType> {
 }
 
 fn std_last(segs: &[String]) -> Option<&str> {
+    let name = segs.last()?.as_str();
+    if matches!(name, "BTreeSet" | "HashSet") {
+        return (segs.len() == 1
+            || segs == ["std", "collections", name]
+            || segs == ["alloc", "collections", "BTreeSet"])
+        .then_some(name);
+    }
     let ok = segs.len() == 1
         || matches!(
             segs.first().map(String::as_str),
             Some("std" | "core" | "alloc")
         );
-    ok.then(|| segs.last().map(String::as_str)).flatten()
+    ok.then_some(name)
 }
 
 fn rust_other(found: &RustType) -> Compared {
@@ -308,7 +316,8 @@ fn rust_other(found: &RustType) -> Compared {
             if rust_builtin(found).is_some()
                 || matches!(
                     (std_last(s), a.len()),
-                    (Some("Option" | "Vec"), 1) | (Some("HashMap" | "BTreeMap" | "Result"), 2)
+                    (Some("Option" | "Vec" | "BTreeSet" | "HashSet"), 1)
+                        | (Some("HashMap" | "BTreeMap" | "Result"), 2)
                 ) =>
         {
             Compared::Differ
@@ -376,6 +385,7 @@ fn compare_rust(declared: &DeclaredType, found: &RustType) -> Compared {
             RustType::Slice(elem) => compare_rust(inner, elem),
             _ => rust_generic(&["Vec"], found, &[inner]),
         },
+        DeclaredType::Set(inner) => rust_generic(&["BTreeSet", "HashSet"], found, &[inner]),
         DeclaredType::Map(k, v) => rust_generic(&["HashMap", "BTreeMap"], found, &[k, v]),
         DeclaredType::Result(ok, err) => rust_generic(&["Result"], found, &[ok, err]),
         DeclaredType::Tuple(items) => match found {
@@ -395,6 +405,7 @@ pub(crate) fn text(declared: &DeclaredType) -> String {
         DeclaredType::Name(name) => name.clone(),
         DeclaredType::Optional(inner) => format!("optional<{}>", text(inner)),
         DeclaredType::List(inner) => format!("list<{}>", text(inner)),
+        DeclaredType::Set(inner) => format!("set<{}>", text(inner)),
         DeclaredType::Map(key, value) => format!("map<{}, {}>", text(key), text(value)),
         DeclaredType::Result(ok, error) => format!("result<{}, {}>", text(ok), text(error)),
         DeclaredType::Tuple(items) => {

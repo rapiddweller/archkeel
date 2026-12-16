@@ -46,9 +46,10 @@ export function canOpenScope(item: StudioItem): boolean {
     : ["system", "part", "component", "layer", "directory", "file_group", "module", "class"].includes(item.kind);
 }
 
-export function mapScope(item: StudioItem, tree = false): "components" | "hierarchy" | "contents" {
+export function mapScope(item: StudioItem, discovery = false): "components" | "hierarchy" | "contents" {
+  if (discovery && (item.id === system.id || item.kind === "file_group")) return "hierarchy";
   if (item.id === system.id || item.kind === "part") return "components";
-  return tree ? "hierarchy" : "contents";
+  return "contents";
 }
 
 interface ScopeState {
@@ -80,11 +81,10 @@ interface ScopeState {
   preserveSelection?: boolean;
 }
 
-// `text` set: find the endpoint of a relation by name. `text` absent: open the definition with this id.
 interface Reveal {
   id: string;
   from: StudioItem;
-  text?: string;
+  definition: boolean;
 }
 
 export function initialScope(view: ScopeState["view"] = "system"): ScopeState {
@@ -137,21 +137,13 @@ export function finishScope(
   if (!scope) {
     return failScope(state, request, "The map does not publish the requested scope chain.");
   }
-  return {
-    ...state, target, scope, response, view: state.requestedView, status: "ready",
-    selection: state.after ?? (state.preserveSelection ? state.selection : null),
-    interfaceId: state.preserveSelection && state.after === null ? state.interfaceId : null,
-    edge: state.preserveSelection && state.after === null ? state.edge : null,
-    bundle: state.preserveSelection && state.after === null ? state.bundle : null,
-    relationshipContext: state.preserveSelection && state.after === null ? state.relationshipContext : null,
-    entity: state.preserveSelection && state.after === null ? state.entity : null,
-    error: null,
-    after: null, reveal: null, back: null, revealError: null, preserveSelection: false,
-  };
+  return readyScopeState(state, request, target, scope, response);
 }
 
 // A new choice replaces the selection and drops everything that belonged to the previous one.
 export function choose(state: ScopeState, selection: StudioItem | null, patch: Partial<ScopeState> = {}): ScopeState {
+  const focus = patch.relationshipContext?.focus;
+  if (focus && focus.snapshot !== state.response?.snapshot) return state;
   return {
     ...state, selection, interfaceId: null, edge: null, bundle: null, relationshipContext: null, entity: null,
     ...(state.status === "loading" && !state.preserveSelection ? { after: selection } : {}),
@@ -196,7 +188,10 @@ export function readyScopeState(
   response?: MapResponse,
 ): ScopeState {
   if (previous.request !== request) return previous;
+  const changed = response && previous.response && previous.response.snapshot !== response.snapshot;
   const keep = previous.preserveSelection && previous.after === null;
+  const focus = previous.relationshipContext?.focus;
+  const keepRelationship = keep && (!focus || focus.snapshot === (response ?? previous.response)?.snapshot);
   return {
     ...previous,
     target: owner,
@@ -204,11 +199,11 @@ export function readyScopeState(
     ...(response ? { response } : {}),
     view: previous.requestedView,
     status: "ready",
-    selection: previous.after ?? (previous.preserveSelection ? previous.selection : null),
+    selection: keep ? previous.selection : changed ? null : previous.after,
     interfaceId: keep ? previous.interfaceId : null,
     edge: keep ? previous.edge : null,
     bundle: keep ? previous.bundle : null,
-    relationshipContext: keep ? previous.relationshipContext : null,
+    relationshipContext: keepRelationship ? previous.relationshipContext : null,
     entity: keep ? previous.entity : null,
     error: null,
     after: null,

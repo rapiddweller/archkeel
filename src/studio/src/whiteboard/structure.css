@@ -100,6 +100,22 @@ li > .ak-inventory-open span { margin-left: 4px; }
 .ak-inventory > header input { flex: 1; min-width: 0; max-width: 420px; padding: 9px 12px; }
 .ak-inventory-section h3 { font-size: 15px; letter-spacing: -.015em; }
 .ak-inventory-section h3 span { font-size: 12px; }
+.ak-discovery { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.ak-discovery :is(.ak-wb-stereotype, .ak-wb-compartment, .ak-file-location, .react-flow__edge-text) { font-size: 12px; }
+.ak-discovery .ak-wb-stereotype { line-height: 14px; overflow-wrap: anywhere; max-height: 28px; overflow: hidden; }
+.ak-discovery [data-kind=directory] .ak-wb-name { line-height: 18px; }
+.ak-discovery [data-kind=directory] .ak-wb-compartment { margin-top: 2px; padding-top: 2px; line-height: 14px; }
+.ak-discovery > header { position: relative; display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; padding: 6px 16px; }
+.ak-discovery > header strong { color: var(--wb-warn); }
+.ak-discovery > header input { margin-left: auto; width: 14rem; min-width: 0; padding: 7px 10px; }
+.ak-discovery > header button { width: 100%; padding: 8px; }
+.ak-discovery > header:has(> ul) details ul { display: none; }
+.ak-discovery > header ul {
+  position: absolute; z-index: 4; top: 100%; right: 12px; margin: 0; list-style: none;
+  width: min(520px, 94%); max-height: 42vh; overflow: auto; padding: 8px; box-sizing: border-box;
+  background: var(--wb-card); border: 1px solid var(--wb-divider); border-radius: 8px;
+}
+.ak-discovery > header li { padding: 6px; overflow-wrap: anywhere; }
 .ak-package-boundary > section { margin: 12px; }
 .ak-group-heading { width: 100%; padding: 12px; border: 0; background: var(--wb-group-head); }
 .ak-group-heading svg { width: 20px; height: 20px; color: var(--wb-focus); }
@@ -179,6 +195,7 @@ li > .ak-inventory-open span { margin-left: 4px; }
 .ak-focus-card .ak-wb-card { border: 2px solid var(--wb-focus); background: var(--wb-group-head); }
 .ak-wb-stage .ak-wb-card[data-kind=module] { border-radius: 8px; }
 .ak-wb-stage .ak-wb-card[data-kind=module] .ak-wb-name { font-size: 14px; margin-block: 4px; white-space: normal; overflow-wrap: anywhere; }
+.ak-discovery .ak-wb-stage .ak-wb-card .ak-wb-name { font-size: 16px; }
 .ak-file-location { display: block; padding: 0 8px; color: var(--wb-muted); font: 11px ui-monospace, monospace; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; direction: rtl; text-align: left; }
 @container (max-width: 930px) {
   .ak-file-nav { position: absolute; z-index: 4; width: 100%; flex-direction: row; align-items: center; gap: 6px; padding: 6px; box-sizing: border-box; }

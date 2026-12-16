@@ -373,7 +373,10 @@ fn coverage_and_access_evidence_are_independent_of_rule_verdicts() {
             evidence: Vec::new(),
             ..access.clone()
         },
-        access.clone(),
+        AccessConformanceRow {
+            reason: Some("missing binding: producer detail: nested".into()),
+            ..access.clone()
+        },
         access.clone(),
         AccessConformanceRow {
             verdict: AccessConformanceVerdict::Covered,
@@ -403,11 +406,7 @@ fn coverage_and_access_evidence_are_independent_of_rule_verdicts() {
     assert_eq!(result["coverage"][0]["states"]["source"], "partial");
     assert_eq!(result["undecided_accesses"], 3);
     assert_eq!(result["undecided_evidence_ids"], 1);
-    let cause = &result["access_causes"][0];
-    assert_eq!(cause["count"], 3);
-    assert_eq!(cause["example"]["rule"], "REQ");
-    assert_eq!(cause["example"]["evidence"], json!(["E1"]));
-    assert_eq!(cause["locations"][0]["line"], 11);
+    check_access_group(&result);
     let complete = read(json!({"coverage": [{"snapshot":{}, "states":{
         "source":"complete", "windows":"complete", "source_calls":"complete"
     }}, {"snapshot":{}}]}));
@@ -415,6 +414,19 @@ fn coverage_and_access_evidence_are_independent_of_rule_verdicts() {
     assert!(complete["coverage"][1]["states"].is_null());
     assert_eq!(complete["undecided_accesses"], 3);
     assert_eq!(published(true)["applied_premises"], 1);
+}
+
+fn check_access_group(result: &Value) {
+    let cause = &result["access_causes"][0];
+    assert_eq!(cause["count"], 3);
+    assert_eq!(cause["example"]["rule"], "REQ");
+    assert_eq!(cause["example"]["reason"], "missing binding");
+    assert_eq!(
+        result["access_conformance"]["items"][1]["reason"],
+        "missing binding: producer detail: nested"
+    );
+    assert_eq!(cause["example"]["evidence"], json!(["E1"]));
+    assert_eq!(cause["locations"][0]["line"], 11);
 }
 
 #[test]

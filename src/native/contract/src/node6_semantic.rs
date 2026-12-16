@@ -14,6 +14,7 @@ use crate::node6_parse::Node6;
 use crate::node6_parts::Parts;
 pub(crate) use crate::node6_parts::{parts, Entry};
 use crate::node6_projection::{held, LIFECYCLE_CAPABILITY};
+use crate::node6_signatures::Owner;
 
 /// A declaration that this build reads but cannot check (AD-3405, projection table). A verdict must not rest on it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -22,7 +23,7 @@ pub struct Hold {
     pub capability: &'static str,
     /// The component that declares the item.
     pub component: String,
-    /// The declared item: `interface.operation` or the type name.
+    /// The declaration path for operations and methods, or the item name.
     pub item: String,
     /// The field of the marker-6 types, `Type.field`, that the projection drops.
     pub field: &'static str,
@@ -184,7 +185,7 @@ fn holds_of(parts: &Parts<'_>, has_consumer: bool) -> Vec<Hold> {
         for op in &interface.operations.0 {
             holds.operation(
                 op,
-                &format!("{}.{}", interface.id.as_str(), op.name.as_str()),
+                &Owner::Interface(interface.id.as_str()).declaration(op.name.as_str()),
             );
         }
     }
@@ -207,7 +208,7 @@ fn holds_of(parts: &Parts<'_>, has_consumer: bool) -> Vec<Hold> {
             name,
         );
         for method in data.methods() {
-            let item = format!("{name}.{}", method.name.as_str());
+            let item = Owner::Type(name).declaration(method.name.as_str());
             holds.field("DataType.methods", true, &item);
             holds.operation(method, &item);
         }

@@ -9,15 +9,41 @@ use crate::survey::binders::Binders;
 use crate::survey::value::assignment_parts;
 use archkeel_facts::{ImportFact, Record};
 use ruff_python_ast::visitor::{self, Visitor};
-use ruff_python_ast::{Expr, Stmt};
+use ruff_python_ast::{Arguments, Expr, Stmt};
 use std::collections::{HashMap, HashSet};
 
 #[derive(Default)]
 pub(super) struct Receivers {
+    pub(super) library_values: HashSet<String>,
     pub(super) escaped: Inputs,
     pub(super) returned: Inputs,
     sources: HashMap<String, Inputs>,
+    pub(super) direct: HashSet<String>,
+    pub(super) projected: HashSet<String>,
+    named_writes: HashMap<String, Projection>,
+    computed_writes: Projection,
     runner_owners: HashSet<String>,
+}
+
+#[derive(Default)]
+struct Projection {
+    aliases: HashSet<String>,
+    origins: HashSet<String>,
+}
+
+impl Projection {
+    fn add(&mut self, inputs: &Inputs) {
+        self.aliases.extend(inputs.names.iter().cloned());
+        self.origins.extend(inputs.projected.iter().cloned());
+    }
+
+    fn resolve(&mut self, sources: &HashMap<String, Inputs>) {
+        follow_names(sources, &mut self.aliases, |inputs| {
+            self.origins.extend(inputs.projected.iter().cloned());
+        });
+        expand(sources, &mut self.origins);
+        self.aliases.clear();
+    }
 }
 
 #[derive(Default)]
@@ -25,6 +51,8 @@ pub(super) struct Inputs {
     names: HashSet<String>,
     callees: HashSet<String>,
     receivers: HashSet<String>,
+    exposed_classes: HashSet<String>,
+    projected: HashSet<String>,
 }
 
 // A returned call gives the caller its result, not its callee. A projection
@@ -34,11 +62,16 @@ impl<'a> Visitor<'a> for Inputs {
         match expr {
             Expr::Call(call) => {
                 Roots(&mut self.callees).visit_expr(&call.func);
+                // An escaping result can expose the class of any argument.
+                Roots(&mut self.projected).visit_arguments(&call.arguments);
                 self.visit_arguments(&call.arguments);
             }
             Expr::Attribute(attr) => {
                 self.names.insert(attr.attr.to_string());
                 Roots(&mut self.receivers).visit_expr(&attr.value);
+                if attr.attr.starts_with("__") {
+                    Roots(&mut self.exposed_classes).visit_expr(&attr.value);
+                }
             }
             Expr::Name(name) => {
                 self.names.insert(name.id.to_string());
@@ -65,6 +98,28 @@ impl<'a> Visitor<'a> for Roots<'_> {
     }
 }
 
+pub(super) fn builtin_type(expr: &Expr, binders: &Binders) -> bool {
+    matches!(expr, Expr::Name(n)
+        if builtin_roles::has(n.id.as_str(), Role::WRITTEN_TYPE)
+            && binders.builtin_visible(n.id.as_str()))
+}
+
+// A type check passes its subject to the target's metaclass hooks.
+pub(super) fn type_check<'a>(
+    call: &'a ruff_python_ast::ExprCall,
+    binders: &Binders,
+) -> Option<(&'a Expr, &'a Expr)> {
+    let [subject, target] = call.arguments.args.as_ref() else {
+        return None;
+    };
+    (call.arguments.keywords.is_empty()
+        && !matches!(subject, Expr::Starred(_))
+        && !matches!(target, Expr::Starred(_))
+        && matches!(call.func.as_ref(), Expr::Name(n)
+            if matches!(n.id.as_str(), "isinstance" | "issubclass") && binders.builtin_visible(&n.id)))
+        .then_some((subject, target))
+}
+
 impl Receivers {
     // All imports, including sources outside the selected package, contribute possible
     // origins. Only the import resolver can establish a binding.
@@ -79,9 +134,21 @@ impl Receivers {
         self.link(binding, data.target_module.as_str());
     }
 
-    pub(super) fn expression(&mut self, expr: &Expr, binders: &Binders) {
+    pub(super) fn expression(&mut self, expr: &Expr, binders: &Binders, in_annotation: bool) {
         match expr {
-            Expr::Call(call) => self.escaped.visit_arguments(&call.arguments),
+            Expr::Call(call) => {
+                if let Some((subject, _)) = type_check(call, binders) {
+                    // Pass the value, not the constructor that returned it.
+                    self.returned.visit_expr(subject);
+                } else {
+                    self.call_arguments(&call.arguments);
+                }
+            }
+            // The annotation reader resolves type arguments. Runtime subscription
+            // passes the key to user code, including a locally declared class.
+            Expr::Subscript(sub) if !in_annotation && !builtin_type(&sub.value, binders) => {
+                self.subscription_key(&sub.slice, binders);
+            }
             Expr::BinOp(op) => self.operands(&op.left, &op.right, binders),
             Expr::Yield(_) | Expr::YieldFrom(_) => self.returned.visit_expr(expr),
             Expr::Named(node) => self.assignment(&node.target, &node.value),
@@ -89,22 +156,73 @@ impl Receivers {
         }
     }
 
+    fn call_arguments(&mut self, args: &Arguments) {
+        if args.len() < 2 {
+            self.escaped.visit_arguments(args);
+            return;
+        }
+        let values = || args.iter_source_order().map(|arg| arg.value());
+        let variables = values().filter(|arg| arg.is_name_expr()).count();
+        // A variable cannot supply both the projected receiver and its member.
+        let receiver = |arg: &Expr| {
+            (arg.is_call_expr() && variables > 0) || (arg.is_name_expr() && variables > 1)
+        };
+        let mut inputs = Inputs::default();
+        for arg in values().filter(|arg| receiver(arg)) {
+            inputs.visit_expr(arg);
+        }
+        self.computed_writes.add(&inputs);
+        for arg in values().filter(|arg| !receiver(arg)) {
+            inputs.visit_expr(arg);
+        }
+        for name in values().filter_map(Expr::as_string_literal_expr) {
+            self.named_writes
+                .entry(name.value.to_str().to_owned())
+                .or_default()
+                .add(&inputs);
+        }
+        self.escaped.names.extend(inputs.names);
+        self.escaped.callees.extend(inputs.callees);
+        self.escaped.receivers.extend(inputs.receivers);
+        self.escaped.exposed_classes.extend(inputs.exposed_classes);
+        self.escaped.projected.extend(inputs.projected);
+    }
+
+    pub(super) fn projected_write(&self, class: &str, member: &str) -> bool {
+        self.computed_writes.origins.contains(class)
+            || self
+                .named_writes
+                .get(member)
+                .is_some_and(|p| p.origins.contains(class))
+    }
+
+    fn subscription_key(&mut self, expr: &Expr, binders: &Binders) {
+        match expr {
+            Expr::Tuple(t) => t
+                .elts
+                .iter()
+                .for_each(|item| self.subscription_key(item, binders)),
+            Expr::List(l) => l
+                .elts
+                .iter()
+                .for_each(|item| self.subscription_key(item, binders)),
+            Expr::Subscript(_) => {}
+            _ if builtin_type(expr, binders) => {}
+            _ => self.escaped.visit_expr(expr),
+        }
+    }
+
     // Both forward and reflected dispatch can give an operand to user code.
     // A literal or visible builtin type cannot retain its peer.
     fn operands(&mut self, left: &Expr, right: &Expr, binders: &Binders) {
-        let inert = |expr: &Expr| {
-            expr.is_literal_expr()
-                || matches!(expr, Expr::Name(n)
-                if builtin_roles::has(n.id.as_str(), Role::WRITTEN_TYPE)
-                    && binders.builtin_visible(n.id.as_str()))
-        };
+        let inert = |expr: &Expr| expr.is_literal_expr() || builtin_type(expr, binders);
         if !inert(left) && !inert(right) {
             self.escaped.visit_expr(left);
             self.escaped.visit_expr(right);
         }
     }
 
-    pub(super) fn aliases(&mut self, stmt: &Stmt, binders: &Binders) {
+    pub(super) fn aliases(&mut self, stmt: &Stmt, binders: &Binders, function: Option<&str>) {
         if let Some((targets, Some(value))) = assignment_parts(stmt) {
             for target in targets {
                 self.assignment(target, value);
@@ -125,8 +243,12 @@ impl Receivers {
             // The caller can obtain a result by implicit dispatch. No written
             // function name is required at that site.
             Stmt::Return(node) => {
-                if let Some(value) = &node.value {
-                    self.returned.visit_expr(value);
+                let Some(value) = &node.value else { return };
+                self.returned.visit_expr(value);
+                // Follow factory inputs only when a caller exposes the result.
+                if let Some(name) = function {
+                    Roots(&mut self.sources.entry(name.to_owned()).or_default().callees)
+                        .visit_expr(value);
                 }
             }
             _ => {}
@@ -168,16 +290,28 @@ impl Receivers {
     pub(super) fn propagate(&mut self) {
         // A returned value follows aliases. A projection or write follows
         // every input, including a constructor.
-        let mut pending: Vec<_> = self.returned.names.drain().collect();
-        while let Some(name) = pending.pop() {
-            if !self.returned.names.insert(name.clone()) {
-                continue;
-            }
-            if let Some(inputs) = self.sources.get(&name) {
-                self.escaped.names.extend(inputs.receivers.iter().cloned());
-                pending.extend(inputs.names.iter().cloned());
-            }
-        }
+        let exposed = &mut self.escaped.exposed_classes;
+        let projected = &mut self.projected;
+        projected.extend(self.escaped.projected.drain());
+        projected.extend(self.returned.projected.drain());
+        exposed.extend(self.returned.exposed_classes.drain());
+        follow_names(&self.sources, &mut self.returned.names, |inputs| {
+            self.escaped
+                .receivers
+                .extend(inputs.receivers.iter().cloned());
+            exposed.extend(inputs.exposed_classes.iter().cloned());
+            projected.extend(inputs.projected.iter().cloned());
+        });
+        // A method value or a construction result is not the class itself.
+        self.direct = self.escaped.names.clone();
+        follow_names(&self.sources, &mut self.direct, |inputs| {
+            exposed.extend(inputs.exposed_classes.iter().cloned());
+            projected.extend(inputs.projected.iter().cloned());
+        });
+        self.direct.extend(self.returned.names.iter().cloned());
+        expand(&self.sources, exposed);
+        expand(&self.sources, projected);
+        self.direct.extend(exposed.drain());
         self.escaped.names.extend(self.returned.receivers.drain());
         self.escaped.names.extend(self.escaped.receivers.drain());
         self.escaped.names.extend(self.escaped.callees.drain());
@@ -185,12 +319,34 @@ impl Receivers {
         // and re-exports as an ordinary receiver. Expand each origin set once.
         expand(&self.sources, &mut self.escaped.names);
         expand(&self.sources, &mut self.runner_owners);
+        expand(&self.sources, &mut self.library_values);
         self.escaped.names.extend(self.returned.names.drain());
+        self.computed_writes.resolve(&self.sources);
+        for projection in self.named_writes.values_mut() {
+            projection.resolve(&self.sources);
+        }
         self.sources.clear();
     }
 
     pub(super) fn contains(&self, name: &str) -> bool {
         self.escaped.names.contains(name)
+    }
+}
+
+fn follow_names(
+    sources: &HashMap<String, Inputs>,
+    roots: &mut HashSet<String>,
+    mut projections: impl FnMut(&Inputs),
+) {
+    let mut pending: Vec<_> = roots.drain().collect();
+    while let Some(name) = pending.pop() {
+        if !roots.insert(name.clone()) {
+            continue;
+        }
+        if let Some(inputs) = sources.get(&name) {
+            projections(inputs);
+            pending.extend(inputs.names.iter().cloned());
+        }
     }
 }
 

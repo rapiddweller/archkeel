@@ -65,8 +65,9 @@ def test_real_core_member_uses_violation_is_uncovered_and_never_covered(
         {"kind": "denied_member", "type_name": "Item", "member": "secret"}
     ]
     assert denied[0]["guidance"] == (
-        "Add the member `secret` of the type `Item` to `uses` in the grant `requires.provider` "
-        "of the component `consumer`."
+        "Check whether `consumer` needs `Item.secret`. Prefer an existing public operation. "
+        "If the owner approves direct access, add `secret` to `uses` for `Item` "
+        "in `requires.provider`."
     )
     assert any(
         f["cause"] == "dependency member access not granted"

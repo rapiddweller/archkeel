@@ -39,7 +39,7 @@ fn request(base: Option<&[u8]>) -> Value {
 fn frame(value: &Value) -> (Value, bool, String) {
     match answer(value.to_string().as_bytes()) {
         Ok(answered) => {
-            let frame = Value::Object(answered.frame);
+            let frame = answered.frame.json();
             let reason = frame["unsupported"]["rules"]["base"]
                 .as_str()
                 .unwrap_or_default()

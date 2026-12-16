@@ -687,6 +687,10 @@
           "type": "text"
         },
         {
+          "name": "declaration",
+          "type": "text"
+        },
+        {
           "name": "binding",
           "type": {
             "optional": "text"
@@ -1748,7 +1752,12 @@
       "fields": [
         {
           "name": "model",
-          "type": "text"
+          "type": {
+            "result": [
+              "native-model.Model",
+              "native-model.Reason"
+            ]
+          }
         },
         {
           "name": "tree_hold",
@@ -1778,6 +1787,12 @@
           "type": {
             "optional": "native-contract.FixedRuntimeLoadRule"
           }
+        },
+        {
+          "name": "window_reviews",
+          "type": {
+            "optional": "WindowReviews"
+          }
         }
       ]
     },
@@ -1792,7 +1807,12 @@
         },
         {
           "name": "model",
-          "type": "text"
+          "type": {
+            "result": [
+              "native-model.Model",
+              "native-model.Reason"
+            ]
+          }
         },
         {
           "name": "contract_gap",
@@ -1897,6 +1917,7 @@
           "members": [
             "binding",
             "component",
+            "declaration",
             "errors",
             "is_async",
             "operation",
@@ -2130,8 +2151,8 @@
     },
     {
       "component": "native-facts",
-      "rationale": "Eval identifies records with stable_id and binds external user reviews with sha256_hex. Read identifier text for module comparisons.",
-      "decided_by": "agent",
+      "rationale": "Identify records, bind external user reviews and compare module names. Use the canonical reason for an unproven binding (AD-4030).",
+      "decided_by": "architect",
       "through": [
         "public.stable_id",
         "public.sha256_hex"
@@ -2232,6 +2253,12 @@
           "members": []
         },
         {
+          "type": "Unproven",
+          "members": [
+            "as_str"
+          ]
+        },
+        {
           "type": "Use",
           "members": []
         }
@@ -2239,8 +2266,8 @@
     },
     {
       "component": "native-model",
-      "rationale": "eval reads ownership, topology, evidence, and UML interfaces from model.",
-      "decided_by": "agent",
+      "rationale": "Read ownership, topology, evidence and UML interfaces from Model. Explain unproven bindings with their builds and evidence (AD-4030). Cite the symbol edge reason only to explain an undecided access (AD-4054). Count an exact console binding as a user (AD-4061). Read the measured graph and the owners of observed modules. Graph members need separate permission.",
+      "decided_by": "architect",
       "through": [
         "ownership.claims",
         "ownership.in_scope",
@@ -2359,6 +2386,8 @@
           "type": "Model",
           "members": [
             "default_rules",
+            "graph",
+            "module_owners",
             "semantic_target",
             "window_component"
           ]
@@ -2426,7 +2455,9 @@
         },
         {
           "type": "PublicItem",
-          "members": []
+          "members": [
+            "console_scripts"
+          ]
         },
         {
           "type": "ReachEvidence",
@@ -2438,7 +2469,10 @@
         },
         {
           "type": "RelatedSignature",
-          "members": []
+          "members": [
+            "declared",
+            "relation"
+          ]
         },
         {
           "type": "Resolved",
@@ -2462,11 +2496,15 @@
         },
         {
           "type": "SignatureRelation",
-          "members": []
+          "members": [
+            "UnprovenBinding"
+          ]
         },
         {
           "type": "SymbolEdge",
-          "members": []
+          "members": [
+            "reason"
+          ]
         },
         {
           "type": "SymbolEntity",

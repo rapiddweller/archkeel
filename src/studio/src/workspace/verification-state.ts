@@ -73,12 +73,12 @@ export function useVerificationState(input: {
   }, [verificationRequest]);
 
   useEffect(() => {
-    if (!verificationHead?.has_previous) {
+    if (!verificationHead?.previous_snapshot) {
       setVerificationPrevious(null);
       return;
     }
     let current = true;
-    void fetchPreviousVerification().then(
+    void fetchPreviousVerification(verificationHead.previous_snapshot).then(
       page => { if (current) setVerificationPrevious(page); },
       () => { if (current) setVerificationPrevious(null); },
     );

@@ -31,6 +31,8 @@ pub struct WorkspaceMembers {
     pub names: BTreeSet<String>,
     /// Member directories whose edges can pass through an outside crate.
     pub held: BTreeSet<String>,
+    /// Validated test-only features by repository-relative member directory (AD-4100).
+    pub test_features: BTreeMap<String, BTreeSet<String>>,
     /// Root-relative test targets, grouped by the member that Cargo named.
     pub test_targets: BTreeMap<String, BTreeSet<String>>,
 }

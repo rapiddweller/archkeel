@@ -4,6 +4,7 @@ import { paddedLabel, SourceExcerpt } from "../inspector/SourceExcerpt.js";
 import { stepProof, storyStatus } from "./proof.js";
 import { StepDetails, StoryCaption } from "./StepDetails.js";
 import { StoryBoard } from "./StoryBoard.js";
+import { StoryTransitions } from "./StoryTransitions.js";
 import { StoryChat } from "./StoryChat.js";
 import type { Story } from "./use-story.js";
 
@@ -39,8 +40,8 @@ function useStoryKeys(story: Story, active: boolean, exit?: () => void) {
   }, [story, active, exit]);
 }
 
-export function StoryScreen({ story }: { story: Story }) {
-  const { screen, error, playing, context, motion, overview } = story;
+export function StoryScreen({ story, handoff }: { story: Story; handoff?: React.ReactNode }) {
+  const { screen, error, playing, context, motion, overview, transitions } = story;
   const [showDetails, setShowDetails] = useState(true);
   const [presenting, setPresenting] = useState(false);
   const present = useRef<HTMLButtonElement>(null);
@@ -49,6 +50,7 @@ export function StoryScreen({ story }: { story: Story }) {
   const board = screen?.kind === "story" && screen.source === null && screen.story.steps.length > 0 ? screen : null;
   function togglePresentation() {
     if (overview) story.toggleOverview();
+    if (transitions) story.toggleTransitions();
     if (presenting) {
       story.stop();
       present.current?.focus();
@@ -81,7 +83,7 @@ export function StoryScreen({ story }: { story: Story }) {
             {open?.source ? "Story" : "Stories"}</button>}
           {open && !open.source && <>
             <span className="muted">/</span><strong>{steps.length} steps</strong>
-            <span className="story-status">{storyStatus(steps, overview ? steps.length - 1 : open.index)}</span>
+            <span className="story-status">{storyStatus(steps, overview || transitions ? steps.length - 1 : open.index)}</span>
           </>}
           {open?.source && <><span className="muted">/</span><strong>Source</strong></>}
         </nav>
@@ -92,6 +94,8 @@ export function StoryScreen({ story }: { story: Story }) {
             </div>
             <button type="button" id="story-overview" aria-pressed={overview}
               onClick={story.toggleOverview}>Full path</button>
+            <button type="button" id="story-transitions" aria-pressed={transitions}
+              onClick={() => { story.toggleTransitions(); setShowDetails(true); }}>Transitions</button>
             <button type="button" aria-controls="details" aria-expanded={showDetails}
               onClick={() => setShowDetails(!showDetails)}>Evidence</button>
           </>}
@@ -114,7 +118,9 @@ export function StoryScreen({ story }: { story: Story }) {
                 <SourceExcerpt excerpt={open.source.page} label={paddedLabel}
                   onPage={start => story.showSource(open.source?.reference ?? "", start)} />
               </article>}
-              {board && <StoryBoard presenting={presenting} overview={overview} story={board.story} index={board.index} viewport={viewport} details={details}
+              {board && transitions && <StoryTransitions steps={steps} index={board.index}
+                onGo={position => { story.go(position); setShowDetails(true); }} />}
+              {board && !transitions && <StoryBoard presenting={presenting} overview={overview} story={board.story} index={board.index} viewport={viewport} details={details}
                 motion={motion} onArrival={story.arrive} onGo={story.go} />}
               {open && steps.length === 0 && <p>This story has no steps.</p>}
             </div></div>
@@ -124,6 +130,7 @@ export function StoryScreen({ story }: { story: Story }) {
           {screen?.kind === "library" && <><Heading kind="Story" title="Story library" />{chat}</>}
           {step && board && <>
             <Heading kind={`Step ${board.index + 1} / ${steps.length}`} title={step.title ?? step.function ?? step.node} />
+            {transitions && handoff}
             <StepDetails step={step} index={board.index}
               onSource={reference => story.showSource(reference)} />
             {chat}

@@ -12,8 +12,9 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 
 from .cli.impact_git import FileChange
+from .explorer_filters import number_arg, text_arg
 from .explorer_records import _records, endpoint, partial_scope, record_object, strings
-from .explorer_source import Row, _number, _text
+from .explorer_source import Row
 
 _Ranges = tuple[tuple[int, int], ...]
 _MAX_EDGES = 10000
@@ -43,13 +44,13 @@ def _navigation(part: Row, locations: Row) -> dict[str, Row]:
     candidates: dict[str, Row] = {}
     ambiguous: set[str] = set()
     for row in _records(part.get("source_call_candidates")):
-        key = _text(row, "call_id")
+        key = text_arg(row, "call_id")
         if key in candidates or row.get("trust") != _LINKED:
             ambiguous.add(key)
         candidates[key] = row
     if not candidates:
         return {}
-    imports = {_text(r, "id"): strings(r, "evidence_ids") for r in _records(part.get("imports"))}
+    imports = {text_arg(r, "id"): strings(r, "evidence_ids") for r in _records(part.get("imports"))}
     links = {}
     for key, row in candidates.items():
         if key in ambiguous:
@@ -57,7 +58,7 @@ def _navigation(part: Row, locations: Row) -> dict[str, Row]:
         binding = record_object(row["binding"])
         chain = [row]
         if binding.get("kind") == _CONSTRUCTED:
-            constructor = _text(binding, "constructor_id")
+            constructor = text_arg(binding, "constructor_id")
             if constructor in ambiguous or constructor not in candidates:
                 continue
             origin = candidates[constructor]
@@ -68,12 +69,12 @@ def _navigation(part: Row, locations: Row) -> dict[str, Row]:
         missing = False
         for candidate in chain:
             ids.extend(
-                (_text(candidate, "call_evidence"), _text(candidate, "declaration_evidence"))
+                (text_arg(candidate, "call_evidence"), text_arg(candidate, "declaration_evidence"))
             )
             witness = record_object(candidate["binding"])
             for field in ("import_id", "export_id"):
                 if field in witness:
-                    receipts = imports.get(_text(witness, field))
+                    receipts = imports.get(text_arg(witness, field))
                     if not receipts:
                         missing = True
                         break
@@ -135,7 +136,7 @@ def code_projection(topology: Row) -> Row:
             }
             if typescript and call.get("target_definition_id") and call["status"] == _PARTIAL:
                 projected.update(status=CANDIDATE, binding={"kind": "compiler_signature"})
-            link = links.get(_text(call, "id"))
+            link = links.get(text_arg(call, "id"))
             if link and not call.get("target_definition_id") and call.get("source_definition_id"):
                 if strings(link, "evidence_ids")[0] in strings(call, "evidence_ids"):
                     projected.update(link)
@@ -154,13 +155,13 @@ def connector_calls(topology: Row) -> Iterator[Row]:
     """Project the Core's joined facts without inferring any additional targets."""
     locations = record_object(topology.get("locations", {}))
     for row in _records(topology.get("connectors")):
-        scope = _text(row, "source_part")
+        scope = text_arg(row, "source_part")
         source = endpoint("definition", row.get("source_definition_id"), scope)
         target = None
         sites = [(scope, field, row.get(field)) for field in ("call_evidence", "import_evidence")]
         if row.get("state") == _MEASURED:
             entry = record_object(row["target"])
-            part = _text(entry, "part")
+            part = text_arg(entry, "part")
             target = endpoint("definition", entry.get("definition_id"), part)
             sites.append((part, "definition_evidence", entry.get("definition_evidence")))
             if row["kind"] == _HTTP:
@@ -232,15 +233,15 @@ def _declarations(db: sqlite3.Connection, files: set[str]) -> Iterator[_Declarat
     ):
         body = record_object(json.loads(raw))
         for place in _locations(body, "declaration_evidence"):
-            path = _text(place, "path")
+            path = text_arg(place, "path")
             if path not in files:
                 continue
-            start = _number(place, "line", 1, 2**31 - 1)
-            end = _number(place, "end_line", start, 2**31 - 1)
+            start = number_arg(place, "line", 1, 2**31 - 1)
+            end = number_arg(place, "end_line", start, 2**31 - 1)
             if body.get("body_end_line"):
-                end = _number(body, "body_end_line", end, 2**31 - 1)
-            part = _text(body, "part") if body.get("part") is not None else ""
-            yield _Declaration(key, path, _text(body, "name"), part, start, end)
+                end = number_arg(body, "body_end_line", end, 2**31 - 1)
+            part = text_arg(body, "part") if body.get("part") is not None else ""
+            yield _Declaration(key, path, text_arg(body, "name"), part, start, end)
 
 
 def _by_name(
@@ -312,8 +313,7 @@ def _changed_symbols(
 
 
 def _test_candidates(db: sqlite3.Connection, starts: list[str], focused: bool) -> list[str]:
-    # Only an exhausted forward search can exclude a seed. A partial set can
-    # order the reverse search, but cannot prove that a test has no path.
+    # A partial forward search may order the reverse search but cannot exclude a seed.
     if not starts or (not focused and len(starts) <= _MAX_PATHS):
         return starts
     candidates = {

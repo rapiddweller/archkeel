@@ -10,6 +10,7 @@ use crate::repository::Root;
 use crate::rustc_facts_preparation::{RustInputs, RustPlan};
 
 use archkeel_facts::data::{RuntimeSite, RuntimeSiteKind};
+use archkeel_facts::envelope::CollectorFailure;
 use archkeel_facts::envelope::{CollectionState, Facts, Profile, Reply, ScopeStates};
 use archkeel_facts::page_load::PageLoadTarget;
 use archkeel_facts::protocol::reply_version;
@@ -54,6 +55,7 @@ pub(crate) struct Plan {
     rust: Option<RustPlan>,
     typescript: TypeScript,
     excluded: Vec<String>,
+    pub(crate) manifest: Option<String>,
 }
 
 impl Plan {
@@ -66,6 +68,7 @@ impl Plan {
                 TypeScript::Verification
             },
             excluded: Vec::new(),
+            manifest: None,
         }
     }
 
@@ -96,6 +99,7 @@ impl Plan {
                 .map(|plan| plan.prepare(root, &config.roots, config.exclude_test_sources)),
             typescript: self.typescript,
             excluded: self.excluded,
+            manifest: self.manifest,
         }
     }
 }
@@ -106,6 +110,7 @@ pub(crate) struct Ready {
     rust: Option<RustInputs>,
     typescript: TypeScript,
     excluded: Vec<String>,
+    pub(crate) manifest: Option<String>,
 }
 
 impl Ready {
@@ -114,7 +119,7 @@ impl Ready {
         profile: Profile,
         request: Request,
         explorer: bool,
-    ) -> Result<Reply, String> {
+    ) -> Result<Reply, CollectorFailure> {
         let (mut reply, producer_windows, source_calls) = self.raw(profile, request, explorer)?;
         let facts = reply.collection_mut();
         let incomplete_windows = mark_ambiguity(facts);
@@ -140,7 +145,7 @@ impl Ready {
         profile: Profile,
         request: Request,
         explorer: bool,
-    ) -> Result<(Reply, Option<CollectionState>, CollectionState), String> {
+    ) -> Result<(Reply, Option<CollectionState>, CollectionState), CollectorFailure> {
         request.validate()?;
 
         let version = reply_version(request.protocol_version);
@@ -152,12 +157,11 @@ impl Ready {
         match profile {
             Profile::Python => {
                 let request = request.python()?;
-                let build = &archkeel_python_collector::BUILD;
                 archkeel_python_collector::typed_reply_with_navigation(
                     &request,
-                    build,
                     explorer,
                     &self.excluded,
+                    self.manifest.as_deref(),
                 )
                 .map(|(reply, navigation)| (reply, Some(CollectionState::Complete), navigation))
             }
@@ -166,12 +170,14 @@ impl Ready {
                 archkeel_dart_collector::provenance(),
                 version,
             )
-            .map(|reply| (reply, Some(CollectionState::Complete), no_navigation)),
+            .map(|reply| (reply, Some(CollectionState::Complete), no_navigation))
+            .map_err(Into::into),
             Profile::Rust => self
                 .rust
                 .unwrap_or_default()
                 .collect(&request.rust()?, version)
-                .map(|(reply, state)| (reply, Some(state), no_navigation)),
+                .map(|(reply, state)| (reply, Some(state), no_navigation))
+                .map_err(Into::into),
             Profile::TypeScript => {
                 let request = request.typescript()?;
                 let inventory = match &self.typescript {
@@ -188,11 +194,17 @@ impl Ready {
                     &request,
                     archkeel_typescript_collector::provenance(),
                     version,
-                    matches!(self.typescript, TypeScript::Exports),
-                    inventory,
-                    |reply, document, sources| {
-                        crate::typescript_index::admit(reply, &document, sources, index)
+                    match self.typescript {
+                        TypeScript::Index(_) => archkeel_typescript_collector::Mode::CodeIndex,
+                        TypeScript::Exports => archkeel_typescript_collector::Mode::Exports,
+                        TypeScript::Verification if self.manifest.is_some() => {
+                            archkeel_typescript_collector::Mode::Discovery
+                        }
+                        TypeScript::Verification => {
+                            archkeel_typescript_collector::Mode::Verification
+                        }
                     },
+                    inventory,
                 )?;
                 Ok((reply, Some(CollectionState::Complete), navigation))
             }

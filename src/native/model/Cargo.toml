@@ -13,6 +13,9 @@ publish.workspace = true
 
 # AD-359 as amended by AD-363: the model uses the contract, the store and the typed facts of the
 # reply; it names no language.
+[package.metadata.archkeel]
+test-features = ["test-support"]
+
 [features]
 # Test builders for types whose fields are private. Only the test builds of other crates enable it.
 test-support = []

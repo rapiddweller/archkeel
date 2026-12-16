@@ -70,6 +70,9 @@
   gap: 8px;
 }
 .verification-pair-btn {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
   text-align: left;
   padding: 2px 7px;
   border: 1px solid var(--studio-line);

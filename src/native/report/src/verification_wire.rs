@@ -144,7 +144,7 @@ pub(super) struct Counts {
     pub(super) fail: usize,
 }
 
-#[derive(Serialize, ::schemars::JsonSchema)]
+#[derive(Clone, Serialize, ::schemars::JsonSchema)]
 pub(super) struct Located {
     pub(super) path: String,
     pub(super) line: i64,

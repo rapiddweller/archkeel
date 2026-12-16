@@ -6,18 +6,22 @@
 
 use std::collections::{HashMap, HashSet};
 
+use super::member_annotations::{
+    container_element_expr, external_type, qualified_name, TypeRef, MAPPING_OWNERS,
+};
 use crate::module::builtin_roles::{self, Role};
-use crate::survey::class_writes::ClassWrites;
+use crate::module::Module;
+use crate::survey::{binders::Binders, class_writes::ClassWrites};
 use archkeel_facts::data::ImportData;
 use archkeel_facts::envelope::Target;
 use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::{FactData, ImportFact, Record, SymbolFact};
 use ruff_python_ast::{Expr, Stmt};
 
-use super::super::found::Found;
-use super::super::Project;
-use crate::module::Module;
-use crate::survey::binders::Binders;
+use super::super::{
+    found::{top_level, Found},
+    Project,
+};
 
 /// What a name of the module body is, for a site.
 pub(crate) struct Sym {
@@ -27,17 +31,6 @@ pub(crate) struct Sym {
     pub(super) default_instance: bool,
     pub function: bool,
     pub(super) direct_function: Option<FactId>,
-}
-
-/// True for a record whose name is the module and one part: a class, function or value.
-fn top_level(record: &Record<SymbolFact>) -> bool {
-    let fields = record.payload().fields();
-    let (Some(name), Some(Some(module))) = (fields.qualified_name, fields.module) else {
-        return false;
-    };
-    name.strip_prefix(module)
-        .and_then(|rest| rest.strip_prefix('.'))
-        .is_some_and(|rest| !rest.contains('.'))
 }
 
 type Imports = HashMap<String, HashMap<String, (String, Option<FactId>)>>;
@@ -74,23 +67,6 @@ fn follow_reexport_chain(snapshot: &Imports, start: &str) -> String {
     current
 }
 
-/// Resolved Python receiver or variable type for deterministic member lookups.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) enum TypeRef {
-    Named(String),
-    Builtin(&'static str),
-    External(String),
-    Mapping {
-        owner: String,
-        value: Option<Box<TypeRef>>,
-    },
-    Container {
-        kind: &'static str,
-        elem: Option<Box<TypeRef>>,
-    },
-    ExternalResult(String),
-}
-
 /// How an `import` / `from ... import ...` binds a module or external symbol in one module.
 #[derive(Clone, Debug)]
 pub(super) enum ModuleBinding {
@@ -110,6 +86,7 @@ pub(crate) struct Context<'a> {
     pub(super) returns: HashMap<String, TypeRef>,
     pub(super) names: HashMap<String, HashSet<String>>,
     pub(super) instance_reads: HashSet<String>,
+    pub(super) class_reads: HashSet<String>,
     pub(super) fields: HashMap<String, HashMap<String, TypeRef>>,
     pub(super) writes: &'a ClassWrites,
     pub(super) unconstructible: HashSet<String>,
@@ -141,6 +118,7 @@ impl<'a> Context<'a> {
             names: HashMap::new(),
             fields: HashMap::new(),
             instance_reads: HashSet::new(),
+            class_reads: HashSet::new(),
             unconstructible: HashSet::new(),
         };
         for module in found {
@@ -210,13 +188,16 @@ impl<'a> Context<'a> {
                 if data.name == "__new__" {
                     self.unconstructible.insert(parent.clone());
                 }
-                if data.source_member_binding_static != Some(true) {
+                let stable = data.source_member_binding_static == Some(true);
+                if !stable && !project.written_owners.contains(parent) {
                     return;
                 }
-                self.names
-                    .entry(parent.clone())
-                    .or_default()
-                    .insert(data.name.clone());
+                if !stable && self.writes.can_write(&data.name) {
+                    self.class_reads.insert(data.qualified_name.clone());
+                    return;
+                }
+                let names = self.names.entry(parent.clone()).or_default();
+                names.insert(data.name.clone());
             }
             _ => {}
         }
@@ -320,82 +301,61 @@ impl<'a> Context<'a> {
 }
 
 impl Context<'_> {
-    // Use the original expression in its declaring scope. Never reparse a rendered signature.
-    fn index_annotations(&mut self, module: &Module, found: &Found<'_>) {
-        for source in &found.sources {
-            let Some(expr) = source.node.returns.as_deref() else {
-                continue;
-            };
-            if let Some(ty) = self.annotation(expr, &module.name, &source.annotation_hidden) {
-                self.returns.insert(source.qualname.clone(), ty);
-            }
-        }
-        for class in &found.fields {
-            self.names
-                .entry(class.owner.clone())
-                .or_default()
-                .extend(class.annotations.iter().map(|(name, _)| (*name).to_owned()));
-            let fields = class
-                .annotations
-                .iter()
-                .filter_map(|&(name, expr)| {
-                    self.annotation(expr, &module.name, &class.hidden)
-                        .map(|ty| (name.to_owned(), ty))
-                })
-                .collect();
-            self.fields.insert(class.owner.clone(), fields);
-        }
-    }
-
-    pub(super) fn builtin(&self, module: &str, name: &str) -> Option<&'static str> {
-        let builtin = builtin_roles::named(Role::VALUE_CALL).find(|&n| n == name)?;
-        self.binders
-            .get(module)?
-            .builtin_visible(name)
-            .then_some(builtin)
-    }
-
     pub(super) fn annotation(
         &self,
         expr: &Expr,
         module: &str,
         hidden: &HashSet<String>,
-    ) -> Option<TypeRef> {
+    ) -> Result<TypeRef, &'static str> {
         if let Expr::Subscript(sub) = expr {
             let head = self.annotation(&sub.value, module, hidden)?;
-            let mapping = |owner| match sub.slice.as_tuple_expr()?.elts.as_slice() {
-                [_, value] => Some(TypeRef::Mapping {
+            let mapping = |owner| match sub.slice.as_tuple_expr().map(|t| t.elts.as_slice()) {
+                Some([_, value]) => Ok(TypeRef::Mapping {
                     owner,
-                    value: self.annotation(value, module, hidden).map(Box::new),
+                    value: self.annotation(value, module, hidden).ok().map(Box::new),
                 }),
-                _ => None,
+                _ => Err("mapping annotation lacks a key and value pair"),
             };
-            let intact = |name| !self.writes.mutates(name);
             let kind = match head {
                 TypeRef::Builtin("dict") => return mapping("builtins.dict".to_owned()),
                 TypeRef::Builtin(kind @ ("tuple" | "list" | "set" | "frozenset")) => kind,
-                TypeRef::External(name) => match name.as_str() {
-                    "typing.Mapping" | "collections.abc.Mapping" if intact("Mapping") => {
-                        return mapping(name)
+                TypeRef::External(name) => match name.rsplit_once('.') {
+                    Some((
+                        module @ ("typing" | "collections.abc"),
+                        class @ ("Mapping" | "MutableMapping"),
+                    )) => {
+                        MAPPING_OWNERS
+                            .into_iter()
+                            .chain([module, class])
+                            .all(|dep| self.writes.intact(dep))
+                            .then_some(())
+                            .ok_or("mapping library integrity is not proven")?;
+                        return mapping(name);
                     }
-                    "typing.MutableMapping" | "collections.abc.MutableMapping"
-                        if intact("Mapping") && intact("MutableMapping") =>
-                    {
-                        return mapping(name)
-                    }
-                    "typing.Sequence" | "collections.abc.Sequence" => "Sequence",
-                    "typing.Iterable" | "collections.abc.Iterable" => "Iterable",
-                    _ => return None,
+                    Some(("typing" | "collections.abc", "Sequence")) => "Sequence",
+                    Some(("typing" | "collections.abc", "Iterable")) => "Iterable",
+                    _ => return Err("unsupported external container annotation"),
                 },
-                _ => return None,
+                _ => return Err("unsupported container annotation"),
             };
             // `list[Any]` still identifies list operations, but not operations on an item.
-            let element = container_element_expr(kind, &sub.slice)?;
-            return Some(TypeRef::Container {
+            let element =
+                container_element_expr(kind, &sub.slice).ok_or("no uniform element type")?;
+            return Ok(TypeRef::Container {
                 kind,
-                elem: self.annotation(element, module, hidden).map(Box::new),
+                elem: self.annotation(element, module, hidden).ok().map(Box::new),
             });
         }
+        self.named_annotation(expr, module, hidden)
+            .ok_or("annotation has no unique concrete type binding")
+    }
+
+    fn named_annotation(
+        &self,
+        expr: &Expr,
+        module: &str,
+        hidden: &HashSet<String>,
+    ) -> Option<TypeRef> {
         // A quoted forward reference is text, not a proven binding.
         let name = qualified_name(expr)?;
         let (head, tail) = name
@@ -427,33 +387,57 @@ impl Context<'_> {
             _ => None,
         }
     }
-}
 
-fn external_type(name: String) -> Option<TypeRef> {
-    (!matches!(name.as_str(), "typing.Any" | "typing_extensions.Any"))
-        .then_some(TypeRef::External(name))
-}
-
-fn qualified_name(expr: &Expr) -> Option<String> {
-    match expr {
-        Expr::Name(name) => Some(name.id.to_string()),
-        Expr::Attribute(attr) => {
-            let mut prefix = qualified_name(&attr.value)?;
-            prefix.push('.');
-            prefix.push_str(attr.attr.as_str());
-            Some(prefix)
+    // Use the original expression in its declaring scope. Never reparse a rendered signature.
+    fn index_annotations(&mut self, module: &Module, found: &Found<'_>) {
+        for source in &found.sources {
+            let Some(expr) = source.node.returns.as_deref() else {
+                continue;
+            };
+            if let Ok(ty) = self.annotation(expr, &module.name, &source.annotation_hidden) {
+                self.returns.insert(source.qualname.clone(), ty);
+            }
         }
-        _ => None,
+        for class in &found.fields {
+            self.names
+                .entry(class.owner.clone())
+                .or_default()
+                .extend(class.annotations.iter().map(|(name, _)| (*name).to_owned()));
+            let fields = class
+                .annotations
+                .iter()
+                .filter_map(|&(name, expr)| {
+                    self.annotation(expr, &module.name, &class.hidden)
+                        .ok()
+                        .map(|ty| (name.to_owned(), ty))
+                })
+                .collect();
+            self.fields.insert(class.owner.clone(), fields);
+        }
     }
-}
 
-fn container_element_expr<'a>(kind: &'static str, slice: &'a Expr) -> Option<&'a Expr> {
-    if kind != "tuple" {
-        return Some(slice);
+    pub(super) fn builtin(&self, module: &str, name: &str) -> Option<&'static str> {
+        let builtin = builtin_roles::named(Role::VALUE_CALL).find(|&n| n == name)?;
+        self.binders
+            .get(module)?
+            .builtin_visible(name)
+            .then_some(builtin)
     }
-    match slice.as_tuple_expr()?.elts.as_slice() {
-        [elem, Expr::EllipsisLiteral(_)] => Some(elem),
-        _ => None,
+
+    pub(super) fn non_local_name(&self, module: &str, id: &str, binders: &Binders) -> bool {
+        if crate::survey::call_count::builtin(id)
+            && binders.builtin_visible(id)
+            && self
+                .imports
+                .get(module)
+                .is_none_or(|map| !map.contains_key(id))
+        {
+            return true;
+        }
+        matches!(
+            self.module_bindings.get(module).and_then(|map| map.get(id)),
+            Some(ModuleBinding::ExternalSymbol(_))
+        )
     }
 }
 

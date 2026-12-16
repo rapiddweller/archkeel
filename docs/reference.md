@@ -68,16 +68,25 @@ through the core. Labels and rule IDs are mount-qualified; each mount keeps its 
 The shell checks the SHA-256 of every contract file. A changed, linked, missing or unsafe
 nested file cannot produce PASS. See [nested intent](rules.md#nested-and-independent-intent).
 
-`exclude_test_sources = true` (default false) leaves recognized test sources out of the scan
-of `report` and `validate`. The result names the excluded paths for Python, TypeScript and Dart.
+Verification excludes recognized test sources in `report`, `validate`, Studio and MCP.
+Remove `exclude_test_sources = false` before verification. Use Discovery to inspect tests.
+
+For Rust, declare test-only Cargo features in the owning package:
+
+```toml
+[package.metadata.archkeel]
+test-features = ["fixture"]
+```
+
+The `all-features` configuration covers all features in the selected scope.
+Verification checks Cargo's production artifacts in both profiles. A test feature
+enabled by a production dependency or a default feature invalidates the exclusion.
+Without compiler evidence the declaration cannot prove that the source is test-only.
+
+The result names the excluded paths for Python, TypeScript and Dart.
 The rules use test naming conventions, not proof that each file is a test. Check the named paths
 before relying on the verdict. An import from production code into an excluded test source stays
-UNKNOWN. Keep the default to include test sources in architecture checks.
-The Explorer (`studio`, `explore`, `archkeel-mcp`) leaves test sources out of a Python or TypeScript scan when
-`archkeel.toml` does not state `exclude_test_sources`. If that removes a file, the core holds the verdict: UNKNOWN with the gap
-`implicit_test_exclusion`, never PASS where `validate` reads FAIL. Its `verdict` answer gives `excluded_sources`, `excluded_paths`
-and a `scope` note. State `exclude_test_sources = true` or `false` to decide the scope; the Explorer then has the ruling of
-`validate` ([AD-1119](architecture/decisions/ad-1119-the-explorer-leaves-test-sources-out-unless-the-config-states-the-scope.md)).
+UNKNOWN. The Explorer `verdict` answer gives `excluded_sources`, `excluded_paths` and a `scope` note.
 For Dart, this option excludes `.dart` files under `test` or `tests` within a selected root,
 and files whose names end in `_test.dart`. It also excludes a root named `test` or `tests`,
 unless that root is a Dart package directory.

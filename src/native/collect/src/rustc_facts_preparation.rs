@@ -117,11 +117,16 @@ impl RustPlan {
                     )),
                 })
         });
-        let (members, single_workspace) =
-            match rustc_facts_members::for_scan(root.path(), roots, self.build, &mut metadata) {
-                Ok((members, single_workspace)) => (Ok(members), single_workspace),
-                Err(reason) => (Err(reason), false),
-            };
+        let (members, single_workspace) = match rustc_facts_members::for_scan(
+            root.path(),
+            roots,
+            self.build,
+            exclude_tests,
+            &mut metadata,
+        ) {
+            Ok((members, single_workspace)) => (Ok(members), single_workspace),
+            Err(reason) => (Err(reason), false),
+        };
         RustInputs {
             receipts,
             members: Some(members),
@@ -158,6 +163,20 @@ impl RustInputs {
                     .map(Ok)
             }
         });
+        let production_proven = self.single_workspace
+            && check_receipts.and_then(Result::ok).is_some_and(|receipts| {
+                receipts.analysis.complete
+                    && receipts
+                        .runs
+                        .iter()
+                        .map(|run| &run.config)
+                        .eq(verified_analysis.iter().map(|(config, _)| config))
+            });
+        if !production_proven {
+            if let Some(Ok(members)) = &mut self.members {
+                members.test_features.clear();
+            }
+        }
         let mut reply = archkeel_rust_collector::typed_reply(
             request,
             archkeel_rust_collector::provenance(),

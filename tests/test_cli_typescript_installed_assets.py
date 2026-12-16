@@ -63,6 +63,19 @@ def test_a_real_installed_package_is_external_whatever_the_export_condition() ->
     assert code == 0 and document["status"] == "PASS"
 
 
+def test_an_installed_loader_does_not_affect_either_importer() -> None:
+    files = {
+        **BASE,
+        **_app("import 'pkg';"),
+        "src/a/other.ts": "import 'pkg';",
+        "node_modules/pkg/package.json": '{"name":"pkg","main":"index.js"}',
+        "node_modules/pkg/index.js": "void module[key];",
+    }
+    code, document = _validate(files)
+    assert code == 0 and document["status"] == "PASS"
+    assert not _reasons(document)
+
+
 def test_a_linked_workspace_package_keeps_its_gap_and_never_passes() -> None:
     files = {
         **BASE,
@@ -73,6 +86,22 @@ def test_a_linked_workspace_package_keeps_its_gap_and_never_passes() -> None:
     code, document = _validate(files)
     assert LINKED in _reasons(document)
     assert code != 0 and document["status"] != "PASS"
+
+
+def test_an_installed_declaration_cannot_hide_a_workspace_runtime_target() -> None:
+    files = {
+        **BASE,
+        **_app("import 'pkg';"),
+        "node_modules/pkg/package.json": '{"name":"pkg","types":"index.d.ts","main":"index.js"}',
+        "node_modules/pkg/index.d.ts": "export const x: number;",
+        "node_modules/pkg/index.js": f"{LINK}../../packages/pkg/index.js",
+        "packages/pkg/index.js": "exports.x = 1;",
+    }
+    code, document = _validate(files)
+    assert (code, document["status"]) == (3, "UNKNOWN")
+    assert "Installed package links to workspace source: packages/pkg/index.js" in _reasons(
+        document
+    )
 
 
 def test_a_missing_package_is_an_unresolved_module() -> None:

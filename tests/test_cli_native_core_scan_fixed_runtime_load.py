@@ -156,7 +156,7 @@ def test_spelling_without_a_runtime_loader_does_not_hold_the_row(
 
 
 @pytest.mark.parametrize("observed", [False, True])
-def test_implicit_explorer_scope_holds_pass_but_keeps_fail(
+def test_a_package_named_test_client_is_still_production_code(
     release_core: Path, tmp_path: Path, observed: bool
 ) -> None:
     load = "__import__('app')\n"
@@ -170,10 +170,7 @@ def test_implicit_explorer_scope_holds_pass_but_keeps_fail(
         command=CoreCommand.REPORT, config=target.config, topology=True, explorer=True
     )
     _, frame = core_only._exchange_scan(options, target, release_core, [])
-    # AD-1119 (current scope, which supersedes the implicit exclusion) and AD-1770: Explorer
-    # includes test sources and gives no implicit hold, so the proven load in `test_client.py`
-    # is a FAIL in both cases. This is a stronger verdict than the historical UNKNOWN hold,
-    # not a weaker one.
+    # The test file pattern does not match the package initializer.
     assert frame.rules[FIXED].status is RuleStatus.FAIL
     assert frame.excluded_sources == ()
     details = {detail.source: detail for detail in frame.details[FIXED]}

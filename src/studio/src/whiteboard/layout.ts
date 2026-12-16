@@ -113,7 +113,7 @@ export function folderSection<T extends MapPage>(page: T, anchor: string, size: 
 }
 
 export function buildLayoutGraph(page: MapPage, relations: readonly EdgeBundle[],
-  collapsed: ReadonlySet<string> = new Set(), narrow = false): { graph: ElkNode; vertical: boolean } {
+  collapsed: ReadonlySet<string> = new Set(), narrow = false, overview = false): { graph: ElkNode; vertical: boolean } {
   const groups = new Set(page.groups.map((group) => group.id));
   const byParent = new Map<string, StudioItem[]>();
   const entries = pageItems(page);
@@ -142,6 +142,7 @@ export function buildLayoutGraph(page: MapPage, relations: readonly EdgeBundle[]
     byParent.set(owner, siblings);
   }
   const rootItems = byParent.get(page.parent) ?? [];
+  const aspectRatio = narrow ? "0.6" : "2.3";
   const ranked = rootItems.filter(item => groups.has(item.id) && item.kind === "layer" && item.layer_rank != null);
   const vertical = ranked.length > 0;
   const partitions = new Map(ranked.map((item, index) => [item.id, index]));
@@ -203,8 +204,9 @@ export function buildLayoutGraph(page: MapPage, relations: readonly EdgeBundle[]
       const wide = isOperation(item) || item.annotation !== undefined;
       if (item.module && !outside.has(item.id)) return { id: item.id, width: narrow ? 190 : 234,
         height: item.kind === "class" ? 138 : wide || detail ? 90 : 68, layoutOptions: partition };
-      if (item.kind === "module" || item.kind === "directory") {
+      if (item.kind === "module" || item.kind === "directory" || item.kind === "file_group") {
         const measured = !outside.has(item.id) && (item.physical_lines || item.import_targets);
+        if (overview) return { id: item.id, width: 176, height: measured ? 94 : 72 };
         return { id: item.id, width: narrow ? (measured ? 202 : 162) : 242,
           height: (groups.has(parent) ? 70 : 82) + (measured ? 20 : 0), layoutOptions: partition };
       }
@@ -228,10 +230,15 @@ export function buildLayoutGraph(page: MapPage, relations: readonly EdgeBundle[]
       ...dense,
     } : relations.length ? {
       ...orthogonal,
-      "elk.hierarchyHandling": "INCLUDE_CHILDREN",
-      "elk.layered.spacing.nodeNodeBetweenLayers": String(interfaceGap),
+      // Compound routing prevents ELK from packing isolated cards into rows.
+      ...(overview && !groups.size ? { "elk.aspectRatio": aspectRatio } : { "elk.hierarchyHandling": "INCLUDE_CHILDREN" }),
+      "elk.layered.spacing.nodeNodeBetweenLayers": overview ? "64" : String(interfaceGap),
       ...dense,
-    } : unlinked,
+      ...(overview ? {
+        "elk.spacing.nodeNode": "24", "elk.spacing.edgeNode": "22", "elk.spacing.edgeEdge": "16",
+        "elk.layered.spacing.edgeNodeBetweenLayers": "20",
+      } : {}),
+    } : overview ? { "elk.algorithm": "box", "elk.aspectRatio": aspectRatio } : unlinked,
     children: branch(page.parent),
     edges: relations.map(bundle => ({ id: bundleId(bundle), sources: [bundle.source.id], targets: [bundle.target.id] })),
   };

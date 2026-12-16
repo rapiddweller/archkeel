@@ -24,12 +24,14 @@ use parse_files::parse_unshadowed;
 use std::collections::{HashMap, HashSet};
 #[path = "hazards_annotation_forms.rs"]
 mod annotation_forms;
+mod attribute_writer;
 pub(crate) mod binders;
 pub(crate) mod bound;
 pub(crate) mod bound_kind;
 mod call_count;
 mod call_navigation;
 mod class_writes;
+mod console;
 mod constructs;
 mod declared;
 mod effects;
@@ -128,7 +130,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         &mut parsed.modules,
         (&scope.selected, &scope.foreign, &scope.linked),
         naming,
-        uncertain.then_some(crate::inputs::PYPROJECT),
+        uncertain.then_some(prepared.manifest.as_str()),
     );
     let (module_names, directories) = module_uses::module_names(&parsed.modules);
     let mut namespace_packages: Vec<String> = directories
@@ -138,7 +140,12 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     namespace_packages.sort();
     let mut outside = outside::inspect(&mut snapshot, (roots, &scope.selected), excluded_paths);
     let settings = &request.resolver;
-    let lazy_314 = crate::requirement::lazy_annotations(&mut snapshot, settings, minor.number());
+    let lazy_314 = crate::requirement::lazy_annotations(
+        &mut snapshot,
+        settings,
+        minor.number(),
+        &prepared.manifest,
+    );
     let modules = &parsed.modules;
     let binders: Vec<Binders> = modules
         .iter()
@@ -161,11 +168,15 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         &mut EvidenceMap::new(),
     );
     let writes = class_writes::ClassWrites::scan(
-        modules
-            .iter()
-            .zip(&binders)
-            .chain(outside.modules.iter().zip(&outside.binders)),
+        modules.iter().zip(&binders).zip(&collected.guards).chain(
+            outside
+                .modules
+                .iter()
+                .zip(&outside.binders)
+                .zip(&outside_imports.guards),
+        ),
         collected.records.iter().chain(&outside_imports.records),
+        read && !uncertain,
     );
     outside.add_hazards(modules, &mut outside_imports.written);
     let (escapes, outside_escapes) = uses::escaped(
@@ -216,19 +227,17 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         .map(String::as_str)
         .collect();
     let unread_all = binders::unread_all(modules, &binders);
-    #[cfg(test)]
-    let mut opaque_surface = unread_all.clone();
-    #[cfg(test)]
-    opaque_surface.extend(written.iter().cloned());
-    let files: Vec<FileFact> = modules
-        .iter()
-        .zip(&binders)
-        .zip(&aliases)
-        .map(|((module, binders), aliases)| {
-            let stable = stable::bindings(module, binders, aliases, minor);
-            stable::file_fact(module, binders, stable, &mut evidence)
-        })
-        .collect();
+    let manifest = (read && !uncertain).then_some(prepared.manifest.as_str());
+    let mut scripts = console::Bindings::read(&mut snapshot, manifest);
+    let mut files = Vec::with_capacity(modules.len());
+    for ((module, names), imports) in modules.iter().zip(&binders).zip(&aliases) {
+        let stable = stable::bindings(module, names, imports, minor);
+        if !written.contains(&module.name) {
+            scripts.bind(module, &stable);
+        }
+        files.push(stable::file_fact(module, names, stable, &mut evidence));
+    }
+    snapshot.measure_files(&mut files);
     let mut unknowns = parsed.gaps;
     if exclude {
         let excluded = Excluded::find(&mut snapshot, roots, namespace, minor, excluded_paths);
@@ -247,7 +256,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let files_read = (input, &written);
     let targets = &resolved.targets;
     let (plain, proof) = annotations(minor, targets, coverage, &imports, sets, files_read);
-    let symbols = declarations(
+    let mut symbols = declarations(
         input,
         plain,
         &imports,
@@ -256,6 +265,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         (&writes, lazy_314, request.resolver.code_index),
         &mut evidence,
     );
+    scripts.attach(&mut symbols.records);
     let mut sites = resolved.gaps;
     let mut covered = HashMap::<_, Vec<_>>::new();
     let mut hashes = statement::Hashes::default();
@@ -320,7 +330,8 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     unknowns.extend(sites.into_values());
     unknowns.extend(layout::problems(&snapshot.problems));
     let selected: HashSet<&str> = scope.selected.iter().map(String::as_str).collect();
-    let inspected_outside: HashSet<&str> = outside.modules.iter().map(|m| m.rel.as_str()).collect();
+    let mut resolution: HashSet<&str> = outside.modules.iter().map(|m| m.rel.as_str()).collect();
+    resolution.insert(&prepared.manifest);
     let index = symbols.sites.index();
     let count_context = call_count::Context::new(
         &imports,
@@ -407,21 +418,20 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         coverage,
         evidence: evidence.into_values().collect(),
         #[cfg(test)]
-        opaque_surface,
+        opaque_surface: unread_all.union(&written).cloned().collect(),
         unread_all,
         sole_binders,
         ambiguous,
         parsed: snapshot
-            .inputs(|path, digest, selected| Input {
-                path: path.to_owned(),
-                digest: digest.to_owned(),
-                role: Role::of_read(selected),
+            .inputs(|path, digest, source| {
+                (selected.contains(path) || resolution.contains(path)).then(|| Input {
+                    path: path.to_owned(),
+                    digest: digest.to_owned(),
+                    role: Role::of_read(source),
+                })
             })
             .into_iter()
-            .filter(|input| {
-                selected.contains(input.path.as_str())
-                    || inspected_outside.contains(input.path.as_str())
-            })
+            .flatten()
             .collect(),
         symbols: symbols.records,
         calls: symbols.sites.calls,
@@ -472,18 +482,13 @@ fn declarations<'a>(
     declared::attach_shapes(&mut found, (modules, binders, bounds), imports, sets, lazy);
     let mut sites = declared::found::Sites::default();
     for item in &found {
-        let more = declared::site_records(
+        sites.extend(declared::site_records(
             (&modules[item.index], &binders[item.index]),
             item,
             &context,
             !written.contains(&modules[item.index].name),
             evidence,
-        );
-        sites.calls.extend(more.calls);
-        sites.references.extend(more.references);
-        sites.dead.extend(more.dead);
-        sites.direct.extend(more.direct);
-        sites.launches.extend(more.launches);
+        ));
     }
     let records = found.into_iter().flat_map(|item| item.records).collect();
     Symbols {

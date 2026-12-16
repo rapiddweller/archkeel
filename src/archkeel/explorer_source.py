@@ -11,6 +11,8 @@ from enum import Enum
 from pathlib import Path
 from typing import TypedDict
 
+from .explorer_filters import number_arg, text_arg
+
 Row = dict[str, object]
 _SOURCE_LINE_BYTES = 4096
 
@@ -52,24 +54,15 @@ def _source_path(root: Path, name: str) -> Path:
     return path
 
 
-def _number(args: Row, name: str, default: int, maximum: int) -> int:
-    value = args.get(name, default)
-    if isinstance(value, str) and value.isascii() and value.isdecimal() and len(value) <= 10:
-        value = int(value)
-    if type(value) is not int or not 1 <= value <= maximum:
-        raise ValueError(f"invalid {name}: expected 1..{maximum}")
-    return value
-
-
 def _source(db: sqlite3.Connection, root: Path, args: Row) -> _SourceExcerpt:
     row = db.execute(
-        "SELECT path,line,digest FROM location WHERE id=?", (_text(args, "reference"),)
+        "SELECT path,line,digest FROM location WHERE id=?", (text_arg(args, "reference"),)
     ).fetchone()
     if row is None:
         raise ValueError("unknown source reference")
     name, anchor, digest = row
-    start = _number(args, "start", max(1, anchor - 3), 2**31 - 1)
-    count = _number(args, "limit", 24, 120)
+    start = number_arg(args, "start", max(1, anchor - 3), 2**31 - 1)
+    count = number_arg(args, "limit", 24, 120)
     if not digest:
         raise ValueError("source unavailable at scan time")
     hasher = hashlib.sha256()
@@ -122,15 +115,10 @@ class _Direction(Enum):
     OUTBOUND = "out"
 
 
-def _text(args: Row, name: str, default: str | None = None) -> str:
-    value = args.get(name, default)
-    if not isinstance(value, str) or len(value) > 4096:
-        raise ValueError(f"invalid {name}")
-    return value
-
-
 def _relation_evidence(db: sqlite3.Connection, args: Row) -> Row:
-    row = db.execute("SELECT body FROM relation WHERE id=?", (_text(args, "relation"),)).fetchone()
+    row = db.execute(
+        "SELECT body FROM relation WHERE id=?", (text_arg(args, "relation"),)
+    ).fetchone()
     if not row:
         raise ValueError("unknown relation")
     body = json.loads(row[0])
@@ -154,11 +142,11 @@ def _relation_evidence(db: sqlite3.Connection, args: Row) -> Row:
             for item in json.loads(row[0])["evidence"]:
                 known.setdefault(item["reference"], item)
         items = sorted(known.values(), key=lambda item: (item["path"], item["line"]))
-    cursor = _text(args, "cursor", "")
+    cursor = text_arg(args, "cursor", "")
     if cursor and not (cursor.isascii() and cursor.isdecimal()):
         raise ValueError("invalid evidence cursor")
     offset = int(cursor or "0")
-    limit = _number(args, "limit", 200, 200)
+    limit = number_arg(args, "limit", 200, 200)
     total = len(items)
     evidence_total = max(total, body.get("evidence_total", total))
     return {

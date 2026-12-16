@@ -1,0 +1,141 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""Use only explicit premise and window links from a published frame."""
+
+import json
+import sqlite3
+from pathlib import Path
+
+import pytest
+from studio_dataset import topology
+from test_explorer_review_drilldown import _pub
+
+from archkeel.explorer_finding import VerdictRows
+from archkeel.explorer_queries import query
+from archkeel.explorer_source import location_reference
+
+
+def test_basis_and_impact_keep_distinct_links_and_scope(tmp_path: Path) -> None:
+    data = topology([], 3, part=False)
+    data["modules"] = [{"name": "m", "path": "m.py", "component": "flat-1"}]
+    data["components"][1]["parent"] = "flat-0"
+    decision = {"pattern_id": "D", "premise_id": "P"}
+    frame = {
+        "premises": {
+            "R": [
+                {"subject": "P", "approval": {"premise_id": "P"}},
+                {"kind": "exact_source", "subject": "m.read"},
+                {
+                    "kind": "external_user",
+                    "subject": "app.api:serve",
+                    "external_review": {"digest": "b" * 64},
+                },
+            ]
+        },
+        "rule_windows": {"R": {"ids": ["W", "unlocated"], "count": 3}},
+        "rule_holds": {
+            "S": [{"kind": "other", "reason": "missing", "gap_ids": ["G", "absent", "ambiguous"]}]
+        },
+        "verification": {
+            "gaps": [
+                {"id": "G", "reason": "dynamic loader", "locations": [{"path": "m.py", "line": 2}]},
+                {"id": "ambiguous", "reason": "one"},
+                {"id": "ambiguous", "reason": "two"},
+            ],
+            "rules": [{"id": "R", "status": "CONDITIONAL_PASS"}, {"id": "S", "status": "FAIL"}],
+            "windows": [
+                {
+                    "id": key,
+                    "rule": "S",
+                    "open": not approval,
+                    "approval": approval,
+                    "locations": [{"path": "m.py", "line": 2}],
+                }
+                for key, approval in [("W", decision), ("O", None)]
+            ],
+        },
+    }
+
+    def store(db: sqlite3.Connection) -> None:
+        db.execute(
+            "UPDATE location SET digest=? WHERE id=?", ("digest", location_reference("m.py", 1))
+        )
+        entries = [
+            ("flat-1", "types.Row"),
+            ("flat-1", "types.Row"),
+            ("flat-1", None),
+            ("flat-2", "types.Row"),
+        ]
+        for index, (source, key) in enumerate(entries):
+            body = {
+                "id": f"V{index}",
+                "source_component": source,
+                "components": [source],
+                "contract_declaration": key,
+                "target": f"field {index}",
+                "locations": [{"path": "m.py", "line": index + 1}],
+            }
+            db.execute("INSERT INTO violation VALUES (?, 'S', ?)", (str(index), json.dumps(body)))
+        db.execute(
+            "INSERT INTO element VALUES ('definition:f','m.read','function','module:m','{}')"
+        )
+        db.execute(
+            "INSERT INTO element VALUES ('definition:g','app.api:serve','function','module:m','{}')"
+        )
+        db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
+        db.execute("INSERT INTO frame VALUES (?)", (json.dumps(frame),))
+
+    path = _pub(
+        tmp_path, "scope.sqlite", data, VerdictRows("FAIL", 1, 0, 0, "d", {}, (), (), {}), store
+    )
+
+    def read(**args):
+        return query(path, tmp_path, "engineering_review", {"view": "contract", **args})
+
+    affected = read(component="flat-0", declaration="types.Row", rule="S", limit=1)
+    assert affected["total"] == 2 and affected["truncated"]
+    assert affected["items"][0]["subject"] == "V0"
+    assert affected["items"][0]["source_references"] == [location_reference("m.py", 1)]
+    more = read(
+        component="flat-0", declaration="types.Row", rule="S", cursor=affected["next_cursor"]
+    )
+    assert not more["truncated"]
+    assert more["items"][0]["reason"] == "field 1"
+    assert more["items"][0]["locations"] == [{"path": "m.py", "line": 2}]
+    assert "source_references" not in more["items"][0]
+    assert read(rule="R", declaration="types.Row")["total"] == 0
+    assert [i["subject"] for i in read(rule="S", limit=25)["items"] if i["kind"] == "finding"] == [
+        "V0",
+        "V1",
+        "V3",
+    ]
+    impact = read(declaration="D")
+    assert {item["rule"] for item in impact["items"]} == {"R", "S"}
+    assert any(i["rule"] == "R" and i["window_rule"] == "S" for i in impact["items"])
+    basis = read(rule="R", limit=25)["items"]
+    assert any(item["kind"] == "window inventory" for item in basis)
+    assert any(item["kind"] == "premise" and item["premise"] == "P" for item in basis)
+    assert {"kind": "window", "window": "unlocated", "rule": "R"} in basis
+    assert any(item.get("window") == "W" and item["path"] == "m.py" for item in basis)
+    holds = {i["gap"]: i for i in read(rule="S")["items"] if i["kind"] == "hold"}
+    assert set(holds) == {"G", "absent", "ambiguous"}
+    assert holds["G"]["reason"] == "missing"
+    assert holds["G"]["gap_reason"] == "dynamic loader"
+    assert holds["G"]["locations"] == [{"path": "m.py", "line": 2}]
+    assert "gap_reason" not in holds["absent"]
+    assert "gap_reason" not in holds["ambiguous"]
+    assert any(item.get("window") == "O" for item in read(component="flat-0")["items"])
+    scope = read(component="flat-0", limit=25)["items"]
+    assert any(item.get("subject") == "m.read" for item in scope)
+    for rows in (basis, scope):
+        assert any(
+            i.get("premise_kind") == "external_user"
+            and i["subject"] == "app.api:serve"
+            and i["premise"] == "b" * 64
+            for i in rows
+        )
+    first = read(declaration="D", limit=1)
+    assert first["truncated"] and first["untrusted"]
+    with pytest.raises(ValueError, match="cursor"):
+        read(rule="S", cursor=first["next_cursor"])

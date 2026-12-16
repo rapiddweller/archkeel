@@ -166,10 +166,10 @@ fn constants_without_a_rule() {
         assert_eq!(f["status"], expected, "{}", summary(&f));
         if expected == "FAIL" {
             let detail = f["details"]["S8-CONFORMITY"].to_string();
-            assert!(
-                detail.contains(&format!("declared integer, measured {tag}")),
-                "{detail}"
-            );
+            let row = findings_of(&f, "S8-CONFORMITY")[0];
+            assert_eq!(row["contract_declaration"], "component:lib#constants.LIMIT");
+            let expected = format!("declared integer, measured {tag}");
+            assert!(detail.contains(&expected), "{detail}");
         }
     }
 }

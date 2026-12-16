@@ -66,9 +66,14 @@ pub(crate) enum Proof {
 #[derive(Default)]
 pub(crate) struct Context {
     pub candidates: Vec<Usage>,
+    positions: Vec<usize>,
 }
 
 impl Context {
+    pub(crate) fn before(&self, attribute: usize) -> &[Usage] {
+        &self.candidates[..self.positions.partition_point(|&index| index < attribute)]
+    }
+
     pub(crate) fn of(item: &Item, block: bool, prelude: bool) -> Self {
         let attrs = crate::attrs::item_attributes(item);
         if !attrs.iter().any(|a| a.path().is_ident("derive")) {
@@ -76,10 +81,16 @@ impl Context {
         }
         let mut checked = Check(true);
         checked.visit_item(item);
+        let mut positions = Vec::new();
         let candidates = attrs
             .iter()
-            .filter(|a| a.path().is_ident("derive"))
-            .filter_map(|a| super::kinds::list::<syn::Path>(&a.meta))
+            .enumerate()
+            .filter(|(_, a)| a.path().is_ident("derive"))
+            .filter_map(|(index, a)| {
+                let paths = super::kinds::list::<syn::Path>(&a.meta)?;
+                positions.extend(std::iter::repeat_n(index, paths.len()));
+                Some(paths)
+            })
             .flatten()
             .map(|path| Usage {
                 path: path
@@ -93,7 +104,10 @@ impl Context {
                 prelude,
             })
             .collect();
-        Self { candidates }
+        Self {
+            candidates,
+            positions,
+        }
     }
 }
 

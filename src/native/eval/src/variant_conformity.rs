@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 use archkeel_contract::{DeclaredVariant, EntityKind};
 use archkeel_model::{SymbolEntity, Symbols};
 
-use crate::signature_annotation::{annotation_of, text, Found, Language};
+use crate::signature_annotation::{annotation_of, short_name, text, Found, Language};
 
 pub(super) fn check_enum_variants(
     language: Language,
@@ -89,13 +89,19 @@ fn compare_variant_fields(
         }
         return;
     };
+    let named = raw.strip_prefix('{').and_then(|s| s.strip_suffix('}'));
+    let positional = raw.strip_prefix('(').and_then(|s| s.strip_suffix(')'));
     if variant.fields.is_empty() {
+        // A plain declaration constrains field count, not the Rust constructor syntax.
+        if language == Language::Rust && named.or(positional).is_some_and(|s| s.trim().is_empty()) {
+            return;
+        }
         if raw.starts_with('{') || raw.starts_with('(') {
             out.differ(&place, "unit".to_owned(), raw);
         }
         return;
     }
-    if let Some(inner) = raw.strip_prefix('{').and_then(|s| s.strip_suffix('}')) {
+    if let Some(inner) = named {
         let parsed = parse_named_fields(inner);
         let obs_map: HashMap<&str, &str> = parsed.iter().copied().collect();
         let mut declared = HashSet::new();
@@ -112,7 +118,7 @@ fn compare_variant_fields(
                 out.differ(&format!("{place}.{name}"), "absent".to_owned(), ty);
             }
         }
-    } else if let Some(inner) = raw.strip_prefix('(').and_then(|s| s.strip_suffix(')')) {
+    } else if let Some(inner) = positional {
         let obs_types = split_top_level(inner);
         if obs_types.len() != variant.fields.len() {
             out.differ(&format!("{place} fields"), variant_summary(variant), raw);
@@ -126,10 +132,6 @@ fn compare_variant_fields(
         out.unmeasured
             .push(format!("variant payload form not mapped: {raw}"));
     }
-}
-
-fn short_name(qualified: &str) -> &str {
-    qualified.rsplit('.').next().unwrap_or(qualified)
 }
 
 fn variant_summary(variant: &DeclaredVariant) -> String {

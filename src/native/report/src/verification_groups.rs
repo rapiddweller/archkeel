@@ -149,6 +149,12 @@ pub(super) struct WindowRow {
     open: bool,
 }
 
+impl WindowRow {
+    pub(super) fn site(&self) -> ((&str, &str), &[Located]) {
+        ((&self.rule, &self.id), &self.locations)
+    }
+}
+
 #[derive(Serialize, ::schemars::JsonSchema)]
 struct Approval {
     premise_id: String,
@@ -328,7 +334,7 @@ pub(super) fn access_causes(
         total += 1;
         evidence.extend(&row.evidence);
         let cause = causes
-            .entry((&row.rule, &row.reason))
+            .entry((&row.rule, row.reason.as_deref().map(cause_of)))
             .or_insert_with(|| AccessCause {
                 count: 0,
                 example: row.clone(),
@@ -347,5 +353,9 @@ pub(super) fn access_causes(
         }
         cause.count += 1;
     }
-    (causes.into_values().collect(), total, evidence.len())
+    let groups = causes.into_iter().map(|((_, category), mut group)| {
+        group.example.reason = category.map(str::to_owned);
+        group
+    });
+    (groups.collect(), total, evidence.len())
 }

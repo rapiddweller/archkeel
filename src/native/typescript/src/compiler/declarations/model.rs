@@ -4,6 +4,7 @@
 
 //! Serialized declaration, call, and type evidence.
 
+use archkeel_facts::type_shape::{Family, Unproven};
 use serde::Serialize;
 
 use crate::compiler::location::Place;
@@ -16,7 +17,7 @@ pub(in crate::compiler) struct Declarations {
     pub(super) gaps: Vec<DeclarationGap>,
 }
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Clone, Debug)]
 #[serde(untagged)]
 pub(super) enum Citation {
     Span(Place),
@@ -165,7 +166,7 @@ pub(super) enum Shape {
     },
     Collection {
         text: String,
-        family: &'static str,
+        family: Family,
         name: &'static str,
         args: Vec<Shape>,
         open_end: bool,
@@ -195,7 +196,7 @@ pub(super) enum Binding {
         target: String,
     },
     Unproven {
-        cause: &'static str,
+        cause: Unproven,
     },
 }
 
@@ -204,7 +205,7 @@ impl Shape {
         Shape::Named {
             text,
             binding: Binding::Unproven {
-                cause: "unsupported_form",
+                cause: Unproven::UnsupportedForm,
             },
         }
     }

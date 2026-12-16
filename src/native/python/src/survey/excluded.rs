@@ -19,7 +19,7 @@ use archkeel_snapshot::paths::join;
 use archkeel_snapshot::{Hidden, Snapshot};
 
 use super::failures::record;
-use crate::discover::{is_excluded_path, is_test_source};
+use crate::discover::{is_excluded_path, test_in_scope};
 use crate::names::{below_root, module_for, scoped};
 
 /// `NO_PRODUCTION_SOURCE`.
@@ -167,11 +167,7 @@ impl Excluded {
     }
 
     fn excluded_matches(path: &str, excluded_paths: &[String]) -> bool {
-        if excluded_paths.is_empty() {
-            is_test_source(path)
-        } else {
-            is_excluded_path(path, excluded_paths)
-        }
+        test_in_scope(path, excluded_paths) || is_excluded_path(path, excluded_paths)
     }
 
     /// `ExcludedTests.gaps`: the gap of each import into an excluded test source, and one gap when

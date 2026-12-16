@@ -118,9 +118,11 @@ fn symbol(
     gaps: &mut Gaps,
 ) -> SymbolFact {
     match body {
-        DeclarationBody::FunctionAlias => {
-            SymbolFact::TypeAlias(ValueData::declared(header, Some(SymbolCategory::TypeAlias)))
-        }
+        DeclarationBody::FunctionAlias => SymbolFact::TypeAlias(ValueData::declared(
+            header,
+            Some(SymbolCategory::TypeAlias),
+            Some(source.rel_path.clone()),
+        )),
         DeclarationBody::Class {
             kind,
             enum_members,

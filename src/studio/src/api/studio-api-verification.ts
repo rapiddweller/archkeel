@@ -1,6 +1,4 @@
-import type { Verification, VerificationPage } from "../model/verification-model.js";
-
-const WORDS = ["PASS", "CONDITIONAL_PASS", "UNKNOWN", "FAIL"] as const;
+import { verdictWords as WORDS, type Verification, type VerificationPage } from "../model/verification-model.js";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -37,6 +35,7 @@ export function isVerificationPage(value: unknown): value is VerificationPage {
   if (!isRecord(value.rationales) || !Object.values(value.rationales).every(text => typeof text === "string")) return false;
   if (typeof value.identity_known !== "boolean" || (value.run_at !== null && typeof value.run_at !== "number")) return false;
   if (value.has_previous !== undefined && typeof value.has_previous !== "boolean") return false;
+  if (value.previous_snapshot !== undefined && (typeof value.previous_snapshot !== "string" || !value.previous_snapshot)) return false;
   if ((kind !== "current" && kind !== "historical" && kind !== "discovery") || !nullableText(next) ||
       (freshness !== "fresh" && freshness !== "stale" && freshness !== "unknown")) return false;
   if (value.changed_inputs !== undefined &&
@@ -97,8 +96,15 @@ function isVerification(value: unknown): value is Verification {
       nullableText(row.id) && nullableText(row.source_component) && nullableText(row.target_component) && nullableText(row.source_element) &&
       nullableText(row.target_element) && nullableText(row.source_module_element) &&
       typeof row.source === "string" && nullableText(row.target) && typeof row.cause === "string" &&
+      (row.path === undefined || rows(row.path, step => typeof step.from === "string" && typeof step.to === "string" &&
+        (step.possible === undefined || typeof step.possible === "boolean") &&
+        (step.imports === undefined || nonNegInt(step.imports)) && (step.locations === undefined || locatedRow(step)))) &&
       Array.isArray(row.evidence) && locatedRow(row) && nullableText(row.guidance)) &&
     rows(value.gaps, row => typeof row.id === "string" && typeof row.reason === "string" &&
+      (row.detail === undefined || nullableText(row.detail)) &&
+      ((row.diagnostic_group === undefined && row.diagnostic_total === undefined) ||
+        (typeof row.diagnostic_group === "string" && typeof row.detail === "string" &&
+          nonNegInt(row.diagnostic_total) && row.diagnostic_total > 1)) &&
       (row.affected_rules === undefined || strings(row.affected_rules)) &&
       (row.evidence === undefined || strings(row.evidence)) &&
       ((row.locations === undefined && row.source_references === undefined) || locatedRow(row)) &&

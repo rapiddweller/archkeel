@@ -129,6 +129,7 @@ fn check_symbol_edges(
                     None,
                     (&edge.evidence, edge.fact_id.as_deref()),
                     reason,
+                    edge.reason.as_deref(),
                 );
             }
             continue;
@@ -185,6 +186,7 @@ fn check_symbol_edges(
                     Some(target_comp),
                     (&edge.evidence, edge.fact_id.as_deref()),
                     reason,
+                    None,
                 );
             }
             Permission::Denied(reason_sym, cause) => {

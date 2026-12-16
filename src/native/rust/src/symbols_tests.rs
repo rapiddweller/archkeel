@@ -51,6 +51,51 @@ fn list(facts: &Collected) -> Vec<String> {
 }
 
 #[test]
+fn gated_scopes_keep_the_source_without_proving_the_signature() {
+    let files = [
+        ("crates/Cargo.toml", "[package]\nname = \"a\"\n"),
+        (
+            "crates/src/lib.rs",
+            r#"
+#![no_std]
+#[cfg(any())] mod child;
+mod file;
+#[link(name = "c")] extern "C" { #[link_name = "abs"] fn linked(x: i32) -> i32; }
+#[cfg(any())] mod inline { pub fn nested() {} }
+#[cfg(any())] extern "C" { fn foreign(); }
+#[cfg(any())] pub trait T { fn method(&self); }
+#[cfg(any())] pub fn disabled() {}
+pub fn live() {}
+"#,
+        ),
+        ("crates/src/child.rs", "pub fn separate() {}\n"),
+        ("crates/src/file.rs", "#![cfg(any())]\npub fn inner() {}\n"),
+    ];
+    let facts = run(&files, false);
+    let mut signatures = Vec::new();
+    for record in &facts.symbols {
+        if let SymbolFact::Function(call) | SymbolFact::Method(call) = record.payload() {
+            assert!(!record.evidence_ids.is_empty());
+            signatures.push((call.name.as_str(), call.signature_complete));
+        }
+    }
+    signatures.sort();
+    assert_eq!(
+        signatures,
+        [
+            ("disabled", Some(false)),
+            ("foreign", Some(false)),
+            ("inner", Some(false)),
+            ("linked", Some(true)),
+            ("live", Some(true)),
+            ("method", Some(false)),
+            ("nested", Some(false)),
+            ("separate", Some(false)),
+        ]
+    );
+}
+
+#[test]
 fn each_form_of_item_is_a_definition_with_its_visibility() {
     let source = "pub fn a() {}\nfn b() {}\npub(crate) struct C;\npub(super) enum D { X, Y }\n\
         pub(in crate::m) trait E {}\nconst F: u8 = 1;\npub static G: u8 = 2;\ntype H = u8;\n\

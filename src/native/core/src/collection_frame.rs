@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Publish observations and the measured scope of the producer that supplied them.
+//! Assemble scan responses with the observations and measured scope of each producer.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -17,11 +17,71 @@ use archkeel_facts::{GapFact, Record, Section};
 use archkeel_model::Settings;
 use archkeel_store::Ingested;
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{Map, Value};
 
-use super::frame_parts::{collection_gaps, Collect, CollectionGap, Location, COMPLETED, ENGINE};
-use super::{Answered, Phases, RunMode};
+use super::frame_parts::{
+    collection_gaps, Collect, CollectionGap, Location, Phases, RunMode, RunStop, COMPLETED, ENGINE,
+};
 use archkeel_report::{explorer_parts, ExplorerPart, ObservedFile};
+
+/// Keep the large Discovery projection typed until the response is written.
+#[derive(Serialize)]
+#[serde(untagged)]
+pub(crate) enum Frame {
+    Document(Map<String, Value>),
+    Discovery(Box<Discovered>),
+}
+
+#[cfg(test)]
+impl Frame {
+    pub(crate) fn json(&self) -> Value {
+        serde_json::to_value(self).expect("serializable frame")
+    }
+}
+
+/// The frame document and whether it names an unsupported or refused part.
+pub(crate) struct Answered {
+    pub(crate) frame: Frame,
+    /// HTML belongs to the scan response only.
+    pub(crate) names_a_gap: bool,
+    /// The seconds of the phases (#659). `None` when a scan was refused, in whole or in a part of a
+    /// system run. Not part of the frame.
+    pub(crate) timings: Option<Phases>,
+    /// The request asked for the timings: the core then writes one timings line on standard error.
+    pub(crate) timings_asked: bool,
+}
+
+#[derive(Serialize, ::schemars::JsonSchema)]
+pub(crate) struct StoppedScan {
+    #[schemars(extend("const" = "archkeel-core-frame-2"))]
+    protocol: &'static str,
+    engine: &'static str,
+    mode: RunMode,
+    #[serde(flatten)]
+    stop: RunStop,
+}
+
+impl Answered {
+    /// Publish why a request stopped. No ruling is made for this result.
+    pub(crate) fn stopped_scan(stop: RunStop, mode: RunMode) -> Result<Self, String> {
+        let frame = serde_json::to_value(StoppedScan {
+            protocol: "archkeel-core-frame-2",
+            engine: ENGINE,
+            mode,
+            stop,
+        })
+        .map_err(|error| error.to_string())?;
+        let Value::Object(frame) = frame else {
+            return Err("the stopped scan did not produce a frame object".to_owned());
+        };
+        Ok(Self {
+            frame: Frame::Document(frame),
+            names_a_gap: true,
+            timings: None,
+            timings_asked: false,
+        })
+    }
+}
 
 /// Copy validated evidence, including the root contract citation that the settings made.
 pub(super) fn locations(
@@ -238,15 +298,19 @@ pub(crate) struct Discovered {
 }
 
 /// Publish validated collector records without creating a model or invoking eval.
-pub(crate) fn discovered(scans: &[(String, Scanned)], system: bool) -> Result<Answered, String> {
+pub(crate) fn discovered(
+    scans: &[(String, Scanned)],
+    system: bool,
+    failures: Vec<archkeel_collect::ProjectFailure>,
+) -> Result<Answered, String> {
     let mut frame = Discovered {
         protocol: "archkeel-core-frame-2",
         engine: ENGINE,
         mode: RunMode::Discovery,
-        outcome: super::frame_parts::COMPLETED,
+        outcome: COMPLETED,
         coverage: Vec::new(),
         explorer: Vec::new(),
-        collection_gaps: Vec::new(),
+        collection_gaps: failures.into_iter().map(CollectionGap::project).collect(),
         locations: BTreeMap::new(),
         connectors: Vec::new(),
     };
@@ -271,7 +335,8 @@ pub(crate) fn discovered(scans: &[(String, Scanned)], system: bool) -> Result<An
         frame
             .coverage
             .push(ScopedCoverage::of(reply, &scanned.request.snapshot, part));
-        let mut inventory = explorer_parts(Some(reply.facts_with_origin()), true, entry);
+        let measures = archkeel_model::measure_facts(reply.facts()).map(|(_, rows)| rows);
+        let mut inventory = explorer_parts(Some(reply.facts_with_origin()), true, entry, measures);
         let mut gaps = collection_gaps(Some(reply));
         if system {
             for item in &mut inventory {
@@ -290,14 +355,14 @@ pub(crate) fn discovered(scans: &[(String, Scanned)], system: bool) -> Result<An
         phases.collect += scanned.collected;
         phases.validate += scanned.validated;
     }
-    let Value::Object(frame) = serde_json::to_value(frame).map_err(|error| error.to_string())?
-    else {
-        return Err("Discovery did not produce a frame object".to_owned());
-    };
     Ok(Answered {
-        frame,
+        frame: Frame::Discovery(Box::new(frame)),
         names_a_gap: false,
         timings: Some(phases),
         timings_asked: false,
     })
 }
+
+#[cfg(test)]
+#[path = "frame_parts_tests.rs"]
+mod tests;

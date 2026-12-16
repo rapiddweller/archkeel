@@ -120,6 +120,7 @@ Studio reads a local SQLite snapshot for source evidence and verification result
 | View | Question it answers |
 | --- | --- |
 | **Explore** | Which components depend on this one? Select a relation to inspect its evidence. |
+| **Explore → Review** | Start with hotspots by file, module, API or directed pair. Check Q01–Q24, compare definitions and inspect the evidence. |
 | **Design** | Which interfaces and dependencies does the contract allow? |
 | **Scenarios** | Which steps in a proposed call path have source evidence? |
 | **Atlas → Import Currents** | Which components send or receive the most imports? |
@@ -150,13 +151,19 @@ archkeel-mcp --root . --system --config src/archkeel/archkeel.toml
 
 Point the client at `.venv/bin/archkeel-mcp` if it does not use the active environment.
 Call `session_info` to check the repository, session mode and available tools.
+[Wait for the first snapshot](docs/explorer.md#wait-for-the-first-snapshot) before querying.
+
+For code queries without a contract, run `archkeel-mcp --root . --code`.
+A pinned Studio snapshot supports `search` and `source`, but not `code_search` or `call_paths`.
+Check `session_info().available_tools` before you choose a query.
 
 | Ask the agent | MCP tools |
 | --- | --- |
 | Where is this function defined? | `code_search` finds indexed symbols. `search_code` finds text in project files. |
-| Who calls it? | Pass the definition ID and snapshot from `code_search` to `call_paths`. Check candidate steps and gaps. |
+| Who calls it? | Pass the definition ID and snapshot from `code_search` to `call_paths`. If calls are unlinked, use `code_search(text="name", scope="calls")` to inspect written calls. A name match does not prove the target. |
 | Which callers and tests does this change affect? | `change_impact` compares static paths on both sides of a Git change. |
 | Did the index include this directory? | `check_index_coverage` reports exclusions and missing evidence. |
+| Where should I start a review? | Call `engineering_review` with `view="findings"` or `view="catalog"`. [Reuse the Studio snapshot](docs/explorer.md#review-an-engineering-principle) to reproduce a selection. |
 | Does the contract permit this dependency? | Use `contract_read`, then inspect `relationship_review` and `findings`. |
 
 **Live Studio sync:** Open **Design** on the same worktree and enable automatic refresh.

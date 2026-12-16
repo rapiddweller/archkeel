@@ -26,6 +26,11 @@ Use MCP tools to inspect structure, verify verdicts, read contract state, and au
   `proposals`, `verification`, `rescan`, `rule_catalog`
 - Contract authoring (Core Writer): `contract_revision`, `contract_read`, `contract_edit`
 
+For live verification and Discovery, call `session_info()` before querying.
+While `scan_state` is `pending`, retry `session_info()` with a delay and a deadline.
+On `failed`, report `message`, correct the cause and restart. Until `ready`,
+only `session_info()` can run. `--code` scans on demand and has no `scan_state`.
+
 Use the CLI (`archkeel`) for **installation, initial bootstrap (`archkeel init`), standalone
 human runs, shell scripting, and CI** (`archkeel validate --summary`, `archkeel report --output ...`).
 
@@ -41,8 +46,8 @@ fail, report the concrete cause and exact recovery step from the diagnostic taxo
 - `configured_server_not_loaded`: `archkeel` appears in client config (e.g. `codex mcp list`),
   but the currently running agent session was started before registration or without reloading
   MCP servers. Start a fresh client session or reload MCP servers.
-- `connection_failure`: Client failed to start `archkeel-mcp` (missing `archkeel-core`, invalid
-  `--config`, corrupt `.archkeel.json`, or non-committed root). Run `archkeel-mcp --root /abs/path/to/repo`
+- `connection_failure`: Client failed to start `archkeel-mcp` (missing `archkeel-core` or invalid
+  `--config`). Run `archkeel-mcp --root /abs/path/to/repo`
   directly in a shell to read its stderr error.
 - `missing_optional_dependency`: `archkeel-mcp` exited 2 because `fastmcp` is missing. Install
   `pip install 'archkeel[mcp]'` in the pinned environment (or `uv sync --extra mcp` in a checkout).

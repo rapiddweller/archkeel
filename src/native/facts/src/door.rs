@@ -49,8 +49,14 @@ pub struct Binding {
     pub module: String,
     /// Name in the compiler namespace.
     pub name: String,
-    /// Stable compiler definition hash.
+    /// Nominal compiler identity for operations on the underlying type.
     pub identity: String,
+    /// Declaring item before type alias normalization. A constructor names its parent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original_identity: Option<String>,
+    /// A public re-export cites its declaration or the reason the producer cannot cite it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reexport_definition: Option<Result<crate::ids::FactId, crate::type_shape::Unproven>>,
     /// The binding is exposed to another module.
     pub exposed: bool,
 }

@@ -1,13 +1,39 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { fetchItem } from "../../src/studio/src/api/studio-api.js";
 import {
   applyReveal, beginScope, choose, failReveal, failScope, finishLookup, finishScope, initialScope, readyScopeState, startLookup, system,
 } from "../../src/studio/src/workspace/workspace-state.js";
 import { buildTree, loadArchitectureTree, treeMatchesSnapshot } from "../../src/studio/src/workspace/architecture-tree.js";
+import { relationshipContextFromPair } from "../../src/studio/src/workspace/relationship-context.js";
 import { reconcileExploreState } from "../../src/studio/src/workspace/context-persistence.js";
 import type { DeclaredEntity, MapEdge, MapResponse, StudioItem } from "../../src/studio/src/model/studio-model.js";
 
 const item = (id: string): StudioItem => ({ id, name: id, kind: "component" });
+test("exact navigation requires one complete match from the requested snapshot", async () => {
+  const original = globalThis.fetch;
+  const target = item("module:a/b");
+  let reply: { snapshot: string; items: StudioItem[]; next_cursor: string | null } =
+    { snapshot: "s1", items: [target], next_cursor: null };
+  try {
+    globalThis.fetch = async input => {
+      const params = new URL(String(input), "http://localhost").searchParams;
+      assert.equal(params.get("id"), target.id);
+      assert.equal(params.has("text"), false);
+      return Response.json(reply);
+    };
+    assert.deepEqual(await fetchItem(target.id, "s1"), target);
+    await assert.rejects(fetchItem(target.id, "s2"), /Invalid item page/);
+    reply.items = [];
+    assert.equal(await fetchItem(target.id, "s1"), undefined);
+    for (const invalid of [item("other"), { ...target, stub: true }]) {
+      reply.items = [invalid];
+      await assert.rejects(fetchItem(target.id, "s1"), /Invalid/);
+    }
+    reply = { snapshot: "s1", items: [target], next_cursor: target.id };
+    await assert.rejects(fetchItem(target.id, "s1"), /Invalid/);
+  } finally { globalThis.fetch = original; }
+});
 const relation: MapEdge = {
   id: "e1", source: "a", target: "b", kind: "requires", resolution: "declared",
   scope_class: "internal", origin: "declared", drawn: true,
@@ -84,6 +110,25 @@ test("clearing the selection clears every slot", () => {
   assert.deepEqual([cleared.selection, cleared.edge, cleared.bundle, cleared.entity, cleared.interfaceId], [null, null, null, null, null]);
 });
 
+test("finding selection is bound to the evidence snapshot across rescans and late clicks", () => {
+  const first = finishScope(beginScope(initialScope(), system), 1, reply("s1"));
+  const finding = {
+    id: "F1", rule: "R", source_component: "a", target_component: null,
+    source: "file", target: null, cause: "cause", evidence: [], locations: [],
+  };
+  const relationshipContext = relationshipContextFromPair({ snapshot: "s1", finding }, new Map());
+  const empty = initialScope();
+  assert.equal(choose(empty, null, { relationshipContext }), empty);
+  const chosen = choose(first, null, { relationshipContext });
+  assert.equal(chosen.relationshipContext?.focus?.finding, finding);
+  const rescan = beginScope(chosen, system, undefined, null, true);
+  assert.equal(finishScope(rescan, rescan.request, reply("s1")).relationshipContext, relationshipContext);
+  const next = finishScope(rescan, rescan.request, reply("s2"));
+  assert.equal(next.relationshipContext, null);
+  const selected = choose(next, item("b"));
+  assert.equal(choose(selected, null, { relationshipContext }), selected);
+});
+
 test("a choice keeps the scope and the loaded page", () => {
   const ready = finishScope(beginScope(initialScope(), system), 1, reply("s1"));
   const chosen = choose(ready, item("a"));
@@ -100,6 +145,18 @@ test("a scope change clears the selection when the new page arrives, not before"
   const arrived = finishScope(loading, loading.request, reply("s2"));
   assert.deepEqual([arrived.selection, arrived.edge, arrived.bundle, arrived.entity, arrived.back, arrived.reveal], [null, null, null, null, null, null]);
   assert.equal(arrived.response?.snapshot, "s2");
+});
+
+test("a history visit cannot select a file from a replaced snapshot", () => {
+  const owner = item("owner");
+  const ready = finishScope(beginScope(initialScope(), system), 1, reply("s1"));
+  const selected = item("old");
+  const restore = beginScope(ready, owner, undefined, selected, false, [system, owner]);
+  const page = { ...reply("s1"), parent: owner.id, scope_chain: [owner] };
+  assert.equal(finishScope(restore, restore.request, page).selection, selected);
+  const next = finishScope(restore, restore.request, { ...page, snapshot: "s2" });
+  assert.equal(next.response?.snapshot, "s2");
+  assert.equal(next.selection, null);
 });
 
 test("a choice during loading survives only its own scope reply", () => {
@@ -173,7 +230,7 @@ test("a map reply for an older request is dropped", () => {
 
 // A reply to a request to open an item applies only while that request is the pending one.
 const pending = (state = choose(finishScope(beginScope(initialScope(), system), 1, reply("s1")), item("from"))) => {
-  const reveal = { id: "target", from: item("from") };
+  const reveal = { id: "target", from: item("from"), definition: true };
   return { reveal, state: { ...state, reveal } };
 };
 
@@ -203,7 +260,7 @@ test("a reply for an older snapshot is dropped", () => {
 
 test("a newer request replaces the older one, and only the newer reply applies", () => {
   const { reveal: older, state } = pending();
-  const newer = { id: "newer", from: item("from") };
+  const newer = { id: "newer", from: item("from"), definition: false };
   const replaced = { ...state, reveal: newer };
   assert.equal(applyReveal(replaced, older, item("target"), null), replaced);
   assert.equal(applyReveal(replaced, newer, item("newer"), null).selection?.id, "newer");

@@ -56,6 +56,7 @@ class MapNode(TypedDict):
     responsibilities: NotRequired[list[str]]
     forbidden_responsibilities: NotRequired[list[str]]
     system_part: NotRequired[bool]
+    part: NotRequired[str | None]
     part_ownership: NotRequired[str]
     language: NotRequired[str | None]
     languages: NotRequired[list[str]]
@@ -149,7 +150,7 @@ def _is_map_node(value: object) -> TypeGuard[MapNode]:
         and all(isinstance(value.get(key), str) for key in ("id", "name", "kind", "parent"))
         and all(
             value.get(key) is None or isinstance(value[key], str)
-            for key in ("path", "layer", "source")
+            for key in ("path", "layer", "source", "part", "language")
         )
         and all(
             isinstance(value.get(key, ""), str)

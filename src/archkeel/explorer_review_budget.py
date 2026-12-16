@@ -13,9 +13,10 @@ from enum import Enum
 
 from .explorer_finding import COVERED, UNDECIDED, str_list
 from .explorer_map_relations import scope_clauses
+from .explorer_pages import ANSWER_BYTES, bounded
+from .explorer_records import has_table
 from .explorer_review_sites import WRITTEN_ACCESS
 from .explorer_source import Row, _Direction
-from .explorer_verdict import ANSWER_BYTES, bounded, has_table
 
 
 class _Bucket(Enum):
@@ -66,10 +67,8 @@ def _can_shrink(answer: Row, key: _Bucket) -> bool:
     if key is _Bucket.MIGRATION_CANDIDATES_SITES:
         cands = answer.get("migration_candidates")
         return isinstance(cands, list) and bool(cands)
-    items = _bucket_items(answer, key)
-    if key is _Bucket.OBSERVED_ACCESSES:
-        return len(items) > 1
-    return bool(items)
+    minimum = 1 if key is _Bucket.OBSERVED_ACCESSES else 0
+    return len(_bucket_items(answer, key)) > minimum
 
 
 def _bucket_bytes(answer: Row, key: _Bucket) -> int:

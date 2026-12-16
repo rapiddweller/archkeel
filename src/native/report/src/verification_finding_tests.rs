@@ -54,6 +54,7 @@ fn finding_publishes_sigs_and_requires_binding_and_declaration() {
             rule: "SIGS".to_owned(),
             component: "billing".to_owned(),
             operation: "api.charge".to_owned(),
+            declaration: "provides.api.charge".to_owned(),
             binding: Some("billing.api:charge".to_owned()),
             place: "parameter amount".to_owned(),
             declared: "integer".to_owned(),
@@ -177,7 +178,7 @@ fn finding_distinguishes_a_denied_member_from_a_missing_port() {
     );
     assert_eq!(
         finding["guidance"],
-        "Add the member `total` of the type `Invoice` to `uses` in the grant `requires.billing` of the component `checkout`."
+        "Check whether `checkout` needs `Invoice.total`. Prefer an existing public operation. If the owner approves direct access, add `total` to `uses` for `Invoice` in `requires.billing`."
     );
     assert_eq!(
         finding["observed_binding"],

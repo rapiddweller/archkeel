@@ -1,9 +1,10 @@
+import { CopyMcp } from "./CopyMcp.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DesignInspector, ContractJsonView } from "../inspector/design/DesignInspector.js";
 import { Inspector, InterfaceAccesses, useOperationEvidence, RelationshipReview, sourceForLeaf } from "../inspector/index.js";
 import { Whiteboard } from "../whiteboard/index.js";
-import { Atlas } from "../atlas/Atlas.js";
-import { fetchArtifact, rescanViews } from "../api/studio-api.js";
+import { Atlas, type AtlasView } from "../atlas/Atlas.js";
+import { fetchArtifact, rescanViews, type ScanProgress } from "../api/studio-api.js";
 import type { ArtifactKind, StudioArtifact, StudioItem } from "../model/studio-model.js";
 import { ArchitectureTree } from "../shell/ArchitectureTree.js";
 import { DesignCanvas } from "../shell/DesignCanvas.js";
@@ -18,21 +19,22 @@ import { useStory } from "../story/use-story.js";
 import type { InterfaceAccessScope, StudioMode, Workspace } from "../workspace/contracts.js";
 import { modeFor, modeRefusal, modes } from "../workspace/design-navigation.js";
 import { Search } from "./Search.js";
-import { ExploreControls, ExportButton, LiveRefreshButton, StudioBrand, ThemeButton } from "./StudioControls.js";
+import { ExploreControls, ExportButton, InspectModule, LiveRefreshButton, StudioBrand, StudioStart, TestPaths, ThemeButton } from "./StudioControls.js";
 import { VerificationPanel } from "./VerificationPanel.js";
 import { useDesignAuthoring, useVerificationDrawerFocus } from "./studio-hooks.js";
 import { signatureEnforcement, violatingPairs, type VerdictWord } from "../model/verification-model.js";
 import { ViolationContext } from "../workspace/violation-context.js";
 import { canOpenScope } from "../workspace/workspace-state.js";
 import {
-  collectDeclaredLayoutPositions, loadPersistedContext, loadTheme, projectStorageKey, savePersistedContext, saveTheme, useWorkspace,
+  collectDeclaredLayoutPositions, loadPersistedContext, loadTheme, projectStorageKey, savePersistedContext, saveTheme, useExploreHistory, useWorkspace,
 } from "../workspace/workspace.js";
 type ArtifactRequest =
-  | { status: "loading" }
+  | { status: "loading"; retry?: boolean }
   | { status: "ready"; artifact: StudioArtifact }
   | { status: "error"; message: string };
 export function App() {
   const [request, setRequest] = useState<ArtifactRequest>({ status: "loading" });
+  const [progress, setProgress] = useState<ScanProgress | null>(null);
   const [artifactVersion, setArtifactVersion] = useState(0);
   const [tab, setTab] = useState<InspectorTab>("inspector");
   const [activeMode, setActiveMode] = useState<StudioMode | null>(null);
@@ -61,7 +63,6 @@ export function App() {
     setRequest({ status: "ready", artifact: nextArtifact });
     setArtifactVersion(previous => previous + 1);
   }, []);
-
   // Design saves update the live contract. Only Target needs to re-project external edits.
   const onPersisted = artifactKind === "verification" && resolvedMode === "design" ? undefined : runRescan;
   const onExternalApplied = artifactKind === "target" ? runRescan : undefined;
@@ -100,17 +101,17 @@ export function App() {
 
   useEffect(() => {
     if (request.status !== "loading") return;
-    let active = true;
+    const controller = new AbortController();
     const epoch = ++artifactEpochRef.current;
-    void fetchArtifact().then(
-      artifact => { if (active && epoch === artifactEpochRef.current) setRequest({ status: "ready", artifact }); },
+    void fetchArtifact(setProgress, controller.signal, request.retry).then(
+      artifact => { if (!controller.signal.aborted && epoch === artifactEpochRef.current) setRequest({ status: "ready", artifact }); },
       (error: unknown) => {
-        if (active && epoch === artifactEpochRef.current) setRequest({
+        if (!controller.signal.aborted && epoch === artifactEpochRef.current) setRequest({
           status: "error", message: error instanceof Error ? error.message : "The artifact request failed.",
         });
       },
     );
-    return () => { active = false; };
+    return () => controller.abort();
   }, [request]);
 
   if (request.status === "ready") {
@@ -119,11 +120,8 @@ export function App() {
       onModeChange={setActiveMode} onReloadContract={reloadContract}
       onRescanSource={rescanExplicit} rescanning={manualRescanning || draft.rescan.phase === "running"} />;
   }
-  return <main className="studio-start" data-theme={loadTheme()}>
-    <h1>ArchKeel Studio</h1>
-    {request.status === "loading" ? <p role="status">Loading artifact…</p>
-      : <p role="alert">{request.message} <button type="button" onClick={() => setRequest({ status: "loading" })}>Retry</button></p>}
-  </main>;
+  return <StudioStart theme={loadTheme()} progress={progress} error={request.status === "error" ? request.message : null}
+    retry={() => { setProgress(null); setRequest({ status: "loading", retry: true }); }} />;
 }
 
 const kindLabel: Record<ArtifactKind, string> = {
@@ -149,7 +147,6 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
   const [showTree, setShowTree] = useState(() => !compact && !!initialPrefs.showTree);
   const [showInspector, setShowInspector] = useState(() => !compact && !!initialPrefs.showInspector);
   const [moreOpen, setMoreOpen] = useState(false);
-  const [atlas, setAtlas] = useState(false);
   const [detail, setDetail] = useState<{
     provider: string; component?: string; definition?: string; access?: InterfaceAccessScope;
   } | null>(null);
@@ -202,6 +199,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
     [verification, workspace.verification.rows],
   );
   const { mode, response, scope, status, error, facet, selection, edge, bundle, design } = workspace;
+  const { atlas, setAtlas, presentation } = useExploreHistory<AtlasView>(workspace, !storyActive && !rescanning);
   const target = mode === "design";
   const kind = kindLabel[artifact.kind];
   const coverage = response?.coverage;
@@ -227,6 +225,11 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
   useEffect(() => { setDetail(null); }, [mode, response?.snapshot, response?.parent, selection?.id, edge?.id, bundle?.source.id, bundle?.target.id, bundle?.kind]);
   const [focusChange, setFocusChange] = useState<{ id: string }>();
   function showChanges() { onTab("changes"); setShowInspector(true); setShowTree(false); }
+  function inspectModule(id: string, close?: () => void) {
+    return <InspectModule key={id} id={id} workspace={workspace} onInspect={() => {
+      close?.(); setAtlas(null); showDetail(null);
+    }} />;
+  }
   function showChange(id: string) {
     const item = workspace.tree?.items.get(id);
     if (!item) return;
@@ -245,7 +248,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
   const activeViewportKey = designScope
     ? `${mode}:${designScope.owner.id}:${designScope.view}`
     : response ? exploreViewportKey : null;
-  const { viewportRestoreKey, openVerification, changeVerificationOpen, measurementsOpen, setMeasurementsOpen } =
+  const { viewportRestoreKey, openVerification, changeVerificationOpen, measurementsOpen, setMeasurementsOpen, gapRequest } =
     useVerificationDrawerFocus({
       verificationOpen, setVerificationOpen, setVerificationVerdict, activeViewportKey, workspace,
     });
@@ -254,7 +257,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
     snapshot: response.snapshot, revision: evaluatedRevision, provider: detail.provider.replace(/^component:/, ""),
   } : null, workspace.review.data, workspace.review.status === "loading");
   const selectedInterfaceId = exploreInterfaces ? detail.definition : workspace.interfaceId;
-  function showDetail(next: NonNullable<typeof detail>) {
+  function showDetail(next: typeof detail) {
     setDetail(next); onTab("inspector"); setShowInspector(true);
   }
   function selectComponent(id: string | null) {
@@ -290,6 +293,11 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
     changeVerificationOpen(false);
   }, [storyActive]);
 
+  const inspect: Workspace["selectRelationship"] = input => {
+    workspace.selectRelationship(input);
+    showDetail(null);
+  };
+
   function showMode(next: Workspace["mode"]) {
     workspace.setMode(next);
     story.close();
@@ -302,6 +310,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
     changeVerificationOpen(false);
   }
 
+  const pair = workspace.relationshipContext;
   return <ViolationContext.Provider value={violations}><div className="studio-shell" data-theme={theme} data-relationship-workspace={!target && !exploreInterfaces && facet !== "structure"} data-tree-open={showTree} data-context-open={target || showInspector}>
     <header className="studio-top">
       <StudioBrand />
@@ -320,7 +329,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
           onClick={() => story.openLibrary(storyActive ? undefined : selection?.id ?? null)}>Scenarios</button>
       </div>
       <span className="studio-artifact" id="artifact-banner" title={targetLabel} hidden={!target || storyActive}>{targetLabel}</span>
-      <div className="studio-provenance" hidden={target}>
+      {!storyActive && <TestPaths workspace={workspace} />}<div className="studio-provenance" hidden={target}>
         <span className="studio-artifact" id="overview" hidden={target} title={response?.snapshot}>
           {kind}{response ? ` · snapshot ${response.snapshot.slice(0, 8)}` : ""}
         </span>
@@ -362,17 +371,20 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
     </header>
     <RevisionNotice draft={contractDraft} reload={onReloadContract} />
     <main className="studio-main" hidden={storyActive}>
-      {atlas && !target && response ? <Atlas key={response.snapshot} snapshot={response.snapshot} close={() => setAtlas(false)} /> : <>
+      {atlas && !target && response ? <Atlas key={response.snapshot} snapshot={response.snapshot} hideTests={workspace.hideTests} view={atlas} change={setAtlas} close={() => setAtlas(null)}
+        selectedId={selection?.id} explore={inspectModule} /> : <>
       <ScopeBar workspace={workspace} designScope={target ? designScope : null}
         verificationOpen={verificationOpen} verificationVerdict={verificationVerdict}
         onSelectVerification={openVerification} measurementsOpen={measurementsOpen}
         onMeasurementsOpenChange={setMeasurementsOpen}>
         {target ? null : <>
-          <ExploreControls workspace={workspace} observedOnly={observedOnly} interfaces={exploreInterfaces} onAtlas={() => setAtlas(true)}
+          <ExploreControls inspectModule={inspectModule} onSurface={item => { workspace.select(item); showDetail(null); }}
+            onInspect={inspect} onVerify={trigger => openVerification("", trigger)}
+            onScenarios={() => story.openLibrary(selection?.id ?? null)} workspace={workspace} observedOnly={observedOnly} interfaces={exploreInterfaces} onAtlas={() => setAtlas({})}
             onMap={() => { setDetail(null); setShowInspector(Boolean(selection)); }}
             onInterfaces={provider => { setDetail({ provider }); onTab("inspector"); setShowInspector(!compact); }} />
-          <Search snapshot={response?.snapshot} key={`${response?.snapshot}:${response?.parent}`} parent={response?.scope_truncated ? response.parent : undefined}
-            onOpen={open} onSelect={item => { setDetail(null); workspace.showResult(item); setShowInspector(true); }} />
+          {response && <Search hideTests={workspace.hideTests} snapshot={response.snapshot} key={`${response.snapshot}:${response.parent}:${workspace.hideTests}`} parent={response.scope_truncated ? response.parent : undefined}
+            onOpen={open} onSelect={item => { setDetail(null); workspace.showResult(item); setShowInspector(true); }} />}
         </>}
         <button type="button" id="tree-toggle" className="studio-context-toggle" aria-pressed={showTree}
           aria-controls="architecture-tree" onClick={() => { setShowTree(!showTree); setShowInspector(false); }}>Browse</button>
@@ -393,7 +405,8 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
           {contractDraft.loadError} <button type="button" onClick={() => void onReloadContract()}>Retry contract</button>
         </> : null}
         {incomplete && <details className="studio-coverage"><summary>Incomplete snapshot</summary>
-          <span>Snapshot coverage incomplete or unknown; connections may be missing.</span></details>}
+          <span>Snapshot coverage incomplete or unknown; connections may be missing.</span>
+          {coverage?.gaps?.map((gap,i) => <span key={i}>{gap}</span>)}</details>}
         {response?.scope_truncated && response.module_total != null
           ? ` ${response.module_total.toLocaleString()} indexed modules · Search this scope to find any module.` : null}
       </p>
@@ -421,8 +434,8 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
               onAutoArrange: resetLayout, onResetLayout: resetLayout,
             }} />
             : response ? ((facet === "structure" ? sourceForLeaf(response, dependency && (() => workspace.setFacet(dependency.id))) : null) ?? <Whiteboard key={`${response.snapshot}:${response.parent}`} response={response}
-              artifact={artifact.kind} levels={workspace.levels} facet={facet} selectedId={selection?.id ?? null}
-              edge={edge} bundle={bundle} relationshipContext={workspace.relationshipContext}
+              artifact={artifact.kind} presentation={presentation} levels={workspace.levels} facet={facet} selectedId={selection?.id ?? null}
+              edge={edge} bundle={bundle} matchesBundle={workspace.matchesBundle}
               neighborFocus={workspace.neighborFocus} neighborAnchor={workspace.neighborAnchor} entity={workspace.entity} onSelectEntity={selectEntity}
               onSelect={item => { setDetail(null); workspace.select(item); onTab("inspector"); setShowInspector(Boolean(item)); }}
               onOpen={open}
@@ -450,42 +463,28 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
                 setDetail({ ...detail, access: { provider: provider.replace(/^component:/, ""),
                   consumer: consumer?.replace(/^component:/, "") ?? null, snapshot: response.snapshot, revision: evaluatedRevision } }) : undefined}
               operationEvidence={operations?.detail} />}
-            {target && (workspace.relationshipContext || edge) ? <RelationshipReview review={workspace.review} mode="pair" /> : null}
-          </> : null : response ? <Inspector item={selection} edge={edge} bundle={bundle}
+            {target && (workspace.relationshipContext || edge) ? <RelationshipReview review={workspace.review} mode="pair"
+              focus={workspace.relationshipContext?.focus} snapshot={response?.snapshot} /> : null}
+          </> : null : response ? <>
+            {pair?.consumer && pair.provider && <CopyMcp name="relationship_review"
+              args={{snapshot: response.snapshot, consumer: pair.consumer, provider: pair.provider, compact: true}} label="Copy pair call" />}
+            <Inspector item={selection} edge={edge} bundle={bundle}
               relationshipContext={workspace.relationshipContext} review={workspace.review}
               entity={workspace.entity} artifact={artifact.kind}
               response={response} onOpen={open} onSelect={workspace.select} onSelectEntity={selectEntity}
               backTo={workspace.back} revealError={workspace.revealError}
-              onOpenDefinition={workspace.openDefinition} onOpenRelated={workspace.openRelated} onBack={workspace.goBack} /> : null}
+              onOpenDefinition={workspace.openDefinition} onOpenRelated={workspace.openRelated} onBack={workspace.goBack} /></> : null}
           contract={designScope ? <ContractJsonView scope={designScope} selectedId={selectedId} /> : null}
           edit={<ContractEditor draft={contractDraft} hint={selection?.name ?? null} enforcement={enforcement} />}
           changes={<ChangesView draft={contractDraft} snapshot={workspace.verificationSummary?.snapshot} show={target ? showChange : undefined} />} pending={contractDraft.draft.length} />
       </div>
       </>}
-      <VerificationPanel available={verified} verification={workspace.verification}
+      <VerificationPanel gapRequest={gapRequest} available={verified} verification={workspace.verification}
         summary={workspace.verificationSummary} rescanning={rescanning}
         open={verificationOpen} onOpenChange={changeVerificationOpen}
         verdict={verificationVerdict} onVerdictChange={setVerificationVerdict}
         onSelect={item => { setDetail(null); workspace.showResult(item); setShowInspector(true); }} onOpen={open}
-        onActivateRelationship={({ consumer, provider, sourceElement, targetElement }) => {
-          workspace.selectRelationship({
-            sourceId: sourceElement ?? (consumer ? `component:${consumer}` : ""),
-            targetId: targetElement ?? (provider ? `component:${provider}` : null),
-            sourceComponentId: sourceElement ?? (consumer ? `component:${consumer}` : null),
-            targetComponentId: targetElement ?? (provider ? `component:${provider}` : null),
-            consumer: consumer ?? "",
-            provider: provider ?? "",
-            scopeId: workspace.scope.at(-1)?.id ?? null,
-          });
-          setShowInspector(true);
-        }}
-        onDependency={(from, to) => {
-          const found = response?.edges.find(candidate => candidate.source === from && candidate.target === to);
-          if (!found) return false;
-          workspace.selectEdge(found);
-          setShowInspector(true);
-          return true;
-        }} />
+        onActivateRelationship={inspect} />
       <footer className="studio-footer">
         <span className="studio-status-kind">● {kind}</span>
         {liveRevision ? <span title={contractDraft.tree?.revision ?? artifact.contract_revision}>Contract revision {liveRevision}</span> : null}
@@ -495,6 +494,7 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
     </main>
     {story.error && !storyActive ? <p id="story-startup-error" role="alert">{story.error.text} {story.error.retry ?
       <button type="button" onClick={story.error.retry}>Retry Story</button> : null}</p> : null}
-    <StoryScreen story={story} />
+    <StoryScreen story={story} handoff={story.screen?.kind === "story" && story.screen.story.snapshot &&
+      <CopyMcp name="story_read" args={{id: story.screen.story.id, snapshot: story.screen.story.snapshot}} label="Copy story call" />} />
   </div></ViolationContext.Provider>;
 }

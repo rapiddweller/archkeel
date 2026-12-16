@@ -101,6 +101,7 @@ export function ItemCard({ item, observed, outside, selected, vertical, internal
   const classCard = !!item.module && item.kind === "class" && !outside;
   const details = classCard ? [] : cardDetails(item, observed);
   const name = itemName(item);
+  const part = observed && item.kind === "directory" && item.part;
   const component = !outside && item.kind === "component";
   const metrics = !outside && (item.physical_lines || item.import_targets || item.declared_interfaces?.count);
   const names = component && !observed ? item.public_names?.slice(0, 2) : undefined;
@@ -111,7 +112,7 @@ export function ItemCard({ item, observed, outside, selected, vertical, internal
     : undefined;
   return <div data-component-card={component || undefined} data-kind={item.kind} data-symbol={item.module ? classifierLabel(item) : undefined} className={`ak-wb-card${item.is_planned ? " ak-wb-planned" : ""}${outside ? " ak-wb-stub" : ""}`}>
     {!onClick && <CardHandles vertical={vertical} />}
-    <button onClick={onClick} className={fileCard ? "ak-wb-card-button ak-inventory-open" : "ak-wb-card-button"} type="button" aria-label={`${name}, ${classifierLabel(item)}`} aria-describedby={classCard || metrics ? memberId : undefined}
+    <button onClick={onClick} className={fileCard ? "ak-wb-card-button ak-inventory-open" : "ak-wb-card-button"} type="button" aria-label={`${name}, ${classifierLabel(item)}${part ? `, ${part}` : ""}`} aria-describedby={classCard || metrics ? memberId : undefined}
       aria-pressed={selected} title={title} onKeyDown={onKeyDown}>
       <span className="ak-wb-stereotype">{cardKind(item, observed)}{item.is_planned ? " · planned" : ""}{outside ? " · outside" : ""}</span>
       <strong className={fileCard ? "ak-wb-name ak-inventory-name" : "ak-wb-name"}>{label ?? name}</strong>

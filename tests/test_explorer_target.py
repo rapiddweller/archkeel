@@ -450,7 +450,7 @@ def test_oversized_core_result_is_refused_without_artifact(tmp_path, monkeypatch
     monkeypatch.setattr(core_only, "locate_core", lambda: binary)
     assert core_only.run(["studio", "--target", "--root", str(root), "--json"]) == 2
     result = json.loads(capsys.readouterr().out)
-    assert result["refusal"]["kind"] == "core_error"
+    assert result["refusal"]["kind"] == "core_error", result["refusal"]
     expected = "invalid revision digest" if kind == "large_digest" else "limit"
     assert expected in result["refusal"]["message"]
     assert not list(cache.rglob("*.sqlite3"))

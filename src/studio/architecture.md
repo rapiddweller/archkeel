@@ -51,7 +51,8 @@ The five responsibilities are concepts. They are not five mandatory layers. The 
 Rules for ownership:
 
 - Each component owns the state of its responsibility. Shared semantic state has one authoritative owner.
-- Atlas draws imports, districts and module clusters from one checked snapshot reply. The three views share one local selection and inspector.
+- Atlas draws imports, districts and module clusters from one checked snapshot reply. The four views share one local selection and inspector.
+- Application connects engineering questions to existing views. Dependencies uses the Atlas reader. Hotspots and Atlas open modules in the Explore inspector. The checked story owns the transitions list. Eval alone supplies rule results.
 - Reading state through an authorized public interface is not a violation. The Application reads `story.screen` to pause the Workspace; the Story still owns it.
 - A local request through the Architecture Client must not replace Workspace state. Its reply is dropped when the selection, the scope or the snapshot it was asked for has changed.
 
@@ -155,19 +156,20 @@ Each reply is JSON. A repeated argument, more than 12 arguments or a path over 4
 <!-- studio-operations -->
 | Operation | Query arguments Studio sends | Reply type in `studio-api.ts` | Producer |
 | --- | --- | --- | --- |
-| `overview` | `limit`, `parent?` | `StudioArtifact` (artifact kind, contract revision) | `explorer_queries.query` |
+| `overview` | `limit`, `parent?` | `StudioArtifact` after publication; HTTP 202 with `ScanProgress` during the initial scan | `explorer_queries.query` or the startup session |
 | `children` | `parent`, `limit`, `cursor?` | `Page<StudioItem>` | `explorer_queries.query` |
 | `search` | `text` or `id`, `parent?`, `limit`, `cursor?` | `Page<StudioItem>` | `explorer_queries.query` |
 | `relations` | `element`, `kind?`, `direction?`, `limit`, `cursor?`; or `aggregate`, `limit`, `cursor?` | `Page<StudioEdge>`, `AggregatePage` | `explorer_queries.query` |
 | `evidence` | `relation`, `limit`, `cursor?` | `EvidencePage` | `explorer_records` |
-| `source` | `reference`, `limit`, `start?` | source excerpt | `explorer_source` |
+| `source` | `reference`, `limit`, `start?`, `snapshot?` | source excerpt | `explorer_source` |
 | `story` | `id` | `{ items: hop[]; reason? }` (the Shell serves it; the Studio client does not call it) | `explorer_records` |
 | `map` | `parent`, `view`, `cursor?`, `limit` | `MapResponse` | `explorer_map` |
+| `engineering_review` | `snapshot`, `view`, `cursor?`, `limit` | `HotspotPage` or catalog page containing `ReviewQuestion[]` | `explorer_engineering.read_engineering_review` |
 | `atlas` | none | `AtlasData` | `explorer_atlas.read_atlas` |
 | `rules` | `cursor?` | `RulePage` | `explorer_verdict` |
 | `verification` | `cursor?`, `limit?` | `VerificationPage` | `explorer_verdict` |
 | `comparison` | none | Current and previous snapshot IDs, change groups and coverage change, or an unavailable reason | `explorer_comparison.compare_verification` |
-| `findings` | none (not used by Studio) | | `explorer_verdict` |
+| `findings` | `rule?`, `component?`, `group_by=pair_cause` or `pair_binding`, or `match` with the same grouping, `consumer?`, `provider?`, `cause`, `observed_binding?` for binding details, `cursor?`, `limit` | `GroupedFindingsPage` or `CanonicalFindingsPage` | `explorer_verification` or `explorer_verdict` |
 | `verdict` | none (not used by Studio) | | `explorer_verdict` |
 | `verify` | none (not used by Studio) | | `explorer_verdict` |
 | `unknowns` | none (not used by Studio) | | `explorer_verdict` |
@@ -190,7 +192,9 @@ Each reply is JSON. A repeated argument, more than 12 arguments or a path over 4
 | 409 | the snapshot or the source cannot be read; the chat is busy; the project changed | text; JSON `{ error }` for the chat |
 | 503 | the chat model is unavailable | JSON `{ error }` |
 
-The client throws `Error(<body text>)` on a non-200 reply (`request` in `studio-api.ts`), and `draftStory` reads `{ error }`.
+The client polls `overview` on HTTP 202. On **Retry**, it sends `POST /api/v1/startup/retry`
+before reading the overview. The server repeats only a failed initial scan.
+The client throws `Error(<body text>)` on an HTTP error (`request` in `studio-api.ts`), and `draftStory` reads `{ error }`.
 Every 200 reply is checked by the client before a view uses it.
 
 ### What is enforced

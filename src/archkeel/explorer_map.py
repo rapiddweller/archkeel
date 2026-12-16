@@ -14,6 +14,7 @@ from typing import NamedTuple, TypeGuard
 
 from .cli.core_words import readable
 from .explorer_elements import add_signature_links
+from .explorer_filters import hide_test_paths
 from .explorer_hierarchy import scoped_module_filter
 from .explorer_layers import layer_orders
 from .explorer_map_layout import focus_projection, map_layout
@@ -118,9 +119,16 @@ def _map_edge(body: str) -> _MapEdge:
 
 def map_search(db: sqlite3.Connection, text: str, parent: str) -> tuple[str, list[str]]:
     """Find map elements within the selected scope."""
-    if parent:
-        return scoped_module_filter(db, parent, text)
-    return "instr(lower(name),lower(?))>0", [text]
+    match = (
+        "(instr(lower(name),lower(?))>0 OR (kind='module' AND "
+        "(instr(lower(json_extract(body,'$.path')),lower(?))>0 OR "
+        "lower(json_extract(body,'$.language'))=lower(?))))"
+    )
+    params = [text, text, text]
+    if not parent:
+        return match, params
+    scope, args = scoped_module_filter(db, parent)
+    return f"{scope} AND {match}", [*args, *params]
 
 
 _TWIN_CTES = (
@@ -138,6 +146,7 @@ def _projection(
 ) -> tuple[str, tuple[str, str]]:
     # A more specific card owns its subtree, even when an ancestor also has a card.
     # Bridge `module:` owners to `module@` twins created per Explorer part so calls roll up.
+    # Keep seed membership uncorrelated so SQLite builds the lookup once per branch.
     sql = (
         """
         WITH RECURSIVE seeds(visible,id) AS MATERIALIZED (
@@ -149,11 +158,11 @@ def _projection(
             UNION
             SELECT descendants.visible,element.id FROM descendants
             JOIN element ON element.parent=descendants.id
-            WHERE NOT EXISTS (SELECT 1 FROM seeds WHERE seeds.id=element.id)
+            WHERE element.id NOT IN (SELECT id FROM seeds WHERE id IS NOT NULL)
             UNION
             SELECT descendants.visible,twin_map.twin_id FROM descendants
             JOIN twin_map ON twin_map.src_id=descendants.id
-            WHERE NOT EXISTS (SELECT 1 FROM seeds WHERE seeds.id=twin_map.twin_id)
+            WHERE twin_map.twin_id NOT IN (SELECT id FROM seeds WHERE id IS NOT NULL)
         ), owners(visible,id) AS MATERIALIZED (
             SELECT visible,id FROM descendants
             UNION SELECT id,id FROM element WHERE id=?
@@ -190,6 +199,7 @@ def _projected(
     visible: list[str],
     aliases: list[tuple[str, str]],
     focus: str = "",
+    hide_tests: bool = False,
 ) -> list[_MapEdge]:
     sql, params = _projection(parent, visible, aliases)
     where = " WHERE (source=? OR target=?) AND source IS NOT target" if focus else ""
@@ -214,7 +224,8 @@ def _projected(
                 "id": evidence,
                 "relation_id": evidence,
                 "aggregate_id": json.dumps(
-                    [parent, view, focus, source, target, kind, resolution], separators=(",", ":")
+                    [parent, view, focus, source, target, kind, resolution, hide_tests],
+                    separators=(",", ":"),
                 ),
                 "source": source,
                 "target": target,
@@ -236,7 +247,7 @@ def call_scope(db: sqlite3.Connection, element: str) -> tuple[str, list[str]]:
     if db.execute("SELECT 1 FROM element WHERE id=?", (element,)).fetchone():
         seed, args = "SELECT ?", [element]
     else:
-        where, args = scoped_module_filter(db, element, "")
+        where, args = scoped_module_filter(db, element)
         seed = "SELECT id FROM element WHERE " + where
     return (
         "source IN (WITH RECURSIVE "
@@ -359,13 +370,16 @@ def map_project(
     focus: str,
     stored: list[str] | None = None,
     pages: MapScopePages | None = None,
+    hide_tests: bool = False,
 ) -> _MapProjection:
     """Project the map scope and its relations."""
+    if hide_tests:
+        hide_test_paths(db)
     orders = layer_orders(db) if pages is None else pages._layers(db)
     layout, aliases = map_layout(db, parent, view, orders)
     if stored is None:
         visible, aliases = focus_projection(layout, aliases, focus)
-        edges = _projected(db, parent, view, visible, aliases, focus)
+        edges = _projected(db, parent, view, visible, aliases, focus, hide_tests)
     else:
         edges = [_map_edge(body) for body in stored]
     items, groups = layout["items"], layout["groups"]
@@ -393,20 +407,21 @@ def map_view(
     stored: list[str] | None = None,
     *,
     measured: bool = True,
+    hide_tests: bool = False,
 ) -> dict[str, object]:
     """Apply the transport limit after the hierarchy and all edges are known."""
-    scope = sha256(json.dumps([snapshot, parent, view, focus]).encode()).hexdigest()
+    scope = sha256(json.dumps([snapshot, parent, view, focus, hide_tests]).encode()).hexdigest()
     offset = _map_offset(cursor, scope)
     end = offset + limit
     selected_view = read_map_view(view)
     projection = (
-        map_project(db, parent, selected_view, focus, stored)
+        map_project(db, parent, selected_view, focus, stored, hide_tests=hide_tests)
         if pages is None
         else pages._read(
             scope,
             offset,
             end,
-            lambda: map_project(db, parent, selected_view, focus, stored, pages),
+            lambda: map_project(db, parent, selected_view, focus, stored, pages, hide_tests),
         )
     )
     layout, stubs, edges, counts = projection
@@ -439,12 +454,18 @@ def map_view(
 
 
 def aggregate_relations(
-    db: sqlite3.Connection, aggregate: str, cursor: str, limit: int
+    db: sqlite3.Connection, aggregate: str, cursor: str, limit: int, *, discovery: bool = False
 ) -> dict[str, object]:
     """Read the indexed relations that contribute to one directed map edge."""
     token: object = json.loads(aggregate)
-    if not isinstance(token, list) or len(token) != 7:
+    if not isinstance(token, list) or len(token) not in (7, 8):
         raise ValueError("invalid aggregate")
+    if len(token) == 8:
+        filtered = token.pop()
+        if not isinstance(filtered, bool) or (filtered and not discovery):
+            raise ValueError("invalid aggregate filter")
+        if filtered:
+            hide_test_paths(db)
     parent, view, focus, source, target, kind, resolution = token
     if not all(
         isinstance(item, str) for item in (parent, view, focus, source, kind, resolution)

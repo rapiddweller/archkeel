@@ -14,11 +14,10 @@ import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
-from functools import cache
 from pathlib import Path, PurePosixPath
 from typing import Final
 
-from .core_schema import schema_file
+from ..source_paths import matches_test_path as _is_test
 
 _IGNORED: Final = frozenset({".git", ".venv", "venv", "node_modules", "target", "build", "dist"})
 
@@ -26,22 +25,6 @@ _IGNORED: Final = frozenset({".git", ".venv", "venv", "node_modules", "target", 
 def _name(text: str) -> str:
     """A label or namespace: letters, digits and underscore only."""
     return re.sub(r"\W+", "_", text).strip("_").lower() or "app"
-
-
-@cache
-def _test_patterns() -> tuple[frozenset[str], tuple[str, ...]]:
-    rows = schema_file("archkeel-python-tests.txt").read_text(encoding="utf-8").splitlines()
-    return (
-        frozenset(row[:-1] for row in rows if row.endswith("/")),
-        tuple(row for row in rows if not row.endswith("/")),
-    )
-
-
-def _is_test(relative: Path) -> bool:
-    folders, patterns = _test_patterns()
-    return not folders.isdisjoint(relative.parts[:-1]) or any(
-        fnmatchcase(relative.name, pattern) for pattern in patterns
-    )
 
 
 def _has_python(folder: Path, repo: Path) -> bool:

@@ -4,6 +4,7 @@
 
 //! Record written type shapes and the compiler's binding for a type reference.
 
+use archkeel_facts::type_shape::{Family, Unproven};
 use tsrs_ast::{Kind, Node, SymbolFlags, get_source_file_of_node};
 use tsrs_core::P;
 use tsrs_modulespecifiers::get_node_module_path_parts;
@@ -55,7 +56,7 @@ impl FileDeclarations<'_, '_> {
             },
             Kind::ArrayType => Shape::Collection {
                 text: written,
-                family: "sequence",
+                family: Family::Sequence,
                 name: "Array",
                 args: vec![self.shape(node.as_array_type_node().element_type(), next)?],
                 open_end: false,
@@ -92,17 +93,17 @@ impl FileDeclarations<'_, '_> {
     fn binding(&mut self, node: P<Node>) -> Result<Binding> {
         let unproven = |cause| Ok(Binding::Unproven { cause });
         let Some(symbol) = self.checker.get_symbol_at_location_exported(node) else {
-            return unproven("unbound");
+            return unproven(Unproven::Unbound);
         };
         let symbol = unalias(self.checker, symbol);
         let Some(&definition) = symbol.declarations().first() else {
-            return unproven("missing_compiler_evidence");
+            return unproven(Unproven::MissingCompilerEvidence);
         };
         if symbol.flags().contains(SymbolFlags::TypeParameter) {
-            return unproven("generic_parameter");
+            return unproven(Unproven::GenericParameter);
         }
         let Some(source) = get_source_file_of_node(definition) else {
-            return unproven("missing_definition");
+            return unproven(Unproven::MissingDefinition);
         };
         let file = source.file_name();
         let name = symbol.name();
@@ -122,7 +123,7 @@ impl FileDeclarations<'_, '_> {
                 target: format!("{package}#{name}"),
             })
         } else {
-            unproven("missing_definition")
+            unproven(Unproven::MissingDefinition)
         }
     }
 }

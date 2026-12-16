@@ -180,6 +180,7 @@ impl Builder {
         let files_read = walked.modules.len() + self.manifests.len();
         // Drop parsed module trees before materializing gap records (#1942).
         drop(walked);
+        source.measure_files(&mut self.files);
         let gaps = self.take_gaps();
         let Self {
             evidence,

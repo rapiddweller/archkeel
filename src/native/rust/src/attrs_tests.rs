@@ -87,7 +87,38 @@ fn a_path_attribute_needs_a_string_literal() {
 }
 
 fn is_test(text: &str) -> bool {
-    is_test_attributes(&attrs(text), true)
+    Scope::new(true, false, None).excludes(&attrs(text))
+}
+
+#[test]
+fn all_alternatives_must_require_a_test_build() {
+    let checked = BTreeSet::from(["probe".to_owned()]);
+    let production = Scope::new(true, false, Some(&checked));
+    for text in [
+        r#"#[cfg(feature = "probe")]"#,
+        r##"#[cfg(any(test, feature = r"probe",))]"##,
+        r#"#[cfg(all(unix, any(test, feature = "\x70robe")),)]"#,
+        r#"#[cfg(any(all(test, unix), all(feature = "probe", windows)))]"#,
+    ] {
+        let gates = attrs(text);
+        assert!(production.excludes(&gates), "{text}");
+        assert!(!Scope::new(false, false, Some(&checked)).excludes(&gates));
+        assert!(!Scope::new(true, true, Some(&checked)).excludes(&gates));
+        assert!(!Scope::new(true, false, None).excludes(&gates));
+    }
+    for text in [
+        r#"#[cfg(any(test, feature = "probe", feature = "live"))]"#,
+        r#"#[cfg(any(all(feature = "probe", unix), windows))]"#,
+        r#"#[cfg(feature = "pro be")]"#,
+        r#"#[cfg(feature = "probe-more")]"#,
+        r#"#[cfg(not(feature = "probe"))]"#,
+        r#"#[cfg_attr(feature = "probe", test)]"#,
+        r#"#[cfg(any())]"#,
+        r#"#[cfg(any(test,,feature = "probe"))]"#,
+    ] {
+        assert!(!production.excludes(&attrs(text)), "{text}");
+    }
+    assert!(hidden(r#"#[cfg(feature = "du mp")]"#, "use").is_some());
 }
 
 #[test]

@@ -10,7 +10,6 @@ use archkeel_facts::envelope::Target;
 use archkeel_facts::pyminor::PyMinor;
 use archkeel_facts::type_shape::Binding;
 use archkeel_facts::{ImportFact, Record};
-use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Expr, Operator, Stmt, StmtClassDef};
 
 use super::kind;
@@ -26,6 +25,7 @@ use ruff_text_size::Ranged;
 pub(super) enum Form {
     Guard,
     Base,
+    AbcMeta,
     Protocol,
     Enum(EnumValues),
     Unique,
@@ -45,6 +45,7 @@ pub(super) enum Form {
 const VERIFIED: &[(&str, &str, u8, Form, &[&str])] = &[
     ("typing", "TYPE_CHECKING", 10, Form::Guard, &[]),
     ("abc", "ABC", 10, Form::Base, &[]),
+    ("abc", "ABCMeta", 10, Form::AbcMeta, &[]),
     ("typing", "Protocol", 10, Form::Protocol, &["abc"]),
     (
         "dataclasses",
@@ -126,28 +127,7 @@ impl Proof {
     }
 }
 
-// Passing the module itself to another function exposes all of its bindings.
-struct Exposure<'a> {
-    modules: HashMap<&'a str, &'a str>,
-    escaped: HashSet<String>,
-}
-
-impl<'a> Visitor<'a> for Exposure<'_> {
-    fn visit_expr(&mut self, expr: &'a Expr) {
-        match expr {
-            Expr::Attribute(a) if matches!(&*a.value, Expr::Name(_)) => {}
-            Expr::Name(n) => {
-                if let Some(module) = self.modules.get(n.id.as_str()) {
-                    self.escaped.insert((*module).to_owned());
-                }
-            }
-            _ => visitor::walk_expr(self, expr),
-        }
-    }
-}
-
 fn verified_modules(
-    modules: &[Module],
     by_module: &HashMap<&str, Vec<&Record<ImportFact>>>,
     targets: &[Target],
 ) -> HashSet<String> {
@@ -159,26 +139,12 @@ fn verified_modules(
         })
         .collect();
     let mut verified: HashSet<_> = standard.values().map(|name| (*name).to_owned()).collect();
-    let mut exposure = Exposure {
-        modules: HashMap::new(),
-        escaped: HashSet::new(),
-    };
-    for module in modules {
-        exposure.modules.clear();
-        for record in by_module.get(module.name.as_str()).into_iter().flatten() {
-            let data = record.payload().data();
-            let target = data.target_module.as_str();
-            if standard.get(record.fact_id()) != Some(&target) {
-                verified.remove(target);
-            } else if let (None, Some(binding)) = (&data.symbol, &data.binding) {
-                exposure.modules.insert(binding, target);
-            }
-        }
-        if !exposure.modules.is_empty() {
-            exposure.visit_body(&module.tree.body);
+    for record in by_module.values().flatten() {
+        let target = record.payload().data().target_module.as_str();
+        if standard.get(record.fact_id()) != Some(&target) {
+            verified.remove(target);
         }
     }
-    verified.retain(|name| !exposure.escaped.contains(name));
     verified
 }
 
@@ -196,12 +162,12 @@ pub(super) fn verify(
     let stable = |name: &str| {
         !writes.can_replace_binding(name) && !shadows.shadows(name) && !roots.contains(name)
     };
-    let verified = verified_modules(modules, by_module, targets);
+    let verified = verified_modules(by_module, targets);
     for &(module, name, since, form, dependencies) in VERIFIED {
         let target = format!("{module}.{name}");
-        if writes.mutates(module)
-            || writes.mutates(name)
-            || dependencies.iter().any(|dep| writes.mutates(dep))
+        if !writes.intact(module)
+            || !writes.intact(name)
+            || dependencies.iter().any(|dep| !writes.intact(dep))
         {
             proof.invalidated.insert(target);
             continue;

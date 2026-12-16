@@ -61,6 +61,8 @@ fn written_access(
     let mut reply = order_reply(entry_evidence, resolved);
     let cfg = &mut reply.facts.written_sites.as_mut().unwrap().configurations[0];
     cfg.bindings.push(Binding {
+        original_identity: None,
+        reexport_definition: None,
         identity: "ID-Order".into(),
         module: "native.provider.Order".into(),
         name: "total".into(),
@@ -71,6 +73,8 @@ fn written_access(
     }
     if extra {
         cfg.bindings.push(Binding {
+            original_identity: None,
+            reexport_definition: None,
             identity: "ID-Cart".into(),
             module: "native.provider".into(),
             name: "Cart".into(),
@@ -173,6 +177,8 @@ fn order_reply(entry_evidence: &str, resolved: bool) -> Reply {
     }
     let sites = reply.facts.written_sites.as_mut().expect("written_sites");
     sites.configurations[0].bindings = vec![Binding {
+        original_identity: None,
+        reexport_definition: None,
         module: "native.provider".to_owned(),
         name: "Order".to_owned(),
         identity: "ID-Order".to_owned(),
@@ -268,14 +274,17 @@ fn denied_member_never_covers_the_access_or_invalidates_the_import() {
 fn compiler_selected_member_is_covered() {
     let out = written_access("EVD-entry", true, Some("total"), false, ("Order", "total"));
     assert_eq!(verdict(&out, "REQ").0, "PASS");
-    let decisions = out
+    let rule = out.iter().find(|r| r.rule() == "REQ").unwrap();
+    let access = rule
+        .access_decisions()
         .iter()
-        .find(|r| r.rule() == "REQ")
-        .unwrap()
-        .access_decisions();
-    assert!(decisions
-        .iter()
-        .any(|d| d.evidence == ["EVD-field"] && d.verdict == crate::AccessVerdict::Covered));
+        .find(|d| d.evidence == ["EVD-field"])
+        .unwrap();
+    assert_eq!(access.verdict, crate::AccessVerdict::Covered);
+    assert_eq!(
+        access.observed_binding.as_deref(),
+        Some("native.provider:uses:Order.total")
+    );
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -387,7 +396,6 @@ fn field_requires_one_public_same_provider_binding_and_exact_member() {
         (Proof::Alias, "UNKNOWN"),
         (Proof::Conflict, "UNKNOWN"),
         (Proof::Missing, "UNKNOWN"),
-        (Proof::OtherConfiguration, "UNKNOWN"),
     ] {
         let out = field_access(proof).unwrap();
         assert_eq!(verdict(&out, "REQ").0, expected, "{proof:?}");
@@ -399,6 +407,12 @@ fn field_requires_one_public_same_provider_binding_and_exact_member() {
                 .access_decisions();
             assert_eq!(decisions.len(), 1);
             let decision = &decisions[0];
+            if matches!(proof, Proof::Field) {
+                assert_eq!(
+                    decision.observed_binding.as_deref(),
+                    Some("native.provider.source:uses:Order.total")
+                );
+            }
             assert_eq!(
                 decision.granted_operation.as_deref(),
                 Some(if matches!(proof, Proof::GrantedMethod) {

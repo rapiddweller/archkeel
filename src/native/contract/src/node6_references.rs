@@ -52,6 +52,7 @@ pub(crate) fn names<'a>(expr: &'a TypeExpr, out: &mut Vec<&'a str>) {
         TypeExpr::Name(name) => out.push(name.as_str()),
         TypeExpr::Optional(inner) => names(&inner.optional, out),
         TypeExpr::List(inner) => names(&inner.list, out),
+        TypeExpr::Set(inner) => names(&inner.set, out),
         TypeExpr::Map(pair) => [&pair.map.0, &pair.map.1]
             .into_iter()
             .for_each(|inner| names(inner, out)),

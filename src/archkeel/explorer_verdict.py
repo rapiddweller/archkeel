@@ -16,7 +16,14 @@ from pathlib import Path, PurePosixPath
 from typing import Literal, TypedDict
 
 from .explorer.snapshot.store import SnapshotIdentity
-from .explorer_filters import require_component, require_rule
+from .explorer_filters import (
+    FindingFilter,
+    FindingGroup,
+    number_arg,
+    require_component,
+    require_rule,
+    text_arg,
+)
 from .explorer_finding import Basis as Basis
 from .explorer_finding import Finding as Finding
 from .explorer_finding import Unknown as Unknown
@@ -28,16 +35,15 @@ from .explorer_finding import (
     store_access_conformance,
     unknown_row_body,
 )
-from .explorer_records import frame_revision
+from .explorer_pages import ANSWER_BYTES, OVERSIZED, bounded
+from .explorer_records import frame_summary, has_table
 from .explorer_rule_causes import with_causes
-from .explorer_source import Row, _number, _source_path, _text
+from .explorer_source import Row, _source_path
 
-ANSWER_BYTES = 16 * 1024
 _TEXT_CHARS = 300
 NO_VERDICT = "this snapshot holds no contract verdict; scan again with a contract"
 _NO_PREMISES = "this snapshot does not record premise data; scan again with a contract"
 _STALE = "project inputs changed since this snapshot; run a new scan for a current verdict"
-_OVERSIZED = "verdict data exceed the snapshot answer limit; use archkeel validate --json"
 _SCHEMA = (
     "CREATE TABLE verdict(status TEXT,exit_code INTEGER,rules_violated INTEGER,unknown INTEGER,"
     "contract_digest TEXT)",
@@ -52,7 +58,9 @@ _SCHEMA = (
     "CREATE TABLE excluded(path TEXT PRIMARY KEY)",
     "CREATE TABLE access_conformance(id INTEGER PRIMARY KEY,source_component TEXT,"
     "target_component TEXT,body TEXT)",
-    "CREATE INDEX access_conformance_pair ON access_conformance(source_component,target_component)",
+    # Atlas counts verdicts per pair without decoding every access record on first use.
+    "CREATE INDEX access_conformance_pair ON access_conformance("
+    "source_component,target_component,json_extract(body,'$.verdict'))",
 )
 
 
@@ -129,13 +137,6 @@ def untrusted_text(text: str) -> _UntrustedText:
     return {"text": text[:_TEXT_CHARS], "untrusted": True, "truncated": len(text) > _TEXT_CHARS}
 
 
-def bounded(answer: Row) -> Row:
-    """Reject an answer that exceeds the response limit."""
-    if len(json.dumps(answer).encode()) > ANSWER_BYTES:
-        raise ValueError(_OVERSIZED)
-    return answer
-
-
 def _required_absent(root: Path, name: str) -> bool:
     path = PurePosixPath(name)
     if path.is_absolute() or not path.parts or ".." in path.parts or set(name) & set("\\\0:"):
@@ -165,11 +166,6 @@ def _input_matches(root: Path, name: str, digest: str | None, digests: _Digests)
     if digests is not None and digest is not None:
         return digests.get(name) == digest
     return same_input(root, name, digest)
-
-
-def has_table(db: sqlite3.Connection, name: str) -> bool:
-    """Check whether the snapshot has the named table."""
-    return db.execute("SELECT 1 FROM sqlite_schema WHERE name=?", (name,)).fetchone() is not None
 
 
 def snapshot_freshness(
@@ -245,10 +241,7 @@ def _scope(db: sqlite3.Connection) -> Row:
         "excluded_sources": total,
         "excluded_paths": shown,
         "excluded_paths_cut": len(shown) < total,
-        "scope": (
-            "test sources are left out of this view; "
-            "`validate` keeps them unless the config says otherwise"
-        ),
+        "scope": "The verification snapshot excludes these test sources.",
     }
 
 
@@ -265,7 +258,7 @@ def read_verdict(
     db: _Db, root: Path, _args: Row, snap: str, current: _Current, digests: _Digests = None
 ) -> Row:
     """Read the verdict and its freshness."""
-    contract_revision, git_head = frame_revision(db)
+    contract_revision, git_head, gaps = frame_summary(db)
     row = stored_verdict(db)
     if row is None:
         return {
@@ -292,7 +285,7 @@ def read_verdict(
             "violations": _count(db, "violation"),
             "rules_violated": rules_violated,
             "unknown": unknown,
-            "gaps": _count(db, "gap"),
+            "gaps": gaps,
             "contract_digest": digest,
             "contract_revision": contract_revision,
             "git_head": git_head,
@@ -332,8 +325,8 @@ def _page(
     if stored_verdict(db) is None:
         raise ValueError(NO_VERDICT)
     condition, params = where
-    limit = _number(args, "limit", 25, 100)
-    cursor = _text(args, "cursor", "")
+    limit = number_arg(args, "limit", 25, 100)
+    cursor = text_arg(args, "cursor", "")
     fetched = db.execute(
         f"SELECT id,body FROM {table} WHERE {condition} AND id>? ORDER BY id LIMIT ?",
         (*params, cursor, limit + 1),
@@ -370,7 +363,7 @@ def _page(
         if size + len(json.dumps(continuation(n))) <= ANSWER_BYTES:
             shown = n
     if fetched and not shown:
-        raise ValueError(_OVERSIZED)
+        raise ValueError(OVERSIZED)
     if isinstance(rationales, dict):
         included = {str(item["rule"]) for item in items[:shown]}
         header["rationales"] = {r: v for r, v in rationales.items() if r in included}
@@ -380,21 +373,38 @@ def _page(
 def finding_where(args: Row) -> tuple[str, tuple[str, ...]]:
     """Build SQL WHERE clause and bound params for canonical finding filters."""
     condition, params = "1=1", tuple[str, ...]()
-    if rule := _text(args, "rule", ""):
+    if rule := text_arg(args, "rule", ""):
         condition, params = condition + " AND rule=?", (*params, rule)
-    if component := _text(args, "component", ""):
+    if component := text_arg(args, "component", ""):
         condition += (
             " AND EXISTS (SELECT 1 FROM json_each(violation.body,'$.components') WHERE value=?)"
         )
         params = (*params, component)
-    if consumer := _text(args, "consumer", ""):
-        condition += " AND json_extract(violation.body,'$.source_component')=?"
-        params = (*params, consumer)
-    if provider := _text(args, "provider", ""):
-        condition += " AND json_extract(violation.body,'$.target_component')=?"
-        params = (*params, provider)
-    if cause := _text(args, "cause", ""):
-        condition += " AND json_extract(violation.body,'$.cause')=?"
+    # A missing endpoint in one exact group is SQL NULL. In a search it is a wildcard.
+    exact = FindingFilter.MATCH in args
+    match = text_arg(args, FindingFilter.MATCH, "")
+    if exact and (FindingFilter.GROUP_BY in args or match not in tuple(FindingGroup)):
+        raise ValueError(
+            "invalid match: expected pair_cause or pair_binding on individual findings"
+        )
+    if match == FindingGroup.PAIR_BINDING:
+        condition += " AND json_extract(violation.body,'$.observed_binding') IS "
+        if FindingFilter.BINDING in args:
+            condition += "?"
+            params = (*params, text_arg(args, FindingFilter.BINDING))
+        else:
+            condition += "NULL"
+    elif FindingFilter.BINDING in args:
+        raise ValueError("observed_binding requires match=pair_binding")
+    for key, field in (("consumer", "source_component"), ("provider", "target_component")):
+        column = f"json_extract(violation.body,'$.{field}')"
+        if exact and key not in args:
+            condition += f" AND {column} IS NULL"
+        elif (value := text_arg(args, key, "")) or exact:
+            condition += f" AND {column}=?"
+            params = (*params, value)
+    if (cause := text_arg(args, "cause", None if exact else "")) or exact:
+        condition += " AND coalesce(json_extract(violation.body,'$.cause'),'')=?"
         params = (*params, cause)
     return condition, params
 
@@ -405,8 +415,8 @@ def read_findings(
     """Read a page of findings from the snapshot."""
     where = finding_where(args)
     if has_table(db, "rule_verdict"):
-        require_rule(db, _text(args, "rule", ""))
-    require_component(db, _text(args, "component", ""))
+        require_rule(db, text_arg(args, "rule", ""))
+    require_component(db, text_arg(args, "component", ""))
 
     def shape(items: list[Row]) -> Row:
         rules = sorted({str(item["rule"]) for item in items})
@@ -433,7 +443,7 @@ def read_unknowns(
     db: _Db, root: Path, args: Row, snap: str, current: _Current, digests: _Digests = None
 ) -> Row:
     """Read a page of unknown results from the snapshot."""
-    kind = _text(args, "kind", "")
+    kind = text_arg(args, "kind", "")
     where = ("kind=?", (kind,)) if kind else ("1=1", ())
     stated = _scan_premise(db)
     # One shape with and without a frame: `frame` says whether an empty text is a stated premise.

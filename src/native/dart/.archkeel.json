@@ -193,7 +193,7 @@
     },
     {
       "component": "native-snapshot",
-      "rationale": "dart reads the scanned snapshot only through the snapshot reader: dirname, is_outside, join, normpath, within.",
+      "rationale": "Read the snapshot and attach its physical line counts to Dart files (AD-1870).",
       "through": [
         "public.dirname",
         "public.is_outside",
@@ -201,7 +201,7 @@
         "public.normpath",
         "public.within"
       ],
-      "decided_by": "agent",
+      "decided_by": "architect",
       "uses": [
         {
           "type": "Entry",
@@ -214,6 +214,7 @@
         {
           "type": "Snapshot",
           "members": [
+            "measure_files",
             "check_root",
             "is_file",
             "is_link",

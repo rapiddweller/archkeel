@@ -2211,6 +2211,15 @@
             "$ref": "#/$defs/ObservedFile"
           }
         },
+        "measures": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/FileMeasures"
+          }
+        },
         "symbols": {
           "type": [
             "array",
@@ -2281,6 +2290,14 @@
         },
         "evidence_id": {
           "$ref": "#/$defs/EvidenceId"
+        },
+        "physical_lines": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
         }
       },
       "required": [
@@ -2298,6 +2315,113 @@
     "EvidenceId": {
       "type": "string",
       "description": "The id of one cited source location (`EVD-…`, `identity::evidence_id`)."
+    },
+    "FileMeasures": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "file": {
+          "type": "string",
+          "description": "The path of the file."
+        },
+        "module": {
+          "$ref": "#/$defs/ModuleName",
+          "description": "The module of the file."
+        },
+        "calls_total": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "description": "All calls in the file."
+        },
+        "calls_resolved": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "description": "Calls with one proven target."
+        },
+        "calls_partial": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "description": "Calls with a target that is only partly proven."
+        },
+        "calls_builtin": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "description": "Calls of a builtin."
+        },
+        "calls_external": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "description": "Calls of a name outside the scan."
+        },
+        "calls_unresolved": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "description": "Calls with no proven target."
+        },
+        "unresolved_self": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "description": "Unresolved calls on `self`."
+        },
+        "unresolved_attribute": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "description": "Unresolved calls of an attribute."
+        },
+        "unresolved_name": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "description": "Unresolved calls of a plain name."
+        },
+        "unresolved_dynamic": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "description": "Unresolved calls whose target is computed at run time."
+        },
+        "typing_positions": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "description": "The positions that a type annotation can fill."
+        },
+        "untyped_private_accesses": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "description": "Accesses to a private member that no type proves."
+        }
+      },
+      "required": [
+        "file",
+        "module",
+        "calls_total",
+        "calls_resolved",
+        "calls_partial",
+        "calls_builtin",
+        "calls_external",
+        "calls_unresolved",
+        "unresolved_self",
+        "unresolved_attribute",
+        "unresolved_name",
+        "unresolved_dynamic",
+        "typing_positions",
+        "untyped_private_accesses"
+      ],
+      "description": "Counts of one source file. Each call belongs to exactly one call class."
+    },
+    "ModuleName": {
+      "type": "string",
+      "description": "A module identity: a dotted name (Python, Dart) or `identity::module_identity` (TypeScript)."
     },
     "Symbol": {
       "type": "object",
@@ -3453,10 +3577,6 @@
         }
       ],
       "description": "The written operation that supports a direct target."
-    },
-    "ModuleName": {
-      "type": "string",
-      "description": "A module identity: a dotted name (Python, Dart) or `identity::module_identity` (TypeScript)."
     },
     "Import": {
       "type": "object",

@@ -173,7 +173,11 @@ fn what_no_check_reads_is_named_as_a_hold_so_no_pass_can_rest_on_it() {
         "{holds:?}"
     );
     assert!(
-        has("S8 signature conformity", "studio-api", "map.fetchMapPage"),
+        has(
+            "S8 signature conformity",
+            "studio-api",
+            "provides.map.fetchMapPage"
+        ),
         "{holds:?}"
     );
     assert!(

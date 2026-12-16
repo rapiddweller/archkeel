@@ -19,7 +19,7 @@ use archkeel_facts::vocab::{
 };
 use archkeel_facts::{FactData, GapFact, IntoSection, Record, Section};
 
-use crate::bindings::Modules;
+use crate::bindings::Site;
 use crate::stored::{visit, Visitor};
 use crate::validate::{unique, Envelope};
 use crate::view::View;
@@ -35,7 +35,7 @@ pub(crate) fn written_sites(facts: &Facts, envelope: &Envelope<'_>) -> Result<()
         .flat_map(|written| &written.configurations)
         .flat_map(|configuration| &configuration.sites);
     for site in sites {
-        if !envelope.evidence_ids.contains(site.evidence.as_str()) {
+        if !envelope.evidence.contains_key(site.evidence.as_str()) {
             return Err(format!(
                 "dangling source evidence reference: {}",
                 site.evidence
@@ -66,7 +66,6 @@ struct Inventory {
 struct Pass<'a> {
     facts: &'a Facts,
     envelope: &'a Envelope<'a>,
-    modules: Modules<'a>,
     section: usize,
     position: usize,
     places: HashMap<String, (usize, usize)>,
@@ -206,10 +205,9 @@ impl Pass<'_> {
     /// record (`file:line` of its first evidence), so the user can find both.
     fn duplicate(&self, view: &View<'_>, (section, position): (usize, usize)) -> String {
         let place = |ids: &[EvidenceId]| {
-            let found = ids.first().and_then(|id| {
-                let rows = self.facts.evidence.iter();
-                rows.into_iter().find(|row| row.id == *id)
-            });
+            let found = ids
+                .first()
+                .and_then(|id| self.envelope.evidence.get(id.as_str()));
             found.map_or_else(
                 || "an unknown place".to_owned(),
                 |row| format!("{}:{}", row.file, row.line),
@@ -246,7 +244,7 @@ impl Visitor for Pass<'_> {
         if !view
             .evidence_ids
             .iter()
-            .all(|id| self.envelope.evidence_ids.contains(id.as_str()))
+            .all(|id| self.envelope.evidence.contains_key(id.as_str()))
         {
             return Err("dangling source evidence reference".to_owned());
         }
@@ -263,10 +261,10 @@ impl Visitor for Pass<'_> {
         self.construct(&view)?;
         base_declarations(&view, section)?;
         self.index(&view, section)?;
-        if !matches!(section, Section::Unknowns(_)) {
-            let imports = matches!(section, Section::Imports(_));
-            self.modules
-                .bind(&view, imports, &self.envelope.selected_inputs)?;
+        match section {
+            Section::Unknowns(_) => {}
+            Section::Imports(_) => self.envelope.bind(&view, Site::Import)?,
+            _ => self.envelope.bind(&view, Site::Record)?,
         }
         self.position += 1;
         Ok(())
@@ -305,7 +303,7 @@ impl Pass<'_> {
             let sites = sections.iter().filter_map(GapFact::records).flatten();
             for gap in sites.filter(|gap| matches!(gap.payload(), GapFact::SourceResolutionGap(_)))
             {
-                self.modules.pair_site(gap)?;
+                self.envelope.pair_site(gap)?;
             }
         }
         for gap in &self.facts.coverage.gaps {
@@ -323,10 +321,10 @@ impl Pass<'_> {
                 && matches!(gap.payload(), GapFact::CollectionGap(data)
                 if data.resolution_dimension == Some(ResolutionDimension::RuntimeEffects))
             {
-                self.modules.pair_site(gap)?;
+                self.envelope.pair_site(gap)?;
             } else {
                 let effects = self.envelope.features.contains(SCRIPT_FEATURE);
-                self.modules
+                self.envelope
                     .effect_gap(&view, sections, &self.places, effects)?;
             }
         }
@@ -346,12 +344,11 @@ impl Pass<'_> {
         }
         for target in &self.facts.imports {
             let (module, package) = &self.imports[target.import_id().as_str()];
-            self.modules.target(
+            self.envelope.target(
                 target,
                 module.as_deref(),
                 package.as_deref(),
                 self.facts.coverage.full_scope,
-                &self.envelope.inputs,
             )?;
         }
         Ok(())
@@ -363,7 +360,6 @@ pub(crate) fn records(facts: &Facts, envelope: &Envelope<'_>) -> Result<(), Stri
     let mut pass = Pass {
         facts,
         envelope,
-        modules: Modules::of(facts)?,
         section: 0,
         position: 0,
         places: HashMap::new(),

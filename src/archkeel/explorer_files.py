@@ -19,9 +19,10 @@ from threading import Lock
 from .cli.core_explorer_identity import Stamp, settled, stamp
 from .cli.impact_git import open_regular
 from .explorer_call_paths import CANDIDATE, RESOLVED
+from .explorer_filters import number_arg, text_arg
 from .explorer_finding import is_sha256_text
 from .explorer_records import COMPLETE, _records, record_object, strings
-from .explorer_source import Row, _number, _source_path, _text
+from .explorer_source import Row, _source_path
 
 # Limit transient text and result memory independently of the snapshot's total input size.
 _SEARCH_BYTES = 4 << 20
@@ -89,7 +90,7 @@ def store_files(
         part = inventory.get("part")
         report = coverage.get(part, {})
         states = record_object(report["states"]) if report.get("states") is not None else {}
-        observed = {_text(f, "path") for f in _records(inventory.get("files"))}
+        observed = {text_arg(f, "path") for f in _records(inventory.get("files"))}
         selected = set(strings(report, _SELECTED)) if _SELECTED in report else set()
         for path in observed | selected:
             remaining.discard(path)
@@ -221,7 +222,7 @@ def check_index_coverage(
 
 def _symbols(db: sqlite3.Connection, items: list[Row]) -> None:
     # Query declaration ranges once, only for files with hits. Prefer the innermost scope.
-    names = {_text(item, "path") for item in items}
+    names = {text_arg(item, "path") for item in items}
     if not names:
         return
     rows = db.execute(
@@ -237,9 +238,9 @@ def _symbols(db: sqlite3.Connection, items: list[Row]) -> None:
     active: list[sqlite3.Row] = []
     row = next(rows, None)
     for item in items:
-        path = _text(item, "path")
-        line = _number(item, "line", 1, 2**31 - 1)
-        column = _number(item, "column", 1, 2**31 - 1)
+        path = text_arg(item, "path")
+        line = number_arg(item, "line", 1, 2**31 - 1)
+        column = number_arg(item, "column", 1, 2**31 - 1)
         while row and (row[0], row[1], row[3]) <= (path, line, column):
             active.append(row)
             row = next(rows, None)

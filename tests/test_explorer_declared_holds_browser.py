@@ -20,4 +20,4 @@ def test_a_marker_6_target_lists_what_the_build_holds_back(
         text = page.evaluate("document.querySelector('details[data-holds]').textContent")
         assert "held until X9 obligation" in text, text
         assert "held until S8 signature conformity" in text, text
-        assert "calls.fetch" in text, text
+        assert "provides.calls.fetch" in text, text

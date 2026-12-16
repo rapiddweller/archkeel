@@ -116,7 +116,7 @@ impl Written<'_, '_> {
 
     /// Deterministically trace the consumer's written re-export route through local `type` aliases
     /// and `use` renames to the published module and name for `def`.
-    fn written_type_route(
+    pub(super) fn written_type_route(
         &self,
         source: DefId,
         base: &rustc_hir::Ty<'_>,
@@ -231,6 +231,10 @@ impl Written<'_, '_> {
             if let Some(route) = self.enum_routes.get(&(scope, name, enumeration)) {
                 return *route;
             }
+            // A child module does not inherit the parent's imports, even for the same DefId.
+            if self.tcx.def_kind(scope) == DefKind::Mod {
+                return None;
+            }
             scope = self.tcx.opt_parent(scope)?;
         }
     }
@@ -247,13 +251,31 @@ impl Written<'_, '_> {
             };
             let name = self.state.names.text(child.ident.name.as_str());
             let identity = self.identity(self.nominal(def));
+            let item = match self.tcx.def_kind(def) {
+                DefKind::Ctor(..) => self.tcx.parent(def),
+                _ => def,
+            };
+            let original = self.identity(item);
             let exposed = !matches!(child.vis, ty::Visibility::Restricted(scope) if scope.to_def_id() == module);
-            bindings.push(format!("[{name},{identity},{exposed}]"));
+            let reexport =
+                matches!(child.vis, ty::Visibility::Public) && !child.reexport_chain.is_empty();
+            let declaration = if reexport && crate::body::inside(self.state, self.tcx, def) {
+                self.tcx
+                    .def_ident_span(item)
+                    .and_then(|span| self.type_location(span))
+                    .map(|at| format!("[{},{}]", self.signature_module(item), at))
+            } else {
+                None
+            };
+            let location = declaration.as_deref().unwrap_or("null");
+            bindings.push(format!(
+                "[{name},{identity},{exposed},{original},{reexport},{location}]"
+            ));
         }
         for def in self.macro_bindings.remove(&module).unwrap_or_default() {
             let name = self.state.names.text(self.tcx.item_name(def).as_str());
             let identity = self.identity(def);
-            bindings.push(format!("[{name},{identity},false]"));
+            bindings.push(format!("[{name},{identity},false,{identity},false,null]"));
         }
         self.lines.push(format!(
             "{{\"k\":\"door_bindings\",\"m\":{id},\"key\":{key},\"file\":{source},\"bindings\":[{}]}}",

@@ -17,6 +17,21 @@ use crate::crossing::{
 pub(super) const MISSING_MEMBER: &str =
     "written site does not identify accessed member for grant.uses";
 
+pub(super) fn undecided_reason(c: &Crossing<'_>) -> &'static str {
+    match c.permission {
+        Permission::MissingMember => MISSING_MEMBER,
+        Permission::UnprovenRoute => {
+            "a grant matches another type path, but the written route is unproven"
+        }
+        _ if c.written_cause.is_some() => "written site does not resolve cross-component port",
+        _ if c.import.written_binding() == Some(false) => {
+            "the import has no proven unique binding or origin"
+        }
+        _ if c.import.selected_impl() => "published implementation without a granted port",
+        _ => "incomplete import or port evidence",
+    }
+}
+
 fn member_permission<'m>(
     model: &'m Model,
     permission: Permission<'m>,
@@ -84,7 +99,7 @@ fn member_permission<'m>(
         .find(|u| u.type_binding.as_ref() == Some(binding))
     {
         return if used.members.iter().any(|m| m == member) {
-            permission
+            Permission::GrantedMember(provider, port, &used.type_name, member)
         } else {
             Permission::DeniedMember(provider, &used.type_name, member)
         };
@@ -109,10 +124,15 @@ pub(super) fn crossings<'m>(model: &'m Model, doors: &'m DoorInventory) -> Vec<C
         .filter_map(|site| crossing(model, &site))
         .filter(|site| match site.permission {
             // Access decisions are deduplicated with their complete grant provenance.
-            Permission::Granted(..) | Permission::MissingMember => true,
-            Permission::Checked(verdict) => {
-                checked.insert((site.import.id(), verdict, site.written_cause))
+            Permission::Granted(..) | Permission::GrantedMember(..) | Permission::MissingMember => {
+                true
             }
+            Permission::Checked(_) | Permission::UnprovenRoute => checked.insert((
+                site.import.id(),
+                site.permission.verdict(),
+                site.written_cause,
+                matches!(site.permission, Permission::UnprovenRoute),
+            )),
             Permission::DeniedMember(provider, ty, member) => {
                 denied.insert((site.import.id(), provider.label().as_text(), ty, member))
             }
@@ -269,7 +289,7 @@ fn field_permission<'m>(
             })
             .and_then(|u| u.type_binding.as_deref())
         {
-            return Permission::Granted(provider, port, grant);
+            return Permission::GrantedMember(provider, port, &ty.name, member);
         }
     }
     Permission::DeniedMember(provider, &ty.name, member)
@@ -348,10 +368,13 @@ fn operation<'a>(
     if facade.is_some() || at_module.verdict() == Some(true) {
         return at_module;
     }
-    if at_module.verdict().is_none()
-        || Permission::first(bindings.iter().map(allowed)).verdict() != Some(false)
-    {
+    if at_module.verdict().is_none() {
         return Permission::Checked(None);
+    }
+    match Permission::first(bindings.iter().map(allowed)).verdict() {
+        Some(true) => return Permission::UnprovenRoute,
+        None => return Permission::Checked(None),
+        Some(false) => {}
     }
     if bindings.is_empty() && !publishes_nothing(provider) && has_grants(caller) {
         Permission::Checked(None)

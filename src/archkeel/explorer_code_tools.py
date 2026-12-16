@@ -22,11 +22,11 @@ from .explorer_call_paths import inventory, paths
 from .explorer_files import check_index_coverage, search_code
 from .explorer_graph import graph_schema, query_graph
 from .explorer_impact import open_code_index
+from .explorer_pages import ANSWER_BYTES
 from .explorer_queries import query
 from .explorer_records import _records
 from .explorer_source import Row
 from .explorer_traces import Trace, ingest, trace_store
-from .explorer_verdict import ANSWER_BYTES
 
 _INBOUND = "in"
 _DIRECTIONS = (_INBOUND, "out")

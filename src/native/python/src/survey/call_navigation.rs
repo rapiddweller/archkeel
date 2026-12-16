@@ -463,7 +463,13 @@ impl<'m> Calls<'m, '_> {
             return;
         }
         let (Some(record), Some(declaration_id)) = (
-            self.index.by_evidence.get(call_evidence.as_str()),
+            self.index
+                .by_evidence
+                .get(call_evidence.as_str())
+                .filter(|row| {
+                    // Nested calls can share a start column and end line.
+                    matches!(row.payload(), CallFact::Calls(data) if data.expression == expression)
+                }),
             self.definition_ids.get(target.as_str()),
         ) else {
             *self.complete = false;

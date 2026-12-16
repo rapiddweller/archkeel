@@ -11,6 +11,9 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[package.metadata.archkeel]
+test-features = ["test-parse-count", "test-support"]
+
 [features]
 # The core's scan tests count calls at the parser entry, including calls for mounts.
 test-parse-count = []

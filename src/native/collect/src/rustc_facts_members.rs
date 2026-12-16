@@ -13,8 +13,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+#[path = "rustc_facts_features.rs"]
+mod features;
+
 /// The workspace members that `cargo metadata` names: only these crates are workspace code. A path
 /// dependency is no member, wherever its directory is.
+#[derive(Default)]
 pub(crate) struct Members {
     /// The `Cargo.toml` path of each member.
     pub(crate) manifests: BTreeSet<String>,
@@ -25,6 +29,7 @@ pub(crate) struct Members {
     pub(crate) dirs: Vec<String>,
     /// The features of the members, `default` excluded: each one alone is a configuration.
     features: Vec<(String, String)>,
+    test_features: BTreeMap<String, (String, BTreeSet<String>)>,
     /// The package name of each member.
     pub(crate) names: BTreeSet<String>,
 }
@@ -57,26 +62,31 @@ impl TargetRole {
 }
 
 /// The members of a workspace, from the JSON that `cargo metadata --no-deps` printed.
-pub(crate) fn members(metadata: &[u8], scan_root: &Path) -> Result<Members, Unavailable> {
+pub(crate) fn members(
+    metadata: &[u8],
+    scan_root: &Path,
+    production: bool,
+) -> Result<Members, Unavailable> {
     let meta: Value = serde_json::from_slice(metadata).map_err(|_| Unavailable::MetadataFailed)?;
-    members_from_value(&meta, scan_root)
+    members_from_value(&meta, scan_root, production)
 }
 
-fn members_from_value(meta: &Value, scan_root: &Path) -> Result<Members, Unavailable> {
-    let ids: BTreeSet<&str> = meta
-        .get("workspace_members")
+fn member_ids(meta: &Value) -> BTreeSet<&str> {
+    meta.get("workspace_members")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
         .filter_map(Value::as_str)
-        .collect();
-    let mut found = Members {
-        manifests: BTreeSet::new(),
-        roots: BTreeMap::new(),
-        dirs: Vec::new(),
-        features: Vec::new(),
-        names: BTreeSet::new(),
-    };
+        .collect()
+}
+
+fn members_from_value(
+    meta: &Value,
+    scan_root: &Path,
+    production: bool,
+) -> Result<Members, Unavailable> {
+    let ids = member_ids(meta);
+    let mut found = Members::default();
     let text =
         |value: &Value, key: &str| value.get(key).and_then(Value::as_str).map(str::to_string);
     for package in meta
@@ -121,7 +131,7 @@ fn members_from_value(meta: &Value, scan_root: &Path) -> Result<Members, Unavail
             }
         }
         found.names.insert(name.clone());
-        found.manifests.insert(path);
+        found.manifests.insert(path.clone());
 
         for target in package
             .get("targets")
@@ -149,17 +159,28 @@ fn members_from_value(meta: &Value, scan_root: &Path) -> Result<Members, Unavail
                 .and_modify(|known| known.observe(role))
                 .or_insert(role);
         }
+        let tests = if production {
+            features::declared(package)?
+        } else {
+            BTreeSet::new()
+        };
         let features = package.get("features").and_then(Value::as_object);
         for feature in features
             .into_iter()
             .flat_map(|f| f.keys())
-            .filter(|f| *f != "default")
+            .filter(|f| *f != "default" && !tests.contains(*f))
         {
             found.features.push((name.clone(), feature.clone()));
+        }
+        if !tests.is_empty() {
+            found.test_features.insert(id, (path, tests));
         }
     }
     if found.manifests.is_empty() {
         return Err(Unavailable::MetadataFailed);
+    }
+    if !found.test_features.is_empty() {
+        features::check_dependencies(meta, &found)?;
     }
     found.features.sort();
     Ok(found)
@@ -182,10 +203,15 @@ pub(crate) fn configs(members: &Members) -> Result<Vec<Config>, Unavailable> {
 }
 
 /// The Cargo flags of one configuration.
-pub(crate) fn flags(config: &Config) -> Vec<String> {
+pub(crate) fn flags(config: &Config, members: &Members) -> Vec<String> {
     match config {
         Config::Default => Vec::new(),
         Config::NoDefaultFeatures => vec!["--no-default-features".to_string()],
+        Config::AllFeatures if !members.test_features.is_empty() => members
+            .features
+            .iter()
+            .flat_map(|(package, name)| ["--features".to_owned(), format!("{package}/{name}")])
+            .collect(),
         Config::AllFeatures => vec!["--all-features".to_string()],
         Config::Feature { package, feature } => vec![
             "--no-default-features".to_string(),
@@ -250,6 +276,7 @@ pub(crate) fn for_scan(
     repository: &Path,
     scan_roots: &[String],
     build: bool,
+    production: bool,
     metadata: &mut WorkspaceMetadata<'_>,
 ) -> Result<(WorkspaceMembers, bool), String> {
     let real = repository
@@ -258,6 +285,7 @@ pub(crate) fn for_scan(
     let (mut roots, mut found, mut names) = (Vec::new(), BTreeSet::new(), BTreeSet::new());
     let mut held = BTreeSet::new();
     let mut test_targets: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let mut test_features = BTreeMap::new();
     let mut workspaces = BTreeSet::new();
     let mut by_manifest: BTreeMap<PathBuf, (Members, BTreeSet<String>)> = BTreeMap::new();
     // A member below no scan root is not read: the scan treats it as code outside.
@@ -283,19 +311,29 @@ pub(crate) fn for_scan(
                         manifest.display()
                     )
                 })?;
-                let all = members_from_value(&meta, &real).map_err(|_| {
+                let all = members_from_value(&meta, &real, production).map_err(|_| {
                     format!(
-                        "cargo metadata of {} names no workspace member",
+                        "cargo metadata of {} does not establish workspace membership and feature scope",
                         manifest.display()
                     )
                 })?;
-                let outside = outside_of(&meta, &all, (&scanned, build));
+                let outside = outside_of(&meta, &all, &scanned, build, production);
                 slot.insert((all, outside))
             }
         };
         let root = root.trim_end_matches('/');
         roots.push(root.to_owned());
         names.extend(all.names.iter().cloned());
+        for (path, tests) in all.test_features.values() {
+            let dir = Path::new(path)
+                .parent()
+                .ok_or("missing package directory")?
+                .canonicalize()
+                .map_err(|why| why.to_string())?;
+            if let Ok(relative) = dir.strip_prefix(&real) {
+                test_features.insert(relative.to_string_lossy().replace('\\', "/"), tests.clone());
+            }
+        }
         // The walk lists a file under the path of its scan root. A scan root that is a symlink has another real path
         // than the member directory has, so each member below the real root is also listed under the root path.
         found.extend(listed_under_root(&real, root, all.roots.keys()));
@@ -335,6 +373,7 @@ pub(crate) fn for_scan(
             names,
             held,
             test_targets,
+            test_features,
         },
         single_workspace,
     ))
@@ -380,15 +419,11 @@ fn listed_under_root<'a>(
 fn outside_of(
     meta: &Value,
     all: &Members,
-    (scanned, build): (&[String], bool),
+    scanned: &[String],
+    build: bool,
+    production: bool,
 ) -> BTreeSet<String> {
-    let ids: BTreeSet<&str> = (meta
-        .get("workspace_members")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten())
-    .filter_map(Value::as_str)
-    .collect();
+    let ids = member_ids(meta);
     let below = |dir: &String| {
         scanned
             .iter()
@@ -403,5 +438,5 @@ fn outside_of(
         .and_then(Value::as_str)
         .map(Path::new)
         .and_then(|root| resolve_metadata(root).map(|full| (root, full)));
-    dependents(meta, &ids, &dirs, &all.names, resolved, build)
+    dependents(meta, &ids, &dirs, &all.names, resolved, build, production)
 }

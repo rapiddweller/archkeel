@@ -207,6 +207,11 @@ def test_verification_enrichment_restores_contract_hierarchy_and_root_name(
         "edges": [],
         "requires": [],
     }
+    topology["contract_revision"] = "a" * 64
+    before = json.dumps(topology)
+    core_target.enrich_topology_from_contract(topology, worktree, core_binary)
+    assert json.dumps(topology) == before
+    topology["contract_revision"] = core_target.read_contract(worktree, core_binary).revision.digest
     core_target.enrich_topology_from_contract(topology, worktree, core_binary)
     assert topology["system_identity"] == {"id": "my-system", "name": "my-system"}
     by_id = {row["id"]: row for row in topology["components"]}  # type: ignore[union-attr]
@@ -329,6 +334,7 @@ def test_browser_design_in_verification_visual_authoring_revision_sync_and_theme
         "edges": [],
         "requires": [],
     }
+    topology["contract_revision"] = core_target.read_contract(worktree, core_binary).revision.digest
     core_target.enrich_topology_from_contract(topology, worktree, core_binary)
     snapshot = tmp_path / "verified.sqlite3"
     verdict = VerdictRows("PASS", 0, 0, 0, "c" * 64, {}, (), (), {})
@@ -361,10 +367,11 @@ def test_browser_design_in_verification_visual_authoring_revision_sync_and_theme
                 assert page.evaluate(
                     "document.querySelector('a[aria-label=\"React Flow attribution\"]') === null"
                 )
-                assert "ak-cut" not in page.evaluate("document.body.innerText")
-                assert "my-system" in page.evaluate(
-                    "document.getElementById('architecture-tree').innerText"
+                assert (
+                    page.evaluate("document.querySelector('.studio-project').innerText") == "ak-cut"
                 )
+                tree = page.evaluate("document.getElementById('architecture-tree').innerText")
+                assert "my-system" in tree and "ak-cut" not in tree
 
                 # Light theme switches whiteboard canvas to a light background.
                 page.evaluate("document.querySelector('#studio-more summary').click()")

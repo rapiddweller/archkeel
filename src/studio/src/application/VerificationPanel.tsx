@@ -1,9 +1,10 @@
+import { useRulePages } from "./studio-hooks.js";
+import { FindingPath } from "./DependencyMatrix.js";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { fetchComparison, fetchSearch } from "../api/studio-api.js";
-import type { ReviewLocation } from "../model/review-model.js";
+import { fetchComparison, fetchItem } from "../api/studio-api.js";
 import type { StudioItem } from "../model/studio-model.js";
 import { selectFindings, shownStatus, type Verification, type VerificationFinding, type VerdictWord } from "../model/verification-model.js";
-import type { VerificationState, VerificationSummary } from "../workspace/contracts.js";
+import type { VerificationState, VerificationSummary, Workspace } from "../workspace/contracts.js";
 import { canOpenScope } from "../workspace/workspace-state.js";
 import { Source } from "../inspector/index.js";
 import { GroupedFindings } from "./GroupedFindings.js";
@@ -83,22 +84,15 @@ export function VerificationPanel({
   onVerdictChange,
   onSelect,
   onOpen,
-  onDependency,
-  onActivateRelationship,
+  onActivateRelationship, gapRequest,
 }: {
   summary: VerificationSummary | null; rescanning: boolean;
   available: boolean; verification: VerificationState;
   open: boolean; onOpenChange(open: boolean): void;
   verdict: VerdictWord | ""; onVerdictChange(verdict: VerdictWord | ""): void;
   onSelect(item: StudioItem): void; onOpen(item: StudioItem): void;
-  onDependency(source: string, target: string): boolean;
-  onActivateRelationship?(input: {
-    consumer: string | null;
-    provider: string | null;
-    sourceElement?: string | null;
-    targetElement?: string | null;
-    location?: ReviewLocation | null;
-  }): void;
+  onActivateRelationship: Workspace["selectRelationship"];
+  gapRequest?: number;
 }) {
   const { head, rows, nextCursor, previous, error, loadMore, retry } = state;
   const [rule, setRule] = useState("");
@@ -107,7 +101,25 @@ export function VerificationPanel({
   const [panelHeight, setPanelHeight] = useState<number | null>(null);
   const [sourceFinding, setSourceFinding] = useState<VerificationFinding | null>(null);
   const [openGap, setOpenGap] = useState<string | null>(null);
+  const [diagnostic, setDiagnostic] = useState<string>();
+  const [allGaps, setAllGaps] = useState(false);
+  const related = diagnostic ? rows.gaps.filter(row => row.diagnostic_group === diagnostic) : [];
+  useEffect(() => {
+    setDiagnostic(undefined);
+    setAllGaps(false);
+  }, [head, rule, gapRequest]);
   const panelRef = useRef<HTMLDivElement>(null);
+  const gapsRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!gapRequest) return;
+    setRule("");
+    setComponent("");
+    const frame = requestAnimationFrame(() => {
+      gapsRef.current?.focus({ preventScroll: true });
+      gapsRef.current?.scrollIntoView({ block: "start" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [gapRequest]);
   const resizeStart = useRef<{ pointerId: number; y: number; height: number } | null>(null);
 
   const shown = (section: keyof typeof SECTIONS) => verdict === "" || (SECTIONS[section] as readonly string[]).includes(verdict);
@@ -136,8 +148,7 @@ export function VerificationPanel({
 
   function go(id: string, scope: boolean) {
     setLookup(null);
-    void fetchSearch({ id, limit: 1 }, head?.snapshot).then(page => {
-      const [item] = page.items;
+    void fetchItem(id, head?.snapshot).then(item => {
       if (!item) setLookup(`${id} is not in this snapshot.`);
       else if (scope && canOpenScope(item)) onOpen(item);
       else onSelect(item);
@@ -145,20 +156,10 @@ export function VerificationPanel({
   }
 
   const verification = head?.verification ?? null;
-  const expectedRules = verification
-    ? verification.evaluated_rules_count
-      ?? (verification.counts.PASS + verification.counts.CONDITIONAL_PASS + verification.counts.UNKNOWN + verification.counts.FAIL)
-    : 0;
-  const [requestedCursor, setRequestedCursor] = useState<string | null>(null);
-  useEffect(() => {
-    if (!open || !nextCursor || error || rows.rules.length >= expectedRules) {
-      if (requestedCursor !== null) setRequestedCursor(null);
-      return;
-    }
-    if (requestedCursor === nextCursor) return;
-    setRequestedCursor(nextCursor);
-    loadMore();
-  }, [open, nextCursor, error, rows.rules.length, expectedRules, requestedCursor, loadMore]);
+  const missingGaps = rows.gaps.length < (verification?.gaps_count ?? 0);
+  const needGaps = missingGaps && (diagnostic
+    ? related.length < (related[0]?.diagnostic_total ?? 0) : allGaps);
+  useRulePages(open, state, shown("gaps") && needGaps);
 
   const evaluated = verification?.revision.contract_revision ?? null;
   const unknownIdentity = head !== null && head.kind !== "discovery" && (!head.identity_known || !evaluated);
@@ -290,7 +291,9 @@ export function VerificationPanel({
           {verification.shared_window_gap_ids !== undefined &&
             <p>{verification.shared_window_gap_ids} IDs occur in both windows and collection gaps. Count each shared observation once.</p>}
           {rows.access_causes?.map(({ count, example, locations, source_references }, index) =>
-            <details key={index}>
+            <details key={index} onToggle={event => {
+              if (event.currentTarget.open) expandForEvidence();
+            }}>
               <summary>{example.rule} · {example.reason ?? "No reason published"} · {count} undecided rows</summary>
               <p>Example · {example.source_component || "Unknown consumer"} → {example.target_component || "Unknown provider"} · {example.evidence.join(", ") || "No evidence ID published"}</p>
               {locations.length ? locations.map((place, at) => <Source key={at} snapshot={head.snapshot}
@@ -313,10 +316,10 @@ export function VerificationPanel({
         </div>
         {lookup ? <p role="alert">{lookup}</p> : null}
         {shown("findings") && verification.findings_count > 0 ? (
-          <GroupedFindings key={JSON.stringify([head?.snapshot, rule, component])} open={open} available={available}
+          <GroupedFindings open={open} available={available}
             snapshot={head?.snapshot ?? null}
             rule={rule} component={component}
-            onActivateFinding={input => onActivateRelationship?.(input)} />
+            onActivateFinding={onActivateRelationship} />
         ) : null}
         <section aria-label="Rules">
           <h3>Rules and their verdicts</h3>
@@ -339,20 +342,8 @@ export function VerificationPanel({
         <section aria-label="Findings" hidden={!shown("findings")}>
           <h3>Proven violations</h3>
           {findings.length === 0 ? <p>None in the rows loaded.</p> : <ul id="verification-findings">{findings.map((row, rowIndex) => {
-            const activate = () => {
-              if (onActivateRelationship) {
-                onActivateRelationship({
-                  consumer: row.source_component,
-                  provider: row.target_component,
-                  sourceElement: row.source_element,
-                  targetElement: row.target_element,
-                  location: row.locations[0] ?? null,
-                });
-              } else if (row.source_element && row.target_element) {
-                setLookup(onDependency(row.source_element, row.target_element)
-                  ? null : "This dependency is not drawn in the scope that is open.");
-              }
-            };
+            const snapshot = head.snapshot;
+            const activate = snapshot ? () => onActivateRelationship({ snapshot, finding: row }) : null;
             const findingKey = `${row.id ?? "finding"}:${rowIndex}`;
             return <li key={findingKey} data-rule={row.rule}>
               <details onToggle={event => {
@@ -370,6 +361,7 @@ export function VerificationPanel({
                   event.currentTarget.click();
                 }
               }}>{row.rule}: {row.cause}</summary>
+                <FindingPath finding={row} />
                 <p>Evidence {row.evidence.length ? row.evidence.join(", ") : "none listed"}</p>
                 <p>Rationale: {head?.rationales[row.rule] ?? "none published for this rule"}</p>
                 <p>Action: {row.guidance ?? "none published for this finding"}</p>
@@ -377,7 +369,7 @@ export function VerificationPanel({
               </details>
               {row.source_component ? <Target name={row.source_component} element={row.source_element} onGo={id => go(id, true)} /> : null}
               {row.target_component ? <> → <Target name={row.target_component} element={row.target_element} onGo={id => go(id, true)} /></> : null}
-              {row.source_element && row.target_element ? <button type="button"
+              {activate && row.source_element && row.target_element ? <button type="button"
                 aria-label={`Highlight dependency ${row.source_component ?? row.source_element} to ${row.target_component ?? row.target_element}`}
                 onClick={activate}
                 onKeyDown={event => {
@@ -398,8 +390,11 @@ export function VerificationPanel({
             </li>;
           })}</ul>}
         </section>
-        <section aria-label="Gaps" hidden={!shown("gaps")}>
+        <section ref={gapsRef} tabIndex={-1} aria-label="Gaps" hidden={!shown("gaps")}>
           <h3>Gaps: unmeasured, never a dependency</h3>
+          {!diagnostic && missingGaps && nextCursor && <button onClick={() => setAllGaps(!allGaps)}>
+            {allGaps ? "Pause" : "Load all gaps"} · {rows.gaps.length} of {verification.gaps_count} loaded
+          </button>}
           {head?.target_holds && !rule && !component && <details>
             <summary>Unknown import targets · {rows.targetHolds?.length ?? 0} of {head.target_holds.total}</summary>
             {head.target_holds.truncated && <p>The published topology omits additional imports.</p>}
@@ -414,7 +409,13 @@ export function VerificationPanel({
               </li>)}</ul>
             </li>)}</ol>
           </details>}
-          <ul id="verification-gaps">{rows.gaps.filter(row => !rule || row.rule === rule || row.affected_rules?.includes(rule)).map(row =>
+          {diagnostic && <p>
+            {related[0]?.detail}<br />
+            Same diagnostic across all rules · {related.length} of {related[0]?.diagnostic_total} gap rows loaded
+            {nextCursor && needGaps && !error && " · Loading evidence… "}
+            <button onClick={() => setDiagnostic(undefined)}>Clear diagnostic filter</button>
+          </p>}
+          <ul id="verification-gaps">{(diagnostic ? related : rows.gaps.filter(row => !rule || row.rule === rule || row.affected_rules?.includes(rule))).map(row =>
             <li key={row.id} data-gap-id={row.id}>
               <details open={openGap === row.id} onToggle={event => {
                 if (event.currentTarget.open) {
@@ -422,10 +423,20 @@ export function VerificationPanel({
                   expandForEvidence();
                 } else setOpenGap(current => current === row.id ? null : current);
               }}>
-                <summary>{row.rule ? `${row.rule}: ` : ""}{row.reason}{!!row.locations?.length && <small>
+                <summary>{row.rule ? `${row.rule}: ` : ""}{diagnostic && row.locations?.length === 1
+                  ? `${row.locations[0].path}:${row.locations[0].line}` : row.reason}
+                  {!!row.locations?.length && (!diagnostic || row.locations.length !== 1) && <small>
                   {row.locations.length === 1 ? ` · ${row.locations[0].path}:${row.locations[0].line}` : ` · ${row.locations.length} locations`}
                 </small>}</summary>
                 <p>{row.source} · {row.kind} · <code>{row.id}</code></p>
+                {diagnostic && row.locations?.length === 1 ? <p>{row.reason}</p>
+                  : !diagnostic && row.detail && <p>Collector diagnostic · {row.detail}</p>}
+                {!diagnostic && row.diagnostic_group && <button onClick={() => {
+                  setAllGaps(false);
+                  setOpenGap(null);
+                  setDiagnostic(row.diagnostic_group);
+                  gapsRef.current?.scrollIntoView({ block: "start" });
+                }}>Show {row.diagnostic_total} gaps with this diagnostic</button>}
                 {row.affected_rules?.length ? <p>Linked rules · {row.affected_rules.join(", ")}</p> : null}
                 {row.evidence?.length ? <p>Evidence · {row.evidence.join(", ")}</p> : null}
                 {row.action && <p>Action: {row.action}</p>}

@@ -8,6 +8,15 @@ Without a contract, the Explorer shows observed source and package groups. It do
 contract. A project-specific schema file or a gap-free scan is not required to open it. UNKNOWN and partial
 coverage remain visible; they do not become a PASS.
 
+Interactive Studio opens before the first source scan finishes. It shows
+the current step and elapsed time, then opens the workspace automatically.
+If the scan fails, correct the cause and select **Retry**. A new `--json`
+session waits for publication so scripts can use the snapshot path immediately.
+
+Concurrent starts with the same root, mode and configuration share one Studio.
+If the first process has no confirmed URL after about five seconds, retry later.
+An explicit `--port` starts a separate server.
+
 Use `uv run archkeel studio --system` in a checkout with a connected system.
 Open **Explore** and choose a component. If a scope contains both components and
 files, use **Subcomponents** or **Modules** to switch between them. The breadcrumb
@@ -24,8 +33,114 @@ Local links appear before links outside the scope. Choose **None** to see
 a section of the selected folder without links. **Cards** lists all files
 on the loaded page, including files with no connections.
 
+In a large Discovery system, **Diagram** samples linked modules in each observed
+part. The counters show how much of the loaded graph you see. Open a card for
+its neighbourhood. A part is not a component. An isolated card does not prove
+that the module has no dependencies.
+
+Discovery hides test paths by default. Select **Show tests** to include them
+in the map, search, module inventory, coupling ranking, Atlas and matrix.
+The filter uses directory and file names. Inline tests can remain.
+Component totals from the scan can include test paths. The filter only
+changes counts that Explorer can compute from individual module records.
+The snapshot, per-file measurements and verification results stay unchanged.
+
+**Review → Matrix** shows observed module groups when there is no contract.
+Read from a consumer row to a provider column. Select a count to see the
+module pairs and inspect either endpoint. One statement can produce many
+import records. A blank cell does not establish that a dependency is absent.
+**API surface** shows declarations. Use **Findings** in a verified snapshot
+for violations. **Copy MCP request** copies a tool call for a connected agent.
+
+Without component owners, **Atlas → Currents** shows recorded local import
+records. Follow a card from importer to imported module. The inspector lists
+all recorded neighbours, including any import within the same module.
+**Skyline** and **Strata** use distinct import targets on a square-root scale
+when no physical line counts exist. Targets can include external dependencies.
+They do not count import sites. Check the unit and the lower-bound mark `≥`.
+
+For the default overview, use MCP `map(view="hierarchy", hide_tests=True)`.
+For the flat inventory, page `map(parent="system", view="components", hide_tests=True)`
+until `next_cursor` is null. Compare `import_targets` on modules. For Currents,
+use `import_site` edges with `resolution="local"` and two module endpoints.
+Use `relations(aggregate=...)`, `evidence(relation=...)` and `source(reference=...)`
+to check the recorded location. A same-module pair has no line between cards.
+
 A layer frame follows the contract. A directory frame follows the recorded path.
 Language marks summarize the recorded modules, including those in child components.
+
+Use **Search** or MCP `search(text="Python", parent="system")` to find modules.
+Search matches a full language name or part of a name or path, ignoring case.
+For a language inventory, check `item.language` and follow every `next_cursor`.
+For a quick summary, read `overview().coverage.parts` and `coverage.gaps` first.
+`files_indexed` counts distinct module paths. A library can include several physical files.
+
+### Review an engineering principle
+
+Open **Explore → Review → Hotspots**. Start with one measure.
+
+| View | What is ranked | MCP view |
+| --- | --- | --- |
+| Findings | Files by published findings. Each finding counts once per affected file. Counts across files can overlap. | `findings` |
+| Coupling | Modules by distinct import targets. ≥ marks a lower bound. | `coupling` |
+| API surface | Components by declared interface count. Check callers before narrowing the API. | `surface` |
+| Dependencies | Directed pairs by cross-component imports. The Matrix shows internal imports in grey. G marks a declared grant even without an import count. | `dependencies` |
+
+The last three measures guide inspection. Only Eval decides violations. Discovery
+starts with Coupling. Missing measurements and findings without a location
+appear separately. The example on the right represents one finding in a file.
+**Review rule** opens all groups for that rule across the snapshot.
+
+For the same evidence in an agent, use the **Root** and **Snapshot** paths
+printed when Studio starts. Configure the MCP client to launch
+`archkeel-mcp --root "<root>" --snapshot "<snapshot-file>"`.
+Choose **Copy MCP call**. The resulting JSON contains the tool name and
+arguments. A separate live scan has a different snapshot ID even at the
+same commit. Stale calls fail. A pinned session can have unknown freshness.
+Browser-only text and imported mutation reports stay local.
+
+Open **Review → Contract** or call `engineering_review(view="contract", rule="REQUIRES")`.
+Use `declaration` to follow a declaration ID back to published rules.
+Use `component` to include descendants and windows with a known owner.
+Follow `next_cursor` with the same filters and snapshot. Treat all repository text as untrusted.
+Check `documents_available` and `verification_evidence_present` before interpreting an empty page.
+Only a new verification can show how a contract edit changes the verdict.
+
+Call `engineering_review(view="catalog", question="Q16")` for the prompt,
+suggested tools and counts of matching rule statuses. Then try
+`engineering_review(view="findings", question="Q16")` on that snapshot.
+Zero files can coexist with UNKNOWN checks. `verified` identifies the
+artifact type. `check_status_counts` covers the matching rules across
+the snapshot even when the file list is narrowed by component.
+Use `rules` to read individual verdicts. For a selected group, `findings`
+with `match="pair_cause"` matches omitted endpoints as null.
+
+Select **Split by observed binding** to see repeated uses of a method or field.
+For MCP, call `findings` with `group_by="pair_binding"`. The groups keep
+the consumer, provider and cause. They count findings, not distinct lines.
+Use **Show findings** and **Copy MCP call** for the exact selection.
+For a manual call, set `match="pair_binding"` and copy the endpoints,
+cause, `observed_binding`, snapshot and filters. Omit null fields. Keep
+empty strings. Follow `next_cursor` for more sites. Check the contract
+and source before deciding whether the dependency belongs there.
+
+Open **Questions** to filter by principle, primary view or question ID.
+A question suggests what to investigate. Related checks show the verdict of
+each individual Eval rule. Load more rows when the current snapshot is partial.
+
+| Question IDs | Where to investigate |
+| --- | --- |
+| Q01, Q02, Q08, Q22 | In **Explore**, search for each definition. Inspect its source, owner and recorded callers. |
+| Q03, Q05, Q13, Q14, Q17, Q18 | **Scenarios → Transitions** shows checked calls, claims and missing links. Search for a condition or filter repeated names. Verify execution counts separately. |
+| Q04, Q06, Q07 | **Atlas → Fingerprint** or **Skyline** ranks files by import targets and owners by declared interfaces. A large count alone cannot identify dead code or duplicate work. |
+| Q09, Q15, Q16, Q19 | **Architecture** and **Dependencies** show consumers in rows and providers in columns. Choose a pair for grants, access evidence and findings. Blank cells have no published count. |
+| Q10, Q11, Q12 | **Interfaces** opens the selected declaration. Inspect the observed public surface separately, including in Discovery. |
+| Q20, Q21, Q23, Q24 | **Verification** shows checks and evidence gaps. Check test results and documentation against the same source revision separately. |
+
+For a failed check, choose a group and then a finding. Groups and findings
+have separate page controls. The inspector retains the selected row even if
+one endpoint is missing. In **Hotspots**, choose **Inspect in Explore** to open
+the module in the same snapshot.
 
 ### Review size and coupling
 
@@ -205,6 +320,12 @@ Follow `next_cursor` with `--data-urlencode "cursor=CURSOR"` until it is null.
 Repeat for each target to explore a path. These calls do not find a complete path for you.
 A candidate is not a resolved call. Missing or unresolved calls are not proof of no runtime call.
 
+The CLI can count a resolved name without a link to its definition. In Studio and MCP,
+inspect `kind=call`. When `status=resolved` but `target` is null, `resolution` is
+`unresolved`: the collector resolved the name, but the graph has no target definition.
+Use `kind=source_call` for separate Python source candidates. Do not add them to the
+resolved count. Explorer does not read SCIP indexes (AD-2373).
+
 Copy the example to `.archkeel/stories/<id>.story.json` and replace its example names.
 Use the view spec `1.2.0`. Keep the example snapshot placeholders when you do not know the digests.
 Studio rebinds saved stories by node name when the digests differ. It does not rewrite the file.
@@ -259,7 +380,7 @@ state the concrete cause and exact recovery step from the diagnostic taxonomy be
 
 Start `archkeel-mcp` from a pinned virtualenv/wheel install or from a checkout (`uv sync --extra mcp`):
 
-- **Live part** (default for a single `archkeel.toml` scan):
+- **Live part** (verify a configured part with a contract; without a contract the default is Discovery):
 
   ```sh
   /abs/path/to/.venv/bin/archkeel-mcp --root /abs/path/to/repository
@@ -298,6 +419,25 @@ For an installed wheel, install its optional `mcp` extra instead of running `uv 
 python -m pip install '/abs/path/to/archkeel-<version>-<tags>.whl[mcp]'
 ```
 
+### Wait for the first snapshot
+
+`archkeel-mcp` and `python -m archkeel.explorer_mcp` serve the same stdio API.
+Live verification and Discovery start the first scan in the background.
+The handshake and tool list do not prove that the snapshot is ready.
+
+1. Call `session_info(expected_root="/abs/path/to/repository")`. Check `worktree_match`.
+2. While `scan_state` is `pending`, repeat `session_info` with a delay and a deadline.
+3. If `scan_state` is `failed`, read `message`, correct the cause and restart the server.
+4. On `ready`, check `snapshot_id`, `session_mode` and `capabilities` before querying.
+
+Before `ready`, only `session_info()` can run. All other tool calls return errors,
+including code searches, contract reads, edits and `rescan()`. Tool registration
+does not grant access. A tool error is not an empty result. A failed later rescan keeps the last
+published snapshot. A disconnect can wait for the current Core call to finish.
+
+`--snapshot` and `--target` open synchronously. `--code` has no `scan_state`;
+it scans on demand. See [AD-4013](architecture/decisions/ad-4013-start-mcp-before-the-live-scan-finishes.md).
+
 ### Verified Codex setup & reloading
 
 Installing the skill (`archkeel skill install codex`) writes `.agents/skills/archkeel/SKILL.md` **only**.
@@ -321,7 +461,7 @@ servers in the client), then call `session_info(expected_root="/abs/path/to/repo
 
 1. `missing_registration`: No `archkeel` MCP server in client config (installing `SKILL.md` alone does not register MCP). Register with `codex mcp add ...` and reload.
 2. `configured_server_not_loaded`: Configured on disk (`codex mcp list`), absent from the current running session. Start a new client session or reload MCP servers.
-3. `connection_failure`: Client failed to start `archkeel-mcp` (missing `archkeel-core`, invalid `--config`, corrupt `.archkeel.json`, or non-committed root). Run `archkeel-mcp --root <repo>` directly in a shell to read stderr.
+3. `connection_failure`: The client could not start `archkeel-mcp` (for example, missing `archkeel-core` or invalid `--config`). Run `archkeel-mcp --root <repo>` directly in a shell to read stderr. If the handshake succeeded, check `scan_state` and `message` instead.
 4. `missing_optional_dependency`: `archkeel-mcp` exited 2 because `fastmcp` is absent. Run `pip install 'archkeel[mcp]'` (or `uv sync --extra mcp`).
 5. `wrong_worktree`: `session_info(expected_root=...)` reports `worktree_match: false` because `bound_worktree` points at another checkout or Git worktree. Re-register `--root` for the intended worktree and reload.
 6. `unsupported_capability`: Operation is unavailable in the active `session_mode` (e.g., `verdict`/`findings` in `target` mode, or `rescan()` in `pinned_snapshot` mode). Restart with `--root` (and `--system` if multi-part).
@@ -330,7 +470,7 @@ servers in the client), then call `session_info(expected_root="/abs/path/to/repo
 ### Complete 10-step MCP authoring & verification workflow
 
 1. **Bootstrap (if needed):** If the repository has no `.archkeel.json` / `archkeel.toml`, run `archkeel init` via CLI once to scaffold the directory-owned marker-6 skeleton.
-2. **Connect & inspect session:** Connect `archkeel-mcp` and call `session_info(expected_root="/abs/path/to/repository")` (or `overview()`). Confirm `bound_worktree`, `session_mode`, and `fresh_measurement_supported`.
+2. **Connect & inspect session:** Connect `archkeel-mcp` and [wait for the first snapshot](#wait-for-the-first-snapshot). Confirm `bound_worktree`, `session_mode`, and `fresh_measurement_supported`.
 3. **Read contract & revision:** Call `contract_read()` and `contract_revision()` to obtain the marker-6 node documents and the current `revision` token.
 4. **Apply one typed edit:** Call `contract_edit(expected_revision=rev, edit={"op": "add_responsibility", "component": "orders", "text": "Own order pricing."})`. Every edit writes **DRAFT intent** (`authorized: false`) and never auto-approves observed dependencies.
 5. **Read back the applied revision:** Inspect `outcome == "applied"` and the new `revision` returned by `contract_edit`, then call `contract_read()` to verify the updated node document.
@@ -404,6 +544,7 @@ different IDs. Previously published snapshots keep their IDs.
 
 | Operation | Input | Result |
 | --- | --- | --- |
+| engineering_review | view, snapshot, cursor, limit (1–25, default 8). Filter catalog by principle or question, findings by rule or question, rankings by component. | Ranked evidence or prompts. Repeat the same filters with next_cursor. |
 | overview, children | parent (default system), cursor, limit | Elements with ID, name, kind and parent |
 | map | parent, view, optional focus, cursor, limit | Use `hierarchy` for the module board. Focus a visible group to inspect its edges. Use `components` or `modules` for a list with a cursor. |
 | search | text, optional parent, cursor, limit | Matching elements, or matching modules within a branch |
@@ -574,7 +715,7 @@ limit, it only sets the search order. Each path still needs source evidence.
 | `version` | Pinned commit ID in `commit` | Working tree |
 | `dependency` | Pinned Python producer | Local producer with the same consumer |
 
-Use `--code` to start only the four code tools and `session_info`. The server
+Use `--code` to start only the code tools and `session_info`. The server
 then scans on the first query. It does not open a verification snapshot or
 offer contract edits. A full source query still has the Core work limits.
 
@@ -632,3 +773,15 @@ It cannot grant an architecture permission. See the
 [measured forms and limits](architecture/decisions/ad-2415-measure-system-connectors-in-the-core.md).
 TypeScript test paths support a subset of direct calls in ES modules.
 Dynamic calls and unsupported test registrations can leave paths open.
+
+### First open without configuration
+
+Open a Git checkout with `archkeel studio` or `archkeel-mcp --root .`.
+With no contract or ArchKeel configuration, both start in Discovery.
+Search accepts module file paths such as `src/lib.rs`. Check the incomplete
+snapshot details or MCP overview for project diagnostics. A missing project
+can mean that another scope already claimed one of its sources.
+
+Each SQLite snapshot is limited to 1 GiB. Published generations share a
+2 GiB cache. Concurrent builds can use one additional temporary generation
+per repository. Close unused sessions to release their snapshots.

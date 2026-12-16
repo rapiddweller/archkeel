@@ -102,30 +102,35 @@ where
     pub(crate) fn collect<F: CollectedFacts + Send>(
         self,
         clock: Option<&PhaseClock>,
-        produce: impl FnOnce(Request<R, S>) -> Result<Reply<F>, String> + Send,
+        produce: impl FnOnce(Request<R, S>) -> Result<Reply<F>, Refusal> + Send,
         check: impl FnOnce(&F) -> Result<(), String> + Send,
     ) -> Result<(archkeel_store::Ingested<F>, Duration, Duration), Refusal> {
         collect_timed(
             clock,
             move || {
-                self.request.check()?;
+                self.request
+                    .check()
+                    .map_err(|why| refused("collector", why))?;
                 let git_head = self.request.snapshot.git_head.clone();
                 let dirty = self.request.snapshot.dirty.clone();
                 let scope = self.request.scope.clone();
                 let reply = produce(self.request)?;
                 let source = reply.observations().source();
                 if source.git_head != git_head || source.dirty != dirty {
-                    return Err("the reply names another snapshot".to_owned());
+                    return Err(refused("collector", "the reply names another snapshot"));
                 }
                 if !Request::<R, S>::scope_matches(&scope, &source.scope) {
-                    return Err("the reply names another scope".to_owned());
+                    return Err(refused("collector", "the reply names another scope"));
                 }
                 if reply
                     .observations()
                     .scope_paths()
                     .any(|file| !within_scope(Request::<R, S>::roots(&scope), file))
                 {
-                    return Err("a source path is outside the requested scope".to_owned());
+                    return Err(refused(
+                        "collector",
+                        "a source path is outside the requested scope",
+                    ));
                 }
                 Ok(reply)
             },
@@ -157,7 +162,11 @@ pub(crate) fn collect(profile: Profile, request: &[u8]) -> Result<Ingested, Refu
     Prepared::new(request)
         .collect(
             None,
-            move |request| crate::producer::Ready::default().language(profile, request, false),
+            move |request| {
+                crate::producer::Ready::default()
+                    .language(profile, request, false)
+                    .map_err(|why| refused("collector", why.to_string()))
+            },
             |facts| crate::producer::check_at(facts, Some((&root, exclude_tests, false))),
         )
         .map(|(ingested, _, _)| ingested)
@@ -166,12 +175,12 @@ pub(crate) fn collect(profile: Profile, request: &[u8]) -> Result<Ingested, Refu
 /// The typed reply, and the time of the collector and of the validation of its reply (#659).
 pub(crate) fn collect_timed<F: StoreFacts + Send>(
     clock: Option<&PhaseClock>,
-    produce: impl FnOnce() -> Result<Reply<F>, String> + Send,
+    produce: impl FnOnce() -> Result<Reply<F>, Refusal> + Send,
     check: impl FnOnce(&F) -> Result<(), String> + Send,
 ) -> Result<(Ingested<F>, Duration, Duration), Refusal> {
     let started = clock.map(PhaseClock::now);
     crate::progress::step();
-    let reply = isolated(produce)?.map_err(|why| refused("collector", why))?;
+    let reply = isolated(produce)??;
     crate::progress::step();
     let collected = PhaseClock::elapsed(clock, started);
     let validating = clock.map(PhaseClock::now);
@@ -226,6 +235,7 @@ pub(crate) fn reply_of(profile: Profile, request: &[u8]) -> Result<Reply, String
     isolated(move || crate::producer::Ready::default().raw(profile, request, false))
         .map_err(|why| why.to_string())?
         .map(|(reply, _, _)| reply)
+        .map_err(|why| why.to_string())
 }
 
 #[cfg(test)]
@@ -389,8 +399,8 @@ mod source_port_tests {
         let refusal = Prepared::new(invalid)
             .collect(
                 None,
-                |_| -> Result<Reply<EvidenceFacts>, String> {
-                    Err("invalid request started the producer".to_owned())
+                |_| -> Result<Reply<EvidenceFacts>, Refusal> {
+                    Err(refused("collector", "invalid request started the producer"))
                 },
                 |_| Ok(()),
             )

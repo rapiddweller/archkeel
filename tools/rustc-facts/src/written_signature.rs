@@ -33,7 +33,7 @@ impl Written<'_, '_> {
         }
     }
 
-    fn signature_module(&self, definition: DefId) -> String {
+    pub(super) fn signature_module(&self, definition: DefId) -> String {
         let module = module_of(self.tcx, definition);
         json::text(&self.state.names.scoped_path(self.tcx, module))
     }
@@ -280,7 +280,7 @@ impl Written<'_, '_> {
         }
     }
 
-    fn type_location(&self, span: Span) -> Option<String> {
+    pub(super) fn type_location(&self, span: Span) -> Option<String> {
         if span.is_dummy() || span.from_expansion() {
             return None;
         }

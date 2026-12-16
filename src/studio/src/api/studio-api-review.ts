@@ -20,7 +20,7 @@ function isCondition(value: unknown): value is ReviewCondition {
   return typeof value === "string" && CONDITIONS.has(value as ReviewCondition);
 }
 
-function isReviewLocation(value: unknown): value is ReviewLocation {
+export function isReviewLocation(value: unknown): value is ReviewLocation {
   // Line 0 is whole-file evidence, such as the module that an unused required grant cites.
   return isRecord(value) && typeof value.path === "string" && (value.line === 0 || isLineNumber(value.line)) &&
     (value.reference === undefined || isNullableString(value.reference));
@@ -44,6 +44,9 @@ function isFindingsList(value: unknown): boolean {
   return Array.isArray(value) && value.every(row =>
     isRecord(row) && typeof row.rule === "string" && typeof row.cause === "string" &&
     typeof row.source === "string" && isNullableString(row.target) &&
+    (row.observed_binding === undefined || isNullableString(row.observed_binding)) &&
+    (row.contract_declaration === undefined || isNullableString(row.contract_declaration)) &&
+    (row.guidance === undefined || isNullableString(row.guidance)) &&
     isNullableString(row.source_component) && isNullableString(row.target_component) &&
     Array.isArray(row.locations) && row.locations.every(isReviewLocation) &&
     (row.source_references === undefined || (Array.isArray(row.source_references) &&
@@ -152,11 +155,12 @@ export function decodeReviewResponse(value: unknown): ReviewResponse {
   return value as unknown as ReviewResponse;
 }
 
-export function decodeGroupedFindingsPage(value: unknown): GroupedFindingsPage {
+export function decodeGroupedFindingsPage(value: unknown, grouping: GroupedFindingsPage["group_by"] = "pair_cause"): GroupedFindingsPage {
   if (!isRecord(value) || typeof value.snapshot !== "string" || !isFreshness(value.freshness) ||
-      value.group_by !== "pair_cause" || !Array.isArray(value.items) ||
+      value.group_by !== grouping || !Array.isArray(value.items) ||
       !value.items.every(row =>
         isRecord(row) && isNullableString(row.consumer) && isNullableString(row.provider) &&
+        (grouping === "pair_binding" ? isNullableString(row.observed_binding) : row.observed_binding === undefined) &&
         typeof row.cause === "string" && isCount(row.count) &&
         isStringList(row.sample_finding_ids) && isStringList(row.rule_ids)) ||
       !isRationales(value.rationales) || !isCount(value.total) || !isCount(value.total_findings) ||

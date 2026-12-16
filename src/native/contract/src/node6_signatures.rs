@@ -5,6 +5,20 @@
 //! The declared signatures of a marker-6 tree, as typed data (the interface between the Contract and the
 //! conformity of Eval). The Contract owns what is declared. It states nothing about the code.
 
+pub(crate) enum Owner<'a> {
+    Interface(&'a str),
+    Type(&'a str),
+}
+
+impl Owner<'_> {
+    pub(crate) fn declaration(&self, name: &str) -> String {
+        match self {
+            Self::Interface(id) => format!("provides.{id}.{name}"),
+            Self::Type(ty) => format!("types.{ty}.methods.{name}"),
+        }
+    }
+}
+
 /// A declared type: a builtin or a declared type by name (`Name` or `component.Name`), or a form of them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DeclaredType {
@@ -14,6 +28,8 @@ pub enum DeclaredType {
     Optional(Box<DeclaredType>),
     /// A list.
     List(Box<DeclaredType>),
+    /// Distinct values without a required order.
+    Set(Box<DeclaredType>),
     /// A map: key, value.
     Map(Box<DeclaredType>, Box<DeclaredType>),
     /// A result: value, error.
@@ -40,6 +56,8 @@ pub struct DeclaredSignature {
     pub component: String,
     /// `interface.operation`, or `Type.method` for a method of a declared type.
     pub operation: String,
+    /// The path in the component that declares this operation.
+    pub declaration: String,
     /// The explicit `module:Name` binding, when the contract states one.
     pub binding: Option<String>,
     /// The parameters in order.

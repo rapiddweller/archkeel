@@ -1,14 +1,20 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import type { AtlasData, AtlasModule } from "../api/studio-api.js";
-import type { Group } from "./chart.js";
+import { groupRoutes, type Flow, type Group, type TowerScale } from "./chart.js";
 
 interface Props {
   data: AtlasData;
   owners: Group[];
+  focus: Group;
+  scale: TowerScale;
   selected?: AtlasModule;
   select(file: AtlasModule): void;
+  focusImports?(file: AtlasModule): void;
   labels: boolean;
   attention: boolean;
+  neighborhood?: Flow;
+  district?: boolean;
+  connections?: Flow;
 }
 
 interface Point { x: number; y: number }
@@ -16,23 +22,45 @@ interface Site extends Point { deck: number }
 interface Tower extends Site { file: AtlasModule; radius: number }
 interface Hit { file: AtlasModule; path: Path2D }
 
-function layout(owners: Group[], data: AtlasData) {
+function layout(owners: Group[], data: AtlasData, neighborhood?: Flow, district?: Group) {
   const components = new Map(data.components.map(c => [c.id, c]));
-  const buckets = new Map<string, Group[]>();
+  const buckets = new Map<string, { name: string; groups: Group[] }>();
   const batch = Math.ceil(owners.length / 3);
   let structural = false;
-  owners.forEach((owner, i) => {
+  if (neighborhood) {
+    const { file, incoming, outgoing } = neighborhood;
+    return {
+      structural: false, halfWidth: 400, routes: [],
+      decks: [
+        { name: "Consumers", files: incoming.map(link => link.file) },
+        { name: "Center", files: [file] },
+        { name: "Dependencies", files: outgoing.map(link => link.file) },
+      ].map(({ name, files }, deck) => {
+        const across = Math.max(1, Math.ceil(Math.sqrt(files.length * 3)));
+        const rows = Math.max(1, Math.ceil(files.length / across));
+        const width = Math.min(125, 740 / across), depth = Math.min(110, 180 / rows);
+        const towers = files.map((item, i) => ({
+          file: item, deck, radius: Math.min(width, depth) * .32,
+          x: (i % across - (Math.min(across, files.length - Math.floor(i / across) * across) - 1) / 2) * width,
+          y: (Math.floor(i / across) - (rows - 1) / 2) * depth,
+        }));
+        return { name, groups: [], towers };
+      }),
+    };
+  }
+  (district ? [district] : owners).forEach((owner, i) => {
     const component = components.get(owner.id);
-    if (!component?.layer && !component?.part) structural = true;
-    const name = component?.layer ? `Layer · ${component.part ? component.part + " / " : ""}${component.layer}` :
+    if (component && !component.layer && !component.part) structural = true;
+    const name = !component ? owner.label : component.layer ? `Layer · ${component.part ? component.part + " / " : ""}${component.layer}` :
       component?.part ? `Part · ${component.part}` : `Structural tier ${1 + Math.floor(i / batch)}`;
-    const group = buckets.get(name) ?? [];
-    group.push(owner);
-    buckets.set(name, group);
+    const key = component ? `component:${name}` : `group:${owner.id}`;
+    const bucket = buckets.get(key) ?? { name, groups: [] };
+    bucket.groups.push(owner);
+    buckets.set(key, bucket);
   });
   const ports = new Map<string, Site>();
-  const halfWidth = Math.max(400, buckets.size * 90);
-  const decks = Array.from(buckets, ([name, groups], deck) => {
+  const halfWidth = district ? 190 : Math.max(400, buckets.size * 90);
+  const decks = Array.from(buckets.values(), ({ name, groups }, deck) => {
     const columns = Math.min(groups.length, Math.ceil(Math.sqrt(groups.length * 4)));
     const rows = Math.ceil(groups.length / columns);
     const width = (halfWidth - 24) * 2 / columns;
@@ -46,7 +74,9 @@ function layout(owners: Group[], data: AtlasData) {
       const across = Math.min(count, Math.ceil(Math.sqrt(count * width / depth)));
       const down = Math.ceil(count / across);
       const radius = Math.min(width / across, depth / down) * .34;
-      group.files.forEach((file, j) => towers.push({
+      // Keep the same address when the user compares two heights.
+      const files = [...group.files].sort((a, b) => a.path.localeCompare(b.path));
+      files.forEach((file, j) => towers.push({
         file, deck, radius,
         x: left + (j % across + .5) * width / across,
         y: back + (Math.floor(j / across) + .5) * depth / down,
@@ -54,13 +84,12 @@ function layout(owners: Group[], data: AtlasData) {
     });
     return { name, groups, towers };
   });
-  const routes = data.currents.flatMap(route => {
+  const routes = groupRoutes(data).flatMap(route => {
     const from = ports.get(route.source);
     const to = ports.get(route.target);
     return from && to && from.deck !== to.deck ? [{ from, to, route }] : [];
   });
-  const peak = data.modules.reduce((max, file) => Math.max(max, file.physical_lines ?? 0), 1);
-  return { decks, routes, peak, structural, halfWidth };
+  return { decks, routes, structural, halfWidth };
 }
 
 function polygon(points: Point[]) {
@@ -73,8 +102,8 @@ function polygon(points: Point[]) {
 const initial = { angle: .31, tilt: .31, zoom: 1, x: 0, y: 0 };
 const labelWidth = (w: number, labels: boolean) => labels && w > 580 ? Math.min(174, w * .2) : 0;
 
-function draw(ctx: CanvasRenderingContext2D, model: ReturnType<typeof layout>, view: typeof initial,
-  { labels, attention, selected, data }: Props) {
+function draw(ctx: CanvasRenderingContext2D, model: ReturnType<typeof layout>, view: typeof initial, props: Props, reveal = 1) {
+  const { labels, attention, selected, focus, data, scale: heights } = props;
   const { canvas } = ctx;
   const style = getComputedStyle(canvas);
   const token = (name: string) => style.getPropertyValue(`--${name}`).trim();
@@ -82,8 +111,11 @@ function draw(ctx: CanvasRenderingContext2D, model: ReturnType<typeof layout>, v
   const teal = token("pass"), copper = token("accent"), line = token("line-strong");
   const fail = token("fail"), gap = token("unknown");
   const { clientWidth: w, clientHeight: h } = canvas;
-  const { decks, peak, routes, halfWidth } = model;
-  const rail = labelWidth(w, labels);
+  const { decks, routes, halfWidth } = model;
+  const local = props.neighborhood;
+  const links = props.connections;
+  const anchors = new Map<AtlasModule, Point>();
+  const rail = labelWidth(w, labels && !props.district);
   const spacing = halfWidth > 400 ? 186 : 224;
   const span = (decks.length - 1) * spacing;
   const cos = Math.cos(view.angle), sin = Math.sin(view.angle);
@@ -116,18 +148,34 @@ function draw(ctx: CanvasRenderingContext2D, model: ReturnType<typeof layout>, v
   }
   ctx.clearRect(0, 0, w, h);
   ctx.lineJoin = "round";
-  for (const { from, to, route } of routes) {
+  function connection(a: Point, b: Point, color: string, width: number, opacity: number) {
+    const path = new Path2D();
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const bend = Math.min(.18, 54 / Math.max(1, Math.hypot(dx, dy)));
+    path.moveTo(a.x, a.y);
+    path.quadraticCurveTo(a.x + dx / 2 - dy * bend, a.y + dy / 2 + dx * bend, b.x, b.y);
+    stroke(path, color, width, opacity * reveal);
+  }
+  if (local) {
+    const center = project(decks[1].towers[0]);
+    for (const deck of [0, 2]) {
+      for (const tower of decks[deck].towers) {
+        const end = project(tower);
+        if (deck === 0) connection(end, center, teal, 1.5, .65);
+        else connection(center, end, copper, 1.5, .65);
+      }
+    }
+  }
+  for (const { from, to, route } of links ? [] : routes) {
     const a = project(from), b = project(to);
     const path = new Path2D();
     path.moveTo(a.x, a.y);
     const mid = (a.y + b.y) / 2 + from.x * .06 * scale;
-    path.lineTo(a.x, mid);
-    path.lineTo(b.x, mid);
-    path.lineTo(b.x, b.y);
-    const active = selected?.parent === route.source || selected?.parent === route.target;
-    const undecided = data.total_violations !== null && route.undecided > 0;
-    const color = undecided ? gap : teal;
-    const opacity = attention && !undecided ? .08 : active || undecided ? .95 : .52;
+    path.bezierCurveTo(a.x, mid, b.x, mid, b.x, b.y);
+    const active = focus.id === route.source || focus.id === route.target;
+    const undecided = data.total_violations !== null && "undecided" in route && route.undecided > 0;
+    const color = undecided ? gap : focus.id === route.source ? copper : teal;
+    const opacity = attention && !undecided ? .08 : active || undecided ? .95 : .14;
     stroke(path, color, 5, opacity * .12);
     stroke(path, color, Math.min(3, 1 + Math.log10(route.count)), opacity);
   }
@@ -152,12 +200,13 @@ function draw(ctx: CanvasRenderingContext2D, model: ReturnType<typeof layout>, v
     const order = (p: Point) => p.x * Math.sign(sin) + p.y * Math.sign(cos);
     for (const tower of [...towers].sort((a, b) => order(a) - order(b))) {
       const { file, radius } = tower;
-      const top = 72 * (file.physical_lines ?? 0) / peak;
+      const value = heights.value(file);
+      const top = 72 * heights.height(file);
       const base = corners(tower, radius, radius);
       const roof = corners(tower, radius, radius, top);
       const hasWindow = data.total_violations !== null && file.window_violations > 0;
       const hasGap = data.total_gaps !== null && file.gap_count > 0;
-      const color = hasWindow ? fail : hasGap ? gap : teal;
+      const color = heights.color(file) ?? line;
       const dim = attention && !hasWindow && !hasGap;
       const alpha = dim ? .09 : 1;
       const path = polygon(roof);
@@ -168,46 +217,94 @@ function draw(ctx: CanvasRenderingContext2D, model: ReturnType<typeof layout>, v
         const side = polygon([base[i], base[j], roof[j], roof[i]]);
         outline.addPath(side);
         fill(side, surface, alpha);
-        fill(side, color, alpha * (i % 2 ? .29 : .56));
+        fill(side, color, alpha * (i % 2 ? .52 : .82));
         stroke(side, color, .8, alpha * .84);
       }
-      if (file.physical_lines !== null) {
+      if (value != null) {
         fill(path, surface, alpha);
-        fill(path, hasGap ? gap : color, alpha * (hasWindow || hasGap ? 1 : .82));
+        fill(path, hasGap ? gap : hasWindow ? fail : color, alpha);
       } else if (hasWindow && hasGap) fill(path, gap, .48);
-      if (hasWindow || hasGap) stroke(path, color, 1.5, 1);
-      else stroke(path, file.physical_lines === null ? line : ink, .8, alpha * .65);
-      if (!dim && file === selected) stroke(outline, copper, 2.5, 1);
+      const lower = heights.lowerBound(file);
+      if (lower) ctx.setLineDash([3, 2]);
+      if (hasWindow || hasGap) stroke(path, hasWindow ? fail : gap, 1.5, 1);
+      else stroke(path, value == null ? line : ink, .8, alpha * .45);
+      if (!dim && (links || file === selected)) anchors.set(file, project(tower, top));
+      if (lower) ctx.setLineDash([]);
       if (!dim) hits.push({ path: outline, file });
     }
     const anchor = rim.reduce((a, b) => a.x < b.x ? a : b);
-    const y = project(origin).y - 12;
-    if (!rail || anchor.x < rail || y < 16 || y > h - 24 || Math.abs(y - lastLabel) < 38) continue;
+    const compact = spacing * rise * scale < 40;
+    const y = project(origin).y + (compact ? 4 : -12);
+    if (!rail || anchor.x < rail || y < 16 || y > h - (compact ? 6 : 24) ||
+        Math.abs(y - lastLabel) < (compact ? 16 : 38)) continue;
     lastLabel = y;
     stroke(polygon([{ x: rail - 10, y }, anchor]), line, 1, .75);
     ctx.globalAlpha = 1;
-    ctx.fillStyle = groups.some(group => group.id === selected?.parent) ? token("accent-text") : ink;
+    ctx.fillStyle = towers.some(tower => tower.file === selected) ? token("accent-text") : ink;
     ctx.font = `600 14px ${token("font-sans")}`;
-    ctx.fillText(name, 12, y, rail - 26);
+    const short = name.length > 21 ? `…${name.slice(-20)}` : name;
+    ctx.fillText(compact ? `${short} · ${towers.length}` : short, 12, y, rail - 26);
+    if (compact) continue;
     ctx.font = `12px ${token("font-mono")}`;
     ctx.fillStyle = muted;
-    ctx.fillText(`${groups.length} owner${groups.length === 1 ? "" : "s"} · ${towers.length} module${towers.length === 1 ? "" : "s"}`, 12, y + 20, rail - 20);
+    const unit = groups.every(group => group.component) ? "owner" : "group";
+    const prefix = groups.length > 1 ? `${groups.length} ${unit}s · ` : "";
+    ctx.fillText(`${prefix}${towers.length} module${towers.length === 1 ? "" : "s"}`, 12, y + 20, rail - 20);
   }
-  return hits;
+  const center = selected && anchors.get(selected);
+  if (center && links) {
+    const incoming = new Set(links.incoming.map(link => link.file));
+    for (const direction of [links.incoming, links.outgoing]) {
+      for (const { file } of direction) {
+        const end = anchors.get(file);
+        if (!end) continue;
+        if (direction === links.outgoing && incoming.has(file)) ctx.setLineDash([5, 5]);
+        if (direction === links.incoming) connection(end, center, teal, 2, .9);
+        else connection(center, end, copper, 2, .9);
+        ctx.setLineDash([]);
+        const dot = new Path2D();
+        dot.arc(end.x, end.y, 3, 0, Math.PI * 2);
+        stroke(dot, ink, 1.5, 1);
+      }
+    }
+  }
+  if (center) {
+    const ring = new Path2D();
+    ring.arc(center.x, center.y, 8, 0, Math.PI * 2);
+    stroke(ring, surface, 6, 1);
+    stroke(ring, ink, 3, 1);
+    for (const hit of hits) if (hit.file === selected) stroke(hit.path, ink, 2, 1);
+  }
+  return { hits, center };
 }
 
 export function CodeStrata(props: Props) {
-  const { owners, data, select } = props;
-  const model = useMemo(() => layout(owners, data), [owners, data]);
+  const { owners, data, select, neighborhood } = props;
+  const district = props.district ? props.focus : undefined;
+  const model = useMemo(() => layout(owners, data, neighborhood, district), [owners, data, neighborhood, district]);
   const ref = useRef<HTMLCanvasElement>(null);
-  const view = useRef(model.halfWidth > 400 ? { ...initial, angle: .14, tilt: .17 } : { ...initial });
+  const view = useRef(district ? { ...initial, angle: .62, tilt: .72 } :
+    model.halfWidth > 400 ? { ...initial, angle: .14, tilt: .17 } : { ...initial });
+  const hover = useRef<HTMLOutputElement>(null);
+  const previous = useRef(props.selected);
   useLayoutEffect(() => {
     const canvas = ref.current;
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx) return;
-    const camera = view.current;
     let hits: Hit[] = [];
+    function at(event: MouseEvent) {
+      return hits.find(({ path }) => ctx?.isPointInPath(path,
+        event.offsetX * devicePixelRatio, event.offsetY * devicePixelRatio))?.file;
+    }
+    function preview(file?: AtlasModule) {
+      if (!hover.current) return;
+      const value = file && props.scale.value(file);
+      hover.current.textContent = file ? `${file.path} · ${props.scale.lowerBound(file) ? "≥" : ""}${value ?? "—"} ${props.scale.metric}` : "";
+    }
     let frame = 0;
+    const fade = previous.current !== props.selected && (props.connections || neighborhood) &&
+      !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const start = performance.now();
     const paint = () => {
       const ratio = devicePixelRatio;
       const width = Math.round(canvas.clientWidth * ratio);
@@ -217,7 +314,19 @@ export function CodeStrata(props: Props) {
         canvas.height = height;
       }
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-      hits = draw(ctx, model, camera, props).reverse();
+      const camera = view.current;
+      const reveal = fade ? Math.min(1, (performance.now() - start) / 280) : 1;
+      const scene = draw(ctx, model, camera, props, reveal);
+      const center = scene.center;
+      const changed = previous.current !== props.selected;
+      previous.current = props.selected;
+      if (changed && center && (center.x < 12 || center.y < 12 ||
+          center.x > canvas.clientWidth - 12 || center.y > canvas.clientHeight - 12)) {
+        view.current = { ...camera, x: camera.x + canvas.clientWidth / 2 - center.x,
+          y: camera.y + canvas.clientHeight / 2 - center.y };
+        hits = draw(ctx, model, view.current, props, reveal).hits.reverse();
+      } else hits = scene.hits.reverse();
+      if (reveal < 1) schedule();
     };
     const schedule = () => {
       cancelAnimationFrame(frame);
@@ -232,52 +341,60 @@ export function CodeStrata(props: Props) {
     canvas.onpointerdown = event => {
       if (!event.isPrimary || event.button !== 0) return;
       canvas.setPointerCapture(event.pointerId);
-      drag = { start: { x: event.clientX, y: event.clientY }, view: { ...camera }, pan: event.shiftKey, moved: false };
+      drag = { start: { x: event.clientX, y: event.clientY }, view: view.current, pan: event.shiftKey, moved: false };
     };
     canvas.onpointermove = event => {
-      if (!drag || !event.isPrimary) return;
+      if (!event.isPrimary) return;
+      if (!drag) { preview(at(event)); return; }
+      preview();
       const dx = event.clientX - drag.start.x, dy = event.clientY - drag.start.y;
       if (!drag.moved && Math.hypot(dx, dy) < 4) return;
       drag.moved = true;
-      if (drag.pan) {
-        camera.x = drag.view.x + dx;
-        camera.y = drag.view.y + dy;
-      } else {
-        camera.angle = drag.view.angle + dx * .008;
-        camera.tilt = Math.min(1.35, Math.max(.08, drag.view.tilt + dy * .006));
-      }
+      view.current = drag.pan ? { ...drag.view, x: drag.view.x + dx, y: drag.view.y + dy } :
+        { ...drag.view, angle: drag.view.angle + dx * .008,
+          tilt: Math.min(1.35, Math.max(.17, drag.view.tilt + dy * .006)) };
       schedule();
     };
     canvas.onpointerup = event => {
       if (!drag || !event.isPrimary) return;
       if (!drag.moved) {
-        const hit = hits.find(({ path }) => ctx.isPointInPath(path,
-          event.offsetX * devicePixelRatio, event.offsetY * devicePixelRatio));
-        if (hit) select(hit.file);
+        const file = at(event);
+        if (file) select(file);
       }
       drag = undefined;
     };
     canvas.onlostpointercapture = () => { drag = undefined; };
+    const focus = (event: MouseEvent) => {
+      const file = at(event);
+      if (file) props.focusImports?.(file);
+    };
+    canvas.addEventListener("dblclick", focus);
     canvas.onwheel = event => {
       event.preventDefault();
+      const camera = view.current;
       const zoom = Math.max(.45, Math.min(8, camera.zoom * Math.exp(-event.deltaY * .0015)));
       const factor = zoom / camera.zoom;
-      const center = (canvas.clientWidth + labelWidth(canvas.clientWidth, props.labels)) / 2;
-      camera.x += (event.offsetX - center - camera.x) * (1 - factor);
-      camera.y += (event.offsetY - canvas.clientHeight / 2 - camera.y) * (1 - factor);
-      camera.zoom = zoom;
+      const center = (canvas.clientWidth + labelWidth(canvas.clientWidth, props.labels && !props.district)) / 2;
+      view.current = { ...camera, zoom,
+        x: camera.x + (event.offsetX - center - camera.x) * (1 - factor),
+        y: camera.y + (event.offsetY - canvas.clientHeight / 2 - camera.y) * (1 - factor) };
       schedule();
     };
     return () => {
+      preview();
       resize.disconnect();
       theme.disconnect();
+      canvas.removeEventListener("dblclick", focus);
       cancelAnimationFrame(frame);
       canvas.onpointerdown = canvas.onpointermove = canvas.onpointerup = canvas.onlostpointercapture = canvas.onwheel = null;
     };
   }, [model, props, select]);
   return <>
     <small>{model.structural && "Structural tiers by owner size · "}
-      Drag to orbit · Scroll to zoom · Shift + drag to pan · Click to inspect</small>
-    <canvas ref={ref} aria-label="Module buildings by deck. Select modules in the Atlas inspector." />
+      Drag to orbit · Scroll to zoom · Shift + drag to pan · Click to inspect
+      {props.focusImports && " · Double-click to center direct imports"}</small>
+    <canvas ref={ref} onPointerLeave={() => { if (hover.current) hover.current.textContent = ""; }}
+      aria-label="Module buildings by deck. Select modules in the Atlas inspector." />
+    <output className="atlas-hover" ref={hover} />
   </>;
 }

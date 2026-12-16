@@ -20,6 +20,7 @@ fn outcome(input: &[u8]) -> Result<String, String> {
     match result {
         Ok(answered) => Ok(answered
             .frame
+            .json()
             .get("status")
             .and_then(serde_json::Value::as_str)
             .unwrap_or("")

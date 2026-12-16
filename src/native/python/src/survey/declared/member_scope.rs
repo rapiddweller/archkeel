@@ -157,9 +157,13 @@ impl<'a> AttributeUses<'a> {
         }
     }
 
-    fn within(&mut self, dead: bool, body: &'a [Stmt]) {
+    fn within(&mut self, test: Option<&'a Expr>, body: &'a [Stmt]) {
         let before = self.dead;
-        self.dead |= dead;
+        if let Some(test) = test {
+            self.mappings.result(test);
+            self.visit_expr(test);
+            self.dead |= never(test);
+        }
         self.visit_body(body);
         self.dead = before;
     }
@@ -269,17 +273,13 @@ impl<'a> Visitor<'a> for AttributeUses<'a> {
         match stmt {
             Stmt::FunctionDef(_) | Stmt::ClassDef(_) => self.mappings.visit_stmt(stmt),
             Stmt::If(node) => {
-                self.visit_expr(&node.test);
-                self.within(never(&node.test), &node.body);
+                self.within(Some(&node.test), &node.body);
                 for clause in &node.elif_else_clauses {
-                    let dead = clause.test.as_ref().is_some_and(never);
-                    clause.test.iter().for_each(|test| self.visit_expr(test));
-                    self.within(dead, &clause.body);
+                    self.within(clause.test.as_ref(), &clause.body);
                 }
             }
             Stmt::While(node) => {
-                self.visit_expr(&node.test);
-                self.within(never(&node.test), &node.body);
+                self.within(Some(&node.test), &node.body);
                 self.visit_body(&node.orelse);
             }
             Stmt::For(node) => {
@@ -321,7 +321,7 @@ impl<'a> Visitor<'a> for AttributeUses<'a> {
             Expr::Call(call) => {
                 let aliased = matches!(&*call.func, Expr::Name(n)
                     if self.writer_aliases.is_some_and(|aliases| aliases.contains(n.id.as_str())));
-                if aliased || crate::survey::class_writes::writer(&call.func) {
+                if aliased || crate::survey::attribute_writer::writer(&call.func) {
                     self.record_writer_call(call);
                 }
                 if matches!(&*call.func, Expr::Attribute(_)) {

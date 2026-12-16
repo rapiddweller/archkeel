@@ -422,6 +422,15 @@ fn grant_uses_and_opaque_member_checks_pass_fail_and_unknown() {
         push_ref_edge(reply, "REF-4", None, Status::Unresolved);
     });
     assert_eq!(verdict(&unknown_edge, "REQ").0, "UNKNOWN");
+    let held = unknown_edge
+        .iter()
+        .flat_map(|outcome| outcome.access_decisions())
+        .find(|row| row.fact_id.as_deref() == Some("REF-4"))
+        .unwrap();
+    assert_eq!(
+        held.reason.as_deref(),
+        Some("unresolved member reference cannot verify grant.uses")
+    );
 }
 
 #[path = "requires_written_uses_tests.rs"]

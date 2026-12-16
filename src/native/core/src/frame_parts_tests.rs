@@ -2,8 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-use super::super::collection_frame::locations;
-use super::{Answered, RunMode, RunStop};
+use super::{locations, Answered, RunMode, RunStop};
 use archkeel_facts::identity::evidence_id;
 
 #[test]
@@ -15,10 +14,10 @@ fn a_failed_verification_has_no_current_verdict_in_its_frame() {
         RunMode::Verification,
     )
     .unwrap();
-    assert_eq!(failed.frame["mode"], "verification");
-    assert_eq!(failed.frame["outcome"], "failed");
-    assert!(failed.frame.get("status").is_none());
-    assert!(failed.frame.get("contract_digest").is_none());
+    assert_eq!(failed.frame.json()["mode"], "verification");
+    assert_eq!(failed.frame.json()["outcome"], "failed");
+    assert!(failed.frame.json().get("status").is_none());
+    assert!(failed.frame.json().get("contract_digest").is_none());
 }
 
 #[test]

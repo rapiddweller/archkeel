@@ -4,7 +4,7 @@
   "responsibilities": [
     "Survey the Python sources of one request: the imports, the bindings, the definitions, the declarations and the runtime hazards, and write the typed reply (AD-334, AD-450, AD-518).",
     "Prove an own-state write only by the syntactic proof of the scan, otherwise name the window (AD-2260 rules 6 and 10).",
-    "Read the build requirements of the scanned project (`scripts`)."
+    "Read the build scripts and the Python source directory from the project manifest."
   ],
   "forbidden_responsibilities": [
     "Deciding a rule or a verdict: an observed form is a fact, not a decision (AD-1720).",
@@ -45,15 +45,31 @@
               {
                 "name": "request",
                 "type": "native-facts.PythonRequest"
-              },
-              {
-                "name": "build",
-                "type": "text"
               }
             ],
             "returns": {
               "result": [
                 "bytes",
+                "text"
+              ]
+            }
+          }
+        },
+        {
+          "name": "python_source",
+          "binding": "native.archkeel_python_collector:python_source",
+          "signature": {
+            "parameters": [
+              {
+                "name": "bytes",
+                "type": "bytes"
+              }
+            ],
+            "returns": {
+              "result": [
+                {
+                  "optional": "text"
+                },
                 "text"
               ]
             }
@@ -66,6 +82,10 @@
             "parameters": [
               {
                 "name": "root",
+                "type": "text"
+              },
+              {
+                "name": "manifest",
                 "type": "text"
               }
             ],
@@ -89,10 +109,6 @@
                 "type": "native-facts.PythonRequest"
               },
               {
-                "name": "build",
-                "type": "text"
-              },
-              {
                 "name": "navigation",
                 "type": "bool"
               },
@@ -100,6 +116,12 @@
                 "name": "excluded",
                 "type": {
                   "list": "text"
+                }
+              },
+              {
+                "name": "manifest",
+                "type": {
+                  "optional": "text"
                 }
               }
             ],
@@ -111,7 +133,7 @@
                     "native-facts.CollectionState"
                   ]
                 },
-                "text"
+                "native-facts.CollectorFailure"
               ]
             }
           }
@@ -164,11 +186,6 @@
   ],
   "constants": [
     {
-      "name": "BUILD",
-      "type": "text",
-      "binding": "native.archkeel_python_collector:BUILD"
-    },
-    {
       "name": "TEST_FEATURES",
       "type": {
         "list": "text"
@@ -187,13 +204,13 @@
     },
     {
       "component": "native-facts",
-      "rationale": "python builds or reads typed evidence with the shared kernel: evidence_id, gaps_are_unknowns, is_identifier, printable, reply_version, sha256_hex, stable_id, string, string_with, versioned_owner. Read an exact pinned standard-library list through pinned_names. The architect approved access to ProcessLaunch, HttpGetRoute to publish connector evidence in 5.0 (AD-2415). Python builds records, links evidence and completes the collection.",
-      "decided_by": "agent",
+      "rationale": "Python builds records, links evidence and completes the collection. Read pinned standard-library names and use the shared literal escapes (AD-4066). Publish process and HTTP evidence (AD-2415). Bind console script keys to exact function records (AD-4061).",
+      "decided_by": "architect",
       "through": [
         "public.evidence_id",
         "public.gaps_are_unknowns",
         "public.is_identifier",
-        "public.printable",
+        "public.literal_body",
         "public.reply_version",
         "public.sha256_hex",
         "public.stable_id",
@@ -226,7 +243,9 @@
         },
         {
           "type": "CallableData",
-          "members": []
+          "members": [
+            "console_scripts"
+          ]
         },
         {
           "type": "ClassData",
@@ -516,6 +535,13 @@
           ]
         },
         {
+          "type": "EntryEvidence",
+          "members": [
+            "key",
+            "path"
+          ]
+        },
+        {
           "type": "EvidenceId",
           "members": [
             "as_str"
@@ -534,8 +560,8 @@
     },
     {
       "component": "native-snapshot",
-      "rationale": "python reads the scanned snapshot only through the snapshot reader: is_cache_tag, join.",
-      "decided_by": "agent",
+      "rationale": "Read the snapshot and attach its physical line counts to Python files (AD-1870).",
+      "decided_by": "architect",
       "through": [
         "public.is_cache_tag",
         "public.join"
@@ -544,6 +570,7 @@
         {
           "type": "Snapshot",
           "members": [
+            "measure_files",
             "is_dir",
             "is_file",
             "is_link",

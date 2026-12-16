@@ -5,20 +5,19 @@
 //! Single authoritative standalone-project manifest detector (OD-4).
 //!
 //! Both optional-TOML configuration resolution (`config_resolve`) and Core part discovery (`part`)
-//! call this module so project detection never diverges and ambiguous multi-language directories
-//! are always refused rather than guessed.
+//! use the same detectors. Only Discovery may admit independent scopes in one directory.
 
 use crate::config_scope::DeclaredScan;
-use crate::refusal::{refused, Refusal};
+use crate::refusal::{refused, ProjectFailure, Refusal, RefusalKind};
 use crate::repository::{self, Root};
+use archkeel_facts::language::Language;
+use std::collections::BTreeMap;
 
-trait ProjectFiles {
-    fn root_name(&self) -> Option<&str>;
-    fn read_file(&self, path: &str) -> Result<Option<Vec<u8>>, Refusal>;
-    fn is_file(&self, path: &str) -> Result<bool, Refusal>;
-    fn is_dir(&self, path: &str) -> Result<bool, Refusal>;
-    fn child_names(&self, dir: &str) -> Result<Vec<String>, Refusal>;
-}
+mod layouts;
+use layouts::{
+    detect_dart, detect_python, detect_rust, detect_typescript, join_rel, DetectedProject,
+    ProjectFiles, IGNORED_DIRS,
+};
 
 fn entry_type(root: &Root, path: &str) -> Result<Option<std::fs::FileType>, Refusal> {
     match root.contained(path) {
@@ -96,11 +95,6 @@ where
     }
 }
 
-struct DetectedProject {
-    scan: DeclaredScan,
-    owned_roots: Vec<String>,
-}
-
 /// Detect whether `base_dir` holds a single unambiguous standalone project manifest and return
 /// its repository-relative owned source roots (`None` when no standalone project is present).
 pub(crate) fn standalone_project_roots(
@@ -113,7 +107,8 @@ pub(crate) fn standalone_project_roots(
         read_file,
         child_dirs,
     };
-    let mut found = detect_candidates(&fs, base_dir).map_err(|refusal| refusal.to_string())?;
+    let mut found = probe_directory(&fs, base_dir, Purpose::Standalone)
+        .map_err(|refusal| refusal.to_string())?;
     match found.len() {
         0 => Ok(None),
         1 => Ok(Some(found.remove(0).owned_roots)),
@@ -134,13 +129,18 @@ pub(crate) fn standalone_project_roots(
 /// Detect deterministic single-language project evidence in `base_dir`.
 /// Refuses when zero languages match or when more than one language matches (never guesses).
 pub(crate) fn detect_single_language(root: &Root, base_dir: &str) -> Result<DeclaredScan, Refusal> {
-    let mut found = detect_candidates(root, base_dir)?;
+    one_project(root, base_dir)?.ok_or_else(no_project)
+}
+
+fn no_project() -> Refusal {
+    refused("config", "cannot read archkeel.toml: no archkeel.toml, no contract scan, and no deterministic single-language project found")
+}
+
+fn one_project(root: &Root, base_dir: &str) -> Result<Option<DeclaredScan>, Refusal> {
+    let mut found = probe_directory(root, base_dir, Purpose::Standalone)?;
     match found.len() {
-        1 => Ok(found.remove(0).scan),
-        0 => Err(refused(
-            "config",
-            "cannot read archkeel.toml: no archkeel.toml, no contract scan, and no deterministic single-language project found",
-        )),
+        0 => Ok(None),
+        1 => Ok(Some(found.remove(0).scan)),
         _ => {
             let languages: Vec<&str> = found
                 .iter()
@@ -149,7 +149,7 @@ pub(crate) fn detect_single_language(root: &Root, base_dir: &str) -> Result<Decl
             Err(refused(
                 "config",
                 format!(
-                    "ambiguous project layout ({}): declare scan in .archkeel.json or provide archkeel.toml",
+                    "ambiguous project layout ({}) in {base_dir}: declare scan in .archkeel.json or provide archkeel.toml",
                     languages.join(", ")
                 ),
             ))
@@ -157,254 +157,80 @@ pub(crate) fn detect_single_language(root: &Root, base_dir: &str) -> Result<Decl
     }
 }
 
-fn detect_candidates(
+enum Purpose<'a> {
+    Standalone,
+    Discovery {
+        manifests: &'a [&'a str],
+        failures: &'a mut Vec<ProjectFailure>,
+    },
+}
+
+struct Detector {
+    manifests: &'static [&'static str],
+    language: Language,
+}
+
+const DETECTORS: &[Detector] = &[
+    Detector {
+        manifests: &["Cargo.toml"],
+        language: Language::Rust,
+    },
+    Detector {
+        manifests: &["tsconfig.json"],
+        language: Language::TypeScript,
+    },
+    Detector {
+        manifests: &["pubspec.yaml"],
+        language: Language::Dart,
+    },
+    Detector {
+        manifests: &["pyproject.toml", "setup.py"],
+        language: Language::Python,
+    },
+];
+
+fn probe_directory(
     fs: &impl ProjectFiles,
     base_dir: &str,
+    mut purpose: Purpose<'_>,
 ) -> Result<Vec<DetectedProject>, Refusal> {
     let dir = if base_dir == "." { "" } else { base_dir };
     let mut found = Vec::new();
-    if let Some(rust) = detect_rust(fs, dir)? {
-        found.push(rust);
-    }
-    if let Some(ts) = detect_typescript(fs, dir)? {
-        found.push(ts);
-    }
-    if let Some(dart) = detect_dart(fs, dir)? {
-        found.push(dart);
-    }
-    if let Some(python) = detect_python(fs, dir)? {
-        found.push(python);
+    for detector in DETECTORS {
+        for name in detector.manifests {
+            if matches!(&purpose, Purpose::Discovery { manifests, .. } if !manifests.contains(name))
+            {
+                continue;
+            }
+            let path = join_rel(dir, name);
+            if !fs.is_file(&path)? {
+                continue;
+            }
+            let result = match detector.language {
+                Language::Rust => detect_rust(fs, dir, &path),
+                Language::TypeScript => detect_typescript(fs, dir, &path),
+                Language::Dart => detect_dart(fs, dir, &path),
+                Language::Python => {
+                    detect_python(fs, dir, &path, matches!(purpose, Purpose::Discovery { .. }))
+                }
+            };
+            match result {
+                Ok(Some(project)) => found.push(project),
+                Ok(None) => {}
+                Err(error) if error.kind == RefusalKind::Project => match &mut purpose {
+                    Purpose::Standalone => return Err(error),
+                    Purpose::Discovery { failures, .. } => failures.push(ProjectFailure {
+                        id: path.clone(),
+                        manifest: path,
+                        reason: error.reason,
+                    }),
+                },
+                Err(error) => return Err(error),
+            }
+            break;
+        }
     }
     Ok(found)
-}
-
-fn join_rel(base_dir: &str, child: &str) -> String {
-    if base_dir.is_empty() || base_dir == "." {
-        child.to_owned()
-    } else {
-        format!("{base_dir}/{child}")
-    }
-}
-
-fn dir_or_dot(base_dir: &str) -> String {
-    if base_dir.is_empty() {
-        ".".to_owned()
-    } else {
-        base_dir.to_owned()
-    }
-}
-
-fn fallback_namespace(root_name: Option<&str>, base_dir: &str) -> String {
-    let raw = if base_dir.is_empty() || base_dir == "." {
-        root_name.unwrap_or("app")
-    } else {
-        base_dir.rsplit('/').next().unwrap_or("app")
-    };
-    sanitize_identifier(raw)
-}
-
-fn sanitize_identifier(raw: &str) -> String {
-    let trimmed = raw.rsplit('/').next().unwrap_or(raw);
-    let mut out = String::with_capacity(trimmed.len());
-    for ch in trimmed.chars() {
-        if ch.is_ascii_alphanumeric() || ch == '_' {
-            out.push(ch.to_ascii_lowercase());
-        } else {
-            out.push('_');
-        }
-    }
-    let trimmed = out.trim_matches('_');
-    if trimmed.is_empty() {
-        return "app".to_owned();
-    }
-    if trimmed.as_bytes()[0].is_ascii_digit() {
-        format!("_{trimmed}")
-    } else {
-        trimmed.to_owned()
-    }
-}
-
-fn detect_rust(fs: &impl ProjectFiles, base_dir: &str) -> Result<Option<DetectedProject>, Refusal> {
-    let manifest = join_rel(base_dir, "Cargo.toml");
-    let Some(bytes) = fs.read_file(&manifest)? else {
-        return Ok(None);
-    };
-    let text = std::str::from_utf8(&bytes)
-        .map_err(|_| refused("config", format!("invalid {manifest}: not UTF-8")))?;
-    let table: toml::Table = text
-        .parse()
-        .map_err(|error| refused("config", format!("invalid {manifest}: {error}")))?;
-    let namespace = table
-        .get("package")
-        .and_then(toml::Value::as_table)
-        .and_then(|pkg| pkg.get("name"))
-        .and_then(toml::Value::as_str)
-        .map(sanitize_identifier)
-        .or_else(|| {
-            table
-                .contains_key("workspace")
-                .then(|| fallback_namespace(fs.root_name(), base_dir))
-        });
-    let Some(namespace) = namespace else {
-        return Ok(None);
-    };
-    let root = dir_or_dot(base_dir);
-    Ok(Some(DetectedProject {
-        scan: DeclaredScan {
-            language: "rust".to_owned(),
-            roots: vec![root.clone()],
-            namespace,
-            tsconfig: None,
-        },
-        owned_roots: vec![root],
-    }))
-}
-
-fn detect_typescript(
-    fs: &impl ProjectFiles,
-    base_dir: &str,
-) -> Result<Option<DetectedProject>, Refusal> {
-    let tsconfig = join_rel(base_dir, "tsconfig.json");
-    if !fs.is_file(&tsconfig)? {
-        return Ok(None);
-    }
-    let package_name = fs
-        .read_file(&join_rel(base_dir, "package.json"))?
-        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
-        .and_then(|doc| doc.get("name")?.as_str().map(sanitize_identifier));
-    let namespace = package_name.unwrap_or_else(|| fallback_namespace(fs.root_name(), base_dir));
-    // Part ownership separates a conventional src tree from sibling projects.
-    // The compiler can still select other files inside the project boundary.
-    let src = join_rel(base_dir, "src");
-    let owned = if fs.is_dir(&src)? {
-        src
-    } else {
-        dir_or_dot(base_dir)
-    };
-    Ok(Some(DetectedProject {
-        scan: DeclaredScan {
-            language: "typescript".to_owned(),
-            roots: vec![dir_or_dot(base_dir)],
-            namespace,
-            tsconfig: Some(tsconfig),
-        },
-        owned_roots: vec![owned],
-    }))
-}
-
-fn detect_dart(fs: &impl ProjectFiles, base_dir: &str) -> Result<Option<DetectedProject>, Refusal> {
-    let pubspec = join_rel(base_dir, "pubspec.yaml");
-    let Some(bytes) = fs.read_file(&pubspec)? else {
-        return Ok(None);
-    };
-    let text = std::str::from_utf8(&bytes)
-        .map_err(|_| refused("config", format!("invalid {pubspec}: not UTF-8")))?;
-    let name = archkeel_dart_collector::package_name(text)
-        .map_err(|error| refused("config", format!("invalid {pubspec}: {error}")))?;
-    let Some(namespace) = name.map(|raw| sanitize_identifier(&raw)) else {
-        return Ok(None);
-    };
-    let lib = join_rel(base_dir, "lib");
-    let scan_root = if fs.is_dir(&lib)? {
-        lib
-    } else {
-        dir_or_dot(base_dir)
-    };
-    Ok(Some(DetectedProject {
-        scan: DeclaredScan {
-            language: "dart".to_owned(),
-            roots: vec![scan_root.clone()],
-            namespace,
-            tsconfig: None,
-        },
-        owned_roots: vec![scan_root],
-    }))
-}
-
-fn detect_python(
-    fs: &impl ProjectFiles,
-    base_dir: &str,
-) -> Result<Option<DetectedProject>, Refusal> {
-    let has_manifest = fs.is_file(&join_rel(base_dir, "pyproject.toml"))?
-        || fs.is_file(&join_rel(base_dir, "setup.py"))?;
-    if !has_manifest {
-        return Ok(None);
-    }
-    let src = join_rel(base_dir, "src");
-    let src_pkgs = if fs.is_dir(&src)? {
-        regular_python_packages(fs, &src)?
-    } else {
-        Vec::new()
-    };
-    let (scan_root, pkg_parent, packages) = if !src_pkgs.is_empty() {
-        (src.clone(), src, src_pkgs)
-    } else {
-        (
-            dir_or_dot(base_dir),
-            base_dir.to_owned(),
-            regular_python_packages(fs, base_dir)?,
-        )
-    };
-    if packages.is_empty() {
-        return Ok(None);
-    }
-    // Report the concrete Python package directories so container roots (e.g. root `pyproject.toml`
-    // packaging `src/archkeel` when `src/archkeel` is a child part) are distinguished cleanly from
-    // root-owned packages sitting beside child parts.
-    let owned_roots = packages
-        .iter()
-        .map(|pkg| join_rel(&pkg_parent, pkg))
-        .collect();
-    let namespace = if packages.len() == 1 {
-        packages[0].clone()
-    } else {
-        String::new()
-    };
-    Ok(Some(DetectedProject {
-        scan: DeclaredScan {
-            language: "python".to_owned(),
-            roots: vec![scan_root],
-            namespace,
-            tsconfig: None,
-        },
-        owned_roots,
-    }))
-}
-
-const IGNORED_DIRS: [&str; 10] = [
-    ".git",
-    ".venv",
-    "venv",
-    "node_modules",
-    "target",
-    "build",
-    "dist",
-    "test",
-    "tests",
-    "__tests__",
-];
-
-fn regular_python_packages(fs: &impl ProjectFiles, dir: &str) -> Result<Vec<String>, Refusal> {
-    let mut pkgs = Vec::new();
-    for name in fs.child_names(dir)? {
-        if !name.is_empty()
-            && !name.starts_with('.')
-            && !IGNORED_DIRS.contains(&name.as_str())
-            && is_python_identifier(&name)
-            && fs.is_file(&join_rel(dir, &format!("{name}/__init__.py")))?
-        {
-            pkgs.push(name);
-        }
-    }
-    Ok(pkgs)
-}
-
-fn is_python_identifier(name: &str) -> bool {
-    let mut chars = name.chars();
-    chars
-        .next()
-        .is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
-        && chars.all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
 }
 
 #[cfg(all(test, unix))]
@@ -422,4 +248,90 @@ fn discovery_refuses_unreadable_inputs_but_allows_absent_manifests() {
     std::os::unix::fs::symlink("missing", dir.join("Cargo.toml")).unwrap();
     assert!(root.read_file("Cargo.toml").is_err());
     assert!(root.child_names(".").is_err());
+}
+
+#[test]
+fn discovery_only_probes_git_visible_manifests() {
+    use std::fs;
+
+    let dir = crate::repository::tests::scratch("manifest-inventory");
+    assert!(std::process::Command::new("git")
+        .args(["init", "-q"])
+        .current_dir(&dir)
+        .status()
+        .unwrap()
+        .success());
+    fs::write(dir.join(".gitignore"), "Cargo.toml\npyproject.toml\n").unwrap();
+    fs::write(dir.join("Cargo.toml"), "[workspace]").unwrap();
+    fs::create_dir_all(dir.join("app/pkg")).unwrap();
+    fs::write(dir.join("app/pkg/__init__.py"), "").unwrap();
+    fs::write(dir.join("app/setup.py"), "").unwrap();
+    fs::write(dir.join("app/pyproject.toml"), "[").unwrap();
+    let root = Root::of(dir.to_str().unwrap()).unwrap();
+    let mut failures = Vec::new();
+    let projects = discovery_projects(&root, &mut failures).unwrap();
+    assert_eq!(
+        projects.iter().map(|p| p.1.as_str()).collect::<Vec<_>>(),
+        ["app/setup.py"]
+    );
+    assert!(failures.is_empty());
+    assert_eq!(detect_single_language(&root, ".").unwrap().language, "rust");
+
+    fs::write(dir.join(".gitignore"), "pyproject.toml\n").unwrap();
+    let projects = discovery_projects(&root, &mut failures).unwrap();
+    assert_eq!(
+        projects.iter().map(|p| p.1.as_str()).collect::<Vec<_>>(),
+        ["Cargo.toml", "app/setup.py"]
+    );
+    assert!(failures.is_empty());
+
+    fs::write(dir.join(".gitignore"), "").unwrap();
+    let projects = discovery_projects(&root, &mut failures).unwrap();
+    assert_eq!(projects.len(), 1);
+    assert_eq!(projects[0].1, "Cargo.toml");
+    assert_eq!(failures.len(), 1);
+    assert_eq!(failures[0].manifest, "app/pyproject.toml");
+}
+
+/// Git supplies the candidate manifests. The shared detectors interpret them in priority order.
+pub(super) fn discovery_projects(
+    root: &Root,
+    failures: &mut Vec<ProjectFailure>,
+) -> Result<Vec<(String, String, DeclaredScan)>, Refusal> {
+    let paths: Vec<_> = DETECTORS
+        .iter()
+        .flat_map(|d| d.manifests)
+        .map(|name| format!("**/{name}"))
+        .collect();
+    let listing = crate::git::files(root.path(), &paths, &[])
+        .map_err(|why| refused("config", format!("cannot list project manifests: {why}")))?;
+    if !listing.status.success() || !listing.stderr.is_empty() {
+        return Err(refused("config", "cannot list project manifests with Git"));
+    }
+    let names = std::str::from_utf8(&listing.stdout)
+        .map_err(|_| refused("config", "a project manifest path is not UTF-8"))?;
+    let mut dirs: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for path in names.split_terminator('\0') {
+        let (dir, manifest) = path.rsplit_once('/').unwrap_or((".", path));
+        if !dir
+            .split('/')
+            .any(|name| IGNORED_DIRS.contains(&name) || name == "fixtures")
+        {
+            dirs.entry(dir).or_default().push(manifest);
+        }
+    }
+    let mut projects = Vec::new();
+    for (dir, manifests) in dirs {
+        let purpose = Purpose::Discovery {
+            manifests: &manifests,
+            failures,
+        };
+        for project in probe_directory(root, dir, purpose)? {
+            projects.push((dir.to_owned(), project.manifest, project.scan));
+        }
+    }
+    if projects.is_empty() && failures.is_empty() {
+        return Err(no_project());
+    }
+    Ok(projects)
 }

@@ -42,6 +42,7 @@ fn resolve(written: &Written, records: &mut BTreeMap<String, Evidence>) -> (Conf
         &index,
         records,
         &mut BTreeMap::new(),
+        &BTreeMap::new(),
     )
 }
 
@@ -230,10 +231,26 @@ fn old_or_unknown_causes_do_not_become_a_proved_site() {
 fn written_bindings_require_a_name_and_identity_from_the_table() {
     let names = ["written".into(), "compiler-id".into()];
     assert_eq!(
-        read_bindings(&json!([[0, 1, true]]), &names),
-        Some(vec![("written".into(), "compiler-id".into(), true)])
+        read_bindings(
+            &json!([[0, 1, true, 1, true, ["app", ["lib.rs", 1, 2]]]]),
+            &names
+        ),
+        Some(vec![ModuleEntry {
+            name: "written".into(),
+            identity: "compiler-id".into(),
+            exposed: true,
+            original: "compiler-id".into(),
+            reexport: true,
+            publication: Some(("app".into(), ("lib.rs".into(), 1, 2)))
+        }])
     );
-    for malformed in [json!([[2, 1, true]]), json!([[0, 2, true]])] {
+    for malformed in [
+        json!([[2, 1, true, 1, true, null]]),
+        json!([[0, 2, true, 1, true, null]]),
+        json!([[0, 1, true, 2, true, null]]),
+        json!([[0, 1, true, 1, false, ["app", ["lib.rs", 1, 2]]]]),
+        json!([[0, 1, true]]),
+    ] {
         assert_eq!(read_bindings(&malformed, &names), None);
     }
 }

@@ -8,7 +8,7 @@
 //! the module. The scan cannot prove an edge across such an item, so it says UNKNOWN.
 //! A `cfg(test)` and a `cfg(feature = "x")` of a declared feature are the exceptions, also inside
 //! `any` and `all`: the scan reads the item as if the condition were true, so its edges
-//! are the union over all features.
+//! are the union over the selected features. Only checked member evidence narrows that union.
 
 use std::collections::BTreeSet;
 
@@ -31,15 +31,10 @@ pub(crate) fn hidden_by(
 }
 
 fn reason(attr: &Attribute, what: &str, features: &BTreeSet<String>) -> Option<String> {
-    let path = attr.path();
-    let name = path.get_ident().map(ToString::to_string);
-    match (name.as_deref(), &attr.meta) {
-        (Some("cfg"), Meta::List(list)) => {
-            let condition = list.tokens.to_string();
-            (!cfg_is_read(&condition, features))
-                .then(|| format!("A cfg condition gates a {what}: cfg({condition})"))
-        }
-        (Some("cfg_attr"), Meta::List(list)) => split_commas(list.tokens.clone())
+    match &attr.meta {
+        Meta::List(list) if list.path.is_ident("cfg") => (!Cfg::Known(features).matches(list))
+            .then(|| format!("A cfg condition gates a {what}: cfg({})", list.tokens)),
+        Meta::List(list) if list.path.is_ident("cfg_attr") => split_commas(list.tokens.clone())
             .iter()
             .skip(1)
             .any(|part| !first_name(part).is_some_and(|name| lint_like(&name)))
@@ -63,76 +58,110 @@ fn lint_like(name: &str) -> bool {
     )
 }
 
-/// `test`, `feature = "x"` of a declared feature, and `any` and `all` of such conditions. `not` stays UNKNOWN.
-/// The scan reads the item as if the condition were true, so a combinator adds no risk when each
-/// leaf is one that the scan knows.
-fn cfg_is_read(condition: &str, features: &BTreeSet<String>) -> bool {
-    let compact: String = condition.split_whitespace().collect();
-    known(&compact, features, 0)
-}
-
 /// The deepest `any(all(...))` that is read; a deeper condition is UNKNOWN.
 const MAX_CFG_DEPTH: usize = 16;
 
-fn known(condition: &str, features: &BTreeSet<String>, depth: usize) -> bool {
-    if depth > MAX_CFG_DEPTH {
-        return false;
-    }
-    if condition == "test" {
-        return true;
-    }
-    if let Some(feature) = condition
-        .strip_prefix("feature=\"")
-        .and_then(|rest| rest.strip_suffix('"'))
-    {
-        return features.contains(feature);
-    }
-    ["any(", "all("].iter().any(|open| {
-        condition
-            .strip_prefix(open)
-            .and_then(|rest| rest.strip_suffix(')'))
-            .is_some_and(|inside| {
-                let parts = top_level_parts(inside);
-                !parts.is_empty() && parts.iter().all(|part| known(part, features, depth + 1))
-            })
-    })
+type Conditions = syn::punctuated::Punctuated<Meta, syn::token::Comma>;
+
+enum Cfg<'a> {
+    Known(&'a BTreeSet<String>),
+    NeedsTest(Option<&'a BTreeSet<String>>),
 }
 
-/// Split at the commas that are not inside a bracket or a string.
-fn top_level_parts(text: &str) -> Vec<&str> {
-    let (mut parts, mut start, mut depth, mut quoted) = (Vec::new(), 0, 0_usize, false);
-    for (at, character) in text.char_indices() {
-        match character {
-            '"' => quoted = !quoted,
-            '(' if !quoted => depth += 1,
-            ')' if !quoted => depth = depth.saturating_sub(1),
-            ',' if !quoted && depth == 0 => {
-                parts.push(&text[start..at]);
-                start = at + 1;
+impl Cfg<'_> {
+    fn matches(&self, list: &syn::MetaList) -> bool {
+        let Ok(parts) = list.parse_args_with(Conditions::parse_terminated) else {
+            return false;
+        };
+        parts.len() == 1 && parts.first().is_some_and(|part| self.condition(part, 0))
+    }
+
+    fn condition(&self, meta: &Meta, depth: usize) -> bool {
+        if depth > MAX_CFG_DEPTH {
+            return false;
+        }
+        match meta {
+            Meta::Path(path) => path.is_ident("test"),
+            Meta::NameValue(pair) if pair.path.is_ident("feature") => {
+                let Expr::Lit(ExprLit {
+                    lit: Lit::Str(name),
+                    ..
+                }) = &pair.value
+                else {
+                    return false;
+                };
+                match self {
+                    Self::Known(features) | Self::NeedsTest(Some(features)) => {
+                        features.contains(&name.value())
+                    }
+                    Self::NeedsTest(None) => false,
+                }
             }
-            _ => {}
+            Meta::List(list) if list.path.is_ident("all") || list.path.is_ident("any") => {
+                self.group(list, depth + 1)
+            }
+            _ => false,
         }
     }
-    let last = &text[start..];
-    if !last.is_empty() {
-        parts.push(last);
+
+    fn group(&self, list: &syn::MetaList, depth: usize) -> bool {
+        let Ok(parts) = list.parse_args_with(Conditions::parse_terminated) else {
+            return false;
+        };
+        // One required test conjunct suffices. Every alternative must require a test.
+        if matches!(self, Self::NeedsTest(_)) && list.path.is_ident("all") {
+            parts.iter().any(|part| self.condition(part, depth))
+        } else {
+            !parts.is_empty() && parts.iter().all(|part| self.condition(part, depth))
+        }
     }
-    parts
 }
 
-/// Whether rustc builds the item only in a test build: `#[test]`, a test attribute of a crate
-/// (`#[tokio::test]`, `#[rstest]`), `#[cfg(test)]` and `#[cfg(all(test, ..))]`. `any(test, x)`, `not(test)` and `cfg_attr(test, ..)` do not count:
-/// production code can still build them, so the scan keeps their edges. The optional test-source
-/// filter also recognizes test function attributes.
-pub(crate) fn is_test_attributes(attrs: &[Attribute], exclude_test_functions: bool) -> bool {
-    attrs.iter().any(|attr| match &attr.meta {
-        Meta::List(list) if attr.path().is_ident("cfg") => {
-            let compact: String = list.tokens.to_string().split_whitespace().collect();
-            needs_test(&compact, 0)
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Scope<'a> {
+    pub(crate) code_index: bool,
+    exclude_test_functions: bool,
+    test_features: Option<&'a BTreeSet<String>>,
+}
+
+impl<'a> Scope<'a> {
+    pub(crate) fn new(
+        production: bool,
+        code_index: bool,
+        features: Option<&'a BTreeSet<String>>,
+    ) -> Self {
+        Self {
+            code_index,
+            exclude_test_functions: production,
+            test_features: features.filter(|_| production && !code_index),
         }
-        Meta::NameValue(_) => false,
-        _ => exclude_test_functions && test_function(attr.path()),
-    })
+    }
+
+    pub(crate) fn excludes(self, attrs: &[Attribute]) -> bool {
+        !self.code_index
+            && attrs.iter().any(|attr| match &attr.meta {
+                Meta::List(list) if list.path.is_ident("cfg") => {
+                    Cfg::NeedsTest(self.test_features).matches(list)
+                }
+                Meta::NameValue(_) => false,
+                _ => self.exclude_test_functions && test_function(attr.path()),
+            })
+    }
+
+    pub(crate) fn excludes_file(self, attrs: &[Attribute]) -> bool {
+        Self {
+            exclude_test_functions: false,
+            ..self
+        }
+        .excludes(attrs)
+    }
+
+    pub(crate) fn without_features(self) -> Self {
+        Self {
+            test_features: None,
+            ..self
+        }
+    }
 }
 
 /// True for the plain test configuration; other conditions still need their own evidence.
@@ -155,21 +184,6 @@ fn test_function(path: &syn::Path) -> bool {
     })
 }
 
-fn needs_test(condition: &str, depth: usize) -> bool {
-    if depth > MAX_CFG_DEPTH {
-        return false;
-    }
-    condition == "test"
-        || condition
-            .strip_prefix("all(")
-            .and_then(|rest| rest.strip_suffix(')'))
-            .is_some_and(|inside| {
-                top_level_parts(inside)
-                    .iter()
-                    .any(|part| needs_test(part, depth + 1))
-            })
-}
-
 /// The attributes of a member of an `impl` block or a `trait`: their variants have one shape.
 macro_rules! member_attributes {
     ($item:expr, $kind:ident) => {
@@ -189,6 +203,62 @@ pub(crate) fn impl_item_attributes(item: &syn::ImplItem) -> &[Attribute] {
 
 pub(crate) fn trait_item_attributes(item: &syn::TraitItem) -> &[Attribute] {
     member_attributes!(item, TraitItem)
+}
+
+pub(crate) fn foreign_attributes(item: &syn::ForeignItem) -> &[Attribute] {
+    match item {
+        syn::ForeignItem::Fn(item) => &item.attrs,
+        syn::ForeignItem::Static(item) => &item.attrs,
+        syn::ForeignItem::Type(item) => &item.attrs,
+        syn::ForeignItem::Macro(item) => &item.attrs,
+        _ => &[],
+    }
+}
+
+/// `syn` stores a statement expression's outer attributes on its expression variant.
+pub(crate) fn expression_attributes(expr: &Expr) -> &[Attribute] {
+    match expr {
+        Expr::Array(e) => &e.attrs,
+        Expr::Assign(e) => &e.attrs,
+        Expr::Async(e) => &e.attrs,
+        Expr::Await(e) => &e.attrs,
+        Expr::Binary(e) => &e.attrs,
+        Expr::Block(e) => &e.attrs,
+        Expr::Break(e) => &e.attrs,
+        Expr::Call(e) => &e.attrs,
+        Expr::Cast(e) => &e.attrs,
+        Expr::Closure(e) => &e.attrs,
+        Expr::Const(e) => &e.attrs,
+        Expr::Continue(e) => &e.attrs,
+        Expr::Field(e) => &e.attrs,
+        Expr::ForLoop(e) => &e.attrs,
+        Expr::Group(e) => &e.attrs,
+        Expr::If(e) => &e.attrs,
+        Expr::Index(e) => &e.attrs,
+        Expr::Infer(e) => &e.attrs,
+        Expr::Let(e) => &e.attrs,
+        Expr::Lit(e) => &e.attrs,
+        Expr::Loop(e) => &e.attrs,
+        Expr::Macro(e) => &e.attrs,
+        Expr::Match(e) => &e.attrs,
+        Expr::MethodCall(e) => &e.attrs,
+        Expr::Paren(e) => &e.attrs,
+        Expr::Path(e) => &e.attrs,
+        Expr::Range(e) => &e.attrs,
+        Expr::RawAddr(e) => &e.attrs,
+        Expr::Reference(e) => &e.attrs,
+        Expr::Repeat(e) => &e.attrs,
+        Expr::Return(e) => &e.attrs,
+        Expr::Struct(e) => &e.attrs,
+        Expr::Try(e) => &e.attrs,
+        Expr::TryBlock(e) => &e.attrs,
+        Expr::Tuple(e) => &e.attrs,
+        Expr::Unary(e) => &e.attrs,
+        Expr::Unsafe(e) => &e.attrs,
+        Expr::While(e) => &e.attrs,
+        Expr::Yield(e) => &e.attrs,
+        _ => &[],
+    }
 }
 
 /// The attributes of a statement that is no item: a `let` or a macro call.

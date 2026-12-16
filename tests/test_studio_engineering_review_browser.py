@@ -1,0 +1,289 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""Review prompts navigate to evidence without manufacturing a Discovery verdict."""
+
+from pathlib import Path
+
+import pytest
+from explorer_support import Browser
+from studio_dataset import open_studio, publish, studio, topology
+from test_explorer_map_metrics import _inventory
+from test_explorer_storyboard_browser import _empty_project
+from test_explorer_verdict import Scan
+from test_explorer_verdict import broken as broken
+
+from archkeel.cli import core_explorer_http
+
+
+@pytest.mark.usefixtures("studio_assets")
+def test_review_story_transitions(tmp_path: Path, monkeypatch) -> None:
+    steps = [
+        {"node": "api.read", "function": "read", "status": "recorded"},
+        {"node": "io.read", "function": "read", "status": "resolved", "calls": []},
+        {"node": "api.read", "transition": "return", "status": "unknown"},
+        {"node": "api.on_error", "note": "If empty, use fallback", "status": "claim"},
+    ]
+    story = {"id": "review", "title": "Review", "steps": steps, "chapters": [], "coverage": {}}
+    monkeypatch.setattr(core_explorer_http, "read_story", lambda *args: story)
+    monkeypatch.setattr(core_explorer_http, "query", _empty_project)
+    with studio(tmp_path, tmp_path / "db") as (page, url):
+        page.send("Page.navigate", url=url + "?story=review")
+        page.wait("document.querySelector('.story-node') !== null")
+        page.evaluate("document.getElementById('story-transitions').click()")
+        rows = "document.querySelectorAll('.transition-step')"
+        page.wait(f"{rows}.length === 4")
+        assert "Unknown" in page.evaluate(f"{rows}[1].innerText")
+        assert "Claim" in page.evaluate(f"{rows}[3].innerText")
+        page.evaluate("document.getElementById('story-repeats').click()")
+        page.wait(f"{rows}.length === 2")
+        assert "return" in page.evaluate(f"{rows}[1].innerText")
+        page.evaluate(f"{rows}[1].click()")
+        page.wait("document.querySelector('#story-position').innerText.includes('Step 3')")
+        assert "api.read" in page.evaluate("document.querySelector('#details').innerText")
+        page.evaluate("document.getElementById('story-repeats').click()")
+        page.evaluate(
+            """(() => {
+                const input = document.getElementById('transition-search');
+                Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')
+                    .set.call(input, 'fallback');
+                input.dispatchEvent(new Event('input', {bubbles: true}));
+            })()"""
+        )
+        page.wait(f"{rows}.length === 1")
+        page.evaluate(f"{rows}[0].click()")
+        page.wait("document.querySelector('#details').innerText.includes('If empty')")
+        page.evaluate("document.getElementById('story-overview').click()")
+        page.wait("document.querySelector('.story-board.overview') !== null")
+        assert page.evaluate(f"{rows}.length") == 0
+
+
+@pytest.mark.usefixtures("studio_assets")
+def test_coupling_opens_the_module_outside_the_current_scope(tmp_path: Path) -> None:
+    snapshot = publish(tmp_path, _inventory(100, 30, 0), verified=False)
+    with studio(tmp_path, snapshot) as (page, url):
+        open_studio(page, url)
+        page.evaluate("document.getElementById('engineering-review').click()")
+        page.evaluate("document.querySelector('[data-hotspot-view=coupling]').click()")
+        action = "document.querySelector('.hotspot-actions button')"
+        page.wait(f"{action}?.innerText.includes('Inspect in Explore')", 6)
+        page.evaluate(f"{action}.click()")
+        page.wait("document.querySelector('#selection-details')?.innerText.includes('reader')", 6)
+        assert not page.evaluate("document.querySelector('.engineering-review').open")
+
+
+@pytest.mark.usefixtures("studio_assets")
+def test_discovery_surface_opens_the_selected_unowned_module(tmp_path: Path) -> None:
+    data = topology([], 0, part=False)
+    data["modules"] = [
+        {"name": name, "path": f"src/{name}/main.py", "component": None}
+        for name in ("alpha", "beta")
+    ]
+    with studio(tmp_path, publish(tmp_path, data, verified=False)) as (page, url):
+        open_studio(page, url)
+        page.evaluate("document.getElementById('engineering-review').click()")
+        page.evaluate("document.querySelector('[data-hotspot-view=surface]').click()")
+        page.wait("document.querySelector('.hotspot-message .review-surface') !== null", 6)
+        assert page.evaluate("document.querySelectorAll('.review-surface option').length") == 2
+        page.select_control("select[aria-label='Observed surface']", "module:beta")
+        page.evaluate("document.querySelector('.hotspot-message .review-surface button').click()")
+        page.wait(
+            "document.querySelector('#selection-details [aria-label=\"Observed public surface\"]')"
+            " && document.querySelector('#selection-details').innerText.includes('beta')",
+            5,
+        )
+
+
+@pytest.mark.usefixtures("studio_assets")
+def test_questions_link_to_observed_interfaces_in_discovery(tmp_path: Path) -> None:
+    data = topology([], 2, part=False)
+    snapshot = publish(tmp_path, data, verified=False)
+    with studio(tmp_path, snapshot) as (page, url):
+        open_studio(page, url)
+        page.evaluate("document.getElementById('engineering-review').click()")
+        page.evaluate("document.querySelector('[data-hotspot-view=surface]').click()")
+        page.wait("document.querySelector('.hotspot-list .review-surface') !== null", 6)
+        assert page.evaluate("""(() => {
+            const label = document.createRange();
+            const button = document.querySelector('.hotspot-list .review-surface button');
+            label.selectNodeContents(button);
+            return label.getClientRects().length === 1;
+        })()""")
+        page.evaluate("document.querySelector('[data-review-tab=Questions]').click()")
+        page.wait("document.querySelector('.review-index button') !== null", 6)
+        assert page.evaluate("document.querySelectorAll('.review-index button').length") == 24
+        assert "Evidence needed:" in page.evaluate(
+            "document.querySelector('.review-focus').innerText"
+        )
+        assert page.evaluate("document.querySelector('.review-focus [data-verdict]') === null")
+        page.select_control("select[aria-label='Primary view']", "Interfaces")
+        assert page.evaluate("document.querySelectorAll('.review-index button').length") == 3
+        assert (
+            page.evaluate("document.querySelector('.review-focus h2').innerText")
+            == "Excessive public API"
+        )
+        page.evaluate("document.querySelector('.review-focus .review-surface button').click()")
+        page.wait(
+            "document.querySelector('#selection-details "
+            '[aria-label="Observed public surface"]\') !== null',
+            5,
+        )
+        assert page.evaluate("!document.querySelector('dialog.engineering-review').open")
+
+
+@pytest.mark.usefixtures("studio_assets")
+def test_first_verification_error_can_be_retried(broken: Scan) -> None:
+    with studio(broken.root, broken.snapshot) as (page, url):
+        page.send(
+            "Page.addScriptToEvaluateOnNewDocument",
+            source="""{
+              const request = window.fetch;
+              window.fetch = (...args) => {
+                if (String(args[0]).includes('/verification?') && !window.retried) {
+                  window.retried = true;
+                  return Promise.resolve(new Response('Check failed', {status: 400}));
+                }
+                return request(...args);
+              };
+            }""",
+        )
+        open_studio(page, url)
+        page.evaluate("document.getElementById('engineering-review').click()")
+        page.evaluate("document.querySelector('[data-review-tab=Questions]').click()")
+        page.wait("document.querySelector('.review-index button') !== null", 6)
+        retry = "document.querySelector('.review-focus [role=alert] button')"
+        page.wait(f"{retry} !== null", 5)
+        page.evaluate(f"{retry}.click()")
+        page.wait("document.querySelector('.review-rules') !== null", 5)
+        assert page.evaluate(f"{retry} === null")
+
+
+@pytest.mark.usefixtures("studio_assets")
+def test_cycle_question_keeps_the_finding_through_to_the_inspector(broken: Scan) -> None:
+    with studio(broken.root, broken.snapshot) as (page, url):
+        open_studio(page, url)
+        page.evaluate("document.getElementById('engineering-review').click()")
+        page.evaluate("document.querySelector('[data-review-tab=Questions]').click()")
+        page.wait("document.querySelector('.review-index button') !== null", 6)
+        page.evaluate(
+            "[...document.querySelectorAll('.review-index button')]"
+            ".find(b => b.textContent.startsWith('Q16')).click()"
+        )
+        rule = "document.querySelector('.review-rules [data-verdict=FAIL]')"
+        page.wait(f"{rule} !== null", 8)
+        assert "COMPONENT-NO-CYCLES" in page.evaluate(f"{rule}.parentElement.innerText")
+        assert "COMPONENT-NO-CYCLES" in _inspect_first_finding(page, ".review-focus")
+
+
+@pytest.mark.usefixtures("studio_assets")
+def test_review_finds_checks_beyond_the_first_verification_page(broken: Scan) -> None:
+    with studio(broken.root, broken.snapshot) as (page, url):
+        page.send(
+            "Page.addScriptToEvaluateOnNewDocument",
+            source="""{
+              const request = window.fetch;
+              window.fetch = (input, ...args) => {
+                if (String(input).includes('/verification?')) {
+                  const link = new URL(input, location.href);
+                  link.searchParams.set('limit', '1');
+                  return request(link, ...args);
+                }
+                return request(input, ...args);
+              };
+            }""",
+        )
+        open_studio(page, url)
+        page.evaluate("document.getElementById('engineering-review').click()")
+        page.evaluate("document.querySelector('[data-review-tab=Questions]').click()")
+        page.wait("document.querySelector('.review-index button') !== null", 6)
+        page.evaluate(
+            "[...document.querySelectorAll('.review-index button')]"
+            ".find(b => b.textContent.startsWith('Q16')).click()"
+        )
+        page.wait(
+            "document.querySelector('.review-rules')?.innerText.includes('COMPONENT-NO-CYCLES')",
+            8,
+        )
+
+
+@pytest.mark.usefixtures("studio_assets")
+def test_hotspot_handoff_preserves_the_snapshot_and_dependency_direction(tmp_path: Path) -> None:
+    from test_explorer_atlas import atlas_snapshot
+
+    snapshot = atlas_snapshot(tmp_path)
+    with studio(tmp_path, snapshot) as (page, url):
+        page.send(
+            "Page.addScriptToEvaluateOnNewDocument",
+            source="""Object.defineProperty(navigator, 'clipboard', {value: {
+              writeText: async text => {window.copied = JSON.parse(text)}
+            }})""",
+        )
+        open_studio(page, url)
+        page.evaluate("document.getElementById('engineering-review').click()")
+        page.wait("document.querySelector('.review-hotspots') !== null", 5)
+        page.evaluate("document.querySelector('[data-hotspot-view=dependencies]').click()")
+        page.wait("document.querySelector('.hotspot-actions .review-primary') !== null", 6)
+        assert "flat-1 → flat-0" in page.evaluate(
+            "document.querySelector('.hotspot-list button').innerText"
+        )
+        page.evaluate("document.querySelector('.hotspot-heading .mcp-copy button').click()")
+        page.wait("!!window.copied", 5)
+        assert page.evaluate("window.copied") == {
+            "name": "engineering_review",
+            "arguments": {"snapshot": snapshot.stem, "view": "dependencies", "limit": 8},
+        }
+        page.evaluate("document.querySelector('.hotspot-actions .review-primary').click()")
+        page.wait(
+            "document.querySelector('.inspector-review-endpoints"
+            "[data-consumer=flat-1][data-provider=flat-0]') !== null",
+            timeout=10,
+        )
+
+
+@pytest.mark.usefixtures("studio_assets")
+@pytest.mark.parametrize("failure", ["error", "pending"])
+def test_hotspot_selection_uses_the_finding_page_when_verification_is_unavailable(
+    broken: Scan, failure: str
+) -> None:
+    with studio(broken.root, broken.snapshot) as (page, url):
+        response = (
+            "Promise.resolve(new Response('Check failed', {status: 400}))"
+            if failure == "error"
+            else "new Promise(() => {})"
+        )
+        page.send(
+            "Page.addScriptToEvaluateOnNewDocument",
+            source=f"""{{
+              const request = window.fetch;
+              window.fetch = (...args) => {{
+                if (String(args[0]).includes('/verification?')) {{
+                  window.verificationRequested = true;
+                  return {response};
+                }}
+                return request(...args);
+              }};
+            }}""",
+        )
+        open_studio(page, url)
+        page.wait("!!window.verificationRequested", 5)
+        page.evaluate("document.getElementById('engineering-review').click()")
+        action = "document.querySelector('.hotspot-actions .review-primary')"
+        page.wait(f"{action} !== null", 8)
+        page.wait("document.querySelector('.hotspot-scope').innerText.includes('FAIL ')", 5)
+        page.evaluate(f"{action}.click()")
+        _inspect_first_finding(page, ".review-rule-detail")
+
+
+def _inspect_first_finding(page: Browser, container: str) -> str:
+    group = f"document.querySelector('{container} .verification-grouped-head [aria-expanded]')"
+    page.wait(f"{group} !== null", 8)
+    page.evaluate(f"{group}.click()")
+    detail = f"document.querySelector('{container} .verification-canonical-item button')"
+    page.wait(f"{detail} !== null", 8)
+    identity = page.evaluate(f"{detail}.querySelector('code').textContent")
+    page.evaluate(f"{detail}.click()")
+    focus = """document.querySelector('[aria-label="Selected finding"]')"""
+    page.wait(f"{focus} !== null", 8)
+    shown = page.evaluate(f"{focus}.innerText")
+    assert isinstance(shown, str) and identity and identity in shown
+    return shown

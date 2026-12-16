@@ -83,9 +83,7 @@ the last two were fixed after it and are checked on main at `157dc8851`:
   UNKNOWN with a source-resolution gap. This does not prove arbitrary value flow safe.
   `tests/test_cli_native_global_forms.py` checks the direct reflection and navigation aliases.
 - A TypeScript source that TSConfig drops gives UNKNOWN with a named file gap (AD-488).
-- An installed package whose code imports project source gives UNKNOWN with a gap of each module
-  that imports the package (AD-798, #1529). `tests/test_cli_native_installed_source.py` holds the
-  forms.
+- A dependency written inside an installed package is outside the project verdict (AD-4098).
 - Explorer boxes of a FAIL run that has a rule the core does not port show UNKNOWN, no PASS box,
   cell or edge: only a run that decides every rule keeps PASS boxes (AD-730, #1507, PR #1569).
   `test_a_fail_beside_an_unported_rule_draws_no_pass_box` in `tests/test_cli_report_page.py`.
@@ -181,11 +179,9 @@ joins the table with a plant whose Python truth is a class.
 `for site in sites: site.id` can retain an `import_system_change` gap. These namespaces resolve
 names in execution order. The survey does not yet prove the binding at each read.
 
-**TypeScript packages (AD-798, AD-3628).** The compiler resolves each import.
-ArchKeel follows the installed files that these imports reach. It uses the
-compiler parser for installed JavaScript outside the compiler program.
-A link back into the workspace, an unreadable target, an unresolved loader
-or more than 20 000 installed files leaves a gap. A declaration file alone
+**TypeScript packages (AD-4098).** The compiler resolves each project import.
+The verdict does not cover imports or loaders inside installed packages.
+A direct link to workspace source stays visible. A declaration file alone
 cannot prove the executed implementation. Project references need separate
 observations. The code index sees only Git inputs and the compiler libraries.
 
@@ -579,8 +575,8 @@ A TypeScript, declaration or JavaScript file under the scan roots that the TSCon
 select (`files`, `include`, `exclude`, `allowJs`) is a coverage gap that names the file, so no
 rule of the run can PASS. Emitted names (`a.js` beside `a.ts`) and files in the `outDir` or
 `declarationDir` are gaps too: a name does not prove generated code. A package in an installed
-directory beside a valid manifest is not a gap while only a `node_modules` search reaches it. Its
-closure is read instead (AD-798, see the top of this page). Test sources that `exclude_test_sources`
+directory beside a valid manifest is not a gap while only a `node_modules` search reaches it.
+Test sources that `exclude_test_sources`
 removes are not gaps. The gap holds every rule of the run.
 Narrow the scan roots to the source, or select the file in the TSConfig
 ([AD-488](architecture/decisions/ad-488-a-source-file-that-the-tsconfig-drops-is-a-coverage-gap.md)).
@@ -592,14 +588,8 @@ event handler attribute, a `javascript:` URL, `srcdoc`, or a `data:` URL of a pa
 check is lexical and over-matches on purpose: a page that only looks like code is a gap, and a
 page with plain markup is not. A file outside the scan roots is not a gap.
 
-These files give no gap in the core and in 4.0.1 (follow-up work):
-- `exclude_test_sources = true` removes `test`/`tests`/`__tests__` directories and `*.test.*` and
-  `*.spec.*` files by design (AD-313, opt-in), also when such a file imports another component.
-- The Explorer leaves test sources out of a Python or TypeScript scan when the config does not state the scope (AD-1119). The
-  naming rule can take a production file such as `test_result_exporter.py` for a test. When the default removes a file, the core
-  holds the verdict: the Explorer reads UNKNOWN (gap `implicit_test_exclusion`) and lists the paths, so the view never reads PASS
-  where `validate` reads FAIL. State `exclude_test_sources = true` or `false` in `archkeel.toml` to decide the scope; the view
-  then has the ruling of `validate`.
+Verification excludes `test`/`tests`/`__tests__` directories and `*.test.*` and `*.spec.*` files.
+Check the excluded paths. A naming convention can misclassify production code.
 
 Import graphs, ownership, externals, cycles and layout are measured. Lexical UML
 declarations, members, signatures and proven local relationships are available;
@@ -881,8 +871,8 @@ declares or imports (`::` makes it the crate). A reachable crate name that appea
 `[target.*]`) is a crate edge even when no source uses it: a crate cannot use a crate that it does
 not declare. A dependency table that the reader does not know is UNKNOWN. A `macro_rules!` that
 stays in the crate is read as code of its file, and an exported one is UNKNOWN. A planned crate
-has no component in the native contract until it has code. Test code (`cfg(test)`, `tests/`, dev-dependencies) counts as production
-code until the host key `[scan] exclude_test_sources` is set. With the flag, a `cfg(test)` or `cfg(all(test, ..))` item, module,
+has no component in the native contract until it has code. Verification excludes dev-dependencies.
+A `cfg(test)` or `cfg(all(test, ..))` item, module,
 impl or trait member and `let` or macro statement, a `#[test]`, `#[x::test]` or `#[rstest]` function, and the `tests/`, `benches/` and `examples/` targets
 leave the reply. A `cfg` on a field, a match arm or an expression stays in scope, and so does a test attribute that this list does not
 name (`#[test_case]`). A production target or module file in a test directory is UNKNOWN, because the host refuses a reply that selects it. A platform wheel carries the core, which links the collector; a package without the core

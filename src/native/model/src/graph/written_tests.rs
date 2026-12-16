@@ -5,6 +5,73 @@
 use super::*;
 
 #[test]
+fn a_facade_requires_one_public_declaration_in_every_build() {
+    use archkeel_facts::door::Configuration;
+    use archkeel_facts::ids::FactId;
+
+    let item = Binding {
+        module: "app.api".into(),
+        name: "Published".into(),
+        exposed: true,
+        identity: "nominal".into(),
+        original_identity: Some("alias".into()),
+        reexport_definition: Some(Ok(FactId::new("declaration".to_owned()))),
+    };
+    let read = |second: Vec<Binding>, complete| {
+        let sites = WrittenSites {
+            complete,
+            unavailable: None,
+            platform_coverage: Vec::new(),
+            configurations: vec![
+                Configuration {
+                    bindings: vec![item.clone()],
+                    ..Default::default()
+                },
+                Configuration {
+                    bindings: second,
+                    ..Default::default()
+                },
+            ],
+        };
+        DoorInventory::read(&sites).publications.names["app.api:Published"]
+            .as_ref()
+            .ok()
+            .cloned()
+    };
+    let alternate = Binding {
+        original_identity: Some("release".into()),
+        ..item.clone()
+    };
+    assert_eq!(
+        read(vec![alternate.clone()], true),
+        Some(FactId::new("declaration".to_owned()))
+    );
+    assert_eq!(read(vec![alternate, item.clone()], true), None);
+    assert_eq!(read(vec![item.clone()], false), None);
+    assert_eq!(read(vec![], true), None);
+    for invalid in [
+        Binding {
+            exposed: false,
+            ..item.clone()
+        },
+        Binding {
+            original_identity: None,
+            ..item.clone()
+        },
+        Binding {
+            reexport_definition: None,
+            ..item.clone()
+        },
+        Binding {
+            reexport_definition: Some(Ok(FactId::new("other".to_owned()))),
+            ..item.clone()
+        },
+    ] {
+        assert_eq!(read(vec![invalid], true), None);
+    }
+}
+
+#[test]
 fn a_reexport_keeps_its_compiler_origin() {
     let site = Site {
         source: "app.consumer".to_owned(),
@@ -25,6 +92,8 @@ fn a_reexport_keeps_its_compiler_origin() {
         ["app.provider.vocab.Profile"]
     );
     let binding = |identity: &str, module: &str, exposed| Binding {
+        original_identity: None,
+        reexport_definition: None,
         module: module.to_owned(),
         name: "Lang".to_owned(),
         identity: identity.to_owned(),
@@ -73,6 +142,8 @@ fn unlocated_sites_with_the_same_evidence_keep_distinct_ids() {
 #[test]
 fn a_written_user_needs_an_unambiguous_binding_to_the_named_item() {
     let binding = |identity: &str| Binding {
+        original_identity: None,
+        reexport_definition: None,
         module: "app.provider".to_owned(),
         name: "read".to_owned(),
         identity: identity.to_owned(),
@@ -114,6 +185,8 @@ fn a_written_operation_uses_its_compiler_owner() {
         complete: true,
         configurations: vec![archkeel_facts::door::Configuration {
             bindings: vec![Binding {
+                original_identity: None,
+                reexport_definition: None,
                 module: "app.provider".to_owned(),
                 name: "Value".to_owned(),
                 identity: "type".to_owned(),

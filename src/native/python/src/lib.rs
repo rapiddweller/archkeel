@@ -27,18 +27,19 @@ mod inputs;
 mod names;
 mod parse;
 mod requirement;
-pub use crate::requirement::{scripts, Script, ScriptTable};
+pub use crate::requirement::{python_source, scripts, Script, ScriptTable};
 
 mod claims;
 pub use crate::claims::check;
 
 mod source;
 
+use archkeel_facts::envelope::CollectorFailure;
 use archkeel_facts::envelope::{LimitSupport, ProfileLimits, Reply};
 use archkeel_facts::request::PythonRequest;
 use archkeel_facts::sections::SignalFact;
 
-pub(crate) use crate::reply::Build;
+use crate::reply::Build;
 pub(crate) use crate::requirement::Prepared;
 
 /// Test features read planted inputs. The composition refuses a build with one.
@@ -49,7 +50,7 @@ pub const TEST_FEATURES: &[&str] = if cfg!(feature = "dump") {
 };
 
 /// The version and the code digest of this build (`archkeel-build-support`).
-pub const BUILD: Build<'static> = Build {
+const BUILD: Build<'static> = Build {
     version: env!("ARCHKEEL_VERSION"),
     code_digest: env!("ARCHKEEL_CODE_DIGEST"),
 };
@@ -71,9 +72,9 @@ pub fn is_test_source(path: &str) -> bool {
 }
 
 /// The compressed reply of the subprocess path.
-pub fn compressed_reply(request: &PythonRequest, build: &Build<'_>) -> Result<Vec<u8>, String> {
+pub fn compressed_reply(request: &PythonRequest) -> Result<Vec<u8>, String> {
     let prepared = Prepared::of(request)?;
-    let result = reply::reply(&prepared, survey::survey(&prepared)?, build)?;
+    let result = reply::reply(&prepared, survey::survey(&prepared)?, &BUILD)?;
     verify(&prepared)?;
     Ok(result)
 }
@@ -81,11 +82,11 @@ pub fn compressed_reply(request: &PythonRequest, build: &Build<'_>) -> Result<Ve
 /// Collect the reply, written call-link coverage, and apply explicit `scan.exclude` rules.
 pub fn typed_reply_with_navigation(
     request: &PythonRequest,
-    build: &Build<'_>,
     navigation: bool,
     excluded: &[String],
-) -> Result<(Reply, archkeel_facts::envelope::CollectionState), String> {
-    let mut prepared = Prepared::of(request)?;
+    manifest: Option<&str>,
+) -> Result<(Reply, archkeel_facts::envelope::CollectionState), CollectorFailure> {
+    let mut prepared = Prepared::at(request, manifest).map_err(CollectorFailure::Project)?;
     prepared.navigation = navigation;
     prepared.excluded = excluded.to_vec();
     let survey = survey::survey(&prepared)?;
@@ -94,7 +95,7 @@ pub fn typed_reply_with_navigation(
         .signals
         .iter()
         .any(|record| matches!(record.payload(), SignalFact::AnyAnnotation(_)));
-    let mut reply = reply::typed(&prepared, survey, build)?;
+    let mut reply = reply::typed(&prepared, survey, &BUILD)?;
     verify(&prepared)?;
     reply.collection_mut().profile_limits = Some(ProfileLimits {
         dependency_symbols: LimitSupport::Supported,
@@ -111,7 +112,10 @@ pub fn typed_reply_with_navigation(
 
 /// Refuse a scan when its selected target changes while the collector reads the snapshot.
 fn verify(prepared: &Prepared) -> Result<(), String> {
-    let again = Prepared::of(&prepared.request)?;
+    let again = Prepared::at(
+        &prepared.request,
+        prepared.discovery.then_some(&prepared.manifest),
+    )?;
     if again.interpreter != prepared.interpreter || again.source != prepared.source {
         return Err("the Python target changed during the scan".to_owned());
     }

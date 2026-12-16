@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { fetchChildren } from "../api/studio-api.js";
 import { declaredLayer, type ContractDocumentSnapshot, type ContractNodeView, type JsonValue } from "../design-model/contracts.js";
-import type { StudioItem } from "../model/studio-model.js";
+import type { MapResponse, StudioItem } from "../model/studio-model.js";
 import type { ArchitectureTree } from "./contracts.js";
 import { system } from "./workspace-state.js";
 
@@ -168,8 +168,14 @@ export function treeMatchesSnapshot(tree: ArchitectureTree | null, snapshot: str
 export async function loadArchitectureTree(
   active: () => boolean,
   systemName?: string | null,
+  discovery?: MapResponse,
 ): Promise<ArchitectureTree | null> {
   const base = systemName ? { ...system, name: systemName, display_name: systemName } : system;
+  // A module-only system has no component children to page through.
+  if (discovery?.parent === system.id && discovery.scope_complete && !discovery.scope_truncated &&
+      discovery.module_total !== null && !discovery.items.some(isComponent) && !discovery.groups.some(isComponent)) {
+    return { ...buildTree(base, []), snapshot: discovery.snapshot };
+  }
   const pages: StudioItem[][] = [];
   let snapshot: string | undefined;
   let parents = [base];
@@ -204,7 +210,7 @@ export async function loadArchitectureTree(
   return active() ? { ...buildTree(base, pages), snapshot } : null;
 }
 
-export function useArchitectureTree(active: boolean, version: number, systemName: string | null) {
+export function useArchitectureTree(active: boolean, version: number, systemName: string | null, discovery?: MapResponse | null) {
   const [tree, setTree] = useState<ArchitectureTree | null>(null);
   const [treeError, setTreeError] = useState<string | null>(null);
   const [request, setRequest] = useState(0);
@@ -212,10 +218,10 @@ export function useArchitectureTree(active: boolean, version: number, systemName
   const failed = useRef<string | null>(null);
   const key = `${version}:${request}:${systemName ?? ""}`;
   useEffect(() => {
-    if (!active || loaded.current === key) return;
+    if (!active || loaded.current === key || discovery === null) return;
     let current = true;
     setTreeError(null);
-    void loadArchitectureTree(() => current, systemName).then(
+    void loadArchitectureTree(() => current, systemName, discovery).then(
       result => {
         if (result && current) { loaded.current = key; setTree(result); setTreeError(null); }
       },
@@ -225,7 +231,7 @@ export function useArchitectureTree(active: boolean, version: number, systemName
       },
     );
     return () => { current = false; };
-  }, [active, key, systemName]);
+  }, [active, key, systemName, discovery]);
   return {
     tree, treeError, treeCurrent: loaded.current === key, treeFailed: failed.current === key,
     retryTree() { loaded.current = null; setTreeError(null); setRequest(value => value + 1); },

@@ -8,16 +8,17 @@ use std::collections::{HashMap, HashSet};
 
 use archkeel_facts::data::{CallData, Declared};
 use archkeel_facts::envelope::{Evidence, Facts, FileFact, Reply, SectionName};
-use archkeel_facts::identity::{stable_id, Part};
+use archkeel_facts::identity::{Part, stable_id};
 use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::nested::VisibilityDetail;
 use archkeel_facts::nullable::Nullable;
 use archkeel_facts::vocab::{Area, EvidenceClass, Status};
 use archkeel_facts::{CallFact, ImportFact, IntoSection, Record, Section};
 
-use crate::typescript_declarations_facts::{
-    fact, field_record, identity, Call, Declaration, Document, Place, Provider,
-};
+use super::facts::{Shapes, fact, field_record, identity};
+use super::model::{Call, Citation, Declaration, Declarations, Record as Kind};
+use crate::compiler::{Document, Provider};
+use crate::records::Place;
 
 struct Citations {
     sources: HashMap<String, Vec<String>>,
@@ -25,31 +26,44 @@ struct Citations {
 }
 
 impl Citations {
-    fn cite(&mut self, place: &Place) -> Result<EvidenceId, String> {
+    fn cite(&mut self, place: &Citation) -> Result<EvidenceId, String> {
+        self.location(place.file(), place.line(), place.span())
+    }
+
+    fn site(&mut self, place: &Place) -> Result<EvidenceId, String> {
+        self.location(&place.file, place.line, Some(place))
+    }
+
+    fn location(
+        &mut self,
+        file: &str,
+        start: i64,
+        span: Option<&Place>,
+    ) -> Result<EvidenceId, String> {
         let lines = self
             .sources
-            .get(place.file.as_str())
+            .get(file)
             .ok_or("unmeasured TypeScript source")?;
-        let first = usize::try_from(place.line)
-            .ok()
-            .and_then(|n| n.checked_sub(1));
-        let end = place.end_line.unwrap_or(place.line);
+        let first = usize::try_from(start).ok().and_then(|n| n.checked_sub(1));
+        let end = span.map_or(start, |p| p.end_line);
         let line = first
             .and_then(|n| lines.get(n))
-            .ok_or_else(|| format!("invalid location {place:?}"))?;
-        let column = match place.column {
-            Some(column) => column,
+            .ok_or_else(|| format!("invalid location {file}:{start}"))?;
+        let column = match span {
+            Some(p) => p.column,
             None => {
                 i64::try_from(line.len() - line.trim_start().len()).map_err(|e| e.to_string())?
             }
         };
-        if end < place.line
+        if end < start
             || !usize::try_from(end).is_ok_and(|n| n <= lines.len())
             || !usize::try_from(column).is_ok_and(|n| line.is_char_boundary(n))
         {
-            return Err(format!("invalid TypeScript span {place:?}"));
+            return Err(format!(
+                "invalid TypeScript span {file}:{start}:{column}-{end}"
+            ));
         }
-        let row = Evidence::at(&place.file, place.line, end, column, line.trim());
+        let row = Evidence::at(file, start, end, column, line.trim());
         let id = row.id.clone();
         self.rows.entry(id.clone()).or_insert(row);
         Ok(id)
@@ -69,7 +83,7 @@ struct Definition<'a> {
 struct Definitions<'a> {
     rows: Vec<Definition<'a>>,
     locations: HashMap<&'a Place, usize>,
-    shapes: HashMap<(String, i64, String), FactId>,
+    shapes: Shapes,
     names: HashMap<String, usize>,
     imports: HashMap<(&'a str, i64, &'a str), Option<&'a FactId>>,
 }
@@ -81,18 +95,13 @@ impl<'a> Definitions<'a> {
         file: &'a FileFact,
         index: bool,
     ) -> Result<(), String> {
-        let place = declaration
-            .alias_site
-            .as_ref()
-            .unwrap_or(&declaration.declaration);
+        let place = declaration.stated();
         if index
-            && (place.file != file.rel_path
-                || place.column.is_none()
-                || place.end_line.is_none()
+            && (place.file() != file.rel_path
+                || place.span().is_none()
                 || declaration.alias
-                || declaration.exported.is_none()
                 || declaration.is_test.is_none()
-                || (declaration.kind == "method") != declaration.is_static.is_some())
+                || matches!(declaration.record, Kind::Method(_)) != declaration.is_static.is_some())
         {
             return Err(format!("incomplete TypeScript declaration {place:?}"));
         }
@@ -101,7 +110,7 @@ impl<'a> Definitions<'a> {
             .as_ref()
             .map(|p| {
                 self.locations
-                    .get(p)
+                    .get(p.span().ok_or("incomplete TypeScript parent")?)
                     .copied()
                     .ok_or("unknown TypeScript parent")
             })
@@ -110,20 +119,20 @@ impl<'a> Definitions<'a> {
         let qualified = format!("{owner}.{}", declaration.name);
         let id = identity(file.module.as_str(), &qualified, place);
         if !declaration.alias
-            && place.column.is_some()
-            && self.locations.insert(place, self.rows.len()).is_some()
+            && let Some(span) = place.span()
+            && self.locations.insert(span, self.rows.len()).is_some()
         {
             return Err(format!("ambiguous TypeScript location {place:?}"));
         }
         if !declaration.alias {
-            self.shapes.insert(
-                (
-                    place.file.clone(),
-                    place.line,
+            self.shapes
+                .entry((
+                    place.file().to_owned(),
+                    place.line(),
                     declaration.declared_name.clone(),
-                ),
-                id.clone(),
-            );
+                ))
+                .and_modify(|held| *held = None)
+                .or_insert_with(|| Some(id.clone()));
         }
         *self.names.entry(qualified.clone()).or_default() += 1;
         if let Some(owner) = parent {
@@ -142,7 +151,7 @@ impl<'a> Definitions<'a> {
 
     fn header(&self, row: &Definition<'_>) -> Declared {
         let owner = row.parent.map(|n| &self.rows[n]);
-        let public = row.declaration.exported != Some(false);
+        let public = row.declaration.exported;
         Declared {
             module: row.file.module.clone(),
             package: row.file.package.clone(),
@@ -179,13 +188,11 @@ impl<'a> Definitions<'a> {
         if call.site.file != call.caller.file
             || call.site.line < call.caller.line
             || call.site.end_line > call.caller.end_line
-            || call.site.column.is_none()
-            || call.site.end_line.is_none()
             || call.expression.is_empty()
         {
             return Err(format!("invalid compiler call site {:?}", call.site));
         }
-        let evidence = citations.cite(&call.site)?;
+        let evidence = citations.site(&call.site)?;
         let mut data = CallData::new(
             call.expression.clone(),
             (source.file.module.clone(), source.qualified.clone()),
@@ -207,7 +214,7 @@ impl<'a> Definitions<'a> {
             if place.file != call.caller.file {
                 return Err("compiler import belongs to another file".to_owned());
             }
-            evidence_ids.push(citations.cite(place)?);
+            evidence_ids.push(citations.site(place)?);
             let key = (place.file.as_str(), place.line, call.expression.as_str());
             if let Some(Some(id)) = self.imports.get(&key) {
                 fact_ids.push((*id).clone());
@@ -235,7 +242,7 @@ impl<'a> Definitions<'a> {
 
 fn definitions<'a>(
     facts: &'a Facts,
-    document: &'a Document,
+    document: &'a Declarations,
     index: bool,
 ) -> Result<Definitions<'a>, String> {
     let files: HashMap<_, _> = facts
@@ -280,95 +287,81 @@ fn definitions<'a>(
     Ok(definitions)
 }
 
-pub(super) fn admit(
-    reply: &mut Reply,
-    document: &Document,
-    sources: HashMap<String, Vec<String>>,
-    index: bool,
-) -> Result<(), String> {
-    let problem = || {
-        document
-            .gaps
-            .iter()
-            .map(|g| format!("{}: {}", g.cause, g.reason))
-            .collect::<Vec<_>>()
-            .join("; ")
-    };
-    let provider = document.provider.as_ref().ok_or_else(problem)?;
-    if index != document.calls.is_some() {
-        return Err(format!(
-            "unexpected TypeScript call inventory: {}",
-            problem()
-        ));
-    }
-    let mut citations = Citations {
-        sources,
-        rows: HashMap::new(),
-    };
-    let facts = reply.collection_mut();
-    let definitions = definitions(facts, document, index)?;
-    let mut unread = 0;
-    let mut symbols = Vec::new();
-    for row in &definitions.rows {
-        let declaration = row.declaration;
-        let evidence = citations.cite(declaration.stated())?;
-        let data = fact(
-            declaration,
-            definitions.header(row),
-            &evidence,
-            &row.methods,
-            &definitions.shapes,
-            &mut unread,
-        )
-        .ok_or_else(|| format!("unknown TypeScript declaration {}", declaration.kind))?;
-        for field in declaration.local_fields() {
-            symbols.push(field_record(
-                (row.file, &row.qualified, &row.id),
-                field,
-                citations.cite(&field.declaration)?,
-            ));
+impl Document {
+    pub(crate) fn admit(
+        &self,
+        reply: &mut Reply,
+        sources: HashMap<String, Vec<String>>,
+        index: bool,
+    ) -> Result<(), String> {
+        let document = &self.facts;
+        if index != document.calls.is_some() {
+            let problem = document
+                .gaps
+                .iter()
+                .map(|g| format!("{}: {}", g.cause, g.reason))
+                .collect::<Vec<_>>()
+                .join("; ");
+            return Err(format!("unexpected TypeScript call inventory: {problem}"));
         }
-        symbols.push(Record {
-            id: row.id.clone(),
-            evidence_class: EvidenceClass::Fact,
-            area: Area::Source,
-            title: format!("{} declaration", row.qualified),
-            subjects: vec![row.qualified.clone()],
-            evidence_ids: vec![evidence],
-            fact_ids: Vec::new(),
-            data,
-        });
+        let mut citations = Citations {
+            sources,
+            rows: HashMap::new(),
+        };
+        let facts = reply.collection_mut();
+        let definitions = definitions(facts, document, index)?;
+        let mut symbols = Vec::new();
+        for row in &definitions.rows {
+            let declaration = row.declaration;
+            let evidence = citations.cite(declaration.stated())?;
+            let data = fact(
+                declaration,
+                definitions.header(row),
+                &evidence,
+                &row.methods,
+                &definitions.shapes,
+            );
+            for field in declaration.local_fields() {
+                symbols.push(field_record(
+                    (row.file, &row.qualified, &row.id),
+                    field,
+                    citations.cite(&field.declaration)?,
+                ));
+            }
+            symbols.push(Record {
+                id: row.id.clone(),
+                evidence_class: EvidenceClass::Fact,
+                area: Area::Source,
+                title: format!("{} declaration", row.qualified),
+                subjects: vec![row.qualified.clone()],
+                evidence_ids: vec![evidence],
+                fact_ids: Vec::new(),
+                data,
+            });
+        }
+        symbols.sort_by(|a, b| a.fact_id().cmp(b.fact_id()));
+        if let Some(calls) = &document.calls {
+            let mut rows = calls
+                .iter()
+                .map(|call| definitions.call(call, &mut citations))
+                .collect::<Result<Vec<_>, _>>()?;
+            rows.sort_by(|a, b| a.fact_id().cmp(b.fact_id()));
+            facts.sections.push(Section::Calls(rows));
+            facts.capabilities.sections.push(SectionName::Calls);
+        }
+        facts.sections.push(Section::Symbols(symbols));
+        facts.capabilities.sections.push(SectionName::Symbols);
+        let known: HashSet<_> = facts.evidence.iter().map(|row| row.id.clone()).collect();
+        let mut evidence: Vec<_> = citations
+            .rows
+            .into_values()
+            .filter(|row| !known.contains(&row.id))
+            .collect();
+        evidence.sort_by(|a, b| a.id.cmp(&b.id));
+        facts.evidence.extend(evidence);
+        state_premise(facts, document, &self.provider);
+        Ok(())
     }
-    symbols.sort_by(|a, b| a.fact_id().cmp(b.fact_id()));
-    if let Some(calls) = &document.calls {
-        let mut rows = calls
-            .iter()
-            .map(|call| definitions.call(call, &mut citations))
-            .collect::<Result<Vec<_>, _>>()?;
-        rows.sort_by(|a, b| a.fact_id().cmp(b.fact_id()));
-        facts.sections.push(Section::Calls(rows));
-        facts.capabilities.sections.push(SectionName::Calls);
-    }
-    facts.sections.push(Section::Symbols(symbols));
-    facts.capabilities.sections.push(SectionName::Symbols);
-    let known: HashSet<_> = facts.evidence.iter().map(|row| row.id.clone()).collect();
-    let mut evidence: Vec<_> = citations
-        .rows
-        .into_values()
-        .filter(|row| !known.contains(&row.id))
-        .collect();
-    evidence.sort_by(|a, b| a.id.cmp(&b.id));
-    facts.evidence.extend(evidence);
-    if unread > 0 {
-        note(
-            facts,
-            &format!(
-                "typescript_shape_unread: {unread} written types could not be read as a shape"
-            ),
-        );
-    }
-    state_premise(facts, document, provider);
-    Ok(())
 }
 
 /// State what the provider could not give, as part of the premise of the scan. A coverage gap is a
@@ -384,19 +377,16 @@ fn note(facts: &mut Facts, text: &str) {
 }
 
 /// State what the run measured and what it could not state, in the premise of the scan.
-fn state_premise(facts: &mut Facts, document: &Document, provider: &Provider) {
+fn state_premise(facts: &mut Facts, document: &Declarations, provider: &Provider) {
     let mut counts: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
     for found in &document.gaps {
-        *counts.entry(found.cause.as_str()).or_default() += 1;
+        *counts.entry(found.cause).or_default() += 1;
     }
-    if let Some(diagnostics) = provider
-        .diagnostics
-        .as_ref()
-        .filter(|found| !found.is_empty())
-    {
+    let diagnostics = &provider.diagnostics;
+    if !diagnostics.is_empty() {
         let mut ranked: Vec<_> = diagnostics.iter().collect();
         ranked.sort_by(|left, right| right.1.cmp(left.1).then(left.0.cmp(right.0)));
-        let total: u64 = diagnostics.values().sum();
+        let total: usize = diagnostics.values().sum();
         let top: Vec<String> = ranked
             .iter()
             .take(5)
@@ -429,7 +419,3 @@ fn state_premise(facts: &mut Facts, document: &Document, provider: &Provider) {
         ),
     );
 }
-
-#[cfg(test)]
-#[path = "typescript_declarations_tests.rs"]
-mod tests;

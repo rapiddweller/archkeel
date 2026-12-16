@@ -1,3 +1,5 @@
+import { type AtlasData, decodeAtlas, decodeBasis, decodeHotspots, decodeQuestions, type HotspotView } from "./studio-api-engineering.js";
+export type { AtlasData, AtlasComponent, AtlasModule, HotspotPage, HotspotView, ReviewQuestion } from "./studio-api-engineering.js";
 import type {
   MapResponse, StudioArtifact, StudioCoverage, StudioEdge, StudioItem,
 } from "../model/studio-model.js";
@@ -24,66 +26,53 @@ export interface Page<T> {
   snapshot?: string;
 }
 
+export type ScanProgress = { project: string; stages: string[]; current: number; elapsed: number };
+
 async function request(
   operation: string, args: Record<string, string | number | null | undefined> = {},
+  progress?: (value: ScanProgress) => void, signal?: AbortSignal,
 ): Promise<unknown> {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(args)) {
     if (value != null) query.set(key, String(value));
   }
-  const response = await fetch("/api/v1/" + operation + "?" + query);
-  if (!response.ok) throw new Error(await response.text());
-  return response.json();
+  const url = "/api/v1/" + operation + "?" + query;
+  for (;;) {
+    const response = await fetch(url, { signal });
+    if (!response.ok) throw new Error(await response.text());
+    if (response.status !== 202) return response.json();
+    const value: unknown = await response.json();
+    if (!progress || !isRecord(value) || typeof value.project !== "string" ||
+        !isStringList(value.stages) || !isCount(value.current) || value.current >= value.stages.length ||
+        !isCount(value.elapsed)) {
+      throw new Error("Invalid scan progress.");
+    }
+    progress({ project: value.project, stages: value.stages, current: value.current, elapsed: value.elapsed });
+    await new Promise(resolve => setTimeout(resolve, 750));
+    signal?.throwIfAborted();
+  }
 }
 
 export const fetchScopedOverview = (parent: string) => request("overview", { parent, limit: 1 });
 
-export interface AtlasComponent {
-  id: string; label: string; part: string | null; layer: string | null;
-  module_count: number; physical_lines: number; unmeasured_modules: number;
-}
-export interface AtlasModule {
-  id: string; path: string; parent: string; part: string | null;
-  physical_lines: number | null; window_violations: number; gap_count: number; window_lines: number[];
-}
-export interface AtlasData {
-  components: AtlasComponent[];
-  modules: AtlasModule[];
-  currents: { source: string; target: string; count: number; covered: number; undecided: number }[];
-  partial_scope: boolean; capped_evidence: boolean;
-  total_violations: number | null; total_gaps: number | null; total_window_violations: number | null;
+export async function fetchBasis(args: { snapshot: string; rule?: string; component?: string; declaration?: string; cursor?: string }) {
+  return decodeBasis(await request("engineering_review", { ...args, view: "contract" }), args.snapshot);
 }
 
-function isAtlas(data: unknown, snapshot: string): data is AtlasData {
-  return isRecord(data) && data.snapshot === snapshot &&
-    typeof data.partial_scope === "boolean" && typeof data.capped_evidence === "boolean" &&
-    [data.total_violations, data.total_gaps, data.total_window_violations].every(n =>
-      data.total_violations === null ? n === null : isCount(n)) &&
-    Array.isArray(data.components) && data.components.every(c => isRecord(c) &&
-      typeof c.id === "string" && typeof c.label === "string" && (c.part === null || typeof c.part === "string") &&
-      (c.layer === null || typeof c.layer === "string") &&
-      isCount(c.module_count) && isCount(c.physical_lines) && isCount(c.unmeasured_modules)) &&
-    Array.isArray(data.modules) && data.modules.every(m => isRecord(m) &&
-      typeof m.id === "string" && typeof m.path === "string" && typeof m.parent === "string" &&
-      (m.part === null || typeof m.part === "string") && (m.physical_lines === null || isCount(m.physical_lines)) &&
-      isCount(m.window_violations) && isCount(m.gap_count) && Array.isArray(m.window_lines) &&
-      m.window_lines.every(isCount) && m.window_lines.length === m.window_violations) &&
-    Array.isArray(data.currents) && data.currents.every(r => isRecord(r) &&
-      typeof r.source === "string" && typeof r.target === "string" && isCount(r.count) &&
-      isCount(r.covered) && isCount(r.undecided));
+export type { AtlasMetric } from "./studio-api-records.js";
+
+export async function fetchAtlas(snapshot: string, hideTests = false): Promise<AtlasData> {
+  return decodeAtlas(await request("atlas", { hide_tests: hideTests ? 1 : undefined }), snapshot);
 }
 
-export async function fetchAtlas(snapshot: string): Promise<AtlasData> {
-  const data = await request("atlas");
-  if (!isAtlas(data, snapshot)) throw new Error("Atlas cannot read this snapshot. Refresh Studio.");
-  const ids = new Set(data.components.map(c => c.id));
-  if (data.currents.some(r => !ids.has(r.source) || !ids.has(r.target) || !r.count)) {
-    throw new Error("Invalid Atlas route.");
+export async function fetchArtifact(
+  progress?: (value: ScanProgress) => void, signal?: AbortSignal, retry = false,
+): Promise<StudioArtifact> {
+  if (retry) {
+    const response = await fetch("/api/v1/startup/retry", { method: "POST", signal });
+    if (!response.ok) throw new Error(await response.text());
   }
-  return data;
-}
-export async function fetchArtifact(): Promise<StudioArtifact> {
-  const value = await request("overview", { limit: 1 });
+  const value = await request("overview", { limit: 1 }, progress, signal);
   if (!isRecord(value)) throw new Error("Invalid overview reply.");
   if (!("artifact" in value)) {
     if (!isLegacyOverview(value)) throw new Error("Invalid overview reply.");
@@ -179,29 +168,26 @@ export async function fetchEvidence(relation: string, limit: number, cursor?: st
   };
 }
 
-export async function fetchSearch(args: { text: string; parent?: string; limit: number; cursor?: string } |
-  { id: string; limit: number }, snapshot?: string | null): Promise<Page<StudioItem>> {
-  const value = await request("search", args);
-  if (!isRecord(value) || (snapshot != null && value.snapshot !== snapshot) || !Array.isArray(value.items) || !value.items.every(isItem) ||
-      value.items.length > args.limit ||
-      (value.next_cursor !== null && (typeof value.next_cursor !== "string" || !value.next_cursor)) ||
-      (value.total !== undefined && !isCount(value.total)) ||
-      new Set(value.items.map(item => item.id)).size !== value.items.length ||
-      (value.next_cursor !== null && (value.items.length === 0 ||
-        value.next_cursor !== value.items.at(-1)?.id)) ||
-      (value.coverage !== undefined && value.coverage !== null && !isCoverage(value.coverage))) {
-    throw new Error("Invalid search reply.");
-  }
-  return { items: value.items, next_cursor: value.next_cursor,
-    ...(value.total !== undefined ? { total: value.total } : {}),
-    ...(value.coverage !== undefined ? { coverage: value.coverage } : {}) };
+export async function fetchItem(id: string, snapshot?: string | null): Promise<StudioItem | undefined> {
+  const page = itemPage(await request("search", { id, limit: 1 }), 1, snapshot);
+  const [item] = page.items;
+  if (page.next_cursor !== null || (page.total !== undefined && page.total !== page.items.length) ||
+      (item && (item.id !== id || item.stub))) throw new Error("Invalid exact search reply.");
+  return item;
+}
+
+export async function fetchSearch(args: { text: string; parent?: string; limit: number; cursor?: string; hide_tests?: number }, snapshot?: string | null) {
+  return itemPage(await request("search", args), args.limit, snapshot, args.cursor);
 }
 
 export async function fetchChildren(
   parent: string, limit: number, cursor?: string, snapshot?: string,
-): Promise<Page<StudioItem>> {
-  const value = await request("children", { parent, limit, cursor });
-  if (!isRecord(value) || (snapshot !== undefined && value.snapshot !== snapshot) ||
+) {
+  return itemPage(await request("children", { parent, limit, cursor }), limit, snapshot, cursor);
+}
+
+function itemPage(value: unknown, limit: number, snapshot?: string | null, cursor?: string): Page<StudioItem> {
+  if (!isRecord(value) || (snapshot != null && value.snapshot !== snapshot) ||
       !Array.isArray(value.items) || !value.items.every(isItem) ||
       value.items.length > limit ||
       (value.next_cursor !== null && (typeof value.next_cursor !== "string" || !value.next_cursor)) ||
@@ -213,7 +199,7 @@ export async function fetchChildren(
       (value.count !== undefined && !isCount(value.count)) ||
       (value.snapshot !== undefined && (typeof value.snapshot !== "string" || !value.snapshot)) ||
       (value.coverage !== undefined && value.coverage !== null && !isCoverage(value.coverage))) {
-    throw new Error("Invalid children reply.");
+    throw new Error("Invalid item page.");
   }
   return {
     items: value.items, next_cursor: value.next_cursor,
@@ -224,8 +210,8 @@ export async function fetchChildren(
   };
 }
 
-export async function fetchMapPage(parent: string, view: string, cursor: string | null, limit: number): Promise<MapResponse> {
-  const value = await request("map", { parent, view, cursor, limit });
+export async function fetchMapPage(parent: string, view: string, cursor: string | null, limit: number, hideTests = false): Promise<MapResponse> {
+  const value = await request("map", { parent, view, cursor, limit, hide_tests: hideTests ? 1 : undefined });
   let reason = "Invalid map reply.";
   if (!isMapPage(value, parent, view, cursor, limit, why => { reason = why; })) throw new Error(reason);
   return value;
@@ -269,7 +255,7 @@ export interface RulePage extends Page<{ rule: string; label: string; reason?: s
 
 // One page of the published verification result, or the answer for a Discovery.
 export async function fetchVerification(cursor?: string, previous = false, snapshot?: string): Promise<VerificationPage> {
-  const options = { limit: 50, previous: previous ? "1" : undefined };
+  const options = { snapshot, limit: 50, previous: previous ? "1" : undefined };
   const first = await request("verification", { ...options, cursor });
   // A cursor with a colon names the next part of one big row: the parts are read until the row is whole.
   const later: unknown[] = [];
@@ -322,8 +308,8 @@ export async function fetchComparison(snapshot: string, previous: string) {
 }
 
 // The run before the current one, kept by the server: null when there is none.
-export async function fetchPreviousVerification(): Promise<VerificationPage | null> {
-  try { return await fetchVerification(undefined, true); }
+export async function fetchPreviousVerification(snapshot: string): Promise<VerificationPage | null> {
+  try { return await fetchVerification(undefined, true, snapshot); }
   catch (error) {
     if (error instanceof Error && error.message === "There is no previous run.") return null;
     throw error;
@@ -377,6 +363,7 @@ export async function fetchFindings(rule: string, cursor?: string): Promise<Find
 }
 
 export interface FindingsFilterArgs {
+  readonly snapshot?: string;
   readonly rule?: string;
   readonly component?: string;
   readonly consumer?: string;
@@ -386,11 +373,13 @@ export interface FindingsFilterArgs {
   readonly limit?: number;
 }
 
-export async function fetchGroupedFindings(args: FindingsFilterArgs = {}): Promise<GroupedFindingsPage> {
-  return decodeGroupedFindingsPage(await request("findings", { ...args, group_by: "pair_cause" }));
+export async function fetchGroupedFindings(args: FindingsFilterArgs & { group_by: GroupedFindingsPage["group_by"] }): Promise<GroupedFindingsPage> {
+  return decodeGroupedFindingsPage(await request("findings", { ...args }), args.group_by);
 }
 
-export async function fetchCanonicalFindings(args: FindingsFilterArgs = {}): Promise<CanonicalFindingsPage> {
+export async function fetchCanonicalFindings(args: FindingsFilterArgs & {
+  match?: GroupedFindingsPage["group_by"]; observed_binding?: string;
+} = {}): Promise<CanonicalFindingsPage> {
   return decodeCanonicalFindingsPage(await request("findings", { ...args }));
 }
 
@@ -435,4 +424,12 @@ export async function draftStory(body: { prompt: string; element?: string; story
     throw new Error(result.error ?? "Story drafting failed.");
   }
   return decodeStory(await reply.json());
+}
+
+export async function fetchEngineeringReview(snapshot: string, view: HotspotView, cursor?: string, limit = 8, hideTests = false) {
+  return decodeHotspots(await request("engineering_review", { snapshot, view, cursor, limit, hide_tests: hideTests ? 1 : undefined }), snapshot, view);
+}
+
+export async function fetchReviewQuestions(snapshot: string) {
+  return decodeQuestions(await request("engineering_review", { snapshot, view: "catalog", limit: 25 }), snapshot);
 }

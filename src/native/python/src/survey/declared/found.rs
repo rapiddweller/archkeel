@@ -7,7 +7,7 @@
 use std::collections::{HashMap, HashSet};
 
 use archkeel_facts::envelope::{DirectCall, ProcessLaunch};
-use archkeel_facts::{CallFact, Record, ReferenceFact, SymbolFact};
+use archkeel_facts::{CallFact, FactData, Record, ReferenceFact, SymbolFact};
 use ruff_python_ast::{Expr, StmtFunctionDef};
 
 /// A function or method with a record: the scope of its sites (AD-520).
@@ -40,6 +40,17 @@ pub(crate) struct Found<'m> {
     pub(super) fields: Vec<ClassFields<'m>>,
 }
 
+/// A class, function or value directly under its module.
+pub(super) fn top_level(record: &Record<SymbolFact>) -> bool {
+    let fields = record.payload().fields();
+    let (Some(name), Some(Some(module))) = (fields.qualified_name, fields.module) else {
+        return false;
+    };
+    name.strip_prefix(module)
+        .and_then(|rest| rest.strip_prefix('.'))
+        .is_some_and(|rest| !rest.contains('.'))
+}
+
 #[derive(Default)]
 pub(in crate::survey) struct Sites {
     pub calls: Vec<Record<CallFact>>,
@@ -55,6 +66,14 @@ pub(in crate::survey) struct CallIndex<'a> {
 }
 
 impl Sites {
+    pub(in crate::survey) fn extend(&mut self, more: Self) {
+        self.calls.extend(more.calls);
+        self.references.extend(more.references);
+        self.dead.extend(more.dead);
+        self.direct.extend(more.direct);
+        self.launches.extend(more.launches);
+    }
+
     pub(in crate::survey) fn index(&self) -> CallIndex<'_> {
         let by_evidence = self
             .calls

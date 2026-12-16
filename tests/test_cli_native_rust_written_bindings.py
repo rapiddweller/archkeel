@@ -150,7 +150,7 @@ def test_variant_and_lexical_macro_bindings(tmp_path: Path, release_core: Path) 
         (names[row["key"]], names[name], names[identity])
         for row in rows
         if row["k"] == "door_bindings"
-        for name, identity, _ in row["bindings"]
+        for name, identity, _exposed, _original, _reexport, _publication in row["bindings"]
     }
     variant_line = SOURCE.splitlines().index("        use Alias::{Unit, Tuple, Record};") + 1
     variants = [

@@ -9,6 +9,7 @@ import json
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from http.client import HTTPConnection
 from pathlib import Path
 from typing import Any
@@ -26,10 +27,10 @@ from test_explorer_review_query import (
 from archkeel import explorer_mcp
 from archkeel.cli.core_explorer_http import _ExplorerServer
 from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
-from archkeel.explorer_finding import Basis, Finding
+from archkeel.explorer_finding import Basis, Finding, VerdictRows
+from archkeel.explorer_pages import ANSWER_BYTES
 from archkeel.explorer_queries import populate, query
 from archkeel.explorer_review_budget import project_conformance_site
-from archkeel.explorer_verdict import ANSWER_BYTES, VerdictRows
 
 
 @pytest.fixture(scope="session")
@@ -308,25 +309,12 @@ def test_component_boundary_directions_and_live_contract_revision_drift(
     )
     snap, fp = scan_repo(root, tmp_path / "cache", core_bin, monkeypatch)
     current, digests = fp() or (None, None)
-    inbound = query(
-        snap,
-        root,
-        "relationship_review",
-        {"component": "provider", "direction": "in"},
-        current=current,
-        digests=digests,
-    )
+    review = partial(query, snap, root, "relationship_review", current=current, digests=digests)
+    inbound = review({"component": "provider", "direction": "in"})
     assert inbound["component_boundary"]["inbound_grants"] == 1
     assert inbound["component_boundary"]["outbound_grants"] == 0
     assert inbound["component_boundary"]["cross_component_relationships"] >= 1
-    internal = query(
-        snap,
-        root,
-        "relationship_review",
-        {"component": "provider", "scope_only": True},
-        current=current,
-        digests=digests,
-    )
+    internal = review({"component": "provider", "scope_only": True})
     assert internal["scope_only"] is True and internal["contract_grants"] == []
     assert internal["component_boundary"]["outside_view_relationships"] >= 1
     prov_file = root / "src" / "app" / "provider" / ".archkeel.json"
@@ -446,21 +434,15 @@ def test_planned_grant_import_fallback_boundary_budget_new_contract_and_definiti
         )
 
     def_snap = _pub(tmp_path, "def.sqlite3", def_topo, post=_seed_call)
-    def_rev = query(
-        def_snap, tmp_path, "relationship_review", {"consumer": "consumer", "provider": "provider"}
-    )
+    pair: dict[str, object] = {"consumer": "consumer", "provider": "provider"}
+    def_rev = query(def_snap, tmp_path, "relationship_review", pair)
     assert def_rev["observed_accesses"][0]["target_module"] == "app.provider.api"
     assert def_rev["observed_accesses"][0]["binding"] == "app.provider.api:Item.secret"
     huge_snap = _pub(
         tmp_path, "huge.sqlite3", def_topo, post=lambda db: _seed_call(db, "x" * 20_000)
     )
     with pytest.raises(ValueError, match="snapshot answer limit"):
-        query(
-            huge_snap,
-            tmp_path,
-            "relationship_review",
-            {"consumer": "consumer", "provider": "provider"},
-        )
+        query(huge_snap, tmp_path, "relationship_review", pair)
 
     # C7: newly created .archkeel.json on disk invalidates live_contract_revision.
     repo = tmp_path / "new_contract"
@@ -472,9 +454,7 @@ def test_planned_grant_import_fallback_boundary_budget_new_contract_and_definiti
         req(["api.allowed_op"]),
     )
     s_new, fp_new = scan_repo(repo, tmp_path / "cache_new", core_bin, monkeypatch)
-    base_rev = query(
-        s_new, repo, "relationship_review", {"consumer": "consumer", "provider": "provider"}
-    )["evaluated_contract_revision"]
+    base_rev = query(s_new, repo, "relationship_review", pair)["evaluated_contract_revision"]
     (repo / "src" / "app" / "extra").mkdir(parents=True)
     (repo / "src" / "app" / "extra" / ".archkeel.json").write_text(
         json.dumps(
@@ -483,13 +463,31 @@ def test_planned_grant_import_fallback_boundary_budget_new_contract_and_definiti
         encoding="utf-8",
     )
     c_new, d_new = fp_new() or (None, None)
-    st_new = query(
-        s_new,
-        repo,
-        "relationship_review",
-        {"consumer": "consumer", "provider": "provider"},
-        current=c_new,
-        digests=d_new,
-    )
+    st_new = query(s_new, repo, "relationship_review", pair, current=c_new, digests=d_new)
     assert st_new["input_freshness"] == "stale"
     assert st_new["live_contract_revision"] and st_new["live_contract_revision"] != base_rev
+
+
+def test_exact_pair_cause_keeps_unresolved_endpoints_and_empty_cause(tmp_path: Path) -> None:
+    topology = {"version": 1, "components": [], "modules": [], "edges": []}
+    findings = tuple(
+        Finding("R", "unknown", None, Basis.PROVEN, (), canonical={"id": f"U{i}", "cause": ""})
+        for i in range(26)
+    ) + (
+        _finding("R", "known", "a", "b", ""),
+        _finding("R", "empty", "", "", ""),
+        Finding("R", "other", None, Basis.PROVEN, (), canonical={"id": "other", "cause": "x"}),
+    )
+    verdict = VerdictRows("FAIL", 1, 1, 0, None, {"R": "R"}, findings, (), {})
+    snap = _pub(tmp_path, "groups.sqlite3", topology, verdict)
+    args = {"match": "pair_cause", "cause": ""}
+    first = query(snap, tmp_path, "findings", args)
+    assert first["total"] == 26 and first["truncated"]
+    second = query(snap, tmp_path, "findings", {**args, "cursor": first["next_cursor"]})
+    assert not second["truncated"]
+    assert {row["id"] for row in first["items"] + second["items"]} == {f"U{i}" for i in range(26)}
+    blank = query(snap, tmp_path, "findings", {**args, "consumer": "", "provider": ""})
+    assert [row["id"] for row in blank["items"]] == ["empty"]
+    assert query(snap, tmp_path, "findings", {"cause": ""})["total"] == 29
+    with pytest.raises(ValueError, match="match"):
+        query(snap, tmp_path, "findings", {"match": "other"})

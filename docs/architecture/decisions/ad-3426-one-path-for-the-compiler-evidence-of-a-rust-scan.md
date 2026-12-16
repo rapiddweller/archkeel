@@ -38,6 +38,13 @@ evidence a scan collects.
 
 ## Production path
 
+The owner extended this decision for Rust signature checks (AD-4030).
+`Capability::requirements` includes the explicit rule and the default rule
+that `Contract::default_conformity` supplies when applicable. Neither a
+second rule nor a configuration key is necessary to request the evidence.
+The operator still controls the build. Without evidence, a missing local
+definition cannot prove the absence of a public re-export.
+
 | Step | Before | After |
 |---|---|---|
 | Entry | `archkeel validate` reads `archkeel.toml` and the contract | The same, without the key `rust_type_reach` |

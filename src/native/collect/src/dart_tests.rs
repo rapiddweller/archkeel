@@ -75,6 +75,24 @@ fn the_store_accepts_the_survey_with_its_part_owner() {
 }
 
 #[test]
+fn a_part_alias_needs_the_library_that_owns_its_evidence() {
+    let tree = Tree::new(&[
+        ("pubspec.yaml", "name: shop\n"),
+        ("lib/a.dart", "part 'p.dart';\n"),
+        ("lib/b.dart", ""),
+        (
+            "lib/p.dart",
+            "part of 'a.dart';\ntypedef Callback = void Function();\n",
+        ),
+    ]);
+    let mut survey = reply(&tree);
+    archkeel_store::ingest_typed(survey.clone()).unwrap();
+
+    survey.facts.owned_files[0].owner = ModuleName::new("shop.b");
+    assert!(refused(survey).contains("source record evidence disagrees with its module"));
+}
+
+#[test]
 fn a_part_does_not_hide_a_coverage_gap() {
     let tree = project();
     fs::write(

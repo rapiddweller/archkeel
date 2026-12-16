@@ -357,6 +357,7 @@ fn the_public_items_of_the_parts_are_united_only_when_every_part_has_them() {
         kind: archkeel_contract::PublicItemKind::Function,
         evidence: Vec::new(),
         named: true,
+        console_scripts: Vec::new(),
     };
     let (mut one, mut two) = (first(), second());
     one.published = Some(vec![item("m.a")]);

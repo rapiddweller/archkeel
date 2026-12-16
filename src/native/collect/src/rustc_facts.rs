@@ -5,7 +5,7 @@
 //! Build the compiler receipts for each Cargo configuration.
 //!
 //! It checks the pinned toolchain and `rustc-dev`, builds the rustc driver in a cache directory, and
-//! runs `cargo check --all-targets` of the scanned workspace with the driver as
+//! runs `cargo check` of the scanned workspace with the driver as
 //! `RUSTC_WORKSPACE_WRAPPER`, once for each configuration of the matrix. Each unit writes one facts
 //! file. The producer installs nothing and has no fallback: a failure is one typed cause, and the
 //! reader keeps every gap of the syntax scan. `archkeel_rust_collector::type_reach` verifies the facts.
@@ -24,7 +24,7 @@ use crate::rustc_facts_analysis_cache as analysis_cache;
 use crate::rustc_facts_cache as cache;
 use crate::rustc_facts_command::{sealed, WorkspaceMetadata};
 use crate::rustc_facts_job::Job;
-use crate::rustc_facts_members::{configs, flags, members, set_driver_vars};
+use crate::rustc_facts_members::{configs, flags, members, set_driver_vars, Members};
 
 #[path = "rustc_facts_indirect.rs"]
 mod indirect;
@@ -221,19 +221,12 @@ pub(crate) fn toolchain(tools: &FactsTools, channel: &str) -> Result<String, Una
 
 /// Cargo 1.100 omits the metadata suffix on build scripts. Bind those by the same
 /// crate and source identity used for release analysis, never by a target directory name.
-fn units_of(
-    stdout: &str,
-    members: &BTreeSet<String>,
-    root: &str,
-    raw: &Path,
-) -> Option<BTreeSet<String>> {
+fn units_of(stdout: &str, members: &Members, root: &str, raw: &Path) -> Option<BTreeSet<String>> {
     let mut units = BTreeSet::new();
     let mut unhashed = BTreeSet::new();
     for line in stdout.lines() {
         let message: Value = serde_json::from_str(line).ok()?;
-        if message.get("reason")?.as_str()? != "compiler-artifact"
-            || !members.contains(message.get("manifest_path")?.as_str()?)
-        {
+        if !members.workspace_artifact(&message)? {
             continue;
         }
         let file = message
@@ -316,8 +309,11 @@ fn run_check(
         return Ok(None);
     };
     let mut cmd = cargo("check");
-    cmd.args(["--all-targets", "--message-format=json"])
-        .args(flags(config))
+    if !job.excludes_tests {
+        cmd.arg("--all-targets");
+    }
+    cmd.arg("--message-format=json")
+        .args(flags(config, job.members))
         .env("CARGO_TARGET_DIR", &target)
         .env("RUSTC_WORKSPACE_WRAPPER", job.driver)
         .stderr(log);
@@ -330,7 +326,7 @@ fn run_check(
     }
     let units = std::str::from_utf8(&output.stdout)
         .ok()
-        .and_then(|text| units_of(text, &job.members.manifests, job.root, raw));
+        .and_then(|text| units_of(text, job.members, job.root, raw));
     let missing = units.as_ref().is_none_or(|reported| {
         reported
             .iter()
@@ -398,7 +394,8 @@ pub(super) fn produce_for_scan(
     (written_excludes_tests, navigation): (Option<bool>, bool),
     metadata: &mut WorkspaceMetadata<'_>,
 ) -> Result<(CompilerReceipts, Option<Unavailable>), Unavailable> {
-    let excludes_tests = written_excludes_tests.unwrap_or_default();
+    // Analysis without written sites is a verification, not a code index.
+    let excludes_tests = written_excludes_tests.unwrap_or(true);
     // Both sides are real paths: macOS `/var` is `/private/var`, and the driver compares text.
     let real = |path: &Path| {
         path.canonicalize()
@@ -410,7 +407,8 @@ pub(super) fn produce_for_scan(
     let sha = sha256();
     let binary = ensure(&tools.rustup, channel, &sha, cache)?;
     let key = sha256_hex(
-        format!("{scan_root:?}\n{manifest:?}\n{excludes_tests}\n{navigation}").as_bytes(),
+        format!("{scan_root:?}\n{manifest:?}\nproduction-features:{excludes_tests}\n{navigation}")
+            .as_bytes(),
     );
     let parent = cache.join(cache::WORK_DIR);
     let work = parent.join(format!("{channel}-{}-{}", &sha[..16], &key[..16]));
@@ -423,7 +421,7 @@ pub(super) fn produce_for_scan(
     let answer = metadata
         .read(manifest)
         .map_err(|_| Unavailable::MetadataFailed)?;
-    let members = members(answer, scan_root)?;
+    let members = members(answer, scan_root, excludes_tests)?;
     // Bind cached units and crate IDs to the current lock and member set.
     let identity = sha256_hex(format!("{lock_sha256}\n{:?}", members.roots).as_bytes());
     cache::prepare_work(&work, &identity).map_err(Unavailable::Cache)?;
@@ -458,7 +456,7 @@ pub(super) fn produce_for_scan(
     })?;
     let manifests_sha = analysis_cache::manifests_sha256(manifest, &members).unwrap_or_default();
     let mut verification = analysis_cache::VerificationCache::default();
-    let checked = |_| {
+    let checked = || {
         navigation
             .then(|| vec![Config::Default])
             .map_or_else(|| configs(&members), Ok)?
@@ -466,7 +464,8 @@ pub(super) fn produce_for_scan(
             .map(|config| check(&job, config, &manifests_sha, &mut verification))
             .collect::<Result<Vec<_>, _>>()
     };
-    let (runs, check_failure) = match written_excludes_tests.map(checked).transpose() {
+    let need_check = written_excludes_tests.is_some() || members.requires_feature_proof();
+    let (runs, check_failure) = match need_check.then(checked).transpose() {
         Ok(runs) => (runs.unwrap_or_default(), None),
         Err(cause) => (Vec::new(), Some(cause)),
     };

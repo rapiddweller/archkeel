@@ -15,11 +15,12 @@ from archkeel.explorer_finding import (
     finding_subject,
     unknown_rule_row,
 )
-from archkeel.explorer_verdict import ANSWER_BYTES, Finding, Unknown, VerdictRows
+from archkeel.explorer_pages import ANSWER_BYTES
+from archkeel.explorer_verdict import Finding, Unknown, VerdictRows
 
 from .core_exit import Outcome, exit_for, rule_views, verdict_view
 from .core_frame import CoreError, CoreFrame, RuleStatus
-from .core_json import as_object, as_text, as_text_list, as_texts
+from .core_json import as_count, as_object, as_text, as_text_list, as_texts
 
 
 def _owner_of(
@@ -168,8 +169,9 @@ def _verdict_rows(
         ),
         *_undecided_rules(document),
     )
-    verif = document.get("verification")
-    ac = verif.get("access_conformance") if isinstance(verif, Mapping) else None
+    verif = as_object(document.get("verification"), "verification")
+    counts = as_object(verif.get("counts"), "verification.counts")
+    ac = verif.get("access_conformance")
     ac_items = ac.get("items") if isinstance(ac, Mapping) else None
     locations = as_object(document.get("locations", {}), "locations")
     accesses = []
@@ -185,8 +187,8 @@ def _verdict_rows(
     return VerdictRows(
         frame.status.value,
         exit_for(Outcome.VERDICT, frame),
-        sum(1 for count in frame.violations.values() if count),
-        sum(1 for verdict in frame.rules.values() if verdict.status is RuleStatus.UNKNOWN),
+        as_count(counts.get(RuleStatus.FAIL.value), "verification.counts.FAIL"),
+        as_count(counts.get(RuleStatus.UNKNOWN.value), "verification.counts.UNKNOWN"),
         None if digest is None else as_text(digest, "contract_digest"),
         as_texts(document.get("rule_rationales", {}), "rule_rationales"),
         findings,

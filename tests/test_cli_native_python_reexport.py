@@ -393,7 +393,7 @@ def test_receiver_binding_precedes_builtin_spelling(
     else:
         assert any(
             row["verdict"] == "undecided"
-            and row["reason"] == "unresolved call target cannot verify grant.uses"
+            and row["reason"].startswith("unresolved call target cannot verify grant.uses: ")
             and row["evidence"]
             for row in result["frame"]["verification"]["access_conformance"]["items"]
         )

@@ -19,7 +19,7 @@ from typing import Any
 
 import pytest
 from corpus_support import commit_tree
-from rust_repository import CRATE_RULES, component, repository, rule, validate
+from rust_repository import APP, CRATE_RULES, component, repository, rule, validate
 from rustc_dev_support import needs_rustc_dev
 from test_cli_native_rust_interface import _rustc_accepts
 
@@ -62,10 +62,13 @@ def test_written_sites_count_only_production_uses(
         "public": [f"native.base_crate:{name}" for name in names],
     }
     files = {
+        "crates/app/Cargo.toml": APP
+        + '\n[package.metadata.archkeel]\ntest-features = ["fixture"]\n[features]\nfixture = []\n',
         "crates/base/src/lib.rs": "pub struct Used;\npub struct Unused;\npub struct TestOnly;\n",
         "crates/app/src/lib.rs": (
             "pub fn run() { let _ = base_crate::Used; }\n"
             "#[test] fn only_test() { let _ = base_crate::TestOnly; }\n"
+            '#[cfg(feature = "fixture")] fn helper() { let _ = base_crate::TestOnly; }\n'
         ),
     }
     root = repository(

@@ -5,7 +5,8 @@ import { canOpenScope } from "../workspace/workspace-state.js";
 
 type SearchRequest = { text: string; cursor?: string; previous: readonly (string | undefined)[] };
 
-export function Search({ parent, snapshot, onOpen, onSelect }: {
+export function Search({ parent, snapshot, hideTests, onOpen, onSelect }: {
+  hideTests: boolean;
   parent?: string; snapshot?: string;
   onOpen(item: StudioItem): void;
   onSelect(item: StudioItem): void;
@@ -24,14 +25,14 @@ export function Search({ parent, snapshot, onOpen, onSelect }: {
   useEffect(() => {
     if (!request) return;
     let active = true;
-    void fetchSearch({ text: request.text, cursor: request.cursor, parent: wholeSnapshot ? undefined : parent, limit: 12 }, snapshot).then(
+    void fetchSearch({ text: request.text, hide_tests: hideTests ? 1 : undefined, cursor: request.cursor, parent: wholeSnapshot ? undefined : parent, limit: 12 }, snapshot).then(
       page => { if (active) setPage(page); },
       (error: unknown) => {
         if (active) setError(error instanceof Error ? error.message : "The search failed.");
       },
     );
     return () => { active = false; };
-  }, [request, parent, snapshot, wholeSnapshot]);
+  }, [request, parent, snapshot, wholeSnapshot, hideTests]);
 
   function search(next: SearchRequest | null) {
     setError(null);
@@ -56,7 +57,7 @@ export function Search({ parent, snapshot, onOpen, onSelect }: {
       <option value="scope">This scope</option><option value="snapshot">Entire snapshot</option>
     </select></label>}
     <form id="search-form" onSubmit={submit}>
-      <input id="search" name="search" aria-label="Search structure" placeholder="Search structure"
+      <input id="search" name="search" aria-label="Search structure" placeholder="Name, path or language"
         type="search" required maxLength={180} onChange={event => {
           if (!event.currentTarget.value) search(null);
         }} />
@@ -72,7 +73,8 @@ export function Search({ parent, snapshot, onOpen, onSelect }: {
           const name = item.display_name ?? item.name;
           return <li key={item.id} data-result-id={item.id}>
             <button type="button" onClick={() => choose(onSelect, item)}>{name}</button>
-            <small>{item.class_kind ?? item.kind}{item.part && ` · part ${item.part}`}{item.path && ` · ${item.path}`}{name !== item.name && ` · ${item.name}`}</small>
+            <small>{item.class_kind ?? item.kind}{item.kind === "module" && item.language && ` · ${item.language}`}
+              {item.part && ` · part ${item.part}`}{item.path && ` · ${item.path}`}{name !== item.name && ` · ${item.name}`}</small>
             {canOpenScope(item) ? <button type="button" aria-label={`Open ${name}`}
               onClick={() => choose(onOpen, item)}>Open</button> : null}
           </li>;

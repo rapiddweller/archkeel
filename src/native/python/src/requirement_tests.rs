@@ -9,7 +9,7 @@ use super::*;
 
 fn state(text: &str) -> (Option<String>, RequirementState) {
     let tree = Tree::new(&[("pyproject.toml", text)]);
-    requirement(&mut Snapshot::new(&tree.path()))
+    requirement(&mut Snapshot::new(&tree.path()), PYPROJECT)
 }
 
 #[test]
@@ -26,14 +26,14 @@ fn target_is_selected_inside_the_collector() {
         python: None,
         interpreter: None,
     };
-    let (interpreter, source) = target(&mut snapshot, &settings).unwrap();
+    let (interpreter, source) = select_target(&mut snapshot, &settings, PYPROJECT, false).unwrap();
     assert_eq!(interpreter.version.as_str(), "3.13.0");
     assert_eq!(source, TargetSource::Requirement);
     assert!(interpreter
         .stdlib_module_names
         .contains(&"_interpreters".to_owned()));
     settings.python = Some("3.10".to_owned());
-    let error = target(&mut snapshot, &settings).unwrap_err();
+    let error = select_target(&mut snapshot, &settings, PYPROJECT, false).unwrap_err();
     assert!(error.contains("3.10") && error.contains("3.11–3.14"));
 }
 
@@ -55,7 +55,10 @@ fn the_requirement_follows_project_then_poetry() {
         RequirementState::RequirementInvalid
     );
     assert_eq!(state("[project\n").1, RequirementState::MetadataInvalid);
-    let missing = requirement(&mut Snapshot::new(&Tree::new(&[("a.py", "")]).path()));
+    let missing = requirement(
+        &mut Snapshot::new(&Tree::new(&[("a.py", "")]).path()),
+        PYPROJECT,
+    );
     assert_eq!(missing.1, RequirementState::MetadataMissing);
 }
 
@@ -122,8 +125,13 @@ fn selected(requires: &str) -> Result<String, String> {
         python: None,
         interpreter: None,
     };
-    target(&mut Snapshot::new(&tree.path()), &settings)
-        .map(|(found, _)| found.version.as_str().to_owned())
+    select_target(
+        &mut Snapshot::new(&tree.path()),
+        &settings,
+        PYPROJECT,
+        false,
+    )
+    .map(|(found, _)| found.version.as_str().to_owned())
 }
 
 #[test]
@@ -140,12 +148,16 @@ fn poetry_declared_unsupported_version_is_refused_unless_overridden() {
         python: None,
         interpreter: None,
     };
-    assert!(target(&mut snapshot, &settings)
+    assert!(select_target(&mut snapshot, &settings, PYPROJECT, false)
         .unwrap_err()
         .contains("3.9"));
     settings.python = Some("3.11".to_owned());
     assert_eq!(
-        target(&mut snapshot, &settings).unwrap().0.version.as_str(),
+        select_target(&mut snapshot, &settings, PYPROJECT, false)
+            .unwrap()
+            .0
+            .version
+            .as_str(),
         "3.11.0"
     );
 }
@@ -185,7 +197,12 @@ fn annotations_are_lazy_when_the_requirement_allows_python_3_14() {
             interpreter: None,
             python: python.map(ToOwned::to_owned),
         };
-        lazy_annotations(&mut Snapshot::new(&tree.path()), &settings, minor)
+        lazy_annotations(
+            &mut Snapshot::new(&tree.path()),
+            &settings,
+            minor,
+            PYPROJECT,
+        )
     };
     let project = |range: &str| format!("[project]\nrequires-python = \"{range}\"\n");
     // #1523: a range without an upper bound, or one that ends above 3.14, allows 3.14.
@@ -202,7 +219,7 @@ fn annotations_are_lazy_when_the_requirement_allows_python_3_14() {
 
 fn scripts_of(text: &str) -> Result<Vec<Script>, String> {
     let tree = Tree::new(&[("pyproject.toml", text)]);
-    scripts(&tree.path())
+    scripts(&tree.path(), PYPROJECT)
 }
 
 #[test]
@@ -232,7 +249,7 @@ fn the_scripts_come_from_both_script_tables() {
 fn no_script_table_and_no_file_declare_no_script() {
     assert_eq!(scripts_of("[project]\nname = \"x\"\n"), Ok(Vec::new()));
     let tree = Tree::new(&[("a.py", "")]);
-    assert_eq!(scripts(&tree.path()), Ok(Vec::new()));
+    assert_eq!(scripts(&tree.path(), PYPROJECT), Ok(Vec::new()));
 }
 
 #[test]

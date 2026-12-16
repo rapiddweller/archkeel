@@ -67,6 +67,74 @@ def test_contract_interface_users(
     assert sorted(row["target"] for row in details) == targets
 
 
+@pytest.mark.parametrize(
+    ("table", "target", "expected"),
+    [
+        ("scripts", "app.service:listed", "PASS"),
+        ("gui-scripts", "app.service:listed", "FAIL"),
+        ("scripts", "app.client:listed", "FAIL"),
+        ("scripts", "app.service:other", "FAIL"),
+        ("scripts", "app.service:listed.run", "FAIL"),
+    ],
+)
+def test_console_binding_requires_the_exact_published_function(
+    release_core: Path, tmp_path: Path, table: str, target: str, expected: str
+) -> None:
+    files = {
+        "pyproject.toml": f'[project.{table}]\ntool = "{target}"\n',
+        "src/app/__init__.py": "",
+        "src/app/service.py": "def listed():\n    return 0\n",
+        "src/app/client.py": "def listed():\n    return 0\n",
+    }
+    rules = [{**RULE, "id": "UNUSED", "kind": "unused_public", "source": "app.service"}]
+    root = project(tmp_path, files, contract_rules=rules)
+    publish(root, ["app.service:listed"])
+    assert rows(verdict(release_core, root))["UNUSED"] == expected
+
+
+@pytest.mark.parametrize(
+    ("service", "client", "expected"),
+    [
+        ("def listed(): return 1\ndef listed(): return 2\n", "", "FAIL"),
+        ("class listed: pass\n", "", "FAIL"),
+        ("def listed(): return 1\n", "import app.service\napp.service.listed = 42\n", "UNKNOWN"),
+    ],
+)
+def test_console_target_needs_a_stable_function(
+    release_core: Path, tmp_path: Path, service: str, client: str, expected: str
+) -> None:
+    files = {
+        "pyproject.toml": '[project.scripts]\ntool = "app.service:listed"\n',
+        "src/app/__init__.py": "",
+        "src/app/service.py": service,
+        "src/app/client.py": client,
+    }
+    rules = [{**RULE, "id": "UNUSED", "kind": "unused_public", "source": "app.service"}]
+    root = project(tmp_path, files, contract_rules=rules)
+    publish(root, ["app.service:listed"])
+    assert rows(verdict(release_core, root))["UNUSED"] == expected
+
+
+@pytest.mark.parametrize(
+    ("path", "expected"), [("lib.values.py", "FAIL"), ("lib/values.py", "PASS")]
+)
+def test_console_target_requires_an_importable_path(
+    release_core: Path, tmp_path: Path, path: str, expected: str
+) -> None:
+    target = "app.service.lib.values:listed"
+    files = {
+        "pyproject.toml": f'[project.scripts]\ntool = "{target}"\n',
+        "src/app/__init__.py": "",
+        "src/app/service/__init__.py": "",
+        f"src/app/service/{path}": "def listed(): return 1\n",
+        "src/app/client.py": "",
+    }
+    rules = [{**RULE, "id": "UNUSED", "kind": "unused_public", "source": "app.service"}]
+    root = project(tmp_path, files, contract_rules=rules)
+    publish(root, [target])
+    assert rows(verdict(release_core, root))["UNUSED"] == expected
+
+
 def test_annotated_dictionary_is_a_listed_binding(release_core: Path, tmp_path: Path) -> None:
     files = {
         "src/app/__init__.py": "",

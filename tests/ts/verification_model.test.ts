@@ -235,3 +235,16 @@ test("coverage is separate from zero UNKNOWN rules, including missing stream evi
   assert.equal(valid({ access_causes: [{ count: 22 }] }), false);
   assert.equal(valid({ gaps: [{ ...verification.gaps[0], affected_rules: [null] }] }), false);
 });
+
+test("the verification client checks every step in the published path before it reaches the matrix", () => {
+  const step = { from: "store", to: "api", possible: true, imports: 1, locations: [{ path: "lib.rs", line: 42 }] };
+  const pathPage = (path: unknown) => ({
+    ...page("current"),
+    verification: { ...verification, findings: [{ ...verification.findings[0], path }] },
+  });
+  assert.equal(isVerificationPage(pathPage([step])), true);
+  assert.equal(isVerificationPage(pathPage([{from: "a", to: "b"}, {from: "b", to: "a"}])), true);
+  assert.equal(isVerificationPage(pathPage([step, { ...step, to: null }])), false);
+  assert.equal(isVerificationPage(pathPage([{ ...step, possible: 0 }])), false);
+  assert.equal(isVerificationPage(pathPage([{ ...step, locations: [{ path: "lib.rs", line: "42" }] }])), false);
+});

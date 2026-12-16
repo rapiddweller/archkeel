@@ -6,6 +6,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 
+use archkeel_facts::envelope::CollectorFailure;
 use archkeel_facts::envelope::{
     Evidence, ExcludedSource, FileFact, Input, Provenance, Role, SectionName,
 };
@@ -16,7 +17,6 @@ use archkeel_facts::{GapFact, Record};
 use archkeel_snapshot::Snapshot;
 use archkeel_snapshot::paths::{join, within};
 use archkeel_wire::stream::Head;
-use serde::de::DeserializeOwned;
 
 use crate::page_loads::{self, Pages};
 use crate::records::{self, Plan};
@@ -24,14 +24,14 @@ use crate::runtime::Runtime;
 use crate::{compiler, runtime, test_sources};
 use compiler::{Input as Measured, Problem, ProblemKind as Kind, Scan};
 
-pub(crate) struct Collected<D> {
+pub(crate) struct Collected {
     pub head: Head,
     pub plan: Plan,
     pub excluded: Vec<ExcludedSource>,
     pub bundler: bool,
     pub pages: Pages,
     pub runtime: Vec<(String, Runtime)>,
-    pub declarations: D,
+    pub declarations: compiler::Document,
     pub sources: HashMap<String, Vec<String>>,
 }
 
@@ -208,25 +208,28 @@ fn positioned(
         .and_then(|n| lines.get(n))
         .map_or("", String::as_str);
     let row = Evidence::at(&at.file, at.line, at.end_line, at.column, excerpt.trim());
-    let fact = match problem.kind {
+    let mut fact = match problem.kind {
         Kind::Collection => GapFact::collection(&problem.reason, &module),
         Kind::Resolution => GapFact::resolution(&problem.reason, &module),
     };
+    if let GapFact::SourceResolutionGap(data) = &mut fact {
+        data.message = problem.detail;
+    }
     plan.gaps
         .push(Record::unknown_gap(&problem.reason, Some(row.id.as_str()), &module, fact).1);
     plan.evidence.push(row);
     Ok(())
 }
 
-fn observe<D: DeserializeOwned>(
+fn observe(
     request: &TypeScriptRequest,
     snapshot: &mut Snapshot,
     paths: &Inventory,
     sources: &mut HashMap<String, Vec<String>>,
     roots: &[String],
-    exports: bool,
+    mode: compiler::Mode,
     inventory: Option<&str>,
-) -> Result<(Scan, D), String> {
+) -> Result<(Scan, compiler::Document), CollectorFailure> {
     let page_inputs =
         page_loads::page_inputs(snapshot, &paths.pages, request.resolver.assembly.as_ref());
     let scope = compiler::Scope {
@@ -241,20 +244,17 @@ fn observe<D: DeserializeOwned>(
         scan,
         inputs,
         declarations,
-    } = compiler::run(request, scope, exports, inventory)?;
+    } = compiler::run(request, scope, mode, inventory)?;
     verify(snapshot, sources, inputs)?;
-    let declarations =
-        serde_json::from_value(serde_json::to_value(declarations).map_err(|e| e.to_string())?)
-            .map_err(|e| format!("invalid compiler output: {e}"))?;
     Ok((scan, declarations))
 }
 
-pub(crate) fn gather<D: DeserializeOwned>(
+pub(crate) fn gather(
     request: &TypeScriptRequest,
     provenance: Provenance,
-    exports: bool,
+    mode: compiler::Mode,
     inventory: Option<&str>,
-) -> Result<Collected<D>, String> {
+) -> Result<Collected, CollectorFailure> {
     let mut snapshot = Snapshot::new(&request.snapshot.root);
     let roots: Vec<_> = request
         .scope
@@ -270,11 +270,11 @@ pub(crate) fn gather<D: DeserializeOwned>(
         &paths,
         &mut sources,
         &roots,
-        exports,
+        mode,
         inventory,
     )?;
     if !sources.contains_key(&request.resolver.tsconfig) || scan.files.is_empty() {
-        return Err("missing TypeScript project evidence".to_owned());
+        return Err("missing TypeScript project evidence".to_owned().into());
     }
     let namespace = &request.scope.namespace;
     let mut plan = Plan::default();
@@ -284,7 +284,7 @@ pub(crate) fn gather<D: DeserializeOwned>(
     for file in scan.files {
         let path = &file.path;
         if !roots.iter().any(|root| within(root, path)) || paths.excluded.contains(path) {
-            return Err(format!("invalid TypeScript source: {path}"));
+            return Err(format!("invalid TypeScript source: {path}").into());
         }
         let lines = sources
             .get(path)
@@ -320,10 +320,14 @@ pub(crate) fn gather<D: DeserializeOwned>(
     for gap in scan.gaps {
         positioned(gap, namespace, &sources, &mut plan)?;
     }
+    paths
+        .code
+        .retain(|path| !scan.external_files.contains(path));
     unselected(&paths.code, &scan.installed_sources, &mut plan);
     for reason in &snapshot.problems {
         plan.problem(reason);
     }
+    snapshot.measure_files(&mut files);
     files.sort_by(|a, b| a.rel_path.cmp(&b.rel_path));
     plan.selected_files = files.iter().map(|f| f.rel_path.clone()).collect();
     let mut features = records::NATIVE_IMPORTS.to_vec();

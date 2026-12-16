@@ -230,6 +230,8 @@ fn complete_sites_and_closure_gaps_allow_static_doors_and_edges() {
             .push(evidence_for("EVD-door", "rs/b/lib.rs"));
         let cfg = &mut reply.facts.written_sites.as_mut().unwrap().configurations[0];
         cfg.bindings.push(Binding {
+            original_identity: None,
+            reexport_definition: None,
             module: "native.crate_a".into(),
             name: "op".into(),
             identity: "native.crate_a::op".into(),
@@ -265,6 +267,8 @@ fn complete_sites_and_closure_gaps_allow_static_doors_and_edges() {
             .push(evidence_for("EVD-door-5", "rs/b/lib.rs"));
         let cfg = &mut reply.facts.written_sites.as_mut().unwrap().configurations[0];
         cfg.bindings.push(Binding {
+            original_identity: None,
+            reexport_definition: None,
             module: "native.crate_a".into(),
             name: "op".into(),
             identity: "native.crate_a::op".into(),

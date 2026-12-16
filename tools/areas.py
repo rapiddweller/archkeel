@@ -15,6 +15,7 @@ from pathlib import Path
 AREAS: dict[str, tuple[str, ...]] = {
     "core scans": (
         "test_cli_native_core_scan*.py",
+        "test_discovery_projects.py",
         "test_native_core.py",
         "test_part_*.py",
         "test_snapshot_*.py",

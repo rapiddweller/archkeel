@@ -1,12 +1,13 @@
 import type { StudioItem } from "../model/studio-model.js";
 
-const languages = new Map([
-  ["python", ["Py", "Python"]], ["typescript", ["TS", "TypeScript"]],
-  ["rust", ["Rust", "Rust"]], ["dart", ["Da", "Dart"]],
-]);
+import { languages } from "./card-details.js";
+
+export function publishedLanguages(item: StudioItem) {
+  return [...(item.languages ?? []), ...(item.language ? [item.language] : [])];
+}
 
 export function LanguageMarks({ item }: { item: StudioItem }) {
-  const values = new Set([...(item.languages ?? []), ...(item.language ? [item.language] : [])]);
+  const values = new Set(publishedLanguages(item));
   return <span className="ak-language-marks" aria-label="Published languages">
     {Array.from(values, lang => {
       const known = languages.get(lang.toLowerCase());

@@ -13,24 +13,26 @@
 
 use std::collections::{HashMap, HashSet};
 
+use super::attribute_writer::writer;
 use super::binders::Binders;
+use super::namespace::{namespace, read_of_namespace};
 use crate::module::Module;
-use archkeel_facts::{ImportFact, Record};
 #[path = "class_write_aliases.rs"]
 mod aliases;
+#[path = "library_integrity.rs"]
+mod library_integrity;
 
 use ruff_python_ast::name::Name;
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{CmpOp, Expr, ExprCall, ExprContext, Identifier, ModModule, Stmt};
-
-/// The functions that write an attribute by a name in an argument.
-pub(super) const WRITERS: [&str; 4] = ["setattr", "delattr", "__setattr__", "__delattr__"];
+use ruff_text_size::Ranged;
 
 /// The attribute names that the files store, or every name.
 #[derive(Default)]
 pub(crate) struct ClassWrites {
     names: HashSet<String>,
     receivers: aliases::Receivers,
+    library_complete: bool,
     pub(super) writer_aliases: aliases::Aliases,
     runner_aliases: aliases::Aliases,
     // A second read may expose a class to opaque code. Counts only veto a
@@ -45,21 +47,26 @@ pub(crate) struct ClassWrites {
     runner: bool,
 }
 
-/// The methods of a mapping that change it.
-const MUTATORS: [&str; 7] = [
-    "update",
-    "setdefault",
-    "pop",
-    "popitem",
-    "clear",
-    "__setitem__",
-    "__delitem__",
-];
-
 /// The functions that run code from a text.
 const RUNNERS: [&str; 3] = ["exec", "eval", "compile"];
 
 impl ClassWrites {
+    pub(super) fn written_owner(&self, name: &str) -> bool {
+        !self.opens_namespace() && !self.can_write(name) && !self.receivers.direct.contains(name)
+    }
+
+    pub(super) fn projected_class(&self, target: &str) -> bool {
+        target
+            .rsplit_once('.')
+            .is_some_and(|(_, name)| self.receivers.projected.contains(name))
+    }
+
+    pub(super) fn projected_write(&self, target: &str, member: &str) -> bool {
+        target
+            .rsplit_once('.')
+            .is_some_and(|(_, name)| self.receivers.projected_write(name, member))
+    }
+
     pub(super) fn stable_owner(&self, name: &str) -> bool {
         !self.opens_namespace() && !self.mutates(name)
     }
@@ -67,26 +74,6 @@ impl ClassWrites {
     /// An escaped class can acquire members without a visible attribute store.
     pub(super) fn closed_inventory(&self, name: &str) -> bool {
         self.names.is_empty() && self.stable_owner(name)
-    }
-
-    pub(super) fn scan<'a>(
-        modules: impl Iterator<Item = (&'a Module, &'a Binders)>,
-        records: impl Iterator<Item = &'a Record<ImportFact>>,
-    ) -> Self {
-        let mut writes = Self::default();
-        aliases::builtin_aliases(
-            records.inspect(|record| writes.receivers.import(record)),
-            [
-                (&WRITERS, &mut writes.writer_aliases),
-                (&RUNNERS, &mut writes.runner_aliases),
-            ],
-        );
-        for (module, binders) in modules {
-            writes.add_module(&module.tree, Some((&module.name, binders)));
-        }
-        writes.receivers.propagate();
-        writes.runner |= writes.receivers.uses_builtin_runner();
-        writes
     }
 
     pub(super) fn mutates(&self, name: &str) -> bool {
@@ -98,10 +85,12 @@ impl ClassWrites {
         self.add_module(tree, None);
     }
 
-    fn add_module(&mut self, tree: &ModModule, module: Option<(&str, &Binders)>) {
+    fn add_module(&mut self, tree: &ModModule, module: Option<(&Module, &Binders)>) {
         Walk {
             writes: self,
             module,
+            function: None,
+            in_annotation: false,
             postponed: future_annotations(tree),
         }
         .visit_body(&tree.body);
@@ -151,6 +140,8 @@ impl ClassWrites {
         Walk {
             writes: &mut writes,
             module: None,
+            function: None,
+            in_annotation: false,
             postponed: false,
         }
         .visit_body(&node.body);
@@ -190,14 +181,18 @@ fn imports_from(tree: &ModModule, module: &str, name: &str) -> bool {
 
 struct Walk<'w> {
     writes: &'w mut ClassWrites,
-    module: Option<(&'w str, &'w Binders)>,
+    module: Option<(&'w Module, &'w Binders)>,
+    function: Option<Name>,
+    in_annotation: bool,
     postponed: bool,
 }
 
 impl<'a> Visitor<'a> for Walk<'_> {
     fn visit_annotation(&mut self, expr: &'a Expr) {
         if !self.postponed {
+            let outer = std::mem::replace(&mut self.in_annotation, true);
             self.visit_expr(expr);
+            self.in_annotation = outer;
         }
     }
 
@@ -212,7 +207,15 @@ impl<'a> Visitor<'a> for Walk<'_> {
 
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
         if let Some((_, binders)) = self.module {
-            self.writes.receivers.aliases(stmt, binders);
+            self.writes
+                .receivers
+                .aliases(stmt, binders, self.function.as_deref());
+            if let Stmt::FunctionDef(node) = stmt {
+                let outer = self.function.replace(node.name.id.clone());
+                visitor::walk_stmt(self, stmt);
+                self.function = outer;
+                return;
+            }
         }
         if let Stmt::ImportFrom(import) = stmt {
             for alias in &import.names {
@@ -240,7 +243,9 @@ impl<'a> Visitor<'a> for Walk<'_> {
             self.record_read(name);
         }
         if let Some((_, binders)) = self.module {
-            self.writes.receivers.expression(expr, binders);
+            self.writes
+                .receivers
+                .expression(expr, binders, self.in_annotation);
         }
         if self.namespace_form(expr) {
             return;
@@ -268,7 +273,7 @@ impl<'a> Visitor<'a> for Walk<'_> {
                 self.writes.receivers.runner_owner(&a.value);
             }
             Expr::Attribute(node) if node.ctx != ExprContext::Load => {
-                self.writes.receivers.escaped.visit_expr(&node.value);
+                self.store(&node.value, node.attr.as_str());
                 self.writes.names.insert(node.attr.to_string());
             }
             Expr::Call(node) if self.writer(&node.func) => {
@@ -286,6 +291,22 @@ impl<'a> Visitor<'a> for Walk<'_> {
 }
 
 impl Walk<'_> {
+    fn store(&mut self, receiver: &Expr, name: &str) {
+        self.writes.receivers.escaped.visit_expr(receiver);
+        if !name.starts_with("__") || !name.ends_with("__") {
+            return;
+        }
+        // A sole plain local class cannot be an imported metaclass or factory.
+        let local = self.module.is_some_and(|(module, binders)| {
+            let Expr::Name(n) = receiver else { return false };
+            binders.count(&n.id) == Some(1) && module.tree.body.iter().any(|stmt| {
+                matches!(stmt, Stmt::ClassDef(c) if c.name.id==n.id && c.end()<=receiver.start()
+                    && c.decorator_list.is_empty() && c.arguments.is_none() && c.type_params.is_none())
+            })
+        });
+        self.writes.library_complete &= local;
+    }
+
     /// The forms that read a namespace or store a name through it, with their own rules (AD-1640).
     /// True when the form is handled and its parts are walked.
     fn namespace_form(&mut self, expr: &Expr) -> bool {
@@ -393,7 +414,9 @@ impl Walk<'_> {
     }
 
     fn alias(&self, expr: &Expr, aliases: &aliases::Aliases) -> bool {
-        let names = self.module.and_then(|(name, _)| aliases.get(name));
+        let names = self
+            .module
+            .and_then(|(module, _)| aliases.get(&module.name));
         matches!(expr, Expr::Name(n) if names.is_some_and(|set| set.contains(n.id.as_str())))
     }
 
@@ -413,53 +436,13 @@ impl Walk<'_> {
             });
         match literal {
             Some(name) => {
+                if let Some(first) = node.arguments.args.first() {
+                    self.store(first, &name);
+                }
                 self.writes.names.insert(name);
             }
             None => self.writes.any = true,
         }
-    }
-}
-
-/// True for `setattr`, `delattr` or an attribute `__setattr__` or `__delattr__`.
-pub(super) fn writer(expr: &Expr) -> bool {
-    match expr {
-        Expr::Name(name) => WRITERS[..2].contains(&Name::as_str(&name.id)),
-        Expr::Attribute(node) => WRITERS.contains(&Identifier::as_str(&node.attr)),
-        _ => false,
-    }
-}
-
-/// `vars(x)`, `globals()`, `x.__dict__` or `sys.modules`: a mapping that holds the names of a
-/// module or an object.
-fn namespace(expr: &Expr) -> bool {
-    match expr {
-        Expr::Call(node) => match &*node.func {
-            Expr::Name(name) => match Name::as_str(&name.id) {
-                "vars" => !node.arguments.args.is_empty() || !node.arguments.keywords.is_empty(),
-                "globals" => true,
-                _ => false,
-            },
-            _ => false,
-        },
-        Expr::Attribute(node) => match Identifier::as_str(&node.attr) {
-            // A function exposes its module, and an alias can hide the receiver of sys.modules.
-            "__dict__" | "__annotations__" | "__dataclass_fields__" | "__globals__" | "modules" => {
-                true
-            }
-            _ => namespace(&node.value),
-        },
-        Expr::Subscript(node) => namespace(&node.value),
-        _ => false,
-    }
-}
-
-/// A method of a namespace that reads it and does not change it.
-fn read_of_namespace(func: &Expr) -> bool {
-    match func {
-        Expr::Attribute(node) => {
-            namespace(&node.value) && !MUTATORS.contains(&Identifier::as_str(&node.attr))
-        }
-        _ => false,
     }
 }
 

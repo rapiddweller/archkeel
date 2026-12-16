@@ -90,8 +90,9 @@ def test_studio_finding_list_names_a_denied_member_and_a_missing_port(
     assert set(by_kind) == {"denied_member", "missing_port"}
     assert "dependency member access not granted" in by_kind["denied_member"]
     assert (
-        "Add the member `secret` of the type `Handle` to `uses` in the grant "
-        "`requires.io` of the component `runtime`." in by_kind["denied_member"]
+        "Check whether `runtime` needs `Handle.secret`. Prefer an existing public operation. "
+        "If the owner approves direct access, add `secret` to `uses` for `Handle` in `requires.io`."
+        in by_kind["denied_member"]
     )
     assert "missing dependency port" in by_kind["missing_port"]
     assert "Add a port of `io`" in by_kind["missing_port"]

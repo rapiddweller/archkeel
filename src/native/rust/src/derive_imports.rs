@@ -48,4 +48,17 @@ impl<'a> Local<'a> {
     pub(crate) fn binding(&self, scope: &[String], name: &str) -> Option<&'a Reference> {
         self.bindings.get(&(scope, name)).copied()
     }
+
+    pub(crate) fn shadows_prelude(&self, scope: &[String], name: &str) -> bool {
+        let Some(count) = self.module.scan.counts.get(name) else {
+            return false;
+        };
+        // Only distinct imports in unrelated scopes are safe to discount. Macros can escape.
+        let unrelated = self
+            .bindings
+            .keys()
+            .filter(|(path, bound)| *bound == name && !scope.starts_with(path))
+            .count();
+        unrelated != *count
+    }
 }

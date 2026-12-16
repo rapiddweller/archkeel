@@ -6,7 +6,7 @@ export type Name = string;
  * A declaration that exists in the contract but not yet in code (component.rs:57-65). Absent: built.
  */
 export type Lifecycle = "planned";
-export type TypeExpr = TypeName | Optional | List | Map_ | ResultOf | Tuple;
+export type TypeExpr = TypeName | Optional | List | SetOf | Map_ | ResultOf | Tuple;
 export type TypeName = string;
 /**
  * A non-callable export that is authorized by name. `methods` reuse the operation model (name, signature, errors, async, lifecycle, binding): there is no second model for methods. The kind decides which keys exist.
@@ -124,6 +124,9 @@ export interface Optional {
 }
 export interface List {
   list: TypeExpr;
+}
+export interface SetOf {
+  set: TypeExpr;
 }
 export interface Map_ {
   /**

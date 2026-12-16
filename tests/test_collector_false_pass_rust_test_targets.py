@@ -185,10 +185,11 @@ def test_a_test_target_that_the_request_leaves_out_is_no_second_owner_of_a_produ
     assert result["status"] == "PASS", claims(result)
 
 
-def test_a_test_target_that_the_request_keeps_is_still_a_second_owner_of_a_production_file(
+def test_a_production_binary_is_still_a_second_owner_of_a_production_file(
     tmp_path: Path, core_binary: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    result = validate(repository(tmp_path, core_binary, TEST_TARGET_INTO_SRC), capsys)
+    binary = {"crates/app/src/main.rs": '#[path = "lib.rs"]\nmod p;\nfn main() {}\n'}
+    result = validate(repository(tmp_path, core_binary, binary), capsys)
 
     assert [c for c in claims(result) if TWO_MODULES in c], claims(result)
     assert result["status"] == "UNKNOWN"

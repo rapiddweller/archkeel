@@ -11,9 +11,9 @@ from pathlib import Path
 
 from .explorer.snapshot.store import SnapshotIdentity
 from .explorer_finding import is_sha256_text
-from .explorer_records import ArtifactKind, declared_docs
+from .explorer_records import ArtifactKind, declared_docs, has_table
 from .explorer_source import Row
-from .explorer_verdict import Freshness, has_table, snapshot_freshness
+from .explorer_verdict import Freshness, snapshot_freshness
 
 _MISSING: dict[str, str] = {
     ArtifactKind.TARGET: (

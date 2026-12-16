@@ -1,6 +1,6 @@
 import type { fetchVerification } from "../api/studio-api.js";
 import type { DesignScope, UmlView } from "../design-model/contracts.js";
-import type { ReviewResponse } from "../model/review-model.js";
+import type { ReviewFinding, ReviewResponse } from "../model/review-model.js";
 import type {
   ArtifactKind, CardPositions, DeclaredEntity, MapEdge, MapResponse, Point, RelationKind, RelationOrigin, StudioItem,
 } from "../model/studio-model.js";
@@ -34,6 +34,7 @@ export type NeighborFocus = "all" | "both" | "in" | "out";
 
 // Addressable directional relationship identity preserved across Explore facets, Design, and Verification.
 export interface RelationshipContext {
+  readonly focus?: { snapshot: string; finding: ReviewFinding };
   readonly sourceId: string;
   readonly targetId: string | null;
   readonly sourceComponentId: string | null;
@@ -44,6 +45,10 @@ export interface RelationshipContext {
   readonly kind?: RelationKind | null;
   readonly scopeId?: string | null;
 }
+
+export type RelationshipSelection =
+  | { consumer: string; provider: string; finding?: never }
+  | NonNullable<RelationshipContext["focus"]>;
 
 export interface InterfaceAccessScope {
   provider: string;
@@ -125,8 +130,12 @@ export interface Workspace {
   response: MapResponse | null;
   status: "loading" | "ready" | "error";
   error: string | null;
-  levels: { modules: number; components: number; files: boolean; showFiles(value: boolean): void } | null;
+  levels: { kind: "component"; modules: number; components: number; files: boolean; showFiles(value: boolean): void }
+    | { kind: "discovery"; files: boolean; inventory: MapResponse | null; error: string | null;
+        load(): void; focus: string | null; focusFile(id: string | null): void } | null;
   facet: FacetId;
+  hideTests: boolean;
+  restoreExplore(scope: readonly StudioItem[], selection: StudioItem | null, facet: FacetId, hideTests: boolean): void;
   relationships: readonly { id: FacetId; label: string; count: number }[];
   selection: StudioItem | null;
   /** The selected interface, apart from `selection`. Only the Design mode sets it. */
@@ -135,6 +144,7 @@ export interface Workspace {
   bundle: EdgeBundle | null;
   /** Directional published relationship identity preserved across view and mode switches. */
   relationshipContext: RelationshipContext | null;
+  matchesBundle: ((bundle: EdgeBundle) => boolean) | null;
   neighborFocus: NeighborFocus;
   neighborAnchor: StudioItem | null;
   neighborRefusal: string | null;
@@ -167,12 +177,12 @@ export interface Workspace {
   /** Select the published definition with this id. The Workspace offers `goBack` afterwards. */
   openDefinition(id: string): void;
   /** Select the endpoint of a relation of the selected item. */
-  openRelated(id: string, name: string): void;
+  openRelated(id: string): void;
   goBack(): void;
   selectInterface(id: string | null): void;
   selectEdge(edge: MapEdge | null): void;
   selectBundle(bundle: EdgeBundle | null): void;
-  selectRelationship(context: RelationshipContext | null): void;
+  selectRelationship(input: RelationshipSelection): void;
   selectEntity(entity: DeclaredEntity | null): void;
   retry(): void;
   retryTree(): void;
@@ -180,6 +190,7 @@ export interface Workspace {
 
 // The Whiteboard draws one published map page. It never fetches and never decides a verdict.
 export interface WhiteboardProps {
+  presentation?: { list: boolean; change(list: boolean): void };
   levels: Workspace["levels"];
   response: MapResponse;
   artifact: ArtifactKind;
@@ -188,7 +199,7 @@ export interface WhiteboardProps {
   /** The selected relation. The Whiteboard marks its line and holds no copy of it. */
   edge: MapEdge | null;
   bundle: EdgeBundle | null;
-  relationshipContext?: RelationshipContext | null;
+  matchesBundle?: Workspace["matchesBundle"];
   neighborFocus?: NeighborFocus;
   neighborAnchor?: StudioItem | null;
   entity: DeclaredEntity | null;
@@ -221,6 +232,6 @@ export interface InspectorProps {
   onSelect(item: StudioItem): void;
   onSelectEntity(entity: DeclaredEntity | null): void;
   onOpenDefinition(id: string): void;
-  onOpenRelated(id: string, name: string): void;
+  onOpenRelated(id: string): void;
   onBack(): void;
 }

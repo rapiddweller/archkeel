@@ -52,17 +52,6 @@ pub(super) fn escape(node: P<Node>) -> Option<P<Node>> {
     Some(node)
 }
 
-pub(super) fn escape_access(binding: P<Node>) -> P<Node> {
-    let outer = enclosing(binding);
-    outer
-        .parent()
-        .filter(|parent| {
-            parent.kind() == Kind::ElementAccessExpression
-                && parent.as_element_access_expression().expression() == outer
-        })
-        .unwrap_or(binding)
-}
-
 fn observes_type_or_truthiness(parent: P<Node>, operand: P<Node>) -> bool {
     match parent.kind() {
         Kind::TypeOfExpression => true,
@@ -76,25 +65,11 @@ fn observes_type_or_truthiness(parent: P<Node>, operand: P<Node>) -> bool {
     }
 }
 
-pub(super) fn could_create_loader(call: P<Node>) -> bool {
-    let outer = enclosing(call);
-    let Some(parent) = outer.parent() else {
-        return true;
-    };
-    if parent.kind() == Kind::ExpressionStatement {
-        return false;
-    }
-    if let Some((object, name)) = member(parent).filter(|(object, _)| *object == outer) {
-        return name == "createRequire" && object == outer;
-    }
-    true
-}
-
 pub(super) fn unwrap(node: P<Node>) -> P<Node> {
     skip_outer_expressions(node, OuterExpressionKinds::All)
 }
 
-pub(super) fn member(node: P<Node>) -> Option<(P<Node>, &'static str)> {
+fn member(node: P<Node>) -> Option<(P<Node>, &'static str)> {
     match node.kind() {
         Kind::PropertyAccessExpression => {
             let access = node.as_property_access_expression();

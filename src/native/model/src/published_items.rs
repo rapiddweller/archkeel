@@ -7,6 +7,7 @@
 //! (`published.rs`) judges them.
 
 use archkeel_contract::PublicItemKind;
+use archkeel_facts::data::entry_points::EntryEvidence;
 use archkeel_facts::envelope::Facts;
 use archkeel_facts::{Record, Section, SymbolFact};
 
@@ -25,6 +26,8 @@ pub struct PublicItem {
     pub evidence: Vec<String>,
     /// False when the collector does not read the name: a macro call gives it (AD-718).
     pub named: bool,
+    /// Manifest keys bound to this function by the linked collector.
+    pub console_scripts: Vec<EntryEvidence>,
 }
 
 /// The kind of a symbol record; a method is a member, not an item.
@@ -46,7 +49,7 @@ fn kind_of(fact: &SymbolFact) -> Option<PublicItemKind> {
 }
 
 /// The public module-level items of the symbol facts, in reply order.
-pub(crate) fn items(facts: &Facts) -> Vec<PublicItem> {
+pub(crate) fn items(facts: &Facts, linked: bool) -> Vec<PublicItem> {
     let records: &[Record<SymbolFact>] = facts
         .sections
         .iter()
@@ -55,7 +58,10 @@ pub(crate) fn items(facts: &Facts) -> Vec<PublicItem> {
             _ => None,
         })
         .unwrap_or(&[]);
-    records.iter().filter_map(item).collect()
+    records
+        .iter()
+        .filter_map(|record| item(record, linked))
+        .collect()
 }
 
 /// The module, name, parent and visibility of a symbol record, whatever its kind: the parent is
@@ -124,9 +130,10 @@ pub(crate) fn declared(facts: &Facts) -> std::collections::HashSet<(String, Stri
         .collect()
 }
 
-fn item(record: &Record<SymbolFact>) -> Option<PublicItem> {
-    let kind = kind_of(record.payload())?;
-    let (module, name, top, visibility, basis) = fields(record.payload());
+fn item(record: &Record<SymbolFact>, linked: bool) -> Option<PublicItem> {
+    let symbol = record.payload();
+    let kind = kind_of(symbol)?;
+    let (module, name, top, visibility, basis) = fields(symbol);
     let named = basis != "macro_call";
     (top && visibility == "public").then(|| PublicItem {
         fact_id: record.fact_id().as_str().to_owned(),
@@ -134,6 +141,10 @@ fn item(record: &Record<SymbolFact>) -> Option<PublicItem> {
         module: module.to_owned(),
         name: name.to_owned(),
         kind,
+        console_scripts: match symbol {
+            SymbolFact::Function(data) if linked => data.console_scripts.clone(),
+            _ => Vec::new(),
+        },
         evidence: record
             .evidence_ids
             .iter()
@@ -191,6 +202,22 @@ mod tests {
     }
 
     #[test]
+    fn saved_symbols_cannot_supply_a_live_console_user() {
+        let mut function = record("SYM-1", "app", "main", "app.main", "declared", false);
+        let proof = super::EntryEvidence {
+            path: "pyproject.toml".into(),
+            key: Some("project.scripts.tool".into()),
+        };
+        function
+            .callable_mut()
+            .unwrap()
+            .console_scripts
+            .push(proof.clone());
+        assert_eq!(item(&function, true).unwrap().console_scripts, [proof]);
+        assert!(item(&function, false).unwrap().console_scripts.is_empty());
+    }
+
+    #[test]
     fn inline_private_mod_items_are_not_module_level_while_top_level_and_macro_calls_stay() {
         let inline_fn = record(
             "SYM-1",
@@ -200,7 +227,7 @@ mod tests {
             "declared",
             false,
         );
-        assert!(item(&inline_fn).is_none());
+        assert!(item(&inline_fn, true).is_none());
 
         let sealed_trait = record(
             "SYM-2",
@@ -210,7 +237,7 @@ mod tests {
             "declared",
             true,
         );
-        assert!(item(&sealed_trait).is_none());
+        assert!(item(&sealed_trait, true).is_none());
 
         let top_fn = record(
             "SYM-3",
@@ -220,7 +247,7 @@ mod tests {
             "declared",
             false,
         );
-        let found = item(&top_fn).expect("top-level pub fn");
+        let found = item(&top_fn, true).expect("top-level pub fn");
         assert_eq!(
             (found.module.as_str(), found.name.as_str(), found.named),
             ("native.provider", "secret_op", true)
@@ -234,7 +261,7 @@ mod tests {
             "macro_call",
             false,
         );
-        let found_macro = item(&macro_item).expect("unread macro_call item stays");
+        let found_macro = item(&macro_item, true).expect("unread macro_call item stays");
         assert!(!found_macro.named);
     }
 }

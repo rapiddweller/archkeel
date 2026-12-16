@@ -44,6 +44,7 @@ fn python_scripts_and_a_main_module_each_carry_their_evidence() {
     ]);
     let found = read(
         &root,
+        None,
         Profile::Python,
         &[
             ("pkg.__main__", "pkg/__main__.py"),
@@ -74,14 +75,14 @@ fn python_scripts_and_a_main_module_each_carry_their_evidence() {
 #[test]
 fn a_python_project_without_entry_evidence_has_an_empty_proven_read() {
     let (_base, root) = tree(&[("pkg/a.py", "x = 1\n")]);
-    let found = read(&root, Profile::Python, &scanned(&["pkg/a.py"])).unwrap();
+    let found = read(&root, None, Profile::Python, &scanned(&["pkg/a.py"])).unwrap();
     assert_eq!(found, EntryPoints::default());
 }
 
 #[test]
 fn an_unreadable_pyproject_is_unread_not_empty() {
     let (_base, root) = tree(&[("pyproject.toml", "[project\n")]);
-    let found = read(&root, Profile::Python, &[]).unwrap();
+    let found = read(&root, None, Profile::Python, &[]).unwrap();
     assert!(found.entries.is_empty());
     assert_eq!(found.unread, ["pyproject.toml: cannot be read"]);
 }
@@ -105,7 +106,7 @@ fn cargo_bins_are_declared_and_the_default_files_are_observed() {
         "app/src/bin/nested/main.rs",
         "app/src/lib.rs",
     ];
-    let found = read(&root, Profile::Rust, &scanned(&files)).unwrap();
+    let found = read(&root, None, Profile::Rust, &scanned(&files)).unwrap();
     assert_eq!(
         names(&found),
         [
@@ -138,6 +139,7 @@ fn autobins_false_and_a_declared_name_suppress_the_observed_file() {
     ]);
     let found = read(
         &root,
+        None,
         Profile::Rust,
         &scanned(&["a/src/main.rs", "b/src/main.rs"]),
     )
@@ -152,9 +154,28 @@ fn autobins_false_and_a_declared_name_suppress_the_observed_file() {
 #[test]
 fn a_rust_manifest_that_cannot_be_parsed_is_unread() {
     let (_base, root) = tree(&[("Cargo.toml", "[package\n"), ("src/main.rs", "")]);
-    let found = read(&root, Profile::Rust, &scanned(&["src/main.rs"])).unwrap();
+    let found = read(&root, None, Profile::Rust, &scanned(&["src/main.rs"])).unwrap();
     assert!(found.entries.is_empty());
     assert_eq!(found.unread, ["Cargo.toml: cannot be parsed"]);
+}
+
+#[test]
+fn nested_package_does_not_inherit_the_repository_command() {
+    let (_base, root) = tree(&[
+        ("package.json", r#"{"bin":{"parent":"main.js"}}"#),
+        ("web/package.json", r#"{"bin":{"web":"run.js"}}"#),
+    ]);
+    let files = scanned(&["web/src/main.ts"]);
+    let found = read(
+        &root,
+        Some("web/tsconfig.json"),
+        Profile::TypeScript,
+        &files,
+    )
+    .unwrap();
+    assert_eq!(found.entries.len(), 1);
+    assert_eq!(found.entries[0].name, "web");
+    assert_eq!(found.entries[0].evidence.path, "web/package.json");
 }
 
 #[test]
@@ -172,6 +193,7 @@ fn package_json_declares_bin_and_main() {
     ]);
     let found = read(
         &root,
+        None,
         Profile::TypeScript,
         &scanned(&["src/index.ts", "tools/run.ts"]),
     )
@@ -194,7 +216,7 @@ fn package_json_declares_bin_and_main() {
 #[test]
 fn a_package_json_that_cannot_be_read_is_unread() {
     let (_base, root) = tree(&[("package.json", "{\"bin\": 3, \"main\": []}")]);
-    let found = read(&root, Profile::TypeScript, &[]).unwrap();
+    let found = read(&root, None, Profile::TypeScript, &[]).unwrap();
     assert!(found.entries.is_empty());
     assert_eq!(found.unread.len(), 2);
 }
@@ -202,7 +224,7 @@ fn a_package_json_that_cannot_be_read_is_unread() {
 #[test]
 fn a_language_without_a_reader_has_no_list() {
     let (_base, root) = tree(&[("pubspec.yaml", "name: x\n")]);
-    assert_eq!(read(&root, Profile::Dart, &[]), None);
+    assert_eq!(read(&root, None, Profile::Dart, &[]), None);
 }
 
 #[test]
@@ -231,7 +253,7 @@ fn a_declared_path_or_an_edition_2015_package_with_bins_hides_the_default_files(
         "old/src/bin/extra.rs",
         "inherited/src/main.rs",
     ]);
-    let found = read(&root, Profile::Rust, &files).unwrap();
+    let found = read(&root, None, Profile::Rust, &files).unwrap();
     assert_eq!(
         names(&found),
         [
@@ -250,7 +272,7 @@ fn an_edition_2015_package_without_bins_still_finds_its_default_files() {
         ("Cargo.toml", "[package]\nname = \"demo\"\n"),
         ("src/main.rs", ""),
     ]);
-    let found = read(&root, Profile::Rust, &scanned(&["src/main.rs"])).unwrap();
+    let found = read(&root, None, Profile::Rust, &scanned(&["src/main.rs"])).unwrap();
     assert_eq!(
         names(&found),
         [(EntryKind::CargoBin, EntryBasis::Observed, "demo")]
@@ -269,7 +291,7 @@ fn a_scoped_package_name_installs_its_last_part_as_the_command() {
             "{\"name\":\"@acme/multi\",\"bin\":{\"@acme/one\":\"one.js\"}}",
         ),
     ]);
-    let found = read(&root, Profile::TypeScript, &scanned(&["x/a.ts"])).unwrap();
+    let found = read(&root, None, Profile::TypeScript, &scanned(&["x/a.ts"])).unwrap();
     assert_eq!(
         names(&found),
         [
@@ -300,7 +322,7 @@ fn a_dot_prefixed_file_is_no_default_binary() {
         "src/bin/.dir/main.rs",
         "src/bin/shown.rs",
     ]);
-    let found = read(&root, Profile::Rust, &files).unwrap();
+    let found = read(&root, None, Profile::Rust, &files).unwrap();
     assert_eq!(
         names(&found),
         [(EntryKind::CargoBin, EntryBasis::Observed, "shown")]

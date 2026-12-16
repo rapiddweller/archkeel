@@ -1,6 +1,5 @@
 import { Background, Controls, getViewportForBounds, Panel, ReactFlow, useNodesInitialized, useReactFlow, useStore, type NodeChange, type XYPosition } from "@xyflow/react";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import "@xyflow/react/dist/style.css";
 import "./uml.css";
 import type { Placement, Route } from "./placement.js";
 import { usePlacement } from "./use-placement.js";

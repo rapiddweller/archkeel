@@ -1,13 +1,18 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { StudioItem } from "../model/studio-model.js";
 import type { WhiteboardProps } from "../workspace/contracts.js";
 import { canOpenScope } from "../workspace/workspace-state.js";
-import { classifierLabel, fileLabel, folderPath, itemName } from "./card-details.js";
+import { classifierLabel, fileLabel, folderPath, itemName, languageName } from "./card-details.js";
 import { ItemCard, NodeActions } from "./nodes.js";
 import "./structure.css";
-import { LanguageMarks } from "./LanguageMarks.js";
+import { LanguageMarks, publishedLanguages } from "./LanguageMarks.js";
 
 type Props = Pick<WhiteboardProps, "response" | "selectedId" | "onOpen" | "onSelect" | "onSelectBundle">;
+
+function matchesItem(item: StudioItem, filter: string) {
+  return !filter || [item.name, item.display_name, item.path].some(value => value?.toLowerCase().includes(filter)) ||
+    publishedLanguages(item).some(value => value.toLowerCase() === filter);
+}
 
 function ItemIcon({ folder }: { folder: boolean }) {
   return <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
@@ -36,8 +41,7 @@ export function StructureInventory({ response, selectedId, onOpen, onSelect, car
   const matches = response.items.filter(item => {
     const kind = classifierLabel(item);
     if (cards && item.module) kinds.set(kind, (kinds.get(kind) ?? 0) + 1);
-    return (!selectedKind || kind === selectedKind) && (!filter ||
-      [itemName(item), item.path, kind, item.name].some(value => value?.toLowerCase().includes(filter)));
+    return (!selectedKind || kind === selectedKind) && (matchesItem(item, filter) || kind.toLowerCase().includes(filter));
   });
   for (const item of [...response.groups, ...matches]) {
     const parent = item.layer_group ?? item.parent;
@@ -141,7 +145,7 @@ export function StructureInventory({ response, selectedId, onOpen, onSelect, car
             aria-pressed={kind === selectedKind} onClick={() => setKind(kind)}>
             {headings.get(kind) ?? kind} ({count})</button>)}
         </nav>}
-        <input type="search" aria-label="Filter this scope" placeholder="Filter by name, kind or path"
+        <input type="search" aria-label="Filter this scope" placeholder="Name, kind, path or language"
           value={query} onChange={event => setQuery(event.currentTarget.value)} />
         <span aria-live="polite">{matches.length} of {response.items.length}</span>
       </header>}
@@ -149,6 +153,97 @@ export function StructureInventory({ response, selectedId, onOpen, onSelect, car
         : branch(response.parent)}
     </section>
   </NodeActions.Provider>;
+}
+
+function fileGroups(items: readonly StudioItem[], filter: string) {
+  const folders = new Map<string, StudioItem[]>();
+  for (const item of items) {
+    if (!matchesItem(item, filter)) continue;
+    const folder = folderPath(item) ?? "Path unpublished";
+    const files = folders.get(folder) ?? [];
+    files.push(item);
+    folders.set(folder, files);
+  }
+  const groups = [...folders].sort(([a], [b]) => a.localeCompare(b));
+  for (const [, files] of groups) files.sort((a, b) => fileLabel(a).localeCompare(fileLabel(b)));
+  return groups;
+}
+
+export function UndrawnEvidence({ empty, label, records, entries, onSelectEdge, children }: Pick<WhiteboardProps, "onSelectEdge"> & {
+  entries: ReadonlyMap<string, StudioItem>;
+  empty: boolean; label: string; records: Props["response"]["edges"]; children: ReactNode;
+}) {
+  const [count, setCount] = useState(25);
+  return <details className="ak-evidence-list" open={empty}>
+    <summary>{label} · {records.length} records without a drawable connection</summary>
+    <section className="ak-inventory" aria-label="Relationship evidence">
+      <section className="ak-inventory-section">
+        <h3>{label} · {records.length} records</h3>
+        <div className="ak-wb-page-count">{children}</div>
+        <ul>{records.slice(0, count).map(record =>
+          <li key={record.id}><button type="button" className="ak-inventory-item" data-relation-id={record.id}
+            onClick={() => onSelectEdge(record)}>
+            <span>{record.source === record.target && entries.get(record.source)?.collapsed
+              ? `Within ${entries.get(record.source)?.path ?? entries.get(record.source)?.name}`
+              : <>{record.source_display_name ?? record.source_name ?? record.source} → {record.target_display_name ?? record.target_name ?? record.target ?? "Unresolved"}</>}</span>
+            <small>{record.scope_class} · {record.reason ?? record.resolution} · {record.count ?? 1} underlying</small>
+          </button></li>)}</ul>
+        {records.length > count && <button type="button" onClick={() => setCount(count + 25)}>
+          Show more ({records.length - count} remaining)</button>}
+      </section>
+    </section>
+  </details>;
+}
+
+export function DiscoveryOverview({ response, onFocus, children, levels }: Pick<Props, "response"> & {
+  onFocus(id: string): void; children: ReactNode; levels: Extract<WhiteboardProps["levels"], { kind: "discovery" }>;
+}) {
+  const [query, setQuery] = useState("");
+  const filter = query.trim().toLowerCase();
+  const matches = filter ? levels.inventory?.items.filter(item => matchesItem(item, filter)) : [];
+  const coverage = response.coverage;
+  const incomplete = !response.scope_complete || response.scope_truncated || coverage?.truncated || !!coverage?.gaps?.length ||
+    coverage?.complete === false || (response.total != null && response.items.length < response.total);
+  return <section className="ak-discovery" aria-label="System overview">
+    <header>
+      <b>{response.module_total == null ? "Module count unknown" : `${response.module_total.toLocaleString()} indexed modules`}</b>
+      {levels.focus && <span role="status">Loading module connections…</span>}
+      {levels.error && <span role="alert">{levels.error} <button type="button" onClick={levels.load}>Retry</button></span>}
+      {coverage?.call_coverage_partial && <strong>Partial call coverage</strong>}
+      {incomplete ? <strong>Incomplete scope</strong> :
+        (coverage?.complete !== true || coverage.truncated !== false) && <strong>Coverage unknown</strong>}
+      {!!coverage?.gaps?.length && <details name="discovery-coverage" aria-label="Coverage gaps" onToggle={event => {
+        if (event.currentTarget.open) setQuery("");
+      }}>
+        <summary>Coverage gaps · summary</summary>
+        <ul>{coverage.gaps.map((gap, index) => <li key={index}>{gap}</li>)}</ul>
+      </details>}
+      {!!coverage?.parts?.length && <details name="discovery-coverage" aria-label="Scan coverage" onToggle={event => {
+        if (event.currentTarget.open) setQuery("");
+      }}>
+        <summary>Scan coverage</summary>
+        <ul>{coverage.parts.map(({ part, language, files_indexed }, index) => <li key={index}>
+          {part && `${part} · `}{language ? languageName(language) : "Language unknown"} ·
+          {" "}Indexed module paths: {files_indexed?.toLocaleString() ?? "unknown"}
+        </li>)}</ul>
+      </details>}
+      <input type="search" aria-label="Find file" placeholder="File, folder or language" value={query}
+        onChange={event => {
+          setQuery(event.currentTarget.value);
+          if (event.currentTarget.value.trim()) levels.load();
+        }} />
+      {filter && !levels.error && <ul aria-label="Matching files">
+        {!matches?.length && <li role="status">{matches ? "No matching files in the indexed modules." : "Loading modules…"}</li>}
+        {matches?.map(item => <li key={item.id}>
+          <button type="button" className="ak-inventory-item" onClick={() => onFocus(item.id)}>
+            <span>{item.part && `${item.part} · `}{item.path ?? itemName(item)}</span>
+            <LanguageMarks item={item} />
+          </button>
+        </li>)}
+      </ul>}
+    </header>
+    {children}
+  </section>;
 }
 
 export function ModuleNavigator({ items, anchor, onFocus }: {
@@ -160,18 +255,9 @@ export function ModuleNavigator({ items, anchor, onFocus }: {
   useEffect(() => {
     activeFile.current?.scrollIntoView({ block: "nearest" });
   }, [anchor, filter]);
-  const folders = new Map<string, StudioItem[]>();
-  for (const item of items) {
-    if (filter && ![item.name, item.path, item.display_name].some(value => value?.toLowerCase().includes(filter))) continue;
-    const folder = folderPath(item) ?? "Path unpublished";
-    const list = folders.get(folder) ?? [];
-    list.push(item);
-    folders.set(folder, list);
-  }
-  const groups = [...folders].sort(([a], [b]) => a.localeCompare(b));
-  for (const [, files] of groups) files.sort((a, b) => fileLabel(a).localeCompare(fileLabel(b)));
+  const groups = fileGroups(items, filter);
   return <nav className="ak-file-nav" aria-label="Diagram files">
-    <input type="search" aria-label="Find file" placeholder="Find file or folder" value={query}
+    <input type="search" aria-label="Find file" placeholder="File, folder or language" value={query}
       onChange={event => setQuery(event.currentTarget.value)} />
     {!groups.length && <span>No matching files</span>}
     <div>{groups.map(([folder, files]) => {

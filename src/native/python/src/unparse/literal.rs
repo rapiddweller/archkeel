@@ -6,7 +6,7 @@
 //! and `_str_literal_helper`, which picks the quotes of a string with the fewest escapes.
 
 use archkeel_facts::pyminor::PyMinor;
-pub(crate) use archkeel_facts::pyrepr::printable;
+use archkeel_facts::pyrepr::literal_body;
 
 /// `sys.get_int_max_str_digits()` of an isolated interpreter: `repr` of a longer `int` raises.
 const MAX_STR_DIGITS: usize = 4300;
@@ -15,23 +15,6 @@ const MAX_INT_BITS: usize = 14_300;
 
 pub(crate) const MULTI_QUOTES: [&str; 2] = ["\"\"\"", "'''"];
 pub(crate) const ALL_QUOTES: [&str; 4] = ["'", "\"", "\"\"\"", "'''"];
-
-/// `c.encode("unicode_escape").decode("ascii")` of one character.
-fn unicode_escape(c: char, out: &mut String) {
-    let point = u32::from(c);
-    match c {
-        '\\' => out.push_str("\\\\"),
-        '\t' => out.push_str("\\t"),
-        '\n' => out.push_str("\\n"),
-        '\r' => out.push_str("\\r"),
-        _ if point < 0x20 || (0x7f..0x100).contains(&point) => {
-            out.push_str(&format!("\\x{point:02x}"));
-        }
-        _ if point < 0x80 => out.push(c),
-        _ if point < 0x1_0000 => out.push_str(&format!("\\u{point:04x}")),
-        _ => out.push_str(&format!("\\U{point:08x}")),
-    }
-}
 
 /// `repr()` of a `str` in the Python of `minor` (`unicode_repr`).
 pub(crate) fn repr_str(text: &str, minor: PyMinor) -> String {
@@ -209,16 +192,7 @@ pub(crate) fn literal_helper(
     escape_special_whitespace: bool,
     minor: PyMinor,
 ) -> Quotes {
-    let mut escaped = String::with_capacity(text.len());
-    for c in text.chars() {
-        if !escape_special_whitespace && (c == '\n' || c == '\t') {
-            escaped.push(c);
-        } else if c == '\\' || !printable(c, minor) {
-            unicode_escape(c, &mut escaped);
-        } else {
-            escaped.push(c);
-        }
-    }
+    let mut escaped = literal_body(text, escape_special_whitespace, minor);
     let mut possible: Vec<&'static str> = quote_types.to_vec();
     if escaped.contains('\n') {
         possible.retain(|quote| MULTI_QUOTES.contains(quote));

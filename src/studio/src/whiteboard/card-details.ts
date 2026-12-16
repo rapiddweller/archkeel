@@ -2,6 +2,15 @@ import { classifierLabel, type StudioItem } from "../model/studio-model.js";
 
 export { classifierLabel };
 
+export const languages = new Map([
+  ["python", ["Py", "Python"]], ["typescript", ["TS", "TypeScript"]],
+  ["rust", ["Rust", "Rust"]], ["dart", ["Da", "Dart"]],
+]);
+
+export function languageName(language: string) {
+  return languages.get(language.toLowerCase())?.[1] ?? language;
+}
+
 export const metricColors = {
   normal: "var(--pass-text)", warning: "var(--unknown-text)", high: "var(--accent-text)",
   critical: "var(--fail-text)", unknown: "var(--ink-muted)",
@@ -37,6 +46,7 @@ export function cardDetails(item: StudioItem, observed = false): string[] {
       return shown;
     }
     case "directory":
+    case "file_group":
     case "layer":
       return item.module_count == null ? [] : [`${item.module_count} ${item.module_count === 1 ? "module" : "modules"}`];
     case "method":
@@ -61,10 +71,11 @@ export function cardKind(item: StudioItem, observed: boolean) {
   if (item.module || item.class_kind) return `«${classifierLabel(item)}»`;
   if (item.kind === "file_group") return "Inventory range";
   if (item.kind !== "directory" && !(observed && item.kind === "component")) return `«${item.kind}»`;
-  const languages = item.languages?.length ? item.languages : item.language ? [item.language] : [];
-  const known = !item.language_unknown && languages.length > 0;
-  const kind = item.kind === "directory" ? "Directory" : "Package group";
-  return `${kind} · ${known ? languages.join(", ") : [...languages, "language unknown"].join(", ")}`;
+  const published = item.languages?.length ? item.languages : item.language ? [item.language] : [];
+  const part = observed && item.kind === "directory" && item.part;
+  const names = part ? published.map(languageName) : published;
+  const kind = part || (item.kind === "directory" ? "Directory" : "Package group");
+  return `${kind} · ${item.language_unknown || !names.length ? [...names, "language unknown"].join(", ") : names.join(", ")}`;
 }
 
 export function itemName(item: StudioItem) {

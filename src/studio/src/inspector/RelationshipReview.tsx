@@ -1,7 +1,7 @@
 import type {
-  ReviewLocation, ReviewObservedAccess, ReviewResponse,
+  ReviewFinding, ReviewLocation, ReviewObservedAccess, ReviewResponse,
 } from "../model/review-model.js";
-import type { InterfaceAccessScope, ReviewState } from "../workspace/contracts.js";
+import type { InterfaceAccessScope, RelationshipContext, ReviewState } from "../workspace/contracts.js";
 import { Source } from "./Source.js";
 
 function shortRev(value: string | null): string {
@@ -25,13 +25,16 @@ function emptyPage(total: number | null) {
 }
 
 function LocationButtons({
-  locations, prefix, references, snapshot,
-}: { locations: readonly ReviewLocation[]; prefix: string; references?: readonly (string | null)[]; snapshot: string }) {
+  locations, prefix, references, snapshot, focused,
+}: { locations: readonly ReviewLocation[]; prefix: string; references?: readonly (string | null)[]; snapshot: string; focused?: boolean }) {
   if (locations.length === 0) return <span className="inspector-muted">Site location not published.</span>;
+  const selected = focused
+    ? locations.findIndex((loc, idx) => Boolean(references === undefined ? loc.reference : references[idx]))
+    : -1;
   return <ul className="inspector-review-locations">
     {locations.map((loc, idx) => (
       <li key={`${prefix}:${loc.path}:${loc.line}:${idx}`}>
-        <Source snapshot={snapshot} reference={references === undefined ? loc.reference : references[idx]} path={loc.path} line={Math.max(1, loc.line)} label={`${loc.path}:${loc.line}`} />
+        <Source snapshot={snapshot} autoOpen={idx === selected} reference={references === undefined ? loc.reference : references[idx]} path={loc.path} line={Math.max(1, loc.line)} label={`${loc.path}:${loc.line}`} />
       </li>
     ))}
   </ul>;
@@ -102,13 +105,42 @@ function BoundarySummary({ data }: { data: ReviewResponse }) {
   </details>;
 }
 
-export function RelationshipReview({
-  review,
-  mode = "pair",
-}: {
+function FindingDetails({ finding, snapshot, focused }: {
+  finding: ReviewFinding; snapshot: string; focused?: boolean;
+}) {
+  const evidence = Array.isArray(finding.evidence) ? finding.evidence.filter(id => typeof id === "string") : [];
+  return <>
+    <div><strong>{finding.id ?? "ID not published"}</strong> · <code>{finding.rule}</code> · {finding.cause}</div>
+    {(focused || !finding.id || !finding.locations.length) && <>
+      <div className="inspector-muted">Source: <code>{finding.source || "not published"}</code></div>
+      <div className="inspector-muted">Target: <code>{finding.target || "not published"}</code></div>
+      {evidence.length > 0 && <div className="inspector-muted">Evidence IDs: <code>{evidence.join(", ")}</code></div>}
+    </>}
+    {finding.observed_binding && <div className="inspector-muted">Observed binding: <code>{finding.observed_binding}</code></div>}
+    {finding.contract_declaration && <div className="inspector-muted">Contract declaration: <code>{finding.contract_declaration}</code></div>}
+    {finding.guidance && <div className="inspector-muted" data-finding-guidance="">Fix: {finding.guidance}</div>}
+    <LocationButtons snapshot={snapshot} locations={finding.locations} references={finding.source_references}
+      prefix={finding.id ?? "finding"} focused={focused} />
+  </>;
+}
+
+export function RelationshipReview({ review, mode = "pair", focus, snapshot }: {
   review: ReviewState;
   mode?: "pair" | "component";
+  focus?: RelationshipContext["focus"];
+  snapshot?: string;
 }) {
+  // The selected finding may be outside the bounded relationship page.
+  return <>
+    {focus && focus.snapshot === snapshot && <section aria-label="Selected finding" className="inspector-review">
+      <h3>Selected finding</h3>
+      <FindingDetails finding={focus.finding} snapshot={focus.snapshot} focused />
+    </section>}
+    <ScopeReview review={review} mode={mode} />
+  </>;
+}
+
+function ScopeReview({ review, mode }: { review: ReviewState; mode: "pair" | "component" }) {
   if (review.status === "idle") return null;
   if (review.status === "loading" && !review.data) {
     return <section className="inspector-review" aria-label="Architecture intent vs implementation">
@@ -162,17 +194,7 @@ export function RelationshipReview({
           <ul className="inspector-review-list">
             {data.findings.map((finding, idx) => (
               <li key={finding.id ?? `${finding.rule}:${idx}`} className="inspector-review-item" data-finding-id={finding.id ?? ""} data-requires-cause={finding.requires_cause?.kind ?? ""}>
-                <div>
-                  <strong>{finding.id ?? "finding"}</strong> · <code>{finding.rule}</code> · {finding.cause}
-                </div>
-                {finding.observed_binding ? (
-                  <div className="inspector-muted">Observed binding: <code>{finding.observed_binding}</code></div>
-                ) : null}
-                {finding.contract_declaration ? (
-                  <div className="inspector-muted">Contract declaration: <code>{finding.contract_declaration}</code></div>
-                ) : null}
-                {finding.guidance ? <div className="inspector-muted" data-finding-guidance="">Fix: {finding.guidance}</div> : null}
-                <LocationButtons snapshot={data.snapshot} locations={finding.locations} references={finding.source_references} prefix={`finding-${finding.id ?? idx}`} />
+                <FindingDetails finding={finding} snapshot={data.snapshot} />
               </li>
             ))}
           </ul>

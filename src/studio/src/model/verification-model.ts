@@ -1,6 +1,7 @@
 // The verification result that Studio shows: the key `verification` of the stored frame, as the core publishes it
 // (native/report/src/verification.rs). The client reads these fields and decides, counts and invents nothing.
-export type VerdictWord = "PASS" | "CONDITIONAL_PASS" | "UNKNOWN" | "FAIL";
+export const verdictWords = ["PASS", "CONDITIONAL_PASS", "UNKNOWN", "FAIL"] as const;
+export type VerdictWord = typeof verdictWords[number];
 
 // `current`: the snapshot matches the tree now. `historical`: it does not, or its identity is not known.
 // `discovery`: a scan without a verdict.
@@ -33,10 +34,17 @@ export interface VerificationFinding {
   source_references?: readonly (string | null)[];
   guidance: string | null;
   from_declared_reach: boolean;
+  path?: readonly {
+    from: string; to: string; imports?: number; possible?: boolean;
+    locations?: readonly Pick<Located, "path" | "line">[];
+  }[];
 }
 
 // A coverage or contract gap: never a violation, never a dependency.
 export interface VerificationGap {
+  detail?: string | null;
+  diagnostic_group?: string;
+  diagnostic_total?: number;
   affected_rules?: readonly string[];
   evidence?: readonly string[];
   locations?: readonly Located[];
@@ -133,6 +141,7 @@ export interface VerificationPage {
   // When the snapshot was published (seconds since the epoch).
   run_at: number | null;
   has_previous?: boolean;
+  previous_snapshot?: string;
   freshness: "fresh" | "stale" | "unknown";
   changed_inputs?: readonly string[];
   changed_inputs_cut?: boolean;

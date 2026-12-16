@@ -73,7 +73,7 @@ fn unretired_capabilities(
         contract
             .signatures()
             .iter()
-            .any(|s| s.component == hold.component && s.operation == hold.item)
+            .any(|s| s.component == hold.component && s.declaration == hold.item)
     };
     let types = contract.declared_types();
     let constants = contract.declared_constants();

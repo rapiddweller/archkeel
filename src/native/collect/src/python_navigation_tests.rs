@@ -23,9 +23,9 @@ fn navigation_to_a_decorated_function_is_incomplete_without_a_definition_record(
     let request: archkeel_facts::request::Request = serde_json::from_str(&request(&tree)).unwrap();
     let (reply, coverage) = archkeel_python_collector::typed_reply_with_navigation(
         &request.python().unwrap(),
-        &archkeel_python_collector::BUILD,
         true,
         &[],
+        None,
     )
     .unwrap();
     assert!(!reply
@@ -72,9 +72,9 @@ fn navigation_candidates_must_cite_existing_locations() {
     let request: archkeel_facts::request::Request = serde_json::from_str(&request(&tree)).unwrap();
     let (original, _) = archkeel_python_collector::typed_reply_with_navigation(
         &request.python().unwrap(),
-        &archkeel_python_collector::BUILD,
         true,
         &[],
+        None,
     )
     .unwrap();
     let output = original
@@ -196,9 +196,9 @@ fn imported_class_navigation_survives_typed_and_saved_validation() {
     let request: archkeel_facts::request::Request = serde_json::from_str(&request(&tree)).unwrap();
     let (reply, _) = archkeel_python_collector::typed_reply_with_navigation(
         &request.python().unwrap(),
-        &archkeel_python_collector::BUILD,
         true,
         &[],
+        None,
     )
     .unwrap();
     assert!(reply.facts.source_call_candidates.iter().any(|candidate| {
@@ -248,9 +248,9 @@ fn a_real_import_id_cannot_be_substituted_for_another_alias_of_the_same_class() 
     let request: archkeel_facts::request::Request = serde_json::from_str(&request(&tree)).unwrap();
     let (original, _) = archkeel_python_collector::typed_reply_with_navigation(
         &request.python().unwrap(),
-        &archkeel_python_collector::BUILD,
         true,
         &[],
+        None,
     )
     .unwrap();
     let candidates = &original.facts.source_call_candidates;
@@ -320,9 +320,9 @@ fn a_qualified_call_cannot_borrow_the_other_import_site() {
     let request: archkeel_facts::request::Request = serde_json::from_str(&request(&tree)).unwrap();
     let (original, _) = archkeel_python_collector::typed_reply_with_navigation(
         &request.python().unwrap(),
-        &archkeel_python_collector::BUILD,
         true,
         &[],
+        None,
     )
     .unwrap();
     let first = original
@@ -356,9 +356,9 @@ fn a_same_named_method_in_another_class_is_not_the_binding() {
     let request: archkeel_facts::request::Request = serde_json::from_str(&request(&tree)).unwrap();
     let (original, _) = archkeel_python_collector::typed_reply_with_navigation(
         &request.python().unwrap(),
-        &archkeel_python_collector::BUILD,
         true,
         &[],
+        None,
     )
     .unwrap();
     let candidates = &original.facts.source_call_candidates;
@@ -419,9 +419,9 @@ fn a_receiver_call_cannot_borrow_another_method_of_the_same_class() {
     let request: archkeel_facts::request::Request = serde_json::from_str(&request(&tree)).unwrap();
     let (original, _) = archkeel_python_collector::typed_reply_with_navigation(
         &request.python().unwrap(),
-        &archkeel_python_collector::BUILD,
         true,
         &[],
+        None,
     )
     .unwrap();
     let candidates = &original.facts.source_call_candidates;

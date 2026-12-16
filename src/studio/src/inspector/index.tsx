@@ -97,7 +97,7 @@ export function Inspector({
       <strong>{entity.qualified_name}</strong>
       <pre>{JSON.stringify(entity, null, 2)}</pre>
     </aside> : isRelationship ? <div key={`${response.snapshot}:${relationshipContext?.consumer ?? ""}:${relationshipContext?.provider ?? ""}:${edge?.id ?? ""}`}>
-      {review ? <RelationshipReview review={review} mode="pair" /> : null}
+      {review ? <RelationshipReview review={review} mode="pair" focus={relationshipContext?.focus} snapshot={response.snapshot} /> : null}
       {bundle ? <Bundle key={`${response.snapshot}:${bundle.source.id}:${bundle.target.id}:${bundle.kind}:${bundle.origin}`} bundle={bundle} snapshot={response.snapshot} complete={response.scope_complete && complete} /> : null}
       {!bundle && edge ? <div key={`${response.snapshot}:${edge.id}`}>
         <Edge edge={edge} snapshot={response.snapshot} origin={edge.origin} />

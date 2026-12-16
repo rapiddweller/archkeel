@@ -78,7 +78,7 @@ impl Builder {
         // As for an attribute macro: the gap names the source, and the target is unseen.
         let reason =
             format!("The macro {path}! is no macro_rules! of the workspace: the scan does not read its expansion");
-        self.pair_gap(&reason, &evidence, (&source, ""), None, false);
+        self.pair_gap(&reason, &evidence, &source, "");
     }
 }
 

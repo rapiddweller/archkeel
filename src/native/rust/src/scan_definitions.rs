@@ -101,12 +101,11 @@ pub(super) fn define_item(walker: &mut Walker<'_>, item: &Item) {
             found.is_async = f.sig.asyncness.is_some();
             found.is_test = crate::attrs::test_entry(&f.attrs);
             found.body_end_line = i64::try_from(f.block.span().end().line).ok();
-            found.signature = super::signature::read(&f.sig);
-            // An attribute that is not inert can rewrite the signature (#1571).
-            if inert(&f.attrs) {}
+            found.signature = super::signature::read(&f.sig, &f.attrs, &walker.gates);
         }
         _ => {}
     }
+    exact_type(walker, item, &mut found);
     walker.out.definitions.push(found);
 }
 
@@ -119,6 +118,7 @@ fn struct_fields(
             let fields = named
                 .named
                 .iter()
+                .filter(|field| !walker.scope.excludes(&field.attrs))
                 .filter_map(|field| {
                     let ident = field.ident.as_ref()?;
                     let ty = crate::site::Site::exact(field.ty.span()).map(|s| s.excerpt);
@@ -130,20 +130,14 @@ fn struct_fields(
                     })
                 })
                 .collect();
-            let partial = if !type_inert(&item.attrs) {
-                Some("An attribute on the struct may rewrite or add fields")
-            } else if named.named.iter().any(|field| !inert(&field.attrs)) {
+            let partial = if named.named.iter().any(|field| !inert(&field.attrs)) {
                 Some("A field attribute may gate or rewrite fields")
             } else {
                 None
             };
             (fields, partial)
         }
-        syn::Fields::Unit => {
-            let partial = (!type_inert(&item.attrs))
-                .then_some("An attribute on the struct may rewrite or add fields");
-            (Vec::new(), partial)
-        }
+        syn::Fields::Unit => (Vec::new(), None),
         syn::Fields::Unnamed(_) => (Vec::new(), Some("Tuple struct fields are not read")),
     }
 }
@@ -159,10 +153,12 @@ fn enum_variants(
     walker: &Walker<'_>,
     item: &syn::ItemEnum,
 ) -> (Vec<EnumVariant>, Option<&'static str>) {
-    let mut partial = (!type_inert(&item.attrs))
-        .then_some("An attribute on the enum may rewrite or add variants");
+    let mut partial = None;
     let mut variants = Vec::with_capacity(item.variants.len());
     for variant in &item.variants {
+        if walker.scope.excludes(&variant.attrs) {
+            continue;
+        }
         if partial.is_none() && !inert(&variant.attrs) {
             partial = Some("A variant attribute may gate or rewrite variants");
         }
@@ -241,6 +237,12 @@ pub(super) fn definition(
 /// The functions and statics of an `extern` block are items of the module (#1450).
 fn foreign_items(walker: &mut Walker<'_>, block: &syn::ItemForeignMod) {
     for item in &block.items {
+        if walker
+            .scope
+            .excludes(crate::attrs::foreign_attributes(item))
+        {
+            continue;
+        }
         let (form, ident, vis) = match item {
             syn::ForeignItem::Fn(f) => (Form::Function, &f.sig.ident, &f.vis),
             syn::ForeignItem::Static(s) => (Form::Static, &s.ident, &s.vis),
@@ -249,7 +251,10 @@ fn foreign_items(walker: &mut Walker<'_>, block: &syn::ItemForeignMod) {
         };
         let mut found = definition(walker, form, ident, access(vis));
         if let syn::ForeignItem::Fn(function) = item {
-            found.signature = super::signature::read(&function.sig);
+            if super::gates::signature_inert(&block.attrs) {
+                found.signature =
+                    super::signature::read(&function.sig, &function.attrs, &walker.gates);
+            }
         }
         walker.out.definitions.push(found);
     }
@@ -283,58 +288,51 @@ pub(super) fn enter_impl(walker: &mut Walker<'_>, item: &ItemImpl) -> Holder {
 /// Keep a struct or an enum at module level that every configuration has (AD-383). A derive and
 /// a helper attribute of a derive keep the type as written only when the derive is the macro of
 /// the prelude (#1276): `use m::rewrite as derive;` makes `#[derive(..)]` an attribute macro that
-/// can rewrite the type. Such a type waits for the proof of `collect.rs` (`helper_types`).
-pub(super) fn exact_type(walker: &mut Walker<'_>, item: &Item) {
-    let (ident, attrs, is_type) = match item {
-        Item::Struct(found) => (&found.ident, &found.attrs, true),
-        Item::Enum(found) => (&found.ident, &found.attrs, true),
-        Item::Trait(found) => (&found.ident, &found.attrs, false),
+/// can rewrite the type. Only the workspace can prove the helper identity.
+fn exact_type(walker: &mut Walker<'_>, item: &Item, found: &mut Definition) {
+    let (attrs, reason) = match item {
+        Item::Struct(s) => (
+            &s.attrs,
+            "An attribute on the struct may rewrite or add fields",
+        ),
+        Item::Enum(e) => (
+            &e.attrs,
+            "An attribute on the enum may rewrite or add variants",
+        ),
+        Item::Trait(t) => (&t.attrs, "Trait associated types are not read"),
         _ => return,
     };
-    if walker.blocks() != 0 || walker.gates.gated() {
+    if type_inert(attrs) {
+        if !walker.gates.gated() {
+            walker
+                .out
+                .exact_items
+                .insert((walker.inline.clone(), found.name.clone()));
+        }
+        return;
+    }
+    // A type-level proof cannot discharge a field, variant or tuple hold.
+    if found.fields_partial.is_some() {
+        return;
+    }
+    found.fields_partial = Some(reason);
+    if walker.gates.gated() {
         return;
     }
     let helper =
         |attr: &&syn::Attribute| attr.path().is_ident("serde") || attr.path().is_ident("schemars");
-    let helpers: Vec<_> = attrs.iter().filter(helper).collect();
-    let rest: Vec<_> = attrs.iter().filter(|a| !helper(a)).cloned().collect();
-    if !type_inert(&rest) {
-        return;
-    }
-    if helpers.is_empty() {
-        let scope = walker.inline.clone();
-        walker.out.exact_items.insert((scope, plain(ident)));
-    }
-    if !is_type {
-        return;
-    }
-    let mut concerns = helper_concerns(walker, item, attrs, &helpers);
-    if let Some(derive) = attrs.iter().find(|attr| attr.path().is_ident("derive")) {
-        concerns.push(derive_concern(walker, derive));
-    }
-    if concerns.is_empty() {
-        walker.out.exact_types.insert(plain(ident));
-    } else {
-        walker.out.helper_types.push((plain(ident), concerns));
-    }
-    // The fields count only for a type that is exact or that the proof makes exact.
-}
-
-/// The proof that each helper attribute belongs to a derive of the type (#1250).
-fn helper_concerns(
-    walker: &Walker<'_>,
-    item: &Item,
-    attrs: &[syn::Attribute],
-    helpers: &[&syn::Attribute],
-) -> Vec<super::state::Concern> {
-    if helpers.is_empty() {
-        return Vec::new();
-    }
-    let tools = walker.tools && !crate::attrs::kinds::no_tools(attrs);
-    let candidates = crate::attrs::model::Context::of(item, false, tools).candidates;
-    helpers
+    let helpers: Vec<_> = attrs
         .iter()
-        .map(|attr| {
+        .enumerate()
+        .filter(|(_, a)| helper(a))
+        .collect();
+    let rest: Vec<_> = attrs.iter().filter(|a| !helper(a)).cloned().collect();
+    if helpers.is_empty() || !type_inert(&rest) {
+        return;
+    }
+    let concerns = helpers
+        .into_iter()
+        .map(|(index, attr)| {
             let mut concern = super::attributes::expansion_concern(
                 walker,
                 String::new(),
@@ -342,27 +340,15 @@ fn helper_concerns(
             );
             concern.proof = Some(crate::attrs::model::Proof::Helper {
                 namespace: plain(&attr.path().segments[0].ident),
-                candidates: candidates.clone(),
+                candidates: walker.helpers.before(index).to_vec(),
             });
             concern
         })
-        .collect()
-}
-
-/// The proof that the name `derive` of an attribute is the macro of the prelude (#1276).
-fn derive_concern(walker: &Walker<'_>, attr: &syn::Attribute) -> super::state::Concern {
-    let span = attr.path().segments[0].ident.span();
-    let mut concern = super::attributes::expansion_concern(walker, String::new(), span);
-    concern.proof = Some(crate::attrs::model::Proof::Attribute(
-        crate::attrs::model::Usage {
-            path: vec!["derive".to_owned()],
-            absolute: false,
-            complete: true,
-            block: false,
-            prelude: walker.tools,
-        },
-    ));
-    concern
+        .collect();
+    walker
+        .out
+        .helper_types
+        .push((walker.out.definitions.len(), concerns));
 }
 
 pub(super) fn enter_trait(walker: &mut Walker<'_>, item: &ItemTrait) -> Holder {
@@ -379,7 +365,13 @@ pub(super) fn define_impl_item(walker: &mut Walker<'_>, item: &syn::ImplItem) {
     }
     let owner = Owner::Impl(ty);
     match item {
-        syn::ImplItem::Fn(f) => member(walker, &f.sig, (access(&f.vis), owner), Some(&f.block)),
+        syn::ImplItem::Fn(f) => member(
+            walker,
+            &f.sig,
+            &f.attrs,
+            (access(&f.vis), owner),
+            Some(&f.block),
+        ),
         syn::ImplItem::Const(c) => {
             let mut found = definition(walker, Form::Constant, &c.ident, access(&c.vis));
             found.owner = owner;
@@ -399,7 +391,13 @@ pub(super) fn define_trait_item(walker: &mut Walker<'_>, item: &syn::TraitItem) 
     }
     let owner = Owner::Trait(name);
     match item {
-        syn::TraitItem::Fn(f) => member(walker, &f.sig, (access, owner), f.default.as_ref()),
+        syn::TraitItem::Fn(f) => member(
+            walker,
+            &f.sig,
+            &f.attrs,
+            (access, owner),
+            f.default.as_ref(),
+        ),
         syn::TraitItem::Const(c) => {
             let mut found = definition(walker, Form::Constant, &c.ident, access);
             found.owner = owner;
@@ -411,9 +409,10 @@ pub(super) fn define_trait_item(walker: &mut Walker<'_>, item: &syn::TraitItem) 
 }
 
 /// A `fn` of an `impl` or a `trait`: static unless it has a `self` parameter.
-pub(super) fn member(
+fn member(
     walker: &mut Walker<'_>,
     sig: &Signature,
+    attrs: &[syn::Attribute],
     (access, owner): (Access, Owner),
     body: Option<&syn::Block>,
 ) {
@@ -421,7 +420,7 @@ pub(super) fn member(
     found.owner = owner;
     found.receiver = sig.receiver().is_some();
     found.is_async = sig.asyncness.is_some();
-    found.signature = super::signature::read(sig);
+    found.signature = super::signature::read(sig, attrs, &walker.gates);
     found.body_end_line = body.and_then(|block| i64::try_from(block.span().end().line).ok());
     walker.out.definitions.push(found);
 }

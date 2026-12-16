@@ -246,7 +246,7 @@ self-check-run:
 	@status=0; \
 	$(UV) run --locked python tools/self_check_gate.py --run $(SYSTEM_RESULT) $(if $(NATIVE_SELFCHECK_TIMINGS),--timings "$(NATIVE_SELFCHECK_TIMINGS)") \
 		> $(SYSTEM_LOG) 2>&1 || status=$$?; \
-	$(UV) run --locked python tools/self_check_summary.py --status $$status --log $(SYSTEM_LOG); \
+	$(UV) run --locked python tools/self_check_summary.py --status $$status --log $(SYSTEM_LOG) --result $(SYSTEM_RESULT); \
 	exit $$status
 
 # AD-327: lint warnings only report; a Clippy failure fails the report.

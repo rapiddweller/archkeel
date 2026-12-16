@@ -114,7 +114,8 @@ pub(crate) fn survey(request: &DartRequest) -> Result<Survey, String> {
     let owners = parts::owners(&mut snapshot, &index, &mut gaps);
     let built = edges::edges(&mut snapshot, &index, &owners, &mut gaps);
     parts::bind_runtime_owners(&mut gaps, &index, &owners);
-    let files = file_facts(&index, &mut gaps);
+    let mut files = file_facts(&index, &mut gaps);
+    snapshot.measure_files(&mut files);
     let inputs = with_config(inputs(&found), config, packages);
     let parts: Vec<PartOwner> = owners
         .iter()

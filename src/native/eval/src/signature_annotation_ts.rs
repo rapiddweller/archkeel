@@ -266,7 +266,7 @@ fn compare_union(declared: &DeclaredType, items: &[TsType]) -> Compared {
         DeclaredType::Name(name) if name == "unit" => {
             all(items.iter().map(|item| compare_ts(declared, item)))
         }
-        DeclaredType::Result(..) => Compared::Unmapped,
+        DeclaredType::Result(..) | DeclaredType::Set(_) => Compared::Unmapped,
         _ if items.iter().any(is_nullish)
             && !items.iter().any(|i| matches!(i, TsType::Unknown)) =>
         {
@@ -338,7 +338,7 @@ fn compare_ts(declared: &DeclaredType, found: &TsType) -> Compared {
             TsType::Tuple(_) => Compared::Differ,
             _ => ts_other(found),
         },
-        DeclaredType::Result(..) => Compared::Unmapped,
+        DeclaredType::Result(..) | DeclaredType::Set(_) => Compared::Unmapped,
     }
 }
 

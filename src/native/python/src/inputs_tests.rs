@@ -21,7 +21,7 @@ fn the_source_digest_hashes_each_path_and_its_bytes_in_path_order() {
         digest: sha256_hex(b"outside"),
         role: Role::Resolution,
     };
-    let (found, digest) = inputs(&mut snapshot, &selected, &[outside]);
+    let (found, digest) = inputs(&mut snapshot, &selected, &[outside], PYPROJECT);
     let paths: Vec<(&str, Role)> = found
         .iter()
         .map(|item| (item.path.as_str(), item.role))

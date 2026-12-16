@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """The runs that one Studio served: each scan with the revision of the Contract that it evaluated.
 
-A rescan publishes a new snapshot through the one scan path. The earlier snapshots stay leased, so
+A rescan publishes a new snapshot through the one scan path. The previous snapshot stays leased, so
 Studio can show the previous run beside the current one. Nothing here evaluates and nothing here
 calculates a revision.
 """
@@ -11,12 +11,12 @@ calculates a revision.
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from contextlib import ExitStack
+from contextlib import ExitStack, nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
-from archkeel.explorer.snapshot.store import SnapshotIdentity
+from archkeel.explorer.snapshot.store import SnapshotIdentity, _replacing
 
 KEPT = 2  # the before and after workflow needs the current run and the one before it
 
@@ -45,20 +45,17 @@ class Run:
     lease: ExitStack | None = None
 
 
-def _run(path: Path, lease: ExitStack | None = None) -> Run:
-    return Run(path, path.stat().st_mtime, lease)
-
-
 def attach_rescan(
     server: _RescanTarget,
     rescan: Callable[[ExitStack], tuple[Path, SnapshotIdentity]],
     later: ExitStack,
-    on_published: Callable[[SnapshotIdentity], None] = lambda _: None,
+    on_published: Callable[[Path, SnapshotIdentity], None] | None = None,
 ) -> None:
     """Give the server its first run and its rescan: the one scan path, run again.
 
-    The server keeps the last `KEPT` runs. A run that falls out of the list is released at once."""
-    history: list[Run] = [_run(server.snapshot)]
+    Pass a dedicated stack with the first lease. It owns the last `KEPT` runs until shutdown."""
+    first = server.snapshot
+    history = [Run(first, first.stat().st_mtime, later.pop_all())]
 
     def close_leases() -> None:
         for run in history:
@@ -70,9 +67,17 @@ def attach_rescan(
     def publish_again() -> tuple[Path, tuple[Run, ...]]:
         lease = ExitStack()
         try:
-            path, identity = rescan(lease)
-            run = _run(path, lease)
-            on_published(identity)
+            oldest = history[0]
+            rotation = (
+                _replacing(oldest.path, oldest.lease)
+                if len(history) == KEPT and oldest.lease and oldest.path != history[-1].path
+                else nullcontext()
+            )
+            with rotation:
+                path, identity = rescan(lease)
+                run = Run(path, path.stat().st_mtime, lease)
+                if on_published is not None:
+                    on_published(path, identity)
         except BaseException:
             lease.close()
             raise

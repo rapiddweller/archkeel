@@ -10,13 +10,15 @@ from collections.abc import Callable, Iterator, Mapping
 from enum import Enum
 from pathlib import Path
 
+from .cli.core_explorer_identity import FingerprintResult, unpack_fingerprint
 from .cli.core_words import readable
 from .explorer.snapshot.store import SnapshotIdentity, open_snapshot, read_system_map
-from .explorer_atlas import read_atlas
 from .explorer_call_paths import code_projection, store_inventory
 from .explorer_compare import store_definition_digests
 from .explorer_elements import store_elements, store_symbols
+from .explorer_engineering import EngineeringView, read_engineering_review
 from .explorer_files import store_files
+from .explorer_filters import bool_arg, hide_test_paths, number_arg, text_arg
 from .explorer_finding import dict_list, is_sha256_text
 from .explorer_hierarchy import ElementStatus, read_element_status
 from .explorer_map import (
@@ -29,6 +31,8 @@ from .explorer_map import (
     map_search,
     map_view,
 )
+from .explorer_pages import ANSWER_BYTES, cursor_scope
+from .explorer_projections import ProjectionCache, SnapshotProjections
 from .explorer_proposals import proposals
 from .explorer_records import (
     ArtifactKind,
@@ -48,15 +52,12 @@ from .explorer_relation_publish import store_relations
 from .explorer_review import _relationship_review
 from .explorer_source import (
     _Direction,
-    _number,
     _relation_evidence,
     _source,
     _source_path,
-    _text,
     location_reference,
 )
 from .explorer_verdict import (
-    ANSWER_BYTES,
     VerdictRows,
     read_findings,
     read_rules,
@@ -66,7 +67,6 @@ from .explorer_verdict import (
     verify_snapshot,
 )
 from .explorer_verification import (
-    VerificationProjectionCache,
     grouped_findings,
     read_verification,
     read_windows,
@@ -90,6 +90,7 @@ Row = dict[str, object]
 
 class _Operation(Enum):
     ATLAS = "atlas"
+    ENGINEERING_REVIEW = "engineering_review"
     OVERVIEW = "overview"
     CHILDREN = "children"
     CONTAINING_MODULE = "containing_module"
@@ -178,17 +179,29 @@ def populate(
             "INSERT INTO element VALUES (?,?,?,?,?)", (key, name, kind, parent, json.dumps(body))
         )
 
+    def index_sites(
+        record: Mapping[str, object], assessed: Mapping[str, str] | None = None
+    ) -> None:
+        for loc in dict_list(record.get("locations")):
+            path, line = loc.get("path"), loc.get("line")
+            if not isinstance(path, str) or type(line) is not int or line < 1:
+                continue
+            if assessed is not None:
+                # A finding may cite files outside the scan. Use only its captured source digest.
+                if not is_sha256_text(digest := assessed.get(path)):
+                    continue
+                digests[path] = digest
+            reference(path, line)
+
     if topology.get("code_index"):
         topology = code_projection(topology)
     if verdict:
-        # A compiler-selected field may have no import relation at its source.
+        # Windows and compiler-selected fields may have no import relation at their source.
+        for finding in verdict.findings:
+            if finding.canonical is not None:
+                index_sites(finding.canonical, verdict.sources)
         for access in verdict.access_conformance:
-            for loc in dict_list(access.get("locations")):
-                if (
-                    isinstance(path := loc.get("path"), str)
-                    and type(line := loc.get("line")) is int
-                ):
-                    reference(path, line)
+            index_sites(access)
     store_elements(topology, element, reference)
     store_relations(
         connection, topology, store_symbols(connection, topology, element, reference), reference
@@ -213,13 +226,16 @@ def query(
     *,
     current: SnapshotIdentity | None = None,
     digests: Mapping[str, str] | None = None,
+    fingerprint: Callable[[], FingerprintResult] | None = None,
     map_pages: MapScopePages | None = None,
-    verification_cache: VerificationProjectionCache | None = None,
+    verification_cache: ProjectionCache | None = None,
 ) -> Row:
     """Serve one bounded operation against an immutable published database.
 
     A Target has null coverage and null measured counts because it has no source collection.
     """
+    if "snapshot" in args and text_arg(args, "snapshot") != path.stem:
+        raise ValueError("snapshot changed; refresh the evidence")
     with open_snapshot(path) as db:
         saved_root, coverage = db.execute("SELECT root,coverage FROM analysis").fetchone()
         if Path(saved_root) != root.resolve():
@@ -230,17 +246,63 @@ def query(
             op = _Operation(operation)
         except ValueError:
             raise ValueError("unknown operation") from None
+        hide_tests = bool_arg(args, "hide_tests")
+        if hide_tests and artifact["kind"] is not ArtifactKind.DISCOVERY:
+            raise ValueError("Test path filtering requires Discovery")
+        if hide_tests and op is _Operation.SEARCH:
+            hide_test_paths(db)
+        if op in (
+            _Operation.ENGINEERING_REVIEW,
+            _Operation.ATLAS,
+            _Operation.VERIFICATION,
+            _Operation.OVERVIEW,
+        ):
+            projections = (
+                verification_cache.for_snapshot(path)
+                if verification_cache
+                else SnapshotProjections()
+            )
+        if op is _Operation.ENGINEERING_REVIEW:
+            review_view = EngineeringView(text_arg(args, "view", EngineeringView.FINDINGS))
+            if fingerprint and review_view is not EngineeringView.CATALOG:
+                current, digests = unpack_fingerprint(fingerprint)
+            return read_engineering_review(
+                db,
+                root,
+                args,
+                path.stem,
+                current,
+                digests,
+                view=review_view,
+                kind=artifact["kind"],
+                coverage=json.loads(coverage) if coverage else {},
+                pages=projections.engineering,
+            )
         if op is _Operation.ATLAS:
             if is_target:
                 return {"snapshot": path.stem, "status": "not_available", "reason": "no scan"}
             return {
                 "snapshot": path.stem,
-                **read_atlas(
+                **projections.engineering.atlas(
                     db,
                     json.loads(coverage),
-                    (verification_cache or VerificationProjectionCache()).get_or_load(path, db)[0],
+                    projections.verification(db)[0]
+                    if artifact["kind"] is ArtifactKind.VERIFICATION
+                    else None,
+                    hide_tests=hide_tests,
                 ),
             }
+        if fingerprint and (
+            op in _ANSWERS
+            or op
+            in {
+                _Operation.RELATIONSHIP_REVIEW,
+                _Operation.VERIFICATION,
+                _Operation.PROPOSALS,
+                _Operation.WINDOWS,
+            }
+        ):
+            current, digests = unpack_fingerprint(fingerprint)
         if op is _Operation.RELATIONSHIP_REVIEW:
             return _relationship_review(
                 db,
@@ -254,11 +316,11 @@ def query(
             )
         if is_target and (op in _ANSWERS or op in {_Operation.WINDOWS, _Operation.VERIFICATION}):
             return {"snapshot": path.stem, "status": "not_available", "reason": "no verification"}
-        if op is _Operation.FINDINGS and _text(args, "group_by", ""):
+        if op is _Operation.FINDINGS and text_arg(args, "group_by", ""):
             return grouped_findings(db, root, args, path.stem, current, digests)
         if op is _Operation.VERIFICATION:
             return read_verification(
-                db, root, args, path.stem, current, digests, path=path, cache=verification_cache
+                db, root, args, path.stem, current, digests, projections=projections
             )
         if op in _ANSWERS:
             return _ANSWERS[op](db, root, args, path.stem, current, digests)
@@ -267,31 +329,32 @@ def query(
         result = {"snapshot": path.stem, "coverage": json.loads(coverage) if coverage else None}
         if op is _Operation.OVERVIEW:
             result["artifact"] = artifact
-            result["identity"] = snapshot_identity(db, artifact)
+            result["identity"] = projections.identity(lambda: snapshot_identity(db, artifact))
             if is_target:
                 target_overview(db, args, result)
         if op is _Operation.CONTAINING_MODULE:
-            return result | {"module": containing_module(db, _text(args, "parent"))}
+            return result | {"module": containing_module(db, text_arg(args, "parent"))}
         if op is _Operation.WINDOWS:
             return read_windows(db, root, args, result, current, digests)
         if op is _Operation.MAP:
-            parent = _text(args, "parent", "system")
-            view = _text(args, "view", "components")
-            focus = _text(args, "focus", "")
+            parent = text_arg(args, "parent", "system")
+            view = text_arg(args, "view", "components")
+            focus = text_arg(args, "focus", "")
             stored = None
-            if (parent, view, focus) == SYSTEM_SCOPE:
+            if not hide_tests and (parent, view, focus) == SYSTEM_SCOPE:
                 stored = read_system_map(db)
             scene = map_view(
                 db,
                 path.stem,
                 parent,
                 view,
-                _text(args, "cursor", ""),
-                _number(args, "limit", 50, 200),
+                text_arg(args, "cursor", ""),
+                number_arg(args, "limit", 50, 200),
                 focus,
                 map_pages,
                 stored,
                 measured=not is_target,
+                hide_tests=hide_tests,
             )
             if (
                 is_target
@@ -322,23 +385,24 @@ def query(
         if op is _Operation.RELATIONS and "aggregate" in args:
             aggregate = aggregate_relations(
                 db,
-                _text(args, "aggregate"),
-                _text(args, "cursor", ""),
-                _number(args, "limit", 50, 200),
+                text_arg(args, "aggregate"),
+                text_arg(args, "cursor", ""),
+                number_arg(args, "limit", 50, 200),
+                discovery=artifact["kind"] is ArtifactKind.DISCOVERY,
             )
             if is_target:
                 aggregate.update(total=None, count=None)
             return result | aggregate
         if op in {_Operation.OVERVIEW, _Operation.CHILDREN}:
-            where, params = "parent=?", [_text(args, "parent", "system")]
+            where, params = "parent=?", [text_arg(args, "parent", "system")]
         elif op is _Operation.SEARCH:
             if "id" in args:
-                where, params = "id=?", [_text(args, "id")]
+                where, params = "id=?", [text_arg(args, "id")]
             else:
-                where, params = map_search(db, _text(args, "text"), _text(args, "parent", ""))
+                where, params = map_search(db, text_arg(args, "text"), text_arg(args, "parent", ""))
         elif op is _Operation.RELATIONS:
-            direction = _text(args, "direction", "both")
-            elem = _text(args, "element")
+            direction = text_arg(args, "direction", "both")
+            elem = text_arg(args, "element")
             element_status = read_element_status(db, elem)
             result["element_status"] = element_status.value
             if args.get("scope") == "unlinked_calls":
@@ -358,16 +422,45 @@ def query(
                     params = [elem]
             if "kind" in args:
                 where += " AND kind=?"
-                params.append(_text(args, "kind"))
+                params.append(text_arg(args, "kind"))
         else:
             raise ValueError("unknown operation")
         table = "relation" if op is _Operation.RELATIONS else "element"
-        limit = _number(args, "limit", 50, 200)
-        cursor = _text(args, "cursor", "")
-        rows = db.execute(
-            f"SELECT id,body FROM {table} WHERE {where} AND id>? ORDER BY id LIMIT ?",
-            (*params, cursor, limit + 1),
-        ).fetchall()
+        limit = number_arg(args, "limit", 50, 200)
+        cursor = text_arg(args, "cursor", "")
+        prefix = ""
+        if op is _Operation.SEARCH and "id" not in args:
+            term = text_arg(args, "text")
+            identity = tuple(db.execute("SELECT revision,source,contract FROM snapshot").fetchone())
+            prefix = (
+                cursor_scope(path.stem, op.value, identity, term, args.get("parent"), hide_tests)
+                + ":"
+            )
+            if cursor:
+                if not cursor.startswith(prefix) or cursor == prefix:
+                    raise ValueError("stale or invalid search cursor")
+                cursor = cursor[len(prefix) :]
+            # Include the anchor to distinguish a missing row from the end of the result.
+            rows = db.execute(
+                "WITH ranked AS NOT MATERIALIZED ("
+                "SELECT id,body,CASE WHEN name=? OR json_extract(body,'$.display_name')=? "
+                "THEN 0 WHEN lower(name)=lower(?) OR "
+                "lower(json_extract(body,'$.display_name'))=lower(?) THEN 1 ELSE 2 END "
+                "AS priority FROM element WHERE "
+                f"{where}) SELECT id,body FROM ranked "
+                "WHERE ?='' OR (priority,id) >= ((SELECT priority FROM ranked WHERE id=?),?) "
+                "ORDER BY priority,id LIMIT ?",
+                (term, term, term, term, *params, cursor, cursor, cursor, limit + 1 + bool(cursor)),
+            ).fetchall()
+            if cursor:
+                if not rows or rows[0][0] != cursor:
+                    raise ValueError("stale or invalid search cursor")
+                rows = rows[1:]
+        else:
+            rows = db.execute(
+                f"SELECT id,body FROM {table} WHERE {where} AND id>? ORDER BY id LIMIT ?",
+                (*params, cursor, limit + 1),
+            ).fetchall()
         items = [json.loads(r[1]) for r in rows[:limit]]
         if op is _Operation.RELATIONS:
             for item in items:
@@ -387,5 +480,5 @@ def query(
             shown -= max(1, shown // 4)
         return result | {
             "items": items[:shown],
-            "next_cursor": rows[shown - 1][0] if len(rows) > shown else None,
+            "next_cursor": prefix + rows[shown - 1][0] if len(rows) > shown else None,
         }

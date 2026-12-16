@@ -6,18 +6,18 @@
 //! evidence belong to one observed module, a runtime-effect gap names its effect record, and a
 //! typed import target agrees with its import record.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
-use archkeel_facts::envelope::{Evidence, Facts, FileFact, OwnedFile, Target};
+use archkeel_facts::envelope::Target;
 use archkeel_facts::fields::Named;
+use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::EvidenceId;
 use archkeel_facts::vocab::{ResolutionDimension, Status};
 use archkeel_facts::{FactData, GapFact, Record, Section};
 
 use crate::stored::{visit, Visitor};
-use crate::validate::unique;
+use crate::validate::Envelope;
 use crate::view::View;
-use archkeel_facts::identity::sha256_hex;
 
 /// `in_scope` of `ir/facts.py`: a qualified name inside a dotted prefix.
 fn in_scope(name: &str, scope: &str) -> bool {
@@ -27,19 +27,15 @@ fn in_scope(name: &str, scope: &str) -> bool {
             .is_some_and(|rest| rest.starts_with('.'))
 }
 
-/// The observed modules of a reply: paths, packages, files and evidence by id.
-pub(crate) struct Modules<'a> {
-    files: HashMap<&'a str, &'a FileFact>,
-    by_path: HashMap<&'a str, &'a str>,
-    evidence: HashMap<&'a str, &'a Evidence>,
-    /// The files that belong to another module (a Dart part, AD-468): a record of the owner may
-    /// cite their evidence (AD-688: the owned file, not the profile, permits it).
-    owned: &'a [OwnedFile],
+pub(crate) enum Site {
+    Import,
+    Record,
+    RuntimeGap,
 }
 
 /// The module of a runtime-effect gap, bound to the effect record that the visit finds.
 struct Bound<'m, 'a, 'g> {
-    modules: &'m Modules<'a>,
+    modules: &'m Envelope<'a>,
     gap: &'m View<'g>,
     script: bool,
     module: Option<String>,
@@ -54,7 +50,7 @@ impl Visitor for Bound<'_, '_, '_> {
     }
 }
 
-impl<'a> Modules<'a> {
+impl<'a> Envelope<'a> {
     pub(crate) fn pair_site(&self, gap: &Record<GapFact>) -> Result<(), String> {
         let (data, execution) = match gap.payload() {
             GapFact::SourceResolutionGap(data)
@@ -89,29 +85,6 @@ impl<'a> Modules<'a> {
         }
     }
 
-    pub(crate) fn of(facts: &'a Facts) -> Result<Self, String> {
-        let paths = facts.files.iter().map(|file| file.rel_path.as_str());
-        unique(paths, "module path")?;
-        Ok(Modules {
-            files: facts
-                .files
-                .iter()
-                .map(|file| (file.module.as_str(), file))
-                .collect(),
-            by_path: facts
-                .files
-                .iter()
-                .map(|file| (file.rel_path.as_str(), file.module.as_str()))
-                .collect(),
-            evidence: facts
-                .evidence
-                .iter()
-                .map(|entry| (entry.id.as_str(), entry))
-                .collect(),
-            owned: &facts.owned_files,
-        })
-    }
-
     fn file(&self, id: &str) -> Option<&str> {
         self.evidence.get(id).map(|entry| entry.file.as_str())
     }
@@ -137,12 +110,7 @@ impl<'a> Modules<'a> {
     }
 
     /// One record of a measured section: its module, its package, its identities and evidence.
-    pub(crate) fn bind(
-        &self,
-        view: &View<'_>,
-        import: bool,
-        selected: &HashSet<&str>,
-    ) -> Result<(), String> {
+    pub(crate) fn bind(&self, view: &View<'_>, site: Site) -> Result<(), String> {
         if view.kind == "source_resolution_gap" {
             return match self.gap_module(view, None) {
                 Some(_) => Ok(()),
@@ -156,7 +124,7 @@ impl<'a> Modules<'a> {
             .files
             .get(module)
             .ok_or("source record names an unobserved module")?;
-        if import && view.data.source_package != Some(file.package.as_str()) {
+        if matches!(site, Site::Import) && view.data.source_package != Some(file.package.as_str()) {
             return Err("import source package disagrees with its module".to_owned());
         }
         let data = &view.data;
@@ -172,17 +140,13 @@ impl<'a> Modules<'a> {
             }
         }
         let foreign = |id: &EvidenceId| {
-            let path = self.file(id.as_str());
-            path != Some(file.rel_path.as_str())
-                && !(path.is_some()
-                    && data.source_file == path
-                    && path.is_some_and(|p| {
-                        self.owned
-                            .iter()
-                            .any(|owned| owned.rel_path == p && owned.owner.as_str() == module)
-                            && selected.contains(p)
-                            && !self.by_path.contains_key(p)
-                    }))
+            let Some(path) = self.file(id.as_str()) else {
+                return true;
+            };
+            path != file.rel_path
+                && (matches!(site, Site::RuntimeGap)
+                    || data.source_file != Some(path)
+                    || self.owned.get(path) != Some(&module))
         };
         if view.evidence_ids.is_empty() || view.evidence_ids.iter().any(foreign) {
             return Err("source record evidence disagrees with its module".to_owned());
@@ -232,12 +196,16 @@ impl<'a> Modules<'a> {
         else {
             return false;
         };
-        let at = format!("{module}\u{1f}{}\u{1f}{}", location.line, location.column);
+        let at = [
+            Part::Text(module),
+            Part::Number(location.line),
+            Part::Number(location.column),
+        ];
         typescript
             && gap.fact_ids.len() == 1
             && gap.evidence_ids.len() == 1
             && effect.id == stable_id("TS_RUNTIME_EFFECT", &at)
-            && gap.id == stable_id("UNKNOWN_RUNTIME_EFFECT", effect.id)
+            && gap.id == stable_id("UNKNOWN_RUNTIME_EFFECT", &[Part::Text(effect.id)])
             && effect.kind == "script_namespace_effect"
             && effect.evidence_class == archkeel_facts::vocab::EvidenceClass::Fact
             && effect.subjects == [module]
@@ -264,7 +232,7 @@ impl<'a> Modules<'a> {
             return Ok(());
         }
         if gap.kind != "source_resolution_gap" {
-            return self.bind(gap, false, &HashSet::new());
+            return self.bind(gap, Site::RuntimeGap);
         }
         let mut bound = Bound {
             modules: self,
@@ -289,7 +257,6 @@ impl<'a> Modules<'a> {
         module: Option<&str>,
         package: Option<&str>,
         full_scope: bool,
-        inputs: &HashSet<&str>,
     ) -> Result<(), String> {
         let local = module.is_some_and(|name| self.files.contains_key(name));
         let fail = |message: &str| Err(message.to_owned());
@@ -315,7 +282,7 @@ impl<'a> Modules<'a> {
                 if paths
                     .into_iter()
                     .flatten()
-                    .any(|path| !inputs.contains(path.as_str()))
+                    .any(|path| !self.inputs.contains(path.as_str()))
                 {
                     return fail("local import target needs a digested input");
                 }
@@ -342,10 +309,4 @@ impl<'a> Modules<'a> {
         }
         Ok(())
     }
-}
-
-/// `stable_id(prefix, part)` of the runtime effect ids that a collector writes, for one part.
-fn stable_id(prefix: &str, part: &str) -> String {
-    let hex = sha256_hex(part.as_bytes());
-    format!("{prefix}-{}", &hex[..16])
 }

@@ -18,6 +18,7 @@ function buildReviewArgs(input: {
     if (relationshipContext.consumer && relationshipContext.provider) {
       return { consumer: relationshipContext.consumer, provider: relationshipContext.provider, limit: 50 };
     }
+    if (relationshipContext.focus) return null;
     if (relationshipContext.consumer) {
       return { component: relationshipContext.consumer, direction: "out", limit: 50 };
     }
@@ -147,6 +148,8 @@ export function useReviewState(input: {
     setReloadNonce(n => n + 1);
   }, []);
 
-  return { status: state.status, data: state.key === queryKey ? state.data : null, error: state.error, loadMore, retry,
+  const current = state.key === queryKey;
+  return { status: current ? state.status : "idle", data: current ? state.data : null,
+    error: current ? state.error : null, loadMore, retry,
     showImports: only => setImportScope(only ? scopeKey : null) };
 }

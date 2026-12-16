@@ -67,7 +67,7 @@ fn aggregate_input_refused_before_parsing() {
 }
 
 #[test]
-fn oversized_installed_runtime_retains_the_import_and_its_gap() {
+fn a_declaration_import_does_not_read_the_installed_runtime_body() {
     let tree = Tree::new(&[
         (
             "tsconfig.json",
@@ -96,8 +96,5 @@ fn oversized_installed_runtime_retains_the_import_and_its_gap() {
     let scan = work::bounded(|| inspect(request)).unwrap().unwrap().scan;
     assert_eq!(scan.files[0].path, "src/app.ts");
     assert!(!scan.files[0].imports.is_empty());
-    assert!(
-        scan.gaps.iter().any(|gap| gap.reason.contains("size limit")
-            && gap.reason.contains("node_modules/pkg/index.js"))
-    );
+    assert!(scan.gaps.is_empty());
 }

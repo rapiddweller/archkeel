@@ -1,0 +1,88 @@
+.studio-shell .engineering-review {
+  width:min(1320px,96vw); height:min(850px,93dvh); max-width:none; max-height:none;
+  padding:0; border:1px solid var(--studio-line); border-radius:12px;
+  color:var(--studio-text); background:var(--studio-panel); box-shadow:var(--studio-lift);
+  overflow:hidden; font:13px/1.5 var(--font-sans); margin:auto;
+}
+.engineering-review::backdrop {background:#100d0b89}
+.engineering-review[open] {display:flex;flex-direction:column}
+.engineering-review > header,.engineering-review > header nav,.review-filters,.review-actions,.review-rules {
+  display:flex;flex-wrap:wrap;align-items:center;gap:8px;
+}
+.engineering-review > header {
+  padding:16px 24px;gap:16px;border-bottom:1px solid var(--studio-line);
+}
+.engineering-review > header nav {margin-left:auto}
+.engineering-review h2,.engineering-review h3,.engineering-review p {margin:0}
+.engineering-review h2 {font-size:20px;letter-spacing:-.4px}
+.engineering-review small,.review-filters span {color:var(--studio-muted);font-size:12px}
+.engineering-review button,.engineering-review :is(input,select) {
+  font:inherit;min-width:0;max-width:100%;padding:7px 12px;border:1px solid var(--studio-line);
+  border-radius:6px;color:var(--studio-text);background:var(--studio-panel);
+}
+.engineering-review button {cursor:pointer}
+.engineering-review button:hover {background:var(--studio-sub)}
+.engineering-review button[aria-pressed=true],.engineering-review button.review-primary {
+  background:var(--studio-active);color:var(--studio-accent);border-color:var(--accent);
+}
+.engineering-review :is(button,input,select):focus-visible {outline:2px solid var(--accent);outline-offset:1px}
+.review-body {flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column}
+.review-questions {display:grid;grid-template-columns: minmax(260px,28%) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);height:100%}
+.review-filters {grid-column:1/-1;background:var(--studio-sub);border-bottom:1px solid var(--studio-line);padding:12px 24px}
+.review-filters input {flex:1;min-width:min(225px,100%)}
+.contract-basis {overflow-wrap:anywhere;padding-bottom:16px}
+.contract-basis > p,.contract-basis > button {margin:12px 24px}
+.contract-basis li {padding:8px;border-bottom:1px solid var(--studio-line)}
+.contract-basis li button {margin:3px;max-width:100%;overflow-wrap:anywhere}
+.review-index,.review-focus {overflow:auto}
+.review-index {padding:10px;border-right:1px solid var(--studio-line);background:var(--studio-bg)}
+.review-index button {display:flex;gap:12px;text-align:left;width:100%;padding:10px 12px;margin:1px 0;background:none;border-color:transparent;align-items:baseline}
+.review-index button span {font-weight:600;white-space:normal}
+.review-index small,.review-focus small {display:block;font-weight:400}
+.review-index code,.review-kicker {color:var(--studio-accent);font:600 12px/1.4 var(--font-mono,monospace)}
+.review-focus {padding:26px 32px;overflow-wrap:anywhere}
+.review-focus h2 {font-size:29px;letter-spacing:-.8px;margin:5px 0 6px}
+.review-focus h3 {font-size:16px;margin:16px 0 6px}
+.review-focus .review-ask {font-size:17px}
+.review-probe {padding:8px 12px;background:var(--studio-sub);border-inline-start:3px solid var(--accent);margin:12px 0}
+.review-probe summary {cursor:pointer;color:var(--studio-accent);font-weight:600}
+.review-actions {border-bottom:1px solid var(--studio-line);padding-bottom:20px}
+.review-rules {margin:12px 0;max-height:180px;overflow:auto}
+.review-rules button {overflow-wrap:anywhere;white-space:normal}
+.review-rules b {font-size:11px;margin-right:5px}
+.review-rules [data-verdict=FAIL] {color:var(--fail-text)}
+.review-rules [data-verdict=PASS] {color:var(--pass-text)}
+.review-focus .review-unknown {margin-top:8px;color:var(--unknown-text);background:var(--unknown-subtle);padding:10px 12px;border-radius:6px}
+.review-focus > label {display:block;margin-top:12px}
+.review-focus > p + button {margin:10px 0}
+@media (max-width:740px) {
+  .engineering-review > header {padding:10px;gap:6px;justify-content:space-between}
+  .engineering-review > header nav {order:3;margin:0;flex-wrap:wrap;width:100%;gap:4px}
+  .engineering-review > header nav button {white-space:nowrap;flex-shrink:0;font-size:12px;padding:5px}
+  .review-questions {grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto 1fr}
+  .review-filters {padding:8px;gap:5px}
+  .review-filters select {max-width:46%}
+  .review-index {display:flex;gap:4px;padding:5px;border-bottom:1px solid var(--studio-line)}
+  .review-index button {min-width:170px;font-size:12px;padding:5px;gap:6px}
+  .review-focus {padding:12px}
+  .review-focus h2 {font-size:22px}
+  .engineering-review :is(input,button,select) {padding:5px 7px}
+}
+.review-hotspot-host,.review-question-host {height:100%; min-height:0}
+.review-surface {margin:12px 0}
+.review-surface button {margin:6px}
+.review-actions {margin-top:12px}
+
+.review-rule-detail {padding:20px 26px;overflow-wrap:anywhere}
+.review-rule-detail h2 {margin:16px 0 8px}
+.mcp-copy button {display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.mcp-copy textarea {display:block;width:100%;min-width:180px;box-sizing:border-box;font:12px/1.5 var(--font-mono)}
+.review-hotspot-host:not([hidden]) {display:flex;flex-direction:column}
+.review-hotspot-host[hidden],.review-question-host[hidden] {display:none}
+.engineering-review .verification-grouped ul {list-style:none;padding-inline-start:0}
+.engineering-review .verification-grouped-row {border-top:1px solid var(--studio-line);padding:10px 0}
+.engineering-review .verification-grouped-head {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.engineering-review .verification-grouped-head button {text-align:left;overflow-wrap:anywhere}
+.engineering-review .verification-canonical-list {padding:8px;background:var(--studio-sub);margin:8px 0}
+.engineering-review .verification-canonical-item {padding:6px 12px;overflow-wrap:anywhere}
+.engineering-review .verification-canonical-item button {text-align:left;white-space:normal;overflow-wrap:anywhere}

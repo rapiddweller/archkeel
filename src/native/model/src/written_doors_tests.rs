@@ -154,6 +154,8 @@ fn a_rule_with_a_violation_still_lists_its_unresolved_written_site(
         configurations: vec![Configuration {
             name: "default".to_owned(),
             bindings: vec![Binding {
+                original_identity: None,
+                reexport_definition: None,
                 module: APP.to_owned(),
                 name: "x".to_owned(),
                 identity: "id".to_owned(),

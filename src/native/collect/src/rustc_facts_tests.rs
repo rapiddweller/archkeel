@@ -6,8 +6,8 @@
 // The tests that run the real toolchain are ignored: `make rustc-facts-e2e` runs them.
 
 use crate::rustc_facts::{channel, channel_of, sha256, units_of, FactsTools, SOURCES};
+use crate::rustc_facts_members::Members;
 use archkeel_facts::type_reach::{Config, Field, Unavailable};
-use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 // A child forked during a fake script write can keep its write handle and cause Linux exec to fail with ETXTBSY.
@@ -389,7 +389,8 @@ fn units_bind_metadata_and_build_scripts_to_the_workspace() {
     std::fs::write(&script, "fn main() {}").unwrap();
     let root = dir.canonicalize().unwrap();
     let inside = "/w/crate/Cargo.toml";
-    let members = BTreeSet::from([inside.to_owned()]);
+    let mut members = Members::default();
+    members.manifests.insert(inside.to_owned());
     let artifact = |manifest: &str, kind: &str, file: &str, test: bool| {
         serde_json::json!({
             "reason":"compiler-artifact", "manifest_path":manifest,

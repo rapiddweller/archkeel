@@ -20,7 +20,7 @@ fn a_scan_gives_its_phases_only_when_asked_and_the_frame_does_not_change() {
     assert!(!plain.timings_asked);
     asked["timings"] = serde_json::json!(true);
     let timed = answer(asked.to_string().as_bytes()).unwrap();
-    assert_eq!(timed.frame, plain.frame);
+    assert_eq!(timed.frame.json(), plain.frame.json());
     assert!(timed.timings_asked);
     let phases = timed.timings.expect("the scan was measured");
     let parts = [
@@ -149,7 +149,7 @@ fn a_system_run_aggregates_all_parts_and_join_without_double_counting() {
     assert!(plain.timings.is_some());
 
     let timed = answer(timed_req.to_string().as_bytes()).unwrap();
-    assert_eq!(timed.frame, plain.frame);
+    assert_eq!(timed.frame.json(), plain.frame.json());
     assert!(timed.timings_asked);
     let phases = timed.timings.expect("system run was measured");
     assert!(sum_phases(&phases) <= phases.wall);
@@ -159,7 +159,7 @@ fn a_system_run_aggregates_all_parts_and_join_without_double_counting() {
     // double counting across both parts and join (`join_parts` + `Graph::join`).
     let clock = PhaseClock::stepping();
     let stepped = measure_with_clock(timed_req.to_string().as_bytes(), &clock);
-    assert_eq!(stepped.frame, plain.frame);
+    assert_eq!(stepped.frame.json(), plain.frame.json());
     assert!(stepped.timings_asked);
     let stepped_phases = stepped.timings.expect("stepped system run was measured");
     assert!(sum_phases(&stepped_phases) <= stepped_phases.wall);

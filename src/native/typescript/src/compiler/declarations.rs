@@ -4,8 +4,10 @@
 
 //! Collect declarations and call sites from the TypeScript compiler program.
 
+mod admission;
 mod calls;
 mod exports;
+mod facts;
 mod inventory;
 mod model;
 mod runners;

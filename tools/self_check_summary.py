@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """The 40-line text of `make self-check` for an agent that changes ArchKeel (AD-1088).
 
-Run: `python tools/self_check_summary.py --status <gate exit code> --log <file> [--dir D]`.
+Run: `python tools/self_check_summary.py --status CODE --log LOG [--result FILE | --dir D]`.
 `make self-check` calls it after the gate. It reads the frame from that run.
 Each group ends with one `next:` line (AD-1260).
 """
@@ -28,7 +28,7 @@ LISTED = 5
 # A frame lists its rules as [kind, status]. This kind is the only rule kind that finds cycles.
 CYCLE_KIND = "no_component_cycles"
 # The one result: the frame of the system run, which holds the parts (AD-1380).
-RESULT = "validation-system"
+RESULT = Path("validation-system/result.json")
 
 
 def read(path: Path) -> dict[str, Any]:
@@ -181,22 +181,30 @@ def cycles(frames: dict[str, dict[str, Any]]) -> list[str]:
     return lines
 
 
-def summary(dir_: Path, status: int, log: str) -> list[str]:
+def summary(path: Path, status: int, log: str) -> list[str]:
     try:
-        result: dict[str, Any] | None = read(dir_ / RESULT / "result.json")
+        result: dict[str, Any] | None = read(path)
     except (OSError, ValueError):
         result = None
-    frames = {"system": result} if result and not result.get("refusal") else {}
+    footer = f"self-check gate exit {status}; full output: {log}"
+    if not result or result.get("refusal") or not result.get("rules"):
+        return [
+            "self-check: " + verdict(result if result and result.get("refusal") else None),
+            "  measurements unavailable",
+            "  next: inspect the gate log and restore the system result.",
+            footer,
+        ]
+    frames = {"system": result}
     violation_lines, found = violations(frames)
     lines = ["self-check: " + verdict(result)]
     lines += violation_lines
     lines.append("  next: fix each violation." if found else "  next: none.")
     lines += unknown_causes(frames)
     lines += written_sites(frames)
-    lines += sizes(result.get("file_sizes", {}) if result else {})
+    lines += sizes(result.get("file_sizes", {}))
     lines += hotspots(frames)
     lines += cycles(frames)
-    lines.append(f"self-check gate exit {status}; full output: {log}")
+    lines.append(footer)
     return lines
 
 
@@ -204,9 +212,11 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--status", type=int, required=True)
     parser.add_argument("--log", required=True)
-    parser.add_argument("--dir", type=Path, default=Path("test-artifacts"))
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--dir", type=Path, default=Path("test-artifacts"))
+    source.add_argument("--result", type=Path)
     given = parser.parse_args(argv)
-    print("\n".join(summary(given.dir, given.status, given.log)))
+    print("\n".join(summary(given.result or given.dir / RESULT, given.status, given.log)))
     return 0
 
 

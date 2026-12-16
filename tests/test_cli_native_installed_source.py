@@ -1,14 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""An installed package that imports project source gives no PASS (#1529 AD-798, #1749 AD-812).
-
-Consumer: `archkeel validate` on a TypeScript project, through the release core. Module `a`
-imports an installed package, and the code of that package imports `src/b/t.ts`. So `a` depends on
-`b`, which the contract forbids. The rule must give FAIL or UNKNOWN. Node 26 loads each runtime
-plant and reaches the file of `b`. The group `PRECISION` must keep its PASS: a package that imports
-only a builtin or another package, and an installed package that the scan does not import.
-"""
+"""The verdict covers project imports and stops at installed packages."""
 
 from __future__ import annotations
 
@@ -51,19 +44,21 @@ FORMS: dict[str, dict[str, str]] = {
         "node_modules/inner/index.js": 'import "../../src/b/t";\n',
     },
     "type-only": {
+        "node_modules/local/index.js": "exports.hidden = 1;",
         "node_modules/local/package.json": '{"name":"local","types":"index.d.ts"}',
         "node_modules/local/index.d.ts": (
             'import type { T } from "../../src/b/t";\nexport declare const hidden: T;\n'
         ),
     },
     "path-directive": {
+        "node_modules/local/index.js": "exports.hidden = 1;",
         "node_modules/local/package.json": '{"name":"local","types":"index.d.ts"}',
         "node_modules/local/index.d.ts": (
             '/// <reference path="../../src/b/t.ts" />\nexport declare const hidden: number;\n'
         ),
     },
-    # The resolver does not decide `typesVersions`: each file of `inner` is read.
     "types-versions": {
+        "node_modules/local/index.js": "exports.hidden = 1;",
         "node_modules/local/package.json": '{"name":"local","types":"index.d.ts"}',
         "node_modules/local/index.d.ts": (
             'import type { I } from "inner";\nexport declare const hidden: I;\n'
@@ -101,6 +96,7 @@ FORMS: dict[str, dict[str, str]] = {
 PRECISION: dict[str, dict[str, str]] = {
     # A declaration file declares a loader; it loads nothing.
     "declared-loader": {
+        "node_modules/local/index.js": "exports.hidden = 1;",
         "node_modules/local/package.json": '{"name":"local","types":"index.d.ts"}',
         "node_modules/local/index.d.ts": (
             "export declare function createRequire(path: string): (id: string) => unknown;\n"
@@ -109,6 +105,7 @@ PRECISION: dict[str, dict[str, str]] = {
     },
     # `@types/react` and `next` name their own files with a path directive.
     "own-path-directive": {
+        "node_modules/local/index.js": "exports.hidden = 1;",
         "node_modules/local/package.json": '{"name":"local","types":"index.d.ts"}',
         "node_modules/local/index.d.ts": (
             '/// <reference path="global.d.ts" />\nexport declare const hidden: number;\n'
@@ -145,13 +142,20 @@ def _verdict(tmp_path: Path, release_core: Path, files: dict[str, str]) -> dict[
 
 
 @pytest.mark.parametrize("name", sorted(FORMS))
-def test_an_installed_package_that_reaches_project_source_holds_the_rule(
+def test_a_library_body_cannot_add_a_dependency_to_the_importer(
     tmp_path: Path, release_core: Path, name: str
 ) -> None:
     document = _verdict(tmp_path, release_core, FORMS[name])
     rows = document["frame"]["rules"]
     assert "REQUIRES" in rows and not document.get("refusal"), document
-    assert rows["REQUIRES"][1] in {"FAIL", "UNKNOWN"}, (name, document["frame"])
+    assert rows["REQUIRES"][1] == "PASS", (name, document["frame"])
+
+
+def test_the_same_dependency_written_in_project_code_still_fails(
+    tmp_path: Path, release_core: Path
+) -> None:
+    document = _verdict(tmp_path, release_core, {"src/a/a.ts": 'import "../b/t";\n'})
+    assert document["frame"]["rules"]["REQUIRES"][1] == "FAIL"
 
 
 @pytest.mark.parametrize("name", sorted(PRECISION))

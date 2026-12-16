@@ -17,82 +17,53 @@ use std::collections::BTreeSet;
 
 use crate::selection::{dependency_sides, unused_entries, UnusedAllowance};
 
-/// The imports that a `forbidden_dependency` rule names before its `allowed_sources` apply. A mount
-/// judges only the imports whose source lies in its domain (AD-385).
+/// Select imports before applying `allowed_sources`. `None` means the binding is unproven.
 pub(crate) fn named_imports<'m>(
     model: &'m Model,
-    rule: &'m ForbiddenDependency,
-) -> impl Iterator<Item = &'m Import> {
+    rule: &ForbiddenDependency,
+) -> Vec<(&'m Import, Option<bool>)> {
     let [sources, targets] = dependency_sides(rule);
-    let trusted = model.graph().settings().producer() == Producer::Trusted;
-    let origins: BTreeSet<_> = model
-        .graph()
+    let graph = model.graph();
+    let trusted = graph.settings().producer() == Producer::Trusted;
+    let target = rule
+        .target_symbol()
+        .as_deref()
+        .map(|symbol| (symbol, graph.renamed(symbol)));
+    let origins: BTreeSet<_> = graph
         .written_door_sets()
-        .filter(|_| rule.target_symbol().is_some())
+        .filter(|_| target.is_some())
         .flat_map(|doors| doors.reexport_users())
         .filter(|(_, module, _)| targets.matches(module))
         .map(|(import, _, _)| import.id().to_owned())
         .collect();
-    let candidates: BTreeSet<_> = rule
-        .target_symbol()
-        .as_deref()
+    let candidates: BTreeSet<_> = target
         .into_iter()
-        .flat_map(|symbol| {
-            model
-                .graph()
+        .flat_map(|(symbol, _)| {
+            graph
                 .written_door_sets()
                 .flat_map(move |doors| doors.possible_reexport_names(symbol))
         })
         .filter(|(_, module)| targets.matches(module))
         .map(|(import, _)| import.id().to_owned())
         .collect();
-    model.graph().imports().iter().filter(move |import| {
-        sources.matches(import.source_module())
+    graph
+        .imports()
+        .iter()
+        .filter(|import| {
+            sources.matches(import.source_module())
                 && (targets.matches(import.target_module())
                     || origins.contains(import.id())
                     || candidates.contains(import.id()))
                 && !(import.under_type_checking() && !rule.include_type_checking())
                 // Only a linked reply distinguishes a written name from an inferred receiver.
                 && (!rule.source_symbol_only() || trusted && import.written_name())
-    })
-}
-
-/// The selected imports and whether each names the specified target. An unrestricted target
-/// matches every selected import. `None` means the binding evidence cannot identify the name.
-pub(crate) fn forbidden<'m>(
-    model: &Model,
-    rule: &ForbiddenDependency,
-    imports: &[&'m Import],
-) -> Vec<(&'m Import, Option<bool>)> {
-    let allowed = |module: &str| rule.allowed_sources().iter().any(|a| a.as_text() == module);
-    let target = rule
-        .target_symbol()
-        .as_deref()
-        .map(|symbol| (symbol, model.graph().renamed(symbol)));
-    let [_, targets] = dependency_sides(rule);
-    let possible: BTreeSet<_> = rule
-        .target_symbol()
-        .as_deref()
-        .into_iter()
-        .flat_map(|symbol| {
-            model
-                .graph()
-                .written_door_sets()
-                .flat_map(move |doors| doors.possible_reexport_names(symbol))
         })
-        .filter(|(_, module)| targets.matches(module))
-        .map(|(import, _)| import.id().to_owned())
-        .collect();
-    imports
-        .iter()
-        .copied()
-        .filter(|import| !allowed(import.source_module()))
         .map(|import| {
             // AD-434: named type publication does not lift dependency symbol limits.
             let named = target.map_or(Some(true), |(symbol, renamed)| {
                 names_symbol(import, symbol, renamed).filter(|&matches| {
                     matches
-                        || !possible.contains(import.id())
+                        || !candidates.contains(import.id())
                             && import.symbols_known()
                             && (!import.under_type_checking() || import.symbol().is_none())
                 })
@@ -116,12 +87,12 @@ pub(crate) fn unresolved(model: &Model, scope: &str) -> bool {
 pub(crate) fn unused_dependency_allowances(
     model: &Model,
     rule: &ForbiddenDependency,
-    imports: &[&Import],
+    imports: &[(&Import, Option<bool>)],
     chains: &std::collections::BTreeMap<&str, Vec<&Import>>,
 ) -> Vec<UnusedAllowance> {
     let used = |entry: &str| {
         unresolved(model, entry)
-            || imports.iter().any(|i| i.source_module() == entry)
+            || imports.iter().any(|(i, _)| i.source_module() == entry)
             || chains.contains_key(entry)
     };
     let unused = rule

@@ -9,7 +9,7 @@
 use std::collections::{HashMap, HashSet};
 
 use ruff_python_ast::visitor::{self, Visitor};
-use ruff_python_ast::{CmpOp, Expr, ExprContext};
+use ruff_python_ast::{CmpOp, Expr, ExprContext, InterpolatedStringElement};
 use ruff_text_size::{Ranged, TextRange};
 
 #[derive(Default)]
@@ -40,7 +40,7 @@ impl<'a> Reads<'a> {
         if let [Expr::Name(name)] = targets {
             if matches!(
                 value,
-                Expr::ListComp(_) | Expr::SetComp(_) | Expr::Generator(_)
+                Expr::ListComp(_) | Expr::SetComp(_) | Expr::Generator(_) | Expr::If(_)
             ) {
                 self.result(value);
             } else {
@@ -97,6 +97,10 @@ impl<'a> Reads<'a> {
             Expr::ListComp(comp) => self.result(&comp.elt),
             Expr::SetComp(comp) => self.result(&comp.elt),
             Expr::Generator(comp) => self.result(&comp.elt),
+            Expr::If(choice) => {
+                self.result(&choice.body);
+                self.result(&choice.orelse);
+            }
             _ => {
                 for item in crate::survey::value::sequence_elts(expr).unwrap_or_default() {
                     self.result(item);
@@ -111,8 +115,18 @@ impl<'a> Reads<'a> {
                 // The scope records named writes, including those that replace the receiver.
                 self.value_uses.insert(attr.value.range());
             }
-            Expr::Compare(c) if matches!(&*c.ops, [CmpOp::Is | CmpOp::IsNot]) => {
-                if let [value, Expr::NoneLiteral(_)] = &*c.operands {
+            Expr::FString(text) => text.value.elements().for_each(|element| {
+                if let InterpolatedStringElement::Interpolation(item) = element {
+                    self.result(&item.expression);
+                }
+            }),
+            Expr::Compare(c) => {
+                for operand in &c.operands {
+                    self.result(operand);
+                }
+                if let ([CmpOp::Is | CmpOp::IsNot], [value, Expr::NoneLiteral(_)]) =
+                    (&*c.ops, &*c.operands)
+                {
                     self.value_uses.insert(value.range());
                 }
             }

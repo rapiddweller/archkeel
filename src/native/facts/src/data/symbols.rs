@@ -4,6 +4,7 @@
 
 //! The data of the symbols section.
 
+use crate::data::entry_points::EntryEvidence;
 use crate::ids::{EvidenceId, FactId, ModuleName, PackageName};
 use crate::nested::{
     AttributeDeclaration, BaseDeclaration, ContextmanagerSignature, DefinitionContext, Field,
@@ -135,6 +136,8 @@ facts_data! {
         [wire never] is_test: Option<bool>,
         /// The last line of the complete callable, when it differs from its declaration evidence.
         [wire never] body_end_line: Option<i64>,
+        /// Console commands bound to this definition in the live collection (AD-4061).
+        [live never] console_scripts: Vec<EntryEvidence>,
         /// The kind of the method.
         [read skip] method_kind: Option<MethodKind>,
         /// The modifiers as written.
@@ -362,6 +365,7 @@ impl CallableData {
             lexical_parent_id: header.lexical_parent_id,
             is_test: None,
             body_end_line: None,
+            console_scripts: Vec::new(),
             method_kind,
             modifiers: None,
             module: header.module,
@@ -406,7 +410,12 @@ impl CallableData {
 impl ValueData {
     /// A constant, a static, a type alias or a macro. `category` is `None` for a static, which
     /// the host reads from the kind.
-    pub fn declared(header: Declared, category: Option<SymbolCategory>) -> Self {
+    /// `source_file` identifies the physical file when the producer supplies it.
+    pub fn declared(
+        header: Declared,
+        category: Option<SymbolCategory>,
+        source_file: Option<String>,
+    ) -> Self {
         ValueData {
             alias: None,
             annotation: Nullable::Absent,
@@ -432,7 +441,7 @@ impl ValueData {
             returns: Nullable::Absent,
             signature_complete: None,
             source_binding_unique: header.unique,
-            source_file: None,
+            source_file,
             source_member_binding_static: None,
             symbol_category: category,
             visibility: None,

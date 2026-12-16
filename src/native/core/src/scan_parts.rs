@@ -136,7 +136,7 @@ pub(super) fn parts_run(
         }
     }
     if request.code_index {
-        return crate::dual_run::discovered(&scans, true).map_err(Into::into);
+        return crate::dual_run::discovered(&scans, true, Vec::new()).map_err(Into::into);
     }
     let mut scans = scans.into_iter();
     let Some((primary_id, primary)) = scans.next() else {

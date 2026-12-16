@@ -1,0 +1,175 @@
+.review-hotspots {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+  font-variant-numeric: tabular-nums;
+}
+.review-hotspots > nav {
+  display: flex;
+  align-items: stretch;
+  gap: 20px;
+  padding: 0 26px;
+  overflow-x: auto;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--studio-line);
+  background: var(--studio-bg);
+}
+.review-hotspots > nav button[data-hotspot-view] {
+  flex: none;
+  padding: 12px 2px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--studio-muted);
+  font-weight: 600;
+  outline-offset: -3px;
+}
+.review-hotspots > nav button:hover { color: var(--studio-text); }
+.review-hotspots > nav button[aria-pressed=true] {
+  box-shadow: inset 0 -3px var(--accent);
+  color: var(--studio-accent);
+}
+.hotspot-heading, .hotspot-scope, .hotspot-actions, .hotspot-pages, .hotspot-columns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.hotspot-heading { padding: 18px 26px 0; justify-content: space-between; }
+.review-hotspots .hotspot-heading h2 { font-size: 27px; letter-spacing: -.8px; margin-bottom: 4px; }
+.hotspot-scope { padding: 10px 26px 0; color: var(--studio-muted); font-size: 12px; }
+.hotspot-scope:empty { display: none; }
+.hotspot-scope strong {
+  padding: 3px 8px;
+  color: var(--unknown-text);
+  background: var(--unknown-subtle);
+  border-radius: 4px;
+  font-weight: 600;
+}
+.hotspot-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+  gap: 24px;
+  padding: 14px 26px 20px;
+}
+.hotspot-content:not(:has(.hotspot-evidence)) { grid-template-columns: minmax(0, 1fr); }
+.hotspot-message { margin: 20px; padding: 18px; color: var(--studio-muted); }
+.hotspot-ranking { min-height: 0; display: flex; flex-direction: column; }
+.hotspot-columns, .hotspot-label {
+  font: 600 11px/1.45 var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: .1em;
+  color: var(--studio-muted);
+}
+.hotspot-columns { justify-content: space-between; padding: 6px 12px 8px; }
+.hotspot-list {
+  overflow-y: auto;
+  border-block: 1px solid var(--studio-line);
+  flex: 1;
+}
+.review-hotspots .hotspot-list > button {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 2em minmax(0, 1.4fr) minmax(0, 1fr) minmax(3.2em, max-content);
+  align-items: center;
+  gap: 10px;
+  min-height: 54px;
+  padding: 8px 12px;
+  height: 12.5%;
+  text-align: left;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  outline-offset: -2px;
+}
+.review-hotspots .hotspot-list > button[aria-pressed=true] {
+  color: var(--studio-text);
+  background: var(--accent-subtle);
+  border-color: var(--line);
+  box-shadow: inset 3px 0 var(--accent);
+}
+.hotspot-rank { font: 12px var(--font-mono); color: var(--studio-muted); }
+.hotspot-name { min-width: 0; }
+.hotspot-name b, .review-hotspots .hotspot-name small {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.hotspot-name b { font-size: 14px; letter-spacing: -.18px; }
+.review-hotspots .hotspot-name small { font: 11px/1.45 var(--font-mono); }
+.hotspot-track { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.hotspot-track, .hotspot-track span { display: block; height: 12px; border-radius: 3px; }
+.hotspot-track span { background: var(--accent); }
+.review-hotspots .hotspot-list > button strong { text-align: right; font-size: 17px; }
+.hotspot-pages { padding-top: 12px; }
+.hotspot-pages span { color: var(--studio-muted); margin-right: auto; }
+.review-hotspots .hotspot-pages button { padding: 5px 10px; font-size: 12px; }
+.hotspot-evidence {
+  padding: 20px 22px;
+  background: var(--studio-bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+  overflow: auto;
+  outline-offset: -2px;
+}
+.hotspot-label { color: var(--studio-accent); }
+.review-hotspots .hotspot-evidence h3 { font-size: 21px; line-height: 1.3; letter-spacing: -.45px; margin: 6px 0 3px; }
+.review-hotspots .hotspot-evidence h3 span { color: var(--studio-muted); font-weight: 500; font-size: 14px; }
+.hotspot-evidence > code { font: 12px/1.55 var(--font-mono); color: var(--studio-muted); }
+.hotspot-rule { margin: 15px 0 6px; font: 12px/1.45 var(--font-mono); }
+.hotspot-rule b { color: var(--fail-text); }
+.hotspot-evidence > p { margin: 5px 0; }
+.hotspot-actions { margin: 16px 0; }
+.review-hotspots .hotspot-actions button { padding: 6px 12px; font-weight: 600; }
+.review-hotspots .hotspot-evidence button.review-primary { background: var(--ink); color: var(--surface-1); border-color: var(--ink); }
+.review-hotspots .hotspot-evidence button.review-primary:hover { background: var(--accent-text); border-color: var(--accent-text); }
+.hotspot-access { display: flex; gap: 20px; margin: 18px 0; color: var(--studio-muted); }
+.hotspot-access b { display: block; font-size: 18px; color: var(--ink); }
+.hotspot-value b { font-size: 38px; letter-spacing: -1px; color: var(--studio-accent); }
+.hotspot-evidence .source h2 { margin: 12px 0 6px; font: 12px var(--font-mono); color: var(--studio-muted); }
+.hotspot-evidence .source pre {
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: auto;
+  max-height: min(29vh, 250px);
+  margin: 0 0 8px;
+  background: var(--studio-panel);
+  font: 12px/1.65 var(--font-mono);
+  white-space: pre;
+}
+.hotspot-evidence .source pre > div { min-width: 100%; width: max-content; }
+.hotspot-evidence .source .marked { background: var(--studio-active); box-shadow: -3px 0 var(--accent); }
+.hotspot-evidence .source button { font-size: 12px; padding: 4px 8px; margin-right: 6px; }
+@media (max-height: 840px) {
+  .review-hotspots .hotspot-list > button { min-height: 48px; padding-block: 5px; }
+  .hotspot-heading { padding-top: 12px; }
+}
+@media (max-width: 800px), (max-height: 560px) {
+  .review-hotspots { flex: none; }
+  .review-hotspots > nav { padding: 0 12px; gap: 12px; }
+  .hotspot-heading, .hotspot-scope { padding: 10px 12px 0; }
+  .review-hotspots .hotspot-heading h2 { font-size: 22px; }
+  .hotspot-content { grid-template-columns: minmax(0, 1fr); padding: 10px 12px; gap: 14px; }
+  .hotspot-evidence { padding: 14px; }
+  .review-hotspots .hotspot-list > button {
+    grid-template-columns: 1.5em minmax(0, 2fr) minmax(0, 1fr) minmax(2.5em, max-content);
+    gap: 6px;
+    padding: 6px;
+    height: auto;
+  }
+}
+
+.hotspot-handoff {display:flex;align-items:flex-end;flex-direction:column;gap:4px;max-width:min(100%,360px)}
+.hotspot-handoff summary {cursor:pointer;text-align:right;color:var(--studio-muted);font-size:12px}
+.hotspot-handoff code {display:block;overflow-wrap:anywhere}
+@media (max-width:800px) {
+  .hotspot-handoff {align-items:center;flex-direction:row;gap:12px}
+  .hotspot-handoff:has(details[open]) {flex-direction:column;align-items:flex-start}
+  .hotspot-handoff summary {text-align:left}
+}

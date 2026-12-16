@@ -114,7 +114,12 @@ def test_explore_asks_the_core_for_no_report_page_and_serves_none(
         document = {
             "scope": "complete",
             "collection_gaps": [],
-            "verification": {"findings": [], "unknown": []},
+            "verification": {
+                "findings": [],
+                "unknown": [],
+                "counts": {"PASS": 0, "CONDITIONAL_PASS": 0, "FAIL": 0, "UNKNOWN": 0},
+                "gaps_count": 0,
+            },
             "self_test": {"collect": {"contract_files": {".archkeel.json": {}}}},
             "topology": {
                 "version": 1,
@@ -206,7 +211,7 @@ def test_explorer_serves_parallel_browser_assets(tmp_path: Path) -> None:
 @pytest.mark.usefixtures("studio_assets")
 def test_explorer_queries_are_read_only(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     def query(
-        path: Path, root: Path, operation: str, arguments: dict[str, object]
+        path: Path, root: Path, operation: str, arguments: dict[str, object], **options: object
     ) -> dict[str, object]:
         assert path == tmp_path / "snapshot.sqlite3"
         assert root == tmp_path

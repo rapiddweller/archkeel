@@ -71,7 +71,8 @@ pub(crate) fn collect_with(
             crate::test_scope::include_code_manifests(&mut listed, members);
         }
     }
-    let (files, foreign) = workspace_files(listed.clone(), &mut source, &mut builder, members);
+    let (files, foreign, test_features) =
+        workspace_files(listed.clone(), &mut source, &mut builder, members);
     let overrides = crate::registry_overrides::configs(&mut source);
     let mut workspace = discover(&mut source, &files, &request.scope.namespace);
     for krate in &mut workspace.crates {
@@ -82,22 +83,17 @@ pub(crate) fn collect_with(
         .crates
         .iter()
         .any(|krate| krate.registry.has_packages());
-    let mut walked = walk_sources(
+    let (walked, announced) = walk_with_evidence(
+        request,
         &mut source,
         &workspace,
-        request.excludes_test_sources(),
-        request.resolver.code_index,
+        listed,
+        test_features,
+        announce,
     );
-    if request.resolver.code_index {
-        listed.extend(walked.claimed.iter().cloned());
-        listed.sort();
-        listed.dedup();
-    }
-    let announced = announce(&mut source, &listed);
     builder.facts_missing = missing_facts(&announced);
     let (unavailable, host_target) = load_facts(announced, &mut builder);
     hold_foreign_edges(&workspace, &walked.modules, &foreign, &mut builder);
-    add_helper_types(&workspace, &mut walked.modules);
     let modules: BTreeMap<&str, &str> = walked
         .modules
         .iter()
@@ -117,7 +113,7 @@ pub(crate) fn collect_with(
         .filter(|rel| !walked.is_excluded(rel) && !walked.claimed.contains(rel))
         .collect();
     for module in &walked.modules {
-        builder_ref.module(&workspace, &modules_index, module);
+        builder_ref.module(&workspace, &modules_index, module, &walked.modules);
     }
     if request.resolver.code_index {
         builder_ref.code_index_calls(&walked.modules);
@@ -161,17 +157,35 @@ pub(crate) fn collect_with(
     collected
 }
 
-fn add_helper_types(workspace: &Workspace, modules: &mut [Module]) {
-    let proven: Vec<Vec<String>> = {
-        let index = index(workspace, modules);
-        modules
-            .iter()
-            .map(|module| module.proven_helper_types(workspace, &index, modules))
-            .collect()
-    };
-    for (module, names) in modules.iter_mut().zip(proven) {
-        module.add_exact_types(names);
+fn walk_with_evidence(
+    request: &RustRequest,
+    source: &mut Snapshot,
+    workspace: &Workspace,
+    mut listed: Vec<String>,
+    mut test_features: BTreeMap<String, BTreeSet<String>>,
+    announce: impl FnOnce(&mut Snapshot, &[String]) -> Announced,
+) -> (Walked, Announced) {
+    // Navigation needs the additional files claimed by the walk. It never narrows feature scope.
+    if request.resolver.code_index {
+        let walked = walk_sources(source, workspace, false, true, &BTreeMap::new());
+        listed.extend(walked.claimed.iter().cloned());
+        listed.sort();
+        listed.dedup();
+        return (walked, announce(source, &listed));
     }
+    // Only the debug receipts checked against this snapshot can authorize syntax exclusions.
+    let announced = announce(source, &listed);
+    if !matches!(&announced, Some(Ok((facts, _))) if !facts.is_empty()) {
+        test_features.clear();
+    }
+    let walked = walk_sources(
+        source,
+        workspace,
+        request.excludes_test_sources(),
+        false,
+        &test_features,
+    );
+    (walked, announced)
 }
 
 fn selected_sources(files: &[String], walked: &Walked, builder: &mut Builder) -> Vec<String> {
@@ -250,7 +264,9 @@ fn rust_sources(files: &[String], walked: &Walked) -> Vec<String> {
 /// The scope labels and all the files below the roots.
 fn list(request: &RustRequest) -> Listed {
     let mut source = Snapshot::new(&request.snapshot.root);
-    let mut builder = Builder::with_exclude_tests(request.excludes_test_sources());
+    let mut builder = Builder::with_exclude_tests(
+        request.excludes_test_sources() && !request.resolver.code_index,
+    );
     let mut scope = Vec::new();
     let mut files = Vec::new();
     for root in &request.scope.roots {
@@ -306,8 +322,7 @@ fn hold_foreign_edges(
         // `declared` keeps each entry: `dependencies` joins two keys that differ only by `-` and `_`.
         let named = krate
             .manifest
-            .declared
-            .iter()
+            .scoped_dependencies(builder.exclude_tests)
             .map(|entry| ident(&entry.package))
             .find(|package| foreign.names.contains(package));
         // Cargo names a path dependency that is no member, also one outside every scan root.
@@ -338,15 +353,16 @@ fn workspace_files(
     source: &mut Snapshot,
     builder: &mut Builder,
     members: Option<Result<WorkspaceMembers, String>>,
-) -> (Vec<String>, Foreign) {
+) -> (Vec<String>, Foreign, BTreeMap<String, BTreeSet<String>>) {
     let WorkspaceMembers {
         roots,
         dirs,
         names,
         held,
+        test_features,
         ..
     } = match members {
-        None => return (files, Foreign::none()),
+        None => return (files, Foreign::none(), BTreeMap::new()),
         Some(Err(why)) => {
             // Without `cargo metadata` the manifests prove a membership only for the plain layouts.
             let dirs = package_dirs(&files, source);
@@ -356,7 +372,7 @@ fn workspace_files(
                 let reason = format!("The Cargo workspace members are unavailable: {why}. The manifests do not prove that {} is a member: every crate below the scan roots is read as workspace code.", unproven.join(", "));
                 builder.gap(&reason, None, "");
             }
-            return (files, Foreign::none());
+            return (files, Foreign::none(), BTreeMap::new());
         }
         Some(Ok(listed)) => listed,
     };
@@ -422,7 +438,7 @@ fn workspace_files(
         })
         .cloned()
         .collect();
-    (kept_files, Foreign { names, held })
+    (kept_files, Foreign { names, held }, test_features)
 }
 
 /// Whether a directory above `dir` is a member crate.

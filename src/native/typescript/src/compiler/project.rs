@@ -32,6 +32,7 @@ pub(super) struct Project<'a> {
     pub(super) program: &'static Program,
     pub(super) files: Vec<P<SourceFile>>,
     pub(super) selected: BTreeSet<String>,
+    pub(super) external_files: BTreeSet<String>,
     pub(super) excluded: BTreeSet<String>,
     pub(super) bundler: bool,
     pub(super) mode: Mode,
@@ -91,6 +92,7 @@ fn errors(
     errors: Vec<P<Diagnostic>>,
     tests: bool,
     mut program_gaps: Option<&mut Vec<Gap>>,
+    mode: Mode,
 ) -> Result<()> {
     let mut refused = Vec::new();
     for d in errors {
@@ -99,6 +101,11 @@ fn errors(
         }
         match d.code() {
             18002 | 18003 if tests => {}
+            5023 | 5108 if mode == Mode::Discovery && program_gaps.is_some() => {
+                if let Some(gaps) = &mut program_gaps {
+                    gaps.push(Gap::collection(diagnostic(d), None));
+                }
+            }
             2688 | 6053 | 6059 => match &mut program_gaps {
                 Some(gaps) => gaps.push(Gap::collection(diagnostic(d), None)),
                 None => refused.push(diagnostic(d)),
@@ -107,7 +114,7 @@ fn errors(
         }
     }
     if !refused.is_empty() {
-        return Err(refused.join("\n").into());
+        return Err(super::CollectorFailure::Project(refused.join("\n")).into());
     }
     Ok(())
 }
@@ -121,6 +128,13 @@ pub(super) fn compile<'a>(
     let scope = &request.scope;
     let mut installed = BTreeSet::new();
     let line = configure(request, &input, gaps, &mut installed)?;
+    // Charge just the configured roots before parsing. The compiler host will
+    // read the same captured bytes. Imports remain demand-driven.
+    for file in line.file_names() {
+        if input.bytes(relative(file)).is_none() {
+            input.validate()?;
+        }
+    }
     let host = new_compiler_host(
         ROOT,
         Arc::new(bundled::wrap_fs(input.clone())),
@@ -136,7 +150,7 @@ pub(super) fn compile<'a>(
     let diagnostics = program.get_options_diagnostics();
     input.validate()?;
     let first = gaps.len();
-    errors(diagnostics, false, Some(gaps))?;
+    errors(diagnostics, false, Some(gaps), request.mode)?;
     let input_errors = gaps[first..].iter().map(|g| g.reason.clone()).collect();
     for file in program.command_line().file_names() {
         if program.get_source_file(file).is_none() {
@@ -145,6 +159,7 @@ pub(super) fn compile<'a>(
     }
     let mut files = Vec::new();
     let mut selected = BTreeSet::new();
+    let mut external_files = BTreeSet::new();
     let limit = work::depth_limit().ok_or("missing compiler work budget")?;
     for &source in program.source_files() {
         let file = source.file_name();
@@ -152,7 +167,18 @@ pub(super) fn compile<'a>(
             continue;
         }
         if is_installed(file) {
-            installed.insert(relative(file).to_owned());
+            let package = tsrs_module::node_module_package_root_for_file(file);
+            let manifest = format!("{}/package.json", package.trim_end_matches('/'));
+            if program.is_source_file_from_external_library(source)
+                && program
+                    .get_package_json_info(&manifest)
+                    .and_then(|entry| entry.contents)
+                    .is_some_and(|pkg| pkg.parseable && !pkg.name.value.is_empty())
+            {
+                external_files.insert(relative(file).to_owned());
+            } else {
+                installed.insert(relative(file).to_owned());
+            }
             continue;
         }
         if !scope.selected(file)
@@ -183,6 +209,7 @@ pub(super) fn compile<'a>(
             context,
             files,
             selected,
+            external_files,
             mode: request.mode,
             excluded: scope.excluded.clone(),
             bundler,
@@ -206,7 +233,7 @@ fn configure(
         return Err("unavailable tsconfig".into());
     }
     let (line, failures) = get_parsed_command_line_of_config_file(&config, None, None, input, None);
-    errors(failures, false, None)?;
+    errors(failures, false, None, request.mode)?;
     input.validate()?;
     let line = line.ok_or("cannot parse tsconfig")?;
     let extensions = get_supported_extensions(line.compiler_options().as_deref(), &[]);
@@ -240,13 +267,21 @@ fn configure(
         tests = true;
     }
     roots.extend(added);
-    errors(line.get_config_file_parsing_diagnostics(), tests, None)?;
+    errors(
+        line.get_config_file_parsing_diagnostics(),
+        tests,
+        (request.mode == Mode::Discovery).then_some(gaps),
+        request.mode,
+    )?;
     if roots.is_empty() {
-        return Err(if scope.excluded.is_empty() {
-            "No TypeScript inputs under the scan roots"
-        } else {
-            "No production source files in scope after the test exclusion"
-        }
+        return Err(super::CollectorFailure::Project(
+            if scope.excluded.is_empty() {
+                "No TypeScript inputs under the scan roots"
+            } else {
+                "No production source files in scope after the test exclusion"
+            }
+            .to_owned(),
+        )
         .into());
     }
     if !line.project_references().is_empty() {

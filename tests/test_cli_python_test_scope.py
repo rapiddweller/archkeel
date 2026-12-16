@@ -17,8 +17,8 @@ def test_python_excluded_test_paths_are_visible_in_json_and_text(
         tmp_path, {**BASE, "src/app/client/test_client.py": "", "src/app/client/latest.py": ""}
     )
     config = root / "archkeel.toml"
-    included = verdict(release_core, root)
-    assert not included["frame"].get("excluded_sources")
+    production = verdict(release_core, root)
+    assert production["frame"]["excluded_sources"] == ["src/app/client/test_client.py"]
     config.write_text(config.read_text() + "exclude_test_sources = true\n")
     result = verdict(release_core, root)
     assert result["frame"]["excluded_sources"] == ["src/app/client/test_client.py"]

@@ -21,6 +21,7 @@ pub(crate) fn inputs(
     snapshot: &mut Snapshot,
     selected: &[String],
     parsed: &[Input],
+    manifest: &str,
 ) -> (Vec<Input>, String) {
     let mut paths: BTreeMap<_, _> = selected
         .iter()
@@ -29,8 +30,8 @@ pub(crate) fn inputs(
     for input in parsed {
         paths.entry(input.path.as_str()).or_insert(Role::Resolution);
     }
-    if snapshot.is_file(PYPROJECT) {
-        paths.entry(PYPROJECT).or_insert(Role::Resolution);
+    if snapshot.is_file(manifest) {
+        paths.entry(manifest).or_insert(Role::Resolution);
     }
     let mut source = Sha256Stream::default();
     let mut found = Vec::new();

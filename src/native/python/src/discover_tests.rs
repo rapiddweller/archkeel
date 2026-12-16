@@ -142,11 +142,12 @@ fn explicit_scan_exclude_keeps_production_test_named_files_and_skips_excluded_pa
         ("datamimic_ce/tests/unit_helper.py", ""),
     ]);
     let mut snapshot = Snapshot::new(&tree.path());
-    let excluded = ["tests_ce".to_owned(), "datamimic_ce/tests".to_owned()];
+    let excluded = ["tests_ce".to_owned()];
     let roots = ["datamimic_ce".to_owned()];
     // Even if `exclude_tests` is true alongside authoritative `scan.exclude`, production modules
     // named `test_*.py` / `*_test.py` remain selected while explicit exclusions are dropped.
     let found = scope(&mut snapshot, &roots, true, &excluded, false);
+    assert_eq!(found.excluded, ["datamimic_ce/tests/unit_helper.py"]);
     assert_eq!(
         found.selected,
         [

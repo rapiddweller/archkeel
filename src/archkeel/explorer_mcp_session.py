@@ -5,20 +5,22 @@
 
 from __future__ import annotations
 
+import dataclasses
 import sqlite3
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
 from contextlib import ExitStack
 from enum import StrEnum
+from functools import partial
 from pathlib import Path
 from threading import Lock
 from typing import Protocol
 
 from .cli.core_explorer_identity import FingerprintResult, snapshot_identity, unpack_fingerprint
-from .explorer.snapshot.runs import Run, attach_rescan
-from .explorer_comparison import compare_verification
-from .explorer_map import MapScopePages
+from .explorer.snapshot.runs import attach_rescan
+from .explorer_projections import ProjectionCache
 from .explorer_queries import Row, query
-from .explorer_verification import VerificationProjectionCache
+from .explorer_records import ArtifactKind
+from .explorer_startup import Generation, SnapshotSession
 
 
 class _Mode(StrEnum):
@@ -55,74 +57,59 @@ class _Session(Protocol):
     binary: Path | None
     rescan_lock: Lock
 
-    def current(self) -> tuple[Path, MapScopePages, VerificationProjectionCache]: ...
+    def unavailable(self) -> dict[str, str] | None: ...
+
+    def current(self, expected: str | None = None) -> Generation: ...
 
     def comparison(self) -> Row: ...
 
-    def can_rescan(self) -> bool: ...
+    def has_rescan_recipe(self) -> bool: ...
 
-    def run_rescan(self) -> tuple[Path, Path]: ...
+    def run_rescan(self) -> Path: ...
 
 
-class _ActiveSession:
+def read_session_page(
+    session: _Session,
+    root: Path,
+    fingerprint: Callable[[], FingerprintResult] | None,
+    operation: str,
+    *,
+    expected: str | None = None,
+    **args: object,
+) -> Row:
+    """Read one page from the currently selected snapshot and its session caches."""
+    generation = session.current(expected)
+    # Omit absent parameters but preserve explicitly empty endpoint names.
+    data = {key: value for key, value in args.items() if value is not None}
+    return query(
+        generation.path,
+        root,
+        operation,
+        data,
+        fingerprint=fingerprint,
+        map_pages=generation.maps,
+        verification_cache=generation.cache,
+    )
+
+
+class _ActiveSession(SnapshotSession):
     """Mutable snapshot state for one MCP session, swapped atomically on rescan."""
 
     def __init__(
         self,
-        path: Path,
+        path: Path | None,
         *,
         mode: _Mode = _Mode.LIVE_PART,
         config: str | None = None,
         binary: Path | None = None,
     ) -> None:
-        self._lock = Lock()
-        self.rescan_lock = Lock()
-        self.snapshot: Path = path
+        super().__init__(path)
         self.mode = mode
         self.config = config
         self.binary = binary
-        self.map_pages = MapScopePages()
-        self.verification_cache = VerificationProjectionCache()
-        self.runs: list[Run] = []
-        self._publish: Callable[[], tuple[Path, Sequence[Run]]] | None = None
 
-    def current(self) -> tuple[Path, MapScopePages, VerificationProjectionCache]:
-        with self._lock:
-            return self.snapshot, self.map_pages, self.verification_cache
-
-    def comparison(self) -> Row:
-        """Compare findings and coverage before and after a rescan of this session.
-
-        A missing finding does not prove a fix. Inspect both stored revisions and coverage.
-        """
-        with self.rescan_lock:
-            previous = self.runs[-2].path if len(self.runs) >= 2 else None
-            return compare_verification(self.snapshot, previous, cache=self.verification_cache)
-
-    def can_rescan(self) -> bool:
-        return self._publish is not None
-
-    def set_rescan(
-        self,
-        publish: Callable[[], tuple[Path, Sequence[Run]]],
-        initial_runs: Sequence[Run],
-    ) -> None:
-        with self._lock:
-            self.runs = list(initial_runs)
-            self._publish = publish
-
-    def run_rescan(self) -> tuple[Path, Path]:
-        publish = self._publish
-        if publish is None:
-            raise ValueError("rescan is not configured")
-        previous = self.current()[0]
-        new_path, kept_runs = publish()
-        with self._lock:
-            self.runs = list(kept_runs)
-            self.snapshot = new_path
-            self.map_pages = MapScopePages()
-            self.verification_cache = VerificationProjectionCache()
-        return previous, new_path
+    def has_rescan_recipe(self) -> bool:
+        return self.startup is not None or self.can_rescan()
 
 
 def _session_of(source: Path | _Session) -> _Session:
@@ -131,12 +118,21 @@ def _session_of(source: Path | _Session) -> _Session:
     )
 
 
+def _snapshot_metadata(path: Path, root: Path) -> tuple[ArtifactKind, Row]:
+    overview = query(path, root, "overview", {"limit": 1})
+    artifact, identity = overview.get("artifact"), overview.get("identity")
+    kind = artifact.get("kind") if isinstance(artifact, dict) else None
+    if not isinstance(kind, ArtifactKind) or not isinstance(identity, dict):
+        raise ValueError("The snapshot has no valid artifact kind or identity.")
+    return kind, identity
+
+
 def _rescan_summary(
     previous: Path,
     current_path: Path,
     root: Path,
     fingerprint: Callable[[], FingerprintResult] | None,
-    cache: VerificationProjectionCache,
+    cache: ProjectionCache,
 ) -> Row:
     current, digests = unpack_fingerprint(fingerprint)
     verdict_row = query(current_path, root, "verdict", {}, current=current, digests=digests)
@@ -171,11 +167,7 @@ def _rescan_summary(
             "kind": ver_answer.get("kind"),
             "authorized": False,
         }
-    overview_row = query(current_path, root, "overview", {"limit": 1})
-    raw_ident = overview_row.get("identity")
-    ident: dict[str, object] = raw_ident if isinstance(raw_ident, dict) else {}
-    raw_artifact = overview_row.get("artifact")
-    artifact: dict[str, object] = raw_artifact if isinstance(raw_artifact, dict) else {}
+    kind, ident = _snapshot_metadata(current_path, root)
     return {
         "outcome": "completed",
         "snapshot": current_path.stem,
@@ -191,7 +183,7 @@ def _rescan_summary(
         "findings_count": None,
         "gaps_count": None,
         "freshness": ver_answer.get("freshness"),
-        "kind": artifact.get("kind") or ver_answer.get("kind"),
+        "kind": kind,
         "authorized": False,
     }
 
@@ -201,7 +193,7 @@ def _rescan_call(
     root: Path,
     fingerprint: Callable[[], FingerprintResult] | None,
 ) -> Row:
-    if not active.can_rescan():
+    if not active.has_rescan_recipe():
         return {
             "outcome": "refused",
             "cause": _Mode.PINNED_SNAPSHOT if active.mode == _Mode.PINNED_SNAPSHOT else "no_rescan",
@@ -214,14 +206,23 @@ def _rescan_call(
             "authorized": False,
             "message": "A rescan is already running.",
         }
-    previous = active.current()[0]
+    try:
+        return _publish_rescan(active, root, fingerprint)
+    finally:
+        active.rescan_lock.release()
+
+
+def _publish_rescan(
+    active: _Session, root: Path, fingerprint: Callable[[], FingerprintResult] | None
+) -> Row:
+    previous = active.current().path
     try:
         from .cli.core_frame import CoreError
         from .cli.core_json import CoreRefused
         from .cli.core_target import TargetRefused
 
-        previous, new_path = active.run_rescan()
-        _, _, cache = active.current()
+        new_path = active.run_rescan()
+        cache = active.current().cache
         try:
             return _rescan_summary(previous, new_path, root, fingerprint, cache)
         except (CoreError, OSError, ValueError, sqlite3.Error) as error:
@@ -254,8 +255,6 @@ def _rescan_call(
             "authorized": False,
             "message": str(error),
         }
-    finally:
-        active.rescan_lock.release()
 
 
 def _contract_revision_call(root: Path) -> Row:
@@ -350,9 +349,10 @@ def _target_session(root: Path, lease: ExitStack) -> _Session:
     from .cli.core_explorer import prepare_target
 
     binary = locate_core()
-    path, _ = prepare_target(root, lease, binary)
+    initial = lease.enter_context(ExitStack())
+    path, _ = prepare_target(root, initial, binary)
     active = _ActiveSession(path, mode=_Mode.TARGET, binary=binary)
-    attach_rescan(active, lambda later: prepare_target(root, later, binary), lease)
+    attach_rescan(active, lambda later: prepare_target(root, later, binary), initial)
     return active
 
 
@@ -364,7 +364,7 @@ def _pinned_session(
     active = _ActiveSession(snapshot, mode=_Mode.PINNED_SNAPSHOT, config=config)
 
     def pinned_fingerprint() -> FingerprintResult:
-        return snapshot_identity(active.current()[0], root, config=config)
+        return snapshot_identity(active.current().path, root, config=config)
 
     return active, pinned_fingerprint
 
@@ -375,40 +375,49 @@ def _live_session(
     system: bool,
     lease: ExitStack,
     discovery: bool = False,
+    *,
+    background: bool = False,
 ) -> tuple[_Session, Path, Callable[[], FingerprintResult]]:
     from .cli.core_arguments import Options
     from .cli.core_binary import locate_core
     from .cli.core_binding import ProjectRoot
     from .cli.core_explorer import prepare_snapshot
     from .cli.core_frame import CoreFrame
-    from .cli.core_only import explorer_scan
+    from .cli.core_only import explorer_scan, use_discovery
 
     project = ProjectRoot.of(root, config)
     binary = locate_core()
 
     options = Options(config_given=config is not None, system=system, discovery=discovery)
+    discovery = use_discovery(project, options)
+    options = dataclasses.replace(options, discovery=discovery)
 
     def scan(target: ProjectRoot) -> tuple[bytes, CoreFrame | Mapping[str, object]]:
         return explorer_scan(options, target, binary)
 
-    path, _ = prepare_snapshot(
-        project, binary, scan, observed=discovery, system=system, lease=lease
-    )
     active = _ActiveSession(
-        path,
+        None,
         mode=_Mode.DISCOVERY if discovery else _Mode.LIVE_SYSTEM if system else _Mode.LIVE_PART,
         config=project.config,
         binary=binary,
     )
-    attach_rescan(
-        active,
-        lambda later: prepare_snapshot(
-            project, binary, scan, observed=discovery, system=system, lease=later
-        ),
-        lease,
-    )
+
+    prepare = partial(prepare_snapshot, project, binary, scan, observed=discovery, system=system)
+
+    def initialize(snapshots: ExitStack) -> None:
+        with ExitStack() as initial:
+            path, _ = prepare(lease=initial, startup=active)
+            query(path, project.path, "overview", {"limit": 1})
+            active.snapshot = path
+            attach_rescan(active, lambda later: prepare(lease=later), initial)
+            snapshots.enter_context(initial.pop_all())
+
+    if background:
+        active.start(lease, initialize)
+    else:
+        initialize(lease)
 
     def fingerprint() -> FingerprintResult:
-        return snapshot_identity(active.current()[0], project.path, binary, config=config)
+        return snapshot_identity(active.current().path, project.path, binary, config=config)
 
     return active, project.path, fingerprint

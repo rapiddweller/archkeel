@@ -11,6 +11,7 @@ fn declared(binding: Option<&str>) -> DeclaredSignature {
     DeclaredSignature {
         component: "c".to_owned(),
         operation: "api.run".to_owned(),
+        declaration: "provides.api.run".to_owned(),
         binding: binding.map(str::to_owned),
         parameters: Vec::new(),
         returns: DeclaredType::Name("unit".to_owned()),
@@ -44,6 +45,7 @@ fn kind(binding: Option<&str>, symbols: Option<&Symbols>) -> String {
         SignatureRelation::BindingMissing => "binding-missing",
         SignatureRelation::NoSymbolTable => "no-table",
         SignatureRelation::NoObserved { .. } => "no-observed",
+        SignatureRelation::UnprovenBinding { .. } => "unproven-binding",
         SignatureRelation::Ambiguous(_) => "ambiguous",
         SignatureRelation::ObservedIncomplete(_) => "incomplete",
         SignatureRelation::Matched(_) => "matched",

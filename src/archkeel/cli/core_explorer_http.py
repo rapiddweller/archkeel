@@ -8,6 +8,9 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections.abc import Callable, Sequence
+from contextlib import ExitStack
+from enum import Enum
+from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Lock, Thread
@@ -16,21 +19,13 @@ from urllib.parse import parse_qs, parse_qsl, urlsplit
 from archkeel.explorer.snapshot.runs import Run
 from archkeel.explorer_activity import activity
 from archkeel.explorer_agent import create_story
-from archkeel.explorer_comparison import compare_verification
-from archkeel.explorer_map import MapScopePages
 from archkeel.explorer_queries import query
+from archkeel.explorer_startup import ScanState, SnapshotSession
 from archkeel.explorer_stories import list_stories, read_story
-from archkeel.explorer_verification import VerificationProjectionCache
 
 from .core_contract import COULD_NOT_RUN, MAX_EDIT_BYTES, read_tree, run_edit, shell_result
-from .core_explorer_identity import FingerprintResult, unpack_fingerprint
-from .core_explorer_instance import (
-    IDENTITY_PATH,
-    SHUTDOWN_PATH,
-    TOKEN_HEADER,
-    identity,
-    token_ok,
-)
+from .core_explorer_identity import FingerprintResult
+from .core_explorer_instance import IDENTITY_PATH, SHUTDOWN_PATH, TOKEN_HEADER, identity, token_ok
 from .core_frame import CoreError
 
 _COMPARISON = "comparison"
@@ -46,82 +41,44 @@ _ROUTES = {
 }
 _OPERATIONS = frozenset(
     (
-        "overview atlas children search relations evidence source story map rules "
-        "findings verdict verify unknowns windows proposals verification"
+        "overview atlas engineering_review children search relations evidence source story map "
+        "rules findings verdict verify unknowns windows proposals verification"
     ).split()
 ) | {_COMPARISON}
-# These reads compare the snapshot with the tree: a stale answer is never served as current.
-_FINGERPRINTED = frozenset(
-    "verdict verify findings unknowns rules windows proposals verification review".split()
-)
 _CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self'; font-src data:; "
     "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 )
 
 
-class _ExplorerState:
+class _Post(Enum):
+    STOP = SHUTDOWN_PATH
+    RETRY = "/api/v1/startup/retry"
+    EDIT = "/api/v1/contract/edit"
+    RESCAN = "/api/v1/contract/rescan"
+    CHAT = "/api/v1/story-chat"
+
+
+class _ExplorerState(SnapshotSession):
     """Mutable server state owned separately from ThreadingHTTPServer inheritance (Q01/SoC)."""
 
     def __init__(
         self,
-        path: Path,
+        path: Path | None,
         root: Path,
         confirm: Callable[[], None] | None = None,
         fingerprint: Callable[[], FingerprintResult] | None = None,
         core: Callable[[], Path] | None = None,
-        assets_dir: Path | None = None,
         token: str | None = None,
     ) -> None:
         self.token = token  # the secret of `--restart`; None when the Studio is not recorded
-        self._snapshot_lock = Lock()
-        self.snapshot = path
-        self.map_pages = MapScopePages()
-        self.verification_cache = VerificationProjectionCache()
+        super().__init__(path)
         self.root = root
         self.confirm = confirm
         self.fingerprint = fingerprint
         self.core = core
-        self._publish: Callable[[], tuple[Path, Sequence[Run]]] | None = None
-        self.runs: list[Run] = []
-        self.rescan_lock = Lock()
         self.write_lock = Lock()
         self.chat_lock = Lock()
-        # A running server must serve the client that matches its query protocol.
-        root_assets = assets_dir or _ASSETS
-        self.assets: dict[str, tuple[bytes, str]] = {
-            route: ((root_assets / file).read_bytes(), content)
-            for route, (file, content) in _ROUTES.items()
-        }
-
-    def map_current(self) -> tuple[Path, MapScopePages]:
-        with self._snapshot_lock:
-            return self.snapshot, self.map_pages
-
-    def set_rescan(
-        self,
-        publish: Callable[[], tuple[Path, Sequence[Run]]],
-        initial_runs: Sequence[Run],
-    ) -> None:
-        """Install initial run history and the rescan publisher; state owns its updates."""
-        self.runs = list(initial_runs)
-        self._publish = publish
-
-    def can_rescan(self) -> bool:
-        """True when a rescan publisher is installed."""
-        return self._publish is not None
-
-    def run_rescan(self) -> str:
-        """Publish a fresh snapshot and atomically swap active server state."""
-        publish = self._publish
-        if publish is None:
-            raise ValueError("rescan is not configured")
-        path, kept_runs = publish()
-        with self._snapshot_lock:
-            self.runs = list(kept_runs)
-            self.snapshot = path
-            self.map_pages = MapScopePages()
-        return path.stem
 
 
 def run_rescan(state: _ExplorerState) -> str | None:
@@ -130,7 +87,7 @@ def run_rescan(state: _ExplorerState) -> str | None:
         return None
     try:
         with state.write_lock:
-            return state.run_rescan()
+            return state.run_rescan().stem
     finally:
         state.rescan_lock.release()
 
@@ -141,7 +98,7 @@ class _ExplorerServer(ThreadingHTTPServer):
 
     def __init__(
         self,
-        path: Path,
+        path: Path | None,
         root: Path,
         port: int,
         confirm: Callable[[], None] | None = None,
@@ -151,7 +108,16 @@ class _ExplorerServer(ThreadingHTTPServer):
         token: str | None = None,
     ) -> None:
         # Isolate mutable server state from ThreadingHTTPServer inheritance.
-        self._state = _ExplorerState(path, root, confirm, fingerprint, core, assets_dir, token)
+        self._state = _ExplorerState(path, root, confirm, fingerprint, core, token)
+        # A running server must serve the client that matches its query protocol.
+        root_assets = assets_dir or _ASSETS
+        self.assets: dict[str, tuple[bytes, str]] = {
+            route: ((root_assets / file).read_bytes(), content)
+            for route, (file, content) in _ROUTES.items()
+        }
+        page, mime = self.assets["/"]
+        project = escape(root.name or str(root)).encode()
+        self.assets["/"] = page.replace(b"{{project}}", project), mime
         super().__init__(("127.0.0.1", port), _Browse)
 
     @property
@@ -162,22 +128,6 @@ class _ExplorerServer(ThreadingHTTPServer):
     def snapshot(self) -> Path:
         return self._state.snapshot
 
-    @property
-    def runs(self) -> list[Run]:
-        return self._state.runs
-
-    @property
-    def assets(self) -> dict[str, tuple[bytes, str]]:
-        return self._state.assets
-
-    @property
-    def write_lock(self) -> Lock:
-        return self._state.write_lock
-
-    @property
-    def rescan(self) -> Callable[[], str] | None:
-        return self._state.run_rescan if self._state.can_rescan() else None
-
     def set_rescan(
         self, publish: Callable[[], tuple[Path, Sequence[Run]]], runs: Sequence[Run]
     ) -> None:
@@ -185,7 +135,7 @@ class _ExplorerServer(ThreadingHTTPServer):
 
 
 def _open_server(
-    path: Path,
+    path: Path | None,
     root: Path,
     port: int,
     confirm: Callable[[], None] | None = None,
@@ -245,11 +195,7 @@ class _Browse(BaseHTTPRequestHandler):
         self._reply(status, json.dumps(value).encode(), "application/json; charset=utf-8")
 
     def _contract_edit(self) -> None:
-        """One typed edit with its base revision, sent to the Contract Writer. The answer is the
-        typed answer of the Writer, never a guess: `outcome`, `cause`, `revision`, `message`."""
-        if not self._local(write=True):
-            self._json(403, {"error": "Open Studio from its local page to edit."})
-            return
+        """Return the Contract Writer's answer for this edit and base revision."""
         try:
             lengths = self.headers.get_all("Content-Length") or []
             if self.headers.get_content_type() != "application/json" or len(lengths) != 1:
@@ -293,11 +239,7 @@ class _Browse(BaseHTTPRequestHandler):
             self._json(200, shell_result(COULD_NOT_RUN, str(error)).as_json() | {"revision": None})
 
     def _contract_rescan(self) -> None:
-        """Scan the Contract on disk again. The answer is the new snapshot id; the old view stays
-        historical until then. One scan at a time."""
-        if not self._local(write=True):
-            self._json(403, {"error": "Open Studio from its local page to rescan."})
-            return
+        """Keep the old view until the new snapshot is ready."""
         state = self.server.state
         if not state.can_rescan():
             self._json(409, {"error": "This Studio cannot scan again."})
@@ -313,25 +255,32 @@ class _Browse(BaseHTTPRequestHandler):
                 self._json(200, {"snapshot": snapshot})
 
     def do_POST(self) -> None:
-        if self.path == SHUTDOWN_PATH:
+        try:
+            route = _Post(self.path)
+        except ValueError:
+            self._reply(405, b"Method not allowed.")
+            return
+        if route is _Post.STOP:
             held = token_ok(self.server.state.token, self.headers.get(TOKEN_HEADER, ""))
             stopping = held and self._local(write=True)
             self._json(200 if stopping else 403, {"stopping": stopping})
             if stopping:
                 Thread(target=self.server.shutdown, daemon=True).start()
-            return
-        if self.path == "/api/v1/contract/edit":
+        elif not self._local(write=True):
+            self._json(403, {"error": "Open Studio from its local page."})
+        elif route is _Post.RETRY:
+            self.server.state.retry_failed()
+            self._json(200, {})
+        elif blocked := self.server.state.unavailable():
+            self._json(503, blocked)
+        elif route is _Post.EDIT:
             self._contract_edit()
-            return
-        if self.path == "/api/v1/contract/rescan":
+        elif route is _Post.RESCAN:
             self._contract_rescan()
-            return
-        if self.path != "/api/v1/story-chat":
-            self._reply(405, b"Method not allowed.")
-            return
-        if not self._local(write=True):
-            self._json(403, {"error": "Open the chat from the local Studio page."})
-            return
+        elif route is _Post.CHAT:
+            self._story_chat()
+
+    def _story_chat(self) -> None:
         if self.headers.get_content_type() != "application/json":
             self._json(415, {"error": "Send a JSON chat request."})
             return
@@ -385,10 +334,16 @@ class _Browse(BaseHTTPRequestHandler):
             if url.netloc or url.scheme or len(self.path) > 4096:
                 raise ValueError("invalid request")
             operation = url.path.removeprefix("/api/").removeprefix("v1/")
-            if url.path in self.server.state.assets:
-                self._reply(200, *self.server.state.assets[url.path])
+            if asset := self.server.assets.get(url.path):
+                self._reply(200, *asset)
             elif url.path == IDENTITY_PATH:
                 self._json(200, identity(self.server.state.root))
+            elif blocked := self.server.state.unavailable():
+                state = self.server.state
+                if url.path == "/api/v1/overview" and blocked["scan_state"] == ScanState.PENDING:
+                    self._json(202, state.progress(state.root))
+                else:
+                    self._reply(503, blocked["message"].encode())
             elif url.path == "/api/v1/contract":
                 self._contract_read()
             elif url.path == "/api/v1/contract/revision":
@@ -396,7 +351,7 @@ class _Browse(BaseHTTPRequestHandler):
             elif url.path == "/api/v1/stories":
                 self._stories(parse_qsl(url.query, keep_blank_values=True, strict_parsing=True))
             elif url.path in {"/api/v1/review", "/api/review"}:
-                self._api("review", url.query)
+                self._api("relationship_review", url.query)
             elif url.path.startswith("/api/") and operation in _OPERATIONS:
                 self._api(operation, url.query)
             else:
@@ -432,56 +387,41 @@ class _Browse(BaseHTTPRequestHandler):
             if operation == _COMPARISON:
                 if arguments:
                     raise ValueError("comparison takes no arguments")
-                with state.rescan_lock:
-                    runs = state.runs
-                    result = compare_verification(
-                        state.snapshot,
-                        runs[-2].path if len(runs) >= 2 else None,
-                        cache=state.verification_cache,
-                    )
+                result = state.comparison()
             elif operation == "verification":
                 previous = arguments.pop("previous", None) is not None
-                runs = state.runs
-                if previous and len(runs) < 2:
-                    self._reply(404, b"There is no previous run.")
-                    return
-                run = runs[-2] if previous else runs[-1] if runs else None
-                current, digests = unpack_fingerprint(None if previous else state.fingerprint)
-                path = run.path if run else state.snapshot
-                result = query(
-                    path,
-                    state.root,
-                    operation,
-                    arguments,
-                    current=current,
-                    digests=digests,
-                    verification_cache=state.verification_cache,
-                )
+                with ExitStack() as reader:
+                    generation = state.previous(reader) if previous else state.current()
+                    if generation is None:
+                        self._reply(404, b"There is no previous run.")
+                        return
+                    runs = generation.runs
+                    run = runs[-2] if previous else runs[-1] if runs else None
+                    result = query(
+                        run.path if run else generation.path,
+                        state.root,
+                        operation,
+                        arguments,
+                        fingerprint=None if previous else state.fingerprint,
+                        verification_cache=generation.cache,
+                    )
                 result = result | {
                     "run_at": run.at if run else None,
                     "has_previous": len(runs) >= 2,
                 }
-            elif operation in _FINGERPRINTED:
-                current, digests = unpack_fingerprint(state.fingerprint)
-                query_op = "relationship_review" if operation == "review" else operation
-                result = query(
-                    state.snapshot,
-                    state.root,
-                    query_op,
-                    arguments,
-                    current=current,
-                    digests=digests,
-                )
-            elif operation == "map":
-                path, map_pages = state.map_current()
-                result = query(path, state.root, operation, arguments, map_pages=map_pages)
+                if not previous and len(runs) >= 2:
+                    result["previous_snapshot"] = runs[-2].path.stem
             else:
-                path = state.snapshot
-                if operation == "source" and "snapshot" in arguments:
-                    expected_snapshot = arguments.pop("snapshot")
-                    if expected_snapshot != path.stem:
-                        raise ValueError("snapshot changed; refresh the evidence")
-                result = query(path, state.root, operation, arguments)
+                generation = state.current()
+                result = query(
+                    generation.path,
+                    state.root,
+                    operation,
+                    arguments,
+                    fingerprint=state.fingerprint,
+                    map_pages=generation.maps,
+                    verification_cache=generation.cache,
+                )
         except (OSError, ValueError, sqlite3.Error) as error:
             if operation == "source":
                 reason = str(error) if isinstance(error, ValueError) else "source cannot be read"

@@ -171,7 +171,7 @@
               }
             ],
             "returns": {
-              "list": "text"
+              "set": "text"
             }
           }
         },
@@ -378,6 +378,20 @@
       "name": "Contract",
       "binding": "native.archkeel_contract:Contract",
       "methods": [
+        {
+          "name": "default_conformity",
+          "signature": {
+            "parameters": [
+              {
+                "name": "self",
+                "type": "Contract"
+              }
+            ],
+            "returns": {
+              "optional": "Rule"
+            }
+          }
+        },
         {
           "name": "components",
           "signature": {
@@ -716,6 +730,10 @@
           "type": "text"
         },
         {
+          "name": "declaration",
+          "type": "text"
+        },
+        {
           "name": "binding",
           "type": {
             "optional": "text"
@@ -776,16 +794,24 @@
           ]
         },
         {
-          "name": "Map",
+          "name": "Set",
           "fields": [
             {
               "name": "value",
-              "type": {
-                "tuple": [
-                  "DeclaredType",
-                  "DeclaredType"
-                ]
-              }
+              "type": "DeclaredType"
+            }
+          ]
+        },
+        {
+          "name": "Map",
+          "fields": [
+            {
+              "name": "key",
+              "type": "DeclaredType"
+            },
+            {
+              "name": "value",
+              "type": "DeclaredType"
             }
           ]
         },
@@ -794,12 +820,11 @@
           "fields": [
             {
               "name": "value",
-              "type": {
-                "tuple": [
-                  "DeclaredType",
-                  "DeclaredType"
-                ]
-              }
+              "type": "DeclaredType"
+            },
+            {
+              "name": "error",
+              "type": "DeclaredType"
             }
           ]
         },
@@ -821,7 +846,9 @@
       "name": "DeclaredTypeKind",
       "binding": "native.archkeel_contract:DeclaredTypeKind",
       "values": [
+        "Alias",
         "Opaque",
+        "External",
         "Record",
         "Enumeration"
       ]
@@ -864,7 +891,7 @@
         {
           "name": "methods",
           "type": {
-            "list": "DeclaredSignature"
+            "list": "text"
           }
         },
         {
@@ -1730,6 +1757,16 @@
     },
     {
       "kind": "enumeration",
+      "name": "SourceProblem",
+      "binding": "native.archkeel_contract.policy:SourceProblem",
+      "values": [
+        "Unsafe",
+        "Duplicate",
+        "Unmounted"
+      ]
+    },
+    {
+      "kind": "enumeration",
       "name": "TreeError",
       "binding": "native.archkeel_contract.policy:TreeError",
       "values": [
@@ -1738,14 +1775,13 @@
           "name": "Source",
           "fields": [
             {
-              "name": "value",
+              "name": "problem",
+              "type": "SourceProblem"
+            },
+            {
+              "name": "paths",
               "type": {
-                "tuple": [
-                  "text",
-                  {
-                    "list": "text"
-                  }
-                ]
+                "list": "text"
               }
             }
           ]

@@ -26,8 +26,8 @@ use std::collections::{HashMap, HashSet};
 use ruff_python_ast::name::Name;
 
 use super::trojan_horse::Site;
+use crate::survey::attribute_writer::WRITERS;
 use crate::survey::binders::Binders;
-use crate::survey::class_writes::WRITERS;
 use crate::survey::hazards_names::{attribute_trojan_horse, module_hazard, DYNAMIC, RUNTIME};
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Comprehension, Expr, ExprCall, ExprContext, Identifier, ModModule, Stmt};

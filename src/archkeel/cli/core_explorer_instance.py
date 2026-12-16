@@ -10,8 +10,9 @@ import hmac
 import json
 import os
 import secrets
+import sqlite3
 import time
-from contextlib import suppress
+from contextlib import ExitStack, closing, suppress
 from http.client import HTTPConnection, HTTPException
 from pathlib import Path
 from typing import Final
@@ -23,6 +24,7 @@ SHUTDOWN_PATH: Final = "/api/v1/studio/shutdown"
 TOKEN_HEADER: Final = "X-Archkeel-Token"
 _TIMEOUT: Final = 1.0
 _STOP_SECONDS: Final = 5.0
+_START_SECONDS: Final = 5.0
 
 
 def _record_path(root: Path, shape: str) -> Path:
@@ -92,6 +94,29 @@ def running_url(root: Path, shape: str) -> str | None:
     """The URL of a live Studio for this root and shape, or None."""
     port = _live_port(root, shape)
     return None if port is None else f"http://127.0.0.1:{port}/"
+
+
+def claim(owner: ExitStack, root: Path, shape: str) -> str | None:
+    """Return a verified URL or reserve this shape until the server closes."""
+    path = _record_path(root, shape).with_suffix(".lock")
+    deadline = time.monotonic() + _START_SECONDS
+    try:
+        path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+        guard = owner.enter_context(closing(sqlite3.connect(path, timeout=0.05)))
+        while True:
+            try:
+                guard.execute("BEGIN EXCLUSIVE")
+                # An older Studio can have a live record without a lock.
+                return running_url(root, shape)
+            except sqlite3.OperationalError as error:
+                if error.sqlite_errorcode != sqlite3.SQLITE_BUSY:
+                    raise
+            if url := running_url(root, shape):
+                return url
+            if time.monotonic() >= deadline:
+                raise CoreError("another Studio owns this start but did not answer; retry")
+    except (OSError, sqlite3.Error) as error:
+        raise CoreError(f"cannot reserve the Studio instance: {error}") from error
 
 
 def stop_running(root: Path, shape: str) -> None:

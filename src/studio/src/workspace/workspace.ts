@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ContractDocumentSnapshot } from "../design-model/contracts.js";
 import type { CardPositions, StudioArtifact, StudioItem } from "../model/studio-model.js";
 import type { FacetId, InterfaceAccessScope, Workspace } from "./contracts.js";
-import { fetchSearch } from "../api/studio-api.js";
+import { fetchItem } from "../api/studio-api.js";
 import { publishedRoot, treeFromContract, treeMatchesSnapshot, useArchitectureTree } from "./architecture-tree.js";
 import {
   collectDeclaredLayoutPositions, layoutStorageKey, loadPersistedContext, loadSavedPositions, nearestValidParent,
@@ -11,12 +11,14 @@ import {
 } from "./context-persistence.js";
 export { collectDeclaredLayoutPositions, loadPersistedContext, projectStorageKey, savePersistedContext };
 export { loadTheme, saveTheme } from "./context-persistence.js";
+export { useExploreHistory } from "./map-scope.js";
+export { componentKeyOf } from "./relationship-context.js";
 import { modeFor, modeRefusal, viewOwner } from "./design-navigation.js";
 import { useDesignData } from "./design-data.js";
 import { loadMapScope, useMapContents, useNeighborFocus } from "./map-scope.js";
 import {
   designTargetForMode, exploreScopeForMode, exploreTargetForMode, findMatchingDependency, findMatchingMapEdge, knownItemsMap,
-  relationshipContextFromBundle, relationshipContextFromEdge,
+  matchesRelationship, relationshipContextFromBundle, relationshipContextFromEdge, relationshipContextFromPair,
 } from "./relationship-context.js";
 import { useReviewState } from "./review-state.js";
 import { useVerificationState } from "./verification-state.js";
@@ -25,7 +27,6 @@ import {
   finishScope, initialScope, readyScopeState, startLookup, system, relationshipOptions,
 } from "./workspace-state.js";
 
-const searchLimit = 50;
 const definitionFailed = "Could not open the published type definition.";
 interface WorkspaceOptions {
   artifact: StudioArtifact;
@@ -56,18 +57,22 @@ export function useWorkspace({
     const saved = persisted.mode;
     return saved && !modeRefusal(saved, kind) ? saved : modeFor(kind);
   });
+  const handledArtifactVersionRef = useRef(artifactVersion);
   const { tree, treeError, treeCurrent, treeFailed, retryTree } =
-    useArchitectureTree(active, artifactVersion, artifact.identity?.system_name ?? null);
+    useArchitectureTree(active, artifactVersion, artifact.identity?.system_name ?? null,
+      kind === "discovery" && artifactVersion === handledArtifactVersionRef.current && !state.preserveSelection ? state.response : undefined);
   const [positions, setPositions] = useState<CardPositions>(() => loadSavedPositions(layoutKey));
   const positionsRef = useRef<CardPositions>(positions);
   positionsRef.current = positions;
   const [reconciliationNotice, setReconciliationNotice] = useState<string | null>(null);
-  const handledArtifactVersionRef = useRef(artifactVersion);
   const refreshMapOnRescanRef = useRef(false);
   const {
-    request, lookup, target, view, scope, response, status, error, selection, interfaceId, edge, bundle,
+    request, lookup, target, view, scope, status, error, selection, interfaceId, edge, bundle,
     relationshipContext, entity, reveal, back, revealError,
   } = state;
+  const [hideTests, setHideTests] = useState(kind === "discovery");
+  const { contents, levels } = useMapContents(state.response, selection, kind, hideTests);
+  const response = levels?.kind === "discovery" ? contents : state.response;
   const loading = status === "loading";
   const snapshotId = response?.snapshot ?? null;
   const observedOnly = response?.coverage?.observed_only === true;
@@ -124,7 +129,7 @@ export function useWorkspace({
           }
           return;
         }
-        let page = await loadMapScope(target, () => current);
+        let page = await loadMapScope(target, () => current, kind === "discovery", hideTests);
         let owner = target;
         if (page && mode === "design" && target.id === system.id) {
           owner = publishedRoot(page.items);
@@ -184,41 +189,33 @@ export function useWorkspace({
     void readScope();
     return () => { current = false; };
     // A tree that this run does not read must not restart it: each restart repeats the map request.
-  }, [active, loading, mode, kind, mode === "design" ? designSourceTree : null, request, target, state.preserveSelection,
+  }, [active, loading, mode, kind, hideTests, mode === "design" ? designSourceTree : null, request, target, state.preserveSelection,
     ...(state.preserveSelection ? [activeTree, tree, treeCurrent, treeFailed] : [null, null, null, null])]);
 
   useEffect(() => {
     if (!reveal) return;
-    const { id, from, text } = reveal;
-    async function find(): Promise<StudioItem | undefined> {
-      if (text === undefined) {
-        return (await fetchSearch({ id, limit: 1 }, snapshotId)).items.find(row => row.id === id && !row.stub);
-      }
-      const known = [...(response?.items ?? []), ...(response?.groups ?? []), ...(response?.stubs ?? []), ...(response?.scope_chain ?? [])];
-      return known.find(entry => entry.id === id) ?? (await fetchSearch({ text, limit: searchLimit }, snapshotId)).items.find(entry => entry.id === id);
-    }
-    async function run() {
-      let found: StudioItem | undefined;
-      try { found = await find(); }
-      catch { return setState(state => failReveal(state, reveal!, text === undefined ? definitionFailed : "Could not load the related item.")); }
-      if (found) setState(state => applyReveal(state, reveal!, found, text === undefined ? { from, to: id } : null));
-      else setState(state => failReveal(state, reveal!, text === undefined ? definitionFailed : "The related item is not in the search results."));
-    }
-    void run();
-  }, [reveal]);
+    const { id, from, definition } = reveal;
+    const known = !definition && response ? knownItemsMap(null, response).get(id) : undefined;
+    const select = (item: StudioItem) => setState(state => applyReveal(state, reveal, item, definition ? { from, to: id } : null));
+    const fail = (message: string) => setState(state => failReveal(state, reveal, definition ? definitionFailed : message));
+    if (known && !known.stub) return select(known);
+    void fetchItem(id, snapshotId).then(
+      item => item ? select(item) : fail("The related item is not in this snapshot."),
+      () => fail("Could not load the related item."),
+    );
+  }, [reveal, response, snapshotId]);
   const design = useDesignData({
     artifact: kind, mode, response, scope, tree: mode === "design" ? activeTree : designTree, treeError, view, revision, contractSnapshot,
     exploreOwner: relationshipContext?.targetComponentId ?? (selection?.kind === "component" ? selection.id : undefined),
     verificationSummary, contractIssues, interfaceProvider,
     contractFailed: contractFailed || checkedRevision === null || (!verification.head && !!verification.error),
   });
-  const { contents, levels } = useMapContents(response, selection);
   const relationships = useMemo(() => contents ? relationshipOptions(contents, kind) : [], [contents, kind]);
-  const files = levels?.files ?? false;
+  const files = levels?.kind === "component" && levels.files;
   const chosenFacet = choice && choice.parent === response?.parent && choice.files === files ? choice.facet : undefined;
   const automatic = contents?.items.some(item => item.kind === "component")
     ? relationships.find(entry => entry.count && (entry.id === "declared" || entry.id === "imports"))?.id
-    : contents?.items.some(item => item.kind === "module" || item.kind === "directory")
+    : contents?.items.some(item => item.kind === "module" || item.kind === "directory" || item.kind === "file_group")
       ? relationships.find(entry => entry.count && (entry.id === "imports" || entry.id === "calls"))?.id : undefined;
   const activeFacet = chosenFacet === "structure" || (chosenFacet && relationships.some(entry => entry.id === chosenFacet))
     ? chosenFacet : automatic ?? "structure";
@@ -297,10 +294,12 @@ export function useWorkspace({
     designTree, edge, interfaceId, kind, mode, persisted, scope, selection, status, target, view,
   ]);
 
-  // Keep selected edge synchronized with the active `relationshipContext` across facet and mode switches (A1).
+  const items = useMemo(() => knownItemsMap(activeTree, response), [activeTree, response]);
+  const matchesBundle = useMemo<Workspace["matchesBundle"]>(() => relationshipContext
+    ? line => line.relations.some(edge => matchesRelationship(edge, relationshipContext, items, design.scope?.contracts))
+    : null, [relationshipContext, items, design.scope?.contracts]);
   useEffect(() => {
     if (!relationshipContext || status === "loading") return;
-    const items = knownItemsMap(activeTree, response);
     if (mode === "design" && design.scope && !design.loading) {
       const dep = findMatchingDependency(design.scope.dependencies, relationshipContext, items, design.scope.contracts);
       if (dep && edge?.id !== dep.edge.id) {
@@ -313,7 +312,7 @@ export function useWorkspace({
         setState(previous => ({ ...previous, edge: matched }));
       }
     }
-  }, [activeFacet, activeTree, bundle, design.loading, design.scope, edge, mode, relationshipContext, response, status]);
+  }, [activeFacet, items, bundle, design.loading, design.scope, edge, mode, relationshipContext, response, status]);
 
   // Persist working context to sessionStorage once initial restoration has completed.
   useEffect(() => {
@@ -322,18 +321,28 @@ export function useWorkspace({
       mode, view, facet: chosenFacet, neighborFocus, targetId: target.id,
       selectionId: selection?.id ?? null, interfaceId,
       edgeRef: edge ? { id: edge.id, source: edge.source, target: edge.target, kind: edge.kind } : null,
-      relationshipContext,
+      relationshipContext: relationshipContext && { ...relationshipContext, focus: undefined },
     });
   }, [chosenFacet, edge, interfaceId, mode, neighborFocus, projectKey, relationshipContext, selection, status, target.id, view]);
 
   return {
     artifact: kind, revision, verificationSummary, verification, mode, view, tree: activeTree, treeError, scope, response: mode === "explore" ? contents : response, status, error,
-    selection, interfaceId, edge, bundle, relationshipContext, neighborFocus, neighborAnchor, neighborRefusal, review, entity, design, positions,
+    selection, interfaceId, edge, bundle, relationshipContext, matchesBundle, neighborFocus, neighborAnchor, neighborRefusal, review, entity, design, positions,
     back: back && selection?.id === back.to ? back.from : null,
     revealError: revealError && revealError.item === selection?.id ? revealError.text : null,
     reconciliationNotice,
     dismissReconciliationNotice() { setReconciliationNotice(null); },
     facet: activeFacet, relationships, levels,
+    hideTests,
+    restoreExplore(chain, item, facet, filtered) {
+      const owner = chain.at(-1);
+      if (!owner || mode !== "explore") return;
+      setChoice({ parent: owner.id, facet, files: false });
+      setHideTests(filtered);
+      setState(previous => filtered === hideTests && previous.status === "ready" && previous.target.id === owner.id
+        ? choose(previous, item)
+        : beginScope(previous, owner, undefined, item, false, chain));
+    },
     open(item) {
       if (mode === "design" && activeTree) {
         if (item.id === activeTree.root.id) setState(state => beginScope(state, item, "system"));
@@ -363,9 +372,8 @@ export function useWorkspace({
       const owner = item.parent;
       setState(startLookup);
       // The reply applies only while the person has chosen and opened nothing else since.
-      void fetchSearch({ id: owner, limit: 1 }, snapshotId).then(
-        page => setState(state => finishLookup(
-          state, asked, page.items.find(row => row.id === owner && !row.stub), item)),
+      void fetchItem(owner, snapshotId).then(
+        parent => setState(state => finishLookup(state, asked, parent, item)),
         () => setState(state => finishLookup(state, asked, undefined, item)),
       );
     },
@@ -452,10 +460,10 @@ export function useWorkspace({
       savePersistedContext(projectKey, { viewports: next });
     },
     openDefinition(id) {
-      if (selection) setState(state => ({ ...state, reveal: { id, from: selection }, revealError: null }));
+      if (selection) setState(state => ({ ...state, reveal: { id, from: selection, definition: true }, revealError: null }));
     },
-    openRelated(id, name) {
-      if (selection) setState(state => ({ ...state, reveal: { id, from: selection, text: name }, revealError: null }));
+    openRelated(id) {
+      if (selection) setState(state => ({ ...state, reveal: { id, from: selection, definition: false }, revealError: null }));
     },
     goBack() {
       if (back) setState(state => choose(state, back.from));
@@ -466,7 +474,6 @@ export function useWorkspace({
     selectEdge(edge) {
       setState(state => {
         if (!edge) return choose(state, null);
-        const items = knownItemsMap(activeTree, state.response);
         const context = relationshipContextFromEdge(edge, items, design.scope?.contracts, state.target.id);
         return choose(state, null, { edge, relationshipContext: context });
       });
@@ -474,24 +481,17 @@ export function useWorkspace({
     selectBundle(bundle) {
       setState(state => {
         if (!bundle) return choose(state, null);
-        const items = knownItemsMap(activeTree, state.response);
         const context = relationshipContextFromBundle(bundle, items, design.scope?.contracts, state.target.id);
         return choose(state, null, { bundle, relationshipContext: context });
       });
     },
-    selectRelationship(context) {
+    selectRelationship(input) {
       setState(state => {
-        if (!context) return choose(state, null);
-        const items = knownItemsMap(activeTree, state.response);
-        const matched = state.response
-          ? findMatchingMapEdge(state.response.edges, context, items, design.scope?.contracts)
-          : null;
-        return choose(state, null, { edge: matched, relationshipContext: context });
+        const relationshipContext = relationshipContextFromPair(input, items, design.scope?.contracts, state.target.id);
+        return choose(state, null, { relationshipContext });
       });
     },
-    selectEntity(entity) {
-      setState(state => choose(state, null, { entity }));
-    },
+    selectEntity(entity) { setState(state => choose(state, null, { entity })); },
     retry() {
       setState(state => beginScope(state, state.target));
     },

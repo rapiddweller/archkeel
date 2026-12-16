@@ -108,7 +108,7 @@ def test_interrupted_build_and_concurrent_rebuild(tmp_path: Path) -> None:
 
     with pytest.raises(RuntimeError):
         publish_snapshot(path, identity, abort, "INCOMPLETE")
-    assert not path.exists() and not (tmp_path / ".building.sqlite3").exists()
+    assert not path.exists() and not (path.parent / ".building.sqlite3").exists()
     called = []
 
     def build(db: sqlite3.Connection) -> None:
@@ -185,7 +185,7 @@ publish_snapshot(Path(sys.argv[1]), SnapshotIdentity("new", "policy", "source"),
     with open_snapshot(first, old) as db:
         assert db.execute("SELECT name FROM fact").fetchone()[0] == "known"
     publish_snapshot(second, new, _populate, "INCOMPLETE")
-    assert not (tmp_path / ".building.sqlite3").exists()
+    assert not (second.parent / ".building.sqlite3").exists()
     with open_snapshot(second, new) as db:
         assert db.execute("SELECT coverage FROM snapshot").fetchone()[0] == "INCOMPLETE"
 
@@ -205,8 +205,29 @@ def test_oversize_refresh_keeps_newest_generation(tmp_path: Path) -> None:
 
     with pytest.raises(sqlite3.OperationalError, match="full"):
         publish_snapshot(third, new, oversize, "complete", max_bytes=cap)
-    assert not first.exists() and not third.exists()
+    # A rejected private build must not evict even the older usable snapshot.
+    assert first.exists() and not third.exists()
     with open_snapshot(second, current) as db:
         assert db.execute("SELECT name FROM fact").fetchone()[0] == "known"
     publish_snapshot(third, new, _populate, "complete", max_bytes=cap)
-    assert second.exists() and third.exists()
+    assert not first.exists() and second.exists() and third.exists()
+
+
+def test_unrelated_repositories_can_populate_concurrently(tmp_path: Path) -> None:
+    from threading import Barrier
+
+    ready = Barrier(2, timeout=5)
+
+    def populate(db: sqlite3.Connection) -> None:
+        ready.wait()
+        _populate(db)
+
+    identity = SnapshotIdentity("rev", "policy", "source")
+    paths = [cache_path(tmp_path, tmp_path / name, identity) for name in ("first", "second")]
+    with ThreadPoolExecutor(2) as pool:
+        jobs = [
+            pool.submit(publish_snapshot, path, identity, populate, "UNKNOWN") for path in paths
+        ]
+        for job in jobs:
+            job.result()
+    assert all(path.exists() for path in paths)

@@ -1,6 +1,6 @@
 import type { ContractNodeView, DesignDependency } from "../design-model/contracts.js";
 import type { MapEdge, MapResponse, StudioEdge, StudioItem } from "../model/studio-model.js";
-import type { ArchitectureTree, EdgeBundle, RelationshipContext } from "./contracts.js";
+import type { ArchitectureTree, EdgeBundle, RelationshipContext, RelationshipSelection } from "./contracts.js";
 
 export function knownItemsMap(
   tree: ArchitectureTree | null,
@@ -17,9 +17,14 @@ export function knownItemsMap(
 
 function contractIdFromNode(contract: ContractNodeView | undefined): string | null {
   const body = contract?.node;
-  if (typeof body !== "object" || body === null || Array.isArray(body)) return null;
-  const record = body as { readonly id?: unknown };
-  return typeof record.id === "string" && record.id.trim() ? record.id.trim() : null;
+  return body && typeof body === "object" && "id" in body && typeof body.id === "string"
+    ? body.id.trim() || null : null;
+}
+
+function ownerKey(id: string): string | null {
+  if (id.startsWith("component:")) return id.slice("component:".length);
+  if (id.startsWith("part:")) return id.slice("part:".length);
+  return null;
 }
 
 export function componentKeyOf(
@@ -27,11 +32,7 @@ export function componentKeyOf(
   contracts?: ReadonlyMap<string, ContractNodeView>,
 ): string | null {
   if (!item) return null;
-  const fromContract = contractIdFromNode(contracts?.get(item.id));
-  if (fromContract) return fromContract;
-  if (item.id.startsWith("component:")) return item.id.slice("component:".length);
-  if (item.id.startsWith("part:")) return item.id.slice("part:".length);
-  return item.name || item.id;
+  return contractIdFromNode(contracts?.get(item.id)) ?? ownerKey(item.id) ?? (item.name || item.id);
 }
 
 // Resolve owning component element ID and published contract key without matching by display name.
@@ -50,13 +51,8 @@ export function resolveComponentOwner(
     seen.add(current.id);
     current = current.parent ? items.get(current.parent) : undefined;
   }
-  if (elementId.startsWith("component:")) {
-    return { elementId, key: elementId.slice("component:".length) };
-  }
-  if (elementId.startsWith("part:")) {
-    return { elementId, key: elementId.slice("part:".length) };
-  }
-  return { elementId: null, key: null };
+  const key = ownerKey(elementId);
+  return { elementId: key === null ? null : elementId, key };
 }
 
 function findComponentByKey(
@@ -118,17 +114,19 @@ export function relationshipContextFromBundle(
 }
 
 export function relationshipContextFromPair(
-  consumer: string,
-  provider: string,
+  input: RelationshipSelection,
   items: ReadonlyMap<string, StudioItem>,
   contracts?: ReadonlyMap<string, ContractNodeView>,
-  sourceElementId?: string | null,
-  targetElementId?: string | null,
   scopeId?: string | null,
 ): RelationshipContext {
+  const consumer = input.finding ? input.finding.source_component ?? "" : input.consumer;
+  const provider = input.finding ? input.finding.target_component ?? "" : input.provider;
+  const sourceElementId = input.finding?.source_element;
+  const targetElementId = input.finding?.target_element;
   const srcComp = (sourceElementId ? items.get(sourceElementId) : null) ?? findComponentByKey(consumer, items, contracts);
   const dstComp = (targetElementId ? items.get(targetElementId) : null) ?? findComponentByKey(provider, items, contracts);
   return {
+    focus: input.finding ? input : undefined,
     sourceId: sourceElementId ?? srcComp?.id ?? (consumer ? `component:${consumer}` : ""),
     targetId: targetElementId ?? dstComp?.id ?? (provider ? `component:${provider}` : null),
     sourceComponentId: srcComp?.id ?? (consumer ? `component:${consumer}` : null),

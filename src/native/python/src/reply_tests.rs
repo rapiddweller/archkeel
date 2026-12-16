@@ -249,7 +249,7 @@ fn the_source_digest_is_the_digest_of_the_python_collector() {
         "src/app/__init__.py".to_owned(),
         "src/app/sub.py".to_owned(),
     ];
-    let (_, expected) = inputs::inputs(&mut snapshot, &selected, &[]);
+    let (_, expected) = inputs::inputs(&mut snapshot, &selected, &[], inputs::PYPROJECT);
     let (reply, _) = decoded(&SHOP);
     assert_eq!(reply.observations().source.source_digest, expected);
     assert_eq!(reply.observations().source.scope, ["src/**"]);
@@ -283,6 +283,51 @@ fn a_coverage_that_the_stream_cannot_write_is_no_reply() {
         refused,
         "the coverage of the reply differs from the coverage of the survey"
     );
+}
+
+#[test]
+fn a_changed_console_manifest_refuses_the_reply() {
+    let tree = Tree::new(&[
+        ("src/app/__init__.py", "def main(): pass\n"),
+        ("pyproject.toml", "[project.scripts]\ntool = 'app:main'\n"),
+    ]);
+    let request = request(&tree.path());
+    let prepared = Prepared::of(&request).unwrap();
+    let survey = crate::survey::survey(&prepared).unwrap();
+    std::fs::write(tree.root.join("pyproject.toml"), "[project]\n").unwrap();
+    let error = typed(&prepared, survey, &BUILD).unwrap_err();
+    assert_eq!(error, "the source changed during the scan: pyproject.toml");
+}
+
+#[test]
+fn console_evidence_does_not_survive_the_reply_codec() {
+    fn keys(reply: &Reply) -> Vec<&str> {
+        reply
+            .observations()
+            .sections
+            .iter()
+            .flat_map(|section| match section {
+                archkeel_facts::Section::Symbols(records) => records.as_slice(),
+                _ => &[],
+            })
+            .filter_map(|record| match record.payload() {
+                archkeel_facts::SymbolFact::Function(data) => Some(&data.console_scripts),
+                _ => None,
+            })
+            .flatten()
+            .filter_map(|entry| entry.key.as_deref())
+            .collect()
+    }
+    let tree = Tree::new(&[
+        ("src/app/__init__.py", "def main(): pass\n"),
+        ("pyproject.toml", "[project.scripts]\ntool = 'app:main'\n"),
+    ]);
+    let request = request(&tree.path());
+    let prepared = Prepared::of(&request).unwrap();
+    let live = typed(&prepared, crate::survey::survey(&prepared).unwrap(), &BUILD).unwrap();
+    assert_eq!(keys(&live), ["project.scripts.tool"]);
+    let saved = serde_json::from_slice(&serde_json::to_vec(&live).unwrap()).unwrap();
+    assert!(keys(&saved).is_empty());
 }
 
 #[test]

@@ -454,7 +454,7 @@ def test_verification_projection_cache_key_includes_device_and_inode(
     import os
     import sqlite3
 
-    from archkeel.explorer_verification import VerificationProjectionCache
+    from archkeel.explorer_projections import ProjectionCache
 
     def make_db(target: Path, status: str) -> None:
         with sqlite3.connect(target) as db:
@@ -475,13 +475,13 @@ def test_verification_projection_cache_key_includes_device_and_inode(
     assert second.stat().st_size == st1.st_size
     assert second.stat().st_mtime_ns == st1.st_mtime_ns
 
-    cache = VerificationProjectionCache()
+    cache = ProjectionCache()
     with sqlite3.connect(first) as db1:
-        proj1, _, _ = cache.get_or_load(first, db1)
+        proj1, _, _ = cache.for_snapshot(first).verification(db1)
     assert proj1 == {"status": "PASS"}
 
     os.replace(second, first)
     assert first.stat().st_ino != st1.st_ino
     with sqlite3.connect(first) as db2:
-        proj2, _, _ = cache.get_or_load(first, db2)
+        proj2, _, _ = cache.for_snapshot(first).verification(db2)
     assert proj2 == {"status": "FAIL"}

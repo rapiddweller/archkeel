@@ -170,7 +170,7 @@ pub(crate) fn request(root: &Path) -> serde_json::Value {
 
 pub(crate) fn frame(request: &serde_json::Value) -> (Value, bool) {
     let answered = answer(request.to_string().as_bytes()).unwrap();
-    (Value::Object(answered.frame), answered.names_a_gap)
+    (answered.frame.json(), answered.names_a_gap)
 }
 
 #[test]
@@ -199,11 +199,11 @@ fn the_core_runs_the_collector_and_derives_the_request() {
         );
     }
     let derived = derived(&frame).unwrap();
-    assert_eq!(derived["protocol_version"], "8.0.0");
+    assert_eq!(derived["protocol_version"], "9.0.0");
     assert_eq!(derived["snapshot"]["root"], root.to_str().unwrap());
     assert_eq!(
         derived["scope"],
-        json!({"roots": ["src"], "namespace": "shop"})
+        json!({"roots": ["src"], "namespace": "shop", "exclude_test_sources": true})
     );
     assert_eq!(
         derived["resolver"],

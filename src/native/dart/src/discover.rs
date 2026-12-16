@@ -284,11 +284,7 @@ impl Walk<'_> {
         }
         // Any other refusal of the read is a problem of the snapshot, which becomes a gap.
         let Some(content) = self.snapshot.read_walked(rel) else {
-            if self.snapshot.size_gap(rel).is_some() {
-                let message = format!(
-                    "source file is over the size limit of {} bytes",
-                    archkeel_snapshot::MAX_FILE_BYTES
-                );
+            if let Some(message) = self.snapshot.size_gap(rel) {
                 self.problems.push(Problem {
                     path: rel.to_owned(),
                     kind: ExceptionName::SnapshotError,

@@ -138,13 +138,7 @@ pub(crate) struct Run<'a> {
 impl Verification {
     /// Count and group what the ruling and the parts of the core already hold. Nothing runs again.
     pub(crate) fn of(run: &Run<'_>, parts: &Map<String, Value>) -> Result<Option<Self>, String> {
-        let Run {
-            status,
-            scope,
-            publication,
-            assumption,
-            excluded_sources,
-        } = *run;
+        let publication = run.publication;
         let mode = match parts.get("mode") {
             Some(Value::String(mode)) => mode.as_str(),
             None => "verification",
@@ -167,6 +161,8 @@ impl Verification {
         let (counts, declared_rules_count, builtin_checks_count, evaluated_rules_count) =
             rule_counts(publication);
         let declared = publication.premises.fail_from_declared_reach();
+        let windows = window_rows(publication, &parts.locations);
+        let sites = windows.iter().map(WindowRow::site).collect();
         let findings: Vec<Finding> = publication
             .details
             .iter()
@@ -178,6 +174,7 @@ impl Verification {
                     Lookups {
                         rationales: &parts.rule_rationales,
                         places: &parts.locations,
+                        sites: &sites,
                         declared,
                         audit: &audit,
                         cycles: parts.explain.as_ref().map_or(&NO_CYCLES, |e| &e.cycles),
@@ -199,8 +196,8 @@ impl Verification {
         Ok(Some(Self {
             kind: "current",
             mode,
-            status,
-            scope: serde_json::to_value(scope).unwrap_or(Value::Null),
+            status: run.status,
+            scope: serde_json::to_value(run.scope).unwrap_or(Value::Null),
             revision: Revision {
                 git_head: snapshot.git_head,
                 dirty: snapshot.dirty,
@@ -219,7 +216,7 @@ impl Verification {
             access_conformance: AccessConformance {
                 items: publication.access_decisions.clone(),
             },
-            windows: window_rows(publication, &parts.locations),
+            windows,
             window_rules: window_rules(publication),
             gap_groups: gap_groups(&parts),
             missing_packages: missing_packages(&parts),
@@ -233,8 +230,8 @@ impl Verification {
             applied_premises: premises.len(),
             shared_window_gap_ids,
             premises,
-            assumption: assumption.map(str::to_owned),
-            excluded_sources: excluded_sources.to_vec(),
+            assumption: run.assumption.map(str::to_owned),
+            excluded_sources: run.excluded_sources.to_vec(),
             rules: rule_rows(publication, &parts.rule_rationales),
         }))
     }
@@ -282,6 +279,7 @@ fn rule_rows(publication: &RulePublication, rationales: &BTreeMap<String, String
 
 /// What a finding looks up beside its own row.
 struct Lookups<'a> {
+    sites: &'a BTreeMap<(&'a str, &'a str), &'a [Located]>,
     rationales: &'a BTreeMap<String, String>,
     places: &'a BTreeMap<String, Place>,
     declared: &'a BTreeMap<String, Vec<String>>,
@@ -309,6 +307,7 @@ fn finding_ends(row: &ViolationDetail) -> (String, Option<String>) {
 
 fn finding(rule: &str, row: &ViolationDetail, lookups: Lookups<'_>) -> Finding {
     let Lookups {
+        sites,
         rationales,
         places,
         declared,
@@ -331,12 +330,15 @@ fn finding(rule: &str, row: &ViolationDetail, lookups: Lookups<'_>) -> Finding {
         requires_cause: row.requires_cause().cloned(),
         evidence: row.evidence().to_vec(),
         fact_ids: Some(row.fact_ids().to_vec()),
-        locations: row
-            .evidence()
-            .iter()
-            .filter_map(|id| places.get(id))
-            .map(Located::of)
-            .collect(),
+        locations: match row.window_id().and_then(|id| sites.get(&(rule, id))) {
+            Some(locations) => locations.to_vec(),
+            None => row
+                .evidence()
+                .iter()
+                .filter_map(|id| places.get(id))
+                .map(Located::of)
+                .collect(),
+        },
         origin: row.origin(),
         guidance: row
             .window_id()

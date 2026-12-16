@@ -23,6 +23,8 @@ mod config;
 mod config_resolve;
 mod config_scope;
 mod dart;
+mod discovery;
+pub use discovery::{DiscoveryPlan, DiscoveryResult};
 mod entry_points;
 mod facts_lock;
 mod file_sizes;
@@ -56,9 +58,8 @@ mod rustc_facts_preparation;
 mod rustc_facts_records;
 mod rustc_facts_windowed;
 mod scanned;
-mod typescript_declarations_facts;
-mod typescript_index;
 
+use std::collections::BTreeSet;
 use std::time::Duration;
 
 #[cfg(test)]
@@ -75,7 +76,7 @@ pub use crate::identity::Identity;
 pub use crate::phase_clock::PhaseClock;
 pub use crate::progress::steps;
 use crate::refusal::refused;
-pub use crate::refusal::{Refusal, RefusalKind};
+pub use crate::refusal::{ProjectFailure, Refusal, RefusalKind};
 pub use crate::repository::{ContractDirectories, ContractFiles, DirectoryReadError, Over};
 pub use crate::run::check;
 #[cfg(test)]
@@ -169,6 +170,12 @@ impl LanguagePrepared {
 
     /// Check the collector inputs after the contract has been validated.
     pub fn check_inputs(&self) -> Result<(), Refusal> {
+        if self.config.contract.is_some() && !self.config.exclude_test_sources {
+            return Err(refused(
+                "config",
+                "Verification checks production code only. Remove exclude_test_sources = false. Use Discovery to inspect tests.",
+            ));
+        }
         for relative in &self.config.roots {
             if !self.root.is_dir_or_file(relative, true) {
                 return Err(refused(
@@ -282,44 +289,25 @@ impl LanguagePrepared {
         ))
     }
 
-    /// Prepare a Discovery scan without requiring `archkeel.toml` when `config_optional` is true.
-    pub fn prepare_discovery(
-        identity: &Identity<'_>,
-        config_optional: bool,
-        code_index: bool,
-        clock: Option<&PhaseClock>,
-    ) -> Result<LanguagePrepared, PrepareError> {
-        let started = clock.map(PhaseClock::now);
-        built(test_features())?;
-        let root = repository::root_of(identity)?;
-        let source = if config_optional {
-            TomlSource::Optional(identity.config)
-        } else {
-            TomlSource::Explicit(identity.config)
-        };
-        let config = config_resolve::resolve(&root, "", source, None, false, None)?;
-        let snapshot = repository::verify_snapshot(&root, identity)?;
-        let mut prepared = finish_prepared(
-            root,
-            snapshot,
-            config,
-            None,
-            PhaseClock::elapsed(clock, started),
-        );
-        if code_index {
-            prepared.include_tests(".")?;
-        }
-        Ok(prepared)
-    }
-
     /// Expand the prepared scope for Discovery code indexing within the part directory.
     pub fn include_tests(&mut self, part_dir: &str) -> Result<(), Refusal> {
+        self.include_project_tests(part_dir, &BTreeSet::new())
+    }
+
+    fn include_project_tests(
+        &mut self,
+        part_dir: &str,
+        project_dirs: &BTreeSet<String>,
+    ) -> Result<(), Refusal> {
         let sources = config_resolve::code_index_sources(
             &self.root,
             &mut self.config,
             part_dir,
+            project_dirs,
             &mut self.producer,
         )?;
+        // System Discovery starts from the same part configuration as verification.
+        self.config.contract = None;
         self.config.exclude_test_sources = false;
         self.producer.code_index();
         let mut ask = request(self.request.request.snapshot.clone(), &self.config);
@@ -379,6 +367,13 @@ impl LanguagePrepared {
             ..
         } = self;
         let producer_start = clock.map(PhaseClock::now);
+        let manifest = producer.manifest.clone();
+        use archkeel_facts::envelope::CollectorFailure;
+        let automatic = manifest.is_some();
+        let failure = move |error| match error {
+            CollectorFailure::Project(reason) if automatic => Refusal::project(reason),
+            other => refused("collector", other.to_string()),
+        };
         let producer = producer.prepare(&root, &config);
         let producer_prepared = PhaseClock::elapsed(clock, producer_start);
         let prepared = prepared + producer_prepared;
@@ -386,9 +381,13 @@ impl LanguagePrepared {
         let profile = config.profile;
         let code_index = matches!(&receipt.resolver, archkeel_facts::request::Resolver::Rust(settings)
             if settings.code_index);
-        let collected_reply = request.collect(
+        let (reply, collected, validated) = request.collect(
             clock,
-            move |request| producer.language(profile, request, explorer),
+            move |request| {
+                producer
+                    .language(profile, request, explorer)
+                    .map_err(failure)
+            },
             |facts| {
                 crate::producer::check_at(
                     facts,
@@ -399,8 +398,7 @@ impl LanguagePrepared {
                     )),
                 )
             },
-        );
-        let (reply, collected, validated) = collected_reply?;
+        )?;
         // Time post-store binding only for profiles that run it (disjoint from `request.collect`).
         let binding = matches!(config.profile, Profile::Python | Profile::Dart)
             .then(|| clock.map(PhaseClock::now))
@@ -413,6 +411,7 @@ impl LanguagePrepared {
         .map_err(|why| refused("collector", why))?;
         let validated = validated + PhaseClock::elapsed(clock, binding);
         Ok(Scanned {
+            manifest,
             profile: config.profile,
             roots: config.roots,
             namespace: config.namespace,

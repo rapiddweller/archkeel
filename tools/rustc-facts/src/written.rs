@@ -390,12 +390,10 @@ impl<'tcx> Written<'_, 'tcx> {
         let kind = self.tcx.def_kind(callable);
         let selected = match kind {
             DefKind::Field => owner == Some(self.tcx.parent(callable)),
-            DefKind::AssocFn | DefKind::AssocConst { .. } | DefKind::AssocTy => {
-                owner.is_some_and(|id| {
-                    self.tcx.inherent_impl_of_assoc(callable).is_some()
-                        || self.tcx.trait_of_assoc(callable) == Some(id)
-                })
-            }
+            DefKind::AssocFn | DefKind::AssocConst | DefKind::AssocTy => owner.is_some_and(|id| {
+                self.tcx.inherent_impl_of_assoc(callable).is_some()
+                    || self.tcx.trait_of_assoc(callable) == Some(id)
+            }),
             _ => false,
         };
         let field = selected && kind == DefKind::Field;

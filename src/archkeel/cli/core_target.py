@@ -425,13 +425,14 @@ def publish_target(
 
 
 def enrich_topology_from_contract(topology: Row, root: Path, binary: Path) -> None:
-    """Restore hierarchy, root contract identity, and typed grant fields from the Core contract."""
+    """Restore hierarchy and root identity only from the contract that Core verified."""
     try:
         contract = read_contract(root.resolve(), binary)
     except (CoreError, OSError):
         return
-    if topology.get("contract_revision") == contract.revision.digest:
-        topology["documents"] = contract.documents
+    if topology.get("contract_revision") != contract.revision.digest:
+        return
+    topology["documents"] = contract.documents
     components = topology.get("components")
     if isinstance(components, list):
         by_id = {row["id"]: row for row in contract.components}
@@ -483,18 +484,3 @@ def enrich_topology_from_contract(topology: Row, root: Path, binary: Path) -> No
                         row["parent"] = parent
             kept.append(row)
         topology["components"] = kept
-    requires = topology.get("requires")
-    if isinstance(requires, list) and contract.requires:
-        by_pair = {(req["source"], req["target"]): req for req in contract.requires}
-        updated_requires: list[object] = []
-        for row in requires:
-            if isinstance(row, dict) and (
-                req := by_pair.get((str(row.get("source")), str(row.get("target"))))
-            ):
-                row = dict(row)
-                if "granted_operations" not in row and "granted_operations" in req:
-                    row["granted_operations"] = list(req["granted_operations"])
-                if "type_bindings" not in row and "type_bindings" in req:
-                    row["type_bindings"] = list(req["type_bindings"])
-            updated_requires.append(row)
-        topology["requires"] = updated_requires

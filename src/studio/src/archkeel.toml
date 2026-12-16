@@ -1,6 +1,7 @@
 [scan]
 root = "../../.."
 language = "typescript"
+bundler = true
 namespace = "studio"
 tsconfig = "src/studio/tsconfig.json"
 roots = ["src/studio/src"]

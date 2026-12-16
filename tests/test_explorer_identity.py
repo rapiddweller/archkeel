@@ -8,8 +8,9 @@ import sqlite3
 from pathlib import Path
 
 from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
+from archkeel.explorer_projections import ProjectionCache
 from archkeel.explorer_queries import populate, query
-from archkeel.explorer_records import ContractRevision, frame_revision
+from archkeel.explorer_records import ContractRevision, frame_summary
 from archkeel.explorer_verification import read_windows
 
 TOPOLOGY = {"version": 1, "components": [], "modules": [], "edges": []}
@@ -29,7 +30,7 @@ def test_verdict_reads_the_revision_without_transferring_the_findings() -> None:
         return row
 
     db.row_factory = measure
-    assert frame_revision(db) == ("r" * 64, HEAD)
+    assert frame_summary(db) == ("r" * 64, HEAD, None)
     assert sum(sizes) < 1000
     db.close()
 
@@ -97,6 +98,15 @@ def test_parts_that_disagree_state_no_common_revision(tmp_path: Path) -> None:
     identity = _overview(tmp_path, frame)
     assert identity["git_head"] is None and identity["dirty"] is None
     assert [part["git_head"] for part in identity["parts"]] == [HEAD, "b" * 40]
+
+
+def test_cached_overview_keeps_parts_separate_from_caller_edits(tmp_path: Path) -> None:
+    expected = _overview(tmp_path, {"coverage": [_part("core", "d1")]})
+    cache = ProjectionCache()
+    path = tmp_path / "identity.sqlite"
+    first = query(path, tmp_path, "overview", {}, verification_cache=cache)
+    first["identity"]["parts"][0]["source_digest"] = "changed"
+    assert query(path, tmp_path, "overview", {}, verification_cache=cache)["identity"] == expected
 
 
 def test_a_missing_frame_or_coverage_invents_nothing(tmp_path: Path) -> None:

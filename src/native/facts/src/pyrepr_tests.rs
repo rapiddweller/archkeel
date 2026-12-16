@@ -4,7 +4,28 @@
 
 //! The expected texts come from CPython 3.11 `repr`.
 
-use super::string;
+use super::{literal_body, printable, string, PyMinor};
+
+#[test]
+fn literal_bodies_keep_quotes_and_only_allow_raw_tabs_and_newlines_on_request() {
+    let text = "'\"\\\t\n\r\u{1}\u{7f}\u{a0}\u{200d}\u{e0001}😀";
+    assert_eq!(
+        literal_body(text, true, PyMinor::Py311),
+        "'\"\\\\\\t\\n\\r\\x01\\x7f\\xa0\\u200d\\U000e0001😀"
+    );
+    assert_eq!(
+        literal_body(text, false, PyMinor::Py311),
+        "'\"\\\\\t\n\\r\\x01\\x7f\\xa0\\u200d\\U000e0001😀"
+    );
+}
+
+#[test]
+fn printable_uses_the_requested_unicode_version() {
+    assert!(!printable('\u{cf3}', PyMinor::Py311));
+    assert!(printable('\u{cf3}', PyMinor::Py312));
+    assert!(!printable('\u{1}', PyMinor::Py314));
+    assert!(!printable('\u{7f}', PyMinor::Py314));
+}
 
 fn repr(text: &str) -> String {
     let mut out = String::new();

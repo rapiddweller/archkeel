@@ -222,15 +222,19 @@
   "requires": [
     {
       "component": "native-facts",
-      "rationale": "store builds or reads typed evidence with the shared kernel: inside, library_family, owner_table_rows, sha256_hex, versioned_owner, and validated reply/fact shapes. Read an exact pinned standard-library list through pinned_names. Read identifier text for record and source validation. Normalize archive claims before admission.",
-      "decided_by": "agent",
+      "rationale": "Store checks reply shapes, record identities, input digests, source ownership, evidence ranges and coverage gaps before admission. It checks script effect IDs with the FACTS text and number parts (AD-4059). It normalizes archive claims and checks names across pinned standard library versions and SDK families (AD-4060).",
+      "decided_by": "architect",
       "through": [
         "public.inside",
         "public.library_family",
         "public.owner_table_rows",
-        "public.sha256_hex",
+        "public.stable_id",
         "public.versioned_owner",
         "standard-library.pinned_names"
+      ],
+      "constants": [
+        "SDK_LIBRARIES",
+        "STANDARD_LIBRARY"
       ],
       "uses": [
         {
@@ -275,6 +279,7 @@
             "files_parsed",
             "files_read",
             "full_scope",
+            "gaps",
             "measures",
             "scope_states",
             "selected_files"
@@ -283,6 +288,17 @@
         {
           "type": "DirectCall",
           "members": []
+        },
+        {
+          "type": "Evidence",
+          "members": [
+            "column",
+            "end_line",
+            "excerpt",
+            "file",
+            "id",
+            "line"
+          ]
         },
         {
           "type": "EvidenceFacts",
@@ -313,6 +329,16 @@
           "members": []
         },
         {
+          "type": "FileFact",
+          "members": [
+            "evidence_id",
+            "id",
+            "module",
+            "package",
+            "rel_path"
+          ]
+        },
+        {
           "type": "GapData",
           "members": []
         },
@@ -331,6 +357,14 @@
         {
           "type": "ImportFact",
           "members": []
+        },
+        {
+          "type": "Input",
+          "members": [
+            "digest",
+            "path",
+            "role"
+          ]
         },
         {
           "type": "IntoSection",
@@ -375,6 +409,13 @@
         {
           "type": "Parameter",
           "members": []
+        },
+        {
+          "type": "Part",
+          "members": [
+            "Number",
+            "Text"
+          ]
         },
         {
           "type": "ProtocolVersion",
@@ -436,6 +477,14 @@
         {
           "type": "SignalFact",
           "members": []
+        },
+        {
+          "type": "SourceFileFact",
+          "members": [
+            "evidence_id",
+            "id",
+            "rel_path"
+          ]
         },
         {
           "type": "SourceRoleData",

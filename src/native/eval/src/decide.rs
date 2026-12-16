@@ -29,7 +29,7 @@ use crate::{RulePremise, WindowApprovals, WindowDecision};
     Ord,
     ::serde::Serialize,
     ::serde::Deserialize,
-    schemars::JsonSchema,
+    ::schemars::JsonSchema,
 )]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum Conformity {

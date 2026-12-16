@@ -7,8 +7,9 @@
 use std::collections::HashMap;
 
 use archkeel_facts::data::{entry_points::EntryPoints, CallableData};
-use archkeel_facts::envelope::{DirectCall, Facts, FileFact, SourceCallCandidate, Target};
+use archkeel_facts::envelope::{DirectCall, Facts, SourceCallCandidate, Target};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
+use archkeel_facts::measures::FileMeasures;
 use archkeel_facts::nested::{CallOperation, MemberInventory, Parameter, VisibilityDetail};
 use archkeel_facts::nullable::Nullable;
 use archkeel_facts::type_shape::{Binding, TypeShape};
@@ -19,6 +20,10 @@ use archkeel_facts::{CallFact, CommonData, FactData, ImportFact, Record, Section
 use schemars::JsonSchema;
 use serde::Serialize;
 
+mod files;
+pub use files::ObservedFile;
+use files::{file_reference, FileReference, Files};
+
 /// The Explorer records that one collection supplies.
 #[derive(Serialize, JsonSchema)]
 #[schemars(description = "")]
@@ -26,6 +31,8 @@ pub struct ExplorerPart {
     part: Option<String>,
     language: &'static str,
     files: Vec<ObservedFile>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    measures: Option<Vec<FileMeasures>>,
     symbols: Option<Vec<Symbol>>,
     calls: Option<Vec<Call>>,
     imports: Option<Vec<Import>>,
@@ -39,27 +46,6 @@ impl ExplorerPart {
     /// Bind the collected records to their containing system part.
     pub fn set_part(&mut self, part: String) {
         self.part = Some(part);
-    }
-}
-
-/// A file observation with the original fact and evidence IDs.
-#[derive(Clone, Serialize, JsonSchema)]
-#[schemars(description = "")]
-pub struct ObservedFile {
-    id: FactId,
-    module: String,
-    path: String,
-    evidence_id: EvidenceId,
-}
-
-impl From<&FileFact> for ObservedFile {
-    fn from(file: &FileFact) -> Self {
-        Self {
-            id: file.id.clone(),
-            path: file.rel_path.clone(),
-            module: file.module.as_str().to_owned(),
-            evidence_id: file.evidence_id.clone(),
-        }
     }
 }
 
@@ -324,31 +310,6 @@ struct Import {
     evidence_ids: Vec<EvidenceId>,
 }
 
-#[derive(Serialize, JsonSchema)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-enum FileReference {
-    Observed { id: FactId },
-    NotObserved,
-    Ambiguous,
-}
-
-type Files<'a> = HashMap<&'a str, Vec<&'a FileFact>>;
-
-fn file_reference(files: &Files<'_>, module: &str, path: Option<&str>) -> FileReference {
-    let mut matching = files
-        .get(module)
-        .into_iter()
-        .flatten()
-        .filter(|file| path.is_none_or(|path| file.rel_path == path));
-    match (matching.next(), matching.next()) {
-        (Some(file), None) => FileReference::Observed {
-            id: file.id.clone(),
-        },
-        (Some(_), Some(_)) => FileReference::Ambiguous,
-        (None, _) => FileReference::NotObserved,
-    }
-}
-
 fn call(
     row: &Record<CallFact>,
     witness: Option<&DirectCall>,
@@ -436,19 +397,26 @@ pub fn explorer_parts(
     reply: Option<(&Facts, bool)>,
     enabled: bool,
     entry_points: Option<EntryPoints>,
+    measures: Option<&[FileMeasures]>,
 ) -> Vec<ExplorerPart> {
     match reply {
-        Some((facts, linked)) if enabled => vec![project(facts, linked, entry_points)],
+        Some((facts, linked)) if enabled => vec![project(facts, linked, entry_points, measures)],
         _ => Vec::new(),
     }
 }
 
-fn project(facts: &Facts, linked: bool, entry_points: Option<EntryPoints>) -> ExplorerPart {
+fn project(
+    facts: &Facts,
+    linked: bool,
+    entry_points: Option<EntryPoints>,
+    measures: Option<&[FileMeasures]>,
+) -> ExplorerPart {
     let language = facts.analysis_capabilities().language;
     let mut part = ExplorerPart {
         part: None,
         language,
         files: facts.files.iter().map(ObservedFile::from).collect(),
+        measures: measures.map(<[_]>::to_vec),
         symbols: None,
         calls: None,
         source_call_candidates: facts.source_call_candidates.clone(),

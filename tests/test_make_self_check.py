@@ -80,7 +80,16 @@ def test_a_self_check_without_a_usable_core_result_fails(
     for git in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "base"]):
         subprocess.run(["git", *git], cwd=tmp_path, env=env, check=True, capture_output=True)
     result = run_bounded(
-        ["make", "-f", str(ROOT / "Makefile"), "-o", "core", "self-check", f"UV={uv}"],
+        [
+            "make",
+            "-f",
+            str(ROOT / "Makefile"),
+            "-o",
+            "core",
+            "self-check",
+            f"UV={uv}",
+            "SYSTEM_RESULT=run/current.json",
+        ],
         cwd=tmp_path,
         env=env,
         capture_output=True,
@@ -89,6 +98,7 @@ def test_a_self_check_without_a_usable_core_result_fails(
     )
     assert result.returncode == 2, result.stdout + result.stderr
     assert "tools/self_check_summary.py --status 1" in result.stdout
+    assert "--result run/current.json" in result.stdout
     log = (tmp_path / "test-artifacts/selfcheck/self-validate.log").read_text()
     assert "verification command failed with exit 2" in log
     if written == REFUSED:

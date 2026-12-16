@@ -7,6 +7,7 @@
 use std::collections::BTreeSet;
 
 use archkeel_facts::envelope::{Coverage, Facts};
+use archkeel_facts::measures::FileMeasures;
 use archkeel_facts::vocab::Status;
 use archkeel_facts::{CallFact, Section};
 use serde::Serialize;
@@ -96,21 +97,14 @@ fn measure(coverage: &Coverage) -> Option<Measures> {
 }
 
 /// Check that the count does not omit a proven call record.
-pub fn measure_facts(facts: &Facts) -> Option<Measures> {
+pub fn measure_facts(facts: &Facts) -> Option<(Measures, &[FileMeasures])> {
     let total = measure(&facts.coverage)?;
     let rows = facts.coverage.measures.as_ref()?;
     if !crate::observed::inventory_complete(facts) || facts.files.len() != rows.len() {
         return None;
     }
-    for row in rows {
-        if !facts
-            .files
-            .iter()
-            .any(|file| file.rel_path == row.file && file.module == row.module)
-        {
-            return None;
-        }
-    }
+    let mut by_module: std::collections::HashMap<_, _> =
+        rows.iter().map(|row| (row.module.as_str(), row)).collect();
     let mut proven = std::collections::HashMap::<&str, u64>::new();
     for section in &facts.sections {
         if let Section::Calls(calls) = section {
@@ -127,13 +121,15 @@ pub fn measure_facts(facts: &Facts) -> Option<Measures> {
             }
         }
     }
-    for (module, count) in proven {
-        let row = rows.iter().find(|row| row.module.as_str() == module)?;
-        if count > row.calls_resolved.checked_add(row.calls_partial)? {
+    for file in &facts.files {
+        let module = file.module.as_str();
+        let row = by_module.remove(module)?;
+        let bound = row.calls_resolved.checked_add(row.calls_partial)?;
+        if row.file != file.rel_path || proven.remove(module).is_some_and(|count| count > bound) {
             return None;
         }
     }
-    Some(total)
+    proven.is_empty().then_some((total, rows))
 }
 
 #[cfg(test)]

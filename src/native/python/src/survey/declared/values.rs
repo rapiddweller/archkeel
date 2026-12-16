@@ -285,7 +285,7 @@ fn record(
 ) -> Record<SymbolFact> {
     let module = scan.module;
     let qualname = format!("{}.{name}", module.name);
-    let mut data = ValueData::declared(header(module, (name, &module.name), None), category);
+    let mut data = ValueData::declared(header(module, (name, &module.name), None), category, None);
     data.alias = alias;
     let fact = match (category, binding, statement) {
         (Some(_), _, _) => SymbolFact::TypeAlias(data),

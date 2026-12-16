@@ -11,7 +11,7 @@ from contextlib import ExitStack
 from pathlib import Path
 
 import pytest
-from mcp_support import client_for, make_repo, make_system_repo
+from mcp_support import client_for, make_repo, make_system_repo, wait_for_snapshot
 
 from archkeel import explorer_mcp, explorer_mcp_diagnostics
 from archkeel.cli import core_binary, core_contract, core_help
@@ -33,11 +33,9 @@ def test_real_stdio_mcp_10_step_authoring_and_verification_workflow(
             assert {"relationship_review", "session_info"} <= tools
 
             # Step 2: inspect active session/overview and session_info over live stdio.
+            info = await wait_for_snapshot(client, root)
             overview = (await client.call_tool("overview", {"limit": 10})).structured_content
             assert overview["artifact"]["kind"] == "verification"
-            info = (
-                await client.call_tool("session_info", {"expected_root": str(root)})
-            ).structured_content
             assert info["session_mode"] == "live_part"
             assert info["fresh_measurement_supported"] is True
             assert info["worktree_match"] is True
@@ -194,6 +192,8 @@ def test_real_stdio_target_mode_honesty_and_pinned_rescan_refusal(
 
     async def drive_target() -> None:
         async with client_for(root, tmp_path / "cache", "--target") as client:
+            info = (await client.call_tool("session_info", {})).structured_content
+            assert info["scan_state"] == "ready" and info["session_mode"] == "target"
             overview = (await client.call_tool("overview", {"limit": 10})).structured_content
             assert overview["artifact"]["kind"] == "target"
             tools = {tool.name for tool in await client.list_tools()}
@@ -255,6 +255,7 @@ def test_real_stdio_target_mode_honesty_and_pinned_rescan_refusal(
             tools = {tool.name for tool in await client.list_tools()}
             info = (await client.call_tool("session_info", {})).structured_content
             assert info["session_mode"] == "pinned_snapshot"
+            assert info["scan_state"] == "ready"
             assert info["capabilities"]["code_analysis"] is False
             assert tools.isdisjoint({"code_search", "code_source", "call_paths", "change_impact"})
             assert "story_template" not in tools
@@ -329,7 +330,7 @@ def test_session_diagnostics_all_modes_taxonomy_and_core_schema(
         assert len(str(l_diag["evaluated_contract_revision"])) == 64
 
         pinned_active, pinned_fp = explorer_mcp._pinned_session(
-            live_active.current()[0], live_root, None
+            live_active.current().path, live_root, None
         )
         p_diag = explorer_mcp_diagnostics.session_diagnostics(
             pinned_active, live_root, fingerprint=pinned_fp
@@ -432,6 +433,7 @@ def test_story_template_to_checked_playback(tmp_path: Path, release_core: Path) 
 
     async def drive() -> None:
         async with client_for(root, tmp_path / "cache") as client:
+            await wait_for_snapshot(client, root)
             args = {
                 "id": "read-value",
                 "title": "Read the value",

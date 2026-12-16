@@ -12,6 +12,7 @@ use archkeel_facts::envelope::Facts;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::{ImportFact, Section};
 
+use super::publications::{Configuration, Publications};
 use crate::imports::{Import, Published, Resolved};
 
 #[cfg(test)]
@@ -25,25 +26,14 @@ impl super::Graph {
 /// Compiler configurations and their written sites.
 #[derive(Debug, Default)]
 pub struct DoorInventory {
+    pub(crate) publications: Publications,
     complete: bool,
     unavailable: Option<archkeel_facts::door::Unavailability>,
     configurations: Vec<Configuration>,
     platform_coverage: Vec<archkeel_facts::door::PlatformGap>,
 }
 
-#[derive(Debug)]
-struct Configuration {
-    bindings: Vec<Binding>,
-    sites: Vec<(Use, Vec<Import>)>,
-}
-
 impl Configuration {
-    fn sites(&self) -> impl Iterator<Item = (&Use, &[Import])> {
-        self.sites
-            .iter()
-            .map(|(used, imports)| (used, imports.as_slice()))
-    }
-
     fn possible_reexport_names<'a>(&'a self, name: &str) -> Vec<(&'a Import, &'a str)> {
         let mut found = Vec::new();
         for (used, imports) in &self.sites {
@@ -205,7 +195,7 @@ impl DoorInventory {
                 site.used.clone()
             }
         };
-        let configurations = facts
+        let configurations: Vec<_> = facts
             .configurations
             .iter()
             .map(|config| {
@@ -216,12 +206,19 @@ impl DoorInventory {
                     .collect();
                 let mut bindings = config.bindings.clone();
                 bindings.sort_by(|a, b| a.identity.cmp(&b.identity));
-                Configuration { bindings, sites }
+                Configuration {
+                    name: config.name.clone(),
+                    bindings,
+                    sites,
+                }
             })
             .collect();
+        let complete = facts.complete;
+        let unavailable = facts.unavailable;
         Self {
-            complete: facts.complete,
-            unavailable: facts.unavailable,
+            publications: Publications::read(&configurations, complete && unavailable.is_none()),
+            complete,
+            unavailable,
             configurations,
             platform_coverage: facts.platform_coverage.clone(),
         }

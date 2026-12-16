@@ -63,6 +63,139 @@ def _frame(
     return validate(repo)["frame"]
 
 
+@pytest.mark.parametrize(("binding", "expected"), [("*", "UNKNOWN"), ("Y", "PASS")])
+def test_a_parent_import_cannot_supply_a_childs_route(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, binding: str, expected: str
+) -> None:
+    files = {
+        "a": (
+            f"use crate::b::Y;\npub mod inner {{\n    use crate::c::{binding};\n"
+            "    pub fn check(x: &Y) {\n        x.read();\n    }\n}\n"
+        ),
+        "b": "pub use crate::d::Y;\n",
+        "c": "pub use crate::d::Y;\n",
+        "d": "pub struct Y;\nimpl Y { pub fn read(&self) {} }\n",
+    }
+    parts = [
+        _part("a", {"b": None, "c": None}, ()),
+        _part("b", {"d": None}, ("Y",)),
+        _part("c", {"d": None}, ("Y",)),
+        _part("d", {}, ("Y",)),
+    ]
+    frame = _frame(tmp_path, release_core, monkeypatch, files, parts)
+    assert frame["rules"]["REQUIRES"][1] == expected, frame["details"]
+    if expected == "UNKNOWN":
+        decisions = frame["verification"]["access_conformance"]["items"]
+        reason = "a grant matches another type path, but the written route is unproven"
+        assert any(
+            row["verdict"] == "undecided"
+            and row["reason"] == reason
+            and any(frame["locations"][key]["line"] == 5 for key in row["evidence"])
+            for row in decisions
+        ), decisions
+        assert any(
+            frame["locations"][key]["line"] == 5
+            for page in frame["explain"]["audit"]["pages"]
+            for row in page
+            if row["rule"] == "REQUIRES"
+            for key in row["evidence"]
+        )
+
+
+@pytest.mark.parametrize(
+    ("route", "expected"),
+    [
+        ("Alias", "PASS"),
+        ("crate::b::Y", "PASS"),
+        ("crate::d::Y", "FAIL"),
+        ("Y", "UNKNOWN"),
+    ],
+)
+def test_associated_call_uses_the_written_type_route(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, route: str, expected: str
+) -> None:
+    files = {
+        "a": (
+            f"use crate::b::Y as Alias;\nuse crate::b::*;\npub fn check() {{ {route}::read(); }}\n"
+        ),
+        "b": "pub use crate::d::Y;\n",
+        "d": "pub struct Y;\n",
+        "f": "impl crate::d::Y { pub fn read() {} }\n",
+    }
+    parts = [
+        _part("a", {"b": None}, ()),
+        _part("b", {"d": None}, ("Y",)),
+        _part("d", {}, ("Y",)),
+        _part("f", {"d": None}, ()),
+    ]
+    frame = _frame(tmp_path, release_core, monkeypatch, files, parts)
+    assert frame["rules"]["REQUIRES"][1] == expected, frame["details"]
+    if expected == "UNKNOWN":
+        assert any(
+            row["verdict"] == "undecided"
+            and any(frame["locations"][key]["line"] == 3 for key in row["evidence"])
+            for row in frame["verification"]["access_conformance"]["items"]
+        )
+
+
+def test_associated_call_cannot_borrow_a_member_from_another_facade(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    files = {
+        "a": "pub fn check() {\n    crate::b::Y::read();\n    crate::c::Y::read();\n}\n",
+        "b": "pub use crate::d::Y;\n",
+        "c": "pub use crate::d::Y;\n",
+        "d": "pub struct Y;\n",
+        "f": "impl crate::d::Y { pub fn read() {} pub fn other() {} }\n",
+    }
+    caller = _part("a", {"b": [], "c": []}, ())
+    parts = [caller, _part("d", {}, ("Y",)), _part("f", {"d": None}, ())]
+    for grant in caller["requires"]:
+        name = grant["component"]
+        facade = _part(name, {"d": None}, ("Y",))
+        facade["types"] = [
+            {
+                "kind": "opaque",
+                "name": "Y",
+                "binding": f"native.app.{name}:Y",
+                "methods": [{"name": "read"}, {"name": "other"}],
+            }
+        ]
+        grant["uses"] = [{"type": "Y", "members": ["read" if name == "b" else "other"]}]
+        parts.append(facade)
+    frame = _frame(tmp_path, release_core, monkeypatch, files, parts)
+    assert frame["rules"]["REQUIRES"][1] == "FAIL", frame["details"]
+    (finding,) = frame["verification"]["findings"]
+    assert finding["target_component"] == "c" and finding["locations"][0]["line"] == 3
+    assert finding["requires_cause"]["member"] == "read"
+    assert any(
+        row["verdict"] == "covered"
+        and row["contract_declaration"] == "component:a#requires.b"
+        and row["observed_binding"].endswith(":uses:Y.read")
+        and any(frame["locations"][key]["line"] == 2 for key in row["evidence"])
+        for row in frame["verification"]["access_conformance"]["items"]
+    )
+
+
+def test_a_binding_facade_decides_a_parameter_call_with_a_separate_impl(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    files = {
+        "a": "pub fn check(x: &crate::b::Shown) { x.read(); }\n",
+        "b": "pub use crate::d::Y as Shown;\n",
+        "d": "pub struct Y;\n",
+        "f": "impl crate::d::Y { pub fn read(&self) {} }\n",
+    }
+    parts = [
+        _part("a", {"b": None}, ()),
+        _part("b", {"d": None}, ("Shown",)),
+        _part("d", {}, ("Y",)),
+        _part("f", {"d": None}, ()),
+    ]
+    frame = _frame(tmp_path, release_core, monkeypatch, files, parts)
+    assert frame["rules"]["REQUIRES"][1] == "PASS", frame["details"]
+
+
 def _kinds(frame: dict[str, Any]) -> set[str]:
     """The typed cause of each row: the one value of Eval, never read back from its text."""
     return {row["requires_cause"]["kind"] for row in frame["details"]["REQUIRES"]}

@@ -1,6 +1,66 @@
+import { EngineeringReview } from "./EngineeringReview.js";
 import { useEffect, useRef, useState } from "react";
 import type { NeighborFocus, Workspace } from "../workspace/contracts.js";
 import type { ContractDraft, LiveRefreshStatus } from "./useContractDraft.js";
+import { fetchItem, type ScanProgress } from "../api/studio-api.js";
+
+export function TestPaths({ workspace }: { workspace: Workspace }) {
+  if (workspace.artifact !== "discovery" || workspace.mode !== "explore") return null;
+  return <label className="studio-control" title="Include test folders and file names in maps, search and Atlas. Inline tests can remain.">
+    <input type="checkbox" checked={!workspace.hideTests} disabled={workspace.status === "loading"}
+      onChange={event => workspace.restoreExplore(workspace.scope.slice(0, 1), null, workspace.facet, !event.target.checked)} />
+    Show tests
+  </label>;
+}
+
+export function InspectModule({ id, workspace, onInspect }: {
+  id: string; workspace: Workspace; onInspect(): void;
+}) {
+  const [lookup, setLookup] = useState<"idle" | "loading" | "failed">("idle");
+  const button = useRef<HTMLButtonElement>(null);
+  async function inspect() {
+    const item = workspace.response?.items.find(entry => entry.id === id && !entry.stub);
+    if (item) workspace.select(item);
+    else {
+      setLookup("loading");
+      const module = await fetchItem(id, workspace.response?.snapshot).catch(() => null);
+      if (!button.current) return;
+      if (!module) return setLookup("failed");
+      workspace.showResult(module);
+    }
+    onInspect();
+  }
+  return <>
+    <button className="atlas-accent" ref={button} disabled={lookup === "loading"} onClick={inspect}>Inspect in Explore →</button>
+    {lookup === "failed" && <p role="alert">Cannot locate this module in the snapshot.</p>}
+  </>;
+}
+
+export function StudioStart({ theme, progress, error, retry }: {
+  theme: "dark" | "light"; progress: ScanProgress | null; error: string | null; retry(): void;
+}) {
+  return <main className="studio-start" data-theme={theme}>
+    <header className="studio-top"><StudioBrand /></header>
+    <section aria-label="Studio startup">
+      <h1>{progress?.project ?? "ArchKeel Studio"}</h1>
+      {error !== null ? <>
+        <p role="alert">{error}</p>
+        <button type="button" onClick={retry}>Retry</button>
+      </> : progress ? <>
+        <div className="startup-summary">
+          <span role="status">Step {progress.current + 1} of {progress.stages.length}: {progress.stages[progress.current]}</span>
+          <span role="timer">{progress.elapsed} s elapsed</span>
+        </div>
+        <progress aria-label={progress.stages[progress.current]} />
+        <ol>{progress.stages.map((stage, index) =>
+          <li key={stage} aria-current={index === progress.current ? "step" : undefined}>
+            <span>{index < progress.current ? "✓" : index + 1}</span>{stage}
+          </li>)}</ol>
+        <p>The workspace will open automatically.</p>
+      </> : <p role="status">Opening the workspace…</p>}
+    </section>
+  </main>;
+}
 
 export function ThemeButton({ theme, change }: {
   theme: "dark" | "light"; change(next: "dark" | "light"): void;
@@ -68,7 +128,12 @@ export function ExportButton({ text, refusal }: { text: string | null; refusal: 
   </>;
 }
 
-export function ExploreControls({ workspace, observedOnly, interfaces, onInterfaces, onMap, onAtlas }: {
+export function ExploreControls({ workspace, observedOnly, interfaces, onInterfaces, onMap, onAtlas, onVerify, onScenarios, onInspect, onSurface, inspectModule }: {
+  inspectModule(id: string, close: () => void): React.ReactNode;
+  onSurface: Workspace["select"];
+  onVerify(trigger: HTMLButtonElement): void;
+  onScenarios(): void;
+  onInspect: Workspace["selectRelationship"];
   onAtlas(): void;
   workspace: Workspace; observedOnly: boolean; interfaces: boolean; onInterfaces(id: string): void; onMap(): void;
 }) {
@@ -90,6 +155,8 @@ export function ExploreControls({ workspace, observedOnly, interfaces, onInterfa
       </>}
       <button type="button" disabled={!workspace.response} onClick={onAtlas}>Atlas</button>
     </div>
+    <EngineeringReview inspectModule={inspectModule} observedOnly={observedOnly} onSurface={onSurface} key={workspace.response?.snapshot} workspace={workspace} onMap={onMap} onAtlas={onAtlas}
+      onVerify={onVerify} onInterfaces={onInterfaces} onScenarios={onScenarios} onInspect={onInspect} />
     {interfaces && providers.length > 1 && <label className="studio-provider">
       Provider <select aria-label="Interface provider" value={scope?.owner.id ?? ""}
         onChange={event => onInterfaces(event.currentTarget.value)}>
@@ -131,6 +198,7 @@ export function ExploreControls({ workspace, observedOnly, interfaces, onInterfa
 
 // Ship from docs/assets/archkeel-hero.svg, with the current theme's ink and keel.
 export function StudioBrand() {
+  const project = document.getElementById("studio-app")?.dataset.project;
   return <strong className="studio-brand">
     <svg aria-hidden="true" viewBox="82 294 410 120" width="70" height="22">
       <g stroke="var(--accent)" strokeWidth="4" strokeLinecap="round"><path d="M114 346H186M88 369H162"/></g>
@@ -141,5 +209,6 @@ export function StudioBrand() {
       <path d="M116 399Q270 407 428 405L449 387H410V396H380V387H330V396H300V387H246V396H216V387H186V397Q150 399 116 399Z" fill="var(--accent)"/>
     </svg>
     ArchKeel<span>.</span> <b>Studio</b>
+    {project && <strong className="studio-project" title={project}>{project}</strong>}
   </strong>;
 }

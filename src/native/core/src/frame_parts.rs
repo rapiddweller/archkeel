@@ -10,7 +10,6 @@ use archkeel_contract::RuleKind;
 use archkeel_facts::request::Request;
 use archkeel_store::Ingested;
 use serde::Serialize;
-use serde_json::{Map, Value};
 
 use crate::section_rows::SectionRow;
 
@@ -104,6 +103,29 @@ pub(super) struct CollectionGap {
     detail: Option<String>,
 }
 
+impl CollectionGap {
+    pub(super) fn project(failure: archkeel_collect::ProjectFailure) -> Self {
+        use archkeel_facts::identity::{stable_id, Part};
+        let key = stable_id(
+            "COVERAGE",
+            &[
+                Part::Text(&failure.id),
+                Part::Text(&failure.manifest),
+                Part::Text(&failure.reason),
+            ],
+        );
+        Self {
+            id: archkeel_facts::ids::FactId::new(key),
+            part: Some(failure.id),
+            kind: "project_gap".into(),
+            reason: format!("{}: {}", failure.manifest, failure.reason),
+            subjects: vec![failure.manifest],
+            evidence: Vec::new(),
+            detail: None,
+        }
+    }
+}
+
 /// Copy collector coverage gaps for display, without deciding which rules they affect.
 pub(super) fn collection_gaps(reply: Option<&Ingested>) -> Vec<CollectionGap> {
     reply
@@ -123,13 +145,6 @@ pub(super) fn collection_gaps(reply: Option<&Ingested>) -> Vec<CollectionGap> {
             detail: gap.payload().collector_message(),
         })
         .collect()
-}
-
-pub(super) fn collection_metadata(
-    reply: Option<&Ingested>,
-) -> (Vec<CollectionGap>, Option<archkeel_model::Measures>) {
-    let measures = reply.and_then(|reply| archkeel_model::measure_facts(reply.facts()));
-    (collection_gaps(reply), measures)
 }
 
 #[derive(Default, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
@@ -229,18 +244,6 @@ pub(super) fn report_check(
     }
 }
 
-/// The frame document and whether it names an unsupported or refused part.
-pub(crate) struct Answered {
-    pub(crate) frame: Map<String, Value>,
-    /// HTML belongs to the scan response only.
-    pub(crate) names_a_gap: bool,
-    /// The seconds of the phases (#659). `None` when a scan was refused, in whole or in a part of a
-    /// system run. Not part of the frame.
-    pub(crate) timings: Option<Phases>,
-    /// The request asked for the timings: the core then writes one timings line on standard error.
-    pub(crate) timings_asked: bool,
-}
-
 pub(crate) const COMPLETED: &str = "completed";
 
 #[derive(Clone, Copy, ::serde::Deserialize, Serialize, ::schemars::JsonSchema)]
@@ -275,40 +278,10 @@ impl From<archkeel_collect::RefusalKind> for StopKind {
         use archkeel_collect::RefusalKind;
         match kind {
             RefusalKind::ParseWork => Self::ParseWorkLimit,
-            RefusalKind::Unsupported | RefusalKind::Contract => Self::Unsupported,
+            RefusalKind::Project | RefusalKind::Unsupported | RefusalKind::Contract => {
+                Self::Unsupported
+            }
         }
-    }
-}
-
-#[derive(Serialize, ::schemars::JsonSchema)]
-pub(crate) struct StoppedScan {
-    #[schemars(extend("const" = "archkeel-core-frame-2"))]
-    protocol: &'static str,
-    engine: &'static str,
-    mode: RunMode,
-    #[serde(flatten)]
-    stop: RunStop,
-}
-
-impl Answered {
-    /// Publish why a request stopped. No ruling is made for this result.
-    pub(crate) fn stopped_scan(stop: RunStop, mode: RunMode) -> Result<Self, String> {
-        let frame = serde_json::to_value(StoppedScan {
-            protocol: "archkeel-core-frame-2",
-            engine: ENGINE,
-            mode,
-            stop,
-        })
-        .map_err(|error| error.to_string())?;
-        let Value::Object(frame) = frame else {
-            return Err("the stopped scan did not produce a frame object".to_owned());
-        };
-        Ok(Self {
-            frame,
-            names_a_gap: true,
-            timings: None,
-            timings_asked: false,
-        })
     }
 }
 
@@ -319,7 +292,3 @@ pub(crate) use phase_timings::Phases;
 #[cfg(test)]
 #[path = "phases_tests.rs"]
 mod phases_tests;
-
-#[cfg(test)]
-#[path = "frame_parts_tests.rs"]
-mod tests;

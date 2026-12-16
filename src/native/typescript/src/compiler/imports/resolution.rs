@@ -6,11 +6,9 @@
 
 use std::path::Path;
 
-use tsrs_ast::{Node, SourceFile, SourceFileMetaData};
+use tsrs_ast::{Node, SourceFile};
 use tsrs_compiler::Program;
-use tsrs_core::{
-    ModuleKind, ModuleResolutionKind, P, ResolutionMode, Tristate, node_core_modules, tspath,
-};
+use tsrs_core::{ModuleResolutionKind, P, ResolutionMode, Tristate, node_core_modules, tspath};
 use tsrs_module::{
     DefaultResolver, ResolutionHost, ResolvedModule, ResolvedTypeReferenceDirective,
     ResolverOptions, mangle_scoped_package_name,
@@ -50,18 +48,12 @@ pub(super) fn implementation_resolver<'a>(
     tsrs_module::new_resolver(ResolverOptions::new(host, P::new(options)))
 }
 
-pub(super) fn implementation(
-    program: &Program,
-    resolver: &DefaultResolver<'_>,
-    source: P<SourceFile>,
-    literal: P<Node>,
-    form: Form,
-    detached: bool,
-) -> Result<P<ResolvedModule>> {
-    let mode = usage_mode(program, resolver, source, literal, form, detached);
-    let (result, _) =
-        resolver.resolve_module_name(literal.text(), source.file_name(), mode, None)?;
-    Ok(result)
+pub(super) fn workspace_target(project: &Project<'_>, file: &str) -> Option<String> {
+    let actual = project.inputs.realpath(file);
+    if !actual.is_empty() && !installed(&actual) {
+        return Some(relative(&actual).to_owned());
+    }
+    (!installed(file)).then(|| relative(file).to_owned())
 }
 
 pub(super) fn resolve(
@@ -69,78 +61,25 @@ pub(super) fn resolve(
     resolver: &DefaultResolver<'_>,
     source: P<SourceFile>,
     reference: &Reference,
-    detached: bool,
 ) -> Result<Option<P<ResolvedModule>>> {
     let Some(literal) = reference.literal else {
         return Ok(None);
     };
-    if !detached {
-        let observed = program.get_resolved_module_from_module_specifier(source, literal);
-        if observed.is_some() || reference.form != Form::Require {
-            return Ok(observed);
-        }
-        if !program.get_resolved_project_references().is_empty() {
-            return Ok(None);
-        }
+    let observed = program.get_resolved_module_from_module_specifier(source, literal);
+    if observed.is_some() || reference.form != Form::Require {
+        return Ok(observed);
     }
-    // The program does not collect every bare require or load in detached installed JS.
-    let override_mode = reference
-        .type_only
-        .then(|| tsrs_ast::get_resolution_mode_override(reference.attributes(), None))
-        .flatten();
-    let mode = override_mode.unwrap_or_else(|| {
-        usage_mode(program, resolver, source, literal, reference.form, detached)
-    });
-    let (resolved, _) =
-        resolver.resolve_module_name(literal.text(), source.file_name(), mode, None)?;
+    if !program.get_resolved_project_references().is_empty() {
+        return Ok(None);
+    }
+    // The compiler does not collect every bare require.
+    let (resolved, _) = resolver.resolve_module_name(
+        literal.text(),
+        source.file_name(),
+        ResolutionMode::COMMON_JS,
+        None,
+    )?;
     Ok(Some(resolved))
-}
-
-fn usage_mode(
-    program: &Program,
-    resolver: &DefaultResolver<'_>,
-    source: P<SourceFile>,
-    literal: P<Node>,
-    form: Form,
-    detached: bool,
-) -> ResolutionMode {
-    let mode = program.get_mode_for_usage_location(source, literal);
-    if form == Form::Require {
-        return ResolutionMode::COMMON_JS;
-    }
-    let options = program.options();
-    let method = options.get_module_resolution_kind();
-    if !detached
-        || !(ModuleResolutionKind::NODE16..=ModuleResolutionKind::NODE_NEXT).contains(&method)
-        || matches!(
-            form,
-            Form::ImportEquals | Form::DynamicImport | Form::ImportType
-        )
-    {
-        return mode;
-    }
-    // A detached source has no Program metadata. Use the same compiler package scope and
-    // implied format APIs to choose its Node16/NodeNext static lookup condition.
-    let file = source.file_name();
-    let package_type = resolver
-        .get_package_scope_for_path(&tspath::get_directory_path(file))
-        .and_then(|entry| entry.get_contents())
-        .and_then(|package| package.get().type_.get_value())
-        .cloned()
-        .unwrap_or_default();
-    let meta = SourceFileMetaData {
-        implied_node_format: tsrs_ast::get_implied_node_format_for_file(file, &package_type),
-        package_json_type: package_type,
-        ..Default::default()
-    };
-    let format = tsrs_ast::get_emit_module_format_of_file_worker(file, &options, &meta);
-    if format == ModuleKind::COMMON_JS {
-        ModuleKind::COMMON_JS
-    } else if format.is_non_node_esm() || format == ModuleKind::PRESERVE {
-        ModuleKind::ES_NEXT
-    } else {
-        mode
-    }
 }
 
 pub(super) fn in_project(root: &str, file: &str) -> bool {
@@ -239,78 +178,81 @@ impl WrittenTarget<'_> {
     pub(super) fn target(
         &self,
         project: &Project<'_>,
+        resolver: &DefaultResolver<'_>,
+        implementation: &DefaultResolver<'_>,
         resolved: Option<P<ResolvedModule>>,
         gaps: &mut Vec<Gap>,
-    ) -> Result<(Target, Option<&'static str>)> {
+    ) -> Result<Target> {
         let Some(literal) = self.reference.literal else {
-            return Ok((
-                Target::Unresolved {
-                    reason: format!("Computed {} cannot be resolved", self.reference.form.name()),
-                },
-                None,
-            ));
+            return Ok(Target::Unresolved {
+                reason: format!("Computed {} cannot be resolved", self.reference.form.name()),
+            });
         };
         let specifier = literal.text();
         let resolved = resolved.filter(|module| module.is_resolved());
         if builtin(specifier) && (resolved.is_none() || specifier.starts_with("node:")) {
-            return Ok((
-                Target::Builtin {
-                    name: specifier.to_owned(),
-                },
-                None,
-            ));
+            return Ok(Target::Builtin {
+                name: specifier.to_owned(),
+            });
         }
-        if let Some(resolved) = resolved {
-            let file = resolved.resolved_file_name;
-            if resolved.is_external_library_import || installed(file) {
-                return Ok(self.external(project, resolved, gaps));
-            }
-            if in_project(crate::compiler::inputs::ROOT, file) {
-                return Ok((self.local(project, literal, resolved, gaps)?, None));
-            }
-        } else if self.asset(project, specifier) {
-            return Ok((
-                Target::External {
-                    package: "bundler:asset".to_owned(),
-                },
-                None,
+        let Some(resolved) = resolved else {
+            return Ok(self.asset(project, resolver, specifier).map_or_else(
+                || self.unresolved_module(specifier, gaps),
+                |package| Target::External { package },
             ));
-        }
-        Ok((self.unresolved_module(specifier, gaps), None))
-    }
-
-    fn external(
-        &self,
-        project: &Project<'_>,
-        resolved: P<ResolvedModule>,
-        gaps: &mut Vec<Gap>,
-    ) -> (Target, Option<&'static str>) {
+        };
         let file = resolved.resolved_file_name;
-        let actual = project.inputs.realpath(file);
-        if !actual.is_empty() && !installed(&actual) {
-            return (
-                self.unresolved(
-                    format!(
-                        "Installed package links to workspace source: {}",
-                        relative(&actual)
-                    ),
-                    gaps,
-                ),
+        if !resolved.is_external_library_import && !installed(file) {
+            if in_project(crate::compiler::inputs::ROOT, file) {
+                return self.local(project, literal, resolved, gaps);
+            }
+            return Ok(self.unresolved_module(specifier, gaps));
+        }
+        let mut linked = workspace_target(project, file);
+        let target = if linked.is_none()
+            && !self.type_only
+            && !self.source.is_declaration_file()
+            && tspath::is_declaration_file_name(file)
+        {
+            let mode = if self.reference.form == Form::Require {
+                ResolutionMode::COMMON_JS
+            } else {
+                project
+                    .program
+                    .get_mode_for_usage_location(self.source, literal)
+            };
+            let (runtime, _) = implementation.resolve_module_name(
+                specifier,
+                self.source.file_name(),
+                mode,
                 None,
-            );
+            )?;
+            if !runtime.is_resolved()
+                || tspath::is_declaration_file_name(runtime.resolved_file_name)
+            {
+                return Ok(self.unresolved_module(specifier, gaps));
+            }
+            linked = workspace_target(project, runtime.resolved_file_name);
+            runtime
+        } else {
+            resolved
+        };
+        if let Some(path) = linked {
+            return Ok(self.unresolved(
+                format!("Installed package links to workspace source: {path}"),
+                gaps,
+            ));
         }
-        if let Some(package) = installed_package(
-            resolved.is_external_library_import,
-            resolved.package_id.name,
-            resolved.original_path,
-            file,
-        ) {
-            return (Target::External { package }, Some(file));
-        }
-        (
-            self.unresolved_module(self.reference.literal.map_or("", |node| node.text()), gaps),
-            None,
+        Ok(installed_package(
+            target.is_external_library_import,
+            target.package_id.name,
+            target.original_path,
+            target.resolved_file_name,
         )
+        .map_or_else(
+            || self.unresolved_module(specifier, gaps),
+            |package| Target::External { package },
+        ))
     }
 
     fn local(
@@ -430,18 +372,33 @@ impl WrittenTarget<'_> {
         Ok(paths_only.resolved_file_name == resolved.resolved_file_name)
     }
 
-    fn asset(&self, project: &Project<'_>, specifier: &str) -> bool {
+    fn asset(
+        &self,
+        project: &Project<'_>,
+        resolver: &DefaultResolver<'_>,
+        specifier: &str,
+    ) -> Option<String> {
         if self.type_only
-            || !written_relative(specifier)
             || !extension_is(
                 specifier,
                 &["css", "scss", "svg", "png", "jpg", "gif", "woff", "woff2"],
             )
         {
-            return false;
+            return None;
         }
-        let path = self.path(specifier);
-        in_project(crate::compiler::inputs::ROOT, &path) && project.inputs.file_exists(&path)
+        if written_relative(specifier) {
+            let path = self.path(specifier);
+            return (in_project(ROOT, &path) && project.inputs.file_exists(&path))
+                .then(|| "bundler:asset".to_owned());
+        }
+        if !project.bundler
+            || self.reference.form != Form::Import
+            || !self.reference.bindings.is_empty()
+            || self.reference.attributes().is_some()
+        {
+            return None;
+        }
+        super::assets::package(project, resolver, self.source.file_name(), specifier)
     }
 
     fn path(&self, specifier: &str) -> String {

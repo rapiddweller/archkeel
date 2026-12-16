@@ -74,7 +74,7 @@ pub(crate) fn coverage_gaps(
 }
 
 /// A runtime effect that the scan cannot bound.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 pub struct Window {
     /// The gap identity, also used by the rules that read its effect.
     pub id: String,

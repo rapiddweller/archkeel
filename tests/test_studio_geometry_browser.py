@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import time
@@ -26,12 +27,16 @@ def _start_target_studio(root: Path, core: Path) -> tuple[subprocess.Popen[str],
         "--root",
         str(root),
         "--target",
+        # AD-3925: each worker must own the server it terminates.
+        "--port",
+        "0",
         "--no-open",
         "--json",
     ]
     proc = subprocess.Popen(
         cmd,
         cwd=str(ROOT),
+        env={**os.environ, "ARCHKEEL_CORE_BIN": str(core)},
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
@@ -40,7 +45,7 @@ def _start_target_studio(root: Path, core: Path) -> tuple[subprocess.Popen[str],
     line = proc.stdout.readline()
     assert line, proc.stderr.read() if proc.stderr else ""
     info = json.loads(line)
-    assert "url" in info, info
+    assert "url" in info and not info["reused"], info
     return proc, str(info["url"]).rstrip("/")
 
 
@@ -57,21 +62,25 @@ def _wait_ready(page: Browser) -> None:
     time.sleep(0.3)
 
 
-def _click_component(page: Browser, component_id: str, *, enter: bool = False) -> None:
-    ok = page.evaluate(
+def _open_component(page: Browser, component_id: str) -> None:
+    label = page.evaluate(
         f"(() => {{"
         f"  const el = [...document.querySelectorAll('[data-component-id]')]"
         f"    .find(e => e.dataset.componentId === {json.dumps(component_id)});"
         f"  if (!el) return false;"
         f"  el.scrollIntoView({{block: 'center'}});"
         f"  el.focus();"
-        f"  el.click();"
-        f"  return true;"
+        f"  return el.textContent;"
         f"}})()"
     )
-    assert ok, f"component not found: {component_id}"
-    if enter:
-        page.press("Enter")
+    assert label, f"component not found: {component_id}"
+    page.press("Enter")
+    # An interface scope adds a final breadcrumb after its component.
+    page.wait(
+        f"{json.dumps([label, label + ' interface'])}.includes("
+        "document.querySelector('#scope-breadcrumbs [aria-current]')?.textContent)",
+        timeout=45,
+    )
     _wait_ready(page)
 
 
@@ -114,7 +123,7 @@ def test_studio_target_geometry_has_no_overflow_clipping_or_banner_obstruction(
             # 2. Native Components view is legible without extreme zoom-out.
             page.evaluate("document.getElementById('tree-toggle').click()")
             page.wait("document.getElementById('architecture-tree').checkVisibility()")
-            _click_component(page, "component:native", enter=True)
+            _open_component(page, "component:native")
             metrics = page.evaluate(
                 "(() => {"
                 "  const nodes = [...document.querySelectorAll('.react-flow__node')];"
@@ -130,7 +139,7 @@ def test_studio_target_geometry_has_no_overflow_clipping_or_banner_obstruction(
             # 3. Eval & Model Interface views: no operation row overflows its card box,
             #    and the capability banner does not overlap diagram nodes.
             for comp_id in ("component:native-eval", "component:native-model"):
-                _click_component(page, comp_id, enter=True)
+                _open_component(page, comp_id)
                 _click_uml_view(page, "Interface")
                 check = page.evaluate(
                     "(() => {"

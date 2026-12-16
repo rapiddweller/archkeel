@@ -20,6 +20,8 @@ use crate::inputs::PYPROJECT;
 /// that selects the target for a collection, a dump and the check that it did not change.
 pub(crate) struct Prepared {
     pub request: PythonRequest,
+    pub manifest: String,
+    pub discovery: bool,
     pub interpreter: Interpreter,
     pub source: TargetSource,
     pub navigation: bool,
@@ -30,10 +32,22 @@ pub(crate) struct Prepared {
 impl Prepared {
     /// Resolve the target of a request inside the collector, without running Python.
     pub(crate) fn of(request: &PythonRequest) -> Result<Self, String> {
+        Self::at(request, None)
+    }
+
+    pub(crate) fn at(request: &PythonRequest, project: Option<&str>) -> Result<Self, String> {
         let mut snapshot = Snapshot::new(&request.snapshot.root);
-        let (interpreter, source) = target(&mut snapshot, &request.resolver)?;
+        let manifest = project.unwrap_or(PYPROJECT);
+        let (interpreter, source) = select_target(
+            &mut snapshot,
+            &request.resolver,
+            manifest,
+            project.is_some(),
+        )?;
         Ok(Self {
             request: request.clone(),
+            manifest: manifest.to_owned(),
+            discovery: project.is_some(),
             navigation: false,
             excluded: Vec::new(),
             interpreter,
@@ -43,14 +57,16 @@ impl Prepared {
 }
 
 /// Select the grammar and standard library from the snapshot and the configured target.
-fn target(
+fn select_target(
     snapshot: &mut Snapshot,
     settings: &PythonSettings,
+    manifest: &str,
+    discovery: bool,
 ) -> Result<(Interpreter, TargetSource), String> {
     if let Some(interpreter) = &settings.interpreter {
         return Ok((interpreter.clone(), TargetSource::Legacy));
     }
-    let (required, state) = requirement(snapshot);
+    let (required, state) = requirement(snapshot, manifest);
     let (selected, source) = if let Some(value) = &settings.python {
         (
             (value.split('.').count() == 2)
@@ -60,7 +76,14 @@ fn target(
         )
     } else if let Some(required) = required {
         (
-            bounds(&required).map(|(lower, _)| lower),
+            bounds(&required).map(|(lower, upper)| {
+                let first = [3, 11, 0];
+                if discovery && lower < first && upper.is_none_or(|end| first < end) {
+                    first
+                } else {
+                    lower
+                }
+            }),
             TargetSource::Requirement,
         )
     } else if matches!(
@@ -111,11 +134,12 @@ pub(crate) fn lazy_annotations(
     snapshot: &mut Snapshot,
     settings: &PythonSettings,
     minor: u8,
+    manifest: &str,
 ) -> bool {
     if minor >= 14 {
         return true;
     }
-    match requirement(snapshot) {
+    match requirement(snapshot, manifest) {
         (Some(required), _) => {
             bounds(&required).is_none_or(|(_, upper)| upper.is_none_or(|end| end > [3, 14, 0]))
         }
@@ -159,10 +183,13 @@ fn version(text: &str) -> Option<[u32; 3]> {
 }
 
 /// The table of `pyproject.toml` as `tomllib` reads it, or `None` when it refuses the file.
-fn pyproject(snapshot: &mut Snapshot) -> Option<Table> {
-    snapshot
-        .read(PYPROJECT)
-        .and_then(|raw| String::from_utf8(raw).ok())
+fn pyproject(snapshot: &mut Snapshot, manifest: &str) -> Option<Table> {
+    parse_manifest(&snapshot.read(manifest)?)
+}
+
+fn parse_manifest(bytes: &[u8]) -> Option<Table> {
+    std::str::from_utf8(bytes)
+        .ok()
         // `read_text` keeps a byte order mark, and `tomllib` refuses it.
         .filter(|text| !text.starts_with('\u{feff}'))
         .and_then(|text| text.parse::<Table>().ok())
@@ -192,12 +219,21 @@ pub struct Script {
 /// The scripts of `project.scripts` and `project.gui-scripts` (#2040). A missing
 /// `pyproject.toml` declares none. A file or a script value that cannot be read is an error:
 /// the list is then unknown, not empty.
-pub fn scripts(root: &str) -> Result<Vec<Script>, String> {
-    let mut snapshot = Snapshot::new(root);
-    if !snapshot.is_file(PYPROJECT) {
+pub fn scripts(root: &str, manifest: &str) -> Result<Vec<Script>, String> {
+    snapshot_scripts(&mut Snapshot::new(root), manifest)
+}
+
+pub(crate) fn snapshot_scripts(
+    snapshot: &mut Snapshot,
+    manifest: &str,
+) -> Result<Vec<Script>, String> {
+    if manifest.ends_with("setup.py") {
+        return Err("dynamic setup.py entry points are not evaluated".into());
+    }
+    if !snapshot.is_file(manifest) {
         return Ok(Vec::new());
     }
-    let table = pyproject(&mut snapshot).ok_or("cannot be read")?;
+    let table = pyproject(snapshot, manifest).ok_or("cannot be read")?;
     let project = match table.get("project") {
         None => return Ok(Vec::new()),
         Some(value) => value.as_table().ok_or("project is not a table")?,
@@ -228,10 +264,16 @@ pub fn scripts(root: &str) -> Result<Vec<Script>, String> {
 }
 
 /// The requirement and its state.
-pub(crate) fn requirement(snapshot: &mut Snapshot) -> (Option<String>, RequirementState) {
-    if !snapshot.is_file(PYPROJECT) {
+pub(crate) fn requirement(
+    snapshot: &mut Snapshot,
+    manifest: &str,
+) -> (Option<String>, RequirementState) {
+    if manifest.ends_with("setup.py") {
+        return (None, RequirementState::MetadataMissing);
+    }
+    if !snapshot.is_file(manifest) {
         // A link out of the snapshot or a directory is not valid metadata; nothing is missing.
-        let invalid = Snapshot::is_link(snapshot, PYPROJECT) || snapshot.is_dir(PYPROJECT);
+        let invalid = Snapshot::is_link(snapshot, manifest) || snapshot.is_dir(manifest);
         let state = if invalid {
             RequirementState::MetadataInvalid
         } else {
@@ -239,7 +281,7 @@ pub(crate) fn requirement(snapshot: &mut Snapshot) -> (Option<String>, Requireme
         };
         return (None, state);
     }
-    let Some(table) = pyproject(snapshot) else {
+    let Some(table) = pyproject(snapshot, manifest) else {
         return (None, RequirementState::MetadataInvalid);
     };
     let declared = table
@@ -342,3 +384,22 @@ fn py_strip(text: &str) -> &str {
 #[cfg(test)]
 #[path = "requirement_tests.rs"]
 mod tests;
+
+/// Explicit package root declared by the Python build backend.
+pub fn python_source(bytes: &[u8]) -> Result<Option<String>, String> {
+    let table = parse_manifest(bytes).ok_or("invalid Python project manifest")?;
+    let Some(value) = table
+        .get("tool")
+        .and_then(|v| v.get("maturin"))
+        .and_then(|v| v.get("python-source"))
+    else {
+        return Ok(None);
+    };
+    let path = value
+        .as_str()
+        .ok_or("python-source must be a relative path")?;
+    if path.is_empty() || path.starts_with('/') || path.contains([':', '\\']) {
+        return Err("python-source must be inside the project".into());
+    }
+    Ok(Some(path.to_owned()))
+}

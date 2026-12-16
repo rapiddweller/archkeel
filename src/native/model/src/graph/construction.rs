@@ -80,7 +80,7 @@ impl Graph {
             ));
         }
         if needs.published() {
-            graph.published = Some(crate::published_items::items(facts));
+            graph.published = Some(crate::published_items::items(facts, reply.linked()));
         }
         Ok(graph)
     }

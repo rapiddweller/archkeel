@@ -218,7 +218,7 @@ pub fn root_node_of_rules_and_declarations(document: &Value) -> Value {
 ///
 /// # Errors
 /// A directory or a file cannot be read.
-pub fn repo_of_directory(directory: &std::path::Path) -> std::io::Result<Repo> {
+fn repo_of_directory(directory: &std::path::Path) -> std::io::Result<Repo> {
     let mut repo = Repo::default();
     let mut pending = vec![directory.to_path_buf()];
     while let Some(folder) = pending.pop() {

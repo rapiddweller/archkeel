@@ -12,6 +12,7 @@ from studio_dataset import publish, topology
 
 from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
 from archkeel.explorer_finding import Basis, Finding, Unknown, VerdictRows
+from archkeel.explorer_projections import ProjectionCache
 from archkeel.explorer_queries import populate, query
 
 
@@ -109,12 +110,172 @@ def test_atlas_keeps_declared_layers(tmp_path: Path) -> None:
     assert [c["layer"] for c in query(path, tmp_path, "atlas", {})["components"]] == ["core", "ui"]
 
 
-def test_empty_discovery(tmp_path: Path) -> None:
+def test_empty_discovery(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def reject_frame_read(*args: object) -> None:
+        pytest.fail("Discovery has no verification frame to decode")
+
+    monkeypatch.setattr(
+        "archkeel.explorer_projections._load_verification_projection", reject_frame_read
+    )
     path = publish(tmp_path, topology([], 0), verified=False)
     result = query(path, tmp_path, "atlas", {})
     assert result["partial_scope"]
     assert result["modules"] == result["components"] == result["currents"] == []
     assert result["total_gaps"] is None and result["total_violations"] is None
+
+
+def test_module_imports_keep_direction_and_part_without_ownership(tmp_path: Path) -> None:
+    data = topology([], 0, part=False)
+    data["observed_only"] = True
+    data["explorer"] = [
+        {
+            "part": part,
+            "language": "python",
+            "files": [{"module": m, "path": f"{part}/{m}.py"} for m in ("a", "b")],
+            "imports": [
+                {
+                    "id": f"i{index}",
+                    "source_module": "a",
+                    "target_module": "b",
+                    "resolution": status,
+                    "inferred_receiver": index == 2,
+                    "evidence_ids": [],
+                }
+                for index, status in enumerate(
+                    ["local", "local", "local", "unresolved", "external", "unknown", "other"]
+                )
+            ],
+        }
+        for part in ("client", "service")
+    ]
+    snapshot = publish(tmp_path, data, verified=False)
+    atlas = query(snapshot, tmp_path, "atlas", {})
+    assert not atlas["components"] and not atlas["currents"]
+    ids = {file["path"]: file["id"] for file in atlas["modules"]}
+    assert atlas["module_imports"] == [
+        {"source": ids[f"{part}/a.py"], "target": ids[f"{part}/b.py"], "count": 2}
+        for part in ("client", "service")
+    ]
+
+
+def test_hidden_test_paths_leave_no_routes_and_do_not_change_the_snapshot(tmp_path: Path) -> None:
+    data = topology([], 0, part=False)
+    data["observed_only"] = True
+    data["explorer"] = [
+        {
+            "language": "python",
+            "files": [
+                {"module": "a", "path": "src/contest.py"},
+                {"module": "b", "path": "src/b.py"},
+                {"module": "c", "path": "tests/helper.py"},
+                {"module": "d", "path": "test_entry.py"},
+            ],
+            "imports": [
+                {
+                    "id": f"i{i}",
+                    "source_module": source,
+                    "target_module": target,
+                    "resolution": "local",
+                    "evidence_ids": [],
+                }
+                for i, (source, target) in enumerate([("a", "b"), ("a", "c"), ("d", "b")])
+            ],
+        }
+    ]
+    snapshot = publish(tmp_path, data, verified=False)
+    cache = ProjectionCache()
+    args = {"view": "coupling", "limit": 1}
+    page = query(snapshot, tmp_path, "engineering_review", args, verification_cache=cache)
+    assert page["total"] == 4 and page["next_cursor"]
+    with pytest.raises(ValueError, match="cursor"):
+        query(
+            snapshot,
+            tmp_path,
+            "engineering_review",
+            {**args, "hide_tests": True, "cursor": page["next_cursor"]},
+            verification_cache=cache,
+        )
+    visible = query(snapshot, tmp_path, "atlas", {"hide_tests": "1"}, verification_cache=cache)
+    assert visible["hidden_test_paths"] == 2
+    assert {m["path"] for m in visible["modules"]} == {"src/contest.py", "src/b.py"}
+    assert [r["count"] for r in visible["module_imports"]] == [1]
+    assert [r["count"] for r in visible["overview_imports"]] == [1]
+    assert (
+        len(query(snapshot, tmp_path, "atlas", {}, verification_cache=cache)["module_imports"]) == 3
+    )
+    filtered = {"hide_tests": True, "view": "hierarchy"}
+    overview = query(snapshot, tmp_path, "map", filtered)
+    assert overview["module_total"] == 2
+    assert {m["overview"]["id"] for m in visible["modules"]} == {
+        card["id"] for card in overview["items"]
+    }
+    assert len(overview["edges"]) == 1
+    edge = overview["edges"][0]
+    evidence = query(snapshot, tmp_path, "relations", {"aggregate": edge["aggregate_id"]})
+    assert evidence["count"] == edge["count"] == 1
+    assert query(snapshot, tmp_path, "map", {"view": "hierarchy"})["module_total"] == 4
+    assert not query(snapshot, tmp_path, "search", {"text": "helper", "hide_tests": True})["items"]
+    assert query(snapshot, tmp_path, "search", {"text": "helper"})["items"]
+
+
+def test_atlas_preserves_a_dart_package_named_test(tmp_path: Path) -> None:
+    data = topology([], 0, part=False)
+    data["observed_only"] = True
+    data["explorer"] = [
+        {
+            "language": "dart",
+            "files": [
+                {"module": "a", "path": "packages/test/lib/a.dart"},
+                {"module": "b", "path": "packages/test/lib/a_test.dart"},
+                {"module": "c", "path": "packages/test/lib/test/helper.dart"},
+            ],
+            "imports": [],
+        }
+    ]
+    snapshot = publish(tmp_path, data, verified=False)
+    visible = query(snapshot, tmp_path, "atlas", {"hide_tests": True})
+    assert [m["path"] for m in visible["modules"]] == ["packages/test/lib/a.dart"]
+
+
+def test_discovery_overview_opens_the_only_folder_beside_loose_files(tmp_path: Path) -> None:
+    data = topology([], 0, part=False)
+    data["observed_only"] = True
+    data["explorer"] = [
+        {
+            "language": "python",
+            "files": [
+                {"module": "entry", "path": "entry.py"},
+                {"module": "a", "path": "src/api/a.py"},
+                {"module": "b", "path": "src/api/b.py"},
+                {"module": "c", "path": "src/core/c.py"},
+                {"module": "unused", "path": "src/core/unused.py"},
+            ],
+            "imports": [
+                {
+                    "id": f"i{i}",
+                    "source_module": source,
+                    "target_module": target,
+                    "resolution": "local",
+                    "evidence_ids": [],
+                }
+                for i, (source, target) in enumerate([("a", "c"), ("b", "c"), ("a", "b")])
+            ],
+        }
+    ]
+    snapshot = publish(tmp_path, data, verified=False)
+    page = query(snapshot, tmp_path, "map", {"view": "hierarchy"})
+    assert page["module_total"] == 5
+    cards = {item["path"]: item["id"] for item in page["items"]}
+    assert set(cards) == {"entry.py", "src/api", "src/core"}
+    atlas = query(snapshot, tmp_path, "atlas", {})
+    assert {m["overview"]["id"] for m in atlas["modules"]} == set(cards.values())
+    pairs = {(e["source"], e["target"]): e["count"] for e in atlas["overview_imports"]}
+    assert pairs == {
+        (cards["src/api"], cards["src/core"]): 2,
+        (cards["src/api"], cards["src/api"]): 1,
+    }
+    assert pairs == {(e["source"], e["target"]): e["count"] for e in page["edges"]}
+    assert sum(e["drawn"] for e in page["edges"]) == 1
 
 
 def test_atlas_keeps_orphan_without_assigning_its_lines(tmp_path: Path) -> None:

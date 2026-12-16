@@ -43,6 +43,7 @@ pub(super) fn file_fact(
         compatibility_logic_free: binders.logic_free,
         stable_bindings,
         blank: module.tree.body.is_empty(),
+        physical_lines: None,
         class_inventory_empty: None,
         class_inventory_site: None,
         evidence_id: EvidenceId::new(module.file_evidence(evidence)),

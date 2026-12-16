@@ -24,9 +24,9 @@ def test_map_waits_for_all_pages_and_retries_without_committing_stale_scopes(
     projected = []
     project = explorer_map.map_project
 
-    def count_projection(db, parent, view, focus, stored=None, pages=None):
+    def count_projection(db, parent, *args, **kwargs):
         projected.append(parent)
-        return project(db, parent, view, focus, stored, pages)
+        return project(db, parent, *args, **kwargs)
 
     monkeypatch.setattr(explorer_map, "map_project", count_projection)
     snapshot = tmp_path / "paged.sqlite"

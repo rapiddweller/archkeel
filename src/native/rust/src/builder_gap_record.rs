@@ -4,11 +4,8 @@
 
 //! Writes the fact records of compact gaps.
 
-use std::collections::BTreeSet;
-
 use archkeel_facts::data::GapData;
-use archkeel_facts::ids::{EvidenceId, ModuleName};
-use archkeel_facts::vocab::ResolutionDimension;
+use archkeel_facts::ids::ModuleName;
 use archkeel_facts::{GapFact, Record};
 
 /// Compact pair-gap entry materialized into `Record<GapFact>` at finish (#1942).
@@ -17,10 +14,6 @@ pub(super) struct CompactPairGap {
     pub(super) target: u32,
     pub(super) reason: u32,
     pub(super) evidence: u32,
-    pub(super) other_calls: BTreeSet<u32>,
-    pub(super) dispatch: bool,
-    pub(super) runtime_effects: bool,
-    pub(super) no_name_route: bool,
 }
 
 impl CompactPairGap {
@@ -30,19 +23,7 @@ impl CompactPairGap {
         let evidence = pool_str(strings, self.evidence);
         let mut data = GapData::at(reason, pool_str(strings, self.target));
         data.source_module = Some(ModuleName::new(source));
-        data.dispatch = self.dispatch;
-        data.no_name_route = self.no_name_route;
-        data.resolution_dimension = self
-            .runtime_effects
-            .then_some(ResolutionDimension::RuntimeEffects);
-        let mut record =
-            Record::unknown_gap(reason, Some(evidence), source, GapFact::CollectionGap(data)).1;
-        record.evidence_ids.extend(
-            self.other_calls
-                .iter()
-                .map(|&id| EvidenceId::new(pool_str(strings, id))),
-        );
-        record
+        Record::unknown_gap(reason, Some(evidence), source, GapFact::CollectionGap(data)).1
     }
 }
 
@@ -51,4 +32,28 @@ fn pool_str(strings: &[String], id: u32) -> &str {
         .ok()
         .and_then(|s| strings.get(s))
         .map_or("", String::as_str)
+}
+
+#[test]
+fn compact_gaps_keep_distinct_sites_and_the_source_as_subject() {
+    let mut builder = super::Builder::default();
+    let cases = [
+        ("unread", "E1", "app", "lib"),
+        ("unread", "E2", "app", ""),
+        ("unread", "E1", "other", "lib"),
+        ("ambiguous", "E1", "app", "lib"),
+    ];
+    for (reason, site, source, target) in cases {
+        builder.pair_gap(reason, site, source, target);
+        builder.pair_gap(reason, site, source, target);
+    }
+    let gaps = builder.take_gaps();
+    assert_eq!(gaps.len(), cases.len());
+    for (reason, site, source, target) in cases {
+        let mut data = GapData::at(reason, target);
+        data.source_module = Some(ModuleName::new(source));
+        let (_, expected) =
+            Record::unknown_gap(reason, Some(site), source, GapFact::CollectionGap(data));
+        assert!(gaps.contains(&expected));
+    }
 }

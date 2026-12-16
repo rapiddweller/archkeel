@@ -17,7 +17,9 @@ from archkeel.cli.core_binding import ProjectRoot
 from archkeel.cli.core_frame import CoreCommand, read_discovery
 
 
-def discover(root: Path, binary: Path, config: str | None = None) -> Mapping[str, object]:
+def discover(
+    root: Path, binary: Path, config: str | None = None, *, code_index: bool = False
+) -> Mapping[str, object]:
     """The Discovery frame of `root`. `config` is the text of a new `archkeel.toml`.
 
     Discovery drafts no configuration (the core reads the one that the project has), so a tree
@@ -32,6 +34,8 @@ def discover(root: Path, binary: Path, config: str | None = None) -> Mapping[str
     )
     request = core_only._request(report, project)
     request["mode"] = "discovery"
+    if code_index:
+        request["code_index"] = True
     core_only.confirm(binary)
     stdout, status = core_only.exchange(
         str(binary),

@@ -305,6 +305,8 @@ def test_real_signature_unknowns_never_empty_and_fail_matches_component_filter(
     verif_unknown = query(unknown_snap, root, "verification", {})["verification"]
     assert verif_unknown["gaps"] == []
     assert verif_unknown["unknown"]
+    assert verdict["gaps"] == verif_unknown["gaps_count"] == 0
+    assert verdict["unknown"] == verif_unknown["counts"]["UNKNOWN"]
 
     unknowns = query(unknown_snap, root, "unknowns", {})
     assert unknowns["items"], "unknowns() must never return [] on an UNKNOWN snapshot"
