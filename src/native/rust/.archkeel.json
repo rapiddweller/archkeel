@@ -29,8 +29,8 @@
         "public.matrix",
         "public.native_provenance",
         "public.package_of",
-        "public.sha256_hex",
-        "public.stable_id",
+        "digests.sha256_hex",
+        "evidence-identity.stable_id",
         "public.test_features"
       ],
       "decided_by": "architect",

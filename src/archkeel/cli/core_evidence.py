@@ -179,7 +179,22 @@ def check_inventory(
             raise CoreError(f"window inventory count differs for {rule}")
         if rule in passing and item.get("complete") is not True:
             raise CoreError(f"incomplete window inventory for passing rule {rule}")
-        if sum(window.is_open for window in rows) != violations.get(rule, 0):
+        observed = _strings(item.get("observations", []), "window_inventory.observations")
+        open_ids = {window.id for window in rows if window.is_open}
+        if len({window.id for window in rows}) != len(rows):
+            raise CoreError(f"duplicate window for {rule}")
+        if len(set(observed)) != len(observed) or not set(observed) <= open_ids:
+            raise CoreError(f"inconsistent window observations for {rule}")
+        holds = as_object(frame.get("rule_holds", {}), "rule_holds").get(rule, [])
+        held = {
+            key
+            for value in _list(holds, "rule_holds")
+            for key in _strings(as_object(value, "hold").get("gap_ids", []), "gap_ids")
+        }
+        unresolved = open_ids - set(observed)
+        if violations.get(rule, 0) == 0 and rule not in passing and unresolved <= held:
+            continue
+        if len(unresolved) != violations.get(rule, 0):
             raise CoreError(f"open windows differ from the violation count for {rule}")
     result = as_object(frame["verification"], "verification")
     reported = _list(result.get("windows"), "verification.windows")

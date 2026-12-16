@@ -49,6 +49,7 @@ pub(crate) struct Usage {
     pub path: Vec<String>,
     pub absolute: bool,
     pub complete: bool,
+    pub json_extension: bool,
     pub block: bool,
     pub prelude: bool,
 }
@@ -79,7 +80,7 @@ impl Context {
         if !attrs.iter().any(|a| a.path().is_ident("derive")) {
             return Self::default();
         }
-        let mut checked = Check(true);
+        let mut checked = Check::new();
         checked.visit_item(item);
         let mut positions = Vec::new();
         let candidates = attrs
@@ -99,7 +100,8 @@ impl Context {
                     .map(|s| crate::tokens::plain(&s.ident))
                     .collect(),
                 absolute: path.leading_colon.is_some(),
-                complete: checked.0,
+                complete: checked.complete,
+                json_extension: checked.json_extension,
                 block,
                 prelude,
             })
@@ -178,25 +180,49 @@ fn string(meta: &Meta) -> Option<&syn::LitStr> {
     Some(value)
 }
 
-fn extensions(input: syn::parse::ParseStream<'_>) -> syn::Result<()> {
+fn extensions(input: syn::parse::ParseStream<'_>) -> syn::Result<bool> {
+    let mut json = false;
     while !input.is_empty() {
         input.parse::<syn::LitStr>()?;
         input.parse::<syn::token::Eq>()?;
-        input.parse::<Lit>()?;
+        if input.peek(syn::Ident) {
+            let call = input.parse::<syn::Macro>()?;
+            let mut segments = call.path.segments.iter();
+            if call.path.leading_colon.is_some()
+                || !segments.next().is_some_and(|s| s.ident == "serde_json")
+                || !segments.next().is_some_and(|s| s.ident == "json")
+                || segments.next().is_some()
+                || serde_json::from_str::<serde_json::Value>(&call.tokens.to_string()).is_err()
+            {
+                return Err(input.error("expected a literal JSON extension"));
+            }
+            json = true;
+        } else {
+            input.parse::<Lit>()?;
+        }
         if !input.is_empty() {
             input.parse::<syn::token::Comma>()?;
         }
     }
-    Ok(())
+    Ok(json)
 }
 
-fn value(kind: ValueKind, meta: &Meta, found: &mut Vec<crate::tokens::Chain>) -> bool {
+fn value(
+    kind: ValueKind,
+    meta: &Meta,
+    found: &mut Vec<crate::tokens::Chain>,
+    json: &mut bool,
+) -> bool {
     use ValueKind as K;
     if matches!(kind, K::Extension) {
         let Meta::List(list) = meta else {
             return false;
         };
-        return extensions.parse2(list.tokens.clone()).is_ok();
+        let Ok(uses_json) = extensions.parse2(list.tokens.clone()) else {
+            return false;
+        };
+        *json |= uses_json;
+        return true;
     }
     if matches!(kind, K::Flag | K::Default | K::Borrow) && matches!(meta, Meta::Path(_)) {
         return true;
@@ -205,7 +231,7 @@ fn value(kind: ValueKind, meta: &Meta, found: &mut Vec<crate::tokens::Chain>) ->
         return super::kinds::list::<Meta>(meta).is_some_and(|items| {
             items.iter().all(|item| {
                 (item.path().is_ident("serialize") || item.path().is_ident("deserialize"))
-                    && value(kind, item, found)
+                    && value(kind, item, found, json)
             })
         });
     }
@@ -221,26 +247,26 @@ fn value(kind: ValueKind, meta: &Meta, found: &mut Vec<crate::tokens::Chain>) ->
         K::Text | K::SplitText | K::Borrow => true,
         K::Path | K::Default => syn::parse_str::<syn::Path>(&text).is_ok_and(|path| {
             paths.visit_path(&path);
-            let mut check = Check(true);
+            let mut check = Check::new();
             check.visit_path(&path);
-            check.0
+            check.complete && !check.json_extension
         }),
         K::Type => syn::parse_str::<syn::Type>(&text).is_ok_and(|ty| {
             paths.visit_type(&ty);
-            let mut check = Check(true);
+            let mut check = Check::new();
             check.visit_type(&ty);
-            check.0
+            check.complete && !check.json_extension
         }),
         K::Bounds => {
             syn::punctuated::Punctuated::<syn::WherePredicate, syn::token::Comma>::parse_terminated
                 .parse_str(&text)
                 .is_ok_and(|bounds| {
-                    let mut check = Check(true);
+                    let mut check = Check::new();
                     for bound in bounds {
                         paths.visit_where_predicate(&bound);
                         check.visit_where_predicate(&bound);
                     }
-                    check.0
+                    check.complete && !check.json_extension
                 })
         }
         K::Flag | K::Extension => false,
@@ -283,7 +309,7 @@ impl syn::parse::Parse for HelperItem {
     }
 }
 
-pub(crate) fn helper_paths(attr: &Attribute) -> Option<Vec<crate::tokens::Chain>> {
+pub(crate) fn helper_paths(attr: &Attribute, json: &mut bool) -> Option<Vec<crate::tokens::Chain>> {
     let namespace = attr.path().get_ident()?.to_string();
     let mut found = Vec::new();
     for item in super::kinds::list::<HelperItem>(&attr.meta)? {
@@ -306,7 +332,7 @@ pub(crate) fn helper_paths(attr: &Attribute) -> Option<Vec<crate::tokens::Chain>
                 let (_, _, kind) = HELPERS.iter().find(|(ns, keys, _)| {
                     *ns == namespace && keys.split_whitespace().any(|k| k == key)
                 })?;
-                if !value(*kind, &item, &mut found) {
+                if !value(*kind, &item, &mut found, json) {
                     return None;
                 }
             }
@@ -346,7 +372,19 @@ fn lint_cfg_attr_metas(attr: &Attribute) -> Option<Vec<Meta>> {
         .collect()
 }
 
-struct Check(bool);
+struct Check {
+    complete: bool,
+    json_extension: bool,
+}
+
+impl Check {
+    fn new() -> Self {
+        Self {
+            complete: true,
+            json_extension: false,
+        }
+    }
+}
 
 impl<'a> Visit<'a> for Check {
     fn visit_attribute(&mut self, attr: &'a Attribute) {
@@ -354,7 +392,7 @@ impl<'a> Visit<'a> for Check {
             // Inert compiler lint/hint cfg_attr cannot inject derive helpers or alter fields;
             // still inspect parsed meta values for nested macros.
             let Some(metas) = lint_cfg_attr_metas(attr) else {
-                self.0 = false;
+                self.complete = false;
                 return;
             };
             for meta in &metas {
@@ -366,14 +404,14 @@ impl<'a> Visit<'a> for Check {
         if !namespace.is_some_and(|n| KNOWN.iter().any(|k| k.helpers.contains(&n.as_str()))) {
             return;
         }
-        self.0 &= helper_paths(attr).is_some();
+        self.complete &= helper_paths(attr, &mut self.json_extension).is_some();
     }
     fn visit_macro(&mut self, _: &'a syn::Macro) {
-        self.0 = false;
+        self.complete = false;
     }
     fn visit_type(&mut self, ty: &'a syn::Type) {
         if matches!(ty, syn::Type::Verbatim(_)) {
-            self.0 = false;
+            self.complete = false;
         }
         visit::visit_type(self, ty);
     }

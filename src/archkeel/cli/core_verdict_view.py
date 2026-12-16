@@ -225,6 +225,14 @@ class _Writer:
         if not rows:
             return []
         out = self.section("Findings", int(str(self.result.get("findings_count", len(rows)))))
+        crossings, remaining = self.cut(self.rows("related_crossings"))
+        for crossing in crossings:
+            rules = ", ".join(str(rule) for rule in _items(crossing["rules"]))
+            out.append(
+                f"  {_text(crossing['consumer'])} -> {_text(crossing['provider'])}"
+                f" via {_text(crossing['binding'])} ({rules})"
+            )
+        out += self.more(remaining, "related crossings")
         totals: dict[tuple[str, str, str], int] = {}
         for row in all_rows:
             totals[_finding_group_key(row)] = totals.get(_finding_group_key(row), 0) + 1

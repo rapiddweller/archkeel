@@ -29,7 +29,7 @@
       ]
     },
     {
-      "id": "public",
+      "id": "evidence-identity",
       "operations": [
         {
           "name": "evidence_id",
@@ -56,6 +56,63 @@
             "returns": "text"
           }
         },
+        {
+          "name": "stable_id",
+          "binding": "native.archkeel_facts.identity:stable_id",
+          "signature": {
+            "parameters": [
+              {
+                "name": "prefix",
+                "type": "text"
+              },
+              {
+                "name": "parts",
+                "type": {
+                  "list": "Part"
+                }
+              }
+            ],
+            "returns": "text"
+          }
+        }
+      ]
+    },
+    {
+      "id": "digests",
+      "operations": [
+        {
+          "name": "sha256_hex",
+          "binding": "native.archkeel_facts.identity:sha256_hex",
+          "signature": {
+            "parameters": [
+              {
+                "name": "data",
+                "type": "bytes"
+              }
+            ],
+            "returns": "text"
+          }
+        },
+        {
+          "name": "source_digest",
+          "binding": "native.archkeel_facts.envelope:source_digest",
+          "signature": {
+            "parameters": [
+              {
+                "name": "inputs",
+                "type": {
+                  "list": "Input"
+                }
+              }
+            ],
+            "returns": "text"
+          }
+        }
+      ]
+    },
+    {
+      "id": "public",
+      "operations": [
         {
           "name": "gaps_are_unknowns",
           "binding": "native.archkeel_facts.surveys:gaps_are_unknowns",
@@ -250,53 +307,6 @@
               }
             ],
             "returns": "Version"
-          }
-        },
-        {
-          "name": "sha256_hex",
-          "binding": "native.archkeel_facts.identity:sha256_hex",
-          "signature": {
-            "parameters": [
-              {
-                "name": "data",
-                "type": "bytes"
-              }
-            ],
-            "returns": "text"
-          }
-        },
-        {
-          "name": "source_digest",
-          "binding": "native.archkeel_facts.envelope:source_digest",
-          "signature": {
-            "parameters": [
-              {
-                "name": "inputs",
-                "type": {
-                  "list": "Input"
-                }
-              }
-            ],
-            "returns": "text"
-          }
-        },
-        {
-          "name": "stable_id",
-          "binding": "native.archkeel_facts.identity:stable_id",
-          "signature": {
-            "parameters": [
-              {
-                "name": "prefix",
-                "type": "text"
-              },
-              {
-                "name": "parts",
-                "type": {
-                  "list": "Part"
-                }
-              }
-            ],
-            "returns": "text"
           }
         },
         {

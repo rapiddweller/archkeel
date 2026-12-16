@@ -21,7 +21,7 @@
 //!
 //! For a mount, an import from outside its domain counts only when each boundary publishes it.
 //! This module walks every owner of a mount up to the root, as 4.0.1 does (AD-514, amended).
-//! A row holds back a PASS.
+//! Only binding rows hold back a PASS. Optional publications remain observations.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -51,7 +51,7 @@ const IMPORT_SEEN: (&str, &str) = (
 type Row = ((GapKind, String, String, String), Option<&'static str>);
 
 /// The findings of the contract in the order of its components.
-pub(crate) fn interface_lifecycle(model: &Model) -> Vec<Row> {
+pub(crate) fn interface_lifecycle(model: &Model, observations: &mut Vec<String>) -> Vec<Row> {
     let scanned: HashSet<&str> = Graph::module_rows(model.graph())
         .map(|(_, module)| module.name())
         .collect();
@@ -83,8 +83,20 @@ pub(crate) fn interface_lifecycle(model: &Model) -> Vec<Row> {
                     .iter()
                     .enumerate()
                     .filter(|(_, entry)| !used(entry.as_text(), records, written))
-                    .map(|(item, entry)| {
-                        unknown(format!("{place}/public/{item}"), entry.as_text(), records)
+                    .filter_map(|(item, entry)| {
+                        let pointer = format!("{place}/public/{item}");
+                        let row = unknown(pointer, entry.as_text(), records);
+                        if !crate::selection::structural(model.contract()) {
+                            return Some(row);
+                        }
+                        let ((_, path, subject, claim), action) = row;
+                        let detail = if action == Some(NO_IMPORT.0) {
+                            "No consumer import was observed. External use is unknown."
+                        } else {
+                            &claim
+                        };
+                        observations.push(format!("{path} {subject}: {detail}"));
+                        None
                     }),
             ),
             None => {}

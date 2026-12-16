@@ -150,7 +150,7 @@
         "public.native_provenance",
         "public.outside_script_id",
         "public.package_of",
-        "public.stable_id",
+        "evidence-identity.stable_id",
         "public.test_features"
       ],
       "types": [

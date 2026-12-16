@@ -476,9 +476,9 @@
       "decided_by": "agent",
       "through": [
         "identifiers",
-        "public.sha256_hex",
-        "public.source_digest",
-        "public.stable_id",
+        "digests.sha256_hex",
+        "digests.source_digest",
+        "evidence-identity.stable_id",
         "public.reply_version",
         "public.inside",
         "public.inventory_written",

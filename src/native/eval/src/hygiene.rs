@@ -17,6 +17,8 @@ use crate::{hygiene_pairs, hygiene_refs, interface_lifecycle};
 pub struct HygieneRows {
     /// Findings with their optional action and the directory of a child node.
     pub findings: Vec<(hygiene_refs::LocatedFinding, Option<&'static str>)>,
+    /// Optional publications with no proven consumer in structural mode.
+    pub observations: Vec<String>,
     /// Applicable checks for which no assessment is available.
     pub unread: Vec<(&'static str, &'static str)>,
 }
@@ -155,11 +157,11 @@ pub fn contract_hygiene(
         .any(|rule| matches!(rule, Rule::InterfaceBoundary(_)))
     {
         if let Some(model) = model {
-            rows.findings.extend(
-                interface_lifecycle::interface_lifecycle(model)
-                    .into_iter()
-                    .map(|(finding, action)| ((None, finding), action)),
-            );
+            for (finding, action) in
+                interface_lifecycle::interface_lifecycle(model, &mut rows.observations)
+            {
+                rows.findings.push(((None, finding), action));
+            }
         } else {
             rows.unread.push((
                 "interface",

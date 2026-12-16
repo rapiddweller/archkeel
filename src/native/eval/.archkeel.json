@@ -624,6 +624,10 @@
           }
         },
         {
+          "name": "observations",
+          "type": {"list": "text"}
+        },
+        {
           "name": "unread",
           "type": {
             "list": {
@@ -641,6 +645,10 @@
       "name": "Inventory",
       "binding": "native.archkeel_eval:Inventory",
       "fields": [
+        {
+          "name": "observations",
+          "type": {"list": "text"}
+        },
         {
           "name": "result",
           "type": "RuleResult"
@@ -2052,8 +2060,8 @@
       "rationale": "Identify records, bind external user reviews and compare module names. Use the canonical reason for an unproven binding (AD-4030).",
       "decided_by": "architect",
       "through": [
-        "public.stable_id",
-        "public.sha256_hex"
+        "evidence-identity.stable_id",
+        "digests.sha256_hex"
       ],
       "types": [
         "Facts",

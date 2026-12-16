@@ -19,21 +19,12 @@ use std::collections::BTreeSet;
 use crate::attrs::model::Usage;
 use crate::builder::Builder;
 use crate::crates::Workspace;
-use crate::derive_identity::{binding, namespace};
+use crate::derive_identity::{namespace, registry};
 use crate::derive_imports::Local;
 use crate::modules::Index;
 use crate::scan::{MacroCall, Via};
 use crate::std_macros;
 use crate::tree::Module;
-
-/// A reviewed `macro_rules!` of a registry crate: package, macro, locked version.
-/// - serde_json 1.0.157 `json`: `$crate::json_internal!`, which writes `$crate` paths only.
-/// - schemars 1.2.3 `json_schema`: `$crate::Schema`, `::core::convert::TryFrom` and
-///   `$crate::_private::serde_json::json!`.
-const REGISTRY: &[(&str, &str, &str)] = &[
-    ("serde_json", "json", "1.0.157"),
-    ("schemars", "json_schema", "1.2.3"),
-];
 
 /// Written module, evidence and path of a compiler-bound external invocation.
 pub(crate) type CompiledMacros<'a> = BTreeSet<(&'a str, &'a str, &'a str)>;
@@ -101,6 +92,7 @@ pub(crate) fn proven(
         path: call.path.clone(),
         absolute: call.absolute,
         complete: true,
+        json_extension: false,
         block: call.block,
         prelude: call.prelude,
     };
@@ -127,45 +119,8 @@ pub(crate) fn proven(
         [root, name] if std_macros::has(name.as_str(), std_macros::PATHS_ONLY) && sysroot(root) => {
             true
         }
-        _ => registry(workspace, local, call, &usage),
+        _ => registry(workspace, local, &call.scope, &usage),
     }
-}
-
-/// The call names a macro of `REGISTRY` through the dependency of its crate, with no glob that
-/// may bind the name otherwise.
-fn registry(workspace: &Workspace, local: &Local<'_>, call: &MacroCall, usage: &Usage) -> bool {
-    let module = local.module;
-    let Some(krate) = workspace
-        .crates
-        .get(module.crate_index)
-        .filter(|c| !c.manifest.legacy())
-    else {
-        return false;
-    };
-    let glob = local.globs.iter().any(|r| {
-        r.scope == call.scope && matches!(r.via, Via::Glob { block, .. } if !block || call.block)
-    });
-    if glob && !call.absolute {
-        return false;
-    }
-    let path = if call.absolute {
-        Some(call.path.clone())
-    } else {
-        binding(local, &call.scope, &usage.path, 0)
-    };
-    let Some([root, name]) = path.as_deref() else {
-        return false;
-    };
-    let Some(package) = krate.manifest.dependencies.get(root.as_str()) else {
-        return false;
-    };
-    if !krate.registry.direct.contains(root) || workspace.crates.iter().any(|c| &c.ident == package)
-    {
-        return false;
-    }
-    REGISTRY.iter().any(|(model, macro_name, version)| {
-        model == package && macro_name == name && krate.registry.version(package) == Some(version)
-    })
 }
 
 #[cfg(test)]

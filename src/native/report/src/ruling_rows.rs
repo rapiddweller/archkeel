@@ -195,6 +195,7 @@ impl Rows {
                 InventoryCoverage {
                     count: findings.len(),
                     complete: outcome.complete,
+                    observations: outcome.observations.clone(),
                     class_drafts: approvals.classes().to_vec(),
                 },
             );

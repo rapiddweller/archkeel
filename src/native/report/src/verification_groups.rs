@@ -359,3 +359,54 @@ pub(super) fn access_causes(
     });
     (groups.collect(), total, evidence.len())
 }
+
+/// A single crossing can violate several rules. Keep the original rows for
+/// evidence, guidance and verdicts. Never join by location or by a partial overlap.
+#[derive(Serialize, ::schemars::JsonSchema)]
+pub(super) struct Crossing {
+    consumer: String,
+    provider: String,
+    binding: String,
+    rules: BTreeSet<String>,
+    finding_ids: Vec<String>,
+}
+
+pub(super) fn crossings(findings: &[super::Finding]) -> Vec<Crossing> {
+    let mut groups = BTreeMap::new();
+    for row in findings {
+        let (Some(consumer), Some(provider), Some(binding), Some(facts), Some(id)) = (
+            &row.source_component,
+            &row.target_component,
+            &row.observed_binding,
+            &row.fact_ids,
+            &row.id,
+        ) else {
+            continue;
+        };
+        if facts.is_empty() || binding.is_empty() || consumer == provider {
+            continue;
+        }
+        let key = (
+            consumer,
+            provider,
+            &row.source,
+            &row.target,
+            binding,
+            facts.iter().collect::<BTreeSet<_>>(),
+            row.evidence.iter().collect::<BTreeSet<_>>(),
+        );
+        let group = groups.entry(key).or_insert_with(|| Crossing {
+            consumer: consumer.clone(),
+            provider: provider.clone(),
+            binding: binding.clone(),
+            rules: BTreeSet::new(),
+            finding_ids: Vec::new(),
+        });
+        group.rules.insert(row.rule.clone());
+        group.finding_ids.push(id.clone());
+    }
+    groups
+        .into_values()
+        .filter(|group| group.rules.len() > 1 && group.rules.len() == group.finding_ids.len())
+        .collect()
+}

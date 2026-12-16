@@ -12,7 +12,7 @@
       "component": "native-facts",
       "rationale": "Use the shared digest and attach the measured line count to the matching file (AD-1870).",
       "through": [
-        "public.sha256_hex"
+        "digests.sha256_hex"
       ],
       "decided_by": "architect",
       "uses": [

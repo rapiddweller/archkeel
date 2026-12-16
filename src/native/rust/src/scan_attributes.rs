@@ -25,7 +25,7 @@ pub(super) fn concern(walker: &mut Walker<'_>, reason: String, span: Span) {
 }
 
 pub(super) fn helper_strings(walker: &mut Walker<'_>, attr: &Attribute, list: &syn::MetaList) {
-    if let Some(found) = crate::attrs::model::helper_paths(attr) {
+    if let Some(found) = crate::attrs::model::helper_paths(attr, &mut false) {
         walker.refer_chains(found, &Via::Helper);
     } else {
         attribute_strings(walker, list, &Via::Helper);
@@ -64,6 +64,7 @@ pub(super) fn expansion(walker: &mut Walker<'_>, meta: &Meta, depth: usize) {
             path: vec![name],
             absolute: false,
             complete: true,
+            json_extension: false,
             block: walker.blocks() > 0,
             prelude: walker.tools,
         }));
@@ -99,16 +100,12 @@ pub(super) fn derive_expansion(walker: &mut Walker<'_>, meta: &Meta) -> Option<(
             span,
         );
         let parts: Vec<_> = path.segments.iter().map(|s| plain(&s.ident)).collect();
-        let complete = walker
-            .helpers
-            .candidates
-            .iter()
-            .find(|c| c.path == parts)
-            .is_some_and(|c| c.complete);
+        let candidate = walker.helpers.candidates.iter().find(|c| c.path == parts);
         concern.proof = Some(Proof::Derive(Usage {
             path: parts,
             absolute: path.leading_colon.is_some(),
-            complete,
+            complete: candidate.is_some_and(|c| c.complete),
+            json_extension: candidate.is_some_and(|c| c.json_extension),
             block: walker.blocks() > 0,
             prelude: walker.tools,
         }));

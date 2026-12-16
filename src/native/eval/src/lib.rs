@@ -223,8 +223,11 @@ pub fn evaluate_verification<'m>(request: VerificationRequest<'m, '_>) -> RunRow
     let mut coverage = BTreeMap::new();
     let mut derived = model.map(|model| (model, proof::Scope::of(model)));
     let mut inventory_holds = Vec::new();
-    if let Ok((model, scope)) = &derived {
+    if let Ok((model, scope)) = &mut derived {
         inventory_holds = builtin::inventory_holds(model, scope, test_scope);
+        if fixed.is_some() && inventory_holds.is_empty() {
+            scope.outside_effects = gap_effects::outside_effects(model, uml.is_some());
+        }
         approvals.insert(
             model.serial(),
             WindowApprovals::decide(model, window_reviews, inventory_holds.is_empty()),

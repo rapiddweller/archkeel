@@ -39,6 +39,7 @@ pub(crate) struct Scope {
     contract_holds: Vec<Reason>,
     pub(crate) binding_holds: Vec<Reason>,
     callbacks: BTreeMap<String, BTreeSet<String>>,
+    pub(crate) outside_effects: BTreeSet<String>,
     pub(crate) browser_reads: BTreeSet<String>,
 }
 
@@ -250,6 +251,7 @@ fn state_with(model: &Model, graph: &Graph) -> Scope {
         contract_holds,
         binding_holds: foreign.bindings,
         callbacks: BTreeMap::new(),
+        outside_effects: BTreeSet::new(),
         browser_reads: BTreeSet::new(),
     }
 }

@@ -37,8 +37,8 @@
         "identifiers",
         "public.gaps_are_unknowns",
         "public.package_of",
-        "public.sha256_hex",
-        "public.stable_id"
+        "digests.sha256_hex",
+        "evidence-identity.stable_id"
       ],
       "decided_by": "agent",
       "types": [

@@ -570,11 +570,14 @@
       "types": [
         "Evaluated",
         "EvidenceOrigin",
-        "Inventory",
         "RejectedApproval",
         "RuntimeLoad"
       ],
       "uses": [
+        {
+          "type": "Inventory",
+          "members": ["observations"]
+        },
         {
           "type": "Cited",
           "members": [
@@ -637,7 +640,7 @@
       "decided_by": "agent",
       "through": [
         "identifiers",
-        "public.stable_id"
+        "evidence-identity.stable_id"
       ],
       "types": [
         "CommonData",

@@ -439,3 +439,41 @@ fn lint_only_cfg_attr_and_schemars_not_default_keep_proven_derive_identity() {
         assert!(!found.gaps.is_empty(), "expected gap for {source}");
     }
 }
+
+#[test]
+fn schema_extensions_require_literal_data_and_a_locked_macro() {
+    let source = r#"#[derive(serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+        #[serde(deny_unknown_fields)]
+        #[schemars(extend("if" = serde_json::json!({"properties":{"ops":{"maxItems":0}}}),
+                           "then" = serde_json::json!({"required":["uses"]})))]
+        struct Interface { #[serde(default)] ops: u8 }"#;
+    let manifest = format!("{MANIFEST}serde_json = \"1.0\"\n");
+    let lock = LOCK.replace(
+        "[\"serde\", \"schemars\"]",
+        "[\"serde\", \"schemars\", \"serde_json\"]",
+    ) + r#"
+[[package]]
+name = "serde_json"
+version = "1.0.157"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
+"#;
+    let found = facts(&manifest, source, &lock);
+    assert!(found.gaps.is_empty(), "{:?}", found.gaps);
+    for changed in [
+        source.replace(":0", ":crate::b::value()"),
+        source.replace(":0", ":other!()"),
+        format!("mod serde_json {{ pub use mac::json; }} {source}"),
+    ] {
+        assert!(
+            !derive_gaps(&facts(&manifest, &changed, &lock)).is_empty(),
+            "{changed}"
+        );
+    }
+    assert!(!derive_gaps(&facts(
+        &manifest,
+        source,
+        &lock.replace("1.0.157", "1.0.156")
+    ))
+    .is_empty());
+}

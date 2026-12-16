@@ -139,6 +139,22 @@ def test_a_private_refactor_keeps_the_boundary_but_a_new_crossing_fails(
     commit_tree(root)
     denied = verdict(release_core, root)
     assert rows(denied)["REQUIRES"] == rows(denied)["PRIVATE"] == "FAIL"
+    verification = denied["frame"]["verification"]
+    (crossing,) = verification["related_crossings"]
+    assert crossing["rules"] == ["PRIVATE", "REQUIRES"]
+    assert crossing["finding_ids"] == [row["id"] for row in verification["findings"]]
+    assert crossing["binding"] == "app.provider.api:internal"
+    assert (
+        "consumer -> provider via app.provider.api:internal (PRIVATE, REQUIRES)"
+        in command(release_core, root, "--text").stdout
+    )
+    (root / "src/app/consumer/use.py").write_text(
+        "from app.provider.api import internal\nfrom app.provider.api import internal as other\n"
+    )
+    commit_tree(root)
+    repeated = verdict(release_core, root)["frame"]["verification"]
+    first, second = repeated["related_crossings"]
+    assert set(first["finding_ids"]).isdisjoint(second["finding_ids"])
 
 
 def test_structural_observations_reach_cli_and_explorer(
@@ -194,7 +210,8 @@ def test_structural_mode_keeps_explicit_rules_windows_and_holds(
     root = project(tmp_path, "python", {PAGE: source}, rules=[strict])
     edit_json(root, ".archkeel.json", lambda doc: doc.update(contract_mode="structural"))
     result = verdict(release_core, root)
-    assert rows(result)["WIRE"] == rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
+    assert rows(result)["WIRE"] == "FAIL"
+    assert rows(result)["WINDOWS-ACCEPTED"] == "UNKNOWN"
     frame = result["frame"]
     assert (
         frame["engineering"][LITERALS]["sites"][0]["evidence"]
@@ -228,3 +245,49 @@ def test_structural_mode_keeps_automatic_signature_conformity(
     result = verdict(release_core, root)
     assert rows(result)["S8-CONFORMITY"] == result["status"] == "FAIL"
     assert "S8-CONFORMITY" not in result["frame"]["engineering"]
+
+
+def test_structural_publication_does_not_oblige_a_consumer(
+    release_core: Path, tmp_path: Path
+) -> None:
+    root = tmp_path / "repo"
+    make_repo(
+        root,
+        "from app.provider.api import read\n",
+        "def read(x): return x\ndef reset(): pass\n",
+        provider_ops(("read", None), ("reset", None)),
+        req(["api.read"]),
+    )
+    assert verdict(release_core, root)["status"] == "UNKNOWN"
+    edit_json(root, ".archkeel.json", lambda doc: doc.update(contract_mode="structural"))
+    allowed = verdict(release_core, root)
+    assert allowed["status"] == "PASS"
+    (note,) = allowed["frame"]["notes"]
+    assert note["code"] == "interface.usage_unknown" and "api:reset" in note["text"]
+    (root / "src/app/consumer/use.py").write_text("from app.provider.api import read, reset\n")
+    commit_tree(root)
+    denied = verdict(release_core, root)
+    assert rows(denied)["REQUIRES"] == "FAIL" and rows(denied)["PRIVATE"] == "PASS"
+
+
+def test_unbounded_writer_holds_the_inventory_without_a_proven_violation(
+    release_core: Path, tmp_path: Path
+) -> None:
+    root = tmp_path / "repo"
+    make_repo(
+        root,
+        "from app.provider.api import read\n",
+        "def read(x):\n    class Local: pass\n    tmp = Local()\n"
+        "    tmp.seen = True\n    return x\n",
+        provider_ops(("read", None)),
+        req(["api"]),
+    )
+    assert rows(verdict(release_core, root))["WINDOWS-ACCEPTED"] == "FAIL"
+    edit_json(root, ".archkeel.json", lambda doc: doc.update(contract_mode="structural"))
+    result = verdict(release_core, root)
+    assert result["status"] == rows(result)["WINDOWS-ACCEPTED"] == "UNKNOWN"
+    frame = result["frame"]
+    (site,) = frame["verification"]["windows"]
+    assert site["open"] and site["locations"][0]["line"] == 4
+    assert site["id"] in frame["rule_holds"]["WINDOWS-ACCEPTED"][0]["gap_ids"]
+    assert not frame["verification"]["findings"]

@@ -1314,6 +1314,12 @@
         "complete": {
           "type": "boolean"
         },
+        "observations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "class_drafts": {
           "type": "array",
           "items": {
@@ -17787,6 +17793,12 @@
             "$ref": "#/$defs/Finding"
           }
         },
+        "related_crossings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Crossing"
+          }
+        },
         "gaps": {
           "type": "array",
           "items": {
@@ -18348,6 +18360,42 @@
         "declaration"
       ],
       "description": "One possible import that a declaration supplies to a step of a cycle.",
+      "additionalProperties": false
+    },
+    "Crossing": {
+      "type": "object",
+      "properties": {
+        "consumer": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "binding": {
+          "type": "string"
+        },
+        "rules": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        },
+        "finding_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "consumer",
+        "provider",
+        "binding",
+        "rules",
+        "finding_ids"
+      ],
+      "description": "A single crossing can violate several rules. Keep the original rows for\nevidence, guidance and verdicts. Never join by location or by a partial overlap.",
       "additionalProperties": false
     },
     "Gap2": {

@@ -3655,9 +3655,9 @@
       "decided_by": "architect",
       "through": [
         "identifiers",
-        "public.evidence_id",
-        "public.sha256_hex",
-        "public.stable_id",
+        "evidence-identity.evidence_id",
+        "digests.sha256_hex",
+        "evidence-identity.stable_id",
         "standard-library.pinned_types"
       ],
       "types": [

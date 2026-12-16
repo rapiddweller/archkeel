@@ -267,11 +267,19 @@ fn unresolved_imports_release_a_file_rule_and_no_other_cause_does(
     Ok(())
 }
 
+fn check_effect_scope(model: &Model, disjoint: bool) {
+    let outside = super::outside_effects(model, false);
+    assert_eq!(outside.contains("WINDOW-effect"), disjoint);
+    assert!(super::outside_effects(model, true).is_empty());
+    assert_eq!(super::every(model, &outside).is_some(), !disjoint);
+}
+
 #[test]
 fn only_a_window_that_can_change_the_selected_edges_links_the_rule() -> Result<(), String> {
     let source = "shop.src.data.local_x2e_ts";
     let unrelated = "shop.src.domain.order_x2e_ts";
     let contract = crate::tests::contract(|contract| {
+        contract[0].1["contract_mode"] = json!("structural");
         contract[0].1["rules"] = json!([{
             "id": "DEP",
             "kind": "forbidden_dependency",
@@ -353,6 +361,7 @@ fn only_a_window_that_can_change_the_selected_edges_links_the_rule() -> Result<(
         );
         assert_eq!(outcome.result().windows(), expected_windows);
         assert_eq!(model.window("WINDOW-effect").is_some(), runtime_hazard);
+        check_effect_scope(&model, runtime_hazard && !is_linked);
         if !runtime_hazard {
             assert!(outcome.result().holds().iter().any(|reason| matches!(
                 reason,

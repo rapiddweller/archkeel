@@ -229,7 +229,7 @@
         "public.inside",
         "public.library_family",
         "public.owner_table_rows",
-        "public.stable_id",
+        "evidence-identity.stable_id",
         "public.versioned_owner",
         "standard-library.pinned_names"
       ],

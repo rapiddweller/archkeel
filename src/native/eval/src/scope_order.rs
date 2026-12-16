@@ -335,7 +335,7 @@ fn profile_limit(model: &Model, subject: Subject<'_>, carry: &mut Carry) {
 fn scoped_gaps(model: &Model, subject: Subject<'_>, scope: &Scope) -> Result<(), Reason> {
     let found = match subject {
         Subject::Rule(rule) => crate::gap_effects::held(model, rule, &scope.browser_reads),
-        Subject::Run(RunCoverage::All) => crate::gap_effects::every(model),
+        Subject::Run(RunCoverage::All) => crate::gap_effects::every(model, &scope.outside_effects),
         Subject::Run(RunCoverage::Written) => None,
     };
     found.map_or(Ok(()), |scoped| {

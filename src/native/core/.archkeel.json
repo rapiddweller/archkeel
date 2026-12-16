@@ -168,6 +168,10 @@
       ],
       "uses": [
         {
+          "type": "HygieneRows",
+          "members": ["observations"]
+        },
+        {
           "type": "WindowReviews",
           "members": [
             "new"
@@ -181,9 +185,9 @@
       "decided_by": "agent",
       "through": [
         "identifiers",
-        "public.evidence_id",
+        "evidence-identity.evidence_id",
         "public.library_family",
-        "public.sha256_hex"
+        "digests.sha256_hex"
       ],
       "types": [
         "EntryPoints",

@@ -75,6 +75,8 @@ pub(crate) struct InventoryCoverage {
     pub(crate) count: usize,
     pub(crate) complete: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) observations: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) class_drafts: Vec<archkeel_eval::ClassDraft>,
 }
 

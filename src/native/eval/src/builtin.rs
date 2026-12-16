@@ -72,6 +72,8 @@ pub struct Inventory {
     pub findings: Option<Vec<Window>>,
     /// The inventory is complete.
     pub complete: bool,
+    /// Open sites with a measured effect outside the binding scope.
+    pub observations: Vec<String>,
     open_ids: std::collections::BTreeSet<String>,
 }
 
@@ -93,7 +95,7 @@ pub(crate) fn windows_accepted(
     approvals: &WindowApprovals,
     holds: Vec<Reason>,
 ) -> Inventory {
-    let (model, _) = match models {
+    let (model, scope) = match models {
         Ok(pair) => pair,
         Err(reason) => {
             let mut result = RuleResult::new(Conformity::Unknown);
@@ -102,6 +104,7 @@ pub(crate) fn windows_accepted(
                 result,
                 findings: None,
                 complete: false,
+                observations: Vec::new(),
                 open_ids: Default::default(),
             };
         }
@@ -113,7 +116,19 @@ pub(crate) fn windows_accepted(
         .map(|window| window.id.clone())
         .collect();
     let complete = holds.is_empty();
-    // An open window is a FAIL, whatever the inventory says.
+    let mut observations = Vec::new();
+    let mut open_ids = open_ids;
+    let mut holds = holds;
+    if crate::selection::structural(model.contract()) {
+        // Preserve the full inventory. Only a measured, disjoint effect can be
+        // excluded. A missing effect, loader or pair still needs a decision.
+        observations.extend(open_ids.intersection(&scope.outside_effects).cloned());
+        let unresolved = open_ids.difference(&scope.outside_effects).cloned();
+        if let Some(scoped) = Scoped::of(unresolved.collect(), vec![Doubt::RuntimeEffect]) {
+            holds.push(Cause::ScopedGaps(scoped).into());
+        }
+        open_ids.clear();
+    }
     let mut result = if !open_ids.is_empty() {
         RuleResult::new(Conformity::Fail)
     } else if !complete {
@@ -133,6 +148,7 @@ pub(crate) fn windows_accepted(
         result,
         findings: Some(findings),
         complete,
+        observations,
         open_ids,
     }
 }

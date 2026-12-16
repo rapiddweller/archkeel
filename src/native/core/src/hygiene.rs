@@ -93,6 +93,16 @@ pub(crate) fn check(
         owners,
         &usable.holds,
     );
+    if !rows.observations.is_empty() {
+        found.notes.insert(
+            "interface.usage_unknown",
+            rows.observations
+                .iter()
+                .map(|message| format!("{path}{message}"))
+                .collect::<Vec<_>>()
+                .join("\n"),
+        );
+    }
     for ((directory, finding), action) in rows.findings {
         let file = directory.map(|dir| format!("{dir}/{}", policy::NODE_FILE));
         found.defect(file.as_deref().unwrap_or(path), finding, action);

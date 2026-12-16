@@ -113,6 +113,8 @@ pub struct Verification {
     shared_window_gap_ids: usize,
     access_conformance: AccessConformance,
     findings: Vec<Finding>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    related_crossings: Vec<groups::Crossing>,
     gaps: Vec<Gap>,
     unknown: Vec<Unknown>,
     premises: Vec<PremiseRow>,
@@ -220,6 +222,7 @@ impl Verification {
             window_rules: window_rules(publication),
             gap_groups: gap_groups(&parts),
             missing_packages: missing_packages(&parts),
+            related_crossings: groups::crossings(&findings),
             findings,
             gaps,
             unknown,

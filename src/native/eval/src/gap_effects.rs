@@ -212,9 +212,54 @@ pub(crate) fn reads_excluded_sources(model: &Model, rule: &Rule) -> bool {
         .any(|source| affected(source.module.as_ref().map(|name| name.as_str())))
 }
 
-/// Each gap with an effect: with one, the scope of the whole run is not complete.
-pub(crate) fn every(model: &Model) -> Option<Scoped> {
-    scoped_iter(model.effects(), Scope::All)
+/// A run retains all effects except those proved disjoint during verification.
+pub(crate) fn every(model: &Model, outside: &BTreeSet<String>) -> Option<Scoped> {
+    scoped_iter(
+        model.effects().filter(|(id, _)| !outside.contains(*id)),
+        Scope::All,
+    )
+}
+
+/// A closed list of measured modules is necessary. A missing link alone proves nothing.
+/// UML has its own read set, so keep its effects until it supplies the same exclusion proof.
+pub(crate) fn outside_effects(model: &Model, has_uml: bool) -> BTreeSet<String> {
+    if has_uml || !crate::selection::structural(model.contract()) {
+        return BTreeSet::new();
+    }
+    let graph = model.graph();
+    let measured: BTreeSet<_> = graph.module_rows().map(|(_, m)| m.name()).collect();
+    let loads: BTreeSet<_> = graph
+        .observed()
+        .runtime_load_gaps()
+        .iter()
+        .map(String::as_str)
+        .collect();
+    let mut outside = BTreeSet::new();
+    let mut retained = BTreeSet::new();
+    for (id, effect) in model.effects() {
+        if !graph.windows().contains_key(id) || loads.contains(id) {
+            continue;
+        }
+        let modules = match effect {
+            GapEffect::Edges { sources } => sources,
+            GapEffect::Modules { modules } | GapEffect::Symbols { modules } => modules,
+            GapEffect::Layout { .. } | GapEffect::GlobalRead | GapEffect::EveryModule => {
+                retained.insert(id);
+                continue;
+            }
+        };
+        if !modules.is_empty()
+            && modules.iter().all(|m| measured.contains(m.as_str()))
+            && crate::construct_match::rules(model)
+                .all(|rule| met(effect, Scope::Rule(model, rule)).is_empty())
+        {
+            outside.insert(id.to_owned());
+        } else {
+            retained.insert(id);
+        }
+    }
+    outside.retain(|id| !retained.contains(id.as_str()));
+    outside
 }
 
 fn scoped_iter<'a>(

@@ -118,6 +118,57 @@ pub(crate) fn binding(
     }
 }
 
+/// A reviewed `macro_rules!` of a registry crate: package, macro, locked version.
+/// - serde_json 1.0.157 `json`: `$crate::json_internal!`, which writes `$crate` paths only.
+/// - schemars 1.2.3 `json_schema`: `$crate::Schema`, `::core::convert::TryFrom` and
+///   `$crate::_private::serde_json::json!`.
+const REGISTRY: &[(&str, &str, &str)] = &[
+    ("serde_json", "json", "1.0.157"),
+    ("schemars", "json_schema", "1.2.3"),
+];
+
+/// The call names a macro of `REGISTRY` through the dependency of its crate, with no glob that
+/// may bind the name otherwise.
+pub(crate) fn registry(
+    workspace: &Workspace,
+    local: &Local<'_>,
+    scope: &[String],
+    usage: &Usage,
+) -> bool {
+    let module = local.module;
+    let Some(krate) = workspace
+        .crates
+        .get(module.crate_index)
+        .filter(|c| !c.manifest.legacy())
+    else {
+        return false;
+    };
+    let glob = local.globs.iter().any(|r| {
+        r.scope == scope && matches!(r.via, Via::Glob { block, .. } if !block || usage.block)
+    });
+    if glob && !usage.absolute {
+        return false;
+    }
+    let path = if usage.absolute {
+        Some(usage.path.clone())
+    } else {
+        binding(local, scope, &usage.path, 0)
+    };
+    let Some([root, name]) = path.as_deref() else {
+        return false;
+    };
+    let Some(package) = krate.manifest.dependencies.get(root.as_str()) else {
+        return false;
+    };
+    if !krate.registry.direct.contains(root) || workspace.crates.iter().any(|c| &c.ident == package)
+    {
+        return false;
+    }
+    REGISTRY.iter().any(|(model, macro_name, version)| {
+        model == package && macro_name == name && krate.registry.version(package) == Some(version)
+    })
+}
+
 /// The modeled derive that `usage` names through a registry dependency of the crate, and its
 /// package, before the lock facts prove the artifacts.
 fn modeled<'k>(
@@ -134,6 +185,24 @@ fn modeled<'k>(
     let glob = local.globs.iter().any(|r| {
         r.scope == scope && matches!(r.via, Via::Glob { block, .. } if !block || usage.block)
     });
+    // An extension can introduce code even when the derive itself is known.
+    // The parser accepted only JSON data. Reuse the locked macro identity proof.
+    if usage.json_extension
+        && (usage.block
+            || !registry(
+                workspace,
+                local,
+                scope,
+                &Usage {
+                    path: vec!["serde_json".into(), "json".into()],
+                    absolute: false,
+                    json_extension: false,
+                    ..usage.clone()
+                },
+            ))
+    {
+        return None;
+    }
     if glob && !usage.absolute {
         return None;
     }
