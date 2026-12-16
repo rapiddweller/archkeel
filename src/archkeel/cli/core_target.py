@@ -24,6 +24,7 @@ from .core_json import (
     as_texts,
     unique_fields,
 )
+from .core_schema import contract_version
 from .native_scan import SCAN_PROTOCOL, exchange
 
 _CONTRACT_RESPONSE_BYTES = 64 << 20
@@ -304,6 +305,12 @@ def read_contract(root: Path, binary: Path) -> ContractResult:
         value: object = json.loads(raw, object_pairs_hook=unique_fields)
         _bounded_text(value)
         document = as_object(value, "contract")
+        version = document.get("schema_version")
+        if version != contract_version():
+            raise CoreError(
+                f"the Core contract result has schema version {version!r}, "
+                f"not {contract_version()!r}"
+            )
         issues: tuple[Issue, ...] = tuple(
             {
                 "kind": IssueKind(as_text(row["kind"], "issue.kind")),

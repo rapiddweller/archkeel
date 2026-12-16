@@ -11,10 +11,11 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Final
+from functools import wraps
+from typing import Final, ParamSpec, TypeVar
 
 from .core_binding import bind_coverage, bind_request, read_premise
 from .core_evidence import (
@@ -314,6 +315,24 @@ def _check_verification(
         raise CoreError("the verification result has UNKNOWN evidence for a passing verdict")
 
 
+_Args = ParamSpec("_Args")
+_Read = TypeVar("_Read")
+
+
+def _fail_closed(read: Callable[_Args, _Read]) -> Callable[_Args, _Read]:
+    """A frame without a field that a reader needs is a refusal, never a raw `KeyError`."""
+
+    @wraps(read)
+    def guarded(*args: _Args.args, **kwargs: _Args.kwargs) -> _Read:
+        try:
+            return read(*args, **kwargs)
+        except KeyError as error:
+            raise CoreError(f"the core frame has no field {error}") from error
+
+    return guarded
+
+
+@_fail_closed
 def read_discovery(
     stdout: bytes, exit_code: int, request: Mapping[str, object]
 ) -> Mapping[str, object]:
@@ -367,6 +386,7 @@ def _explained(
             raise CoreError(f"the core frame rule {rule} is {verdict.status} without its row")
 
 
+@_fail_closed
 def read_frame(
     stdout: bytes,
     exit_code: int | None,

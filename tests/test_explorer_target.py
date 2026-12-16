@@ -12,6 +12,7 @@ from typing import get_type_hints
 
 import pytest
 from jsonschema import validate
+from schema_oracle import CONTRACT, validator
 
 from archkeel import explorer_agent
 from archkeel.cli import core_only, core_target
@@ -232,8 +233,16 @@ def test_contract_exchange_and_projection_do_not_scan(tmp_path: Path, monkeypatc
     assert relation["decided_by"] == "architect"
 
 
-@pytest.mark.parametrize("violation", ["missing", "extra", "type", "nested_extra"])
-def test_contract_result_rejects_schema_violations(tmp_path: Path, monkeypatch, violation) -> None:
+_REFUSALS = {
+    "missing": "invalid contract result",
+    "type": "dirty field is not a boolean",
+    "nested_type": "revision.files is not an object",
+}
+
+
+@pytest.mark.parametrize("violation", ["missing", "extra", "type", "nested_extra", "nested_type"])
+def test_contract_result_shape_violations(tmp_path: Path, monkeypatch, violation) -> None:
+    """The shell refuses a missing or mistyped field. Only the schema refuses an extra field."""
     document = {
         "schema_version": "archkeel-core-contract-2",
         "outcome": "completed",
@@ -249,19 +258,41 @@ def test_contract_result_rejects_schema_violations(tmp_path: Path, monkeypatch, 
         "rules": [],
         "declarations": None,
     }
+    assert validator(CONTRACT).is_valid(document)
     if violation == "missing":
         document.pop("requires")
     elif violation == "extra":
         document["unexpected"] = True
     elif violation == "type":
         document["dirty"] = "false"
-    else:
+    elif violation == "nested_extra":
         document["revision"]["extra"] = True
+    else:
+        document["revision"]["files"] = []
+    assert not validator(CONTRACT).is_valid(document)
     monkeypatch.setattr(core_target, "confirm", lambda _: None)
     monkeypatch.setattr(
         core_target, "exchange", lambda *_, **__: (json.dumps(document).encode(), 0)
     )
-    with pytest.raises(CoreError, match="schema"):
+    if violation in {"extra", "nested_extra"}:
+        assert core_target.read_contract(tmp_path, Path("/core")).revision.digest == "a" * 64
+    else:
+        with pytest.raises(CoreError, match=_REFUSALS[violation]):
+            core_target.read_contract(tmp_path, Path("/core"))
+
+
+@pytest.mark.parametrize("version", ["archkeel-core-contract-1", None])
+def test_a_wrong_or_missing_contract_version_is_refused_first(
+    tmp_path: Path, monkeypatch, version
+) -> None:
+    document = {"outcome": "refused", "issues": []}
+    if version is not None:
+        document["schema_version"] = version
+    monkeypatch.setattr(core_target, "confirm", lambda _: None)
+    monkeypatch.setattr(
+        core_target, "exchange", lambda *_, **__: (json.dumps(document).encode(), 0)
+    )
+    with pytest.raises(CoreError, match="schema version"):
         core_target.read_contract(tmp_path, Path("/core"))
 
 
@@ -334,7 +365,7 @@ def test_new_reader_rejects_old_response_version(
         return json.dumps(document).encode(), status
 
     monkeypatch.setattr(core_target, "exchange", old_response)
-    with pytest.raises(CoreError, match="schema"):
+    with pytest.raises(CoreError, match="schema version 'archkeel-core-contract-1'"):
         core_target.read_contract(tmp_path.resolve(), core_binary)
 
 

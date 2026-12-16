@@ -90,6 +90,18 @@ def frame_variants(name: str) -> tuple[str, ...]:
     return tuple(words)
 
 
+def contract_version() -> str:
+    """The `schema_version` word of a Core contract result, as its schema states it."""
+    node: object = _schema(_CONTRACT_NAME)
+    for key in ("properties", "schema_version", "const"):
+        if not isinstance(node, dict) or key not in node:
+            raise CoreError("the contract schema has no schema_version constant")
+        node = node[key]
+    if not isinstance(node, str):
+        raise CoreError("the contract schema has a schema_version that is no text")
+    return node
+
+
 def budget(name: str) -> int:
     """One list limit of the explain part, as the schema states it."""
     node: object = _schema(_SCHEMA_NAME)
