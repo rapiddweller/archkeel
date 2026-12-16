@@ -31,7 +31,7 @@ Its documents are at the [tag 4.0.1](https://github.com/rapiddweller/archkeel/tr
 
 ## Configuration
 
-[The schema](../schema/archkeel.schema.json) defines `archkeel.toml`. The source suffixes of the
+The Rust collection runner validates `archkeel.toml`. The source suffixes of the
 languages are one file, [`schema/archkeel-source-suffixes.txt`](../schema/archkeel-source-suffixes.txt),
 read by the Core
 ([AD-738](architecture/decisions/ad-738-one-data-file-owns-the-source-suffixes-of-both-languages.md)).

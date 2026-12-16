@@ -151,8 +151,8 @@ Do not report PASS for a supported subset of a project. Per-language limits are 
 
 ## Configuration and contract
 
-`archkeel.toml` names one scan. The [schema](https://github.com/rapiddweller/archkeel/blob/main/schema/archkeel.schema.json)
-defines `roots`, `namespace`, and `language` (`rust`, `typescript`, `python`, or `dart`).
+`archkeel.toml` names one scan. See the [configuration reference](https://github.com/rapiddweller/archkeel/blob/main/docs/reference.md#configuration)
+for `roots`, `namespace`, and `language` (`rust`, `typescript`, `python`, or `dart`).
 The contract tree uses directory-owned `.archkeel.json` nodes discovered from the repository root;
 the `contract` key in `archkeel.toml` was removed in 5.0.
 
