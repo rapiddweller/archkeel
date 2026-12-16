@@ -20,8 +20,8 @@ def test_the_verdict_words_of_the_model_equal_the_conformity_words_of_the_schema
     schema = json.loads((ROOT / "schema/archkeel-core-frame-2.schema.json").read_text())
     words = {variant["const"] for variant in schema["$defs"]["Conformity"]["oneOf"]}
     model = (ROOT / "src/studio/src/model/verification-model.ts").read_text(encoding="utf-8")
-    declared = re.search(r"export type VerdictWord =([^;]*);", model)
+    declared = re.search(r"export const verdictWords = (\[[^;]*\]) as const;", model)
     assert declared is not None
-    assert set(re.findall(r'"([A-Z_]+)"', declared[1])) == words
+    assert set(json.loads(declared[1])) == words
     counts = schema["$defs"]["Counts2"]["properties"]
     assert set(counts) == words
