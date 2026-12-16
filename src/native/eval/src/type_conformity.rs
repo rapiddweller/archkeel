@@ -19,7 +19,9 @@ use archkeel_model::{
 #[path = "variant_conformity.rs"]
 mod variant_conformity;
 
-use crate::signature_annotation::{annotation_of, text, Found, Language, MismatchedSignature};
+use crate::signature_annotation::{
+    annotation_of, short_name, text, Found, Language, MismatchedSignature,
+};
 use crate::violation::{Check, Violation};
 
 pub(super) struct Emit<'a> {
@@ -27,6 +29,7 @@ pub(super) struct Emit<'a> {
     pub(super) model: &'a Model,
     pub(super) component: &'a str,
     pub(super) item: &'a str,
+    pub(super) declaration: &'a str,
     pub(super) binding: Option<&'a str>,
     pub(super) relation: &'a SignatureRelation<'a>,
     pub(super) suffix: &'a str,
@@ -48,13 +51,14 @@ pub(super) fn push_found(emit: Emit<'_>, found: Found, check: &mut Check) {
                     &[
                         Part::Text(emit.rule),
                         Part::Text(emit.component),
-                        Part::Text(emit.item),
+                        Part::Text(emit.declaration),
                         Part::Text(&place),
                     ],
                 ),
                 rule: emit.rule.to_owned(),
                 component: emit.component.to_owned(),
                 operation: emit.item.to_owned(),
+                declaration: emit.declaration.to_owned(),
                 binding: emit.binding.map(str::to_owned),
                 place,
                 declared,
@@ -76,7 +80,7 @@ pub(super) fn push_found(emit: Emit<'_>, found: Found, check: &mut Check) {
             GapKind::SignatureUnmeasured,
             detail,
             emit.component,
-            vec![emit.item.to_owned()],
+            vec![emit.declaration.to_owned()],
         )));
     }
 }
@@ -141,18 +145,18 @@ pub(super) fn check_into(id: &str, model: &Model, check: &mut Check) {
             continue;
         }
         let relation = model.related_declaration(spec.binding.as_deref());
-        let found = check_type(model, spec, &relation);
         push_found(
             Emit {
                 rule: id,
                 model,
                 component: &spec.component,
                 item: &spec.name,
+                declaration: &format!("types.{}", spec.name),
                 binding: spec.binding.as_deref(),
                 relation: &relation,
                 suffix: "",
             },
-            found,
+            check_type(model, spec, &relation),
             check,
         );
     }
@@ -164,18 +168,18 @@ pub(super) fn constants(id: &str, model: &Model, check: &mut Check) {
             continue;
         }
         let relation = model.related_declaration(constant.binding.as_deref());
-        let found = check_constant(model, constant, &relation);
         push_found(
             Emit {
                 rule: id,
                 model,
                 component: &constant.component,
                 item: &constant.name,
+                declaration: &format!("constants.{}", constant.name),
                 binding: constant.binding.as_deref(),
                 relation: &relation,
                 suffix: "",
             },
-            found,
+            check_constant(model, constant, &relation),
             check,
         );
     }
@@ -471,10 +475,6 @@ fn direct_children<'a>(
         .iter()
         .filter(|e| e.parent.as_deref() == Some(owner_id) && e.kind == kind)
         .collect()
-}
-
-fn short_name(qualified: &str) -> &str {
-    qualified.rsplit('.').next().unwrap_or(qualified)
 }
 
 fn visibility_label(kind: VisibilityKind) -> &'static str {

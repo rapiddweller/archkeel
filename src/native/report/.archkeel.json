@@ -671,7 +671,9 @@
         },
         {
           "type": "MismatchedSignature",
-          "members": []
+          "members": [
+            "declaration"
+          ]
         },
         {
           "type": "Outcome",

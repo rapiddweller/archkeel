@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 use archkeel_contract::{DeclaredVariant, EntityKind};
 use archkeel_model::{SymbolEntity, Symbols};
 
-use crate::signature_annotation::{annotation_of, text, Found, Language};
+use crate::signature_annotation::{annotation_of, short_name, text, Found, Language};
 
 pub(super) fn check_enum_variants(
     language: Language,
@@ -132,10 +132,6 @@ fn compare_variant_fields(
         out.unmeasured
             .push(format!("variant payload form not mapped: {raw}"));
     }
-}
-
-fn short_name(qualified: &str) -> &str {
-    qualified.rsplit('.').next().unwrap_or(qualified)
 }
 
 fn variant_summary(variant: &DeclaredVariant) -> String {

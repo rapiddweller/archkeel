@@ -687,6 +687,10 @@
           "type": "text"
         },
         {
+          "name": "declaration",
+          "type": "text"
+        },
+        {
           "name": "binding",
           "type": {
             "optional": "text"
@@ -1913,6 +1917,7 @@
           "members": [
             "binding",
             "component",
+            "declaration",
             "errors",
             "is_async",
             "operation",
@@ -2464,7 +2469,10 @@
         },
         {
           "type": "RelatedSignature",
-          "members": []
+          "members": [
+            "declared",
+            "relation"
+          ]
         },
         {
           "type": "Resolved",

@@ -21,9 +21,9 @@ pub(super) fn of(
         Violation::SignatureMismatch(sig) => (
             sig.binding.clone(),
             Some(format!(
-                "component:{}#provides.{}",
+                "component:{}#{}",
                 dst_id(&sig.component),
-                sig.operation
+                sig.declaration
             )),
         ),
         Violation::Unrequired {

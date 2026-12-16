@@ -54,6 +54,7 @@ fn finding_publishes_sigs_and_requires_binding_and_declaration() {
             rule: "SIGS".to_owned(),
             component: "billing".to_owned(),
             operation: "api.charge".to_owned(),
+            declaration: "provides.api.charge".to_owned(),
             binding: Some("billing.api:charge".to_owned()),
             place: "parameter amount".to_owned(),
             declared: "integer".to_owned(),

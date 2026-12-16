@@ -19,7 +19,7 @@ use crate::node6_declarations::{
 pub(crate) use crate::node6_grants::{grants, present, surface, Surface};
 use crate::node6_parse::Node6;
 use crate::node6_parts::{parts, Entry};
-use crate::node6_signatures::{DeclaredParameter, DeclaredSignature, DeclaredType};
+use crate::node6_signatures::{DeclaredParameter, DeclaredSignature, DeclaredType, Owner};
 use crate::rule::Rule;
 use crate::scan_scope::ScanScope;
 
@@ -202,12 +202,16 @@ pub(crate) fn declared_signatures(entries: &[Entry<'_>]) -> Vec<DeclaredSignatur
         }
         for interface in node.provides {
             for operation in &interface.operations.0 {
-                found.extend(of_operation(node.id, interface.id.as_str(), operation));
+                found.extend(of_operation(
+                    node.id,
+                    Owner::Interface(interface.id.as_str()),
+                    operation,
+                ));
             }
         }
         for data in node.types.iter().filter(|data| !data.is_planned()) {
             for method in data.methods() {
-                found.extend(of_operation(node.id, data.name(), method));
+                found.extend(of_operation(node.id, Owner::Type(data.name()), method));
             }
         }
     }
@@ -257,14 +261,21 @@ fn declared_type(expr: &TypeExpr) -> DeclaredType {
     }
 }
 
-fn of_operation(component: &str, place: &str, operation: &Operation) -> Option<DeclaredSignature> {
+fn of_operation(
+    component: &str,
+    owner: Owner<'_>,
+    operation: &Operation,
+) -> Option<DeclaredSignature> {
     if operation.lifecycle.is_some() {
         return None;
     }
     let signature = operation.signature.as_ref()?;
+    let name = operation.name.as_str();
+    let (Owner::Interface(place) | Owner::Type(place)) = owner;
     Some(DeclaredSignature {
         component: component.to_owned(),
-        operation: format!("{place}.{}", operation.name.as_str()),
+        operation: format!("{place}.{name}"),
+        declaration: owner.declaration(name),
         binding: operation.binding.as_ref().map(|b| b.as_str().to_owned()),
         parameters: signature
             .parameters

@@ -1728,13 +1728,9 @@
         },
         {
           "name": "default_rules",
+          "binding": "native.archkeel_model.model.Model:default_rules",
           "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Model"
-              }
-            ],
+            "parameters": [],
             "returns": {
               "list": "native-contract.Rule"
             }
@@ -1754,13 +1750,9 @@
         },
         {
           "name": "declared_signatures",
+          "binding": "native.archkeel_model.model.Model:declared_signatures",
           "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Model"
-              }
-            ],
+            "parameters": [],
             "returns": {
               "list": "native-contract.DeclaredSignature"
             }
@@ -1768,13 +1760,9 @@
         },
         {
           "name": "declared_types",
+          "binding": "native.archkeel_model.model.Model:declared_types",
           "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Model"
-              }
-            ],
+            "parameters": [],
             "returns": {
               "list": "native-contract.DeclaredTypeSpec"
             }
@@ -1782,13 +1770,9 @@
         },
         {
           "name": "declared_constants",
+          "binding": "native.archkeel_model.model.Model:declared_constants",
           "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Model"
-              }
-            ],
+            "parameters": [],
             "returns": {
               "list": "native-contract.DeclaredConstant"
             }
@@ -1810,12 +1794,9 @@
         },
         {
           "name": "profile_symbols",
+          "binding": "native.archkeel_model.model.Model:profile_symbols",
           "signature": {
             "parameters": [
-              {
-                "name": "self",
-                "type": "Model"
-              },
               {
                 "name": "graph",
                 "type": "Graph"
@@ -1842,11 +1823,12 @@
         },
         {
           "name": "window",
+          "binding": "native.archkeel_model.model.Model:window",
           "signature": {
             "parameters": [
               {
-                "name": "self",
-                "type": "Model"
+                "name": "id",
+                "type": "text"
               }
             ],
             "returns": {
@@ -1870,13 +1852,9 @@
         },
         {
           "name": "platform_coverage",
+          "binding": "native.archkeel_model.model.Model:platform_coverage",
           "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Model"
-              }
-            ],
+            "parameters": [],
             "returns": {
               "list": "native-facts.PlatformGap"
             }
@@ -1884,13 +1862,9 @@
         },
         {
           "name": "rust_indirect_calls",
+          "binding": "native.archkeel_model.model.Model:rust_indirect_calls",
           "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Model"
-              }
-            ],
+            "parameters": [],
             "returns": {
               "optional": "native-facts.IndirectCalls"
             }
@@ -1931,12 +1905,9 @@
         },
         {
           "name": "component_by_id",
+          "binding": "native.archkeel_model.model.Model:component_by_id",
           "signature": {
             "parameters": [
-              {
-                "name": "self",
-                "type": "Model"
-              },
               {
                 "name": "id",
                 "type": "ComponentId"
@@ -1949,14 +1920,11 @@
         },
         {
           "name": "component",
+          "binding": "native.archkeel_model.model.Model:component",
           "signature": {
             "parameters": [
               {
-                "name": "self",
-                "type": "Model"
-              },
-              {
-                "name": "id",
+                "name": "label",
                 "type": "text"
               }
             ],
@@ -1967,12 +1935,9 @@
         },
         {
           "name": "owner",
+          "binding": "native.archkeel_model.model.Model:owner",
           "signature": {
             "parameters": [
-              {
-                "name": "self",
-                "type": "Model"
-              },
               {
                 "name": "module",
                 "type": "ModuleId"
@@ -2044,12 +2009,9 @@
         },
         {
           "name": "semantic_target",
+          "binding": "native.archkeel_model.model.Model:semantic_target",
           "signature": {
             "parameters": [
-              {
-                "name": "self",
-                "type": "Model"
-              },
               {
                 "name": "import",
                 "type": "Import"

@@ -30,6 +30,7 @@ pub(crate) fn check(id: &str, model: &Model) -> Check {
                 model,
                 component: &related.declared.component,
                 item: &related.declared.operation,
+                declaration: &related.declared.declaration,
                 binding: related.declared.binding.as_deref(),
                 relation: &related.relation,
                 suffix: " (errors are not compared)",
@@ -281,6 +282,7 @@ mod tests {
         let declared = DeclaredSignature {
             component: "lib".to_owned(),
             operation: "api.decide".to_owned(),
+            declaration: "provides.api.decide".to_owned(),
             binding: Some("app.lib.impl.Service:decide".to_owned()),
             parameters: vec![DeclaredParameter {
                 name: "amount".to_owned(),

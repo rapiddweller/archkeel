@@ -4578,6 +4578,32 @@
           ]
         },
         {
+          "name": "StarExport",
+          "fields": [
+            {
+              "name": "import_id",
+              "type": "FactId"
+            },
+            {
+              "name": "export_id",
+              "type": "FactId"
+            }
+          ]
+        },
+        {
+          "name": "Constructed",
+          "fields": [
+            {
+              "name": "constructor_id",
+              "type": "FactId"
+            },
+            {
+              "name": "class_id",
+              "type": "FactId"
+            }
+          ]
+        },
+        {
           "name": "Receiver",
           "fields": [
             {
@@ -6440,7 +6466,7 @@
           ]
         },
         {
-          "name": "Gaps",
+          "name": "Unknowns",
           "fields": [
             {
               "name": "value",

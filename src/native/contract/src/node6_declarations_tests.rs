@@ -149,6 +149,7 @@ fn f2_projects_declared_types() {
         &[DeclaredSignature {
             component: "provider".to_owned(),
             operation: "Order.total".to_owned(),
+            declaration: "types.Order.methods.total".to_owned(),
             binding: Some("app.provider.order:total".to_owned()),
             parameters: vec![DeclaredParameter {
                 name: "tax".to_owned(),

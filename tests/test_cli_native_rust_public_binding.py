@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 """A Rust public binding must lead to the declared item, not a same-name type."""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -36,10 +37,51 @@ def test_plain_variants_require_zero_measured_fields(
     frame = validate(tmp_path)["frame"]
     assert frame["rules"]["SIG"][1] == expected, frame["details"]
     if mismatch:
-        (finding,) = frame["details"]["SIG"]
+        (finding,) = [row for row in frame["verification"]["findings"] if row["rule"] == "SIG"]
         assert finding["target"].startswith(f"variant {mismatch}:")
+        assert finding["contract_declaration"] == "component:base#types.State"
     if expected == "UNKNOWN":
         assert "partial" in frame["rule_holds"]["SIG"][0]["reason"]
+
+
+def test_signature_findings_identify_the_declaring_surface(
+    core_binary: Path, tmp_path: Path
+) -> None:
+    base = component("base", "base_crate")
+    base["types"] = [
+        {
+            "name": "state",
+            "kind": "opaque",
+            "binding": "native.base_crate:State",
+            "methods": [
+                {
+                    "name": "read",
+                    "binding": "native.base_crate.State:read",
+                    "signature": {"parameters": [], "returns": "integer"},
+                }
+            ],
+        }
+    ]
+    files = {
+        "crates/base/src/lib.rs": (
+            "pub struct State;\nimpl State { pub fn read(&self) -> bool { true } }\n"
+            "pub fn make() {}\npub fn read() -> bool { true }\n"
+        )
+    }
+    parts = (base, component("app", "app", ("base",)))
+    repository(tmp_path, core_binary, files, parts, (rule("SIG", "signature_conformity"),))
+    path = tmp_path / "crates/base/.archkeel.json"
+    node = json.loads(path.read_text())
+    operation = {**node["types"][0]["methods"][0], "binding": "native.base_crate:read"}
+    node.setdefault("provides", []).append({"id": "state", "operations": [operation]})
+    path.write_text(json.dumps(node))
+    frame = validate(tmp_path)["frame"]
+    rows = [row for row in frame["verification"]["findings"] if row["rule"] == "SIG"]
+    assert {(row["observed_binding"], row["contract_declaration"]) for row in rows} == {
+        ("native.base_crate.State:read", "component:base#types.state.methods.read"),
+        ("native.base_crate:read", "component:base#provides.state.read"),
+    }
+    assert len({row["id"] for row in rows}) == len(rows) == 2
 
 
 @pytest.mark.parametrize(

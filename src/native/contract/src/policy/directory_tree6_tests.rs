@@ -179,7 +179,7 @@ fn the_tree_exports_the_documents_as_read_and_names_its_holds() {
     assert_eq!(documents["eval/.archkeel.json"], eval);
     assert_eq!(tree.holds().len(), 1);
     assert_eq!(tree.holds()[0].capability, "S8 signature conformity");
-    assert_eq!(tree.holds()[0].item, "verdicts.decide");
+    assert_eq!(tree.holds()[0].item, "provides.verdicts.decide");
 }
 
 #[test]
@@ -257,18 +257,17 @@ fn f1_each_dropped_field_alone_is_held() {
     let mut only_async = provider(Some("archkeel_eval:decide"));
     only_async["provides"][0]["operations"][0]["async"] = json!(false);
     let tree = tree_with(only_async);
-    assert!(holds_field(&tree, "Operation.async", "verdicts.decide"));
+    let path = "provides.verdicts.decide";
+    assert!(holds_field(&tree, "Operation.async", path));
     assert_eq!(tree.holds().len(), 1);
     // omittable only: a method parameter inside a type; the method signature is what holds it.
     let mut omittable = provider(None);
     omittable["types"] = json!([{"kind": "record", "name": "Box", "fields": [{"name": "a", "type": "text", "omittable": true}],
         "methods": [{"name": "put", "signature": {"parameters": [{"name": "x", "type": "text", "omittable": true}], "returns": "unit"}}]}]);
     let tree = tree_with(omittable);
-    assert!(
-        holds_field(&tree, "Operation.signature", "Box.put"),
-        "{:?}",
-        tree.holds()
-    );
+    let path = "types.Box.methods.put";
+    let holds = tree.holds();
+    assert!(holds_field(&tree, "Operation.signature", path), "{holds:?}");
     assert!(holds_field(&tree, "DataType.fields", "Box"));
     let mut constant = provider(None);
     constant["constants"] =
@@ -477,6 +476,7 @@ fn the_tree_lists_the_declared_signatures_as_typed_data() {
         &[DeclaredSignature {
             component: "eval".to_owned(),
             operation: "verdicts.decide".to_owned(),
+            declaration: "provides.verdicts.decide".to_owned(),
             binding: Some("archkeel_eval:decide".to_owned()),
             parameters: vec![
                 DeclaredParameter {

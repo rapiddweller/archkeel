@@ -154,6 +154,21 @@ fn signature_rule() -> Value {
 }
 
 #[test]
+fn an_active_method_cannot_retire_a_planned_interface_signature() {
+    let mut core = node("core");
+    core["rules"] = json!([signature_rule()]);
+    let mut eval = eval_with_signature();
+    let method = eval["provides"][0]["operations"][0].clone();
+    eval["types"] = json!([{"kind":"opaque","name":"verdicts","methods":[method]}]);
+    assert!(hold_rows(&usable(core.clone(), eval.clone())).is_empty());
+    eval["provides"][0]["operations"][0]["lifecycle"] = json!("planned");
+    assert_eq!(
+        hold_rows(&usable(core, eval)),
+        ["hygiene:S8 signature conformity:.archkeel.json"]
+    );
+}
+
+#[test]
 fn signature_conformity_retires_signature_and_async_holds_for_typed_operations() {
     let mut core = core_requiring_eval(false);
     core["rules"] = json!([signature_rule()]);

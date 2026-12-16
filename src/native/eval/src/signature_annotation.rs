@@ -12,6 +12,10 @@ use archkeel_contract::DeclaredType;
 pub(crate) use crate::annotation_core::Compared;
 use crate::annotation_core::{all, builtin, split_balanced, wrapped_by, Delims};
 
+pub(super) fn short_name(qualified: &str) -> &str {
+    qualified.rsplit('.').next().unwrap_or(qualified)
+}
+
 /// The source language syntax used to parse and compare written type annotations.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Language {
@@ -31,6 +35,8 @@ pub struct MismatchedSignature {
     pub component: String,
     /// The declared operation.
     pub operation: String,
+    /// The component-relative path of the declaration that differs.
+    pub declaration: String,
     /// The declared binding of the operation, e.g. `billing.api:charge`, when present.
     pub binding: Option<String>,
     /// The place of the difference: a parameter, `parameters`, `return` or `async`.
