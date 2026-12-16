@@ -37,11 +37,12 @@ fn public_item(value: &str) -> bool {
     value.contains(':') && public_entry(value)
 }
 
-/// `interface-id.operation-name`, local to the provider of a grant.
-fn operation_ref(value: &str) -> bool {
-    value.split_once('.').is_some_and(|(interface, operation)| {
-        component_slug(interface) && ascii_identifier(operation)
-    })
+/// A provider interface id or an explicit operation in that interface.
+fn grant_selector(value: &str) -> bool {
+    match value.split_once('.') {
+        Some((interface, operation)) => component_slug(interface) && ascii_identifier(operation),
+        None => component_slug(value),
+    }
 }
 
 /// A module path: dotted identifiers, no colon.
@@ -117,10 +118,10 @@ checked!(
     r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$(?!\n)"
 );
 checked!(
-    /// `interface-id.operation-name`, local to the provider of a grant.
+    /// `interface-id` or `interface-id.operation-name`, local to the provider of a grant.
     OperationRef,
-    operation_ref,
-    r"^[a-z0-9][a-z0-9_-]*\.[A-Za-z_][A-Za-z0-9_]*$(?!\n)"
+    grant_selector,
+    r"^[a-z0-9][a-z0-9_-]*(\.[A-Za-z_][A-Za-z0-9_]*)?$(?!\n)"
 );
 
 /// A scan root: `.` or a safe path (scan_scope.rs:37-39: `!safe(path) && path != "."` is refused).

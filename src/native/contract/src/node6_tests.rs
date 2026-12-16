@@ -127,7 +127,15 @@ fn the_text_and_name_predicates_of_the_grammar_apply() {
     refused_child(|v| v["responsibilities"] = json!(["\u{1c}"]));
     refused_child(|v| v["responsibilities"] = json!(["a", "a"]));
     refused_child(|v| v["provides"][0]["operations"][0]["name"] = json!("decide-system"));
-    refused_child(|v| v["requires"][0]["through"] = json!(["decide_system"]));
+    for selector in [
+        "Decide-system",
+        ".operation",
+        "api.",
+        "api.op.more",
+        "app.api:op",
+    ] {
+        refused_child(|v| v["requires"][0]["through"] = json!([selector]));
+    }
 }
 
 #[test]

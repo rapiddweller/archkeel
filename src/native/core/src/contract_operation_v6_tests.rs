@@ -212,22 +212,35 @@ fn grant_separates_explicit_operations_from_auto_granted_type_bindings() {
             "id": "provider",
             "responsibilities": ["Provide operations and types."],
             "provides": [{
-                "id": "api",
+                "id": "other",
                 "operations": [
                     {
                         "name": "op1",
                         "binding": "app.provider:op1",
                         "signature": {"parameters": [{"name": "x", "type": "Type1"}], "returns": "unit"}
-                    },
+                    }
+                ]
+            }, {
+                "id": "api",
+                "operations": [
                     {
-                        "name": "op2",
-                        "binding": "app.provider:op2",
+                        "name": "second",
+                        "binding": "app.provider:second",
                         "signature": {"parameters": [], "returns": "Type2"}
                     },
                     {
-                        "name": "op3",
-                        "binding": "app.provider:op3",
-                        "signature": {"parameters": [], "returns": "Type3"}
+                        "name": "first",
+                        "binding": "app.provider:first"
+                    },
+                    {
+                        "name": "future",
+                        "binding": "app.provider:future",
+                        "signature": {"parameters": [], "returns": "Type3"},
+                        "lifecycle": "planned"
+                    },
+                    {
+                        "name": "unbound",
+                        "signature": {"parameters": [], "returns": "Type4"}
                     }
                 ]
             }],
@@ -237,11 +250,11 @@ fn grant_separates_explicit_operations_from_auto_granted_type_bindings() {
         "consumer": {
             "schema": "archkeel-contract-6",
             "id": "consumer",
-            "responsibilities": ["Consume two provider operations and their signature types."],
+            "responsibilities": ["Consume one operation and the full API."],
             "requires": [{
                 "component": "provider",
-                "rationale": "Call op1 and op2 using Type1 and Type2 only.",
-                "through": ["api.op1", "api.op2"]
+                "rationale": "Call op1 and use the API.",
+                "through": ["other.op1", "api"]
             }]
         }
     });
@@ -254,15 +267,71 @@ fn grant_separates_explicit_operations_from_auto_granted_type_bindings() {
     let grant = &requires[0];
     assert_eq!(
         grant["through"],
-        json!(["app.provider:op1", "app.provider:op2"])
+        json!([
+            "app.provider:op1",
+            "app.provider:second",
+            "app.provider:first"
+        ])
     );
-    assert_eq!(grant["granted_operations"], json!(["api.op1", "api.op2"]));
+    assert_eq!(
+        grant["granted_operations"],
+        json!(["other.op1", "api.second", "api.first"])
+    );
+    assert_eq!(
+        result["documents"]["consumer/.archkeel.json"]["requires"][0]["through"],
+        json!(["other.op1", "api"])
+    );
     // F4: op grants include ONLY types referenced by granted operation signatures, never all
     // unrelated provider types or constants.
     assert_eq!(
         grant["type_bindings"],
         json!(["app.provider:Type1", "app.provider:Type2"])
     );
+}
+
+#[test]
+fn whole_interface_selectors_refuse_unknown_duplicate_and_overlapping_entries() {
+    let docs = json!({
+        "": {"schema":"archkeel-contract-6","id":"app","responsibilities":["Own the app."]},
+        "provider": {
+            "schema":"archkeel-contract-6","id":"provider","responsibilities":["Provide operations."],
+            "provides":[
+                {"id":"api","operations":[
+                    {"name":"read","binding":"app.provider:read"},
+                    {"name":"future","binding":"app.provider:future","lifecycle":"planned"},
+                    {"name":"unbound"}
+                ]},
+                {"id":"other","operations":[{"name":"synonym","binding":"app.provider:read"}]}
+            ]
+        },
+        "consumer": {
+            "schema":"archkeel-contract-6","id":"consumer","responsibilities":["Use one interface."],
+            "requires":[{"component":"provider","rationale":"Read from the provider.","through":[]}]
+        }
+    });
+    for (index, (through, expected)) in [
+        (json!(["missing"]), "SM3"),
+        (json!(["api.missing"]), "SM3"),
+        (json!(["api", "api"]), "items are not unique"),
+        (json!(["api", "api.read"]), "overlaps"),
+        (json!(["api.read", "api"]), "overlaps"),
+        (json!(["api", "api.future"]), "overlaps"),
+        (json!(["api.unbound"]), "SM14"),
+        (json!(["api", "other.synonym"]), "repeats the binding"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut probe = docs.clone();
+        probe["consumer"]["requires"][0]["through"] = through;
+        let response = read(&repository(&format!("invalid-interface-{index}"), &probe));
+        let result = contract(&response);
+        assert_eq!(result["outcome"], "refused", "{result}");
+        assert_eq!(result["issues"][0]["path"], "consumer/.archkeel.json");
+        let message = result["issues"][0]["message"].as_str().unwrap();
+        assert!(message.contains(expected), "{message}");
+        assert_eq!(result["requires"], json!([]));
+    }
 }
 
 #[test]

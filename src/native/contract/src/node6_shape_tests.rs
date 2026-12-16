@@ -5,6 +5,29 @@
 use super::*;
 
 #[test]
+#[ignore = "writes the contract schema to ARCHKEEL_CONTRACT_SCHEMA_OUT"]
+fn write_the_contract_schema() {
+    let path = std::env::var_os("ARCHKEEL_CONTRACT_SCHEMA_OUT").expect("output path");
+    let mut published: Value = serde_json::from_str(FROZEN_FILE).expect("published schema");
+    let schema = node6_schema().expect("generated schema");
+    published["x-semantic"] = schema["x-semantic"].clone();
+    let defs = schema["$defs"].as_object().expect("generated definitions");
+    let published_defs = published["$defs"]
+        .as_object_mut()
+        .expect("published definitions");
+    published_defs.retain(|name, _| defs.contains_key(name));
+    published_defs.extend(defs.clone());
+    let text = serde_json::to_string_pretty(&published).expect("schema JSON") + "\n";
+    let grammar = json!({"$defs": schema["$defs"], "x-semantic": schema["x-semantic"]});
+    println!(
+        "FROZEN_GRAMMAR_DIGEST = {:x}",
+        Sha256::digest(canonical(&grammar).as_bytes())
+    );
+    println!("FROZEN_FILE_SHA256 = {:x}", Sha256::digest(text.as_bytes()));
+    std::fs::write(path, text).expect("written");
+}
+
+#[test]
 fn ownership_refuses_unsafe_or_repeated_paths() {
     for paths in [json!(["../errors"]), json!(["/errors"]), json!(["a", "a"])] {
         refused_child(|v| v["owns"] = paths);

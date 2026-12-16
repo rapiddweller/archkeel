@@ -469,10 +469,10 @@ fn an_alias_needs_an_explicit_grant_and_exposes_no_members() {
     provider["provides"] = json!([{"id":"api","operations":[{
         "name":"read","binding":"app.provider:read","signature":{"parameters":[],"returns":"Item"}
     }]}]);
-    let build = |uses: Option<Value>| {
+    let build = |selector, uses: Option<Value>| {
         let mut consumer = node("consumer");
         consumer["requires"] =
-            json!([{"component":"provider","rationale":"Read.","through":["api.read"]}]);
+            json!([{"component":"provider","rationale":"Read.","through":[selector]}]);
         if let Some(members) = uses {
             consumer["requires"][0]["uses"] = json!([{"type":"Item","members":members}]);
         }
@@ -482,12 +482,14 @@ fn an_alias_needs_an_explicit_grant_and_exposes_no_members() {
             ("consumer", consumer),
         ])
     };
-    let inferred = build(None).unwrap();
-    let grant = requirement_of(inferred.comparison(), "consumer", "provider");
-    assert!(grant.type_bindings().is_empty());
-    let explicit = build(Some(json!([]))).unwrap();
-    let grant = requirement_of(explicit.comparison(), "consumer", "provider");
-    assert_eq!(grant.type_bindings(), &["app.provider:Item"]);
-    let err = build(Some(json!(["value"]))).unwrap_err();
-    assert!(err.to_string().contains("SM15"));
+    for selector in ["api.read", "api"] {
+        let inferred = build(selector, None).unwrap();
+        let grant = requirement_of(inferred.comparison(), "consumer", "provider");
+        assert!(grant.type_bindings().is_empty());
+        let explicit = build(selector, Some(json!([]))).unwrap();
+        let grant = requirement_of(explicit.comparison(), "consumer", "provider");
+        assert_eq!(grant.type_bindings(), &["app.provider:Item"]);
+        let err = build(selector, Some(json!(["value"]))).unwrap_err();
+        assert!(err.to_string().contains("SM15"));
+    }
 }

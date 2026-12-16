@@ -325,7 +325,7 @@ pub(crate) struct Grant {
     )]
     #[schemars(with = "Lifecycle")]
     pub(crate) lifecycle: Option<Lifecycle>,
-    /// REQUIRED: the operations the consumer may call, `interface.operation`. There is no default: an absent `through` is refused, so a provider that gains an operation never widens an existing grant. `[]` grants no operation.
+    /// Required. Select an entire `interface` or one `interface.operation`. An entire interface grants its active operations with explicit bindings. `[]` grants no operation.
     pub(crate) through: Seq<OperationRef, 0, true>,
     /// `required`: the consumer must use this provider by design. Absent: the grant only allows. Observed use is a fact, not an obligation.
     #[serde(

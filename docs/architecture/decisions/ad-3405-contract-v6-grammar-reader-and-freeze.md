@@ -18,8 +18,11 @@ reviewed on the branch `review/contract-minimal` and is frozen at its commit `06
    `obligation: required` on the grant; **observed use** is a fact that the reader derives and the contract never stores.
    This refines AD-3247: the "needs by design" statement lives on the grant, so no second list restates the provider
    and no need can exist without a grant.
-3. `through` is required and has no default: `[]` allows no operation. A provider that gains an operation widens no grant.
-   A grant with `through: []` and no `uses` or `modules` grants nothing (`node6_grants.rs` removes any wildcard
+3. `through` is required and has no default: `[]` allows no operation. A selector names one operation
+   (`interface.operation`) or a whole interface ([AD-4103](ad-4103-grant-a-named-provider-interface.md)).
+   A new operation does not widen an explicit operation grant. A whole-interface grant includes new operations
+   when the provider declares them active with explicit bindings. A grant with `through: []` and no `uses`,
+   `modules` or `constants` grants nothing (`node6_grants.rs` removes any wildcard
    opaque-type fallback). On `Grant.uses`, `Use.members` is `Seq<Name, 0, true>` (`minItems: 0`): `members: []` permits
    type naming and transport only, with zero constructor, method, or field access.
 4. `omittable` (the key may be absent) and `optional<T>` (the value may be null) are different. `errors` says that the
@@ -104,7 +107,7 @@ The generated schema carries the rules SM1 to SM19 as text (`x-semantic`). Text 
 |---|---|
 | SM7 an operation has `errors` or a `result` return, not both | **S1** (`node6_parse.rs`, `local_semantics`) |
 | SM13 a binding names an item (`module:Name`) | **S1** (the `ItemBinding` predicate) |
-| SM1 unique names, SM2 grants name a declared component once, SM3 `through` names a declared operation | the stacked S2a and S3 change (not S1) |
+| SM1 unique names, SM2 grants name a declared component once, SM3 `through` selects a provider interface or operation without overlap | tree validation and the grant projection ([AD-4103](ad-4103-grant-a-named-provider-interface.md)) |
 | SM14 an operation in `through` needs a binding in M0 | the stacked S2a and S3 change (refusal); derivation is S7 |
 | SM4, SM5 | retired |
 | SM6 a type name resolves, SM8 a type of another component needs a grant, SM15 a `uses` entry names declared members | the contract reader (`node6_references.rs`): an unresolved reference is a named finding at load, never a pass. This does not compare a signature with the code: that hold stays (see AD-2260 rule 14) |
@@ -140,8 +143,9 @@ A marker-6 directory tree reaches Eval as one flat contract (`ContractTree::flat
 
 **Holds.** `Usable` carries the holds of the tree. `hygiene::check` turns each distinct capability into one named UNKNOWN (`Reason::Unsupported`, key `hygiene:<capability>:<path>`). Nothing in the scan launch reads a directory contract yet, so `contract::directory_usable` has no production caller (its dead-code expectation names the next slice).
 
-**Grants.** `through` maps to the provider's explicit bindings (item ports) and `modules` to module ports; an empty
-`through` without `uses` or `modules` permits nothing (no wildcard opaque-type fallback). `uses` projects the listed
+**Grants.** `through` maps to the provider's explicit bindings (item ports), `modules` to module ports, and
+`constants` to constant bindings. An empty `through` without `uses`, `modules` or `constants` permits nothing.
+`uses` projects the listed
 provider types (`members: []` permits naming and transport only, with zero constructor, method, or field access). A
 provider whose items lack symbol evidence in the reply gives UNKNOWN, never PASS.
 

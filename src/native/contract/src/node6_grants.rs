@@ -4,7 +4,7 @@
 
 //! Provider surfaces and narrowed grant projection for marker-6 contract trees (AD-3405).
 //!
-//! A grant with explicit operations receives only the provider type bindings referenced (directly
+//! A grant with selected operations receives only the provider type bindings referenced (directly
 //! or transitively) by those operations' signatures and errors, plus any provider type named in
 //! `grant.uses`. `grant.constants` grants only written constant bindings. Their types do not add
 //! any grants. An omitted permission never blanket-grants provider types.
@@ -22,6 +22,7 @@ use crate::node6_references::names as type_expr_names;
 
 /// One declared operation on a provider's surface.
 struct OperationSurface {
+    position: usize,
     planned: bool,
     binding: Option<String>,
     /// Raw type names written in `signature` (`parameters`, `returns`) and `errors`.
@@ -103,7 +104,7 @@ fn data_type_references(data: &DataType) -> Vec<String> {
 
 fn operations(interfaces: &[Interface], surface: &mut Surface) {
     for interface in interfaces {
-        for operation in &interface.operations.0 {
+        for (position, operation) in interface.operations.0.iter().enumerate() {
             let key = format!("{}.{}", interface.id.as_str(), operation.name.as_str());
             let binding = operation.binding.as_ref().map(|b| b.as_str().to_owned());
             if operation.lifecycle.is_some() {
@@ -112,6 +113,7 @@ fn operations(interfaces: &[Interface], surface: &mut Surface) {
             surface.operations.insert(
                 key,
                 OperationSurface {
+                    position,
                     planned: operation.lifecycle.is_some(),
                     binding,
                     referenced_types: operation_type_names(operation),
@@ -286,6 +288,52 @@ struct ProjectedGrant {
     required: bool,
 }
 
+/// Resolve SM3 selectors in grant order, with whole interfaces in provider declaration order.
+fn selected_operations<'a>(
+    grant: &Grant,
+    provider: &'a Surface,
+) -> Result<Vec<(&'a str, &'a OperationSurface)>, ParseError> {
+    let mut seen = BTreeSet::new();
+    let mut selected = Vec::new();
+    for entry in &grant.through.0 {
+        let name = entry.as_str();
+        let explicit = name.contains('.');
+        let operations = if explicit {
+            provider
+                .operations
+                .get_key_value(name)
+                .into_iter()
+                .collect()
+        } else {
+            let prefix = format!("{name}.");
+            let mut members: Vec<_> = provider
+                .operations
+                .range(prefix.clone()..)
+                .take_while(|(key, _)| key.starts_with(&prefix))
+                .collect();
+            members.sort_unstable_by_key(|(_, op)| op.position);
+            members
+        };
+        if operations.is_empty() {
+            return Err(invalid(format!(
+                "SM3 through {name:?} names no interface or operation that {:?} declares",
+                provider.id
+            )));
+        }
+        for (key, op) in operations {
+            if !seen.insert(key.as_str()) {
+                return Err(invalid(format!(
+                    "SM3 through {name:?} overlaps an earlier selector at {key:?}"
+                )));
+            }
+            if !op.planned && (explicit || op.binding.is_some()) {
+                selected.push((key.as_str(), op));
+            }
+        }
+    }
+    Ok(selected)
+}
+
 /// Project one grant against its provider's surface: explicit operation/module/constant ports (`through`),
 /// declared operation names (`granted_operations`), narrowed provider type bindings
 /// (`type_bindings`), declared member uses (`uses`), and required obligation (`required`).
@@ -297,22 +345,21 @@ fn grant_selectors(
     let mut through = Vec::new();
     let mut granted_operations = Vec::new();
     let mut seed_types = Vec::new();
-    for entry in &grant.through.0 {
-        let op = provider.operations.get(entry.as_str());
-        if op.is_some_and(|op| op.planned) {
-            continue;
-        }
-        let Some(binding) = op.and_then(|op| op.binding.as_ref()) else {
+    let mut operation_bindings = BTreeSet::new();
+    for (name, op) in selected_operations(grant, provider)? {
+        let Some(binding) = &op.binding else {
             return Err(invalid(format!(
-                "SM14: {who} may call {:?}, which has no explicit binding",
-                entry.as_str()
+                "SM14: {who} may call {name:?}, which has no explicit binding"
             )));
         };
-        through.push(binding.clone());
-        granted_operations.push(entry.as_str().to_owned());
-        if let Some(op) = op {
-            seed_types.extend(op.referenced_types.iter().cloned());
+        if !operation_bindings.insert(binding) {
+            return Err(invalid(format!(
+                "SM3 through operation {name:?} repeats the binding {binding:?}"
+            )));
         }
+        through.push(binding.clone());
+        granted_operations.push(name.to_owned());
+        seed_types.extend(op.referenced_types.iter().cloned());
     }
     through.extend(
         grant

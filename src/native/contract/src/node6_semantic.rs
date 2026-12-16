@@ -2,10 +2,8 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The semantic checks of a marker-6 tree that need more than one file (frozen grammar, SM1 to SM3):
-//! names are unique where the grammar says so; a grant names a declared component, once; `through`
-//! resolves to an operation that the provider declares. These checks read the contract only. They
-//! give no verdict: only Eval decides.
+//! The semantic checks of a marker-6 tree, including unique names and grant targets. The grant
+//! projection checks selectors against the provider surface. These checks give no verdict.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -247,8 +245,8 @@ pub(crate) fn holds(entries: &[Entry<'_>]) -> Vec<Hold> {
         .collect()
 }
 
-/// SM2 and SM3 for the grants of one component.
-fn grants(parts: &Parts<'_>, provided: &BTreeMap<&str, BTreeSet<String>>) -> Result<(), String> {
+/// SM2 for the grants of one component.
+fn grant_targets(parts: &Parts<'_>, declared: &BTreeSet<&str>) -> Result<(), String> {
     let mut providers = BTreeSet::new();
     for grant in parts.requires {
         let provider = grant.component.as_str();
@@ -261,40 +259,14 @@ fn grants(parts: &Parts<'_>, provided: &BTreeMap<&str, BTreeSet<String>>) -> Res
                 parts.id
             ));
         }
-        let Some(operations) = provided.get(provider) else {
+        if !declared.contains(provider) {
             return Err(format!(
                 "SM2 component {:?} requires {provider:?}, which no node declares",
                 parts.id
             ));
-        };
-        if let Some(missing) = grant
-            .through
-            .0
-            .iter()
-            .find(|entry| !operations.contains(entry.as_str()))
-        {
-            return Err(format!(
-                "SM3 through {:?} names no operation that {provider:?} declares",
-                missing.as_str()
-            ));
         }
     }
     Ok(())
-}
-
-/// The `interface.operation` names that a component declares.
-fn operation_keys(parts: &Parts<'_>) -> BTreeSet<String> {
-    let mut keys = BTreeSet::new();
-    for interface in parts.provides {
-        for operation in &interface.operations.0 {
-            keys.insert(format!(
-                "{}.{}",
-                interface.id.as_str(),
-                operation.name.as_str()
-            ));
-        }
-    }
-    keys
 }
 
 /// SM20 and SM21: one node per directory, with disjoint explicit ownership.
@@ -425,7 +397,7 @@ fn planned_ports(parts: &Parts<'_>) -> Result<(), String> {
     Ok(())
 }
 
-/// Check the semantic rules SM1 to SM3, SM6, SM8, SM15, SM17, SM20 and SM21 on the whole tree.
+/// Check the semantic rules SM1, SM2, SM6, SM8, SM15, SM17, SM20 and SM21 on the whole tree.
 pub(crate) fn check(entries: &[Entry<'_>]) -> Result<(), Finding> {
     ownership(entries)?;
     child_scan_scope(entries)?;
@@ -433,13 +405,12 @@ pub(crate) fn check(entries: &[Entry<'_>]) -> Result<(), Finding> {
         .iter()
         .map(|entry| (entry.file, parts(entry.node)))
         .collect();
-    let provided: BTreeMap<&str, BTreeSet<String>> =
-        all.iter().map(|(_, p)| (p.id, operation_keys(p))).collect();
+    let component_ids = all.iter().map(|(_, p)| p.id).collect();
     let declared = crate::node6_references::declared(&all);
     for (file, p) in &all {
         unique_names(p)
             .and_then(|()| planned_ports(p))
-            .and_then(|()| grants(p, &provided))
+            .and_then(|()| grant_targets(p, &component_ids))
             .and_then(|()| crate::node6_references::check(p, &declared))
             .map_err(|message| Finding {
                 file: (*file).to_owned(),
