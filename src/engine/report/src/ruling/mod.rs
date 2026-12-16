@@ -22,7 +22,7 @@ use archkeel_model::{Cause, Model, Reason};
 use serde::Serialize;
 use serde_json::Value;
 
-#[path = "ruling_rows.rs"]
+#[path = "rows.rs"]
 mod rows;
 pub use explain::Explain;
 use rows::{explain, Rows};
@@ -439,5 +439,5 @@ fn collect_holds(rows: &mut Rows, outcome: &Outcome, doors: &mut BTreeMap<String
 }
 
 #[cfg(test)]
-#[path = "ruling_tests.rs"]
+#[path = "tests.rs"]
 mod tests;

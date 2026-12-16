@@ -7,7 +7,7 @@ Each time the same site was added again, the same IDs were appended again. The 5
 stores 551,019 evidence references for 24,493 origin entries, and 526,526 of them are repeats.
 The Python reader already merges repeated IDs, so the repeats add size and no information.
 
-**Decision.** In `topology_edge_rows.rs`, the evidence IDs of each site are a `BTreeSet<String>`.
+**Decision.** In `src/engine/report/src/topology/edge_rows.rs`, the evidence IDs of each site are a `BTreeSet<String>`.
 Each ID appears once in `origin_facts[].evidence_ids`. The IDs are emitted in sorted order.
 
 **Unchanged.** `origin_facts_complete`, `evidence_total` and the cap of five `evidence`

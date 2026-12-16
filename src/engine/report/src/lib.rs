@@ -93,14 +93,14 @@ mod limit_reading;
 mod requested_sections;
 mod rule_publication;
 mod ruling;
+#[path = "run/scope.rs"]
 mod run_scope;
 mod sections;
 mod status;
 mod topology;
-mod topology_declared;
-mod topology_projection;
 mod verification;
 pub use verification::Verification;
+#[path = "violation/mod.rs"]
 mod violation_detail;
 mod why;
 
@@ -115,7 +115,8 @@ pub use requested_sections::Section;
 pub use ruling::{render_ruling, Explain, Named, RuleReasons, Ruling};
 pub use sections::{answer_sections, split_sections, SectionAnswer};
 pub use status::Unexplained;
-pub use topology_projection::{project_topology, Topology};
+pub use topology::{project_topology, Topology};
 
 #[cfg(test)]
+#[path = "run/tests.rs"]
 mod run_tests;

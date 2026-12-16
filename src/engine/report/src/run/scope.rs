@@ -160,5 +160,5 @@ impl ScopeHolds {
 }
 
 #[cfg(test)]
-#[path = "run_scope_tests.rs"]
+#[path = "scope_tests.rs"]
 mod tests;
