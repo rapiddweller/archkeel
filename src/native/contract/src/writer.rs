@@ -22,6 +22,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{json, Value};
 
+use crate::document::ContractMode;
 use crate::node6_parse::{parse_layout6, LAYOUT6_SCHEMA, NODE6_SCHEMA};
 #[cfg(test)]
 use crate::policy::TreeReader;
@@ -263,7 +264,7 @@ fn initialize(
         "schema": NODE6_SCHEMA,
         "id": id,
         "responsibilities": responsibilities,
-        "contract_mode": crate::ContractMode::Structural,
+        "contract_mode": ContractMode::Structural,
     }))?;
     commit(store, expected, NODE_FILE.to_owned(), bytes)
 }

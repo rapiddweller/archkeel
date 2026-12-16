@@ -8,6 +8,7 @@
 //! The permission of a type-only grant is expressed as the bindings of the provider's types; a grant that reaches
 //! no item with a binding is dropped, so it permits nothing.
 
+use crate::document::ContractMode;
 use crate::error::{invalid, ParseError};
 use crate::macros::{wrap_all, Wrap};
 use crate::model::{Component, ComponentLabel, DecidedBy, ItemId, Lifecycle, Selector};
@@ -156,7 +157,7 @@ pub(crate) fn held(field: &str) -> Option<&'static str> {
 /// root, its rules and declarations.
 pub(crate) struct NodeRead {
     pub(crate) component: Component,
-    pub(crate) contract_mode: Option<crate::ContractMode>,
+    pub(crate) contract_mode: Option<ContractMode>,
     pub(crate) rules: Vec<Rule>,
     pub(crate) declarations: Option<Declarations>,
 }

@@ -4,6 +4,7 @@
 
 //! The marker-6 grammar. The reader and the generated schema use these Rust types.
 
+use crate::document::ContractMode;
 use crate::node6_names::{
     present, ItemBinding, ModulePath, Name, OperationRef, RootPath, SafePath, Seq, Slug, Text,
     TypeName,
@@ -122,7 +123,6 @@ pub(crate) struct Operation {
     #[schemars(with = "Seq<TypeExpr, 1, false>")]
     pub(crate) errors: Option<Seq<TypeExpr, 1, false>>,
 }
-
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(extend(
@@ -489,8 +489,8 @@ ChildNode {
 });
 node!(/// The `.archkeel.json` at the repository root: adds the measuring area and the rules.
 RootNode {
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "crate::ContractMode")]
-    pub(crate) contract_mode: Option<crate::ContractMode>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "ContractMode")]
+    pub(crate) contract_mode: Option<ContractMode>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "Scan")]
     pub(crate) scan: Option<Scan>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")] #[schemars(with = "Rules")]
