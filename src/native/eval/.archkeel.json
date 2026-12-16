@@ -2269,9 +2269,7 @@
       "rationale": "Read ownership, topology, evidence and UML interfaces from Model. Explain unproven bindings with their builds and evidence (AD-4030). Cite the symbol edge reason only to explain an undecided access (AD-4054). Count an exact console binding as a user (AD-4061). Read the measured graph and the owners of observed modules. Graph members need separate permission.",
       "decided_by": "architect",
       "through": [
-        "ownership.claims",
-        "ownership.in_scope",
-        "ownership.owner_of",
+        "ownership",
         "topology.cycle_path",
         "topology.cycles_of_components",
         "topology.shortest_import_chains",
@@ -2279,8 +2277,7 @@
         "evidence.reach_sites",
         "evidence.withheld_cause",
         "evidence.withheld_hops",
-        "uml.read_uml_tree",
-        "uml.symbol_module_id"
+        "uml"
       ],
       "uses": [
         {
