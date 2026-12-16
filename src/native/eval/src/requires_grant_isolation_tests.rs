@@ -10,7 +10,7 @@ const MEMBERS: [&str; 3] = ["TEXT", "INTEGER", "BINARY"];
 
 #[test]
 fn a_build_cannot_supply_another_builds_member() {
-    let out = field_access(Proof::OtherConfiguration).unwrap();
+    let out = field_access(Proof::OtherConfiguration, false).unwrap();
     assert_eq!(verdict(&out, "REQ").0, "UNKNOWN");
     let rule = out.iter().find(|r| r.rule() == "REQ").unwrap();
     let decisions = rule.access_decisions();
@@ -146,5 +146,101 @@ fn pagination_grant_never_changes_unrelated_enum_member_verdicts() {
             kind_rows(&out).is_empty(),
             "pagination grant: {grant_pagination}"
         );
+    }
+}
+
+#[test]
+fn return_type_transport_never_grants_an_unlisted_method() {
+    for unrelated in [false, true] {
+        let mut root = node("sys");
+        root["rules"] = json!([rule("REQ", "complete_requires", json!({}))]);
+        let mut provider = node("provider");
+        provider["types"] = json!([
+            {"kind":"record", "name":"Order", "binding":"native.provider:Order",
+             "fields":[{"name":"total","type":"integer"}]},
+            {"kind":"record", "name":"Cart", "binding":"native.provider:Cart",
+             "fields":[{"name":"count","type":"integer"}]}
+        ]);
+        provider["provides"] = json!([{"id":"api","operations":[
+            {"name":"load","binding":"native.provider:load",
+             "signature":{"parameters":[],"returns":"Order"}},
+            {"name":"amount","binding":"native.provider.Order:amount"}
+        ]}]);
+        let mut consumer = node("consumer");
+        consumer["requires"] = json!([{
+            "component":"provider", "rationale":"Load an order.", "through":["api.load"]
+        }]);
+        if unrelated {
+            consumer["requires"][0]["uses"] = json!([{"type":"Cart","members":["count"]}]);
+        }
+        let mut reply = order_reply("EVD-entry", true);
+        let sites = &mut reply.facts.written_sites.as_mut().unwrap().configurations[0].sites;
+        if let Use::Operation { member, .. } = &mut sites[0].used {
+            *member = Some("amount".into());
+        }
+        let out = evaluate_reply(root, provider, consumer, reply);
+        assert_eq!(
+            verdict(&out, "REQ").0,
+            "FAIL",
+            "unrelated uses: {unrelated}"
+        );
+    }
+}
+
+#[test]
+fn same_module_alias_cannot_lend_a_method_grant_in_either_order() {
+    for reverse in [false, true] {
+        let mut root = node("sys");
+        root["rules"] = json!([rule("REQ", "complete_requires", json!({}))]);
+        let mut provider = node("provider");
+        provider["types"] = json!(["Order", "Other"].map(|name| json!({
+            "kind":"opaque", "name":name, "binding":format!("native.provider:{name}"),
+            "methods":[{"name":"amount"}]
+        })));
+        let mut consumer = node("consumer");
+        consumer["requires"] = json!([{
+            "component":"provider", "rationale":"Read only Order.", "through":[],
+            "uses":[{"type":"Order","members":["amount"]},{"type":"Other","members":[]}]
+        }]);
+        let mut reply = order_reply("EVD-entry", true);
+        let cfg = &mut reply.facts.written_sites.as_mut().unwrap().configurations[0];
+        cfg.sites.truncate(1);
+        if let Use::Operation { member, .. } = &mut cfg.sites[0].used {
+            *member = Some("amount".into());
+        }
+        let mut alias = cfg.bindings[0].clone();
+        alias.name = "Other".into();
+        cfg.bindings.push(alias);
+        if reverse {
+            cfg.bindings.reverse();
+        }
+        let out = evaluate_reply(root, provider, consumer, reply);
+        assert_eq!(verdict(&out, "REQ").0, "UNKNOWN", "reverse: {reverse}");
+    }
+}
+
+#[test]
+fn targetless_observations_do_not_discharge_partial_crossings() {
+    for reverse in [false, true] {
+        let grants =
+            json!([{"component":"provider","rationale":"Order totals.","through":["order"]}]);
+        let out = eval_profile_requires(Profile::Python, grants, true, |reply| {
+            push_python_provider_symbols(reply);
+            let mut rows = [
+                ("REF-open", None, Status::Unresolved),
+                (
+                    "REF-part",
+                    Some("app.provider.Order.total"),
+                    Status::PartiallyResolved,
+                ),
+            ];
+            if reverse {
+                rows.reverse();
+            }
+            for (id, target, status) in rows {
+                push_ref_edge(reply, id, target, status);
+            }
+        });
+        assert_eq!(verdict(&out, "REQ").0, "UNKNOWN");
     }
 }

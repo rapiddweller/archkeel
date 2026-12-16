@@ -83,6 +83,19 @@ fn unretired_capabilities(
         "Operation.signature" | "Operation.async" => {
             (sig_covered || measured) && hold.capability == SIGNATURE_CAPABILITY && signed(hold)
         }
+        // SM15 is enforced for bound opaque receivers by complete_requires.
+        "DataType.kind" => {
+            crate::selection::static_structure(contract)
+                && measured
+                && req_covered
+                && types.iter().any(|t| {
+                    t.component == hold.component
+                        && t.name == hold.item
+                        && t.lifecycle.is_none()
+                        && t.kind == DeclaredTypeKind::Opaque
+                        && t.binding.is_some()
+                })
+        }
         "DataType.fields" => {
             (sig_covered || measured)
                 && types.iter().any(|t| {
@@ -123,7 +136,7 @@ fn unretired_capabilities(
                 .decided
                 .contains(&(hold.component.clone(), hold.item.clone(), hold.field))
         }
-        // `Operation.errors`, `DataType.kind`, and `S4 layout` remain held.
+        // `Operation.errors` and `S4 layout` remain held.
         _ => false,
     };
     holds

@@ -103,6 +103,7 @@ export interface Verification {
   }[];
   kind: SnapshotKind;
   mode: "verification";
+  contract_mode?: "structural" | "static_structure";
   status: VerdictWord;
   scope: string;
   revision: { git_head: string | null; dirty: boolean; contract_revision: string | null };

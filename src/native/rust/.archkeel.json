@@ -16,9 +16,7 @@
     {
       "component": "native-build-support",
       "rationale": "rust emits build provenance metadata through build-support: emit.",
-      "through": [
-        "public.emit"
-      ]
+      "through": ["public.emit"]
     },
     {
       "component": "native-facts",
@@ -31,77 +29,72 @@
         "public.package_of",
         "digests.sha256_hex",
         "evidence-identity.stable_id",
-        "public.test_features"
+        "public.test_features",
+        "source-identity",
+        "source-snapshot",
+        "source-files",
+        "import-evidence",
+        "declarations",
+        "calls",
+        "fact-fields",
+        "producer-profile",
+        "scope-evidence",
+        "runtime-evidence",
+        "compiler-receipts",
+        "rust-settings",
+        "platform",
+        "visibility",
+        "class-members",
+        "declaration-location",
+        "module-path",
+        "compiler-import",
+        "compiler-call",
+        "value-type",
+        "signature-source",
+        "gap-scope",
+        "unique-declaration"
       ],
       "decided_by": "architect",
-      "types": [
-        "CommonData",
-        "CompilerReceipts",
-        "FactsRefusal",
-        "IntoSection",
-        "RustRequest",
-        "Unavailable"
-      ],
+      "types": ["CommonData", "FactsRefusal", "IntoSection", "RustRequest", "AnalysisCapabilities", "DartRequest", "Kind", "Part", "Provenance", "PythonRequest", "TypeScriptRequest"],
       "uses": [
         {
           "type": "Binding",
-          "members": [
-            "original_identity",
-            "reexport_definition"
-          ]
-        },
-        {
-          "type": "ModuleName",
-          "members": [
-            "as_str"
-          ]
-        },
-        {
-          "type": "Record",
-          "members": [
-            "callable_mut",
-            "fact_id",
-            "import_mut",
-            "payload"
-          ]
+          "members": ["original_identity", "reexport_definition"]
         },
         {
           "type": "Reply",
-          "members": [
-            "collection_mut"
-          ]
+          "members": ["collection_mut"]
         },
         {
           "type": "OperationAnchor",
-          "members": [
-            "of"
-          ]
-        },
-        {
-          "type": "RuntimeSite",
-          "members": [
-            "exact"
-          ]
+          "members": ["of"]
         },
         {
           "type": "RuntimeSiteKind",
-          "members": [
-            "RustDispatch"
-          ]
+          "members": ["RustDispatch"]
+        },
+        {
+          "type": "Facts",
+          "members": ["capabilities", "direct_calls", "evidence", "files", "inputs", "profile_limits", "scope_premise", "sections", "written_sites"]
+        },
+        {
+          "type": "Record",
+          "members": ["callable_mut", "fact_id", "import_mut", "payload", "evidence_ids", "compiler_facts_refusal", "unknown_gap"]
+        },
+        {
+          "type": "Request",
+          "members": ["protocol_version", "resolver", "scope", "snapshot", "excludes_test_sources"]
+        },
+        {
+          "type": "Profile",
+          "members": ["as_str"]
         }
       ]
     },
     {
       "component": "native-snapshot",
       "rationale": "Read the snapshot, verify compiler receipts and attach the physical line counts (AD-1870).",
-      "through": [
-        "public.basename",
-        "public.dirname",
-        "public.is_outside",
-        "public.join",
-        "public.normpath",
-        "public.within"
-      ],
+      "through": ["public.basename", "public.dirname", "public.is_outside", "public.join", "public.normpath", "public.within"],
       "decided_by": "architect",
       "uses": [
         {
@@ -116,23 +109,21 @@
             "problems",
             "read",
             "select",
-            "size_gap"
+            "size_gap",
+            "inputs",
+            "listing",
+            "real"
           ]
         }
-      ]
+      ],
+      "types": ["Entry", "Hidden", "RootCheck"]
     },
     {
       "component": "native-wire",
       "rationale": "rust speaks the collector wire only through the wire crate: assemble, encode_stream.",
-      "through": [
-        "public.assemble",
-        "public.encode_stream"
-      ],
+      "through": ["public.assemble", "public.encode_stream", "stream-records", "stream-sections", "trailer"],
       "decided_by": "agent",
-      "types": [
-        "SectionSink",
-        "Tail"
-      ]
+      "types": ["Head", "Sections", "TypedSections"]
     }
   ],
   "decided_by": "architect",
@@ -143,131 +134,19 @@
       "operations": [
         {
           "name": "check",
-          "binding": "native.archkeel_rust_collector:check",
-          "signature": {
-            "parameters": [
-              {
-                "name": "facts",
-                "type": "native-facts.Facts"
-              },
-              {
-                "name": "snapshot",
-                "type": {
-                  "optional": {
-                    "tuple": [
-                      "text",
-                      "bool",
-                      "bool"
-                    ]
-                  }
-                }
-              }
-            ],
-            "returns": {
-              "result": [
-                "unit",
-                "text"
-              ]
-            }
-          }
+          "binding": "native.archkeel_rust_collector:check"
         },
         {
           "name": "encoded_reply",
-          "binding": "native.archkeel_rust_collector:encoded_reply",
-          "signature": {
-            "parameters": [
-              {
-                "name": "request",
-                "type": "native-facts.RustRequest"
-              },
-              {
-                "name": "provenance",
-                "type": "native-facts.Provenance"
-              },
-              {
-                "name": "version",
-                "type": "native-facts.Version"
-              }
-            ],
-            "returns": {
-              "result": [
-                "bytes",
-                "text"
-              ]
-            }
-          }
+          "binding": "native.archkeel_rust_collector:encoded_reply"
         },
         {
           "name": "provenance",
-          "binding": "native.archkeel_rust_collector:provenance",
-          "signature": {
-            "parameters": [],
-            "returns": "native-facts.Provenance"
-          }
+          "binding": "native.archkeel_rust_collector:provenance"
         },
         {
           "name": "typed_reply",
-          "binding": "native.archkeel_rust_collector:typed_reply",
-          "signature": {
-            "parameters": [
-              {
-                "name": "request",
-                "type": "native-facts.RustRequest"
-              },
-              {
-                "name": "provenance",
-                "type": "native-facts.Provenance"
-              },
-              {
-                "name": "version",
-                "type": "native-facts.Version"
-              },
-              {
-                "name": "receipts",
-                "type": {
-                  "optional": {
-                    "result": [
-                      "native-facts.CompilerReceipts",
-                      "native-facts.FactsRefusal"
-                    ]
-                  }
-                }
-              },
-              {
-                "name": "members",
-                "type": {
-                  "optional": {
-                    "result": [
-                      "WorkspaceMembers",
-                      "text"
-                    ]
-                  }
-                }
-              },
-              {
-                "name": "analysis",
-                "type": {
-                  "list": {
-                    "tuple": [
-                      "native-facts.Config",
-                      {
-                        "map": [
-                          "text",
-                          "text"
-                        ]
-                      }
-                    ]
-                  }
-                }
-              }
-            ],
-            "returns": {
-              "result": [
-                "native-facts.Reply",
-                "text"
-              ]
-            }
-          }
+          "binding": "native.archkeel_rust_collector:typed_reply"
         }
       ]
     }

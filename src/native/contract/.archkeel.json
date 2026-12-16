@@ -8,11 +8,7 @@
     "Hold the rule kinds with their fields and versions, and the declarations: premises, window patterns, trojan horse reach and the UML target.",
     "Generate the schema of the node grammar from its types."
   ],
-  "forbidden_responsibilities": [
-    "Evaluating a rule, using a source fact or a source id, or depending on `archkeel-facts`.",
-    "Reading a source file or a project file of the scanned repository.",
-    "Writing contract bytes by any path other than the Writer."
-  ],
+  "forbidden_responsibilities": ["Evaluating a rule, using a source fact or a source id, or depending on `archkeel-facts`.", "Reading a source file or a project file of the scanned repository.", "Writing contract bytes by any path other than the Writer."],
   "layer": "contract",
   "provides": [
     {
@@ -20,222 +16,342 @@
       "operations": [
         {
           "name": "assemble_directory_tree",
-          "binding": "native.archkeel_contract.policy:assemble_directory_tree",
-          "signature": {
-            "parameters": [
-              {
-                "name": "reader",
-                "type": "TreeReader"
-              }
-            ],
-            "returns": {
-              "result": [
-                "ContractTree",
-                "TreeError"
-              ]
-            }
-          }
+          "binding": "native.archkeel_contract.policy:assemble_directory_tree"
         },
         {
           "name": "bare_reference",
-          "binding": "native.archkeel_contract:bare_reference",
-          "signature": {
-            "parameters": [
-              {
-                "name": "entity",
-                "type": "Entity"
-              }
-            ],
-            "returns": "bool"
-          }
+          "binding": "native.archkeel_contract:bare_reference"
         },
         {
           "name": "declaration_forms",
-          "binding": "native.archkeel_contract:declaration_forms",
-          "signature": {
-            "parameters": [],
-            "returns": {
-              "list": "DeclarationForm"
-            }
-          }
+          "binding": "native.archkeel_contract:declaration_forms"
         },
         {
           "name": "declared_premise_id",
-          "binding": "native.archkeel_contract:declared_premise_id",
-          "signature": {
-            "parameters": [
-              {
-                "name": "contract",
-                "type": "Contract"
-              },
-              {
-                "name": "name",
-                "type": "PremiseName"
-              }
-            ],
-            "returns": {
-              "optional": "text"
-            }
-          }
+          "binding": "native.archkeel_contract:declared_premise_id"
         },
         {
           "name": "edit_contract",
-          "binding": "native.archkeel_contract:edit_contract",
-          "signature": {
-            "parameters": [
-              {
-                "name": "store",
-                "type": "ContractStore"
-              },
-              {
-                "name": "expected",
-                "type": "text"
-              },
-              {
-                "name": "edit",
-                "type": "bytes"
-              }
-            ],
-            "returns": {
-              "result": [
-                "Receipt",
-                "WriteError"
-              ]
-            }
-          }
+          "binding": "native.archkeel_contract:edit_contract"
         },
         {
           "name": "head_of",
-          "binding": "native.archkeel_contract:head_of",
-          "signature": {
-            "parameters": [
-              {
-                "name": "rule",
-                "type": "Rule"
-              }
-            ],
-            "returns": "RuleHead"
-          }
+          "binding": "native.archkeel_contract:head_of"
         },
         {
           "name": "kind_of",
-          "binding": "native.archkeel_contract:kind_of",
-          "signature": {
-            "parameters": [
-              {
-                "name": "rule",
-                "type": "Rule"
-              }
-            ],
-            "returns": "RuleKind"
-          }
+          "binding": "native.archkeel_contract:kind_of"
         },
         {
           "name": "merge_targets",
-          "binding": "native.archkeel_contract:merge_targets",
-          "signature": {
-            "parameters": [
-              {
-                "name": "parts",
-                "type": {
-                  "list": "Target"
-                }
-              }
-            ],
-            "returns": {
-              "optional": "Target"
-            }
-          }
+          "binding": "native.archkeel_contract:merge_targets"
         },
         {
           "name": "premise_word",
-          "binding": "native.archkeel_contract:premise_word",
-          "signature": {
-            "parameters": [
-              {
-                "name": "name",
-                "type": "PremiseName"
-              }
-            ],
-            "returns": "text"
-          }
+          "binding": "native.archkeel_contract:premise_word"
         },
         {
           "name": "provenance_paths",
-          "binding": "native.archkeel_contract.policy:provenance_paths",
-          "signature": {
-            "parameters": [
-              {
-                "name": "contract",
-                "type": "Contract"
-              }
-            ],
-            "returns": {
-              "set": "text"
-            }
-          }
+          "binding": "native.archkeel_contract.policy:provenance_paths"
         },
         {
           "name": "rule_components",
-          "binding": "native.archkeel_contract:rule_components",
-          "signature": {
-            "parameters": [
-              {
-                "name": "rule",
-                "type": "Rule"
-              }
-            ],
-            "returns": {
-              "optional": {
-                "list": "ComponentLabel"
-              }
-            }
-          }
+          "binding": "native.archkeel_contract:rule_components"
         },
         {
           "name": "rule_forms",
-          "binding": "native.archkeel_contract:rule_forms",
-          "signature": {
-            "parameters": [],
-            "returns": {
-              "list": "RuleForm"
-            }
-          }
+          "binding": "native.archkeel_contract:rule_forms"
         },
         {
           "name": "tree_revision",
-          "binding": "native.archkeel_contract:tree_revision",
-          "signature": {
-            "parameters": [
-              {
-                "name": "tree",
-                "type": "ContractTree"
-              },
-              {
-                "name": "reader",
-                "type": "TreeReader"
-              }
-            ],
-            "returns": {
-              "result": [
-                "text",
-                "WriteError"
-              ]
-            }
-          }
+          "binding": "native.archkeel_contract:tree_revision"
         },
         {
           "name": "uml_target_id",
-          "binding": "native.archkeel_contract:uml_target_id",
-          "signature": {
-            "parameters": [
-              {
-                "name": "contract_path",
-                "type": "text"
-              }
-            ],
-            "returns": "ItemId"
-          }
+          "binding": "native.archkeel_contract:uml_target_id"
+        }
+      ]
+    },
+    {
+      "id": "component-definition",
+      "operations": [],
+      "uses": [
+        {
+          "type": "Component",
+          "members": [
+            "id",
+            "label",
+            "requires",
+            "public",
+            "exact_modules",
+            "lifecycle",
+            "decided_by",
+            "display_name",
+            "forbidden_responsibilities",
+            "layer",
+            "owns",
+            "path",
+            "planned",
+            "responsibilities",
+            "scan",
+            "claiming"
+          ]
+        },
+        {
+          "type": "Requirement",
+          "members": [
+            "component",
+            "through",
+            "uses",
+            "effective_selectors",
+            "constant_bindings",
+            "operation_and_module_ports",
+            "type_bindings",
+            "granted_operations",
+            "required",
+            "rationale",
+            "decided_by"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "contract-tree",
+      "operations": [],
+      "uses": [
+        {
+          "type": "ContractTree",
+          "members": ["contract", "revision", "mounts", "comparison", "documents", "excluded", "holds", "root", "skipped_node_files"]
+        },
+        {
+          "type": "ContractRevision",
+          "members": ["digest", "files"]
+        },
+        {
+          "type": "ScanScope",
+          "members": ["language", "namespace", "roots", "tsconfig"]
+        },
+        {
+          "type": "Receipt",
+          "members": ["revision", "files"]
+        },
+        {
+          "type": "RuleForm",
+          "members": ["kind", "need", "required", "optional", "head"]
+        }
+      ]
+    },
+    {
+      "id": "rule-metadata",
+      "operations": [],
+      "uses": [
+        {
+          "type": "RuleHead",
+          "members": ["decided_by", "id", "provenance", "rationale"]
+        },
+        {
+          "type": "FixedRuntimeLoadRule",
+          "members": ["Standalone", "SystemPart", "id", "windows_id"]
+        },
+        {
+          "type": "Declarations",
+          "members": ["public_api", "uml", "premises", "window_patterns", "fixed_runtime_load", "compat", "trojan_horse_reach"]
+        },
+        {
+          "type": "ContractDigest",
+          "members": ["as_text"]
+        }
+      ]
+    },
+    {
+      "id": "review",
+      "operations": [],
+      "uses": [
+        {
+          "type": "DeclaredPremise",
+          "members": ["id", "name"]
+        },
+        {
+          "type": "Hold",
+          "members": ["capability", "component", "item", "field"]
+        }
+      ]
+    },
+    {
+      "id": "windows",
+      "operations": [],
+      "uses": [
+        {
+          "type": "WindowPattern",
+          "members": ["window_kind", "site", "decided_by", "approved_by", "authored_by", "rationale", "entry_digest", "expected", "digest_matches", "id", "premise_id"]
+        }
+      ]
+    },
+    {
+      "id": "rule-inputs",
+      "operations": [],
+      "uses": [
+        {
+          "type": "CompleteRequires",
+          "members": ["include_type_checking"]
+        },
+        {
+          "type": "ConstructSelector",
+          "members": ["role", "literal", "member", "receiver"]
+        },
+        {
+          "type": "ExternalDependencyScope",
+          "members": ["allowed_sources", "dependency", "exact_sources"]
+        },
+        {
+          "type": "ExternalUser",
+          "members": ["consumer", "rationale", "symbol"]
+        },
+        {
+          "type": "FileSize",
+          "members": ["head", "max_lines"]
+        },
+        {
+          "type": "ForbiddenConstruct",
+          "members": ["origin_profile", "selector", "kind", "type_ignore", "allowed_sources", "allowed_type_ignores", "constructs", "exact_sources", "head", "source"]
+        },
+        {
+          "type": "ForbiddenDependency",
+          "members": ["allowed_sources", "include_type_checking", "indirect", "source", "source_match", "source_symbol_only", "target", "target_kind", "target_match", "target_symbol"]
+        },
+        {
+          "type": "InterfaceBoundary",
+          "members": ["include_type_checking", "module_object_grants"]
+        },
+        {
+          "type": "LayerOrder",
+          "members": ["components", "layers", "head"]
+        },
+        {
+          "type": "ModuleObjectGrant",
+          "members": ["source_module", "target_module"]
+        },
+        {
+          "type": "NoComponentCycles",
+          "members": ["components", "level"]
+        },
+        {
+          "type": "RootLayout",
+          "members": ["allowed_children", "root"]
+        },
+        {
+          "type": "SelectorRole",
+          "members": ["word"]
+        },
+        {
+          "type": "SiblingIsolation",
+          "members": ["include_type_checking", "members"]
+        },
+        {
+          "type": "SourceRule",
+          "members": ["source"]
+        },
+        {
+          "type": "TypeIgnore",
+          "members": ["line", "qualified_name", "statement", "tag"]
+        },
+        {
+          "type": "UnusedPublic",
+          "members": ["external_users", "kinds", "item_kinds", "source"]
+        }
+      ]
+    },
+    {
+      "id": "uml-target",
+      "operations": [],
+      "uses": [
+        {
+          "type": "Entity",
+          "members": ["visibility", "signature", "kind", "presence", "annotation", "id", "initializer", "language", "modifiers", "parent_id", "qualified_name"]
+        },
+        {
+          "type": "Parameter",
+          "members": ["annotation", "default", "default_known", "kind", "name"]
+        },
+        {
+          "type": "Relationship",
+          "members": ["id", "kind", "source_id", "target_id"]
+        },
+        {
+          "type": "Signature",
+          "members": ["parameters", "returns"]
+        },
+        {
+          "type": "Target",
+          "members": ["entities", "relationships", "entity", "scope", "scopes"]
+        },
+        {
+          "type": "TargetScope",
+          "members": ["entity_kinds", "mode", "relationship_kinds", "scope_id"]
+        },
+        {
+          "type": "Visibility",
+          "members": ["basis", "kind", "spelling"]
+        }
+      ]
+    },
+    {
+      "id": "provenance",
+      "operations": [],
+      "uses": [
+        {
+          "type": "OperationWitness",
+          "members": ["ExactOperation", "PythonWriter", "anchor"]
+        },
+        {
+          "type": "TrojanHorseReach",
+          "members": [
+            "changes",
+            "covers",
+            "id",
+            "loads",
+            "module",
+            "rationale",
+            "scope",
+            "site_count",
+            "site_name",
+            "statement",
+            "trojan_horse",
+            "user_code",
+            "line"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "contract-queries",
+      "operations": [],
+      "uses": [
+        {
+          "type": "Contract",
+          "members": [
+            "default_conformity",
+            "components",
+            "rules",
+            "declarations",
+            "digest",
+            "signatures",
+            "declared_types",
+            "declared_constants",
+            "contract_mode",
+            "declares_conformity",
+            "needs_conformity"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "signature-metadata",
+      "operations": [],
+      "uses": [
+        {
+          "type": "DeclaredSignature",
+          "members": ["component", "operation", "declaration", "binding", "parameters", "returns", "is_async", "errors"]
         }
       ]
     }
@@ -244,7 +360,12 @@
     {
       "kind": "opaque",
       "name": "CompleteRequires",
-      "binding": "native.archkeel_contract:CompleteRequires"
+      "binding": "native.archkeel_contract:CompleteRequires",
+      "methods": [
+        {
+          "name": "include_type_checking"
+        }
+      ]
     },
     {
       "kind": "opaque",
@@ -257,100 +378,74 @@
       "binding": "native.archkeel_contract:Component",
       "methods": [
         {
-          "name": "id",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Component"
-              }
-            ],
-            "returns": "ItemId"
-          }
+          "name": "id"
         },
         {
-          "name": "label",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Component"
-              }
-            ],
-            "returns": "ComponentLabel"
-          }
+          "name": "label"
         },
         {
-          "name": "requires",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Component"
-              }
-            ],
-            "returns": {
-              "optional": {
-                "list": "Requirement"
-              }
-            }
-          }
+          "name": "requires"
         },
         {
-          "name": "public",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Component"
-              }
-            ],
-            "returns": {
-              "optional": {
-                "list": "Selector"
-              }
-            }
-          }
+          "name": "public"
         },
         {
-          "name": "exact_modules",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Component"
-              }
-            ],
-            "returns": {
-              "list": "Package"
-            }
-          }
+          "name": "exact_modules"
         },
         {
-          "name": "lifecycle",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Component"
-              }
-            ],
-            "returns": {
-              "optional": "Lifecycle"
-            }
-          }
+          "name": "lifecycle"
+        },
+        {
+          "name": "decided_by"
+        },
+        {
+          "name": "display_name"
+        },
+        {
+          "name": "forbidden_responsibilities"
+        },
+        {
+          "name": "layer"
+        },
+        {
+          "name": "owns"
+        },
+        {
+          "name": "path"
+        },
+        {
+          "name": "planned"
+        },
+        {
+          "name": "responsibilities"
+        },
+        {
+          "name": "scan"
+        },
+        {
+          "name": "claiming"
         }
       ]
     },
     {
       "kind": "opaque",
       "name": "ComponentLabel",
-      "binding": "native.archkeel_contract:ComponentLabel"
+      "binding": "native.archkeel_contract:ComponentLabel",
+      "methods": [
+        {
+          "name": "as_text"
+        }
+      ]
     },
     {
       "kind": "opaque",
       "name": "ConstructKind",
-      "binding": "native.archkeel_contract:ConstructKind"
+      "binding": "native.archkeel_contract:ConstructKind",
+      "methods": [
+        {
+          "name": "word"
+        }
+      ]
     },
     {
       "kind": "opaque",
@@ -358,18 +453,16 @@
       "binding": "native.archkeel_contract:ConstructSelector",
       "methods": [
         {
-          "name": "role",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "ConstructSelector"
-              }
-            ],
-            "returns": {
-              "optional": "SelectorRole"
-            }
-          }
+          "name": "role"
+        },
+        {
+          "name": "literal"
+        },
+        {
+          "name": "member"
+        },
+        {
+          "name": "receiver"
         }
       ]
     },
@@ -379,148 +472,68 @@
       "binding": "native.archkeel_contract:Contract",
       "methods": [
         {
-          "name": "default_conformity",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Contract"
-              }
-            ],
-            "returns": {
-              "optional": "Rule"
-            }
-          }
+          "name": "default_conformity"
         },
         {
-          "name": "components",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Contract"
-              }
-            ],
-            "returns": {
-              "list": "Component"
-            }
-          }
+          "name": "components"
         },
         {
-          "name": "rules",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Contract"
-              }
-            ],
-            "returns": {
-              "list": "Rule"
-            }
-          }
+          "name": "rules"
         },
         {
-          "name": "declarations",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Contract"
-              }
-            ],
-            "returns": {
-              "optional": "Declarations"
-            }
-          }
+          "name": "declarations"
         },
         {
-          "name": "digest",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Contract"
-              }
-            ],
-            "returns": "ContractDigest"
-          }
+          "name": "digest"
         },
         {
-          "name": "signatures",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Contract"
-              }
-            ],
-            "returns": {
-              "list": "DeclaredSignature"
-            }
-          }
+          "name": "signatures"
         },
         {
-          "name": "declared_types",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Contract"
-              }
-            ],
-            "returns": {
-              "list": "DeclaredTypeSpec"
-            }
-          }
+          "name": "declared_types"
         },
         {
-          "name": "declared_constants",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Contract"
-              }
-            ],
-            "returns": {
-              "list": "DeclaredConstant"
-            }
-          }
+          "name": "declared_constants"
         },
         {
-          "name": "contract_mode",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Contract"
-              }
-            ],
-            "returns": {
-              "optional": "ContractMode"
-            }
-          }
+          "name": "contract_mode"
+        },
+        {
+          "name": "declares_conformity"
+        },
+        {
+          "name": "needs_conformity"
         }
       ]
     },
     {
       "kind": "opaque",
       "name": "ContractDigest",
-      "binding": "native.archkeel_contract.model:ContractDigest"
+      "binding": "native.archkeel_contract.model:ContractDigest",
+      "methods": [
+        {
+          "name": "as_text"
+        }
+      ]
     },
     {
       "kind": "enumeration",
       "name": "ContractMode",
       "binding": "native.archkeel_contract:ContractMode",
-      "values": [
-        "Structural"
-      ]
+      "values": ["Structural", "StaticStructure"]
     },
     {
       "kind": "opaque",
       "name": "ContractRevision",
-      "binding": "native.archkeel_contract.policy.revision:ContractRevision"
+      "binding": "native.archkeel_contract.policy.revision:ContractRevision",
+      "methods": [
+        {
+          "name": "digest"
+        },
+        {
+          "name": "files"
+        }
+      ]
     },
     {
       "kind": "opaque",
@@ -533,42 +546,31 @@
       "binding": "native.archkeel_contract.policy:ContractTree",
       "methods": [
         {
-          "name": "contract",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "ContractTree"
-              }
-            ],
-            "returns": "Contract"
-          }
+          "name": "contract"
         },
         {
-          "name": "revision",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "ContractTree"
-              }
-            ],
-            "returns": "ContractRevision"
-          }
+          "name": "revision"
         },
         {
-          "name": "mounts",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "ContractTree"
-              }
-            ],
-            "returns": {
-              "list": "InsideMount"
-            }
-          }
+          "name": "mounts"
+        },
+        {
+          "name": "comparison"
+        },
+        {
+          "name": "documents"
+        },
+        {
+          "name": "excluded"
+        },
+        {
+          "name": "holds"
+        },
+        {
+          "name": "root"
+        },
+        {
+          "name": "skipped_node_files"
         }
       ]
     },
@@ -593,74 +595,25 @@
       "binding": "native.archkeel_contract.model_declarations:Declarations",
       "methods": [
         {
-          "name": "public_api",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Declarations"
-              }
-            ],
-            "returns": {
-              "list": "Selector"
-            }
-          }
+          "name": "public_api"
         },
         {
-          "name": "uml",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Declarations"
-              }
-            ],
-            "returns": {
-              "optional": "Target"
-            }
-          }
+          "name": "uml"
         },
         {
-          "name": "premises",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Declarations"
-              }
-            ],
-            "returns": {
-              "list": "DeclaredPremise"
-            }
-          }
+          "name": "premises"
         },
         {
-          "name": "window_patterns",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Declarations"
-              }
-            ],
-            "returns": {
-              "list": "WindowPattern"
-            }
-          }
+          "name": "window_patterns"
         },
         {
-          "name": "fixed_runtime_load",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Declarations"
-              }
-            ],
-            "returns": {
-              "list": "FixedRuntimeLoadRule"
-            }
-          }
+          "name": "fixed_runtime_load"
+        },
+        {
+          "name": "compat"
+        },
+        {
+          "name": "trojan_horse_reach"
         }
       ]
     },
@@ -736,7 +689,15 @@
     {
       "kind": "opaque",
       "name": "DeclaredPremise",
-      "binding": "native.archkeel_contract.premises:DeclaredPremise"
+      "binding": "native.archkeel_contract.premises:DeclaredPremise",
+      "methods": [
+        {
+          "name": "id"
+        },
+        {
+          "name": "name"
+        }
+      ]
     },
     {
       "kind": "record",
@@ -867,13 +828,7 @@
       "kind": "enumeration",
       "name": "DeclaredTypeKind",
       "binding": "native.archkeel_contract:DeclaredTypeKind",
-      "values": [
-        "Alias",
-        "Opaque",
-        "External",
-        "Record",
-        "Enumeration"
-      ]
+      "values": ["Alias", "Opaque", "External", "Record", "Enumeration"]
     },
     {
       "kind": "record",
@@ -922,6 +877,14 @@
             "optional": "Lifecycle"
           }
         }
+      ],
+      "methods": [
+        {
+          "name": "checks_members"
+        },
+        {
+          "name": "declares_method"
+        }
       ]
     },
     {
@@ -947,83 +910,110 @@
       "binding": "native.archkeel_contract:Entity",
       "methods": [
         {
-          "name": "visibility",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Entity"
-              }
-            ],
-            "returns": {
-              "optional": "Visibility"
-            }
-          }
+          "name": "visibility"
         },
         {
-          "name": "signature",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Entity"
-              }
-            ],
-            "returns": {
-              "optional": "Signature"
-            }
-          }
+          "name": "signature"
         },
         {
-          "name": "kind",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Entity"
-              }
-            ],
-            "returns": "EntityKind"
-          }
+          "name": "kind"
         },
         {
-          "name": "presence",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Entity"
-              }
-            ],
-            "returns": "PresenceKind"
-          }
+          "name": "presence"
+        },
+        {
+          "name": "annotation"
+        },
+        {
+          "name": "id"
+        },
+        {
+          "name": "initializer"
+        },
+        {
+          "name": "language"
+        },
+        {
+          "name": "modifiers"
+        },
+        {
+          "name": "parent_id"
+        },
+        {
+          "name": "qualified_name"
         }
       ]
     },
     {
       "kind": "opaque",
       "name": "EntityKind",
-      "binding": "native.archkeel_contract:EntityKind"
+      "binding": "native.archkeel_contract:EntityKind",
+      "methods": [
+        {
+          "name": "word"
+        }
+      ]
     },
     {
       "kind": "opaque",
       "name": "ExternalDependencyScope",
-      "binding": "native.archkeel_contract:ExternalDependencyScope"
+      "binding": "native.archkeel_contract:ExternalDependencyScope",
+      "methods": [
+        {
+          "name": "allowed_sources"
+        },
+        {
+          "name": "dependency"
+        },
+        {
+          "name": "exact_sources"
+        }
+      ]
     },
     {
       "kind": "opaque",
       "name": "ExternalUser",
-      "binding": "native.archkeel_contract.unused_public:ExternalUser"
+      "binding": "native.archkeel_contract.unused_public:ExternalUser",
+      "methods": [
+        {
+          "name": "consumer"
+        },
+        {
+          "name": "rationale"
+        },
+        {
+          "name": "symbol"
+        }
+      ]
     },
     {
       "kind": "opaque",
       "name": "FileSize",
-      "binding": "native.archkeel_contract:FileSize"
+      "binding": "native.archkeel_contract:FileSize",
+      "methods": [
+        {
+          "name": "head"
+        },
+        {
+          "name": "max_lines"
+        },
+        {
+          "name": "source"
+        }
+      ]
     },
     {
       "kind": "opaque",
       "name": "FileSource",
-      "binding": "native.archkeel_contract:FileSource"
+      "binding": "native.archkeel_contract:FileSource",
+      "methods": [
+        {
+          "name": "exclude"
+        },
+        {
+          "name": "include"
+        }
+      ]
     },
     {
       "kind": "enumeration",
@@ -1040,6 +1030,14 @@
             }
           ]
         }
+      ],
+      "methods": [
+        {
+          "name": "id"
+        },
+        {
+          "name": "windows_id"
+        }
       ]
     },
     {
@@ -1048,63 +1046,73 @@
       "binding": "native.archkeel_contract:ForbiddenConstruct",
       "methods": [
         {
-          "name": "origin_profile",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "ForbiddenConstruct"
-              }
-            ],
-            "returns": {
-              "optional": "text"
-            }
-          }
+          "name": "origin_profile"
         },
         {
-          "name": "selector",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "ForbiddenConstruct"
-              }
-            ],
-            "returns": "ConstructSelector"
-          }
+          "name": "selector"
         },
         {
-          "name": "kind",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "ForbiddenConstruct"
-              }
-            ],
-            "returns": "ConstructKind"
-          }
+          "name": "kind"
         },
         {
-          "name": "type_ignore",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "ForbiddenConstruct"
-              }
-            ],
-            "returns": {
-              "optional": "TypeIgnore"
-            }
-          }
+          "name": "type_ignore"
+        },
+        {
+          "name": "allowed_sources"
+        },
+        {
+          "name": "allowed_type_ignores"
+        },
+        {
+          "name": "constructs"
+        },
+        {
+          "name": "exact_sources"
+        },
+        {
+          "name": "head"
+        },
+        {
+          "name": "source"
         }
       ]
     },
     {
       "kind": "opaque",
       "name": "ForbiddenDependency",
-      "binding": "native.archkeel_contract:ForbiddenDependency"
+      "binding": "native.archkeel_contract:ForbiddenDependency",
+      "methods": [
+        {
+          "name": "allowed_sources"
+        },
+        {
+          "name": "include_type_checking"
+        },
+        {
+          "name": "indirect"
+        },
+        {
+          "name": "source"
+        },
+        {
+          "name": "source_match"
+        },
+        {
+          "name": "source_symbol_only"
+        },
+        {
+          "name": "target"
+        },
+        {
+          "name": "target_kind"
+        },
+        {
+          "name": "target_match"
+        },
+        {
+          "name": "target_symbol"
+        }
+      ]
     },
     {
       "kind": "record",
@@ -1132,22 +1140,54 @@
     {
       "kind": "opaque",
       "name": "InsideMount",
-      "binding": "native.archkeel_contract.policy:InsideMount"
+      "binding": "native.archkeel_contract.policy:InsideMount",
+      "methods": [
+        {
+          "name": "contract"
+        },
+        {
+          "name": "parent"
+        }
+      ]
     },
     {
       "kind": "opaque",
       "name": "InterfaceBoundary",
-      "binding": "native.archkeel_contract:InterfaceBoundary"
+      "binding": "native.archkeel_contract:InterfaceBoundary",
+      "methods": [
+        {
+          "name": "include_type_checking"
+        },
+        {
+          "name": "module_object_grants"
+        }
+      ]
     },
     {
       "kind": "opaque",
       "name": "ItemId",
-      "binding": "native.archkeel_contract:ItemId"
+      "binding": "native.archkeel_contract:ItemId",
+      "methods": [
+        {
+          "name": "as_text"
+        }
+      ]
     },
     {
       "kind": "opaque",
       "name": "LayerOrder",
-      "binding": "native.archkeel_contract:LayerOrder"
+      "binding": "native.archkeel_contract:LayerOrder",
+      "methods": [
+        {
+          "name": "components"
+        },
+        {
+          "name": "layers"
+        },
+        {
+          "name": "head"
+        }
+      ]
     },
     {
       "kind": "opaque",
@@ -1185,12 +1225,28 @@
     {
       "kind": "opaque",
       "name": "ModuleObjectGrant",
-      "binding": "native.archkeel_contract.model:ModuleObjectGrant"
+      "binding": "native.archkeel_contract.model:ModuleObjectGrant",
+      "methods": [
+        {
+          "name": "source_module"
+        },
+        {
+          "name": "target_module"
+        }
+      ]
     },
     {
       "kind": "opaque",
       "name": "NoComponentCycles",
-      "binding": "native.archkeel_contract:NoComponentCycles"
+      "binding": "native.archkeel_contract:NoComponentCycles",
+      "methods": [
+        {
+          "name": "components"
+        },
+        {
+          "name": "level"
+        }
+      ]
     },
     {
       "kind": "opaque",
@@ -1234,17 +1290,44 @@
             }
           ]
         }
+      ],
+      "methods": [
+        {
+          "name": "anchor"
+        }
       ]
     },
     {
       "kind": "opaque",
       "name": "Package",
-      "binding": "native.archkeel_contract:Package"
+      "binding": "native.archkeel_contract:Package",
+      "methods": [
+        {
+          "name": "as_text"
+        }
+      ]
     },
     {
       "kind": "opaque",
       "name": "Parameter",
-      "binding": "native.archkeel_contract.model_uml:Parameter"
+      "binding": "native.archkeel_contract.model_uml:Parameter",
+      "methods": [
+        {
+          "name": "annotation"
+        },
+        {
+          "name": "default"
+        },
+        {
+          "name": "default_known"
+        },
+        {
+          "name": "kind"
+        },
+        {
+          "name": "name"
+        }
+      ]
     },
     {
       "kind": "opaque",
@@ -1255,11 +1338,7 @@
       "kind": "enumeration",
       "name": "PremiseName",
       "binding": "native.archkeel_contract:PremiseName",
-      "values": [
-        "StandardLibraryUnchanged",
-        "UserCodeOutsideProduct",
-        "StaticPagesServedFromTheirDirectory"
-      ]
+      "values": ["StandardLibraryUnchanged", "UserCodeOutsideProduct", "StaticPagesServedFromTheirDirectory"]
     },
     {
       "kind": "opaque",
@@ -1269,17 +1348,18 @@
     {
       "kind": "opaque",
       "name": "PublicItemKind",
-      "binding": "native.archkeel_contract:PublicItemKind"
+      "binding": "native.archkeel_contract:PublicItemKind",
+      "methods": [
+        {
+          "name": "word"
+        }
+      ]
     },
     {
       "kind": "enumeration",
       "name": "ReadFailure",
       "binding": "native.archkeel_contract.policy:ReadFailure",
-      "values": [
-        "Unreadable",
-        "Escape",
-        "TooMany"
-      ]
+      "values": ["Unreadable", "Escape", "TooMany"]
     },
     {
       "kind": "record",
@@ -1301,12 +1381,34 @@
     {
       "kind": "opaque",
       "name": "Relationship",
-      "binding": "native.archkeel_contract:Relationship"
+      "binding": "native.archkeel_contract:Relationship",
+      "methods": [
+        {
+          "name": "id"
+        },
+        {
+          "name": "kind"
+        },
+        {
+          "name": "source_id"
+        },
+        {
+          "name": "target_id"
+        },
+        {
+          "name": "through"
+        }
+      ]
     },
     {
       "kind": "opaque",
       "name": "RelationshipKind",
-      "binding": "native.archkeel_contract:RelationshipKind"
+      "binding": "native.archkeel_contract:RelationshipKind",
+      "methods": [
+        {
+          "name": "word"
+        }
+      ]
     },
     {
       "kind": "opaque",
@@ -1314,58 +1416,37 @@
       "binding": "native.archkeel_contract:Requirement",
       "methods": [
         {
-          "name": "component",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Requirement"
-              }
-            ],
-            "returns": "ComponentLabel"
-          }
+          "name": "component"
         },
         {
-          "name": "through",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Requirement"
-              }
-            ],
-            "returns": {
-              "list": "Selector"
-            }
-          }
+          "name": "through"
         },
         {
-          "name": "uses",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Requirement"
-              }
-            ],
-            "returns": {
-              "list": "MemberUse"
-            }
-          }
+          "name": "uses"
         },
         {
-          "name": "effective_selectors",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Requirement"
-              }
-            ],
-            "returns": {
-              "list": "text"
-            }
-          }
+          "name": "effective_selectors"
+        },
+        {
+          "name": "constant_bindings"
+        },
+        {
+          "name": "operation_and_module_ports"
+        },
+        {
+          "name": "type_bindings"
+        },
+        {
+          "name": "granted_operations"
+        },
+        {
+          "name": "required"
+        },
+        {
+          "name": "decided_by"
+        },
+        {
+          "name": "rationale"
         }
       ]
     },
@@ -1396,7 +1477,15 @@
     {
       "kind": "opaque",
       "name": "RootLayout",
-      "binding": "native.archkeel_contract:RootLayout"
+      "binding": "native.archkeel_contract:RootLayout",
+      "methods": [
+        {
+          "name": "allowed_children"
+        },
+        {
+          "name": "root"
+        }
+      ]
     },
     {
       "kind": "enumeration",
@@ -1550,46 +1639,13 @@
       ],
       "methods": [
         {
-          "name": "kind_of",
-          "signature": {
-            "parameters": [
-              {
-                "name": "rule",
-                "type": "Rule"
-              }
-            ],
-            "returns": "RuleKind"
-          }
+          "name": "kind_of"
         },
         {
-          "name": "head_of",
-          "signature": {
-            "parameters": [
-              {
-                "name": "rule",
-                "type": "Rule"
-              }
-            ],
-            "returns": "RuleHead"
-          }
+          "name": "head_of"
         },
         {
-          "name": "construct_defaults",
-          "signature": {
-            "parameters": [
-              {
-                "name": "source",
-                "type": "text"
-              },
-              {
-                "name": "profile",
-                "type": "text"
-              }
-            ],
-            "returns": {
-              "list": "Rule"
-            }
-          }
+          "name": "construct_defaults"
         }
       ]
     },
@@ -1621,23 +1677,28 @@
       ],
       "methods": [
         {
-          "name": "head",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "RuleForm"
-              }
-            ],
-            "returns": "RuleHead"
-          }
+          "name": "head"
         }
       ]
     },
     {
       "kind": "opaque",
       "name": "RuleHead",
-      "binding": "native.archkeel_contract.model:RuleHead"
+      "binding": "native.archkeel_contract.model:RuleHead",
+      "methods": [
+        {
+          "name": "decided_by"
+        },
+        {
+          "name": "id"
+        },
+        {
+          "name": "provenance"
+        },
+        {
+          "name": "rationale"
+        }
+      ]
     },
     {
       "kind": "opaque",
@@ -1647,12 +1708,31 @@
     {
       "kind": "opaque",
       "name": "ScanScope",
-      "binding": "native.archkeel_contract:ScanScope"
+      "binding": "native.archkeel_contract:ScanScope",
+      "methods": [
+        {
+          "name": "language"
+        },
+        {
+          "name": "namespace"
+        },
+        {
+          "name": "roots"
+        },
+        {
+          "name": "tsconfig"
+        }
+      ]
     },
     {
       "kind": "opaque",
       "name": "Selector",
-      "binding": "native.archkeel_contract:Selector"
+      "binding": "native.archkeel_contract:Selector",
+      "methods": [
+        {
+          "name": "as_text"
+        }
+      ]
     },
     {
       "kind": "opaque",
@@ -1662,12 +1742,25 @@
     {
       "kind": "opaque",
       "name": "SelectorRole",
-      "binding": "native.archkeel_contract.model_constructs:SelectorRole"
+      "binding": "native.archkeel_contract.model_constructs:SelectorRole",
+      "methods": [
+        {
+          "name": "word"
+        }
+      ]
     },
     {
       "kind": "opaque",
       "name": "SiblingIsolation",
-      "binding": "native.archkeel_contract:SiblingIsolation"
+      "binding": "native.archkeel_contract:SiblingIsolation",
+      "methods": [
+        {
+          "name": "include_type_checking"
+        },
+        {
+          "name": "members"
+        }
+      ]
     },
     {
       "kind": "opaque",
@@ -1675,18 +1768,10 @@
       "binding": "native.archkeel_contract:Signature",
       "methods": [
         {
-          "name": "parameters",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Signature"
-              }
-            ],
-            "returns": {
-              "list": "Parameter"
-            }
-          }
+          "name": "parameters"
+        },
+        {
+          "name": "returns"
         }
       ]
     },
@@ -1698,7 +1783,12 @@
     {
       "kind": "opaque",
       "name": "SourceRule",
-      "binding": "native.archkeel_contract:SourceRule"
+      "binding": "native.archkeel_contract:SourceRule",
+      "methods": [
+        {
+          "name": "source"
+        }
+      ]
     },
     {
       "kind": "opaque",
@@ -1706,64 +1796,19 @@
       "binding": "native.archkeel_contract:Target",
       "methods": [
         {
-          "name": "entities",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Target"
-              }
-            ],
-            "returns": {
-              "list": "Entity"
-            }
-          }
+          "name": "entities"
         },
         {
-          "name": "relationships",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Target"
-              }
-            ],
-            "returns": {
-              "list": "Relationship"
-            }
-          }
+          "name": "relationships"
         },
         {
-          "name": "entity",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Target"
-              },
-              {
-                "name": "id",
-                "type": "ItemId"
-              }
-            ],
-            "returns": {
-              "optional": "Entity"
-            }
-          }
+          "name": "entity"
         },
         {
-          "name": "scope",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Target"
-              }
-            ],
-            "returns": {
-              "optional": "TargetScope"
-            }
-          }
+          "name": "scope"
+        },
+        {
+          "name": "scopes"
         }
       ]
     },
@@ -1775,17 +1820,27 @@
     {
       "kind": "opaque",
       "name": "TargetScope",
-      "binding": "native.archkeel_contract:TargetScope"
+      "binding": "native.archkeel_contract:TargetScope",
+      "methods": [
+        {
+          "name": "entity_kinds"
+        },
+        {
+          "name": "mode"
+        },
+        {
+          "name": "relationship_kinds"
+        },
+        {
+          "name": "scope_id"
+        }
+      ]
     },
     {
       "kind": "enumeration",
       "name": "SourceProblem",
       "binding": "native.archkeel_contract.policy:SourceProblem",
-      "values": [
-        "Unsafe",
-        "Duplicate",
-        "Unmounted"
-      ]
+      "values": ["Unsafe", "Duplicate", "Unmounted"]
     },
     {
       "kind": "enumeration",
@@ -1916,17 +1971,80 @@
     {
       "kind": "opaque",
       "name": "TreeReader",
-      "binding": "native.archkeel_contract.policy:TreeReader"
+      "binding": "native.archkeel_contract.policy:TreeReader",
+      "methods": [
+        {
+          "name": "child_dirs"
+        },
+        {
+          "name": "read"
+        }
+      ]
     },
     {
       "kind": "opaque",
       "name": "TrojanHorseReach",
-      "binding": "native.archkeel_contract:TrojanHorseReach"
+      "binding": "native.archkeel_contract:TrojanHorseReach",
+      "methods": [
+        {
+          "name": "changes"
+        },
+        {
+          "name": "covers"
+        },
+        {
+          "name": "id"
+        },
+        {
+          "name": "loads"
+        },
+        {
+          "name": "module"
+        },
+        {
+          "name": "rationale"
+        },
+        {
+          "name": "scope"
+        },
+        {
+          "name": "site_count"
+        },
+        {
+          "name": "site_name"
+        },
+        {
+          "name": "statement"
+        },
+        {
+          "name": "trojan_horse"
+        },
+        {
+          "name": "user_code"
+        },
+        {
+          "name": "line"
+        }
+      ]
     },
     {
       "kind": "opaque",
       "name": "TypeIgnore",
-      "binding": "native.archkeel_contract.model_constructs:TypeIgnore"
+      "binding": "native.archkeel_contract.model_constructs:TypeIgnore",
+      "methods": [
+        {
+          "name": "line"
+        },
+        {
+          "name": "qualified_name"
+        },
+        {
+          "name": "statement"
+        },
+        {
+          "name": "tag"
+        }
+      ]
     },
     {
       "kind": "opaque",
@@ -1934,39 +2052,34 @@
       "binding": "native.archkeel_contract:UnusedPublic",
       "methods": [
         {
-          "name": "external_users",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "UnusedPublic"
-              }
-            ],
-            "returns": {
-              "list": "ExternalUser"
-            }
-          }
+          "name": "external_users"
         },
         {
-          "name": "kinds",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "UnusedPublic"
-              }
-            ],
-            "returns": {
-              "list": "PublicItemKind"
-            }
-          }
+          "name": "kinds"
+        },
+        {
+          "name": "item_kinds"
+        },
+        {
+          "name": "source"
         }
       ]
     },
     {
       "kind": "opaque",
       "name": "Visibility",
-      "binding": "native.archkeel_contract.model_uml:Visibility"
+      "binding": "native.archkeel_contract.model_uml:Visibility",
+      "methods": [
+        {
+          "name": "basis"
+        },
+        {
+          "name": "kind"
+        },
+        {
+          "name": "spelling"
+        }
+      ]
     },
     {
       "kind": "opaque",
@@ -1982,17 +2095,7 @@
       "kind": "enumeration",
       "name": "WindowKind",
       "binding": "native.archkeel_contract.window_patterns:WindowKind",
-      "values": [
-        "DynamicImport",
-        "PythonRuntime",
-        "TypescriptRuntime",
-        "DartMirror",
-        "DartIsolate",
-        "RustDispatch",
-        "PythonImportSystem",
-        "PythonWriter",
-        "TypescriptOutsideScript"
-      ]
+      "values": ["DynamicImport", "PythonRuntime", "TypescriptRuntime", "DartMirror", "DartIsolate", "RustDispatch", "PythonImportSystem", "PythonWriter", "TypescriptOutsideScript"]
     },
     {
       "kind": "record",
@@ -2030,16 +2133,16 @@
       ],
       "methods": [
         {
-          "name": "expected",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "WindowPattern"
-              }
-            ],
-            "returns": "integer"
-          }
+          "name": "expected"
+        },
+        {
+          "name": "digest_matches"
+        },
+        {
+          "name": "id"
+        },
+        {
+          "name": "premise_id"
         }
       ]
     },
@@ -2131,14 +2234,7 @@
       "kind": "enumeration",
       "name": "WriteFailure",
       "binding": "native.archkeel_contract:WriteFailure",
-      "values": [
-        "Escape",
-        "Unwritable",
-        "Changed",
-        "Residue",
-        "Misplaced",
-        "Leftover"
-      ]
+      "values": ["Escape", "Unwritable", "Changed", "Residue", "Misplaced", "Leftover"]
     },
     {
       "kind": "enumeration",
@@ -2169,9 +2265,7 @@
       "kind": "enumeration",
       "name": "WindowCause",
       "binding": "native.archkeel_contract.window_patterns:WindowCause",
-      "values": [
-        "OwnStateNotProven"
-      ]
+      "values": ["OwnStateNotProven"]
     },
     {
       "kind": "record",
@@ -2205,16 +2299,7 @@
       ],
       "methods": [
         {
-          "name": "reviewable",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "WindowClass"
-              }
-            ],
-            "returns": "bool"
-          }
+          "name": "reviewable"
         }
       ]
     }
@@ -2236,10 +2321,7 @@
       "binding": "native.archkeel_contract:SIGNATURE_CAPABILITY"
     }
   ],
-  "modules": [
-    "native.archkeel_contract.fixed_runtime_load",
-    "native.archkeel_contract.window_patterns"
-  ],
+  "modules": ["native.archkeel_contract.fixed_runtime_load", "native.archkeel_contract.window_patterns"],
   "decided_by": "architect",
   "requires": []
 }

@@ -307,6 +307,7 @@ pub fn render_ruling(
         protocol: "archkeel-core-frame-2",
         status: run.status(),
         publication: RulePublication {
+            contract_mode: observed.and_then(|m| *m.contract().contract_mode()),
             engineering,
             engineering_unavailable,
             declared_rules: rows.declared_rules,

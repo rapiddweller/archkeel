@@ -1,10 +1,7 @@
 {
   "schema": "archkeel-contract-6",
   "id": "native-typescript",
-  "responsibilities": [
-    "Collect the TypeScript sources of one request: the imports, the exports, the constructs and the declarations, and write the typed reply (AD-406).",
-    "Resolve a TypeScript import with the compiler configuration of the project."
-  ],
+  "responsibilities": ["Collect the TypeScript sources of one request: the imports, the exports, the constructs and the declarations, and write the typed reply (AD-406).", "Resolve a TypeScript import with the compiler configuration of the project."],
   "forbidden_responsibilities": [
     "Deciding a rule or a verdict: an observed form is a fact, not a decision (AD-1720).",
     "Dropping an observed candidate to express doubt, or admitting one for a model use from a flag or an empty detector (AD-1720).",
@@ -20,90 +17,19 @@
       "operations": [
         {
           "name": "reply",
-          "binding": "native.archkeel_typescript_collector:reply",
-          "signature": {
-            "parameters": [
-              {
-                "name": "request",
-                "type": "native-facts.TypeScriptRequest"
-              },
-              {
-                "name": "provenance",
-                "type": "native-facts.Provenance"
-              },
-              {
-                "name": "version",
-                "type": "native-facts.Version"
-              },
-              {
-                "name": "out",
-                "type": "bytes"
-              }
-            ],
-            "returns": {
-              "result": [
-                "unit",
-                "text"
-              ]
-            }
-          }
+          "binding": "native.archkeel_typescript_collector:reply"
         },
         {
           "name": "typed_reply",
-          "binding": "native.archkeel_typescript_collector:typed_reply",
-          "signature": {
-            "parameters": [
-              {
-                "name": "request",
-                "type": "native-facts.TypeScriptRequest"
-              },
-              {
-                "name": "provenance",
-                "type": "native-facts.Provenance"
-              },
-              {
-                "name": "version",
-                "type": "native-facts.Version"
-              },
-              {
-                "name": "mode",
-                "type": "Mode"
-              },
-              {
-                "name": "inventory",
-                "type": {
-                  "optional": "text"
-                }
-              }
-            ],
-            "returns": {
-              "result": [
-                "native-facts.Reply",
-                "native-facts.CollectorFailure"
-              ]
-            }
-          }
+          "binding": "native.archkeel_typescript_collector:typed_reply"
         },
         {
           "name": "provenance",
-          "binding": "native.archkeel_typescript_collector:provenance",
-          "signature": {
-            "parameters": [],
-            "returns": "native-facts.Provenance"
-          }
+          "binding": "native.archkeel_typescript_collector:provenance"
         },
         {
           "name": "is_test_source",
-          "binding": "native.archkeel_typescript_collector:is_test_source",
-          "signature": {
-            "parameters": [
-              {
-                "name": "path",
-                "type": "text"
-              }
-            ],
-            "returns": "bool"
-          }
+          "binding": "native.archkeel_typescript_collector:is_test_source"
         }
       ]
     }
@@ -113,12 +39,7 @@
       "kind": "enumeration",
       "name": "Mode",
       "binding": "native.archkeel_typescript_collector:Mode",
-      "values": [
-        "Discovery",
-        "CodeIndex",
-        "Verification",
-        "Exports"
-      ]
+      "values": ["Discovery", "CodeIndex", "Verification", "Exports"]
     }
   ],
   "constants": [
@@ -135,9 +56,7 @@
     {
       "component": "native-build-support",
       "rationale": "typescript emits build provenance metadata through build-support: emit.",
-      "through": [
-        "public.emit"
-      ]
+      "through": ["public.emit"]
     },
     {
       "component": "native-facts",
@@ -151,134 +70,74 @@
         "public.outside_script_id",
         "public.package_of",
         "evidence-identity.stable_id",
-        "public.test_features"
+        "public.test_features",
+        "source-identity",
+        "source-snapshot",
+        "source-files",
+        "import-evidence",
+        "declarations",
+        "calls",
+        "producer-profile",
+        "scope-evidence",
+        "language-identity",
+        "javascript-settings",
+        "class-members",
+        "module-path",
+        "value-type",
+        "signature-source",
+        "gap-scope"
       ],
       "types": [
         "CommonData",
         "IntoSection",
         "TypeScriptRequest",
-        "HttpGet"
+        "HttpGet",
+        "CollectorFailure",
+        "AnalysisCapabilities",
+        "DartRequest",
+        "Fields",
+        "OperationAnchor",
+        "Part",
+        "Provenance",
+        "PythonRequest",
+        "RustRequest"
       ],
       "uses": [
         {
-          "type": "CallableData",
-          "members": [
-            "body_end_line",
-            "is_async",
-            "is_test",
-            "parameters",
-            "receiver_parameter",
-            "returns",
-            "returns_shape",
-            "signature_complete"
-          ]
-        },
-        {
-          "type": "ClassData",
-          "members": [
-            "attribute_declarations",
-            "enum_members",
-            "member_inventories"
-          ]
+          "type": "Reply",
+          "members": ["collection_mut", "facts"]
         },
         {
           "type": "Declared",
-          "members": [
-            "module",
-            "qualified_name",
-            "visibility"
-          ]
-        },
-        {
-          "type": "Facts",
-          "members": [
-            "capabilities",
-            "evidence",
-            "files",
-            "scope_premise",
-            "sections"
-          ]
-        },
-        {
-          "type": "GapData",
-          "members": [
-            "message"
-          ]
-        },
-        {
-          "type": "GapFact",
-          "members": [
-            "SourceResolutionGap"
-          ]
+          "members": ["module", "qualified_name", "visibility"]
         },
         {
           "type": "ImportData",
-          "members": [
-            "binding"
-          ]
-        },
-        {
-          "type": "ModuleName",
-          "members": [
-            "as_str"
-          ]
-        },
-        {
-          "type": "PackageName",
-          "members": [
-            "as_str"
-          ]
-        },
-        {
-          "type": "Record",
-          "members": [
-            "fact_id",
-            "payload",
-            "evidence_ids"
-          ]
-        },
-        {
-          "type": "Reply",
-          "members": [
-            "collection_mut"
-          ]
-        },
-        {
-          "type": "ValueData",
-          "members": [
-            "alias",
-            "annotation"
-          ]
+          "members": ["binding"]
         },
         {
           "type": "CallData",
-          "members": [
-            "compiler_target",
-            "reason",
-            "source_definition_id"
-          ]
+          "members": ["compiler_target", "reason", "source_definition_id"]
         },
         {
-          "type": "Capabilities",
-          "members": [
-            "sections"
-          ]
+          "type": "Facts",
+          "members": ["capabilities", "evidence", "excluded_sources", "files", "http_gets", "page_loads", "profile_limits", "scope_premise", "sections"]
         },
         {
-          "type": "Evidence",
-          "members": [
-            "file",
-            "id",
-            "line"
-          ]
+          "type": "Record",
+          "members": ["fact_id", "payload", "evidence_ids", "unknown_gap"]
         },
         {
-          "type": "FileFact",
-          "members": [
-            "module",
-            "package",
-            "rel_path"
-          ]
+          "type": "Request",
+          "members": ["protocol_version", "resolver", "scope", "snapshot", "excludes_test_sources"]
+        },
+        {
+          "type": "Profile",
+          "members": ["as_str"]
+        },
+        {
+          "type": "SectionName",
+          "members": ["as_str"]
         }
       ]
     },
@@ -286,17 +145,7 @@
       "component": "native-snapshot",
       "rationale": "typescript reads the scanned snapshot only through the snapshot reader: basename, bounded, open_root, depth_limit, dirname, is_outside, join, normpath, refuse_depth, within.",
       "decided_by": "architect",
-      "through": [
-        "public.basename",
-        "public.bounded",
-        "public.depth_limit",
-        "public.dirname",
-        "public.is_outside",
-        "public.join",
-        "public.normpath",
-        "public.refuse_depth",
-        "public.within"
-      ],
+      "through": ["public.basename", "public.bounded", "public.depth_limit", "public.dirname", "public.is_outside", "public.join", "public.normpath", "public.refuse_depth", "public.within"],
       "uses": [
         {
           "type": "Snapshot",
@@ -318,20 +167,15 @@
             "size_gap"
           ]
         }
-      ]
+      ],
+      "types": ["Entry", "Hidden", "RootCheck", "WorkLimit"]
     },
     {
       "component": "native-wire",
       "rationale": "typescript speaks the collector wire only through the wire crate: assemble, encode_stream.",
       "decided_by": "agent",
-      "through": [
-        "public.assemble",
-        "public.encode_stream"
-      ],
-      "types": [
-        "SectionSink",
-        "Tail"
-      ]
+      "through": ["public.assemble", "public.encode_stream", "stream-records", "stream-sections"],
+      "types": ["Tail", "Head", "Sections", "TypedSections"]
     }
   ]
 }

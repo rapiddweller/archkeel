@@ -291,3 +291,50 @@ def test_unbounded_writer_holds_the_inventory_without_a_proven_violation(
     assert site["open"] and site["locations"][0]["line"] == 4
     assert site["id"] in frame["rule_holds"]["WINDOWS-ACCEPTED"][0]["gap_ids"]
     assert not frame["verification"]["findings"]
+
+
+def test_static_structure_checks_ports_and_keeps_runtime_observations(
+    release_core: Path, tmp_path: Path
+) -> None:
+    root = tmp_path / "repo"
+    make_repo(
+        root,
+        "from app.provider.api import read\n",
+        "def read(x):\n    class Local: pass\n    tmp = Local()\n"
+        "    tmp.seen = True\n    return x\ndef reset(): pass\n",
+        provider_ops(("read", None), ("reset", None)),
+        req(["api.read"]),
+    )
+    edit_json(root, ".archkeel.json", lambda doc: doc.update(contract_mode="static_structure"))
+    allowed = verdict(release_core, root)
+    assert allowed["status"] == "PASS"
+    frame = allowed["frame"]
+    (site,) = frame["verification"]["windows"]
+    assert frame["verification"]["contract_mode"] == "static_structure"
+    assert site["open"]
+    assert site["id"] in frame["window_inventory"]["WINDOWS-ACCEPTED"]["observations"]
+    source = next(p for p in root.rglob("*.py") if "import read" in p.read_text())
+    source.write_text("from app.provider.api import reset\n")
+    commit_tree(root)
+    denied = verdict(release_core, root)
+    assert rows(denied)["REQUIRES"] == "FAIL"
+    assert denied["frame"]["verification"]["findings"][0]["cause"] == "missing dependency port"
+
+
+def test_static_structure_requires_a_rule_and_honors_an_explicit_signature(
+    release_core: Path, tmp_path: Path
+) -> None:
+    root = project(tmp_path, "python", {PAGE: "LIMIT = 'three'\n"})
+    constant = {"name": "LIMIT", "binding": "app.page:LIMIT", "type": "integer"}
+    edit_json(
+        root,
+        ".archkeel.json",
+        lambda doc: doc.update(contract_mode="static_structure", constants=[constant]),
+    )
+    assert verdict(release_core, root)["status"] == "UNKNOWN"
+    edit_json(
+        root,
+        ".archkeel.json",
+        lambda doc: doc.update(rules=[rule("TYPES", "signature_conformity")]),
+    )
+    assert rows(verdict(release_core, root))["TYPES"] == "FAIL"

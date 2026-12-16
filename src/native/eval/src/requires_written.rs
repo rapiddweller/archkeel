@@ -64,6 +64,16 @@ fn member_permission<'m>(
                 return Permission::MissingMember;
             }
             let Some(member) = member else {
+                // A direct nominal reference with no selected member establishes
+                // only the type port. A facade cannot attest to an unknown member.
+                if crate::selection::static_structure(model.contract())
+                    && port == binding
+                    && matches!(route, WrittenRoute::Operation { facade: None, bindings, .. }
+                        if bindings.iter().any(|b| nominal_definition(b) && b.exposed &&
+                           binding.split_once(':') == Some((&b.module, &b.name))))
+                {
+                    return permission;
+                }
                 return Permission::MissingMember;
             };
             let operation = format!("{}:{member}", binding.replacen(':', ".", 1));
@@ -98,6 +108,17 @@ fn member_permission<'m>(
         .iter()
         .find(|u| u.type_binding.as_ref() == Some(binding))
     {
+        // Reading a field does not authorize an operation with the same spelling.
+        if crate::selection::static_structure(model.contract())
+            && matches!(route, WrittenRoute::Operation { field: false, .. })
+            && model.declared_types().iter().any(|ty| {
+                ty.component == provider.label().as_text()
+                    && ty.binding == used.type_binding
+                    && ty.fields.iter().any(|f| f.name == member)
+            })
+        {
+            return Permission::DeniedMember(provider, &used.type_name, member);
+        }
         return if used.members.iter().any(|m| m == member) {
             Permission::GrantedMember(provider, port, &used.type_name, member)
         } else {
@@ -183,6 +204,7 @@ fn crossing<'m>(model: &'m Model, site: &WrittenCrossing<'m>) -> Option<Crossing
             facade,
             bindings,
             through_impl,
+            member,
             ..
         } => {
             let implementation_permission = if through_impl && facade.is_none() {
@@ -190,7 +212,15 @@ fn crossing<'m>(model: &'m Model, site: &WrittenCrossing<'m>) -> Option<Crossing
             } else {
                 Permission::Checked(Some(false))
             };
-            let permission = if implementation_permission.verdict() == Some(true) {
+            let external = facade.filter(|path| {
+                owner_of(model, path).and_then(|id| model.component_by_id(id)) != Some(source)
+            });
+            let nominal = crate::selection::static_structure(model.contract())
+                .then(|| named_owner(model, source, target, external, bindings))
+                .flatten();
+            let permission = if let Some(selected) = nominal {
+                selected
+            } else if implementation_permission.verdict() == Some(true) {
                 implementation_permission
             } else {
                 Permission::first([
@@ -205,7 +235,15 @@ fn crossing<'m>(model: &'m Model, site: &WrittenCrossing<'m>) -> Option<Crossing
                     ),
                 ])
             };
-            (member_permission(model, permission, &site.route), None)
+            // A local alias adds no second component boundary.
+            let route = WrittenRoute::Operation {
+                bindings,
+                through_impl,
+                field: false,
+                facade: if nominal.is_some() { external } else { facade },
+                member,
+            };
+            (member_permission(model, permission, &route), None)
         }
         WrittenRoute::Unresolved(cause) => (Permission::Checked(None), Some(cause)),
     };
@@ -238,10 +276,11 @@ fn field_permission<'m>(
     let Some(member) = member else {
         return Permission::MissingMember;
     };
-    let mut published = bindings.iter().filter(|b| {
+    let published = bindings.iter().filter(|b| {
         owner_of(model, &b.module).and_then(|id| model.component_by_id(id)) == Some(provider)
             && published_path(provider, &b.module, Some(&b.name), false, b.exposed)
     });
+    let mut published = nominal_candidates(model, published);
     let binding = match (published.next(), published.next()) {
         (Some(binding), None) if binding.exposed => binding,
         // No resolution of this field can turn a factory-only grant into a member grant.
@@ -293,6 +332,56 @@ fn field_permission<'m>(
         }
     }
     Permission::DeniedMember(provider, &ty.name, member)
+}
+
+fn nominal_definition(b: &Binding) -> bool {
+    !b.identity.is_empty() && b.original_identity.as_ref() == Some(&b.identity)
+}
+
+// Operations belong to a compiler identity. A type alias is a separate
+// entry, checked at its own import. Never use a diagnostic name to pick
+// between two exports or assume that a missing original ID means an alias.
+fn nominal_candidates<'a>(
+    model: &Model,
+    bindings: impl Iterator<Item = &'a Binding> + Clone,
+) -> impl Iterator<Item = &'a Binding> {
+    let narrow = crate::selection::static_structure(model.contract())
+        && bindings.clone().nth(1).is_some()
+        && bindings.clone().all(|b| {
+            b.original_identity
+                .as_ref()
+                .is_some_and(|id| !id.is_empty())
+        });
+    bindings.filter(move |b| !narrow || nominal_definition(b))
+}
+
+fn named_owner<'a>(
+    model: &'a Model,
+    caller: &'a Component,
+    provider: &'a Component,
+    facade: Option<&str>,
+    bindings: &[Binding],
+) -> Option<Permission<'a>> {
+    let published = bindings.iter().filter(|b| {
+        b.exposed
+            && facade.is_none_or(|f| f == b.module)
+            && owner_of(model, &b.module).and_then(|id| model.component_by_id(id)) == Some(provider)
+            && published_path(provider, &b.module, Some(&b.name), false, true)
+    });
+    let mut candidates = nominal_candidates(model, published);
+    let b = candidates.next()?;
+    if candidates.next().is_some() {
+        return None;
+    }
+    Some(permits_written(
+        model,
+        caller,
+        provider,
+        &b.module,
+        Some(&b.name),
+        false,
+        true,
+    ))
 }
 
 fn implementation<'a>(

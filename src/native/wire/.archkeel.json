@@ -1,12 +1,8 @@
 {
   "schema": "archkeel-contract-6",
   "id": "native-wire",
-  "responsibilities": [
-    "The collector wire that every native collector shares: requests and replies."
-  ],
-  "forbidden_responsibilities": [
-    "Reading source of any language, and using a collector crate."
-  ],
+  "responsibilities": ["The collector wire that every native collector shares: requests and replies."],
+  "forbidden_responsibilities": ["Reading source of any language, and using a collector crate."],
   "requires": [
     {
       "component": "native-facts",
@@ -15,16 +11,11 @@
       "uses": [
         {
           "type": "Capabilities",
-          "members": [
-            "of"
-          ]
+          "members": ["of"]
         },
         {
           "type": "Coverage",
-          "members": [
-            "measures",
-            "of"
-          ]
+          "members": ["measures", "of"]
         },
         {
           "type": "Facts",
@@ -60,59 +51,35 @@
         },
         {
           "type": "IntoSection",
-          "members": [
-            "section",
-            "section_name"
-          ]
+          "members": ["section", "section_name"]
         },
         {
           "type": "ProtocolVersion",
-          "members": [
-            "as_str"
-          ]
+          "members": ["as_str"]
         },
         {
           "type": "Provenance",
-          "members": [
-            "adapter",
-            "profile",
-            "runtime"
-          ]
+          "members": ["adapter", "profile", "runtime"]
         },
         {
           "type": "Reply",
-          "members": [
-            "facts",
-            "protocol_version",
-            "provider_sources"
-          ]
+          "members": ["facts", "protocol_version", "provider_sources"]
         },
         {
           "type": "Request",
-          "members": [
-            "dart",
-            "python",
-            "rust",
-            "typescript",
-            "validate"
-          ]
+          "members": ["dart", "python", "rust", "typescript", "validate", "protocol_version", "resolver", "scope", "snapshot", "excludes_test_sources"]
         },
         {
           "type": "Source",
-          "members": [
-            "of",
-            "source_digest"
-          ]
+          "members": ["of", "source_digest"]
         },
         {
           "type": "Version",
-          "members": [
-            "as_str",
-            "compressed"
-          ]
+          "members": ["as_str", "compressed"]
         }
       ],
-      "decided_by": "agent"
+      "decided_by": "agent",
+      "types": ["AnalysisCapabilities", "DartRequest", "Declared", "Fields", "Kind", "OperationAnchor", "PythonRequest", "RustRequest", "TypeScriptRequest"]
     }
   ],
   "decided_by": "architect",
@@ -123,131 +90,67 @@
       "operations": [
         {
           "name": "assemble",
-          "binding": "native.archkeel_wire.typed:assemble",
-          "signature": {
-            "parameters": [
-              {
-                "name": "version",
-                "type": "native-facts.Version"
-              },
-              {
-                "name": "head",
-                "type": "Head"
-              },
-              {
-                "name": "produce",
-                "type": "TypedSections"
-              }
-            ],
-            "returns": {
-              "result": [
-                "native-facts.Reply",
-                "text"
-              ]
-            }
-          }
+          "binding": "native.archkeel_wire.typed:assemble"
         },
         {
           "name": "decode",
-          "binding": "native.archkeel_wire.request:decode",
-          "signature": {
-            "parameters": [
-              {
-                "name": "payload",
-                "type": "bytes"
-              }
-            ],
-            "returns": {
-              "result": [
-                "native-facts.TypeScriptRequest",
-                "text"
-              ]
-            }
-          }
+          "binding": "native.archkeel_wire.request:decode"
         },
         {
           "name": "decode_dart",
-          "binding": "native.archkeel_wire.request:decode_dart",
-          "signature": {
-            "parameters": [
-              {
-                "name": "payload",
-                "type": "bytes"
-              }
-            ],
-            "returns": {
-              "result": [
-                "native-facts.DartRequest",
-                "text"
-              ]
-            }
-          }
+          "binding": "native.archkeel_wire.request:decode_dart"
         },
         {
           "name": "decode_python",
-          "binding": "native.archkeel_wire.request:decode_python",
-          "signature": {
-            "parameters": [
-              {
-                "name": "payload",
-                "type": "bytes"
-              }
-            ],
-            "returns": {
-              "result": [
-                "native-facts.PythonRequest",
-                "text"
-              ]
-            }
-          }
+          "binding": "native.archkeel_wire.request:decode_python"
         },
         {
           "name": "decode_rust",
-          "binding": "native.archkeel_wire.request:decode_rust",
-          "signature": {
-            "parameters": [
-              {
-                "name": "payload",
-                "type": "bytes"
-              }
-            ],
-            "returns": {
-              "result": [
-                "native-facts.RustRequest",
-                "text"
-              ]
-            }
-          }
+          "binding": "native.archkeel_wire.request:decode_rust"
         },
         {
           "name": "encode_stream",
-          "binding": "native.archkeel_wire.stream:encode_stream",
-          "signature": {
-            "parameters": [
-              {
-                "name": "version",
-                "type": "native-facts.Version"
-              },
-              {
-                "name": "head",
-                "type": "Head"
-              },
-              {
-                "name": "sink",
-                "type": "bytes"
-              },
-              {
-                "name": "produce",
-                "type": "Sections"
-              }
-            ],
-            "returns": {
-              "result": [
-                "unit",
-                "text"
-              ]
-            }
-          }
+          "binding": "native.archkeel_wire.stream:encode_stream"
+        }
+      ]
+    },
+    {
+      "id": "stream-records",
+      "operations": [],
+      "uses": [
+        {
+          "type": "RecordWriter",
+          "members": ["write", "write_all"]
+        }
+      ]
+    },
+    {
+      "id": "stream-sections",
+      "operations": [],
+      "uses": [
+        {
+          "type": "SectionSink",
+          "members": ["write_typed_section"]
+        }
+      ]
+    },
+    {
+      "id": "header",
+      "operations": [],
+      "uses": [
+        {
+          "type": "Head",
+          "members": ["provenance", "git_head", "dirty", "scope", "sections", "features", "constructs", "inputs", "source_digest", "files", "imports", "validation"]
+        }
+      ]
+    },
+    {
+      "id": "trailer",
+      "operations": [],
+      "uses": [
+        {
+          "type": "Tail",
+          "members": ["measures", "selected_files", "files_read", "gaps", "evidence"]
         }
       ]
     }
@@ -292,10 +195,7 @@
           "name": "constructs",
           "type": {
             "list": {
-              "tuple": [
-                "text",
-                "text"
-              ]
+              "tuple": ["text", "text"]
             }
           }
         },
@@ -335,38 +235,10 @@
       "binding": "native.archkeel_wire.stream:RecordWriter",
       "methods": [
         {
-          "name": "write",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "RecordWriter"
-              },
-              {
-                "name": "record",
-                "type": "native-facts.Record"
-              }
-            ],
-            "returns": "unit"
-          }
+          "name": "write"
         },
         {
-          "name": "write_all",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "RecordWriter"
-              },
-              {
-                "name": "records",
-                "type": {
-                  "list": "native-facts.Record"
-                }
-              }
-            ],
-            "returns": "unit"
-          }
+          "name": "write_all"
         }
       ]
     },
@@ -376,25 +248,7 @@
       "binding": "native.archkeel_wire.stream:SectionSink",
       "methods": [
         {
-          "name": "write_typed_section",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "SectionSink"
-              },
-              {
-                "name": "fill",
-                "type": "RecordWriter"
-              }
-            ],
-            "returns": {
-              "result": [
-                "unit",
-                "text"
-              ]
-            }
-          }
+          "name": "write_typed_section"
         }
       ]
     },
@@ -404,25 +258,7 @@
       "binding": "native.archkeel_wire.stream:Sections",
       "methods": [
         {
-          "name": "write_typed_section",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Sections"
-              },
-              {
-                "name": "fill",
-                "type": "RecordWriter"
-              }
-            ],
-            "returns": {
-              "result": [
-                "unit",
-                "text"
-              ]
-            }
-          }
+          "name": "write_typed_section"
         }
       ]
     },
@@ -469,25 +305,7 @@
       "binding": "native.archkeel_wire.typed:TypedSections",
       "methods": [
         {
-          "name": "write_typed_section",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "TypedSections"
-              },
-              {
-                "name": "fill",
-                "type": "RecordWriter"
-              }
-            ],
-            "returns": {
-              "result": [
-                "unit",
-                "text"
-              ]
-            }
-          }
+          "name": "write_typed_section"
         }
       ]
     }

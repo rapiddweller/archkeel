@@ -1,13 +1,8 @@
 {
   "schema": "archkeel-contract-6",
   "id": "native-pytext",
-  "responsibilities": [
-    "Give the text rules of Python `str` (`splitlines`, line count, `rstrip`) to the collectors and the line measure, so that each component counts lines as Python does."
-  ],
-  "forbidden_responsibilities": [
-    "Reading a snapshot, parsing source or building facts.",
-    "Using any other crate of the workspace."
-  ],
+  "responsibilities": ["Give the text rules of Python `str` (`splitlines`, line count, `rstrip`) to the collectors and the line measure, so that each component counts lines as Python does."],
+  "forbidden_responsibilities": ["Reading a snapshot, parsing source or building facts.", "Using any other crate of the workspace."],
   "requires": [],
   "decided_by": "architect",
   "layer": "foundation",
@@ -17,44 +12,15 @@
       "operations": [
         {
           "name": "line_count",
-          "binding": "native.archkeel_pytext:line_count",
-          "signature": {
-            "parameters": [
-              {
-                "name": "text",
-                "type": "text"
-              }
-            ],
-            "returns": "integer"
-          }
+          "binding": "native.archkeel_pytext:line_count"
         },
         {
           "name": "rstrip",
-          "binding": "native.archkeel_pytext:rstrip",
-          "signature": {
-            "parameters": [
-              {
-                "name": "text",
-                "type": "text"
-              }
-            ],
-            "returns": "text"
-          }
+          "binding": "native.archkeel_pytext:rstrip"
         },
         {
           "name": "splitlines",
-          "binding": "native.archkeel_pytext:splitlines",
-          "signature": {
-            "parameters": [
-              {
-                "name": "text",
-                "type": "text"
-              }
-            ],
-            "returns": {
-              "list": "text"
-            }
-          }
+          "binding": "native.archkeel_pytext:splitlines"
         }
       ]
     }

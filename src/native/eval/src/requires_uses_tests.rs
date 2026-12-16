@@ -45,15 +45,19 @@ pub(super) fn eval_python_requires(
     consumer_requires: Value,
     build: impl FnOnce(&mut Reply),
 ) -> Vec<crate::Outcome> {
-    eval_profile_requires(Profile::Python, consumer_requires, build)
+    eval_profile_requires(Profile::Python, consumer_requires, false, build)
 }
 
 fn eval_profile_requires(
     profile: Profile,
     consumer_requires: Value,
+    static_structure: bool,
     build: impl FnOnce(&mut Reply),
 ) -> Vec<crate::Outcome> {
     let mut root = node("sys");
+    if static_structure {
+        root["contract_mode"] = json!("static_structure");
+    }
     root["rules"] = json!([rule("REQ", "complete_requires", json!({}))]);
     let mut provider = node("provider");
     provider["types"] = json!([
@@ -457,19 +461,22 @@ fn typescript_structural_symbols_without_symbol_sites_holds_unknown_for_grant_us
         "through": ["order"]
     });
     for grant in [direct, whole] {
-        let out = eval_profile_requires(
-            Profile::TypeScript,
-            json!([grant]),
-            push_python_provider_symbols,
-        );
-        let (status, reason) = verdict(&out, "REQ");
-        assert_eq!(status, "UNKNOWN");
-        assert!(
-            reason.as_ref().is_some_and(|why| {
-                why.to_string()
-                    .contains("collector states no member-access evidence for grant.uses")
-            }),
-            "{reason:?}"
-        );
+        for mode in [false, true] {
+            let out = eval_profile_requires(
+                Profile::TypeScript,
+                json!([grant.clone()]),
+                mode,
+                push_python_provider_symbols,
+            );
+            let (status, reason) = verdict(&out, "REQ");
+            assert_eq!(status, "UNKNOWN");
+            assert!(
+                reason.as_ref().is_some_and(|why| {
+                    why.to_string()
+                        .contains("collector states no member-access evidence for grant.uses")
+                }),
+                "{reason:?}"
+            );
+        }
     }
 }

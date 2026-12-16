@@ -1,3 +1,4 @@
+import type { JsonValue } from "./studio-model.js";
 import type { WriterEdit } from "./writer-edit.js";
 
 // The typed edits that Studio sends to the one Contract Writer, and the answer of the Writer.
@@ -22,7 +23,7 @@ export type ContractEdit = Exclude<
 
 // An operation as the Contract writes it. Every key is kept, also the ones that Studio does not edit
 // (`async`, `lifecycle`, an `omittable` flag of a parameter, a type that is not a plain name).
-export type JsonValue = string | number | boolean | null | readonly JsonValue[] | { readonly [key: string]: JsonValue };
+export type { JsonValue };
 export type WrittenOperation = { name: string } & { [key: string]: JsonValue };
 export type OperationInput = WrittenOperation;
 type DataTypeInput =

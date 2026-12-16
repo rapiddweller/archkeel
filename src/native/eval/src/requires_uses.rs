@@ -99,6 +99,14 @@ fn unresolved_access(edge: &SymbolEdge) -> &'static str {
     }
 }
 
+// A static crossing requires an identified target. Partial resolution,
+// or a target with uncertain status, still holds.
+fn binding_access(model: &Model, edge: &SymbolEdge) -> bool {
+    !crate::selection::static_structure(model.contract())
+        || edge.target.is_some()
+        || edge.resolution == ResolutionKind::Partial
+}
+
 fn check_symbol_edges(
     rule_id: &str,
     model: &Model,
@@ -119,19 +127,21 @@ fn check_symbol_edges(
             .as_deref()
             .filter(|_| edge.resolution == ResolutionKind::Resolved)
         else {
-            if has_member_grants(source_comp) {
-                let reason = unresolved_access(edge);
-                let first = emitted.insert((source_comp.id(), reason));
-                holds.extend(first.then(|| Cause::Receipt(reason).into()));
-                audit.push_undecided(
-                    rule_id,
-                    source_comp,
-                    None,
-                    (&edge.evidence, edge.fact_id.as_deref()),
-                    reason,
-                    edge.reason.as_deref(),
-                );
+            if !has_member_grants(source_comp) {
+                continue;
             }
+            let reason = unresolved_access(edge);
+            if binding_access(model, edge) && emitted.insert((source_comp.id(), reason)) {
+                holds.push(Cause::Receipt(reason).into());
+            }
+            audit.push_undecided(
+                rule_id,
+                source_comp,
+                None,
+                (&edge.evidence, edge.fact_id.as_deref()),
+                reason,
+                edge.reason.as_deref(),
+            );
             continue;
         };
         let Some((member, owner_entity, target_comp)) =

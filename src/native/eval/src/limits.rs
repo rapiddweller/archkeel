@@ -49,12 +49,19 @@ pub(crate) enum Limit {
 /// The profile limits that hold the run and no rule (AD-644), in the order of
 /// `profile_failures`: a symbol entry of a component (a rule that reads it is held by
 /// `rule_limit`). No declaration is left that no rule reads (AD-3431).
-pub(crate) fn run_limits(contract: &Contract, graph: &Graph) -> Vec<Limit> {
+pub(crate) fn run_limits(model: &Model) -> Vec<Limit> {
+    let contract = model.contract();
+    let graph = model.graph();
     let mut found = Vec::new();
     for component in contract.components() {
         let id = component.id().as_text();
-        if has_symbol_public(component) || has_symbol_port(component, None) {
-            found.extend(symbol_limit(graph, id));
+        if !has_symbol_public(component) && !has_symbol_port(component, None) {
+            continue;
+        }
+        for part in graph.evidence_all() {
+            if part.written_doors().is_none() && component_in_evidence(model, component, part) {
+                found.extend(symbol_limit(part, id));
+            }
         }
     }
     found

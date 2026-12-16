@@ -7,11 +7,7 @@
     "Measure the physical lines of the selected repository files (AD-1870) and read the entry points that the manifests declare (AD-1140).",
     "Own the typed refusals of a collection, the progress counter and the monotonic phase clock of a run."
   ],
-  "forbidden_responsibilities": [
-    "Deciding a rule, writing a frame or giving a verdict.",
-    "Accepting reply bytes, a digest or a profile from a caller as the result of a collection (AD-406).",
-    "Parsing a contract, or using the model, the evaluator, the report or the core."
-  ],
+  "forbidden_responsibilities": ["Deciding a rule, writing a frame or giving a verdict.", "Accepting reply bytes, a digest or a profile from a caller as the result of a collection (AD-406).", "Parsing a contract, or using the model, the evaluator, the report or the core."],
   "layer": "collection",
   "provides": [
     {
@@ -19,42 +15,93 @@
       "operations": [
         {
           "name": "check",
-          "binding": "native.archkeel_collect:check",
-          "signature": {
-            "parameters": [
-              {
-                "name": "facts",
-                "type": "native-facts.Facts"
-              }
-            ],
-            "returns": {
-              "result": [
-                "unit",
-                "text"
-              ]
-            }
-          }
+          "binding": "native.archkeel_collect:check"
         },
         {
           "name": "prepare_rustc_facts",
-          "binding": "native.archkeel_collect:prepare_rustc_facts",
-          "signature": {
-            "parameters": [],
-            "returns": {
-              "result": [
-                "text",
-                "Refusal"
-              ]
-            }
-          }
+          "binding": "native.archkeel_collect:prepare_rustc_facts"
         },
         {
           "name": "steps",
-          "binding": "native.archkeel_collect:steps",
-          "signature": {
-            "parameters": [],
-            "returns": "integer"
-          }
+          "binding": "native.archkeel_collect:steps"
+        }
+      ]
+    },
+    {
+      "id": "discovery",
+      "operations": [],
+      "uses": [
+        {
+          "type": "ProjectFailure",
+          "members": ["id", "manifest", "reason"]
+        },
+        {
+          "type": "DiscoveryPlan",
+          "members": ["collect"]
+        },
+        {
+          "type": "DiscoveryResult",
+          "members": ["scans", "failures", "scoped"]
+        }
+      ]
+    },
+    {
+      "id": "scan-inputs",
+      "operations": [],
+      "uses": [
+        {
+          "type": "ContractDirectories",
+          "members": ["open", "directory", "git_state", "root_name", "child_dirs", "exclusive", "guarded", "read", "write"]
+        },
+        {
+          "type": "ContractFiles",
+          "members": ["file", "prepare_repository", "directories"]
+        },
+        {
+          "type": "Identity",
+          "members": ["root", "config", "discover_root", "git_head", "dirty"]
+        },
+        {
+          "type": "LanguagePrepared",
+          "members": [
+            "contract",
+            "language",
+            "prepare",
+            "collect",
+            "bind_contract",
+            "check_inputs",
+            "include_tests",
+            "namespace",
+            "prepare_discovery",
+            "reconcile_declared_scan",
+            "set_excluded"
+          ]
+        },
+        {
+          "type": "Refusal",
+          "members": ["part", "reason", "kind"]
+        },
+        {
+          "type": "Scanned",
+          "members": [
+            "roots",
+            "namespace",
+            "contract",
+            "request",
+            "reply",
+            "prepared",
+            "producer_prepared",
+            "collected",
+            "validated",
+            "collector",
+            "file_sizes",
+            "entry_points",
+            "absent_input",
+            "git_origin",
+            "measure_file_sizes",
+            "read_inside",
+            "test_scope_hold"
+          ]
         }
       ]
     }
@@ -66,42 +113,31 @@
       "binding": "native.archkeel_collect:ContractDirectories",
       "methods": [
         {
-          "name": "open",
-          "signature": {
-            "parameters": [
-              {
-                "name": "root",
-                "type": "text"
-              }
-            ],
-            "returns": {
-              "result": [
-                "ContractDirectories",
-                "Refusal"
-              ]
-            }
-          }
+          "name": "open"
         },
         {
-          "name": "directory",
-          "signature": {
-            "parameters": [
-              {
-                "name": "identity",
-                "type": "Identity"
-              },
-              {
-                "name": "budget",
-                "type": "integer"
-              }
-            ],
-            "returns": {
-              "result": [
-                "ContractDirectories",
-                "Refusal"
-              ]
-            }
-          }
+          "name": "directory"
+        },
+        {
+          "name": "git_state"
+        },
+        {
+          "name": "root_name"
+        },
+        {
+          "name": "child_dirs"
+        },
+        {
+          "name": "exclusive"
+        },
+        {
+          "name": "guarded"
+        },
+        {
+          "name": "read"
+        },
+        {
+          "name": "write"
         }
       ]
     },
@@ -111,44 +147,17 @@
       "binding": "native.archkeel_collect:ContractFiles",
       "methods": [
         {
-          "name": "prepare_repository",
-          "signature": {
-            "parameters": [
-              {
-                "name": "directories",
-                "type": "ContractDirectories"
-              },
-              {
-                "name": "identity",
-                "type": "Identity"
-              },
-              {
-                "name": "root_contract",
-                "type": {
-                  "tuple": [
-                    "text",
-                    "bytes"
-                  ]
-                }
-              }
-            ],
-            "returns": {
-              "result": [
-                "ContractFiles",
-                "Refusal"
-              ]
-            }
-          }
+          "name": "prepare_repository"
+        },
+        {
+          "name": "directories"
         }
       ],
       "fields": [
         {
           "name": "file",
           "type": {
-            "tuple": [
-              "text",
-              "bytes"
-            ]
+            "tuple": ["text", "bytes"]
           }
         }
       ]
@@ -157,15 +166,7 @@
       "kind": "enumeration",
       "name": "DirectoryReadError",
       "binding": "native.archkeel_collect:DirectoryReadError",
-      "values": [
-        "Unreadable",
-        "Escape",
-        "TooMany",
-        "Changed",
-        "Residue",
-        "Misplaced",
-        "Leftover"
-      ]
+      "values": ["Unreadable", "Escape", "TooMany", "Changed", "Residue", "Misplaced", "Leftover"]
     },
     {
       "kind": "record",
@@ -204,51 +205,31 @@
       "binding": "native.archkeel_collect:LanguagePrepared",
       "methods": [
         {
-          "name": "prepare",
-          "signature": {
-            "parameters": [
-              {
-                "name": "directories",
-                "type": "ContractDirectories"
-              },
-              {
-                "name": "config",
-                "type": "text"
-              },
-              {
-                "name": "root_contract",
-                "type": {
-                  "tuple": [
-                    "text",
-                    "bytes"
-                  ]
-                }
-              }
-            ],
-            "returns": {
-              "result": [
-                "LanguagePrepared",
-                "PrepareError"
-              ]
-            }
-          }
+          "name": "prepare"
         },
         {
-          "name": "collect",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "LanguagePrepared"
-              }
-            ],
-            "returns": {
-              "result": [
-                "Scanned",
-                "Refusal"
-              ]
-            }
-          }
+          "name": "collect"
+        },
+        {
+          "name": "bind_contract"
+        },
+        {
+          "name": "check_inputs"
+        },
+        {
+          "name": "include_tests"
+        },
+        {
+          "name": "namespace"
+        },
+        {
+          "name": "prepare_discovery"
+        },
+        {
+          "name": "reconcile_declared_scan"
+        },
+        {
+          "name": "set_excluded"
         }
       ],
       "fields": [
@@ -339,12 +320,7 @@
       "kind": "enumeration",
       "name": "RefusalKind",
       "binding": "native.archkeel_collect:RefusalKind",
-      "values": [
-        "Unsupported",
-        "Project",
-        "Contract",
-        "ParseWork"
-      ]
+      "values": ["Unsupported", "Project", "Contract", "ParseWork"]
     },
     {
       "kind": "record",
@@ -352,44 +328,28 @@
       "binding": "native.archkeel_collect:Scanned",
       "methods": [
         {
-          "name": "collector",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Scanned"
-              }
-            ],
-            "returns": "text"
-          }
+          "name": "collector"
         },
         {
-          "name": "file_sizes",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Scanned"
-              }
-            ],
-            "returns": {
-              "optional": "native-facts.FileSizes"
-            }
-          }
+          "name": "file_sizes"
         },
         {
-          "name": "entry_points",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Scanned"
-              }
-            ],
-            "returns": {
-              "optional": "native-facts.EntryPoints"
-            }
-          }
+          "name": "entry_points"
+        },
+        {
+          "name": "absent_input"
+        },
+        {
+          "name": "git_origin"
+        },
+        {
+          "name": "measure_file_sizes"
+        },
+        {
+          "name": "read_inside"
+        },
+        {
+          "name": "test_scope_hold"
         }
       ],
       "fields": [
@@ -407,10 +367,7 @@
           "name": "contract",
           "type": {
             "optional": {
-              "tuple": [
-                "text",
-                "bytes"
-              ]
+              "tuple": ["text", "bytes"]
             }
           }
         },
@@ -449,6 +406,60 @@
       "kind": "opaque",
       "name": "SystemPart",
       "binding": "native.archkeel_collect:SystemPart"
+    },
+    {
+      "kind": "record",
+      "name": "ProjectFailure",
+      "binding": "native.archkeel_collect:ProjectFailure",
+      "fields": [
+        {
+          "name": "id",
+          "type": "text"
+        },
+        {
+          "name": "manifest",
+          "type": "text"
+        },
+        {
+          "name": "reason",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "DiscoveryResult",
+      "binding": "native.archkeel_collect:DiscoveryResult",
+      "fields": [
+        {
+          "name": "scans",
+          "type": {
+            "list": {
+              "tuple": ["text", "Scanned"]
+            }
+          }
+        },
+        {
+          "name": "failures",
+          "type": {
+            "list": "ProjectFailure"
+          }
+        },
+        {
+          "name": "scoped",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "kind": "opaque",
+      "name": "DiscoveryPlan",
+      "binding": "native.archkeel_collect:DiscoveryPlan",
+      "methods": [
+        {
+          "name": "collect"
+        }
+      ]
     }
   ],
   "constants": [
@@ -463,12 +474,8 @@
     {
       "component": "native-dart",
       "rationale": "Run the Dart survey of a scan (typed reply, provenance, claims check) and parse pubspec.yaml package names through Dart's authoritative YAML parser (AD-468, OD-4).",
-      "through": [
-        "public.typed_reply",
-        "public.provenance",
-        "public.check",
-        "public.package_name"
-      ]
+      "through": ["public.typed_reply", "public.provenance", "public.check", "public.package_name"],
+      "constants": ["TEST_FEATURES"]
     },
     {
       "component": "native-facts",
@@ -482,116 +489,132 @@
         "public.reply_version",
         "public.inside",
         "public.inventory_written",
-        "public.matrix"
+        "public.matrix",
+        "source-identity",
+        "source-snapshot",
+        "source-files",
+        "calls",
+        "producer-profile",
+        "scope-evidence",
+        "structural-evidence",
+        "publication",
+        "compiler-receipts",
+        "call-inventory",
+        "entry-points",
+        "language-identity",
+        "python-settings",
+        "javascript-settings",
+        "rust-settings",
+        "page-sources",
+        "evidence-sources",
+        "module-path"
       ],
       "types": [
         "CommonData",
-        "CompilerReceipts",
-        "EntryPoints",
-        "EvidenceFacts",
         "FactsRefusal",
         "FileSizeInventory",
-        "FileSizes",
         "IntoSection",
-        "Language",
         "Provenance",
-        "PyMinor",
-        "Request",
-        "SourceScope",
-        "Unavailable"
+        "CollectorFailure",
+        "AnalysisCapabilities",
+        "DartRequest",
+        "Fields",
+        "OperationAnchor",
+        "Part",
+        "PythonRequest",
+        "RustRequest",
+        "TypeScriptRequest"
       ],
       "uses": [
         {
-          "type": "ModuleName",
+          "type": "Reply",
+          "members": ["collection_mut", "observations"]
+        },
+        {
+          "type": "CallData",
+          "members": ["written_target"]
+        },
+        {
+          "type": "GapData",
+          "members": ["runtime_site", "runtime_site_kind", "window_inventory_incomplete"]
+        },
+        {
+          "type": "Facts",
           "members": [
-            "as_str"
+            "coverage",
+            "evidence",
+            "excluded_sources",
+            "files",
+            "http_get_routes",
+            "http_gets",
+            "indirect_calls",
+            "inputs",
+            "page_loads",
+            "process_launches",
+            "profile",
+            "sections",
+            "source",
+            "written_sites"
           ]
         },
         {
           "type": "Record",
-          "members": [
-            "fact_id",
-            "gap_site_mut",
-            "payload"
-          ]
+          "members": ["fact_id", "gap_site_mut", "payload"]
         },
         {
-          "type": "Reply",
-          "members": [
-            "collection_mut",
-            "observations"
-          ]
+          "type": "Request",
+          "members": ["protocol_version", "resolver", "scope", "snapshot", "excludes_test_sources", "validate", "check", "python", "rust", "dart", "typescript"]
+        },
+        {
+          "type": "Profile",
+          "members": ["as_str"]
         }
-      ]
+      ],
+      "constants": ["MAX_FEATURES"]
     },
     {
       "component": "native-pytext",
       "rationale": "Count the lines of a selected file with the Python `splitlines` rule (AD-1870). DRAFT by intent; the architect decides.",
       "decided_by": "architect",
-      "through": [
-        "public.line_count"
-      ]
+      "through": ["public.line_count"]
     },
     {
       "component": "native-python",
       "rationale": "Run the Python survey with navigation and check its claims (AD-450). Read the build scripts and the Maturin source directory for project discovery. Identify test sources for the code index (AD-3626).",
       "decided_by": "architect",
-      "through": [
-        "public.typed_reply_with_navigation",
-        "public.check",
-        "public.scripts",
-        "public.python_source",
-        "public.is_test_source"
-      ],
-      "types": [
-        "Script",
-        "ScriptTable"
-      ]
+      "through": ["public.typed_reply_with_navigation", "public.check", "public.scripts", "public.python_source", "public.is_test_source", "scripts-view"],
+      "types": ["ScriptTable"],
+      "constants": ["TEST_FEATURES"]
     },
     {
       "component": "native-rust",
       "rationale": "Run the Rust collector and check its claims (AD-406). Pass the checked test features of each Cargo member to the syntax walk (AD-4100).",
       "decided_by": "architect",
-      "through": [
-        "public.typed_reply",
-        "public.provenance",
-        "public.check"
-      ],
+      "through": ["public.typed_reply", "public.provenance", "public.check"],
       "uses": [
         {
           "type": "WorkspaceMembers",
-          "members": [
-            "test_features"
-          ]
+          "members": ["test_features"]
         }
-      ]
+      ],
+      "constants": ["TEST_FEATURES"]
     },
     {
       "component": "native-snapshot",
       "rationale": "Bound every read on the collector thread before a collector parses bytes (`bounded`, AD-420), and decide repository paths with the snapshot rules: normalise (`normpath`), contain (`within`) and skip a cache directory (`is_cache_tag`). DRAFT by intent; the architect decides.",
-      "through": [
-        "public.bounded",
-        "public.normpath",
-        "public.within",
-        "public.is_cache_tag"
-      ]
+      "through": ["public.bounded", "public.normpath", "public.within", "public.is_cache_tag", "public.join"],
+      "constants": ["CACHE_SIGNATURE", "CACHE_TAG"],
+      "types": ["WorkLimit"]
     },
     {
       "component": "native-store",
       "rationale": "Validate the typed reply of the linked collector once, as a reply of bytes is validated (AD-406). DRAFT by intent; the architect decides. Read admitted facts without the wire envelope.",
-      "through": [
-        "public.ingest_typed"
-      ],
-      "types": [
-        "StoreFacts"
-      ],
+      "through": ["public.ingest_typed"],
+      "types": ["StoreFacts"],
       "uses": [
         {
           "type": "Ingested",
-          "members": [
-            "facts",
-            "reply"
-          ]
+          "members": ["facts", "reply"]
         }
       ]
     },
@@ -599,11 +622,9 @@
       "component": "native-typescript",
       "rationale": "Run the TypeScript collector of a scan: its typed reply and its provenance (AD-406). DRAFT by intent; the architect decides. The architect approved is_test_source for the 5.0 code index (AD-3626).",
       "decided_by": "architect",
-      "through": [
-        "public.typed_reply",
-        "public.provenance",
-        "public.is_test_source"
-      ]
+      "through": ["public.typed_reply", "public.provenance", "public.is_test_source"],
+      "constants": ["TEST_FEATURES"],
+      "types": ["Mode"]
     }
   ]
 }

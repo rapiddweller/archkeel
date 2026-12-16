@@ -1,36 +1,25 @@
 {
   "schema": "archkeel-contract-6",
   "id": "native-snapshot",
-  "responsibilities": [
-    "The one owner of how a collector reads a snapshot: POSIX paths, contained reads, the symlink rule, the size limit, the parse-work charge before a collector sees bytes, and the digest of each input (AD-420)."
-  ],
-  "forbidden_responsibilities": [
-    "Language rules, such as which directory holds installed packages, and parsing source."
-  ],
+  "responsibilities": ["The one owner of how a collector reads a snapshot: POSIX paths, contained reads, the symlink rule, the size limit, the parse-work charge before a collector sees bytes, and the digest of each input (AD-420)."],
+  "forbidden_responsibilities": ["Language rules, such as which directory holds installed packages, and parsing source."],
   "requires": [
     {
       "component": "native-facts",
       "rationale": "Use the shared digest and attach the measured line count to the matching file (AD-1870).",
-      "through": [
-        "digests.sha256_hex"
-      ],
+      "through": ["digests.sha256_hex"],
       "decided_by": "architect",
       "uses": [
         {
           "type": "FileFact",
-          "members": [
-            "rel_path",
-            "physical_lines"
-          ]
+          "members": ["rel_path", "physical_lines"]
         }
       ]
     },
     {
       "component": "native-pytext",
       "rationale": "Use the same line endings as contract file sizes (AD-1870).",
-      "through": [
-        "public.line_count"
-      ],
+      "through": ["public.line_count"],
       "decided_by": "architect"
     }
   ],
@@ -42,143 +31,43 @@
       "operations": [
         {
           "name": "basename",
-          "binding": "native.archkeel_snapshot.paths:basename",
-          "signature": {
-            "parameters": [
-              {
-                "name": "path",
-                "type": "text"
-              }
-            ],
-            "returns": "text"
-          }
+          "binding": "native.archkeel_snapshot.paths:basename"
         },
         {
           "name": "bounded",
-          "binding": "native.archkeel_snapshot.work:bounded",
-          "signature": {
-            "parameters": [
-              {
-                "name": "work",
-                "type": "text"
-              }
-            ],
-            "returns": {
-              "result": [
-                "text",
-                "WorkLimit"
-              ]
-            }
-          }
+          "binding": "native.archkeel_snapshot.work:bounded"
         },
         {
           "name": "depth_limit",
-          "binding": "native.archkeel_snapshot.work:depth_limit",
-          "signature": {
-            "parameters": [],
-            "returns": {
-              "optional": "integer"
-            }
-          }
+          "binding": "native.archkeel_snapshot.work:depth_limit"
         },
         {
           "name": "dirname",
-          "binding": "native.archkeel_snapshot.paths:dirname",
-          "signature": {
-            "parameters": [
-              {
-                "name": "path",
-                "type": "text"
-              }
-            ],
-            "returns": "text"
-          }
+          "binding": "native.archkeel_snapshot.paths:dirname"
         },
         {
           "name": "is_cache_tag",
-          "binding": "native.archkeel_snapshot.paths:is_cache_tag",
-          "signature": {
-            "parameters": [
-              {
-                "name": "start",
-                "type": "bytes"
-              }
-            ],
-            "returns": "bool"
-          }
+          "binding": "native.archkeel_snapshot.paths:is_cache_tag"
         },
         {
           "name": "is_outside",
-          "binding": "native.archkeel_snapshot.paths:is_outside",
-          "signature": {
-            "parameters": [
-              {
-                "name": "path",
-                "type": "text"
-              }
-            ],
-            "returns": "bool"
-          }
+          "binding": "native.archkeel_snapshot.paths:is_outside"
         },
         {
           "name": "join",
-          "binding": "native.archkeel_snapshot.paths:join",
-          "signature": {
-            "parameters": [
-              {
-                "name": "base",
-                "type": "text"
-              },
-              {
-                "name": "path",
-                "type": "text"
-              }
-            ],
-            "returns": "text"
-          }
+          "binding": "native.archkeel_snapshot.paths:join"
         },
         {
           "name": "normpath",
-          "binding": "native.archkeel_snapshot.paths:normpath",
-          "signature": {
-            "parameters": [
-              {
-                "name": "path",
-                "type": "text"
-              }
-            ],
-            "returns": "text"
-          }
+          "binding": "native.archkeel_snapshot.paths:normpath"
         },
         {
           "name": "refuse_depth",
-          "binding": "native.archkeel_snapshot.work:refuse_depth",
-          "signature": {
-            "parameters": [
-              {
-                "name": "path",
-                "type": "text"
-              }
-            ],
-            "returns": "unit"
-          }
+          "binding": "native.archkeel_snapshot.work:refuse_depth"
         },
         {
           "name": "within",
-          "binding": "native.archkeel_snapshot.paths:within",
-          "signature": {
-            "parameters": [
-              {
-                "name": "scope",
-                "type": "text"
-              },
-              {
-                "name": "path",
-                "type": "text"
-              }
-            ],
-            "returns": "bool"
-          }
+          "binding": "native.archkeel_snapshot.paths:within"
         }
       ]
     }
@@ -245,12 +134,7 @@
       "kind": "enumeration",
       "name": "RootCheck",
       "binding": "native.archkeel_snapshot:RootCheck",
-      "values": [
-        "Contained",
-        "Link",
-        "NotDirectory",
-        "Escapes"
-      ]
+      "values": ["Contained", "Link", "NotDirectory", "Escapes"]
     },
     {
       "kind": "record",
@@ -266,353 +150,64 @@
       ],
       "methods": [
         {
-          "name": "new",
-          "signature": {
-            "parameters": [
-              {
-                "name": "root",
-                "type": "text"
-              }
-            ],
-            "returns": "Snapshot"
-          }
+          "name": "new"
         },
         {
-          "name": "open_root",
-          "signature": {
-            "parameters": [
-              {
-                "name": "root",
-                "type": "text"
-              }
-            ],
-            "returns": {
-              "result": [
-                "Snapshot",
-                "text"
-              ]
-            }
-          }
+          "name": "open_root"
         },
         {
-          "name": "check_root",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Snapshot"
-              },
-              {
-                "name": "rel",
-                "type": "text"
-              }
-            ],
-            "returns": "RootCheck"
-          }
+          "name": "check_root"
         },
         {
-          "name": "listing",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Snapshot"
-              },
-              {
-                "name": "rel",
-                "type": "text"
-              }
-            ],
-            "returns": {
-              "optional": {
-                "list": {
-                  "tuple": [
-                    "text",
-                    "Entry"
-                  ]
-                }
-              }
-            }
-          }
+          "name": "listing"
         },
         {
-          "name": "is_link",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Snapshot"
-              },
-              {
-                "name": "rel",
-                "type": "text"
-              }
-            ],
-            "returns": "bool"
-          }
+          "name": "is_link"
         },
         {
-          "name": "read_walked",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Snapshot"
-              },
-              {
-                "name": "rel",
-                "type": "text"
-              }
-            ],
-            "returns": {
-              "optional": "bytes"
-            }
-          }
+          "name": "read_walked"
         },
         {
-          "name": "depth",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Snapshot"
-              }
-            ],
-            "returns": "integer"
-          }
+          "name": "depth"
         },
         {
-          "name": "real",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Snapshot"
-              },
-              {
-                "name": "rel",
-                "type": "text"
-              }
-            ],
-            "returns": {
-              "optional": "text"
-            }
-          }
+          "name": "real"
         },
         {
-          "name": "is_file",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Snapshot"
-              },
-              {
-                "name": "rel",
-                "type": "text"
-              }
-            ],
-            "returns": "bool"
-          }
+          "name": "is_file"
         },
         {
-          "name": "is_dir",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Snapshot"
-              },
-              {
-                "name": "rel",
-                "type": "text"
-              }
-            ],
-            "returns": "bool"
-          }
+          "name": "is_dir"
         },
         {
-          "name": "read",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Snapshot"
-              },
-              {
-                "name": "rel",
-                "type": "text"
-              }
-            ],
-            "returns": {
-              "optional": "bytes"
-            }
-          }
+          "name": "read"
         },
         {
-          "name": "capture",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Snapshot"
-              },
-              {
-                "name": "rel",
-                "type": "text"
-              }
-            ],
-            "returns": {
-              "optional": "bytes"
-            }
-          }
+          "name": "capture"
         },
         {
-          "name": "readable",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Snapshot"
-              },
-              {
-                "name": "rel",
-                "type": "text"
-              }
-            ],
-            "returns": "bool"
-          }
+          "name": "readable"
         },
         {
-          "name": "size_gap",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Snapshot"
-              },
-              {
-                "name": "rel",
-                "type": "text"
-              }
-            ],
-            "returns": {
-              "optional": "text"
-            }
-          }
+          "name": "size_gap"
         },
         {
-          "name": "select",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Snapshot"
-              },
-              {
-                "name": "rel",
-                "type": "text"
-              }
-            ],
-            "returns": "unit"
-          }
+          "name": "select"
         },
         {
-          "name": "entries",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Snapshot"
-              },
-              {
-                "name": "rel",
-                "type": "text"
-              }
-            ],
-            "returns": {
-              "tuple": [
-                {
-                  "list": "text"
-                },
-                {
-                  "list": "text"
-                }
-              ]
-            }
-          }
+          "name": "entries"
         },
         {
-          "name": "hidden_entries",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Snapshot"
-              },
-              {
-                "name": "rel",
-                "type": "text"
-              }
-            ],
-            "returns": {
-              "list": "Hidden"
-            }
-          }
+          "name": "hidden_entries"
         },
         {
-          "name": "measure_files",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Snapshot"
-              },
-              {
-                "name": "files",
-                "type": {
-                  "list": "native-facts.FileFact"
-                }
-              }
-            ],
-            "returns": "unit"
-          }
+          "name": "measure_files"
         },
         {
-          "name": "input_digest",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Snapshot"
-              },
-              {
-                "name": "path",
-                "type": "text"
-              }
-            ],
-            "returns": {
-              "optional": "text"
-            }
-          }
+          "name": "input_digest"
         },
         {
-          "name": "inputs",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Snapshot"
-              },
-              {
-                "name": "record",
-                "type": "text"
-              }
-            ],
-            "returns": {
-              "list": "text"
-            }
-          }
+          "name": "inputs"
         }
       ]
     },
@@ -635,10 +230,7 @@
       "kind": "enumeration",
       "name": "WorkScope",
       "binding": "native.archkeel_snapshot.work:WorkScope",
-      "values": [
-        "File",
-        "Scan"
-      ]
+      "values": ["File", "Scan"]
     }
   ],
   "constants": [
@@ -654,7 +246,7 @@
     },
     {
       "name": "MAX_FILE_BYTES",
-      "binding": "native.archkeel_snapshot.snapshot:MAX_FILE_BYTES",
+      "binding": "native.archkeel_snapshot:MAX_FILE_BYTES",
       "type": "integer"
     }
   ]

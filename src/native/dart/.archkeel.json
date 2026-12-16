@@ -19,16 +19,12 @@
     {
       "component": "native-build-support",
       "rationale": "dart emits build provenance metadata through build-support: emit.",
-      "through": [
-        "public.emit"
-      ]
+      "through": ["public.emit"]
     },
     {
       "component": "native-dart-grammar",
       "rationale": "Load the vendored Dart grammar as the one Tree-sitter language of the parser (AD-342). DRAFT by intent; the architect decides.",
-      "through": [
-        "public.language"
-      ]
+      "through": ["public.language"]
     },
     {
       "component": "native-facts",
@@ -38,108 +34,83 @@
         "public.gaps_are_unknowns",
         "public.package_of",
         "digests.sha256_hex",
-        "evidence-identity.stable_id"
+        "evidence-identity.stable_id",
+        "source-identity",
+        "source-snapshot",
+        "source-files",
+        "import-evidence",
+        "declarations",
+        "scope-evidence",
+        "runtime-evidence",
+        "file-ownership",
+        "exception-names",
+        "class-header",
+        "source-record",
+        "module-path",
+        "import-route",
+        "gap-location"
       ],
       "decided_by": "agent",
-      "types": [
-        "DartRequest",
-        "Provenance",
-        "Reply"
-      ],
+      "types": ["DartRequest", "Provenance", "AnalysisCapabilities", "Declared", "Fields", "Kind", "OperationAnchor", "Part", "PythonRequest", "RustRequest", "TypeScriptRequest"],
       "uses": [
         {
-          "type": "ModuleName",
-          "members": [
-            "as_str"
-          ]
-        },
-        {
-          "type": "PackageName",
-          "members": [
-            "as_str"
-          ]
-        },
-        {
-          "type": "Record",
-          "members": [
-            "fact_id",
-            "payload"
-          ]
-        },
-        {
           "type": "ClassKind",
-          "members": [
-            "Mixin"
-          ]
+          "members": ["Mixin"]
         },
         {
           "type": "SymbolFact",
-          "members": [
-            "TypeAlias"
-          ]
+          "members": ["TypeAlias"]
         },
         {
           "type": "SymbolCategory",
-          "members": [
-            "TypeAlias"
-          ]
+          "members": ["TypeAlias"]
+        },
+        {
+          "type": "Reply",
+          "members": ["facts"]
         },
         {
           "type": "ValueData",
-          "members": [
-            "declared"
-          ]
+          "members": ["declared"]
+        },
+        {
+          "type": "Facts",
+          "members": ["coverage", "excluded_sources", "files", "imports", "owned_files", "profile_limits", "scope_premise", "sections"]
+        },
+        {
+          "type": "Record",
+          "members": ["fact_id", "payload", "evidence_ids", "data", "id"]
+        },
+        {
+          "type": "Request",
+          "members": ["protocol_version", "resolver", "scope", "snapshot", "excludes_test_sources"]
         }
       ]
     },
     {
       "component": "native-pytext",
       "rationale": "dart splits and measures source lines with Python line-ending semantics through pytext: line_count, rstrip, splitlines.",
-      "through": [
-        "public.line_count",
-        "public.rstrip",
-        "public.splitlines"
-      ]
+      "through": ["public.line_count", "public.rstrip", "public.splitlines"]
     },
     {
       "component": "native-snapshot",
       "rationale": "Read the snapshot and attach its physical line counts to Dart files (AD-1870).",
-      "through": [
-        "public.dirname",
-        "public.is_outside",
-        "public.join",
-        "public.normpath",
-        "public.within"
-      ],
+      "through": ["public.dirname", "public.is_outside", "public.join", "public.normpath", "public.within"],
       "decided_by": "architect",
       "uses": [
         {
           "type": "Snapshot",
-          "members": [
-            "measure_files",
-            "check_root",
-            "is_file",
-            "is_link",
-            "listing",
-            "new",
-            "problems",
-            "read_walked"
-          ]
+          "members": ["measure_files", "check_root", "is_file", "is_link", "listing", "new", "problems", "read_walked", "is_dir", "read", "inputs", "size_gap"]
         }
-      ]
+      ],
+      "types": ["Entry", "Hidden", "RootCheck"]
     },
     {
       "component": "native-wire",
       "rationale": "dart speaks the collector wire only through the wire crate: assemble, decode_dart.",
-      "through": [
-        "public.assemble",
-        "public.decode_dart"
-      ],
+      "through": ["public.assemble", "public.decode_dart", "stream-records", "trailer"],
       "decided_by": "agent",
-      "types": [
-        "SectionSink",
-        "Tail"
-      ]
+      "types": ["SectionSink", "Head", "TypedSections"]
     }
   ],
   "decided_by": "architect",
@@ -150,93 +121,23 @@
       "operations": [
         {
           "name": "check",
-          "binding": "native.archkeel_dart_collector:check",
-          "signature": {
-            "parameters": [
-              {
-                "name": "facts",
-                "type": "native-facts.Facts"
-              }
-            ],
-            "returns": {
-              "result": [
-                "unit",
-                "text"
-              ]
-            }
-          }
+          "binding": "native.archkeel_dart_collector:check"
         },
         {
           "name": "decode",
-          "binding": "native.archkeel_dart_collector:decode",
-          "signature": {
-            "parameters": [
-              {
-                "name": "payload",
-                "type": "bytes"
-              }
-            ],
-            "returns": {
-              "result": [
-                "native-facts.DartRequest",
-                "text"
-              ]
-            }
-          }
+          "binding": "native.archkeel_dart_collector:decode"
         },
         {
           "name": "typed_reply",
-          "binding": "native.archkeel_dart_collector:typed_reply",
-          "signature": {
-            "parameters": [
-              {
-                "name": "request",
-                "type": "native-facts.DartRequest"
-              },
-              {
-                "name": "provenance",
-                "type": "native-facts.Provenance"
-              },
-              {
-                "name": "version",
-                "type": "native-facts.Version"
-              }
-            ],
-            "returns": {
-              "result": [
-                "native-facts.Reply",
-                "text"
-              ]
-            }
-          }
+          "binding": "native.archkeel_dart_collector:typed_reply"
         },
         {
           "name": "package_name",
-          "binding": "native.archkeel_dart_collector:package_name",
-          "signature": {
-            "parameters": [
-              {
-                "name": "yaml",
-                "type": "text"
-              }
-            ],
-            "returns": {
-              "result": [
-                {
-                  "optional": "text"
-                },
-                "text"
-              ]
-            }
-          }
+          "binding": "native.archkeel_dart_collector:package_name"
         },
         {
           "name": "provenance",
-          "binding": "native.archkeel_dart_collector:provenance",
-          "signature": {
-            "parameters": [],
-            "returns": "native-facts.Provenance"
-          }
+          "binding": "native.archkeel_dart_collector:provenance"
         }
       ]
     }

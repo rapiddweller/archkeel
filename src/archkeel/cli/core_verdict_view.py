@@ -139,6 +139,8 @@ class _Writer:
             f"coverage gaps: {self.result.get('gaps_count', 0)}"
         )
         scope = f"Scope: {self.result.get('scope')} · revision {head} ({state}) · contract {digest}"
+        if self.result.get("contract_mode") == "static_structure":
+            scope += " · Static boundaries. Runtime dispatch is unverified. Loader checks apply."
         if self.style is Style.MARKDOWN:
             table = ["| " + " | ".join(_label(w) for w in LABELS) + " |", "|---|---|---|---|"]
             table.append("| " + " | ".join(str(counts.get(w, 0)) for w in LABELS) + " |")

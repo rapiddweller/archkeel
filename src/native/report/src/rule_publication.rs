@@ -182,6 +182,8 @@ impl Engineering {
 /// The published verdict and evidence rows indexed by rule ID.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
 pub(crate) struct RulePublication {
+    #[serde(skip)]
+    pub(crate) contract_mode: Option<archkeel_contract::ContractMode>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) engineering: BTreeMap<String, Engineering>,
     #[serde(skip_serializing_if = "Option::is_none")]

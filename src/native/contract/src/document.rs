@@ -16,6 +16,8 @@ closed_enum!(
     ContractMode {
         /// Publish automatic Python constructs as engineering observations.
         Structural,
+        /// Verify static component boundaries. Explicit signature and construct rules remain binding.
+        StaticStructure,
     }
 );
 
@@ -56,6 +58,9 @@ impl Contract {
 
     /// True when the scan needs symbols to check a rule or an active declaration.
     pub fn needs_conformity(&self) -> bool {
+        if self.contract_mode == Some(ContractMode::StaticStructure) {
+            return self.declares_conformity();
+        }
         self.declares_conformity()
             || !self.signatures.is_empty()
             || self

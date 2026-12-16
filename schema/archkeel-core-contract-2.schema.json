@@ -501,6 +501,11 @@
           "description": "Publish automatic Python constructs as engineering observations.",
           "type": "string",
           "const": "structural"
+        },
+        {
+          "description": "Verify static component boundaries. Explicit signature and construct rules remain binding.",
+          "type": "string",
+          "const": "static_structure"
         }
       ]
     },

@@ -20,12 +20,6 @@
         "studio.src.studio.src.model.review_x2d_model_x2e_ts",
         "studio.src.studio.src.model.studio_x2d_model_x2e_ts"
       ],
-      "uses": [
-        {
-          "type": "JsonValue",
-          "members": []
-        }
-      ],
       "decided_by": "architect"
     }
   ]

@@ -77,34 +77,19 @@
     {
       "component": "native-build-support",
       "rationale": "core runs the build-time contract tree check and emits build metadata through build-support: check_tree, emit.",
-      "through": [
-        "public.check_tree",
-        "public.emit"
-      ]
+      "through": ["public.check_tree", "public.emit"]
     },
     {
       "component": "native-collect",
       "rationale": "Core invokes Collect, prepares Rust compiler facts, tracks progress and reads the monotonic phase clock. MIGRATION_HINT is the one text of the 4.x migration step that Core's missing-root refusal repeats.",
       "decided_by": "agent",
       "constants": ["MIGRATION_HINT"],
-      "through": [
-        "public.check",
-        "public.prepare_rustc_facts",
-        "public.steps"
-      ],
-      "types": [
-        "DirectoryReadError",
-        "LanguagePrepared",
-        "Over"
-      ],
+      "through": ["public.check", "public.prepare_rustc_facts", "public.steps", "discovery", "scan-inputs"],
+      "types": ["DirectoryReadError", "Over", "PrepareError"],
       "uses": [
         {
           "type": "PhaseClock",
-          "members": [
-            "monotonic",
-            "now",
-            "elapsed"
-          ]
+          "members": ["monotonic", "now", "elapsed"]
         }
       ]
     },
@@ -122,61 +107,148 @@
         "public.rule_components",
         "public.rule_forms",
         "public.tree_revision",
-        "public.uml_target_id"
+        "public.uml_target_id",
+        "component-definition",
+        "contract-tree",
+        "rule-metadata",
+        "review",
+        "contract-queries"
       ],
       "types": [
-        "FileSource",
-        "Hold",
         "PremiseName",
         "RelationshipKind",
-        "ScanScope",
-        "WriteFailure"
+        "WriteFailure",
+        "ConstructKind",
+        "ConstructSelector",
+        "ContractMode",
+        "ContractStore",
+        "DeclarationForm",
+        "DeclaredConstant",
+        "DeclaredSignature",
+        "EntityKind",
+        "ExternalUser",
+        "MemberUse",
+        "Package",
+        "Parameter",
+        "PresenceKind",
+        "PublicItemKind",
+        "Rule",
+        "SelectorRole",
+        "Signature",
+        "TreeError",
+        "TypeIgnore",
+        "Visibility",
+        "WindowPattern",
+        "WriteError"
       ],
       "uses": [
         {
-          "type": "Contract",
-          "members": [
-            "default_conformity"
-          ]
-        },
-        {
           "type": "DeclaredTypeKind",
-          "members": [
-            "Opaque"
-          ]
+          "members": ["Opaque"]
         },
         {
           "type": "DeclaredTypeSpec",
-          "members": [
-            "kind",
-            "lifecycle"
-          ]
+          "members": ["kind", "lifecycle"]
+        },
+        {
+          "type": "ComponentLabel",
+          "members": ["as_text"]
+        },
+        {
+          "type": "ItemId",
+          "members": ["as_text"]
+        },
+        {
+          "type": "Selector",
+          "members": ["as_text"]
+        },
+        {
+          "type": "Entity",
+          "members": ["kind"]
+        },
+        {
+          "type": "FileSize",
+          "members": ["head", "max_lines", "source"]
+        },
+        {
+          "type": "FileSource",
+          "members": ["exclude", "include"]
+        },
+        {
+          "type": "ForbiddenConstruct",
+          "members": ["source"]
+        },
+        {
+          "type": "ForbiddenDependency",
+          "members": ["source", "target_symbol"]
+        },
+        {
+          "type": "InsideMount",
+          "members": ["contract", "parent"]
+        },
+        {
+          "type": "LayerOrder",
+          "members": ["head", "layers"]
+        },
+        {
+          "type": "Relationship",
+          "members": ["kind", "through"]
+        },
+        {
+          "type": "Target",
+          "members": ["entities", "relationships", "scopes"]
+        },
+        {
+          "type": "TargetScope",
+          "members": ["entity_kinds", "relationship_kinds"]
+        },
+        {
+          "type": "TreeReader",
+          "members": ["child_dirs", "read"]
+        },
+        {
+          "type": "UnusedPublic",
+          "members": ["source"]
         }
-      ]
+      ],
+      "constants": ["NODE_FILE", "NODE6_SCHEMA"]
     },
     {
       "component": "native-eval",
       "rationale": "Core delegates verification, hygiene, premise decisions and rule window metadata to Eval. Core passes authenticated review evidence as WindowReviews.",
       "decided_by": "agent",
-      "through": [
-        "verification.decide_run",
-        "verification.evaluate_verification",
-        "hygiene.contract_hygiene",
-        "premises.decide_reach",
-        "premises.static_serving",
-        "metadata.rule_window_kinds"
-      ],
+      "through": ["verification.decide_run", "verification.evaluate_verification", "hygiene.contract_hygiene", "premises.decide_reach", "premises.static_serving", "metadata.rule_window_kinds", "run-output"],
       "uses": [
         {
-          "type": "HygieneRows",
-          "members": ["observations"]
+          "type": "WindowReviews",
+          "members": ["new"]
         },
         {
-          "type": "WindowReviews",
-          "members": [
-            "new"
-          ]
+          "type": "Evaluated",
+          "members": ["rows"]
+        },
+        {
+          "type": "Outcome",
+          "members": ["unused_allowances"]
         }
+      ],
+      "types": [
+        "AccessDecision",
+        "ClassDelta",
+        "ClassDraft",
+        "Conformity",
+        "EngineeringObservation",
+        "Owners",
+        "RulePremise",
+        "RunDecisionRequest",
+        "RunGap",
+        "RunOutcome",
+        "RunScope",
+        "UmlResult",
+        "VerificationRequest",
+        "Violation",
+        "WindowApprovals",
+        "WindowKind"
       ]
     },
     {
@@ -187,27 +259,75 @@
         "identifiers",
         "evidence-identity.evidence_id",
         "public.library_family",
-        "digests.sha256_hex"
+        "digests.sha256_hex",
+        "source-snapshot",
+        "source-files",
+        "publication",
+        "launch-evidence",
+        "entry-points",
+        "language-identity",
+        "evidence-identity.stable_id",
+        "file-evidence"
       ],
       "types": [
-        "EntryPoints",
         "FileSizeInventory",
         "FileSizes",
         "GapKind",
-        "Language",
         "Reply",
-        "Request",
         "SourceFileFact",
-        "HttpGet"
+        "AnalysisCapabilities",
+        "DartRequest",
+        "Fields",
+        "OperationAnchor",
+        "Part",
+        "PythonRequest",
+        "RustRequest",
+        "TypeScriptRequest"
       ],
       "uses": [
         {
-          "type": "Record",
+          "type": "CallableData",
+          "members": ["module", "name", "parent"]
+        },
+        {
+          "type": "Facts",
           "members": [
-            "fact_id",
-            "kind",
-            "payload"
+            "adapter",
+            "coverage",
+            "evidence",
+            "files",
+            "http_get_routes",
+            "http_gets",
+            "indirect_calls",
+            "inputs",
+            "page_loads",
+            "process_launches",
+            "profile",
+            "runtime",
+            "sections",
+            "source",
+            "validation"
           ]
+        },
+        {
+          "type": "Record",
+          "members": ["fact_id", "kind", "payload", "evidence_ids", "subjects", "title"]
+        },
+        {
+          "type": "GapFact",
+          "members": ["collector_message"]
+        },
+        {
+          "type": "Profile",
+          "members": ["as_str"]
+        },
+        {
+          "type": "Section",
+          "members": ["is_empty", "len"]
+        },
+        {
+          "type": "Request",
+          "members": ["snapshot"]
         }
       ]
     },
@@ -215,22 +335,65 @@
       "component": "native-model",
       "rationale": "core reads module scope, fact measures, and gap classification from model.",
       "decided_by": "agent",
-      "through": [
-        "ownership.in_scope",
-        "topology.measure_facts",
-        "evidence.gap_kind"
-      ],
+      "through": ["ownership.in_scope", "topology.measure_facts", "evidence.gap_kind"],
       "types": [
         "JoinRefusal",
         "Need",
-        "UmlTarget"
+        "UmlTarget",
+        "Producer",
+        "Applied",
+        "ComponentId",
+        "ComponentRelationship",
+        "Constructs",
+        "CoverageGap",
+        "Cycle",
+        "DoorInventory",
+        "Dynamic",
+        "Edge",
+        "FixedRuntimeLoad",
+        "Level",
+        "Measures",
+        "ModuleId",
+        "ModuleSelection",
+        "Needs",
+        "Observed",
+        "PublicItem",
+        "RelatedSignature",
+        "RuntimeObservation",
+        "SymbolEdge",
+        "SymbolEntity",
+        "Symbols",
+        "TrojanHorseProblem",
+        "TrojanHorses",
+        "Window",
+        "WindowComponent",
+        "WindowDiagnosis",
+        "WrittenCrossing"
       ],
       "uses": [
         {
           "type": "Graph",
-          "members": [
-            "with_part"
-          ]
+          "members": ["with_part", "derive_for", "join", "module_rows"]
+        },
+        {
+          "type": "Settings",
+          "members": ["contract_evidence", "with_contract_source", "file_sizes", "namespaces", "producer", "roots", "with_door_rules", "with_producer", "with_roots", "with_shared_file_sizes"]
+        },
+        {
+          "type": "Module",
+          "members": ["name", "file", "evidence", "exports", "fact_id"]
+        },
+        {
+          "type": "Hygiene",
+          "members": ["acting", "action"]
+        },
+        {
+          "type": "Model",
+          "members": ["contract", "graph"]
+        },
+        {
+          "type": "UmlDeclared",
+          "members": ["counts"]
         }
       ]
     },
@@ -238,37 +401,32 @@
       "component": "native-report",
       "rationale": "core publishes the result only through the report crate: answer_sections, explorer_parts, project_topology, render_ruling, split_sections.",
       "decided_by": "agent",
-      "through": [
-        "public.answer_sections",
-        "public.explorer_parts",
-        "public.project_topology",
-        "public.render_ruling",
-        "public.split_sections"
-      ],
-      "types": [
-        "ObservedFile",
-        "Verification"
+      "through": ["public.answer_sections", "public.explorer_parts", "public.project_topology", "public.render_ruling", "public.split_sections", "ruling"],
+      "types": ["ObservedFile", "Verification", "BuildError", "Explain", "Named", "Section", "SectionAnswer", "Topology"],
+      "uses": [
+        {
+          "type": "EngineFrame",
+          "members": ["into_document"]
+        },
+        {
+          "type": "ExplorerPart",
+          "members": ["set_part"]
+        },
+        {
+          "type": "RuleReasons",
+          "members": ["is_empty"]
+        }
       ]
     },
     {
       "component": "native-store",
       "rationale": "core validates a collector reply once through the store: ingest_reply, sdk_libraries, standard_library, standard_library_at, standard_library_everywhere. Read admitted facts with their origin for Explorer.",
       "decided_by": "agent",
-      "through": [
-        "public.ingest_reply",
-        "public.sdk_libraries",
-        "public.standard_library",
-        "public.standard_library_at",
-        "public.standard_library_everywhere"
-      ],
+      "through": ["public.ingest_reply", "public.sdk_libraries", "public.standard_library", "public.standard_library_at", "public.standard_library_everywhere"],
       "uses": [
         {
           "type": "Ingested",
-          "members": [
-            "facts",
-            "facts_with_origin",
-            "linked"
-          ]
+          "members": ["facts", "facts_with_origin", "linked"]
         }
       ]
     }

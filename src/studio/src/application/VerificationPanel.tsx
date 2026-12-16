@@ -271,6 +271,7 @@ export function VerificationPanel({
       {head && verification && status ? <>
         <p id="verification-status" data-status={status}>
           <strong>{label(status)}</strong> · scope {verification.scope}
+          {verification.contract_mode === "static_structure" ? " · Static boundaries only. Runtime dispatch is unverified." : ""}
           {verification.revision.git_head ? ` · commit ${verification.revision.git_head.slice(0, 8)}${verification.revision.dirty ? " (dirty)" : ""}` : ""}
         </p>
         <ul id="verification-counts" aria-label="Rules by verdict">

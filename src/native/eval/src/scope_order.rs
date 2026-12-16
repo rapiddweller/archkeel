@@ -321,12 +321,7 @@ fn profile_limit(model: &Model, subject: Subject<'_>, carry: &mut Carry) {
             proof::hold_rule(model, rule, &mut carry.holds, &mut carry.unread);
         }
         Subject::Run(..) => {
-            proof::hold_run(
-                model.contract(),
-                model.graph(),
-                &mut carry.holds,
-                &mut carry.unread,
-            );
+            proof::hold_run(model, &mut carry.holds, &mut carry.unread);
         }
     }
 }

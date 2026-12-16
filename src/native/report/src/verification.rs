@@ -95,6 +95,8 @@ use wire::{
 pub struct Verification {
     kind: &'static str,
     mode: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    contract_mode: Option<archkeel_contract::ContractMode>,
     status: Conformity,
     scope: Value,
     revision: Revision,
@@ -198,6 +200,7 @@ impl Verification {
         Ok(Some(Self {
             kind: "current",
             mode,
+            contract_mode: publication.contract_mode,
             status: run.status,
             scope: serde_json::to_value(run.scope).unwrap_or(Value::Null),
             revision: Revision {

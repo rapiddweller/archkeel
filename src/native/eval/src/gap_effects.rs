@@ -234,6 +234,16 @@ pub(crate) fn outside_effects(model: &Model, has_uml: bool) -> BTreeSet<String> 
         .iter()
         .map(String::as_str)
         .collect();
+    // The static contract makes no runtime dispatch guarantee. Loader gaps,
+    // incomplete collection and every rule-specific hold remain independent.
+    if crate::selection::static_structure(model.contract()) {
+        return graph
+            .windows()
+            .keys()
+            .filter(|id| !loads.contains(id.as_str()))
+            .cloned()
+            .collect();
+    }
     let mut outside = BTreeSet::new();
     let mut retained = BTreeSet::new();
     for (id, effect) in model.effects() {

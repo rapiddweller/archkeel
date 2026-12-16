@@ -181,6 +181,19 @@ fn route<'m>(
             let entries = identity
                 .as_deref()
                 .map_or(&[][..], |id| DoorInventory::bindings(bound, id));
+            // Do not turn malformed member evidence into a type-only use.
+            if callable.is_empty()
+                || member.as_ref().is_some_and(|name| {
+                    name.is_empty()
+                        || identity
+                            .as_ref()
+                            .is_none_or(|id| id.is_empty() || id == callable)
+                })
+            {
+                return Some(WrittenRoute::Unresolved(
+                    UnresolvedCause::UnresolvedOperation,
+                ));
+            }
             if *field
                 && (implementation.is_some()
                     || facade.is_some()
@@ -199,13 +212,7 @@ fn route<'m>(
                     facade: facade.as_deref(),
                     bindings: entries,
                     field: *field,
-                    member: member.as_deref().filter(|name| {
-                        !name.is_empty()
-                            && !callable.is_empty()
-                            && identity
-                                .as_ref()
-                                .is_some_and(|id| !id.is_empty() && id != callable)
-                    }),
+                    member: member.as_deref(),
                     through_impl: module == implementation
                         && !entries.is_empty()
                         && entries.iter().all(|binding| binding.module != at),

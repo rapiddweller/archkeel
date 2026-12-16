@@ -304,8 +304,11 @@ enum Proof {
     OtherConfiguration,
 }
 
-fn field_access(proof: Proof) -> Result<Vec<crate::Outcome>, &'static str> {
+fn field_access(proof: Proof, static_structure: bool) -> Result<Vec<crate::Outcome>, &'static str> {
     let mut root = node("sys");
+    if static_structure {
+        root["contract_mode"] = json!("static_structure");
+    }
     root["rules"] = json!([rule("REQ", "complete_requires", json!({}))]);
     let mut provider = node("provider");
     provider["types"] = json!([{
@@ -397,7 +400,14 @@ fn field_requires_one_public_same_provider_binding_and_exact_member() {
         (Proof::Conflict, "UNKNOWN"),
         (Proof::Missing, "UNKNOWN"),
     ] {
-        let out = field_access(proof).unwrap();
+        let out = field_access(proof, false).unwrap();
+        let scoped = field_access(proof, true).unwrap();
+        let static_expected = match proof {
+            Proof::Alias => "UNKNOWN",
+            Proof::Method => "FAIL",
+            _ => expected,
+        };
+        assert_eq!(verdict(&scoped, "REQ").0, static_expected, "{proof:?}");
         assert_eq!(verdict(&out, "REQ").0, expected, "{proof:?}");
         if expected == "PASS" {
             let decisions = out
@@ -423,75 +433,5 @@ fn field_requires_one_public_same_provider_binding_and_exact_member() {
             );
             assert_eq!(decision.evidence, ["EVD-field"]);
         }
-    }
-}
-
-#[test]
-fn return_type_transport_never_grants_an_unlisted_method() {
-    for unrelated in [false, true] {
-        let mut root = node("sys");
-        root["rules"] = json!([rule("REQ", "complete_requires", json!({}))]);
-        let mut provider = node("provider");
-        provider["types"] = json!([
-            {"kind":"record", "name":"Order", "binding":"native.provider:Order",
-             "fields":[{"name":"total","type":"integer"}]},
-            {"kind":"record", "name":"Cart", "binding":"native.provider:Cart",
-             "fields":[{"name":"count","type":"integer"}]}
-        ]);
-        provider["provides"] = json!([{"id":"api","operations":[
-            {"name":"load","binding":"native.provider:load",
-             "signature":{"parameters":[],"returns":"Order"}},
-            {"name":"amount","binding":"native.provider.Order:amount"}
-        ]}]);
-        let mut consumer = node("consumer");
-        consumer["requires"] = json!([{
-            "component":"provider", "rationale":"Load an order.", "through":["api.load"]
-        }]);
-        if unrelated {
-            consumer["requires"][0]["uses"] = json!([{"type":"Cart","members":["count"]}]);
-        }
-        let mut reply = order_reply("EVD-entry", true);
-        let sites = &mut reply.facts.written_sites.as_mut().unwrap().configurations[0].sites;
-        if let Use::Operation { member, .. } = &mut sites[0].used {
-            *member = Some("amount".into());
-        }
-        let out = evaluate_reply(root, provider, consumer, reply);
-        assert_eq!(
-            verdict(&out, "REQ").0,
-            "FAIL",
-            "unrelated uses: {unrelated}"
-        );
-    }
-}
-
-#[test]
-fn same_module_alias_cannot_lend_a_method_grant_in_either_order() {
-    for reverse in [false, true] {
-        let mut root = node("sys");
-        root["rules"] = json!([rule("REQ", "complete_requires", json!({}))]);
-        let mut provider = node("provider");
-        provider["types"] = json!(["Order", "Other"].map(|name| json!({
-            "kind":"opaque", "name":name, "binding":format!("native.provider:{name}"),
-            "methods":[{"name":"amount"}]
-        })));
-        let mut consumer = node("consumer");
-        consumer["requires"] = json!([{
-            "component":"provider", "rationale":"Read only Order.", "through":[],
-            "uses":[{"type":"Order","members":["amount"]},{"type":"Other","members":[]}]
-        }]);
-        let mut reply = order_reply("EVD-entry", true);
-        let cfg = &mut reply.facts.written_sites.as_mut().unwrap().configurations[0];
-        cfg.sites.truncate(1);
-        if let Use::Operation { member, .. } = &mut cfg.sites[0].used {
-            *member = Some("amount".into());
-        }
-        let mut alias = cfg.bindings[0].clone();
-        alias.name = "Other".into();
-        cfg.bindings.push(alias);
-        if reverse {
-            cfg.bindings.reverse();
-        }
-        let out = evaluate_reply(root, provider, consumer, reply);
-        assert_eq!(verdict(&out, "REQ").0, "UNKNOWN", "reverse: {reverse}");
     }
 }

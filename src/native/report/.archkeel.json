@@ -30,218 +30,33 @@
       "operations": [
         {
           "name": "answer_sections",
-          "binding": "native.archkeel_report:answer_sections",
-          "signature": {
-            "parameters": [
-              {
-                "name": "graph_model",
-                "type": {
-                  "tuple": [
-                    {
-                      "result": [
-                        "native-model.Graph",
-                        "native-model.Reason"
-                      ]
-                    },
-                    {
-                      "result": [
-                        "native-model.Model",
-                        "native-model.Reason"
-                      ]
-                    }
-                  ]
-                }
-              },
-              {
-                "name": "outcomes",
-                "type": {
-                  "list": {
-                    "tuple": [
-                      "native-model.Model",
-                      {
-                        "list": "native-eval.Outcome"
-                      }
-                    ]
-                  }
-                }
-              },
-              {
-                "name": "sections",
-                "type": {
-                  "list": "Section"
-                }
-              }
-            ],
-            "returns": {
-              "list": "SectionAnswer"
-            }
-          }
+          "binding": "native.archkeel_report:answer_sections"
         },
         {
           "name": "explorer_parts",
-          "binding": "native.archkeel_report:explorer_parts",
-          "signature": {
-            "parameters": [
-              {
-                "name": "reply",
-                "type": {
-                  "optional": {
-                    "tuple": [
-                      "native-facts.Facts",
-                      "bool"
-                    ]
-                  }
-                }
-              },
-              {
-                "name": "enabled",
-                "type": "bool"
-              },
-              {
-                "name": "entry_points",
-                "type": {
-                  "optional": "native-facts.EntryPoints"
-                }
-              },
-              {
-                "name": "measures",
-                "type": {
-                  "optional": {
-                    "list": "native-facts.FileMeasures"
-                  }
-                }
-              }
-            ],
-            "returns": {
-              "list": "ExplorerPart"
-            }
-          }
+          "binding": "native.archkeel_report:explorer_parts"
         },
         {
           "name": "project_topology",
-          "binding": "native.archkeel_report:project_topology",
-          "signature": {
-            "parameters": [
-              {
-                "name": "model",
-                "type": {
-                  "result": [
-                    "native-model.Model",
-                    "native-model.Reason"
-                  ]
-                }
-              },
-              {
-                "name": "facts",
-                "type": {
-                  "list": {
-                    "tuple": [
-                      {
-                        "optional": "text"
-                      },
-                      "native-facts.Facts"
-                    ]
-                  }
-                }
-              },
-              {
-                "name": "scope",
-                "type": "native-eval.RunScope"
-              },
-              {
-                "name": "links",
-                "type": {
-                  "map": [
-                    "text",
-                    {
-                      "set": "text"
-                    }
-                  ]
-                }
-              },
-              {
-                "name": "explorer",
-                "type": "bool"
-              }
-            ],
-            "returns": "Topology"
-          }
+          "binding": "native.archkeel_report:project_topology"
         },
         {
           "name": "render_ruling",
-          "binding": "native.archkeel_report:render_ruling",
-          "signature": {
-            "parameters": [
-              {
-                "name": "observed",
-                "type": {
-                  "optional": "native-model.Model"
-                }
-              },
-              {
-                "name": "named",
-                "type": "Named"
-              },
-              {
-                "name": "evaluated",
-                "type": "native-eval.Evaluated"
-              },
-              {
-                "name": "keep_links",
-                "type": "bool"
-              }
-            ],
-            "returns": {
-              "result": [
-                {
-                  "tuple": [
-                    "Ruling",
-                    {
-                      "map": [
-                        "text",
-                        {
-                          "set": "text"
-                        }
-                      ]
-                    }
-                  ]
-                },
-                "BuildError"
-              ]
-            }
-          }
+          "binding": "native.archkeel_report:render_ruling"
         },
         {
           "name": "split_sections",
-          "binding": "native.archkeel_report:split_sections",
-          "signature": {
-            "parameters": [
-              {
-                "name": "answers",
-                "type": {
-                  "list": "SectionAnswer"
-                }
-              }
-            ],
-            "returns": {
-              "tuple": [
-                {
-                  "map": [
-                    "text",
-                    {
-                      "list": "text"
-                    }
-                  ]
-                },
-                {
-                  "map": [
-                    "text",
-                    "text"
-                  ]
-                }
-              ]
-            }
-          }
+          "binding": "native.archkeel_report:split_sections"
+        }
+      ]
+    },
+    {
+      "id": "ruling",
+      "operations": [],
+      "uses": [
+        {
+          "type": "Ruling",
+          "members": ["frame", "explain", "scope", "unsupported", "causes", "cited_facts", "contract_kind"]
         }
       ]
     }
@@ -289,21 +104,7 @@
       "binding": "native.archkeel_report:EngineFrame",
       "methods": [
         {
-          "name": "into_document",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "EngineFrame"
-              }
-            ],
-            "returns": {
-              "map": [
-                "text",
-                "text"
-              ]
-            }
-          }
+          "name": "into_document"
         }
       ]
     },
@@ -315,7 +116,12 @@
     {
       "kind": "opaque",
       "name": "ExplorerPart",
-      "binding": "native.archkeel_report:ExplorerPart"
+      "binding": "native.archkeel_report:ExplorerPart",
+      "methods": [
+        {
+          "name": "set_part"
+        }
+      ]
     },
     {
       "kind": "record",
@@ -325,29 +131,20 @@
         {
           "name": "rules",
           "type": {
-            "map": [
-              "text",
-              "native-model.Reason"
-            ]
+            "map": ["text", "native-model.Reason"]
           }
         },
         {
           "name": "notes",
           "type": {
-            "map": [
-              "text",
-              "text"
-            ]
+            "map": ["text", "text"]
           }
         },
         {
           "name": "contract",
           "type": {
             "optional": {
-              "tuple": [
-                "text",
-                "native-facts.GapKind"
-              ]
+              "tuple": ["text", "native-facts.GapKind"]
             }
           }
         },
@@ -375,10 +172,7 @@
             {
               "name": "value",
               "type": {
-                "map": [
-                  "text",
-                  "text"
-                ]
+                "map": ["text", "text"]
               }
             }
           ]
@@ -392,6 +186,11 @@
             }
           ]
         }
+      ],
+      "methods": [
+        {
+          "name": "is_empty"
+        }
       ]
     },
     {
@@ -400,90 +199,25 @@
       "binding": "native.archkeel_report:Ruling",
       "methods": [
         {
-          "name": "frame",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Ruling"
-              },
-              {
-                "name": "parts",
-                "type": "text"
-              }
-            ],
-            "returns": {
-              "result": [
-                "EngineFrame",
-                "text"
-              ]
-            }
-          }
+          "name": "frame"
         },
         {
-          "name": "explain",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Ruling"
-              },
-              {
-                "name": "gaps",
-                "type": {
-                  "list": "native-model.CoverageGap"
-                }
-              },
-              {
-                "name": "unresolved_imports",
-                "type": {
-                  "list": "native-model.UnresolvedImport"
-                }
-              }
-            ],
-            "returns": "Explain"
-          }
+          "name": "explain"
         },
         {
-          "name": "scope",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Ruling"
-              }
-            ],
-            "returns": "native-eval.RunScope"
-          }
+          "name": "scope"
         },
         {
-          "name": "unsupported",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Ruling"
-              }
-            ],
-            "returns": "RuleReasons"
-          }
+          "name": "unsupported"
         },
         {
-          "name": "causes",
-          "signature": {
-            "parameters": [
-              {
-                "name": "self",
-                "type": "Ruling"
-              }
-            ],
-            "returns": {
-              "map": [
-                "text",
-                "native-model.Reason"
-              ]
-            }
-          }
+          "name": "causes"
+        },
+        {
+          "name": "cited_facts"
+        },
+        {
+          "name": "contract_kind"
         }
       ]
     },
@@ -528,10 +262,7 @@
       "kind": "enumeration",
       "name": "Unexplained",
       "binding": "native.archkeel_report:Unexplained",
-      "values": [
-        "FailWithoutViolation",
-        "UnknownWithoutRow"
-      ]
+      "values": ["FailWithoutViolation", "UnknownWithoutRow"]
     },
     {
       "kind": "opaque",
@@ -545,18 +276,67 @@
       "component": "native-contract",
       "rationale": "report reads and writes the architecture through the typed interface of the contract: head_of.",
       "decided_by": "agent",
-      "through": [
-        "public.head_of"
-      ],
+      "through": ["public.head_of", "rule-metadata", "windows"],
       "types": [
-        "Contract"
+        "ConstructKind",
+        "ContractMode",
+        "DeclaredConstant",
+        "DeclaredPremise",
+        "DeclaredSignature",
+        "DeclaredTypeSpec",
+        "Entity",
+        "EntityKind",
+        "ExternalUser",
+        "MemberUse",
+        "Parameter",
+        "PresenceKind",
+        "PublicItemKind",
+        "Relationship",
+        "Rule",
+        "RuleKind",
+        "SelectorRole",
+        "Signature",
+        "Target",
+        "TargetScope",
+        "TypeIgnore",
+        "Visibility"
       ],
       "uses": [
         {
-          "type": "WindowPattern",
-          "members": [
-            "expected"
-          ]
+          "type": "ComponentLabel",
+          "members": ["as_text"]
+        },
+        {
+          "type": "ItemId",
+          "members": ["as_text"]
+        },
+        {
+          "type": "Package",
+          "members": ["as_text"]
+        },
+        {
+          "type": "Selector",
+          "members": ["as_text"]
+        },
+        {
+          "type": "Component",
+          "members": ["exact_modules", "forbidden_responsibilities", "id", "label", "layer", "lifecycle", "planned", "public", "requires", "responsibilities"]
+        },
+        {
+          "type": "ConstructSelector",
+          "members": ["literal", "member", "receiver", "role"]
+        },
+        {
+          "type": "Contract",
+          "members": ["declarations", "digest", "rules", "contract_mode"]
+        },
+        {
+          "type": "LayerOrder",
+          "members": ["head", "layers"]
+        },
+        {
+          "type": "Requirement",
+          "members": ["component", "decided_by", "rationale", "through", "type_bindings", "uses", "granted_operations"]
         }
       ]
     },
@@ -564,73 +344,36 @@
       "component": "native-eval",
       "rationale": "report reads rule shapes from eval metadata to build explain sections. It reports violations and their cited imports and evidence through the read-only methods of Cited.",
       "decided_by": "agent",
-      "through": [
-        "metadata.shape"
-      ],
-      "types": [
-        "Evaluated",
-        "EvidenceOrigin",
-        "RejectedApproval",
-        "RuntimeLoad"
-      ],
+      "through": ["metadata.shape", "verdicts", "findings"],
+      "types": ["EvidenceOrigin", "RejectedApproval", "ClassDelta", "ClassDraft", "Conformity", "RunScope", "Shape"],
       "uses": [
         {
-          "type": "Inventory",
-          "members": ["observations"]
-        },
-        {
           "type": "Cited",
-          "members": [
-            "evidence",
-            "import",
-            "possible",
-            "source_component",
-            "source_module",
-            "target_component",
-            "target_module"
-          ]
+          "members": ["evidence", "import", "possible", "source_component", "source_module", "target_component", "target_module"]
         },
         {
           "type": "EngineeringObservation",
-          "members": [
-            "complete",
-            "holds",
-            "id",
-            "sites"
-          ]
-        },
-        {
-          "type": "MismatchedSignature",
-          "members": [
-            "declaration"
-          ]
+          "members": ["complete", "holds", "id", "sites"]
         },
         {
           "type": "RequiresCause",
-          "members": [
-            "fix",
-            "has_grant",
-            "label"
-          ]
+          "members": ["fix", "has_grant", "label"]
         },
         {
           "type": "RulePremise",
-          "members": [
-            "ExactSource"
-          ]
+          "members": ["ExactSource"]
         },
         {
           "type": "RunRows",
-          "members": [
-            "engineering"
-          ]
+          "members": ["engineering", "approvals", "builtins", "rules", "uml"]
         },
         {
-          "type": "WindowApprovals",
-          "members": [
-            "classes",
-            "delta"
-          ]
+          "type": "Direction",
+          "members": ["word"]
+        },
+        {
+          "type": "RunOutcome",
+          "members": ["no_rules", "scope", "scope_holds", "status"]
         }
       ]
     },
@@ -640,39 +383,40 @@
       "decided_by": "agent",
       "through": [
         "identifiers",
-        "evidence-identity.stable_id"
+        "evidence-identity.stable_id",
+        "source-identity",
+        "source-files",
+        "import-evidence",
+        "declarations",
+        "calls",
+        "fact-fields",
+        "analysis-profile",
+        "structural-evidence",
+        "call-inventory",
+        "class-view",
+        "declaration-location",
+        "file-evidence",
+        "import-summary",
+        "call-result",
+        "signature-view"
       ],
-      "types": [
-        "CommonData",
-        "EntryPoints",
-        "Facts",
-        "GapKind"
-      ],
+      "types": ["CommonData", "EntryPoints", "GapKind", "Kind", "OperationAnchor", "Part"],
       "uses": [
         {
-          "type": "FileFact",
-          "members": [
-            "physical_lines"
-          ]
+          "type": "ValueData",
+          "members": ["visibility_detail"]
         },
         {
-          "type": "ModuleName",
-          "members": [
-            "as_str"
-          ]
-        },
-        {
-          "type": "PackageName",
-          "members": [
-            "as_str"
-          ]
+          "type": "Facts",
+          "members": ["analysis_capabilities", "direct_calls", "evidence", "files", "imports", "sections", "source_call_candidates"]
         },
         {
           "type": "Record",
-          "members": [
-            "fact_id",
-            "payload"
-          ]
+          "members": ["fact_id", "payload", "evidence_ids", "evidence_class", "fact_ids"]
+        },
+        {
+          "type": "ImportFact",
+          "members": ["data"]
         }
       ]
     },
@@ -680,25 +424,33 @@
       "component": "native-model",
       "rationale": "report reads ownership claims and evidence formatters from model.",
       "decided_by": "agent",
-      "through": [
-        "ownership.claims",
-        "evidence.gap_kind",
-        "evidence.indirect_anchor",
-        "evidence.kind_word"
-      ],
+      "through": ["ownership.claims", "evidence.gap_kind", "evidence.indirect_anchor", "evidence.kind_word", "import-graph", "topology-view"],
       "types": [
-        "PairOrigin",
         "Resolved",
-        "UsedPremise"
+        "UsedPremise",
+        "ComponentId",
+        "Constructs",
+        "DoorInventory",
+        "Dynamic",
+        "ModuleId",
+        "ModuleSelection",
+        "Needs",
+        "Observed",
+        "PublicItem",
+        "RelatedSignature",
+        "RuntimeObservation",
+        "SymbolEdge",
+        "SymbolEntity",
+        "Symbols",
+        "TrojanHorseProblem",
+        "WindowComponent",
+        "WindowDiagnosis",
+        "WrittenCrossing"
       ],
       "uses": [
         {
           "type": "ConstructSite",
-          "members": [
-            "evidence",
-            "id",
-            "owner"
-          ]
+          "members": ["evidence", "id", "owner"]
         },
         {
           "type": "Graph",
@@ -706,20 +458,66 @@
             "part_of_module",
             "part_of_import",
             "part_of_evidence",
-            "target_of_import"
-          ]
-        },
-        {
-          "type": "Import",
-          "members": [
-            "origin_part"
+            "target_of_import",
+            "cycles",
+            "edges",
+            "module_measure",
+            "module_package_name",
+            "module_rows",
+            "package_rows",
+            "symbol_count",
+            "analysis_of",
+            "coverage_gaps",
+            "imports",
+            "trojan_horses"
           ]
         },
         {
           "type": "Model",
           "members": [
-            "default_rules"
+            "default_rules",
+            "component",
+            "component_by_id",
+            "component_rows",
+            "contract",
+            "graph",
+            "has_written_coverage",
+            "owner",
+            "window_component",
+            "excluded_sources",
+            "observed_component_relationship_counts",
+            "observed_component_relationships",
+            "page_load_gaps",
+            "platform_coverage"
           ]
+        },
+        {
+          "type": "Module",
+          "members": ["name", "file", "evidence", "exports", "fact_id", "compatibility_logic_free", "exports_literal"]
+        },
+        {
+          "type": "Held",
+          "members": ["ids", "origins", "pairs"]
+        },
+        {
+          "type": "InterfaceGap",
+          "members": ["word"]
+        },
+        {
+          "type": "Level",
+          "members": ["name"]
+        },
+        {
+          "type": "PairOrigin",
+          "members": ["word"]
+        },
+        {
+          "type": "Scoped",
+          "members": ["ids"]
+        },
+        {
+          "type": "TrojanHorses",
+          "members": ["applied"]
         }
       ]
     }

@@ -17714,6 +17714,16 @@
         "mode": {
           "type": "string"
         },
+        "contract_mode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ContractMode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "status": {
           "$ref": "#/$defs/Conformity"
         },
@@ -17898,6 +17908,21 @@
       ],
       "description": "The published result of one verification run (the key `verification` of the frame).",
       "additionalProperties": false
+    },
+    "ContractMode": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "structural",
+          "description": "Publish automatic Python constructs as engineering observations."
+        },
+        {
+          "type": "string",
+          "const": "static_structure",
+          "description": "Verify static component boundaries. Explicit signature and construct rules remain binding."
+        }
+      ],
+      "description": "An explicit root policy. Omission keeps all automatic checks binding."
     },
     "Revision": {
       "type": "object",

@@ -320,13 +320,8 @@ pub(crate) fn hold_rule(
 }
 
 /// The holds of the run by the profile limits that no rule reads (AD-644, `limits::run_limits`).
-pub(crate) fn hold_run(
-    contract: &Contract,
-    graph: &Graph,
-    holds: &mut Vec<Reason>,
-    unread: &mut Vec<Part>,
-) {
-    for limit in limits::run_limits(contract, graph) {
+pub(crate) fn hold_run(model: &Model, holds: &mut Vec<Reason>, unread: &mut Vec<Part>) {
+    for limit in limits::run_limits(model) {
         hold(limit, holds, unread);
     }
 }

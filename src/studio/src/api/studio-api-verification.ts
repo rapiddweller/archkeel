@@ -71,6 +71,8 @@ function isStream(state: unknown): boolean {
 
 function isVerification(value: unknown): value is Verification {
   if (!isRecord(value) || !WORDS.some(word => word === value.status) || typeof value.scope !== "string") return false;
+  if (value.contract_mode !== undefined && value.contract_mode !== "structural" &&
+      value.contract_mode !== "static_structure") return false;
   const { counts, revision, gap_breakdown: gapBreakdown } = value;
   return isRecord(counts) && WORDS.every(word => nonNegInt(counts[word])) &&
     (value.declared_rules_count === undefined || nonNegInt(value.declared_rules_count)) &&

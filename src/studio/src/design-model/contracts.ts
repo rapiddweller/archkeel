@@ -1,11 +1,10 @@
 import type { ReactNode } from "react";
 import type { ReviewResponse } from "../model/review-model.js";
-import type { ArtifactKind, CardPositions, MapEdge, MapResponse, Point, StudioItem } from "../model/studio-model.js";
+import type { ArtifactKind, CardPositions, JsonValue, MapEdge, MapResponse, Point, StudioItem } from "../model/studio-model.js";
 
 // The four UML diagrams of the owner mock. Each reads one DesignScope.
 export type UmlView = "system" | "components" | "internal" | "interface";
 
-import type { JsonValue } from "../model/contract-edit-model.js";
 export type { JsonValue };
 
 export interface ProjectedGrant {

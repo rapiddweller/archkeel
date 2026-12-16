@@ -11,6 +11,7 @@ each CI runner.
 from __future__ import annotations
 
 import fractions
+import pathlib
 import platform
 import random
 import statistics
@@ -42,7 +43,10 @@ def test_pinned_type_names_are_public_classes_of_the_exact_interpreter() -> None
     lines = table.read_text(encoding="utf-8").splitlines()
     assert lines == sorted(set(lines))
     owner = f"{PYTHON}@{_minor()}"
-    exported = set()
+    # Path is a public re-export from a private implementation module on 3.13.
+    assert "Path" in pathlib.__all__
+    assert isinstance(pathlib.Path, type) and pathlib.Path.__qualname__ == "Path"
+    exported = {f"{owner} pathlib:Path"}
     for module in (fractions, random, statistics):
         for name in module.__all__:
             value = vars(module)[name]

@@ -16,7 +16,14 @@ use archkeel_contract::{
 use archkeel_model::{in_scope, Graph};
 
 pub(crate) fn structural(contract: &Contract) -> bool {
-    contract.contract_mode() == &Some(ContractMode::Structural)
+    matches!(
+        contract.contract_mode(),
+        Some(ContractMode::Structural | ContractMode::StaticStructure)
+    )
+}
+
+pub(crate) fn static_structure(contract: &Contract) -> bool {
+    contract.contract_mode() == &Some(ContractMode::StaticStructure)
 }
 
 /// A rule source that names a declared package selects the component's modules.
