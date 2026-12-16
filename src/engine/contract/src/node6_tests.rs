@@ -316,7 +316,7 @@ fn canonical(value: &Value) -> String {
 /// (AD-3423/AD-3426 removals, AD-3431 budget removals, `signature_conformity`, `scan.exclude`, and
 /// OD-4 `ChildScan` on `ChildNode`) and explicit ownership (AD-3927) and class reviews (AD-2695).
 const FROZEN_FILE: &str = include_str!("../../../../schema/archkeel-contract-6.schema.json");
-const FROZEN_FILE_SHA256: &str = "cd188df10396d0e718afd1a9ac60b7006619a35bb551fc0dff719e1210b59d71";
+const FROZEN_FILE_SHA256: &str = "ab2ca33c0c090d901b31a28084d6352cf7df40e39a016ff8841d9abf0eba8dcf";
 
 #[test]
 fn the_generated_schema_is_the_frozen_grammar() {
@@ -330,10 +330,17 @@ fn the_generated_schema_is_the_frozen_grammar() {
     let digest = format!("{:x}", Sha256::digest(canonical(&grammar).as_bytes()));
     assert_eq!(digest, FROZEN_GRAMMAR_DIGEST);
     // The definitions, the semantic rules and the entry are the frozen ones, value for value.
-    for key in ["$defs", "x-semantic", "$schema", "$ref"] {
+    for key in [
+        "$defs",
+        "x-semantic",
+        "$schema",
+        "$ref",
+        "$id",
+        "title",
+        "description",
+    ] {
         assert_eq!(schema[key], frozen[key], "top-level key {key}");
     }
-    // The top-level keys: only the review text differs (`$id`, `title`, `description`, `x-generated.from`).
     let mut frozen_keys: Vec<&String> = frozen.as_object().expect("an object").keys().collect();
     frozen_keys.sort();
     assert_eq!(
@@ -359,6 +366,7 @@ fn the_generated_schema_is_the_frozen_grammar() {
     generated.retain(|name| !["ChildNode", "RootNode", "LayoutFile"].contains(&name.as_str()));
     generated.sort();
     assert_eq!(frozen["x-generated"]["tool"], "schemars =1.2.3");
+    assert_eq!(frozen["x-generated"]["from"], schema["x-generated"]["from"]);
     assert_eq!(frozen["x-generated"]["defs"], json!(generated));
 }
 

@@ -10,6 +10,10 @@ fn write_the_contract_schema() {
     let path = std::env::var_os("ARCHKEEL_CONTRACT_SCHEMA_OUT").expect("output path");
     let mut published: Value = serde_json::from_str(FROZEN_FILE).expect("published schema");
     let schema = node6_schema().expect("generated schema");
+    published["$id"] = schema["$id"].clone();
+    published["title"] = schema["title"].clone();
+    published["description"] = schema["description"].clone();
+    published["x-generated"]["from"] = schema["x-generated"]["from"].clone();
     published["x-semantic"] = schema["x-semantic"].clone();
     let defs = schema["$defs"].as_object().expect("generated definitions");
     let published_defs = published["$defs"]

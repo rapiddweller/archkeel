@@ -124,6 +124,10 @@ pub(crate) fn node6_schema() -> Option<Value> {
     }
     Some(json!({
         "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$id": "urn:archkeel:contract:contract-6.schema.json",
+        "title": "ArchKeel 5.0 contract grammar input schema",
+        "description": "Entry points are RootNode, ChildNode and LayoutFile. The file path selects the entry point. Semantic rules need checks beyond JSON Schema.",
+        "x-generated": {"from": "src/engine/contract/src/node6_schema.rs"},
         "$ref": "#/$defs/ChildNode",
         "$defs": defs,
         "x-semantic": SEMANTIC

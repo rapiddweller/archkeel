@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:archkeel:review:contract-minimal:contract.schema.json",
-  "title": "PROPOSED input schema of .archkeel.json, marker archkeel-contract-6, GENERATED from the Rust grammar types (review artifact)",
-  "description": "REVIEW ONLY. Entry points #/$defs/RootNode (repository root), #/$defs/ChildNode (every other file) and #/$defs/LayoutFile (.archkeel.layout.json); the path decides. The schema is a necessary-condition filter: patterns are HINTS written beside the reader predicates (copied from native/contract/src/names.rs and policy/reference.rs); parity.py runs the corpus through predicate, pattern and today's Core. Rule kinds and fields come from archkeel_contract::rule_forms().",
+  "$id": "urn:archkeel:contract:contract-6.schema.json",
+  "title": "ArchKeel 5.0 contract grammar input schema",
+  "description": "Entry points are RootNode, ChildNode and LayoutFile. The file path selects the entry point. Semantic rules need checks beyond JSON Schema.",
   "$ref": "#/$defs/ChildNode",
   "x-semantic": [
     "SM21 Explicit ownership paths must be disjoint. They can narrow an implicit directory but cannot contain one.",
@@ -27,7 +27,7 @@
     "SM11 a declared type name is not a builtin name (bool integer number text bytes unit)."
   ],
   "x-generated": {
-    "from": "evidence/grammar-v6/src/main.rs",
+    "from": "src/engine/contract/src/node6_schema.rs",
     "tool": "schemars =1.2.3",
     "defs": [
       "ChildScan",
