@@ -21,7 +21,7 @@ CORE_ONLY_VARIABLE = "ARCHKEEL_CORE_ONLY"
 
 
 def test_interrupted_discovery_identifies_the_scan_without_claiming_a_cause() -> None:
-    from archkeel.cli.core_frame import read_discovery
+    from archkeel.cli.core_document import read_discovery
     from archkeel.cli.core_json import CoreExecutionError
 
     with pytest.raises(CoreExecutionError, match=r"Discovery.*project.*signal 9"):

@@ -2,7 +2,11 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
+use sha2::{Digest, Sha256};
+
+use super::schema_tests::{canonical, FROZEN_FILE};
 use super::*;
+use crate::grammar::schema::grammar_schema;
 
 #[test]
 #[ignore = "writes the contract schema to ARCHKEEL_CONTRACT_SCHEMA_OUT"]
