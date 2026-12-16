@@ -46,6 +46,7 @@ def test_live_contract_requires_complete_issue_free_matching_revision(
     for doc in docs.values():
         if doc["id"] == "consumer":
             doc["requires"][0]["uses"] = [{"type": "Item", "members": ["ok"]}]
+            doc["requires"][0]["types"] = ["Token"]
         if doc["id"] == "provider":
             doc["provides"][0]["operations"].append(
                 {"name": "future", "binding": "app.provider.api:future", "lifecycle": "planned"}
@@ -63,6 +64,7 @@ def test_live_contract_requires_complete_issue_free_matching_revision(
     verdict = query(snap, root, "verdict", {})
     baseline = query(snap, root, "relationship_review", args)
     assert baseline["contract_grants"][0]["uses"] == [{"type": "Item", "members": ["ok"]}]
+    assert baseline["contract_grants"][0]["types"] == ["Token"]
     assert any(p["operation"] == "future" for p in baseline["planned_declarations"])
     for changes in (
         {"outcome": "refused"},
@@ -82,6 +84,7 @@ def test_live_contract_requires_complete_issue_free_matching_revision(
         response = good | changes
         held = query(snap, root, "relationship_review", args)
         assert held["contract_grants"][0]["uses"] == []
+        assert held["contract_grants"][0]["types"] == []
         assert not any(p["operation"] == "future" for p in held["planned_declarations"])
         assert held["findings"] == baseline["findings"]
         assert query(snap, root, "verdict", {}) == verdict
@@ -89,6 +92,7 @@ def test_live_contract_requires_complete_issue_free_matching_revision(
         response = {key: value for key, value in good.items() if key != missing}
         held = query(snap, root, "relationship_review", args)
         assert held["contract_grants"][0]["uses"] == []
+        assert held["contract_grants"][0]["types"] == []
         assert not any(p["operation"] == "future" for p in held["planned_declarations"])
         assert held["findings"] == baseline["findings"]
         assert query(snap, root, "verdict", {}) == verdict

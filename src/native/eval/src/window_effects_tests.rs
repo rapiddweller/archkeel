@@ -101,6 +101,7 @@ fn a_cycle_rule_reads_windows_on_a_possible_return_path() -> Result<(), Box<dyn 
 {
     let mut reply = empty_reply(|_| {})?;
     let contract = crate::tests::contract(|nodes| {
+        nodes[0].1["contract_mode"] = json!("structural");
         nodes[0].1["rules"] = json!([{
             "id": "CYCLES", "kind": "no_component_cycles", "level": "module",
             "rationale": "Disallow a return path.", "provenance": ["p"], "decided_by": "architect"
@@ -130,7 +131,16 @@ fn a_cycle_rule_reads_windows_on_a_possible_return_path() -> Result<(), Box<dyn 
             .map_err(|refused| refused.1.to_string())?;
         let outcomes = crate::evaluate(&model, None);
         assert_eq!(model.graph().windows().len(), index + 1);
-        assert_eq!(outcomes[0].result().windows().len(), 2 * index);
+        let result = outcomes[0].result();
+        assert_eq!(result.windows().len(), 2 * index);
+        assert_eq!(
+            result.holds().iter().any(|reason| matches!(reason,
+                Reason::NotComplete(Cause::ScopedGaps(scope))
+                    if scope.ids() == result.windows()
+                        && scope.doubts() == [archkeel_model::Doubt::RuntimeEffect]
+            )),
+            index == 1
+        );
     }
     Ok(())
 }

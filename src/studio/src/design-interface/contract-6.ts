@@ -197,6 +197,12 @@ export interface Grant {
    */
   modules?: [ModulePath, ...ModulePath[]];
   /**
+   * Transport these provider types without granting any members.
+   *
+   * @minItems 1
+   */
+  types?: [Name, ...Name[]];
+  /**
    * @minItems 1
    */
   uses?: [Use, ...Use[]];

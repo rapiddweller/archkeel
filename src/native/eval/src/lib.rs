@@ -139,7 +139,7 @@ mod layout_citation_tests;
 use std::cell::OnceCell;
 use std::collections::BTreeMap;
 
-use archkeel_contract::{head_of, FileSize, Rule};
+use archkeel_contract::{head_of, Contract, ContractMode, FileSize, Rule};
 use archkeel_facts::identity::{stable_id, Part as IdentityPart};
 use archkeel_model::{ComponentCycle, Model, Reason};
 
@@ -209,6 +209,10 @@ fn evaluate_scanned(
         .collect()
 }
 
+fn structural(contract: &Contract) -> bool {
+    contract.contract_mode() == &Some(ContractMode::Structural)
+}
+
 /// Evaluate the checks requested for verification and retain their findings and holds.
 pub fn evaluate_verification<'m>(request: VerificationRequest<'m, '_>) -> RunRows<'m> {
     let VerificationRequest {
@@ -249,7 +253,7 @@ pub fn evaluate_verification<'m>(request: VerificationRequest<'m, '_>) -> RunRow
         Ok((model, scope)) => Ok(constructs::observations(
             model, scope, tree_hold, test_scope,
         )),
-        Err((why, Some(root))) if construct_match::observational(root) => Err((*why).clone()),
+        Err((why, Some(root))) if structural(root) => Err((*why).clone()),
         Err(_) => Ok(Vec::new()),
     };
     let scoped = derived.as_ref().map_err(|(reason, _)| *reason);

@@ -6,9 +6,10 @@
 from pathlib import Path
 
 import pytest
+from corpus_support import commit_tree
 from test_cli_core_only_scan import command
 from test_cli_native_python_imports import edit_json, rows, verdict
-from test_explorer_review_query import scan_repo
+from test_explorer_review_query import make_repo, provider_ops, req, scan_repo
 from v6_projects import PYTHON_DEFAULTS, project, rule
 
 from archkeel.explorer_queries import query
@@ -111,6 +112,33 @@ def test_exception_never_approves_another_construct_or_a_window(
     assert rows(result)["PYTHON-DEFAULT/app/getattr"] == "FAIL"
     assert rows(result)["WINDOWS-ACCEPTED"] == "FAIL"
     assert result["exit_code"] == 1
+
+
+def test_a_private_refactor_keeps_the_boundary_but_a_new_crossing_fails(
+    release_core: Path, tmp_path: Path
+) -> None:
+    root = tmp_path / "repo"
+    make_repo(
+        root,
+        "from app.provider.api import read\n",
+        "def read(x): return x\n",
+        provider_ops(("read", None)),
+        req(["api"]),
+    )
+    edit_json(root, ".archkeel.json", lambda doc: doc.update(contract_mode="structural"))
+    before = verdict(release_core, root)
+    assert before["status"] == "PASS", rows(before)
+    (root / "src/app/provider/api.py").write_text(
+        "def internal(x): return x == 'ready'\ndef read(x): return internal(x)\n"
+    )
+    commit_tree(root)
+    after = verdict(release_core, root)
+    assert after["status"] == "PASS" and rows(after) == rows(before)
+    assert after["frame"]["engineering"][LITERALS]["sites"]
+    (root / "src/app/consumer/use.py").write_text("from app.provider.api import internal\n")
+    commit_tree(root)
+    denied = verdict(release_core, root)
+    assert rows(denied)["REQUIRES"] == rows(denied)["PRIVATE"] == "FAIL"
 
 
 def test_structural_observations_reach_cli_and_explorer(

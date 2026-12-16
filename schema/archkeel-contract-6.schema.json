@@ -15,10 +15,10 @@
     "SM7 `errors` is allowed only when `returns` is not a `result`.",
     "SM8 a signature that names a type of another component needs a grant to that component. A grant covers the provider's authorized types; `through` narrows operations only.",
     "SM9 a layout position names a declared component.",
-    "SM10 an operation without a signature is a coverage gap. Core's contract-only test gives no verdict word; Eval reports UNKNOWN (missing evidence), never PASS.",
+    "SM10 A binding without a signature identifies an operation but makes no signature commitment. Eval checks active declared signatures. An explicit signature_conformity rule without a measurable subject cannot pass.",
     "SM13 an explicit binding names an item (`module.path:Name`), never a module path; no two declarations of one tree share a binding. (Structural part: ItemBinding.)",
     "SM14 CORE ONLY, needs collected facts, not run by the reference model: without a binding the derived binding must be unique (Rust: one Cargo package in the directory, the name unique in the crate root); a binding equal to the derived one is refused (SPOT); every binding and every module port names a public item or module that the collector sees.",
-    "SM15 Each uses entry names a provider type once and lists its declared members. Interface uses name active, explicitly bound local types and active, unambiguous members. An interface with no operations must list at least one member. Whole-interface grants cannot repeat a type use or overlap an operation binding. An alias requires an explicit uses entry with an empty members list. Its target is not granted.",
+    "SM15 Each uses entry names a provider type once and lists its declared members. Grant types transport active, uniquely bound local types and their referenced types without members. Interface uses name active, explicitly bound local types and active, unambiguous members. An interface with no operations must list at least one member. Grants with types or whole-interface uses cannot repeat a type use or overlap an operation binding. An alias requires an explicit uses entry with an empty members list. Its target is not granted.",
     "SM16 a grant lists only module ports that the provider declares. A port is open only when the grant lists it in `modules`; there is no default. An observed import of a closed port is a violation measured by Eval (S6).",
     "SM17 a planned component (`lifecycle: planned`) declares only planned items and no module port (component.rs:57-65). One declaration carries one lifecycle state; there is no second list.",
     "SM18 an `obligation: required` grant must reach something: an operation in `through`, a listed port or a provider type.",
@@ -673,6 +673,15 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/ModulePath"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "types": {
+          "description": "Transport these provider types without granting any members.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Name"
           },
           "minItems": 1,
           "uniqueItems": true
