@@ -97,7 +97,8 @@ jobs:
         # One entry for each area in tools/areas.py.
         area:
           - core scans
-          - CLI and core
+          - CLI Rust
+          - CLI, core and explorer
           - native impl oracle
           - native collector evidence
           - native collectors
@@ -133,7 +134,7 @@ jobs:
 
       - name: Install locked dependencies
         # The Explorer MCP tests (tests/test_explorer_mcp_hostile.py) need the fastmcp extra.
-        run: uv sync --locked ${{ matrix.area == 'CLI and core' && '--extra mcp' || '' }}
+        run: uv sync --locked ${{ matrix.area == 'CLI, core and explorer' && '--extra mcp' || '' }}
 
       - name: Install the pinned Rust toolchain once, before any parallel step
         working-directory: src/engine
@@ -141,14 +142,14 @@ jobs:
 
       # AD-1047: these tests read compiler facts and need rustc-dev and llvm-tools.
       - name: Install the compiler type-reach components
-        if: matrix.area == 'CLI and core' || matrix.area == 'core scans' || matrix.area == 'collectors' || matrix.area == 'native collector evidence'
+        if: matrix.area == 'CLI Rust' || matrix.area == 'CLI, core and explorer' || matrix.area == 'core scans' || matrix.area == 'collectors' || matrix.area == 'native collector evidence'
         run: make type-reach-setup
 
       - name: Show the runner CPU
         run: lscpu | grep -E '^(Model name|CPU\(s\)):'
 
       - name: Build the Studio assets
-        if: matrix.area == 'CLI and core' || matrix.area == 'native collectors'
+        if: matrix.area == 'CLI Rust' || matrix.area == 'CLI, core and explorer' || matrix.area == 'native collectors'
         run: make studio-ui-generate
 
       - name: Run every test of this area
@@ -179,7 +180,7 @@ jobs:
           retention-days: 1
 
       # #659, AD-878: the phase seconds of the core on a pinned public project. Only the area
-      # "CLI and core" writes them. The table is in the job summary; no limit is set, because the
+      # "CLI, core and explorer" writes them. The table is in the job summary; no limit is set, because the
       # spread of many nights is needed first (tests/timing_reference/README.md).
       - name: Upload phase timings
         if: always()

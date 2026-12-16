@@ -261,7 +261,7 @@ def test_an_area_selects_only_its_files_and_fails_closed_when_empty() -> None:
     assert selected and all(
         test.startswith("tests/test_explorer_verification_query.py::") for test in selected
     )
-    result, _ = _collected("--area=CLI and core", "tests/test_skill.py")
+    result, _ = _collected("--area=CLI Rust", "tests/test_skill.py")
     assert result.returncode == pytest.ExitCode.USAGE_ERROR, result.stdout + result.stderr
     assert "selects no tests" in result.stderr
     result, _ = _collected("--area=no such area", "tests/test_skill.py")

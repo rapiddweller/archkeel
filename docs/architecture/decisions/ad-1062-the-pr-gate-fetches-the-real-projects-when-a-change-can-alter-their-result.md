@@ -2,6 +2,9 @@
 
 **Status.** Accepted (lead decision, 2026-11-23). It amends [AD-462](ad-462-fixture-results-are-pinned-and-the-nightly-run-publishes-a-gallery.md) and the CI part of [AD-1060](ad-1060-the-pages-run-can-be-rerun-and-the-gates-say-what-they-prove.md).
 
+**Area update.** [AD-4301](ad-4301-split-cli-and-core-test-area.md) moves the fixture matrix
+and its fetch step to `CLI, core and explorer`.
+
 **Reason.** The fixtures `N-fastapi-realworld` and `O-bazel-worker-realworld` need the network. Only the nightly run fetched them. So #1968 turned the real FastAPI pin from PASS to UNKNOWN (10 gaps), and no PR gate showed it.
 
 **Decision.**

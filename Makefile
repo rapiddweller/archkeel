@@ -144,10 +144,11 @@ pr-native-lint:
 pr-selected-test: core
 	$(UV) run --locked python tools/rule_catalog.py
 	@if [ -n "$(PR_PARALLEL)" ]; then echo "tests run in parallel jobs"; exit 0; fi; \
-	parallel=$$($(UV) run --locked python -m tools.select_areas --job "CLI and core" "$(PR_BASE)") || exit $$?; \
+	parallel=$$($(UV) run --locked python -m tools.select_areas --job "CLI, core and explorer" "$(PR_BASE)") || exit $$?; \
+	rust_cli=$$($(UV) run --locked python -m tools.select_areas --job "CLI Rust" "$(PR_BASE)") || exit $$?; \
 	areas=$$($(UV) run --locked python -m tools.select_areas "$(PR_BASE)") || exit $$?; \
 	echo "areas: $$areas"; \
-	if [ "$$parallel" = run ]; then \
+	if [ "$$parallel" = run ] || [ "$$rust_cli" = run ]; then \
 		native=$$($(UV) run --locked python -m tools.select_areas --job native "$(PR_BASE)") || exit $$?; \
 		status=0; \
 		if [ "$$native" = run ]; then $(MAKE) native-test || status=1; fi; \

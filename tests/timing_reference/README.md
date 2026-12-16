@@ -1,6 +1,6 @@
 # Reference run for the phase timings of the core
 
-The nightly run (Full verification, area "CLI and core") scans an unchanged public Python project and
+The nightly run (Full verification, area "CLI, core and explorer") scans an unchanged public Python project and
 keeps separate `validate` and HTML `report` measurements (#659, AD-878). It adds no pipeline: it is one test of the existing
 nightly (`tests/test_cli_phase_timings_reference.py`, in `SLOW_FILES`) and one upload step.
 
@@ -62,5 +62,5 @@ No phase limit is applied. A refused or missing report has no timing file.
   `outside_core_seconds` spread over 160 %. The spread on the CI runner is not known.
 - Open before a limit: how many nights give a stable spread, whether a limit uses the median or the
   largest of the runs of one night, and whether it is a ratio to the previous nights. Decide it from the
-  artifacts (`phase-timings-CLI and core`, kept 30 days) and the job summaries, not before.
+  artifacts (`phase-timings-CLI, core and explorer`, kept 30 days) and the job summaries, not before.
 - One project, one language. Another pinned project (a larger one, or TypeScript) is a later step.

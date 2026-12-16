@@ -22,7 +22,8 @@ AREAS: dict[str, tuple[str, ...]] = {
         "test_topology_target_holds.py",
         "test_native_self_*.py",
     ),
-    "CLI and core": (
+    "CLI Rust": ("test_cli_native_rust*.py",),
+    "CLI, core and explorer": (
         "test_e2e_v6_*.py",
         "test_cli*.py",
         "test_mcp_*.py",
@@ -190,11 +191,14 @@ HEAVY_FILES = frozenset(
 ALL = "all"
 TOUCHES: tuple[tuple[str, tuple[str, ...] | str], ...] = (
     ("tests/test_*.py", ()),
-    ("src/studio/*", ("core scans", "CLI and core", "reports", "self-check and CI")),
+    (
+        "src/studio/*",
+        ("core scans", "CLI Rust", "CLI, core and explorer", "reports", "self-check and CI"),
+    ),
     ("src/archkeel/cli/*", ALL),
-    ("src/*", ("core scans", "CLI and core", "self-check and CI")),
-    ("schema/*", ("core scans", "CLI and core", "self-check and CI")),
-    ("fixtures/*", ("core scans", "CLI and core", "collectors")),
+    ("src/*", ("core scans", "CLI Rust", "CLI, core and explorer", "self-check and CI")),
+    ("schema/*", ("core scans", "CLI Rust", "CLI, core and explorer", "self-check and CI")),
+    ("fixtures/*", ("core scans", "CLI Rust", "CLI, core and explorer", "collectors")),
     # AD-736: a shared helper of the tests and the area table can change any area.
     ("tests/conftest.py", ALL),
     ("tests/areas.py", ALL),
@@ -221,7 +225,8 @@ TOUCHES: tuple[tuple[str, tuple[str, ...] | str], ...] = (
 CORE = frozenset({"archkeel-core"})
 NATIVE_OBSERVERS: dict[str, frozenset[str] | None] = {
     "core scans": CORE,
-    "CLI and core": CORE,
+    "CLI Rust": CORE,
+    "CLI, core and explorer": CORE,
     "native impl oracle": frozenset(),  # The fast area runs only the text-difference tests.
     "native collector evidence": None,  # The Rust oracle scans src/engine/ itself.
     "native collectors": None,  # The build-digest tests read the whole native tree.

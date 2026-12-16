@@ -14,9 +14,16 @@ from tools.areas import AREAS, area_of, areas_of_change, parallel_areas, rust_ch
 ROOT = Path(__file__).parents[1]
 
 
-@pytest.mark.parametrize("cli_selection", ["run", "no matching paths"])
+@pytest.mark.parametrize(
+    ("cli_selection", "rust_cli_selection"),
+    [
+        ("run", "no matching paths"),
+        ("no matching paths", "run"),
+        ("no matching paths", "no matching paths"),
+    ],
+)
 def test_parallel_area_jobs_replace_the_base_area_tests(
-    tmp_path: Path, cli_selection: str, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, cli_selection: str, rust_cli_selection: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.delenv("PR_PARALLEL", raising=False)
     calls = tmp_path / "calls"
@@ -25,7 +32,8 @@ def test_parallel_area_jobs_replace_the_base_area_tests(
         "#!/bin/sh\n"
         f'echo "$*" >> "{calls}"\n'
         'case "$*" in\n'
-        f'  *"--job CLI and core"*) echo "{cli_selection}";;\n'
+        f'  *"--job CLI, core and explorer"*) echo "{cli_selection}";;\n'
+        f'  *"--job CLI Rust"*) echo "{rust_cli_selection}";;\n'
         '  *"tools.select_areas"*) echo "--area reports --area \\"self-check and CI\\"";;\n'
         "esac\n"
     )
@@ -49,6 +57,10 @@ def test_parallel_area_jobs_replace_the_base_area_tests(
     local = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, check=False)
     assert local.returncode == 0, local.stderr
     assert "python -m pytest" in calls.read_text()
+    if "run" in (cli_selection, rust_cli_selection):
+        assert "not debug_build" not in calls.read_text()
+    else:
+        assert "not debug_build" in calls.read_text()
 
 
 def test_test_file_patterns_and_an_unshared_test() -> None:
@@ -61,13 +73,16 @@ def test_test_file_patterns_and_an_unshared_test() -> None:
     assert area_of("test_native_self_core_rows.py") == "core scans"
     assert area_of("test_cli_native_core_scan_large.py") == "core scans"
     assert area_of("test_cli_verdict_view.py") == "reports"
+    assert area_of("test_cli_native_rust_new_feature.py") == "CLI Rust"
+    assert area_of("test_cli_new_feature.py") == "CLI, core and explorer"
+    assert area_of("test_explorer_new_feature.py") == "CLI, core and explorer"
 
 
 def test_shared_test_and_tool_select_their_consumers() -> None:
-    assert {"collectors", "CLI and core"} <= set(
+    assert {"collectors", "CLI Rust", "CLI, core and explorer"} <= set(
         areas_of_change(["tests/test_collector_false_pass_sources.py"])
     )
-    assert "CLI and core" in areas_of_change(["tools/fixture_tree.py"])
+    assert "CLI, core and explorer" in areas_of_change(["tools/fixture_tree.py"])
 
 
 def test_imports_of_importers_are_followed_and_parse_errors_fail_closed(tmp_path: Path) -> None:
@@ -76,7 +91,7 @@ def test_imports_of_importers_are_followed_and_parse_errors_fail_closed(tmp_path
     (tmp_path / "tools/a.py").write_text("value = 1\n")
     (tmp_path / "tools/b.py").write_text("from tools.a import value\n")
     (tmp_path / "tests/test_cli_help.py").write_text("from tools.b import value\n")
-    assert "CLI and core" in areas_of_change(["tools/a.py"], root=tmp_path)
+    assert "CLI, core and explorer" in areas_of_change(["tools/a.py"], root=tmp_path)
     (tmp_path / "tools/b.py").write_text("invalid !\n")
     assert areas_of_change(["tools/a.py"], root=tmp_path) == list(AREAS)
 
@@ -256,7 +271,9 @@ def test_parallel_jobs_follow_the_changed_paths() -> None:
     assert not rust_checks(["docs/readme.md"])
     assert rust_checks(["src/engine/report/assets/explorer/explorer.html"])
     assert "collectors" in parallel_areas(["src/engine/model/src/direction.rs"])
-    assert "CLI and core" in parallel_areas(["src/engine/collection/runner/src/lib.rs"])
+    assert {"CLI Rust", "CLI, core and explorer"} <= set(
+        parallel_areas(["src/engine/collection/runner/src/lib.rs"])
+    )
     assert parallel_areas(["Makefile"]) == list(AREAS)
     assert rust_checks(["Makefile"])
 

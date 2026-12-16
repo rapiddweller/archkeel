@@ -150,7 +150,9 @@ Before release, compare FastAPI and bazel_worker with 4.0.1. These comparisons a
 Release 4.0.1 gave PASS for FastAPI (AD-530). Release 5 gives UNKNOWN with 10 gaps, all computed or literal dunder attribute reads (AD-1053, AD-1058). This difference is expected.
 
 A red job means its command failed: run the command in the third column to reproduce it.
-`tools/areas.py` puts each test file in exactly one area. The main tier runs `make fast-test`;
+`tools/areas.py` puts each test file in exactly one area. The main tier runs `make fast-test`.
+`test_cli_native_rust*.py` belongs to `CLI Rust`, except files owned by an earlier area.
+The remaining former CLI and core files belong to `CLI, core and explorer`.
 Full runs all tests, on `main` nightly, by dispatch, or when a release calls it. No PR runs Full. Full covers changes to these paths, and a PR that changes them gets no run before its merge:
 `.github/workflows/**`, `.github/actions/**`, `.python-version`, `pyproject.toml`, `uv.lock`,
 `tests/conftest.py` and `tools/full.mk`. `tools/full.mk`
