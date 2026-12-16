@@ -5,8 +5,8 @@
 //! Provider surfaces and narrowed grant projection for marker-6 contract trees (AD-3405).
 //!
 //! A grant with selected operations receives only the provider type bindings referenced (directly
-//! or transitively) by those operations' signatures and errors, plus any provider type named in
-//! `grant.uses`. `grant.constants` grants only written constant bindings. Their types do not add
+//! or transitively) by those operations' signatures and errors, plus the provider types named in
+//! the grant's direct and inherited `uses`. `grant.constants` grants only written constant bindings. Their types do not add
 //! any grants. An omitted permission never blanket-grants provider types.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -14,11 +14,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::error::{invalid, ParseError};
 use crate::macros::{wrap_all, Wrap};
 use crate::model::{ComponentLabel, DecidedBy, Requirement};
-use crate::node6::{self, DataType, EnumValue, Grant, Interface, Operation};
+use crate::node6::{self, DataType, EnumValue, Grant, Interface, Operation, Use};
 use crate::node6_declarations::MemberUse;
 use crate::node6_parse::Node6;
 use crate::node6_parts::{parts, Parts};
-use crate::node6_references::names as type_expr_names;
+use crate::node6_references::{names as type_expr_names, overlaps_operation, planned_member};
 
 /// One declared operation on a provider's surface.
 struct OperationSurface {
@@ -30,26 +30,24 @@ struct OperationSurface {
 }
 
 /// One declared `DataType` on a provider's surface.
-struct TypeSurface {
-    /// An alias needs its own uses entry, even when a signature mentions it.
-    explicit_only: bool,
-    planned_methods: BTreeSet<String>,
-    binding: Option<String>,
-    planned: bool,
+struct TypeSurface<'a> {
+    data: &'a DataType,
     /// Raw type names written in `fields`, carrying `variants`, and `methods`.
     referenced_types: Vec<String>,
 }
 
 /// What a provider offers, as the bindings and type references that the projection reads.
 #[derive(Default)]
-pub(crate) struct Surface {
+pub(crate) struct Surface<'a> {
     /// Provider component id, for resolving qualified `provider_id.Type` references.
-    id: String,
+    id: &'a str,
     planned_component: bool,
+    /// Declared interface names, including member-only interfaces.
+    interfaces: BTreeMap<&'a str, &'a [Use]>,
     /// `interface.operation` to its explicit binding and referenced type names.
     operations: BTreeMap<String, OperationSurface>,
     /// Declared `DataType` name to its binding, lifecycle, and referenced type names, in order.
-    types: Vec<(String, TypeSurface)>,
+    types: Vec<TypeSurface<'a>>,
     /// The names and exact bindings of active constants, in declaration order.
     constants: Vec<(String, String)>,
     /// Whole-module ports (for `Component.public` only; never auto-granted as `type_bindings`).
@@ -102,10 +100,13 @@ fn data_type_references(data: &DataType) -> Vec<String> {
     out
 }
 
-fn operations(interfaces: &[Interface], surface: &mut Surface) {
+fn operations<'a>(interfaces: &'a [Interface], surface: &mut Surface<'a>) {
     for interface in interfaces {
+        let id = interface.id.as_str();
+        let uses = interface.uses.as_ref().map_or(&[][..], |list| &list.0);
+        surface.interfaces.insert(id, uses);
         for (position, operation) in interface.operations.0.iter().enumerate() {
-            let key = format!("{}.{}", interface.id.as_str(), operation.name.as_str());
+            let key = format!("{id}.{}", operation.name.as_str());
             let binding = operation.binding.as_ref().map(|b| b.as_str().to_owned());
             if operation.lifecycle.is_some() {
                 surface.planned.extend(binding.clone());
@@ -123,59 +124,29 @@ fn operations(interfaces: &[Interface], surface: &mut Surface) {
     }
 }
 
-fn data_type_binding(data: &DataType) -> (Option<String>, bool) {
-    let (binding, lifecycle) = match data {
-        DataType::External { .. } => return (None, false),
-        DataType::Alias { binding, .. } => return (Some(binding.as_str().to_owned()), false),
-        DataType::Record {
-            binding, lifecycle, ..
-        }
-        | DataType::Enumeration {
-            binding, lifecycle, ..
-        }
-        | DataType::Opaque {
-            binding, lifecycle, ..
-        } => (binding, lifecycle),
-    };
-    (
-        binding.as_ref().map(|b| b.as_str().to_owned()),
-        lifecycle.is_some(),
-    )
-}
-
 /// The surface of one node.
-pub(crate) fn surface(parts: &Parts<'_>) -> Surface {
+pub(crate) fn surface<'a>(parts: &Parts<'a>) -> Surface<'a> {
     let mut surface = Surface {
-        id: parts.id.to_owned(),
+        id: parts.id,
         planned_component: parts.lifecycle.is_some(),
         ..Surface::default()
     };
     operations(parts.provides, &mut surface);
     for data in parts.types {
-        let (binding, planned) = data_type_binding(data);
-        if planned {
-            surface.planned.extend(binding.clone());
+        if data.is_planned() {
+            surface
+                .planned
+                .extend(data.binding().map(|b| b.as_str().to_owned()));
         }
         for method in data.methods().iter().filter(|m| m.lifecycle.is_some()) {
             if let Some(binding) = &method.binding {
                 surface.planned.push(binding.as_str().to_owned());
             }
         }
-        surface.types.push((
-            data.name().to_owned(),
-            TypeSurface {
-                explicit_only: matches!(data, DataType::Alias { .. }),
-                planned_methods: data
-                    .methods()
-                    .iter()
-                    .filter(|m| m.lifecycle.is_some())
-                    .map(|m| m.name.as_str().to_owned())
-                    .collect(),
-                binding,
-                planned,
-                referenced_types: data_type_references(data),
-            },
-        ));
+        surface.types.push(TypeSurface {
+            data,
+            referenced_types: data_type_references(data),
+        });
     }
     for constant in parts.constants {
         if let Some(binding) = constant.binding.as_ref().map(|b| b.as_str().to_owned()) {
@@ -195,7 +166,7 @@ pub(crate) fn surface(parts: &Parts<'_>) -> Surface {
 }
 
 /// All active public bindings and module ports owned by a node (`Component.public`).
-pub(crate) fn present(surface: &Surface) -> Vec<String> {
+pub(crate) fn present(surface: &Surface<'_>) -> Vec<String> {
     let mut all: Vec<String> = surface
         .operations
         .values()
@@ -206,8 +177,8 @@ pub(crate) fn present(surface: &Surface) -> Vec<String> {
         surface
             .types
             .iter()
-            .filter(|(_, ty)| !ty.planned)
-            .filter_map(|(_, ty)| ty.binding.clone()),
+            .filter(|ty| !ty.data.is_planned())
+            .filter_map(|ty| ty.data.binding().map(|b| b.as_str().to_owned())),
     );
     all.extend(surface.constants.iter().map(|(_, binding)| binding.clone()));
     all.extend(surface.modules.iter().cloned());
@@ -215,7 +186,7 @@ pub(crate) fn present(surface: &Surface) -> Vec<String> {
 }
 
 /// Resolve an unqualified `Name` or qualified `provider_id.Name` to a declared provider `DataType`.
-fn resolve_provider_type<'a>(provider: &'a Surface, raw: &str) -> Option<&'a str> {
+fn resolve_provider_type<'a>(provider: &Surface<'a>, raw: &str) -> Option<&'a str> {
     let local = match raw.split_once('.') {
         Some((component, name)) if component == provider.id => name,
         Some(_) => return None,
@@ -224,13 +195,13 @@ fn resolve_provider_type<'a>(provider: &'a Surface, raw: &str) -> Option<&'a str
     provider
         .types
         .iter()
-        .find(|(name, ty)| name == local && !ty.planned)
-        .map(|(name, _)| name.as_str())
+        .find(|ty| ty.data.name() == local && !ty.data.is_planned())
+        .map(|ty| ty.data.name())
 }
 
 /// Active explicit bindings for `seeds` and all provider types transitively referenced by them.
 fn transitive_type_bindings(
-    provider: &Surface,
+    provider: &Surface<'_>,
     seeds: impl IntoIterator<Item = String>,
     uses: &[MemberUse],
 ) -> Vec<String> {
@@ -244,7 +215,7 @@ fn transitive_type_bindings(
         }
     }
     while let Some(current) = queue.pop() {
-        let Some((_, ty)) = provider.types.iter().find(|(name, _)| name == &current) else {
+        let Some(ty) = provider.types.iter().find(|ty| ty.data.name() == current) else {
             continue;
         };
         let neighbors = ty
@@ -263,16 +234,17 @@ fn transitive_type_bindings(
     let active = provider
         .types
         .iter()
-        .filter(|(name, ty)| {
-            !ty.planned
+        .filter(|ty| {
+            let name = ty.data.name();
+            !ty.data.is_planned()
                 && visited.contains(name)
-                && (!ty.explicit_only || uses.iter().any(|entry| &entry.type_name == name))
+                && (!matches!(ty.data, DataType::Alias { .. })
+                    || uses.iter().any(|entry| entry.type_name == name))
         })
-        .filter_map(|(_, ty)| ty.binding.as_ref())
-        .filter(|binding| binding.contains(':'));
+        .filter_map(|ty| ty.data.binding().map(|b| b.as_str()));
     for binding in active {
-        if seen.insert(binding.clone()) {
-            bindings.push(binding.clone());
+        if seen.insert(binding) {
+            bindings.push(binding.to_owned());
         }
     }
     bindings
@@ -288,23 +260,34 @@ struct ProjectedGrant {
     required: bool,
 }
 
+#[derive(Default)]
+struct Selected<'a> {
+    operations: Vec<(&'a str, &'a OperationSurface)>,
+    uses: Vec<&'a Use>,
+}
+
 /// Resolve SM3 selectors in grant order, with whole interfaces in provider declaration order.
-fn selected_operations<'a>(
-    grant: &Grant,
-    provider: &'a Surface,
-) -> Result<Vec<(&'a str, &'a OperationSurface)>, ParseError> {
+fn select<'a>(grant: &Grant, provider: &'a Surface<'_>) -> Result<Selected<'a>, ParseError> {
     let mut seen = BTreeSet::new();
-    let mut selected = Vec::new();
+    let mut selected = Selected::default();
     for entry in &grant.through.0 {
         let name = entry.as_str();
+        let unknown = || {
+            invalid(format!(
+                "SM3 through {name:?} names no interface or operation that {:?} declares",
+                provider.id
+            ))
+        };
         let explicit = name.contains('.');
         let operations = if explicit {
-            provider
+            vec![provider
                 .operations
                 .get_key_value(name)
-                .into_iter()
-                .collect()
+                .ok_or_else(unknown)?]
         } else {
+            selected
+                .uses
+                .extend(*provider.interfaces.get(name).ok_or_else(unknown)?);
             let prefix = format!("{name}.");
             let mut members: Vec<_> = provider
                 .operations
@@ -314,12 +297,6 @@ fn selected_operations<'a>(
             members.sort_unstable_by_key(|(_, op)| op.position);
             members
         };
-        if operations.is_empty() {
-            return Err(invalid(format!(
-                "SM3 through {name:?} names no interface or operation that {:?} declares",
-                provider.id
-            )));
-        }
         for (key, op) in operations {
             if !seen.insert(key.as_str()) {
                 return Err(invalid(format!(
@@ -327,11 +304,57 @@ fn selected_operations<'a>(
                 )));
             }
             if !op.planned && (explicit || op.binding.is_some()) {
-                selected.push((key.as_str(), op));
+                selected.operations.push((key.as_str(), op));
             }
         }
     }
     Ok(selected)
+}
+
+fn project_uses(
+    grant: &Grant,
+    provider: &Surface<'_>,
+    selected: Vec<&Use>,
+    operations: &BTreeSet<&str>,
+) -> Result<Vec<MemberUse>, ParseError> {
+    let composed = !selected.is_empty();
+    let mut bindings = BTreeSet::new();
+    let mut uses = Vec::new();
+    for used in grant.uses.iter().flat_map(|list| &list.0).chain(selected) {
+        let name = used.ty.as_str();
+        let Some(data) = provider
+            .types
+            .iter()
+            .map(|ty| ty.data)
+            .find(|ty| ty.name() == name && !ty.is_planned())
+        else {
+            continue;
+        };
+        let binding = data.binding().map(|binding| binding.as_str());
+        let members: Vec<_> = used
+            .members
+            .0
+            .iter()
+            .map(|member| member.as_str())
+            .filter(|member| !planned_member(data, member))
+            .collect();
+        if let Some(binding) = binding.filter(|_| composed) {
+            if !bindings.insert(binding)
+                || overlaps_operation(operations, data, binding, members.iter().copied())
+            {
+                return Err(invalid(format!(
+                    "SM15 overlapping grant for type {name:?} on provider {:?}",
+                    provider.id
+                )));
+            }
+        }
+        uses.push(MemberUse {
+            type_name: name.to_owned(),
+            type_binding: binding.map(str::to_owned),
+            members: members.into_iter().map(str::to_owned).collect(),
+        });
+    }
+    Ok(uses)
 }
 
 /// Project one grant against its provider's surface: explicit operation/module/constant ports (`through`),
@@ -339,20 +362,21 @@ fn selected_operations<'a>(
 /// (`type_bindings`), declared member uses (`uses`), and required obligation (`required`).
 fn grant_selectors(
     grant: &Grant,
-    provider: &Surface,
+    provider: &Surface<'_>,
     who: &str,
 ) -> Result<ProjectedGrant, ParseError> {
     let mut through = Vec::new();
     let mut granted_operations = Vec::new();
     let mut seed_types = Vec::new();
     let mut operation_bindings = BTreeSet::new();
-    for (name, op) in selected_operations(grant, provider)? {
+    let selected = select(grant, provider)?;
+    for (name, op) in selected.operations {
         let Some(binding) = &op.binding else {
             return Err(invalid(format!(
                 "SM14: {who} may call {name:?}, which has no explicit binding"
             )));
         };
-        if !operation_bindings.insert(binding) {
+        if !operation_bindings.insert(binding.as_str()) {
             return Err(invalid(format!(
                 "SM3 through operation {name:?} repeats the binding {binding:?}"
             )));
@@ -390,38 +414,10 @@ fn grant_selectors(
     let mut seen_through = BTreeSet::new();
     through.retain(|item| seen_through.insert(item.clone()));
 
-    let uses: Vec<MemberUse> = grant
-        .uses
-        .iter()
-        .flat_map(|list| &list.0)
-        .filter_map(|used| {
-            let type_name = used.ty.as_str().to_owned();
-            let (_, ty) = provider
-                .types
-                .iter()
-                .find(|(name, ty)| name == &type_name && !ty.planned)?;
-            let type_binding = ty.binding.clone();
-            let members = used
-                .members
-                .0
-                .iter()
-                .filter(|member| !ty.planned_methods.contains(member.as_str()))
-                .map(|member| member.as_str().to_owned())
-                .collect();
-            Some(MemberUse {
-                type_name,
-                type_binding,
-                members,
-            })
-        })
-        .collect();
+    let uses = project_uses(grant, provider, selected.uses, &operation_bindings)?;
     seed_types.extend(uses.iter().map(|used| used.type_name.clone()));
 
-    let type_bindings = if !grant.through.0.is_empty() || !uses.is_empty() {
-        transitive_type_bindings(provider, seed_types, &uses)
-    } else {
-        Vec::new()
-    };
+    let type_bindings = transitive_type_bindings(provider, seed_types, &uses);
 
     Ok(ProjectedGrant {
         through,
@@ -437,7 +433,7 @@ fn grant_selectors(
 /// selectable item (neither explicit port nor provider type binding) is dropped: it permits nothing.
 pub(crate) fn grants(
     node: &Node6,
-    surfaces: &BTreeMap<String, Surface>,
+    surfaces: &BTreeMap<String, Surface<'_>>,
 ) -> Result<Option<Vec<Requirement>>, ParseError> {
     let p = parts(node);
     let mut requires = Vec::new();

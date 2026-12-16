@@ -72,14 +72,21 @@ fn eval_profile_requires(
             "binding": "app.provider:Token"
         }
     ]);
-    provider["provides"] = json!([{
-        "id": "api",
-        "operations": [{
-            "name": "ping",
-            "binding": "app.provider:ping",
-            "signature": {"parameters": [], "returns": "bool"}
-        }]
-    }]);
+    provider["provides"] = json!([
+        {
+            "id": "api",
+            "operations": [{
+                "name": "ping",
+                "binding": "app.provider:ping",
+                "signature": {"parameters": [], "returns": "bool"}
+            }]
+        },
+        {
+            "id": "order",
+            "operations": [],
+            "uses": [{"type": "Order", "members": ["total"]}]
+        }
+    ]);
     let mut consumer = node("consumer");
     consumer["requires"] = consumer_requires;
     let root_bytes = root.to_string().into_bytes();
@@ -438,24 +445,31 @@ mod written_uses_tests;
 
 #[test]
 fn typescript_structural_symbols_without_symbol_sites_holds_unknown_for_grant_uses() {
-    let uses_total = json!([{
+    let direct = json!({
         "component": "provider",
         "rationale": "Read Order.total only.",
         "through": [],
         "uses": [{"type": "Order", "members": ["total"]}]
-    }]);
-    let out = eval_profile_requires(
-        Profile::TypeScript,
-        uses_total,
-        push_python_provider_symbols,
-    );
-    let (status, reason) = verdict(&out, "REQ");
-    assert_eq!(status, "UNKNOWN");
-    assert!(
-        reason.as_ref().is_some_and(|why| {
-            why.to_string()
-                .contains("collector states no member-access evidence for grant.uses")
-        }),
-        "{reason:?}"
-    );
+    });
+    let whole = json!({
+        "component": "provider",
+        "rationale": "Read Order.total through the order interface.",
+        "through": ["order"]
+    });
+    for grant in [direct, whole] {
+        let out = eval_profile_requires(
+            Profile::TypeScript,
+            json!([grant]),
+            push_python_provider_symbols,
+        );
+        let (status, reason) = verdict(&out, "REQ");
+        assert_eq!(status, "UNKNOWN");
+        assert!(
+            reason.as_ref().is_some_and(|why| {
+                why.to_string()
+                    .contains("collector states no member-access evidence for grant.uses")
+            }),
+            "{reason:?}"
+        );
+    }
 }

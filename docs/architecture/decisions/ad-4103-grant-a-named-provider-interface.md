@@ -15,9 +15,10 @@ operation in that interface in the same list. It also rejects selected operation
 It expands selectors in list order and whole interfaces in provider declaration order. The existing grant
 projection sends the resulting operation names, bindings and signature type bindings to Eval.
 
-**Limit.** An interface name is not a module prefix or a wildcard. It grants no constant, field,
-alias or additional module. The existing `uses`, `constants` and `modules` fields remain explicit.
-Planned or unbound operations do not enter a whole-interface grant.
+**Limit.** An interface name is not a module prefix or a wildcard. Selecting operations grants
+no constant, field, alias or additional module. Planned or unbound operations do not enter a
+whole-interface grant. [AD-4105](ad-4105-publish-member-grants-in-a-provider-interface.md) specifies
+how an interface can also declare explicit member grants.
 
 **Rejected.** Wildcards hide the provider boundary. Automatically replacing explicit selectors
 changes their future meaning. Expanding selectors in Eval or Studio duplicates the Contract's work.

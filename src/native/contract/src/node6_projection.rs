@@ -79,6 +79,7 @@ pub(crate) const FIELDS: &[(&str, Fate)] = &[
     ("RootNode.types", Fate::Projected),
     ("Interface.id", Fate::Projected),
     ("Interface.operations", Fate::Projected),
+    ("Interface.uses", MEMBER),
     ("Operation.name", Fate::Projected),
     ("Operation.binding", Fate::Projected),
     ("Operation.lifecycle", Fate::Projected),

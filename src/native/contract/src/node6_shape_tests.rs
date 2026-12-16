@@ -28,6 +28,106 @@ fn write_the_contract_schema() {
 }
 
 #[test]
+fn interface_member_grants_refuse_empty_invalid_inactive_and_overlapping_rights() {
+    use crate::testing::{node, tree};
+
+    let mut provider = node("provider");
+    provider["types"] = json!([
+        {"kind":"opaque", "name":"Id", "binding":"app.provider:Id",
+            "methods":[{"name":"read"}, {"name":"later", "lifecycle":"planned"}]},
+        {"kind":"opaque", "name":"Future", "binding":"app.provider:Future", "lifecycle":"planned"},
+        {"kind":"opaque", "name":"Unbound"},
+        {"kind":"external", "name":"Other", "reference":"app.other:Other"}
+    ]);
+    provider["provides"] = json!([
+        {"id":"identifiers","operations":[],"uses":[{"type":"Id","members":["read"]}]},
+        {"id":"other","operations":[],"uses":[{"type":"Id","members":["read"]}]},
+        {"id":"ops","operations":[{"name":"read","binding":"app.provider.Id:read"}]}
+    ]);
+    let mut consumer = node("consumer");
+    consumer["requires"] = json!([
+        {"component":"provider","rationale":"Read identifiers.","through":["identifiers"]}
+    ]);
+    let build = |provider: Value, consumer: Value| {
+        tree(&[
+            ("", node("root")),
+            ("provider", provider),
+            ("consumer", consumer),
+        ])
+    };
+    for (value, clue) in [
+        (Value::Null, "invalid type"),
+        (json!([]), "at least 1 item"),
+        (
+            json!([{"type":"Id","members":[]}]),
+            "must name at least one member",
+        ),
+        (
+            json!([{"type":"Id","members":["hidden"]}]),
+            "declares no member",
+        ),
+        (
+            json!([{"type":"Id","members":["later"]}]),
+            "planned or ambiguous",
+        ),
+        (
+            json!([{"type":"Future","members":["read"]}]),
+            "no active local binding",
+        ),
+        (
+            json!([{"type":"Unbound","members":["read"]}]),
+            "no active local binding",
+        ),
+        (
+            json!([{"type":"Other","members":["read"]}]),
+            "no active local binding",
+        ),
+        (
+            json!([{"type":"Missing","members":["read"]}]),
+            "undeclared type",
+        ),
+        (
+            json!([{"type":"Id","members":["read","read"]}]),
+            "items are not unique",
+        ),
+        (
+            json!([{"type":"Id","members":["read"]},{"type":"Id","members":["read"]}]),
+            "twice",
+        ),
+    ] {
+        let mut probe = provider.clone();
+        probe["provides"][0]["uses"] = value;
+        let error = build(probe, consumer.clone()).unwrap_err().to_string();
+        assert!(error.contains(clue), "{error}");
+    }
+    let ambiguous = json!({"kind":"opaque","name":"Alias","binding":"app.provider:Id"});
+    let mut probe = provider.clone();
+    probe["types"].as_array_mut().unwrap().push(ambiguous);
+    let error = build(probe, consumer.clone()).unwrap_err().to_string();
+    assert!(error.contains("ambiguous binding"), "{error}");
+    let mut probe = provider.clone();
+    probe["lifecycle"] = json!("planned");
+    let error = build(probe, consumer.clone()).unwrap_err().to_string();
+    assert!(
+        error.contains("cannot publish members on a planned component"),
+        "{error}"
+    );
+    let mut probe = provider.clone();
+    probe["provides"][0]["operations"] = provider["provides"][2]["operations"].clone();
+    let error = build(probe, consumer.clone()).unwrap_err().to_string();
+    assert!(error.contains("overlaps an operation"), "{error}");
+    for selector in ["other", "ops.read"] {
+        let mut probe = consumer.clone();
+        probe["requires"][0]["through"] = json!(["identifiers", selector]);
+        let error = build(provider.clone(), probe).unwrap_err().to_string();
+        assert!(error.contains("overlapping grant"), "{error}");
+    }
+    consumer["requires"][0]["uses"] = json!([{"type":"Id","members":[]}]);
+    let error = build(provider, consumer).unwrap_err().to_string();
+    assert!(error.contains("overlapping grant"), "{error}");
+}
+
+#[test]
 fn ownership_refuses_unsafe_or_repeated_paths() {
     for paths in [json!(["../errors"]), json!(["/errors"]), json!(["a", "a"])] {
         refused_child(|v| v["owns"] = paths);

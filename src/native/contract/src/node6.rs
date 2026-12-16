@@ -129,9 +129,25 @@ pub(crate) struct Operation {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(extend(
+    "if" = serde_json::json!({"properties": {"operations": {"maxItems": 0}}}),
+    "then" = serde_json::json!({
+        "required": ["uses"],
+        "properties": {"uses": {"contains": {"properties": {"members": {"minItems": 1}}}}}
+    })
+))]
 pub(crate) struct Interface {
     pub(crate) id: Slug,
-    pub(crate) operations: Seq<Operation, 1, false>,
+    /// An empty list requires at least one member grant in `uses`.
+    pub(crate) operations: Seq<Operation, 0, false>,
+    /// Explicit member grants on types of this component. Only a whole-interface selector grants them.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "Seq<Use, 1, false>")]
+    pub(crate) uses: Option<Seq<Use, 1, false>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -325,7 +341,7 @@ pub(crate) struct Grant {
     )]
     #[schemars(with = "Lifecycle")]
     pub(crate) lifecycle: Option<Lifecycle>,
-    /// Required. Select an entire `interface` or one `interface.operation`. An entire interface grants its active operations with explicit bindings. `[]` grants no operation.
+    /// Required. Select an entire `interface` or one `interface.operation`. An entire interface grants its active operations with explicit bindings and its declared member uses. `[]` grants neither.
     pub(crate) through: Seq<OperationRef, 0, true>,
     /// `required`: the consumer must use this provider by design. Absent: the grant only allows. Observed use is a fact, not an obligation.
     #[serde(

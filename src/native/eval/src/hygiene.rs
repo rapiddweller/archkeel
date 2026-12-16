@@ -115,7 +115,7 @@ fn unretired_capabilities(
                     c.component == hold.component && c.name == hold.item && c.lifecycle.is_none()
                 })
         }
-        "Grant.obligation" | "Grant.uses" => req_covered,
+        "Grant.obligation" | "Grant.uses" | "Interface.uses" => req_covered,
         "DataType.lifecycle" | "Constant.lifecycle" => {
             lifecycle
                 .decided

@@ -8,6 +8,7 @@
 use crate::error::{invalid, ErrorKind, ParseError};
 use crate::json::{field, read, Json};
 use crate::node6::{ChildNode, DataType, Interface, LayoutFile, Operation, RootNode, TypeExpr};
+use crate::node6_names::ItemBinding;
 
 /// The marker of a marker-6 node.
 pub const NODE6_SCHEMA: &str = "archkeel-contract-6";
@@ -148,6 +149,17 @@ impl DataType {
             Self::Record { lifecycle, .. }
             | Self::Enumeration { lifecycle, .. }
             | Self::Opaque { lifecycle, .. } => lifecycle.is_some(),
+        }
+    }
+
+    /// The binding this component owns. An external reference is not a binding.
+    pub(crate) fn binding(&self) -> Option<&ItemBinding> {
+        match self {
+            Self::External { .. } => None,
+            Self::Alias { binding, .. } => Some(binding),
+            Self::Record { binding, .. }
+            | Self::Enumeration { binding, .. }
+            | Self::Opaque { binding, .. } => binding.as_ref(),
         }
     }
 

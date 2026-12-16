@@ -126,8 +126,9 @@ run `make core` to build the core binary first.
   `add_component`, responsibility/interface/operation/type/grant/rule ops, `set_layer`,
   `set_lifecycle`, `set_layout`). `ItemBinding` uses `module.path:Symbol`.
   In a grant's `through` list, use `interface.operation` for one operation or `interface` for
-  all active operations with explicit bindings, including future additions. `through: []` grants
-  no operation.
+  all active operations with explicit bindings, including future additions. A whole-interface
+  selector also grants the members listed in the interface's `uses`. A provider interface with no
+  operations must list at least one member. `through: []` selects no operation or interface.
 - `archkeel rules --json` lists rule forms and language support (same catalog as MCP `rule_catalog`).
 - `archkeel skill install claude` or `archkeel skill install codex` writes this skill file only.
 - `archkeel init` (or `archkeel init --out <FOLDER>`) drafts `archkeel.toml` and the marker-6

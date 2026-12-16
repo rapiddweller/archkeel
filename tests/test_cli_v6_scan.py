@@ -85,6 +85,80 @@ def test_whole_interface_grants_only_its_active_bound_operations(
     assert envelope["frame"]["rules"]["REQ"] == ["complete_requires", status], envelope
 
 
+@pytest.mark.parametrize(
+    ("selector", "expression", "status"),
+    [
+        ("api", "item.read()", "PASS"),
+        ("api.issue", "item.read()", "FAIL"),
+        ("api", "item.internal", "FAIL"),
+    ],
+)
+def test_whole_interface_member_rights_reach_eval(
+    tmp_path: Path,
+    core_binary: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    selector: str,
+    expression: str,
+    status: str,
+) -> None:
+    provider = _node(
+        "provider",
+        provides=[
+            {
+                "id": "api",
+                "operations": [
+                    {
+                        "name": "issue",
+                        "binding": "app.lib:issue",
+                        "signature": {"parameters": [], "returns": "Item"},
+                    }
+                ],
+                "uses": [{"type": "Item", "members": ["read"]}],
+            }
+        ],
+        types=[
+            {
+                "kind": "opaque",
+                "name": "Item",
+                "binding": "app.lib:Item",
+                "methods": [{"name": "read", "binding": "app.lib.Item:read"}],
+            }
+        ],
+    )
+    consumer = _node(
+        "consumer",
+        requires=[{"component": "provider", "rationale": "Read the item.", "through": [selector]}],
+    )
+    root = project(
+        tmp_path,
+        "python",
+        {
+            "src/app/__init__.py": "",
+            "src/app/lib/__init__.py": (
+                "class Item:\n"
+                "    internal = 1\n\n"
+                "    def read(self) -> int:\n"
+                "        return self.internal\n\n"
+                "def issue() -> Item:\n"
+                "    return Item()\n"
+            ),
+            "src/app/cli/__init__.py": "",
+            "src/app/cli/__main__.py": (
+                "from app.lib import Item, issue\n\n"
+                "def read(item: Item) -> int:\n"
+                f"    return {expression}\n\n"
+                "assert read(issue()) == 1\n"
+            ),
+        },
+        rules=[rule("REQ", "complete_requires")],
+        nodes={"src/app/lib": provider, "src/app/cli": consumer},
+    )
+    subprocess.run([sys.executable, "-B", "-m", "app.cli"], cwd=root / "src", check=True)
+    monkeypatch.setattr(core_only, "locate_core", lambda: core_binary)
+    _, envelope = run("validate", "--root", str(root))
+    assert envelope["frame"]["rules"]["REQ"] == ["complete_requires", status], envelope
+
+
 def _node(identifier: str, **fields: object) -> dict[str, object]:
     return {
         "schema": "archkeel-contract-6",

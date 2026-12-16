@@ -180,6 +180,11 @@ fn holds_of(parts: &Parts<'_>, has_consumer: bool) -> Vec<Hold> {
     };
     let planned = parts.lifecycle.is_some();
     for interface in parts.provides {
+        holds.field(
+            "Interface.uses",
+            interface.uses.is_some(),
+            interface.id.as_str(),
+        );
         for op in &interface.operations.0 {
             holds.operation(
                 op,

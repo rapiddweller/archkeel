@@ -21,7 +21,9 @@ reviewed on the branch `review/contract-minimal` and is frozen at its commit `06
 3. `through` is required and has no default: `[]` allows no operation. A selector names one operation
    (`interface.operation`) or a whole interface ([AD-4103](ad-4103-grant-a-named-provider-interface.md)).
    A new operation does not widen an explicit operation grant. A whole-interface grant includes new operations
-   when the provider declares them active with explicit bindings. A grant with `through: []` and no `uses`,
+   when the provider declares them active with explicit bindings. A whole-interface grant also
+   includes the provider's interface member grants ([AD-4105](ad-4105-publish-member-grants-in-a-provider-interface.md)).
+   A grant with `through: []` and no `uses`,
    `modules` or `constants` grants nothing (`node6_grants.rs` removes any wildcard
    opaque-type fallback). On `Grant.uses`, `Use.members` is `Seq<Name, 0, true>` (`minItems: 0`): `members: []` permits
    type naming and transport only, with zero constructor, method, or field access.

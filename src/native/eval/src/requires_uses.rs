@@ -270,42 +270,10 @@ fn check_member_permission(
             Some(false) => {}
         }
     }
-    if let Some(requirement) = requirement.filter(|grant| !grant.uses().is_empty()) {
-        let mut ambiguous = false;
-        for u in requirement.uses() {
-            if !u.members.iter().any(|m| m == member_short) {
-                continue;
-            }
-            match member_use_matches(u, owner_entity, aliases) {
-                UseMatch::Matched => return Permission::Allowed,
-                UseMatch::Ambiguous => ambiguous = true,
-                UseMatch::Mismatch => {}
-            }
-        }
-        let through_match = if member.kind == EntityKind::Method {
-            method_matches(
-                requirement.operation_and_module_ports(),
-                member,
-                member_short,
-                owner_entity,
-                aliases,
-            )
-        } else {
-            Some(false)
-        };
-        if through_match == Some(true) {
-            return Permission::Allowed;
-        }
-        if ambiguous || through_match.is_none() {
-            return Permission::Ambiguous;
-        }
-        return Permission::Denied(
-            format!("uses:{owner_short}.{member_short}"),
-            RequiresCause::DeniedMember {
-                type_name: owner_short.to_owned(),
-                member: member_short.to_owned(),
-            },
-        );
+    if let Some(permission) = requirement
+        .and_then(|grant| declared_member_permission(grant, member, owner_entity, aliases))
+    {
+        return permission;
     }
     if member.kind == EntityKind::Attribute {
         let opaque_bindings = opaque_types
@@ -321,6 +289,67 @@ fn check_member_permission(
         };
     }
     Permission::Allowed
+}
+
+fn declared_member_permission(
+    grant: &Requirement,
+    member: &SymbolEntity,
+    owner: &SymbolEntity,
+    aliases: &ReexportAliases,
+) -> Option<Permission> {
+    let restricted = if grant.uses().is_empty() {
+        any_equivalent(
+            aliases,
+            grant
+                .type_bindings()
+                .iter()
+                .map(|binding| binding.replacen(':', ".", 1)),
+            &owner.name,
+        )
+    } else {
+        Some(true)
+    };
+    if restricted == Some(false) {
+        return None;
+    }
+
+    let member_name = short_name_of(&member.name);
+    let mut ambiguous = restricted.is_none();
+    for used in grant
+        .uses()
+        .iter()
+        .filter(|used| used.members.iter().any(|m| m == member_name))
+    {
+        match member_use_matches(used, owner, aliases) {
+            UseMatch::Matched => return Some(Permission::Allowed),
+            UseMatch::Ambiguous => ambiguous = true,
+            UseMatch::Mismatch => {}
+        }
+    }
+    if member.kind == EntityKind::Method {
+        match method_matches(
+            grant.operation_and_module_ports(),
+            member,
+            member_name,
+            owner,
+            aliases,
+        ) {
+            Some(true) => return Some(Permission::Allowed),
+            None => ambiguous = true,
+            Some(false) => {}
+        }
+    }
+    if ambiguous {
+        return Some(Permission::Ambiguous);
+    }
+    let type_name = short_name_of(&owner.name);
+    Some(Permission::Denied(
+        format!("uses:{type_name}.{member_name}"),
+        RequiresCause::DeniedMember {
+            type_name: type_name.to_owned(),
+            member: member_name.to_owned(),
+        },
+    ))
 }
 
 fn symbol_edge_violation(

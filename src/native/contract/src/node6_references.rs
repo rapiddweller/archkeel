@@ -9,12 +9,19 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::node6::{DataType, EnumValue, Operation, TypeExpr};
+use crate::node6::{DataType, EnumValue, Operation, TypeExpr, Use};
 use crate::node6_names::is_builtin;
 use crate::node6_parts::Parts;
 
-/// The member names of each declared type, for each component.
-pub(crate) type Declared<'a> = BTreeMap<&'a str, BTreeMap<&'a str, BTreeSet<&'a str>>>;
+pub(crate) struct DeclaredType<'a> {
+    data: &'a DataType,
+    members: BTreeMap<&'a str, usize>,
+}
+
+type Types<'a> = BTreeMap<&'a str, DeclaredType<'a>>;
+
+/// The declared types of each component, indexed by name.
+pub(crate) type Declared<'a> = BTreeMap<&'a str, Types<'a>>;
 
 pub(crate) fn declared<'a>(all: &[(&'a str, Parts<'a>)]) -> Declared<'a> {
     all.iter()
@@ -22,7 +29,15 @@ pub(crate) fn declared<'a>(all: &[(&'a str, Parts<'a>)]) -> Declared<'a> {
             let types = parts
                 .types
                 .iter()
-                .map(|data| (data.name(), members(data)))
+                .map(|data| {
+                    (
+                        data.name(),
+                        DeclaredType {
+                            data,
+                            members: members(data),
+                        },
+                    )
+                })
                 .collect();
             (parts.id, types)
         })
@@ -30,7 +45,7 @@ pub(crate) fn declared<'a>(all: &[(&'a str, Parts<'a>)]) -> Declared<'a> {
 }
 
 /// The methods, the fields, the variants and the plain values of a type.
-fn members(data: &DataType) -> BTreeSet<&str> {
+fn members(data: &DataType) -> BTreeMap<&str, usize> {
     let own = data.methods().iter().map(|method| method.name.as_str());
     let more: Vec<&str> = match data {
         DataType::Record { fields, .. } => fields.0.iter().map(|f| f.name.as_str()).collect(),
@@ -44,7 +59,11 @@ fn members(data: &DataType) -> BTreeSet<&str> {
             .collect(),
         DataType::External { .. } | DataType::Alias { .. } | DataType::Opaque { .. } => Vec::new(),
     };
-    own.chain(more).collect()
+    let mut counts = BTreeMap::new();
+    for member in own.chain(more) {
+        *counts.entry(member).or_default() += 1;
+    }
+    counts
 }
 
 pub(crate) fn names<'a>(expr: &'a TypeExpr, out: &mut Vec<&'a str>) {
@@ -163,38 +182,143 @@ fn type_names(parts: &Parts<'_>, declared: &Declared<'_>) -> Result<(), String> 
     Ok(())
 }
 
-/// SM15 for the `uses` entries of the grants of one component.
-fn uses(parts: &Parts<'_>, declared: &Declared<'_>) -> Result<(), String> {
-    for grant in parts.requires {
-        let provider = grant.component.as_str();
-        let mut seen = BTreeSet::new();
-        for used in grant.uses.iter().flat_map(|list| &list.0) {
-            let name = used.ty.as_str();
-            let Some(members) = declared.get(provider).and_then(|types| types.get(name)) else {
-                return Err(format!(
-                    "SM15 uses of {provider:?} in component {:?} names the type {name:?}, which it does not declare",
-                    parts.id
-                ));
-            };
-            if !seen.insert(name) {
-                return Err(format!(
-                    "SM15 uses of {provider:?} in component {:?} names the type {name:?} twice",
-                    parts.id
-                ));
+/// SM15 for member references. A provider interface must publish only active, bound local types.
+fn check_uses(
+    uses: &[Use],
+    types: &Types<'_>,
+    at: &str,
+    interface_operations: Option<&BTreeSet<&str>>,
+) -> Result<(), String> {
+    let mut seen = BTreeSet::new();
+    for used in uses {
+        let name = used.ty.as_str();
+        let Some(declared) = types.get(name) else {
+            return Err(format!("SM15 {at} names undeclared type {name:?}"));
+        };
+        if !seen.insert(name) {
+            return Err(format!("SM15 {at} names the type {name:?} twice"));
+        }
+        if let Some(operations) = interface_operations {
+            let binding = interface_type_binding(types, declared.data, at)?;
+            if overlaps_operation(
+                operations,
+                declared.data,
+                binding,
+                used.members.0.iter().map(|member| member.as_str()),
+            ) {
+                return Err(format!("SM15 {at} overlaps an operation for type {name:?}"));
             }
-            if let Some(member) = used
-                .members
-                .0
-                .iter()
-                .find(|m| !members.contains(m.as_str()))
+        }
+        for member in &used.members.0 {
+            let member = member.as_str();
+            let Some(count) = declared.members.get(member) else {
+                return Err(format!("SM15 {at}: {name:?} declares no member {member:?}"));
+            };
+            if interface_operations.is_some()
+                && (*count > 1 || planned_member(declared.data, member))
             {
                 return Err(format!(
-                    "SM15 uses of {provider:?} in component {:?}: {name:?} declares no member {:?}",
-                    parts.id,
-                    member.as_str()
+                    "SM15 {at}: {name:?} member {member:?} is planned or ambiguous"
                 ));
             }
         }
+    }
+    Ok(())
+}
+
+fn interface_type_binding<'a>(
+    types: &Types<'_>,
+    data: &'a DataType,
+    at: &str,
+) -> Result<&'a str, String> {
+    let name = data.name();
+    let Some(binding) = data.binding().filter(|_| !data.is_planned()) else {
+        return Err(format!(
+            "SM15 {at} names {name:?}, which has no active local binding"
+        ));
+    };
+    if types.values().map(|ty| ty.data).any(|other| {
+        other.name() != name && !other.is_planned() && other.binding() == Some(binding)
+    }) {
+        return Err(format!(
+            "SM15 {at} names {name:?}, which has an ambiguous binding"
+        ));
+    }
+    Ok(binding.as_str())
+}
+
+/// Whether this member is planned.
+pub(crate) fn planned_member(data: &DataType, name: &str) -> bool {
+    data.methods()
+        .iter()
+        .any(|method| method.name.as_str() == name && method.lifecycle.is_some())
+}
+
+/// Whether one selected operation repeats transport or member access.
+pub(crate) fn overlaps_operation<'a>(
+    operations: &BTreeSet<&str>,
+    data: &DataType,
+    binding: &str,
+    members: impl IntoIterator<Item = &'a str>,
+) -> bool {
+    let owner = binding.replacen(':', ".", 1);
+    operations.contains(binding)
+        || members.into_iter().any(|member| {
+            operations.contains(format!("{owner}:{member}").as_str())
+                || data.methods().iter().any(|method| {
+                    method.name.as_str() == member
+                        && method
+                            .binding
+                            .as_ref()
+                            .is_some_and(|binding| operations.contains(binding.as_str()))
+                })
+        })
+}
+
+/// SM15 for `uses` entries on grants and provider interfaces.
+fn uses(parts: &Parts<'_>, declared: &Declared<'_>) -> Result<(), String> {
+    for grant in parts.requires {
+        if let Some(uses) = &grant.uses {
+            let provider = grant.component.as_str();
+            let at = format!("uses of {provider:?} in component {:?}", parts.id);
+            let types = declared
+                .get(provider)
+                .ok_or_else(|| format!("SM15 {at} has no provider"))?;
+            check_uses(&uses.0, types, &at, None)?;
+        }
+    }
+    let types = declared
+        .get(parts.id)
+        .ok_or_else(|| format!("SM15 no types indexed for {:?}", parts.id))?;
+    for interface in parts.provides {
+        let uses = interface.uses.as_ref().map_or(&[][..], |list| &list.0);
+        let at = format!(
+            "uses of interface {:?} in component {:?}",
+            interface.id.as_str(),
+            parts.id
+        );
+        if interface.operations.0.is_empty() && !uses.iter().any(|used| !used.members.0.is_empty())
+        {
+            return Err(format!(
+                "SM15 {at} must name at least one member when operations is empty"
+            ));
+        }
+        if uses.is_empty() {
+            continue;
+        }
+        if parts.lifecycle.is_some() {
+            return Err(format!(
+                "SM15 {at} cannot publish members on a planned component"
+            ));
+        }
+        let operations = interface
+            .operations
+            .0
+            .iter()
+            .filter(|op| op.lifecycle.is_none())
+            .filter_map(|op| op.binding.as_ref().map(|binding| binding.as_str()))
+            .collect();
+        check_uses(uses, types, &at, Some(&operations))?;
     }
     Ok(())
 }

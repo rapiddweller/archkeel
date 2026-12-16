@@ -335,6 +335,67 @@ fn whole_interface_selectors_refuse_unknown_duplicate_and_overlapping_entries() 
 }
 
 #[test]
+fn whole_interfaces_project_member_uses_but_single_operations_do_not() {
+    let docs = json!({
+        "": {"schema":"archkeel-contract-6","id":"app","responsibilities":["Own the app."]},
+        "provider": {
+            "schema":"archkeel-contract-6","id":"provider","responsibilities":["Provide operations."],
+            "types":[{"kind":"opaque","name":"Id","binding":"app.provider:Id",
+                "methods":[{"name":"read"}]}],
+            "provides":[
+                {"id":"api","operations":[{"name":"get","binding":"app.provider:get",
+                    "signature":{"parameters":[],"returns":"Id"}}],
+                    "uses":[{"type":"Id","members":["read"]}]},
+                {"id":"identifier","operations":[],"uses":[{"type":"Id","members":["read"]}]}
+            ]
+        },
+        "consumer": {
+            "schema":"archkeel-contract-6","id":"consumer","responsibilities":["Use one interface."],
+            "requires":[{"component":"provider","rationale":"Read from the provider.","through":[]}]
+        }
+    });
+    for (selector, operations, permits_read) in [
+        ("api", Some(json!(["api.get"])), true),
+        ("api.get", Some(json!(["api.get"])), false),
+        ("identifier", None, true),
+    ] {
+        let mut probe = docs.clone();
+        probe["consumer"]["requires"][0]["through"] = json!([selector]);
+        let response = read(&repository(&format!("interface-use-{selector}"), &probe));
+        let result = contract(&response);
+        assert_eq!(result["outcome"], "completed", "{result}");
+        assert_eq!(
+            result["requires"][0].get("granted_operations"),
+            operations.as_ref()
+        );
+        assert_eq!(
+            result["requires"][0]["type_bindings"],
+            json!(["app.provider:Id"])
+        );
+        assert_eq!(
+            result["documents"]["provider/.archkeel.json"]["provides"],
+            docs["provider"]["provides"],
+        );
+        let consumer = result["contract"]["components"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["id"] == "consumer")
+            .unwrap();
+        let uses = consumer["requires"][0].get("uses");
+        let expected = json!([{
+            "type_name":"Id","type_binding":"app.provider:Id","members":["read"]
+        }]);
+        assert_eq!(uses, permits_read.then_some(&expected), "{selector}");
+        assert!(result["holds"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|hold| hold["field"] == "Interface.uses" && hold["item"] == "identifier"));
+    }
+}
+
+#[test]
 fn malformed_external_type_names_the_provider_file_and_type_index() {
     let docs = json!({
         "": {"schema":"archkeel-contract-6","id":"app","responsibilities":["Own the app."]},
