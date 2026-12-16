@@ -118,7 +118,11 @@ pub(crate) fn record_rule_execution(id: &str) {
 
 /// Only an equally strict rule in the same scope can replace a default. A selector,
 /// prefix or group waiver cannot grant a default permission.
-fn covers(model: &Model, written: &ForbiddenConstruct, default: &ForbiddenConstruct) -> bool {
+pub(crate) fn covers(
+    model: &Model,
+    written: &ForbiddenConstruct,
+    default: &ForbiddenConstruct,
+) -> bool {
     if written.source() != default.source()
         || written.selector().is_some()
         || !written.allowed_sources().is_empty()
@@ -136,24 +140,6 @@ fn covers(model: &Model, written: &ForbiddenConstruct, default: &ForbiddenConstr
                 in_scope(owner.as_text(), written.source().as_text())
                     && model.graph().constructs().unique_callable(owner.as_text())
             }))
-}
-
-/// The same rule set must supply both the individual decisions and the run proof.
-pub(crate) fn rules(model: &Model) -> impl Iterator<Item = &Rule> {
-    let written = model.contract().rules();
-    let remaining = model.default_rules().iter().filter(|rule| {
-        let Rule::ForbiddenConstruct(default) = rule else {
-            return true;
-        };
-        !crate::selection::structural(model.contract())
-            && !written.iter().any(
-                |r| matches!(r, Rule::ForbiddenConstruct(spec) if covers(model, spec, default)),
-            )
-    });
-    written
-        .iter()
-        .filter(|rule| archkeel_contract::is_binding(rule))
-        .chain(remaining)
 }
 
 struct Work(usize);

@@ -62,6 +62,32 @@ def test_used_exception_is_visible(release_core: Path, tmp_path: Path) -> None:
     assert frame["verification"]["builtin_checks_count"] == 6
 
 
+def test_file_observations_do_not_change_construct_decisions(
+    release_core: Path, tmp_path: Path
+) -> None:
+    source = "def parse(x):\n    return x == 'ready'\n"
+    size = {
+        "source": {"include": ["src/**/*.py"]},
+        "max_lines": 1,
+    }
+    enforced = rule("SIZE-ENFORCE", "file_size", effect="enforce", **size)
+    warning = rule("SIZE-WARN", "file_size", effect="warn", **size)
+    root = project(tmp_path, "python", {PAGE: source}, rules=[EXCEPTION, enforced])
+    before = verdict(release_core, root)["frame"]
+    edit_json(root, ".archkeel.json", lambda doc: doc["rules"].insert(0, warning))
+    after = verdict(release_core, root)["frame"]
+    assert after["rules"] == before["rules"]
+    assert after.get("rule_holds") == before.get("rule_holds")
+    assert after["details"] == before["details"]
+    assert after["rules"]["WIRE"][1] == "CONDITIONAL_PASS"
+    assert after["rules"]["SIZE-ENFORCE"][1] == "FAIL"
+    assert LITERALS not in after["rules"]
+    assert "SIZE-WARN" not in after["rules"]
+    assert {"WIRE", "SIZE-ENFORCE"}.isdisjoint(after["engineering"])
+    observation = after["engineering"]["SIZE-WARN"]
+    assert observation["complete"] and len(observation["sites"]) == 1
+
+
 @pytest.mark.parametrize(
     "source",
     [

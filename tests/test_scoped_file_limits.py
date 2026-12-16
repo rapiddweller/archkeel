@@ -34,14 +34,14 @@ def configure(root: Path, module: str = "app.src.a.a_x2e_ts") -> None:
     path.write_text(json.dumps(contract))
 
 
-def test_file_limits_and_observations(core_binary: Path) -> None:
+def test_file_limits_and_observations(release_core: Path) -> None:
     with case_root(HONEST) as root:
         configure(root)
         file = root / "src/a/a.ts"
         (root / "src/a/other.ts").write_text("export const b = 2;\n")
         for count in (399, 400, 401):
             file.write_text("export const a = 1;\n" + "// line\n" * (count - 1))
-            result = command(core_binary, root, "--json")
+            result = command(release_core, root, "--json")
             frame = json.loads(result.stdout)["frame"]
             assert frame["rules"]["SIZE-ENFORCE"][1] == ("FAIL" if count > 400 else "PASS"), frame[
                 "scope_holds"
@@ -57,30 +57,44 @@ def test_file_limits_and_observations(core_binary: Path) -> None:
         finding = next(f for f in frame["verification"]["findings"] if f["rule"] == "SIZE-ENFORCE")
         assert finding["max_lines"] == 400
         assert finding["limit_scope"] == "module:app.src.a.a_x2e_ts"
-        assert "401 lines · limit 400" in command(core_binary, root, "--text").stdout
+        assert "401 lines · limit 400" in command(release_core, root, "--text").stdout
 
 
-def test_partial_module_coverage_is_visible(core_binary: Path) -> None:
+def test_partial_module_coverage_is_visible(release_core: Path) -> None:
     with case_root(HONEST) as root:
         configure(root)
         (root / "extra").mkdir()
         (root / "extra/style.css").write_text("body {}\n")
-        frame = json.loads(command(core_binary, root, "--json").stdout)["frame"]
+        frame = json.loads(command(release_core, root, "--json").stdout)["frame"]
         assert frame["rules"]["SIZE-ENFORCE"][1] == "UNKNOWN"
         warning = frame["engineering"]["SIZE-WARN"]
         assert not warning["complete"]
         assert "no module evidence for extra/style.css" in str(warning["holds"])
 
 
-def test_observations_alone_cannot_prove_conformity(core_binary: Path) -> None:
+def test_observations_alone_cannot_prove_conformity(release_core: Path) -> None:
     with case_root(HONEST) as root:
         configure(root, module="app.missing")
         path = root / ".archkeel.json"
         contract = json.loads(path.read_text())
         contract["rules"] = [r for r in contract["rules"] if r.get("effect") == "warn"]
         path.write_text(json.dumps(contract))
-        result = command(core_binary, root, "--json")
+        result = command(release_core, root, "--json")
         frame = json.loads(result.stdout)["frame"]
         assert frame["status"] == "UNKNOWN"
         assert "SIZE-WARN" not in frame["rules"]
         assert "app.missing" in str(frame["engineering"]["SIZE-WARN"]["holds"])
+
+
+def test_complete_warning_without_hits_cannot_prove_conformity(release_core: Path) -> None:
+    with case_root(HONEST) as root:
+        configure(root)
+        path = root / ".archkeel.json"
+        contract = json.loads(path.read_text())
+        contract["rules"] = [r for r in contract["rules"] if r.get("effect") == "warn"]
+        path.write_text(json.dumps(contract))
+        frame = json.loads(command(release_core, root, "--json").stdout)["frame"]
+        assert frame["status"] == "UNKNOWN"
+        assert "SIZE-WARN" not in frame["rules"]
+        warning = frame["engineering"]["SIZE-WARN"]
+        assert warning["complete"] and warning["holds"] == [] and warning["sites"] == []

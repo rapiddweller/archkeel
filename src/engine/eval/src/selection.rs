@@ -10,10 +10,33 @@
 //! and `check/evaluation/rules.py:1990` `_layer_order_components`.
 
 use archkeel_contract::{
-    Component, Contract, ContractMode, ForbiddenDependency, LayerOrder, Selector, SelectorMatch,
+    Component, Contract, ContractMode, ForbiddenConstruct, ForbiddenDependency, LayerOrder, Rule,
+    Selector, SelectorMatch,
 };
 
-use archkeel_model::{in_scope, Graph};
+use archkeel_model::{in_scope, Graph, Model};
+
+/// The same binding rules supply the individual decisions and the run proof.
+/// The construct matcher supplies coverage to avoid a dependency cycle.
+pub(crate) fn binding_rules(
+    model: &Model,
+    covers: fn(&Model, &ForbiddenConstruct, &ForbiddenConstruct) -> bool,
+) -> impl Iterator<Item = &Rule> {
+    let written = model.contract().rules();
+    let remaining = model.default_rules().iter().filter(move |rule| {
+        let Rule::ForbiddenConstruct(default) = rule else {
+            return true;
+        };
+        !structural(model.contract())
+            && !written.iter().filter(|rule| archkeel_contract::is_binding(rule)).any(
+                |rule| matches!(rule, Rule::ForbiddenConstruct(spec) if covers(model, spec, default)),
+            )
+    });
+    written
+        .iter()
+        .filter(|rule| archkeel_contract::is_binding(rule))
+        .chain(remaining)
+}
 
 pub(crate) fn structural(contract: &Contract) -> bool {
     matches!(
