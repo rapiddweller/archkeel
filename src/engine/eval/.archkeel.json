@@ -1487,7 +1487,14 @@
                 "tuple": [
                   "native-model.Reason",
                   {
-                    "optional": "native-contract.Contract"
+                    "optional": {
+                      "tuple": [
+                        "native-contract.Contract",
+                        {
+                          "map": ["text", "native-facts.FileSizes"]
+                        }
+                      ]
+                    }
                   }
                 ]
               }
