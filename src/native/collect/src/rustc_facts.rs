@@ -5,7 +5,7 @@
 //! Build the compiler receipts for each Cargo configuration.
 //!
 //! It checks the pinned toolchain and `rustc-dev`, builds the rustc driver in a cache directory, and
-//! runs `cargo check --all-targets` of the scanned workspace with the driver as
+//! runs `cargo check` of the scanned workspace with the driver as
 //! `RUSTC_WORKSPACE_WRAPPER`, once for each configuration of the matrix. Each unit writes one facts
 //! file. The producer installs nothing and has no fallback: a failure is one typed cause, and the
 //! reader keeps every gap of the syntax scan. `archkeel_rust_collector::type_reach` verifies the facts.
@@ -316,7 +316,10 @@ fn run_check(
         return Ok(None);
     };
     let mut cmd = cargo("check");
-    cmd.args(["--all-targets", "--message-format=json"])
+    if !job.excludes_tests {
+        cmd.arg("--all-targets");
+    }
+    cmd.arg("--message-format=json")
         .args(flags(config))
         .env("CARGO_TARGET_DIR", &target)
         .env("RUSTC_WORKSPACE_WRAPPER", job.driver)
@@ -410,7 +413,8 @@ pub(super) fn produce_for_scan(
     let sha = sha256();
     let binary = ensure(&tools.rustup, channel, &sha, cache)?;
     let key = sha256_hex(
-        format!("{scan_root:?}\n{manifest:?}\n{excludes_tests}\n{navigation}").as_bytes(),
+        format!("{scan_root:?}\n{manifest:?}\nproduction-targets:{excludes_tests}\n{navigation}")
+            .as_bytes(),
     );
     let parent = cache.join(cache::WORK_DIR);
     let work = parent.join(format!("{channel}-{}-{}", &sha[..16], &key[..16]));

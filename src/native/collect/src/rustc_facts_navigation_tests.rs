@@ -106,6 +106,39 @@ fn write_fixture(dir: &Path) {
 
 #[test]
 #[ignore = "needs the pinned toolchain with rustc-dev; run make rustc-facts-e2e"]
+fn production_receipts_do_not_build_test_targets() {
+    let _one = REAL.lock().unwrap_or_else(|e| e.into_inner());
+    let tools = real_tools();
+    let dir = scratch("production-targets");
+    let cache = scratch("production-targets-cache");
+    write_fixture(&dir);
+    write(
+        &dir,
+        "tests/integration.rs",
+        "compile_error!(\"test only\");",
+    );
+    let mut metadata = WorkspaceMetadata::new(&tools.rustup, channel());
+    let (receipts, failure) = produce_for_scan(
+        &tools,
+        &dir,
+        &dir.join("Cargo.toml"),
+        &cache,
+        &receipt_dir(&cache).unwrap(),
+        (Some(true), false),
+        &mut metadata,
+    )
+    .map_err(|why| why.describe())
+    .unwrap();
+    assert_eq!(failure.map(|why| why.describe()), None);
+    assert!(!receipts.runs.is_empty());
+    for run in receipts.runs {
+        assert!(!run.units.is_empty());
+        assert!(run.units.iter().all(|unit| !unit.ends_with("-test")));
+    }
+}
+
+#[test]
+#[ignore = "needs the pinned toolchain with rustc-dev; run make rustc-facts-e2e"]
 fn rust_code_index_keeps_test_and_macro_call_sites() {
     let _one = REAL.lock().unwrap_or_else(|e| e.into_inner());
     let tools = real_tools();

@@ -76,9 +76,15 @@ fn bundled_assets_need_the_exact_installed_export_and_file() {
     for specifier in ["@scope/ui/private.css", "@scope/ui/missing.css"] {
         assert!(matches!(target(specifier), Target::Unresolved { .. }));
     }
-    assert!(scan.gaps.iter().any(|gap| {
-        gap.at.as_ref().is_some_and(|at| at.line == 4) && gap.reason.contains("run.js")
-    }));
+    assert!(
+        matches!(target("@scope/ui/script.css"), Target::External { package } if package == "@scope/ui")
+    );
+    assert!(
+        !scan
+            .gaps
+            .iter()
+            .any(|gap| gap.at.as_ref().is_some_and(|at| at.line == 4))
+    );
 }
 
 #[test]
@@ -117,7 +123,7 @@ fn an_installed_asset_cannot_prove_a_self_reference_or_browser_redirect() {
 }
 
 #[test]
-fn detached_installed_js_uses_its_package_module_format() {
+fn a_nested_package_condition_does_not_create_a_project_edge() {
     let scan = scan(&[
         (
             "tsconfig.json",
@@ -137,16 +143,9 @@ fn detached_installed_js_uses_its_package_module_format() {
         ("node_modules/inner/entry.js", "import '../../local.js';"),
         ("node_modules/inner/entry.cjs", "module.exports = {};"),
     ]);
-    let witness = scan
-        .gaps
-        .iter()
-        .find(|gap| gap.reason.contains("through node_modules/inner/entry.js"))
-        .unwrap();
-    assert!(witness.reason.ends_with(": local.ts"));
-    assert_eq!(
-        witness.at.as_ref().map(|at| (at.file.as_str(), at.line)),
-        Some(("app.mts", 1))
-    );
+    assert!(scan.gaps.is_empty());
+    let app = scan.files.iter().find(|f| f.path == "app.mts").unwrap();
+    assert!(matches!(app.imports[0].target, Target::External { .. }));
 }
 
 #[test]
@@ -290,13 +289,10 @@ fn compiler_substitution_does_not_prove_a_different_runtime_file() {
 }
 
 #[test]
-fn installed_declarations_do_not_hide_runtime_imports_or_dynamic_loaders() {
-    for (body, expected) in [
-        ("export {x} from '../../hidden.mjs';", "hidden.mjs"),
-        (
-            "export const x = require('node:module').createRequire(__filename)('../../hidden.mjs');",
-            "createRequire",
-        ),
+fn installed_declarations_stop_at_the_direct_runtime_target() {
+    for body in [
+        "export {x} from '../../hidden.mjs';",
+        "export const x = require('node:module').createRequire(__filename)('../../hidden.mjs');",
     ] {
         let scan = scan(&[
             ("tsconfig.json", NODE),
@@ -312,14 +308,14 @@ fn installed_declarations_do_not_hide_runtime_imports_or_dynamic_loaders() {
             ),
             ("node_modules/pkg/index.js", body),
         ]);
-        assert!(scan.gaps.iter().any(|g| g.reason.contains("pkg/index.js")
-            && g.reason.contains(expected)
-            && g.at.as_ref().is_some_and(|at| at.file == "entry.mjs")));
+        let entry = scan.files.iter().find(|f| f.path == "entry.mjs").unwrap();
+        assert!(matches!(&entry.imports[0].target, Target::External {package} if package == "pkg"));
+        assert!(scan.gaps.is_empty());
     }
 }
 
 #[test]
-fn two_installed_entries_keep_their_own_sites_and_one_blocker() {
+fn two_importers_keep_their_sites_without_package_internals() {
     let scan = scan(&[
         ("tsconfig.json", NODE),
         ("entry.cjs", "require('pkg');\nrequire('pkg/other.cjs');"),
@@ -328,57 +324,18 @@ fn two_installed_entries_keep_their_own_sites_and_one_blocker() {
         ("node_modules/pkg/other.cjs", "require('./witness.cjs');"),
         ("node_modules/pkg/witness.cjs", "void module[key];"),
     ]);
-    assert_eq!(scan.gaps.len(), 2);
-    let first = &scan.gaps[0];
-    let second = &scan.gaps[1];
-    assert_ne!(first.reason, second.reason);
-    assert_ne!(
-        first.at.as_ref().unwrap().line,
-        second.at.as_ref().unwrap().line
+    assert!(scan.gaps.is_empty());
+    let rows = &scan.files[0].imports;
+    assert_eq!(rows.len(), 2);
+    assert_eq!((rows[0].site.line, rows[1].site.line), (1, 2));
+    assert!(
+        rows.iter()
+            .all(|row| matches!(&row.target, Target::External { package } if package == "pkg"))
     );
-    assert_eq!(first.detail, second.detail);
-    assert!(first.detail.as_ref().unwrap().contains("witness.cjs:1:6"));
 }
 
 #[test]
-fn installed_commonjs_reports_the_first_loader_use_that_can_escape() {
-    for (use_site, expected) in [
-        ("void (module && module.exports);", None),
-        (
-            "void (module && module[key]);",
-            Some("witness.cjs:2:17 (`module[key]`)"),
-        ),
-        (
-            "const load = typeof require === 'function' && require;",
-            Some("witness.cjs:2:47 (`require`)"),
-        ),
-    ] {
-        let body = format!("void typeof (module); void typeof require;\n{use_site}");
-        let scan = scan(&[
-            ("tsconfig.json", NODE),
-            ("entry.cjs", "require('pkg');"),
-            ("node_modules/pkg/package.json", r#"{"main":"index.cjs"}"#),
-            ("node_modules/pkg/index.cjs", "require('./witness.cjs');"),
-            ("node_modules/pkg/witness.cjs", &body),
-        ]);
-        if let Some(expected) = expected {
-            assert!(
-                scan.gaps.iter().any(|gap| {
-                    gap.reason.contains("through node_modules/pkg/witness.cjs:")
-                        && gap.reason.contains(expected)
-                        && gap.at.as_ref().is_some_and(|at| at.file == "entry.cjs")
-                }),
-                "{:?}",
-                scan.gaps.iter().map(|gap| &gap.reason).collect::<Vec<_>>()
-            );
-        } else {
-            assert!(scan.gaps.is_empty());
-        }
-    }
-}
-
-#[test]
-fn detached_module_augmentations_use_the_compiler_resolver() {
+fn nested_module_augmentations_are_outside_the_project() {
     let scan = scan(&[
         ("tsconfig.json", NODE),
         ("entry.mjs", "import 'outer';"),
@@ -406,7 +363,7 @@ fn detached_module_augmentations_use_the_compiler_resolver() {
 }
 
 #[test]
-fn a_package_with_only_declarations_has_no_runtime_dependency_to_follow() {
+fn a_declaration_cannot_prove_a_value_import() {
     let scan = scan(&[
         ("tsconfig.json", NODE),
         ("entry.mjs", "import {x} from 'pkg'; console.log(x);"),
@@ -423,10 +380,47 @@ fn a_package_with_only_declarations_has_no_runtime_dependency_to_follow() {
             "declare var fromLocal: number;",
         ),
     ]);
-    assert!(scan.gaps.is_empty());
     assert!(
-        matches!(&scan.files[0].imports[0].target, Target::External{package} if package=="pkg")
+        scan.gaps
+            .iter()
+            .any(|gap| gap.reason == "Unresolved module: pkg")
     );
+    assert!(matches!(
+        &scan.files[0].imports[0].target,
+        Target::Unresolved { .. }
+    ));
+}
+
+#[test]
+fn value_and_type_imports_keep_their_own_package_identity() {
+    let scan = scan(&[
+        ("tsconfig.json", NODE),
+        (
+            "entry.ts",
+            "import { x } from 'pkg'; import type { T } from 'pkg'; export const y: T = x;",
+        ),
+        (
+            "node_modules/@types/pkg/package.json",
+            r#"{"name":"@types/pkg","types":"index.d.ts"}"#,
+        ),
+        (
+            "node_modules/@types/pkg/index.d.ts",
+            "export type T = number; export declare const x: T;",
+        ),
+        (
+            "node_modules/pkg/package.json",
+            r#"{"name":"pkg","main":"index.js"}"#,
+        ),
+        ("node_modules/pkg/index.js", "exports.x = 1;"),
+    ]);
+    let rows = &scan
+        .files
+        .iter()
+        .find(|f| f.path == "entry.ts")
+        .unwrap()
+        .imports;
+    assert!(matches!(&rows[0].target, Target::External { package } if package == "pkg"));
+    assert!(matches!(&rows[1].target, Target::External { package } if package == "@types/pkg"));
 }
 
 #[test]

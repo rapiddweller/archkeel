@@ -32,6 +32,7 @@ pub(super) struct Project<'a> {
     pub(super) program: &'static Program,
     pub(super) files: Vec<P<SourceFile>>,
     pub(super) selected: BTreeSet<String>,
+    pub(super) external_files: BTreeSet<String>,
     pub(super) excluded: BTreeSet<String>,
     pub(super) bundler: bool,
     pub(super) mode: Mode,
@@ -158,6 +159,7 @@ pub(super) fn compile<'a>(
     }
     let mut files = Vec::new();
     let mut selected = BTreeSet::new();
+    let mut external_files = BTreeSet::new();
     let limit = work::depth_limit().ok_or("missing compiler work budget")?;
     for &source in program.source_files() {
         let file = source.file_name();
@@ -165,7 +167,18 @@ pub(super) fn compile<'a>(
             continue;
         }
         if is_installed(file) {
-            installed.insert(relative(file).to_owned());
+            let package = tsrs_module::node_module_package_root_for_file(file);
+            let manifest = format!("{}/package.json", package.trim_end_matches('/'));
+            if program.is_source_file_from_external_library(source)
+                && program
+                    .get_package_json_info(&manifest)
+                    .and_then(|entry| entry.contents)
+                    .is_some_and(|pkg| pkg.parseable && !pkg.name.value.is_empty())
+            {
+                external_files.insert(relative(file).to_owned());
+            } else {
+                installed.insert(relative(file).to_owned());
+            }
             continue;
         }
         if !scope.selected(file)
@@ -196,6 +209,7 @@ pub(super) fn compile<'a>(
             context,
             files,
             selected,
+            external_files,
             mode: request.mode,
             excluded: scope.excluded.clone(),
             bundler,

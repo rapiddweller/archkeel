@@ -82,6 +82,7 @@ def judge(
     rule_under_test: dict[str, Any],
     lib: dict[str, Any] | None = None,
     cli: dict[str, Any] | None = None,
+    exclude: tuple[str, ...] = (),
 ) -> Result:
     """Run `archkeel validate --json` on a marker-6 Python tree and return the result document."""
     files = {
@@ -100,7 +101,11 @@ def judge(
     )
     (root / "pyproject.toml").write_text('[project]\nrequires-python = ">=3.11"\n')
     nodes = {
-        ".archkeel.json": node("app", rules=[rule_under_test, NOISE]),
+        ".archkeel.json": node(
+            "app",
+            rules=[rule_under_test, NOISE],
+            **({"scan": {"exclude": exclude}} if exclude else {}),
+        ),
         "src/app/lib/.archkeel.json": node("lib", **(lib or {})),
         "src/app/cli/.archkeel.json": node("cli", **(cli or {})),
     }
@@ -194,6 +199,26 @@ PLUGIN = {
     "consumer": "a plugin that loads the library",
     "rationale": "The plugin is not in the scan.",
 }
+
+
+def test_an_unrelated_exclusion_cannot_make_a_test_a_production_user(
+    release_core: Path, tmp_path: Path
+) -> None:
+    files = {
+        "src/app/lib/impl.py": TWO,
+        "src/app/cli/main.py": USES_USED,
+        "src/app/cli/tests/test_client.py": "from app.lib.impl import unused\nunused()\n",
+    }
+    result = judge(
+        release_core,
+        tmp_path,
+        files,
+        UNUSED,
+        lib=provides("used", "unused"),
+        exclude=("generated",),
+    )
+    fails_at("src/app/lib/impl.py", 5)(result)
+    assert "src/app/cli/tests/test_client.py" in result["frame"]["excluded_sources"]
 
 
 def unused_tree(binary: Path, root: Path, variant: str) -> Result:

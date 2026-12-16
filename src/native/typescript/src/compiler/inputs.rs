@@ -155,18 +155,6 @@ impl Inputs {
         }))
     }
 
-    /// Transfer only this detached read's size failure to the installed import witness.
-    /// A required input failure must stop the scan before the detached read starts.
-    pub(super) fn take_detached_size_gap(&self, file: &str) -> Option<String> {
-        let path = Self::path(file)?;
-        if !installed(path) {
-            return None;
-        }
-        let mut snapshot = self.lock();
-        let reason = snapshot.size_gap(path)?;
-        snapshot.problems.remove(&reason).then_some(reason)
-    }
-
     pub(super) fn bind_target(&self, path: &str) -> Result<()> {
         if self.lock().input_digest(path).is_none() && self.bytes(path).is_none() {
             return Err(format!("unavailable local import target: {path}").into());

@@ -137,7 +137,7 @@ pub(crate) fn scope(
     linked.retain(|rel| {
         !in_cache(rel)
             && !is_excluded_path(rel, excluded_paths)
-            && !(exclude_tests && excluded_paths.is_empty() && is_test_source(rel))
+            && !(exclude_tests && test_in_scope(rel, excluded_paths))
     });
     linked.sort();
     Scope {
@@ -173,7 +173,7 @@ fn hidden(
                 let rel = join(directory, &name);
                 if in_cache(&rel)
                     || is_excluded_path(&rel, excluded_paths)
-                    || (exclude_tests && excluded_paths.is_empty() && is_test_source(&rel))
+                    || (exclude_tests && test_in_scope(&rel, excluded_paths))
                 {
                     continue;
                 }
@@ -222,10 +222,7 @@ fn keep(
     if is_excluded_path(&real, excluded_paths) {
         return false;
     }
-    // Explicit `scan.exclude` is authoritative when configured so production files like
-    // `test_result_exporter.py` or `data_mimic_test.py` under production roots are never skipped.
-    let apply_heuristic = exclude_tests && excluded_paths.is_empty();
-    !(apply_heuristic && (is_test_source(rel) || is_test_source(&real)))
+    !(exclude_tests && (test_in_scope(rel, excluded_paths) || test_in_scope(&real, excluded_paths)))
 }
 
 /// Match repository-relative path `rel` against configured `scan.exclude` entries or globs.
@@ -287,11 +284,16 @@ fn glob_match(pat: &[u8], text: &[u8]) -> bool {
 const TEST_PATTERNS: &str = include_str!("../../../../schema/archkeel-python-tests.txt");
 
 pub(crate) fn is_test_source(path: &str) -> bool {
+    test_in_scope(path, &[])
+}
+
+/// Explicit exclusions replace the basename convention, never the test directory boundary.
+pub(crate) fn test_in_scope(path: &str, excluded_paths: &[String]) -> bool {
     let mut parts = path
         .rsplit('/')
         .filter(|part| !part.is_empty() && *part != ".");
     let name = parts.next().unwrap_or_default();
-    is_test_module(name)
+    (excluded_paths.is_empty() && is_test_module(name))
         || parts.any(|part| {
             TEST_PATTERNS
                 .lines()

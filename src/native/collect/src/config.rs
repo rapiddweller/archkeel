@@ -199,11 +199,11 @@ fn settings(scan: &Table, only_scan: bool, contract: &Option<String>) -> Result<
     let import_roots_ambiguous = ambiguous_roots(scan, profile, &namespace)?;
     let contract = contract.clone();
     let typescript_declarations = declarations_flag(scan, profile)?;
-    let exclude_test_sources = flag(
-        scan,
-        "exclude_test_sources",
-        "scan.exclude_test_sources must be a boolean",
-    )?;
+    let exclude_test_sources = match scan.get("exclude_test_sources") {
+        None => contract.is_some(),
+        Some(Value::Boolean(value)) => *value,
+        Some(_) => return Err(invalid("scan.exclude_test_sources must be a boolean")),
+    };
     if let Some(argv) = scan.get("collector_argv") {
         let first = match argv {
             Value::Array(items) => items.first().and_then(Value::as_str).unwrap_or_default(),

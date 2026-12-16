@@ -241,10 +241,7 @@ def _scope(db: sqlite3.Connection) -> Row:
         "excluded_sources": total,
         "excluded_paths": shown,
         "excluded_paths_cut": len(shown) < total,
-        "scope": (
-            "test sources are left out of this view; "
-            "`validate` keeps them unless the config says otherwise"
-        ),
+        "scope": "The verification snapshot excludes these test sources.",
     }
 
 

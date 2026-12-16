@@ -5,15 +5,12 @@
 //! Collect native TypeScript dependency facts in the compiler reply protocol.
 
 mod assets;
-mod installed;
 mod loader;
 mod resolution;
 mod routes;
 #[cfg(test)]
 mod tests;
 mod written;
-
-pub(in crate::compiler) use installed::Installed;
 
 use tsrs_ast::{Node, SourceFile, get_source_file_of_node};
 use tsrs_checker::Checker;
@@ -25,7 +22,6 @@ use crate::compiler::location::{Gap, Place, site, site_range};
 use crate::compiler::project::Project;
 use crate::compiler::runtime;
 
-use self::installed::{Resolvers, RuntimeEntry};
 use self::resolution::{Host, WrittenTarget, directive_package, in_project};
 use self::routes::{Route, Routes};
 use self::written::{Observation, Reference};
@@ -36,7 +32,7 @@ struct Rows<'a, 'p> {
     source: P<SourceFile>,
     items: Vec<Import>,
     routes: Routes<'a, 'p>,
-    installed: &'a mut Installed,
+    implementation: DefaultResolver<'a>,
     gaps: &'a mut Vec<Gap>,
 }
 
@@ -81,15 +77,14 @@ impl Rows<'_, '_> {
             site: &at,
             type_only: reference.type_only && !verbatim,
         };
-        let resolved =
-            resolution::resolve(self.project.program, resolver, source, &reference, false)?;
-        let (target, installed) =
-            target_evidence.target(self.project, resolver, resolved, self.gaps)?;
-        if let Some(file) = installed {
-            let runtime =
-                RuntimeEntry::from_reference(file, source, &reference, target_evidence.type_only);
-            self.installed.add(file, &at, runtime);
-        }
+        let resolved = resolution::resolve(self.project.program, resolver, source, &reference)?;
+        let target = target_evidence.target(
+            self.project,
+            resolver,
+            &self.implementation,
+            resolved,
+            self.gaps,
+        )?;
         let target_source = match target {
             Target::Local { .. } => {
                 resolved.and_then(|m| self.project.program.get_source_file(m.resolved_file_name))
@@ -259,14 +254,12 @@ impl Rows<'_, '_> {
                     reference, source,
                 )
                 .filter(|resolved| tspath::is_declaration_file_name(resolved.resolved_file_name))
-                .and_then(|resolved| {
-                    Some((
-                        resolved.resolved_file_name,
-                        directive_package(program, &resolved, &reference.file_name)?,
-                    ))
-                });
-            if let Some((file, package)) = found {
-                self.installed.add(file, &at, None);
+                .filter(|resolved| {
+                    resolution::workspace_target(self.project, resolved.resolved_file_name)
+                        .is_none()
+                })
+                .and_then(|resolved| directive_package(program, &resolved, &reference.file_name));
+            if let Some(package) = found {
                 self.directive(at, package.clone(), Target::External { package });
             } else {
                 self.gaps.push(Gap::resolution(
@@ -356,7 +349,6 @@ fn excerpt(mut at: Place) -> Place {
 pub(in crate::compiler) fn collect(
     project: &Project<'_>,
     source: P<SourceFile>,
-    installed: &mut Installed,
     gaps: &mut Vec<Gap>,
 ) -> Result<Vec<Import>> {
     let host = Host(tsrs_vfs::bundled::wrap_fs(project.inputs.clone()));
@@ -366,7 +358,7 @@ pub(in crate::compiler) fn collect(
         source,
         items: Vec::new(),
         routes: Routes::new(project),
-        installed,
+        implementation: resolution::implementation_resolver(project.program, &host),
         gaps,
     };
     rows.directives()?;
@@ -393,20 +385,6 @@ pub(in crate::compiler) fn collect(
     rows.items
         .sort_by_key(|row| (row.site.line, row.site.column, row.binding.is_some()));
     Ok(rows.items)
-}
-
-/// Check the installed closure once after collecting all project import sites.
-pub(in crate::compiler) fn finish(
-    project: &Project<'_>,
-    installed: &mut Installed,
-    gaps: &mut Vec<Gap>,
-) -> Result<()> {
-    let host = Host(tsrs_vfs::bundled::wrap_fs(project.inputs.clone()));
-    let resolvers = Resolvers {
-        syntax: resolution::fallback(project.program, &host),
-        implementation: resolution::implementation_resolver(project.program, &host),
-    };
-    installed.finish(project, &resolvers, gaps)
 }
 
 /// Read written browser route candidates from the same compiler syntax visitor.

@@ -11,7 +11,40 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 
-use super::tests::{frame, repository, request};
+use super::tests::{fixture_repository, frame, repository, request};
+
+#[test]
+fn system_discovery_can_index_tests_that_verification_refuses() {
+    let root = fixture_repository("system-test-scope", "U-two-parts");
+    let config = root.join("alpha/src/a/archkeel.toml");
+    let text = fs::read_to_string(&config).unwrap();
+    fs::write(&config, format!("{text}\nexclude_test_sources = false\n")).unwrap();
+    fs::write(
+        root.join("alpha/src/a/test_api.py"),
+        "def test_api(): pass\n",
+    )
+    .unwrap();
+    let mut asked = request(&root);
+    asked["system"] = json!(true);
+    asked["config"] = json!("alpha/src/a/archkeel.toml");
+    let refused = frame(&asked).0;
+    assert_eq!(refused["outcome"], "refused", "{refused}");
+    assert!(refused["reason"]
+        .as_str()
+        .unwrap()
+        .contains("production code only"));
+    asked["mode"] = json!("discovery");
+    asked["code_index"] = json!(true);
+    let observed = frame(&asked).0;
+    assert_eq!(observed["outcome"], "completed", "{observed}");
+    let symbols = observed["explorer"][0]["symbols"].as_array().unwrap();
+    assert!(
+        symbols.iter().any(|symbol| symbol["qualified_name"]
+            .as_str()
+            .is_some_and(|name| name.ends_with(".test_api.test_api"))),
+        "{symbols:?}"
+    );
+}
 
 struct TempRepo(PathBuf);
 

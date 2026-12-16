@@ -170,6 +170,12 @@ impl LanguagePrepared {
 
     /// Check the collector inputs after the contract has been validated.
     pub fn check_inputs(&self) -> Result<(), Refusal> {
+        if self.config.contract.is_some() && !self.config.exclude_test_sources {
+            return Err(refused(
+                "config",
+                "Verification checks production code only. Remove exclude_test_sources = false. Use Discovery to inspect tests.",
+            ));
+        }
         for relative in &self.config.roots {
             if !self.root.is_dir_or_file(relative, true) {
                 return Err(refused(
@@ -300,6 +306,8 @@ impl LanguagePrepared {
             project_dirs,
             &mut self.producer,
         )?;
+        // System Discovery starts from the same part configuration as verification.
+        self.config.contract = None;
         self.config.exclude_test_sources = false;
         self.producer.code_index();
         let mut ask = request(self.request.request.snapshot.clone(), &self.config);

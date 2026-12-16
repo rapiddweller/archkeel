@@ -41,6 +41,8 @@ pub(crate) struct Source {
 pub(crate) struct Scan {
     pub(crate) files: Vec<Source>,
     pub(crate) installed_sources: BTreeSet<String>,
+    #[serde(skip)]
+    pub(crate) external_files: BTreeSet<String>,
     pub(crate) gaps: Vec<Gap>,
     pub(crate) pages: crate::page_loads::Pages,
     pub(crate) bundler: bool,
@@ -103,16 +105,14 @@ fn inspect(mut request: Request) -> Result<Output> {
         *diagnostics.entry(format!("TS{}", d.code())).or_default() += 1;
     }
     let mut files = Vec::new();
-    let mut installed = imports::Installed::default();
     for &source in &project.files {
         let path = relative(source.file_name()).to_owned();
         files.push(Source {
             path,
-            imports: imports::collect(&project, source, &mut installed, &mut gaps)?,
+            imports: imports::collect(&project, source, &mut gaps)?,
             runtime: runtime::collect(&project, source)?,
         });
     }
-    imports::finish(&project, &mut installed, &mut gaps)?;
     let facts = declarations::collect(&project, &mut gaps)?;
     let pages = pages::collect(&project, &request.scope, &mut gaps)?;
     // A resolver can establish a path from file existence alone. Bind those local
@@ -151,6 +151,7 @@ fn inspect(mut request: Request) -> Result<Output> {
         scan: Scan {
             files,
             installed_sources,
+            external_files: project.external_files,
             gaps,
             pages,
             bundler: project.bundler,

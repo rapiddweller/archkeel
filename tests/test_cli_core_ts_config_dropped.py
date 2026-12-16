@@ -137,13 +137,6 @@ DROPPED: dict[str, tuple[Files, str]] = {
         },
         "src/b/hidden.ts",
     ),
-    "test-pattern": (
-        {
-            "tsconfig.json": _tsconfig({**SRC, "exclude": ["**/*.test.ts"]}),
-            "src/b/hidden.test.ts": IMPORT,
-        },
-        "src/b/hidden.test.ts",
-    ),
     "declaration": (
         {
             "tsconfig.json": _tsconfig({**SRC, "exclude": ["**/*.d.ts"]}),
@@ -430,6 +423,13 @@ def test_each_review_finding_is_a_named_gap_and_no_rule_passes(finding: str) -> 
 
 
 CONTROLS: dict[str, tuple[Files, str]] = {
+    "test-pattern": (
+        {
+            "tsconfig.json": _tsconfig({**SRC, "exclude": ["**/*.test.ts"]}),
+            "src/b/hidden.test.ts": IMPORT,
+        },
+        "",
+    ),
     # The package manager owns an installed directory beside its manifest; the project reaches
     # its code only as an external package.
     "installed-beside-manifest": (
@@ -460,9 +460,9 @@ def test_test_scope_reports_paths_and_preserves_governance() -> None:
         "src/b/t.test.ts": IMPORT,
         "src/b/latest.ts": "export const latest = 1;\n",
     }
-    code, included = _validate(files)
-    assert (code, included["status"]) == (1, "FAIL")
-    assert not included["frame"].get("excluded_sources")
+    code, production = _validate(files)
+    assert (code, production["status"]) == (0, "PASS")
+    assert production["frame"]["excluded_sources"] == ["src/b/t.test.ts"]
     code, excluded = _validate(files, "exclude_test_sources = true\n")
     assert (code, excluded["status"]) == (0, "PASS")
     assert excluded["frame"]["excluded_sources"] == ["src/b/t.test.ts"]

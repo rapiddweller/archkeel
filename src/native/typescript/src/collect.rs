@@ -320,6 +320,9 @@ pub(crate) fn gather(
     for gap in scan.gaps {
         positioned(gap, namespace, &sources, &mut plan)?;
     }
+    paths
+        .code
+        .retain(|path| !scan.external_files.contains(path));
     unselected(&paths.code, &scan.installed_sources, &mut plan);
     for reason in &snapshot.problems {
         plan.problem(reason);

@@ -340,9 +340,9 @@ def test_dart_test_scope_is_explicit_and_visible(
     extra = "exclude_test_sources = true\n" if exclude else ""
     root = project(tmp_path, files, extra=extra)
     result = verdict(release_core, root)
-    assert rows(result)["FORBID"] == ("PASS" if exclude else "FAIL")
+    assert rows(result)["FORBID"] == "PASS"
     paths = result["frame"].get("excluded_sources", [])
-    expected = ["lib/domain/model_test.dart", "lib/domain/test/helper.dart"] if exclude else []
+    expected = ["lib/domain/model_test.dart", "lib/domain/test/helper.dart"]
     assert paths == expected
     if exclude:
         text = command(release_core, root, "--text").stdout

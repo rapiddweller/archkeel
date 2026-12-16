@@ -219,37 +219,30 @@ def test_explorer_keeps_a_proven_failure_an_independent_hold_and_a_disjoint_rule
         assert "source_resolution_gap" in kinds
 
 
-def test_an_implicit_scope_includes_the_test_source_in_both_runs(
-    release_core: Path, tmp_path: Path
+@pytest.mark.parametrize("scope", ["", "exclude_test_sources = true\n"])
+def test_verification_excludes_the_same_test_in_cli_and_explorer(
+    release_core: Path, tmp_path: Path, scope: str
 ) -> None:
-    """A test-named file is selected unless the config excludes it."""
     with case_root(HONEST) as root:
-        _honest_with_test_file(root)
+        _honest_with_test_file(root, scope)
         code, result = _validate(release_core, root, CONFIG)
-        assert result["frame"]["status"] == "FAIL" and code != 0, result["frame"]["rules"]
-        assert "src/b/protocol.test.ts" in result["frame"]["coverage"][0]["selected_files"]
+        assert result["frame"]["status"] == "PASS" and code == 0, result["frame"]["rules"]
+        assert "src/b/protocol.test.ts" not in result["frame"]["coverage"][0]["selected_files"]
         view = _view(release_core, tmp_path / "cache", root).ask("verdict")
-        assert view["status"] == "FAIL"
-        assert view["excluded_sources"] == 0 and view["excluded_paths"] == []
+        assert view["status"] == "PASS"
+        assert view["excluded_sources"] == 1
+        assert (
+            view["excluded_paths"]
+            == result["frame"]["excluded_sources"]
+            == ["src/b/protocol.test.ts"]
+        )
 
 
-def test_a_stated_test_scope_gives_the_view_the_ruling_of_validate(
-    release_core: Path, tmp_path: Path
-) -> None:
-    for scope, expected, excluded in (
-        ("exclude_test_sources = false\n", "FAIL", []),
-        ("exclude_test_sources = true\n", "PASS", ["src/b/protocol.test.ts"]),
-    ):
-        with case_root(HONEST) as root:
-            _honest_with_test_file(root, scope)
-            _, result = _validate(release_core, root, CONFIG)
-            view = _view(release_core, tmp_path / f"cache-{expected}", root).ask("verdict")
-            assert result["frame"]["status"] == view["status"] == expected
-            assert result["frame"].get("excluded_sources", []) == excluded
-            selected = result["frame"]["coverage"][0]["selected_files"]
-            assert ("src/b/protocol.test.ts" in selected) == (not excluded)
-            assert view["excluded_paths"] == excluded
-            assert view["excluded_sources"] == len(excluded)
+def test_verification_refuses_a_request_to_grade_tests(release_core: Path) -> None:
+    with case_root(HONEST) as root:
+        _honest_with_test_file(root, "exclude_test_sources = false\n")
+        code, result = _validate(release_core, root, CONFIG)
+        assert code != 0 and "Verification checks production code only" in json.dumps(result)
 
 
 def test_a_non_test_shadow_remains_selected_when_test_sources_are_excluded(

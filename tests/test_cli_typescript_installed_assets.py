@@ -63,7 +63,7 @@ def test_a_real_installed_package_is_external_whatever_the_export_condition() ->
     assert code == 0 and document["status"] == "PASS"
 
 
-def test_two_importers_share_the_loader_diagnostic_but_not_the_gap() -> None:
+def test_an_installed_loader_does_not_affect_either_importer() -> None:
     files = {
         **BASE,
         **_app("import 'pkg';"),
@@ -72,15 +72,8 @@ def test_two_importers_share_the_loader_diagnostic_but_not_the_gap() -> None:
         "node_modules/pkg/index.js": "void module[key];",
     }
     code, document = _validate(files)
-    assert code != 0 and document["status"] == "UNKNOWN"
-    gaps = [
-        gap
-        for gap in document["frame"]["verification"]["gaps"]
-        if "module[key]" in (gap.get("detail") or "")
-    ]
-    assert len(gaps) == len({g["id"] for g in gaps}) == 2
-    assert gaps[0]["detail"] == gaps[1]["detail"]
-    assert {g["locations"][0]["path"] for g in gaps} == {"src/a/app.ts", "src/a/other.ts"}
+    assert code == 0 and document["status"] == "PASS"
+    assert not _reasons(document)
 
 
 def test_a_linked_workspace_package_keeps_its_gap_and_never_passes() -> None:
@@ -93,6 +86,22 @@ def test_a_linked_workspace_package_keeps_its_gap_and_never_passes() -> None:
     code, document = _validate(files)
     assert LINKED in _reasons(document)
     assert code != 0 and document["status"] != "PASS"
+
+
+def test_an_installed_declaration_cannot_hide_a_workspace_runtime_target() -> None:
+    files = {
+        **BASE,
+        **_app("import 'pkg';"),
+        "node_modules/pkg/package.json": '{"name":"pkg","types":"index.d.ts","main":"index.js"}',
+        "node_modules/pkg/index.d.ts": "export const x: number;",
+        "node_modules/pkg/index.js": f"{LINK}../../packages/pkg/index.js",
+        "packages/pkg/index.js": "exports.x = 1;",
+    }
+    code, document = _validate(files)
+    assert (code, document["status"]) == (3, "UNKNOWN")
+    assert "Installed package links to workspace source: packages/pkg/index.js" in _reasons(
+        document
+    )
 
 
 def test_a_missing_package_is_an_unresolved_module() -> None:

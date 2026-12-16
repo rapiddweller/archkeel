@@ -230,6 +230,19 @@ def _status(root: Path, release_core: Path) -> str:
     return str(rules["EXT"][1])
 
 
+def test_a_declaration_package_does_not_authorize_the_runtime_package(
+    tmp_path: Path, release_core: Path
+) -> None:
+    files = {
+        "node_modules/@types/pkg/package.json": '{"name":"@types/pkg","types":"index.d.ts"}',
+        "node_modules/@types/pkg/index.d.ts": "export declare const x: number;",
+        "node_modules/pkg/package.json": '{"name":"pkg","main":"index.js"}',
+        "node_modules/pkg/index.js": "exports.x = 1;",
+        "src/a/a.ts": "import { x } from 'pkg'; export const a = x;",
+    }
+    assert _status(_project(tmp_path, files, "pkg"), release_core) == "FAIL"
+
+
 def test_the_honest_project_keeps_its_pass(tmp_path: Path, release_core: Path) -> None:
     files = {**INSTALLED, "src/a/a.ts": "export const a = 1;\n"}
     assert _status(_project(tmp_path, files, "vite", anchor=True), release_core) == "PASS"
