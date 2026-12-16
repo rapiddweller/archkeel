@@ -379,11 +379,9 @@ fn dropped(model: &Model, subject: Subject<'_>) -> Result<(), Reason> {
     match subject {
         Subject::Rule(_) => Ok(()),
         Subject::Run(_) => {
-            let rules = model.contract().rules();
             let dropped = model.pairs().iter().filter(|gap| {
                 crate::requires::pair_dropped(model, gap)
-                    && rules
-                        .iter()
+                    && crate::selection::binding_written(model.contract())
                         .any(|rule| dropped_gaps::holds(model, gap, rule, &reads(rule, model)))
             });
             Held::with_ids(dropped.map(identity)).map_or(Ok(()), |held| {

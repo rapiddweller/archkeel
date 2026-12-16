@@ -20,7 +20,7 @@ pub struct RuleForm {
     /// Fields that must be present.
     pub required: Vec<&'static str>,
     /// Fields that can be absent.
-    pub optional: &'static [&'static str],
+    pub optional: Vec<&'static str>,
 }
 
 fn need(kind: RuleKind) -> &'static str {

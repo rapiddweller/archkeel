@@ -2956,6 +2956,10 @@
                     "description": "Who decided it.",
                     "$ref": "#/$defs/NodeDocumentDecidedBy"
                   },
+                  "effect": {
+                    "description": "Omission means enforce.",
+                    "$ref": "#/$defs/NodeDocumentRuleEffect"
+                  },
                   "metric": {
                     "description": "What the rule measures.",
                     "$ref": "#/$defs/NodeDocumentMetric"
@@ -2981,10 +2985,6 @@
                       "$ref": "#/$defs/NodeDocumentLocalLimit"
                     },
                     "minItems": 1
-                  },
-                  "effect": {
-                    "description": "Omission preserves the original binding rule.",
-                    "$ref": "#/$defs/NodeDocumentRuleEffect"
                   },
                   "kind": {
                     "type": "string",
@@ -3081,6 +3081,12 @@
                     "description": "Who decided it.",
                     "$ref": "#/$defs/NodeDocumentDecidedBy"
                   },
+                  "effect": {
+                    "enum": [
+                      "warn",
+                      "enforce"
+                    ]
+                  },
                   "kind": {
                     "type": "string",
                     "const": "forbidden_dependency"
@@ -3176,6 +3182,12 @@
                     "description": "Who decided it.",
                     "$ref": "#/$defs/NodeDocumentDecidedBy"
                   },
+                  "effect": {
+                    "enum": [
+                      "warn",
+                      "enforce"
+                    ]
+                  },
                   "kind": {
                     "type": "string",
                     "const": "forbidden_construct"
@@ -3242,6 +3254,12 @@
                     "description": "Who decided it.",
                     "$ref": "#/$defs/NodeDocumentDecidedBy"
                   },
+                  "effect": {
+                    "enum": [
+                      "warn",
+                      "enforce"
+                    ]
+                  },
                   "kind": {
                     "type": "string",
                     "const": "external_dependency_scope"
@@ -3288,6 +3306,12 @@
                   "decided_by": {
                     "description": "Who decided it.",
                     "$ref": "#/$defs/NodeDocumentDecidedBy"
+                  },
+                  "effect": {
+                    "enum": [
+                      "warn",
+                      "enforce"
+                    ]
                   },
                   "kind": {
                     "type": "string",
@@ -3343,6 +3367,12 @@
                     "description": "Who decided it.",
                     "$ref": "#/$defs/NodeDocumentDecidedBy"
                   },
+                  "effect": {
+                    "enum": [
+                      "warn",
+                      "enforce"
+                    ]
+                  },
                   "kind": {
                     "type": "string",
                     "const": "root_layout"
@@ -3391,6 +3421,12 @@
                     "description": "Who decided it.",
                     "$ref": "#/$defs/NodeDocumentDecidedBy"
                   },
+                  "effect": {
+                    "enum": [
+                      "warn",
+                      "enforce"
+                    ]
+                  },
                   "kind": {
                     "type": "string",
                     "const": "complete_external_scope"
@@ -3436,6 +3472,12 @@
                   "decided_by": {
                     "description": "Who decided it.",
                     "$ref": "#/$defs/NodeDocumentDecidedBy"
+                  },
+                  "effect": {
+                    "enum": [
+                      "warn",
+                      "enforce"
+                    ]
                   },
                   "kind": {
                     "type": "string",
@@ -3498,6 +3540,12 @@
                     "description": "Who decided it.",
                     "$ref": "#/$defs/NodeDocumentDecidedBy"
                   },
+                  "effect": {
+                    "enum": [
+                      "warn",
+                      "enforce"
+                    ]
+                  },
                   "kind": {
                     "type": "string",
                     "const": "layer_order"
@@ -3556,6 +3604,12 @@
                   "decided_by": {
                     "description": "Who decided it.",
                     "$ref": "#/$defs/NodeDocumentDecidedBy"
+                  },
+                  "effect": {
+                    "enum": [
+                      "warn",
+                      "enforce"
+                    ]
                   },
                   "level": {
                     "anyOf": [
@@ -3619,6 +3673,12 @@
                     "description": "Who decided it.",
                     "$ref": "#/$defs/NodeDocumentDecidedBy"
                   },
+                  "effect": {
+                    "enum": [
+                      "warn",
+                      "enforce"
+                    ]
+                  },
                   "kind": {
                     "type": "string",
                     "const": "interface_boundary"
@@ -3673,6 +3733,12 @@
                   "decided_by": {
                     "description": "Who decided it.",
                     "$ref": "#/$defs/NodeDocumentDecidedBy"
+                  },
+                  "effect": {
+                    "enum": [
+                      "warn",
+                      "enforce"
+                    ]
                   },
                   "kind": {
                     "type": "string",
@@ -3738,6 +3804,12 @@
                     "description": "Who decided it.",
                     "$ref": "#/$defs/NodeDocumentDecidedBy"
                   },
+                  "effect": {
+                    "enum": [
+                      "warn",
+                      "enforce"
+                    ]
+                  },
                   "kind": {
                     "type": "string",
                     "const": "unused_public"
@@ -3779,6 +3851,12 @@
                   "decided_by": {
                     "description": "Who decided it.",
                     "$ref": "#/$defs/NodeDocumentDecidedBy"
+                  },
+                  "effect": {
+                    "enum": [
+                      "warn",
+                      "enforce"
+                    ]
                   },
                   "kind": {
                     "type": "string",
@@ -3836,7 +3914,7 @@
           "const": "structural"
         },
         {
-          "description": "Verify static component boundaries. Explicit signature and construct rules remain binding.",
+          "description": "Verify static component boundaries. Check signatures only on request.",
           "type": "string",
           "const": "static_structure"
         }
@@ -3874,7 +3952,7 @@
       ]
     },
     "NodeDocumentRuleEffect": {
-      "description": "How an explicitly configured check contributes to verification.",
+      "description": "How a rule contributes to verification.",
       "oneOf": [
         {
           "description": "Publish every measurement without a decision.",
@@ -3882,7 +3960,7 @@
           "const": "measure"
         },
         {
-          "description": "Publish excesses as observations.",
+          "description": "Publish violations as engineering observations.",
           "type": "string",
           "const": "warn"
         },

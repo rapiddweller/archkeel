@@ -203,6 +203,7 @@ fn rule_summary(rule: &Rule) -> RuleSummary {
     RuleSummary {
         id: head.id().as_text().to_owned(),
         kind: kind_of(rule),
+        effect: *head.effect(),
         rationale: head.rationale().clone(),
         decided_by: *head.decided_by(),
         components: rule_components(rule)

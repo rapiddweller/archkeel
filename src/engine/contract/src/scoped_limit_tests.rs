@@ -51,6 +51,35 @@ fn refusal(node: &serde_json::Value) -> String {
 }
 
 #[test]
+fn an_effect_change_changes_the_canonical_contract() {
+    let mut node = crate::testing::node("app");
+    node["rules"] = json!([{"id":"R","kind":"complete_requires","rationale":"Check imports.",
+        "provenance":["README.md"],"decided_by":"architect"}]);
+    let digest = |node: &serde_json::Value| {
+        let tree = crate::testing::tree(&[("", node.clone())]).unwrap();
+        crate::canonical::canonical_digest(tree.root())
+    };
+    let omitted = digest(&node);
+    node["rules"][0]["effect"] = json!("warn");
+    let warning = digest(&node);
+    assert_ne!(warning, omitted);
+    node["rules"][0]["effect"] = json!("enforce");
+    assert_ne!(warning, digest(&node));
+}
+
+#[test]
+fn only_a_measurement_rule_can_use_measure() {
+    let node = json!({"schema":"archkeel-contract-6","id":"app","responsibilities":["Check."],
+        "rules":[{"id":"R","kind":"complete_requires","effect":"measure",
+            "rationale":"Check imports.","provenance":["README.md"],"decided_by":"architect"}]});
+    let error = refusal(&node);
+    assert!(
+        error.contains(".effect") && error.contains("limit"),
+        "{error}"
+    );
+}
+
+#[test]
 fn a_limit_accepts_its_one_metric_and_unit() {
     assert_eq!(refusal(&limit_node()), "");
 }

@@ -122,7 +122,7 @@ pub(crate) fn requires(
         Err(holds) => (None, holds),
     };
     let contract = model.contract();
-    if contract.rules().iter().any(selector_source) {
+    if crate::selection::binding_written(contract).any(selector_source) {
         holds.push(Part::ReceiptSources.into());
     }
     let inventory_complete = if evidence.is_empty() {

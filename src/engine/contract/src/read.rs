@@ -181,15 +181,33 @@ pub(crate) const RULE_FIELDS: [&str; 3] = ["kind", "rationale", "decided_by"];
 const SOURCES: &[&str] = &["allowed_sources", "exact_sources"];
 const TYPE_CHECKING: &[&str] = &["include_type_checking"];
 
+impl crate::model::RuleKind {
+    pub(crate) fn measures(self) -> bool {
+        match self {
+            Self::Limit => true,
+            Self::ForbiddenDependency
+            | Self::ForbiddenConstruct
+            | Self::ExternalDependencyScope
+            | Self::CompleteAssignment
+            | Self::RootLayout
+            | Self::CompleteExternalScope
+            | Self::CompleteRequires
+            | Self::LayerOrder
+            | Self::NoComponentCycles
+            | Self::InterfaceBoundary
+            | Self::SiblingIsolation
+            | Self::UnusedPublic
+            | Self::SignatureConformity => false,
+        }
+    }
+}
+
 pub(crate) fn rule_fields(
     kind: crate::model::RuleKind,
-) -> (&'static [&'static str], &'static [&'static str]) {
+) -> (&'static [&'static str], Vec<&'static str>) {
     use crate::model::RuleKind as K;
-    match kind {
-        K::Limit => (
-            &["metric", "unit", "max", "source"],
-            &["applications", "effect"],
-        ),
+    let (required, optional): (&[&str], &[&str]) = match kind {
+        K::Limit => (&["metric", "unit", "max", "source"], &["applications"]),
         K::ForbiddenDependency => (
             &["source", "target", "include_type_checking"],
             &[
@@ -221,7 +239,11 @@ pub(crate) fn rule_fields(
         K::SiblingIsolation => (&["members"], TYPE_CHECKING),
         K::UnusedPublic => (&["source"], &["item_kinds", "external_users"]),
         K::SignatureConformity => (&[], &[]),
-    }
+    };
+    (
+        required,
+        optional.iter().copied().chain(["effect"]).collect(),
+    )
 }
 
 pub(crate) fn record<'a>(
@@ -247,12 +269,25 @@ pub(crate) fn rule_record<'a>(
     let (required, optional) = rule_fields(kind);
     let mut all = required.to_vec();
     all.extend(RULE_FIELDS);
-    let (item, id, provenance) = record(raw, &all, optional, label)?;
+    let (item, id, provenance) = record(raw, &all, &optional, label)?;
     if crate::fixed_runtime_load::FixedRuntimeLoadRule::reserves(id.as_text()) {
         return Err(invalid(format!("{label}.id is reserved: {}", id.as_text())));
     }
     let decided = present(item, "decided_by", label)?;
+    let effect = field(item, "effect")
+        .map(|raw| {
+            let word: String = nonempty(raw, &format!("{label}.effect"))?;
+            value_of(&word)
+                .ok_or_else(|| invalid(format!("{label}.effect must be measure, warn or enforce")))
+        })
+        .transpose()?;
+    if effect == Some(crate::RuleEffect::Measure) && !kind.measures() {
+        return Err(invalid(format!(
+            "{label}.effect measure requires kind limit"
+        )));
+    }
     let head = RuleHead {
+        effect,
         id,
         rationale: nonempty_field(item, "rationale", label)?,
         provenance,

@@ -127,23 +127,30 @@ impl Serialize for Rules<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let mut sequence = serializer.serialize_seq(Some(self.0.len()))?;
         for rule in self.0 {
-            sequence.serialize_element(&RuleDocument(rule))?;
+            sequence.serialize_element(&RuleDocument {
+                kind: crate::kind_of(rule),
+                head: crate::head_of(rule),
+                fields: RuleFields(rule),
+            })?;
         }
         sequence.end()
     }
 }
 
-struct RuleDocument<'a>(&'a Rule);
+#[derive(Serialize)]
+struct RuleDocument<'a> {
+    kind: crate::RuleKind,
+    #[serde(flatten)]
+    head: &'a crate::model::RuleHead,
+    #[serde(flatten)]
+    fields: RuleFields<'a>,
+}
 
-impl Serialize for RuleDocument<'_> {
+struct RuleFields<'a>(&'a Rule);
+
+impl Serialize for RuleFields<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let mut map = serializer.serialize_map(None)?;
-        let head = crate::head_of(self.0);
-        map.serialize_entry("kind", &crate::kind_of(self.0))?;
-        map.serialize_entry("id", &head.id)?;
-        map.serialize_entry("rationale", &head.rationale)?;
-        map.serialize_entry("provenance", &head.provenance)?;
-        map.serialize_entry("decided_by", &head.decided_by)?;
         match self.0 {
             Rule::InterfaceBoundary(rule) => {
                 if rule.include_type_checking_present {
@@ -235,9 +242,6 @@ fn limit<M: SerializeMap>(map: &mut M, rule: &crate::Limit) -> Result<(), M::Err
     map.serialize_entry("source", &FileSource(&rule.source))?;
     if !rule.applications.is_empty() {
         map.serialize_entry("applications", &rule.applications)?;
-    }
-    if let Some(effect) = rule.effect {
-        map.serialize_entry("effect", &effect)?;
     }
     Ok(())
 }

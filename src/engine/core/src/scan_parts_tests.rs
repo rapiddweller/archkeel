@@ -79,7 +79,7 @@ fn each_rule_of_the_contract_runs_once_in_a_system_run() {
     assert!(declared.len() >= 2, "{}", summary(&frame));
     let mut ids: Vec<_> = declared.keys().cloned().collect();
     for source in ["a", "b"] {
-        for rule in archkeel_contract::Rule::construct_defaults(source, "python") {
+        for rule in archkeel_contract::Rule::construct_defaults(source, "python", None) {
             ids.push(archkeel_contract::head_of(&rule).id().as_text().to_owned());
         }
     }

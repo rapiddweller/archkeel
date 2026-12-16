@@ -129,7 +129,7 @@ record!(
     pub(crate),
     /// A rule that forbids a written construct.
     ForbiddenConstruct {
-        /// The id, rationale, provenance and decider that every rule holds.
+        /// The common fields of a rule.
         head: RuleHead,
         /// The selector of the modules that the rule judges.
         source: Selector,

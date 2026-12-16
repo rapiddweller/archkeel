@@ -4,7 +4,7 @@
 
 //! The marker-6 grammar. The reader and the generated schema use these Rust types.
 
-use crate::document::ContractMode;
+use crate::effect::ContractMode;
 use crate::node6_names::{
     present, ItemBinding, ModulePath, Name, OperationRef, RootPath, SafePath, Seq, Slug, Text,
     TypeName,

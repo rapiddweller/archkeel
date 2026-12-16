@@ -6,6 +6,7 @@ It preserves the distinction between observations and decisions in AD-4107.
 
 ## Contract
 
+Every rule kind accepts `effect` in its common fields (AD-92645).
 The root owns the rule ID, purpose, source and effect. Keep local ceilings
 inside the same rule. A component uses its contract ID. A module uses its
 exact name from the graph. Use the same names that ArchKeel publishes.
@@ -51,10 +52,11 @@ excess above the global limit of a binding rule can prove FAIL. No rule
 can pass. Report publishes `engineering_unavailable` instead of component
 counts. `tests/test_cli_system_duplicate_module.py` checks these cases.
 
-The default effect is enforce. With full coverage the example in enforce
+The default effect is `enforce`. With full coverage the example in enforce
 mode passes at 399 and 400 physical lines and fails at 401. Measure publishes
-all readings. Warn publishes excesses. Both publish coverage separately from
-binding checks. A run with only observations cannot prove conformity.
+all readings. Only `limit` supports `measure`. Warn publishes excesses.
+Both publish coverage separately from binding checks. A run with only
+observations cannot prove conformity.
 Each read file counts once, under one component or as unattributed.
 Explorer publishes the rationale once per page. An oversized rationale
 uses the detail route of its coverage or rule row (AD-4138).

@@ -256,7 +256,7 @@ pub(crate) fn assess(spec: &Limit, sizes: Option<&FileSizes>, model: Option<&Mod
     for (path, &value) in values {
         let limit = local.remove(path.as_str());
         let max = limit.as_ref().map_or(*spec.max(), |(n, _)| *n);
-        let cause = match spec.effect() {
+        let cause = match spec.head().effect() {
             Some(RuleEffect::Measure) => "file line measurement",
             _ if value <= max => continue,
             Some(RuleEffect::Warn) => "file line limit warning",

@@ -22,7 +22,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{json, Value};
 
-use crate::document::ContractMode;
+use crate::effect::ContractMode;
 use crate::node6_parse::{parse_layout6, LAYOUT6_SCHEMA, NODE6_SCHEMA};
 #[cfg(test)]
 use crate::policy::TreeReader;

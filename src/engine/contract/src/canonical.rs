@@ -69,7 +69,10 @@ fn rule(rule: &Rule) -> Value {
     let Value::Object(body) = body_of(rule) else {
         return Value::Null;
     };
-    let mut fields = body.into_iter().filter(|(key, _)| key != "head");
+    // Keep effect last, including on limit, whose body flattens the head.
+    let mut fields = body
+        .into_iter()
+        .filter(|(key, _)| key != "head" && key != "effect");
     let mut out = Map::new();
     out.insert("id".to_owned(), Value::String(head.id.0.clone()));
     out.insert("kind".to_owned(), Value::String(spelling(&kind)));
@@ -81,6 +84,9 @@ fn rule(rule: &Rule) -> Value {
     out.insert("provenance".to_owned(), value(&head.provenance));
     out.insert("decided_by".to_owned(), value(&head.decided_by));
     out.extend(fields);
+    if let Some(effect) = head.effect {
+        out.insert("effect".to_owned(), value(&effect));
+    }
     Value::Object(out)
 }
 

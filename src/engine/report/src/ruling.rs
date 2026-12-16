@@ -303,7 +303,8 @@ pub fn render_ruling(
     let rust_indirect_calls = observed
         .and_then(Model::rust_indirect_calls)
         .map(|inventory| IndirectReport::of(inventory, &rows.windows));
-    let (engineering, engineering_unavailable) = Engineering::publish(eval_rows.engineering());
+    let (engineering, engineering_unavailable) =
+        Engineering::publish(eval_rows.engineering(), observed);
     let ruling = Ruling {
         protocol: "archkeel-core-frame-2",
         status: run.status(),

@@ -170,6 +170,26 @@ fn an_external_package_matches_by_its_name_and_a_declared_one_is_complete() {
 }
 
 #[test]
+fn a_warning_cannot_authorize_an_external_dependency() {
+    let outcomes = run(
+        |contract| {
+            let rules = contract[0].1["rules"].as_array_mut().unwrap();
+            let scope = rules
+                .iter_mut()
+                .find(|r| r["id"] == "EXTERNAL-SHOP")
+                .unwrap();
+            scope["effect"] = json!("warn");
+        },
+        |_| {},
+        shop_settings(),
+    );
+    assert_eq!(
+        dependencies(&of(&outcomes, "EXTERNAL-COMPLETE")),
+        vec!["@shop/transport"]
+    );
+}
+
+#[test]
 fn an_undeclared_dotted_package_is_one_dependency() {
     let outcomes = run(
         |_| {},

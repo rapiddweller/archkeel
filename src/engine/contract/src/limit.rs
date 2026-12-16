@@ -53,18 +53,6 @@ impl Metric {
     }
 }
 
-closed_enum!(
-    /// How an explicitly configured check contributes to verification.
-    RuleEffect {
-        /// Publish every measurement without a decision.
-        Measure,
-        /// Publish excesses as observations.
-        Warn,
-        /// Bind the rule to the run verdict.
-        Enforce,
-    }
-);
-
 /// An exact identity from the component contract or the measured module graph.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -106,19 +94,8 @@ record!(
         #[serde(skip_serializing_if = "Vec::is_empty")]
         #[schemars(length(min = 1))]
         applications: Vec<LocalLimit>,
-        /// Omission preserves the original binding rule.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        #[schemars(with = "RuleEffect")]
-        effect: Option<RuleEffect>,
     }
 );
-
-impl Limit {
-    /// Resolve the default once for all consumers.
-    pub(crate) fn binding(&self) -> bool {
-        matches!(self.effect, None | Some(RuleEffect::Enforce))
-    }
-}
 
 fn applications(raw: Option<&Json>, label: &str, base: u64) -> Parsed<Vec<LocalLimit>> {
     use crate::read::{given, nonempty};
@@ -208,15 +185,7 @@ pub(crate) fn parse(raw: &Json, label: &str) -> Parsed<Limit> {
             )));
         }
     }
-    let effect = crate::read::given(item, "effect")
-        .map(|raw| {
-            let word: String = crate::read::nonempty(raw, label)?;
-            crate::words::value_of(&word)
-                .ok_or_else(|| invalid(format!("{label}.effect must be measure, warn or enforce")))
-        })
-        .transpose()?;
     Ok(Limit {
-        effect,
         applications: applications(crate::read::given(item, "applications"), label, max)?,
         head,
         source: FileSource {

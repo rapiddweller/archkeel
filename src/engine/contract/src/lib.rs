@@ -25,9 +25,10 @@ mod contract;
 mod declarations;
 mod dependency;
 mod document;
+mod effect;
 mod error;
 mod limit;
-pub use limit::{FileSource, Limit, LimitScope, LocalLimit, Metric, RuleEffect, Unit};
+pub use limit::{FileSource, Limit, LimitScope, LocalLimit, Metric, Unit};
 pub mod fixed_runtime_load;
 mod graph;
 mod graph_check;
@@ -97,7 +98,8 @@ mod unused_public;
 pub mod window_patterns;
 mod words;
 
-pub use document::{declared_premise_id, Contract, ContractMode};
+pub use document::{declared_premise_id, requests_observations, Contract};
+pub use effect::{ContractMode, RuleEffect};
 #[cfg(test)]
 pub(crate) use error::{ErrorKind, ParseError};
 pub use graph::uml_target_id;

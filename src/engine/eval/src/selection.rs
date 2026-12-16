@@ -15,22 +15,29 @@ use archkeel_contract::{
 
 use archkeel_model::{in_scope, Graph, Model};
 
+/// Only binding declarations can impose a requirement on another rule.
+pub(crate) fn binding_written(contract: &Contract) -> impl Iterator<Item = &Rule> {
+    contract
+        .rules()
+        .iter()
+        .filter(|rule| archkeel_contract::is_binding(rule))
+}
+
 /// The same binding rules supply the individual decisions and the run proof.
 pub(crate) fn binding_rules(model: &Model) -> impl Iterator<Item = &Rule> {
-    let written = model.contract().rules();
-    let remaining = model.default_rules().iter().filter(move |rule| {
+    let defaults = model
+        .default_rules()
+        .iter()
+        .filter(|rule| archkeel_contract::is_binding(rule));
+    let remaining = defaults.filter(move |rule| {
         let Rule::ForbiddenConstruct(default) = rule else {
             return true;
         };
-        !structural(model.contract())
-            && !written.iter().filter(|rule| archkeel_contract::is_binding(rule)).any(
-                |rule| matches!(rule, Rule::ForbiddenConstruct(spec) if replaces_default(model, spec, default)),
-            )
+        !binding_written(model.contract()).any(|rule| {
+            matches!(rule, Rule::ForbiddenConstruct(spec) if replaces_default(model, spec, default))
+        })
     });
-    written
-        .iter()
-        .filter(|rule| archkeel_contract::is_binding(rule))
-        .chain(remaining)
+    binding_written(model.contract()).chain(remaining)
 }
 
 /// Only an equally strict rule in the same scope can replace a default. A selector,

@@ -232,11 +232,12 @@ def test_structural_observations_reach_cli_and_explorer(
     assert observed["fact_ids"] == site["fact_ids"] and observed["locations"] == [place]
 
 
+@pytest.mark.parametrize("effect", [{}, {"effect": "enforce"}])
 def test_structural_mode_keeps_explicit_rules_windows_and_holds(
-    release_core: Path, tmp_path: Path
+    release_core: Path, tmp_path: Path, effect: dict[str, str]
 ) -> None:
     source = "f = setattr\ndef parse(x): return getattr(x, x.name) == 'ready'\n"
-    strict = {**EXCEPTION, "exact_sources": []}
+    strict = {**EXCEPTION, "exact_sources": [], **effect}
     root = project(tmp_path, "python", {PAGE: source}, rules=[strict])
     edit_json(root, ".archkeel.json", lambda doc: doc.update(contract_mode="structural"))
     result = verdict(release_core, root)
@@ -250,6 +251,113 @@ def test_structural_mode_keeps_explicit_rules_windows_and_holds(
     partial = frame["engineering"]["PYTHON-DEFAULT/app/setattr"]
     assert not partial["complete"] and partial["holds"] and not partial["sites"]
     assert partial["holds"][0]["reason"]
+
+
+def test_warning_preserves_the_denied_import_without_binding_it(
+    release_core: Path, tmp_path: Path
+) -> None:
+    root = tmp_path / "repo"
+    make_repo(
+        root,
+        "from app.provider.api import read\n",
+        "def read(): pass\ndef reset(): pass\n",
+        provider_ops(("read", None), ("reset", None)),
+        req(["api.read"]),
+    )
+    edit_json(root, ".archkeel.json", lambda doc: doc.update(contract_mode="structural"))
+    edit_json(root, ".archkeel.json", lambda doc: doc["rules"][0].update(effect="enforce"))
+    enforced = verdict(release_core, root)
+    assert enforced["status"] == rows(enforced)["REQUIRES"] == "PASS"
+    assert enforced["exit_code"] == 0
+    edit_json(root, ".archkeel.json", lambda doc: doc["rules"][0].update(effect="warn"))
+    valid = verdict(release_core, root)
+    assert valid["status"] == "PASS"
+    assert valid["frame"]["engineering"]["REQUIRES"]["sites"] == []
+    path = "src/app/consumer/use.py"
+    (root / path).write_text("from app.provider.api import reset\n")
+    commit_tree(root)
+    warning = verdict(release_core, root)
+    assert warning["status"] == "PASS" and warning["exit_code"] == valid["exit_code"] == 0
+    frame = warning["frame"]
+    assert "REQUIRES" not in rows(warning) and not frame["verification"]["findings"]
+    group = frame["engineering"]["REQUIRES"]
+    assert group["effect"] == "warn" and group["complete"]
+    (site,) = group["sites"]
+    assert frame["rule_rationales"]["REQUIRES"] == "Only granted operations."
+    location = frame["locations"][site["evidence"][0]]
+    assert (location["path"], location["line"]) == (path, 1)
+    edit_json(root, ".archkeel.json", lambda doc: doc["rules"][0].update(effect="enforce"))
+    denied = verdict(release_core, root)
+    assert rows(denied)["REQUIRES"] == "FAIL" and denied["exit_code"] == 1
+    assert denied["frame"]["details"]["REQUIRES"] == [site]
+    assert "REQUIRES" not in denied["frame"]["engineering"]
+
+
+def test_incomplete_warning_keeps_its_hold_outside_the_run(
+    release_core: Path, tmp_path: Path
+) -> None:
+    root = project(
+        tmp_path, "python", {PAGE: "f = setattr\n"}, rules=[rule("C", "no_component_cycles")]
+    )
+    edit_json(root, ".archkeel.json", lambda doc: doc.update(contract_mode="structural"))
+    before = verdict(release_core, root)
+    warning = rule("W", "forbidden_construct", effect="warn", source="app", constructs=["setattr"])
+    edit_json(root, ".archkeel.json", lambda doc: doc["rules"].append(warning))
+    after = verdict(release_core, root)
+    assert after["status"] == before["status"] and rows(after) == rows(before)
+    group = after["frame"]["engineering"]["W"]
+    assert not group["complete"] and group["holds"] and not group["sites"]
+
+
+def test_signature_warning_alone_cannot_prove_a_run(release_core: Path, tmp_path: Path) -> None:
+    root = project(tmp_path, "python", {PAGE: "LIMIT = 'three'\n"})
+    warning = rule("TYPES", "signature_conformity", effect="warn")
+    constant = {"name": "LIMIT", "binding": "app.page:LIMIT", "type": "integer"}
+    edit_json(
+        root,
+        ".archkeel.json",
+        lambda doc: doc.update(
+            contract_mode="static_structure", constants=[constant], rules=[warning]
+        ),
+    )
+    result = verdict(release_core, root)
+    assert result["status"] == "UNKNOWN"
+    assert result["frame"]["engineering"]["TYPES"]["sites"]
+
+
+def test_written_warning_cannot_replace_a_binding_default(
+    release_core: Path, tmp_path: Path
+) -> None:
+    warning = {**EXCEPTION, "exact_sources": [], "effect": "warn"}
+    root = project(
+        tmp_path,
+        "python",
+        {PAGE: "def parse(x): return x == 'ready'\n"},
+        rules=[rule("C", "no_component_cycles"), warning],
+    )
+    result = verdict(release_core, root)
+    assert result["status"] == rows(result)[LITERALS] == "FAIL"
+    assert "WIRE" not in rows(result)
+    assert result["frame"]["engineering"]["WIRE"]["sites"]
+
+
+def test_a_missing_warning_subject_holds_only_that_observation(
+    release_core: Path, tmp_path: Path
+) -> None:
+    root = project(
+        tmp_path,
+        "python",
+        {PAGE: "pass\n"},
+        rules=[
+            rule("C", "no_component_cycles"),
+            rule("W", "complete_assignment", effect="warn", source="app.missing"),
+        ],
+    )
+    edit_json(root, ".archkeel.json", lambda doc: doc.update(contract_mode="structural"))
+    result = verdict(release_core, root)
+    assert result["status"] == "PASS", rows(result)
+    group = result["frame"]["engineering"]["W"]
+    assert not group["complete"] and group["holds"] and not group["sites"]
 
 
 def test_structural_observations_cannot_supply_a_missing_rule(

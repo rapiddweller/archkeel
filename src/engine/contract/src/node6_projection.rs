@@ -8,7 +8,7 @@
 //! The permission of a type-only grant is expressed as the bindings of the provider's types; a grant that reaches
 //! no item with a binding is dropped, so it permits nothing.
 
-use crate::document::ContractMode;
+use crate::effect::ContractMode;
 use crate::error::{invalid, ParseError};
 use crate::macros::{wrap_all, Wrap};
 use crate::model::{Component, ComponentLabel, DecidedBy, ItemId, Lifecycle, Selector};

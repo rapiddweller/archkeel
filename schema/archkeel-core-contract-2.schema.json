@@ -503,7 +503,7 @@
           "const": "structural"
         },
         {
-          "description": "Verify static component boundaries. Explicit signature and construct rules remain binding.",
+          "description": "Verify static component boundaries. Check signatures only on request.",
           "type": "string",
           "const": "static_structure"
         }
@@ -775,6 +775,10 @@
           "description": "Who decided it.",
           "$ref": "#/$defs/DecidedBy"
         },
+        "effect": {
+          "description": "Omission means enforce.",
+          "$ref": "#/$defs/RuleEffect"
+        },
         "metric": {
           "description": "What the rule measures.",
           "$ref": "#/$defs/Metric"
@@ -800,10 +804,6 @@
             "$ref": "#/$defs/LocalLimit"
           },
           "minItems": 1
-        },
-        "effect": {
-          "description": "Omission preserves the original binding rule.",
-          "$ref": "#/$defs/RuleEffect"
         }
       },
       "required": [
@@ -815,6 +815,26 @@
         "unit",
         "max",
         "source"
+      ]
+    },
+    "RuleEffect": {
+      "description": "How a rule contributes to verification.",
+      "oneOf": [
+        {
+          "description": "Publish every measurement without a decision.",
+          "type": "string",
+          "const": "measure"
+        },
+        {
+          "description": "Publish violations as engineering observations.",
+          "type": "string",
+          "const": "warn"
+        },
+        {
+          "description": "Bind the rule to the run verdict.",
+          "type": "string",
+          "const": "enforce"
+        }
       ]
     },
     "Metric": {
@@ -911,32 +931,12 @@
         }
       ]
     },
-    "RuleEffect": {
-      "description": "How an explicitly configured check contributes to verification.",
-      "oneOf": [
-        {
-          "description": "Publish every measurement without a decision.",
-          "type": "string",
-          "const": "measure"
-        },
-        {
-          "description": "Publish excesses as observations.",
-          "type": "string",
-          "const": "warn"
-        },
-        {
-          "description": "Bind the rule to the run verdict.",
-          "type": "string",
-          "const": "enforce"
-        }
-      ]
-    },
     "ForbiddenDependency": {
       "description": "A rule that forbids an import of the target.",
       "type": "object",
       "properties": {
         "head": {
-          "description": "The id, rationale, provenance and decider that every rule holds.",
+          "description": "The common fields of a rule.",
           "$ref": "#/$defs/RuleHead"
         },
         "source": {
@@ -1016,6 +1016,10 @@
         "decided_by": {
           "description": "Who decided it.",
           "$ref": "#/$defs/DecidedBy"
+        },
+        "effect": {
+          "description": "Omission means enforce.",
+          "$ref": "#/$defs/RuleEffect"
         }
       },
       "required": [
@@ -1060,7 +1064,7 @@
       "type": "object",
       "properties": {
         "head": {
-          "description": "The id, rationale, provenance and decider that every rule holds.",
+          "description": "The common fields of a rule.",
           "$ref": "#/$defs/RuleHead"
         },
         "source": {
@@ -1327,7 +1331,7 @@
       "type": "object",
       "properties": {
         "head": {
-          "description": "The id, rationale, provenance and decider that every rule holds.",
+          "description": "The common fields of a rule.",
           "$ref": "#/$defs/RuleHead"
         },
         "dependency": {
@@ -1361,7 +1365,7 @@
       "type": "object",
       "properties": {
         "head": {
-          "description": "The id, rationale, provenance and decider that every rule holds.",
+          "description": "The common fields of a rule.",
           "$ref": "#/$defs/RuleHead"
         },
         "source": {
@@ -1379,7 +1383,7 @@
       "type": "object",
       "properties": {
         "head": {
-          "description": "The id, rationale, provenance and decider that every rule holds.",
+          "description": "The common fields of a rule.",
           "$ref": "#/$defs/RuleHead"
         },
         "root": {
@@ -1405,7 +1409,7 @@
       "type": "object",
       "properties": {
         "head": {
-          "description": "The id, rationale, provenance and decider that every rule holds.",
+          "description": "The common fields of a rule.",
           "$ref": "#/$defs/RuleHead"
         },
         "include_type_checking": {
@@ -1423,7 +1427,7 @@
       "type": "object",
       "properties": {
         "head": {
-          "description": "The id, rationale, provenance and decider that every rule holds.",
+          "description": "The common fields of a rule.",
           "$ref": "#/$defs/RuleHead"
         },
         "layers": {
@@ -1454,7 +1458,7 @@
       "type": "object",
       "properties": {
         "head": {
-          "description": "The id, rationale, provenance and decider that every rule holds.",
+          "description": "The common fields of a rule.",
           "$ref": "#/$defs/RuleHead"
         },
         "level": {
@@ -1496,7 +1500,7 @@
       "type": "object",
       "properties": {
         "head": {
-          "description": "The id, rationale, provenance and decider that every rule holds.",
+          "description": "The common fields of a rule.",
           "$ref": "#/$defs/RuleHead"
         },
         "include_type_checking": {
@@ -1542,7 +1546,7 @@
       "type": "object",
       "properties": {
         "head": {
-          "description": "The id, rationale, provenance and decider that every rule holds.",
+          "description": "The common fields of a rule.",
           "$ref": "#/$defs/RuleHead"
         },
         "members": {
@@ -1568,7 +1572,7 @@
       "type": "object",
       "properties": {
         "head": {
-          "description": "The id, rationale, provenance and decider that every rule holds.",
+          "description": "The common fields of a rule.",
           "$ref": "#/$defs/RuleHead"
         },
         "source": {
@@ -1675,7 +1679,7 @@
       "type": "object",
       "properties": {
         "head": {
-          "description": "The id, rationale, provenance and decider that every rule holds.",
+          "description": "The common fields of a rule.",
           "$ref": "#/$defs/RuleHead"
         }
       },
@@ -3378,6 +3382,16 @@
         },
         "kind": {
           "type": "string"
+        },
+        "effect": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RuleEffect"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "rationale": {
           "type": "string"

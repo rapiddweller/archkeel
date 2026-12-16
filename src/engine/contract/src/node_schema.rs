@@ -93,6 +93,10 @@ fn rule_text(fields: &mut Map<String, Value>, kind: RuleKind) -> Option<()> {
 
 fn rule_bounds(fields: &mut Map<String, Value>, kind: RuleKind) -> Option<()> {
     rule_text(fields, kind)?;
+    if !kind.measures() {
+        use crate::RuleEffect::{Enforce, Warn};
+        fields.insert("effect".into(), json!({"enum": [Warn, Enforce]}));
+    }
     let constrained: &[(&str, u64)] = match kind {
         RuleKind::LayerOrder => &[("layers", 1), ("components", 1)],
         RuleKind::NoComponentCycles => &[("components", 1)],

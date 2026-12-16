@@ -455,7 +455,7 @@
         {
           "type": "string",
           "const": "warn",
-          "description": "Publish excesses as observations."
+          "description": "Publish violations as engineering observations."
         },
         {
           "type": "string",
@@ -463,7 +463,7 @@
           "description": "Bind the rule to the run verdict."
         }
       ],
-      "description": "How an explicitly configured check contributes to verification."
+      "description": "How a rule contributes to verification."
     },
     "FileCount": {
       "type": "object",
@@ -18049,7 +18049,7 @@
         {
           "type": "string",
           "const": "static_structure",
-          "description": "Verify static component boundaries. Explicit signature and construct rules remain binding."
+          "description": "Verify static component boundaries. Check signatures only on request."
         }
       ],
       "description": "An explicit root policy. Omission keeps all automatic checks binding."

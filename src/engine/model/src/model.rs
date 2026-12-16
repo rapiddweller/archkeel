@@ -136,6 +136,7 @@ impl Model {
         // Eval reads the pairs in each rule's scope, even when the tree keeps them for run coverage.
         let pairs = pair_gaps::pairs(&components, &graph);
         let page_boundary = PageBoundary::read(&graph, static_serving);
+        let mode = *contract.contract_mode();
         let defaults = graph
             .evidence_all()
             .into_iter()
@@ -144,7 +145,7 @@ impl Model {
                 let profile = part.settings().profile_name();
                 part.construct_scopes()
                     .into_iter()
-                    .flat_map(move |source| Rule::construct_defaults(source, profile))
+                    .flat_map(move |source| Rule::construct_defaults(source, profile, mode))
             })
             .chain(contract.default_conformity())
             .collect();

@@ -443,9 +443,7 @@ fn selectors_in<'a>(
     contract: &'a Contract,
     scope: Option<(&'a Model, &'a Graph)>,
 ) -> impl Iterator<Item = String> + 'a {
-    contract
-        .rules()
-        .iter()
+    crate::selection::binding_written(contract)
         .filter(move |other| {
             reads(other) == Reads::OwnSymbol
                 && scope.is_none_or(|(m, ev)| rule_in_evidence(m, other, ev))

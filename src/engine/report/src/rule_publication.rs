@@ -160,12 +160,13 @@ pub(crate) struct FileCount {
 impl Engineering {
     pub(crate) fn publish(
         inventory: Result<&[archkeel_eval::EngineeringObservation<'_>], &archkeel_model::Reason>,
+        model: Option<&Model>,
     ) -> (BTreeMap<String, Self>, Option<RuleHold>) {
         match inventory {
             Ok(groups) => (
                 groups
                     .iter()
-                    .map(|group| (group.id.to_owned(), Self::of(group)))
+                    .map(|group| (group.id.to_owned(), Self::of(group, model)))
                     .collect(),
                 None,
             ),
@@ -173,7 +174,7 @@ impl Engineering {
         }
     }
 
-    fn of(group: &archkeel_eval::EngineeringObservation<'_>) -> Self {
+    fn of(group: &archkeel_eval::EngineeringObservation<'_>, model: Option<&Model>) -> Self {
         Self {
             effect: group.effect,
             complete: group.complete(),
@@ -196,7 +197,12 @@ impl Engineering {
                         &site.evidence,
                     )
                 })
-                .chain(group.files.iter().map(ViolationDetail::file_reading))
+                .chain(
+                    group
+                        .findings
+                        .iter()
+                        .map(|row| ViolationDetail::of(row, model)),
+                )
                 .collect(),
         }
     }

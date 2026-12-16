@@ -127,6 +127,7 @@ class RuleSummary(TypedDict):
     kind: str
     rationale: str
     decided_by: str
+    effect: NotRequired[str]
     components: NotRequired[tuple[str, ...] | None]
 
 
@@ -261,6 +262,8 @@ def _rule(row: Row) -> RuleSummary:
         "rationale": as_text(row["rationale"], "rule.rationale"),
         "decided_by": as_text(row["decided_by"], "rule.decided_by"),
     }
+    if "effect" in row:
+        result["effect"] = as_text(row["effect"], "rule.effect")
     if "components" in row:
         result["components"] = (
             as_text_list(row["components"], "rule.components")

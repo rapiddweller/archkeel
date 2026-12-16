@@ -4,22 +4,19 @@
 
 //! The whole parsed contract.
 
+use crate::effect::{construct_effect, ContractMode, RuleEffect};
 use crate::model::{Component, ContractDigest};
 use crate::model_declarations::Declarations;
 use crate::node6_declarations::{DeclaredConstant, DeclaredTypeSpec};
 use crate::node6_signatures::DeclaredSignature;
 use crate::premises::PremiseName;
-use crate::rule::Rule;
+use crate::rule::{is_binding, Rule};
 
-closed_enum!(
-    /// An explicit root policy. Omission keeps all automatic checks binding.
-    ContractMode {
-        /// Publish automatic Python constructs as engineering observations.
-        Structural,
-        /// Verify static component boundaries. Explicit signature and construct rules remain binding.
-        StaticStructure,
-    }
-);
+/// Whether the contract requests automatic or written observations, even without a model.
+pub fn requests_observations(contract: &Contract) -> bool {
+    construct_effect(contract.contract_mode) == Some(RuleEffect::Warn)
+        || contract.rules.iter().any(|rule| !is_binding(rule))
+}
 
 record!(
     pub(crate),
@@ -81,6 +78,7 @@ impl Contract {
         }
         Some(Rule::SignatureConformity(SignatureConformity {
             head: RuleHead {
+                effect: None,
                 id: ItemId(crate::fixed_runtime_load::S8_POLICY.to_owned()),
                 rationale: "Check active declarations against measured source.".to_owned(),
                 provenance: Vec::new(),

@@ -15,6 +15,18 @@ and gives it a project-chosen ID. For example, `NO-OPAQUE-ANNOTATIONS` can selec
 Built-in rules run in every frame. See [doors and windows](../README.md#doors-and-windows)
 for their verdicts and the limits on window approvals.
 
+Every written rule accepts an optional `effect`:
+
+- `enforce` (the default) includes the rule in the run verdict.
+- `warn` checks the same evidence. It publishes violations and coverage holds as
+  engineering observations. They do not change the exit code.
+- `measure` publishes every reading and its coverage. Only `limit` accepts it.
+
+An observation cannot prove conformity. A run with only observations has no binding
+rule and stays UNKNOWN. The automatic Python construct checks use `warn` under
+`structural` and `static_structure`. They use `enforce` when the root omits the mode.
+See [AD-92645](architecture/decisions/ad-92645-rule-effects.md).
+
 ## Class A: deterministic rules
 
 PASS requires applicable subjects, complete relevant coverage and sufficient evidence.
@@ -63,19 +75,19 @@ Limits on contract declarations:
 | Rule kind | Need | python | dart | typescript | rust | Decides doors | Windows | Other required fields | Optional fields |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `limit` | Limit one measured value of each selected file. | decided | decided | decided | decided | yes | — | `metric`, `unit`, `max`, `source` | `applications`, `effect` |
-| `forbidden_dependency` | Reject an import or an import chain across a selected boundary. | decided | without target symbol | without target symbol | compiler facts required | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | `source`, `target`, `include_type_checking` | `target_symbol`, `source_symbol_only`, `allowed_sources`, `source_match`, `target_match`, `target_kind`, `indirect` |
-| `forbidden_construct` | Reject selected source constructs. | decided | refused | refused | refused | yes | `pair_dispatch`, `edges`, `symbols`, `modules`, `every_module` | `source`, `constructs` | `allowed_sources`, `exact_sources`, `allowed_type_ignores`, `selector` |
-| `external_dependency_scope` | Restrict where an external dependency can be imported. | decided | decided | decided | compiler facts required | yes | `pair_dispatch`, `dynamic_import`, `edges`, `modules`, `every_module` | `dependency` | `allowed_sources`, `exact_sources` |
-| `complete_assignment` | Require one owner for each module. | decided | decided | decided | decided | yes | — | `source` | — |
-| `root_layout` | Restrict the immediate children of a root. | decided | decided | decided | decided | yes | — | `root`, `allowed_children` | — |
-| `complete_external_scope` | Reject undeclared external dependencies. | decided | decided | decided | compiler facts required | yes | `dynamic_import`, `edges`, `modules`, `every_module` | `source` | — |
-| `complete_requires` | Require a declared permission for each component dependency. | decided | decided | decided | compiler facts required | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | — | `include_type_checking` |
-| `layer_order` | Require declared dependencies to follow layer order. | decided | decided | decided | decided | yes | — | `layers` | `components` |
-| `no_component_cycles` | Reject component or module import cycles. | decided | decided | decided | compiler facts required | yes | `pair_dispatch`, `dynamic_import`, `edges`, `modules`, `every_module` | — | `level`, `components` |
-| `interface_boundary` | Require imports to use the declared public interface. | decided | decided | decided | compiler facts required | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | — | `include_type_checking`, `module_object_grants` |
-| `sibling_isolation` | Prevent peers from importing each other. | decided | decided | decided | compiler facts required | yes | `pair_dispatch`, `dynamic_import`, `edges`, `modules`, `every_module` | `members` | `include_type_checking` |
-| `unused_public` | Require each selected public name to have a user outside its component. | decided | refused | decided | compiler facts required | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | `source` | `item_kinds`, `external_users` |
-| `signature_conformity` | Require the declared signature of an operation to agree with the measured signature. | decided | decided | decided | compiler facts required | yes | — | — | — |
+| `forbidden_dependency` | Reject an import or an import chain across a selected boundary. | decided | without target symbol | without target symbol | compiler facts required | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | `source`, `target`, `include_type_checking` | `target_symbol`, `source_symbol_only`, `allowed_sources`, `source_match`, `target_match`, `target_kind`, `indirect`, `effect` |
+| `forbidden_construct` | Reject selected source constructs. | decided | refused | refused | refused | yes | `pair_dispatch`, `edges`, `symbols`, `modules`, `every_module` | `source`, `constructs` | `allowed_sources`, `exact_sources`, `allowed_type_ignores`, `selector`, `effect` |
+| `external_dependency_scope` | Restrict where an external dependency can be imported. | decided | decided | decided | compiler facts required | yes | `pair_dispatch`, `dynamic_import`, `edges`, `modules`, `every_module` | `dependency` | `allowed_sources`, `exact_sources`, `effect` |
+| `complete_assignment` | Require one owner for each module. | decided | decided | decided | decided | yes | — | `source` | `effect` |
+| `root_layout` | Restrict the immediate children of a root. | decided | decided | decided | decided | yes | — | `root`, `allowed_children` | `effect` |
+| `complete_external_scope` | Reject undeclared external dependencies. | decided | decided | decided | compiler facts required | yes | `dynamic_import`, `edges`, `modules`, `every_module` | `source` | `effect` |
+| `complete_requires` | Require a declared permission for each component dependency. | decided | decided | decided | compiler facts required | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | — | `include_type_checking`, `effect` |
+| `layer_order` | Require declared dependencies to follow layer order. | decided | decided | decided | decided | yes | — | `layers` | `components`, `effect` |
+| `no_component_cycles` | Reject component or module import cycles. | decided | decided | decided | compiler facts required | yes | `pair_dispatch`, `dynamic_import`, `edges`, `modules`, `every_module` | — | `level`, `components`, `effect` |
+| `interface_boundary` | Require imports to use the declared public interface. | decided | decided | decided | compiler facts required | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | — | `include_type_checking`, `module_object_grants`, `effect` |
+| `sibling_isolation` | Prevent peers from importing each other. | decided | decided | decided | compiler facts required | yes | `pair_dispatch`, `dynamic_import`, `edges`, `modules`, `every_module` | `members` | `include_type_checking`, `effect` |
+| `unused_public` | Require each selected public name to have a user outside its component. | decided | refused | decided | compiler facts required | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | `source` | `item_kinds`, `external_users`, `effect` |
+| `signature_conformity` | Require the declared signature of an operation to agree with the measured signature. | decided | decided | decided | compiler facts required | yes | — | — | `effect` |
 | `FIXED-RUNTIME-LOAD` | Reject a runtime loader with a proved fixed target. | decided | decided | decided | decided | yes | `runtime_load` | — | — |
 | `WINDOWS-ACCEPTED` | Require a complete inventory with no unapproved runtime window. | decided | decided | decided | decided | no | `all` | — | — |
 
@@ -98,7 +110,7 @@ Limits on contract declarations:
 `limit` checks a project ceiling for one measured value of each selected file. Set `metric` to
 `physical_lines` and `unit` to `file`: the rule then counts the physical lines of UTF-8 files, a
 project budget and not a language norm. Set `max` to a positive integer. It has no default.
-`applications` lowers `max` for one component or module. `effect` is `measure`, `warn` or `enforce`.
+`applications` lowers `max` for one component or module.
 See [AD-4113](architecture/decisions/ad-4113-scoped-file-limits.md).
 
 Use `source.include` for repository-relative Git globs and `source.exclude` to subtract paths.
