@@ -176,9 +176,8 @@ def test_forbidden_dependency_does_not_hide_the_interface_finding(
     assert forbidden["fact_ids"] == retained["fact_ids"]
     assert forbidden["evidence"] == retained["evidence"]
     assert forbidden["id"] != retained["id"]
-    # Not claimed: the hold row `closed_world.observed_forbidden` (it does not fire on a v6 tree;
-    # the contradiction shows as `FORBID` FAIL beside `BOUNDARY`), and the symbol grants
-    # `through: ["app.service:VALUE"]` of the flat contract (a v6 port is a module or an operation).
+    # The binding grant conflict also holds the run, but cannot hide either proven violation.
+    assert "closed_world.observed_forbidden" in {gap["kind"] for gap in together["gaps"]}
 
 
 def test_a_grant_that_the_contract_also_forbids_holds_the_run(

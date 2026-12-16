@@ -321,7 +321,7 @@ fn outcome(
             assessed_holds = Some(check.holds);
             check.violations.into()
         }
-        Rule::SignatureConformity(_) => signature_conformity::check(id, model),
+        Rule::SignatureConformity(_) => signature_conformity::check(rule, model),
         Rule::CompleteAssignment(rule) => {
             let source = rule.source().as_text();
             assignment::check(id, source, model).into()

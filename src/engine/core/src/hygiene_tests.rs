@@ -126,6 +126,21 @@ fn an_unread_document_holds_the_provenance_check() {
 }
 
 #[test]
+fn only_a_binding_interface_rule_requires_lifecycle_evidence() {
+    let documents = Documents::of(&[("d.md", Some(PAGE))]);
+    for (effect, held) in [("warn", false), ("enforce", true)] {
+        let boundary = rule("I", "interface_boundary", json!({"effect":effect}));
+        let nodes = tree(vec![boundary], None);
+        assert!(load(nodes.clone()).is_ok());
+        let found = hygiene(nodes, &documents);
+        assert_eq!(
+            found.rules.contains_key("hygiene:interface:.archkeel.json"),
+            held
+        );
+    }
+}
+
+#[test]
 fn an_interface_rule_and_a_compat_declaration_name_their_families() {
     let documents = Documents::of(&[("d.md", Some(PAGE))]);
     let rules = vec![

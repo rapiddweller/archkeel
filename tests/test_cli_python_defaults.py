@@ -383,6 +383,25 @@ def test_structural_mode_keeps_automatic_signature_conformity(
     result = verdict(release_core, root)
     assert rows(result)["S8-CONFORMITY"] == result["status"] == "FAIL"
     assert "S8-CONFORMITY" not in result["frame"]["engineering"]
+    warning = rule("TYPES", "signature_conformity", effect="warn")
+    edit_json(root, ".archkeel.json", lambda doc: doc.setdefault("rules", []).append(warning))
+    after = verdict(release_core, root)
+    assert after["status"] == "FAIL" and rows(after) == rows(result)
+    assert after["frame"]["engineering"]["TYPES"]["sites"]
+
+
+def test_signature_warning_cannot_expand_the_default(release_core: Path, tmp_path: Path) -> None:
+    root = project(tmp_path, "python", {PAGE: "LIMIT = 3\n"})
+    constant = {"name": "LIMIT", "binding": "app.page:LIMIT", "type": "integer"}
+    opaque = {"name": "Absent", "kind": "opaque", "binding": "app.page:Absent"}
+    edit_json(root, ".archkeel.json", lambda doc: doc.update(constants=[constant], types=[opaque]))
+    before = verdict(release_core, root)
+    warning = rule("TYPES", "signature_conformity", effect="warn")
+    edit_json(root, ".archkeel.json", lambda doc: doc.setdefault("rules", []).append(warning))
+    after = verdict(release_core, root)
+    assert after["status"] == before["status"] == "PASS"
+    assert rows(after) == rows(before)
+    assert after["frame"]["engineering"]["TYPES"]["sites"]
 
 
 def test_structural_publication_does_not_oblige_a_consumer(

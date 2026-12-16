@@ -155,7 +155,8 @@ impl Engine {
         }
         if let Some(reason) = models.as_ref().err().filter(|reason| {
             inputs.rules.is_empty()
-                && contract.is_none_or(|root| root.rules().is_empty())
+                && contract
+                    .is_none_or(|root| !root.rules().iter().any(archkeel_contract::is_binding))
                 && matches!(
                     reason,
                     Reason::NotComplete(Cause::InputHold(GapKind::ProducerNotVerified, _))

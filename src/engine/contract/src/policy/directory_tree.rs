@@ -82,7 +82,7 @@ pub fn assemble_directory_tree(reader: &impl TreeReader) -> Result<ContractTree,
         declared_types: Vec::new(),
         declared_constants: Vec::new(),
     };
-    let mut paths = provenance_paths(&root);
+    let mut paths = provenance_paths(&root, false);
     paths.extend(files.keys().cloned());
     let mut tree = finish(
         root,

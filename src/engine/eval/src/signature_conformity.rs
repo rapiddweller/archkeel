@@ -16,11 +16,13 @@ mod type_conformity;
 
 use type_conformity::{binding_language, push_found, Emit};
 
-pub(crate) fn check(id: &str, model: &Model) -> Check {
+pub(crate) fn check(rule: &archkeel_contract::Rule, model: &Model) -> Check {
+    let id = archkeel_contract::head_of(rule).id().as_text();
+    let written = model.contract().rules().contains(rule);
     let declared = model.declared_signatures();
     let mut check = Check::default();
     type_conformity::constants(id, model, &mut check);
-    type_conformity::check_into(id, model, &mut check);
+    type_conformity::check_into(id, model, written, &mut check);
     for related in model.related_signatures(declared) {
         let language = binding_language(model, related.declared.binding.as_deref());
         let found = of(&related, language);
@@ -361,7 +363,7 @@ mod tests {
         let model = Model::of_directories(built.comparison(), graph, None)
             .map_err(|r| r.1)
             .expect("model");
-        let checked = super::check("SIG", &model);
+        let checked = super::check(&model.contract().rules()[0], &model);
         assert_eq!(checked.holds.len(), 1);
         let text = checked.holds[0].to_string();
         assert!(text.contains("Rust signature text not compared"), "{text}");

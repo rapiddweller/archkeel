@@ -15,12 +15,18 @@ use archkeel_contract::{
 
 use archkeel_model::{in_scope, Graph, Model};
 
-/// Only binding declarations can impose a requirement on another rule.
-pub(crate) fn binding_written(contract: &Contract) -> impl Iterator<Item = &Rule> {
+/// Hygiene pointers must keep the original position, including preceding observations.
+pub(crate) fn binding_positions(contract: &Contract) -> impl Iterator<Item = (usize, &Rule)> {
     contract
         .rules()
         .iter()
-        .filter(|rule| archkeel_contract::is_binding(rule))
+        .enumerate()
+        .filter(|(_, rule)| archkeel_contract::is_binding(rule))
+}
+
+/// Only binding declarations can impose a requirement on another rule.
+pub(crate) fn binding_written(contract: &Contract) -> impl Iterator<Item = &Rule> {
+    binding_positions(contract).map(|(_, rule)| rule)
 }
 
 /// The same binding rules supply the individual decisions and the run proof.

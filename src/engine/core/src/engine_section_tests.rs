@@ -37,6 +37,21 @@ fn the_report_is_unsupported_until_slice_0d() {
 }
 
 #[test]
+fn a_warning_cannot_hide_the_producer_hold() {
+    for (effect, held) in [("warn", "producer"), ("enforce", "REQUIRES")] {
+        let mut engine = Engine::default();
+        let mut rule = shop_rule("REQUIRES").unwrap();
+        rule["effect"] = json!(effect);
+        engine.answer(Request::Contract(nodes_of(&shop_with(vec![rule]))));
+        engine.hold_unverified_reply(Some("unverified reply".to_owned()));
+        let (frame, reasons) = ruled(&mut engine, CoreInputs::default());
+        assert_eq!(frame["status"], "UNKNOWN");
+        assert_eq!(reasons.len(), 1);
+        assert!(reasons[held].contains("unverified reply"));
+    }
+}
+
+#[test]
 fn a_section_without_a_contract_or_a_reply_names_the_missing_input() {
     let mut engine = Engine::default();
     let rows = run_sections(&mut engine, &[Section::Metrics]).sections;

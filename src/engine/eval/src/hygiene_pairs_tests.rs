@@ -41,7 +41,11 @@ fn a_grant_that_a_forbidden_rule_forbids_is_a_contradiction_of_the_contract() {
             .any(|row| row.starts_with("closed_world.duplicate")),
         "{rows:?}"
     );
-    let twice = found(&[forbid("TWO", "shop.app", "shop.store")]);
+    let mut second = forbid("TWO", "shop.app", "shop.store");
+    second["effect"] = json!("warn");
+    assert_eq!(found(&[second.clone()]), rows);
+    second["effect"] = json!("enforce");
+    let twice = found(&[second]);
     assert!(
         twice.contains(&format!("{} app -> store", GapKind::ClosedWorldDuplicate)),
         "{twice:?}"

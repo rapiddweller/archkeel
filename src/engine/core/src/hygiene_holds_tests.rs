@@ -235,6 +235,18 @@ fn requires_rule() -> Value {
 }
 
 #[test]
+fn warnings_cannot_retire_obligation_or_signature_holds() {
+    let mut core = core_requiring_eval(true);
+    let baseline = hold_rows(&usable(core.clone(), eval_with_signature()));
+    assert_eq!(baseline.len(), 2);
+    core["rules"] = json!([requires_rule(), signature_rule()]);
+    assert!(hold_rows(&usable(core.clone(), eval_with_signature())).is_empty());
+    core["rules"][0]["effect"] = json!("warn");
+    core["rules"][1]["effect"] = json!("warn");
+    assert_eq!(hold_rows(&usable(core, eval_with_signature())), baseline);
+}
+
+#[test]
 fn active_rules_retire_only_enforced_member_constant_and_obligation_holds() {
     let mut core = core_requiring_eval(true);
     core["requires"][0]["uses"] = json!([{"type": "Order", "members": ["total"]}]);

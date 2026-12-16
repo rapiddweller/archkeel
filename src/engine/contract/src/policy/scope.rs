@@ -8,9 +8,8 @@
 use std::collections::BTreeSet;
 
 use crate::document::Contract;
-use crate::model::RuleHead;
 use crate::model_declarations::Declarations;
-use crate::rule::Rule;
+use crate::rule::{head_of, is_binding};
 
 /// The key of a component in the scope of its parent.
 pub(crate) fn scope_key(parent: &str, label: &str) -> String {
@@ -21,17 +20,13 @@ pub(crate) fn scope_key(parent: &str, label: &str) -> String {
     }
 }
 
-fn head(rule: &Rule) -> &RuleHead {
-    crate::rule::head_of(rule)
-}
-
-/// Each repository path that the contract cites. The core
-/// reads and binds each of these files (AD-466).
-pub fn provenance_paths(contract: &Contract) -> BTreeSet<String> {
+/// Collection binds all citations. Only declarations and binding rules can hold verification.
+pub fn provenance_paths(contract: &Contract, binding_only: bool) -> BTreeSet<String> {
     let mut lists: Vec<&Vec<String>> = contract
         .rules
         .iter()
-        .map(|rule| &head(rule).provenance)
+        .filter(|rule| !binding_only || is_binding(rule))
+        .map(|rule| &head_of(rule).provenance)
         .collect();
     if let Some(declarations) = &contract.declarations {
         declaration_provenance(declarations, &mut lists);

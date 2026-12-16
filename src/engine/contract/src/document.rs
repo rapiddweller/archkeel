@@ -46,20 +46,27 @@ record!(
 );
 
 impl Contract {
-    /// True when the contract author selected a conformity rule.
-    pub fn declares_conformity(&self) -> bool {
+    fn conformity_rules(&self) -> impl Iterator<Item = &Rule> {
         self.rules
             .iter()
-            .any(|rule| matches!(rule, Rule::SignatureConformity(_)))
+            .filter(|rule| matches!(rule, Rule::SignatureConformity(_)))
+    }
+
+    /// Only a binding declaration can replace the default or discharge a hold.
+    pub fn declares_conformity(&self) -> bool {
+        self.conformity_rules().any(is_binding)
     }
 
     /// True when the scan needs symbols to check a rule or an active declaration.
     pub fn needs_conformity(&self) -> bool {
+        self.conformity_rules().next().is_some() || self.automatic_conformity()
+    }
+
+    fn automatic_conformity(&self) -> bool {
         if self.contract_mode == Some(ContractMode::StaticStructure) {
-            return self.declares_conformity();
+            return false;
         }
-        self.declares_conformity()
-            || !self.signatures.is_empty()
+        !self.signatures.is_empty()
             || self
                 .declared_types
                 .iter()
@@ -70,10 +77,10 @@ impl Contract {
                 .any(|item| item.lifecycle.is_none())
     }
 
-    /// The built-in declaration check. An authored rule supplies its own identity instead.
+    /// The built-in declaration check. A binding authored rule supplies its own identity instead.
     pub fn default_conformity(&self) -> Option<Rule> {
         use crate::model::{DecidedBy, ItemId, RuleHead, SignatureConformity};
-        if self.declares_conformity() || !self.needs_conformity() {
+        if self.declares_conformity() || !self.automatic_conformity() {
             return None;
         }
         Some(Rule::SignatureConformity(SignatureConformity {
