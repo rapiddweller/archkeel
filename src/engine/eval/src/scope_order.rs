@@ -8,6 +8,7 @@
 use archkeel_contract::Rule;
 
 use crate::dropped_gaps;
+use crate::measured_limit::assess as assess_limit;
 use crate::pair_reads::reads;
 use crate::proof::{self, Scope};
 use crate::receipts;
@@ -121,9 +122,7 @@ pub(crate) fn rule_causes(model: &Model, rule: &Rule, users_proven: bool) -> Vec
     let scope = Scope::of(model);
     let precomputed = match rule {
         Rule::Limit(r) => AssessedHolds {
-            assessed: Some(
-                crate::measured_limit::assess(r, model.file_size(id), Some(model)).holds,
-            ),
+            assessed: Some(assess_limit(r, model.file_size(id), Some(model)).holds),
             written: None,
         },
         Rule::ForbiddenConstruct(r) => AssessedHolds {

@@ -165,16 +165,8 @@ impl Located {
 
 #[derive(Serialize, ::schemars::JsonSchema)]
 pub(super) struct Finding {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) metric: Option<archkeel_contract::Metric>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) unit: Option<archkeel_contract::Unit>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) value: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) max: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) limit_scope: Option<String>,
+    #[serde(flatten, skip_serializing_if = "Option::is_none")]
+    pub(super) limit: Option<crate::limit_reading::LimitReading>,
     pub(super) id: Option<String>,
     pub(super) rule: String,
     pub(super) status: Conformity,

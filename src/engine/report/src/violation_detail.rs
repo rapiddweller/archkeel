@@ -34,17 +34,9 @@ pub(crate) struct ViolationDetail {
     target: Option<String>,
     cause: &'static str,
     evidence: Vec<String>,
-    /// The measured value of a limit violation, with its metric, unit and maximum.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) metric: Option<archkeel_contract::Metric>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) unit: Option<archkeel_contract::Unit>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) value: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) max: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) limit_scope: Option<String>,
+    /// The measured value of a limit violation, with its metric, unit, maximum and scope.
+    #[serde(flatten, skip_serializing_if = "Option::is_none")]
+    pub(super) limit: Option<crate::limit_reading::LimitReading>,
     /// True for a possible dependency supplied by a declaration.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     possible: bool,
@@ -378,11 +370,7 @@ impl ViolationDetail {
     pub(crate) fn file_reading(row: &archkeel_eval::FileReading) -> Self {
         Self {
             id: Some(row.id.clone()),
-            metric: Some(row.metric),
-            unit: Some(row.unit),
-            value: Some(row.value),
-            max: Some(row.max),
-            limit_scope: Some(row.limit_scope.clone()),
+            limit: Some(row.into()),
             ..Self::observed_fact(vec![], row.path.clone(), None, row.cause, &[])
         }
     }

@@ -649,47 +649,23 @@
           }
         },
         "metric": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Metric"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "The measured value of a limit violation, with its metric, unit and maximum."
+          "$ref": "#/$defs/Metric"
         },
         "unit": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Unit"
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "$ref": "#/$defs/Unit"
         },
         "value": {
-          "type": [
-            "integer",
-            "null"
-          ],
+          "type": "integer",
           "format": "uint64",
           "minimum": 0
         },
         "max": {
-          "type": [
-            "integer",
-            "null"
-          ],
+          "type": "integer",
           "format": "uint64",
           "minimum": 0
         },
         "limit_scope": {
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "string"
         },
         "possible": {
           "type": "boolean",
@@ -18332,46 +18308,23 @@
       "type": "object",
       "properties": {
         "metric": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Metric"
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "$ref": "#/$defs/Metric"
         },
         "unit": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Unit"
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "$ref": "#/$defs/Unit"
         },
         "value": {
-          "type": [
-            "integer",
-            "null"
-          ],
+          "type": "integer",
           "format": "uint64",
           "minimum": 0
         },
         "max": {
-          "type": [
-            "integer",
-            "null"
-          ],
+          "type": "integer",
           "format": "uint64",
           "minimum": 0
         },
         "limit_scope": {
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "string"
         },
         "id": {
           "type": [
@@ -18491,6 +18444,7 @@
           }
         }
       },
+      "description": "A measured value beside its maximum, with the metric and unit that name it.",
       "required": [
         "id",
         "rule",

@@ -89,6 +89,7 @@ mod engine_frame;
 mod explorer;
 mod head;
 mod kind;
+mod limit_reading;
 mod requested_sections;
 mod rule_publication;
 mod ruling;
