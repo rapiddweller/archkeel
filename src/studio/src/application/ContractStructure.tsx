@@ -10,7 +10,7 @@ interface Props { component: string; document: NodeDocument; ids: readonly strin
   stage(edit: ContractEdit): void }
 
 // Interfaces, operations and data types of one component. Each button stages one typed edit; the Writer decides.
-export function InterfaceEditor({ component, document, stage, enforcement }: Pick<Props, "component" | "document" | "stage"> & { enforcement: string }) {
+export function InterfaceEditor({ component, document, all, stage, enforcement }: Pick<Props, "component" | "document" | "all" | "stage"> & { enforcement: string }) {
   const [face, setFace] = useState("");
   const [newFace, setNewFace] = useState("");
   const [name, setName] = useState("");
@@ -25,6 +25,8 @@ export function InterfaceEditor({ component, document, stage, enforcement }: Pic
   const [typeName, setTypeName] = useState("");
   const [typeFields, setTypeFields] = useState("");
   const faces = document.provides ?? [];
+  const affected = all.filter(candidate => candidate.requires?.some(grant =>
+    grant.component === component && grant.through?.includes(face)));
   const operation = () => mergeOperation({ name: name.trim() }, { binding, parameters, returns, errors });
   // Switching component clears the edited operation so a prior component's base is never reused.
   useEffect(() => {
@@ -62,6 +64,9 @@ export function InterfaceEditor({ component, document, stage, enforcement }: Pic
     {faces.length === 0 ? <p className="ce-note">No interface: this component publishes no operation to a consumer.</p> : null}
     <Choose id="ce-if-select" label="Interface" value={face} options={faces.map(entry => entry.id)}
       onChange={next => { setFace(next); setBase(null); }} />
+    {face && affected.length > 0 ? <p className="ce-note" id="ce-op-affected">
+      New active operations in {face} are granted to: {affected.map(entry => entry.id).join(", ")}.
+    </p> : null}
     <Field id="ce-if-id" label="New interface id (to add an interface)" value={newFace} onChange={setNewFace} />
     {form ? <p id="ce-op-kept" className="ce-note">Changing {base?.name}: every property that is not edited here is kept as written
       {form.kept.length ? ` (kept, not editable: ${form.kept.join(", ")})` : ""}.{" "}
@@ -126,7 +131,7 @@ export function DependencyEditor({ component, document, ids, all, stage }: Props
   const target = all.find(candidate => candidate.id === provider);
   const aliases = target?.types?.filter(type => type.kind === "alias").map(type => type.name) ?? [];
   const offered = target?.provides
-    ?.flatMap(face => face.operations.map(operation => `${face.id}.${operation.name}`)) ?? [];
+    ?.flatMap(face => [face.id, ...face.operations.map(operation => `${face.id}.${operation.name}`)]) ?? [];
   const declared = (document.requires ?? []).find(need => need.component === provider);
   const original = { ...declared, component: provider, rationale, through };
   const grant = selectedAliases === null ? original : setAliasBindings(original, aliases, selectedAliases);
@@ -147,10 +152,12 @@ export function DependencyEditor({ component, document, ids, all, stage }: Props
         setRationale(existing?.rationale ?? "");
         setSelectedAliases(null);
       }} />
-    <label className="ce-field">Operations used
+    <label className="ce-field">Interfaces and operations granted
+      <span className="ce-note">Whole interfaces include future active operations.</span>
       <select id="ce-grant-through" multiple value={[...through]}
         onChange={event => setThrough([...event.currentTarget.selectedOptions].map(option => option.value))}>
-        {offered.map(operation => <option key={operation} value={operation}>{operation}</option>)}</select></label>
+        {[...offered, ...through.filter(entry => !offered.includes(entry))].map(operation =>
+          <option key={operation} value={operation}>{operation}</option>)}</select></label>
     {aliases.length > 0 && <label className="ce-field">Alias bindings
       <select id="ce-grant-aliases" multiple value={grant.uses?.map(entry => entry.type) ?? []}
         onChange={event => setSelectedAliases([...event.currentTarget.selectedOptions].map(option => option.value))}>

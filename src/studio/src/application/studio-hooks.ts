@@ -22,7 +22,7 @@ export function useDesignAuthoring(
       providerOperations(providerContractId) {
         const doc = documents.find(candidate => candidate.id === providerContractId);
         if (!doc?.provides) return [];
-        return doc.provides.flatMap(iface => iface.operations.map(op => `${iface.id}.${op.name}`));
+        return doc.provides.flatMap(iface => [iface.id, ...iface.operations.map(op => `${iface.id}.${op.name}`)]);
       },
       existingGrant(consumerContractId, providerContractId) {
         const doc = documents.find(candidate => candidate.id === consumerContractId);

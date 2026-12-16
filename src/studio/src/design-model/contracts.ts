@@ -13,7 +13,7 @@ export interface ProjectedGrant {
   readonly targetId: string;
   readonly sourceName: string;
   readonly targetName: string;
-  readonly grantedOperations: readonly string[];
+  readonly through: readonly string[];
   readonly grantedConstants?: readonly string[];
   readonly typeBindings: readonly string[];
   readonly rationale: string | null;
@@ -24,7 +24,7 @@ export interface DesignDependency {
   edge: MapEdge;
   source: StudioItem;
   target: StudioItem;
-  /** The explicitly granted operations (`granted_operations` or `through`). Never includes auto-granted types. */
+  /** The selectors written in `through`. Never includes auto-granted types. */
   through: readonly string[];
   /** Explicit granted operations when published separately from type bindings. */
   grantedOperations?: readonly string[];

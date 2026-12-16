@@ -153,7 +153,7 @@ test("scopeFromPublished separates granted_operations and type_bindings directly
   };
   const { scope } = scopeFromPublished("components", root, [consumer, provider], items, [edge], new Map());
   assert.equal(scope.dependencies.length, 1);
-  assert.deepEqual(scope.dependencies[0].through, ["public.sha256_hex", "public.stable_id"]);
+  assert.deepEqual(scope.dependencies[0].through, ["facts:sha256_hex", "facts:stable_id"]);
   assert.deepEqual(scope.dependencies[0].grantedOperations, ["public.sha256_hex", "public.stable_id"]);
   assert.deepEqual(scope.dependencies[0].typeBindings, ["facts:Envelope", "facts:Status", "facts:Record"]);
 });

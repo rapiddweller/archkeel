@@ -160,15 +160,16 @@ function declaredConsumers(
       for (const reference of grant.through) {
         const [interfaceId, operationName, ...rest] = reference.split(".");
         const found = provider?.entries.filter(entry => entry.id === interfaceId) ?? [];
-        const operations = found.flatMap(entry => entry.operations.filter(operation => operation.name === operationName));
-        if (provider === undefined || rest.length || found.length !== 1 || operations.length !== 1) {
-          refused.push(`${consumer.componentId}: grant ${grant.component}.${reference} does not resolve to one interface operation`);
+        const operations = found.flatMap(entry => entry.operations.filter(operation =>
+          operationName === undefined ? operation.lifecycle !== "planned" : operation.name === operationName));
+        if (provider === undefined || rest.length || found.length !== 1 || (operationName !== undefined && operations.length !== 1)) {
+          refused.push(`${consumer.componentId}: grant ${grant.component}.${reference} does not resolve to one interface or operation`);
           continue;
         }
         const key = `${provider.componentId}:${interfaceId}`;
         const byConsumer = consumers.get(key) ?? new Map<string, string[]>();
-        byConsumer.set(consumer.componentId, [...(byConsumer.get(consumer.componentId) ?? []),
-          `${provider.componentId}:${reference}`]);
+        byConsumer.set(consumer.componentId, [...new Set([...(byConsumer.get(consumer.componentId) ?? []),
+          ...operations.map(operation => `${provider.componentId}:${interfaceId}.${operation.name}`)])]);
         consumers.set(key, byConsumer);
       }
     }

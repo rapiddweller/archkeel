@@ -75,7 +75,6 @@ export function relationsFromContracts(
         kind: "requires",
         resolution: "declared",
         through: grant.through,
-        granted_operations: grant.through,
         type_bindings: [],
         ...(grant.rationale ? { rationale: grant.rationale } : {}),
       });
@@ -130,7 +129,7 @@ export function projectSystemContainerDependencies(
         targetId,
         sourceName: sourceItem?.display_name ?? sourceItem?.name ?? sourceId,
         targetName: targetItem?.display_name ?? targetItem?.name ?? grant.component,
-        grantedOperations: grant.through,
+        through: grant.through,
         grantedConstants: grant.constants,
         typeBindings: [],
         rationale: grant.rationale,
@@ -140,7 +139,7 @@ export function projectSystemContainerDependencies(
   }
   const projected: DesignDependency[] = [];
   for (const { source, target, grants } of grouped.values()) {
-    const ops = [...new Set(grants.flatMap(entry => entry.grantedOperations))];
+    const ops = [...new Set(grants.flatMap(entry => entry.through))];
     const rationale = grants.length === 1
       ? grants[0].rationale
       : `${grants.length} declared cross-container grants (${grants.map(g => `${g.sourceName} → ${g.targetName}`).join("; ")})`;
@@ -151,7 +150,6 @@ export function projectSystemContainerDependencies(
       kind: "requires",
       resolution: "declared",
       through: ops,
-      granted_operations: ops,
       type_bindings: [],
       ...(rationale ? { rationale } : {}),
       drawn: true,
@@ -163,7 +161,6 @@ export function projectSystemContainerDependencies(
       source,
       target,
       through: ops,
-      grantedOperations: ops,
       typeBindings: [],
       projectedFrom: grants,
       rationale,
@@ -225,7 +222,7 @@ export function scopeFromPublished(
     const hasSplit = relation.granted_operations !== undefined || relation.type_bindings !== undefined;
     const grantedOperations = hasSplit ? (relation.granted_operations ?? []) : undefined;
     const typeBindings = relation.type_bindings ?? [];
-    const through = grantedOperations ?? relation.through ?? [];
+    const through = relation.through ?? [];
     dependencies.push({
       edge, source, target, through,
       ...(grantedOperations !== undefined ? { grantedOperations } : {}),

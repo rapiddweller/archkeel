@@ -98,13 +98,30 @@ test("a card without an Eval result never reads verified", () => {
 });
 
 test("a grant that resolves to no operation, or to none of one interface, gives no socket and is named", () => {
-  for (const reference of ["calls.nope", "nope.fetch", "calls", "calls.fetch.extra"]) {
+  for (const reference of ["calls.nope", "nope.fetch", "calls.fetch.extra"]) {
     const { interfaces, skipped } = interfacesFromDocuments(documents(["component:app", consumer("app", [grant("api", [reference])])]));
     assert.deepEqual(interfaces[0].consumers, [], reference);
     assert.equal(skipped.refused.length, 1, reference);
   }
   const lost = interfacesFromDocuments(documents(["component:app", consumer("app", [grant("elsewhere", ["calls.fetch"])])]));
   assert.deepEqual([lost.interfaces[0].consumers.length, lost.skipped.refused.length], [0, 1]);
+});
+
+test("a whole interface grants active operations and keeps explicit grants distinct", () => {
+  const provider = { ...api, provides: [{ id: "calls", operations: [
+    { name: "fetch" }, { name: "ping" }, { name: "later", lifecycle: "planned" },
+  ] }] };
+  const docs = new Map([
+    ["component:api", view(provider)],
+    ["component:app", view(consumer("app", [grant("api", ["calls", "calls.fetch"])]))],
+    ["component:limited", view(consumer("limited", [grant("api", ["calls.fetch"])]))],
+  ]);
+  const { interfaces, skipped } = interfacesFromDocuments(docs);
+  assert.deepEqual(skipped.refused, []);
+  assert.deepEqual(interfaces[0].consumers, [
+    { componentId: "component:app", basis: "declared", operationIds: ["component:api:calls.fetch", "component:api:calls.ping"] },
+    { componentId: "component:limited", basis: "declared", operationIds: ["component:api:calls.fetch"] },
+  ]);
 });
 
 test("a grant with the same reference twice is refused by the generated validator (uniqueItems, no require)", () => {

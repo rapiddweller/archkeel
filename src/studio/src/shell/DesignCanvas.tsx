@@ -155,11 +155,15 @@ export function DesignCanvas({ board, dropped, authoring }: {
       }}>
       <h3>{grantExists ? "Update grant" : "Add grant"}: {connectSource.display_name ?? connectSource.name} → {connectTarget.display_name ?? connectTarget.name}</h3>
       <fieldset className="studio-author-ops">
-        <legend>Provider interface operations</legend>
+        <legend>Provider interfaces and operations</legend>
+        <p>Whole interfaces include future active operations.</p>
         {providerOps.length > 0 ? providerOps.map(op => <label key={op} className="studio-author-check">
           <input type="checkbox" checked={selectedOps.includes(op)} onChange={() => toggleOp(op)} />
           <code>{op}</code>
-        </label>) : <p className="studio-author-muted">Provider declares no interface operations.</p>}
+        </label>) : <p className="studio-author-muted">Provider declares no interfaces.</p>}
+        {selectedOps.filter(op => !providerOps.includes(op)).map(op => <label key={op} className="studio-author-check">
+          <input type="checkbox" checked onChange={() => toggleOp(op)} /><code>{op}</code> (not offered)
+        </label>)}
       </fieldset>
       <label>Rationale
         <input id="design-connect-rationale" type="text" value={grantRationale}
