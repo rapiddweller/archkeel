@@ -13,6 +13,7 @@ type ContractLink = {
   accepted?: number; expected?: number; declared_in?: string;
   complete?: boolean; hold_kind?: string; gap_ids?: string[];
   source?: string; fact_ids?: string[]; evidence?: string[];
+  detail_truncated?: true; detail_row?: string;
 };
 
 const engineeringKinds = ["engineering coverage", "engineering hold", "engineering observation"] as const;
@@ -27,6 +28,12 @@ function isEngineeringHold(value: unknown): value is { kind: string; reason: str
 }
 
 function isContractLink(row: unknown): row is ContractLink {
+  if (isRecord(row) && row.detail_truncated === true) {
+    return Object.keys(row).every(key => ["kind", "detail_truncated", "detail_row", "id", "rule"].includes(key)) &&
+      typeof row.kind === "string" && typeof row.detail_row === "string" && row.detail_row.length > 0 &&
+      (row.id === undefined || typeof row.id === "string") &&
+      (row.rule === undefined || typeof row.rule === "string");
+  }
   return isRecord(row) && typeof row.kind === "string" &&
     (row.gap_reason === undefined || typeof row.gap_reason === "string") &&
     (row.locations === undefined || (Array.isArray(row.locations) && row.locations.every(isReviewLocation))) &&

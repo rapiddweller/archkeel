@@ -12,8 +12,78 @@ from studio_dataset import topology
 from test_explorer_review_drilldown import _pub
 
 from archkeel.explorer_finding import VerdictRows
+from archkeel.explorer_pages import ANSWER_BYTES
 from archkeel.explorer_queries import query
 from archkeel.explorer_source import location_reference
+
+
+@pytest.fixture(scope="session")
+def studio_assets() -> None:
+    return
+
+
+def test_oversized_hold_does_not_block_later_rows(tmp_path: Path) -> None:
+    holds = [{"kind": "other", "reason": str(i), "gap_ids": []} for i in range(101)]
+    holds.insert(50, {"kind": "other", "reason": "x" * 17000, "gap_ids": ["large"]})
+    holds.insert(51, {"kind": "other", "reason": "many", "gap_ids": [f"G{i}" for i in range(800)]})
+
+    def store(db: sqlite3.Connection) -> None:
+        db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
+        frame = {"engineering": {"R": {"complete": False, "holds": holds, "sites": []}}}
+        db.execute("INSERT INTO frame VALUES (?)", (json.dumps(frame),))
+
+    snap = _pub(
+        tmp_path,
+        "large.sqlite",
+        topology([], 3, part=False),
+        VerdictRows("UNKNOWN", 1, 0, 0, "d", {}, (), (), {}),
+        store,
+    )
+    args = {"view": "contract", "section": "engineering", "rule": "R", "limit": 25}
+    cursor = ""
+    rows = []
+    detail_row = ""
+    while True:
+        page = query(snap, tmp_path, "engineering_review", args | {"cursor": cursor})
+        assert len(json.dumps(page).encode()) <= ANSWER_BYTES
+        for row in page["items"]:
+            if row.get("detail_truncated"):
+                detail_row = row["detail_row"]
+                parts = []
+                detail_cursor = ""
+                while True:
+                    detail = query(
+                        snap,
+                        tmp_path,
+                        "engineering_review",
+                        args | {"detail_row": row["detail_row"], "detail_cursor": detail_cursor},
+                    )
+                    assert len(json.dumps(detail).encode()) <= ANSWER_BYTES
+                    parts.append(detail["text"])
+                    detail_cursor = detail["next_cursor"]
+                    if not detail_cursor:
+                        break
+                row = json.loads("".join(parts))
+            rows.append(row)
+        assert page["truncated"] == (len(rows) < page["total"])
+        if not page["truncated"]:
+            break
+        cursor = page["next_cursor"]
+        assert cursor and len(rows) <= page["total"]
+    assert len(rows) == page["total"] == 903
+    assert {row["reason"] for row in rows if row.get("kind") == "engineering hold"} == {
+        hold["reason"] for hold in holds
+    }
+    assert [row["gap_ids"][0] for row in rows if row.get("reason") == "many"] == [
+        f"G{i}" for i in range(800)
+    ]
+    assert [row["reason"] for row in rows if row.get("reason", "").isdecimal()] == [
+        str(i) for i in range(101)
+    ]
+    with pytest.raises(ValueError, match="cursor"):
+        query(
+            snap, tmp_path, "engineering_review", args | {"rule": "other", "detail_row": detail_row}
+        )
 
 
 def test_missing_inventory_stays_visible_under_a_rule_filter(tmp_path: Path) -> None:

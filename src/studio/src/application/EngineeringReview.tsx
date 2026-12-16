@@ -134,6 +134,11 @@ function ContractBasis({ snapshot, rule, section }: { snapshot: string; rule?: s
       </p>}
       <ol>{page.items.map((row, i) => <li key={i}>
         <strong>{basisLabels.get(row.kind) ?? row.kind}</strong> {row.status}
+        {row.detail_truncated && row.detail_row && <p>
+          This row is incomplete. Read its full detail with MCP.
+          <CopyMcp name="engineering_review" args={{ snapshot, view: "contract", section,
+            ...filter, cursor: undefined, detail_row: row.detail_row }} />
+        </p>}
         {row.rule && <button onClick={() => follow({ rule: row.rule ?? undefined })}>{row.rule}</button>}
         {row.declaration && <button onClick={() => follow({ declaration: row.declaration ?? undefined })}>{row.declaration}</button>}
         {row.component && <button onClick={() => follow({ component: row.component ?? undefined })}>{row.component}</button>}

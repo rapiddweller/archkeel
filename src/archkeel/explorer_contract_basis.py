@@ -13,12 +13,19 @@ from .explorer_filters import number_arg, require_component, text_arg
 from .explorer_finding import with_source_references
 from .explorer_map_relations import collect_grants
 from .explorer_ownership import element_owners, owned_elements
-from .explorer_pages import bounded, cursor_scope, fit_page, parse_cursor
+from .explorer_pages import ANSWER_BYTES, bounded, cursor_scope, detail_page, fit_page, parse_cursor
 from .explorer_records import ArtifactKind, _records, has_table, record_object, strings
 from .explorer_review_identity import review_identity
 from .explorer_source import Row
 
 _SYMBOL_PREMISES = frozenset({"exact_source", "external_user"})
+
+
+def _hold_gaps(hold: Row) -> Iterator[str | None]:
+    gaps = strings(hold, "gap_ids") if hold.get("gap_ids") is not None else []
+    if not gaps:
+        yield None
+    yield from gaps
 
 
 def _engineering_links(
@@ -31,7 +38,14 @@ def _engineering_links(
         basis = {"rule": key, "complete": inventory["complete"]}
         yield {"kind": "engineering coverage", **basis}
         for hold in _records(inventory["holds"]):
-            yield {**hold, "kind": "engineering hold", "hold_kind": hold["kind"], **basis}
+            for gap in _hold_gaps(hold):
+                yield {
+                    **hold,
+                    "gap_ids": [gap] if gap is not None else [],
+                    "kind": "engineering hold",
+                    "hold_kind": hold["kind"],
+                    **basis,
+                }
         for observation in _records(inventory["sites"]):
             first = next(
                 (locations[e] for e in strings(observation, "evidence") if e in locations), {}
@@ -124,10 +138,10 @@ def _links(
         unique[key] = None if key in unique else item
     for rule, holds in record_object(frame.get("rule_holds") or {}).items():
         for hold in _records(holds):
-            gaps = strings(hold, "gap_ids") if hold.get("gap_ids") is not None else []
-            if not gaps:
-                yield {"kind": "hold", "rule": rule, "reason": hold.get("reason")}
-            for gap in gaps:
+            for gap in _hold_gaps(hold):
+                if gap is None:
+                    yield {"kind": "hold", "rule": rule, "reason": hold.get("reason")}
+                    continue
                 link: Row = {"kind": "hold", "rule": rule, "gap": gap, "reason": hold.get("reason")}
                 if (detail := unique.get(gap)) is not None:
                     link["gap_reason"] = detail["reason"]
@@ -324,7 +338,24 @@ def contract_basis(
         snapshot, "contract", identity, bool(docs), rule, declaration, component, section
     )
     total = len(items) + len(ids)
-    start = parse_cursor(text_arg(args, "cursor", ""), token, total, "contract")
+    detail_row = text_arg(args, "detail_row", "")
+    start = parse_cursor(detail_row or text_arg(args, "cursor", ""), token, total, "contract")
+    if detail_row:
+        if text_arg(args, "cursor", ""):
+            raise ValueError("detail row cannot be combined with a list cursor")
+        selected = items[start : start + 1]
+        if not selected:
+            selected = list(_finding_links(db, ids[start - len(items) : start - len(items) + 1]))
+        item = selected[0]
+        if item["kind"] == "engineering observation":
+            item["locations"] = [locations[e] for e in strings(item, "evidence") if e in locations]
+        text = json.dumps(with_source_references(db, item))
+        detail_scope = cursor_scope(token, "contract_detail", start)
+        return detail_page(
+            snapshot, detail_row, text, text_arg(args, "detail_cursor", ""), detail_scope
+        )
+    if text_arg(args, "detail_cursor", ""):
+        raise ValueError("detail cursor requires a detail row")
     stop = start + limit
     page_ids = ids[max(0, start - len(items)) : max(0, stop - len(items))]
     selected = items[start:stop]
@@ -334,6 +365,20 @@ def contract_basis(
         if item["kind"] == "engineering observation":
             item["locations"] = [locations[e] for e in strings(item, "evidence") if e in locations]
     page = [with_source_references(db, item) for item in selected]
+    for index, item in enumerate(page):
+        if len(json.dumps(item).encode()) > ANSWER_BYTES // 2:
+            summary: Row = {
+                "kind": item["kind"],
+                "detail_truncated": True,
+                "detail_row": f"{token}:{start + index}",
+            }
+            for key in ("id", "rule"):
+                if (
+                    isinstance(value := item.get(key), str)
+                    and len(json.dumps(value).encode()) <= 256
+                ):
+                    summary[key] = value
+            page[index] = summary
 
     def render(size: int) -> Row:
         end = start + size

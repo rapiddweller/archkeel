@@ -151,6 +151,8 @@ def _verdict_tools(
         limit: int = 8,
         hide_tests: bool = False,
         section: Literal["", "engineering"] = "",
+        detail_row: str = "",
+        detail_cursor: str = "",
     ) -> Row:
         """Find prompts and tools via view=catalog with principle=SPOT or question=Q11.
         In Discovery use view=coupling for imports and children for observed declarations.
@@ -159,7 +161,8 @@ def _verdict_tools(
         Select section=engineering to read only observations, coverage and holds.
         Finding links cite the published contract reference, not proof that the declaration exists.
         verified identifies the scan type. Read check_status_counts even for zero files.
-        Pass snapshot to bind follow-ups to this scan. Page with next_cursor and limit 1..25."""
+        Pass snapshot to bind follow-ups to this scan. Page with next_cursor and limit 1..25.
+        For a truncated row, pass detail_row and page its text with detail_cursor."""
         return page(
             "engineering_review",
             view=view,
@@ -170,6 +173,8 @@ def _verdict_tools(
             rule=rule,
             declaration=declaration,
             section=section,
+            detail_row=detail_row,
+            detail_cursor=detail_cursor,
             hide_tests=hide_tests,
             cursor=cursor,
             limit=limit,

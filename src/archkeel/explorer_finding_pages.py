@@ -7,7 +7,7 @@ import json
 import sqlite3
 
 from .explorer_finding import present_finding
-from .explorer_pages import ANSWER_BYTES, bounded, cursor_scope, fit_page, parse_cursor
+from .explorer_pages import ANSWER_BYTES, cursor_scope, detail_page
 from .explorer_source import Row
 
 
@@ -63,17 +63,4 @@ def finding_detail(db: sqlite3.Connection, snapshot: str, row_id: str, cursor: s
         raise ValueError("unknown finding detail row")
     text = json.dumps(present_finding(db, json.loads(stored[0])))
     scope = cursor_scope(snapshot, "finding_detail", row_id)
-    offset = parse_cursor(cursor, scope, len(text), "finding detail")
-
-    def render(size: int) -> Row:
-        end = offset + size
-        return {
-            "snapshot": snapshot,
-            "detail_row": row_id,
-            "offset": offset,
-            "text": text[offset:end],
-            "total": len(text),
-            "next_cursor": f"{scope}:{end}" if end < len(text) else None,
-        }
-
-    return bounded(fit_page(render, len(text) - offset))
+    return detail_page(snapshot, row_id, text, cursor, scope)
