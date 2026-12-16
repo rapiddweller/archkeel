@@ -4,7 +4,7 @@
   "responsibilities": [
     "Survey the Python sources of one request: the imports, the bindings, the definitions, the declarations and the runtime hazards, and write the typed reply (AD-334, AD-450, AD-518).",
     "Prove an own-state write only by the syntactic proof of the scan, otherwise name the window (AD-2260 rules 6 and 10).",
-    "Read the build requirements of the scanned project (`scripts`)."
+    "Read the build scripts and the Python source directory from the project manifest."
   ],
   "forbidden_responsibilities": [
     "Deciding a rule or a verdict: an observed form is a fact, not a decision (AD-1720).",
@@ -50,6 +50,26 @@
             "returns": {
               "result": [
                 "bytes",
+                "text"
+              ]
+            }
+          }
+        },
+        {
+          "name": "python_source",
+          "binding": "native.archkeel_python_collector:python_source",
+          "signature": {
+            "parameters": [
+              {
+                "name": "bytes",
+                "type": "bytes"
+              }
+            ],
+            "returns": {
+              "result": [
+                {
+                  "optional": "text"
+                },
                 "text"
               ]
             }

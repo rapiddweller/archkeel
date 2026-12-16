@@ -765,12 +765,13 @@
     },
     {
       "component": "native-python",
-      "rationale": "Run the Python survey of a scan with its navigation, read the build scripts of the project and check the claims (AD-450). DRAFT by intent; the architect decides. The architect approved is_test_source for the 5.0 code index (AD-3626).",
+      "rationale": "Run the Python survey with navigation and check its claims (AD-450). Read the build scripts and the Maturin source directory for project discovery. Identify test sources for the code index (AD-3626).",
       "decided_by": "architect",
       "through": [
         "public.typed_reply_with_navigation",
         "public.check",
         "public.scripts",
+        "public.python_source",
         "public.is_test_source"
       ],
       "uses": [
