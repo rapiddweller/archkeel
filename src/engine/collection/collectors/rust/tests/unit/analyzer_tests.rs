@@ -117,6 +117,33 @@ fn reason<'a>(facts: &'a Collected, expression: &str) -> Vec<&'a str> {
 }
 
 #[test]
+fn an_unexpanded_macro_can_shadow_a_dependency_or_glob_in_its_scope() {
+    let mut tree = files();
+    tree.retain(|(path, _)| *path != "crates/app/src/main.rs");
+    tree.push((
+        "crates/app/src/main.rs",
+        "use base::*;\n#[derive(Unknown)] struct S;\n\
+        fn own() {}\nfn main() { base::helper(); helper(); own(); }\n\
+        mod safe { pub fn run() { base::helper(); } }\n",
+    ));
+    let facts = index(&tree, Some(RustAnalyzer::default()));
+    assert_eq!(
+        names(&facts)
+            .iter()
+            .filter(|(call, _)| call == "base::helper")
+            .count(),
+        1
+    );
+    assert!(names(&facts).iter().any(|(call, _)| call == "own"));
+    assert!(!names(&facts).iter().any(|(call, _)| call == "helper"));
+    for call in ["helper", "base::helper"] {
+        assert!(reason(&facts, call)
+            .iter()
+            .any(|why| why.contains("an unexpanded macro can add a shadowing item")));
+    }
+}
+
+#[test]
 fn without_selection_the_index_has_no_navigation_candidates() {
     let facts = index(&files(), None);
     assert!(facts.navigation.is_empty());
