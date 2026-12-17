@@ -18,10 +18,6 @@ use super::{Outcome, PRODUCER};
 use crate::collect::collect_with;
 use crate::reply::Collected;
 
-const LOCAL: Option<RustAnalyzer> = Some(RustAnalyzer {
-    library: None,
-    worker: None,
-});
 const WORKSPACE: &str = "[workspace]\nmembers = [\"base\", \"app\"]\n";
 const BASE: &str = "[package]\nname = \"base-crate\"\nedition = \"2021\"\n";
 const APP: &str = "[package]\nname = \"app\"\nedition = \"2021\"\n\
@@ -64,15 +60,14 @@ fn files() -> Vec<(&'static str, &'static str)> {
 }
 
 fn index(files: &[(&str, &str)], analyzer: Option<RustAnalyzer>) -> Collected {
-    index_after_walk(files, analyzer, |_| {})
+    index_after_walk(Tree::new(files), analyzer, |_| {})
 }
 
 fn index_after_walk(
-    files: &[(&str, &str)],
+    root: Tree,
     analyzer: Option<RustAnalyzer>,
     change: impl FnOnce(&std::path::Path),
 ) -> Collected {
-    let root = Tree::new(files);
     let request = RustRequest {
         protocol_version: Version::V17,
         source: SourceInput {
@@ -99,10 +94,25 @@ fn index_after_walk(
 
 #[test]
 fn navigation_uses_the_text_that_the_walk_scanned() {
-    let facts = index_after_walk(&files(), LOCAL, |root| {
+    let facts = index_after_walk(Tree::new(&files()), NO_SYSROOT, |root| {
         std::fs::write(root.join("crates/base/src/lib.rs"), [0xff]).unwrap();
     });
     assert!(names(&facts).iter().any(|(call, _)| call == "helper"));
+}
+
+#[test]
+fn unreadable_source_limits_navigation() {
+    let root = Tree::new(&files());
+    std::fs::write(
+        std::path::Path::new(&root.path()).join("crates/app/src/local.rs"),
+        [0xff],
+    )
+    .unwrap();
+    let facts = index_after_walk(root, NO_SYSROOT, |_| {});
+    assert!(facts
+        .navigation_limitations
+        .iter()
+        .any(|why| why == "File is not valid UTF-8: crates/app/src/local.rs"));
 }
 
 #[test]
@@ -114,7 +124,7 @@ fn an_unexamined_callee_limits_navigation() {
             "fn helper() {}\nfn f() { (helper)(); }\n",
         ),
     ];
-    let facts = index(&tree, LOCAL);
+    let facts = index(&tree, NO_SYSROOT);
     assert!(facts
         .navigation_limitations
         .iter()
@@ -172,7 +182,7 @@ fn without_selection_the_index_has_no_navigation_candidates() {
 
 #[test]
 fn written_calls_link_to_scanned_definitions_without_a_compiler_binding() {
-    let facts = index(&files(), LOCAL);
+    let facts = index(&files(), NO_SYSROOT);
     assert_eq!(
         names(&facts),
         [
@@ -206,7 +216,7 @@ fn written_calls_link_to_scanned_definitions_without_a_compiler_binding() {
 
 #[test]
 fn each_call_without_one_candidate_names_its_outcome() {
-    let facts = index(&files(), LOCAL);
+    let facts = index(&files(), NO_SYSROOT);
     let none = format!("no compiler call evidence; {PRODUCER}: no definition");
     assert_eq!(reason(&facts, "missing"), [none.as_str()]);
     // Without `std` sources, `Option::map` has no definition. A limitation names the missing
@@ -220,7 +230,7 @@ fn each_call_without_one_candidate_names_its_outcome() {
 
 #[test]
 fn candidates_point_at_the_definition_records_and_their_evidence() {
-    let facts = index(&files(), LOCAL);
+    let facts = index(&files(), NO_SYSROOT);
     let symbols: BTreeMap<_, _> = facts
         .symbols
         .iter()
@@ -253,8 +263,8 @@ fn candidates_point_at_the_definition_records_and_their_evidence() {
 
 #[test]
 fn two_runs_give_the_same_candidates() {
-    let first = index(&files(), LOCAL).navigation;
-    let second = index(&files(), LOCAL).navigation;
+    let first = index(&files(), NO_SYSROOT).navigation;
+    let second = index(&files(), NO_SYSROOT).navigation;
     assert_eq!(first, second);
 }
 
@@ -363,16 +373,7 @@ fn with_answers(name: &str, change: impl FnOnce(&mut super::query::Answer)) -> C
 #[test]
 fn one_scanned_definition_next_to_another_definition_gives_no_candidate() {
     let unchanged = with_answers("same", |_| {});
-    assert_eq!(
-        names(&unchanged),
-        names(&index(
-            &files(),
-            Some(RustAnalyzer {
-                library: None,
-                worker: None
-            })
-        ))
-    );
+    assert_eq!(names(&unchanged), names(&index(&files(), NO_SYSROOT)));
     assert!(names(&unchanged)
         .iter()
         .any(|(expression, _)| expression == "helper"));
@@ -411,7 +412,7 @@ fn a_partial_standard_library_leaves_the_local_links() {
         }),
     );
     std::fs::remove_dir_all(&library).unwrap();
-    let none = index(&files(), LOCAL);
+    let none = index(&files(), NO_SYSROOT);
     assert_eq!(names(&partial), names(&none));
     assert_eq!(partial.navigation_limitations, [super::NO_LIBRARY]);
 }
@@ -458,10 +459,7 @@ fn a_call_is_read_with_the_edition_of_its_crate() {
                 "fn gen() {}\npub fn demo() {\n    gen();\n}\n",
             ),
         ],
-        Some(RustAnalyzer {
-            library: None,
-            worker: None,
-        }),
+        NO_SYSROOT,
     );
     assert_eq!(names(&facts), [("gen".to_owned(), "ns.old.gen".to_owned())]);
 }
