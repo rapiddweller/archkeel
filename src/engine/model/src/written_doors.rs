@@ -51,6 +51,8 @@ pub enum WrittenRoute<'m> {
         member: Option<&'m str>,
         /// The compiler selected a field on this owner.
         field: bool,
+        /// Compiler visibility, independent of the publication route.
+        field_public: Option<bool>,
     },
     /// The compiler did not resolve the site.
     Unresolved(UnresolvedCause),
@@ -175,6 +177,7 @@ fn route<'m>(
             callable,
             member,
             field,
+            field_public,
             implementation,
             ..
         } => {
@@ -212,6 +215,7 @@ fn route<'m>(
                     facade: facade.as_deref(),
                     bindings: entries,
                     field: *field,
+                    field_public: *field_public,
                     member: member.as_deref(),
                     through_impl: module == implementation
                         && !entries.is_empty()

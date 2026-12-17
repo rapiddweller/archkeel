@@ -107,7 +107,12 @@ fn unique_names(parts: &Parts<'_>) -> Result<(), String> {
             DataType::Record { fields, .. } => repeat(
                 parts.id,
                 "field",
-                first_repeat(fields.0.iter().map(|f| f.name.as_str())),
+                first_repeat(
+                    fields
+                        .iter()
+                        .flat_map(|list| &list.0)
+                        .map(|f| f.name.as_str()),
+                ),
             )?,
             DataType::Enumeration { values, .. } => enumeration_names(&values.0, parts.id)?,
             DataType::External { .. } | DataType::Alias { .. } | DataType::Opaque { .. } => {}
@@ -202,7 +207,13 @@ fn holds_of(parts: &Parts<'_>, has_consumer: bool) -> Vec<Hold> {
         );
         holds.field(
             "DataType.fields",
-            matches!(data, DataType::Record { .. }),
+            matches!(
+                data,
+                DataType::Record {
+                    fields: Some(_),
+                    ..
+                }
+            ),
             name,
         );
         holds.field(

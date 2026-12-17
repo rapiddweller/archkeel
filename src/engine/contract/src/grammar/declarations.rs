@@ -25,6 +25,9 @@ pub struct MemberUse {
     pub type_binding: Option<String>,
     /// The provider type members (fields, variants, or methods) that the consumer may use.
     pub members: Vec<String>,
+    /// The provider grants all public fields of this record.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub projection: bool,
 }
 
 /// The declared kind of a marker-6 `DataType`.
@@ -38,6 +41,8 @@ pub enum DeclaredTypeKind {
     External,
     /// A record type with named fields.
     Record,
+    /// A record without a field shape commitment.
+    Projection,
     /// An enumeration type with plain or field-carrying variants.
     Enumeration,
 }
@@ -71,9 +76,9 @@ pub struct DeclaredTypeSpec {
     pub name: String,
     /// The explicit `module:Name` binding, when the contract states one.
     pub binding: Option<String>,
-    /// Whether the type is opaque, a record, or an enumeration.
+    /// The declared type kind, including the record's shape commitment.
     pub kind: DeclaredTypeKind,
-    /// The declared fields of a record type (empty for opaque and enumeration types).
+    /// Only a record with an exact shape declares fields.
     pub fields: Vec<DeclaredField>,
     /// The declared variants of an enumeration type (empty for opaque and record types).
     pub variants: Vec<DeclaredVariant>,
@@ -118,6 +123,10 @@ pub struct DeclaredConstant {
     /// The declared lifecycle, when planned (`None` when built).
     pub lifecycle: Option<Lifecycle>,
 }
+
+#[cfg(test)]
+#[path = "record_projection_tests.rs"]
+mod record_projection_tests;
 
 #[cfg(test)]
 #[path = "declarations_tests.rs"]

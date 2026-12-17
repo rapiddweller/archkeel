@@ -34,9 +34,10 @@
     },
     {
       "component": "model",
-      "rationale": "Name the item records of a selection.",
+      "rationale": "Name the item records of a selection. Read the member labels of a selection.",
       "through": [],
       "modules": [
+        "studio.src.studio.src.model.review_x2d_model_x2e_ts",
         "studio.src.studio.src.model.studio_x2d_model_x2e_ts"
       ]
     }

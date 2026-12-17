@@ -4,16 +4,13 @@
 
 //! Provider surfaces and narrowed grant projection for marker-6 contract trees (AD-3405).
 //!
-//! A grant with selected operations receives only the provider type bindings referenced (directly
-//! or transitively) by those operations' signatures and errors, plus the provider types named in
-//! `types` and direct and inherited `uses`. `grant.constants` grants only written constant bindings. Their types do not add
-//! any grants. An omitted permission never blanket-grants provider types.
+//! Only signatures, `types` and direct or inherited `uses` seed type transport.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::error::{invalid, ParseError};
 use crate::grammar::declarations::MemberUse;
-use crate::grammar::node::{self, DataType, EnumValue, Grant, Interface, Operation, Use};
+use crate::grammar::node::{self, DataType, Grant, Interface, Operation, Use};
 use crate::grammar::parse::Node6;
 use crate::grammar::parts::{parts, Parts};
 use crate::grammar::references::{names as type_expr_names, overlaps_operation, planned_member};
@@ -32,7 +29,6 @@ struct OperationSurface {
 /// One declared `DataType` on a provider's surface.
 struct TypeSurface<'a> {
     data: &'a DataType,
-    /// Raw type names written in `fields`, carrying `variants`, and `methods`.
     referenced_types: Vec<String>,
 }
 
@@ -71,28 +67,7 @@ fn operation_type_names(operation: &Operation) -> Vec<String> {
 }
 
 fn data_type_references(data: &DataType) -> Vec<String> {
-    let mut found = Vec::new();
-    match data {
-        DataType::Record { fields, .. } => {
-            for field in &fields.0 {
-                type_expr_names(&field.ty, &mut found);
-            }
-        }
-        DataType::Enumeration { values, .. } => {
-            let fields = values
-                .0
-                .iter()
-                .filter_map(|value| match value {
-                    EnumValue::Carrying(variant) => Some(&variant.fields.0),
-                    EnumValue::Plain(_) => None,
-                })
-                .flatten();
-            for field in fields {
-                type_expr_names(&field.ty, &mut found);
-            }
-        }
-        DataType::External { .. } | DataType::Alias { .. } | DataType::Opaque { .. } => {}
-    }
+    let found = super::references::data_names(data);
     let mut out: Vec<String> = found.into_iter().map(str::to_owned).collect();
     for method in data.methods().iter().filter(|m| m.lifecycle.is_none()) {
         out.extend(operation_type_names(method));
@@ -338,13 +313,19 @@ fn project_uses(
         .iter()
         .flat_map(|list| &list.0)
         .chain(selected)
-        .map(|used| (used.ty.as_str(), used.members.0.as_slice()));
+        .map(|used| {
+            (
+                used.ty.as_str(),
+                used.members(),
+                used.projection == Some(true),
+            )
+        });
     let transport = grant
         .types
         .iter()
         .flat_map(|list| &list.0)
-        .map(|name| (name.as_str(), &[][..]));
-    for (name, members) in direct.chain(transport) {
+        .map(|name| (name.as_str(), &[][..], false));
+    for (name, members, projection) in direct.chain(transport) {
         let Some(data) = provider
             .types
             .iter()
@@ -359,7 +340,7 @@ fn project_uses(
             .map(|member| member.as_str())
             .filter(|member| !planned_member(data, member))
             .collect();
-        if let Some(binding) = binding.filter(|_| composed) {
+        if let Some(binding) = binding.filter(|_| composed || projection) {
             if !bindings.insert(binding)
                 || overlaps_operation(operations, data, binding, members.iter().copied())
             {
@@ -370,6 +351,7 @@ fn project_uses(
             }
         }
         uses.push(MemberUse {
+            projection,
             type_name: name.to_owned(),
             type_binding: binding.map(str::to_owned),
             members: members.into_iter().map(str::to_owned).collect(),

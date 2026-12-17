@@ -106,6 +106,9 @@ pub enum Use {
         member: Option<String>,
         /// The compiler selected a field on this owner.
         field: bool,
+        /// Compiler visibility of the selected field, absent without proof.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        field_public: Option<bool>,
         /// A written path has not already checked the nominal owner.
         nominal: bool,
         /// Scan module that supplies the implementation.

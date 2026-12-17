@@ -856,7 +856,7 @@
       "kind": "enumeration",
       "name": "DeclaredTypeKind",
       "binding": "native.archkeel_contract:DeclaredTypeKind",
-      "values": ["Alias", "Opaque", "External", "Record", "Enumeration"]
+      "values": ["Alias", "Opaque", "External", "Record", "Projection", "Enumeration"]
     },
     {
       "kind": "record",
@@ -1260,6 +1260,10 @@
       "name": "MemberUse",
       "binding": "native.archkeel_contract:MemberUse",
       "fields": [
+        {
+          "name": "projection",
+          "type": "bool"
+        },
         {
           "name": "type_name",
           "type": "text"

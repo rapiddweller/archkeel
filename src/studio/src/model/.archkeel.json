@@ -120,6 +120,15 @@
           "binding": "studio.src.studio.src.model.type_x2d_shape_x2e_ts:shapeLinks"
         }
       ]
+    },
+    {
+      "id": "member-rights",
+      "operations": [
+        {
+          "name": "memberLabels",
+          "binding": "studio.src.studio.src.model.review_x2d_model_x2e_ts:memberLabels"
+        }
+      ]
     }
   ],
   "types": [
@@ -222,6 +231,11 @@
       "kind": "opaque",
       "name": "MapResponse",
       "binding": "studio.src.studio.src.model.studio_x2d_model_x2e_ts:MapResponse"
+    },
+    {
+      "kind": "opaque",
+      "name": "MemberUse",
+      "binding": "studio.src.studio.src.model.review_x2d_model_x2e_ts:MemberUse"
     },
     {
       "kind": "opaque",

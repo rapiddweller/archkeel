@@ -106,12 +106,17 @@ pub(super) fn read_use(value: &Value, cause: Option<&Value>, names: &[String]) -
 }
 
 fn read_operation(fields: &[Value], names: &[String]) -> Option<Use> {
-    let [_, module, name, owner, callable, external, nominal, facade, implementation, member, field] =
+    let [_, module, name, owner, callable, external, nominal, facade, implementation, member, field, visibility @ ..] =
         fields
     else {
         return None;
     };
     let field = field.as_bool()?;
+    let field_public = match visibility {
+        [] => None,
+        [public] if field => Some(public.as_bool()?),
+        _ => return None,
+    };
     let owner = read_optional(owner, names)?;
     let callable = indexed_name(callable, names)?;
     let member = read_optional(member, names)?;
@@ -152,6 +157,7 @@ fn read_operation(fields: &[Value], names: &[String]) -> Option<Use> {
         callable,
         member,
         field,
+        field_public,
         nominal,
         implementation: read_optional_pair(implementation, names)?.map(|(_, key)| key),
     })

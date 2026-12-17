@@ -1,5 +1,6 @@
 import type { JsonValue } from "./studio-model.js";
 import type { WriterEdit } from "./writer-edit.js";
+import { memberLabels, type MemberUse } from "./review-model.js";
 
 // The typed edits that Studio sends to the one Contract Writer, and the answer of the Writer.
 // Nothing here validates the Contract or writes it: the Writer refuses what is wrong, and Studio shows the refusal.
@@ -15,7 +16,6 @@ export const CAUSES: readonly EditCause[] = ["stale", "invalid", "unsafe", "stor
 // The form supplies explicit nulls to clear optional fields. It edits an existing
 // draft and does not author rules, propose window classes or replace a type.
 type Position = { id: string; x: number; y: number };
-type MemberUse = { type: string; members: readonly string[] };
 export type ContractEdit = Exclude<
   WriterEdit<OperationInput, DataTypeInput, GrantInput, never, Position, never, MemberUse>,
   { op: "init_contract" | "set_type" | "add_rule" | "set_rule" | "remove_rule" | "add_window_class" }
@@ -68,7 +68,7 @@ export type NodeDocument = {
   lifecycle?: string;
   provides?: readonly { id: string; operations: readonly WrittenOperation[]; uses?: readonly MemberUse[] }[];
   requires?: readonly (GrantPermissions & { component: string; rationale?: string })[];
-  types?: readonly { name: string; kind: string; binding?: string; reference?: string }[];
+  types?: readonly { name: string; kind: string; binding?: string; reference?: string; projection?: readonly string[] }[];
 };
 
 export function offeredSelectors(document: NodeDocument | undefined): readonly string[] {
@@ -107,7 +107,10 @@ export function describeGrantPermissions(grant: GrantPermissions): string {
   const operations = grant.through?.join(", ");
   const constants = grant.constants?.join(", ");
   const types = grant.types?.join(", ");
-  const uses = grant.uses?.map(entry => entry.members.length ? `${entry.type} (${entry.members.join(", ")})` : entry.type).join(", ");
+  const uses = grant.uses?.map(entry => {
+    const labels = memberLabels(entry);
+    return labels.length ? `${entry.type} (${labels.join(", ")})` : entry.type;
+  }).join(", ");
   return [operations, constants && `constants ${constants}`, types && `transport only (no field rights): ${types}`,
     uses && `explicit uses: ${uses}`].filter(Boolean).join(" · ") || "no operations listed";
 }

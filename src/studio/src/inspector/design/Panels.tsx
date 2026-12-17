@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { typePresentation, type DesignDependency, type DesignReviewContext } from "../../design-model/contracts.js";
+import { memberLabels } from "../../model/review-model.js";
 import { typeKindExplanation, type ArtifactKind } from "../../model/studio-model.js";
 import { Chips, ComponentButton, InterfaceRows, ItemButton, LinkRows, Muted, NO_OPERATION_LIST, Section, TextList, Through } from "./parts.js";
 import { itemName } from "./view-model.js";
@@ -64,7 +65,7 @@ function ProvidedInterfaceDisclosures({ details }: { details: readonly Interface
             ))}
           </ul>
         ) : <Muted>No operations published.</Muted>}
-        {(iface.declared.uses ?? []).map(use => <p key={use.type}><code>{use.type}: {use.members.join(", ")}</code></p>)}
+        {(iface.declared.uses ?? []).map(use => <p key={use.type}><code>{use.type}: {memberLabels(use).join(", ")}</code></p>)}
         {iface.dataTypes.length > 0 ? (
           <ul className="di-rows">
             {iface.dataTypes.map(row => {
@@ -198,7 +199,7 @@ export function InterfacePanel({ model, onSelect, operationEvidence, onShowAcces
       </ul>}
     </Section>
     {(model.declared.uses?.length ?? 0) > 0 ? <Section title="Interface type members">
-      {model.declared.uses?.map(use => <p key={use.type}><code>{use.type}: {use.members.join(", ")}</code></p>)}
+      {model.declared.uses?.map(use => <p key={use.type}><code>{use.type}: {memberLabels(use).join(", ")}</code></p>)}
       <Muted>A whole-interface selector includes these members. An operation selector does not.</Muted>
     </Section> : null}
     <Section title="Data types">

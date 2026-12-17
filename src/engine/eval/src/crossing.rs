@@ -17,7 +17,7 @@ pub(crate) enum Permission<'a> {
     GrantedMember(&'a Component, &'a str, &'a str, &'a str),
     Checked(Option<bool>),
     UnprovenRoute,
-    MissingMember,
+    MissingMember(&'static str),
     DeniedMember(&'a Component, &'a str, &'a str),
 }
 
@@ -26,7 +26,7 @@ impl<'a> Permission<'a> {
         match self {
             Self::Granted(..) | Self::GrantedMember(..) => Some(true),
             Self::Checked(verdict) => verdict,
-            Self::MissingMember | Self::UnprovenRoute => None,
+            Self::MissingMember(_) | Self::UnprovenRoute => None,
             Self::DeniedMember(..) => Some(false),
         }
     }

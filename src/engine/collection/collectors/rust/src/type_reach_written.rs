@@ -420,6 +420,7 @@ fn bind(used: &Use, modules: &BTreeMap<&str, String>) -> Option<Use> {
             callable,
             member,
             field,
+            field_public,
             implementation,
             nominal,
         } => Use::Operation {
@@ -436,6 +437,7 @@ fn bind(used: &Use, modules: &BTreeMap<&str, String>) -> Option<Use> {
             callable: callable.clone(),
             member: member.clone(),
             field: *field,
+            field_public: *field_public,
             nominal: *nominal,
             implementation: match implementation {
                 Some(key) => Some(lookup(key)?),

@@ -1,3 +1,4 @@
+import { memberLabels } from "../model/review-model.js";
 import type {
   ReviewFinding, ReviewLocation, ReviewObservedAccess, ReviewResponse,
 } from "../model/review-model.js";
@@ -266,7 +267,7 @@ function ScopeReview({ review, mode }: { review: ReviewState; mode: "pair" | "co
           ) : null}
           {grant.uses.length > 0 ? (
             <div className="inspector-muted">
-              Uses members: {grant.uses.map(u => `${u.type} (${u.members.join(", ")})`).join("; ")}
+              Uses members: {grant.uses.map(u => `${u.type} (${memberLabels(u).join(", ")})`).join("; ")}
             </div>
           ) : null}
         </li>)}

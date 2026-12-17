@@ -166,6 +166,30 @@ pub(super) fn class_record(
 }
 
 #[test]
+fn a_projection_does_not_check_field_shape_or_discharge_another_record() {
+    let mut provider = node("provider");
+    provider["types"] = json!([
+        {"kind":"record","name":"Order","binding":"native.provider:Order","projection":[]},
+        {"kind":"record","name":"Line","binding":"native.provider:Line","fields":[{"name":"amount","type":"integer"}]}
+    ]);
+    for (field, expected) in [("amount", "PASS"), ("other", "FAIL")] {
+        let out = rust_eval(provider.clone(), |syms| {
+            for (name, member) in [("Order", "added"), ("Line", field)] {
+                syms.push(class_record(
+                    &format!("DEF-{name}"),
+                    name,
+                    ClassKind::Class,
+                    vec![attr(&format!("FLD-{name}"), member, "public", Some("i64"))],
+                    None,
+                    InventoryStatus::Complete,
+                ));
+            }
+        });
+        assert_eq!(verdict(&out, "SIG").0, expected);
+    }
+}
+
+#[test]
 fn record_fields_and_visibility_pass_fail_and_partial_unknown() {
     let mut provider = node("provider");
     provider["types"] = json!([{

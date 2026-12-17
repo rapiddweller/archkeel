@@ -84,7 +84,8 @@ function isContractGrant(value: unknown): boolean {
     isStringList(value.granted_operations) && isStringList(value.through) &&
     isStringList(value.type_bindings) &&
     Array.isArray(value.uses) && value.uses.every(
-      use => isRecord(use) && typeof use.type === "string" && isStringList(use.members),
+      use => isRecord(use) && typeof use.type === "string" && isStringList(use.members) &&
+        (use.projection === undefined || use.projection === true),
     );
 }
 

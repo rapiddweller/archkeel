@@ -24,7 +24,11 @@ export type DataType =
       /**
        * @minItems 1
        */
-      fields: [Field, ...Field[]];
+      fields?: [Field, ...Field[]];
+      /**
+       * Local transport references of an open public field surface.
+       */
+      projection?: Name[];
     }
   | {
       kind: "enumeration";
@@ -155,11 +159,12 @@ export interface Tuple {
   tuple: [TypeExpr, TypeExpr, ...TypeExpr[]];
 }
 /**
- * The members of one provider type that the consumer may use: methods, fields or variants. Without an entry the consumer may name and pass the type, and use no member.
+ * A projection grants public fields. Named members on it grant only declared methods.
  */
 export interface Use {
   type: Name;
-  members: Name[];
+  members?: Name[];
+  projection?: true;
 }
 export interface Field {
   name: Name;

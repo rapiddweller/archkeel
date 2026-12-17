@@ -104,7 +104,7 @@ fn written_access(
     evaluate_reply(root, provider, consumer, reply)
 }
 
-fn evaluate_reply(
+pub(super) fn evaluate_reply(
     root: serde_json::Value,
     provider: serde_json::Value,
     consumer: serde_json::Value,
@@ -140,7 +140,7 @@ fn evaluate_reply(
     crate::evaluate(&model, None)
 }
 
-fn order_reply(entry_evidence: &str, resolved: bool) -> Reply {
+pub(super) fn order_reply(entry_evidence: &str, resolved: bool) -> Reply {
     let mut reply = base_reply(
         Profile::Rust,
         "crates",
@@ -197,6 +197,7 @@ fn order_reply(entry_evidence: &str, resolved: bool) -> Reply {
             owner: Some("ID-Order".to_owned()),
             member: None,
             field: false,
+            field_public: None,
             callable: "HASH-field".to_owned(),
             nominal: true,
             implementation: None,

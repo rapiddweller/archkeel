@@ -13,8 +13,17 @@ export interface ReviewLocation {
   readonly part?: string | null;
 }
 
-export interface ReviewGrantUse {
+export type MemberUse = {
   readonly type: string;
+  readonly members?: readonly string[];
+  readonly projection?: true;
+};
+
+export function memberLabels(use: MemberUse): readonly string[] {
+  return use.projection ? ["public fields", ...use.members ?? []] : use.members ?? [];
+}
+
+export interface ReviewGrantUse extends MemberUse {
   readonly members: readonly string[];
   readonly type_binding?: string | null;
 }

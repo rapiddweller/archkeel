@@ -2,6 +2,7 @@ import type { ElkExtendedEdge, ElkNode } from "elkjs";
 import type { DeclaredEntity, Point, StudioItem } from "../model/studio-model.js";
 import type { PlacedNode } from "./placement.js";
 import { declaredLayer, typePresentation, signatureLine } from "../design-model/contracts.js";
+import { memberLabels } from "../model/review-model.js";
 import type { DesignDataType, DesignDependency, DesignInterface, DesignScope } from "../design-model/contracts.js";
 import {
   UML_CARD_METRICS, classifierSize, dataTypeSize, edgeLabelSize, surfaceSize,
@@ -398,7 +399,7 @@ export function buildInterfaceLayout(scope: InterfaceScope): UmlDrawing {
     const minTypesWidth = typeCards.length
       ? typeCards.reduce((sum, node) => sum + node.width + 26, -26)
       : UML_CARD_METRICS.classifierMinWidth;
-    const members = (definition.uses ?? []).map(use => `${use.type}: ${use.members.join(", ")}`);
+    const members = (definition.uses ?? []).map(use => `${use.type}: ${memberLabels(use).join(", ")}`);
     const classifierBox = classifierSize([...operations, ...members], minTypesWidth, omittedTypeCount > 0);
     cards.set(classifier, { id: classifier, kind: "classifier", definition, operations, omittedTypeCount });
     groups.push({

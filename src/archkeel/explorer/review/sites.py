@@ -397,22 +397,28 @@ def _written_accesses(
     accesses: list[Row],
     findings: list[Row],
 ) -> tuple[list[Row], list[Row]]:
-    """Use Eval's scoped identities. A compiler site and a topology import can share evidence."""
+    """Keep Eval sites without a topology relation, including field references."""
     rules = {
         rule
         for (rule,) in db.execute(
             "SELECT id FROM rule_verdict WHERE json_extract(body,'$.kind')='complete_requires'"
         )
     }
+    imports: list[Row] = []
+    remaining: list[Row] = []
+    for site in observed.accesses:
+        if site["source_component"] in observed.rust and site["kind"] in _IMPORT_KINDS:
+            imports.append(site)
+        else:
+            remaining.append(site)
+    represented = {
+        (s["source_component"], s["target_component"], s.get("fact_id")) for s in remaining
+    }
+    compiler_findings = (f for f in findings if f.get("source_component") in observed.rust)
     sites: dict[tuple[str, str, str], Row] = {}
-    for row in chain(accesses, findings):
+    for row in chain(accesses, compiler_findings):
         src, dst = row.get("source_component"), row.get("target_component")
-        if (
-            not isinstance(src, str)
-            or src not in observed.rust
-            or not isinstance(dst, str)
-            or not dst
-        ):
+        if not isinstance(src, str) or not src or not isinstance(dst, str) or not dst:
             continue
         if row.get("rule") not in rules:
             continue
@@ -422,6 +428,8 @@ def _written_accesses(
         if len(ids) != 1 or not ids[0]:
             continue
         key = src, dst, ids[0]
+        if src not in observed.rust and key in represented:
+            continue
         if key in sites:
             if sites[key]["binding"] != (row.get("observed_binding") or ""):
                 raise ValueError(f"conflicting bindings for written access {key}")
@@ -449,13 +457,4 @@ def _written_accesses(
             evidence_ids=evidence,
             locations=locations,
         )
-    imports: list[Row] = []
-    remaining: list[Row] = []
-    for site in observed.accesses:
-        if site["source_component"] in observed.rust and site["kind"] in _IMPORT_KINDS:
-            imports.append(site)
-        else:
-            remaining.append(site)
-    remaining.extend(sites.values())
-    remaining.sort(key=_site_sort_key)
-    return remaining, imports
+    return sorted(chain(remaining, sites.values()), key=_site_sort_key), imports

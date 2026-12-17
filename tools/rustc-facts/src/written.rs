@@ -397,6 +397,15 @@ impl<'tcx> Written<'_, 'tcx> {
             _ => false,
         };
         let field = selected && kind == DefKind::Field;
+        let visibility = if field {
+            if self.tcx.visibility(callable).is_public() {
+                ",true"
+            } else {
+                ",false"
+            }
+        } else {
+            ""
+        };
         let member = if selected {
             self.state
                 .names
@@ -423,7 +432,7 @@ impl<'tcx> Written<'_, 'tcx> {
             },
         );
         self.site(source, span, &format!(
-            "[1,{module},{owner_file},{name},{owner_id},{callable_id},{external},{},{facade},{implementation},{member},{field}]",
+            "[1,{module},{owner_file},{name},{owner_id},{callable_id},{external},{},{facade},{implementation},{member},{field}{visibility}]",
             nominal || inherent_module.is_some()
         ));
     }

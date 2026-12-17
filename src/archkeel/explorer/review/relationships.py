@@ -266,7 +266,7 @@ def _review_scope_data(
     ac_rows = load_access_conformance(db, *scope_tup) if is_verified else []
     sites = scope_sites.accesses
     imports: list[Row] = []
-    if scope_sites.rust:
+    if scope_sites.rust or ac_rows:
         sites, imports = _written_accesses(db, scope_sites, ac_rows, findings)
     ev_ids = {eid for s in sites for eid in str_list(s["evidence_ids"])}
     gaps = (

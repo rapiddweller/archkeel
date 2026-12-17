@@ -136,11 +136,8 @@ fn push_crossings_holds<'m>(
 ) {
     let unresolved = crossings
         .filter(|site| {
-            if matches!(site.permission, crate::crossing::Permission::MissingMember) {
-                push_once(
-                    holds,
-                    Cause::Receipt(crate::requires_written::MISSING_MEMBER).into(),
-                );
+            if let crate::crossing::Permission::MissingMember(reason) = site.permission {
+                push_once(holds, Cause::Receipt(reason).into());
                 return false;
             }
             site.from_written_doors && site.permission.verdict().is_none()

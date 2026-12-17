@@ -87,9 +87,10 @@
     },
     {
       "component": "model",
-      "rationale": "Name the item records of a card.",
+      "rationale": "Name the item records of a card. Read the member labels of a card.",
       "through": [],
       "modules": [
+        "studio.src.studio.src.model.review_x2d_model_x2e_ts",
         "studio.src.studio.src.model.studio_x2d_model_x2e_ts"
       ]
     }

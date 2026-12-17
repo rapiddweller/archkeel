@@ -70,6 +70,22 @@ impl ReexportAliases {
         Some(self.canonical(a) == self.canonical(b))
     }
 
+    pub(crate) fn any_equivalent(
+        &self,
+        candidates: impl IntoIterator<Item = impl AsRef<str>>,
+        target: &str,
+    ) -> Option<bool> {
+        let mut ambiguous = false;
+        for candidate in candidates {
+            match self.equivalent(candidate.as_ref(), target) {
+                Some(true) => return Some(true),
+                None => ambiguous = true,
+                Some(false) => {}
+            }
+        }
+        (!ambiguous).then_some(false)
+    }
+
     fn canonical<'a>(&'a self, mut name: &'a str) -> &'a str {
         for _ in 0..8 {
             let Some(next) = self.resolved.get(name) else {

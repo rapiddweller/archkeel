@@ -106,6 +106,7 @@ pub(crate) const FIELDS: &[(&str, Fate)] = &[
     ("DataType.lifecycle", Fate::Projected),
     ("DataType.name", Fate::Projected),
     ("DataType.fields", MEMBER),
+    ("DataType.projection", Fate::Projected),
     ("DataType.values", MEMBER),
     ("DataType.methods", MEMBER),
     ("Field.name", MEMBER),
@@ -128,6 +129,7 @@ pub(crate) const FIELDS: &[(&str, Fate)] = &[
     ("Grant.types", Fate::Projected),
     ("Grant.uses", MEMBER),
     ("Use.members", MEMBER),
+    ("Use.projection", MEMBER),
     ("Use.type", MEMBER),
     // Read by the node walk of the tree reader (directory_tree.rs), which skips the directories; no rule reads it.
     ("Scan.exclude", Fate::Projected),
@@ -334,8 +336,16 @@ fn of_data_type(component: &str, data: &DataType) -> DeclaredTypeSpec {
             component: component.to_owned(),
             name: name.as_str().to_owned(),
             binding: binding.as_ref().map(|b| b.as_str().to_owned()),
-            kind: DeclaredTypeKind::Record,
-            fields: fields.0.iter().map(declared_field).collect(),
+            kind: if fields.is_some() {
+                DeclaredTypeKind::Record
+            } else {
+                DeclaredTypeKind::Projection
+            },
+            fields: fields
+                .iter()
+                .flat_map(|list| &list.0)
+                .map(declared_field)
+                .collect(),
             variants: Vec::new(),
             methods,
             lifecycle: lifecycle(lc.as_ref()),

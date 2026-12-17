@@ -19,6 +19,43 @@ def core_bin() -> Path:
     return resolve_core_bin()
 
 
+def test_real_core_publishes_projection_and_observed_field_separately(
+    tmp_path: Path, core_bin: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "projection"
+    use = {"type": "Item", "projection": True}
+    prov = node(
+        "provider",
+        provides=[{"id": "items", "operations": [], "uses": [use]}],
+        types=[
+            {"kind": "record", "name": "Item", "binding": "app.provider.api:Item", "projection": []}
+        ],
+    )
+    make_repo(
+        root,
+        "from app.provider.api import Item\ndef run(item: Item) -> int:\n    return item.added\n",
+        "class Item:\n    added: int\n",
+        prov,
+        req(["items"]),
+    )
+    snap, fp = scan_repo(root, tmp_path / "cache", core_bin, monkeypatch)
+    current, digests = fp() or (None, None)
+    review = query(
+        snap,
+        root,
+        "relationship_review",
+        {"consumer": "consumer", "provider": "provider"},
+        current=current,
+        digests=digests,
+    )
+    assert review["contract_grants"][0]["uses"] == [{**use, "members": []}]
+    (field,) = [
+        s for s in review["observed_accesses"] if s["binding"] == "app.provider.api:Item.added"
+    ]
+    assert field["condition"] == "covered" and field["granted_operation"] == "app.provider.api:Item"
+    assert field["fact_id"] and field["evidence_ids"] and field["locations"][0]["line"] == 3
+
+
 @pytest.mark.parametrize(
     "through", [[], ["api.Item"], ["access"]], ids=["direct", "operation", "interface"]
 )
