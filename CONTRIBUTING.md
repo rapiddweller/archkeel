@@ -120,7 +120,7 @@ aggregate would count as passed.
 | PR gate: PR gate | pull request or dispatch | `make pr-gate PR_BASE=<base-sha>` |
 | CI: Tests: `<area>` | push to `main` or by dispatch | `make fast-test AREA="<area>"` |
 | CI: Native: Rust checks and dependency policy | push to `main` or by dispatch | `make native-check` |
-| Windows cache: Windows native type check | nightly at 02:43 UTC on `main`, or by dispatch | `cargo check --locked --tests` in `src/engine/` on Windows |
+| Full: Save the Windows check cache | nightly on `main` | `cargo check --locked --tests` in `src/engine/` on Windows |
 | CI: All checks passed | push to `main` or by dispatch | none: it needs every CI job and reports the time of each job ([AD-341](docs/architecture/decisions/ad-341-ci-has-a-time-budget-and-a-test-runs-on-any-free-worker.md)) |
 | Full: Architecture, build and report checks | nightly, dispatch, release | `make ci-core-check self-check SKIP_TESTS=1` |
 | Full: Tests: `<area>` | same as above | `make full-test AREA="<area>"` |
@@ -138,7 +138,7 @@ gh workflow run pr-gate.yml --ref <pr-branch> -f base="$(git rev-parse origin/ma
 ```
 
 The dispatch checks the selected branch. Use a branch that contains the intended merge result when
-you need to check that result. `gh workflow run area-checks.yml --ref <branch>` runs all areas.
+you need to check that result. Full dispatch runs all areas.
 On a pull request, the PR gate calls the area workflow once.
 
 The final 5.0.0 release also checks the complete system frame with its candidate wheel
