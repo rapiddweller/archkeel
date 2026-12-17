@@ -141,6 +141,8 @@ links the `cfg(test)` variant of `now()`, because its graph enables `cfg(test)`.
   another platform stays unresolved. Where `cfg(test)` and `cfg(not(test))` define the same name,
   the link goes to the test variant.
 - A `dyn` or generic call names the trait declaration, not a runtime implementation.
+- Each file is read with the edition of its first crate, as `goto_definition` reads it (#2880).
+  A file that targets of two editions share follows the first one.
 - The dependency adds about 300 crates and a longer clean build.
 - The worker gets the text of every scanned file in one message. The scan process holds that
   copy for the life of the worker.
