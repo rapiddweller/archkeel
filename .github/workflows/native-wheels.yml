@@ -23,26 +23,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - target: manylinux x86_64
-            artifact: manylinux-x86_64
-            runner: ubuntu-24.04
-            image: quay.io/pypa/manylinux2014_x86_64:2026.11.07-1@sha256:62eeff30ef134a85ec0f97109e008a319b0315ca5e8a6d754ee771556c02622a
-            tag: py3-none-manylinux_2_17_x86_64
-          - target: manylinux aarch64
-            artifact: manylinux-aarch64
-            runner: ubuntu-24.04-arm
-            image: quay.io/pypa/manylinux2014_aarch64:2026.11.07-1@sha256:101d2292840109c9d329fcfcd7b89b46f59e19ca23cbfdcf059fb389994665fc
-            tag: py3-none-manylinux_2_17_aarch64
-          - target: musllinux x86_64
-            artifact: musllinux-x86_64
-            runner: ubuntu-24.04
-            image: quay.io/pypa/musllinux_1_2_x86_64:2026.11.07-1@sha256:cf82db9d8dc8c5c2cb27f422208baf266ebc8ad70be4ab1bc79bcc8807a6432d
-            tag: py3-none-musllinux_1_2_x86_64
-        # The PR gate keeps only manylinux x86_64. "none" names no entry, so the main build keeps all.
-        exclude:
-          - artifact: ${{ inputs.linux_x86_64_only && 'manylinux-aarch64' || 'none' }}
-          - artifact: ${{ inputs.linux_x86_64_only && 'musllinux-x86_64' || 'none' }}
+        # AD-4420: the PR gate keeps only manylinux x86_64; the main build keeps all three. The images
+        # are pinned by digest. `exclude` cannot filter here: GitHub applies it before `include`.
+        include: ${{ fromJSON(inputs.linux_x86_64_only && '[{"target":"manylinux x86_64","artifact":"manylinux-x86_64","runner":"ubuntu-24.04","image":"quay.io/pypa/manylinux2014_x86_64:2026.11.07-1@sha256:62eeff30ef134a85ec0f97109e008a319b0315ca5e8a6d754ee771556c02622a","tag":"py3-none-manylinux_2_17_x86_64"}]' || '[{"target":"manylinux x86_64","artifact":"manylinux-x86_64","runner":"ubuntu-24.04","image":"quay.io/pypa/manylinux2014_x86_64:2026.11.07-1@sha256:62eeff30ef134a85ec0f97109e008a319b0315ca5e8a6d754ee771556c02622a","tag":"py3-none-manylinux_2_17_x86_64"},{"target":"manylinux aarch64","artifact":"manylinux-aarch64","runner":"ubuntu-24.04-arm","image":"quay.io/pypa/manylinux2014_aarch64:2026.11.07-1@sha256:101d2292840109c9d329fcfcd7b89b46f59e19ca23cbfdcf059fb389994665fc","tag":"py3-none-manylinux_2_17_aarch64"},{"target":"musllinux x86_64","artifact":"musllinux-x86_64","runner":"ubuntu-24.04","image":"quay.io/pypa/musllinux_1_2_x86_64:2026.11.07-1@sha256:cf82db9d8dc8c5c2cb27f422208baf266ebc8ad70be4ab1bc79bcc8807a6432d","tag":"py3-none-musllinux_1_2_x86_64"}]') }}
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
