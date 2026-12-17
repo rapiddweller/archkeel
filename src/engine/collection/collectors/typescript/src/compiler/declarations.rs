@@ -281,12 +281,17 @@ impl Holders {
     }
 
     fn note_write(&mut self, checker: &mut tsrs_checker::Checker, node: P<Node>) {
-        if node.kind() == Kind::Identifier
-            && tsrs_ast::is_write_access(node)
-            && let Some(symbol) = checker.get_symbol_at_location_exported(node)
-        {
-            self.written.insert(symbol);
+        if node.kind() != Kind::Identifier || !tsrs_ast::is_write_access(node) {
+            return;
         }
+        // The name of a shorthand property binds the property, not the variable that it writes.
+        let symbol = match node.parent() {
+            Some(parent) if parent.kind() == Kind::ShorthandPropertyAssignment => {
+                checker.get_shorthand_assignment_value_symbol(Some(parent))
+            }
+            _ => checker.get_symbol_at_location_exported(node),
+        };
+        self.written.extend(symbol);
     }
 
     fn anchor_unwritten(

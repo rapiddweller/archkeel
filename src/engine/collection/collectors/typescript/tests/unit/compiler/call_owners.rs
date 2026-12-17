@@ -57,18 +57,21 @@ fn a_let_function_is_a_target_until_its_file_writes_it() {
             "src/a.ts",
             "export let kept = (x: number): number => x\n\
              export let moved = (x: number): number => x\n\
-             moved = (x: number): number => x + 1\n",
+             moved = (x: number): number => x + 1\n\
+             export let shorthand = (x: number): number => x\n\
+             ;({ shorthand } = { shorthand: (x: number): number => x + 1 })\n",
         ),
         (
             "src/b.ts",
-            "import { kept, moved } from './a.js'\n\
-             export function use(): number { return kept(1) + moved(2) }\n",
+            "import { kept, moved, shorthand } from './a.js'\n\
+             export function use(): number { return kept(1) + moved(2) + shorthand(3) }\n",
         ),
     ]);
     assert!(call_of(&calls, "kept")["target"].is_object());
     let moved = call_of(&calls, "moved");
     assert!(moved["target"].is_null());
     assert_eq!(moved["unresolved"], "target_not_indexed");
+    assert!(call_of(&calls, "shorthand")["target"].is_null());
 }
 
 #[test]
