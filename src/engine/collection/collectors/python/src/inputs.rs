@@ -54,5 +54,5 @@ pub(crate) fn inputs(
 }
 
 #[cfg(test)]
-#[path = "inputs_tests.rs"]
+#[path = "../tests/unit/inputs_tests.rs"]
 mod tests;

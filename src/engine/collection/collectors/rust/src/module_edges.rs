@@ -439,5 +439,5 @@ fn module_record(
 }
 
 #[cfg(test)]
-#[path = "module_edges_tests.rs"]
+#[path = "../tests/unit/module_edges_tests.rs"]
 mod tests;

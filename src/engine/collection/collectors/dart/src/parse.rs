@@ -395,5 +395,5 @@ fn line_end(data: &[u8], from: usize) -> Option<usize> {
 }
 
 #[cfg(test)]
-#[path = "parse_tests.rs"]
+#[path = "../tests/unit/parse_tests.rs"]
 mod tests;

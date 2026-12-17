@@ -325,5 +325,5 @@ fn overload_write(expr: &Expr) -> Option<&str> {
 }
 
 #[cfg(test)]
-#[path = "module_uses_tests.rs"]
+#[path = "../../tests/unit/survey/module_uses_tests.rs"]
 mod tests;

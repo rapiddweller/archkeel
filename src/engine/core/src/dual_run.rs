@@ -482,10 +482,10 @@ fn ingest(engine: &mut Engine, reply: ReplyInput) -> ReplyCheck {
 }
 
 #[cfg(test)]
-#[path = "dual_run_tests.rs"]
+#[path = "../tests/unit/dual_run_tests.rs"]
 mod tests;
 
 #[cfg(test)]
 #[cfg(test)]
-#[path = "hostile_tests.rs"]
+#[path = "../tests/unit/hostile_tests.rs"]
 mod hostile_tests;

@@ -16,5 +16,5 @@ pub(crate) fn normalize(path: &str) -> Option<String> {
 }
 
 #[cfg(test)]
-#[path = "paths_tests.rs"]
+#[path = "../tests/unit/paths_tests.rs"]
 mod tests;

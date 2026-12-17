@@ -96,5 +96,5 @@ fn is_sys_modules(expression: &Expr) -> bool {
 }
 
 #[cfg(test)]
-#[path = "hazards_namespace_tests.rs"]
+#[path = "../../tests/unit/survey/hazards_namespace_tests.rs"]
 mod tests;

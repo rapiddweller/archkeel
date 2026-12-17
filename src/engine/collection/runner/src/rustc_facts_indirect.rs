@@ -492,5 +492,5 @@ fn observe_call(row: &Value, sites: &mut BTreeMap<IndirectSite, ObservedSite>) -
 }
 
 #[cfg(test)]
-#[path = "rustc_facts_indirect_tests.rs"]
+#[path = "../tests/unit/rustc_facts_indirect_tests.rs"]
 mod tests;

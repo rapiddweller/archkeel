@@ -126,5 +126,5 @@ pub(super) fn file_gap(rel: &str, reason: &str, title: String) -> Record<GapFact
 }
 
 #[cfg(test)]
-#[path = "failures_tests.rs"]
+#[path = "../../tests/unit/survey/failures_tests.rs"]
 mod tests;

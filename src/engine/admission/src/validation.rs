@@ -174,9 +174,9 @@ fn interface(facts: &Facts, block: &Validation) -> Result<(), String> {
 }
 
 #[cfg(test)]
-#[path = "validation_tests.rs"]
+#[path = "../tests/unit/validation_tests.rs"]
 mod tests;
 
 #[cfg(test)]
-#[path = "registered_tests.rs"]
+#[path = "../tests/unit/registered_tests.rs"]
 mod registered_tests;

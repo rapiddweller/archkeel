@@ -250,5 +250,5 @@ impl Place<'_> {
 }
 
 #[cfg(test)]
-#[path = "names_tests.rs"]
+#[path = "../../tests/unit/import_survey/names_tests.rs"]
 mod tests;

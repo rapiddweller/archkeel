@@ -401,5 +401,5 @@ fn apply(
 }
 
 #[cfg(test)]
-#[path = "trojan_horse_reach_tests.rs"]
+#[path = "../tests/unit/trojan_horse_reach_tests.rs"]
 mod tests;

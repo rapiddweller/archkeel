@@ -5,6 +5,7 @@
 //! One compiler program per measured TypeScript project.
 
 #[cfg(test)]
+#[path = "../tests/unit/compiler/current.rs"]
 mod current;
 mod declarations;
 mod imports;
@@ -16,6 +17,7 @@ mod pages;
 mod project;
 mod runtime;
 #[cfg(test)]
+#[path = "../tests/unit/compiler/tests.rs"]
 mod tests;
 
 use archkeel_facts::envelope::CollectorFailure;

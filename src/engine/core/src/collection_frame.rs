@@ -364,5 +364,5 @@ pub(crate) fn discovered(
 }
 
 #[cfg(test)]
-#[path = "frame_parts_tests.rs"]
+#[path = "../tests/unit/frame_parts_tests.rs"]
 mod tests;

@@ -105,8 +105,11 @@ pub fn typed_reply(
 }
 
 #[cfg(test)]
+#[path = "../tests/unit/assembly_identity_tests.rs"]
 mod assembly_identity_tests;
 #[cfg(test)]
+#[path = "../tests/unit/assembly_tests.rs"]
 mod assembly_tests;
 #[cfg(test)]
+#[path = "../tests/unit/bound_names_tests.rs"]
 mod bound_names_tests;

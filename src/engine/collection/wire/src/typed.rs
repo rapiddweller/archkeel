@@ -109,5 +109,5 @@ pub fn assemble(
 }
 
 #[cfg(test)]
-#[path = "typed_tests.rs"]
+#[path = "../tests/unit/typed_tests.rs"]
 mod tests;

@@ -389,5 +389,5 @@ impl<'a> Bind<'a> for Walk {
 }
 
 #[cfg(test)]
-#[path = "bound_tests.rs"]
+#[path = "../../tests/unit/survey/bound_tests.rs"]
 mod tests;

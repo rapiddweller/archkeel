@@ -327,5 +327,5 @@ fn missing_coverage(evidence: &Graph, symbols: &Symbols, binding: &str) -> (bool
 }
 
 #[cfg(test)]
-#[path = "signature_relation_tests.rs"]
+#[path = "../tests/unit/signature_relation_tests.rs"]
 mod tests;

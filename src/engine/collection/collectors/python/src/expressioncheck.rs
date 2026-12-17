@@ -264,5 +264,5 @@ pub(super) fn grouped_star(source: &str, work: &mut Work) -> bool {
 }
 
 #[cfg(test)]
-#[path = "expressioncheck_tests.rs"]
+#[path = "../tests/unit/expressioncheck_tests.rs"]
 mod tests;

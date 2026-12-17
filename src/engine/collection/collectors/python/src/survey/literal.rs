@@ -211,5 +211,5 @@ pub(super) fn resolve_relative(name: &str, package: &str) -> Option<String> {
 }
 
 #[cfg(test)]
-#[path = "literal_tests.rs"]
+#[path = "../../tests/unit/survey/literal_tests.rs"]
 mod tests;

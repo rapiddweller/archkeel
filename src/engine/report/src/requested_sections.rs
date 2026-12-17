@@ -140,14 +140,5 @@ impl Section {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::Section;
-
-    #[test]
-    fn each_section_name_selects_only_that_section() {
-        for &section in Section::ALL {
-            assert_eq!(Section::of_name(section.name()), Some(section));
-        }
-        assert_eq!(Section::of_name("transitive_paths"), None);
-    }
-}
+#[path = "../tests/unit/requested_sections_tests.rs"]
+mod tests;

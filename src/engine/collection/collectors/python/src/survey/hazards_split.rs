@@ -17,7 +17,7 @@ use super::literal::{Load, Loader};
 use crate::module::Module;
 
 #[cfg(test)]
-#[path = "inert_texts_tests.rs"]
+#[path = "../../tests/unit/survey/inert_texts_tests.rs"]
 mod inert_texts_tests;
 
 type Split = (Vec<(usize, Load)>, Vec<(usize, Site)>);

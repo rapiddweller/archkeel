@@ -52,9 +52,11 @@ mod node_parse;
 mod node_schema;
 mod node_uml;
 #[cfg(test)]
+#[path = "../tests/unit/node_uml_tests.rs"]
 mod node_uml_tests;
 mod node_write;
 #[cfg(test)]
+#[path = "../tests/unit/scoped_limit_tests.rs"]
 mod scoped_limit_tests;
 mod writer;
 pub use writer::{edit_contract, tree_revision, ContractStore, Receipt, WriteError, WriteFailure};

@@ -195,9 +195,9 @@ fn backed(mut cycle: Cycle, module_cycles: &[Cycle], package_of: &HashMap<&str, 
 }
 
 #[cfg(test)]
-#[path = "cycles_tests.rs"]
+#[path = "../tests/unit/cycles_tests.rs"]
 mod tests;
 
 #[cfg(test)]
-#[path = "facade_cycle_tests.rs"]
+#[path = "../tests/unit/facade_cycle_tests.rs"]
 mod facade_cycle_tests;

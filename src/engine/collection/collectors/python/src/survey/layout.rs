@@ -259,5 +259,5 @@ pub(super) fn problems(problems: &BTreeSet<String>) -> Vec<Record<GapFact>> {
 }
 
 #[cfg(test)]
-#[path = "layout_tests.rs"]
+#[path = "../../tests/unit/survey/layout_tests.rs"]
 mod tests;

@@ -204,5 +204,5 @@ pub(in crate::survey) fn exposed(
 }
 
 #[cfg(test)]
-#[path = "hazards_bind_tests.rs"]
+#[path = "../../tests/unit/survey/hazards_bind_tests.rs"]
 mod tests;

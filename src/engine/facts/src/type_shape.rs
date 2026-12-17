@@ -223,5 +223,5 @@ impl TypeShape {
 }
 
 #[cfg(test)]
-#[path = "type_shape_tests.rs"]
+#[path = "../tests/unit/type_shape_tests.rs"]
 mod tests;

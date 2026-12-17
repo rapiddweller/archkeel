@@ -104,5 +104,5 @@ pub(crate) fn is_blank(raw: &[u8]) -> bool {
 }
 
 #[cfg(test)]
-#[path = "characters_tests.rs"]
+#[path = "../tests/unit/characters_tests.rs"]
 mod tests;

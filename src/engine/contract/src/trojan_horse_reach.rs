@@ -291,9 +291,9 @@ fn prefixes(item: &Object, key: &str, label: &str) -> Parsed<Vec<Package>> {
 }
 
 #[cfg(test)]
-#[path = "trojan_horse_reach_tests.rs"]
+#[path = "../tests/unit/trojan_horse_reach_tests.rs"]
 mod tests;
 
 #[cfg(test)]
-#[path = "user_code_tests.rs"]
+#[path = "../tests/unit/user_code_tests.rs"]
 mod user_code_tests;

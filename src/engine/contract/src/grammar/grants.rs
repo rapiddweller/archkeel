@@ -475,5 +475,5 @@ pub(crate) fn grants(
 }
 
 #[cfg(test)]
-#[path = "grants_tests.rs"]
+#[path = "../../tests/unit/grammar/grants_tests.rs"]
 mod tests;

@@ -29,5 +29,5 @@ pub(crate) fn is_test_source(path: &str) -> bool {
 }
 
 #[cfg(test)]
-#[path = "test_sources_tests.rs"]
+#[path = "../tests/unit/test_sources_tests.rs"]
 mod tests;

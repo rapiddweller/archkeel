@@ -480,5 +480,5 @@ impl Signal {
 }
 
 #[cfg(test)]
-#[path = "vocab_tests.rs"]
+#[path = "../tests/unit/vocab_tests.rs"]
 mod tests;

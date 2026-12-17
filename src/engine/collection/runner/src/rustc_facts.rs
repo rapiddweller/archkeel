@@ -493,5 +493,5 @@ pub(super) fn produce_for_scan(
 }
 
 #[cfg(test)]
-#[path = "rustc_facts_tests.rs"]
+#[path = "../tests/unit/rustc_facts_tests.rs"]
 mod tests;

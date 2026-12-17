@@ -69,5 +69,5 @@ fn same_profile(base: Option<&str>, candidate: Option<&str>) -> Result<(), Strin
 }
 
 #[cfg(test)]
-#[path = "base_tests.rs"]
+#[path = "../tests/unit/base_tests.rs"]
 mod tests;

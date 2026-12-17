@@ -171,9 +171,9 @@ fn remap_edge(edge: &mut Edge, remapped: &HashMap<String, Option<String>>) {
 }
 
 #[cfg(test)]
-#[path = "../uml_inventory_tests.rs"]
+#[path = "../../tests/unit/uml_inventory_tests.rs"]
 mod tests;
 
 #[cfg(test)]
-#[path = "../uml_symbols_tests.rs"]
+#[path = "../../tests/unit/uml_symbols_tests.rs"]
 mod base_tests;

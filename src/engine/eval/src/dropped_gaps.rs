@@ -41,5 +41,5 @@ pub(crate) fn holds(model: &Model, gap: &PairGap, rule: &Rule, reading: &Reads<'
 }
 
 #[cfg(test)]
-#[path = "dropped_gaps_tests.rs"]
+#[path = "../tests/unit/dropped_gaps_tests.rs"]
 mod tests;

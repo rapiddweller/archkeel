@@ -346,24 +346,5 @@ pub(super) fn written_rows(rows: &mut Vec<AuditRow>, rule: &str, reason: &Reason
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn written_cause_does_not_invent_compiler_attribution() {
-        let evidence = vec!["EVD-1".to_owned()];
-        for (cause, expected) in [
-            (None, "cause_not_recorded"),
-            (
-                Some(UnresolvedCause::MissingCompilerBinding),
-                "missing_compiler_binding",
-            ),
-        ] {
-            let row = AuditRow::written("R", "app.a", Some("T"), cause, &evidence, Some("site"));
-            let json = serde_json::to_value(row).unwrap();
-            assert_eq!(json["written_cause"], expected);
-            assert_eq!(json["evidence"], serde_json::json!(["EVD-1"]));
-            assert_eq!(json["id"], "site");
-        }
-    }
-}
+#[path = "../../../tests/unit/ruling/explain/audit_tests.rs"]
+mod tests;

@@ -315,21 +315,21 @@ pub(crate) fn gap_rows(found: &Survey) -> std::collections::BTreeMap<String, usi
 }
 
 #[cfg(test)]
-#[path = "import_survey/survey_tests.rs"]
+#[path = "../tests/unit/import_survey/survey_tests.rs"]
 pub(crate) mod tests;
 
 #[cfg(test)]
-#[path = "import_survey/survey_package_tests.rs"]
+#[path = "../tests/unit/import_survey/survey_package_tests.rs"]
 mod package_tests;
 
 #[cfg(test)]
-#[path = "import_survey/import_forms_tests.rs"]
+#[path = "../tests/unit/import_survey/import_forms_tests.rs"]
 mod import_forms_tests;
 
 #[cfg(test)]
-#[path = "import_survey/plant_tests.rs"]
+#[path = "../tests/unit/import_survey/plant_tests.rs"]
 mod plant_tests;
 
 #[cfg(test)]
-#[path = "import_survey/review_tests.rs"]
+#[path = "../tests/unit/import_survey/review_tests.rs"]
 mod review_tests;

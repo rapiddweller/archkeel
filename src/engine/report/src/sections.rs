@@ -14,7 +14,7 @@ use serde_json::{json, Value};
 use crate::requested_sections::Section;
 
 #[cfg(test)]
-#[path = "interface_row_tests.rs"]
+#[path = "../tests/unit/interface_row_tests.rs"]
 mod interface_row_tests;
 /// One requested section and its rows or the reason that it has none.
 pub type SectionAnswer = (Section, Result<Vec<Value>, String>);

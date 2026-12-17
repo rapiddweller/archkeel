@@ -434,5 +434,5 @@ impl Files {
 }
 
 #[cfg(test)]
-#[path = "outside_tests.rs"]
+#[path = "../../tests/unit/survey/outside_tests.rs"]
 mod tests;

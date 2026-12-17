@@ -445,9 +445,9 @@ fn join_refusal_text<'a>(
 }
 
 #[cfg(test)]
-#[path = "engine_tests.rs"]
+#[path = "../tests/unit/engine_tests.rs"]
 pub(crate) mod tests;
 
 #[cfg(test)]
-#[path = "import_level_tests.rs"]
+#[path = "../tests/unit/import_level_tests.rs"]
 pub(crate) mod import_level;

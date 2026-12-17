@@ -206,5 +206,5 @@ fn bare_builtin(func: &Expr, binders: &Binders) -> bool {
 }
 
 #[cfg(test)]
-#[path = "namespace_tests.rs"]
+#[path = "../../tests/unit/survey/namespace_tests.rs"]
 mod tests;

@@ -245,5 +245,5 @@ fn failed_after_write(cause: Cause, file: String, message: String) -> EditResult
 }
 
 #[cfg(test)]
-#[path = "contract_edit_unit_tests.rs"]
+#[path = "../tests/unit/contract_edit_unit_tests.rs"]
 mod tests;

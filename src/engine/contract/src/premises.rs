@@ -122,5 +122,5 @@ fn one(raw: &Json, label: &str) -> Parsed<DeclaredPremise> {
 }
 
 #[cfg(test)]
-#[path = "premises_tests.rs"]
+#[path = "../tests/unit/premises_tests.rs"]
 mod tests;

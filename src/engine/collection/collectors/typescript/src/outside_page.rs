@@ -461,5 +461,5 @@ fn find(haystack: &[u8], needle: &[u8], from: usize) -> Option<usize> {
 }
 
 #[cfg(test)]
-#[path = "outside_page_tests.rs"]
+#[path = "../tests/unit/outside_page_tests.rs"]
 mod tests;

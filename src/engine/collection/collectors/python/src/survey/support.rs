@@ -188,5 +188,5 @@ impl Support {
 }
 
 #[cfg(test)]
-#[path = "support_tests.rs"]
+#[path = "../../tests/unit/survey/support_tests.rs"]
 mod tests;

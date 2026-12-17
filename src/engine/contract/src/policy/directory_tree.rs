@@ -422,12 +422,12 @@ fn node_error(path: &str, error: ParseError) -> TreeError {
 }
 
 #[cfg(test)]
-#[path = "directory_tree_tests.rs"]
+#[path = "../../tests/unit/policy/directory_tree_tests.rs"]
 mod tests;
 
 #[cfg(test)]
-#[path = "directory_tree_exclude_tests.rs"]
+#[path = "../../tests/unit/policy/directory_tree_exclude_tests.rs"]
 mod exclude_tests;
 #[cfg(test)]
-#[path = "directory_tree6_tests.rs"]
+#[path = "../../tests/unit/policy/directory_tree6_tests.rs"]
 mod tests6;

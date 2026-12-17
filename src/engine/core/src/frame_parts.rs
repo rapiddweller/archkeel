@@ -290,5 +290,5 @@ mod phase_timings;
 pub(crate) use phase_timings::Phases;
 
 #[cfg(test)]
-#[path = "phases_tests.rs"]
+#[path = "../tests/unit/phases_tests.rs"]
 mod phases_tests;

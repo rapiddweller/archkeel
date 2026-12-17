@@ -431,5 +431,5 @@ mod gates;
 mod use_items;
 
 #[cfg(test)]
-#[path = "scan_tests.rs"]
+#[path = "../tests/unit/scan_tests.rs"]
 mod tests;

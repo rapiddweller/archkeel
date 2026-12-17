@@ -483,9 +483,9 @@ fn package_dirs(files: &[String], source: &mut SourceTree) -> Vec<String> {
 }
 
 #[cfg(test)]
-#[path = "collect_tests.rs"]
+#[path = "../tests/unit/collect_tests.rs"]
 pub(crate) mod tests;
 
 #[cfg(test)]
-#[path = "collect_reach_tests.rs"]
+#[path = "../tests/unit/collect_reach_tests.rs"]
 mod reach_tests;

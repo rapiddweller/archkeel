@@ -470,9 +470,9 @@ impl Model {
 }
 
 #[cfg(test)]
-#[path = "model_tests.rs"]
+#[path = "../tests/unit/model_tests.rs"]
 mod tests;
 
 #[cfg(test)]
-#[path = "tree_tests.rs"]
+#[path = "../tests/unit/tree_tests.rs"]
 mod relationship_tests;

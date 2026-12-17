@@ -148,5 +148,5 @@ fn word_gaps(found: &PubspecWords, gaps: &mut Gaps) {
 }
 
 #[cfg(test)]
-#[path = "package_tests.rs"]
+#[path = "../../tests/unit/import_survey/package_tests.rs"]
 mod tests;

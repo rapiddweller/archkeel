@@ -494,5 +494,5 @@ fn unknown_rows(
 static NO_CYCLES: BTreeMap<String, CyclesPart> = BTreeMap::new();
 
 #[cfg(test)]
-#[path = "tests.rs"]
+#[path = "../../tests/unit/verification/tests.rs"]
 mod tests;

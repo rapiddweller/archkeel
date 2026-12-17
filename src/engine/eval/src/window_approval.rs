@@ -384,5 +384,5 @@ fn kind_of(kind: RuntimeSiteKind) -> WindowKind {
 }
 
 #[cfg(test)]
-#[path = "window_approval_tests.rs"]
+#[path = "../tests/unit/window_approval_tests.rs"]
 mod tests;

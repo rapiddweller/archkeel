@@ -487,5 +487,5 @@ fn merge_part_fields(
 }
 
 #[cfg(test)]
-#[path = "join_tests.rs"]
+#[path = "../../tests/unit/graph/join_tests.rs"]
 pub(super) mod tests;

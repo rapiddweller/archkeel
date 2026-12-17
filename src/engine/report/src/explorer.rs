@@ -464,5 +464,5 @@ fn project(
 }
 
 #[cfg(test)]
-#[path = "explorer_tests.rs"]
+#[path = "../tests/unit/explorer_tests.rs"]
 mod tests;

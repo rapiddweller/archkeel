@@ -294,8 +294,8 @@ fn commit(
 }
 
 #[cfg(test)]
-#[path = "writer_snapshot_tests.rs"]
+#[path = "../tests/unit/writer_snapshot_tests.rs"]
 mod snapshot_tests;
 #[cfg(test)]
-#[path = "writer_tests.rs"]
+#[path = "../tests/unit/writer_tests.rs"]
 mod tests;

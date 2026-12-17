@@ -52,5 +52,5 @@ pub(crate) fn rule_windows(model: &Model, rule: &Rule) -> Vec<String> {
 }
 
 #[cfg(test)]
-#[path = "window_effects_tests.rs"]
+#[path = "../tests/unit/window_effects_tests.rs"]
 mod tests;

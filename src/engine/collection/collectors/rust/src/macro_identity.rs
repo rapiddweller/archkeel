@@ -124,5 +124,5 @@ pub(crate) fn proven(
 }
 
 #[cfg(test)]
-#[path = "macro_identity_tests.rs"]
+#[path = "../tests/unit/macro_identity_tests.rs"]
 mod tests;

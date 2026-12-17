@@ -384,5 +384,5 @@ fn relative_text(path: &Path) -> String {
 pub(crate) mod listing;
 
 #[cfg(test)]
-#[path = "source_tree_tests.rs"]
+#[path = "../tests/unit/source_tree_tests.rs"]
 mod tests;

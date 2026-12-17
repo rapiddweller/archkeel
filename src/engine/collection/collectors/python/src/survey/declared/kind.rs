@@ -496,5 +496,5 @@ pub(super) fn imported(base: &Expr, reading: &Reading<'_>) -> Option<(String, St
 }
 
 #[cfg(test)]
-#[path = "kind_tests.rs"]
+#[path = "../../../tests/unit/survey/declared/kind_tests.rs"]
 mod tests;

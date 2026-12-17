@@ -241,5 +241,5 @@ pub(crate) fn part_at(parts: &[Part], dir: &str) -> Result<usize, String> {
 }
 
 #[cfg(test)]
-#[path = "part_tests.rs"]
+#[path = "../tests/unit/part_tests.rs"]
 mod tests;
