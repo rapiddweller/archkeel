@@ -1,6 +1,6 @@
 # AD-4407: Reuse language resolvers for code navigation
 
-**Status.** Owner decision. Alexander Kell, 17 December 2026.
+**Status.** Owner decision, 17 December 2026. **Owner:** Alexander Kell.
 Extends [AD-4107](ad-4107-govern-structural-boundaries.md) for navigation evidence.
 The #2714 series stays frozen.
 
@@ -17,22 +17,53 @@ Keep ambiguity, incomplete collection and unsupported capability explicit.
 
 | Language | Authorized producer | Boundary |
 | --- | --- | --- |
-| Rust | Bind rust-analyzer through pinned `ra_ap_*` crates for navigation. | Keep rustc for verification. Respect the operator's build permission. |
-| Python | Bind ty at a fixed Ruff commit inside the Python collector. | Tag navigation evidence separately. Preserve existing links when ty has no answer. |
-| TypeScript | Keep the embedded tsrs compiler. | Fix evidence loss before extending resolution. |
-| Dart | Use the analysis server when a compatible Dart SDK is present. | Otherwise report an explicit capability gap. Do not fetch an SDK during a scan. |
+| Rust | Use rust-analyzer as the navigation producer through pinned `ra_ap_*` crates. | Keep rustc for verification. Respect the operator's build permission. |
+| Python | Use ty as the navigation producer. Pin Ruff at `650cd513d4cb3f50c2694b68a895e2a5e86854f1`. | Preserve proven links and their witnesses. |
+| TypeScript | Keep the embedded tsrs compiler. | Fix evidence loss first. Trace missing sites and targets before extending resolution. |
+| Dart | Use the analysis server when a compatible Dart SDK is installed. | Otherwise report an explicit capability gap. Do not fetch an SDK during a scan. |
 
 These are decisions, not claims that the integrations have shipped. Navigation
 evidence never becomes a binding proof without a separate architect decision.
 An unresolved observation alone is not a violation or an UNKNOWN verdict.
 Eval decides whether missing evidence affects a binding decision.
 
-First recover the evidence that Explorer already has. Of 1,349 confirmed call lines,
-`call_paths` returned 379 with a resolution and 48 without one. Only `query_graph`
-returned another 76.
+### Resolver integration (binding requirements)
+
+1. **Restrict each dependency to its language collector.** Define an
+   `external_dependency_scope` rule for each resolver dependency, including
+   the Dart server bridge. Allow only the owning collector. An import by any
+   other component must FAIL. Follow `EXTERNAL-TSRS-*` in the
+   [root contract](../../../.archkeel.json). Schema 6 permits rules only at
+   the root. List new permissions under **Architect confirmation needed**.
+   Keep each adapter private to its collector crate. Publish only the typed
+   FACTS reply. No resolver type may enter FACTS, Model, Eval, Report or the shell.
+2. **Preserve the trust class.** Map each result to the existing FACTS call,
+   reference, import or symbol record. Keep the location, producer, pinned
+   version and trust class. Extend FACTS only when no existing record can
+   express the result. Document the missing meaning. Admission must keep
+   navigation evidence separate from compiler evidence and binding proof.
+3. **Remove 100% of the replaced implementation.** In each language's final
+   integration PR, remove all replaced code, duplicate indexes, obsolete
+   tests, helpers, parameters, contract entries and documentation. Keep no
+   fallback or feature flag for the old path. For each retained part, name
+   the case the resolver does not cover and the consumer that needs it.
+   List the deleted modules and functions. Include `git grep` results showing
+   no remaining references, the self-check and a before-and-after recall
+   comparison on the same sites. Show that no evidence was lost.
+
+### Recover existing evidence first
+
+The baseline had 1,349 confirmed call lines. `call_paths` returned 379 with a
+resolution and 48 without one. Only `query_graph` returned another 76.
 The last two groups need no language resolver. A query-only experiment returned all 503
 graph sites with a resolution. It lost no baseline site. **846 call lines still lack
 a matching graph link.** A written call can exist without that link.
+
+[PR #2868](https://github.com/rapiddweller/archkeel/pull/2868) raised Immer
+call recall from 231/370 (62.4%) to 350/370 (94.6%) with the same tsrs compiler.
+The collector kept callers in object literals and targets for `let` functions
+whose bindings never change. This comparison uses 370 sites from the TypeScript
+5.9.3 checker. The broader sample below uses 242 Immer call lines.
 
 The largest gap is Rust. For navigation without a build, require a reproducible
 workspace without executing project code. Do not retry a verification refusal
@@ -68,21 +99,22 @@ without proving which implementation runs.
 ## AD-3245 answers
 
 Apply [AD-3245](ad-3245-evaluate-existing-tools-before-building-generic-capability.md)
-to **replacement** of a production responsibility. The owner exempts an additional
-evidence producer from the requirement to remove existing code completely.
-The guarantees still apply. The table evaluates replacement of existing evidence
+to **replacement** of a production responsibility. A new navigation producer
+can add evidence without replacing a separate proof. The removal requirement
+above applies to every responsibility it takes over. The guarantees still
+apply. The table evaluates replacement of existing evidence
 and proof, not just acquisition of navigation data. “Conditional” requires fixed
 inputs and an explicit coverage check.
 
 | Language and candidate | Established, deterministic for this use? | Removes our implementation completely? | Preserves evidence and UNKNOWN? | Lower total cost? | Choice |
 | --- | --- | --- | --- | --- | --- |
 | Python: ty | Established server; conditional repeatability | No: misses existing sites and lacks binding witnesses | No: a type result does not prove alias safety | Unproven: private Rust API | Navigation producer |
-| Python: Pyright | Established; conditional on environment and stubs | No: misses an alias in reverse search | No: no proof for opaque operands | No demonstrated saving with Node | **B**: cross-check ty |
+| Python: Pyright | Established; conditional on environment and stubs | No: misses an alias in reverse search | No: no proof for opaque operands | No demonstrated saving with Node | Cross-check ty |
 | Python: Jedi | Established; conditional on interpreter and paths | No: loses existing links | No: inference can return alternatives | No demonstrated saving with a Python worker | Benchmark only |
-| Rust: rustc facts | Yes, for the validated build and configuration | No: retains written sites and receipt validation | Yes, within the admitted scope | Already in use; builds can be expensive | **C**: keep the current path |
+| Rust: rustc facts | Yes, for the validated build and configuration | No: retains written sites and receipt validation | Yes, within the admitted scope | Already in use; builds can be expensive | Verification producer |
 | Rust: rust-analyzer | Established; conditional on the loaded crate graph | No: cannot replace compiler receipts | No: no equivalent build or macro coverage | Unproven: workspace loading, size and startup | Navigation producer |
-| TypeScript: tsrs | Yes, pinned compiler and host inputs | Yes for compiler semantics; retain evidence mapping | Yes within the existing contract | Yes versus a second runtime | **A**: retain the existing producer |
-| TypeScript: tsserver | Established; conditional on project readiness | No: no drop-in snapshot host or admission | No: references include other static targets | No demonstrated saving with Node | **B**: reference oracle |
+| TypeScript: tsrs | Yes, pinned compiler and host inputs | Yes for compiler semantics; retain evidence mapping | Yes within the existing contract | Yes versus a second runtime | Keep the existing producer |
+| TypeScript: tsserver | Established; conditional on project readiness | No: no drop-in snapshot host or admission | No: references include other static targets | No demonstrated saving with Node | Reference oracle |
 | TypeScript: tsgo | Tested preview; repeatability unproven | No: still needs the host and admission | No: target conflicts remain | Unproven despite fast queries | Benchmark only |
 | Dart: analysis server | Established; conditional on SDK and packages | No: no call resolver to remove; ownership rules remain | No: one SDK configuration cannot cover all directives | Use an installed SDK only | Navigation producer when available |
 
@@ -233,8 +265,9 @@ ty selected Python 3.10 for HTTPX and 3.11 for ArchKeel on Darwin. It reported
 `Unknown` for `enum.property` in the 3.10 stubs. The logs do not establish
 whether this affected recall. ty and Pyright agreed on all 583 import probes.
 
-The replacement boundary is target selection in `python/src/survey/call_navigation.rs`
-and its private `navigation_exports.rs`. A complete replacement must supply
+The Python replacement scope includes target selection in `survey/call_navigation.rs`,
+its private `navigation_exports.rs`, the classification that ty replaces in
+`survey/call_count.rs` and duplicate import indexes. A complete replacement must supply
 import, star-export and construction witnesses, not only destination files.
 Keep site collection, dead-site checks, evidence IDs and candidate admission.
 Current [navigation facts](../../../src/engine/facts/src/nested_navigation.rs)
