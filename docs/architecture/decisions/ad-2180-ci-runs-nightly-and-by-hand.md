@@ -41,3 +41,5 @@ Revert when the owner says, at the latest before the 5.0 release run.
 3. Restore `enforce_admins` on `main`.
 
 The owner does steps 2 and 3 after the automatic PR trigger is available again.
+
+**Amendment.** Full now runs the Windows cache job on its nightly main schedule. It does not run by dispatch.

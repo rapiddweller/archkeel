@@ -56,14 +56,13 @@ def _jobs(workflow: str) -> dict[str, str]:
 
 def test_workflow_inventory_has_only_the_reviewed_triggers() -> None:
     expected = {
-        "area-checks.yml": {"workflow_call", "workflow_dispatch"},
-        "ci.yml": {"push", "schedule", "workflow_dispatch"},
+        "area-checks.yml": {"workflow_call"},
+        "ci.yml": {"push", "workflow_dispatch"},
         "full-verification.yml": {"schedule", "workflow_call", "workflow_dispatch"},
         "main-build.yml": {"workflow_dispatch"},
         "native-wheels.yml": {"workflow_call"},
         "pr-gate.yml": {"pull_request", "workflow_dispatch"},
         "release.yml": {"push"},
-        "windows-cache.yml": {"schedule", "workflow_dispatch"},
     }
     found = {}
     for path in (ROOT / ".github/workflows").iterdir():
@@ -173,18 +172,29 @@ def test_each_aggregate_needs_every_job_and_fails_closed(workflow: str, aggregat
     needs = re.search(r"needs: \[(.+)\]|needs:\n((?:      - .+\n)+)", body)
     assert needs is not None
     listed = re.findall(r"\w[\w-]*", needs[1] or needs[2])
-    # AD-1223: the main build publication is not required.
-    assert set(listed) == set(jobs) - {aggregate, "publish-main-build"}
+    assert set(listed) == set(jobs) - {aggregate}
     script = dedent(body.split("        run: |\n", 1)[1])
-    ok = " ".join(["success"] * len(listed))
+    ok = " ".join(["success"] * (len(listed) - (workflow == "full-verification.yml")))
 
-    def run(results: str) -> subprocess.CompletedProcess[str]:
-        env = {**os.environ, "RESULTS": results}
+    def run(
+        results: str, scheduled: str = "false", windows: str = "skipped"
+    ) -> subprocess.CompletedProcess[str]:
+        env = {
+            **os.environ,
+            "RESULTS": results,
+            "WINDOWS_SCHEDULED": scheduled,
+            "WINDOWS_RESULT": windows,
+        }
         return subprocess.run(
             ["bash", "-eu", "-c", script], env=env, capture_output=True, text=True
         )
 
     assert run(ok).returncode == 0
+    if workflow == "full-verification.yml":
+        assert run(ok, "true", "success").returncode == 0
+        assert run(ok, "true", "skipped").returncode != 0
+        assert run(ok, "true", "failure").returncode != 0
+        assert run(ok, "false", "success").returncode != 0
     assert run("").returncode != 0
     # AD-736: the message names what happened; a cancelled run is not called a failure.
     results = {

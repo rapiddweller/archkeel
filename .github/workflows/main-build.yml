@@ -1,6 +1,6 @@
 name: Latest main build
 
-# AD-1223: the nightly Full run builds and publishes the main build. This workflow is the manual path.
+# AD-1223: this workflow owns publication of the latest main build.
 on:
   workflow_dispatch:
     inputs:
