@@ -8,9 +8,11 @@ use std::collections::BTreeMap;
 
 use ra_ap_hir::Semantics;
 use ra_ap_ide::{Analysis, FilePosition, GotoDefinitionConfig, RaFixtureConfig, TextSize};
+use ra_ap_ide_db::line_index::{LineIndex, WideEncoding};
 use ra_ap_ide_db::FileId;
 use ra_ap_syntax::ast::HasArgList;
 use ra_ap_syntax::{ast, AstNode};
+use triomphe::Arc;
 
 use serde::{Deserialize, Serialize};
 
@@ -38,16 +40,13 @@ const STACK_BYTES: usize = 8 << 20;
 
 /// A written call: its file and the offsets of its anchor and of its name.
 type Site = (FileId, TextSize, TextSize);
-/// Each scanned file by id: its path and its text.
-type Files<'a> = BTreeMap<FileId, (&'a str, &'a str)>;
+/// Each scanned file by id: its path and its line index.
+type Files<'a> = BTreeMap<FileId, (&'a str, Arc<LineIndex>)>;
 
 /// Every call and method call name of the scanned files, in file and offset order.
 pub(super) fn answers(loaded: &Loaded) -> Result<Vec<Answer>, String> {
-    let files: Files<'_> = loaded
-        .local
-        .iter()
-        .map(|(rel, id, text)| (*id, (rel.as_str(), text.as_str())))
-        .collect();
+    let analysis = loaded.host.analysis();
+    let files = indexed(loaded, &analysis)?;
     let sites = written_sites(loaded, &files);
     let threads = std::thread::available_parallelism()
         .map_or(1, usize::from)
@@ -55,7 +54,7 @@ pub(super) fn answers(loaded: &Loaded) -> Result<Vec<Answer>, String> {
         .min(sites.len().max(1));
     let size = sites.len().div_ceil(threads).max(1);
     if threads == 1 {
-        return resolve(&loaded.host.analysis(), &sites, &files);
+        return resolve(&analysis, &sites, &files);
     }
     // One snapshot of the one database for each range; the ranges join in order.
     let ranges: Vec<_> = sites
@@ -84,6 +83,16 @@ pub(super) fn answers(loaded: &Loaded) -> Result<Vec<Answer>, String> {
     })
 }
 
+/// The path and the line index of each scanned file, made once before any query thread starts.
+fn indexed<'a>(loaded: &'a Loaded, analysis: &Analysis) -> Result<Files<'a>, String> {
+    let mut files = Files::new();
+    for (rel, id) in &loaded.local {
+        let index = analysis.file_line_index(*id).map_err(cancelled)?;
+        files.insert(*id, (rel.as_str(), index));
+    }
+    Ok(files)
+}
+
 /// The written calls of each file, parsed as `goto_definition` parses: with the edition of the
 /// crate of the file, not the newest.
 fn written_sites(loaded: &Loaded, files: &Files<'_>) -> Vec<Site> {
@@ -108,7 +117,7 @@ fn resolve(analysis: &Analysis, sites: &[Site], files: &Files<'_>) -> Result<Vec
     };
     let mut found = Vec::with_capacity(sites.len());
     for &(id, anchor, name) in sites {
-        let Some(&(rel, text)) = files.get(&id) else {
+        let Some((rel, index)) = files.get(&id) else {
             continue;
         };
         let position = FilePosition {
@@ -121,16 +130,16 @@ fn resolve(analysis: &Analysis, sites: &[Site], files: &Files<'_>) -> Result<Vec
             .map(|range| range.info)
             .unwrap_or_default();
         let mut answer = Answer {
-            site: place(rel, text, anchor),
+            site: place(rel, index, anchor)?,
             local: Vec::new(),
             outside: 0,
         };
         for target in targets {
             let start = target.focus_range.unwrap_or(target.full_range).start();
             match files.get(&target.file_id) {
-                Some((file, body)) => answer
+                Some((file, index)) => answer
                     .local
-                    .push((place(file, body, start), target.name.as_str().to_owned())),
+                    .push((place(file, index, start)?, target.name.as_str().to_owned())),
                 None => answer.outside += 1,
             }
         }
@@ -159,20 +168,14 @@ fn written(node: ra_ap_syntax::SyntaxNode) -> Option<(TextSize, TextSize)> {
     Some((start, start))
 }
 
-fn place(rel: &str, text: &str, offset: TextSize) -> Place {
-    let offset = usize::from(offset).min(text.len());
-    let before = &text[..offset];
-    let line = before.matches('\n').count() + 1;
-    let column = before
-        .rfind('\n')
-        .map_or(before, |end| &before[end + 1..])
-        .chars()
-        .count();
-    (
-        rel.to_owned(),
-        i64::try_from(line).unwrap_or(i64::MAX),
-        i64::try_from(column).unwrap_or(i64::MAX),
-    )
+/// The 1-based line and the 0-based column in characters of `offset`, from the line index of
+/// rust-analyzer. An offset outside the file is a failure, never a guess.
+fn place(rel: &str, index: &LineIndex, offset: TextSize) -> Result<Place, String> {
+    let at = index
+        .try_line_col(offset)
+        .and_then(|at| index.to_wide(WideEncoding::Utf32, at))
+        .ok_or_else(|| format!("rust-analyzer gave a position outside {rel}"))?;
+    Ok((rel.to_owned(), i64::from(at.line) + 1, i64::from(at.col)))
 }
 
 fn cancelled(_: ra_ap_ide_db::base_db::salsa::Cancelled) -> String {
