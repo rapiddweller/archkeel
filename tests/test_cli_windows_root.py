@@ -163,6 +163,6 @@ def test_windows_an_escaping_config_junction_has_no_verdict(
         assert done.returncode == 2, done.stdout + done.stderr
         result = json.loads(done.stdout)
         assert result["outcome"] == "command_refused" and result["status"] is None, result
-        assert "cannot read escape/archkeel.toml" in result["refusal"]["message"]
+        assert "must be a relative path below the root" in result["refusal"]["message"], result
     finally:
         link.rmdir()
