@@ -1,14 +1,31 @@
 # AD-4407: Reuse language resolvers for code navigation
 
-**Status.** Draft for the owner. No change to a contract, dependency, collector or verdict.
-Applies [AD-3245](ad-3245-evaluate-existing-tools-before-building-generic-capability.md)
-and [AD-4107](ad-4107-govern-structural-boundaries.md). The #2714 series stays frozen.
+**Status.** Owner decision. Alexander Kell, 17 December 2026.
+Extends [AD-4107](ad-4107-govern-structural-boundaries.md) for navigation evidence.
+The #2714 series stays frozen.
 
-## Proposed decision
+## Decision
 
-Keep the embedded TypeScript compiler. Use ty and Pyright, rust-analyzer and the Dart
-analysis server as test oracles. An oracle checks a result outside the product.
-Do not ship these servers or translate their rules into Rust.
+**Measure deeply. Govern structurally. Prove selectively.** The contract defines
+what we govern. It does not define the limits of what we can observe.
+
+Navigation is category A: evidence acquisition. Exploration, discovery and impact
+analysis justify this evidence without a binding rule. Each language collector owns
+its resolver. Keep expensive analysis independently selectable. Pin the tool and
+its inputs. Run offline and deterministically. Record provenance and locations.
+Keep ambiguity, incomplete collection and unsupported capability explicit.
+
+| Language | Authorized producer | Boundary |
+| --- | --- | --- |
+| Rust | Bind rust-analyzer through pinned `ra_ap_*` crates for navigation. | Keep rustc for verification. Respect the operator's build permission. |
+| Python | Bind ty at a fixed Ruff commit inside the Python collector. | Tag navigation evidence separately. Preserve existing links when ty has no answer. |
+| TypeScript | Keep the embedded tsrs compiler. | Fix evidence loss before extending resolution. |
+| Dart | Use the analysis server when a compatible Dart SDK is present. | Otherwise report an explicit capability gap. Do not fetch an SDK during a scan. |
+
+These are decisions, not claims that the integrations have shipped. Navigation
+evidence never becomes a binding proof without a separate architect decision.
+An unresolved observation alone is not a violation or an UNKNOWN verdict.
+Eval decides whether missing evidence affects a binding decision.
 
 First recover the evidence that Explorer already has. Of 1,349 confirmed call lines,
 `call_paths` returned 379 with a resolution and 48 without one. Only `query_graph`
@@ -17,10 +34,9 @@ The last two groups need no language resolver. A query-only experiment returned 
 graph sites with a resolution. It lost no baseline site. **846 call lines still lack
 a matching graph link.** A written call can exist without that link.
 
-The largest gap is Rust. If the owner wants a production feasibility study, start with
-rust-analyzer for **navigation without a build**. Require a reproducible workspace without
-executing project code. Keep rustc as the only authority for compiler evidence. Do not
-give two resolvers the same question or retry a refusal with another resolver.
+The largest gap is Rust. For navigation without a build, require a reproducible
+workspace without executing project code. Do not retry a verification refusal
+with navigation evidence.
 
 ## What Serena does
 
@@ -51,21 +67,24 @@ without proving which implementation runs.
 
 ## AD-3245 answers
 
-The four questions concern replacement of the current production responsibility.
-“Conditional” requires fixed inputs and an explicit coverage check. It is not approval.
-One negative or unproven answer keeps the existing implementation.
+Apply [AD-3245](ad-3245-evaluate-existing-tools-before-building-generic-capability.md)
+to **replacement** of a production responsibility. The owner exempts an additional
+evidence producer from the requirement to remove existing code completely.
+The guarantees still apply. The table evaluates replacement of existing evidence
+and proof, not just acquisition of navigation data. “Conditional” requires fixed
+inputs and an explicit coverage check.
 
 | Language and candidate | Established, deterministic for this use? | Removes our implementation completely? | Preserves evidence and UNKNOWN? | Lower total cost? | Choice |
 | --- | --- | --- | --- | --- | --- |
-| Python: ty | Established server; conditional repeatability | No: misses existing sites and lacks binding witnesses | No: a type result does not prove alias safety | Unproven: private Rust API or another executable | **B**: primary Rust-based oracle |
+| Python: ty | Established server; conditional repeatability | No: misses existing sites and lacks binding witnesses | No: a type result does not prove alias safety | Unproven: private Rust API | Navigation producer |
 | Python: Pyright | Established; conditional on environment and stubs | No: misses an alias in reverse search | No: no proof for opaque operands | No demonstrated saving with Node | **B**: cross-check ty |
 | Python: Jedi | Established; conditional on interpreter and paths | No: loses existing links | No: inference can return alternatives | No demonstrated saving with a Python worker | Benchmark only |
 | Rust: rustc facts | Yes, for the validated build and configuration | No: retains written sites and receipt validation | Yes, within the admitted scope | Already in use; builds can be expensive | **C**: keep the current path |
-| Rust: rust-analyzer | Established; conditional on the loaded crate graph | No: cannot replace compiler receipts | No: no equivalent build or macro coverage | Unproven: workspace loading, size and startup | **B**: navigation oracle |
+| Rust: rust-analyzer | Established; conditional on the loaded crate graph | No: cannot replace compiler receipts | No: no equivalent build or macro coverage | Unproven: workspace loading, size and startup | Navigation producer |
 | TypeScript: tsrs | Yes, pinned compiler and host inputs | Yes for compiler semantics; retain evidence mapping | Yes within the existing contract | Yes versus a second runtime | **A**: retain the existing producer |
 | TypeScript: tsserver | Established; conditional on project readiness | No: no drop-in snapshot host or admission | No: references include other static targets | No demonstrated saving with Node | **B**: reference oracle |
 | TypeScript: tsgo | Tested preview; repeatability unproven | No: still needs the host and admission | No: target conflicts remain | Unproven despite fast queries | Benchmark only |
-| Dart: analysis server | Established; conditional on SDK and packages | No: no call resolver to remove; ownership rules remain | No: one SDK configuration cannot cover all directives | No demonstrated saving with the SDK | **B**: oracle pending an owner decision |
+| Dart: analysis server | Established; conditional on SDK and packages | No: no call resolver to remove; ownership rules remain | No: one SDK configuration cannot cover all directives | Use an installed SDK only | Navigation producer when available |
 
 ## Measured coverage
 
@@ -279,14 +298,14 @@ options. Pin generated inputs. Do not run package resolution during a scan.
 Use references and definition locations, including directive URIs. Absent or
 competing locations require a gap. Keep `directives.rs`, `import_survey/parts.rs`
 and the conditional import inventory. The [Dart contract](../../../src/engine/collection/collectors/dart/.archkeel.json)
-does not authorize resolved call facts. The owner must decide that scope first.
+at the measured revision does not grant call publication. Implement the decision
+through explicit contract permissions before publishing the new facts.
 
 ## Acceptance boundary
 
-**Delete nothing now.** No new candidate replaces an entire responsibility with
-the same guarantees at lower demonstrated cost. Do not grow a parallel resolver.
-If the owner approves a replacement, remove the old selection logic in the
-same change. Do not keep it as a fallback.
+Measure overlap before removing any existing evidence path. A producer can add
+navigation evidence without replacing the proof behind an existing edge.
+Do not implement language semantics again to remove an unresolved observation.
 
 1. Keep one producer per question inside the language collector. Preserve the
    source digest, tool and configuration identity, spans, alternatives and causes.
