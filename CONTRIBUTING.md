@@ -202,7 +202,7 @@ The gate decides the exit code. The full output is in
 ArchKeel checks the Rust source of `src/engine/` with its own core (AD-432). No file lists accepted
 gaps, no run is compared with an earlier run, and no label approves anything
 ([AD-1260](docs/architecture/decisions/ad-1260-the-self-check-gate-checks-one-run-and-compares-nothing.md)).
-The README badge shows the verdict counts of main.
+The `CI` badge in the README shows the last push run on main. That run includes `make self-check`.
 
 ```bash
 make self-check
