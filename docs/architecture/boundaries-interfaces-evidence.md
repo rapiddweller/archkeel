@@ -4,6 +4,10 @@
 The contract answers the first two questions. ArchKeel measures the third.
 Only Eval decides whether the evidence satisfies a binding rule.
 
+Evidence completeness and architecture conformity are independent. Collectors are not limited by
+contract rules: they extract the useful evidence that their tools can supply, and Eval requests only
+the precision a decision needs ([AD-4406](decisions/ad-4406-measure-deeply-govern-structurally-prove-selectively.md)).
+
 Use this page as the shared vocabulary for design, implementation and review.
 The [authorized contract tree](../../.archkeel.json) owns the decisions. This guide grants no access.
 The design recommendations below do not change the grammar or the verdicts.

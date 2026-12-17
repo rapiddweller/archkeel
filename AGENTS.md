@@ -1,6 +1,8 @@
 # AGENTS.md
 
-## Product mission: measure deeply, govern structurally
+## Product mission: Measure deeply. Govern structurally. Prove selectively.
+
+The contract defines what we govern. It does not define the limits of what we can observe.
 
 Follow [AD-4107](docs/architecture/decisions/ad-4107-govern-structural-boundaries.md)
 and the [shipbuilding map](docs/architecture/boundaries-interfaces-evidence.md).
@@ -14,13 +16,21 @@ Keep binding decisions, measurements, engineering observations and missing cover
 The release target is zero FAIL and zero UNKNOWN for binding decisions.
 FAIL > UNKNOWN > CONDITIONAL PASS (approved premises) > PASS. Absence requires coverage.
 
-### Stop before extending a language analyzer
+### Before extending language analysis ([AD-4406](docs/architecture/decisions/ad-4406-measure-deeply-govern-structurally-prove-selectively.md))
 
-1. Name the binding rule, the affected boundary and a real example that changes its decision.
-2. Identify the missing fact. Check existing evidence, the compiler and the language's one resolver first.
-3. If no binding decision needs more proof, keep the observation and stop.
-4. If missing evidence can change a decision, retain UNKNOWN with its cause and next action.
-5. After two failed approaches, stop and challenge the assumption before spending more effort.
+Classify the work first.
+
+- **A. Evidence acquisition.** The evidence is useful and not yet available. Improve the collector.
+  Use the compiler or parser first. No binding rule is needed.
+- **B. Architectural evaluation.** Name the rule, boundary, counting unit and missing fact.
+  If the evidence exists, implement in Eval. If missing evidence can change a decision, retain UNKNOWN
+  with its cause and next action.
+- **C. Semantic completeness.** The goal is to remove every unresolved reference or to copy compiler
+  work by heuristics. Stop and challenge.
+
+**Hydra stop rule.** After two failed approaches on one edge case, stop. Restate the requirement,
+name the decision that benefits, evaluate established tools, and decide if an explicit limit is
+acceptable. Record the limit. Sunk cost is never a reason to continue.
 
 Never optimize a count by changing application code, hiding observations or weakening coverage.
 Do not pursue complete language semantics as a product goal. Report conflicting rules or tests
