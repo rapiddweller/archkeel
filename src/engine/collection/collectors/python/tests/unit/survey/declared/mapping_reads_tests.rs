@@ -2,8 +2,6 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-use super::*;
-
 #[test]
 fn a_comprehension_that_exposes_the_receiver_opens_the_mapping() {
     use super::super::member_scope::AttributeUses;
