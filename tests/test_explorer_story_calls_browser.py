@@ -134,7 +134,7 @@ def test_saved_story_shows_original_call_facts_and_missing_evidence(
                         url=f"http://127.0.0.1:{server.server_port}/?story=calls",
                     )
                     page.wait("document.querySelector('.story-board') !== null")
-                    page.evaluate("document.getElementById('story-next').click()")
+                    page.click_when_ready("#story-next")
                     page.wait(
                         "document.getElementById('story-position').textContent.includes('2 / 5')"
                     )
@@ -178,7 +178,7 @@ def test_saved_story_shows_original_call_facts_and_missing_evidence(
                         ".find(button => button.textContent === 'Back to Story').click()"
                     )
                     page.wait("document.querySelector('.story-board') !== null")
-                    page.evaluate("document.getElementById('story-next').click()")
+                    page.click_when_ready("#story-next")
                     page.wait(
                         "document.getElementById('story-position').textContent.includes('3 / 5')"
                     )
