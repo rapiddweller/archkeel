@@ -358,7 +358,7 @@ impl Document {
             .collect();
         evidence.sort_by(|a, b| a.id.cmp(&b.id));
         facts.evidence.extend(evidence);
-        facts.limitations = limitations(document, &self.provider);
+        facts.limitations = Some(limitations(document, &self.provider));
         state_premise(facts, &self.provider);
         Ok(())
     }
@@ -407,7 +407,7 @@ fn limitations(document: &Declarations, provider: &Provider) -> Vec<Limitation> 
 fn state_premise(facts: &mut Facts, provider: &Provider) {
     let mut codes: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
     let mut causes: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
-    for found in &facts.limitations {
+    for found in facts.limitations.iter().flatten() {
         match &found.code {
             Some(code) => *codes.entry(code).or_default() += 1,
             None => *causes.entry(found.cause.name()).or_default() += 1,

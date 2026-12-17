@@ -27,6 +27,7 @@ fn limitations(
     .unwrap()
     .facts
     .limitations
+    .unwrap()
 }
 
 #[test]

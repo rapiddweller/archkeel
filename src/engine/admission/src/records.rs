@@ -47,7 +47,7 @@ pub(crate) fn written_sites(facts: &Facts, envelope: &Envelope<'_>) -> Result<()
 
 /// A limitation is evidence of reach and carries no trust. Check only its shape.
 pub(crate) fn limitations(facts: &Facts, envelope: &Envelope<'_>) -> Result<(), String> {
-    for limitation in &facts.limitations {
+    for limitation in facts.limitations.iter().flatten() {
         let place = (
             limitation.file.is_some(),
             limitation.line,

@@ -1563,6 +1563,9 @@
           "name": "limitations"
         },
         {
+          "name": "limitations_recorded"
+        },
+        {
           "name": "platform_coverage",
           "binding": "native.archkeel_model.model.Model:platform_coverage"
         },

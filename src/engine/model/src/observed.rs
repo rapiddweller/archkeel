@@ -171,7 +171,7 @@ pub struct Observed {
     /// The linked collector's stated assumption (AD-540), absent for a wire reply.
     pub(crate) scope_premise: Option<String>,
     /// What the producers could not state. Evidence only: no verdict reads it (AD-4412).
-    pub(crate) limitations: Vec<archkeel_facts::limitation::Limitation>,
+    pub(crate) limitations: crate::limitations::Limitations,
     pub(crate) page_loads: Option<Vec<archkeel_facts::page_load::PageLoad>>,
     pub(crate) rust_indirect_calls: Option<archkeel_facts::indirect_calls::IndirectCalls>,
     pub(crate) excluded_sources: Vec<ExcludedSource>,
@@ -279,7 +279,7 @@ pub(crate) fn observed(
         profile_limits: facts.profile_limits,
         named_sites: named_sites(unknowns().map(|gap| gap.payload())),
         scope_premise: facts.scope_premise.clone(),
-        limitations: facts.limitations.clone(),
+        limitations: crate::limitations::Limitations::of(facts),
         page_loads: facts.page_loads.clone(),
         rust_indirect_calls: facts.indirect_calls.clone(),
         excluded_sources: facts.excluded_sources.clone(),

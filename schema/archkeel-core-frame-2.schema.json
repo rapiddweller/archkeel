@@ -194,6 +194,10 @@
           },
           "description": "What the producers could not state. Evidence of reach, never a verdict (AD-4412)."
         },
+        "limitations_recorded": {
+          "type": "boolean",
+          "description": "True when every producer of the run records limitations. A frame without it cannot prove\nthat no limitation exists (AD-4412)."
+        },
         "excluded_sources": {
           "type": "array",
           "items": {

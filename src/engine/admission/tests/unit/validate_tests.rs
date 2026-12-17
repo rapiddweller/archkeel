@@ -402,7 +402,7 @@ fn limitation(
 fn admitted_with(limitations: Vec<archkeel_facts::limitation::Limitation>) -> Result<(), String> {
     let mut reply: archkeel_facts::envelope::Reply =
         serde_json::from_value(reply()).map_err(|e| e.to_string())?;
-    reply.collection_mut().limitations = limitations;
+    reply.collection_mut().limitations = Some(limitations);
     crate::ingest_typed(reply).map(|_| ())
 }
 

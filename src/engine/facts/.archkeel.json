@@ -3429,7 +3429,9 @@
         {
           "name": "limitations",
           "type": {
-            "list": "Limitation"
+            "optional": {
+              "list": "Limitation"
+            }
           }
         },
         {

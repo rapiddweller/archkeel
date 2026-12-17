@@ -82,7 +82,7 @@ pub fn assemble(
             http_get_routes: Vec::new(),
             direct_calls: None,
             source_call_candidates: Vec::new(),
-            limitations: Vec::new(),
+            limitations: None,
             scope_premise: None,
             page_loads: None,
             excluded_sources: Vec::new(),

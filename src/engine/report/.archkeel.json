@@ -479,6 +479,7 @@
           "type": "Model",
           "members": [
             "limitations",
+            "limitations_recorded",
             "default_rules",
             "component",
             "component_by_id",
