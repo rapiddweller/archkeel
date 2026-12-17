@@ -110,6 +110,7 @@ pub(super) fn attr(
 ) -> AttributeDeclaration {
     AttributeDeclaration {
         annotation: annotation.map(str::to_owned),
+        shape: None,
         constant: Nullable::Absent,
         decorator_evidence_ids: None,
         decorators: None,

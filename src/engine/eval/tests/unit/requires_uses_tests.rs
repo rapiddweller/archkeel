@@ -159,6 +159,7 @@ fn make_py_class(id: &str, name: &str, attrs: Vec<(&str, &str)>) -> Record<Symbo
         .into_iter()
         .map(|(aid, aname)| AttributeDeclaration {
             annotation: Some("int".to_owned()),
+            shape: None,
             constant: Nullable::Absent,
             decorator_evidence_ids: None,
             decorators: None,

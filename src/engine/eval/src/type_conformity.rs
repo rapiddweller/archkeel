@@ -20,7 +20,7 @@ mod record_conformity;
 mod variant_conformity;
 
 use crate::signature_annotation::{
-    annotation_of, short_name, Found, Language, MismatchedSignature,
+    annotation_of, short_name, Found, Language, MismatchedSignature, Written,
 };
 use crate::violation::{Check, Violation};
 
@@ -377,15 +377,19 @@ fn check_constant(
         );
         return found;
     }
-    match entity
-        .annotation
-        .as_deref()
-        .or(entity.literal_type.as_deref())
-    {
+    let written = match (entity.annotation.as_deref(), entity.literal_type.as_deref()) {
+        (Some(text), _) => Some(Written {
+            text,
+            shape: entity.annotation_shape.as_ref(),
+        }),
+        (None, Some(text)) => Some(Written::text(text)),
+        (None, None) => None,
+    };
+    match written {
         None => found
             .unmeasured
             .push("annotation missing: constant".to_owned()),
-        Some(ann) => annotation_of(language, "type", &constant.ty, ann, &mut found),
+        Some(written) => annotation_of(language, "type", &constant.ty, written, &mut found),
     }
     found
 }

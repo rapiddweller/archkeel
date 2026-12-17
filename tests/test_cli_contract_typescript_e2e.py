@@ -28,6 +28,7 @@ CONSUMER_TS = "app.src.consumer.main_x2e_ts"
 RICH_TSX = """\
 export interface Props { label: string; }
 export interface Item { id: string; active: boolean; }
+export interface Element { type: string; }
 export enum Role { Admin = "admin", Guest = "guest" }
 
 export class Service {
@@ -44,7 +45,7 @@ export async function fetchSummary(limit: number): Promise<string> { return Stri
 export function listTags(items: string[], fallback: string | null): string[] {
   return fallback ? [...items, fallback] : items;
 }
-export const Button = (props: Props): JSX.Element => <button>{props.label}</button>;
+export const Button = (props: Props): Element => ({ type: props.label });
 export const API_VERSION: string = "v1";
 """
 
@@ -269,6 +270,17 @@ def test_typescript_signatures_pass_fail_and_unannotated_unknown(
     assert unknown_ret["frame"]["rules"]["SIG"] == ["signature_conformity", "UNKNOWN"]
     assert "annotation missing: return" in json.dumps(unknown_ret["frame"]["rule_holds"]["SIG"])
 
+    # A name that the compiler cannot bind (no React types here) is never matched by its text.
+    unbound = RICH_TSX.replace("Props): Element =>", "Props): JSX.Element =>")
+    _, code, unbound_name = _validate_ts(
+        tmp_path, "sig-unbound-name", {"src/provider/api.tsx": unbound}, rules=rules, nodes=nodes
+    )
+    assert code == 3, unbound_name
+    assert unbound_name["frame"]["rules"]["SIG"] == ["signature_conformity", "UNKNOWN"]
+    assert "annotation form not mapped: return `JSX.Element`" in json.dumps(
+        unbound_name["frame"]["rule_holds"]["SIG"]
+    )
+
     # TS constructors forbid return annotations, so declaring one stays honestly UNKNOWN.
     _, code, ctor_unknown = _validate_ts(
         tmp_path,
@@ -414,7 +426,7 @@ def test_published_typescript_snapshot_surfaces_symbols_and_findings_in_explorer
 
     ping = search_one("ping", "method")
     assert ping["method_kind"] == "instance" and ping["returns"] == "Promise<string>"
-    assert search_one("Button", "function")["returns"] == "JSX.Element"
+    assert search_one("Button", "function")["returns"] == "Element"
 
     verdict = ask("verdict")
     findings = ask("findings", limit=50)

@@ -133,6 +133,7 @@ pub(super) enum Record {
     },
     Const {
         written: Option<String>,
+        shape: Option<Shape>,
     },
 }
 

@@ -230,6 +230,7 @@ impl Entity {
             signature: None,
             receiver: Receiver::NotMeasured,
             annotation: None,
+            annotation_shape: None,
             inferred_builtin_type: None,
             literal_type: None,
             inferred_type: None,
@@ -361,6 +362,7 @@ fn symbol(record: &Record<SymbolFact>) -> Option<Entity> {
             let data = value(other)?;
             entity.alias_gap = data.alias_gap;
             entity.annotation = nullable(&data.annotation);
+            entity.annotation_shape.clone_from(&data.annotation_shape);
             entity.literal_type.clone_from(&data.literal_type);
             if kind == EntityKind::Binding {
                 entity.initializer = nullable(&data.initializer);
@@ -401,6 +403,7 @@ fn callable<'d>(entity: &mut Entity, data: &'d CallableData) -> Detail<'d> {
         entity.signature = Some(Signature {
             parameters: data.parameters.iter().map(param).collect(),
             returns: data.returns.clone(),
+            returns_shape: data.returns_shape.clone(),
         });
     }
     (&data.visibility_detail, data.definition_contexts.as_ref())
@@ -434,6 +437,7 @@ fn param(item: &Parameter) -> Param {
             item.name.clone()
         },
         annotation: item.annotation.clone(),
+        shape: item.shape.clone(),
         kind,
         default: item.default.clone(),
         default_known: item.default_known,
@@ -466,6 +470,7 @@ fn attributes(record: &Record<SymbolFact>, data: &ClassData, owner: &Entity) -> 
             member.parent = Some(owner.id.clone());
             member.visibility = visibility(Some(&field.visibility), None);
             member.annotation = field.annotation.clone();
+            member.annotation_shape.clone_from(&field.shape);
             member.inferred_builtin_type = field.inferred_builtin_type.clone();
             if field.is_static == Some(true) && !literal {
                 member.modifiers.push(ModifierKind::Static);

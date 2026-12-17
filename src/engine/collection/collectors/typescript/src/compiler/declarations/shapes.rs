@@ -37,7 +37,7 @@ impl FileDeclarations<'_, '_> {
                 text: written,
                 name: "unknown",
             },
-            Kind::VoidKeyword | Kind::UndefinedKeyword | Kind::NeverKeyword => Shape::Nothing,
+            Kind::UndefinedKeyword => Shape::Nothing,
             Kind::LiteralType
                 if node.as_literal_type_node().literal().kind() == Kind::NullKeyword =>
             {
@@ -61,29 +61,53 @@ impl FileDeclarations<'_, '_> {
                 args: vec![self.shape(node.as_array_type_node().element_type(), next)?],
                 open_end: false,
             },
-            Kind::TypeReference => {
-                let head = node.as_type_reference_node().type_name();
-                let binding = self.binding(head)?;
-                if node.type_arguments().is_empty() {
-                    Shape::Named {
-                        text: written,
-                        binding,
-                    }
-                } else {
-                    let head = Shape::Named {
-                        text: text(head)?,
-                        binding,
-                    };
-                    Shape::Applied {
-                        text: written,
-                        head: Box::new(head),
-                        args: self.shapes(node.type_arguments(), next)?,
-                    }
-                }
+            // `readonly` changes no element type: the operand decides.
+            Kind::TypeOperator
+                if node.as_type_operator_node().operator() == Kind::ReadonlyKeyword =>
+            {
+                return self.shape(node.as_type_operator_node().type_, next);
             }
+            Kind::TupleType => Shape::Collection {
+                text: written,
+                family: Family::Tuple,
+                name: "Tuple",
+                args: self.shapes(node.as_tuple_type_node().elements().nodes(), next)?,
+                open_end: false,
+            },
+            Kind::TypeReference => return self.reference(node, written, next),
             _ => Shape::unsupported(written),
         };
         Ok(shape)
+    }
+
+    fn reference(&mut self, node: P<Node>, written: String, depth: usize) -> Result<Shape> {
+        let head = node.as_type_reference_node().type_name();
+        let binding = self.binding(head)?;
+        if node.type_arguments().is_empty() {
+            return Ok(Shape::Named {
+                text: written,
+                binding,
+            });
+        }
+        let args = self.shapes(node.type_arguments(), depth)?;
+        if let Some((family, name)) = collection(&binding, args.len()) {
+            return Ok(Shape::Collection {
+                text: written,
+                family,
+                name,
+                args,
+                open_end: false,
+            });
+        }
+        let head = Shape::Named {
+            text: text(head)?,
+            binding,
+        };
+        Ok(Shape::Applied {
+            text: written,
+            head: Box::new(head),
+            args,
+        })
     }
 
     fn shapes(&mut self, nodes: &[P<Node>], depth: usize) -> Result<Vec<Shape>> {
@@ -128,6 +152,22 @@ impl FileDeclarations<'_, '_> {
     }
 }
 
+/// A generic of the standard library that holds elements: the compiler proves that the name is the
+/// library type, so a user type with the same name is no collection.
+fn collection(binding: &Binding, arguments: usize) -> Option<(Family, &'static str)> {
+    let Binding::Builtin { target } = binding else {
+        return None;
+    };
+    match (*target, arguments) {
+        ("Array", 1) => Some((Family::Sequence, "Array")),
+        ("ReadonlyArray", 1) => Some((Family::Sequence, "ReadonlyArray")),
+        ("Record", 2) => Some((Family::Mapping, "Record")),
+        ("Map", 2) => Some((Family::Mapping, "Map")),
+        ("ReadonlyMap", 2) => Some((Family::Mapping, "ReadonlyMap")),
+        _ => None,
+    }
+}
+
 fn primitive(kind: Kind) -> Option<&'static str> {
     match kind {
         Kind::StringKeyword => Some("string"),
@@ -135,6 +175,8 @@ fn primitive(kind: Kind) -> Option<&'static str> {
         Kind::BooleanKeyword => Some("boolean"),
         Kind::BigIntKeyword => Some("bigint"),
         Kind::SymbolKeyword => Some("symbol"),
+        // `void` is no value: a union with it is not an optional value.
+        Kind::VoidKeyword => Some("void"),
         Kind::ObjectKeyword => Some("object"),
         _ => None,
     }

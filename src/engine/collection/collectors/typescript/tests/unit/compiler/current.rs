@@ -451,3 +451,41 @@ fn a_nested_function_in_an_unpublished_scope_never_becomes_a_module_declaration(
         );
     }
 }
+
+/// The collector publishes the written forms that Eval compares as trees, and a form that it
+/// does not represent as a name without a proven binding.
+#[test]
+fn written_types_are_published_as_checked_shapes() {
+    let source = "export type Pair = readonly [string, number?];\n\
+        export interface Box { items: ReadonlyArray<string>; by: Record<string, number> }\n\
+        export const limit: number = 1;\n\
+        export function f(a: string[], b: readonly string[], c: [string, number], \
+        d: Map<string, number>, e: void, g: never): Promise<string | null> { return null as never }";
+    let tree = Tree::new(&[("tsconfig.json", "{}"), ("a.ts", source)]);
+    let mut request = Request::new(tree.path());
+    request.mode = Mode::Exports;
+    let out = observe(request);
+    let rows = out["declarations"]["symbols"].as_array().unwrap();
+    let row = |name: &str| rows.iter().find(|r| r["name"] == name).unwrap();
+    let shape = |value: &serde_json::Value| value["shape"].as_str().unwrap().to_owned();
+    let f = row("f");
+    let params = f["parameters"].as_array().unwrap();
+    let collection = |index: usize, name: &str, count: usize| {
+        let found = &params[index]["shape"];
+        assert_eq!(shape(found), "collection", "{index}");
+        assert_eq!(found["name"], name, "{index}");
+        assert_eq!(found["args"].as_array().unwrap().len(), count, "{index}");
+    };
+    collection(0, "Array", 1);
+    collection(1, "Array", 1);
+    collection(2, "Tuple", 2);
+    collection(3, "Map", 2);
+    assert_eq!(params[4]["shape"]["shape"], "primitive");
+    assert_eq!(params[4]["shape"]["name"], "void");
+    assert_eq!(params[5]["shape"]["binding"]["cause"], "unsupported_form");
+    let returns = &f["returns"]["shape"];
+    assert_eq!(shape(returns), "applied");
+    assert_eq!(returns["head"]["binding"]["binding"], "builtin");
+    assert_eq!(returns["head"]["binding"]["target"], "Promise");
+    assert_eq!(row("limit")["shape"]["name"], "number");
+}

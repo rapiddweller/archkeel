@@ -42,6 +42,7 @@ impl FileDeclarations<'_, '_> {
             }
             Kind::VariableDeclaration => Record::Const {
                 written: node.type_node().map(text).transpose()?,
+                shape: node.type_node().map(|n| self.shape(n, 0)).transpose()?,
             },
             _ => return Ok(None),
         };

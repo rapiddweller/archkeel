@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 use archkeel_contract::{DeclaredTypeSpec, EntityKind, VisibilityKind};
 use archkeel_model::{SymbolEntity, Symbols};
 
-use crate::signature_annotation::{annotation_of, short_name, text, Found, Language};
+use crate::signature_annotation::{annotation_of, short_name, text, Found, Language, Written};
 
 pub(super) fn record_kind_holds(entity: &SymbolEntity, found: &mut Found) -> bool {
     if entity.kind == EntityKind::Enum {
@@ -70,7 +70,13 @@ pub(super) fn check_record(
                 None => found
                     .unmeasured
                     .push(format!("annotation missing: {place}")),
-                Some(ann) => annotation_of(language, &place, &field.ty, ann, found),
+                Some(ann) => {
+                    let written = Written {
+                        text: ann,
+                        shape: observed.annotation_shape.as_ref(),
+                    };
+                    annotation_of(language, &place, &field.ty, written, found);
+                }
             },
             VisibilityKind::Unknown => found
                 .unmeasured

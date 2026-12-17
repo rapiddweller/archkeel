@@ -26,6 +26,7 @@ fn entity(id: &str, name: &str, complete: bool, defined: bool) -> Entity {
     entity.signature = complete.then(|| Signature {
         parameters: Vec::new(),
         returns: None,
+        returns_shape: None,
     });
     entity
 }
