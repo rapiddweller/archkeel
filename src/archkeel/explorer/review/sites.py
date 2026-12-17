@@ -44,6 +44,7 @@ def _interface_evidence(
     has_scan: bool,
     operation: str,
     sites: list[Row],
+    definition_id: str = "",
 ) -> list[_InterfaceEvidence]:
     # Count the classified sites before paging. A grant names its operation. A finding
     # can identify one only if its exact binding belongs to a single operation.
@@ -91,6 +92,9 @@ def _interface_evidence(
                     if has_scan and isinstance(binding, str) and binding
                     else (None, None, None)
                 )
+                # An operation without an observed definition can still bind the selected one.
+                if definition_id and definition not in (definition_id, None):
+                    continue
                 # A reference without snapshot source bytes cannot be opened reliably.
                 if (
                     source

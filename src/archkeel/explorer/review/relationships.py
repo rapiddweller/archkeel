@@ -187,6 +187,7 @@ class _ReviewScope:
     direction: Direction | None
     scope_only: bool
     interface_operation: str
+    definition: str
     compact: bool
     imports_only: bool
 
@@ -318,9 +319,10 @@ def _review_scope_data(
                     targets=targets if targets or consumer or component else None,
                     has_scan=has_scan,
                     operation=selection.interface_operation,
+                    definition_id=selection.definition,
                     sites=classified,
                 )
-                if (not selection.compact or selection.interface_operation)
+                if (not selection.compact or selection.interface_operation or selection.definition)
                 and docs
                 and (not provider or (provider in docs and f"component:{provider}" in comp_bodies))
                 else None
@@ -402,6 +404,8 @@ def relationship_review(
         or not re.fullmatch(r"[a-z0-9][a-z0-9_-]*\.[A-Za-z_][A-Za-z0-9_]*", interface_operation)
     ):
         raise ValueError("interface_operation requires provider and interface.operation")
+    if (definition := text_arg(args, "definition", "")) and not provider:
+        raise ValueError("definition requires provider")
     limit = number_arg(args, "limit", 50, 200)
     compact = bool_arg(args, "compact")
     imports_only = bool_arg(args, "imports_only")
@@ -412,6 +416,7 @@ def relationship_review(
         direction,
         scope_only,
         interface_operation,
+        definition,
         compact,
         imports_only,
     )
@@ -424,6 +429,7 @@ def relationship_review(
         dir_label,
         scope_only,
         interface_operation,
+        definition,
         compact,
         imports_only,
     )

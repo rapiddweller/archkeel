@@ -1,4 +1,5 @@
 import "./inspector.css";
+import { useState } from "react";
 import type { InspectorProps } from "../workspace/contracts.js";
 import { inventoryStatus, memberInventory, typeKindExplanation } from "../model/studio-model.js";
 import { errorType } from "../model/type-shape.js";
@@ -11,6 +12,7 @@ import { InterfaceAccesses, RelationshipReview } from "./RelationshipReview.js";
 import { SignatureType } from "./SignatureType.js";
 import { Planned, Surface } from "./Surface.js";
 import { useOperationEvidence, Source } from "./Source.js";
+import { SourceComparison, sourceLocation, type SourceLocation } from "./SourceComparison.js";
 import { count, identity, mapConnections, unpublished } from "./view-model.js";
 
 export { InterfaceAccesses, useOperationEvidence, RelationshipReview, Source };
@@ -40,6 +42,9 @@ export function Inspector({
   item, edge, bundle, relationshipContext, review, entity, artifact, response, backTo, revealError,
   onOpen, onSelect, onSelectEntity, onOpenDefinition, onOpenRelated, onBack,
 }: InspectorProps) {
+  // Location A stays pinned while the selection changes, and only within one snapshot.
+  const [pinned, setPinned] = useState<SourceLocation | null>(null);
+  const pin = pinned?.snapshot === response.snapshot ? pinned : null;
   if (!item && !edge && !bundle && !relationshipContext && !entity) {
     return <aside aria-label="Inspector">Select an item or relation.</aside>;
   }
@@ -106,6 +111,13 @@ export function Inspector({
     </div> : item && <div key={`${response.snapshot}:${item.id}`}>
       {backTo ? <button type="button" onClick={onBack}>Back to {backTo.display_name ?? backTo.name}</button> : null}
       {revealError ? <p role="alert">{revealError}</p> : null}
+      {definition ? pin && pin.item.id !== item.id
+        ? <SourceComparison left={pin} right={sourceLocation(item, response)} onClear={() => setPinned(null)}
+          parts={coverage?.parts} complete={complete} artifact={artifact} onOpenRelated={onOpenRelated} />
+        : pin ? <p role="status">Location A is pinned. Select another definition to compare.{" "}
+          <button type="button" onClick={() => setPinned(null)}>Clear comparison</button></p>
+        : <button type="button" onClick={() => setPinned(sourceLocation(item, response))}>Compare with another location</button>
+        : null}
       {(definition || moduleSource) && sourceDetails}
       {callable ? <details open><summary>Operation</summary>
         {item.parameters?.length ? <ul>{item.parameters.map((parameter, index) => <li key={`${parameter.name}:${index}`}>

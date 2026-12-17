@@ -141,7 +141,7 @@ each individual Eval rule. Load more rows when the current snapshot is partial.
 
 | Question IDs | Where to investigate |
 | --- | --- |
-| Q01, Q02, Q08, Q22 | In **Explore**, search for each definition. Inspect its source, owner and recorded callers. |
+| Q01, Q02, Q08, Q22 | In **Explore**, search for a definition and choose **Compare with another location**. Then select a second definition in the same snapshot. The Inspector shows the source, owner component, declared operations and observed callers of both side by side. Similar text alone does not prove dual authority. **Verification** keeps the comparison of two saved runs and their coverage changes. |
 | Q03, Q05, Q13, Q14, Q17, Q18 | **Scenarios → Transitions** shows checked calls, claims and missing links. Search for a condition or filter repeated names. Verify execution counts separately. |
 | Q04, Q06, Q07 | **Atlas → Fingerprint** or **Skyline** ranks files by import targets and owners by declared interfaces. A large count alone cannot identify dead code or duplicate work. |
 | Q09, Q15, Q16, Q19 | **Architecture** and **Dependencies** show consumers in rows and providers in columns. Choose a pair for grants, access evidence and findings. Blank cells have no published count. |
@@ -508,7 +508,9 @@ and `freshness` before interpreting an empty page. Compare the provider's
 public module names with the recorded target modules and paths. Keep each
 binding and its findings together by fact ID. Follow `next_cursor` with
 the same arguments. Follow the supplied drill-down requests for evidence
-outside the page. Omit `compact` for the full review.
+outside the page. Omit `compact` for the full review. Add `definition` with
+`provider` to keep only the declared operations bound to that definition or
+without an observed definition. The second group stays UNKNOWN for it.
 
 For a Rust pair with written access decisions, Studio and MCP count the
 accesses by component pair and Eval fact ID. A shared source location does
