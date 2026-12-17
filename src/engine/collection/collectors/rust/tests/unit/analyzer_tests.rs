@@ -15,9 +15,13 @@ use archkeel_facts::{CommonData, SymbolFact};
 use archkeel_source::test_tree::Tree;
 
 use super::{Outcome, PRODUCER};
-use crate::collect::collect;
+use crate::collect::collect_with;
 use crate::reply::Collected;
 
+const LOCAL: Option<RustAnalyzer> = Some(RustAnalyzer {
+    library: None,
+    worker: None,
+});
 const WORKSPACE: &str = "[workspace]\nmembers = [\"base\", \"app\"]\n";
 const BASE: &str = "[package]\nname = \"base-crate\"\nedition = \"2021\"\n";
 const APP: &str = "[package]\nname = \"app\"\nedition = \"2021\"\n\
@@ -60,6 +64,14 @@ fn files() -> Vec<(&'static str, &'static str)> {
 }
 
 fn index(files: &[(&str, &str)], analyzer: Option<RustAnalyzer>) -> Collected {
+    index_after_walk(files, analyzer, |_| {})
+}
+
+fn index_after_walk(
+    files: &[(&str, &str)],
+    analyzer: Option<RustAnalyzer>,
+    change: impl FnOnce(&std::path::Path),
+) -> Collected {
     let root = Tree::new(files);
     let request = RustRequest {
         protocol_version: Version::V17,
@@ -79,7 +91,35 @@ fn index(files: &[(&str, &str)], analyzer: Option<RustAnalyzer>) -> Collected {
         },
     };
     let provenance = Provenance::native(Profile::Rust, ("1", "d"), ("1.88.0", "1.88"));
-    collect(&request, provenance, None, None, &[])
+    collect_with(&request, provenance, None, |_, _| {
+        change(std::path::Path::new(&request.source.root));
+        None
+    })
+}
+
+#[test]
+fn navigation_uses_the_text_that_the_walk_scanned() {
+    let facts = index_after_walk(&files(), LOCAL, |root| {
+        std::fs::write(root.join("crates/base/src/lib.rs"), [0xff]).unwrap();
+    });
+    assert!(names(&facts).iter().any(|(call, _)| call == "helper"));
+}
+
+#[test]
+fn an_unexamined_callee_limits_navigation() {
+    let tree = [
+        ("crates/Cargo.toml", BASE),
+        (
+            "crates/src/lib.rs",
+            "fn helper() {}\nfn f() { (helper)(); }\n",
+        ),
+    ];
+    let facts = index(&tree, LOCAL);
+    assert!(facts
+        .navigation_limitations
+        .iter()
+        .any(|why| why.contains("crates/src/lib.rs:2")));
+    assert!(names(&facts).is_empty());
 }
 
 fn calls(facts: &Collected) -> BTreeMap<String, &CallData> {
@@ -132,13 +172,7 @@ fn without_selection_the_index_has_no_navigation_candidates() {
 
 #[test]
 fn written_calls_link_to_scanned_definitions_without_a_compiler_binding() {
-    let facts = index(
-        &files(),
-        Some(RustAnalyzer {
-            library: None,
-            worker: None,
-        }),
-    );
+    let facts = index(&files(), LOCAL);
     assert_eq!(
         names(&facts),
         [
@@ -172,13 +206,7 @@ fn written_calls_link_to_scanned_definitions_without_a_compiler_binding() {
 
 #[test]
 fn each_call_without_one_candidate_names_its_outcome() {
-    let facts = index(
-        &files(),
-        Some(RustAnalyzer {
-            library: None,
-            worker: None,
-        }),
-    );
+    let facts = index(&files(), LOCAL);
     let none = format!("no compiler call evidence; {PRODUCER}: no definition");
     assert_eq!(reason(&facts, "missing"), [none.as_str()]);
     // Without `std` sources, `Option::map` has no definition. A limitation names the missing
@@ -231,22 +259,8 @@ fn candidates_point_at_the_definition_records_and_their_evidence() {
 
 #[test]
 fn two_runs_give_the_same_candidates() {
-    let first = index(
-        &files(),
-        Some(RustAnalyzer {
-            library: None,
-            worker: None,
-        }),
-    )
-    .navigation;
-    let second = index(
-        &files(),
-        Some(RustAnalyzer {
-            library: None,
-            worker: None,
-        }),
-    )
-    .navigation;
+    let first = index(&files(), LOCAL).navigation;
+    let second = index(&files(), LOCAL).navigation;
     assert_eq!(first, second);
 }
 
