@@ -1,6 +1,7 @@
 # AD-4402: One run of each type for each ref; a newer run cancels the older run
 
-**Status.** Accepted. Owner decision of Alexander Kell, 2026-12-17 (central standard). Amends AD-674 (point 5),
+**Status.** Accepted. The `ci.yml` construction (job-level groups, the publisher in `ci.yml`) is replaced by
+AD-4440: one workflow-level group, and the publication runs in `main-build.yml`. Owner decision of Alexander Kell, 2026-12-17 (central standard). Amends AD-674 (point 5),
 AD-863 (serialization) and AD-4401 (point A.2). The rules are in [.github/AGENTS.md](../../../.github/AGENTS.md#concurrency-one-run-of-each-type-for-each-ref).
 
 ## Decision

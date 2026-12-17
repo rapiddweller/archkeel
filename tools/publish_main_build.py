@@ -153,7 +153,8 @@ def notes_of(sha: str, date: str, version: str, wheels: list[str], run: str) -> 
 
 
 def main() -> None:
-    sha = os.environ["GITHUB_SHA"]
+    # AD-4440: the commit and the run that built the wheels, not the run of this publication.
+    sha = os.environ["BUILD_SHA"]
     repo = os.environ["GITHUB_REPOSITORY"]
     wheels = candidate(sha)
     current = wheels[0].name.split("-")[1]
@@ -235,7 +236,7 @@ def main() -> None:
 
     date = command("git", "show", "-s", "--format=%cI", sha).strip()
     notes = Path("dist/notes.txt")
-    run = f"{os.environ['GITHUB_SERVER_URL']}/{repo}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
+    run = f"{os.environ['GITHUB_SERVER_URL']}/{repo}/actions/runs/{os.environ['BUILD_RUN_ID']}"
     notes.write_text(notes_of(sha, date, current, sorted(final), run), encoding="utf-8")
     command(
         "gh",

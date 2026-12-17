@@ -141,7 +141,7 @@ jobs:
             --ce-root test-artifacts/release-ce
 
       - name: Upload the CE frame
-        if: ${{ always() && (github.ref_name == '5.0.0' || github.ref_name == 'v5.0.0') }}
+        if: ${{ !cancelled() && (github.ref_name == '5.0.0' || github.ref_name == 'v5.0.0') }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: release-ce-frame
