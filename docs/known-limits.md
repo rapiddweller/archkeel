@@ -1081,7 +1081,9 @@ forms below stay held. None of them ships as PASS.
   ns`, an outside file that shadows a standard-library name, an outside module
   that takes a binding, and a locally proven loader target escape the binding
   proof. A repository-wide write to `importlib.resources.files` is not in the
-  receiver proof.
+  receiver proof. The same limit applies to the literal anchor and probe of
+  AD-2231. An outside replacement of `files` or `find_spec` runs outside code,
+  and the stated premise covers its writes (AD-770), as for `import_module` of AD-472.
 - Declared escape closure (#2272, AD-1690). A reached module with `import
   app.other` binds the package `app`; `Origin.wide` is not followed. An aliased
   re-export chain longer than eight hops exits without a hold.

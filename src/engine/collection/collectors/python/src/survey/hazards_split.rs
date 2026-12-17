@@ -9,7 +9,9 @@ use std::collections::HashSet;
 
 use super::binders::Binders;
 use super::bound::Bound;
-use super::hazards::{comprehension_trojans, reflect, sites_with_bindings, table, Site, LITERAL};
+use super::hazards::{
+    comprehension_trojans, reflect, sites_with_bindings, table, Site, LITERAL, RESOURCE_ANCHOR,
+};
 use super::imports::Written;
 use super::literal::Load;
 use crate::module::Module;
@@ -89,12 +91,13 @@ pub(super) fn split(
             .into_iter()
             .chain(named)
         {
-            if site.kind == LITERAL {
+            if site.kind == LITERAL || site.kind == RESOURCE_ANCHOR {
                 literals.push((
                     index,
                     Load {
                         scope: site.scope.item().to_owned(),
                         range: site.range,
+                        returns_module: site.kind == LITERAL,
                         target: site.detail,
                         fixed: true,
                     },
@@ -150,9 +153,11 @@ pub(super) fn local_binding(
     body: &Bound,
     local: &HashSet<(&str, &str)>,
 ) -> bool {
-    use super::hazards_names::{FILES, TRAVERSABLE, VERSION};
-    matches!(site.detail.as_str(), FILES | TRAVERSABLE | VERSION)
-        && site.binding.as_deref().is_some_and(|name| {
-            body.sole(name, site.range.start()) && local.contains(&(module.name.as_str(), name))
-        })
+    use super::hazards_names::{FILES, FIND_SPEC, TRAVERSABLE, VERSION};
+    matches!(
+        site.detail.as_str(),
+        FILES | FIND_SPEC | TRAVERSABLE | VERSION
+    ) && site.binding.as_deref().is_some_and(|name| {
+        body.sole(name, site.range.start()) && local.contains(&(module.name.as_str(), name))
+    })
 }

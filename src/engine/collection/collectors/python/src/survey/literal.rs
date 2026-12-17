@@ -19,6 +19,8 @@ pub(super) struct Load {
     pub range: TextRange,
     pub target: String,
     pub fixed: bool,
+    /// The call returns the module object, so a use of the result can write the module.
+    pub returns_module: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -153,7 +155,8 @@ fn dunder_target(args: &[Option<&Expr>; 5]) -> Option<String> {
     member(args[0]?)
 }
 
-fn member(expr: &Expr) -> Option<String> {
+/// The absolute dotted module name that a text written in the source states.
+pub(super) fn member(expr: &Expr) -> Option<String> {
     let text = text(expr)?;
     text.split('.').all(is_identifier).then(|| text.to_owned())
 }

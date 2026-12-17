@@ -14,7 +14,7 @@ use ruff_python_ast::ModModule;
 #[cfg(test)]
 use super::binders::Binders;
 use super::bound::Bound;
-pub(super) use super::hazards_names::{DYNAMIC, IMPORT_SYSTEM, LITERAL};
+pub(super) use super::hazards_names::{DYNAMIC, IMPORT_SYSTEM, LITERAL, RESOURCE_ANCHOR};
 use super::literal::Proof;
 use walk::Walk;
 
@@ -94,3 +94,7 @@ mod import_read_tests;
 #[cfg(test)]
 #[path = "hazards_sys_witness_tests.rs"]
 mod sys_witness_tests;
+
+#[cfg(test)]
+#[path = "hazards_anchor_tests.rs"]
+mod anchor_tests;
