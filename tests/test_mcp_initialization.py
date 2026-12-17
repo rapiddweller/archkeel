@@ -187,6 +187,9 @@ def test_pinned_snapshot_is_immediately_readable(tmp_path: Path, monkeypatch: py
         assert tools["rescan"]()["cause"] == "pinned_snapshot"
         # The tool is registered. A snapshot without a frame proves no absence (AD-4412).
         assert tools["limitations"]()["frame"] is False
+        # A cursor of another snapshot is refused (the snapshot of the first page is expected).
+        with pytest.raises(ValueError):
+            tools["limitations"](cursor="1", snapshot="another")
 
     tools = record_server(monkeypatch, during_run=read)
     monkeypatch.setattr(

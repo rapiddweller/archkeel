@@ -5,7 +5,9 @@
 
 A limitation is evidence of reach. It is not a verdict, so this page never states a status.
 `total` counts every matching limitation, `shown` counts the delivered ones and `truncated` says
-that more remain. An empty page with `truncated` false and `total` 0 is a proven absence.
+that more remain. `total` 0 proves absence (`absence_proven`) only when `recorded` is true: every
+producer of the run records limitations. An older frame or a producer that does not record says
+`recorded` false.
 """
 
 import json
@@ -20,6 +22,7 @@ from ..records.rows import has_table
 from ..snapshot.store import SnapshotIdentity
 from .verdict import snapshot_freshness, untrusted_text
 
+_MAX_KEY = 2**63  # SQLite binds a signed 64-bit integer
 _FROM = "FROM frame, json_each(frame.document,'$.limitations') AS entry"
 
 
@@ -35,13 +38,17 @@ def read_limitations(
     cause = text_arg(args, "cause", "")
     limit = number_arg(args, "limit", 25, 100)
     cursor = text_arg(args, "cursor", "")
-    if cursor and not (cursor.isascii() and cursor.isdecimal()):
+    if cursor and not (cursor.isascii() and cursor.isdecimal() and int(cursor) < _MAX_KEY):
         raise ValueError("invalid cursor")
     header = {"snapshot": snap, **snapshot_freshness(db, root, current, digests)}
     if not has_table(db, "frame"):
-        return bounded(header | {"frame": False, "total": 0, "shown": 0, "items": []} | _END)
+        return bounded(
+            header | {"frame": False, "recorded": False, "total": 0, "shown": 0, "items": []} | _END
+        )
     where = "AND json_extract(entry.value,'$.cause')=?" if cause else ""
     params = (cause,) if cause else ()
+    stored = db.execute("SELECT json_extract(document,'$.limitations_recorded') FROM frame")
+    recorded = stored.fetchone()[0] == 1
     total = db.execute(f"SELECT count(*) {_FROM} WHERE 1=1 {where}", params).fetchone()[0]
     fetched = db.execute(
         f"SELECT entry.key,entry.value {_FROM} WHERE entry.key>? {where} "
@@ -53,13 +60,15 @@ def read_limitations(
     for key, body in fetched[:limit]:
         item = _item(key, json.loads(body))
         size += len(json.dumps(item)) + 2
-        if size > ANSWER_BYTES - 400:
+        # One row is always delivered, so a cursor always advances. A row is bounded by design.
+        if items and size > ANSWER_BYTES - 400:
             break
         items.append(item)
     more = len(items) < len(fetched)
     return bounded(
         header
-        | {"frame": True, "total": total, "shown": len(items), "items": items}
+        | {"frame": True, "recorded": recorded, "total": total, "shown": len(items)}
+        | {"absence_proven": recorded and total == 0, "items": items}
         | {"truncated": more, "next_cursor": str(items[-1]["index"]) if more and items else None}
     )
 

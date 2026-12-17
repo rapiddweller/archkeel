@@ -13,10 +13,13 @@ def limitations_tool(
 ) -> None:
     """Register the reading `limitations` with the tool decorator of the server."""
 
-    def limitations(cause: str = "", cursor: str = "", limit: int = 25) -> Row:
+    def limitations(cause: str = "", cursor: str = "", limit: int = 25, snapshot: str = "") -> Row:
         """List what the producers could not state: cause, reason and place (limit 1..100,
         default 25). It is evidence of reach, never a verdict. Read truncated and total
-        before you read an empty list as none."""
-        return page("limitations", cause=cause, cursor=cursor, limit=limit)
+        before you read an empty list as none; absence_proven says it. Pass the snapshot of
+        the first page with a cursor: a cursor of another snapshot is refused."""
+        return page(
+            "limitations", cause=cause, cursor=cursor, limit=limit, expected=snapshot or None
+        )
 
     register(limitations)

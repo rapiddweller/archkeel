@@ -12,11 +12,12 @@ import pytest
 from archkeel.explorer.verification.limitations import read_limitations
 
 
-def _db(items: list[dict] | None) -> sqlite3.Connection:
+def _db(items: list[dict] | None, recorded: bool = True) -> sqlite3.Connection:
     db = sqlite3.connect(":memory:")
     if items is not None:
         db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
         document = {"status": "PASS"} | ({"limitations": items} if items else {})
+        document |= {"limitations_recorded": True} if recorded else {}
         db.execute("INSERT INTO frame VALUES (?)", (json.dumps(document),))
     return db
 
@@ -62,9 +63,33 @@ def test_a_filter_counts_only_the_matching_cause() -> None:
     assert page["total"] == 1 and page["items"][0]["code"] == "TS2322"
 
 
-def test_absence_is_proven_only_with_a_frame() -> None:
-    assert _ask(_db([]))["total"] == 0 and _ask(_db([]))["frame"] is True
-    assert _ask(_db(None))["frame"] is False
+def test_absence_is_proven_only_when_every_producer_records_limitations() -> None:
+    proven = _ask(_db([]))
+    assert proven["total"] == 0 and proven["recorded"] is True and proven["absence_proven"] is True
+    # A frame from before the recording, and a snapshot without a frame, prove nothing.
+    older = _ask(_db([], recorded=False))
+    assert older["frame"] is True and older["recorded"] is False and not older["absence_proven"]
+    missing = _ask(_db(None))
+    assert missing["frame"] is False and not missing.get("absence_proven")
+
+
+def test_a_cursor_above_the_integer_range_is_refused() -> None:
+    with pytest.raises(ValueError, match="cursor"):
+        _ask(_db([_limitation(1)]), cursor=str(2**63))
+
+
+def test_the_byte_budget_cuts_a_page_and_the_cursor_still_reaches_every_row() -> None:
+    db = _db([_limitation(n, file="f" * 4_000) for n in range(1, 101)])
+    seen: list[int] = []
+    cursor = ""
+    while True:
+        page = _ask(db, limit=100, cursor=cursor)
+        assert page["shown"] >= 1
+        seen += [item["line"] for item in page["items"]]
+        cursor = page["next_cursor"] or ""
+        if not page["truncated"]:
+            break
+    assert seen == list(range(1, 101))
 
 
 def test_the_reason_is_marked_as_untrusted_text() -> None:

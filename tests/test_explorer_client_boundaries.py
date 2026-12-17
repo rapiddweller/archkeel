@@ -326,7 +326,9 @@ const limitation = {
   reason: { text: "TS2322: x", untrusted: true, truncated: false },
   code: "TS2322", file: "a.ts", line: 1, column: 0,
 };
-const limits = { items: [limitation], total: 3, shown: 1, truncated: true, next_cursor: "0" };
+const limits = {
+  items: [limitation], total: 3, shown: 1, recorded: true, truncated: true, next_cursor: "0",
+};
 const cut = await accepts(() => fetchLimitations(), limits);
 assert.deepEqual(
   [cut.items.length, cut.total, cut.truncated, cut.items[0].reason], [1, 3, true, "TS2322: x"]);
@@ -340,6 +342,9 @@ await rejects(() => fetchLimitations(), {
   ...limits, items: [{ ...limitation, reason: { text: "x", untrusted: true } }],
 });
 await rejects(() => fetchLimitations(), { ...limits, total: -1 });
+await rejects(() => fetchLimitations(), { ...limits, recorded: undefined });
+const unrecorded = await accepts(() => fetchLimitations(), { ...limits, recorded: false });
+assert.equal(unrecorded.recorded, false);
 
 assert.equal((await accepts(() => fetchAggregate("a", 1), aggregate)).items[0].id, "e");
 assert.deepEqual((await accepts(() => fetchAggregate("a", 1), {

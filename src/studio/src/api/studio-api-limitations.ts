@@ -17,6 +17,8 @@ export type Limitation = {
 export type LimitationPage = {
   readonly items: readonly Limitation[];
   readonly total: number;
+  /** False when the snapshot holds no frame, or the producers did not record limitations. */
+  readonly recorded: boolean;
   readonly truncated: boolean;
   readonly next_cursor: string | null;
 };
@@ -39,11 +41,11 @@ function decodeLimitation(row: unknown): Limitation | null {
 
 // A wrong shape is refused, never repaired.
 export function decodeLimitations(value: unknown): LimitationPage {
-  if (!isRecord(value) || !Array.isArray(value.items) || !isCount(value.total) || typeof value.truncated !== "boolean" ||
+  if (!isRecord(value) || !Array.isArray(value.items) || !isCount(value.total) || typeof value.recorded !== "boolean" || typeof value.truncated !== "boolean" ||
       (value.next_cursor !== null && typeof value.next_cursor !== "string")) {
     throw new Error("Invalid limitations page.");
   }
   const items = value.items.map(decodeLimitation);
   if (items.some(item => item === null)) throw new Error("Invalid limitations page.");
-  return { items: items as Limitation[], total: value.total, truncated: value.truncated, next_cursor: value.next_cursor };
+  return { items: items as Limitation[], total: value.total, recorded: value.recorded, truncated: value.truncated, next_cursor: value.next_cursor };
 }
