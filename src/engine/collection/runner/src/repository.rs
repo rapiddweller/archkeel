@@ -349,7 +349,7 @@ fn charged(total: u64, size: u64) -> Result<u64, String> {
 }
 
 #[cfg(test)]
-#[path = "repository_tests.rs"]
+#[path = "../tests/unit/repository_tests.rs"]
 pub(crate) mod tests;
 
 /// A configuration path must be a safe POSIX relative path.

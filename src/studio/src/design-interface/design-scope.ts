@@ -1,4 +1,4 @@
-import { interfacesFromDocuments, type V6Skipped } from "./declared-v6.js";
+import { interfacesFromDocuments, type SkippedEntries } from "./declared-interfaces.js";
 import type {
   ContractNodeView, DesignDependency, DesignInterface, DesignScope, InterfaceSet, ProjectedGrant, UmlView,
 } from "../design-model/contracts.js";
@@ -261,7 +261,7 @@ export function contractExport(
 // Decides the state from published v6 contract documents only. A reason names what the records leave out,
 // so an empty list is `empty` only when the records are complete.
 function interfaceSetOf(
-  items: readonly DesignInterface[], documents: V6Skipped | null,
+  items: readonly DesignInterface[], documents: SkippedEntries | null,
 ): InterfaceSet {
   if (documents === null) {
     return { state: "unknown", reason: "The artifact publishes no contract documents." };

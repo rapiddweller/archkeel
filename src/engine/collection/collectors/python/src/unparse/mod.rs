@@ -32,5 +32,5 @@ pub(crate) fn unparse(expr: &Expr, minor: PyMinor, source: &str) -> Result<Strin
 }
 
 #[cfg(test)]
-#[path = "unparse_tests.rs"]
+#[path = "../../tests/unit/unparse/unparse_tests.rs"]
 mod tests;

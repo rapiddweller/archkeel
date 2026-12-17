@@ -487,5 +487,5 @@ impl ViolationDetail {
 }
 
 #[cfg(test)]
-#[path = "tests.rs"]
+#[path = "../../tests/unit/violation/tests.rs"]
 mod tests;

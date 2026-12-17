@@ -118,7 +118,7 @@ fn completed(tree: &ContractTree, reader: &ContractDirectories) -> ContractResul
     ContractResult {
         schema_version: "archkeel-core-contract-2",
         outcome: Outcome::Completed,
-        contract_schema: Some(archkeel_contract::NODE6_SCHEMA),
+        contract_schema: Some(archkeel_contract::NODE_SCHEMA),
         contract: Some(tree.comparison().clone()),
         documents: Some(tree.documents().clone()),
         holds: tree

@@ -9,6 +9,7 @@ mod loader;
 mod resolution;
 mod routes;
 #[cfg(test)]
+#[path = "../../tests/unit/compiler/imports/tests.rs"]
 mod tests;
 mod written;
 

@@ -493,5 +493,5 @@ impl<'a> Visitor<'a> for Check<'_> {
 }
 
 #[cfg(test)]
-#[path = "compilercheck_tests.rs"]
+#[path = "../tests/unit/compilercheck_tests.rs"]
 mod tests;

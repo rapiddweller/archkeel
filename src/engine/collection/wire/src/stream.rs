@@ -364,5 +364,5 @@ fn write_after(out: &mut Piece, head: &Head, version: Version) -> io::Result<()>
 }
 
 #[cfg(test)]
-#[path = "stream_tests.rs"]
+#[path = "../tests/unit/stream_tests.rs"]
 mod tests;

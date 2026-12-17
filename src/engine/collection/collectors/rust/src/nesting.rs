@@ -109,5 +109,5 @@ fn character_end(bytes: &[u8], from: usize) -> usize {
 }
 
 #[cfg(test)]
-#[path = "nesting_tests.rs"]
+#[path = "../tests/unit/nesting_tests.rs"]
 mod tests;

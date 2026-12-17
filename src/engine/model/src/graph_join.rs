@@ -53,5 +53,5 @@ pub(crate) fn distinct_modules(modules: &[Vec<&str>]) -> Result<(), JoinRefusal>
 }
 
 #[cfg(test)]
-#[path = "graph_join_tests.rs"]
+#[path = "../tests/unit/graph_join_tests.rs"]
 mod tests;

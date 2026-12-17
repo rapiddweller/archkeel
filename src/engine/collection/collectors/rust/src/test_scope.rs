@@ -29,7 +29,7 @@ pub(crate) fn in_test_directory(rel: &str) -> bool {
 }
 
 #[cfg(test)]
-#[path = "test_scope_tests.rs"]
+#[path = "../tests/unit/test_scope_tests.rs"]
 mod tests;
 
 /// Admit the manifests and test targets of the Cargo packages of the code index.

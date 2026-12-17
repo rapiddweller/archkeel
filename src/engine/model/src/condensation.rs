@@ -217,5 +217,5 @@ fn ranks(component: &[usize], count: usize, edges: &[(usize, usize)]) -> Vec<usi
 }
 
 #[cfg(test)]
-#[path = "condensation_tests.rs"]
+#[path = "../tests/unit/condensation_tests.rs"]
 mod tests;

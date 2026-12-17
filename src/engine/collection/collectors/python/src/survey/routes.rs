@@ -226,5 +226,5 @@ fn route(first: &str, reexports: &HashMap<String, String>) -> Vec<String> {
 }
 
 #[cfg(test)]
-#[path = "routes_tests.rs"]
+#[path = "../../tests/unit/survey/routes_tests.rs"]
 mod tests;

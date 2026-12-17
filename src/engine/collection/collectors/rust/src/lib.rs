@@ -8,6 +8,7 @@
 #![deny(unreachable_pub)]
 
 #[cfg(test)]
+#[path = "../tests/unit/attribute_gap_tests.rs"]
 mod attribute_gap_tests;
 mod attrs;
 mod builder;
@@ -23,6 +24,7 @@ mod derive_imports;
 mod edges;
 mod edges_extracted;
 #[cfg(test)]
+#[path = "../tests/unit/known_derive_tests.rs"]
 mod known_derive_tests;
 mod macro_identity;
 mod macro_items;

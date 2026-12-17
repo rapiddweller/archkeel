@@ -9,9 +9,9 @@ import sys
 from pathlib import Path
 
 import pytest
+from contract_projects import project, rule
+from contract_tree import node
 from test_cli_core_only_scan import command
-from v6_projects import project, rule
-from v6_tree import node
 
 PROVIDER = "LIMIT: int = 7\nOTHER: int = 8\nOWN = LIMIT\n"
 LIMIT = "from app.provider import LIMIT\nVALUE = LIMIT\n"

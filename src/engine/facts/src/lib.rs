@@ -22,6 +22,7 @@
 #![deny(unreachable_pub)]
 
 #[cfg(test)]
+#[path = "../tests/unit/construct_golden_tests.rs"]
 mod construct_golden_tests;
 
 #[macro_use]
@@ -50,6 +51,7 @@ pub mod reason;
 mod record;
 pub mod request;
 #[cfg(test)]
+#[path = "../tests/unit/schema.rs"]
 mod schema;
 pub mod sections;
 mod skip;
@@ -109,18 +111,5 @@ macro_rules! native_provenance {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::pinned_names;
-
-    #[test]
-    fn pinned_names_distinguishes_versions_from_absent_owners() {
-        assert!(pinned_names("archkeel-python-analyzer@3.12").is_some_and(|n| n.contains(&"os")));
-        let older = pinned_names("archkeel-python-analyzer@3.13").unwrap();
-        let newer = pinned_names("archkeel-python-analyzer@3.14").unwrap();
-        assert!(older.contains(&"os") && newer.contains(&"os"));
-        assert!(!older.contains(&"compression"));
-        assert!(newer.contains(&"compression"));
-        assert!(!older.contains(&"requests") && !newer.contains(&"requests"));
-        assert!(pinned_names("archkeel-python-analyzer@3.10").is_none());
-    }
-}
+#[path = "../tests/unit/lib_tests.rs"]
+mod tests;

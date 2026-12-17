@@ -87,5 +87,5 @@ pub(crate) fn linked(name: &str, krate: &Crate) -> bool {
 }
 
 #[cfg(test)]
-#[path = "resolve_tests.rs"]
+#[path = "../tests/unit/resolve_tests.rs"]
 mod tests;

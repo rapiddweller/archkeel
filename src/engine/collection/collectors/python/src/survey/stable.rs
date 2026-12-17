@@ -197,5 +197,5 @@ fn closure(roots: &HashSet<String>, pairs: &[(String, String)]) -> HashSet<Strin
 }
 
 #[cfg(test)]
-#[path = "stable_tests.rs"]
+#[path = "../../tests/unit/survey/stable_tests.rs"]
 mod tests;

@@ -491,5 +491,5 @@ fn is_docstring(statement: &Stmt) -> bool {
 }
 
 #[cfg(test)]
-#[path = "binders_tests.rs"]
+#[path = "../../tests/unit/survey/binders_tests.rs"]
 mod tests;

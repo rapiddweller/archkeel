@@ -173,7 +173,7 @@ jobs:
           test "${#wheels[@]}" -eq 1
           ARCHKEEL_E2E_WHEEL="$PWD/${wheels[0]}" uv run --locked --extra mcp python -m pytest \
             -p no:xdist -q -rs -k "(wheel and not source) or authorization" \
-            tests/test_e2e_v6_workflow.py tests/test_e2e_v6_browser.py
+            tests/test_e2e_workflow.py tests/test_e2e_browser.py
 
       - name: Upload the platform wheel
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

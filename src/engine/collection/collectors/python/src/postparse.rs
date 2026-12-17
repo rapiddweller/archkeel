@@ -492,5 +492,5 @@ impl<'a> Visitor<'a> for Check {
 }
 
 #[cfg(test)]
-#[path = "postparse_tests.rs"]
+#[path = "../tests/unit/postparse_tests.rs"]
 mod tests;

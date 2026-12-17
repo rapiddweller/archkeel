@@ -223,5 +223,5 @@ project! {
 }
 
 #[cfg(test)]
-#[path = "fields_tests.rs"]
+#[path = "../tests/unit/fields_tests.rs"]
 mod tests;

@@ -306,13 +306,13 @@ fn edge_rows(
 }
 
 #[cfg(test)]
-#[path = "projection_tests.rs"]
+#[path = "../../tests/unit/topology/projection_tests.rs"]
 mod tests;
 
 #[cfg(test)]
-#[path = "target_tests.rs"]
+#[path = "../../tests/unit/topology/target_tests.rs"]
 mod target_tests;
 
 #[cfg(test)]
-#[path = "fact_origin_tests.rs"]
+#[path = "../../tests/unit/topology/fact_origin_tests.rs"]
 mod fact_origin_tests;

@@ -56,7 +56,7 @@ def test_the_default_grant_names_the_operation_that_the_base_crate_publishes(
     assert (grant["component"], grant["through"]) == ("base", ["api.make"])
 
 
-def test_a_field_that_v6_does_not_have_is_refused(tmp_path: Path) -> None:
+def test_a_field_that_the_contract_does_not_have_is_refused(tmp_path: Path) -> None:
     parts = ({**component("base", "base_crate"), "inside": True}, component("app", "app"))
     with pytest.raises(AssertionError, match="no field"):
         repository(tmp_path / "repo", _core(tmp_path), components=parts)

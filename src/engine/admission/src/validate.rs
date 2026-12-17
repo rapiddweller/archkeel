@@ -482,5 +482,5 @@ pub(crate) fn source(facts: &EvidenceFacts) -> Result<(), String> {
 }
 
 #[cfg(test)]
-#[path = "validate_tests.rs"]
+#[path = "../tests/unit/validate_tests.rs"]
 pub(crate) mod tests;

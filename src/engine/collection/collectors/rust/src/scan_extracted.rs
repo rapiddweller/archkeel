@@ -142,5 +142,5 @@ impl<'ast> Visit<'ast> for Nodes<'_> {
 }
 
 #[cfg(test)]
-#[path = "scan_extracted_tests.rs"]
+#[path = "../tests/unit/scan_extracted_tests.rs"]
 mod tests;

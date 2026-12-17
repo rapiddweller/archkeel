@@ -331,5 +331,5 @@ fn package(path: &str, text: &str, found: &mut EntryPoints) {
 }
 
 #[cfg(test)]
-#[path = "entry_points_tests.rs"]
+#[path = "../tests/unit/entry_points_tests.rs"]
 mod tests;

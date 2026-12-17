@@ -399,9 +399,9 @@ fn analysis_written(
 }
 
 #[cfg(test)]
-#[path = "type_reach_tests.rs"]
+#[path = "../tests/unit/type_reach_tests.rs"]
 mod tests;
 
 #[cfg(test)]
-#[path = "type_reach_real_tests.rs"]
+#[path = "../tests/unit/type_reach_real_tests.rs"]
 mod real_tests;

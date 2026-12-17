@@ -493,5 +493,5 @@ impl<'m> Calls<'m, '_> {
 }
 
 #[cfg(test)]
-#[path = "call_navigation_tests.rs"]
+#[path = "../../tests/unit/survey/call_navigation_tests.rs"]
 mod tests;

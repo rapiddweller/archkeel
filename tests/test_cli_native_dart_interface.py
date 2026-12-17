@@ -14,9 +14,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from contract_tree import node
 from test_cli_native_dart_imports import PUBSPEC, project
 from test_cli_native_python_imports import RULE, command, edit_json, rows, verdict
-from v6_tree import node
 
 MODEL = "class Public {}\nclass Secret {}\n"
 BOUNDARY = {**RULE, "id": "BOUNDARY", "kind": "interface_boundary"}

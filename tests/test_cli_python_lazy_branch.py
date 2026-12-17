@@ -14,10 +14,10 @@ import sys
 from pathlib import Path
 
 import pytest
+from contract_projects import PYTHON_DEFAULTS
+from contract_projects import project as contract_project
+from contract_tree import node
 from test_cli_native_python_imports import RULE, rows, verdict
-from v6_projects import PYTHON_DEFAULTS
-from v6_projects import project as v6_project
-from v6_tree import node
 
 LAZY = """\
 from typing import TYPE_CHECKING
@@ -125,7 +125,7 @@ def check(release_core: Path, root: Path, files: dict[str, str]) -> dict[str, st
             requires=[{"component": "cli", "rationale": "Use it.", "through": ["api.app"]}],
         ),
     }
-    v6_project(root, "python", {**base, **files}, rules=rules, nodes=nodes)
+    contract_project(root, "python", {**base, **files}, rules=rules, nodes=nodes)
     return rows(verdict(release_core, root))
 
 

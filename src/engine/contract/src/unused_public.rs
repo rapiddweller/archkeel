@@ -143,5 +143,5 @@ fn user(raw: &Json, label: &str) -> Parsed<ExternalUser> {
 }
 
 #[cfg(test)]
-#[path = "unused_public_tests.rs"]
+#[path = "../tests/unit/unused_public_tests.rs"]
 mod tests;

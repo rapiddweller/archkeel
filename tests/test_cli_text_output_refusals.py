@@ -12,10 +12,10 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+from contract_projects import project as contract_project
+from contract_tree import node
 from test_cli_core_only_boundary import frame
 from test_cli_text_output import _run, environment  # noqa: F401
-from v6_projects import project as v6_project
-from v6_tree import node
 from verification_literals import finding, gap, result
 
 from archkeel.cli import core_only
@@ -29,7 +29,7 @@ def _scan(
     capsys: pytest.CaptureFixture[str],
     mutate: Callable[[Path], None],
 ) -> list[str]:
-    root = v6_project(
+    root = contract_project(
         tmp_path / "p",
         "python",
         {"src/app/__init__.py": "", "src/app/a/__init__.py": "", "src/app/b/__init__.py": ""},
@@ -322,7 +322,7 @@ def test_system_invalid_contract_refusal_unwraps_core_envelope_and_provenance_ke
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    root = v6_project(
+    root = contract_project(
         tmp_path / "sys",
         "python",
         {"src/app/__init__.py": "", "src/app/a/__init__.py": ""},

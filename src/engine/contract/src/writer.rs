@@ -23,7 +23,7 @@ use std::collections::BTreeMap;
 use serde_json::{json, Value};
 
 use crate::effect::ContractMode;
-use crate::grammar::parse::{parse_layout6, LAYOUT6_SCHEMA, NODE6_SCHEMA};
+use crate::grammar::parse::{parse_layout_document, LAYOUT_SCHEMA, NODE_SCHEMA};
 #[cfg(test)]
 use crate::policy::TreeReader;
 use crate::policy::NODE_FILE;
@@ -112,7 +112,7 @@ fn change(
             Ok((
                 file,
                 pretty(
-                    &json!({"schema": NODE6_SCHEMA, "id": id, "responsibilities": responsibilities}),
+                    &json!({"schema": NODE_SCHEMA, "id": id, "responsibilities": responsibilities}),
                 )?,
             ))
         }
@@ -136,7 +136,7 @@ fn change(
                 .collect();
             Ok((
                 LAYOUT_FILE.to_owned(),
-                pretty(&json!({"schema": LAYOUT6_SCHEMA, "positions": places}))?,
+                pretty(&json!({"schema": LAYOUT_SCHEMA, "positions": places}))?,
             ))
         }
         // The other operations change the file of their component and returned above: one file for each edit.
@@ -150,7 +150,7 @@ fn typed_layout(file: &str, bytes: &[u8]) -> Result<(), WriteError> {
     if file != LAYOUT_FILE {
         return Ok(());
     }
-    parse_layout6(bytes)
+    parse_layout_document(bytes)
         .map(|_| ())
         .map_err(|error| WriteError::Invalid(format!("{LAYOUT_FILE}: {}", error.message)))
 }
@@ -261,7 +261,7 @@ fn initialize(
         )));
     }
     let bytes = pretty(&json!({
-        "schema": NODE6_SCHEMA,
+        "schema": NODE_SCHEMA,
         "id": id,
         "responsibilities": responsibilities,
         "contract_mode": ContractMode::Structural,
@@ -294,8 +294,8 @@ fn commit(
 }
 
 #[cfg(test)]
-#[path = "writer_snapshot_tests.rs"]
+#[path = "../tests/unit/writer_snapshot_tests.rs"]
 mod snapshot_tests;
 #[cfg(test)]
-#[path = "writer_tests.rs"]
+#[path = "../tests/unit/writer_tests.rs"]
 mod tests;

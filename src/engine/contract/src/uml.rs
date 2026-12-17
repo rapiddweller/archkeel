@@ -357,5 +357,5 @@ pub(crate) fn target(raw: &Json) -> Parsed<Target> {
 }
 
 #[cfg(test)]
-#[path = "uml_tests.rs"]
+#[path = "../tests/unit/uml_tests.rs"]
 mod tests;

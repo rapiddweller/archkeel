@@ -10,11 +10,11 @@ import sys
 from pathlib import Path
 
 import pytest
+from contract_tree import node
 from corpus_support import commit_tree
 from python_syspath_plants import Plant
 from test_cli_native_python_imports import RULE, project, rows, verdict
 from test_cli_python_syspath import tree
-from v6_tree import node
 
 
 @pytest.mark.parametrize("comparison", ["Mutator() == sys.path", "sys.path == Mutator()"])

@@ -198,5 +198,5 @@ fn exceeds(bytes: &[u8], budget: u64) -> bool {
 }
 
 #[cfg(test)]
-#[path = "work_tests.rs"]
+#[path = "../tests/unit/work_tests.rs"]
 mod tests;

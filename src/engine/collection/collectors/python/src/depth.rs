@@ -154,5 +154,5 @@ fn if_chain(children: &[Done]) -> usize {
 }
 
 #[cfg(test)]
-#[path = "depth_tests.rs"]
+#[path = "../tests/unit/depth_tests.rs"]
 mod tests;

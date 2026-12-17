@@ -215,8 +215,6 @@ def _candidates() -> list[Any]:
     found = []
     for path in sorted((root / "src/engine").glob("*/src/**/*.rs")):
         relative = path.relative_to(root).as_posix()
-        if path.name.endswith("_tests.rs") or "/tests/" in relative or path.name == "build.rs":
-            continue
         kinds = {is_trait for _, is_trait in _impl_blocks(path.read_text())}
         found += [
             pytest.param(relative, kind, id=f"{'trait' if kind else 'inherent'}-impls-{relative}")

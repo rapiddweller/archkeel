@@ -217,5 +217,5 @@ impl Topology {
 }
 
 #[cfg(test)]
-#[path = "system_topology_tests.rs"]
+#[path = "../../tests/unit/topology/system_topology_tests.rs"]
 mod tests;

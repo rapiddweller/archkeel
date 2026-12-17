@@ -172,5 +172,5 @@ pub(crate) fn hold<'a>(
 }
 
 #[cfg(test)]
-#[path = "pair_reads_tests.rs"]
+#[path = "../tests/unit/pair_reads_tests.rs"]
 mod tests;

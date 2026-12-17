@@ -448,5 +448,5 @@ fn collisions(sources: &[Source], problems: &mut Vec<Problem>) {
 }
 
 #[cfg(test)]
-#[path = "discover_tests.rs"]
+#[path = "../tests/unit/discover_tests.rs"]
 mod tests;

@@ -11,10 +11,10 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from contract_projects import PYTHON_DEFAULTS
+from contract_projects import project as contract_project
+from contract_tree import node
 from test_cli_native_python_imports import RULE, rows, verdict
-from v6_projects import PYTHON_DEFAULTS
-from v6_projects import project as v6_project
-from v6_tree import node
 
 SCRIPT = "import app.service\ngetattr(app.service, 'f')\n"
 EDGE_RULES = ("FORBID", "CYCLES", "ASSIGN", "EXTERNAL")
@@ -41,7 +41,7 @@ def tree(root: Path, script: str | None) -> Path:
         "src/app/client": node("client", requires=[grant]),
         "src/app/service": node("service", provides=API),
     }
-    return v6_project(root, "python", files, rules=rules, nodes=nodes)
+    return contract_project(root, "python", files, rules=rules, nodes=nodes)
 
 
 def test_without_a_script_each_rule_passes(release_core: Path, tmp_path: Path) -> None:

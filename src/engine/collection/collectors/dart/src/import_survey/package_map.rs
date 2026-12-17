@@ -137,5 +137,5 @@ pub(crate) fn remote(url: &str) -> bool {
 }
 
 #[cfg(test)]
-#[path = "package_map_tests.rs"]
+#[path = "../../tests/unit/import_survey/package_map_tests.rs"]
 mod tests;

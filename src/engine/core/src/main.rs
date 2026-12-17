@@ -311,7 +311,8 @@ struct Response<'a> {
 }
 
 #[cfg(test)]
+#[path = "../tests/unit/frame_schema.rs"]
 mod frame_schema;
 #[cfg(test)]
-#[path = "main_tests.rs"]
+#[path = "../tests/unit/main_tests.rs"]
 mod tests;

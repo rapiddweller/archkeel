@@ -22,4 +22,5 @@ extern "C" {
 pub const LANGUAGE: LanguageFn = unsafe { LanguageFn::from_raw(tree_sitter_dart) };
 
 #[cfg(test)]
+#[path = "../tests/unit/tests.rs"]
 mod tests;

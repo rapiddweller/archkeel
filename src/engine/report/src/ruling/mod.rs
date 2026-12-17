@@ -439,5 +439,5 @@ fn collect_holds(rows: &mut Rows, outcome: &Outcome, doors: &mut BTreeMap<String
 }
 
 #[cfg(test)]
-#[path = "tests.rs"]
+#[path = "../../tests/unit/ruling/tests.rs"]
 mod tests;

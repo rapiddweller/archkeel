@@ -271,6 +271,6 @@ fn empty_scope_gap() -> Record<GapFact> {
 }
 
 #[cfg(test)]
-#[path = "excluded_tests.rs"]
+#[path = "../../tests/unit/survey/excluded_tests.rs"]
 mod tests;
 use archkeel_facts::pyminor::PyMinor;

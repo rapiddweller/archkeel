@@ -493,5 +493,5 @@ fn compare(left: &[&str], right: &[&str]) -> Ordering {
 }
 
 #[cfg(test)]
-#[path = "observed_tests.rs"]
+#[path = "../tests/unit/observed_tests.rs"]
 mod tests;

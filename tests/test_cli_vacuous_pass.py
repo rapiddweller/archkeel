@@ -17,8 +17,8 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+from contract_projects import PYTHON_DEFAULTS
 from test_cli_native_python_imports import BASE, RULE, edit_json, project, rows, verdict
-from v6_projects import PYTHON_DEFAULTS
 
 REQUESTS = {**BASE, "src/app/client.py": "import requests\n"}
 YAML = {**BASE, "src/app/client.py": "import yaml\n"}

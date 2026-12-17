@@ -184,5 +184,5 @@ impl<'a> Visitor<'a> for Walk<'_> {
 }
 
 #[cfg(test)]
-#[path = "external_loader_tests.rs"]
+#[path = "../../tests/unit/survey/external_loader_tests.rs"]
 mod tests;

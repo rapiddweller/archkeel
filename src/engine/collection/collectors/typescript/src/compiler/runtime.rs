@@ -12,6 +12,7 @@ mod syntax;
 mod writes;
 
 #[cfg(test)]
+#[path = "../../tests/unit/compiler/runtime/tests.rs"]
 mod tests;
 
 use std::collections::{HashMap, HashSet};

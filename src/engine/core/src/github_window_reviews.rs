@@ -447,9 +447,9 @@ fn fetch_grants(
 }
 
 #[cfg(test)]
-#[path = "github_window_reviews_tests.rs"]
+#[path = "../tests/unit/github_window_reviews_tests.rs"]
 mod tests;
 
 #[cfg(test)]
-#[path = "github_window_reviews_lineage_tests.rs"]
+#[path = "../tests/unit/github_window_reviews_lineage_tests.rs"]
 mod lineage_tests;

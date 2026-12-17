@@ -58,5 +58,5 @@ pub(crate) fn reread(
 }
 
 #[cfg(test)]
-#[path = "python_tests.rs"]
+#[path = "../tests/unit/python_tests.rs"]
 mod tests;

@@ -146,5 +146,5 @@ pub(crate) fn closed_world(model: &Model) -> Vec<Finding> {
 }
 
 #[cfg(test)]
-#[path = "hygiene_pairs_tests.rs"]
+#[path = "../tests/unit/hygiene_pairs_tests.rs"]
 mod tests;

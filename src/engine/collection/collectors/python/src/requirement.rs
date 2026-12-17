@@ -382,7 +382,7 @@ fn py_strip(text: &str) -> &str {
 }
 
 #[cfg(test)]
-#[path = "requirement_tests.rs"]
+#[path = "../tests/unit/requirement_tests.rs"]
 mod tests;
 
 /// Explicit package root declared by the Python build backend.

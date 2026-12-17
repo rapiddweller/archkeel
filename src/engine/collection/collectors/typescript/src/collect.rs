@@ -416,5 +416,5 @@ fn unselected(code: &BTreeSet<String>, installed: &BTreeSet<String>, plan: &mut 
 }
 
 #[cfg(test)]
-#[path = "collect_tests.rs"]
+#[path = "../tests/unit/collect_tests.rs"]
 pub(crate) mod tests;

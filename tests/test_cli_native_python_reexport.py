@@ -18,6 +18,9 @@ import sys
 from pathlib import Path
 
 import pytest
+from contract_projects import project as contract_project
+from contract_projects import rule
+from contract_tree import node, provides
 from corpus_support import commit_tree
 from python_reexport_plants import CLIENT, Plant
 from python_setattr_plants import ALL as PLANTS
@@ -29,9 +32,6 @@ from test_cli_native_python_imports import (
     session_project,
     verdict,
 )
-from v6_projects import project as v6_project
-from v6_projects import rule
-from v6_tree import node, provides
 
 FORBID = [
     {
@@ -476,7 +476,7 @@ def test_overloaded_operation_import_uses_written_binding(
     cli = node("cli", requires=requirements)
     result = verdict(
         release_core,
-        v6_project(
+        contract_project(
             tmp_path,
             "python",
             files,

@@ -483,13 +483,13 @@ impl Builder {
 }
 
 #[cfg(test)]
-#[path = "symbols_tests.rs"]
+#[path = "../tests/unit/symbols_tests.rs"]
 mod tests;
 
 #[cfg(test)]
-#[path = "public_items_tests.rs"]
+#[path = "../tests/unit/public_items_tests.rs"]
 mod public_items;
 
 #[cfg(test)]
-#[path = "symbols_enum_const_tests.rs"]
+#[path = "../tests/unit/symbols_enum_const_tests.rs"]
 mod enum_const_tests;

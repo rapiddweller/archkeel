@@ -488,5 +488,5 @@ fn splats_a_namespace(keywords: &[ruff_python_ast::Keyword]) -> bool {
 }
 
 #[cfg(test)]
-#[path = "class_writes_tests.rs"]
+#[path = "../../tests/unit/survey/class_writes_tests.rs"]
 mod tests;

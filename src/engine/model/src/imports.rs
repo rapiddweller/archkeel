@@ -489,5 +489,5 @@ pub struct UnresolvedImport {
 }
 
 #[cfg(test)]
-#[path = "imports_effect_tests.rs"]
+#[path = "../tests/unit/imports_effect_tests.rs"]
 mod effect_tests;

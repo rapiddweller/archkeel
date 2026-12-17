@@ -13,10 +13,10 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// The marker of a marker-6 node.
-pub const NODE6_SCHEMA: &str = "archkeel-contract-6";
+pub const NODE_SCHEMA: &str = "archkeel-contract-6";
 
 /// The marker of a layout file.
-pub(crate) const LAYOUT6_SCHEMA: &str = "archkeel-layout-1";
+pub(crate) const LAYOUT_SCHEMA: &str = "archkeel-layout-1";
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub(crate) enum LayoutMarker {
@@ -43,7 +43,7 @@ pub(crate) struct LayoutFile {
 /// One parsed node: the root of the repository or a node below it.
 #[derive(Clone, Debug, PartialEq, ::serde::Serialize)]
 #[serde(untagged)]
-pub(crate) enum Node6 {
+pub(crate) enum NodeDocument {
     /// The `.archkeel.json` at the repository root: it adds the measuring area and the rules.
     Root(Box<RootNode>),
     /// Any other `.archkeel.json`.
@@ -130,28 +130,28 @@ fn read_objects<T: serde::de::DeserializeOwned + serde::Serialize>(
 }
 
 /// Parse a node. Only directory assembly knows whether it is the root.
-pub(crate) fn parse_node6(bytes: &[u8], root: bool) -> Result<Node6, ParseError> {
-    marker(bytes, NODE6_SCHEMA)?;
+pub(crate) fn parse_node_document(bytes: &[u8], root: bool) -> Result<NodeDocument, ParseError> {
+    marker(bytes, NODE_SCHEMA)?;
     if root {
         let node = read_objects::<RootNode>(bytes)?;
         local_semantics(
             node.provides.as_deref().unwrap_or_default(),
             node.types.as_deref().unwrap_or_default(),
         )?;
-        Ok(Node6::Root(Box::new(node)))
+        Ok(NodeDocument::Root(Box::new(node)))
     } else {
         let node = read_objects::<ChildNode>(bytes)?;
         local_semantics(
             node.provides.as_deref().unwrap_or_default(),
             node.types.as_deref().unwrap_or_default(),
         )?;
-        Ok(Node6::Child(Box::new(node)))
+        Ok(NodeDocument::Child(Box::new(node)))
     }
 }
 
 /// Parse a layout file: positions only, no relation.
-pub(crate) fn parse_layout6(bytes: &[u8]) -> Result<LayoutFile, ParseError> {
-    marker(bytes, LAYOUT6_SCHEMA)?;
+pub(crate) fn parse_layout_document(bytes: &[u8]) -> Result<LayoutFile, ParseError> {
+    marker(bytes, LAYOUT_SCHEMA)?;
     read_objects::<LayoutFile>(bytes)
 }
 

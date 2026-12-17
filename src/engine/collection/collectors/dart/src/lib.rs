@@ -52,5 +52,5 @@ pub fn provenance() -> archkeel_facts::envelope::Provenance {
     )
 }
 #[cfg(test)]
-#[path = "lib_tests.rs"]
+#[path = "../tests/unit/lib_tests.rs"]
 mod tests;

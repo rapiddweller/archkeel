@@ -60,8 +60,6 @@ mod builtin;
 mod cited;
 #[cfg(feature = "test-support")]
 pub mod cited_testing;
-#[cfg(test)]
-mod conformity;
 mod construct_match;
 mod constructs;
 mod crossing;
@@ -118,16 +116,6 @@ mod violation;
 mod window_approval;
 mod window_effects;
 mod written_coverage;
-
-#[cfg(test)]
-mod construct_replay_tests;
-#[cfg(test)]
-mod construct_selection_tests;
-#[cfg(test)]
-mod construct_tests;
-
-#[cfg(test)]
-mod layout_citation_tests;
 
 use std::collections::BTreeMap;
 
@@ -399,101 +387,41 @@ fn outcome(
 }
 
 #[cfg(test)]
-#[path = "eval_tests.rs"]
+#[path = "../tests/unit/eval_tests.rs"]
 mod tests;
 
 #[cfg(test)]
-mod external_tests;
+#[path = "../tests/unit/crate_tests.rs"]
+mod crate_tests;
 
 #[cfg(test)]
-mod graph_tests;
-
-#[cfg(test)]
-mod scope_tests;
-
-#[cfg(test)]
-mod profile_limit_tests;
-
-#[cfg(test)]
-#[path = "receipt_tests.rs"]
-mod receipt_tests;
-
-#[cfg(test)]
-#[path = "direction_tests.rs"]
+#[path = "../tests/unit/direction_tests.rs"]
 mod direction_tests;
 
 #[cfg(test)]
-#[path = "direction_scope_tests.rs"]
-mod direction_scope_tests;
-
-#[cfg(test)]
-#[path = "gap_scope_tests.rs"]
-mod gap_scope_tests;
-
-#[cfg(test)]
-#[path = "gap_effect_tests.rs"]
-mod gap_effect_tests;
-#[cfg(test)]
-#[path = "trojan_horse_reach_tests.rs"]
-mod trojan_horse_reach_tests;
-
-#[cfg(test)]
-#[path = "cycle_receipt_tests.rs"]
-mod cycle_receipt_tests;
-
-#[cfg(test)]
-#[path = "drop_rule_tests.rs"]
-mod drop_rule_tests;
-
-#[cfg(test)]
-#[path = "coverage_tests.rs"]
-mod coverage_tests;
-
-#[cfg(test)]
-#[path = "coverage_matrix_tests.rs"]
-mod coverage_matrix_tests;
-
-#[cfg(test)]
-#[path = "directory_tree_tests.rs"]
+#[path = "../tests/unit/directory_tree_tests.rs"]
 mod directory_tree_tests;
-#[cfg(test)]
-#[path = "namespace_tests.rs"]
-mod namespace_tests;
 
 #[cfg(test)]
-#[path = "join_tests.rs"]
-mod join_tests;
-
-#[cfg(test)]
-#[path = "joined_authority_tests.rs"]
-mod joined_authority_tests;
-#[cfg(test)]
-#[path = "rule_kind_tests.rs"]
-mod rule_kind_tests;
-#[cfg(test)]
-#[path = "tree_tests.rs"]
-mod tree_tests;
-
-#[cfg(test)]
-#[path = "dropped_gap_tests.rs"]
-mod dropped_gap_tests;
-
-#[cfg(test)]
-#[path = "scoped_requires_tests.rs"]
-mod scoped_requires_tests;
-
-#[cfg(test)]
-#[path = "evidence_scope_tests.rs"]
-mod evidence_scope_tests;
-
-#[cfg(test)]
-#[path = "evidence_scope_controls_tests.rs"]
+#[path = "../tests/unit/evidence_scope_controls_tests.rs"]
 mod evidence_scope_controls_tests;
 
 #[cfg(test)]
-#[path = "written_doors_soundness_tests.rs"]
-mod written_doors_soundness_tests;
+#[path = "../tests/unit/evidence_scope_tests.rs"]
+mod evidence_scope_tests;
 
 #[cfg(test)]
-#[path = "evidence_scope_p0_tests.rs"]
-mod evidence_scope_p0_tests;
+#[path = "../tests/unit/external_tests.rs"]
+mod external_tests;
+
+#[cfg(test)]
+#[path = "../tests/unit/gap_scope_tests.rs"]
+mod gap_scope_tests;
+
+#[cfg(test)]
+#[path = "../tests/unit/rule_kind_tests.rs"]
+mod rule_kind_tests;
+
+#[cfg(test)]
+#[path = "../tests/unit/tree_tests.rs"]
+mod tree_tests;

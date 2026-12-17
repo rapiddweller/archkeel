@@ -142,5 +142,5 @@ pub(crate) fn of<I: Id>(measures: &[Measure], id: I) -> (usize, usize, usize) {
 }
 
 #[cfg(test)]
-#[path = "topology_tests.rs"]
+#[path = "../tests/unit/topology_tests.rs"]
 pub(crate) mod tests;

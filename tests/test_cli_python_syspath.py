@@ -17,11 +17,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from contract_projects import PYTHON_DEFAULTS
+from contract_tree import node
 from corpus_support import commit_tree
 from python_syspath_plants import CONTROL, OUTSIDE_LINK, Plant, plants
 from test_cli_native_python_imports import RULE, project, rows, rules, verdict
-from v6_projects import PYTHON_DEFAULTS
-from v6_tree import node
 
 PLANTS = plants()
 DECIDED = [*rules(), {**RULE, "id": "REQUIRES", "kind": "complete_requires"}]

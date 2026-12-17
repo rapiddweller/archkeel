@@ -17,10 +17,10 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 import pytest
+from contract_projects import PYTHON_DEFAULTS
+from contract_projects import project as contract_project
+from contract_tree import node
 from test_cli_native_python_imports import RULE, edit_json, project, rows, verdict
-from v6_projects import PYTHON_DEFAULTS
-from v6_projects import project as v6_project
-from v6_tree import node
 
 # The cited page: the component graph that each plant has (AD-466).
 GRAPH = (
@@ -231,7 +231,7 @@ def components(root: Path, files: dict[str, str]) -> Path:
         "src/app/client": node("client", requires=[grant]),
         "src/app/service": node("service", modules=ports),
     }
-    return v6_project(root, "python", files, rules=RULES, nodes=nodes)
+    return contract_project(root, "python", files, rules=RULES, nodes=nodes)
 
 
 def scanned(binary: Path, root: Path, plant: Plant) -> dict[str, Any]:

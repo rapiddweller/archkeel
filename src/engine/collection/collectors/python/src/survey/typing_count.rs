@@ -256,5 +256,5 @@ impl<'a> Visitor<'a> for Untyped<'_> {
 }
 
 #[cfg(test)]
-#[path = "typing_count_tests.rs"]
+#[path = "../../tests/unit/survey/typing_count_tests.rs"]
 mod tests;

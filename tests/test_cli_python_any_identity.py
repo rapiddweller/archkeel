@@ -16,10 +16,10 @@ from pathlib import Path
 from typing import NamedTuple
 
 import pytest
+from contract_projects import project, rule
 from core_support import ROOT
 from shop_system import shop_alone_verdict, shop_verdict
 from test_cli_native_python_imports import rows, verdict
-from v6_projects import project, rule
 
 from tools.fixture_tree import fixture_tree
 

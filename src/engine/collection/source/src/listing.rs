@@ -245,5 +245,5 @@ fn same_file(_before: &Metadata, after: &Metadata) -> bool {
 }
 
 #[cfg(test)]
-#[path = "listing_tests.rs"]
+#[path = "../tests/unit/listing_tests.rs"]
 mod tests;

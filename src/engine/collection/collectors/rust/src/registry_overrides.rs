@@ -252,5 +252,5 @@ impl<'a> Lines<'a> {
 }
 
 #[cfg(test)]
-#[path = "registry_overrides_tests.rs"]
+#[path = "../tests/unit/registry_overrides_tests.rs"]
 mod tests;

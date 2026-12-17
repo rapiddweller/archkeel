@@ -231,47 +231,47 @@ pub(crate) fn derived(frame: &Value) -> Option<&Value> {
 }
 
 #[cfg(test)]
-#[path = "scan_optional_config_tests.rs"]
+#[path = "../tests/unit/scan_optional_config_tests.rs"]
 mod optional_config_tests;
 #[cfg(test)]
-#[path = "scan_parts_language_tests.rs"]
+#[path = "../tests/unit/scan_parts_language_tests.rs"]
 mod parts_language_tests;
 #[cfg(test)]
-#[path = "scan_parts_mixed_tests.rs"]
+#[path = "../tests/unit/scan_parts_mixed_tests.rs"]
 mod parts_mixed_tests;
 #[cfg(test)]
-#[path = "scan_parts_tests.rs"]
+#[path = "../tests/unit/scan_parts_tests.rs"]
 mod parts_tests;
 #[cfg(test)]
-#[path = "scan_scope_root_child_tests.rs"]
+#[path = "../tests/unit/scan_scope_root_child_tests.rs"]
 mod scope_root_child_tests;
 #[cfg(test)]
-#[path = "scan_scope_soundness_tests.rs"]
+#[path = "../tests/unit/scan_scope_soundness_tests.rs"]
 mod scope_soundness_tests;
 #[cfg(test)]
-#[path = "scan_signature_tests.rs"]
+#[path = "../tests/unit/scan_signature_tests.rs"]
 mod signature_tests;
 
 #[cfg(test)]
-#[path = "scan_tests.rs"]
+#[path = "../tests/unit/scan_tests.rs"]
 pub(crate) mod tests;
 
 #[cfg(test)]
-#[path = "contract_edit_tests.rs"]
+#[path = "../tests/unit/contract_edit_tests.rs"]
 mod contract_edit_tests;
 #[cfg(test)]
-#[path = "contract_operation_tests.rs"]
+#[path = "../tests/unit/contract_operation_example_tests.rs"]
+mod contract_operation_example_tests;
+#[cfg(test)]
+#[path = "../tests/unit/contract_operation_tests.rs"]
 mod contract_operation_tests;
 #[cfg(test)]
-#[path = "contract_operation_v6_tests.rs"]
-mod contract_operation_v6_tests;
-#[cfg(test)]
-#[path = "scan_v6_tests.rs"]
-mod scan_v6_tests;
+#[path = "../tests/unit/scan_contract_tree_tests.rs"]
+mod scan_contract_tree_tests;
 
 #[cfg(test)]
-#[path = "scan_symbol_preflight_tests.rs"]
+#[path = "../tests/unit/scan_symbol_preflight_tests.rs"]
 mod symbol_preflight_tests;
 #[cfg(test)]
-#[path = "scan_work_tests.rs"]
+#[path = "../tests/unit/scan_work_tests.rs"]
 mod work_tests;

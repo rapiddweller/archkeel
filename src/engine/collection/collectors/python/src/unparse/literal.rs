@@ -244,5 +244,5 @@ pub(crate) fn avoiding_backslashes(
 }
 
 #[cfg(test)]
-#[path = "literal_tests.rs"]
+#[path = "../../tests/unit/unparse/literal_tests.rs"]
 mod tests;

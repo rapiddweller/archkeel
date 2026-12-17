@@ -439,5 +439,5 @@ enum Fault<'a> {
 }
 
 #[cfg(test)]
-#[path = "repository_directory_unix_tests.rs"]
+#[path = "../tests/unit/repository_directory_unix_tests.rs"]
 mod tests;

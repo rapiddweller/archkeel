@@ -20,5 +20,5 @@ pub(crate) fn bound(root: &Root, reply: &Reply) -> Result<(), String> {
 }
 
 #[cfg(test)]
-#[path = "dart_tests.rs"]
+#[path = "../tests/unit/dart_tests.rs"]
 mod tests;

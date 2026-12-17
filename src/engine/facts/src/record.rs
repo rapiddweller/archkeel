@@ -355,5 +355,5 @@ impl<D: FactData> JsonSchema for Record<D> {
 }
 
 #[cfg(test)]
-#[path = "record_tests.rs"]
+#[path = "../tests/unit/record_tests.rs"]
 mod tests;

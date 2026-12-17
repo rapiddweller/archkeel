@@ -24,7 +24,7 @@ AREAS: dict[str, tuple[str, ...]] = {
         "test_native_self_*.py",
     ),
     "CLI and core": (
-        "test_e2e_v6_*.py",
+        "test_e2e_*.py",
         "test_cli*.py",
         "test_mcp_*.py",
         "test_collector_false_pass_rust_bin_reach.py",  # Needs the compiler type-reach components.

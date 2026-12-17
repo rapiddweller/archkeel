@@ -324,7 +324,7 @@ impl Settings {
 }
 
 #[cfg(test)]
-#[path = "settings_tests.rs"]
+#[path = "../tests/unit/settings_tests.rs"]
 mod tests;
 
 /// A line break of `str.splitlines` in the reference engine.

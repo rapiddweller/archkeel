@@ -385,5 +385,5 @@ pub(super) fn builtin(name: &str) -> bool {
 }
 
 #[cfg(test)]
-#[path = "call_count_tests.rs"]
+#[path = "../../tests/unit/survey/call_count_tests.rs"]
 mod tests;

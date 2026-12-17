@@ -239,5 +239,5 @@ impl Collected {
 }
 
 #[cfg(test)]
-#[path = "imports_tests.rs"]
+#[path = "../../tests/unit/survey/imports_tests.rs"]
 mod tests;

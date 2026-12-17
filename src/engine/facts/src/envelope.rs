@@ -444,7 +444,7 @@ pub(crate) mod cycle;
 mod build;
 
 #[cfg(test)]
-#[path = "envelope_tests.rs"]
+#[path = "../tests/unit/envelope_tests.rs"]
 mod tests;
 
 /// The test features of a linked collector, refused by `archkeel-runner` (AD-406).

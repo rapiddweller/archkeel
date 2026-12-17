@@ -233,65 +233,9 @@ fn probe_directory(
     Ok(found)
 }
 
-#[cfg(all(test, unix))]
-#[test]
-fn discovery_refuses_unreadable_inputs_but_allows_absent_manifests() {
-    let dir = crate::repository::tests::scratch("project-detect");
-    let root = Root::of(dir.to_str().unwrap()).unwrap();
-    assert!(root.read_file("Cargo.toml").unwrap().is_none());
-    std::fs::write(dir.join("LICENSE"), "").unwrap();
-    assert!(root.child_names(".").unwrap().is_empty());
-    for name in ["tsconfig.json", "pyproject.toml", "setup.py"] {
-        std::os::unix::fs::symlink("missing", dir.join(name)).unwrap();
-        assert!(ProjectFiles::is_file(&root, name).is_err());
-    }
-    std::os::unix::fs::symlink("missing", dir.join("Cargo.toml")).unwrap();
-    assert!(root.read_file("Cargo.toml").is_err());
-    assert!(root.child_names(".").is_err());
-}
-
-#[test]
-fn discovery_only_probes_git_visible_manifests() {
-    use std::fs;
-
-    let dir = crate::repository::tests::scratch("manifest-inventory");
-    assert!(std::process::Command::new("git")
-        .args(["init", "-q"])
-        .current_dir(&dir)
-        .status()
-        .unwrap()
-        .success());
-    fs::write(dir.join(".gitignore"), "Cargo.toml\npyproject.toml\n").unwrap();
-    fs::write(dir.join("Cargo.toml"), "[workspace]").unwrap();
-    fs::create_dir_all(dir.join("app/pkg")).unwrap();
-    fs::write(dir.join("app/pkg/__init__.py"), "").unwrap();
-    fs::write(dir.join("app/setup.py"), "").unwrap();
-    fs::write(dir.join("app/pyproject.toml"), "[").unwrap();
-    let root = Root::of(dir.to_str().unwrap()).unwrap();
-    let mut failures = Vec::new();
-    let projects = discovery_projects(&root, &mut failures).unwrap();
-    assert_eq!(
-        projects.iter().map(|p| p.1.as_str()).collect::<Vec<_>>(),
-        ["app/setup.py"]
-    );
-    assert!(failures.is_empty());
-    assert_eq!(detect_single_language(&root, ".").unwrap().language, "rust");
-
-    fs::write(dir.join(".gitignore"), "pyproject.toml\n").unwrap();
-    let projects = discovery_projects(&root, &mut failures).unwrap();
-    assert_eq!(
-        projects.iter().map(|p| p.1.as_str()).collect::<Vec<_>>(),
-        ["Cargo.toml", "app/setup.py"]
-    );
-    assert!(failures.is_empty());
-
-    fs::write(dir.join(".gitignore"), "").unwrap();
-    let projects = discovery_projects(&root, &mut failures).unwrap();
-    assert_eq!(projects.len(), 1);
-    assert_eq!(projects[0].1, "Cargo.toml");
-    assert_eq!(failures.len(), 1);
-    assert_eq!(failures[0].manifest, "app/pyproject.toml");
-}
+#[cfg(test)]
+#[path = "../tests/unit/project_detect_tests.rs"]
+mod tests;
 
 /// Git supplies the candidate manifests. The shared detectors interpret them in priority order.
 pub(super) fn discovery_projects(

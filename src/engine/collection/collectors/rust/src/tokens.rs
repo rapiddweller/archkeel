@@ -437,5 +437,5 @@ pub(crate) fn first_name(tokens: &[TokenTree]) -> Option<String> {
 }
 
 #[cfg(test)]
-#[path = "tokens_tests.rs"]
+#[path = "../tests/unit/tokens_tests.rs"]
 mod tests;

@@ -146,5 +146,5 @@ pub fn string_with(text: &str, out: &mut String, minor: PyMinor) {
 }
 
 #[cfg(test)]
-#[path = "pyrepr_tests.rs"]
+#[path = "../tests/unit/pyrepr_tests.rs"]
 mod tests;

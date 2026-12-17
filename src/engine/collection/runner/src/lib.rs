@@ -487,12 +487,13 @@ fn finish_prepared(
 }
 
 #[cfg(test)]
-#[path = "lib_tests.rs"]
+#[path = "../tests/unit/lib_tests.rs"]
 mod tests;
 
 #[cfg(test)]
+#[path = "../tests/unit/rust_tests.rs"]
 mod rust_tests;
 
 #[cfg(test)]
-#[path = "work_tests.rs"]
+#[path = "../tests/unit/work_tests.rs"]
 mod work_tests;

@@ -20,6 +20,7 @@ mod features;
 mod record_identity;
 mod records;
 #[cfg(test)]
+#[path = "../tests/unit/source_tests.rs"]
 mod source_tests;
 mod standard;
 mod stored;
@@ -28,9 +29,11 @@ mod validation;
 mod view;
 
 #[cfg(test)]
+#[path = "../tests/unit/construct_tests.rs"]
 mod construct_tests;
 
 #[cfg(test)]
+#[path = "../tests/unit/construct_consistency_tests.rs"]
 mod construct_consistency_tests;
 
 use archkeel_facts::envelope::{EvidenceFacts, Facts, Reply};

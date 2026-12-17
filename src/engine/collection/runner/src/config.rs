@@ -437,5 +437,5 @@ pub(crate) fn posix(value: &str) -> String {
 }
 
 #[cfg(test)]
-#[path = "config_tests.rs"]
+#[path = "../tests/unit/config_tests.rs"]
 mod tests;

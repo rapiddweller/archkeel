@@ -323,5 +323,5 @@ fn exception(error: &ParseErrorType) -> ExceptionName {
 }
 
 #[cfg(test)]
-#[path = "parse_tests.rs"]
+#[path = "../tests/unit/parse_tests.rs"]
 mod tests;

@@ -49,5 +49,5 @@ pub(crate) fn unread(source: &mut SourceTree, manifests: &[String]) -> Vec<(Stri
 }
 
 #[cfg(test)]
-#[path = "redirects_tests.rs"]
+#[path = "../tests/unit/redirects_tests.rs"]
 mod tests;

@@ -119,5 +119,5 @@ fn forbidden(rule: &ForbiddenDependency, names: &Names<'_>) -> Subjects {
 }
 
 #[cfg(test)]
-#[path = "subjects_tests.rs"]
+#[path = "../tests/unit/subjects_tests.rs"]
 mod tests;

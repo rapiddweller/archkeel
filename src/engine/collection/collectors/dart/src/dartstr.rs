@@ -299,5 +299,5 @@ fn escape(text: &str) -> Option<(char, usize)> {
 }
 
 #[cfg(test)]
-#[path = "dartstr_tests.rs"]
+#[path = "../tests/unit/dartstr_tests.rs"]
 mod tests;

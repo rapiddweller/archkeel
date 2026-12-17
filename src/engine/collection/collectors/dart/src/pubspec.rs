@@ -111,5 +111,5 @@ fn extract_sdk(doc: &Yaml<'_>) -> (Option<String>, SdkState) {
 }
 
 #[cfg(test)]
-#[path = "pubspec_tests.rs"]
+#[path = "../tests/unit/pubspec_tests.rs"]
 mod tests;

@@ -211,7 +211,7 @@
           "members": ["source"]
         }
       ],
-      "constants": ["NODE_FILE", "NODE6_SCHEMA"]
+      "constants": ["NODE_FILE", "NODE_SCHEMA"]
     },
     {
       "component": "native-eval",

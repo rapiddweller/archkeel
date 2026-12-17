@@ -156,5 +156,5 @@ impl Record<GapFact> {
 }
 
 #[cfg(test)]
-#[path = "gap_tests.rs"]
+#[path = "../tests/unit/gap_tests.rs"]
 mod tests;

@@ -141,5 +141,5 @@ pub(crate) fn published(rel: &str) -> bool {
 }
 
 #[cfg(test)]
-#[path = "binding_tests.rs"]
+#[path = "../../tests/unit/import_survey/binding_tests.rs"]
 mod tests;
