@@ -3,9 +3,10 @@
 # SPDX-License-Identifier: MIT
 """Write a marker-6 contract tree: a root node and a node for each directory of a component.
 
-Consumer: the language builders of the tests (`rust_repository`, `contract_projects`). This module knows
-the shape of a tree, not a language: the Cargo layout, the module files and the project files stay
-with each builder. The builder gives each node its directory; the core checks the nodes.
+Consumer: the language builders of the tests (`rust_repository`, `contract_projects`).
+This module knows the shape of a tree, not a language: the Cargo layout, the module files and the
+project files stay with each builder. The builder gives each node its directory; the core checks
+the nodes.
 """
 
 from __future__ import annotations
