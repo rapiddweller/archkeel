@@ -380,3 +380,56 @@ fn an_owned_file_needs_a_selected_input_even_when_coverage_lists_it() {
     typed.facts.inputs.pop();
     assert_eq!(crate::ingest_typed(typed).err().as_deref(), Some(expected));
 }
+
+fn limitation(
+    reason: &str,
+    file: Option<&str>,
+    line: Option<i64>,
+) -> archkeel_facts::limitation::Limitation {
+    use archkeel_facts::limitation::{Cause, Limitation, TypescriptCause};
+    Limitation {
+        producer_version: "7.1.0".to_owned(),
+        cause: Cause::Typescript(TypescriptCause::Diagnostic),
+        reason: reason.to_owned(),
+        code: None,
+        file: file.map(str::to_owned),
+        line,
+        column: None,
+        evidence_ids: Vec::new(),
+    }
+}
+
+fn admitted_with(limitations: Vec<archkeel_facts::limitation::Limitation>) -> Result<(), String> {
+    let mut reply: archkeel_facts::envelope::Reply =
+        serde_json::from_value(reply()).map_err(|e| e.to_string())?;
+    reply.collection_mut().limitations = limitations;
+    crate::ingest_typed(reply).map(|_| ())
+}
+
+#[test]
+fn a_limitation_is_checked_for_shape_and_never_for_trust() {
+    assert_eq!(admitted_with(vec![]), Ok(()));
+    assert_eq!(
+        admitted_with(vec![
+            limitation("one", Some("a.ts"), Some(1)),
+            limitation("one", Some("a.ts"), Some(2)),
+            limitation("no place", None, None),
+        ]),
+        Ok(())
+    );
+    for bad in [
+        limitation("  ", None, None),
+        limitation("line without file", None, Some(3)),
+        limitation("line zero", Some("a.ts"), Some(0)),
+    ] {
+        let error = admitted_with(vec![bad]).unwrap_err();
+        assert!(error.contains("malformed typescript limitation"), "{error}");
+    }
+    let mut dangling = limitation("cites nothing", Some("a.ts"), Some(1));
+    dangling
+        .evidence_ids
+        .push(archkeel_facts::ids::EvidenceId::new("EV-0000000000000000"));
+    assert!(admitted_with(vec![dangling])
+        .unwrap_err()
+        .contains("dangling source evidence reference"));
+}

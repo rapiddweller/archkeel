@@ -191,6 +191,9 @@ def test_declarations_do_not_change_import_verdicts_or_import_coverage(
         assert asked[0][key] == plain[0][key], key
     premise = asked[2]["scope_premise"]["text"]
     assert ("typescript_diagnostics" in premise) == broken, premise
+    # A limitation is evidence in the frame. It never reached a verdict above (AD-4412).
+    codes = [item.get("code") for item in asked[0].get("limitations", [])]
+    assert ("TS2322" in codes) == broken, codes
 
 
 def test_a_project_installed_compiler_is_never_run(
