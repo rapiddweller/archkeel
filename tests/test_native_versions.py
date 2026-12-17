@@ -49,7 +49,7 @@ def _refused() -> list[dict[str, Any]]:
     # 19.0.0 carries only the Python resolver, and the Python resolver only 19.0.0 (AD-334).
     ten = _request("19.0.0")
     ten["scope"]["exclude_test_sources"] = False
-    # A retired version names the source `snapshot`; the schema refuses it (AD-4141).
+    # A retired version names the source `snapshot`; the schema refuses it (AD-4142).
     retired = []
     for version in ("3.0.0", "8.0.0", "9.0.0", "10.0.0"):
         old = _request()
