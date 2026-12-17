@@ -492,6 +492,7 @@ def relationship_review(
             "direction": raw_direction,
             "scope_only": scope_only,
             "interface_operation": interface_operation,
+            "definition": definition,
             "compact": compact,
             "imports_only": imports_only,
         },

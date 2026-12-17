@@ -218,3 +218,34 @@ def test_unavailable_source_keeps_owner_and_callers(
         check,
         remove="src/app/beta/rules.py",
     )
+
+
+def test_a_caller_from_another_component_reads_its_own_owner(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Opening a caller keeps the map scope of beta. The owner must still come from the caller."""
+
+    def check(page: Browser) -> None:
+        _assert_context(page)
+        page.evaluate(f"{_column('B')}.querySelector('.inspector-relation > summary').click()")
+        page.wait(f"{_column('B')}.querySelector('.inspector-relation button') !== null", 20)
+        page.evaluate(
+            f"[...{_column('B')}.querySelectorAll('button')]"
+            ".find(b => b.textContent.startsWith('Select')"
+            " && b.textContent.includes('check_import'))"
+            ".click()"
+        )
+        page.wait(
+            "document.querySelector('#selection-details h2')?.textContent === 'check_import'",
+            timeout=20,
+        )
+        page.wait(f"{COMPARISON} !== null", timeout=20)
+        loading = "e => e.textContent.startsWith('Loading')"
+        page.wait(f"![...{COMPARISON}.querySelectorAll('[role=status]')].some({loading})", 20)
+        right = _text(_column("B"), page)
+        assert "B · check_import" in right
+        assert "Owner component: runner" in right and "beta" not in right
+        assert "No declared operation of runner binds this definition." in right
+        assert "Owner component: alpha" in _text(_column("A"), page)
+
+    _compare(tmp_path, release_core, monkeypatch, (STRICT, INCLUSIVE), check)

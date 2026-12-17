@@ -12,7 +12,7 @@ import { InterfaceAccesses, RelationshipReview } from "./RelationshipReview.js";
 import { SignatureType } from "./SignatureType.js";
 import { Planned, Surface } from "./Surface.js";
 import { useOperationEvidence, Source } from "./Source.js";
-import { SourceComparison, sourceLocation, type SourceLocation } from "./SourceComparison.js";
+import { SourceComparison, type SourceLocation } from "./SourceComparison.js";
 import { count, identity, mapConnections, unpublished } from "./view-model.js";
 
 export { InterfaceAccesses, useOperationEvidence, RelationshipReview, Source };
@@ -112,11 +112,11 @@ export function Inspector({
       {backTo ? <button type="button" onClick={onBack}>Back to {backTo.display_name ?? backTo.name}</button> : null}
       {revealError ? <p role="alert">{revealError}</p> : null}
       {definition ? pin && pin.item.id !== item.id
-        ? <SourceComparison left={pin} right={sourceLocation(item, response)} onClear={() => setPinned(null)}
+        ? <SourceComparison left={pin} right={{ snapshot: response.snapshot, item }} onClear={() => setPinned(null)}
           parts={coverage?.parts} complete={complete} artifact={artifact} onOpenRelated={onOpenRelated} />
         : pin ? <p role="status">Location A is pinned. Select another definition to compare.{" "}
           <button type="button" onClick={() => setPinned(null)}>Clear comparison</button></p>
-        : <button type="button" onClick={() => setPinned(sourceLocation(item, response))}>Compare with another location</button>
+        : <button type="button" onClick={() => setPinned({ snapshot: response.snapshot, item })}>Compare with another location</button>
         : null}
       {(definition || moduleSource) && sourceDetails}
       {callable ? <details open><summary>Operation</summary>
