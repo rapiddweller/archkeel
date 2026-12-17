@@ -32,7 +32,11 @@ fn scoped(files: &[(&str, &str)], roots: &[&str], exclude: bool) -> super::Surve
         "scope": {"roots": roots, "namespace": "shop", "exclude_test_sources": exclude},
         "resolver": {"language": "dart"},
     });
-    survey(&crate::import_survey::reply::decode(request.to_string().as_bytes()).unwrap()).unwrap()
+    survey(
+        &crate::import_survey::reply::decode(request.to_string().as_bytes()).unwrap(),
+        false,
+    )
+    .unwrap()
 }
 
 #[test]
@@ -129,7 +133,7 @@ fn a_link_out_of_the_root_and_an_unreadable_directory_are_gaps() {
         "resolver": {"language": "dart"},
     });
     let request = crate::import_survey::reply::decode(request.to_string().as_bytes()).unwrap();
-    let found = survey(&request);
+    let found = survey(&request, false);
     std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o755)).unwrap();
     let found = found.unwrap();
     let rows = gaps(&found);
@@ -149,9 +153,11 @@ fn a_source_that_is_not_utf8_is_a_gap_and_has_no_module() {
         "scope": {"roots": ["lib"], "namespace": "shop"},
         "resolver": {"language": "dart"},
     });
-    let found =
-        survey(&crate::import_survey::reply::decode(request.to_string().as_bytes()).unwrap())
-            .unwrap();
+    let found = survey(
+        &crate::import_survey::reply::decode(request.to_string().as_bytes()).unwrap(),
+        false,
+    )
+    .unwrap();
     assert_eq!(
         gaps(&found).get("SyntaxError"),
         Some(&1),
@@ -176,9 +182,11 @@ fn a_request_excludes_only_recognized_test_sources() {
         "scope": {"roots": ["lib"], "namespace": "shop", "exclude_test_sources": true},
         "resolver": {"language": "dart"},
     });
-    let found =
-        survey(&crate::import_survey::reply::decode(request.to_string().as_bytes()).unwrap())
-            .unwrap();
+    let found = survey(
+        &crate::import_survey::reply::decode(request.to_string().as_bytes()).unwrap(),
+        false,
+    )
+    .unwrap();
     assert_eq!(
         found.coverage.selected_files,
         ["lib/a.dart", "lib/latest.dart"]
@@ -200,9 +208,11 @@ fn a_project_folder_named_test_does_not_exclude_its_library() {
         "scope": {"roots": ["packages/test"], "namespace": "shop", "exclude_test_sources": true},
         "resolver": {"language": "dart"},
     });
-    let found =
-        survey(&crate::import_survey::reply::decode(request.to_string().as_bytes()).unwrap())
-            .unwrap();
+    let found = survey(
+        &crate::import_survey::reply::decode(request.to_string().as_bytes()).unwrap(),
+        false,
+    )
+    .unwrap();
     assert_eq!(found.coverage.selected_files, ["packages/test/lib/a.dart"]);
     assert_eq!(found.excluded, ["packages/test/lib/a_test.dart"]);
 }
@@ -221,9 +231,11 @@ fn a_nested_package_named_test_does_not_hide_its_library() {
         "scope": {"roots": ["."], "namespace": "shop", "exclude_test_sources": true},
         "resolver": {"language": "dart"},
     });
-    let found =
-        survey(&crate::import_survey::reply::decode(request.to_string().as_bytes()).unwrap())
-            .unwrap();
+    let found = survey(
+        &crate::import_survey::reply::decode(request.to_string().as_bytes()).unwrap(),
+        false,
+    )
+    .unwrap();
     assert_eq!(found.coverage.selected_files, ["packages/test/lib/a.dart"]);
     assert_eq!(found.excluded, ["packages/test/test/a_test.dart"]);
     assert!(!found.coverage.full_scope);
@@ -245,9 +257,11 @@ fn separate_package_roots_keep_a_package_named_test() {
         "scope": {"roots": ["packages/test", "packages/other"], "namespace": "shop", "exclude_test_sources": true},
         "resolver": {"language": "dart"},
     });
-    let found =
-        survey(&crate::import_survey::reply::decode(request.to_string().as_bytes()).unwrap())
-            .unwrap();
+    let found = survey(
+        &crate::import_survey::reply::decode(request.to_string().as_bytes()).unwrap(),
+        false,
+    )
+    .unwrap();
     assert_eq!(
         found.coverage.selected_files,
         ["packages/other/lib/b.dart", "packages/test/lib/a.dart"]
@@ -268,9 +282,11 @@ fn a_selected_test_root_is_excluded_without_excluding_the_library_root() {
         "scope": {"roots": ["lib", "test"], "namespace": "shop", "exclude_test_sources": true},
         "resolver": {"language": "dart"},
     });
-    let found =
-        survey(&crate::import_survey::reply::decode(request.to_string().as_bytes()).unwrap())
-            .unwrap();
+    let found = survey(
+        &crate::import_survey::reply::decode(request.to_string().as_bytes()).unwrap(),
+        false,
+    )
+    .unwrap();
     assert_eq!(found.coverage.selected_files, ["lib/a.dart"]);
     assert_eq!(found.excluded, ["test/helper.dart"]);
 }
@@ -287,9 +303,11 @@ fn a_library_that_claims_an_excluded_part_stays_unknown() {
         "scope": {"roots": ["lib"], "namespace": "shop", "exclude_test_sources": true},
         "resolver": {"language": "dart"},
     });
-    let found =
-        survey(&crate::import_survey::reply::decode(request.to_string().as_bytes()).unwrap())
-            .unwrap();
+    let found = survey(
+        &crate::import_survey::reply::decode(request.to_string().as_bytes()).unwrap(),
+        false,
+    )
+    .unwrap();
     assert_eq!(found.excluded, ["lib/a_test.dart"]);
     assert_eq!(gaps(&found).get("DartTargetNotSelected"), Some(&1));
     assert!(!found.coverage.full_scope);
@@ -304,9 +322,11 @@ fn a_scope_with_only_excluded_tests_is_not_complete() {
         "scope": {"roots": ["lib"], "namespace": "shop", "exclude_test_sources": true},
         "resolver": {"language": "dart"},
     });
-    let found =
-        survey(&crate::import_survey::reply::decode(request.to_string().as_bytes()).unwrap())
-            .unwrap();
+    let found = survey(
+        &crate::import_survey::reply::decode(request.to_string().as_bytes()).unwrap(),
+        false,
+    )
+    .unwrap();
     assert!(!found.coverage.full_scope, "{:?}", found.coverage);
 }
 
@@ -327,7 +347,7 @@ fn a_linked_package_file_at_the_root_is_a_gap() {
         "resolver": {"language": "dart"},
     });
     let decoded = crate::import_survey::reply::decode(request.to_string().as_bytes()).unwrap();
-    let found = survey(&decoded).unwrap();
+    let found = survey(&decoded, false).unwrap();
     assert_eq!(
         gaps(&found).get("DartPackageConfig"),
         Some(&1),

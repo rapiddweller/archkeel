@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, HashMap};
 use archkeel_source::SourceTree;
 
 use crate::discover::Source;
-use crate::syntax::{Declaration, Syntax};
+use crate::syntax::{CallSite, Declaration, Syntax};
 
 /// What the survey knows of one selected source.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,6 +30,8 @@ pub(crate) struct Index<'a> {
     pub(crate) sources: &'a [Source],
     pub(crate) syntax: Vec<Option<Syntax>>,
     pub(crate) declarations: Vec<Vec<Declaration>>,
+    /// The written call sites of each source (AD-2883).
+    pub(crate) calls: Vec<Vec<CallSite>>,
     pub(crate) kinds: Vec<Kind>,
     pub(crate) by_rel: HashMap<&'a str, usize>,
     /// The module of each selected source.
