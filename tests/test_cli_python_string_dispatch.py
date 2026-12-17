@@ -320,6 +320,45 @@ def test_nested_class_reads_module_table_not_enclosing_class(
     assert rows(result)["NO-STRING-COMPARE"] == "FAIL"
 
 
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        pytest.param(
+            't = {"a": int}\nk = "a"\ndef outer():\n    t = {1: int}\n'
+            "    class Inner:\n        global t\n        result = t[k]()\n"
+            "    return Inner.result\nout = outer()\n",
+            "FAIL",
+            id="class-global",
+        ),
+        pytest.param(
+            't = {1: int}\nk = 1\ndef outer():\n    t = {"a": int}\n'
+            "    class Inner:\n        result = t[k]()\n        t = {1: int}\n"
+            "    return Inner.result\nout = outer()\n",
+            "PASS",
+            id="class-later-assignment",
+        ),
+        pytest.param(
+            't = {1: int}\nk = "a"\ndef outer():\n    t = {"a": int}\n'
+            "    class Inner:\n        result = t[k]()\n"
+            "    return Inner.result\nout = outer()\n",
+            "FAIL",
+            id="class-free-name",
+        ),
+    ],
+)
+def test_class_scope_lookup_follows_python(
+    release_core: Path, tmp_path: Path, source: str, expected: str
+) -> None:
+    namespace: dict[str, object] = {}
+    exec(compile(source, "counterexample.py", "exec"), namespace)
+    assert namespace["out"] == 0
+    rule = {**CONSTRUCT, "id": "NO-STRING-COMPARE", "constructs": ["string_literal_compare"]}
+    result = scanned(
+        release_core, tmp_path, Plant({"src/app/client/page.py": source}, [rule], {}, {})
+    )
+    assert rows(result)["NO-STRING-COMPARE"] == expected
+
+
 def test_module_dispatch_with_an_unrelated_local_binding(
     release_core: Path, tmp_path: Path
 ) -> None:
