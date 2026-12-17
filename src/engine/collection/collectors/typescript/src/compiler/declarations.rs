@@ -261,13 +261,21 @@ impl Selected {
         let kind = node.kind();
         let parent = node.parent()?;
         let accessor = index && tsrs_ast::is_accessor(node) && node.body().is_some();
-        let inline = inline_function(Some(node)).is_some() || accessor;
+        // An object method has no class owner. Use the same location identity as an inline callback.
+        let object_method = index
+            && kind == Kind::MethodDeclaration
+            && parent.kind() == Kind::ObjectLiteralExpression
+            && node
+                .name()
+                .is_some_and(|name| name.kind() == Kind::Identifier)
+            && node.body().is_some();
+        let inline = inline_function(Some(node)).is_some() || accessor || object_method;
         let field = inline && index && inventory::callable_field(parent);
         let variable = inline
             && parent.kind() == Kind::VariableDeclaration
             && parent.initializer() == Some(node);
         let member = field
-            || matches!(kind, Kind::MethodDeclaration | Kind::Constructor)
+            || (!object_method && matches!(kind, Kind::MethodDeclaration | Kind::Constructor))
             || (accessor && parent.kind() == Kind::ClassDeclaration);
         if (member || kind == Kind::FunctionDeclaration) && node.body().is_none() {
             return None;

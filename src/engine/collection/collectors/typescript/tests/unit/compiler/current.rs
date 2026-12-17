@@ -382,6 +382,32 @@ fn ping_rows(source: &str, mode: Mode) -> Vec<serde_json::Value> {
 }
 
 #[test]
+fn object_methods_own_calls_without_publishing_a_module_function() {
+    let source = "function check() { return true }\n\
+                  const a = { get() { return check() } };\n\
+                  const b = { get() { return check() } };\n";
+    let tree = Tree::new(&[("tsconfig.json", "{}"), ("a.ts", source)]);
+    let mut request = Request::new(tree.path());
+    request.mode = Mode::CodeIndex;
+    let out = observe(request);
+    let symbols = out["declarations"]["symbols"].as_array().unwrap();
+    assert!(symbols.iter().all(|row| row["name"] != "get"));
+    let calls = out["declarations"]["calls"].as_array().unwrap();
+    assert_eq!(calls.len(), 2);
+    for line in [2, 3] {
+        let call = calls.iter().find(|c| c["site"]["line"] == line).unwrap();
+        assert_eq!(call["target"]["line"], 1);
+        assert_eq!(call["caller"]["line"], line);
+        assert!(symbols.iter().any(|row| {
+            row["declaration"] == call["caller"]
+                && row["name"]
+                    .as_str()
+                    .is_some_and(|name| name.starts_with("get ["))
+        }));
+    }
+}
+
+#[test]
 fn a_nested_function_keeps_its_enclosing_function_as_parent() {
     let source = "function outer(): void {\n  function ping(x: string): string { return x }\n}\n";
     for mode in [Mode::CodeIndex, Mode::Verification] {
