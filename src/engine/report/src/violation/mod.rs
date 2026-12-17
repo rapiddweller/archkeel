@@ -8,7 +8,7 @@ use archkeel_eval::{Cited, CycleStep, EvidenceOrigin, RequiresCause, Violation};
 use archkeel_model::Model;
 use serde::Serialize;
 
-#[path = "violation_refs.rs"]
+#[path = "refs.rs"]
 mod refs;
 
 /// One violation row. `source` and `target` are the baseline key (AD-546):
@@ -487,5 +487,5 @@ impl ViolationDetail {
 }
 
 #[cfg(test)]
-#[path = "violation_detail_tests.rs"]
+#[path = "tests.rs"]
 mod tests;

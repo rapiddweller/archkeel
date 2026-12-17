@@ -31,13 +31,13 @@ Its documents are at the [tag 4.0.1](https://github.com/rapiddweller/archkeel/tr
 
 ## Configuration
 
-[The schema](../schema/archkeel.schema.json) defines `archkeel.toml`. The source suffixes of the
-languages are one file, [`schema/archkeel-source-suffixes.txt`](../schema/archkeel-source-suffixes.txt),
+The Rust collection runner validates `archkeel.toml`. The source suffixes of the
+languages are one file, [`data/archkeel-source-suffixes.txt`](../data/archkeel-source-suffixes.txt),
 read by the Core
 ([AD-738](architecture/decisions/ad-738-one-data-file-owns-the-source-suffixes-of-both-languages.md)).
 
 The Core and the onboarding draft use the same
-[Python test patterns](../schema/archkeel-python-tests.txt).
+[Python test patterns](../data/archkeel-python-tests.txt).
 A trailing slash names a directory. Other patterns match file names.
 
 The options of `archkeel.toml`:
@@ -50,6 +50,16 @@ namespace = "app"
 
 The contract tree is found from the root: the node files `.archkeel.json`. The key `contract` was
 removed in 5.0; a configuration that holds it is refused by name.
+
+The runner validates these keys and refuses an unknown key by name. `roots` and `namespace` are
+required. `namespace` is an ASCII dotted prefix: each part starts with a letter or `_` and holds
+letters, digits or `_`. Only Python accepts an empty namespace, which selects import roots. For
+Dart, use the pubspec name. `import_roots_ambiguous = true` marks Python import roots as
+ambiguous, so uncertain local targets stay unresolved. It is valid only for Python with
+`namespace = ""`. `assembly_manifest` and `assembly_page` are TypeScript only and come as a
+pair: the ordered assembly manifest and the emitted HTML page that loads the assembled script
+([AD-3014](architecture/decisions/ad-3014-bind-assembly-scope-to-a-selected-page.md)). Paths are
+safe POSIX paths relative to the repository: no absolute path, colon, glob syntax, NUL or `..`.
 
 Roots are repository-relative, nonoverlapping and not globs. With Python
 `namespace = ""`, module names are relative to their import roots. The

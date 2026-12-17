@@ -15,7 +15,7 @@ _TEST_NAMES = frozenset({"conftest.py", "tests.rs"})
 
 @cache
 def _test_patterns() -> tuple[frozenset[str], tuple[str, ...]]:
-    rows = schema_file("archkeel-python-tests.txt").read_text(encoding="utf-8").splitlines()
+    rows = schema_file("../data/archkeel-python-tests.txt").read_text(encoding="utf-8").splitlines()
     return (
         frozenset(row[:-1] for row in rows if row.endswith("/")),
         tuple(row for row in rows if not row.endswith("/")),

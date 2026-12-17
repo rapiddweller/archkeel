@@ -64,7 +64,7 @@ pub(crate) fn reply_with(change: impl FnOnce(&mut Value)) -> archkeel_admission:
     value["protocol_version"] = json!("15.0.0");
     // The golden form drops the validation table of the collector (AD-688); put it back.
     value["facts"]["validation"] = serde_json::from_str(include_str!(
-        "../../../../tests/golden/typescript/validation.json"
+        "../../../../../tests/golden/typescript/validation.json"
     ))
     .unwrap_or_default();
     value["provider_sources"] = json!([]);

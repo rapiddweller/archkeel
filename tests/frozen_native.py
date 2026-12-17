@@ -43,7 +43,7 @@ LISTING = [
     "--",
     "src/engine",
     "src/**/.archkeel.json",
-    "schema/archkeel-source-suffixes.txt",
+    "data/archkeel-source-suffixes.txt",
     DRIVER,
 ]
 SKIPPED = frozenset({"target", ".digests"})
@@ -70,7 +70,7 @@ def live_files(root: Path = ROOT) -> list[str]:
         | root_contract(root)
         | cited(root)
         | included(root, files)
-        | {"schema/archkeel-source-suffixes.txt"}
+        | {"data/archkeel-source-suffixes.txt"}
     )
 
 

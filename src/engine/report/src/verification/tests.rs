@@ -346,7 +346,7 @@ fn declared_rules_count_does_not_fall_back_to_evaluated_rules_len() {
     assert_eq!(result["evaluated_rules_count"], 1);
 }
 
-#[path = "verification_finding_tests.rs"]
+#[path = "finding_tests.rs"]
 mod finding_tests;
 
 #[test]

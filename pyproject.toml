@@ -87,6 +87,7 @@ path = "src/engine/hatch_build.py"
 
 [tool.hatch.build.targets.wheel.force-include]
 "schema" = "archkeel/schema"
+"data" = "archkeel/data"
 "skills/archkeel/SKILL.md" = "archkeel/cli/assets/SKILL.md"
 
 [tool.hatch.build.targets.sdist]
@@ -98,7 +99,7 @@ path = "src/engine/hatch_build.py"
 # The wheel hook is a build input; the native sources are not, so an sdist never runs cargo.
 # A wheel from the sdist needs a prebuilt core in ARCHKEEL_BUNDLE_NATIVE (AD-436).
 only-include = [
-    "src/archkeel", "schema", "README.md", "skills", "src/engine/hatch_build.py",
+    "src/archkeel", "schema", "data", "README.md", "skills", "src/engine/hatch_build.py",
     "src/studio",
     "tools/studio_ui.py",
 ]

@@ -24,7 +24,7 @@ use crate::{
     why::WhyUnknown,
 };
 
-#[path = "explain.rs"]
+#[path = "explain/mod.rs"]
 pub(super) mod explain;
 
 #[derive(Default)]

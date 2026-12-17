@@ -11,7 +11,7 @@ use archkeel_eval::RunScope;
 use archkeel_facts::envelope::{Facts, Target};
 use archkeel_model::{claims, ComponentRelationship, Graph, Model, Reason};
 
-use crate::topology_declared as declared;
+use super::declared;
 use edge_rows::{add, finish, observed_target, Edge, Location, Resolution, MAX_EVIDENCE};
 #[cfg(test)]
 use edge_rows::{Bucket, Key};
@@ -19,11 +19,11 @@ pub use system_join::Topology;
 use system_join::{Component, Counts, Module, TargetHold, TargetHolds};
 use target_holds::{add_unresolved, component_edges, raw_ids, target_hold};
 
-#[path = "topology_edge_rows.rs"]
+#[path = "edge_rows.rs"]
 mod edge_rows;
-#[path = "topology_join.rs"]
+#[path = "join.rs"]
 mod system_join;
-#[path = "topology_target_holds.rs"]
+#[path = "target_holds.rs"]
 mod target_holds;
 
 const MAX_COMPONENTS: usize = 4_096;
@@ -306,13 +306,13 @@ fn edge_rows(
 }
 
 #[cfg(test)]
-#[path = "topology_projection_tests.rs"]
+#[path = "projection_tests.rs"]
 mod tests;
 
 #[cfg(test)]
-#[path = "topology_target_tests.rs"]
+#[path = "target_tests.rs"]
 mod target_tests;
 
 #[cfg(test)]
-#[path = "topology_fact_origin_tests.rs"]
+#[path = "fact_origin_tests.rs"]
 mod fact_origin_tests;

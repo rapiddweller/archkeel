@@ -132,5 +132,5 @@ pub(crate) fn layers(model: &Model) -> Vec<DeclaredLayerOrder> {
 }
 
 #[cfg(test)]
-#[path = "topology_declared_tests.rs"]
+#[path = "declared_tests.rs"]
 mod tests;

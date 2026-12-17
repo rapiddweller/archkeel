@@ -12,17 +12,17 @@ use archkeel_eval::{shape, Outcome, Shape, Violation};
 use archkeel_model::{Cause, CoverageGap, Incomplete, Model, PairOrigin, Reason, UmlGap};
 use serde::Serialize;
 
-#[path = "explain_audit.rs"]
+#[path = "audit.rs"]
 mod audit_rows;
-#[path = "explain_cycles.rs"]
+#[path = "cycles.rs"]
 mod cycles;
-#[path = "explain_gap_index.rs"]
+#[path = "gap_index.rs"]
 mod gap_index;
-#[path = "explain_holds.rs"]
+#[path = "holds.rs"]
 mod holds;
-#[path = "explain_interface.rs"]
+#[path = "interface.rs"]
 mod interface;
-#[path = "explain_limits.rs"]
+#[path = "limits.rs"]
 mod limits;
 use audit_rows::{audit_uml, gap_holds, route_blocker, written_rows, Audit, AuditRow};
 use cycles::Cycles;

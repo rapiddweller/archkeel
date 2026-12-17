@@ -11,7 +11,7 @@ shell too. A new suffix added to one table and not to the other would make `init
 disagree about what a source file is. The clone gate skips tables of literals, so only the table
 overlap test (`tests/test_table_overlap.py`) showed the pair.
 
-**Decision.** The file `schema/archkeel-source-suffixes.txt` owns the table. Each row is one
+**Decision.** The file `data/archkeel-source-suffixes.txt` owns the table. Each row is one
 `language suffix` pair (`python .py`, `dart .dart`, `typescript .ts`, and so on). The contract crate
 embeds the file with `include_str!`. The shell reads it through `core_schema.schema_file`, the same
 lookup that finds the frame schema in the wheel and in a checkout. No second table of these names

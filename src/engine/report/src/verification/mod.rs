@@ -76,9 +76,9 @@ use crate::rule_publication::RulePublication;
 use crate::violation_detail::ViolationDetail;
 use archkeel_eval::RunScope;
 
-#[path = "verification_groups.rs"]
+#[path = "groups.rs"]
 mod groups;
-#[path = "verification_wire.rs"]
+#[path = "wire.rs"]
 mod wire;
 
 use groups::{
@@ -494,5 +494,5 @@ fn unknown_rows(
 static NO_CYCLES: BTreeMap<String, CyclesPart> = BTreeMap::new();
 
 #[cfg(test)]
-#[path = "verification_tests.rs"]
+#[path = "tests.rs"]
 mod tests;

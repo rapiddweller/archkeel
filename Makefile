@@ -25,7 +25,7 @@ GENERATED_SCHEMAS := \
 	schema/archkeel-core-refusal-1.schema.json \
 	src/engine/facts/schema/archkeel-facts-15.schema.json \
 	src/engine/facts/schema/archkeel-request.schema.json
-HANDWRITTEN_SCHEMAS := schema/archkeel.schema.json schema/studio-map-page.schema.json schema/studio-proposals.schema.json
+HANDWRITTEN_SCHEMAS := schema/studio-map-page.schema.json schema/studio-proposals.schema.json
 
 .PHONY: schemas schema-inventory $(GENERATED_SCHEMAS)
 

@@ -7,7 +7,7 @@
 use serde::Serialize;
 
 use super::edge_rows::Edge;
-use crate::topology_declared::{DeclaredLayerOrder, Require};
+use crate::topology::declared::{DeclaredLayerOrder, Require};
 
 /// The bounded topology projection and its coverage markers.
 #[derive(Serialize, ::schemars::JsonSchema)]
