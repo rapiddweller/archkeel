@@ -57,7 +57,7 @@ def _jobs(workflow: str) -> dict[str, str]:
 def test_workflow_inventory_has_only_the_reviewed_triggers() -> None:
     expected = {
         "area-checks.yml": {"workflow_call", "workflow_dispatch"},
-        "ci.yml": {"push", "schedule", "workflow_dispatch"},
+        "ci.yml": {"push", "workflow_dispatch"},
         "full-verification.yml": {"schedule", "workflow_call", "workflow_dispatch"},
         "main-build.yml": {"workflow_dispatch"},
         "native-wheels.yml": {"workflow_call"},
@@ -173,8 +173,7 @@ def test_each_aggregate_needs_every_job_and_fails_closed(workflow: str, aggregat
     needs = re.search(r"needs: \[(.+)\]|needs:\n((?:      - .+\n)+)", body)
     assert needs is not None
     listed = re.findall(r"\w[\w-]*", needs[1] or needs[2])
-    # AD-1223: the main build publication is not required.
-    assert set(listed) == set(jobs) - {aggregate, "publish-main-build"}
+    assert set(listed) == set(jobs) - {aggregate}
     script = dedent(body.split("        run: |\n", 1)[1])
     ok = " ".join(["success"] * len(listed))
 

@@ -19,10 +19,9 @@ jobs:
   verify:
     uses: ./.github/workflows/full-verification.yml
     # The upper limit for the jobs of Full: a called job cannot ask for more than its caller gives.
-    # Only `verified` asks for `actions: read` and only `publish-main-build` asks for `contents: write`,
-    # each in its own block. The tag run skips `publish-main-build`.
+    # Only `verified` asks for `actions: read`.
     permissions:
-      contents: write
+      contents: read
       actions: read
 
   build:
