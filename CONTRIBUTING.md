@@ -122,6 +122,7 @@ aggregate would count as passed.
 |---|---|---|
 | CI: Lint, types and architecture | push to `main` or by dispatch | `make ci-pr-static`, then `make self-check` |
 | PR gate: PR gate | pull request or dispatch | `make pr-gate PR_BASE=<base-sha>` |
+| PR gate: wheel-e2e / Native wheel: manylinux x86_64 | same as above | `make native-wheel NATIVE_TAG=py3-none-manylinux_2_17_x86_64` in the pinned image, then the acceptance with `ARCHKEEL_E2E_WHEEL` ([AD-4420](docs/architecture/decisions/ad-4420-the-pr-gate-runs-the-installed-wheel-acceptance-on-linux.md)) |
 | CI: Tests: `<area>` | push to `main` or by dispatch | `make fast-test AREA="<area>"` |
 | CI: Native: Rust checks and dependency policy | push to `main` or by dispatch | `make native-check` |
 | CI: Native wheel: `<target>` (six targets) | push to `main` or by dispatch | `make native-wheel NATIVE_TAG=<tag>` on the target |

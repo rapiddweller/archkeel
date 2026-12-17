@@ -6,8 +6,10 @@ Reuse one verified frame for identical inputs. Coordinate Cargo builds and reuse
 
 A job has no condition that
 can skip it; only an aggregate uses `if: always()`. The exceptions are the main build publisher of `ci.yml`
-(AD-824, AD-1223, AD-4401), Full's scheduled Windows cache job (AD-1390) and the two events of `release.yml`:
-a tag push drafts, a published release uploads (AD-4401). Do not add temporary or diagnostic workflows;
+(AD-824, AD-1223, AD-4401), Full's scheduled Windows cache job (AD-1390), the two events of `release.yml`:
+a tag push drafts, a published release uploads (AD-4401), and the platform selection of `native-wheels.yml`:
+with `linux_x86_64_only` (the PR gate) the macOS and Windows jobs skip, and the Linux job, which has no
+condition, builds and accepts the manylinux x86_64 wheel (AD-4420). Do not add temporary or diagnostic workflows;
 use existing Make targets or dispatch Full verification. A new workflow file needs the owner's
 approval in its PR text: no test lists the workflow files (AD-1251).
 
