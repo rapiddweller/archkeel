@@ -31,7 +31,7 @@ impl DartParser {
     pub(crate) fn new() -> Result<Self, String> {
         let mut parser = Parser::new();
         parser
-            .set_language(&archkeel_dart_grammar::LANGUAGE.into())
+            .set_language(&tree_sitter_dart::LANGUAGE.into())
             .map_err(|error| format!("cannot load the Dart grammar: {error}"))?;
         Ok(Self {
             parser,
@@ -131,6 +131,9 @@ fn token_spans(root: Node<'_>, source: &Source<'_>) -> (Vec<Operation>, Vec<Oper
     (loader, mirrors)
 }
 
+/// The enclosing items of an operation as JSON `[[label, name], ...]`, outermost first. The
+/// operation anchor hashes this text and an approval binds the anchor, so the labels are fixed
+/// words that do not follow a grammar release (AD-4430).
 fn enclosing_item(mut node: Node<'_>, data: &[u8]) -> String {
     let mut items = Vec::new();
     while let Some(parent) = node.parent() {
@@ -138,20 +141,46 @@ fn enclosing_item(mut node: Node<'_>, data: &[u8]) -> String {
         let Some(item) = containing_declaration(node) else {
             continue;
         };
-        if let Some(name) = item
-            .child_by_field_name("name")
-            .and_then(|name| name.utf8_text(data).ok())
-        {
-            items.push((item.kind(), name));
+        let Some(label) = item_label(item.kind()) else {
+            continue;
+        };
+        let name = item.child_by_field_name("name").map(|name| {
+            // An extension type names its type parameters with its name.
+            if name.kind() == "extension_type_name" {
+                name.named_child(0).unwrap_or(name)
+            } else {
+                name
+            }
+        });
+        if let Some(name) = name.and_then(|name| name.utf8_text(data).ok()) {
+            items.push((label, name));
         }
     }
     items.reverse();
     serde_json::to_string(&items).unwrap_or_default()
 }
 
+/// The anchor label of an item kind. A mixin and a factory constructor have no label: the
+/// anchors of the first native release never named one, and a new label would void each
+/// approval inside one.
+fn item_label(kind: &str) -> Option<&'static str> {
+    Some(match kind {
+        "class_declaration" => "class_definition",
+        "extension_declaration" => "extension_declaration",
+        "extension_type_declaration" => "extension_type_declaration",
+        "enum_declaration" => "enum_declaration",
+        "function_signature" => "function_signature",
+        "getter_signature" => "getter_signature",
+        "setter_signature" => "setter_signature",
+        "operator_signature" => "operator_signature",
+        "constructor_signature" => "constructor_signature",
+        _ => return None,
+    })
+}
+
 fn containing_declaration(node: Node<'_>) -> Option<Node<'_>> {
     match node.kind() {
-        "function_body" | "constructor_body" => {
+        "function_body" => {
             let mut previous = node.prev_named_sibling()?;
             while previous.is_extra() {
                 previous = previous.prev_named_sibling()?;
@@ -162,18 +191,19 @@ fn containing_declaration(node: Node<'_>) -> Option<Node<'_>> {
                 Some(previous)
             }
         }
-        "class_definition"
+        "class_declaration"
         | "extension_declaration"
         | "extension_type_declaration"
-        | "enum_declaration"
-        | "mixin_declaration" => Some(node),
+        | "enum_declaration" => Some(node),
         _ => None,
     }
 }
 
 fn expression_of(mut node: Node<'_>) -> Node<'_> {
     while let Some(parent) = node.parent() {
-        if parent.parent().is_none() {
+        // The variable list of a top-level declaration bounds its expression, as a direct child of
+        // the file does: the digest of an approved site stays the same.
+        if parent.parent().is_none() || parent.kind() == "top_level_variable_declaration" {
             break;
         }
         node = parent;
@@ -182,7 +212,7 @@ fn expression_of(mut node: Node<'_>) -> Node<'_> {
             "expression_statement"
                 | "return_statement"
                 | "function_body"
-                | "initialized_variable_definition"
+                | "initialized_variable_declaration"
                 | "local_variable_declaration"
         ) {
             break;

@@ -166,7 +166,7 @@ fn a_code_point_that_unicode_14_does_not_assign_gives_an_encoding_concern() {
 fn max_depth(text: &str) -> usize {
     let mut parser = tree_sitter::Parser::new();
     parser
-        .set_language(&archkeel_dart_grammar::LANGUAGE.into())
+        .set_language(&tree_sitter_dart::LANGUAGE.into())
         .unwrap();
     let tree = parser.parse(text, None).unwrap();
     let mut nodes = walk(tree.root_node());
@@ -193,4 +193,59 @@ fn the_depth_limit_flags_depth_900_and_not_899() {
         .filter(|item| item.message.contains("nests deeper"))
         .count();
     assert_eq!(deep, 1);
+}
+
+/// The enclosing item of each mirror operation: the anchor of an approval hashes it.
+fn mirror_items(text: &str) -> Vec<String> {
+    let (_, _, mirrors, _) = DartParser::new().unwrap().directives(text.as_bytes());
+    mirrors
+        .into_iter()
+        .map(|operation| operation.item)
+        .collect()
+}
+
+#[test]
+fn the_anchor_item_keeps_the_labels_of_the_first_native_release() {
+    // AD-4430: the grammar crate names other node kinds. An approval binds the anchor, so the
+    // labels and the bounds of the expression stay those of the first native release.
+    let text = "import 'dart:mirrors';\n\
+        final top = reflect(1);\n\
+        class A { factory A.f() { reflect(2); return A(); } void m() { reflect(3); } }\n\
+        mixin M { void n() { reflect(4); } }\n\
+        extension type T<V>(int i) { void t() { reflect(5); } }\n\
+        enum E { a; int get g => reflect(6).hashCode; }\n";
+    assert_eq!(
+        mirror_items(text),
+        [
+            "[]",
+            "[[\"class_definition\",\"A\"]]",
+            "[[\"class_definition\",\"A\"],[\"function_signature\",\"m\"]]",
+            "[[\"function_signature\",\"n\"]]",
+            "[[\"extension_type_declaration\",\"T\"],[\"function_signature\",\"t\"]]",
+            "[[\"enum_declaration\",\"E\"],[\"getter_signature\",\"g\"]]",
+        ]
+    );
+    let (_, _, mirrors, _) = DartParser::new().unwrap().directives(text.as_bytes());
+    let top = mirrors.first().unwrap().expression.clone();
+    assert_eq!(&text.as_bytes()[top], b"top = reflect(1)");
+}
+
+#[test]
+fn an_external_field_is_a_written_field() -> Result<(), String> {
+    // AD-4430: the vendored grammar dropped `external` fields, for example the fields of an FFI
+    // struct. The grammar crate reads them as declarations of the class.
+    let text = "final class Point extends Struct {\n  @Int32()\n  external int x;\n  external Pointer<Void> next;\n}\n";
+    let (_, _, _, declarations) = DartParser::new()?.directives(text.as_bytes());
+    let [declaration] = declarations.as_slice() else {
+        return Err(format!("one declaration, found {}", declarations.len()));
+    };
+    let crate::syntax::DeclarationBody::Class { fields, .. } = &declaration.body else {
+        return Err("Point must be a class".into());
+    };
+    let found: Vec<(&str, usize)> = fields
+        .iter()
+        .map(|(name, span)| (name.as_str(), span.line))
+        .collect();
+    assert_eq!(found, [("x", 3), ("next", 4)]);
+    Ok(())
 }

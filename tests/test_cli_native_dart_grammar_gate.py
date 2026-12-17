@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""AD-342: a Dart source that the pinned grammar cannot parse soundly gives a named gap (#1031).
+"""AD-342, AD-4430: a Dart source that the grammar cannot parse soundly is a named gap (#1031).
 
 Consumer: `archkeel validate` on a Dart project, through the release core. One source holds the
 form and the rest of the project is clean. Each form must give UNKNOWN for each import rule, and

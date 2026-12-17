@@ -13,7 +13,6 @@ members = [
     "collection/wire",
     "collection/text",
     "collection/collectors/dart",
-    "collection/collectors/dart/grammar",
     "collection/collectors/python",
     "collection/collectors/rust",
     "collection/collectors/typescript",
@@ -52,6 +51,9 @@ proc-macro2 = { version = "1.0", features = ["span-locations"] }
 syn = { version = "3.0", default-features = false, features = ["full", "visit", "parsing", "clone-impls"] }
 sha2 = "0.10"
 tree-sitter = "0.25"
+# The Dart grammar of the native Dart collector. A grammar release can change the tree, so the
+# pin is exact and an update is its own change with a reply comparison on a Dart corpus.
+tree-sitter-dart = "=0.3.0"
 # The contract parser checks a Python identifier (`str.isidentifier`) with the XID tables.
 unicode-ident = "1.0"
 # AD-334: the parser of the native Python collector. A 0.0.x release can change the tree, so the

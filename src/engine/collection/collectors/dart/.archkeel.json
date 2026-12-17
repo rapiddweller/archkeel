@@ -22,11 +22,6 @@
       "through": ["public.emit"]
     },
     {
-      "component": "native-dart-grammar",
-      "rationale": "Load the vendored Dart grammar as the one Tree-sitter language of the parser (AD-342). DRAFT by intent; the architect decides.",
-      "through": ["public.language"]
-    },
-    {
       "component": "native-facts",
       "rationale": "dart builds or reads typed evidence with the shared kernel: gaps_are_unknowns, package_of, sha256_hex, stable_id. Use ClassKind.Mixin for named mixins and ValueData.declared, SymbolCategory.TypeAlias and SymbolFact.TypeAlias for named function typedefs (AD-796). Read identifier text for import targets and source sites.",
       "through": [
