@@ -154,7 +154,7 @@ fn next(index: &Index<'_>, frame: &Frame<'_>, leaf: &Reference) -> Option<Next> 
     .filter(|_| !alias);
     let outcome = match found {
         Some(Found::Edge(Named::Package(package))) => {
-            let Some(root) = index.workspace().primary_of(&package) else {
+            let Some(root) = index.workspace().member_of(frame.krate(), &package) else {
                 return Some(Next::External {
                     package,
                     registry: false,

@@ -209,6 +209,7 @@ fn coverage(selected: &[&str], gaps: Vec<Record<GapFact>>) -> Coverage {
         full_scope: gaps.is_empty(),
         gaps,
         selected_files: selected.iter().map(|path| (*path).to_owned()).collect(),
+        source_call_limitations: Vec::new(),
     }
 }
 

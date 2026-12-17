@@ -18,6 +18,10 @@
           "binding": "native.archkeel_runner:check"
         },
         {
+          "name": "rust_navigation_worker",
+          "binding": "native.archkeel_runner.rust_navigation:rust_navigation_worker"
+        },
+        {
           "name": "prepare_rustc_facts",
           "binding": "native.archkeel_runner:prepare_rustc_facts"
         },
@@ -37,7 +41,7 @@
         },
         {
           "type": "DiscoveryPlan",
-          "members": ["collect"]
+          "members": ["collect", "navigate_rust"]
         },
         {
           "type": "DiscoveryResult",
@@ -72,6 +76,7 @@
             "check_inputs",
             "include_tests",
             "namespace",
+            "navigate_rust",
             "prepare_discovery",
             "reconcile_declared_scan",
             "set_excluded"
@@ -221,6 +226,9 @@
         },
         {
           "name": "namespace"
+        },
+        {
+          "name": "navigate_rust"
         },
         {
           "name": "prepare_discovery"
@@ -458,6 +466,9 @@
       "methods": [
         {
           "name": "collect"
+        },
+        {
+          "name": "navigate_rust"
         }
       ]
     }
@@ -467,6 +478,11 @@
       "name": "MIGRATION_HINT",
       "type": "text",
       "binding": "native.archkeel_runner.migration:MIGRATION_HINT"
+    },
+    {
+      "name": "RUST_NAVIGATION_WORKER",
+      "type": "text",
+      "binding": "native.archkeel_runner.rust_navigation:RUST_NAVIGATION_WORKER"
     }
   ],
   "decided_by": "architect",
@@ -528,7 +544,7 @@
       "uses": [
         {
           "type": "Reply",
-          "members": ["collection_mut", "observations"]
+          "members": ["collection_mut", "facts", "observations"]
         },
         {
           "type": "CallData",
@@ -588,16 +604,16 @@
     },
     {
       "component": "native-rust",
-      "rationale": "Run the Rust collector and check its claims (AD-406). Pass the checked test features of each Cargo member to the syntax walk (AD-4100).",
+      "rationale": "Run the Rust collector and check its claims (AD-406). Pass the checked test features of each Cargo member to the syntax walk (AD-4100). AD-4412 worker isolation: navigation_worker and NAVIGATION_MEMORY_BYTES, so that the core can serve the rust-analyzer worker process with its memory limit. The architect confirmed this in the review of AD-4412, 17 December 2026.",
       "decided_by": "architect",
-      "through": ["public.typed_reply", "public.provenance", "public.check"],
+      "through": ["public.typed_reply", "public.provenance", "public.check", "public.navigation_worker"],
       "uses": [
         {
           "type": "WorkspaceMembers",
           "members": ["test_features"]
         }
       ],
-      "constants": ["TEST_FEATURES"]
+      "constants": ["TEST_FEATURES", "NAVIGATION_MEMORY_BYTES"]
     },
     {
       "component": "native-source",

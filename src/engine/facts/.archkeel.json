@@ -175,7 +175,7 @@
         },
         {
           "type": "Coverage",
-          "members": ["scope_states", "files_parsed", "files_read", "full_scope", "gaps", "measures", "selected_files", "of", "is_full"]
+          "members": ["scope_states", "files_parsed", "files_read", "full_scope", "gaps", "measures", "selected_files", "source_call_limitations", "of", "is_full"]
         }
       ]
     },
@@ -515,6 +515,10 @@
       "id": "rust-settings",
       "operations": [],
       "uses": [
+        {
+          "type": "RustAnalyzer",
+          "projection": true
+        },
         {
           "type": "RustSettings",
           "projection": true
@@ -3155,6 +3159,12 @@
           "type": {
             "list": "text"
           }
+        },
+        {
+          "name": "source_call_limitations",
+          "type": {
+            "list": "text"
+          }
         }
       ]
     },
@@ -5787,6 +5797,12 @@
           "type": "RustSettings"
         }
       ]
+    },
+    {
+      "kind": "record",
+      "name": "RustAnalyzer",
+      "binding": "native.archkeel_facts.request:RustAnalyzer",
+      "projection": []
     },
     {
       "kind": "record",

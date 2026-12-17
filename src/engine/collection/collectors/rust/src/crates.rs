@@ -20,6 +20,10 @@ use archkeel_source::SourceTree;
 
 #[path = "redirects.rs"]
 mod redirects;
+#[path = "crates_targets.rs"]
+mod targets;
+
+use targets::{declared, is_default_main, secondary};
 
 /// Workspace membership from Cargo, relative to the repository (AD-1097).
 pub struct WorkspaceMembers {
@@ -217,6 +221,18 @@ impl Workspace {
         self.primaries.get(package)?.as_ref()
     }
 
+    /// The module and file that `krate` reaches through its dependency `package`: only the
+    /// scanned member at the directory that its manifest names. A path outside the scan, a
+    /// registry entry or a path that the scan does not hold is no member.
+    pub(crate) fn member_of(&self, krate: &Crate, package: &str) -> Option<&Root> {
+        let dir = krate.manifest.paths.get(package)?.as_deref()?;
+        self.crates
+            .iter()
+            .find(|member| member.dir == dir && member.ident == package)?
+            .primary
+            .as_ref()
+    }
+
     /// Add the package of one manifest, with the edition and the dependencies of its workspace.
     fn member(
         &mut self,
@@ -231,7 +247,9 @@ impl Workspace {
             .as_ref()
             .map(|above| manifest::workspace_dependencies(&above.table))
             .unwrap_or_default();
-        let Some(mut read) = manifest::read(&parsed.table, &dependencies) else {
+        let workspace_dir = above.as_ref().map(|above| above.dir.as_str());
+        let Some(mut read) = manifest::read(&parsed.table, &dependencies, (dir, workspace_dir))
+        else {
             return;
         };
         if read.edition.is_none() {
@@ -383,109 +401,6 @@ impl Crate {
     pub(crate) fn contains(&self, rel: &str) -> bool {
         within(&self.dir, rel)
     }
-}
-
-/// Whether a manifest path is the default root file of a binary. A bin with that path is the main
-/// binary of a package without a library, whatever its name: `fd-find` names its bin `fd`.
-fn is_default_main(path: &str) -> bool {
-    path.trim_start_matches("./") == "src/main.rs"
-}
-
-/// The module name of a target that is not the main one: `crate.bin_tool`, `crate.build_script`.
-fn secondary(package: &str, target: &Target) -> String {
-    let name: String = target
-        .name
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
-        .collect();
-    match target.kind {
-        TargetKind::Build => format!("{package}.build_script"),
-        kind => format!("{package}.{}_{name}", kind.word()),
-    }
-}
-
-/// The targets that the manifest names and the files that Cargo finds by its conventions,
-/// each with its path relative to the source tree. A target whose file is missing is left out;
-/// the missing file is a gap in the walk, not here.
-fn declared(manifest: &Manifest, dir: &str, files: &[String]) -> Vec<(Target, String)> {
-    let mut targets: Vec<Target> = Vec::new();
-    let lib = manifest
-        .lib_path
-        .clone()
-        .unwrap_or_else(|| "src/lib.rs".to_owned());
-    targets.push(Target {
-        kind: TargetKind::Lib,
-        name: manifest.package.clone(),
-        path: lib,
-    });
-    targets.extend(manifest.bins.iter().cloned());
-    targets.extend(manifest.extra.iter().cloned());
-    // A `[[bin]]` that names `src/main.rs` replaces the default binary of the package (#1952).
-    if !manifest.bins.iter().any(|bin| is_default_main(&bin.path)) {
-        targets.push(Target {
-            kind: TargetKind::Bin,
-            name: manifest.package.clone(),
-            path: "src/main.rs".to_owned(),
-        });
-    }
-    for (kind, folder) in [
-        (TargetKind::Bin, "src/bin"),
-        (TargetKind::Test, "tests"),
-        (TargetKind::Example, "examples"),
-        (TargetKind::Bench, "benches"),
-    ] {
-        targets.extend(discovered(kind, folder, &join(dir, folder), files));
-    }
-    match &manifest.build {
-        Some(Some(path)) => targets.push(Target {
-            kind: TargetKind::Build,
-            name: "build".to_owned(),
-            path: path.clone(),
-        }),
-        Some(None) => targets.push(Target {
-            kind: TargetKind::Build,
-            name: "build".to_owned(),
-            path: "build.rs".to_owned(),
-        }),
-        None => {}
-    }
-    let mut seen = Vec::new();
-    let mut resolved = Vec::new();
-    for target in targets {
-        let Some(rel) = normalize(&join(dir, &target.path)) else {
-            continue;
-        };
-        if files.contains(&rel) && !seen.contains(&rel) {
-            seen.push(rel.clone());
-            resolved.push((target, rel));
-        }
-    }
-    resolved
-}
-
-/// The targets that Cargo finds in `folder`: `folder/name.rs` and `folder/name/main.rs`.
-fn discovered(kind: TargetKind, folder: &str, below: &str, files: &[String]) -> Vec<Target> {
-    let prefix = format!("{below}/");
-    let mut found = Vec::new();
-    for file in files {
-        let Some(rest) = file.strip_prefix(&prefix) else {
-            continue;
-        };
-        let name = match rest.split('/').collect::<Vec<_>>()[..] {
-            [leaf] => leaf.strip_suffix(".rs"),
-            [name, "main.rs"] => Some(name),
-            _ => None,
-        };
-        if let Some(name) = name {
-            let path = rest.to_owned();
-            found.push(Target {
-                kind,
-                name: name.to_owned(),
-                path: format!("{folder}/{path}"),
-            });
-        }
-    }
-    found
 }
 
 #[cfg(test)]

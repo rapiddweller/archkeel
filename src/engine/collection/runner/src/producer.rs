@@ -172,12 +172,18 @@ impl Ready {
             )
             .map(|reply| (reply, Some(CollectionState::Complete), no_navigation))
             .map_err(Into::into),
-            Profile::Rust => self
-                .rust
-                .unwrap_or_default()
-                .collect(&request.rust()?, version)
-                .map(|(reply, state)| (reply, Some(state), no_navigation))
-                .map_err(Into::into),
+            Profile::Rust => {
+                let request = request.rust()?;
+                let analyzer = request.resolver.analyzer.is_some();
+                self.rust
+                    .unwrap_or_default()
+                    .collect(&request, version)
+                    .map(|(reply, state)| {
+                        let navigation = rust_navigation(&reply, analyzer).unwrap_or(no_navigation);
+                        (reply, Some(state), navigation)
+                    })
+                    .map_err(Into::into)
+            }
             Profile::TypeScript => {
                 let request = request.typescript()?;
                 let inventory = match &self.typescript {
@@ -260,6 +266,17 @@ pub(crate) fn check_at(facts: &Facts, scanned: Option<(&str, bool, bool)>) -> Re
         Profile::Rust => archkeel_rust_collector::check(facts, scanned),
         Profile::TypeScript => Ok(()),
     }
+}
+
+/// The state of a selected rust-analyzer navigation: it asked for every written call unless it
+/// names a limitation (AD-4412).
+fn rust_navigation(reply: &Reply, selected: bool) -> Option<CollectionState> {
+    let limited = !reply.facts.coverage.source_call_limitations.is_empty();
+    selected.then_some(if limited {
+        CollectionState::Partial
+    } else {
+        CollectionState::Complete
+    })
 }
 
 fn mark_ambiguity(facts: &mut Facts) -> bool {

@@ -41,7 +41,10 @@ fn survey(
             namespace: "ns".to_owned(),
             exclude_test_sources: Some(production),
         },
-        resolver: RustSettings { code_index: index },
+        resolver: RustSettings {
+            code_index: index,
+            analyzer: None,
+        },
     };
     let members = WorkspaceMembers {
         roots: request.scope.roots.clone(),

@@ -149,6 +149,19 @@ pub struct RustSettings {
     /// A native Discovery request also reads test-only source definitions.
     #[serde(skip)]
     pub code_index: bool,
+    /// The core selected rust-analyzer navigation for a code index (AD-4412).
+    #[serde(skip)]
+    pub analyzer: Option<RustAnalyzer>,
+}
+
+/// The in-process inputs of the rust-analyzer navigation producer.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RustAnalyzer {
+    /// The `library` directory of `rust-src` of the pinned toolchain, when the runner found it.
+    pub library: Option<String>,
+    /// The command line of the worker process that runs rust-analyzer. `None` runs it in this
+    /// process; only a test does so, because a crash of the analyzer then ends the scan.
+    pub worker: Option<Vec<String>>,
 }
 
 /// The Dart collector has no settings: its resolver is `{"language": "dart"}`, as

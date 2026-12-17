@@ -133,6 +133,27 @@ allow = ["Unicode-3.0"]
 crate = "zerovec-derive@=0.11.7"
 allow = ["Unicode-3.0"]
 
+# AD-4412: the rust-analyzer library (`ra_ap_*`) for Rust navigation without a build. Review again
+# on each update of the exact `ra_ap_*` pin. Unicode-3.0 is the ICU data license, as above.
+[[licenses.exceptions]]
+crate = "icu_properties@=2.3.0"
+allow = ["Unicode-3.0"]
+
+[[licenses.exceptions]]
+crate = "icu_properties_data@=2.3.0"
+allow = ["Unicode-3.0"]
+
+# The Unicode property tables of `unicode-properties` carry Unicode-3.0 next to MIT or Apache-2.0.
+[[licenses.exceptions]]
+crate = "unicode-properties@=0.1.5"
+allow = ["Unicode-3.0"]
+
+# The float semantics of the compiler that rust-analyzer uses for constants. The LLVM exception
+# only adds permissions to Apache-2.0.
+[[licenses.exceptions]]
+crate = "rustc_apfloat@=0.2.3"
+allow = ["Apache-2.0 WITH LLVM-exception"]
+
 [bans]
 multiple-versions = "deny"
 wildcards = "deny"
@@ -180,6 +201,15 @@ skip = [
     # The build script of `ruff_unicode_names2` hashes its table with `rand` 0.10, whose
     # `chacha20` needs cpufeatures 0.3; `sha2` of the code digest needs 0.2 (AD-334).
     { crate = "cpufeatures@0.3.1", reason = "a build script of ruff_unicode_names2 needs it; it runs at build time only" },
+    # AD-4412: rust-analyzer pins its own hash map, lock and derive helpers. Each second version
+    # is linked only through the `ra_ap_*` crates. Review again on each update of their pin.
+    { crate = "hashbrown@0.14.5", reason = "dashmap, rowan and ra_ap_intern of rust-analyzer need it" },
+    { crate = "hashbrown@0.15.5", reason = "petgraph of rust-analyzer needs it" },
+    { crate = "foldhash@0.1.5", reason = "hashbrown 0.15 of rust-analyzer needs it" },
+    { crate = "lock_api@0.4.14", reason = "dashmap of rust-analyzer needs it" },
+    { crate = "parking_lot_core@0.9.12", reason = "dashmap of rust-analyzer needs it" },
+    { crate = "rustc-hash@1.1.0", reason = "rowan of rust-analyzer needs it" },
+    { crate = "synstructure@0.13.2", reason = "a proc macro of ra-ap-rustc_type_ir needs it; it runs in the compiler only" },
 ]
 
 [sources]

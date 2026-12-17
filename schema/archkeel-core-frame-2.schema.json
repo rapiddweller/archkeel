@@ -4243,9 +4243,28 @@
             "class_id"
           ],
           "description": "The call reads a method of its containing class."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "analyzer"
+            },
+            "producer": {
+              "type": "string",
+              "description": "The analyzer and its pinned version, for example `rust-analyzer 0.0.372`."
+            }
+          },
+          "required": [
+            "kind",
+            "producer"
+          ],
+          "description": "An embedded language analyzer resolved the written name (AD-4412). Navigation only."
         }
       ],
-      "description": "The Python producer's measured binding, not a runtime-callee claim."
+      "description": "The producer's measured binding, not a runtime-callee claim."
     },
     "NavigationTrust": {
       "oneOf": [
@@ -9418,6 +9437,13 @@
             }
           ],
           "description": "An older archive without states carries no measurement for these streams."
+        },
+        "source_call_limitations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Why the optional source call navigation is partial (AD-4412). No verdict reads it."
         },
         "gap_ids": {
           "type": "array",

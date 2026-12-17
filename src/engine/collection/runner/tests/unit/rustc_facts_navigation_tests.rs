@@ -45,7 +45,10 @@ fn code(
             namespace: "fixture".to_owned(),
             exclude_test_sources: Some(false),
         },
-        resolver: RustSettings { code_index: true },
+        resolver: RustSettings {
+            code_index: true,
+            analyzer: None,
+        },
     };
     archkeel_rust_collector::typed_reply(
         &request,

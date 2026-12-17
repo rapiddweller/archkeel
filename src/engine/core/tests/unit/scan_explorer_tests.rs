@@ -6,6 +6,9 @@
 
 use super::*;
 
+#[path = "scan_navigation_tests.rs"]
+mod navigation;
+
 #[test]
 #[ignore = "requires compiler facts; run with ARCHKEEL_ALLOW_BUILD=1"]
 fn compiler_written_site_keeps_its_topology_edge_and_evidence() -> Result<(), String> {

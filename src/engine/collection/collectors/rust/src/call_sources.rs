@@ -18,16 +18,18 @@ use crate::builder::Builder;
 use crate::site::Site;
 use crate::tree::Module;
 
+/// A scanned function or method at its name: the place where a compiler or an analyzer points.
 #[derive(Clone)]
-struct Endpoint {
-    id: FactId,
-    module: ModuleName,
-    qualified: String,
+pub(crate) struct Endpoint {
+    pub(crate) id: FactId,
+    pub(crate) module: ModuleName,
+    pub(crate) qualified: String,
     body_end: i64,
-    evidence: EvidenceId,
+    pub(crate) evidence: EvidenceId,
 }
 
-type Anchor<'a> = (&'a str, i64, i64, &'a str);
+/// File, line, column and name of a definition. A duplicate anchor maps to `None`.
+pub(crate) type Anchor<'a> = (&'a str, i64, i64, &'a str);
 type SiteKey<'a> = (&'a str, i64, i64);
 
 /// Why a written call has no compiler binding. Each cause stays distinct for Explorer and review.
@@ -149,7 +151,7 @@ impl Builder {
             .iter_mut()
             .flat_map(|facts| std::mem::take(&mut facts.compiler_calls))
             .collect();
-        let endpoints = self.compiler_endpoints();
+        let endpoints = self.definition_anchors();
         let Selection { candidates, gaps } = select(&calls, &endpoints);
         drop(endpoints);
 
@@ -187,7 +189,7 @@ impl Builder {
         }
     }
 
-    fn compiler_endpoints(&self) -> BTreeMap<Anchor<'_>, Option<Endpoint>> {
+    pub(crate) fn definition_anchors(&self) -> BTreeMap<Anchor<'_>, Option<Endpoint>> {
         let mut endpoints = BTreeMap::new();
         for row in &self.symbols {
             let (SymbolFact::Function(data) | SymbolFact::Method(data)) = row.payload() else {

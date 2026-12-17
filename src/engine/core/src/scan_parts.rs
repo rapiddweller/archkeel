@@ -89,6 +89,9 @@ fn prepare_system_parts(
                 .include_tests(&part.dir)
                 .map_err(|why| format!("part {}: {why}", part.id))?;
         }
+        if request.navigates_rust() {
+            collector.navigate_rust();
+        }
         scan_contracts::bind_part_capabilities(&mut collector, &usable)
             .map_err(|error| format!("part {}: {}", part.id, error.reason()))?;
         prepared.push((part.id.clone(), collector));

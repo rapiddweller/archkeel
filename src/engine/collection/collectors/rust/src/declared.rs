@@ -77,7 +77,7 @@ impl Builder {
             } else {
                 Named::Package(package)
             };
-            self.import(workspace, None, from, &reference, &named);
+            self.import((workspace, krate), None, from, &reference, &named);
         }
     }
 }
