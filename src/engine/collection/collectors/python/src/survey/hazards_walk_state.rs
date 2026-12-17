@@ -133,16 +133,21 @@ impl<'r> Walk<'r> {
     /// lexical scope that owns it binds it by anything but imports of the same origin (AD-3926).
     /// A function that only re-imports the module keeps its clean witness.
     fn mark_receiver(&mut self, id: &str) {
-        // The lexical scope that owns the name binds it by imports of one origin only: a local
-        // `import other as sys` or a class-body `sys = other` is no such binding.
+        let unique = self.sole_import(id);
+        if let Some(site) = self.found.last_mut() {
+            site.receiver_rebound = !unique;
+        }
+    }
+
+    /// One module-scope import binds `id`, and the lexical scope that owns it binds it by imports
+    /// of one origin only: a local `import other as sys` or a class-body `sys = other` is no such
+    /// binding (AD-3926).
+    pub(super) fn sole_import(&self, id: &str) -> bool {
         let lexical = self
             .origins(id)
             .iter()
             .all(|origin| imports(&self.loader_scopes, id, origin));
-        let unique = lexical && self.unique_imports.contains(id);
-        if let Some(site) = self.found.last_mut() {
-            site.receiver_rebound = !unique;
-        }
+        lexical && self.unique_imports.contains(id)
     }
 
     pub(super) fn origins(&self, name: &str) -> Vec<String> {
