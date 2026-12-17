@@ -3,6 +3,7 @@
   "id": "native-dart",
   "responsibilities": [
     "Survey the Dart sources of one request: discovery, directives and SDK constraints; publish typed imports, unknowns and directly written class and enum declarations with their source evidence. Preserve the existing unique library and part ownership.",
+    "Publish the directly written top-level functions and the methods of published class-likes, and each written call site as an unresolved call without targets, from the parse tree only (AD-2880). Do not resolve a call target. The architect approved these fact kinds on 17 December 2026.",
     "Keep unsupported declarations, parse errors, ambiguous or missing part ownership, duplicate identities and incomplete member inventories visible as unknown. Do not strengthen import, dependency-symbol, interface, rule or verdict coverage from symbol observations. Reuse the existing projection and digest-checked source query.",
     "Use the existing Tree-sitter parse and typed Facts for named classes and enums. Bind each definition to its physical file, exact line and unique library owner. For a directly written field publish its own definition_id and evidence for the same physical file and field line, including in part files. Publish attribute and method member inventories as partial unless complete membership is proven. Do not infer generated members, data-class semantics, types, bindings, resolver results or runtime behavior."
   ],
@@ -23,7 +24,7 @@
     },
     {
       "component": "native-facts",
-      "rationale": "dart builds or reads typed evidence with the shared kernel: gaps_are_unknowns, package_of, sha256_hex, stable_id. Use ClassKind.Mixin for named mixins and ValueData.declared, SymbolCategory.TypeAlias and SymbolFact.TypeAlias for named function typedefs (AD-796). Read identifier text for import targets and source sites.",
+      "rationale": "dart builds or reads typed evidence with the shared kernel: gaps_are_unknowns, package_of, sha256_hex, stable_id. Use ClassKind.Mixin for named mixins and ValueData.declared, SymbolCategory.TypeAlias and SymbolFact.TypeAlias for named function typedefs (AD-796). Read identifier text for import targets and source sites. Build Function and Method symbols with CallableData and unresolved call records with CallData for the written call sites (AD-2880).",
       "through": [
         "identifiers",
         "public.gaps_are_unknowns",
@@ -46,7 +47,7 @@
         "gap-location"
       ],
       "decided_by": "agent",
-      "types": ["DartRequest", "Provenance", "AnalysisCapabilities", "Declared", "Fields", "Kind", "OperationAnchor", "Part", "PythonRequest", "RustRequest", "TypeScriptRequest"],
+      "types": ["DartRequest", "Provenance", "AnalysisCapabilities", "Fields", "Kind", "OperationAnchor", "Part", "PythonRequest", "RustRequest", "TypeScriptRequest"],
       "uses": [
         {
           "type": "ClassKind",
@@ -67,6 +68,18 @@
         {
           "type": "ValueData",
           "members": ["declared"]
+        },
+        {
+          "type": "CallableData",
+          "members": ["qualified_name", "source_file", "source_member_binding_static"]
+        },
+        {
+          "type": "CallData",
+          "members": ["reason", "source_definition_id", "source_file"]
+        },
+        {
+          "type": "Declared",
+          "members": ["qualified_name"]
         },
         {
           "type": "Facts",

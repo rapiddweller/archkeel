@@ -10,6 +10,8 @@
 
 #![forbid(unsafe_code)]
 #![deny(unreachable_pub)]
+mod call_sites;
+mod calls;
 mod characters;
 mod dartstr;
 mod directives;

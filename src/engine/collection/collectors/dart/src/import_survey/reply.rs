@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 //! The request and the typed reply of the survey (AD-454). The reply declares the sections
-//! `symbols`, `imports` and `unknowns` (AD-796).
+//! `symbols`, `imports`, `unknowns` and `calls` (AD-796, AD-2880).
 
 use archkeel_facts::envelope::validation::{InterfaceNeed, Registered};
 use archkeel_facts::envelope::{
@@ -11,22 +11,24 @@ use archkeel_facts::envelope::{
 };
 use archkeel_facts::protocol::Version;
 use archkeel_facts::request::DartRequest;
-use archkeel_facts::{GapFact, ImportFact, SymbolFact};
+use archkeel_facts::{CallFact, GapFact, ImportFact, SymbolFact};
 use archkeel_wire::stream::{Head, SectionSink, Tail};
 
 use super::survey;
 
-/// The sections of the survey reply, in their order (AD-796).
-const SURVEY_SECTIONS: [SectionName; 3] = [
+/// The sections of the survey reply, in their order (AD-796). `calls` is last: a reply without
+/// call sites leaves it out (AD-2880).
+const SURVEY_SECTIONS: [SectionName; 4] = [
     SectionName::Symbols,
     SectionName::Imports,
     SectionName::Unknowns,
+    SectionName::Calls,
 ];
 
 /// Register the emitted sections without claiming dependency-symbol resolution.
-fn validation() -> Validation {
+fn validation(sections: &[SectionName]) -> Validation {
     Validation {
-        registered: vec![Registered::of(&SURVEY_SECTIONS, &[])],
+        registered: vec![Registered::of(sections, &[])],
         interface: InterfaceNeed::Nothing,
         standard_library: Profile::as_str(Profile::Dart).to_owned(),
     }
@@ -43,13 +45,20 @@ pub fn decode(payload: &[u8]) -> Result<DartRequest, String> {
 }
 
 /// The typed reply of one request: explicit symbols, imports and unknowns.
-/// `provenance` names the build of the caller.
+/// `provenance` names the build of the caller. `call_sites` adds the `calls` section: only source
+/// navigation reads it, and on a large package it is ten times the rest of the reply (AD-2880).
 pub fn typed_reply(
     request: &DartRequest,
     provenance: Provenance,
     version: Version,
+    call_sites: bool,
 ) -> Result<Reply, String> {
-    let found = survey(request)?;
+    let found = survey(request, call_sites)?;
+    let sections = if call_sites {
+        &SURVEY_SECTIONS[..]
+    } else {
+        &SURVEY_SECTIONS[..SURVEY_SECTIONS.len() - 1]
+    };
     let parts = found.parts;
     let parsed = found.coverage.files_parsed;
     let full_scope = found.coverage.full_scope;
@@ -58,17 +67,18 @@ pub fn typed_reply(
         git_head: request.source.git_head.clone(),
         dirty: serde_json::to_value(&request.source.dirty).map_err(|error| error.to_string())?,
         scope: found.scope,
-        sections: SURVEY_SECTIONS.map(SectionName::as_str).to_vec(),
+        sections: sections.iter().copied().map(SectionName::as_str).collect(),
         features: Vec::new(),
         constructs: Vec::new(),
         inputs: found.inputs,
         source_digest: None,
         files: found.files,
         imports: found.targets,
-        validation: validation(),
+        validation: validation(sections),
     };
     let imports = found.imports;
     let symbols = found.symbols;
+    let calls = found.calls;
     let tail = Tail {
         measures: None,
         selected_files: found.coverage.selected_files,
@@ -80,6 +90,9 @@ pub fn typed_reply(
         writer.write_typed_section::<SymbolFact>(|out| out.write_all(&symbols))?;
         writer.write_typed_section::<ImportFact>(|out| out.write_all(&imports))?;
         writer.write_typed_section::<GapFact>(|out| out.write_all(&tail.gaps))?;
+        if call_sites {
+            writer.write_typed_section::<CallFact>(|out| out.write_all(&calls))?;
+        }
         Ok(tail)
     })?;
     // AD-749: the survey states the publication surface of each import, so the interface rule
