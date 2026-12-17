@@ -30,7 +30,7 @@ fn plan() -> Plan {
         "test": false,
         "files": files,
         "crates": [{
-            "ident": "app", "package": "app", "own": "app", "edition": "2021",
+            "ident": "app", "package": "app", "own": "app", "edition": "Rust2021",
             "features": [], "proc_macro": false, "dependencies": [],
             "roots": [{"rel": "src/lib.rs", "test": false, "library": true}]
         }]

@@ -29,7 +29,7 @@ fn krate() -> Crate {
         unknown: Vec::new(),
         features: BTreeSet::new(),
         declares_test_features: false,
-        edition: Some("2021".to_owned()),
+        edition: crate::manifest::Edition::Rust2021,
         proc_macro: false,
     };
     Crate {

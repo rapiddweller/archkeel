@@ -46,7 +46,7 @@ struct PlanCrate {
     package: String,
     /// The crate name under which the other targets of the package see its library.
     own: String,
-    edition: Option<String>,
+    edition: crate::manifest::Edition,
     features: Vec<String>,
     proc_macro: bool,
     roots: Vec<PlanRoot>,
@@ -122,7 +122,7 @@ fn plan_crate(krate: &Crate, workspace: &Workspace) -> PlanCrate {
         ident: krate.ident.clone(),
         package: manifest.package.clone(),
         own: crate::manifest::ident(manifest.lib_name.as_deref().unwrap_or(&manifest.package)),
-        edition: manifest.edition.clone(),
+        edition: manifest.edition,
         features: manifest.features.iter().cloned().collect(),
         proc_macro: manifest.proc_macro,
         roots: krate
@@ -181,7 +181,7 @@ pub(super) fn load(plan: &Plan) -> Result<Loaded, String> {
             };
             let id = graph.add_crate_root(
                 file,
-                edition(krate),
+                edition(krate)?,
                 Some(CrateDisplayName::from_canonical_name(&krate.ident)),
                 None,
                 crate_cfg(&cfg, krate),
@@ -332,13 +332,14 @@ fn crate_name(name: &str) -> CrateName {
     CrateName::normalize_dashes(name)
 }
 
-/// The edition as `Manifest::is_2015` reads it: anything else than 2018, 2021 or 2024 is 2015.
-fn edition(krate: &PlanCrate) -> Edition {
-    match krate.edition.as_deref() {
-        Some("2018") => Edition::Edition2018,
-        Some("2021") => Edition::Edition2021,
-        Some("2024") => Edition::Edition2024,
-        _ => Edition::Edition2015,
+fn edition(krate: &PlanCrate) -> Result<Edition, String> {
+    use crate::manifest::Edition as Rust;
+    match krate.edition {
+        Rust::Rust2015 => Ok(Edition::Edition2015),
+        Rust::Rust2018 => Ok(Edition::Edition2018),
+        Rust::Rust2021 => Ok(Edition::Edition2021),
+        Rust::Rust2024 => Ok(Edition::Edition2024),
+        Rust::Unknown => Err(format!("Unknown Rust edition for {}", krate.package)),
     }
 }
 

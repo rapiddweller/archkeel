@@ -26,11 +26,12 @@ fn roots(krate: &Crate) -> Vec<(&str, &str)> {
 
 #[test]
 fn only_an_explicit_workspace_request_inherits_the_edition() {
-    for (field, legacy) in [
-        ("", true),
-        ("edition = \"2015\"", true),
-        ("edition = \"2021\"", false),
-        ("edition.workspace = true", false),
+    use manifest::Edition;
+    for (field, edition) in [
+        ("", Edition::Rust2015),
+        ("edition = \"2015\"", Edition::Rust2015),
+        ("edition = \"2021\"", Edition::Rust2021),
+        ("edition.workspace = true", Edition::Rust2024),
     ] {
         let package = format!("[package]\nname = \"app\"\n{field}\n");
         let workspace = found(&[
@@ -42,7 +43,7 @@ fn only_an_explicit_workspace_request_inherits_the_edition() {
             ("app/src/lib.rs", ""),
         ]);
         assert_eq!(workspace.problems, []);
-        assert_eq!(workspace.crates[0].manifest.legacy(), legacy, "{field}");
+        assert_eq!(workspace.crates[0].manifest.edition, edition, "{field}");
     }
 }
 

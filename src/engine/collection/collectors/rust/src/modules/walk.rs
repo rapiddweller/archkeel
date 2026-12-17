@@ -38,7 +38,10 @@ impl Index<'_> {
         };
         // Edition 2015: a `use` path and a `::` path start at the crate root, so a first name
         // that is a module of the root names that module (and a crate name is no module).
-        let rooted = frame.krate.manifest.legacy() && (absolute || !globs);
+        if frame.krate.manifest.edition == crate::manifest::Edition::Unknown {
+            return Outcome::Unknown("The Rust edition is unknown".to_owned());
+        }
+        let rooted = !frame.krate.manifest.has_extern_prelude() && (absolute || !globs);
         let root_child = format!("{}.{first}", frame.root);
         if rooted && !["crate", "self", "super"].contains(&first) {
             if self.lexical.contains_key(&root_child) {
