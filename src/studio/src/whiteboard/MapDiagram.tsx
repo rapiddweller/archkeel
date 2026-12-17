@@ -246,7 +246,8 @@ function Diagram({
       onNodeMouseEnter={(_, node) => setHovered(node.id)}
       onNodeMouseLeave={() => setHovered(null)}
       onNodeDragStop={(_, node) => { if (neighborFocus === "all") onMove(layoutKey, node.id, node.position); }}
-      onMoveEnd={(_, nextViewport) => { if (neighborFocus === "all") onViewportChange?.(nextViewport); }}
+      // onMoveEnd arrives one task after the draw. A view that the panel saves in that gap would be the older one.
+      onMove={(_, nextViewport) => { if (neighborFocus === "all") onViewportChange?.(nextViewport); }}
       onPaneClick={() => { clearTimeout(pendingClick.current); setPreviewId(null); onSelect(null); }}
       onEdgeClick={(_, edge) => { if (edge.data) inspect(edge.data.bundle); }}>
       {preview && <Panel position="top-right" className="ak-link-preview nodrag nopan nowheel">
