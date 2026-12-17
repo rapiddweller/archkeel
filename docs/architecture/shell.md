@@ -13,7 +13,8 @@ See [Gate acceptance](#5-decision-authority-matrix) for the frozen status policy
 
 The `python-shell` node groups the packages. Each package below has its own contract.
 The component ID is `shell-` plus the package name, except for `explorer/http`.
-That component keeps the ID `shell` because Studio selects its `studio-http` operations.
+That component keeps the ID `shell`. Studio uses its HTTP routes. Only Python callers
+select the operations that start and manage the server.
 
 | Package under `src/archkeel` | Responsibility |
 |---|---|

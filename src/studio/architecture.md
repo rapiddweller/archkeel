@@ -163,7 +163,7 @@ enforced rule.
 
 ## Studio and Shell HTTP contract
 
-The Shell (`src/archkeel/cli/core_explorer_http.py`) serves Studio on `127.0.0.1` only. A request needs the exact
+The Shell (`src/archkeel/explorer/http/server.py`) serves Studio on `127.0.0.1` only. A request needs the exact
 `Host`, no foreign `Origin` and `Sec-Fetch-Site` of `none` or `same-origin`; any other request gets 403.
 `tests/test_studio_http_contract.py` compares the lists below with the Shell, `tools/studio_ui.py` and the client.
 

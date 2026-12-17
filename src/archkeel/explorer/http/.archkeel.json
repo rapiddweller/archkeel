@@ -13,17 +13,6 @@
   "layer": "transport",
   "provides": [
     {
-      "id": "studio-http",
-      "operations": [
-        {"name": "query", "binding": "archkeel.explorer.http.server:query_response"},
-        {"name": "contract", "binding": "archkeel.explorer.http.server:contract_response"},
-        {"name": "contract_edit", "binding": "archkeel.explorer.http.server:edit_response"},
-        {"name": "rescan", "binding": "archkeel.explorer.http.server:run_rescan"},
-        {"name": "stories", "binding": "archkeel.explorer.http.server:stories_response"},
-        {"name": "story", "binding": "archkeel.explorer.http.server:story_response"}
-      ]
-    },
-    {
       "id": "studio-server",
       "operations": [
         {"name": "claim", "binding": "archkeel.explorer.http.instance:claim"},

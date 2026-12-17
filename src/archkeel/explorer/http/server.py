@@ -347,7 +347,12 @@ class _Browse(BaseHTTPRequestHandler):
     def _stories(self, args: list[tuple[str, str]]) -> None:
         state = self.server.state
         try:
-            result = story_response(state, args) if args else stories_response(state)
+            if not args:
+                result: dict[str, object] = {"items": list_stories(state.root, state.snapshot)}
+            elif len(args) == 1 and args[0][0] == "id":
+                result = read_story(state.root, state.snapshot, args[0][1])
+            else:
+                raise ValueError("invalid story request")
         except ValueError as error:
             self._reply(400, f"Story: {error}.".encode())
         except (OSError, sqlite3.Error):
@@ -407,18 +412,6 @@ def contract_response(state: _ExplorerState, revision_only: bool) -> dict[str, o
         return tree | {"authorized": False}
     except (CoreError, OSError) as error:
         return could_not_run(str(error)).as_json() | {"revision": None}
-
-
-def stories_response(state: _ExplorerState) -> dict[str, object]:
-    """Send the story list in the Studio collection envelope."""
-    return {"items": list_stories(state.root, state.snapshot)}
-
-
-def story_response(state: _ExplorerState, args: list[tuple[str, str]]) -> dict[str, object]:
-    """Accept exactly one story ID on the detail route."""
-    if len(args) != 1 or args[0][0] != "id":
-        raise ValueError("invalid story request")
-    return read_story(state.root, state.snapshot, args[0][1])
 
 
 def query_response(
