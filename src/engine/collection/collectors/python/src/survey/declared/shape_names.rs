@@ -17,11 +17,11 @@ use archkeel_facts::{ImportFact, Record};
 use ruff_python_ast::Expr;
 use ruff_text_size::Ranged;
 
-use crate::module::first_part;
 use crate::survey::binders::Binders;
 use crate::survey::bound::Bound;
 use crate::survey::bound_kind::Kind;
 use crate::survey::class_writes::ClassWrites;
+use crate::survey::imports::Collected;
 
 /// The names that a written type of a function cannot read from the module.
 #[derive(Default)]
@@ -91,32 +91,25 @@ impl<'a> Names<'a> {
         (module, bound): (&'a str, &'a Bound),
         binders: &'a Binders,
         records: &[&Record<ImportFact>],
-        (sole, ambiguous): (&HashSet<String>, &HashSet<String>),
+        collected: &Collected,
     ) -> Self {
         let names = bound.names();
         let mut imports = HashMap::new();
         for record in records {
             let data = record.payload().data();
-            let id = record.fact_id().as_str();
-            if data.source_module.as_str() != module
-                || !sole.contains(id)
-                || ambiguous.contains(id)
-                || data.under_type_checking
-                || !data.module_level_import
-            {
+            if data.source_module.as_str() != module || !data.module_level_import {
                 continue;
             }
-            let Some(binding) = &data.binding else {
+            let Some(binding) = collected.sole_binding(record) else {
                 continue;
             };
             let target = data.target_module.as_str();
-            let found = match &data.symbol {
-                Some(symbol) => Import::Name(format!("{target}.{symbol}")),
-                // `import a.b` binds `a`, so only a plain `import a` or an alias names the target.
-                None if binding == target || binding != first_part(target) => {
-                    Import::Module(target.to_owned())
-                }
-                None => continue,
+            let found = if let Some(symbol) = &data.symbol {
+                Import::Name(format!("{target}.{symbol}"))
+            } else if let Some(owner) = collected.bound_module(record) {
+                Import::Module(owner.to_owned())
+            } else {
+                continue;
             };
             imports.insert(binding.clone(), found);
         }
@@ -225,7 +218,6 @@ fn unproven(cause: Unproven) -> Binding {
 mod tests {
     use archkeel_facts::type_shape::{Binding, Unproven};
     use ruff_python_ast::Expr;
-    use std::collections::HashSet;
 
     use super::{Bound, Names};
     use crate::survey::binders::Binders;
@@ -238,7 +230,7 @@ mod tests {
             ("app.probe", &bound),
             &binders,
             &[],
-            (&HashSet::new(), &HashSet::new()),
+            &super::Collected::default(),
         );
         let expr: Expr = *ruff_python_parser::parse_expression(name)
             .expect("an expression")

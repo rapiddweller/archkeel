@@ -21,28 +21,7 @@ use crate::survey::class_writes::ClassWrites;
 use crate::survey::hazards_split::RootShadows;
 use ruff_text_size::Ranged;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Form {
-    Guard,
-    Base,
-    AbcMeta,
-    Protocol,
-    Enum(EnumValues),
-    Unique,
-    TypedDict,
-    RuntimeCheckable,
-    Dataclass,
-    TypeParameter,
-    ParamSpec,
-    NewType,
-    TypeArgument,
-    Union,
-    Literal,
-    Annotated,
-    Callable,
-    Leaf,
-    Generic,
-}
+use super::operands::{self, EnumValues, Form, Need, Value};
 
 // CPython 3.10–3.13. Only public forms and their implementation modules.
 // A changed import from a module invalidates the whole family of operations.
@@ -108,27 +87,6 @@ const VERIFIED: &[(&str, &str, u8, Form, &[&str])] = &[
     ("logging", "LogRecord", 10, Form::Leaf, &[]),
 ];
 
-/// A name can retain a stronger role through assignments. A subscription result is only a leaf.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Value {
-    Leaf,
-    Generic,
-    ParamSpec,
-}
-
-impl Value {
-    pub(super) fn builtin(name: &str) -> Self {
-        match name {
-            "list" | "tuple" | "dict" | "set" | "frozenset" | "type" => Self::Generic,
-            _ => Self::Leaf,
-        }
-    }
-
-    pub(super) fn supports(self, required: Self) -> bool {
-        required == Self::Leaf || self == required
-    }
-}
-
 #[derive(Default)]
 pub(in crate::survey) struct Proof {
     pub(super) guarded: HashMap<String, HashMap<String, String>>,
@@ -152,7 +110,7 @@ impl Proof {
 
     pub(in crate::survey) fn reads(&self, target: &str, head: bool) -> bool {
         self.value(target)
-            .is_some_and(|kind| !head || kind == Value::Generic)
+            .is_some_and(|kind| !head || kind.is_generic())
     }
 
     pub(super) fn value(&self, target: &str) -> Option<Value> {
@@ -200,6 +158,18 @@ pub(super) fn verify(
         !writes.can_replace_binding(name) && !shadows.shadows(name) && !roots.contains(name)
     };
     let verified = verified_modules(by_module, targets);
+    for (target, kind) in operands::collections() {
+        let Some((module, name)) = target.rsplit_once('.') else {
+            continue;
+        };
+        if verified.contains(module)
+            && stable(first_part(module))
+            && writes.intact(module)
+            && writes.intact(name)
+        {
+            proof.values.insert(target.to_owned(), kind);
+        }
+    }
     for &(module, name, since, form, dependencies) in VERIFIED {
         let target = format!("{module}.{name}");
         if !writes.intact(module)
@@ -228,13 +198,6 @@ pub(super) struct Reader<'a> {
     pub(super) names: &'a Names<'a>,
     pub(super) proof: &'a Proof,
     pub(super) writes: &'a ClassWrites,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum EnumValues {
-    Literal,
-    Text,
-    Integer,
 }
 
 impl EnumValues {
@@ -431,45 +394,19 @@ impl Reader<'_> {
             Binding::Imported { target } => self.proof.forms.get(target).copied(),
             _ => None,
         }
-        .or_else(|| (self.binding_value(binding) == Some(Value::Generic)).then_some(Form::Generic));
+        .or_else(|| {
+            self.binding_value(binding)?
+                .supports(Need::head(slice))
+                .then_some(Form::Generic)
+        });
         form.is_some_and(|form| {
             form.arguments(slice, |arg, role| match role {
-                Value::Leaf => self.value(arg),
-                _ => self.named_value(arg) == Some(role),
+                Need::Leaf => self.value(arg),
+                _ => self
+                    .named_value(arg)
+                    .is_some_and(|kind| kind.supports(role)),
             })
         })
-    }
-}
-
-impl Form {
-    pub(super) fn arguments(
-        self,
-        slice: &Expr,
-        mut check: impl FnMut(&Expr, Value) -> bool,
-    ) -> bool {
-        let args = match slice {
-            Expr::Tuple(t) => t.elts.as_slice(),
-            other => std::slice::from_ref(other),
-        };
-        match self {
-            Form::Literal => args.iter().all(Expr::is_literal_expr),
-            Form::Annotated => {
-                matches!(args, [ty, rest @ ..] if !rest.is_empty() && check(ty, Value::Leaf) && rest.iter().all(Expr::is_literal_expr))
-            }
-            Form::Callable => {
-                let [params, ret] = args else { return false };
-                let valid = match params {
-                    Expr::List(items) => items.elts.iter().all(|t| check(t, Value::Leaf)),
-                    Expr::EllipsisLiteral(_) => true,
-                    _ => check(params, Value::ParamSpec),
-                };
-                valid && check(ret, Value::Leaf)
-            }
-            Form::TypeArgument => !slice.is_tuple_expr() && check(slice, Value::Leaf),
-            Form::Union if args.is_empty() => false,
-            Form::Union | Form::Generic => args.iter().all(|arg| check(arg, Value::Leaf)),
-            _ => false,
-        }
     }
 }
 

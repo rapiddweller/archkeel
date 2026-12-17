@@ -17,7 +17,7 @@ use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Decorator, Expr, ExprContext, Operator, Stmt};
 
 impl ClassWrites {
-    // A runtime subscription can expose its key unless the reader proves the whole application.
+    // Keep a key or imported value pending until the reader proves its assignment.
     pub(in crate::survey) fn check_applications<T>(
         &mut self,
         read: impl Fn(&Self) -> T,
@@ -74,7 +74,7 @@ impl ClassWrites {
                     imports: names,
                     guard,
                 }
-                .visit_body(&module.tree.body);
+                .module(module);
             }
         }
         writes.receivers.propagate();
@@ -100,6 +100,39 @@ struct Uses<'a> {
 }
 
 impl<'a> Uses<'a> {
+    fn module(&mut self, module: &'a Module) {
+        for stmt in &module.tree.body {
+            let Some(name) = self.import_assignment(stmt) else {
+                self.visit_stmt(stmt);
+                continue;
+            };
+            self.receivers
+                .applications
+                .insert(format!("{}.{name}", module.name));
+            self.receivers.pending_keys.insert(name.to_owned());
+            if let Stmt::AnnAssign(node) = stmt {
+                self.visit_annotation(&node.annotation);
+            }
+        }
+    }
+
+    fn import_assignment(&self, stmt: &'a Stmt) -> Option<&'a str> {
+        let (targets, value) = crate::survey::value::assignment_parts(stmt)?;
+        let [Expr::Name(name)] = targets.as_slice() else {
+            return None;
+        };
+        match value? {
+            Expr::Name(n) if self.imported(&n.id) => Some(name.id.as_str()),
+            Expr::Attribute(attr)
+                if attr.attr.as_str() != "__dict__"
+                    && matches!(&*attr.value, Expr::Name(n) if self.imports.get(n.id.as_str()) == Some(&true)) =>
+            {
+                Some(name.id.as_str())
+            }
+            _ => None,
+        }
+    }
+
     fn call(&mut self, call: &'a ruff_python_ast::ExprCall) {
         self.operand(&call.func);
         if let Some((subject, target)) = aliases::type_check(call, self.binders) {

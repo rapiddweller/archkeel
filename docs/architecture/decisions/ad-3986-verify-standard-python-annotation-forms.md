@@ -39,6 +39,13 @@ annotated assignments pending while the reader checks the complete expressions.
 If any result lacks proof, restore all pending escapes and recompute once with those vetoes.
 Other writes and escapes always apply. An unproven operation can withhold proof for another alias.
 
+For #2847, use the same pending check for a direct assignment of an imported value.
+Require a resolved, intact standard collection before propagating its subscription role.
+For example, `X = typing.List` and `X: TypeAlias = typing.List` both allow `X[int]`.
+On CPython 3.11–3.13, `X[int, str]` and `X[int][str]` raise `TypeError`.
+The fixed `typing` collections require one argument for sequences and two for mappings.
+`typing.Tuple` accepts a variable number of arguments.
+
 Require one direct dataclass decorator with literal boolean options.
 With no base or keyword, the metaclass is `type`. This matters for slots:
 a custom metaclass can return `Any` on the second construction (CPython 3.11).

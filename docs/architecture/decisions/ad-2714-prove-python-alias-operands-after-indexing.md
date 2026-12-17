@@ -17,6 +17,12 @@ Keep the required role on each alias dependency. `X: TypeAlias = T` cannot turn 
 `X: TypeAlias = list` preserves the generic head. Only a proven parameter specification can replace a callable parameter list by name.
 Resolve the head before checking its key. A tuple such as `(T,)` has no proven head.
 For `import collections.abc`, the binding is `collections`. Append `abc` only once when resolving `collections.abc.Iterable`.
+For `import collections.abc as collections`, the binding refers to `collections.abc`.
+Use the module that `import_target` recorded. The local name alone cannot distinguish the two imports.
+An assignment of `typing.List` preserves its one-argument head. Applying it once does not preserve that head.
+For a direct collection head, check the resolved path, writes to its name and the argument count.
+A read of `topology.modules` can block propagation through an assignment. It does not change the written import.
+A union can expose `Mapping[str, str]` after subscription. This does not expose `Mapping` before the lookup.
 An alias can depend only on proven aliases. A cycle cannot supply its own proof.
 Keep the binding, written expression and evidence when the collector cannot prove the kind.
 Copy only a proven kind to a facade. Eval decides the grant at the written port.

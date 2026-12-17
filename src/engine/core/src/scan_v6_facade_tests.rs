@@ -90,6 +90,66 @@ fn alias_compound_head_needs_its_own_proof() {
 }
 
 #[test]
+fn dotted_module_alias_can_equal_the_package_root() {
+    for (name, import, head) in [
+        (
+            "implicit-root",
+            "import collections.abc",
+            "collections.abc.Iterable",
+        ),
+        (
+            "explicit-root",
+            "import collections.abc as collections",
+            "collections.Iterable",
+        ),
+    ] {
+        let source = format!("{import}\nElement: TypeAlias = {head}[str]");
+        for facade in [false, true] {
+            super::literals::check_alias_import(name, &source, "Element", "PASS", facade);
+        }
+    }
+    invalid_alias(
+        "implicit-no-abc",
+        "import collections.abc",
+        "collections.Iterable[str]",
+    );
+    invalid_alias(
+        "explicit-double-abc",
+        "import collections.abc as collections",
+        "collections.abc.Iterable[str]",
+    );
+}
+
+#[test]
+fn external_generic_alias_keeps_its_head_role() {
+    for assignment in ["X = typing.List", "X: TypeAlias = typing.List"] {
+        let source = format!("import typing\n{assignment}\nElement: TypeAlias = X[int]");
+        for facade in [false, true] {
+            super::literals::check_alias_import("list-head", &source, "Element", "PASS", facade);
+        }
+    }
+}
+
+#[test]
+fn external_generic_alias_needs_an_intact_head_and_valid_key() {
+    for (name, setup, expression) in [
+        ("direct-write", "typing.List = int", "typing.List[int]"),
+        ("direct-key", "", "typing.List[int, str]"),
+        ("list-applied", "X = typing.List[int]", "X[str]"),
+        ("list-key", "X = typing.List", "X[int, str]"),
+        ("list-write", "typing.List = int\nX = typing.List", "X[int]"),
+        (
+            "list-escape",
+            "def expose(x): pass\nX = typing.List\nexpose(X)",
+            "X[int]",
+        ),
+        ("list-opaque", "X = typing.Any", "X[int]"),
+    ] {
+        invalid_alias(name, &format!("import typing\n{setup}"), expression);
+    }
+}
+
+#[test]
 fn python_alias_operand_kinds_at_both_ports() {
     let typing =
         "from typing import TypeVar, ParamSpec, TypeVarTuple, Unpack, NewType, Union, Optional";
@@ -128,6 +188,11 @@ fn python_alias_operand_kinds_at_both_ports() {
         ("class", "class X: pass", "X"),
         ("nullable", "", "int | None"),
         ("generic", "", "dict[str, list[int]]"),
+        (
+            "mapping-union",
+            "from collections.abc import Mapping\nclass SnapshotIdentity: pass\ndef modules(topology): return topology.modules",
+            "SnapshotIdentity | tuple[SnapshotIdentity, Mapping[str, str]] | None",
+        ),
         ("union", "", "Union[int, str]"),
         ("optional", "", "Optional[str]"),
         ("callable", "", "Callable[[int], str]"),

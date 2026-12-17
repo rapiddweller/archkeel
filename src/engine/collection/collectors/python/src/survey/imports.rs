@@ -6,7 +6,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use archkeel_facts::{data::ImportData, envelope::Target, ImportFact, Record};
+use archkeel_facts::{envelope::Target, ImportFact, Record};
 
 use super::binders::Binders;
 use super::bound::Bound;
@@ -30,34 +30,38 @@ pub(super) enum ModuleBinding {
     ExternalSymbol(String),
 }
 
-impl ModuleBinding {
-    pub(super) fn from_import(
-        data: &ImportData,
-        binding_name: &str,
+impl Collected {
+    pub(super) fn sole_binding<'a>(&self, record: &'a Record<ImportFact>) -> Option<&'a String> {
+        let data = record.payload().data();
+        let id = record.fact_id().as_str();
+        if !self.sole.contains(id) || self.ambiguous.contains(id) || data.under_type_checking {
+            return None;
+        }
+        data.binding.as_ref()
+    }
+
+    pub(super) fn bound_module<'a>(&'a self, record: &'a Record<ImportFact>) -> Option<&'a str> {
+        let mut modules = self.bound_modules(record);
+        let module = modules.next()?;
+        modules.next().is_none().then_some(module)
+    }
+
+    pub(super) fn module_binding(
+        &self,
+        record: &Record<ImportFact>,
         target: &Target,
-    ) -> Option<Self> {
+    ) -> Option<ModuleBinding> {
+        let data = record.payload().data();
         let path = data.target_module.as_str();
-        // `import a.b` binds a, so a later lookup must append b only once.
-        let bound = |module: &str| {
-            if path.contains('.') && binding_name == crate::module::first_part(path) {
-                binding_name.to_owned()
-            } else {
-                module.to_owned()
-            }
-        };
         match (&data.symbol, target) {
-            (None, Target::Local { module, .. }) => Some(Self::LocalModule(bound(module.as_str()))),
-            (None, Target::Builtin { name, .. }) => Some(Self::ExternalModule(bound(name))),
-            (None, Target::External { package, .. }) => {
-                let owner = if path.is_empty() {
-                    package.as_str()
-                } else {
-                    path
-                };
-                Some(Self::ExternalModule(bound(owner)))
-            }
+            (None, Target::Local { .. }) => Some(ModuleBinding::LocalModule(
+                self.bound_module(record)?.to_owned(),
+            )),
+            (None, Target::Builtin { .. } | Target::External { .. }) => Some(
+                ModuleBinding::ExternalModule(self.bound_module(record)?.to_owned()),
+            ),
             (Some(symbol), Target::Builtin { .. } | Target::External { .. }) => {
-                Some(Self::ExternalSymbol(format!("{path}.{symbol}")))
+                Some(ModuleBinding::ExternalSymbol(format!("{path}.{symbol}")))
             }
             (Some(_), Target::Local { .. }) | (_, Target::Unresolved { .. }) => None,
         }

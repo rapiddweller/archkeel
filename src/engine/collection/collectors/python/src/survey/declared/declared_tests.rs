@@ -247,8 +247,7 @@ fn sites_of(text: &str) -> (Vec<Record<CallFact>>, usize) {
             std::slice::from_ref(&binders),
         ),
         (std::slice::from_ref(&found), &Project::default()),
-        &[],
-        (&none, &none),
+        &crate::survey::imports::Collected::default(),
         (&[], &none),
         &writes,
     );
@@ -325,8 +324,7 @@ fn collect_module_sites(source: &str) -> (SiteRows, SiteRows) {
             std::slice::from_ref(&binders),
         ),
         (std::slice::from_ref(&found), &Project::default()),
-        &[],
-        (&none, &none),
+        &crate::survey::imports::Collected::default(),
         (&[], &none),
         &writes,
     );

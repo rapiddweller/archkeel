@@ -37,6 +37,7 @@ pub(super) mod found;
 mod kind;
 mod literals;
 mod members;
+mod operands;
 mod parameters;
 pub(in crate::survey) mod placeholder;
 pub(super) mod project_annotations;
@@ -50,7 +51,7 @@ mod sites;
 pub(super) mod standard;
 mod values;
 pub(crate) use found::{Found, Source};
-pub(crate) use shapes::attach as attach_shapes;
+pub(super) use shapes::attach as attach_shapes;
 pub(crate) use sites::{site_records, Context};
 pub(super) use values::classify_aliases;
 
