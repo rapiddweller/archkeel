@@ -6,6 +6,11 @@ Each statement has a measurement on this page or a linked source. An estimate is
 
 ## Result first
 
+The [four-language baseline](#four-language-baseline) adds Rust, TypeScript and Dart to the original Python runs.
+ArchKeel found 24 of 36 selected production call sites and all 38 first-party imports.
+Serena returned all 36 sites. CBM had the lowest warm medians. Only ArchKeel answered Q5.
+The next table and the original latency tables use the earlier, less loaded machine.
+
 | What the agent gets | ArchKeel | codebase-memory-mcp (CBM) | Serena |
 | --- | --- | --- | --- |
 | Definitions with path and line | Yes | Yes | Yes |
@@ -102,7 +107,7 @@ CBM answered `trace_path("_send_handling_auth")` with "ambiguous" and two candid
 | HTTPX Q3 | 12 of 12 modules | 41 imported symbols from the 12 modules | 12 import lines as text |
 | HTTPX Q4 | 6 files with status `partial`, each with a reason: 5 `star_import` gaps in `__init__.py`, `escaped_write` gaps in 4 files, unlinked calls in `base.py` | `no_recorded_issue`, "best-effort signal only" | File list only |
 | Self Q1 | Correct | Correct | Correct, after the language fix |
-| Self Q2 | 10 of 17 linked. The 7 others are not listed, and the answer carries `unlinked_calls` and `partial_or_unknown_call_coverage`. 6 of the 7 sit behind function-local imports. | 17 of 17 sites. One caller is named `contract.py.__file__` instead of `contract_handlers.contract_edit`. Tests are excluded by default. | 17 of 17, plus 8 test sites |
+| Self Q2 | 10 of 17 linked. The 7 others are not listed, and the answer carries `unlinked_calls` and `partial_or_unknown_call_coverage`. 6 of the 7 sit behind function-local imports. | 17 caller names without site lines. One is `contract.py.__file__` instead of `contract_handlers.contract_edit`. Tests are excluded by default. | 17 of 17, plus 8 test sites |
 | Self Q3 | 16 of 16 | 14 of 16: the two function-local imports are missing | 17 import lines as text, all 16 modules |
 | Self Q4 | 7 entries: 6 `partial` with a reason (`unlinked_calls`, `part_coverage_incomplete`, `collection_gap`) and counts, 1 `excluded` (`not_selected`) | `no_recorded_issue` | File list only |
 | Self Q5 | Grant `shell-mcp` → `shell-exchange` with 10 operations, 47 observed sites, 0 findings, 1 undecided condition, 4 coverage gaps | Not available | Not available |
@@ -147,10 +152,104 @@ new session. Serena keeps a cache in `.serena/` in the project.
 [Issue #2652](https://github.com/rapiddweller/archkeel/issues/2652) measured older builds with other
 questions: ArchKeel 50–1,742 ms and CBM 14–178 ms. Those numbers do not compare directly with this table.
 
+## Four-language baseline
+
+The second measurement uses ArchKeel `fd9a648686c5ef9a1f16caca627ee8c57fbb56dd`
+with release core SHA-256 `c2cb3ed560ad6837c5fb08a4f4f603278e1d6bf4b0285d0fcaf4d099ed68b5cd`.
+It uses the same machine, client, competitors, questions and two Python inputs as above.
+The one-minute load ranged from 74 to 157 across sessions. Compare changes in paired runs.
+Do not use the difference from the earlier table as a regression estimate.
+
+| Additional input | Q1 and Q2 symbol | Q3 source | Q4 scope |
+| --- | --- | --- | --- |
+| [sharkdp/fd](https://github.com/sharkdp/fd/tree/d5e53849ce96ee1dd8a9a8daa50942bc820d7811) | `construct_config`, `src/main.rs:252` | `src/output.rs` | `src/filter` |
+| [immerjs/immer](https://github.com/immerjs/immer/tree/f7ed8c8f61d4bff2b91ad4876dcd36b4514ed8bc) | `isDraftable`, `src/utils/common.ts:46` | `src/utils/common.ts` | `src/utils` |
+| [dart-lang/args](https://github.com/dart-lang/args/tree/7a2dfb528768f0a2e5680f711dbfb948f1d6c255) | `_isLetterOrDigit`, `lib/src/parser.dart:368` | `lib/src/parser.dart` | `lib/src` |
+
+Use `--code` for the additional inputs. Keep Self in `--system` mode.
+Leave `ARCHKEEL_ALLOW_BUILD` unset. The fd result measures navigation without a Cargo build.
+Use a separate clone for Serena and select the language of the question.
+The first TypeScript input, `sindresorhus/ky`, failed twice with `TS6053` for `@sindresorhus/tsconfig`,
+including after installation. The measurements use Immer instead.
+
+### Recall and coverage
+
+Count production calls by file and line. Check Python with `ast`. For the other inputs,
+inspect each occurrence of the call in tracked `src` or `lib` files. Exclude declarations and tests.
+Count distinct first-party modules from the written imports. Check Q4 paths with `git ls-files`.
+Time the first page. Follow Q1–Q4 cursors outside the timing and check the returned totals.
+Exclude the Q2 seed. An unavailable query contributes no sites to recall.
+
+| Input | ArchKeel Q2 sites | CBM Q2 names | Serena Q2 sites | ArchKeel / CBM Q3 modules | ArchKeel Q4 paths |
+| --- | ---: | ---: | ---: | --- | --- |
+| HTTPX | 1/1 | 1 | 1/1 | 12/12 · 12/12 | 6/6 partial |
+| Self | 10/17 | 17 | 17/17 | 16/16 · 14/16 | 6 partial, 1 excluded |
+| fd | 0/1 | 1 | 1/1 | 5/5 · 5/5 | 4/4 partial |
+| Immer | 13/14 | 13 | 14/14 | 1/1 · 1/1 | 4/4 partial |
+| args | 0/3 | 3 | 3/3 | 4/4 · 4/4 | 10/10 unknown |
+
+CBM gives no call-site lines. Immer has two calls in `walkValue`. The 13 names cannot prove 14 sites.
+One Self name is wrong, as in the original run. Group CBM symbols by their source module for Q3.
+Serena's text search exposed the imports. It did not resolve module identities.
+CBM reported `no_recorded_issue` for each scope. Serena listed the paths. Neither result proves coverage.
+
+ArchKeel kept `src/main.rs:112` in fd unresolved: `no unique compiler call evidence`.
+It missed the call in the `get` method of `objectTraps` at `src/core/proxy.ts:143` in Immer.
+The Immer response also contained a test site. Dart reported `source_calls: unsupported`.
+It returned no definition ID, so Q2 could not run.
+Six missing Self sites use local imports. `tools/self_check_gate.py:269` is outside the configured Python root.
+Keep that site in the denominator. Self Q5 returned 5 of 47 sites on the first page.
+The full counts were 46 covered, one undecided, no findings and four gaps.
+
+### First Q1 response in seconds
+
+Each cell gives the median of three sessions: **after initialization / from process launch**.
+Include the full index for CBM and the wait for `ready` on Self.
+Use a fresh clone path for each cold CBM and Serena session. ArchKeel builds a new snapshot each session.
+The operating system and toolchain caches can be warm.
+
+| Input | ArchKeel | CBM | Serena |
+| --- | ---: | ---: | ---: |
+| HTTPX | 1.48 / 2.83 | 1.34 / 2.20 | 0.67 / 3.27 |
+| Self | 113.11 / 114.05 | 16.08 / 17.35 | 1.60 / 4.85 |
+| fd | 0.81 / 2.08 | 1.83 / 3.76 | 1.11 / 3.38 |
+| Immer | 2.46 / 3.62 | 1.48 / 3.29 | 0.91 / 3.92 |
+| args | 0.49 / 1.84 (miss) | 1.54 / 3.23 | 1.43 / 3.42 |
+
+### Warm calls in milliseconds
+
+Three sessions per row. Each cell gives **median / p95** with the original harness formula.
+The harness uses rank 14 of all 15 calls for p95. This small sample does not describe rare delays.
+
+| Input | Server | Q1 | Q2 | Q3 | Q4 | Q5 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| HTTPX | ArchKeel | 54/62 | 49/55 | 54/64 | 51/62 | — |
+| | CBM | 14/16 | 14/15 | 16/21 | 14/16 | — |
+| | Serena | 105/108 | 120/129 | 119/122 | 104/106 | — |
+| Self | ArchKeel | 1210/2904 | 832/2069 | 819/1376 | 960/1484 | 2501/3423 |
+| | CBM | 15/16 | 14/16 | 57/63 | 14/15 | — |
+| | Serena | 105/109 | 400/928 | 118/127 | 104/106 | — |
+| fd | ArchKeel | 52/147 | 52/97 | 56/83 | 54/66 | — |
+| | CBM | 14/17 | 14/16 | 14/16 | 14/15 | — |
+| | Serena | 105/108 | 110/178 | 118/127 | 104/107 | — |
+| Immer | ArchKeel | 105/159 | 81/103 | 82/235 | 74/125 | — |
+| | CBM | 15/15 | 14/17 | 15/17 | 14/14 | — |
+| | Serena | 105/116 | 131/204 | 119/123 | 105/106 | — |
+| args | ArchKeel | 52/87 (miss) | — | 59/122 | 50/70 | — |
+| | CBM | 14/15 | 14/47 | 14/15 | 14/14 | — |
+| | Serena | 104/107 | 121/213 | 120/136 | 105/110 | — |
+
+### Where Self spends time
+
+In a separate instrumented run, verification took 57.7 s to become ready. The first code search took another 36.4 s.
+The two Core runs took 14.0 s and 8.1 s. The shell spent 13.0 s and 13.7 s storing relations.
+The warm profile traced most Q1–Q4 time to Git status and file checks. Q5 also read the stored revision and the live contract.
+These are phase measurements, not additional latency samples.
+
 ## What this does not show
 
 - One machine, shared with other work. The load can move the numbers by tens of percent (estimate).
-- Two repositories, both mostly Python in the questions. Rust, TypeScript and Dart questions were not measured.
+- The five inputs have one selected caller question each. They do not establish language-wide recall.
 - Answer completeness has five questions. It is a spot check, not a recall study.
 - Token cost of the answers was not measured. ArchKeel answers are larger because they carry coverage and gaps.
 - Serena can also edit code. This comparison covers only what an agent can find out.
@@ -159,9 +258,21 @@ questions: ArchKeel 50–1,742 ms and CBM 14–178 ms. Those numbers do not comp
 
 1. Clone HTTPX and check out `e347fb5e93b91f7cf63a575f595f33db8d90fe20`.
 2. Clone ArchKeel and check out `f932d290dd14d12897e51c06d2c8a276e065a9df`.
-3. Build ArchKeel with `make core` and `uv sync --locked --extra mcp`.
-4. Install CBM 0.12.1 from its [releases](https://github.com/DeusData/codebase-memory-mcp/releases).
-5. Run the harness below with the server commands and tool calls on this page.
+3. Use a separate checkout for the server. For the four-language baseline, check out `fd9a648686c5ef9a1f16caca627ee8c57fbb56dd` there.
+4. Build the server with `make core` and `uv sync --locked --extra mcp`.
+5. Install CBM 0.12.1 from its [releases](https://github.com/DeusData/codebase-memory-mcp/releases).
+6. Clone the additional inputs at the linked commits for the four-language baseline.
+7. Run three sessions per input with the server commands and tool calls on this page.
+
+The original harness below times the first page. For the four-language run:
+
+1. Start one timer before `stdio_client` and another after `initialize`. Stop both at the first Q1 reply.
+2. Set `wait_ready` for Self. For CBM, call `index_repository` with `mode="full"` as the ready step.
+3. Use the `project` from that reply for CBM queries. Search with `name_pattern="^<symbol>$"`.
+4. For ArchKeel Q2, pass the Q1 `snapshot` and the matching definition `id` as `symbol` in the same session.
+   HTTPX uses `httpx._client.Client._send_handling_auth` from the `send` results.
+5. Follow `next_cursor` with the original arguments and `cursor`. Check the item count against `total_returned_by_scan`.
+6. Record missing definitions and tool errors separately. A fast miss is not a successful first answer.
 
 <details>
 <summary>MCP timing harness (Python, 70 lines)</summary>
