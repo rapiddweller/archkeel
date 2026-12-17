@@ -252,7 +252,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let (plain, proof) = annotations(minor, targets, coverage, &collected, files_read);
     let mut symbols = declarations(
         input,
-        (plain, &proof),
+        plain,
         &collected,
         (targets, &written),
         (&writes, lazy_314, request.resolver.code_index),
@@ -447,7 +447,7 @@ struct Symbols<'a> {
 /// Build declarations and sites only for admitted modules (AD-518, AD-520).
 fn declarations<'a>(
     (modules, binders, bounds): (&'a [Module], &'a [Binders], &[Bound]),
-    (kinds, proof): (declared::Project, &declared::standard::Proof),
+    kinds: declared::Project,
     imports: &imports::Collected,
     (targets, written): (&[Target], &HashSet<String>),
     (writes, lazy_314, code_index): (&'a class_writes::ClassWrites, bool, bool),
@@ -468,7 +468,7 @@ fn declarations<'a>(
         (targets, written),
         writes,
     );
-    declared::classify_aliases(&mut found, &context, proof, modules, bounds);
+    declared::classify_aliases(&mut found, &context, modules, bounds);
     let lazy = lazy_314.then_some(writes);
     declared::attach_shapes(&mut found, (modules, binders, bounds), imports, lazy);
     let mut sites = declared::found::Sites::default();

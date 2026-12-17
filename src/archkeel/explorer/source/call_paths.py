@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from ..records.filters import number_arg, text_arg
 from ..records.locations import Row
 from ..records.rows import endpoint, partial_scope, record_object, row_iter, strings
+from . import call_evidence
 from .impact_git import FileChange
 
 _Ranges = tuple[tuple[int, int], ...]
@@ -136,6 +137,8 @@ def code_projection(topology: Row) -> Row:
             }
             if typescript and call.get("target_definition_id") and call["status"] == _PARTIAL:
                 projected.update(status=CANDIDATE, binding={"kind": "compiler_signature"})
+                if not projected.get("reason"):
+                    projected["reason"] = "The compiler signature does not prove a runtime callee."
             link = links.get(text_arg(call, "id"))
             if link and not call.get("target_definition_id") and call.get("source_definition_id"):
                 if strings(link, "evidence_ids")[0] in strings(call, "evidence_ids"):
@@ -186,34 +189,6 @@ def connector_calls(topology: Row) -> Iterator[Row]:
         }
 
 
-def _locations(body: Row, field: str) -> list[Row]:
-    return [
-        {
-            key: item[key]
-            for key in ("path", "line", "end_line", "reference", "part", "role")
-            if key in item
-        }
-        for item in row_iter(body.get(field))
-        if item.get("path") and item.get("reference") and item.get("line")
-    ]
-
-
-def _definition(db: sqlite3.Connection, key: str) -> Row | None:
-    if not (hit := db.execute("SELECT body FROM element WHERE id=?", (key,)).fetchone()):
-        return None
-    item = record_object(json.loads(hit[0]))
-    places = _locations(item, "declaration_evidence")
-    if not places:
-        return None
-    return {
-        "id": key,
-        "name": item["name"],
-        "part": item.get("part"),
-        "is_test": item.get("is_test"),
-        "location": places[0],
-    }
-
-
 @dataclass(frozen=True)
 class _Declaration:
     key: str
@@ -232,7 +207,7 @@ def _declarations(db: sqlite3.Connection, files: set[str]) -> Iterator[_Declarat
         "ORDER BY id"
     ):
         body = record_object(json.loads(raw))
-        for place in _locations(body, "declaration_evidence"):
+        for place in call_evidence.locations(body, "declaration_evidence"):
             path = text_arg(place, "path")
             if path not in files:
                 continue
@@ -400,7 +375,7 @@ def paths(
     continued: Iterable[str] = (),
     bindings: dict[str, set[str]] | None = None,
 ) -> Row:
-    """Find one shortest static path to each reachable symbol per starting definition."""
+    """Keep each direct site of a symbol and one shortest path for each further definition."""
     if not 1 <= depth <= 32:
         raise ValueError("depth must be between 1 and 32")
     gaps: set[str] = set()
@@ -414,7 +389,7 @@ def paths(
     for start in starts:
         # A deployment-only change affects this edge, not every user of its handler.
         via = bindings[start] if bindings and start not in definitions else None
-        first = _definition(db, start)
+        first = call_evidence.definition(db, start)
         if first is None:
             gaps.add("missing_definition_evidence")
             continue
@@ -428,10 +403,12 @@ def paths(
         while frontier:
             # Finish the level before publishing. A resolved tie wins in either SQL order.
             following: dict[str, tuple[Row, list[Row], bool]] = {}
+            direct = symbol is not None and start in frontier
+            direct_sites: list[tuple[Row, list[Row], bool]] = []
             for current, (_, trail, partial) in frontier.items():
                 for edge in _steps(db, current, inbound):
                     remaining -= 1
-                    if remaining < 0 or len(items) >= _MAX_PATHS:
+                    if remaining < 0 or len(items) + len(direct_sites) >= _MAX_PATHS:
                         gaps.add(_PATH_BUDGET)
                         break
                     if via and not trail and edge["id"] not in via:
@@ -443,16 +420,19 @@ def paths(
                     ):
                         gaps.add("unlinked_calls")
                         continue
-                    if key in seen:
+                    if key in seen and not direct:
                         continue
                     if len(trail) >= depth:
                         gaps.add("depth_limit")
                         break
                     candidate = partial or edge["resolution"] == CANDIDATE
-                    if key in following and (candidate or not following[key][2]):
+                    preferred = key not in following or (not candidate and following[key][2])
+                    if not preferred and not direct:
                         continue
-                    sites = _locations(edge, "evidence")
-                    node = _definition(db, key)
+                    sites = call_evidence.locations(edge, "evidence")
+                    node = (
+                        following[key][0] if key in following else call_evidence.definition(db, key)
+                    )
                     if not sites or node is None or edge.get("origin_evidence_incomplete"):
                         gaps.add("missing_path_evidence")
                         continue
@@ -463,21 +443,27 @@ def paths(
                         "callee_name": edge.get("target_name"),
                         "callee": edge["target"],
                         "locations": sites,
+                        "resolution": edge["resolution"],
                     }
                     if edge["resolution"] == CANDIDATE:
-                        step["resolution"] = CANDIDATE
                         step["binding"] = edge["binding"]
+                        if edge.get("reason"):
+                            step["reason"] = edge["reason"]
                     if _CONNECTOR in edge:
                         step[_CONNECTOR] = edge[_CONNECTOR]
                     chain = [step, *trail] if inbound else [*trail, step]
-                    following[key] = (node, chain, candidate)
+                    result = (node, chain, candidate)
+                    if direct:
+                        direct_sites.append(result)
+                    if preferred and key not in seen:
+                        following[key] = result
                 if _PATH_BUDGET in gaps:
                     break
-            for key, (node, chain, partial) in following.items():
+            seen.update(following)
+            for node, chain, partial in direct_sites if direct else following.values():
                 if len(items) >= _MAX_PATHS:
                     gaps.add(_PATH_BUDGET)
                     break
-                seen.add(key)
                 if not tests_only or node["is_test"]:
                     item: Row = {
                         "role": "caller" if inbound else "callee",

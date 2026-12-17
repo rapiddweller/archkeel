@@ -224,7 +224,10 @@ class _CodeTools:
         cursor: str = "",
         limit: int = 25,
     ) -> Row:
-        """Follow one static path per caller or callee. Check source_candidate steps and gaps."""
+        """List direct call sites and one shortest path per indirect caller or callee.
+
+        Check the resolution, binding and gaps. A source candidate is not a runtime proof.
+        """
 
         def trace() -> Row:
             if direction not in _DIRECTIONS or not symbol:

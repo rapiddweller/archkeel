@@ -36,12 +36,6 @@ pub(super) struct Alias<'m> {
     pub value: &'m Expr,
 }
 
-pub(super) struct AliasOperand<'a> {
-    pub proof: &'a super::standard::Proof,
-    pub role: super::operands::Need,
-    pub deps: &'a mut Vec<(String, super::operands::Need)>,
-}
-
 /// What one module declares: its records and the sources of its sites.
 #[derive(Default)]
 pub(crate) struct Found<'m> {

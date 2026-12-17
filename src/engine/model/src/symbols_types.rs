@@ -62,6 +62,8 @@ pub struct Entity {
     pub id: String,
     /// The recorded entity kind.
     pub kind: EntityKind,
+    /// The binding evidence missing from a written alias.
+    pub alias_gap: Option<archkeel_facts::vocab::AliasGap>,
     /// The qualified name.
     pub name: String,
     /// The id of the lexical parent entity.

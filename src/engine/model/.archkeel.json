@@ -280,7 +280,8 @@
             "initializer",
             "evidence",
             "literal_type",
-            "member_binding_static"
+            "member_binding_static",
+            "alias_gap"
           ]
         },
         {
@@ -2280,6 +2281,10 @@
       "binding": "native.archkeel_model:SymbolEntity",
       "fields": [
         {
+          "name": "alias_gap",
+          "type": {"optional": "native-facts.AliasGap"}
+        },
+        {
           "name": "id",
           "type": "text"
         },
@@ -3225,7 +3230,7 @@
     },
     {
       "component": "native-facts",
-      "rationale": "Build typed evidence with shared identities and library exports. Relate compiler bindings to declarations and retain missing evidence across builds (AD-4030). Carry call and reference reasons to the symbol edge for diagnosis only (AD-4054). Keep console evidence on the linked public item (AD-4061). The architect confirmed this in the review of #2871, 17 December 2026.",
+      "rationale": "Build typed evidence with shared identities and library exports. Relate compiler bindings to declarations and retain missing evidence across builds (AD-4030). Carry call and reference reasons to the symbol edge for diagnosis only (AD-4054). Keep console evidence on the linked public item (AD-4061). The architect confirmed this grant in the review of #2867. The architect confirmed this in the review of #2871, 17 December 2026.",
       "decided_by": "architect",
       "through": [
         "identifiers",
@@ -3266,7 +3271,7 @@
         "signature-model",
         "gap-effects"
       ],
-      "types": ["CommonData", "FactsRefusal", "FileSizeInventory", "GapKind", "IntoSection", "Reply", "Declared", "OperationAnchor", "Part", "Limitation"],
+      "types": ["AliasGap", "CommonData", "FactsRefusal", "FileSizeInventory", "GapKind", "IntoSection", "Reply", "Declared", "OperationAnchor", "Part", "Limitation"],
       "uses": [
         {
           "type": "Input",

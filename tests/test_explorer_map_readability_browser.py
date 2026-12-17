@@ -6,7 +6,7 @@
 from pathlib import Path
 
 import pytest
-from studio_dataset import open_studio, publish, studio, topology
+from studio_dataset import open_studio, publish, studio, topology, two_folder_snapshot
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
 
@@ -79,66 +79,7 @@ def test_discovery_opens_at_system_and_finds_a_language(tmp_path: Path, with_gap
 
 
 def test_discovery_draws_directory_imports_and_keeps_internal_evidence(tmp_path: Path) -> None:
-    part = "service"
-    snapshot = publish(
-        tmp_path,
-        {
-            "version": 1,
-            "observed_only": True,
-            "complete": True,
-            "truncated": False,
-            "coverage": [{"part": part, "states": {"source_calls": "partial"}}],
-            "components": [],
-            "modules": [],
-            "edges": [],
-            "explorer": [
-                {
-                    "part": part,
-                    "language": "python",
-                    "files": [
-                        {"module": f"{part}.m{i}", "path": f"{'api' if i < 8 else 'db'}/m{i}.py"}
-                        for i in range(204)
-                    ]
-                    + [{"module": "entry", "path": "main.py"}],
-                    "imports": [
-                        {
-                            "id": f"{part}-import-{i}",
-                            "source_module": f"{part}.m{i}",
-                            "target_module": f"{part}.m9",
-                            "resolution": "local",
-                            "evidence_class": "FACT",
-                            "evidence_ids": [],
-                        }
-                        for i in range(5, 9)
-                    ],
-                    "symbols": [
-                        {
-                            "id": f"{part}-fn-{i}",
-                            "kind": "function",
-                            "module": f"{part}.m{i}",
-                            "qualified_name": f"{part}.m{i}.run",
-                            "evidence_ids": [],
-                        }
-                        for i in (6, 7)
-                    ],
-                    "calls": [
-                        {
-                            "id": f"{part}-call",
-                            "source_definition_id": f"{part}-fn-6",
-                            "source_module": f"{part}.m6",
-                            "target_definition_id": f"{part}-fn-7",
-                            "expression": "run()",
-                            "targets": [f"{part}.m7.run"],
-                            "status": "resolved",
-                            "candidates_truncated": False,
-                            "evidence_ids": [],
-                        }
-                    ],
-                }
-            ],
-        },
-        verified=False,
-    )
+    snapshot = two_folder_snapshot(tmp_path)
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         overview = "document.querySelector('.ak-discovery')"

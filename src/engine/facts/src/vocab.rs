@@ -365,6 +365,20 @@ closed! {
 }
 
 closed! {
+    /// Why a written alias lacks a binding for an operand.
+    pub enum AliasGap {
+        /// No declaration supplies the name.
+        MissingName = "missing name",
+        /// The owner has no recorded member on the written path.
+        MissingMember = "missing nested member",
+        /// The declaration is not available at the assignment.
+        Late = "late binding",
+        /// The operand has no unique, observable origin.
+        Opaque = "opaque operand",
+    }
+}
+
+closed! {
     /// Whether a name is public or private.
     pub enum Visibility {
         /// The name is private.

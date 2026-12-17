@@ -215,6 +215,42 @@ def test_empty_hunks_only_continue_a_declaration_cut_by_the_other_side(tmp_path,
     assert impacted_tests == [expected_tests, expected_tests]
 
 
+@pytest.mark.parametrize("inbound", [True, False])
+def test_direct_sites_keep_repeated_and_recursive_calls(tmp_path, inbound):
+    db = _gap_snapshot(tmp_path, 4)
+    caller, target = db.execute(
+        "SELECT source,target FROM relation WHERE json_extract(body,'$.expression')='run'"
+    ).fetchone()
+    seed = target if inbound else caller
+    db.execute(
+        """INSERT INTO relation SELECT 'second',source,target,kind,
+        json_set(body,'$.resolution','source_candidate','$.id','second',
+        '$.binding',json('{"kind":"module"}'),'$.reason','written only','$.evidence[0].line',4)
+        FROM relation WHERE source=? AND target=?""",
+        (caller, target),
+    )
+    db.execute(
+        """INSERT INTO relation SELECT 'recursive',?,?,kind,
+        json_set(body,'$.source',?,'$.target',?,'$.id','recursive','$.evidence[0].line',5)
+        FROM relation WHERE id='second'""",
+        (seed, seed, seed, seed),
+    )
+    for depth in (1, 3):
+        answer = paths(db, symbol=seed, inbound=inbound, depth=depth)
+        steps = [step for item in answer["items"] for step in item["calls"]]
+        assert sorted((s["locations"][0]["line"], s["resolution"]) for s in steps) == [
+            (3, "resolved"),
+            (4, "source_candidate"),
+            (5, "source_candidate"),
+        ]
+        assert "source_only_paths" in answer["gaps"]
+        assert [s.get("reason") for s in steps if s["resolution"] == "source_candidate"] == [
+            "written only",
+            "written only",
+        ]
+    db.close()
+
+
 def test_resolved_path_wins_an_equal_length_tie(tmp_path):
     db = _gap_snapshot(tmp_path, 4)
     db.execute(

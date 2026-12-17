@@ -2866,6 +2866,21 @@
             "null"
           ]
         },
+        "alias": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "alias_operands": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/AliasOperand"
+          }
+        },
         "accessor_kind": {
           "type": [
             "string",
@@ -3655,6 +3670,112 @@
         }
       ],
       "description": "How far the producer resolved the written types of one signature."
+    },
+    "AliasOperand": {
+      "type": "object",
+      "properties": {
+        "written": {
+          "type": "string",
+          "description": "The spelling at the use site."
+        },
+        "binding": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The qualified binding, when known."
+        },
+        "status": {
+          "$ref": "#/$defs/Status",
+          "description": "The resolution of this occurrence, including a referenced alias."
+        },
+        "gap": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AliasGap"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the binding is incomplete."
+        },
+        "line": {
+          "type": "integer",
+          "format": "int64",
+          "description": "One-based line in the declaration file."
+        },
+        "column": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Zero-based byte offset in the line."
+        }
+      },
+      "required": [
+        "written",
+        "binding",
+        "status",
+        "gap",
+        "line",
+        "column"
+      ],
+      "description": "One occurrence in the written expression of an alias.",
+      "additionalProperties": false
+    },
+    "Status": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "resolved",
+          "description": "The target is proven."
+        },
+        {
+          "type": "string",
+          "const": "partially_resolved",
+          "description": "Some targets are proven and some are not."
+        },
+        {
+          "type": "string",
+          "const": "unresolved",
+          "description": "No target is proven."
+        },
+        {
+          "type": "string",
+          "const": "unknown",
+          "description": "The collector does not decide."
+        },
+        {
+          "type": "string",
+          "const": "decided",
+          "description": "The collector decides by its own rule."
+        }
+      ],
+      "description": "How far a call, a reference or a selector is resolved."
+    },
+    "AliasGap": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "missing name",
+          "description": "No declaration supplies the name."
+        },
+        {
+          "type": "string",
+          "const": "missing nested member",
+          "description": "The owner has no recorded member on the written path."
+        },
+        {
+          "type": "string",
+          "const": "late binding",
+          "description": "The declaration is not available at the assignment."
+        },
+        {
+          "type": "string",
+          "const": "opaque operand",
+          "description": "The operand has no unique, observable origin."
+        }
+      ],
+      "description": "Why a written alias lacks a binding for an operand."
     },
     "Inventory": {
       "type": "object",
@@ -11817,36 +11938,6 @@
         }
       ],
       "description": "How a class relates to a base declaration."
-    },
-    "Status": {
-      "oneOf": [
-        {
-          "type": "string",
-          "const": "resolved",
-          "description": "The target is proven."
-        },
-        {
-          "type": "string",
-          "const": "partially_resolved",
-          "description": "Some targets are proven and some are not."
-        },
-        {
-          "type": "string",
-          "const": "unresolved",
-          "description": "No target is proven."
-        },
-        {
-          "type": "string",
-          "const": "unknown",
-          "description": "The collector does not decide."
-        },
-        {
-          "type": "string",
-          "const": "decided",
-          "description": "The collector decides by its own rule."
-        }
-      ],
-      "description": "How far a call, a reference or a selector is resolved."
     },
     "DefinitionContext": {
       "type": "object",
