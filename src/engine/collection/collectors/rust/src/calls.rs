@@ -412,7 +412,7 @@ fn through_dependency(
     first.is_some_and(|name| {
         matches!(
             classify(name, krate, &module.scan.shadows, false),
-            Some(Found::Edge(Named::Package(_) | Named::Registry(_)))
+            Some(Found::Edge(Named::Package { .. } | Named::Registry(_)))
         )
     })
 }

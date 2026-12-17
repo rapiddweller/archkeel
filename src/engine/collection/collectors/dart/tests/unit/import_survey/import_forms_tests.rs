@@ -23,7 +23,11 @@ fn surveyed(files: &[(&str, &str)]) -> super::Survey {
         "scope": {"roots": ["lib"], "namespace": "shop", "exclude_test_sources": false},
         "resolver": {"language": "dart"},
     });
-    survey(&crate::import_survey::reply::decode(request.to_string().as_bytes()).unwrap()).unwrap()
+    survey(
+        &crate::import_survey::reply::decode(request.to_string().as_bytes()).unwrap(),
+        false,
+    )
+    .unwrap()
 }
 
 #[test]
