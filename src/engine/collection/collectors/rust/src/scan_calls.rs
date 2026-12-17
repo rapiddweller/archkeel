@@ -310,21 +310,23 @@ impl<'ast> Visit<'ast> for Body<'_> {
 
     fn visit_impl_item(&mut self, item: &'ast ImplItem) {
         if !self.excludes(crate::attrs::impl_item_attributes(item)) {
+            let enclosing = self.method.take();
             if let ImplItem::Fn(method) = item {
                 self.method = self.filter.code_index.then(|| method.sig.ident.clone());
             }
             visit::visit_impl_item(self, item);
-            self.method = None;
+            self.method = enclosing;
         }
     }
 
     fn visit_trait_item(&mut self, item: &'ast syn::TraitItem) {
         if !self.excludes(crate::attrs::trait_item_attributes(item)) {
+            let enclosing = self.method.take();
             if let syn::TraitItem::Fn(method) = item {
                 self.method = self.filter.code_index.then(|| method.sig.ident.clone());
             }
             visit::visit_trait_item(self, item);
-            self.method = None;
+            self.method = enclosing;
         }
     }
 

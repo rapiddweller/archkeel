@@ -120,8 +120,8 @@ fn reason<'a>(facts: &'a Collected, expression: &str) -> Vec<&'a str> {
 fn nested_calls_do_not_borrow_the_outer_caller() {
     use archkeel_facts::nullable::Nullable;
     let text = "fn helper() {}\nfn outer() { let _ = || helper(); }\n\
-        pub struct T;\nimpl T { fn run(&self) { helper(); } }\n\
-        trait Action { fn act(&self) { helper(); } }\n";
+        pub struct T;\nimpl T { fn run(&self) { helper(); trait Inner { fn nested(); } helper(); } }\n\
+        trait Action { fn act(&self) { helper(); struct U; impl U { fn nested() {} } helper(); } }\n";
     let facts = index(
         &[("crates/Cargo.toml", BASE), ("crates/src/lib.rs", text)],
         None,
@@ -138,15 +138,15 @@ fn nested_calls_do_not_borrow_the_outer_caller() {
                 .iter()
                 .find(|row| row.fact_id() == id)
                 .unwrap();
-            let SymbolFact::Method(method) = symbol.payload() else {
-                panic!("unexpected caller")
-            };
-            Some(method.name.as_str())
+            Some(match symbol.payload() {
+                SymbolFact::Method(method) => method.name.as_str(),
+                _ => "unexpected caller",
+            })
         })
         .collect();
     owners.sort_unstable();
-    assert_eq!(facts.calls.len(), 3);
-    assert_eq!(owners, ["act", "run"]);
+    assert_eq!(facts.calls.len(), 5);
+    assert_eq!(owners, ["act", "act", "run", "run"]);
 }
 
 #[test]
