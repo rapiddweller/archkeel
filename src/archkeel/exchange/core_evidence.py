@@ -252,7 +252,8 @@ def read_open_counts(
     """Read the open window count that the core publishes for each rule.
 
     The core owns the count (links first, then owned windows). Reject a publication that does not
-    name exactly the rules with windows or links, or whose totals differ from the frame.
+    name exactly the rules with windows or links, or whose total or open count contradicts the
+    frame. The frame is compared, not recounted for display.
     """
     counts: dict[str, int] = {}
     for value in _list(published, "verification.window_rules"):
@@ -260,8 +261,12 @@ def read_open_counts(
         rule = as_text(row["rule"], "verification.window_rules.rule")
         total = as_count(row["windows"], "verification.window_rules.windows")
         open_count = as_count(row["open"], "verification.window_rules.open")
-        held = len(links[rule]) if rule in links else len(windows.get(rule, ()))
-        if rule in counts or open_count > total or total != held:
+        if rule in links:
+            held, held_open = len(links[rule]), len(links[rule])
+        else:
+            held = len(windows.get(rule, ()))
+            held_open = sum(window.is_open for window in windows.get(rule, ()))
+        if rule in counts or total != held or open_count != held_open:
             raise CoreError(f"inconsistent published window count for {rule}")
         counts[rule] = open_count
     if counts.keys() != windows.keys() | links.keys():

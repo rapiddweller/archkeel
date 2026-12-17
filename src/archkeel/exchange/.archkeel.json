@@ -240,7 +240,6 @@
     {"name": "AUTHORIZATION", "type": "text", "binding": "archkeel.exchange.core_contract:AUTHORIZATION"},
     {"name": "CONTRACT_FILE", "type": "text", "binding": "archkeel.exchange.core_binding:CONTRACT_FILE"},
     {"name": "INSTALL_COMMAND", "type": "text", "binding": "archkeel.exchange.core_binary:INSTALL_COMMAND"},
-    {"name": "INSTALL_COMMAND_PIP", "type": "text", "binding": "archkeel.exchange.core_binary:INSTALL_COMMAND_PIP"},
     {"name": "INITIAL_REVISION", "type": "text", "binding": "archkeel.exchange.core_contract:INITIAL_REVISION"},
     {"name": "MAX_EDIT_BYTES", "type": "integer", "binding": "archkeel.exchange.core_contract:MAX_EDIT_BYTES"},
     {"name": "OUTCOME_TABLE", "type": "text", "binding": "archkeel.exchange.core_contract:OUTCOME_TABLE"},

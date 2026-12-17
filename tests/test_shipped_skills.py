@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from archkeel.cli.core_arguments import NotOnThisLine, parse, parse_contract
-from archkeel.exchange.core_binary import INSTALL_COMMAND, INSTALL_COMMAND_PIP
+from archkeel.exchange.core_binary import INSTALL_COMMAND, pip_install_command
 
 ROOT = Path(__file__).parents[1]
 SKILLS = sorted(ROOT.glob("skills/*/SKILL.md"))
@@ -82,6 +82,7 @@ def test_each_install_text_carries_the_one_prebuilt_install_command(name: str) -
 def test_the_skill_and_the_readme_carry_the_pip_form_and_the_agent_rule() -> None:
     skill = (ROOT / "skills/archkeel/SKILL.md").read_text(encoding="utf-8")
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert INSTALL_COMMAND_PIP in skill and INSTALL_COMMAND_PIP in readme
+    pip_form = pip_install_command("python")
+    assert pip_form in skill and pip_form in readme
     rule = "Never run cargo, make, maturin, uv sync, uv run or pip install"
     assert rule in skill.replace("\n", " ")

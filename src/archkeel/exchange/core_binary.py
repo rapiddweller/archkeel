@@ -36,10 +36,6 @@ def pip_install_command(python: str) -> str:
     )
 
 
-#: The same install for an environment without uv.
-INSTALL_COMMAND_PIP = pip_install_command("python")
-
-
 class CoreBinaryNotFound(CoreError):
     """This install has no core binary, so no command can decide."""
 

@@ -44,7 +44,8 @@ outside the repository is the stated premise, as for every written import.
   module tuple, stay sites. The module binding of `importlib` reaches `import_module`. A finite
   table of names needs its own proof (AD-3924 item 3).
 - `import importlib.metadata` with `version(...)` keeps its import gap (AD-716).
-- A key read of `sys.modules` or `sys.path` stays an import-system site (AD-3924, AD-2426).
+- A key read of `sys.modules` or `sys.path` stays an import-system site (AD-3924, AD-2426),
+  except the membership-test and iteration forms that AD-2087 exempts.
 
 ## Counter-examples
 
