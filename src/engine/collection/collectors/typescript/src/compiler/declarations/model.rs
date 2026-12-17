@@ -62,10 +62,52 @@ pub(super) struct Declaration {
     pub(super) record: Record,
 }
 
+/// The distinct compiler outcomes that leave a call without a unique target.
+#[derive(Clone, Copy, Serialize, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum Unresolved {
+    /// The compiler binds the callee name to no symbol.
+    NoSymbol,
+    /// The callee is a type-only import or a member of one.
+    TypeOnlyBinding,
+    /// The callee type is `any`, `unknown` or a union.
+    UntypedCallee,
+    /// The compiler resolves no signature declaration for the call.
+    NoSignature,
+    /// The resolved signature is not declared by the callee symbol.
+    SignatureNotInSymbol,
+    /// The construct call does not select a constructor of the named class.
+    ConstructorMismatch,
+    /// The declaration is not in the index, such as a library or a declaration file.
+    TargetNotIndexed,
+    /// The callee symbol has several indexed declarations.
+    AmbiguousTarget,
+}
+
+impl Unresolved {
+    pub(super) fn reason(self) -> &'static str {
+        match self {
+            Self::NoSymbol => "the compiler binds the callee to no symbol",
+            Self::TypeOnlyBinding => "the callee is a type-only binding",
+            Self::UntypedCallee => "the callee type is any, unknown or a union",
+            Self::NoSignature => "the compiler resolves no signature declaration",
+            Self::SignatureNotInSymbol => {
+                "the resolved signature is not declared by the callee symbol"
+            }
+            Self::ConstructorMismatch => "the construct call selects no constructor of the class",
+            Self::TargetNotIndexed => "the declaration is not in the index",
+            Self::AmbiguousTarget => "the callee symbol has several indexed declarations",
+        }
+    }
+}
+
 #[derive(Serialize)]
 pub(super) struct Call {
     pub(super) caller: Place,
     pub(super) target: Option<Place>,
+    /// Why the compiler gave no unique target. Present exactly when `target` is absent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) unresolved: Option<Unresolved>,
     pub(super) site: Place,
     pub(super) expression: String,
     #[serde(skip_serializing_if = "Option::is_none")]

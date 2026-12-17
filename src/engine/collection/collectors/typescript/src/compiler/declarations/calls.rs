@@ -11,7 +11,7 @@ use tsrs_checker::{Checker, TypeFlags};
 use tsrs_core::P;
 use tsrs_scanner::get_token_pos_of_node;
 
-use super::model::{Call, Citation, Declaration};
+use super::model::{Call, Citation, Declaration, Unresolved};
 use super::session::{is_const, unalias};
 use crate::compiler::inputs::Result;
 use crate::compiler::location::{Place, place, place_at, text};
@@ -62,6 +62,7 @@ fn collect_site(
     let symbol = value_symbol(checker, expression);
     let import_site = if expression.kind() == Kind::Identifier {
         symbol
+            .ok()
             .and_then(|symbol| match symbol.declarations() {
                 [specifier] if specifier.kind() == Kind::ImportSpecifier => {
                     specifier.parent()?.parent()?.parent()
@@ -82,30 +83,44 @@ fn collect_site(
                 .is_ok_and(|at| pending.source.text().as_bytes().get(at) == Some(&b'('))
         })
         .unwrap_or_else(|| get_token_pos_of_node(expression, pending.source, false));
+    let outcome = match symbol {
+        Ok(symbol) => target(checker, anchors, node, expression, symbol),
+        Err(cause) => Err(cause),
+    };
+    let (target, unresolved) = match outcome {
+        Ok(place) => (Some(place), None),
+        Err(cause) => (None, Some(cause)),
+    };
     Ok(Call {
         caller,
-        target: symbol.and_then(|s| target(checker, anchors, node, expression, s)),
+        target,
+        unresolved,
         site: place_at(node, opening)?,
         expression: text(expression)?,
         import_site,
     })
 }
 
-fn value_symbol(checker: &mut Checker, mut expression: P<Node>) -> Option<P<Symbol>> {
-    let symbol = checker.get_symbol_at_location_exported(expression)?;
+fn value_symbol(
+    checker: &mut Checker,
+    mut expression: P<Node>,
+) -> std::result::Result<P<Symbol>, Unresolved> {
+    let symbol = checker
+        .get_symbol_at_location_exported(expression)
+        .ok_or(Unresolved::NoSymbol)?;
     if checker.get_type_only_alias_declaration(symbol).is_some() {
-        return None;
+        return Err(Unresolved::TypeOnlyBinding);
     }
     while tsrs_ast::is_access_expression(expression) {
-        expression = expression.expression()?;
+        expression = expression.expression().ok_or(Unresolved::NoSymbol)?;
         if checker
             .get_symbol_at_location_exported(expression)
             .is_some_and(|receiver| checker.get_type_only_alias_declaration(receiver).is_some())
         {
-            return None;
+            return Err(Unresolved::TypeOnlyBinding);
         }
     }
-    Some(symbol)
+    Ok(symbol)
 }
 
 fn target(
@@ -114,17 +129,18 @@ fn target(
     call: P<Node>,
     expression: P<Node>,
     symbol: P<Symbol>,
-) -> Option<Place> {
+) -> std::result::Result<Place, Unresolved> {
     let type_ = checker.get_type_at_location(expression);
     if type_
         .flags()
         .intersects(TypeFlags::Any | TypeFlags::Unknown | TypeFlags::Union)
     {
-        return None;
+        return Err(Unresolved::UntypedCallee);
     }
     let signature = checker
         .get_resolved_signature_exported(call)
-        .declaration()?;
+        .declaration()
+        .ok_or(Unresolved::NoSignature)?;
     let mut declarations = unalias(checker, symbol).declarations();
     if let [alias] = declarations
         && alias.kind() == Kind::VariableDeclaration
@@ -139,23 +155,26 @@ fn target(
     }
     let constructor = call.kind() == Kind::NewExpression;
     if constructor {
-        let parent = signature.parent()?;
+        let parent = signature.parent().ok_or(Unresolved::ConstructorMismatch)?;
         if signature.kind() != Kind::Constructor || !declarations.contains(&parent) {
-            return None;
+            return Err(Unresolved::ConstructorMismatch);
         }
         declarations = parent.members();
     } else if !declarations
         .iter()
         .any(|&node| declares_signature(node, signature))
     {
-        return None;
+        return Err(Unresolved::SignatureNotInSymbol);
     }
     let mut places = declarations
         .iter()
         .filter(|n| !constructor || n.kind() == Kind::Constructor)
         .filter_map(|n| anchors.get(n));
-    let place = places.next()?;
-    places.next().is_none().then(|| place.clone())
+    let place = places.next().ok_or(Unresolved::TargetNotIndexed)?;
+    if places.next().is_some() {
+        return Err(Unresolved::AmbiguousTarget);
+    }
+    Ok(place.clone())
 }
 
 fn declares_signature(node: P<Node>, signature: P<Node>) -> bool {

@@ -83,7 +83,7 @@ impl FileDeclarations<'_, '_> {
             .into_iter()
             .map(|symbol| unalias(self.checker, symbol))
             .collect();
-        let mut classes = HashMap::new();
+        let mut holders = Holders::default();
         let mut tests = HashMap::<_, Vec<usize>>::new();
         let index = self.project.mode == Mode::CodeIndex;
         let mut stack = vec![(self.source.as_node(), None, None, Lexical::Module)];
@@ -96,7 +96,7 @@ impl FileDeclarations<'_, '_> {
             } else {
                 None
             };
-            let owner = self.publish_selected(node, label, &exports, &classes, lexical)?;
+            let owner = self.publish_selected(node, label, &exports, &holders.members, lexical)?;
             // A declaration in a function body must never become a module-level symbol. Its
             // owner is the published function, or `Local` when that function has no row.
             let lexical = match &owner {
@@ -113,19 +113,11 @@ impl FileDeclarations<'_, '_> {
             if let (Some((row, _, _)), Some(label)) = (&owner, label) {
                 tests.entry(label).or_default().push(*row);
             }
-            if let Some((row, _, _)) = &owner
-                && node.kind() == Kind::ClassDeclaration
-            {
-                classes.insert(node, *row);
+            if let Some((row, source, at)) = &owner {
+                holders.hold(node, *row);
+                holders.anchor(anchors, node, (*source, at), self.source, index);
             }
-            if let Some((_, source, at)) = &owner
-                && index
-                && tsrs_ast::is_function_like_declaration(node)
-                && !tsrs_ast::is_accessor(node)
-                && (source.kind() != Kind::VariableDeclaration || is_const(*source))
-            {
-                anchors.insert(*source, at.clone());
-            }
+            holders.note_write(self.checker, node);
             if let Some(caller) = caller
                 && matches!(node.kind(), Kind::CallExpression | Kind::NewExpression)
             {
@@ -145,6 +137,7 @@ impl FileDeclarations<'_, '_> {
                 (child, scope, caller, lexical)
             }));
         }
+        holders.anchor_unwritten(self.checker, anchors);
         for &row in tests.values().filter(|rows| rows.len() > 1).flatten() {
             if let Some(symbol) = self.output.symbols.get_mut(row)
                 && let Citation::Span(at) = &symbol.declaration
@@ -237,6 +230,78 @@ impl FileDeclarations<'_, '_> {
             record,
         });
         Ok(Some((row, source, at)))
+    }
+}
+
+/// The rows that hold members and the `let` functions of one file.
+#[derive(Default)]
+struct Holders {
+    /// A class, or a variable that holds an object literal, by the node that lists the members.
+    members: HashMap<P<Node>, usize>,
+    /// A `let` function is a target only when its file never writes the binding.
+    lets: Vec<(P<Node>, Place)>,
+    written: HashSet<P<Symbol>>,
+}
+
+impl Holders {
+    fn hold(&mut self, node: P<Node>, row: usize) {
+        match node.kind() {
+            Kind::ClassDeclaration => {
+                self.members.insert(node, row);
+            }
+            Kind::VariableDeclaration => {
+                if let Some(literal) = node
+                    .initializer()
+                    .filter(|n| n.kind() == Kind::ObjectLiteralExpression)
+                {
+                    self.members.insert(literal, row);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn anchor(
+        &mut self,
+        anchors: &mut HashMap<P<Node>, Place>,
+        node: P<Node>,
+        (source, at): (P<Node>, &Place),
+        file: P<tsrs_ast::SourceFile>,
+        index: bool,
+    ) {
+        if !index || !tsrs_ast::is_function_like_declaration(node) || tsrs_ast::is_accessor(node) {
+            return;
+        }
+        if source.kind() != Kind::VariableDeclaration || is_const(source) {
+            anchors.insert(source, at.clone());
+        } else if tsrs_ast::is_external_module(file) {
+            // A script file declares a global that another file can write.
+            self.lets.push((source, at.clone()));
+        }
+    }
+
+    fn note_write(&mut self, checker: &mut tsrs_checker::Checker, node: P<Node>) {
+        if node.kind() == Kind::Identifier
+            && tsrs_ast::is_write_access(node)
+            && let Some(symbol) = checker.get_symbol_at_location_exported(node)
+        {
+            self.written.insert(symbol);
+        }
+    }
+
+    fn anchor_unwritten(
+        self,
+        checker: &mut tsrs_checker::Checker,
+        anchors: &mut HashMap<P<Node>, Place>,
+    ) {
+        for (source, at) in self.lets {
+            let symbol = source
+                .name()
+                .and_then(|name| checker.get_symbol_at_location_exported(name));
+            if symbol.is_some_and(|symbol| !self.written.contains(&symbol)) {
+                anchors.insert(source, at);
+            }
+        }
     }
 }
 

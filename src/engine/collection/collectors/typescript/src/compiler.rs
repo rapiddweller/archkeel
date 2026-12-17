@@ -5,6 +5,9 @@
 //! One compiler program per measured TypeScript project.
 
 #[cfg(test)]
+#[path = "../tests/unit/compiler/call_owners.rs"]
+mod call_owners;
+#[cfg(test)]
 #[path = "../tests/unit/compiler/current.rs"]
 mod current;
 mod declarations;

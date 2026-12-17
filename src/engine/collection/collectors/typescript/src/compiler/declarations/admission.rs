@@ -205,9 +205,7 @@ impl<'a> Definitions<'a> {
         );
         data.source_definition_id = Nullable::Value(source.id.clone());
         data.compiler_target = target.map(|row| row.id.clone());
-        if target.is_none() {
-            data.reason = Some("no unique compiler target in the index".to_owned());
-        }
+        data.reason = call.unresolved.map(|cause| cause.reason().to_owned());
         let mut evidence_ids = vec![evidence.clone()];
         let mut fact_ids = Vec::new();
         if let Some(place) = &call.import_site {
