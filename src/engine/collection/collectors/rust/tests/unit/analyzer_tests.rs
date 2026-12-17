@@ -361,16 +361,7 @@ fn with_answers(name: &str, change: impl FnOnce(&mut super::query::Answer)) -> C
 #[test]
 fn one_scanned_definition_next_to_another_definition_gives_no_candidate() {
     let unchanged = with_answers("same", |_| {});
-    assert_eq!(
-        names(&unchanged),
-        names(&index(
-            &files(),
-            Some(RustAnalyzer {
-                library: None,
-                worker: None
-            })
-        ))
-    );
+    assert_eq!(names(&unchanged), names(&index(&files(), NO_SYSROOT)));
     assert!(names(&unchanged)
         .iter()
         .any(|(expression, _)| expression == "helper"));
