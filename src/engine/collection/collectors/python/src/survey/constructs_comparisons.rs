@@ -133,12 +133,7 @@ impl Walk<'_> {
         if let Some(binding) = self.dispatch_bindings.last()?.current.get(name) {
             return Some(*binding);
         }
-        let scopes = if self.dispatch_scopes.last().is_some_and(Scope::is_class) {
-            &self.dispatch_scopes[..self.dispatch_scopes.len() - 1]
-        } else {
-            &self.dispatch_scopes
-        };
-        let at = owner(scopes, name)?;
+        let at = owner(&self.dispatch_scopes, name, true)?;
         let frame = self.dispatch_bindings.get(at)?;
         if self.dispatch_scopes[at + 1..]
             .iter()

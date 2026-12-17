@@ -304,6 +304,22 @@ def test_unobserved_dictionary_dispatch(release_core: Path, tmp_path: Path, sour
     assert rows(result)["NO-STRING-COMPARE"] in {"FAIL", "UNKNOWN"}
 
 
+def test_nested_class_reads_module_table_not_enclosing_class(
+    release_core: Path, tmp_path: Path
+) -> None:
+    source = (
+        't = {"a": int}\nk = "a"\nclass Outer:\n    t = {1: int}\n'
+        "    class Inner:\n        result = t[k]()\n"
+    )
+    namespace: dict[str, object] = {}
+    exec(compile(source, "counterexample.py", "exec"), namespace)
+    rule = {**CONSTRUCT, "id": "NO-STRING-COMPARE", "constructs": ["string_literal_compare"]}
+    result = scanned(
+        release_core, tmp_path, Plant({"src/app/client/page.py": source}, [rule], {}, {})
+    )
+    assert rows(result)["NO-STRING-COMPARE"] == "FAIL"
+
+
 def test_module_dispatch_with_an_unrelated_local_binding(
     release_core: Path, tmp_path: Path
 ) -> None:

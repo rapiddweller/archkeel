@@ -124,10 +124,6 @@ impl Scope {
     pub(super) fn is_function(&self) -> bool {
         self.kind == Kind::Function
     }
-
-    pub(super) fn is_class(&self) -> bool {
-        self.kind == Kind::Class
-    }
 }
 
 /// Visit a definition's header in the current scope and return its body scope.
@@ -177,7 +173,7 @@ pub(super) fn definition<'a>(
 
 /// What `name` reads in the innermost scope of `stack`; `stack[0]` is the module.
 pub(super) fn resolve(stack: &[Scope], name: &str) -> Resolved {
-    owner(stack, name).map_or(Resolved::Unbound, |at| stack[at].decide(name))
+    owner(stack, name, false).map_or(Resolved::Unbound, |at| stack[at].decide(name))
 }
 
 pub(super) fn unbounded_receiver(stack: &[Scope], name: &str) -> bool {
@@ -187,7 +183,7 @@ pub(super) fn unbounded_receiver(stack: &[Scope], name: &str) -> bool {
     {
         return true;
     }
-    owner(stack, name).is_none_or(|at| {
+    owner(stack, name, false).is_none_or(|at| {
         let scope = &stack[at];
         !scope.local.contains(name)
             || scope.assigned.contains(name)
@@ -241,7 +237,7 @@ pub(super) fn own_state_cause(stack: &[Scope], name: &str) -> Option<&'static st
 
 /// A name bound only by written imports of this origin in its lexical scope.
 pub(super) fn imports(stack: &[Scope], name: &str, origin: &str) -> bool {
-    let Some(at) = owner(stack, name) else {
+    let Some(at) = owner(stack, name, false) else {
         return false;
     };
     let scope = &stack[at];
@@ -258,10 +254,10 @@ pub(super) fn unbound(stack: &[Scope], name: &str) -> bool {
         && stack.iter().all(|scope| !scope.imported.contains_key("*"))
 }
 
-pub(super) fn owner(stack: &[Scope], name: &str) -> Option<usize> {
+pub(super) fn owner(stack: &[Scope], name: &str, skip_current_class: bool) -> Option<usize> {
     let innermost = stack.len().saturating_sub(1);
     for (at, scope) in stack.iter().enumerate().rev() {
-        if scope.kind == Kind::Class && at != innermost {
+        if scope.kind == Kind::Class && (at != innermost || skip_current_class) {
             continue;
         }
         if scope.global.contains(name) {
