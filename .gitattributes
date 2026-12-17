@@ -19,3 +19,7 @@ fixtures/python-newer-syntax-demo/sample/legacy.py -text
 tests/golden/**/sources/** text eol=lf
 fixtures/golden-python/** text eol=lf
 tests/golden/**/*.gz binary
+
+# Studio generation writes LF. A CRLF checkout on Windows would leave these files modified,
+# and the wheel version would get a dirty-tree suffix.
+src/studio/** text eol=lf
