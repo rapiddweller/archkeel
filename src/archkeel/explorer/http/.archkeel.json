@@ -42,7 +42,6 @@
       "decided_by": "agent",
       "through": ["contract.could_not_run", "contract.read_tree", "contract.run_edit"],
       "types": ["CoreError"],
-      "uses": [{"type": "FingerprintResult", "members": []}],
       "constants": ["MAX_EDIT_BYTES"]
     },
     {
@@ -58,7 +57,7 @@
       "rationale": "Read the selected run and its publication time; architect approved shell components, December 2026.",
       "decided_by": "agent",
       "through": [],
-      "uses": [{"type": "Run", "members": ["at", "path"]}]
+      "uses": [{"type": "Run", "members": ["at", "path"]}, {"type": "FingerprintResult", "members": []}]
     },
     {
       "component": "shell-stories",

@@ -201,7 +201,7 @@ def test_followup_sends_bounded_context_and_converts_chapters(
 def test_model_refuses_codex_inside_repository(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    from archkeel.exchange import story_model
+    from archkeel.explorer.stories import story_model
 
     monkeypatch.setattr(story_model.shutil, "which", lambda name: str(tmp_path / "codex"))
     with pytest.raises(RuntimeError, match="outside the analyzed repository"):
@@ -209,7 +209,7 @@ def test_model_refuses_codex_inside_repository(
 
 
 def test_model_needs_sign_in(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    from archkeel.exchange import story_model
+    from archkeel.explorer.stories import story_model
 
     monkeypatch.setattr(story_model.shutil, "which", lambda name: str(tmp_path.parent / "codex"))
     monkeypatch.setenv("CODEX_HOME", str(tmp_path / "no-auth"))

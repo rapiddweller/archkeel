@@ -29,11 +29,11 @@ from pathlib import Path
 from typing import Any
 
 from archkeel.cli.core_only import run
+from archkeel.delivery.core_exit import ACCEPTED_STATUSES, STATUS_EXIT
 from archkeel.exchange.core_binary import locate_core
 from archkeel.exchange.core_binding import ProjectRoot
-from archkeel.exchange.core_exit import ACCEPTED_STATUSES, STATUS_EXIT
-from archkeel.exchange.core_explorer_identity import fingerprint
 from archkeel.exchange.core_frame import CoreError, Status
+from archkeel.explorer.snapshot.core_explorer_identity import fingerprint
 from archkeel.explorer.verification.verdict import same_input
 
 SHOWN = 10

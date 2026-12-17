@@ -13,7 +13,8 @@ from pathlib import Path
 import pytest
 from mcp_support import client_for, make_repo, make_system_repo, wait_for_snapshot
 
-from archkeel.exchange import core_binary, core_contract, core_help
+from archkeel.delivery.words import contract_operations
+from archkeel.exchange import core_binary, core_contract
 from archkeel.exchange.core_contract import OUTCOMES, Cause
 from archkeel.exchange.core_json import CoreError
 from archkeel.explorer.mcp import diagnostics as explorer_mcp_diagnostics
@@ -289,7 +290,6 @@ def test_session_diagnostics_all_modes_taxonomy_and_core_schema(
 ) -> None:
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     monkeypatch.setattr(core_binary, "locate_core", lambda: release_core)
-    monkeypatch.setattr(core_contract, "locate_core", lambda: release_core)
 
     repo = tmp_path / "repo"
     make_repo(repo, violated=False)
@@ -368,10 +368,19 @@ def test_session_diagnostics_all_modes_taxonomy_and_core_schema(
         assert schema["causes"] == [c.value for c in Cause]
         op_names = {entry["op"] for entry in schema["operations"]}
         assert {"init_contract", "add_component", "add_rule", "set_layout"} <= op_names
-        help_text = core_help.contract_operations(core_contract.INITIAL_REVISION)
+        help_text = contract_operations(core_contract.INITIAL_REVISION)
         assert all(
             row["op"] in help_text and row["shape"] in help_text for row in schema["operations"]
         )
+        assert all(value in help_text for value in schema["identifier_formats"].values())
+
+
+def test_edit_schema_readers_do_not_share_mutable_answers() -> None:
+    answer = core_contract.contract_edit_schema_summary()
+    answer["identifier_formats"].clear()
+    answer["decided_by_values"].clear()
+    fresh = core_contract.contract_edit_schema_summary()
+    assert fresh["identifier_formats"] and fresh["decided_by_values"]
 
 
 def test_host_setup_and_missing_fastmcp_diagnostics(

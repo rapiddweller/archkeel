@@ -29,18 +29,14 @@ CAUSES are a separate field: stale, invalid, unsafe, store, exists.
 from __future__ import annotations
 
 import json
-import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
-from functools import cache
 from pathlib import Path
 from typing import Final
 
-from .core_arguments import ContractOptions, parse_contract
-from .core_binary import confirm, locate_core
-from .core_edit_schema import edit_operations
-from .core_help import IDENTIFIER_FORMATS, contract_operations
+from .core_binary import confirm
+from .core_edit_schema import edit_operations, identifier_formats
 from .core_json import CoreError, as_object, as_text, as_text_list, unique_fields
 from .core_schema import contract_definitions, schema_file
 from .native_scan import SCAN_PROTOCOL, exchange
@@ -100,7 +96,6 @@ class Cause(StrEnum):
     EXISTS = "exists"
 
 
-@cache
 def contract_edit_schema_summary() -> dict[str, object]:
     """Describe the Writer request format and the Core outcome contract."""
     defs = contract_definitions()
@@ -121,12 +116,12 @@ def contract_edit_schema_summary() -> dict[str, object]:
         },
         "causes": [cause.value for cause in Cause],
         "operations": edit_operations(INITIAL_REVISION),
-        "identifier_formats": IDENTIFIER_FORMATS,
+        "identifier_formats": identifier_formats(),
         "identifier_patterns": {
             name: defs[name]["pattern"] for name in ("ItemBinding", "OperationRef", "Slug", "Name")
         },
-        "decided_by_values": defs["DecidedBy"]["enum"],
-        "lifecycle_values": defs["Lifecycle"]["enum"],
+        "decided_by_values": list(as_text_list(defs["DecidedBy"]["enum"], "DecidedBy")),
+        "lifecycle_values": list(as_text_list(defs["Lifecycle"]["enum"], "Lifecycle")),
     }
 
 
@@ -271,11 +266,6 @@ def read_tree(root: Path, binary: Path) -> dict[str, object]:
         ) from error
 
 
-def _read_revision(root: Path, binary: Path) -> str:
-    """The revision of the marker-6 document: the value that the next edit must carry."""
-    return str(read_tree(root, binary)["revision"])
-
-
 def parse_answer(raw: bytes) -> EditResult:
     """The one strict reader of the answer. Any malformed answer is `AnswerUnreadable`."""
     try:
@@ -366,42 +356,3 @@ def apply_edit(
     except CoreError as error:
         raise AnswerUnreadable(str(error)) from error
     return parse_answer(raw)
-
-
-def _read_edit(options: ContractOptions) -> dict[str, object]:
-    if options.edit is not None:
-        text = options.edit
-    elif options.edit_file is not None:
-        with options.edit_file.open("rb") as handle:
-            data = handle.read(MAX_EDIT_BYTES + 1)
-        if len(data) > MAX_EDIT_BYTES:
-            raise EditTooLarge(f"the edit file is over {MAX_EDIT_BYTES} bytes; it was not sent")
-        text = data.decode("utf-8")
-    else:
-        raise CoreError("an edit requires --edit or --edit-file")
-    return as_object(json.loads(text, object_pairs_hook=unique_fields), "edit")
-
-
-def run(argv: Sequence[str]) -> int:
-    """Run `archkeel contract ...`; the exit codes are in the module text."""
-    options = parse_contract(
-        argv,
-        authorization=AUTHORIZATION,
-        outcome_table=OUTCOME_TABLE,
-        operations=contract_operations(INITIAL_REVISION),
-    )
-    root = options.root.resolve()
-    try:
-        binary = locate_core()
-        if options.action == "revision":
-            print(json.dumps({"revision": _read_revision(root, binary)}))
-            return 0
-        result = run_edit(root, binary, options.expected_revision, _read_edit(options))
-    except (CoreError, OSError, ValueError, RecursionError) as error:
-        result = could_not_run(str(error))
-    print(json.dumps(result.as_json()))
-    return result.exit_code()
-
-
-if __name__ == "__main__":
-    sys.exit(run(sys.argv[1:]))

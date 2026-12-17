@@ -23,11 +23,11 @@ from test_cli_core_only_boundary import (
 from verification_literals import gap, result
 
 from archkeel.cli import core_only, core_text
+from archkeel.delivery.core_exit import Outcome
+from archkeel.delivery.words import readable
 from archkeel.exchange import core_binary, native_scan
 from archkeel.exchange import scan as scan_request
-from archkeel.exchange.core_exit import Outcome
 from archkeel.exchange.core_frame import CoreError, Status
-from archkeel.exchange.words import readable
 
 
 @pytest.mark.parametrize(

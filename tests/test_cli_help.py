@@ -9,9 +9,9 @@ from pathlib import Path
 
 import pytest
 
-from archkeel.cli import core_only
-from archkeel.exchange import core_arguments, core_exit
-from archkeel.exchange.core_frame import CoreCommand
+from archkeel.cli import core_arguments, core_only
+from archkeel.cli.commands import Command as CoreCommand
+from archkeel.delivery import core_exit
 from archkeel.explorer.mcp.contract import contract_handlers
 from archkeel.explorer.mcp.session import _Mode
 

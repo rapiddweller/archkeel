@@ -29,9 +29,6 @@
       "decided_by": "agent",
       "through": [
         "contract.contract_version",
-        "delivery.exit_for",
-        "delivery.rule_views",
-        "delivery.verdict_view",
         "frame.as_count",
         "frame.as_object",
         "frame.as_text",
@@ -40,14 +37,12 @@
         "frame.unique_fields",
         "process.confirm",
         "process.exchange",
-        "process.locate_core",
-        "project.fingerprint"
+        "process.locate_core"
       ],
       "types": ["CoreError", "CoreFrame", "ProjectRoot"],
       "uses": [
         {"type": "CollectionGap", "members": ["kind", "subjects", "reason", "evidence", "id", "detail", "part"]},
         {"type": "Location", "members": ["path", "line"]},
-        {"type": "Outcome", "members": ["VERDICT"]},
         {"type": "Status", "members": ["FAIL", "UNKNOWN"]}
       ],
       "constants": ["SCAN_PROTOCOL"]
@@ -73,7 +68,13 @@
       "component": "shell-snapshot",
       "rationale": "Use immutable snapshot identity and lifetime operations; architect approved shell components, December 2026.",
       "decided_by": "agent",
-      "through": ["snapshots.cache_path", "snapshots.publish_snapshot", "snapshots.repository_writer", "snapshots.snapshot_lease"],
+      "through": [
+        "identity.fingerprint",
+        "snapshots.cache_path",
+        "snapshots.publish_snapshot",
+        "snapshots.repository_writer",
+        "snapshots.snapshot_lease"
+      ],
       "types": ["SnapshotIdentity"]
     },
     {
@@ -89,6 +90,13 @@
         "findings.unknown_rule_row"
       ],
       "types": ["Finding", "Unknown", "VerdictRows"]
+    },
+    {
+      "component": "shell-delivery",
+      "rationale": "architect approved shell components, December 2026",
+      "decided_by": "agent",
+      "through": ["result.exit_for", "result.rule_views", "result.verdict_view"],
+      "uses": [{"type": "Outcome", "members": ["VERDICT"]}]
     }
   ]
 }

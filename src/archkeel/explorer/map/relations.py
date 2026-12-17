@@ -9,7 +9,7 @@ from collections.abc import Mapping
 from enum import StrEnum
 from typing import NotRequired, TypedDict
 
-from ...exchange.words import readable
+from ...delivery.words import readable
 from ..records.definitions import definition_evidence
 from ..records.locations import Direction, Row
 from ..records.ownership import owned_elements

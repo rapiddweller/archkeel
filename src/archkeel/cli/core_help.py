@@ -11,10 +11,9 @@ from __future__ import annotations
 
 from typing import Final
 
+from ..delivery.core_exit import table_lines
+from .commands import Command
 from .core_arguments import RELEASE
-from .core_edit_schema import edit_operations
-from .core_exit import table_lines
-from .core_frame import CoreCommand as Command
 
 _OUTPUT: Final = """\
 Output: in a terminal, a short text summary (verdict first, then violations, then the causes
@@ -182,34 +181,6 @@ List the rule forms and language support of the installed core. This command nee
 project and starts no scan. It prints short text by default. Use --json for the fields,
 window kinds, built-in rules and declaration forms.
 """
-IDENTIFIER_FORMATS: Final = {
-    "ItemBinding (`binding`)": "module.path:Symbol (example: app.orders:create_order)",
-    "Grant selector (`through[]`)": (
-        "interface or interface.operation (e.g. ownership or topology.cycle_path)"
-    ),
-}
-
-
-def contract_operations(initial_revision: str) -> str:
-    """Format the edit catalogue for both CLI help and MCP."""
-    rows = ["typed edit operations (`edit` JSON object; unknown fields are refused):"]
-    for entry in edit_operations(initial_revision):
-        rows.append(f"  {entry['op']:<32} {entry['shape']} {entry.get('note', '')}".rstrip())
-    rows.append("\nidentifier formats:")
-    rows.extend(f"  {key}: {value}" for key, value in IDENTIFIER_FORMATS.items())
-    rows.extend(
-        [
-            "  through: [] grants no operations.",
-            "  A whole interface grants its active operations, including future ones,",
-            "  and only that provider interface's explicit optional uses groups.",
-            "  An explicit operation grants no uses group. Do not overlap selectors.",
-            "  An interface can have operations: [] and nonempty uses.",
-            "  Transporting a type does not grant access to its members.",
-        ]
-    )
-    return "\n".join(rows)
-
-
 _TOOL: Final = """\
 usage: archkeel <command> [options]
 

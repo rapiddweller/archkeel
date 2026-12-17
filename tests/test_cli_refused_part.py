@@ -18,11 +18,11 @@ import pytest
 from v6_projects import project
 
 from archkeel.cli import core_only
+from archkeel.delivery.words import _refused_part, _RefusedPart, fix_for
 from archkeel.exchange import core_schema
 from archkeel.exchange import scan as scan_request
 from archkeel.exchange.core_frame import CoreError, Gap, GapKind
 from archkeel.exchange.core_frame_gaps import _core_gaps
-from archkeel.exchange.words import _refused_part, _RefusedPart, fix_for
 
 
 def test_a_removed_stale_window_approval_gap_is_refused() -> None:

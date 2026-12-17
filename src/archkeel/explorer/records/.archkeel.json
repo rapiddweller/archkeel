@@ -3,7 +3,8 @@
   "id": "shell-records",
   "decided_by": "agent",
   "responsibilities": [
-    "Read snapshot records and bound result pages."
+    "Read snapshot records and bound result pages.",
+    "Apply shared test path conventions for Discovery and project setup."
   ],
   "forbidden_responsibilities": [
     "Dispatch operations, infer missing evidence or decide freshness.",
@@ -25,7 +26,8 @@
         {"name": "cursor_scope", "binding": "archkeel.explorer.records.pages:cursor_scope"},
         {"name": "detail_page", "binding": "archkeel.explorer.records.pages:detail_page"},
         {"name": "fit_page", "binding": "archkeel.explorer.records.pages:fit_page"},
-        {"name": "parse_cursor", "binding": "archkeel.explorer.records.pages:parse_cursor"}
+        {"name": "parse_cursor", "binding": "archkeel.explorer.records.pages:parse_cursor"},
+        {"name": "matches_test_path", "binding": "archkeel.explorer.records.source_paths:matches_test_path"}
       ]
     },
     {
@@ -115,9 +117,9 @@
   "requires": [
     {
       "component": "shell-exchange",
-      "rationale": "Apply the same Discovery test path policy as project setup; architect approved shell components, December 2026.",
+      "rationale": "Read the test path conventions shipped with Core; architect approved shell components, December 2026.",
       "decided_by": "agent",
-      "through": ["project.discovery_test_path"]
+      "through": ["frame.schema_file"]
     }
   ]
 }

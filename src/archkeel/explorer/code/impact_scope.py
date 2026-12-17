@@ -9,17 +9,16 @@ from collections.abc import Mapping
 from contextlib import ExitStack
 from pathlib import Path
 
-from ...exchange.core_arguments import Options
 from ...exchange.core_binding import ProjectRoot
-from ...exchange.core_explorer_identity import (
+from ...exchange.core_frame import CoreFrame
+from ...exchange.scan import ScanOptions, explorer_scan
+from ..publish.prepare import prepare_snapshot
+from ..snapshot.core_explorer_identity import (
     CARGO_LOCK,
     CARGO_MANIFEST,
     build_allowed,
     current_identity,
 )
-from ...exchange.core_frame import CoreFrame
-from ...exchange.scan import explorer_scan
-from ..publish.prepare import prepare_snapshot
 from ..snapshot.store import SnapshotIdentity
 from ..source.impact_git import ImpactSnapshot, open_regular
 
@@ -55,7 +54,7 @@ def prepare_code_index(
     project: ProjectRoot, binary: Path, lease: ExitStack, *, cache: Path, system: bool = False
 ) -> tuple[Path, SnapshotIdentity]:
     """Collect and publish the source index using the Explorer snapshot lifecycle."""
-    options = Options(
+    options = ScanOptions(
         config_given=(project.path / project.config).is_file(),
         discovery=True,
         system=system,

@@ -13,8 +13,7 @@ import pytest
 from core_support import run
 from v6_projects import project, rule
 
-from archkeel.cli import core_only
-from archkeel.exchange import core_contract
+from archkeel.cli import contract, core_only
 
 PAGE = "docs/arch.md"
 FILES = {
@@ -96,8 +95,8 @@ def _writer_tree_revision(
 ) -> str:
     """The Writer's revision is `tree:layout`: the tree part is the architecture revision."""
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(core_contract, "locate_core", lambda: release_core)
-        assert core_contract.run(["revision", "--root", str(root)]) == 0
+        patch.setattr(contract, "locate_core", lambda: release_core)
+        assert contract.run(["revision", "--root", str(root)]) == 0
     tree, _, layout = str(json.loads(capsys.readouterr().out)["revision"]).partition(":")
     assert layout, "the Writer revision names the layout after the tree"
     return tree

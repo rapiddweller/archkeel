@@ -15,14 +15,8 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Final
 
-from ..exchange.core_arguments import (
-    NotOnThisLine,
-    Options,
-    OutputMode,
-    command_of,
-    output_mode,
-    parse,
-)
+from ..delivery.core_exit import Outcome, envelope, exit_for, outcome_of
+from ..delivery.words import fix_for, plain
 from ..exchange.core_binary import CoreBinaryNotFound, installed_version, locate_core
 from ..exchange.core_binding import (
     CONTRACT_FILE,
@@ -31,19 +25,26 @@ from ..exchange.core_binding import (
     resolve_root,
 )
 from ..exchange.core_catalog import catalog_output
-from ..exchange.core_exit import Outcome, envelope, exit_for, outcome_of
-from ..exchange.core_frame import CoreCommand as Command
 from ..exchange.core_frame import (
     CoreFrame,
     RefusalKind,
 )
-from ..exchange.core_help import help_for
 from ..exchange.core_json import CoreError, CoreRefused, RequestMismatch
-from ..exchange.core_output import read_timings
 from ..exchange.gap_kind import GapKind
-from ..exchange.scan import exchange_scan, explorer_scan, use_discovery
-from ..exchange.words import fix_for, plain
+from ..exchange.scan import ScanOptions, exchange_scan, explorer_scan, use_discovery
+from ..exchange.timings import read_timings
+from .commands import Command
+from .contract import run as run_contract
+from .core_arguments import (
+    NotOnThisLine,
+    Options,
+    OutputMode,
+    command_of,
+    output_mode,
+    parse,
+)
 from .core_delivery import _deliver, _Refusal
+from .core_help import help_for
 from .core_init import _run_init
 from .core_text import _contract_files, header, refusal, render, summary
 from .core_verdict_view import Style, github_summary_path, terminal_style
@@ -59,8 +60,6 @@ def run(argv: Sequence[str]) -> int:
             print(help_for(None), end="")
             return 0
         if argv[0] == "contract":
-            from ..exchange.core_contract import run as run_contract
-
             return run_contract(argv[1:])
         if argv[0] == "--version":
             print(f"archkeel {installed_version()}")
@@ -273,11 +272,15 @@ def _explore(options: Options, mode: OutputMode) -> int:
         return _launch_target_mode(options, mode, ProjectRoot.top(options.root))
 
     project = ProjectRoot.of(options.root, options.config if options.config_given else None)
-    options = replace(options, discovery=use_discovery(project, options))
+    scan_options = ScanOptions(
+        config_given=options.config_given, system=options.system, discovery=options.discovery
+    )
+    scan_options = replace(scan_options, discovery=use_discovery(project, scan_options))
+    options = replace(options, discovery=scan_options.discovery)
     binary = locate_core()
 
     def scan(target: ProjectRoot) -> tuple[bytes, CoreFrame | Mapping[str, object]]:
-        return explorer_scan(options, target, binary)
+        return explorer_scan(scan_options, target, binary)
 
     return launch(options, mode, project, binary, scan, not options.discovery)
 
@@ -286,7 +289,14 @@ def _scan(options: Options, project: ProjectRoot, binary: Path, mode: OutputMode
     """Send the scan identity to the core and print the one frame that it gives."""
     sink: list[bytes] = []
     try:
-        _, frame = exchange_scan(options, project, binary, sink)
+        request = ScanOptions(
+            config_given=options.config_given,
+            topology=options.topology
+            or (options.output is not None and options.format == "markdown"),
+            timings=options.timings is not None,
+            system=options.system,
+        )
+        _, frame = exchange_scan(request, project, binary, sink)
     except CoreRefused as error:
         # A refused scan names the root and the configuration that it refused (AD-776).
         message = plain(

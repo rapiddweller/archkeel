@@ -14,9 +14,10 @@ import pytest
 from core_support import HONEST, case_root, run
 
 from archkeel.cli import core_only
+from archkeel.cli.core_output import write_new
 from archkeel.exchange import scan as scan_request
 from archkeel.exchange.core_json import CoreError
-from archkeel.exchange.core_output import read_timings, write_new
+from archkeel.exchange.timings import read_timings
 
 PHASES = {
     "prepare": 0.1,

@@ -17,14 +17,14 @@ from test_explorer_verdict import ENTITIES, Scan, _scan
 from test_explorer_verdict import broken as broken
 
 from archkeel.cli import core_explorer, core_only
+from archkeel.cli.core_arguments import OutputMode, parse
 from archkeel.exchange import scan as scan_request
-from archkeel.exchange.core_arguments import Options, OutputMode, parse
 from archkeel.exchange.core_binding import ProjectRoot
-from archkeel.exchange.core_explorer_identity import current_identity
 from archkeel.explorer.http.server import _ExplorerServer
 from archkeel.explorer.mcp import server as explorer_mcp
 from archkeel.explorer.publish import prepare as publisher
 from archkeel.explorer.query.dispatch import query
+from archkeel.explorer.snapshot.core_explorer_identity import current_identity
 from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
@@ -129,7 +129,7 @@ def test_published_windows_keep_rejection_origin_and_evidence(
 
         def scan(target: ProjectRoot):
             return scan_request.exchange_scan(
-                Options(topology=True, explorer=True), target, release_core, []
+                scan_request.ScanOptions(topology=True, explorer=True), target, release_core, []
             )
 
         path, _ = publisher.prepare_snapshot(project, release_core, scan, observed=False)

@@ -15,16 +15,16 @@ from pathlib import Path
 from threading import Lock
 from typing import Protocol
 
-from ...exchange.core_explorer_identity import (
-    FingerprintResult,
-    snapshot_identity,
-    unpack_fingerprint,
-)
 from ..query.dispatch import query
 from ..query.projections import ProjectionCache
 from ..query.startup import Generation, SnapshotSession
 from ..records.locations import Row
 from ..records.rows import ArtifactKind
+from ..snapshot.core_explorer_identity import (
+    FingerprintResult,
+    snapshot_identity,
+    unpack_fingerprint,
+)
 from ..snapshot.runs import attach_rescan
 
 
@@ -365,17 +365,16 @@ def _live_session(
     *,
     background: bool = False,
 ) -> tuple[_Session, Path, Callable[[], FingerprintResult]]:
-    from ...exchange.core_arguments import Options
     from ...exchange.core_binary import locate_core
     from ...exchange.core_binding import ProjectRoot
     from ...exchange.core_frame import CoreFrame
-    from ...exchange.scan import explorer_scan, use_discovery
+    from ...exchange.scan import ScanOptions, explorer_scan, use_discovery
     from ..publish.prepare import prepare_snapshot
 
     project = ProjectRoot.of(root, config)
     binary = locate_core()
 
-    options = Options(config_given=config is not None, system=system, discovery=discovery)
+    options = ScanOptions(config_given=config is not None, system=system, discovery=discovery)
     discovery = use_discovery(project, options)
     options = dataclasses.replace(options, discovery=discovery)
 

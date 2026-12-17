@@ -17,8 +17,8 @@ from test_cli_core_heartbeat import _core
 from test_explorer_identity_freshness import _init_repo, _verification_frame
 
 from archkeel.cli import core_explorer
+from archkeel.cli.core_arguments import Options, OutputMode
 from archkeel.exchange import native_scan
-from archkeel.exchange.core_arguments import Options, OutputMode
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.exchange.core_frame import CoreError
 from archkeel.explorer.http.server import _ExplorerServer

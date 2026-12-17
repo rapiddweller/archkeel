@@ -26,12 +26,12 @@ from v6_projects import project, rule
 from v6_tree import grants, node, provides
 
 from archkeel.cli import core_explorer, core_only
-from archkeel.exchange.core_arguments import OutputMode, parse
-from archkeel.exchange.core_explorer_identity import current_identity
+from archkeel.cli.core_arguments import OutputMode, parse
 from archkeel.exchange.core_frame import CoreError
 from archkeel.exchange.core_json import CoreRefused
 from archkeel.explorer.http.server import _ExplorerServer
 from archkeel.explorer.publish import prepare as publisher
+from archkeel.explorer.snapshot.core_explorer_identity import current_identity
 
 PANEL = "document.querySelector('#verification-status')?.dataset.status"
 

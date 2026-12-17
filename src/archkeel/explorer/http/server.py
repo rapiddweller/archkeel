@@ -22,11 +22,11 @@ from ...exchange.core_contract import (
     read_tree,
     run_edit,
 )
-from ...exchange.core_explorer_identity import FingerprintResult
 from ...exchange.core_json import CoreError
 from ..query.activity import activity
 from ..query.dispatch import query
 from ..query.startup import ScanState, SnapshotSession
+from ..snapshot.core_explorer_identity import FingerprintResult
 from ..snapshot.runs import Run
 from ..stories.agent import create_story
 from ..stories.library import list_stories, read_story

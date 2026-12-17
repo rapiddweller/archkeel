@@ -16,11 +16,11 @@ from pathlib import Path
 
 from ...exchange.core_binary import locate_core
 from ...exchange.core_binding import ProjectRoot
-from ...exchange.core_explorer_identity import fingerprint
 from ...exchange.core_frame import CoreFrame
 from ...exchange.core_json import CoreError, as_object, as_text
 from ..query.dispatch import populate, system_map_edges
 from ..query.startup import ScanPhase, SnapshotSession
+from ..snapshot.core_explorer_identity import fingerprint
 from ..snapshot.store import (
     SnapshotIdentity,
     cache_path,

@@ -12,10 +12,8 @@ from pathlib import Path
 from corpus_support import commit_tree
 
 from archkeel.exchange import scan as scan_request
-from archkeel.exchange.core_arguments import Options
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.exchange.core_document import read_discovery
-from archkeel.exchange.core_frame import CoreCommand
 
 
 def discover(
@@ -30,9 +28,7 @@ def discover(
         (root / "archkeel.toml").write_text(config)
     commit_tree(root)
     project = ProjectRoot.of(root, None)
-    report = Options(
-        command=CoreCommand.REPORT, config=project.config, topology=True, explorer=True
-    )
+    report = scan_request.ScanOptions(topology=True, explorer=True)
     request = scan_request._request(report, project)
     request["mode"] = "discovery"
     if code_index:

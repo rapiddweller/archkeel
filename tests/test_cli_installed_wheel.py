@@ -27,7 +27,8 @@ from core_support import NATIVE, ROOT, SUFFIX, case_root
 from filelock import FileLock
 from smoke_test import clean_python_project
 
-from archkeel.exchange.native_scan import SCAN_PROTOCOL, identity
+from archkeel.exchange.native_scan import SCAN_PROTOCOL
+from archkeel.git.repository import identity
 from tools.fixture_tree import fixture_tree
 
 NAME = f"archkeel-core{SUFFIX}"

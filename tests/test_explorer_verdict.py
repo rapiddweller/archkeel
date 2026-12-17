@@ -21,12 +21,12 @@ from mcp_recording import record_server
 from shop_system import SHOP_PART, shop_alone
 
 from archkeel.cli import core_explorer, core_only
-from archkeel.exchange.core_arguments import OutputMode, parse
-from archkeel.exchange.core_explorer_identity import current_identity
+from archkeel.cli.core_arguments import OutputMode, parse
 from archkeel.explorer.http import server as core_explorer_http
 from archkeel.explorer.mcp import server as explorer_mcp
 from archkeel.explorer.publish import prepare as publisher
 from archkeel.explorer.query.dispatch import populate, query
+from archkeel.explorer.snapshot.core_explorer_identity import current_identity
 from archkeel.explorer.snapshot.store import SnapshotIdentity, cache_path, publish_snapshot
 from archkeel.explorer.verification.finding import Basis, Finding, Unknown, VerdictRows
 

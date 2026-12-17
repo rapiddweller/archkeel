@@ -95,30 +95,6 @@ class RefusalKind(StrEnum):
     PARSE_WORK_LIMIT = "parse_work_limit"
 
 
-class CoreCommand(StrEnum):
-    """Each registered command, including commands that this line still refuses."""
-
-    VALIDATE = "validate"
-    REPORT = "report"
-    RULES = "rules"
-    SKILL = "skill"
-    CHECK = "check"
-    EXPLORE = "explore"
-    INIT = "init"
-    STUDIO = "studio"
-
-
-class CheckKind(StrEnum):
-    """The kinds of check that a run states as active."""
-
-    LOCK = "accepted lock authentication"
-    RATCHETS = "measurement ratchets"
-    GUARDRAILS = "architecture guardrails"
-    SELECTED_CHANGES = "selected changes and empty declaration"
-    GIT = "Git order and accepted policy checks"
-    HOST = "host publication order"
-
-
 class _UnknownKind(StrEnum):
     """The closed set of causes of an UNKNOWN rule."""
 

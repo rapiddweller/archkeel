@@ -18,7 +18,6 @@ from v6_tree import node
 
 from archkeel.cli import core_only
 from archkeel.exchange import scan as scan_request
-from archkeel.exchange.core_arguments import Options
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.exchange.core_json import CoreError
 from archkeel.exchange.core_topology import frame_topology
@@ -52,7 +51,7 @@ def test_real_local_asset_import_survives_shared_queries(
 
         def scan(target: ProjectRoot):
             return scan_request.exchange_scan(
-                Options(config=target.config, topology=True, explorer=True),
+                scan_request.ScanOptions(topology=True, explorer=True),
                 target,
                 release_core,
                 [],
@@ -202,7 +201,7 @@ def test_real_rust_compiler_site_survives_shared_relations(
 
         def scan(target: ProjectRoot):
             return scan_request.exchange_scan(
-                Options(config=target.config, topology=True, explorer=True),
+                scan_request.ScanOptions(topology=True, explorer=True),
                 target,
                 release_core,
                 [],

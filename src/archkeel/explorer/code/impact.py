@@ -14,10 +14,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from ...exchange.core_binding import ProjectRoot
-from ...exchange.core_explorer_identity import CONNECTORS, current_identity
 from ..records.filters import text_arg
 from ..records.locations import Row
 from ..records.rows import record_object, row_iter
+from ..snapshot.core_explorer_identity import CONNECTORS, current_identity
 from ..snapshot.store import SnapshotIdentity, open_snapshot
 from ..source.call_paths import ChangedLines, continued_definitions, paths
 from ..source.compare import compare

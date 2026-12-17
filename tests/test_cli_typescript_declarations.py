@@ -11,11 +11,10 @@ from pathlib import Path
 import pytest
 
 from archkeel.exchange import scan as scan_request
-from archkeel.exchange.core_arguments import Options
 from archkeel.exchange.core_binding import ProjectRoot
-from archkeel.exchange.native_scan import prepare_disposable_git
 from archkeel.explorer.publish import prepare as publisher
 from archkeel.explorer.query.dispatch import query
+from archkeel.git.repository import prepare_disposable_git
 
 ROOT = Path(__file__).parents[1]
 
@@ -73,7 +72,7 @@ def _project(
 
 def _snapshot(project: ProjectRoot, core: Path) -> tuple[Path, Path]:
     def scan(target: ProjectRoot):
-        options = Options(config=target.config, topology=True, explorer=True)
+        options = scan_request.ScanOptions(topology=True, explorer=True)
         return scan_request.exchange_scan(options, target, core, [])
 
     path, _ = publisher.prepare_snapshot(project, core, scan, observed=False)

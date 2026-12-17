@@ -22,12 +22,12 @@ from archkeel.explorer.snapshot.store import (
     open_snapshot,
 )
 
-from ..exchange.core_arguments import Options, OutputMode
+from ..delivery.core_exit import Outcome, envelope, exit_for
 from ..exchange.core_binding import ProjectRoot
-from ..exchange.core_exit import Outcome, envelope, exit_for
-from ..exchange.core_explorer_identity import snapshot_identity
 from ..exchange.core_frame import CoreFrame
 from ..exchange.core_json import CoreError
+from ..explorer.snapshot.core_explorer_identity import snapshot_identity
+from .core_arguments import Options, OutputMode
 
 
 def launch_target(options: Options, mode: OutputMode, project: ProjectRoot, binary: Path) -> int:

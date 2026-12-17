@@ -17,8 +17,9 @@ from shop_system import SHOP_PART
 from test_explorer_verdict import _plants, _scan
 
 from archkeel.cli import core_explorer
+from archkeel.cli.commands import Command
+from archkeel.cli.core_arguments import Options, OutputMode
 from archkeel.exchange import scan as scan_request
-from archkeel.exchange.core_arguments import Command, Options, OutputMode
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.explorer.http.server import _ExplorerServer
 from archkeel.explorer.publish import prepare as publisher
@@ -80,7 +81,7 @@ def test_real_mcp_and_second_explorer_keep_pinned_snapshot_under_pressure(
 
         def scan(target: ProjectRoot):
             return scan_request.exchange_scan(
-                Options(config=target.config, topology=True, explorer=True),
+                scan_request.ScanOptions(topology=True, explorer=True),
                 target,
                 release_core,
                 [],

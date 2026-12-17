@@ -17,7 +17,6 @@ import pytest
 from test_explorer_verdict import _plants, _scan
 
 from archkeel.exchange import scan as scan_request
-from archkeel.exchange.core_arguments import Options
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.exchange.core_evidence import ViolationDetail
 from archkeel.exchange.core_frame import CoreFrame, Status
@@ -300,7 +299,7 @@ def test_real_signature_unknowns_never_empty_and_fail_matches_component_filter(
 
     def scan(target: ProjectRoot):
         return scan_request.exchange_scan(
-            Options(config=target.config, topology=True, explorer=True), target, release_core, []
+            scan_request.ScanOptions(topology=True, explorer=True), target, release_core, []
         )
 
     # Phase 1: UNKNOWN verdict with zero gaps — only rule hold `signature.unmeasured`.

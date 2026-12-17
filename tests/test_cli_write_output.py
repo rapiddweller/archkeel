@@ -13,8 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from archkeel.exchange import core_output
-from archkeel.exchange.core_output import write_output
+from archkeel.cli import core_output
+from archkeel.cli.core_output import write_output
 
 
 def _left_over(folder: Path) -> list[str]:

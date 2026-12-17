@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 
-from ...exchange.core_exit import Outcome, exit_for, rule_views, verdict_view
+from ...delivery.core_exit import Outcome, exit_for, rule_views, verdict_view
 from ...exchange.core_frame import CoreFrame, Status
 from ...exchange.core_json import CoreError, as_count, as_object, as_text, as_text_list, as_texts
 from ..records.pages import ANSWER_BYTES

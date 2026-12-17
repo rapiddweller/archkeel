@@ -10,8 +10,8 @@ import uuid
 from collections.abc import Callable
 from pathlib import Path
 
-from ...exchange.story_model import ask_story_model
 from ..snapshot.store import open_snapshot
+from ..stories.story_model import ask_story_model
 from .library import read_story, save_story
 from .spec import build_spec
 

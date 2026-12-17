@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from mcp_support import client_for, wait_for_snapshot
 
-from archkeel.exchange.native_scan import prepare_disposable_git
+from archkeel.git.repository import prepare_disposable_git
 
 
 @pytest.mark.parametrize("configured", [True, False])

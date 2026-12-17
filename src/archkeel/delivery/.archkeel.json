@@ -1,0 +1,69 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "shell-delivery",
+  "decided_by": "agent",
+  "responsibilities": [
+    "Share exit codes, verdict views, text labels and atomic file operations across shell clients."
+  ],
+  "forbidden_responsibilities": [
+    "Parse command lines, select output paths or launch a process.",
+    "Decide a verdict, a rule result or a status: Eval owns every verdict and Report publishes it; the Shell only delivers and shows it."
+  ],
+  "layer": "storage",
+  "provides": [
+    {
+      "id": "files",
+      "operations": [
+        {"name": "write_new_at", "binding": "archkeel.delivery.files:write_new_at"},
+        {"name": "write_temporary", "binding": "archkeel.delivery.files:write_temporary"}
+      ]
+    },
+    {
+      "id": "result",
+      "operations": [
+        {"name": "envelope", "binding": "archkeel.delivery.core_exit:envelope"},
+        {"name": "exit_for", "binding": "archkeel.delivery.core_exit:exit_for"},
+        {"name": "outcome_of", "binding": "archkeel.delivery.core_exit:outcome_of"},
+        {"name": "rule_views", "binding": "archkeel.delivery.core_exit:rule_views"},
+        {"name": "table_lines", "binding": "archkeel.delivery.core_exit:table_lines"},
+        {"name": "verdict_view", "binding": "archkeel.delivery.core_exit:verdict_view"},
+        {"name": "word_of", "binding": "archkeel.delivery.core_exit:word_of"}
+      ]
+    },
+    {
+      "id": "text",
+      "operations": [
+        {"name": "contract_fix", "binding": "archkeel.delivery.words:contract_fix"},
+        {"name": "contract_operations", "binding": "archkeel.delivery.words:contract_operations"},
+        {"name": "file_limit", "binding": "archkeel.delivery.words:file_limit"},
+        {"name": "fix_for", "binding": "archkeel.delivery.words:fix_for"},
+        {"name": "gap_action", "binding": "archkeel.delivery.words:gap_action"},
+        {"name": "kind_label", "binding": "archkeel.delivery.words:kind_label"},
+        {"name": "plain", "binding": "archkeel.delivery.words:plain"},
+        {"name": "readable", "binding": "archkeel.delivery.words:readable"},
+        {"name": "unknown_cause", "binding": "archkeel.delivery.words:unknown_cause"}
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "enumeration",
+      "name": "Outcome",
+      "binding": "archkeel.delivery.core_exit:Outcome",
+      "values": ["VERDICT", "COMMAND_REFUSED", "DELIVERY_FAILED", "COMPLETED"]
+    }
+  ],
+  "requires": [
+    {
+      "component": "shell-exchange",
+      "rationale": "architect approved shell components, December 2026",
+      "decided_by": "agent",
+      "through": ["contract.edit_operations", "contract.identifier_formats"],
+      "types": ["CoreError", "CoreFrame"],
+      "uses": [
+        {"type": "GapAction", "members": ["NO_IMPORT_FOUND", "IMPORT_SEEN", "ROUTE_HELD"]},
+        {"type": "Status", "members": ["PASS", "CONDITIONAL_PASS", "FAIL", "UNKNOWN"]}
+      ]
+    }
+  ]
+}

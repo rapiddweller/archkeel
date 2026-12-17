@@ -7,8 +7,8 @@ from __future__ import annotations
 
 from dataclasses import replace
 
+from archkeel.cli import core_arguments
 from archkeel.cli.core_guide import render
-from archkeel.exchange import core_arguments
 from archkeel.exchange.core_topology import Component, LayerOrder, Require, Topology
 
 APP = Component(

@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Final, TextIO
 
-from ..exchange.words import file_limit, gap_action, kind_label, plain, readable, unknown_cause
+from ..delivery.words import file_limit, gap_action, kind_label, plain, readable, unknown_cause
 
 LABELS: Final = {
     "PASS": "PASS",

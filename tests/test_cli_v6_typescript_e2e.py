@@ -16,11 +16,10 @@ from v6_tree import node
 
 from archkeel.cli import core_only
 from archkeel.exchange import scan as scan_request
-from archkeel.exchange.core_arguments import Options
 from archkeel.exchange.core_binding import ProjectRoot
-from archkeel.exchange.core_explorer_identity import current_identity
 from archkeel.explorer.publish import prepare as publisher
 from archkeel.explorer.query.dispatch import query
+from archkeel.explorer.snapshot.core_explorer_identity import current_identity
 
 PROVIDER_TS = "app.src.provider.api_x2e_ts"
 PROVIDER_TSX = "app.src.provider.api_x2e_tsx"
@@ -153,7 +152,7 @@ def _publish_snapshot(root: Path, core: Path) -> tuple[Path, ProjectRoot]:
     project_root = ProjectRoot.of(root, None)
 
     def scan(target: ProjectRoot) -> tuple[bytes, object]:
-        options = Options(config=target.config, topology=True, explorer=True)
+        options = scan_request.ScanOptions(topology=True, explorer=True)
         return scan_request.exchange_scan(options, target, core, [])
 
     path, _ = publisher.prepare_snapshot(project_root, core, scan, observed=False)

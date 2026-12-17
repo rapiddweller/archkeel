@@ -484,8 +484,9 @@
       "provenance": ["docs/architecture/shell.md"],
       "decided_by": "agent",
       "layers": [
-        "storage",
+        "repository",
         "exchange",
+        "storage",
         "records",
         "findings",
         "source",
@@ -498,8 +499,10 @@
         "commands"
       ],
       "components": [
-        "shell-snapshot",
+        "shell-git",
         "shell-exchange",
+        "shell-snapshot",
+        "shell-delivery",
         "shell-records",
         "shell-verification",
         "shell-source",
@@ -533,11 +536,11 @@
     {
       "kind": "external_dependency_scope",
       "id": "SHELL-ONLY-LAUNCH-STARTS-A-PROCESS",
-      "rationale": "The launch component runs the native core, Git, and the signed-in model for a Studio story request.",
+      "rationale": "Only the Core exchange, Git access and Studio story model can start processes.",
       "provenance": ["docs/architecture/decisions/ad-422-core-only-validation-renders-the-scan-frame.md"],
       "decided_by": "architect",
       "dependency": "subprocess",
-      "allowed_sources": ["archkeel.exchange.native_scan", "archkeel.exchange.story_model"]
+      "allowed_sources": ["archkeel.exchange.native_scan", "archkeel.git.repository", "archkeel.explorer.stories.story_model"]
     },
     {
       "kind": "external_dependency_scope",
@@ -546,7 +549,7 @@
       "provenance": ["docs/architecture/decisions/ad-432-the-rust-core-is-the-only-decision-path.md"],
       "decided_by": "architect",
       "dependency": "argparse",
-      "allowed_sources": ["archkeel.exchange.core_arguments", "archkeel.explorer.mcp.server"]
+      "allowed_sources": ["archkeel.cli.core_arguments", "archkeel.explorer.mcp.server"]
     },
     {
       "kind": "external_dependency_scope",
@@ -560,11 +563,11 @@
     {
       "kind": "external_dependency_scope",
       "id": "SHELL-SECRETS-SCOPE",
-      "rationale": "Only report output and the Studio instance can import secrets. They generate temporary report names and Studio tokens.",
+      "rationale": "Only file delivery and the Studio instance can import secrets. They generate temporary file names and Studio tokens.",
       "provenance": ["docs/architecture/decisions/ad-440-report-files-present-the-same-core-ruling.md", "docs/architecture/decisions/ad-4062-limit-secrets-imports-to-two-modules.md"],
       "decided_by": "architect",
       "dependency": "secrets",
-      "exact_sources": ["archkeel.explorer.http.instance", "archkeel.exchange.core_output"]
+      "exact_sources": ["archkeel.explorer.http.instance", "archkeel.delivery.files"]
     },
     {
       "kind": "external_dependency_scope",
@@ -753,7 +756,7 @@
       "rationale": "The output part writes bytes and reads no verdict.",
       "provenance": ["docs/architecture/decisions/ad-440-report-files-present-the-same-core-ruling.md"],
       "decided_by": "agent",
-      "source": "archkeel.exchange.core_output",
+      "source": "archkeel.cli.core_output",
       "target": "archkeel.exchange.core_frame",
       "include_type_checking": true
     },

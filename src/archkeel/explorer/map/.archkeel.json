@@ -77,12 +77,6 @@
   ],
   "requires": [
     {
-      "component": "shell-exchange",
-      "rationale": "Use the shell labels for relation and map text; architect approved shell components, December 2026.",
-      "decided_by": "agent",
-      "through": ["delivery.readable"]
-    },
-    {
       "component": "shell-records",
       "rationale": "Use the snapshot record identities, selection and page bounds; architect approved shell components, December 2026.",
       "decided_by": "agent",
@@ -123,6 +117,12 @@
       "rationale": "Read typed finding fields for boundary sites; architect approved shell components, December 2026.",
       "decided_by": "agent",
       "through": ["findings.dict_list", "findings.str_list"]
+    },
+    {
+      "component": "shell-delivery",
+      "rationale": "architect approved shell components, December 2026",
+      "decided_by": "agent",
+      "through": ["text.readable"]
     }
   ]
 }

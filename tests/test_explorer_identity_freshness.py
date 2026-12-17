@@ -18,8 +18,7 @@ import pytest
 from corpus_support import commit_tree
 
 from archkeel.cli import core_explorer
-from archkeel.exchange import core_explorer_identity
-from archkeel.exchange.core_arguments import Options, OutputMode
+from archkeel.cli.core_arguments import Options, OutputMode
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.exchange.core_frame import CoreError, CoreFrame, Status
 from archkeel.exchange.core_topology import LIMITS, frame_topology
@@ -28,6 +27,7 @@ from archkeel.explorer.mcp import server as explorer_mcp
 from archkeel.explorer.publish import prepare as publisher
 from archkeel.explorer.query import dispatch as explorer_queries
 from archkeel.explorer.query.dispatch import query
+from archkeel.explorer.snapshot import core_explorer_identity
 from archkeel.explorer.snapshot.store import (
     SnapshotIdentity,
     open_snapshot,

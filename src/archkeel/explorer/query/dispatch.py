@@ -10,8 +10,7 @@ from collections.abc import Callable, Iterator, Mapping
 from enum import Enum
 from pathlib import Path
 
-from ...exchange.core_explorer_identity import FingerprintResult, unpack_fingerprint
-from ...exchange.words import readable
+from ...delivery.words import readable
 from ..map.elements import store_elements, store_symbols
 from ..map.hierarchy import ElementStatus, read_element_status
 from ..map.nodes import MapView
@@ -49,6 +48,7 @@ from ..records.rows import (
 )
 from ..review.engineering import EngineeringView, read_engineering_review
 from ..review.relationships import relationship_review
+from ..snapshot.core_explorer_identity import FingerprintResult, unpack_fingerprint
 from ..snapshot.store import SnapshotIdentity, open_snapshot, read_system_map
 from ..source.call_paths import code_projection, store_inventory
 from ..source.compare import store_definition_digests

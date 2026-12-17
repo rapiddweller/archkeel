@@ -15,11 +15,11 @@ from typing import Final
 
 from ...exchange.core_binary import installed_version, locate_core
 from ...exchange.core_contract import contract_edit_schema_summary
-from ...exchange.core_explorer_identity import FingerprintResult, unpack_fingerprint
 from ...exchange.core_json import CoreError
 from ..query.dispatch import query
 from ..records.locations import Row
 from ..records.rows import ArtifactKind
+from ..snapshot.core_explorer_identity import FingerprintResult, unpack_fingerprint
 from .session import (
     _contract_revision_call,
     _freshness_reason,

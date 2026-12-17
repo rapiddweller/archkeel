@@ -12,13 +12,14 @@ import pytest
 from corpus_support import commit_tree
 
 from archkeel.cli import core_only
+from archkeel.cli.commands import Command as CoreCommand
+from archkeel.cli.core_arguments import parse
 from archkeel.exchange import scan as scan_request
-from archkeel.exchange.core_arguments import Options, parse
 from archkeel.exchange.core_binding import ProjectRoot
-from archkeel.exchange.core_explorer_identity import fingerprint
-from archkeel.exchange.core_frame import CoreCommand, CoreFrame, Status
+from archkeel.exchange.core_frame import CoreFrame, Status
 from archkeel.exchange.core_topology import LIMITS, frame_topology
 from archkeel.explorer.http import server as core_explorer_http
+from archkeel.explorer.snapshot.core_explorer_identity import fingerprint
 
 
 def test_explorer_flags() -> None:
@@ -110,7 +111,7 @@ def test_explore_asks_the_core_for_no_report_page_and_serves_none(
     calls: list[dict[str, object]] = []
 
     def exchange(
-        options: Options, project: ProjectRoot, _binary: Path, _sink: list[bytes]
+        options: scan_request.ScanOptions, project: ProjectRoot, _binary: Path, _sink: list[bytes]
     ) -> tuple[bytes, CoreFrame]:
         calls.append(scan_request._request(options, project))
         document = {

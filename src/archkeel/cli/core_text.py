@@ -12,14 +12,14 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 
+from ..delivery.core_exit import Outcome, word_of
+from ..delivery.words import contract_fix, file_limit, kind_label, plain, readable
 from ..exchange.core_evidence import call_lines, read_details
-from ..exchange.core_exit import Outcome, word_of
-from ..exchange.core_frame import CoreCommand as Command
 from ..exchange.core_frame import CoreFrame, Status
 from ..exchange.core_frame_gaps import is_problem
 from ..exchange.core_json import Gap, as_object
 from ..exchange.gap_kind import GapKind
-from ..exchange.words import contract_fix, file_limit, kind_label, plain, readable
+from .commands import Command
 from .core_verdict_view import LABELS, Style, render_rules
 from .core_verdict_view import render as render_verdict
 

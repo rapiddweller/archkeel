@@ -11,21 +11,11 @@
   ],
   "forbidden_responsibilities": [
     "Launch Studio, route queries or publish snapshots.",
+    "Parse commands, render help, write reports, run Git or request story drafts.",
     "Decide a verdict, a rule result or a status: Eval owns every verdict and Report publishes it; the Shell only delivers and shows it."
   ],
   "layer": "exchange",
   "provides": [
-    {
-      "id": "commands",
-      "operations": [
-        {"name": "command_of", "binding": "archkeel.exchange.core_arguments:command_of"},
-        {"name": "output_mode", "binding": "archkeel.exchange.core_arguments:output_mode"},
-        {"name": "parse", "binding": "archkeel.exchange.core_arguments:parse"},
-        {"name": "help_for", "binding": "archkeel.exchange.core_help:help_for"},
-        {"name": "run", "binding": "archkeel.exchange.core_contract:run"},
-        {"name": "catalog_output", "binding": "archkeel.exchange.core_catalog:catalog_output"}
-      ]
-    },
     {
       "id": "scan",
       "operations": [
@@ -39,11 +29,6 @@
       "operations": [
         {"name": "cancel_on_shutdown", "binding": "archkeel.exchange.native_scan:cancel_on_shutdown"},
         {"name": "exchange", "binding": "archkeel.exchange.native_scan:exchange"},
-        {"name": "prepare_disposable_git", "binding": "archkeel.exchange.native_scan:prepare_disposable_git"},
-        {"name": "read_git", "binding": "archkeel.exchange.native_scan:read_git"},
-        {"name": "tracked_and_unignored", "binding": "archkeel.exchange.native_scan:tracked_and_unignored"},
-        {"name": "tracked_at", "binding": "archkeel.exchange.native_scan:tracked_at"},
-        {"name": "ask_story_model", "binding": "archkeel.exchange.story_model:ask_story_model"},
         {"name": "confirm", "binding": "archkeel.exchange.core_binary:confirm"},
         {"name": "installed_version", "binding": "archkeel.exchange.core_binary:installed_version"},
         {"name": "locate_core", "binding": "archkeel.exchange.core_binary:locate_core"}
@@ -53,16 +38,7 @@
       "id": "project",
       "operations": [
         {"name": "parse_scan_toml", "binding": "archkeel.exchange.core_binding:parse_scan_toml"},
-        {"name": "resolve_root", "binding": "archkeel.exchange.core_binding:resolve_root"},
-        {"name": "discovery_test_path", "binding": "archkeel.exchange.source_paths:discovery_test_path"},
-        {"name": "matches_test_path", "binding": "archkeel.exchange.source_paths:matches_test_path"},
-        {"name": "build_allowed", "binding": "archkeel.exchange.core_explorer_identity:build_allowed"},
-        {"name": "current_identity", "binding": "archkeel.exchange.core_explorer_identity:current_identity"},
-        {"name": "fingerprint", "binding": "archkeel.exchange.core_explorer_identity:fingerprint"},
-        {"name": "settled", "binding": "archkeel.exchange.core_explorer_identity:settled"},
-        {"name": "snapshot_identity", "binding": "archkeel.exchange.core_explorer_identity:snapshot_identity"},
-        {"name": "stamp", "binding": "archkeel.exchange.core_explorer_identity:stamp"},
-        {"name": "unpack_fingerprint", "binding": "archkeel.exchange.core_explorer_identity:unpack_fingerprint"}
+        {"name": "resolve_root", "binding": "archkeel.exchange.core_binding:resolve_root"}
       ]
     },
     {
@@ -75,7 +51,9 @@
         {"name": "contract_edit_schema_summary", "binding": "archkeel.exchange.core_contract:contract_edit_schema_summary"},
         {"name": "contract_version", "binding": "archkeel.exchange.core_schema:contract_version"},
         {"name": "contract_edit_schema", "binding": "archkeel.exchange.core_edit_schema:contract_edit_schema"},
-        {"name": "contract_operations", "binding": "archkeel.exchange.core_help:contract_operations"}
+        {"name": "edit_operations", "binding": "archkeel.exchange.core_edit_schema:edit_operations"},
+        {"name": "identifier_formats", "binding": "archkeel.exchange.core_edit_schema:identifier_formats"},
+        {"name": "catalog_output", "binding": "archkeel.exchange.core_catalog:catalog_output"}
       ]
     },
     {
@@ -90,31 +68,10 @@
         {"name": "frame_topology", "binding": "archkeel.exchange.core_topology:frame_topology"},
         {"name": "frame_variants", "binding": "archkeel.exchange.core_schema:frame_variants"},
         {"name": "is_problem", "binding": "archkeel.exchange.core_frame_gaps:is_problem"},
-        {"name": "read_details", "binding": "archkeel.exchange.core_evidence:read_details"}
-      ]
-    },
-    {
-      "id": "delivery",
-      "operations": [
-        {"name": "read_timings", "binding": "archkeel.exchange.core_output:read_timings"},
-        {"name": "write_new", "binding": "archkeel.exchange.core_output:write_new"},
-        {"name": "write_new_at", "binding": "archkeel.exchange.core_output:write_new_at"},
-        {"name": "write_output", "binding": "archkeel.exchange.core_output:write_output"},
+        {"name": "read_details", "binding": "archkeel.exchange.core_evidence:read_details"},
         {"name": "call_lines", "binding": "archkeel.exchange.core_evidence:call_lines"},
-        {"name": "envelope", "binding": "archkeel.exchange.core_exit:envelope"},
-        {"name": "exit_for", "binding": "archkeel.exchange.core_exit:exit_for"},
-        {"name": "outcome_of", "binding": "archkeel.exchange.core_exit:outcome_of"},
-        {"name": "rule_views", "binding": "archkeel.exchange.core_exit:rule_views"},
-        {"name": "verdict_view", "binding": "archkeel.exchange.core_exit:verdict_view"},
-        {"name": "word_of", "binding": "archkeel.exchange.core_exit:word_of"},
-        {"name": "contract_fix", "binding": "archkeel.exchange.words:contract_fix"},
-        {"name": "file_limit", "binding": "archkeel.exchange.words:file_limit"},
-        {"name": "fix_for", "binding": "archkeel.exchange.words:fix_for"},
-        {"name": "gap_action", "binding": "archkeel.exchange.words:gap_action"},
-        {"name": "kind_label", "binding": "archkeel.exchange.words:kind_label"},
-        {"name": "plain", "binding": "archkeel.exchange.words:plain"},
-        {"name": "readable", "binding": "archkeel.exchange.words:readable"},
-        {"name": "unknown_cause", "binding": "archkeel.exchange.words:unknown_cause"}
+        {"name": "schema_file", "binding": "archkeel.exchange.core_schema:schema_file"},
+        {"name": "read_timings", "binding": "archkeel.exchange.timings:read_timings"}
       ]
     }
   ],
@@ -134,18 +91,18 @@
       ]
     },
     {"kind": "opaque", "name": "CoreBinaryNotFound", "binding": "archkeel.exchange.core_binary:CoreBinaryNotFound"},
-    {
-      "kind": "enumeration",
-      "name": "CoreCommand",
-      "binding": "archkeel.exchange.core_frame:CoreCommand",
-      "values": ["VALIDATE", "REPORT", "RULES", "SKILL", "CHECK", "EXPLORE", "INIT", "STUDIO"]
-    },
     {"kind": "opaque", "name": "CoreError", "binding": "archkeel.exchange.core_json:CoreError"},
     {"kind": "opaque", "name": "CoreFrame", "binding": "archkeel.exchange.core_frame:CoreFrame"},
     {"kind": "opaque", "name": "CoreRefused", "binding": "archkeel.exchange.core_json:CoreRefused"},
     {"kind": "opaque", "name": "EditInput", "binding": "archkeel.exchange.core_edit_schema:EditInput"},
-    {"kind": "alias", "name": "FingerprintResult", "binding": "archkeel.exchange.core_explorer_identity:FingerprintResult"},
+    {"kind": "opaque", "name": "EditTooLarge", "binding": "archkeel.exchange.core_contract:EditTooLarge"},
     {"kind": "opaque", "name": "Gap", "binding": "archkeel.exchange.core_json:Gap"},
+    {
+      "kind": "enumeration",
+      "name": "GapAction",
+      "binding": "archkeel.exchange.core_json:GapAction",
+      "values": ["NO_IMPORT_FOUND", "IMPORT_SEEN", "ROUTE_HELD"]
+    },
     {
       "kind": "enumeration",
       "name": "GapKind",
@@ -211,20 +168,6 @@
       "binding": "archkeel.exchange.core_evidence:Location",
       "fields": [{"name": "path", "type": "text"}, {"name": "line", "type": "integer"}]
     },
-    {"kind": "opaque", "name": "NotOnThisLine", "binding": "archkeel.exchange.core_arguments:NotOnThisLine"},
-    {"kind": "opaque", "name": "Options", "binding": "archkeel.exchange.core_arguments:Options"},
-    {
-      "kind": "enumeration",
-      "name": "Outcome",
-      "binding": "archkeel.exchange.core_exit:Outcome",
-      "values": ["VERDICT", "COMMAND_REFUSED", "DELIVERY_FAILED", "COMPLETED"]
-    },
-    {
-      "kind": "enumeration",
-      "name": "OutputMode",
-      "binding": "archkeel.exchange.core_arguments:OutputMode",
-      "values": ["JSON", "TEXT", "SUMMARY"]
-    },
     {"kind": "opaque", "name": "ProjectRoot", "binding": "archkeel.exchange.core_binding:ProjectRoot"},
     {
       "kind": "enumeration",
@@ -250,7 +193,7 @@
       "binding": "archkeel.exchange.core_binding:RootMode",
       "values": ["EXPLICIT", "CONFIG", "WORK_TREE", "CURRENT"]
     },
-    {"kind": "alias", "name": "Stamp", "binding": "archkeel.exchange.core_explorer_identity:Stamp"},
+    {"kind": "opaque", "name": "ScanOptions", "binding": "archkeel.exchange.scan:ScanOptions"},
     {
       "kind": "enumeration",
       "name": "Status",
@@ -294,9 +237,6 @@
   ],
   "constants": [
     {"name": "AUTHORIZATION", "type": "text", "binding": "archkeel.exchange.core_contract:AUTHORIZATION"},
-    {"name": "CARGO_LOCK", "type": "text", "binding": "archkeel.exchange.core_explorer_identity:CARGO_LOCK"},
-    {"name": "CARGO_MANIFEST", "type": "text", "binding": "archkeel.exchange.core_explorer_identity:CARGO_MANIFEST"},
-    {"name": "CONNECTORS", "type": "text", "binding": "archkeel.exchange.core_explorer_identity:CONNECTORS"},
     {"name": "CONTRACT_FILE", "type": "text", "binding": "archkeel.exchange.core_binding:CONTRACT_FILE"},
     {"name": "INITIAL_REVISION", "type": "text", "binding": "archkeel.exchange.core_contract:INITIAL_REVISION"},
     {"name": "MAX_EDIT_BYTES", "type": "integer", "binding": "archkeel.exchange.core_contract:MAX_EDIT_BYTES"},
@@ -311,11 +251,10 @@
       "through": ["core-protocol.scan", "core-protocol.contract", "core-protocol.contract_edit", "core-protocol.rules"]
     },
     {
-      "component": "shell-snapshot",
-      "rationale": "Check the identity of the pinned snapshot; architect approved shell components, December 2026.",
+      "component": "shell-git",
+      "rationale": "architect approved shell components, December 2026",
       "decided_by": "agent",
-      "through": ["snapshots.open_snapshot", "snapshots.read_snapshot_context"],
-      "types": ["SnapshotIdentity"]
+      "through": ["repository.identity"]
     }
   ]
 }

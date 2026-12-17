@@ -16,7 +16,8 @@ from collections.abc import Mapping
 from enum import StrEnum
 from typing import Final, NotRequired, TypedDict
 
-from .core_frame import CoreError, CoreFrame, RuleStatus, Status
+from ..exchange.core_frame import CoreFrame, Status
+from ..exchange.core_json import CoreError
 
 #: The meaning of each exit code. The word is the one that a header prints for that code.
 EXIT_TABLE: Final[Mapping[int, tuple[str, str]]] = {
@@ -84,7 +85,7 @@ def exit_for(outcome: Outcome, frame: CoreFrame | None) -> int:
 class _VerdictView(TypedDict):
     """The status and its public qualification from the core frame."""
 
-    status: Status | RuleStatus
+    status: Status
     label: str
     premise_ids: tuple[str, ...]
 
@@ -98,9 +99,7 @@ class _RuleView(_VerdictView):
     reason: NotRequired[str]
 
 
-def _view(
-    status: Status | RuleStatus, ids: tuple[str, ...] = (), other: str | None = None
-) -> _VerdictView:
+def _view(status: Status, ids: tuple[str, ...] = (), other: str | None = None) -> _VerdictView:
     label = status.word
     if ids:
         label += " under premise " + ", ".join(ids)
@@ -156,8 +155,8 @@ def rule_views(frame: CoreFrame) -> list[_RuleView]:
             "windows": len(linked),
         }
         if linked and (
-            verdict.status is RuleStatus.UNKNOWN
-            or (verdict.status is RuleStatus.FAIL and rule in frame.windows)
+            verdict.status is Status.UNKNOWN
+            or (verdict.status is Status.FAIL and rule in frame.windows)
         ):
             row["reason"] = " ".join(sorted({window.action for window in linked}))
         rows.append(row)

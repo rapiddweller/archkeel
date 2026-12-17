@@ -14,7 +14,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import NotRequired, TypedDict
 
-from ...exchange.core_output import write_new_at
+from ...delivery.files import write_new_at
 from ..query.dispatch import query
 from ..snapshot.store import open_snapshot
 from .evidence import StoryLocation, read_story_relation

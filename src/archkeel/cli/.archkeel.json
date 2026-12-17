@@ -3,9 +3,9 @@
   "id": "shell-cli",
   "decided_by": "agent",
   "responsibilities": [
-    "Start commands and Studio and deliver their output and exit codes.",
-    "Deliver the result of one command to the person or tool that ran it: read the command line, hand one typed request to the Core, check the answer and print it as text or JSON.",
-    "Use the exit table in exchange.core_exit for verdicts and refusals. Add no judgment."
+    "Parse commands, print help and start Studio.",
+    "Send typed requests through exchange. Print the checked answer as text or JSON and write reports.",
+    "Use the exit table in delivery.core_exit for verdicts and refusals. Add no judgment."
   ],
   "forbidden_responsibilities": [
     "Implement snapshot queries or the HTTP protocol.",
@@ -21,39 +21,19 @@
       "rationale": "Use the checked Core protocol, project identity and shell process operations; architect approved shell components, December 2026.",
       "decided_by": "agent",
       "through": [
-        "commands.catalog_output",
-        "commands.command_of",
-        "commands.help_for",
-        "commands.output_mode",
-        "commands.parse",
-        "commands.run",
+        "contract.catalog_output",
+        "contract.could_not_run",
+        "contract.read_tree",
         "contract.run_edit",
-        "delivery.call_lines",
-        "delivery.contract_fix",
-        "delivery.envelope",
-        "delivery.exit_for",
-        "delivery.file_limit",
-        "delivery.fix_for",
-        "delivery.gap_action",
-        "delivery.kind_label",
-        "delivery.outcome_of",
-        "delivery.plain",
-        "delivery.read_timings",
-        "delivery.readable",
-        "delivery.unknown_cause",
-        "delivery.word_of",
-        "delivery.write_new",
-        "delivery.write_output",
         "frame.as_object",
+        "frame.call_lines",
         "frame.is_problem",
         "frame.read_details",
+        "frame.read_timings",
+        "frame.unique_fields",
         "process.installed_version",
         "process.locate_core",
-        "process.tracked_and_unignored",
-        "process.tracked_at",
-        "project.matches_test_path",
         "project.resolve_root",
-        "project.snapshot_identity",
         "scan.exchange_scan",
         "scan.explorer_scan",
         "scan.use_discovery"
@@ -63,22 +43,19 @@
         "CoreError",
         "CoreFrame",
         "CoreRefused",
+        "EditTooLarge",
         "Gap",
-        "NotOnThisLine",
-        "Options",
         "ProjectRoot",
         "RequestMismatch",
+        "ScanOptions",
         "Topology"
       ],
       "uses": [
-        {"type": "CoreCommand", "members": ["EXPLORE", "INIT", "RULES", "SKILL", "STUDIO"]},
         {
           "type": "GapKind",
           "members": ["COLLECT", "CONTRACT_REFUSED", "PARSE_WORK_LIMIT", "REPLY_ABSENT", "REPLY_REFUSED", "REPORT", "REQUEST_DIFFERS", "SECTION"]
         },
         {"type": "Location", "members": ["path", "line"]},
-        {"type": "Outcome", "members": ["COMMAND_REFUSED", "COMPLETED", "DELIVERY_FAILED", "VERDICT"]},
-        {"type": "OutputMode", "members": ["JSON"]},
         {
           "type": "RefusalKind",
           "members": [
@@ -96,7 +73,7 @@
         {"type": "RootMode", "members": ["CONFIG", "CURRENT", "EXPLICIT", "WORK_TREE"]},
         {"type": "Status", "members": ["PASS"]}
       ],
-      "constants": ["CONTRACT_FILE"]
+      "constants": ["AUTHORIZATION", "CONTRACT_FILE", "INITIAL_REVISION", "MAX_EDIT_BYTES", "OUTCOME_TABLE"]
     },
     {
       "component": "shell",
@@ -129,15 +106,45 @@
       "component": "shell-records",
       "rationale": "Read the artifact kind and import resolution for initialization; architect approved shell components, December 2026.",
       "decided_by": "agent",
-      "through": ["index.import_resolution", "index.read_artifact"],
+      "through": ["index.import_resolution", "index.read_artifact", "selection.matches_test_path"],
       "uses": [{"type": "ArtifactKind", "members": ["TARGET"]}, {"type": "ImportResolution", "members": ["BUILTIN", "EXTERNAL", "LOCAL"]}]
     },
     {
       "component": "shell-snapshot",
       "rationale": "Use immutable snapshot identity and lifetime operations; architect approved shell components, December 2026.",
       "decided_by": "agent",
-      "through": ["snapshots.attach_rescan", "snapshots.open_snapshot"],
+      "through": ["identity.snapshot_identity", "snapshots.attach_rescan", "snapshots.open_snapshot"],
       "uses": [{"type": "SnapshotIdentity", "members": ["contract", "revision", "source"]}]
+    },
+    {
+      "component": "shell-git",
+      "rationale": "architect approved shell components, December 2026",
+      "decided_by": "agent",
+      "through": ["repository.tracked_and_unignored", "repository.tracked_at"]
+    },
+    {
+      "component": "shell-delivery",
+      "rationale": "architect approved shell components, December 2026",
+      "decided_by": "agent",
+      "through": [
+        "files.write_new_at",
+        "files.write_temporary",
+        "result.envelope",
+        "result.exit_for",
+        "result.outcome_of",
+        "result.table_lines",
+        "result.word_of",
+        "text.contract_fix",
+        "text.contract_operations",
+        "text.file_limit",
+        "text.fix_for",
+        "text.gap_action",
+        "text.kind_label",
+        "text.plain",
+        "text.readable",
+        "text.unknown_cause"
+      ],
+      "uses": [{"type": "Outcome", "members": ["COMMAND_REFUSED", "COMPLETED", "DELIVERY_FAILED", "VERDICT"]}]
     }
   ]
 }

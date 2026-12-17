@@ -15,12 +15,12 @@ import pytest
 from mcp_support import PYTHON_LOGIC, client_for, python_project, wait_for_snapshot
 from rustc_dev_support import use_worker_facts_cache
 
-from archkeel.exchange import core_explorer_identity as identity
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.exchange.core_json import CoreRefused
-from archkeel.exchange.native_scan import prepare_disposable_git
 from archkeel.explorer.code.operations import open_code_tools
 from archkeel.explorer.publish import prepare as publisher
+from archkeel.explorer.snapshot import core_explorer_identity as identity
+from archkeel.git.repository import prepare_disposable_git
 
 
 def test_code_stdio(tmp_path: Path, release_core: Path) -> None:

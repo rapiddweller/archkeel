@@ -50,7 +50,7 @@ from ..exchange.core_binary import locate_core
 from ..exchange.core_binding import CONTRACT_FILE
 from ..exchange.core_contract import run_edit
 from ..exchange.core_json import CoreError
-from ..exchange.native_scan import tracked_and_unignored, tracked_at
+from ..git.repository import tracked_and_unignored, tracked_at
 from .init_areas import Layout, NothingToDraft
 from .init_draft import CONFIG, DOCUMENT, File, _detect, write_missing
 

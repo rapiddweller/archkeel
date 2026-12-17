@@ -17,13 +17,12 @@ import pytest
 
 from archkeel.exchange import core_binary
 from archkeel.exchange import scan as scan_request
-from archkeel.exchange.core_arguments import Options
 from archkeel.exchange.core_binding import ProjectRoot
-from archkeel.exchange.core_explorer_identity import snapshot_identity
 from archkeel.explorer.http.server import _ROUTES, _ExplorerServer
 from archkeel.explorer.publish import prepare as publisher
 from archkeel.explorer.publish import target as core_target
 from archkeel.explorer.query.dispatch import query
+from archkeel.explorer.snapshot.core_explorer_identity import snapshot_identity
 from archkeel.explorer.snapshot.store import SnapshotIdentity
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -100,7 +99,7 @@ def scan_repo(
     monkeypatch.setattr(core_binary, "locate_core", lambda: core)
     project = ProjectRoot.of(root, "archkeel.toml")
     scan = lambda t: scan_request.exchange_scan(  # noqa: E731
-        Options(config=t.config, topology=True, explorer=True), t, core, []
+        scan_request.ScanOptions(topology=True, explorer=True), t, core, []
     )
     snap, _ = publisher.prepare_snapshot(project, core, scan, observed=False)
     return snap, lambda: snapshot_identity(snap, root, core)

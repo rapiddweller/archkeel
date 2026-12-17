@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from archkeel.cli import core_explorer
-from archkeel.exchange.core_arguments import parse
+from archkeel.cli.core_arguments import parse
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.exchange.core_frame import CoreError
 from archkeel.explorer.http import instance as core_explorer_instance

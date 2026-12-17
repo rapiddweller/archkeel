@@ -52,18 +52,10 @@
   "requires": [
     {
       "component": "shell-exchange",
-      "rationale": "Read Git and project inputs with the shell process and identity checks; architect approved shell components, December 2026.",
+      "rationale": "Read scan configuration and propagate Core errors; architect approved shell components, December 2026.",
       "decided_by": "agent",
-      "through": [
-        "process.prepare_disposable_git",
-        "process.read_git",
-        "process.tracked_and_unignored",
-        "project.parse_scan_toml",
-        "project.settled",
-        "project.stamp"
-      ],
-      "types": ["CoreError"],
-      "uses": [{"type": "Stamp", "members": []}]
+      "through": ["project.parse_scan_toml"],
+      "types": ["CoreError"]
     },
     {
       "component": "shell-records",
@@ -87,6 +79,19 @@
       "rationale": "Validate the digest format used for snapshot evidence; architect approved shell components, December 2026.",
       "decided_by": "agent",
       "through": ["findings.is_sha256_text"]
+    },
+    {
+      "component": "shell-git",
+      "rationale": "architect approved shell components, December 2026",
+      "decided_by": "agent",
+      "through": ["repository.prepare_disposable_git", "repository.read_git", "repository.tracked_and_unignored"]
+    },
+    {
+      "component": "shell-snapshot",
+      "rationale": "architect approved shell components, December 2026",
+      "decided_by": "agent",
+      "through": ["identity.settled", "identity.stamp"],
+      "uses": [{"type": "Stamp", "members": []}]
     }
   ]
 }

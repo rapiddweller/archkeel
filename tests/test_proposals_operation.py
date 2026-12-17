@@ -21,7 +21,6 @@ import jsonschema
 import pytest
 
 from archkeel.exchange.core_binding import ProjectRoot
-from archkeel.exchange.core_explorer_identity import fingerprint
 from archkeel.explorer.http import server as core_explorer_http
 from archkeel.explorer.query import proposals as explorer_proposals
 from archkeel.explorer.query.dispatch import populate, query
@@ -32,6 +31,7 @@ from archkeel.explorer.query.proposals import (
     ProposedGrant,
     ProposedOperation,
 )
+from archkeel.explorer.snapshot.core_explorer_identity import fingerprint
 from archkeel.explorer.snapshot.store import SnapshotIdentity, open_snapshot, publish_snapshot
 
 SCHEMA = json.loads(

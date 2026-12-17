@@ -11,7 +11,7 @@ from collections.abc import Mapping
 from enum import StrEnum
 from pathlib import PurePosixPath
 
-from ...exchange.source_paths import discovery_test_path
+from ..records.source_paths import discovery_test_path
 
 
 def hide_test_paths(db: sqlite3.Connection) -> int:

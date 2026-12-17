@@ -119,7 +119,7 @@ def test_partial_oversized_response_with_heartbeats_is_stopped(
                 core_target.read_contract(tmp_path, binary)
             else:
                 project = core_only.ProjectRoot.of(tmp_path, None)
-                options = core_only.Options(command=core_only.Command.REPORT, config=project.config)
+                options = scan_request.ScanOptions()
                 scan_request.exchange_scan(options, project, binary, [])
         assert time.monotonic() - started < 4
     finally:
@@ -165,7 +165,7 @@ def test_a_verification_scan_and_a_target_read_use_the_same_reader(
     monkeypatch.setattr(core_target, "exchange", exchange)
     monkeypatch.setattr(scan_request, "confirm", lambda binary: None)
     project = core_only.ProjectRoot.of(tmp_path, None)
-    options = core_only.Options(command=core_only.Command.REPORT, config=project.config)
+    options = scan_request.ScanOptions()
     with pytest.raises(CoreError):  # the empty reply is refused after the call
         scan_request.exchange_scan(options, project, tmp_path / "core", [])
     assert seen == [native_scan.SCAN_RESPONSE_BYTES]

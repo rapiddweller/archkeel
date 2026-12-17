@@ -100,7 +100,7 @@ def test_release_wheel_staging_does_not_dirty_the_checkout(tmp_path: Path) -> No
     for tag in PLATFORM_TAGS:
         (tmp_path / "build/native-wheels" / f"archkeel-5.0.0-{tag}.whl").write_bytes(b"wheel")
     subprocess.run(["bash", "-c", _add_script()], cwd=tmp_path, check=True)
-    from archkeel.exchange.native_scan import identity
+    from archkeel.git.repository import identity
 
     assert identity(tmp_path)[1] is False
     (tmp_path / "untracked-source.py").write_text("pass\n")

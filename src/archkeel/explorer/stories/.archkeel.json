@@ -3,7 +3,8 @@
   "id": "shell-stories",
   "decided_by": "agent",
   "responsibilities": [
-    "Check, save and read stories against snapshot evidence."
+    "Check, save and read stories against snapshot evidence.",
+    "Request story drafts from the signed-in model. Check the result before saving it."
   ],
   "forbidden_responsibilities": [
     "Infer calls or turn author claims into evidence.",
@@ -24,12 +25,6 @@
   ],
   "requires": [
     {
-      "component": "shell-exchange",
-      "rationale": "Request a story draft and write a new story file safely; architect approved shell components, December 2026.",
-      "decided_by": "agent",
-      "through": ["delivery.write_new_at", "process.ask_story_model"]
-    },
-    {
       "component": "shell-query",
       "rationale": "Check saved steps against the shared evidence query; architect approved shell components, December 2026.",
       "decided_by": "agent",
@@ -40,6 +35,12 @@
       "rationale": "Use immutable snapshot identity and lifetime operations; architect approved shell components, December 2026.",
       "decided_by": "agent",
       "through": ["snapshots.open_snapshot"]
+    },
+    {
+      "component": "shell-delivery",
+      "rationale": "architect approved shell components, December 2026",
+      "decided_by": "agent",
+      "through": ["files.write_new_at"]
     }
   ]
 }

@@ -16,10 +16,10 @@ from fnmatch import fnmatchcase
 from pathlib import Path, PureWindowsPath
 from threading import Lock
 
-from ...exchange.core_explorer_identity import Stamp, settled, stamp
 from ..records.filters import number_arg, text_arg
 from ..records.locations import Row, source_path
 from ..records.rows import COMPLETE, record_object, row_iter, strings
+from ..snapshot.core_explorer_identity import Stamp, settled, stamp
 from ..verification.finding import is_sha256_text
 from .call_paths import CANDIDATE, RESOLVED
 from .impact_git import open_regular

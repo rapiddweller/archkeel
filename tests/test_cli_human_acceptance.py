@@ -15,10 +15,10 @@ import pytest
 from test_cli_verdict_view import RESULT
 from verification_literals import result, unknown
 
-from archkeel.cli import core_only
+from archkeel.cli import contract, core_only
 from archkeel.cli.core_verdict_view import Style, render
+from archkeel.delivery.words import fix_for, plain
 from archkeel.exchange import core_contract
-from archkeel.exchange.words import fix_for, plain
 
 ANSI_ESCAPE = re.compile(r"\x1b\[")
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -120,7 +120,7 @@ def test_contract_read_tree_marks_long_issue_truncation(
         lambda *_a, **_k: (json.dumps({"outcome": "refused", "issues": issues}).encode(), 0),
     )
     with pytest.raises(core_contract.RevisionUnavailable) as exc:
-        core_contract._read_revision(tmp_path, Path("core"))
+        core_contract.read_tree(tmp_path, Path("core"))
     message = str(exc.value)
     assert "chars total; 4 issues)" in message and "..." in message
 
@@ -187,7 +187,7 @@ def test_real_cli_init_edit_and_validate_lifecycle(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
-    monkeypatch.setattr(core_contract, "locate_core", lambda: release_core)
+    monkeypatch.setattr(contract, "locate_core", lambda: release_core)
     monkeypatch.setenv("NO_COLOR", "1")
 
     cargo = tmp_path / "cargo_app"
@@ -213,9 +213,9 @@ def test_real_cli_init_edit_and_validate_lifecycle(
     assert core_only.run(["init", "--root", str(cargo)]) == 2
     assert "init: REFUSED -> exit 2" in capsys.readouterr().out
 
-    assert core_contract.run(["revision", "--root", str(cargo)]) == 0
+    assert contract.run(["revision", "--root", str(cargo)]) == 0
     rev = json.loads(capsys.readouterr().out)["revision"]
-    stale = core_contract.run(
+    stale = contract.run(
         [
             "edit",
             "--root",
@@ -229,7 +229,7 @@ def test_real_cli_init_edit_and_validate_lifecycle(
     assert stale == 1
     assert json.loads(capsys.readouterr().out)["cause"] == "stale"
 
-    applied = core_contract.run(
+    applied = contract.run(
         [
             "edit",
             "--root",

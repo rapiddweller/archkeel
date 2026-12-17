@@ -192,3 +192,13 @@ class EditInput:
     @classmethod
     def __get_pydantic_json_schema__(cls, _schema: object, _handler: object) -> _Schema:
         return edit_input_schema()
+
+
+def identifier_formats() -> dict[str, str]:
+    """Give each client its own schema fragment so it cannot change another reply."""
+    return {
+        "ItemBinding (`binding`)": "module.path:Symbol (example: app.orders:create_order)",
+        "Grant selector (`through[]`)": (
+            "interface or interface.operation (e.g. ownership or topology.cycle_path)"
+        ),
+    }

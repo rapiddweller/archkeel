@@ -23,12 +23,12 @@ from test_explorer_identity_freshness import (
     _verification_frame,
 )
 
-from archkeel.exchange import core_explorer_identity
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.explorer.http import server as core_explorer_http
 from archkeel.explorer.publish import prepare as publisher
 from archkeel.explorer.query import dispatch as explorer_queries
 from archkeel.explorer.query import projections as explorer_projections
+from archkeel.explorer.snapshot import core_explorer_identity
 from archkeel.explorer.snapshot.store import (
     SnapshotIdentity,
     open_snapshot,

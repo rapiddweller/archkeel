@@ -17,7 +17,8 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Final
 
-from .core_json import GapAction
+from ..exchange.core_edit_schema import edit_operations, identifier_formats
+from ..exchange.core_json import GapAction
 
 #: Why a rule is UNKNOWN, in the words of a reader.
 UNKNOWN_CAUSES: Final = {
@@ -236,6 +237,26 @@ _REQUIRES: Final = (
 _CONTRACT_GUIDE: Final = "run `archkeel contract edit --help` or `archkeel rules`"
 _JSON_AT: Final = re.compile(r"line (\d+) column (\d+)")
 _SHAPES: Final = re.compile(r"^(?P<path>\S+) must be (?P<what>.+)$")
+
+
+def contract_operations(initial_revision: str) -> str:
+    """Format the edit catalogue for both CLI help and MCP."""
+    rows = ["typed edit operations (`edit` JSON object; unknown fields are refused):"]
+    for entry in edit_operations(initial_revision):
+        rows.append(f"  {entry['op']:<32} {entry['shape']} {entry.get('note', '')}".rstrip())
+    rows.append("\nidentifier formats:")
+    rows.extend(f"  {key}: {value}" for key, value in identifier_formats().items())
+    rows.extend(
+        [
+            "  through: [] grants no operations.",
+            "  A whole interface grants its active operations, including future ones,",
+            "  and only that provider interface's explicit optional uses groups.",
+            "  An explicit operation grants no uses group. Do not overlap selectors.",
+            "  An interface can have operations: [] and nonempty uses.",
+            "  Transporting a type does not grant access to its members.",
+        ]
+    )
+    return "\n".join(rows)
 
 
 def contract_fix(message: str) -> str:

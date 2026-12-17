@@ -18,9 +18,8 @@
       "component": "shell-exchange",
       "rationale": "Use the checked Core protocol, project identity and shell process operations; architect approved shell components, December 2026.",
       "decided_by": "agent",
-      "through": ["project.build_allowed", "project.current_identity", "scan.explorer_scan"],
-      "types": ["CoreFrame", "Options", "ProjectRoot"],
-      "constants": ["CARGO_LOCK", "CARGO_MANIFEST", "CONNECTORS"]
+      "through": ["scan.explorer_scan"],
+      "types": ["CoreFrame", "ProjectRoot", "ScanOptions"]
     },
     {
       "component": "shell-publish",
@@ -46,8 +45,9 @@
       "component": "shell-snapshot",
       "rationale": "Use immutable snapshot identity and lifetime operations; architect approved shell components, December 2026.",
       "decided_by": "agent",
-      "through": ["snapshots.open_snapshot"],
-      "uses": [{"type": "SnapshotIdentity", "members": ["contract", "source"]}]
+      "through": ["identity.build_allowed", "identity.current_identity", "snapshots.open_snapshot"],
+      "uses": [{"type": "SnapshotIdentity", "members": ["contract", "source"]}],
+      "constants": ["CARGO_LOCK", "CARGO_MANIFEST", "CONNECTORS"]
     },
     {
       "component": "shell-source",

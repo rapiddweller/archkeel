@@ -51,7 +51,7 @@ def test_story_lanes_evidence_play_and_reduced_motion(tmp_path: Path, monkeypatc
     steps = [
         {
             "node": "app.first",
-            "lane": "archkeel.exchange.core_output",
+            "lane": "archkeel.cli.core_output",
             "function": "first",
             "defined_at": {"path": "src/archkeel/cli/core_delivery.py", "line": 116},
             "note": "Start the flow.",
@@ -98,7 +98,7 @@ def test_story_lanes_evidence_play_and_reduced_motion(tmp_path: Path, monkeypatc
         page.wait("document.querySelectorAll('.story-node').length === 2")
         assert page.evaluate(
             "[...document.querySelectorAll('.story-lane-headings strong')].map(x=>x.textContent)"
-        ) == ["archkeel.exchange.core_output", "store"]
+        ) == ["archkeel.cli.core_output", "store"]
         assert page.evaluate(
             """(() => {
               const chunks = (node) => [...node.childNodes]
@@ -113,7 +113,7 @@ def test_story_lanes_evidence_play_and_reduced_motion(tmp_path: Path, monkeypatc
                 return range.getClientRects().length === 1;
               };
               return laneParts.map(part => part.data).join('|') ===
-                  'archkeel.|exchange.|core_output' &&
+                  'archkeel.|cli.|core_output' &&
                 fileParts.map(part => part.data).join('|') ===
                   'core_delivery.|py:116' &&
                 [laneParts.at(-1), fileParts.at(-1)].every(fits);

@@ -16,7 +16,7 @@ from pathlib import Path
 
 from ...exchange.core_binding import parse_scan_toml
 from ...exchange.core_json import CoreError
-from ...exchange.native_scan import prepare_disposable_git, tracked_and_unignored
+from ...git.repository import prepare_disposable_git, tracked_and_unignored
 from .impact_git import (
     ImpactGitError,
     ImpactSnapshot,

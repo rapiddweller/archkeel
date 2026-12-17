@@ -12,9 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from archkeel.cli import core_only
-from archkeel.exchange import core_arguments
-from archkeel.exchange.core_frame import CoreCommand as Command
+from archkeel.cli import core_arguments, core_only
+from archkeel.cli.commands import Command
 from archkeel.exchange.core_frame import RefusalKind
 
 ROOT = Path(__file__).resolve().parents[1]

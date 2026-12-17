@@ -15,7 +15,7 @@ from test_cli_core_only_boundary import HEAD, frame
 from verification_literals import gap, place, result, unknown
 
 from archkeel.cli import core_only
-from archkeel.exchange import core_exit
+from archkeel.delivery import core_exit
 from archkeel.exchange import scan as scan_request
 from archkeel.exchange.core_frame import GapKind, Status, _UnknownKind
 
@@ -232,7 +232,7 @@ def test_a_path_is_shown_as_typed(tmp_path: Path, capsys: pytest.CaptureFixture[
 
 
 def test_a_reason_of_the_core_is_put_in_plain_words() -> None:
-    from archkeel.exchange.words import contract_fix, plain
+    from archkeel.delivery.words import contract_fix, plain
 
     reason = "contract hygiene boundary_type_position: c.json/rules/39 a.b: unresolved_name: Order"
     assert plain(reason) == "c.json/rules/39 a.b: name not resolved: Order"

@@ -17,12 +17,12 @@ from typing import TYPE_CHECKING, Literal, Protocol, TypeVar
 from ...exchange.core_binary import installed_version, locate_core
 from ...exchange.core_binding import ProjectRoot
 from ...exchange.core_catalog import rule_catalog
-from ...exchange.core_explorer_identity import FingerprintResult
 from ..code.operations import open_code_tools
 from ..query.activity import Connection
 from ..query.dispatch import query
 from ..records.locations import Row
 from ..review.engineering import EngineeringView
+from ..snapshot.core_explorer_identity import FingerprintResult
 from ..snapshot.store import open_snapshot
 from ..stories.library import list_stories, read_story, save_story
 from ..stories.library import story_template as template

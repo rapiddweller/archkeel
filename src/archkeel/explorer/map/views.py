@@ -12,7 +12,7 @@ from hashlib import sha256
 from threading import Lock
 from typing import NamedTuple, TypeGuard
 
-from ...exchange.words import readable
+from ...delivery.words import readable
 from ..records.filters import hide_test_paths
 from ..records.rows import unmeasured_nodes
 from .elements import add_signature_links

@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from archkeel.exchange.native_scan import prepare_disposable_git
+from archkeel.git.repository import prepare_disposable_git
 
 if TYPE_CHECKING:
     from fastmcp import Client

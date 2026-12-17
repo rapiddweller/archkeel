@@ -33,7 +33,7 @@ from pathlib import Path
 from time import monotonic
 from typing import Any
 
-from archkeel.exchange.core_output import read_timings
+from archkeel.exchange.timings import read_timings
 from tools.fixture_tree import fixture_tree
 
 # `ru_maxrss` of the finished child: bytes on macOS, kibibytes elsewhere.

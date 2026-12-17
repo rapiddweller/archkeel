@@ -18,13 +18,12 @@ from test_explorer_verdict import ENTITIES, SHOP, _honest_with_test_file, _plant
 
 from archkeel.cli import core_only
 from archkeel.exchange import scan as scan_request
-from archkeel.exchange.core_arguments import Options
 from archkeel.exchange.core_binding import ProjectRoot
-from archkeel.exchange.core_explorer_identity import current_identity
 from archkeel.explorer.http.server import _ExplorerServer
 from archkeel.explorer.mcp import server as explorer_mcp
 from archkeel.explorer.publish import prepare as publisher
 from archkeel.explorer.query.dispatch import query
+from archkeel.explorer.snapshot.core_explorer_identity import current_identity
 from archkeel.explorer.snapshot.store import (
     SnapshotIdentity,
     cache_path,
@@ -47,7 +46,7 @@ def test_mutated_snapshot_never_verifies_and_explore_scans_again(
         def scan(target: ProjectRoot):
             scans.append(True)
             return scan_request.exchange_scan(
-                Options(config=target.config, topology=True, explorer=True),
+                scan_request.ScanOptions(topology=True, explorer=True),
                 target,
                 release_core,
                 [],
@@ -143,7 +142,7 @@ def test_snapshot_handoff_under_budget_pressure(
 
         def scan(target: ProjectRoot):
             return scan_request.exchange_scan(
-                Options(config=target.config, topology=True, explorer=True),
+                scan_request.ScanOptions(topology=True, explorer=True),
                 target,
                 release_core,
                 [],

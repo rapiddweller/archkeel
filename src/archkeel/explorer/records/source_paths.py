@@ -7,7 +7,7 @@ from fnmatch import fnmatchcase
 from functools import cache
 from pathlib import PurePath, PurePosixPath
 
-from .core_schema import schema_file
+from ...exchange.core_schema import schema_file
 
 _DART_LIBRARY = "lib"
 _TEST_NAMES = frozenset({"conftest.py", "tests.rs"})

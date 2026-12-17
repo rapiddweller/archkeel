@@ -11,8 +11,8 @@ import pytest
 from verification_literals import finding, gap, place, result, unknown
 
 from archkeel.cli import core_only, core_text
+from archkeel.delivery.core_exit import Outcome
 from archkeel.exchange import scan as scan_request
-from archkeel.exchange.core_exit import Outcome
 from archkeel.exchange.core_frame import CoreError, RefusalKind, Status
 
 HEAD = "a" * 40

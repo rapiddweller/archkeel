@@ -9,6 +9,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Annotated
 
+from ...delivery.words import contract_operations
 from ...exchange.core_contract import (
     AUTHORIZATION,
     INITIAL_REVISION,
@@ -17,7 +18,6 @@ from ...exchange.core_contract import (
     run_edit,
 )
 from ...exchange.core_edit_schema import EditInput, contract_edit_schema
-from ...exchange.core_help import contract_operations
 from ...exchange.core_json import CoreError
 from ..records.locations import Row
 from .session import (

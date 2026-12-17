@@ -17,12 +17,12 @@ import pytest
 from test_proposals_operation import SCHEMA, VALIDATOR, _sidecar
 
 from archkeel.exchange.core_binding import ProjectRoot
-from archkeel.exchange.core_explorer_identity import current_identity
-from archkeel.exchange.core_explorer_identity import fingerprint as calculate_fingerprint
 from archkeel.explorer.http import server as core_explorer_http
 from archkeel.explorer.mcp import server as explorer_mcp
 from archkeel.explorer.query.dispatch import populate
 from archkeel.explorer.query.proposals import SIDECAR
+from archkeel.explorer.snapshot.core_explorer_identity import current_identity
+from archkeel.explorer.snapshot.core_explorer_identity import fingerprint as calculate_fingerprint
 from archkeel.explorer.snapshot.store import publish_snapshot
 
 

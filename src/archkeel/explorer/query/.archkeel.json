@@ -40,8 +40,8 @@
       "component": "shell-exchange",
       "rationale": "Use the checked Core protocol, project identity and shell process operations; architect approved shell components, December 2026.",
       "decided_by": "agent",
-      "through": ["delivery.readable", "frame.frame_variants", "process.cancel_on_shutdown", "project.unpack_fingerprint"],
-      "uses": [{"type": "FingerprintResult", "members": []}, {"type": "Status", "members": ["FAIL"]}]
+      "through": ["frame.frame_variants", "process.cancel_on_shutdown"],
+      "uses": [{"type": "Status", "members": ["FAIL"]}]
     },
     {
       "component": "shell-map",
@@ -106,9 +106,9 @@
       "component": "shell-snapshot",
       "rationale": "Use immutable snapshot identity and lifetime operations; architect approved shell components, December 2026.",
       "decided_by": "agent",
-      "through": ["snapshots.open_snapshot", "snapshots.read_system_map", "snapshots.snapshot_lease"],
+      "through": ["identity.unpack_fingerprint", "snapshots.open_snapshot", "snapshots.read_system_map", "snapshots.snapshot_lease"],
       "types": ["SnapshotIdentity"],
-      "uses": [{"type": "Run", "members": ["path"]}]
+      "uses": [{"type": "Run", "members": ["path"]}, {"type": "FingerprintResult", "members": []}]
     },
     {
       "component": "shell-source",
@@ -136,6 +136,12 @@
       ],
       "types": ["VerdictRows"],
       "uses": [{"type": "VerificationProjection", "members": ["published"]}]
+    },
+    {
+      "component": "shell-delivery",
+      "rationale": "architect approved shell components, December 2026",
+      "decided_by": "agent",
+      "through": ["text.readable"]
     }
   ]
 }

@@ -14,12 +14,11 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import TypeAlias
 
-from archkeel.explorer.snapshot.store import SnapshotIdentity, open_snapshot, read_snapshot_context
-
-from .core_binary import locate_core
-from .core_binding import ProjectRoot
-from .core_frame import CoreError
-from .native_scan import identity, tracked_and_unignored
+from ...exchange.core_binary import locate_core
+from ...exchange.core_binding import ProjectRoot
+from ...exchange.core_json import CoreError
+from ...git.repository import identity, tracked_and_unignored
+from .store import SnapshotIdentity, open_snapshot, read_snapshot_context
 
 CONNECTORS = ".archkeel.connectors.json"
 # The name of the switch in `src/engine/collection/runner/src/rustc_facts_preparation.rs` (AD-1130).

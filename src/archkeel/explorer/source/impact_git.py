@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Literal
 
 from ...exchange.core_json import CoreError
-from ...exchange.native_scan import (
+from ...git.repository import (
     prepare_disposable_git,
     read_git,
     tracked_and_unignored,

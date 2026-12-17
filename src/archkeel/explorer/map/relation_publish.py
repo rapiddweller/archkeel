@@ -9,7 +9,7 @@ import sqlite3
 from collections.abc import Iterable, Iterator
 from enum import Enum, StrEnum
 
-from ...exchange.words import readable
+from ...delivery.words import readable
 from ..records.filters import number_arg, text_arg
 from ..records.locations import Row
 from ..records.origin import origin_locations

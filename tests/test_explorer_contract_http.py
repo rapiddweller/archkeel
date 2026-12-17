@@ -59,11 +59,11 @@ def edit(client: HTTPConnection, revision: str, change: dict) -> dict:
 def test_a_read_gives_the_documents_and_the_revision_that_the_cli_reads(
     repository: Path, core_binary: Path
 ) -> None:
-    from archkeel.exchange.core_contract import _read_revision
+    from archkeel.exchange.core_contract import read_tree
 
     with studio(repository, core_binary) as client:
         status, tree = call(client, "GET", "/api/v1/contract")
-    assert status == 200 and tree["revision"] == _read_revision(repository, core_binary)
+    assert status == 200 and tree["revision"] == read_tree(repository, core_binary)["revision"]
     assert tree["authorized"] is False
     assert tree["documents"]["eval/.archkeel.json"]["id"] == "eval"
 
