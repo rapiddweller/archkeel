@@ -244,6 +244,31 @@ def read_window_links(
     return links
 
 
+def read_open_counts(
+    published: object,
+    windows: Mapping[str, tuple[Window, ...]],
+    links: Mapping[str, tuple[str, ...]],
+) -> dict[str, int]:
+    """Read the open window count that the core publishes for each rule.
+
+    The core owns the count (links first, then owned windows). Reject a publication that does not
+    name exactly the rules with windows or links, or whose totals differ from the frame.
+    """
+    counts: dict[str, int] = {}
+    for value in _list(published, "verification.window_rules"):
+        row = as_object(value, "verification.window_rules")
+        rule = as_text(row["rule"], "verification.window_rules.rule")
+        total = as_count(row["windows"], "verification.window_rules.windows")
+        open_count = as_count(row["open"], "verification.window_rules.open")
+        held = len(links[rule]) if rule in links else len(windows.get(rule, ()))
+        if rule in counts or open_count > total or total != held:
+            raise CoreError(f"inconsistent published window count for {rule}")
+        counts[rule] = open_count
+    if counts.keys() != windows.keys() | links.keys():
+        raise CoreError("the published window rules differ from the windows and links")
+    return counts
+
+
 def read_pattern_counts(
     value: object, windows: Mapping[str, tuple[Window, ...]]
 ) -> dict[str, dict[str, tuple[int, int]]]:

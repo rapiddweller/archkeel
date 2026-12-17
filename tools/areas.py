@@ -35,6 +35,7 @@ AREAS: dict[str, tuple[str, ...]] = {
         "test_collector_false_pass_rust_window_effect.py",  # Needs rustc-dev.
         "test_core_guide.py",
         "test_core_schema*.py",
+        "test_core_window_open_counts.py",
         "test_fingerprint_*.py",
         "test_impact_*.py",
         "test_init_*.py",  # `archkeel init` from the layout and from a snapshot (AD-3422).
