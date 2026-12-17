@@ -54,6 +54,7 @@ from ..source.call_paths import code_projection, store_inventory
 from ..source.compare import store_definition_digests
 from ..source.files import store_files
 from ..verification.finding import VerdictRows, dict_list, is_sha256_text
+from ..verification.limitations import read_limitations
 from ..verification.results import (
     grouped_findings,
     read_verification,
@@ -106,6 +107,7 @@ class _Operation(Enum):
     VERIFY = "verify"
     FINDINGS = "findings"
     UNKNOWNS = "unknowns"
+    LIMITATIONS = "limitations"
     RULES = "rules"
 
 
@@ -119,6 +121,7 @@ _ANSWERS: Mapping[
     _Operation.VERIFY: verify_snapshot,
     _Operation.FINDINGS: read_findings,
     _Operation.UNKNOWNS: read_unknowns,
+    _Operation.LIMITATIONS: read_limitations,
     _Operation.RULES: read_rules,
 }
 

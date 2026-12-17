@@ -128,6 +128,7 @@
         "history.read_rules",
         "history.read_target_holds",
         "history.read_unknowns",
+        "history.read_limitations",
         "history.read_verdict",
         "history.read_verification",
         "history.read_windows",

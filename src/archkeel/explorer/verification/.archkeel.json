@@ -39,6 +39,7 @@
         {"name": "read_findings", "binding": "archkeel.explorer.verification.verdict:read_findings"},
         {"name": "read_rules", "binding": "archkeel.explorer.verification.verdict:read_rules"},
         {"name": "read_unknowns", "binding": "archkeel.explorer.verification.verdict:read_unknowns"},
+        {"name": "read_limitations", "binding": "archkeel.explorer.verification.limitations:read_limitations"},
         {"name": "read_verdict", "binding": "archkeel.explorer.verification.verdict:read_verdict"},
         {"name": "snapshot_freshness", "binding": "archkeel.explorer.verification.verdict:snapshot_freshness"},
         {"name": "store_verdict", "binding": "archkeel.explorer.verification.verdict:store_verdict"},

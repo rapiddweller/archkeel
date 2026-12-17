@@ -16,8 +16,11 @@ One record type serves all collectors. It replaces counts and truncated lists.
 4. The TypeScript collector keeps each declaration gap with its place. It keeps every compiler
    diagnostic with its code and place. The premise text derives from the retained list.
    The count map of `state_premise` and the top-five cut of the diagnostics are deleted.
-5. The frame carries `limitations`. The Explorer snapshot, the shared query (HTTP and MCP) and
-   Studio read it in a following change. A page is bounded and states `truncated`.
+5. The frame carries `limitations`. The Explorer snapshot already stores the whole frame. The query
+   `limitations` pages it from the stored frame (HTTP route and MCP tool). Each page is bounded
+   (1..100 rows, a byte budget) and states `total`, `shown`, `truncated` and `next_cursor`. A
+   snapshot without a frame answers `frame: false`: that proves no absence. The reason is marked
+   untrusted text. Studio lists the page in the verification panel with "Show more".
 
 ## Why a new record
 
@@ -41,6 +44,8 @@ New grants, all `decided_by: "agent"`:
 - `native-admission` uses `Limitation` and `Cause.producer`; `native-model` types `Limitation`.
 - `native-report` uses `Model.limitations`; `native-model` operation `limitations`.
 - `native-typescript-collector` uses `Limitation`, `Cause`, `TypescriptCause`.
+- `shell-verification` provides `history.read_limitations`; `shell-query` requires it.
+- Studio `api` provides `fetchLimitations` and the type `Limitation`.
 
 ## Deleted
 

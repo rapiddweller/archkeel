@@ -185,6 +185,8 @@ def test_pinned_snapshot_is_immediately_readable(tmp_path: Path, monkeypatch: py
     def read():
         assert tools["overview"]()["snapshot"] == path.stem
         assert tools["rescan"]()["cause"] == "pinned_snapshot"
+        # The tool is registered. A snapshot without a frame proves no absence (AD-4412).
+        assert tools["limitations"]()["frame"] is False
 
     tools = record_server(monkeypatch, during_run=read)
     monkeypatch.setattr(

@@ -142,6 +142,11 @@ def test_a_project_that_does_not_type_check_states_the_diagnostics_as_a_gap(
     path, root = _snapshot(project, release_core)
     premise = query(path, root, "unknowns", {})["scope_premise"]["text"]
     assert "typescript_diagnostics" in premise and "TS2322" in premise
+    # The same diagnostic is a limitation with its place, and the page states its bound.
+    listed = query(path, root, "limitations", {"cause": "diagnostic", "limit": 5})
+    wrong = [item for item in listed["items"] if item["code"] == "TS2322"]
+    assert len(wrong) == 1 and wrong[0]["file"].endswith("broken.ts") and wrong[0]["line"] == 1
+    assert listed["total"] >= 1 and listed["truncated"] is (listed["total"] > listed["shown"])
     # The declarations that the compiler could read are still published.
     assert [i for i in query(path, root, "search", {"text": "fetchPage"})["items"]]
 
