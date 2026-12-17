@@ -26,7 +26,12 @@ export function useExploreHistory<T>(workspace: Workspace, active: boolean) {
   const list = cards?.snapshot === snapshot && cards?.parent === parent && cards?.facet === facet && cards.list;
   const discovery = levels?.kind === "discovery" ? levels : null;
   const focus = discovery?.focus ?? null;
+  // A jump can arrive between a commit and the effects of that commit. The ref is the newest jump, at once. The
+  // state is the jump that a render shows. An effect of an older render must not record or end anything: the
+  // render of the newer jump runs the effect again.
   const restoring = useRef<Visit<T> | null>(null);
+  const latestJump = useRef(0);
+  const [shownJump, setShownJump] = useState(0);
   const enabled = active && workspace.artifact === "discovery" && workspace.mode === "explore" && !!snapshot;
   useEffect(() => {
     restoring.current = null;
@@ -35,6 +40,8 @@ export function useExploreHistory<T>(workspace: Workspace, active: boolean) {
     const visit = typeof event.state === "string" && visits.get(event.state);
     if (!visit) return;
     restoring.current = visit;
+    latestJump.current += 1;
+    setShownJump(latestJump.current);
     setScene({ snapshot, atlas: visit.atlas });
     setCards({ snapshot, parent: visit.scope.at(-1)?.id, facet: visit.facet, list: visit.list });
     workspace.restoreExplore(visit.scope, visit.selection, visit.facet, visit.hideTests);
@@ -46,6 +53,7 @@ export function useExploreHistory<T>(workspace: Workspace, active: boolean) {
   }, [enabled]);
   useEffect(() => {
     if (!enabled || status !== "ready") return;
+    if (shownJump !== latestJump.current) return;
     const visit = restoring.current;
     if (visit) {
       if (discovery && !discovery.error) {
@@ -64,7 +72,7 @@ export function useExploreHistory<T>(workspace: Workspace, active: boolean) {
     if (current) history.pushState(key, "");
     else history.replaceState(key, "");
     visits.set(key, { scope, selection, facet, focus, list, atlas, hideTests });
-  }, [enabled, status, visits, scope, parent, facet, selection, discovery, focus, list, atlas, hideTests]);
+  }, [enabled, status, visits, shownJump, scope, parent, facet, selection, discovery, focus, list, atlas, hideTests]);
   return {
     atlas,
     setAtlas(next: T | null) { setScene({ snapshot, atlas: next }); },
