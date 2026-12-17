@@ -190,6 +190,25 @@ fn a_projection_does_not_check_field_shape_or_discharge_another_record() {
 }
 
 #[test]
+fn a_projection_bound_to_an_enum_differs_in_kind() {
+    let mut provider = node("provider");
+    provider["types"] = json!([
+        {"kind":"record","name":"Order","binding":"native.provider:Order","projection":[]}
+    ]);
+    let out = rust_eval(provider, |syms| {
+        syms.push(class_record(
+            "DEF-Order",
+            "Order",
+            ClassKind::Enum,
+            vec![attr("VAR-1", "Open", "public", None)],
+            Some(vec!["Open".into()]),
+            InventoryStatus::Complete,
+        ));
+    });
+    assert_eq!(verdict(&out, "SIG").0, "FAIL");
+}
+
+#[test]
 fn record_fields_and_visibility_pass_fail_and_partial_unknown() {
     let mut provider = node("provider");
     provider["types"] = json!([{

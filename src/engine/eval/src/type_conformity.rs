@@ -300,7 +300,11 @@ fn check_type(
             }
         }
         DeclaredTypeKind::Opaque if written => check_opaque(entity, symbols, &mut found),
-        DeclaredTypeKind::Opaque | DeclaredTypeKind::Projection => {}
+        DeclaredTypeKind::Opaque => {}
+        // A projection drops the field-shape commitment, not the record-kind commitment.
+        DeclaredTypeKind::Projection => {
+            record_kind_holds(entity, &mut found);
+        }
         DeclaredTypeKind::Record => check_record(language, spec, entity, symbols, &mut found),
         DeclaredTypeKind::Enumeration => {
             let outcome =
@@ -342,16 +346,10 @@ fn check_opaque(entity: &SymbolEntity, symbols: &Symbols, found: &mut Found) {
     }
 }
 
-fn check_record(
-    language: Language,
-    spec: &DeclaredTypeSpec,
-    entity: &SymbolEntity,
-    symbols: &Symbols,
-    found: &mut Found,
-) {
+fn record_kind_holds(entity: &SymbolEntity, found: &mut Found) -> bool {
     if entity.kind == EntityKind::Enum {
         found.differ("kind", "record".to_owned(), "enumeration");
-        return;
+        return false;
     }
     if !matches!(
         entity.kind,
@@ -360,6 +358,19 @@ fn check_record(
         found
             .unmeasured
             .push("record field inventory not measured for this symbol kind".to_owned());
+        return false;
+    }
+    true
+}
+
+fn check_record(
+    language: Language,
+    spec: &DeclaredTypeSpec,
+    entity: &SymbolEntity,
+    symbols: &Symbols,
+    found: &mut Found,
+) {
+    if !record_kind_holds(entity, found) {
         return;
     }
     let inventory = symbols.check_member_inventory(&entity.id, &[EntityKind::Attribute]);
