@@ -167,7 +167,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         namespace,
         &mut EvidenceMap::new(),
     );
-    let writes = class_writes::ClassWrites::scan(
+    let mut writes = class_writes::ClassWrites::scan(
         modules.iter().zip(&binders).zip(&collected.guards).chain(
             outside
                 .modules
@@ -252,14 +252,14 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         &ambiguous,
         ((modules, &bounds), &written, &mut evidence),
     );
-    let coverage = (&outside.shadows, &writes, read && !uncertain);
+    let coverage = (&outside.shadows, &mut writes, read && !uncertain);
     let sets = (&sole_binders, &ambiguous);
     let files_read = (input, &written);
     let targets = &resolved.targets;
     let (plain, proof) = annotations(minor, targets, coverage, &imports, sets, files_read);
     let mut symbols = declarations(
         input,
-        plain,
+        (plain, &proof),
         &imports,
         sets,
         (targets, &written),
@@ -455,7 +455,7 @@ struct Symbols<'a> {
 /// Build declarations and sites only for admitted modules (AD-518, AD-520).
 fn declarations<'a>(
     (modules, binders, bounds): (&'a [Module], &'a [Binders], &[Bound]),
-    kinds: declared::Project,
+    (kinds, proof): (declared::Project, &declared::standard::Proof),
     imports: &[Record<ImportFact>],
     sets: (&HashSet<String>, &HashSet<String>),
     (targets, written): (&[Target], &HashSet<String>),
@@ -478,7 +478,7 @@ fn declarations<'a>(
         (targets, written),
         writes,
     );
-    declared::classify_aliases(&mut found, &context, modules, bounds);
+    declared::classify_aliases(&mut found, &context, proof, modules, bounds);
     let lazy = lazy_314.then_some(writes);
     declared::attach_shapes(&mut found, (modules, binders, bounds), imports, sets, lazy);
     let mut sites = declared::found::Sites::default();

@@ -4,7 +4,7 @@
 
 //! Possible receiver identities only veto a proof. A shared spelling never grants one.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::aliases::{self, Receivers};
 use super::{ClassWrites, RUNNERS};
@@ -17,6 +17,21 @@ use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Decorator, Expr, ExprContext, Operator, Stmt};
 
 impl ClassWrites {
+    // A runtime subscription can expose its key unless the reader proves the whole application.
+    pub(in crate::survey) fn check_applications<T>(
+        &mut self,
+        read: impl Fn(&Self) -> T,
+        proven: impl Fn(&T) -> &HashSet<String>,
+    ) -> T {
+        let keys = std::mem::take(&mut self.receivers.pending_keys);
+        let result = read(self);
+        if self.receivers.applications.is_subset(proven(&result)) {
+            return result;
+        }
+        self.receivers.pending_keys = keys;
+        read(self)
+    }
+
     pub(in crate::survey) fn scan<'a>(
         modules: impl Iterator<Item = ((&'a Module, &'a Binders), &'a Guard)>,
         records: impl Iterator<Item = &'a Record<ImportFact>>,

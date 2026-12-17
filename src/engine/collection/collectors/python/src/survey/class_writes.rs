@@ -86,14 +86,23 @@ impl ClassWrites {
     }
 
     fn add_module(&mut self, tree: &ModModule, module: Option<(&Module, &Binders)>) {
-        Walk {
+        let mut walk = Walk {
             writes: self,
             module,
             function: None,
             in_annotation: false,
             postponed: future_annotations(tree),
+            application: None,
+        };
+        for stmt in &tree.body {
+            walk.application = module.and_then(|(module, _)| {
+                let node = stmt.as_ann_assign_stmt()?;
+                let target = node.target.as_name_expr()?;
+                let value = node.value.as_deref()?.as_subscript_expr()?;
+                Some((value.range(), format!("{}.{}", module.name, target.id)))
+            });
+            walk.visit_stmt(stmt);
         }
-        .visit_body(&tree.body);
         // `from sys import modules` gives `sys.modules` a name that the walk does not follow.
         self.mapping |= imports_from(tree, "sys", "modules");
     }
@@ -143,6 +152,7 @@ impl ClassWrites {
             function: None,
             in_annotation: false,
             postponed: false,
+            application: None,
         }
         .visit_body(&node.body);
         writes.any = writes.opens_namespace();
@@ -185,6 +195,7 @@ struct Walk<'w> {
     function: Option<Name>,
     in_annotation: bool,
     postponed: bool,
+    application: Option<(ruff_text_size::TextRange, String)>,
 }
 
 impl<'a> Visitor<'a> for Walk<'_> {
@@ -243,9 +254,14 @@ impl<'a> Visitor<'a> for Walk<'_> {
             self.record_read(name);
         }
         if let Some((_, binders)) = self.module {
+            let application = self
+                .application
+                .as_ref()
+                .filter(|(range, _)| range.contains_range(expr.range()))
+                .map(|(_, name)| name.as_str());
             self.writes
                 .receivers
-                .expression(expr, binders, self.in_annotation);
+                .expression(expr, binders, self.in_annotation, application);
         }
         if self.namespace_form(expr) {
             return;

@@ -26,30 +26,34 @@ type Files<'a> = (
 pub(in crate::survey) fn annotations(
     minor: PyMinor,
     targets: &[Target],
-    (shadows, writes, complete): (&RootShadows, &ClassWrites, bool),
+    (shadows, writes, complete): (&RootShadows, &mut ClassWrites, bool),
     imports: &[Record<ImportFact>],
     sets: (&HashSet<String>, &HashSet<String>),
     ((modules, binders, bounds), written): Files<'_>,
 ) -> (kind::Project, Proof) {
-    let mut seed = kind::Project::default();
     if !complete || !(10..=13).contains(&minor.number()) {
+        let seed = kind::Project::default();
         return (
             kind::project(modules, binders, bounds, seed, writes, |_, _| true),
             Proof::default(),
         );
     }
-    let by_module = shapes::imports_by_module(imports);
-    let (bases, proof) = standard::verify(minor, targets, shadows, writes, modules, &by_module);
-    seed.plain_classes = bases;
-    compose(
-        seed,
-        proof,
-        ((modules, binders, bounds), written),
-        writes,
-        targets,
-        by_module,
-        sets,
-    )
+    let read = |writes: &ClassWrites| {
+        let by_module = shapes::imports_by_module(imports);
+        let (bases, proof) = standard::verify(minor, targets, shadows, writes, modules, &by_module);
+        let mut seed = kind::Project::default();
+        seed.plain_classes = bases;
+        compose(
+            seed,
+            proof,
+            ((modules, binders, bounds), written),
+            writes,
+            targets,
+            by_module,
+            sets,
+        )
+    };
+    writes.check_applications(read, |(_, proof)| &proof.leaves)
 }
 
 struct Scope<'a> {
