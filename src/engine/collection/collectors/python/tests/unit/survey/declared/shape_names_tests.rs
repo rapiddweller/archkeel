@@ -4,7 +4,6 @@
 
 use archkeel_facts::type_shape::{Binding, Unproven};
 use ruff_python_ast::Expr;
-use std::collections::HashSet;
 
 use super::{Bound, Names};
 use crate::survey::binders::Binders;
@@ -17,7 +16,7 @@ fn binding_of(source: &str, name: &str) -> Binding {
         ("app.probe", &bound),
         &binders,
         &[],
-        (&HashSet::new(), &HashSet::new()),
+        &super::Collected::default(),
     );
     let expr: Expr = *ruff_python_parser::parse_expression(name)
         .expect("an expression")

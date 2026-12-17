@@ -6,8 +6,6 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
-use archkeel_facts::{ImportFact, Record};
-
 use super::binders::Binders;
 use super::bound::Bound;
 use super::declared::{placeholder as declarations, shapes};
@@ -40,8 +38,7 @@ pub(super) fn collect(
         &super::declared::Context<'_>,
         &super::declared::standard::Proof,
     ),
-    imports: &[Record<ImportFact>],
-    sets: (&HashSet<String>, &HashSet<String>),
+    imports: &super::imports::Collected,
     all_inputs_read: bool,
     shadows: &super::hazards_split::RootShadows,
     evidence: &mut EvidenceMap,
@@ -49,10 +46,10 @@ pub(super) fn collect(
     let mut records = Vec::new();
     let mut signals = Vec::new();
     let mut support = Support::start();
-    let by_module = shapes::imports_by_module(imports);
+    let by_module = shapes::imports_by_module(&imports.records);
     let mut own: BTreeMap<String, BTreeMap<String, BTreeSet<Construct>>> = BTreeMap::new();
     for ((module, binders), bound) in modules.iter().zip(binders).zip(bounds) {
-        let names = shapes::module_names(module, binders, bound, &by_module, sets);
+        let names = shapes::module_names(module, binders, bound, &by_module, imports);
         let decisions = declarations::decisions(module, binders, &names);
         let types = annotation::Types {
             names,
@@ -71,7 +68,7 @@ pub(super) fn collect(
         own.insert(module.name.clone(), found.exports);
         support.meet(&found.support);
     }
-    records.extend(through_imports(own, imports));
+    records.extend(through_imports(own, &imports.records));
     support.settle();
     if !all_inputs_read {
         support.downgrade(Construct::Placeholder);

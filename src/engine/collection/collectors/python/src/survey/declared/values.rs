@@ -19,9 +19,10 @@ use ruff_text_size::Ranged;
 
 use super::found::{Alias, AliasOperand};
 use super::kind::{imported, Reading, ROUNDS};
+use super::operands::{self, Form, Need, Value};
 use super::reader::{header, Reader};
 use super::sites::{qualified_name, TypeRef};
-use super::standard::{Form, Proof, Value};
+use super::standard::Proof;
 use crate::module::builtin_roles::{self, Role};
 use crate::module::Module;
 use crate::survey::bound::Bound;
@@ -45,7 +46,7 @@ pub(in crate::survey) fn classify_aliases(
                 bound: &bounds[item.index],
                 deps: Vec::new(),
             };
-            if reader.expression(alias.value, Value::Leaf) {
+            if reader.expression(alias.value, Need::Leaf) {
                 pending.insert(format!("{module}.{}", alias.name), reader.deps);
             }
         }
@@ -58,7 +59,8 @@ pub(in crate::survey) fn classify_aliases(
             .filter(|(_, deps)| {
                 deps.iter().all(|(dep, role)| {
                     proven.contains(dep)
-                        && (*role == Value::Leaf || proof.value(dep) == Some(*role))
+                        && (*role == Need::Leaf
+                            || proof.value(dep).is_some_and(|kind| kind.supports(*role)))
                 })
             })
             .map(|(name, _)| name.clone())
@@ -176,11 +178,11 @@ struct AliasReader<'a> {
     proof: &'a Proof,
     module: &'a str,
     bound: &'a Bound,
-    deps: Vec<(String, Value)>,
+    deps: Vec<(String, Need)>,
 }
 
 impl AliasReader<'_> {
-    fn named(&mut self, expr: &Expr, role: Value) -> Option<TypeRef> {
+    fn named(&mut self, expr: &Expr, role: Need) -> Option<TypeRef> {
         let name = qualified_name(expr)?;
         if self.bound.unbound(&name) {
             if let Some(builtin) = builtin_roles::named(Role::ANNOTATION).find(|&n| n == name) {
@@ -188,7 +190,7 @@ impl AliasReader<'_> {
                     .supports(role)
                     .then_some(TypeRef::Builtin(builtin));
             }
-            if role == Value::Leaf && crate::survey::call_count::builtin_exception(&name) {
+            if role == Need::Leaf && crate::survey::call_count::builtin_exception(&name) {
                 return Some(TypeRef::Named(name));
             }
         }
@@ -208,25 +210,26 @@ impl AliasReader<'_> {
             .named_type(&name, self.module, &HashSet::new(), Some(operand))
     }
 
-    fn expression(&mut self, expr: &Expr, role: Value) -> bool {
+    fn expression(&mut self, expr: &Expr, role: Need) -> bool {
         match expr {
             Expr::Name(_) | Expr::Attribute(_) => match self.named(expr, role) {
-                Some(TypeRef::External(_)) => role == Value::Leaf,
+                Some(TypeRef::External(_)) => role == Need::Leaf,
                 Some(_) => true,
                 None => false,
             },
-            Expr::BinOp(op) if role == Value::Leaf && op.op == Operator::BitOr => {
+            Expr::BinOp(op) if role == Need::Leaf && op.op == Operator::BitOr => {
                 [&*op.left, &*op.right]
                     .into_iter()
-                    .all(|item| item.is_none_literal_expr() || self.expression(item, Value::Leaf))
+                    .all(|item| item.is_none_literal_expr() || self.expression(item, Need::Leaf))
             }
-            Expr::Subscript(sub) if role == Value::Leaf => self.application(&sub.value, &sub.slice),
+            Expr::Subscript(sub) if role == Need::Leaf => self.application(&sub.value, &sub.slice),
             _ => false,
         }
     }
 
     fn application(&mut self, head: &Expr, slice: &Expr) -> bool {
-        let Some(target) = self.named(head, Value::Generic) else {
+        let role = Need::head(slice);
+        let Some(target) = self.named(head, role) else {
             return false;
         };
         let tuple = match &target {
@@ -240,7 +243,7 @@ impl AliasReader<'_> {
             if let Some([item, Expr::EllipsisLiteral(_)]) =
                 slice.as_tuple_expr().map(|t| t.elts.as_slice())
             {
-                return self.expression(item, Value::Leaf);
+                return self.expression(item, Need::Leaf);
             }
         }
         let form = match target {
@@ -248,7 +251,11 @@ impl AliasReader<'_> {
                 Some(
                     form @ (Form::Callable | Form::Union | Form::TypeArgument | Form::Generic),
                 ) => *form,
-                _ if super::shapes::collection(&name).is_some() => Form::Generic,
+                _ if operands::collections()
+                    .any(|(path, kind)| path == name && kind.supports(role)) =>
+                {
+                    Form::Generic
+                }
                 _ => return false,
             },
             _ => Form::Generic,

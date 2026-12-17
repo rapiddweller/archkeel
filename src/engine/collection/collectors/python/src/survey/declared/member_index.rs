@@ -11,7 +11,11 @@ use super::member_annotations::{
 };
 use crate::module::builtin_roles::{self, Role};
 use crate::module::Module;
-use crate::survey::{binders::Binders, class_writes::ClassWrites, imports::ModuleBinding};
+use crate::survey::{
+    binders::Binders,
+    class_writes::ClassWrites,
+    imports::{Collected, ModuleBinding},
+};
 use archkeel_facts::envelope::Target;
 use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::{FactData, ImportFact, Record, SymbolFact};
@@ -19,7 +23,7 @@ use ruff_python_ast::{Expr, Stmt};
 
 use super::super::{
     found::{top_level, AliasOperand, Found},
-    standard::Value,
+    operands::Need,
     Project,
 };
 
@@ -95,13 +99,11 @@ pub(crate) struct Context<'a> {
 }
 
 impl<'a> Context<'a> {
-    /// The module-level symbols of `found` and the sole plain imports of `records`
-    /// (`sole` and `ambiguous` are the sets of the survey).
-    pub(crate) fn collect(
+    /// The module-level symbols of `found` and the sole plain imports.
+    pub(in crate::survey) fn collect(
         (modules, binders): (&'a [Module], &'a [Binders]),
         (found, project): (&[Found<'_>], &Project),
-        records: &[Record<ImportFact>],
-        (sole, ambiguous): (&HashSet<String>, &HashSet<String>),
+        imports: &Collected,
         (targets, written): (&[Target], &HashSet<String>),
         writes: &'a ClassWrites,
     ) -> Self {
@@ -128,7 +130,7 @@ impl<'a> Context<'a> {
                 index.index_record(record, written, project);
             }
         }
-        index.collect_imports(records, (sole, ambiguous), (targets, written));
+        index.collect_imports(imports, (targets, written));
         resolve_reexports(&mut index.imports, &index.module_bindings);
         for item in found {
             let module = &modules[item.index];
@@ -230,23 +232,18 @@ impl<'a> Context<'a> {
 
     fn collect_imports(
         &mut self,
-        records: &[Record<ImportFact>],
-        (sole, ambiguous): (&HashSet<String>, &HashSet<String>),
+        imports: &Collected,
         (targets, written): (&[Target], &HashSet<String>),
     ) {
         let target_map: HashMap<&FactId, &Target> = targets
             .iter()
             .map(|target| (target.import_id(), target))
             .collect();
-        for record in records {
+        for record in &imports.records {
             let data = record.payload().data();
-            let Some(binding_name) = &data.binding else {
+            let Some(binding_name) = imports.sole_binding(record) else {
                 continue;
             };
-            let id = record.fact_id().as_str();
-            if !sole.contains(id) || ambiguous.contains(id) || data.under_type_checking {
-                continue;
-            }
             let target = target_map.get(record.fact_id()).copied();
             if let Some(symbol) = data
                 .symbol
@@ -275,7 +272,7 @@ impl<'a> Context<'a> {
             if matches!(target, Target::Local { module, .. } if written.contains(module.as_str())) {
                 continue;
             }
-            let Some(binding) = ModuleBinding::from_import(data, binding_name, target) else {
+            let Some(binding) = imports.module_binding(record, target) else {
                 continue;
             };
             super::process_launch::remember(&mut self.process_runs, record, target);
@@ -368,6 +365,14 @@ impl Context<'_> {
             return None;
         }
         let alias = operand.is_some();
+        let external = |target: String| {
+            if matches!(operand.as_ref().map(|op| op.role), Some(Need::Head(_)))
+                && self.writes.exposed_import(&target)
+            {
+                return None;
+            }
+            external_type(target)
+        };
         let mut scope = module;
         let mut path = name;
         loop {
@@ -395,14 +400,14 @@ impl Context<'_> {
                     path = tail.get(scope.len() - owner.len()..)?;
                 }
                 (Some(ModuleBinding::ExternalModule(owner)), Some(tail)) => {
-                    return external_type(format!("{owner}.{tail}"));
+                    return external(format!("{owner}.{tail}"));
                 }
                 (Some(ModuleBinding::ExternalSymbol(owner)), Some(tail)) if alias => {
                     external_type(owner.clone())?;
-                    return external_type(format!("{owner}.{tail}"));
+                    return external(format!("{owner}.{tail}"));
                 }
                 (Some(ModuleBinding::ExternalSymbol(target)), None) => {
-                    return external_type(target.clone())
+                    return external(target.clone())
                 }
                 (None, _) => break,
                 _ => return None,
@@ -418,13 +423,13 @@ impl Context<'_> {
         };
         if let Some(nested) = tail {
             let name = format!("{target}.{nested}");
-            return (operand.is_some_and(|op| op.role == Value::Leaf)
+            return (operand.is_some_and(|op| op.role == Need::Leaf)
                 && sym.class
                 && self.names.contains_key(&name))
             .then_some(TypeRef::Named(name));
         }
         if sym.class {
-            if operand.is_some_and(|op| op.role != Value::Leaf) {
+            if operand.is_some_and(|op| op.role != Need::Leaf) {
                 return None;
             }
         } else {

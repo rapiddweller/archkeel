@@ -15,6 +15,7 @@ use std::collections::{HashMap, HashSet};
 #[derive(Default)]
 pub(super) struct Receivers {
     pub(super) library_values: HashSet<String>,
+    pub(super) exposed_imports: HashSet<String>,
     pub(super) escaped: Inputs,
     pub(super) returned: Inputs,
     sources: HashMap<String, Inputs>,

@@ -11,7 +11,7 @@
 //! both as a named gap and never as a plain type.
 
 use crate::module::builtin_roles::{self, Role};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use archkeel_facts::ids::ModuleName;
 use archkeel_facts::type_shape::{Binding, Family, TypeShape, Unreadable};
@@ -19,58 +19,16 @@ use archkeel_facts::{ImportFact, Record};
 use ruff_python_ast::{Expr, Number, Operator, UnaryOp};
 
 use super::found::{Found, Source};
+use super::operands::COLLECTIONS;
 use super::shape_names::{Hidden, Lazy, Names};
 use super::shape_text::render;
 use crate::module::Module;
 use crate::survey::binders::Binders;
 use crate::survey::class_writes::{future_annotations, ClassWrites};
+use crate::survey::imports::Collected;
 
 /// The deepest type expression that the reader follows.
 const MAX_DEPTH: u32 = 24;
-
-/// The collections of the language and of its standard library, by qualified name.
-const COLLECTIONS: &[(&str, Family)] = &[
-    ("list", Family::Sequence),
-    ("set", Family::Sequence),
-    ("frozenset", Family::Sequence),
-    ("tuple", Family::Sequence),
-    ("dict", Family::Mapping),
-    ("typing.List", Family::Sequence),
-    ("typing.Set", Family::Sequence),
-    ("typing.FrozenSet", Family::Sequence),
-    ("typing.Tuple", Family::Sequence),
-    ("typing.Sequence", Family::Sequence),
-    ("typing.MutableSequence", Family::Sequence),
-    ("typing.Iterable", Family::Sequence),
-    ("typing.Iterator", Family::Sequence),
-    ("typing.Collection", Family::Sequence),
-    ("typing.AbstractSet", Family::Sequence),
-    ("typing.MutableSet", Family::Sequence),
-    ("typing.Deque", Family::Sequence),
-    ("typing.Dict", Family::Mapping),
-    ("typing.Mapping", Family::Mapping),
-    ("typing.MutableMapping", Family::Mapping),
-    ("typing.DefaultDict", Family::Mapping),
-    ("typing.OrderedDict", Family::Mapping),
-    ("typing_extensions.OrderedDict", Family::Mapping),
-    ("collections.abc.Sequence", Family::Sequence),
-    ("collections.abc.MutableSequence", Family::Sequence),
-    ("collections.abc.Iterable", Family::Sequence),
-    ("collections.abc.Iterator", Family::Sequence),
-    ("collections.abc.Collection", Family::Sequence),
-    ("collections.abc.Set", Family::Sequence),
-    ("collections.abc.MutableSet", Family::Sequence),
-    ("collections.abc.Mapping", Family::Mapping),
-    ("collections.abc.MutableMapping", Family::Mapping),
-    ("collections.deque", Family::Sequence),
-    ("collections.defaultdict", Family::Mapping),
-    ("collections.OrderedDict", Family::Mapping),
-    ("typing_extensions.List", Family::Sequence),
-    ("typing_extensions.Dict", Family::Mapping),
-    ("typing_extensions.Sequence", Family::Sequence),
-    ("typing_extensions.Mapping", Family::Mapping),
-    ("typing_extensions.Iterable", Family::Sequence),
-];
 
 /// The special forms of `typing` that the shape normalizes.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -366,11 +324,11 @@ pub(in crate::survey) fn module_names<'a>(
     binders: &'a Binders,
     bound: &'a crate::survey::bound::Bound,
     by_module: &HashMap<&str, Vec<&Record<ImportFact>>>,
-    sets: (&HashSet<String>, &HashSet<String>),
+    collected: &Collected,
 ) -> Names<'a> {
     let own = HashMap::get(by_module, String::as_str(&module.name));
     let records = own.map_or(&[][..], Vec::as_slice);
-    Names::of((&module.name, bound), binders, records, sets)
+    Names::of((&module.name, bound), binders, records, collected)
 }
 
 impl<'a> Shaper<'a> {
@@ -385,14 +343,13 @@ impl<'a> Shaper<'a> {
 /// Write the shapes of the signature of each source of each module into its record. A record
 /// whose parameters do not match the signature of its source gets none: the model then reads the
 /// shapes as not written.
-pub(crate) fn attach(
+pub(in crate::survey) fn attach(
     found: &mut [Found<'_>],
     (modules, binders, bounds): (&[Module], &[Binders], &[crate::survey::bound::Bound]),
-    imports: &[Record<ImportFact>],
-    sets: (&HashSet<String>, &HashSet<String>),
+    imports: &Collected,
     lazy: Option<&ClassWrites>,
 ) {
-    let by_module = imports_by_module(imports);
+    let by_module = imports_by_module(&imports.records);
     for item in found {
         let module = &modules[item.index];
         let names = module_names(
@@ -400,7 +357,7 @@ pub(crate) fn attach(
             &binders[item.index],
             &bounds[item.index],
             &by_module,
-            sets,
+            imports,
         );
         let shaper = Shaper::of(&names, lazy, module);
         let at: HashMap<&str, usize> = item

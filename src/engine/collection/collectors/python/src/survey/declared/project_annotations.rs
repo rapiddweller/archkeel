@@ -5,11 +5,13 @@
 //! Compose annotation evidence from resolved imports and proven definitions.
 
 use super::kind;
+use super::operands::{Form, Value};
 use super::shape_names::Names;
-use super::standard::{self, Form, Proof, Reader, Value};
+use super::standard::{self, Proof, Reader};
 use super::{dataclass, shapes};
 use crate::module::Module;
 use crate::survey::class_writes::{future_annotations, ClassWrites};
+use crate::survey::imports::Collected;
 use crate::survey::{binders::Binders, bound::Bound, hazards_split::RootShadows};
 use archkeel_facts::envelope::Target;
 use archkeel_facts::pyminor::PyMinor;
@@ -27,8 +29,7 @@ pub(in crate::survey) fn annotations(
     minor: PyMinor,
     targets: &[Target],
     (shadows, writes, complete): (&RootShadows, &mut ClassWrites, bool),
-    imports: &[Record<ImportFact>],
-    sets: (&HashSet<String>, &HashSet<String>),
+    imports: &Collected,
     ((modules, binders, bounds), written): Files<'_>,
 ) -> (kind::Project, Proof) {
     if !complete || !(10..=13).contains(&minor.number()) {
@@ -39,7 +40,7 @@ pub(in crate::survey) fn annotations(
         );
     }
     let read = |writes: &ClassWrites| {
-        let by_module = shapes::imports_by_module(imports);
+        let by_module = shapes::imports_by_module(&imports.records);
         let (bases, proof) = standard::verify(minor, targets, shadows, writes, modules, &by_module);
         let mut seed = kind::Project::default();
         seed.plain_classes = bases;
@@ -50,7 +51,7 @@ pub(in crate::survey) fn annotations(
             writes,
             targets,
             by_module,
-            sets,
+            imports,
         )
     };
     writes.check_applications(read, |(_, proof), name| proof.values.contains_key(name))
@@ -118,7 +119,7 @@ fn compose(
     writes: &ClassWrites,
     targets: &[Target],
     mut imports: HashMap<&str, Vec<&Record<ImportFact>>>,
-    sets: (&HashSet<String>, &HashSet<String>),
+    collected: &Collected,
 ) -> (kind::Project, Proof) {
     let ready = available(modules, &imports);
     let resolved: HashMap<_, _> = targets
@@ -158,7 +159,7 @@ fn compose(
         let scope = Scope {
             module,
             bound,
-            names: shapes::module_names(module, binder, bound, &imports, sets),
+            names: shapes::module_names(module, binder, bound, &imports, collected),
             deferred: future_annotations(&module.tree),
         };
         scope.relative_routes(&imports, &mut seed);
@@ -167,7 +168,7 @@ fn compose(
             proof: &proof,
             writes,
         };
-        let guarded = scope.guarded(&reader, &imports, sets.1);
+        let guarded = scope.guarded(&reader, &imports, &collected.ambiguous);
         proof.members.extend(scope.enum_members(&reader));
         if !guarded.is_empty() {
             proof.guarded.insert(module.name.clone(), guarded);

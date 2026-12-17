@@ -38,8 +38,8 @@ pub(super) struct Alias<'m> {
 
 pub(super) struct AliasOperand<'a> {
     pub proof: &'a super::standard::Proof,
-    pub role: super::standard::Value,
-    pub deps: &'a mut Vec<(String, super::standard::Value)>,
+    pub role: super::operands::Need,
+    pub deps: &'a mut Vec<(String, super::operands::Need)>,
 }
 
 /// What one module declares: its records and the sources of its sites.
