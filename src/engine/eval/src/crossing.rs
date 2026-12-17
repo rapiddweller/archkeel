@@ -294,6 +294,11 @@ pub(crate) fn constant_binding(model: &Model, port: &str) -> Option<bool> {
 pub(crate) fn binding_kind(relation: &SignatureRelation<'_>, expected: EntityKind) -> Option<bool> {
     match relation {
         SignatureRelation::Matched(entity) => match entity.kind {
+            EntityKind::TypeAlias
+                if expected == EntityKind::TypeAlias && entity.alias_gap.is_some() =>
+            {
+                None
+            }
             kind if kind == expected => Some(true),
             EntityKind::Binding | EntityKind::Symbol => None,
             _ => Some(false),

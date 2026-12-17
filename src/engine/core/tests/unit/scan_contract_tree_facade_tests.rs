@@ -5,279 +5,126 @@
 use super::{fs, json, node, request};
 use crate::scan::tests::{fixture_repository, frame};
 
-fn invalid_alias(name: &str, setup: &str, expression: &str) {
-    let source = format!("{setup}\nElement: TypeAlias = {expression}");
+#[test]
+fn alias_grants_check_bindings_without_evaluating_types() {
+    for (name, source) in [
+        ("literal-union", "Element: TypeAlias = None | None"),
+        (
+            "list-arity",
+            "import typing\nElement: TypeAlias = typing.List[int, str]",
+        ),
+        (
+            "builtin-metadata",
+            "from typing import Annotated\nElement: TypeAlias = Annotated[int, len]",
+        ),
+        (
+            "written-class",
+            "class X: pass\nElement: TypeAlias = X[int]",
+        ),
+        (
+            "written-variable",
+            "from typing import TypeVar\nT = TypeVar('T')\nElement: TypeAlias = T[int]",
+        ),
+        (
+            "written-assignment",
+            "import typing\nX = typing.List\nElement: TypeAlias = X[int, str]",
+        ),
+        (
+            "alias-chain",
+            "X: TypeAlias = list\nY: TypeAlias = X\nElement: TypeAlias = Y[int]",
+        ),
+    ] {
+        for facade in [false, true] {
+            super::literals::check_alias_import(name, source, "Element", "PASS", facade);
+            super::literals::check_alias_import(name, source, "Other", "FAIL", facade);
+        }
+    }
+}
+
+#[test]
+fn a_handoff_before_rebinding_keeps_the_scanned_module_window() {
+    for (module, cause) in [
+        ("typing", "dynamic_import: typing"),
+        ("shop.provider.models", "escaped_value:"),
+    ] {
+        let source = format!("from vendor import expose\nimport {module} as impl; expose(impl); impl = None\nfrom typing import List\nElement: TypeAlias = List[int]");
+        let result = super::literals::check_alias_import(
+            "handoff-rebind",
+            &source,
+            "Element",
+            "PASS",
+            false,
+        );
+        let windows = &result["windows"]["WINDOWS-ACCEPTED"];
+        assert_eq!(
+            result["rules"]["WINDOWS-ACCEPTED"][1], "FAIL",
+            "{module}: {windows}"
+        );
+        assert!(
+            windows
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|w| w["line"] == 5 && w["cause"].as_str().unwrap().starts_with(cause)),
+            "{module}: {windows}"
+        );
+    }
+}
+
+#[test]
+fn explorer_keeps_each_alias_operand_after_a_gap() {
+    let repo = fixture_repository("alias-evidence", "S-python-open-contract");
+    fs::write(repo.join("src/app/values.py"), "from typing import TypeAlias, Any as Hidden\nfrom pathlib import Path as File\nElement: TypeAlias = tuple[Missing, File, Hidden, Later, File]\nclass Later: pass\n").unwrap();
+    let mut scan = request(&repo);
+    scan["mode"] = json!("discovery");
+    scan["explorer"] = json!(true);
+    let result = frame(&scan).0;
+    let symbols = &result["explorer"][0]["symbols"];
+    let alias = symbols
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["qualified_name"] == "app.values.Element")
+        .expect("written alias");
+    assert_eq!(alias["alias"], "tuple[Missing, File, Hidden, Later, File]");
+    let rows = alias["alias_operands"].as_array().unwrap();
+    assert_eq!(rows.len(), 6);
+    assert_eq!(rows[0]["binding"], "builtins.tuple");
+    assert_eq!(rows[1]["gap"], "missing name");
+    assert_eq!(rows[2]["binding"], "pathlib.Path");
+    assert_eq!(rows[2]["status"], "resolved");
+    assert_eq!(rows[3]["gap"], "opaque operand");
+    assert_eq!(rows[4]["gap"], "late binding");
+    assert_eq!(rows[4]["status"], "unresolved");
+    assert_eq!(rows[5]["written"], "File");
+    assert_eq!(rows[5]["line"], 3);
+    assert_ne!(rows[5]["column"], rows[2]["column"]);
+}
+
+#[test]
+fn reexported_module_keeps_the_alias_at_both_ports() {
+    let source = "from . import models as models\nElement: TypeAlias = models.X | str";
     for facade in [false, true] {
-        super::literals::check_alias_import(name, &source, "Element", "UNKNOWN", facade);
+        super::literals::check_alias_import(
+            "alias-reexported-module",
+            source,
+            "Element",
+            "PASS",
+            facade,
+        );
     }
 }
 
 #[test]
-fn alias_leaf_cannot_become_a_subscription_head() {
-    let setup = "from typing import TypeVar\nT = TypeVar('T')\nX: TypeAlias = T";
-    invalid_alias("leaf-head", setup, "X[int]");
-    invalid_alias(
-        "chain-head",
-        &format!("{setup}\nY: TypeAlias = X"),
-        "Y[int]",
-    );
-}
-
-#[test]
-fn alias_callable_requires_a_parameter_list_or_specification() {
-    invalid_alias("callable-key", "", "list[Callable[int, int]]");
-    invalid_alias("callable-binding", "X = Callable[int, int]", "list[X]");
-    invalid_alias(
-        "callable-typing",
-        "import typing",
-        "typing.Callable[int, int]",
-    );
-    invalid_alias(
-        "callable-variable",
-        "from typing import TypeVar\nT = TypeVar('T')",
-        "Callable[T, int]",
-    );
-}
-
-#[test]
-fn alias_union_requires_at_least_one_type() {
-    invalid_alias(
-        "union-empty",
-        "from typing import Union\nX = Union[()]",
-        "list[X]",
-    );
-    invalid_alias("union-direct", "import typing as t", "t.Union[()]");
-}
-
-#[test]
-fn alias_optional_rejects_a_tuple_key() {
-    invalid_alias(
-        "optional-key",
-        "from typing import Optional\nX = Optional[int,]",
-        "list[X]",
-    );
-    invalid_alias(
-        "optional-direct",
-        "from typing import Optional as O",
-        "O[int,]",
-    );
-}
-
-#[test]
-fn alias_unpack_rejects_a_tuple_key() {
-    invalid_alias(
-        "unpack-key",
-        "from typing import Unpack\nX = Unpack[int,]",
-        "list[X]",
-    );
-    invalid_alias(
-        "unpack-direct",
-        "from typing import Unpack",
-        "tuple[Unpack[int,]]",
-    );
-}
-
-#[test]
-fn alias_compound_head_needs_its_own_proof() {
-    invalid_alias(
-        "tuple-head",
-        "from typing import TypeVar\nT = TypeVar('T')",
-        "(T,)[int]",
-    );
-    invalid_alias("applied-head", "", "list[int][int]");
-    invalid_alias("builtin-head", "", "int[int]");
-    invalid_alias("class-head", "class X: pass", "X[int]");
-}
-
-#[test]
-fn dotted_module_alias_can_equal_the_package_root() {
-    for (name, alias, head) in [
-        ("implicit-root", "", "collections.abc.Iterable"),
-        ("explicit-root", " as collections", "collections.Iterable"),
-    ] {
-        let source = format!("import collections.abc{alias}\nElement: TypeAlias = {head}[str]");
-        for facade in [false, true] {
-            super::literals::check_alias_import(name, &source, "Element", "PASS", facade);
-        }
-    }
-    invalid_alias(
-        "implicit-no-abc",
-        "import collections.abc",
-        "collections.Iterable[str]",
-    );
-    invalid_alias(
-        "explicit-double-abc",
-        "import collections.abc as collections",
-        "collections.abc.Iterable[str]",
-    );
-}
-
-#[test]
-fn external_generic_alias_keeps_its_head_role() {
-    for assignment in ["X = typing.List", "X: TypeAlias = typing.List"] {
-        let source = format!("import typing\n{assignment}\nElement: TypeAlias = X[int]");
-        for facade in [false, true] {
-            super::literals::check_alias_import("list-head", &source, "Element", "PASS", facade);
-        }
-    }
-}
-
-#[test]
-fn collection_heads_need_an_intact_package_root() {
-    for (name, value, usage) in [
-        ("abc-head", "cabc.Iterable", "X[int]"),
-        ("abc-call", "cabc.Callable[[int], str]", "list[X]"),
-        ("typing-call", "typing.Callable[[int], str]", "list[X]"),
-    ] {
-        let body = format!("import collections.abc as cabc\nimport typing\nX = {value}\nElement: TypeAlias = {usage}");
-        let clean = format!("import collections\n{body}");
-        let escaped =
-            format!("import collections\nfrom vendor import expose\nexpose(collections)\n{body}");
-        for facade in [false, true] {
-            super::literals::check_alias_import(name, &clean, "Element", "PASS", facade);
-            super::literals::check_alias_import(name, &escaped, "Element", "UNKNOWN", facade);
-        }
-    }
-}
-
-#[test]
-fn external_generic_alias_needs_an_intact_head_and_valid_key() {
-    let escaped = "import collections\nfrom vendor import expose\nexpose(collections)\nimport collections.abc as cabc";
-    invalid_alias("escaped-direct", escaped, "cabc.Iterable[str]");
-    let exposed = "import typing\nfrom vendor import expose\nexpose(typing)";
-    invalid_alias("escaped-list", exposed, "typing.List[str]");
-    invalid_alias("escaped-tuple", exposed, "typing.Tuple[str, ...]");
-    for (name, setup, expression) in [
-        ("direct-write", "typing.List = int", "typing.List[int]"),
-        ("direct-key", "", "typing.List[int, str]"),
-        ("list-applied", "X = typing.List[int]", "X[str]"),
-        ("list-key", "X = typing.List", "X[int, str]"),
-        ("list-write", "typing.List = int\nX = typing.List", "X[int]"),
-        (
-            "list-escape",
-            "def expose(x): pass\nX = typing.List\nexpose(X)",
-            "X[int]",
-        ),
-        ("list-opaque", "X = typing.Any", "X[int]"),
-    ] {
-        invalid_alias(name, &format!("import typing\n{setup}"), expression);
-    }
-}
-
-#[test]
-fn python_alias_operand_kinds_at_both_ports() {
-    let typing =
-        "from typing import TypeVar, ParamSpec, TypeVarTuple, Unpack, NewType, Union, Optional";
-    for (name, setup, expression) in [
-        ("variable", "T = TypeVar('T')", "list[T]"),
-        ("parameter", "T = TypeVar('T')", "Callable[[T], int]"),
-        ("optional-variable", "T = TypeVar('T')", "Optional[T]"),
-        ("union-variable", "T = TypeVar('T')", "Union[T, str]"),
-        (
-            "qualified",
-            "import typing as t\nT = t.TypeVar('T')",
-            "list[T]",
-        ),
-        ("params", "P = ParamSpec('P')", "Callable[P, int]"),
-        (
-            "params-alias",
-            "P = ParamSpec('P')\nX: TypeAlias = P",
-            "Callable[X, int]",
-        ),
-        ("params-any", "", "Callable[..., int]"),
-        (
-            "alias-leaf",
-            "T = TypeVar('T')\nX: TypeAlias = T",
-            "list[X]",
-        ),
-        (
-            "alias-head",
-            "X: TypeAlias = list\nY: TypeAlias = X",
-            "Y[int]",
-        ),
-        ("union-single", "", "Union[int,]"),
-        ("variadic", "Ts = TypeVarTuple('Ts')", "tuple[Unpack[Ts]]"),
-        ("nominal", "Id = NewType('Id', int)", "list[Id]"),
-        ("implicit", "X = list[int]", "tuple[X, ...]"),
-        ("explicit", "X: TypeAlias = int", "list[X]"),
-        ("class", "class X: pass", "X"),
-        ("nullable", "", "int | None"),
-        ("generic", "", "dict[str, list[int]]"),
-        (
-            "mapping-union",
-            "from collections.abc import Mapping\nfrom collections import OrderedDict\nfrom dataclasses import field\ncache = field(default_factory=OrderedDict)\nclass SnapshotIdentity: pass\ndef modules(topology): return topology.modules",
-            "SnapshotIdentity | tuple[SnapshotIdentity, Mapping[str, str]] | None",
-        ),
-        ("union", "", "Union[int, str]"),
-        ("optional", "", "Optional[str]"),
-        ("callable", "", "Callable[[int], str]"),
-    ] {
-        let source = format!("{typing}\n{setup}\nElement: TypeAlias = {expression}");
-        for facade in [false, true] {
-            super::literals::check_alias_import(name, &source, "Element", "PASS", facade);
-        }
-    }
-}
-
-#[test]
-fn unproven_typing_operands_stay_unknown_at_both_ports() {
-    for (name, setup, expression) in [
-        (
-            "shadow",
-            "def TypeVar(name): return Any\nT = TypeVar('T')",
-            "list[T]",
-        ),
-        (
-            "late",
-            "from typing import TypeVar",
-            "list[T]\nT = TypeVar('T')",
-        ),
-        (
-            "mutation",
-            "from typing import TypeVar\nTypeVar.__new__ = lambda *a: Any\nT = TypeVar('T')",
-            "list[T]",
-        ),
-        (
-            "bound",
-            "from typing import TypeVar\nT = TypeVar('T', bound=Any)",
-            "list[T]",
-        ),
-        (
-            "params",
-            "from typing import ParamSpec\nP = ParamSpec('P', bound=Any)",
-            "Callable[P, int]",
-        ),
-        (
-            "nominal",
-            "from typing import NewType\nId = NewType('Id', list[Any])",
-            "list[Id]",
-        ),
-        (
-            "missing",
-            "from typing import NewType\nId = NewType('Id', Missing)",
-            "list[Id]",
-        ),
-        ("implicit", "X = list[Any]", "tuple[X, ...]"),
-        (
-            "escape",
-            "from typing import TypeVar\ndef expose(t): t.changed = True\nT = TypeVar('T')\nexpose(T)",
-            "list[T]",
-        ),
-        (
-            "unknown-key",
-            "from typing import TypeVar\nclass Box:\n    def __getitem__(self, t): return t\nT = TypeVar('T')\nX: object = Box()[T]",
-            "list[T]",
-        ),
-        (
-            "subscription",
-            "from typing import TypeVar\nT = TypeVar('T')",
-            "T[int]",
-        ),
-        ("forward", "", "'Missing'"),
-    ] {
-        let source = format!("from typing import Any\n{setup}\nElement: TypeAlias = {expression}");
-        for facade in [false, true] {
-            super::literals::check_alias_import(name, &source, "Element", "UNKNOWN", facade);
+fn module_qualified_nested_class_keeps_the_alias_at_both_ports() {
+    for facade in [false, true] {
+        for (name, source) in [
+            ("nested-module", "from . import models\nElement: TypeAlias = models.Outer.Inner | str"),
+            ("nested-import", "from .models import Outer\nElement: TypeAlias = Outer.Inner | str"),
+            ("nested-dotted", "import shop.provider.models\nElement: TypeAlias = shop.provider.models.Outer.Inner | str"),
+        ] {
+            let name = format!("alias-qualified-{name}");
+            super::literals::check_alias_import(&name, source, "Element", "PASS", facade);
         }
     }
 }
@@ -373,9 +220,8 @@ fn python_alias_operand_routes_at_both_ports() {
         ("star-opaque", "from .models import *", "Opaque", "UNKNOWN"),
     ] {
         let source = format!("{import}\nElement: TypeAlias = {operand} | str");
-        let name = format!("alias-route-{name}");
         for facade in [false, true] {
-            super::literals::check_alias_import(&name, &source, "Element", expected, facade);
+            super::literals::check_alias_import(name, &source, "Element", expected, facade);
         }
     }
 }

@@ -8,98 +8,116 @@
 
 use std::collections::{HashMap, HashSet};
 
-use archkeel_facts::data::ValueData;
+use archkeel_facts::data::{AliasOperand, ValueData};
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::nullable::{Literal, Nullable};
-use archkeel_facts::vocab::{Area, SymbolCategory};
+use archkeel_facts::vocab::{AliasGap, Area, Status, SymbolCategory};
 use archkeel_facts::{FactData, Record, SymbolFact};
 use ruff_python_ast::{Expr, Operator, Stmt};
 use ruff_text_size::Ranged;
 
-use super::found::{Alias, AliasOperand};
+use super::found::Alias;
 use super::kind::{imported, Reading, ROUNDS};
-use super::operands::{self, Form, Need, Value};
 use super::reader::{header, Reader};
 use super::sites::{qualified_name, TypeRef};
-use super::standard::Proof;
-use crate::module::builtin_roles::{self, Role};
 use crate::module::Module;
 use crate::survey::bound::Bound;
 
-/// A facade keeps its own evidence and takes only the proven kind of its target.
+/// Record each occurrence after indexing. A facade keeps its own site and the origin's gap.
 pub(in crate::survey) fn classify_aliases(
     found: &mut [super::Found<'_>],
     context: &super::Context<'_>,
-    proof: &Proof,
     modules: &[Module],
     bounds: &[Bound],
 ) {
-    let mut pending = HashMap::new();
+    let mut operands = HashMap::new();
     for item in &*found {
-        let module = &modules[item.index].name;
+        let module = &modules[item.index];
         for alias in &item.aliases {
             let mut reader = AliasReader {
                 context,
-                proof,
                 module,
                 bound: &bounds[item.index],
-                deps: Vec::new(),
+                rows: Vec::new(),
             };
-            if reader.expression(alias.value, Need::Leaf) {
-                pending.insert(format!("{module}.{}", alias.name), reader.deps);
+            if alias.value.is_ellipsis_literal_expr() {
+                reader.record(alias.value, Err(AliasGap::Opaque));
+            } else {
+                reader.expression(alias.value, false);
             }
+            operands.insert(format!("{}.{}", module.name, alias.name), reader.rows);
         }
     }
-    // Only a prior round can supply an alias operand. A cycle cannot prove itself.
-    let mut proven = HashSet::new();
-    for _ in 0..ROUNDS {
-        let ready: Vec<_> = pending
-            .iter()
-            .filter(|(_, deps)| {
-                deps.iter().all(|(dep, role)| {
-                    proven.contains(dep)
-                        && (*role == Need::Leaf
-                            || proof.value(dep).is_some_and(|kind| kind.supports(*role)))
-                })
-            })
-            .map(|(name, _)| name.clone())
-            .collect();
-        if ready.is_empty() {
-            break;
-        }
-        for name in ready {
-            pending.remove(&name);
-            proven.insert(name);
-        }
-    }
+    let gaps = alias_gaps(&mut operands);
     let hidden = HashSet::new();
     for record in found.iter_mut().flat_map(|item| &mut item.records) {
-        if let SymbolFact::TypeAlias(data) = record.payload() {
-            let target = record.payload().fields().qualified_name;
-            if !target.is_some_and(|name| proven.contains(name)) {
-                let mut binding = data.clone();
-                binding.symbol_category = None;
-                *record = value_record(
-                    record.fact_id().clone(),
-                    record.evidence_ids.clone(),
-                    &data.name,
-                    data.module.as_str(),
-                    SymbolFact::Binding(binding),
-                );
-            }
-            continue;
-        }
         let Some(data) = record.alias_mut() else {
             continue;
         };
-        if context
-            .resolve(&data.name, data.module.as_str(), &hidden)
-            .is_some_and(|(target, _)| proven.contains(&target))
-        {
+        let target = if data.symbol_category == Some(SymbolCategory::TypeAlias) {
+            let key = format!("{}.{}", data.module.as_str(), data.name);
+            data.alias_operands = operands.remove(&key);
+            key
+        } else {
+            let Some((target, _)) = context.resolve(&data.name, data.module.as_str(), &hidden)
+            else {
+                continue;
+            };
+            target
+        };
+        if let Some(gap) = gaps.get(&target) {
             data.symbol_category = Some(SymbolCategory::TypeAlias);
+            data.alias_gap = *gap;
         }
     }
+}
+
+/// Only an earlier round can supply an alias. Keep the known binding even if its origin has a gap.
+fn alias_gaps(
+    operands: &mut HashMap<String, Vec<AliasOperand>>,
+) -> HashMap<String, Option<AliasGap>> {
+    let mut gaps = HashMap::new();
+    for _ in 0..ROUNDS {
+        let mut ready = Vec::new();
+        for (name, rows) in operands.iter() {
+            if gaps.contains_key(name) {
+                continue;
+            }
+            // Wait for earlier dependencies before selecting the first failure.
+            let mut pending = false;
+            let gap = rows.iter().find_map(|row| {
+                let target = row.binding.as_ref().filter(|t| operands.contains_key(*t));
+                pending |= target.is_some_and(|key| !gaps.contains_key(key));
+                row.gap
+                    .or(target.and_then(|key| gaps.get(key).copied().flatten()))
+            });
+            if !pending {
+                ready.push((name.clone(), gap));
+            }
+        }
+        if ready.is_empty() {
+            break;
+        }
+        gaps.extend(ready);
+    }
+    for (name, rows) in operands.iter() {
+        gaps.entry(name.clone()).or_insert_with(|| {
+            let recursive = rows.iter().any(|row| row.binding.as_ref() == Some(name));
+            Some(if recursive {
+                AliasGap::Late
+            } else {
+                AliasGap::Opaque
+            })
+        });
+    }
+    for row in operands.values_mut().flatten() {
+        if let Some(Some(gap)) = row.binding.as_ref().and_then(|key| gaps.get(key)) {
+            row.gap = Some(*gap);
+            row.status = Status::Unresolved;
+        }
+    }
+    gaps
 }
 
 /// Accept a builtin frozen set only when its input names closed local enum literals.
@@ -175,92 +193,100 @@ fn type_alias(annotation: &Expr, reading: &Reading<'_>) -> bool {
 
 struct AliasReader<'a> {
     context: &'a super::Context<'a>,
-    proof: &'a Proof,
-    module: &'a str,
+    module: &'a Module,
     bound: &'a Bound,
-    deps: Vec<(String, Need)>,
+    rows: Vec<AliasOperand>,
 }
 
 impl AliasReader<'_> {
-    fn named(&mut self, expr: &Expr, role: Need) -> Option<TypeRef> {
-        let name = qualified_name(expr)?;
-        if self.bound.unbound(&name) {
-            if let Some(builtin) = builtin_roles::named(Role::ANNOTATION).find(|&n| n == name) {
-                return Value::builtin(builtin)
-                    .supports(role)
-                    .then_some(TypeRef::Builtin(builtin));
-            }
-            if role == Need::Leaf && crate::survey::call_count::builtin_exception(&name) {
-                return Some(TypeRef::Named(name));
-            }
+    /// An operand needs a written binding that is available where the assignment runs.
+    fn named(&self, expr: &Expr) -> Result<String, AliasGap> {
+        let name = qualified_name(expr).ok_or(AliasGap::Opaque)?;
+        if self.bound.unbound(&name) && crate::survey::call_count::builtin(&name) {
+            return Ok(format!("builtins.{name}"));
         }
+        let first = crate::module::first_part(&name);
         // An explicit TypeAlias assignment evaluates its right side immediately.
-        if !self
-            .bound
-            .bound_before(crate::module::first_part(&name), expr.start())
+        if !self.bound.bound_before(first, expr.start()) {
+            return Err(if self.bound.unbound(first) {
+                AliasGap::MissingName
+            } else if self.bound.kind(first).is_some() {
+                AliasGap::Late
+            } else {
+                AliasGap::Opaque
+            });
+        }
+        match self
+            .context
+            .named_type(&name, &self.module.name, &HashSet::new(), true)?
         {
-            return None;
+            TypeRef::Named(name) | TypeRef::External(name) => Ok(name),
+            TypeRef::Builtin(name) => Ok(format!("builtins.{name}")),
+            _ => Err(AliasGap::Opaque),
         }
-        let operand = AliasOperand {
-            proof: self.proof,
-            role,
-            deps: &mut self.deps,
-        };
-        self.context
-            .named_type(&name, self.module, &HashSet::new(), Some(operand))
     }
 
-    fn expression(&mut self, expr: &Expr, role: Need) -> bool {
+    fn record(&mut self, expr: &Expr, result: Result<String, AliasGap>) {
+        let location = self.module.location(expr);
+        let (binding, gap, status) = match result {
+            Ok(binding) => (Some(binding), None, Status::Resolved),
+            Err(gap) => (None, Some(gap), Status::Unresolved),
+        };
+        self.rows.push(AliasOperand {
+            written: self.module.text()[Module::span(expr)].to_owned(),
+            binding,
+            gap,
+            status,
+            line: location.line,
+            column: location.column,
+        });
+    }
+
+    fn expression(&mut self, expr: &Expr, literal: bool) {
         match expr {
-            Expr::Name(_) | Expr::Attribute(_) => match self.named(expr, role) {
-                Some(TypeRef::External(_)) => role == Need::Leaf,
-                Some(_) => true,
-                None => false,
-            },
-            Expr::BinOp(op) if role == Need::Leaf && op.op == Operator::BitOr => {
-                [&*op.left, &*op.right]
-                    .into_iter()
-                    .all(|item| item.is_none_literal_expr() || self.expression(item, Need::Leaf))
+            Expr::Name(_) | Expr::Attribute(_) => self.record(expr, self.named(expr)),
+            Expr::StringLiteral(_) if !literal => self.record(expr, Err(AliasGap::Opaque)),
+            _ if expr.is_literal_expr() => {}
+            Expr::BinOp(op) if op.op == Operator::BitOr => {
+                self.expression(&op.left, literal);
+                self.expression(&op.right, literal);
             }
-            Expr::Subscript(sub) if role == Need::Leaf => self.application(&sub.value, &sub.slice),
-            _ => false,
+            Expr::Subscript(sub) => self.application(&sub.value, &sub.slice),
+            Expr::List(items) => items
+                .elts
+                .iter()
+                .for_each(|item| self.expression(item, literal)),
+            Expr::Tuple(items) => items
+                .elts
+                .iter()
+                .for_each(|item| self.expression(item, literal)),
+            Expr::Starred(item) => self.expression(&item.value, literal),
+            _ => self.record(expr, Err(AliasGap::Opaque)),
         }
     }
 
-    fn application(&mut self, head: &Expr, slice: &Expr) -> bool {
-        let role = Need::head(slice);
-        let Some(target) = self.named(head, role) else {
-            return false;
+    fn application(&mut self, head: &Expr, slice: &Expr) {
+        let binding = if matches!(head, Expr::Name(_) | Expr::Attribute(_)) {
+            let result = self.named(head);
+            let binding = result.as_ref().ok().cloned();
+            self.record(head, result);
+            binding
+        } else {
+            self.expression(head, false);
+            None
         };
-        let tuple = match &target {
-            TypeRef::Builtin("tuple") => true,
-            TypeRef::External(name) => {
-                matches!(name.as_str(), "typing.Tuple" | "typing_extensions.Tuple")
+        // Strings in Literal and Annotated metadata are values. Names still need bindings.
+        match (binding.as_deref(), slice) {
+            (Some("typing.Literal" | "typing_extensions.Literal"), _) => {
+                self.expression(slice, true)
             }
-            _ => false,
-        };
-        if tuple {
-            if let Some([item, Expr::EllipsisLiteral(_)]) =
-                slice.as_tuple_expr().map(|t| t.elts.as_slice())
-            {
-                return self.expression(item, Need::Leaf);
-            }
-        }
-        let form = match target {
-            TypeRef::External(name) => match self.proof.forms.get(&name) {
-                Some(
-                    form @ (Form::Callable | Form::Union | Form::TypeArgument | Form::Generic),
-                ) => *form,
-                _ if operands::collections()
-                    .any(|(path, kind)| path == name && kind.supports(role)) =>
-                {
-                    Form::Generic
+            (Some("typing.Annotated" | "typing_extensions.Annotated"), Expr::Tuple(items)) => {
+                for (index, item) in items.elts.iter().enumerate() {
+                    self.expression(item, index != 0);
                 }
-                _ => return false,
-            },
-            _ => Form::Generic,
-        };
-        form.arguments(slice, |arg, role| self.expression(arg, role))
+            }
+            _ => self.expression(slice, false),
+        }
     }
 }
 
@@ -305,17 +331,11 @@ fn admitted<'s>(
             if !type_alias(&node.annotation, reading) {
                 return Some((vec![name], None, None, !constant(value, reading, stated)));
             }
-            let written = match value {
-                Expr::Name(_) | Expr::Attribute(_) => scan.text(Some(value)),
-                Expr::Subscript(_) | Expr::BinOp(_) => scan.written_text(Some(value)),
-                _ => return Some((vec![name], None, None, true)),
-            };
-            let Ok(Some(text)) = written else {
-                return Some((vec![name], None, None, true));
-            };
+            // Keep every written declaration. An unreadable form gets the cause `opaque operand`.
             if reading.bound.sole(name, statement.start()) {
                 aliases.push(Alias { name, value });
             }
+            let text = scan.module.text()[Module::span(value)].to_owned();
             Some((
                 vec![name],
                 Some(SymbolCategory::TypeAlias),

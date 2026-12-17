@@ -5,6 +5,18 @@
 use super::annotation_held;
 
 #[test]
+fn dataclass_fields_keep_their_arity_check() {
+    for (field, held) in [("typing.List[int]", false), ("typing.List[int, str]", true)] {
+        let source = format!("import typing\nfrom dataclasses import dataclass\n@dataclass\nclass Value:\n    x: {field}");
+        assert_eq!(
+            annotation_held("3.11.0", &source, "Value", &[]),
+            held,
+            "{field}"
+        );
+    }
+}
+
+#[test]
 fn composed_aliases_need_every_part() {
     let source = "from .facade import Item\nPair = tuple[Item, int]\nValue = list[Pair] | None";
     let facade = ("src/app/facade.py", "from .items import Row as Item");
