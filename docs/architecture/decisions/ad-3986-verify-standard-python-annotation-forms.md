@@ -21,6 +21,17 @@ literal metadata in exported `Annotated` aliases. Require a single string
 argument for `TypeVar`. A package requirement does not prove the installed
 `typing_extensions` implementation. Keep that hold.
 
+For #2714, use the same single-string proof for `ParamSpec` and `TypeVarTuple`.
+Require a string and a visible builtin type for `NewType`. Reject keywords and unproven bases.
+Check the operands of `Union`, `Optional`, `Unpack` and the parameter form of `Callable`.
+These checks use the same import, binding order and library integrity evidence as `TypeVar`.
+
+A subscript can pass a key to user code. Treating every `Callable[P, int]` as an escape
+also invalidates the proof for `P` and its constructor. Keep named keys of module-level
+annotated assignments pending while the reader checks the complete expressions.
+If any result lacks proof, restore all pending escapes and recompute once with those vetoes.
+Other writes and escapes always apply. An unproven operation can withhold proof for another alias.
+
 Require one direct dataclass decorator with literal boolean options.
 With no base or keyword, the metaclass is `type`. This matters for slots:
 a custom metaclass can return `Any` on the second construction (CPython 3.11).
