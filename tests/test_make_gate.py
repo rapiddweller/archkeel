@@ -75,6 +75,57 @@ def test_workflow_inventory_has_only_the_reviewed_triggers() -> None:
     assert found == expected
 
 
+def _group(block: str, indent: str) -> tuple[str, str] | None:
+    found = re.search(
+        rf"^{indent}concurrency:\n{indent}  group: (.+)\n{indent}  cancel-in-progress: (.+)\n",
+        block,
+        re.MULTILINE,
+    )
+    return (found[1], found[2]) if found else None
+
+
+def test_each_workflow_follows_the_concurrency_standard() -> None:
+    """AD-4402: one run of each type for each ref; only the two owner exceptions finish."""
+    found = {}
+    for path in sorted((ROOT / ".github/workflows").glob("*.yml")):
+        head = path.read_text().split("\njobs:\n", 1)[0]
+        jobs = {job: _group(body, "    ") for job, body in _jobs(path.name).items()}
+        found[path.name] = (_group(head, ""), {job: group for job, group in jobs.items() if group})
+    run = "${{ github.workflow }}-${{ github.ref }}"
+    ci_jobs = {
+        job: (f"{run}-{job}", "true") for job in ("lint", "area-checks", "native-wheels", "check")
+    }
+    ci_jobs["publish-main-build"] = ("main-build-publish-${{ github.ref }}", "false")
+    assert set(_jobs("ci.yml")) == set(ci_jobs)
+    assert found == {
+        "area-checks.yml": (None, {}),
+        "ci.yml": (None, ci_jobs),
+        # The literal name: a called workflow sees the name of its caller in `github.workflow`.
+        "full-verification.yml": (("full-verification-${{ github.ref }}", "true"), {}),
+        "native-wheels.yml": (None, {}),
+        "pr-gate.yml": (
+            (
+                "${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}",
+                "true",
+            ),
+            {},
+        ),
+        "release.yml": (
+            (f"{run}-${{{{ github.event_name }}}}", "${{ github.event_name == 'push' }}"),
+            {},
+        ),
+    }
+    # A group without the ref lets runs of other branches replace each other (main runs
+    # 50051319383, 50057809027 and 50059448234 were replaced by dispatches of a feature branch).
+    groups = [
+        g for head, jobs in found.values() for g in ([head] if head else []) + list(jobs.values())
+    ]
+    assert groups and all("github.ref" in group for group, _ in groups)
+    # The protected publications need the build of their own run, so a cancelled build skips them.
+    assert "    needs: native-wheels\n" in _jobs("ci.yml")["publish-main-build"]
+    assert "if: github.event_name == 'release'" in _jobs("release.yml")["publish"]
+
+
 def test_pr_and_manual_runs_keep_their_base_commit() -> None:
     gate = (ROOT / ".github/workflows/pr-gate.yml").read_text()
     areas = (ROOT / ".github/workflows/area-checks.yml").read_text()

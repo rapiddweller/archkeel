@@ -10,8 +10,10 @@ on:
 permissions:
   contents: read
 
+# AD-4402: a newer run of the same ref cancels the older run. The name is literal: when release.yml
+# calls this workflow, `github.workflow` is the name of the caller, and a shared group cancels the caller.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: full-verification-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

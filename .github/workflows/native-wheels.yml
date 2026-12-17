@@ -13,6 +13,8 @@ on:
 permissions:
   contents: read
 
+# AD-4402: no concurrency group here. The calling job owns the group of this workflow.
+
 jobs:
   # AD-317, AD-436: build each platform wheel on its own target, then install it alone and read
   # the verdicts of its core.

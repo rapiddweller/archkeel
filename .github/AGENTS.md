@@ -17,3 +17,22 @@ Run hosted checks for a PR with the existing workflows.
 No label or edit trigger may start `pr-gate.yml`: a skipped run replaces the required `PR gate` check (AD-1061).
 
 Every PR text follows [pull_request_template.md](pull_request_template.md). It is the merge baseline: the first section is "## Explained simply".
+
+## Concurrency: one run of each type for each ref
+
+Owner decision of 2026-12-17 ([AD-4402](../docs/architecture/decisions/ad-4402-one-run-of-each-type-for-each-ref.md)).
+Each branch, tag or pull request runs at most one run of the same workflow and event type.
+A newer run cancels the older run and every job in it.
+
+1. Write one workflow-level group: `${{ github.workflow }}-<ref or PR number>`, with `cancel-in-progress: true`.
+   Each group contains the ref. A group without it lets a run of another branch replace or cancel the run.
+2. A workflow that another workflow calls and that also runs alone (Full) writes its own literal name in the group.
+   In a called workflow, `github.workflow` is the name of the caller, and a shared group cancels the caller.
+3. A reusable workflow (`workflow_call` only) has no group. The calling job owns it.
+4. A job that must never be cancelled does not rely on a workflow-level group: that group cancels the whole run.
+   Such a workflow puts the group on each job instead (`${{ github.workflow }}-${{ github.ref }}-<job>`, cancel),
+   and the protected job gets its own group without cancel. The protected job needs the build of its own run,
+   so a cancelled build skips it.
+5. Protected jobs, as the owner decided: `publish-main-build` of `ci.yml` (group `main-build-publish-<ref>`) and the PyPI
+   `publish` of `release.yml`. The PyPI upload runs in its own run (event `release`), so `release.yml` adds the
+   event to its group and cancels only push runs.
