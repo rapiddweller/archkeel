@@ -25,7 +25,7 @@ pub(crate) struct DartParser {
     parser: Parser,
     /// The share of the work limit that the sites of the last source used, in thousandths.
     pub(crate) work_permille: u64,
-    /// Read the written call sites too (AD-2880).
+    /// Read the written call sites too (AD-2883).
     pub(crate) call_sites: bool,
 }
 

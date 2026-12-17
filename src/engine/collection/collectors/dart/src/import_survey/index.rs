@@ -30,7 +30,7 @@ pub(crate) struct Index<'a> {
     pub(crate) sources: &'a [Source],
     pub(crate) syntax: Vec<Option<Syntax>>,
     pub(crate) declarations: Vec<Vec<Declaration>>,
-    /// The written call sites of each source (AD-2880).
+    /// The written call sites of each source (AD-2883).
     pub(crate) calls: Vec<Vec<CallSite>>,
     pub(crate) kinds: Vec<Kind>,
     pub(crate) by_rel: HashMap<&'a str, usize>,

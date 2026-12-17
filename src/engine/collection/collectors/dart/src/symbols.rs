@@ -126,7 +126,7 @@ pub(crate) fn records(
     records
 }
 
-/// The method records of one class-like: `parent` is its header and its id (AD-2880).
+/// The method records of one class-like: `parent` is its header and its id (AD-2883).
 fn method_records(
     methods: &[Method],
     source: &crate::discover::Source,

@@ -7,7 +7,7 @@
 //! gap for each case that the survey does not prove.
 //!
 //! The survey publishes explicit class, enum, function and method symbols, imports, unknowns and
-//! the written call sites without targets (AD-2880). References and dependency symbols remain
+//! the written call sites without targets (AD-2883). References and dependency symbols remain
 //! unsupported.
 
 pub(crate) mod binding;
@@ -71,7 +71,7 @@ pub(crate) struct Survey {
     /// Sorted by id; `targets` holds one target for each record, in the same order.
     pub imports: Vec<Record<ImportFact>>,
     pub symbols: Vec<Record<SymbolFact>>,
-    /// Sorted by id: one unresolved record for each written call (AD-2880).
+    /// Sorted by id: one unresolved record for each written call (AD-2883).
     pub calls: Vec<Record<CallFact>>,
     /// The target of each import record, in the order of `imports`.
     pub targets: Vec<Target>,

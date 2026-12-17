@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 //! The request and the typed reply of the survey (AD-454). The reply declares the sections
-//! `symbols`, `imports`, `unknowns` and `calls` (AD-796, AD-2880).
+//! `symbols`, `imports`, `unknowns` and `calls` (AD-796, AD-2883).
 
 use archkeel_facts::envelope::validation::{InterfaceNeed, Registered};
 use archkeel_facts::envelope::{
@@ -17,7 +17,7 @@ use archkeel_wire::stream::{Head, SectionSink, Tail};
 use super::survey;
 
 /// The sections of the survey reply, in their order (AD-796). `calls` is last: a reply without
-/// call sites leaves it out (AD-2880).
+/// call sites leaves it out (AD-2883).
 const SURVEY_SECTIONS: [SectionName; 4] = [
     SectionName::Symbols,
     SectionName::Imports,
@@ -46,7 +46,7 @@ pub fn decode(payload: &[u8]) -> Result<DartRequest, String> {
 
 /// The typed reply of one request: explicit symbols, imports and unknowns.
 /// `provenance` names the build of the caller. `call_sites` adds the `calls` section: only source
-/// navigation reads it, and on a large package it is ten times the rest of the reply (AD-2880).
+/// navigation reads it, and on a large package it is ten times the rest of the reply (AD-2883).
 pub fn typed_reply(
     request: &DartRequest,
     provenance: Provenance,

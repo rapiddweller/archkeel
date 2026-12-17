@@ -132,19 +132,19 @@ pub(crate) enum DeclarationBody {
         methods: Vec<Method>,
     },
     FunctionAlias,
-    /// A top-level function with a body or an `external` one (AD-2880).
+    /// A top-level function with a body or an `external` one (AD-2883).
     Function,
 }
 
 /// A method of a class, an enum or a mixin, as written: no getter, setter, operator or
-/// constructor (AD-2880).
+/// constructor (AD-2883).
 pub(crate) struct Method {
     pub name: String,
     pub site: Span,
     pub is_static: bool,
 }
 
-/// One written call: a call, a cascade call or an instance creation (AD-2880). No target is read.
+/// One written call: a call, a cascade call or an instance creation (AD-2883). No target is read.
 pub(crate) struct CallSite {
     /// The callee as written, for example `a.b`, `..d` or `new A.n`.
     pub expression: String,

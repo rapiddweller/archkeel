@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 // Consumer: the source navigation of AD-4407, which binds a call record to a function or method
-// record of the same reply (AD-2880).
+// record of the same reply (AD-2883).
 
 use archkeel_facts::nullable::Nullable;
 use archkeel_facts::vocab::{MethodKind, Status};
@@ -120,7 +120,7 @@ fn each_written_call_is_unresolved_and_names_its_scope() {
 
 #[test]
 fn a_reply_without_call_sites_keeps_the_sections_of_verification() {
-    // AD-2880: no rule reads a Dart call, so a verification scan does not pay for the calls.
+    // AD-2883: no rule reads a Dart call, so a verification scan does not pay for the calls.
     let reply = reply_with(
         &[("pubspec.yaml", "name: shop\n"), ("lib/cart.dart", SHOP)],
         false,

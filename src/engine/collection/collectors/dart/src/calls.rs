@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Call facts from the written Dart call sites (AD-2880). Each call is unresolved: the survey
+//! Call facts from the written Dart call sites (AD-2883). Each call is unresolved: the survey
 //! reads no target, so it claims none.
 
 use std::collections::HashMap;
