@@ -39,6 +39,7 @@
         "contract.run_edit",
         "process.installed_version",
         "process.locate_core",
+        "process.pip_install_command",
         "scan.explorer_scan",
         "scan.use_discovery"
       ],

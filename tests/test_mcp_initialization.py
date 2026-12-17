@@ -4,6 +4,7 @@
 """MCP startup must answer before the first live snapshot exists."""
 
 import asyncio
+import shlex
 import sys
 from pathlib import Path
 from threading import Event
@@ -13,8 +14,10 @@ from mcp_recording import record_server
 from mcp_support import make_repo
 
 from archkeel.exchange import core_binary
+from archkeel.exchange.core_binary import INSTALL_COMMAND, pip_install_command
 from archkeel.explorer.mcp import server as explorer_mcp
 from archkeel.explorer.mcp import session as explorer_mcp_session
+from archkeel.explorer.mcp.diagnostics import diagnostic_entry
 from archkeel.explorer.publish import prepare as publisher
 from archkeel.explorer.query.dispatch import populate
 from archkeel.explorer.query.projections import ProjectionCache
@@ -188,3 +191,20 @@ def test_pinned_snapshot_is_immediately_readable(tmp_path: Path, monkeypatch: py
         sys, "argv", ["archkeel-mcp", "--root", str(tmp_path), "--snapshot", str(path)]
     )
     explorer_mcp.main()
+
+
+def test_a_missing_mcp_extra_names_the_running_interpreter_before_the_uv_tool(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setitem(sys.modules, "fastmcp", None)
+    monkeypatch.setattr(sys, "argv", ["archkeel-mcp", "--code", "--root", "."])
+    with pytest.raises(SystemExit) as exit_info:
+        explorer_mcp.main()
+    assert exit_info.value.code == 2
+    exit_text = capsys.readouterr().err
+    recovery = str(diagnostic_entry("missing_optional_dependency")["recovery"])
+    for text in (exit_text, recovery):
+        assert pip_install_command(shlex.quote(sys.executable)) in text
+        assert text.index(pip_install_command(shlex.quote(sys.executable))) < text.index(
+            INSTALL_COMMAND
+        )
