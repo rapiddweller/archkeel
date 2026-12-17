@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""Add the next six tested wheels to the main build; prune builds past the newest 30 (AD-863)."""
+"""Publish the six tested wheels of a main push; keep the newest 30 builds (AD-863, AD-4401)."""
 
 import hashlib
 import json
@@ -132,6 +132,26 @@ def remove(repo: str, asset: dict) -> None:
     command("gh", "api", "-X", "DELETE", f"repos/{repo}/releases/assets/{asset['id']}")
 
 
+def notes_of(sha: str, date: str, version: str, wheels: list[str], run: str) -> str:
+    # hatch-vcs makes `<next>.devN+g<sha>`. Its `.dev0` is the lowest version of the line.
+    floor = version.partition(".dev")[0] + ".dev0"
+    exact = f"'archkeel[mcp]=={version}'"
+    newest = f"'archkeel[mcp]>={floor}'"
+    uv = f"uv tool install --no-build-package archkeel --find-links {LINKS}"
+    pip = f"pip install --only-binary=archkeel --find-links {LINKS}"
+    return (
+        "Latest main build, not a release. Each wheel was built, installed and run on its target.\n"
+        "Full verification and release acceptance are separate and do not gate this build.\n\n"
+        f"Commit: {sha}\nDate: {date}\nVersion: {version}\nRun: {run}\n\n"
+        + "".join(f"- {name}\n" for name in wheels)
+        + f"\n{SUMS} lists the digest of each wheel of the newest {KEEP} builds."
+        + " The older builds stay under their own names.\n\n"
+        + f"Install exactly this build:\n\n```sh\n{uv} {exact}\n{pip} {exact}\n```\n\n"
+        + f"Install the newest main build:\n\n```sh\n{uv} {newest}\n{pip} {newest}\n```\n\n"
+        + "These commands never build archkeel from source.\n"
+    )
+
+
 def main() -> None:
     sha = os.environ["GITHUB_SHA"]
     repo = os.environ["GITHUB_REPOSITORY"]
@@ -215,15 +235,8 @@ def main() -> None:
 
     date = command("git", "show", "-s", "--format=%cI", sha).strip()
     notes = Path("dist/notes.txt")
-    notes.write_text(
-        f"Development build, not a release.\n\nCommit: {sha}\nDate: {date}\n\n"
-        + "".join(f"- {name}\n" for name in sorted(final))
-        + f"\nThe newest {KEEP} builds stay under their own names; SHA256SUMS lists them all.\n"
-        + "Pin one exact version: `archkeel==<version>` with the same `--find-links`.\n"
-        + f"\n```sh\npip install --pre --find-links {LINKS} archkeel\n"
-        + f"uv tool install --prerelease allow --find-links {LINKS} archkeel\n```\n",
-        encoding="utf-8",
-    )
+    run = f"{os.environ['GITHUB_SERVER_URL']}/{repo}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
+    notes.write_text(notes_of(sha, date, current, sorted(final), run), encoding="utf-8")
     command(
         "gh",
         "release",

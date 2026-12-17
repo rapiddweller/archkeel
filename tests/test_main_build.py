@@ -31,7 +31,7 @@ def _git(root: Path, *args: str) -> str:
 
 
 def _wheel(path: Path, sha: str, tag: str, payload: bytes, version: str | None = None) -> None:
-    version = version or f"4.0.2.dev{sha[0]}+g{sha[:9]}"
+    version = version or f"5.0.0.dev{sha[0]}+g{sha[:9]}"
     with zipfile.ZipFile(path / f"archkeel-{version}-{tag}.whl", "w") as archive:
         archive.writestr(f"archkeel-{version}.dist-info/METADATA", f"Version: {version}\n")
         archive.writestr("payload", payload)
@@ -55,7 +55,7 @@ class Hub:
         self.calls: list[tuple[str, ...]] = []
         for tag in sorted(build.TAGS):
             self._add(
-                f"archkeel-4.0.2.dev{first[0]}+g{first[:9]}-{tag}.whl", b"old " + tag.encode()
+                f"archkeel-5.0.0.dev{first[0]}+g{first[:9]}-{tag}.whl", b"old " + tag.encode()
             )
         self._add(build.SUMS, b"old sums")
         self._add(FOREIGN, b"not ours")
@@ -142,6 +142,8 @@ def hub(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Hub:
         shas.append(_git(tmp_path, "rev-parse", "HEAD"))
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("GITHUB_REPOSITORY", REPO)
+    monkeypatch.setenv("GITHUB_SERVER_URL", "https://github.com")
+    monkeypatch.setenv("GITHUB_RUN_ID", "42")
     state = Hub(tmp_path, shas[0])
     state.commits = shas
     monkeypatch.setattr(build, "command", state.command)
@@ -168,7 +170,7 @@ def _wheels(hub: Hub) -> set[str]:
 
 def _build_of(hub: Hub, number: int) -> set[str]:
     sha = hub.commits[number]
-    return {n for n in hub.names() if n.startswith(f"archkeel-4.0.2.dev{sha[0]}+g{sha[:9]}")}
+    return {n for n in hub.names() if n.startswith(f"archkeel-5.0.0.dev{sha[0]}+g{sha[:9]}")}
 
 
 def _assert_clean(hub: Hub, number: int, kept: tuple[int, ...] = (0,)) -> None:
@@ -185,7 +187,15 @@ def _assert_clean(hub: Hub, number: int, kept: tuple[int, ...] = (0,)) -> None:
     assert {n: "sha256:" + d for n, d in listed.items()} == {n: names[n] for n in _wheels(hub)}
     assert hub.body.count(f"Commit: {sha}") == 1
     assert hub.tag == sha
-    assert build.LINKS in hub.body and re.search(r"^Commit: [0-9a-f]{40}$", hub.body, re.M)
+    assert re.search(r"^Commit: [0-9a-f]{40}$", hub.body, re.M)
+    version = f"5.0.0.dev{sha[0]}+g{sha[:9]}"
+    assert f"Version: {version}\n" in hub.body
+    assert f"Run: https://github.com/{REPO}/actions/runs/42\n" in hub.body
+    assert all(f"- {name}\n" in hub.body for name in _build_of(hub, number))
+    for pin in (f"'archkeel[mcp]=={version}'", "'archkeel[mcp]>=5.0.0.dev0'"):
+        uv = f"uv tool install --no-build-package archkeel --find-links {build.LINKS} {pin}\n"
+        pip = f"pip install --only-binary=archkeel --find-links {build.LINKS} {pin}\n"
+        assert uv in hub.body and pip in hub.body
 
 
 def test_a_new_build_adds_its_wheels_and_keeps_the_older_ones(
@@ -253,6 +263,36 @@ def test_an_older_run_does_not_replace_a_newer_build(
     _publish(hub, monkeypatch, 1)
     assert (hub.names(), hub.body, hub.tag) == before
     assert hub.mutations == 0
+
+
+def test_runs_that_finish_out_of_order_never_move_the_build_back(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Builds of commits 1, 2 and 3 finish in the order 3, 1, 2. Only commit 3 is published.
+    _publish(hub, monkeypatch, 3)
+    before = (hub.names(), hub.body, hub.tag)
+    hub.mutations = 0
+    _publish(hub, monkeypatch, 1)
+    _publish(hub, monkeypatch, 2)
+    assert (hub.names(), hub.body, hub.tag) == before
+    assert hub.mutations == 0
+    _assert_clean(hub, 3, (0,))
+
+
+def test_a_run_without_all_six_wheels_leaves_the_complete_set(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A failed platform job uploads no wheel, so the publisher gets five.
+    _publish(hub, monkeypatch, 1)
+    before = (hub.names(), hub.body, hub.tag)
+    next((hub.root / "dist").glob("*win_amd64.whl")).unlink()
+    for wheel in (hub.root / "dist").glob("*.whl"):
+        wheel.rename(wheel.with_name(wheel.name.replace(hub.commits[1][:9], hub.commits[2][:9])))
+    monkeypatch.setenv("GITHUB_SHA", hub.commits[2])
+    hub.calls.clear()
+    with pytest.raises(ValueError, match="six wheels"):
+        build.main()
+    assert hub.calls == [] and (hub.names(), hub.body, hub.tag) == before
 
 
 @pytest.mark.parametrize("partial", [False, True])
@@ -352,7 +392,7 @@ def test_a_bad_candidate_is_refused_before_any_call(
     dist = hub.root / "dist"
     dist.mkdir()
     for tag in sorted(build.TAGS)[: 5 if damage == "missing" else 6]:
-        version = f"4.0.2.dev1+g{'f' * 9}" if damage == "other commit" else None
+        version = f"5.0.0.dev1+g{'f' * 9}" if damage == "other commit" else None
         _wheel(dist, sha, tag, b"x", version)
     if damage == "other version":
         wheel = next(dist.glob("*.whl"))
@@ -381,3 +421,20 @@ def test_the_release_must_stay_a_published_pre_release(
     with pytest.raises(ValueError, match="pre-release"):
         _publish(hub, monkeypatch, 1)
     assert hub.mutations == 0
+
+
+def test_each_main_push_builds_and_publishes_without_full() -> None:
+    text = (Path(__file__).parents[1] / ".github/workflows/ci.yml").read_text()
+    head, jobs = text.split("\njobs:\n", 1)
+    # A started run finishes; the newest waiting run replaces an older one (AD-674, AD-4401).
+    assert "  push:\n    branches: [main]\n" in head and "paths" not in head
+    assert "  group: ci-main\n  cancel-in-progress: false\n" in head
+    assert "  native-wheels:\n    uses: ./.github/workflows/native-wheels.yml\n" in jobs
+    publish = jobs.split("  publish-main-build:\n", 1)[1].split("\n  check:\n", 1)[0]
+    assert "    needs: native-wheels\n" in publish
+    assert (
+        "if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish)"
+        in publish
+    )
+    assert "group: main-build-publish\n      cancel-in-progress: false\n" in publish
+    assert "run: python3 tools/publish_main_build.py\n" in publish

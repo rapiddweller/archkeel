@@ -1,5 +1,7 @@
-name: Publish release to PyPI
+name: Release
 
+# AD-4401: a version tag ends with a draft GitHub release. PyPI gets the files only when the owner
+# publishes that draft. PyPI trusts this file name and the environment `pypi`: keep both.
 on:
   push:
     tags:
@@ -9,6 +11,10 @@ on:
       - "v[0-9]+.[0-9]+.[0-9]+"
       - "v[0-9]+.[0-9]+.[0-9]+rc[0-9]+"
       - "v[0-9]+.[0-9]+.[0-9]+[ab][0-9]+"
+  # The owner's click starts this event. A release that GITHUB_TOKEN publishes starts no workflow,
+  # so the draft job cannot start a PyPI upload by mistake.
+  release:
+    types: [published]
 
 concurrency:
   group: release-${{ github.ref }}
@@ -17,6 +23,7 @@ concurrency:
 
 jobs:
   verify:
+    if: github.event_name == 'push'
     uses: ./.github/workflows/full-verification.yml
     # The upper limit for the jobs of Full: a called job cannot ask for more than its caller gives.
     # Only `verified` asks for `actions: read`.
@@ -152,25 +159,53 @@ jobs:
           path: dist/
           if-no-files-found: error
 
-      - name: Upload plugin archive and checksum
+      # SHA256SUMS of the release lists the archive, so its own checksum file stays in the build.
+      - name: Upload plugin archive
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: plugin-release
-          path: |
-            build/plugin-release/*.zip
-            build/plugin-release/*.zip.sha256
+          path: build/plugin-release/*.zip
           if-no-files-found: error
 
-  publish:
+  draft:
     needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Check out the verified release source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download distributions
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: dist
+          path: dist/
+
+      - name: Download plugin archive
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: plugin-release
+          path: build/plugin-release/
+
+      - name: Create the draft release with every asset and stop
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -m tools.publish_release draft
+
+  # The owner publishes the draft. This job builds nothing: it uploads the draft's own files.
+  publish:
+    if: github.event_name == 'release'
     runs-on: ubuntu-24.04
     environment:
       name: pypi
     permissions:
-      contents: write
+      contents: read
       id-token: write
     steps:
-      - name: Check out the verified release source
+      - name: Check out the release commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -181,22 +216,17 @@ jobs:
           enable-cache: false
           version: "0.12.13"
 
-      - name: Download distributions
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          name: dist
-          path: dist/
-
-      - name: Download plugin archive and checksum
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          name: plugin-release
-          path: build/plugin-release/
+      - name: Download and check the published release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -m tools.publish_release fetch
 
       - name: Generate attestations
         uses: astral-sh/attest-action@f589a42a7efb6fe400b4f400de60b4bc90390027 # v0.0.6
 
-      - name: Verify draft assets, publish to PyPI, then publish the same GitHub release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python -m tools.publish_release
+      - name: Upload exactly the checked distributions to PyPI
+        run: |
+          uv publish --trusted-publishing always \
+            --check-url https://pypi.org/simple \
+            --publish-url https://upload.pypi.org/legacy/ \
+            dist/*.whl dist/*.tar.gz
