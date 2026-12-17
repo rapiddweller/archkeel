@@ -326,11 +326,11 @@ fn targets(files: &[(&str, &str)], name: &str) -> Vec<(String, Vec<String>)> {
                 .qualified_name
                 .unwrap_or_default()
                 .to_owned();
-            let bases = data
-                .base_declarations
-                .iter()
-                .flat_map(|base| base.targets.clone())
-                .collect();
+            let mut bases = Vec::new();
+            for base in &data.base_declarations {
+                assert_eq!(base.candidates_truncated, Some(false));
+                bases.extend(base.targets.iter().cloned());
+            }
             all.push((name, bases));
         }
     }

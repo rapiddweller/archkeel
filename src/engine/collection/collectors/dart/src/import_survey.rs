@@ -6,8 +6,9 @@
 //! fact of each library, the owner of each part, the import records with their targets and a
 //! gap for each case that the survey does not prove.
 //!
-//! The survey publishes explicit class and enum symbols, imports and unknowns. Calls,
-//! references and dependency symbols remain unsupported.
+//! The survey publishes explicit class, enum, function and method symbols, imports, unknowns and
+//! the written call sites without targets (AD-2883). References and dependency symbols remain
+//! unsupported.
 
 pub(crate) mod binding;
 mod budget;
@@ -29,7 +30,7 @@ use archkeel_facts::envelope::{Coverage, Evidence, FileFact, Input, Target};
 use archkeel_facts::ids::FactId;
 use archkeel_facts::ids::ModuleName;
 use archkeel_facts::request::DartRequest;
-use archkeel_facts::{GapFact, ImportFact, Record, SymbolFact};
+use archkeel_facts::{CallFact, GapFact, ImportFact, Record, SymbolFact};
 use archkeel_source::SourceTree;
 
 use crate::characters::is_blank;
@@ -70,6 +71,8 @@ pub(crate) struct Survey {
     /// Sorted by id; `targets` holds one target for each record, in the same order.
     pub imports: Vec<Record<ImportFact>>,
     pub symbols: Vec<Record<SymbolFact>>,
+    /// Sorted by id: one unresolved record for each written call (AD-2883).
+    pub calls: Vec<Record<CallFact>>,
     /// The target of each import record, in the order of `imports`.
     pub targets: Vec<Target>,
     /// Sorted by id.
@@ -84,7 +87,7 @@ pub(crate) struct Survey {
 }
 
 /// The survey of `request`. An error is a refusal of the whole request, never a partial survey.
-pub(crate) fn survey(request: &DartRequest) -> Result<Survey, String> {
+pub(crate) fn survey(request: &DartRequest, call_sites: bool) -> Result<Survey, String> {
     let roots = scan_roots(&request.scope.roots);
     let mut source_tree = SourceTree::open_root(&request.source.root)?;
     let found = discover(
@@ -108,7 +111,7 @@ pub(crate) fn survey(request: &DartRequest) -> Result<Survey, String> {
     let root = &request.source.root;
     let own = (found.package_name.as_str(), found.package_dir.as_str());
     let config = config::config_gaps(&mut source_tree, root, own, &mut gaps);
-    let mut index = parse_sources(&found, &mut gaps)?;
+    let mut index = parse_sources(&found, call_sites, &mut gaps)?;
     let (packages, map) =
         package::package_gaps(&mut source_tree, &found, &roots, &index, &mut gaps);
     index.packages = map;
@@ -127,6 +130,11 @@ pub(crate) fn survey(request: &DartRequest) -> Result<Survey, String> {
         })
         .collect();
     let symbols = crate::symbols::records(&index, &owners, &mut gaps);
+    let calls = if call_sites {
+        crate::calls::records(&index, &owners, &symbols, &mut gaps)
+    } else {
+        Vec::new()
+    };
     let unknowns: Vec<Record<GapFact>> = gaps.records.into_values().collect();
     #[cfg(test)]
     let named = gaps
@@ -154,6 +162,7 @@ pub(crate) fn survey(request: &DartRequest) -> Result<Survey, String> {
         parts,
         imports: built.imports,
         symbols,
+        calls,
         targets: built.targets,
         unknowns,
         #[cfg(test)]
@@ -172,8 +181,13 @@ fn with_config(mut inputs: Vec<Input>, config: Option<Input>, packages: Vec<Inpu
 
 /// Parse the directives of each source within the budget and give each source its kind. The
 /// parse gaps are added to `gaps`; a concern of a URI that is not a plain string gets its name.
-fn parse_sources<'a>(found: &'a Discovery, gaps: &mut Gaps) -> Result<Index<'a>, String> {
+fn parse_sources<'a>(
+    found: &'a Discovery,
+    call_sites: bool,
+    gaps: &mut Gaps,
+) -> Result<Index<'a>, String> {
     let mut parser = DartParser::new()?;
+    parser.call_sites = call_sites;
     let mut budget = budget::Budget::default();
     let collided: Vec<&str> = found
         .problems
@@ -183,6 +197,7 @@ fn parse_sources<'a>(found: &'a Discovery, gaps: &mut Gaps) -> Result<Index<'a>,
         .collect();
     let mut syntax = Vec::with_capacity(found.sources.len());
     let mut declarations = Vec::with_capacity(found.sources.len());
+    let mut calls = Vec::with_capacity(found.sources.len());
     let mut kinds = Vec::with_capacity(found.sources.len());
     for source in &found.sources {
         if let Err(reason) = budget.charge(&source.content) {
@@ -194,11 +209,19 @@ fn parse_sources<'a>(found: &'a Discovery, gaps: &mut Gaps) -> Result<Index<'a>,
             );
             syntax.push(None);
             declarations.push(Vec::new());
+            calls.push(Vec::new());
             kinds.push(Kind::Unknown);
             continue;
         }
-        let (parsed, loader, mirrors, found_declarations) = parser.directives(&source.content);
+        let crate::parse::Parsed {
+            syntax: parsed,
+            loader,
+            mirrors,
+            declarations: found_declarations,
+            calls: found_calls,
+        } = parser.directives(&source.content);
         declarations.push(found_declarations);
+        calls.push(found_calls);
         for operation in &loader {
             gaps.named(
                 GapName::Isolate,
@@ -253,6 +276,7 @@ fn parse_sources<'a>(found: &'a Discovery, gaps: &mut Gaps) -> Result<Index<'a>,
             .collect(),
         syntax,
         declarations,
+        calls,
         kinds,
         packages: package_map::PackageMap::default(),
     })

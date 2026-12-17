@@ -169,6 +169,7 @@ impl Ready {
                 &request.dart()?,
                 archkeel_dart_collector::provenance(),
                 version,
+                explorer,
             )
             .map(|reply| (reply, Some(CollectionState::Complete), no_navigation))
             .map_err(Into::into),
