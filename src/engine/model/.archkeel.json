@@ -3225,7 +3225,7 @@
     },
     {
       "component": "native-facts",
-      "rationale": "Build typed evidence with shared identities and library exports. Relate compiler bindings to declarations and retain missing evidence across builds (AD-4030). Carry call and reference reasons to the symbol edge for diagnosis only (AD-4054). Keep console evidence on the linked public item (AD-4061).",
+      "rationale": "Build typed evidence with shared identities and library exports. Relate compiler bindings to declarations and retain missing evidence across builds (AD-4030). Carry call and reference reasons to the symbol edge for diagnosis only (AD-4054). Keep console evidence on the linked public item (AD-4061). The architect confirmed this in the review of #2871, 17 December 2026.",
       "decided_by": "architect",
       "through": [
         "identifiers",

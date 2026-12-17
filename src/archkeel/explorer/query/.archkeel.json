@@ -118,7 +118,7 @@
     },
     {
       "component": "shell-verification",
-      "rationale": "Read published findings and coverage without changing verdicts; architect approved shell components, December 2026.",
+      "rationale": "Read published findings and coverage without changing verdicts; architect approved shell components, December 2026. The architect confirmed this in the review of #2871, 17 December 2026.",
       "decided_by": "agent",
       "through": [
         "findings.dict_list",

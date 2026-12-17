@@ -1,5 +1,7 @@
 # AD-4421: Retain limitations as non-verdict evidence
 
+**Status.** Owner decision. The architect approved all 11 contract changes listed below in the review of #2871, on 17 December 2026. The entries keep `decided_by: "agent"`.
+
 ## Decision
 
 Architect decision of 17 December 2026: keep what a producer could not state as evidence.
@@ -35,9 +37,9 @@ changing a verdict.
 - A declaration rule that needs the fact stays UNKNOWN. That path is unchanged.
 - Removing all limitations never strengthens a result. Eval does not read them.
 
-## Architect confirmation needed
+## Architect confirmation
 
-New grants, all `decided_by: "agent"`:
+The architect confirmed these grants on 17 December 2026. Each rationale that carries a rationale field says so. All stay `decided_by: "agent"`:
 
 - Rule `NATIVE-EVAL-NO-LIMITATIONS` (root contract).
 - `native-facts` types `Limitation`, `Cause`, `TypescriptCause`; field `Facts.limitations`.
