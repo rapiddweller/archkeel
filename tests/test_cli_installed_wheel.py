@@ -165,7 +165,8 @@ def test_installed_wheel_reads_the_test_patterns(installed: Installed) -> None:
         [
             str(python),
             "-c",
-            "from pathlib import PurePath; from archkeel.source_paths import matches_test_path; "
+            "from pathlib import PurePath; "
+            "from archkeel.explorer.records.source_paths import matches_test_path; "
             "assert matches_test_path(PurePath('tests/example.py')); "
             "assert not matches_test_path(PurePath('src/example.py'))",
         ],
