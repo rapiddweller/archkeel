@@ -10,6 +10,7 @@ use archkeel_facts::data::{CallData, Declared};
 use archkeel_facts::envelope::{Evidence, Facts, FileFact, Reply, SectionName};
 use archkeel_facts::identity::{Part, stable_id};
 use archkeel_facts::ids::{EvidenceId, FactId};
+use archkeel_facts::limitation::{Cause, Limitation, TypescriptCause};
 use archkeel_facts::nested::VisibilityDetail;
 use archkeel_facts::nullable::Nullable;
 use archkeel_facts::vocab::{Area, EvidenceClass, Status};
@@ -297,7 +298,7 @@ impl Document {
             let problem = document
                 .gaps
                 .iter()
-                .map(|g| format!("{}: {}", g.cause, g.reason))
+                .map(|g| format!("{}: {}", g.cause.name(), g.reason))
                 .collect::<Vec<_>>()
                 .join("; ");
             return Err(format!("unexpected TypeScript call inventory: {problem}"));
@@ -358,7 +359,8 @@ impl Document {
             .collect();
         evidence.sort_by(|a, b| a.id.cmp(&b.id));
         facts.evidence.extend(evidence);
-        state_premise(facts, document, &self.provider);
+        facts.limitations = Some(limitations(document, &self.provider));
+        state_premise(facts, &self.provider);
         Ok(())
     }
 }
@@ -375,29 +377,86 @@ fn note(facts: &mut Facts, text: &str) {
     });
 }
 
-/// State what the run measured and what it could not state, in the premise of the scan.
-fn state_premise(facts: &mut Facts, document: &Declarations, provider: &Provider) {
-    let mut counts: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
-    for found in &document.gaps {
-        *counts.entry(found.cause).or_default() += 1;
+/// Retain what the run could not state, each with its cause and its place (AD-4421).
+fn limitations(document: &Declarations, provider: &Provider) -> Vec<Limitation> {
+    let version = provider.typescript;
+    // One compiler message is one limitation. A tolerated option error reaches us as an input error
+    // of the project, as a configuration diagnostic and as a program diagnostic: keep the coded one.
+    let mut seen = std::collections::HashSet::new();
+    let coded: Vec<Limitation> = provider
+        .configuration
+        .iter()
+        .map(|found| (TypescriptCause::CompilerInput, found))
+        .chain(
+            provider
+                .diagnostics
+                .iter()
+                .map(|found| (TypescriptCause::Diagnostic, found)),
+        )
+        .filter(|(_, found)| {
+            // The place is part of the identity: one message can stand at two places.
+            let place = found.at.as_ref().map(|at| (&at.file, at.line, at.column));
+            seen.insert((found.message.as_str(), place))
+        })
+        .map(|(cause, found)| Limitation {
+            producer_version: version.to_owned(),
+            cause: Cause::Typescript(cause),
+            reason: found.message.clone(),
+            code: Some(found.code.clone()),
+            file: found.at.as_ref().map(|at| at.file.clone()),
+            line: found.at.as_ref().map(|at| at.line),
+            column: found.at.as_ref().map(|at| at.column),
+            evidence_ids: Vec::new(),
+        })
+        .collect();
+    let gaps = document
+        .gaps
+        .iter()
+        .filter(|gap| {
+            !(gap.cause == TypescriptCause::CompilerInput
+                && coded.iter().any(|kept| kept.reason == gap.reason))
+        })
+        .map(|gap| Limitation {
+            producer_version: version.to_owned(),
+            cause: Cause::Typescript(gap.cause),
+            reason: gap.reason.clone(),
+            code: None,
+            file: gap.at.as_ref().map(|at| at.file().to_owned()),
+            line: gap.at.as_ref().map(Citation::line),
+            column: gap.at.as_ref().and_then(Citation::span).map(|at| at.column),
+            evidence_ids: Vec::new(),
+        });
+    let mut all: Vec<Limitation> = gaps.collect();
+    all.extend(coded);
+    all
+}
+
+/// State what the run measured and what it could not state, in the premise of the scan. The text
+/// derives from the retained limitations and replaces none of them.
+fn state_premise(facts: &mut Facts, provider: &Provider) {
+    let mut codes: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
+    let mut causes: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
+    for found in facts.limitations.iter().flatten() {
+        match &found.code {
+            Some(code) => *codes.entry(code).or_default() += 1,
+            None => *causes.entry(found.cause.name()).or_default() += 1,
+        }
     }
-    let diagnostics = &provider.diagnostics;
-    if !diagnostics.is_empty() {
-        let mut ranked: Vec<_> = diagnostics.iter().collect();
+    if !codes.is_empty() {
+        let mut ranked: Vec<_> = codes.iter().collect();
         ranked.sort_by(|left, right| right.1.cmp(left.1).then(left.0.cmp(right.0)));
-        let total: usize = diagnostics.values().sum();
-        let top: Vec<String> = ranked
+        let listed: Vec<String> = ranked
             .iter()
-            .take(5)
             .map(|(code, n)| format!("{code} x{n}"))
             .collect();
         let reason = format!(
-            "typescript_diagnostics: the project does not type-check: {total} diagnostics ({})",
-            top.join(", ")
+            "typescript_diagnostics: the project does not type-check: {} diagnostics ({})",
+            codes.values().sum::<usize>(),
+            listed.join(", ")
         );
         note(facts, &reason);
     }
-    let gaps: Vec<String> = counts
+    let gaps: Vec<String> = causes
         .iter()
         .map(|(cause, n)| format!("{n} {cause}"))
         .collect();

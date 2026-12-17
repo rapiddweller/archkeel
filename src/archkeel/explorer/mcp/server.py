@@ -28,6 +28,7 @@ from ..stories.library import list_stories, read_story, save_story
 from ..stories.library import story_template as template
 from .contract import contract_handlers
 from .diagnostics import missing_extra_recovery, session_diagnostics
+from .limitations import limitations_tool
 from .session import (
     _freshness_reason,
     _live_session,
@@ -313,6 +314,7 @@ def _verdict_tools(
     readings = (verdict, verify, findings, unknowns, windows, rules, proposals, verification)
     for operation in (*readings, engineering_review, relationship_review, rescan):
         server.tool(operation)
+    limitations_tool(server.tool, page)
     if active.mode in (_Mode.LIVE_PART, _Mode.LIVE_SYSTEM) and active.has_rescan_recipe():
         server.tool(active.comparison)
     server.tool(rule_catalog)

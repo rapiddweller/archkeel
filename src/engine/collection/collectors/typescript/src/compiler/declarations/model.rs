@@ -4,6 +4,7 @@
 
 //! Serialized declaration, call, and type evidence.
 
+use archkeel_facts::limitation::TypescriptCause;
 use archkeel_facts::type_shape::{Family, Unproven};
 use serde::Serialize;
 
@@ -26,7 +27,7 @@ pub(super) enum Citation {
 
 #[derive(Serialize)]
 pub(super) struct DeclarationGap {
-    pub(super) cause: &'static str,
+    pub(super) cause: TypescriptCause,
     pub(super) reason: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) at: Option<Citation>,

@@ -119,6 +119,7 @@ impl AdmittedFacts for Facts {
         validation::check(self)?;
         records::records(self, &index)?;
         records::written_sites(self, &index)?;
+        records::limitations(self, &index)?;
         call_witnesses::check(self, &index)
     }
 }
