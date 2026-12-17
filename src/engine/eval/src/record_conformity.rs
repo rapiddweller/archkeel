@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 use archkeel_contract::{DeclaredTypeSpec, EntityKind, VisibilityKind};
 use archkeel_model::{SymbolEntity, Symbols};
 
-use crate::signature_annotation::{annotation_of, short_name, text, Found, Language, Written};
+use crate::signature_annotation::{annotation_of, short_name, text, Dialect, Found, Written};
 
 pub(super) fn record_kind_holds(entity: &SymbolEntity, found: &mut Found) -> bool {
     if entity.kind == EntityKind::Enum {
@@ -29,7 +29,7 @@ pub(super) fn record_kind_holds(entity: &SymbolEntity, found: &mut Found) -> boo
 }
 
 pub(super) fn check_record(
-    language: Language,
+    language: Dialect<'_>,
     spec: &DeclaredTypeSpec,
     entity: &SymbolEntity,
     symbols: &Symbols,

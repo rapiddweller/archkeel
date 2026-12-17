@@ -11,12 +11,13 @@
 use archkeel_contract::DeclaredType;
 use archkeel_facts::type_shape::{Binding, Family, TypeShape};
 
-use crate::annotation_core::{all, builtin, short_name, Compared};
+use crate::annotation_core::{all, builtin, Compared};
+use crate::type_names::{Identity, Names};
 
 /// Compare a declared type with a written TypeScript type.
-pub(crate) fn compare(declared: &DeclaredType, found: &TypeShape) -> Compared {
+pub(crate) fn compare(declared: &DeclaredType, found: &TypeShape, names: &Names) -> Compared {
     match found {
-        TypeShape::Union { arms, .. } => return compare_union(declared, &flatten(arms)),
+        TypeShape::Union { arms, .. } => return compare_union(declared, &flatten(arms), names),
         found if holds_unknown(found) => return Compared::Unmapped,
         _ => {}
     }
@@ -30,9 +31,7 @@ pub(crate) fn compare(declared: &DeclaredType, found: &TypeShape) -> Compared {
         }
         DeclaredType::Name(_) if other(found) == Compared::Differ => Compared::Differ,
         DeclaredType::Name(name) => match found {
-            TypeShape::Named { binding, .. } if bound_name(binding) == Some(short_name(name)) => {
-                Compared::Same
-            }
+            TypeShape::Named { binding, .. } => compare_name(name, binding, names),
             _ => Compared::Unmapped,
         },
         DeclaredType::Optional(_) => other(found),
@@ -41,7 +40,7 @@ pub(crate) fn compare(declared: &DeclaredType, found: &TypeShape) -> Compared {
                 family: Family::Sequence,
                 args,
                 ..
-            } if args.len() == 1 => compare(inner, &args[0]),
+            } if args.len() == 1 => compare(inner, &args[0], names),
             _ => other(found),
         },
         DeclaredType::Map(key, value) => match found {
@@ -49,7 +48,10 @@ pub(crate) fn compare(declared: &DeclaredType, found: &TypeShape) -> Compared {
                 family: Family::Mapping,
                 args,
                 ..
-            } if args.len() == 2 => all([compare(key, &args[0]), compare(value, &args[1])]),
+            } if args.len() == 2 => all([
+                compare(key, &args[0], names),
+                compare(value, &args[1], names),
+            ]),
             _ => other(found),
         },
         DeclaredType::Tuple(items) => match found {
@@ -58,7 +60,7 @@ pub(crate) fn compare(declared: &DeclaredType, found: &TypeShape) -> Compared {
                 args,
                 ..
             } if args.len() == items.len() => {
-                all(items.iter().zip(args).map(|(w, h)| compare(w, h)))
+                all(items.iter().zip(args).map(|(w, h)| compare(w, h, names)))
             }
             TypeShape::Collection {
                 family: Family::Tuple,
@@ -72,23 +74,56 @@ pub(crate) fn compare(declared: &DeclaredType, found: &TypeShape) -> Compared {
 
 /// Compare a declared return type with the return type of a TypeScript `async` function: the
 /// compiler-proven `Promise<T>` wraps the type `T` that the declaration states.
-pub(crate) fn compare_async_return(declared: &DeclaredType, found: &TypeShape) -> Compared {
+pub(crate) fn compare_async_return(
+    declared: &DeclaredType,
+    found: &TypeShape,
+    names: &Names,
+) -> Compared {
     match found {
         TypeShape::Applied { head, args, .. } if is_library(head, "Promise") && args.len() == 1 => {
-            compare(declared, &args[0])
+            compare(declared, &args[0], names)
         }
         _ if other(found) == Compared::Differ => Compared::Differ,
         _ => Compared::Unmapped,
     }
 }
 
-/// The name of the symbol that the compiler bound, without the file or the package.
-fn bound_name(binding: &Binding) -> Option<&str> {
-    match binding {
-        Binding::Builtin { target }
-        | Binding::Defined { target, .. }
-        | Binding::Imported { target } => Some(target.rsplit('#').next().unwrap_or(target)),
-        Binding::Unproven { .. } => None,
+fn compare_name(name: &str, binding: &Binding, names: &Names) -> Compared {
+    let Some(identity) = names.identity(name) else {
+        return match binding {
+            Binding::Builtin { target }
+            | Binding::Defined { target, .. }
+            | Binding::Imported { target }
+                if target.rsplit('#').next() == Some(name) =>
+            {
+                Compared::Same
+            }
+            _ => Compared::Unmapped,
+        };
+    };
+    match (identity, binding) {
+        (Identity::Unproven(cause), _) => Compared::Unproven(format!("{name}: {cause}")),
+        (_, Binding::Unproven { cause }) => {
+            Compared::Unproven(format!("{name}: {}", cause.as_str()))
+        }
+        (
+            _,
+            Binding::Defined {
+                definition_id: None,
+                ..
+            },
+        ) => Compared::Unproven(format!("{name}: missing definition id")),
+        (
+            Identity::Definition(id),
+            Binding::Defined {
+                definition_id: Some(actual),
+                ..
+            },
+        ) if actual.as_str() == id => Compared::Same,
+        (Identity::Package(expected), Binding::Imported { target }) if *target == expected => {
+            Compared::Same
+        }
+        _ => Compared::Differ,
     }
 }
 
@@ -165,31 +200,31 @@ fn other(found: &TypeShape) -> Compared {
     }
 }
 
-fn compare_optional_union(inner: &DeclaredType, arms: &[&TypeShape]) -> Compared {
+fn compare_optional_union(inner: &DeclaredType, arms: &[&TypeShape], names: &Names) -> Compared {
     let others: Vec<&&TypeShape> = arms.iter().filter(|arm| !is_nullish(arm)).collect();
     let nullish = others.len() < arms.len();
     match (nullish, others.as_slice()) {
-        (true, [one]) => compare(inner, one),
+        (true, [one]) => compare(inner, one, names),
         (true, _) => Compared::Unmapped,
         (false, _) if arms.iter().all(|arm| other(arm) == Compared::Differ) => Compared::Differ,
         (false, _) => Compared::Unmapped,
     }
 }
 
-fn compare_union(declared: &DeclaredType, arms: &[&TypeShape]) -> Compared {
+fn compare_union(declared: &DeclaredType, arms: &[&TypeShape], names: &Names) -> Compared {
     let nullish = arms.iter().any(|arm| is_nullish(arm));
     let unknown = arms.iter().any(|arm| holds_unknown(arm));
     match declared {
-        DeclaredType::Optional(inner) => compare_optional_union(inner, arms),
+        DeclaredType::Optional(inner) => compare_optional_union(inner, arms, names),
         DeclaredType::Name(name) if name == "unit" => {
-            all(arms.iter().map(|arm| compare(declared, arm)))
+            all(arms.iter().map(|arm| compare(declared, arm, names)))
         }
         DeclaredType::Result(..) | DeclaredType::Set(_) => Compared::Unmapped,
         _ if nullish && !unknown => Compared::Differ,
         _ if arms.iter().all(|arm| other(arm) == Compared::Differ)
             && arms
                 .iter()
-                .any(|arm| compare(declared, arm) == Compared::Differ) =>
+                .any(|arm| compare(declared, arm, names) == Compared::Differ) =>
         {
             Compared::Differ
         }

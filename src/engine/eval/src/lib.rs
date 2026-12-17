@@ -103,6 +103,7 @@ mod signature_conformity;
 mod subjects;
 #[cfg(feature = "test-rule-count")]
 pub mod testing;
+mod type_names;
 mod uml;
 mod uml_assessment;
 mod uml_details;

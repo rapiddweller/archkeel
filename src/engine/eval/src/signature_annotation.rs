@@ -10,6 +10,8 @@
 use archkeel_contract::DeclaredType;
 use archkeel_facts::type_shape::TypeShape;
 
+use crate::type_names::Names;
+
 pub(crate) use crate::annotation_core::short_name;
 pub(crate) use crate::annotation_core::Compared;
 use crate::annotation_core::{all, builtin, split_balanced, wrapped_by, Delims};
@@ -20,6 +22,13 @@ pub(crate) enum Language {
     Python,
     Rust,
     TypeScript,
+}
+
+/// The language of a comparison and the identity of the declared types that it may need.
+#[derive(Clone, Copy)]
+pub(crate) struct Dialect<'a> {
+    pub(crate) language: Language,
+    pub(crate) names: &'a Names,
 }
 
 /// A declared signature that differs from the measured one, at one place.
@@ -187,17 +196,17 @@ impl<'a> Written<'a> {
 
 /// Compare a declared type with a written type for a specific language.
 pub(crate) fn compare_for(
-    language: Language,
+    dialect: Dialect<'_>,
     declared: &DeclaredType,
     written: Written<'_>,
 ) -> Compared {
-    match language {
+    match dialect.language {
         Language::Python => compare(declared, written.text),
         Language::Rust => parse_rust(written.text)
             .map_or(Compared::Unmapped, |found| compare_rust(declared, &found)),
-        Language::TypeScript => written
-            .shape
-            .map_or(Compared::Unmapped, |shape| ts::compare(declared, shape)),
+        Language::TypeScript => written.shape.map_or(Compared::Unmapped, |shape| {
+            ts::compare(declared, shape, dialect.names)
+        }),
     }
 }
 
@@ -444,13 +453,13 @@ impl Found {
 }
 
 pub(super) fn annotation_of(
-    language: Language,
+    dialect: Dialect<'_>,
     place: &str,
     declared: &DeclaredType,
     written: Written<'_>,
     found: &mut Found,
 ) {
-    let result = compare_for(language, declared, written);
+    let result = compare_for(dialect, declared, written);
     record_comparison(place, declared, written.text, result, found);
 }
 
@@ -466,6 +475,9 @@ pub(super) fn record_comparison(
         Compared::Differ => found.differ(place, text(declared), annotation),
         Compared::Unmapped => found.unmeasured.push(format!(
             "annotation form not mapped: {place} `{annotation}`"
+        )),
+        Compared::Unproven(cause) => found.unmeasured.push(format!(
+            "type identity not proven: {place} `{annotation}`: {cause}"
         )),
     }
 }
