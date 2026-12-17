@@ -15,6 +15,7 @@ from pathlib import Path
 AREAS: dict[str, tuple[str, ...]] = {
     "core scans": (
         "test_cli_native_core_scan*.py",
+        "test_cli_native_rust*.py",
         "test_discovery_projects.py",
         "test_native_core.py",
         "test_part_*.py",
@@ -34,12 +35,10 @@ AREAS: dict[str, tuple[str, ...]] = {
         "test_collector_false_pass_rust_window_effect.py",  # Needs rustc-dev.
         "test_core_guide.py",
         "test_core_schema*.py",
-        "test_explorer_*.py",
         "test_fingerprint_*.py",
         "test_impact_*.py",
         "test_init_*.py",  # `archkeel init` from the layout and from a snapshot (AD-3422).
         "test_proposals_*.py",  # The operation `proposals` of the Shared Query (AD-3424).
-        "test_studio_*.py",  # The Studio contract, vocabulary and TypeScript tests.
         "test_design_inspector.py",
         "test_engineering_zero_hits.py",  # Scans a project with the release core, through the CLI.
         "test_scoped_file_limits.py",  # The same: file limits observed through the CLI.
@@ -65,12 +64,11 @@ AREAS: dict[str, tuple[str, ...]] = {
         "test_collector_*.py",
         "test_parallel_execution.py",
     ),
-    # The verification result: Studio, the shared query and the summary (the check name stays).
     "reports": (
-        "test_explorer_verification*.py",
+        "test_explorer_*.py",
+        "test_studio_*.py",
         "test_verification_finding_source_browser.py",
         "test_cli_verdict_view.py",
-        "test_studio_design_ts.py",
     ),
     "self-check and CI": (
         "test_area_selection.py",
@@ -188,13 +186,13 @@ HEAVY_FILES = frozenset(
 # pattern wins; a changed path that matches no pattern selects every area, so a new directory can
 # never run no test. Every Python file change selects every area.
 ALL = "all"
+CLI_AREAS = ("core scans", "CLI and core", "reports")
 TOUCHES: tuple[tuple[str, tuple[str, ...] | str], ...] = (
     ("tests/test_*.py", ()),
-    ("src/studio/*", ("core scans", "CLI and core", "reports", "self-check and CI")),
     ("src/archkeel/cli/*", ALL),
-    ("src/*", ("core scans", "CLI and core", "self-check and CI")),
-    ("schema/*", ("core scans", "CLI and core", "self-check and CI")),
-    ("fixtures/*", ("core scans", "CLI and core", "collectors")),
+    ("src/*", (*CLI_AREAS, "self-check and CI")),
+    ("schema/*", (*CLI_AREAS, "self-check and CI")),
+    ("fixtures/*", (*CLI_AREAS, "collectors")),
     # AD-736: a shared helper of the tests and the area table can change any area.
     ("tests/conftest.py", ALL),
     ("tests/areas.py", ALL),

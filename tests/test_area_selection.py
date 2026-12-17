@@ -63,6 +63,14 @@ def test_test_file_patterns_and_an_unshared_test() -> None:
     assert area_of("test_cli_verdict_view.py") == "reports"
 
 
+def test_cli_changes_keep_the_rust_and_studio_tests_in_the_gate() -> None:
+    assert area_of("test_cli_native_rust_coverage.py") == "core scans"
+    assert area_of("test_explorer_mcp_hostile.py") == "reports"
+    assert area_of("test_studio_ux_context_browser.py") == "reports"
+    for path in ("src/studio/package.json", "src/example.toml", "schema/new.json", "fixtures/a.rs"):
+        assert {"CLI and core", "core scans", "reports"} <= set(areas_of_change([path]))
+
+
 def test_shared_test_and_tool_select_their_consumers() -> None:
     assert {"collectors", "CLI and core"} <= set(
         areas_of_change(["tests/test_collector_false_pass_sources.py"])

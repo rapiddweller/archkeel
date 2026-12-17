@@ -119,6 +119,27 @@ jobs:
         with:
           node-version: "22"
 
+      - name: Install the pinned Rust toolchain
+        run: |
+          test -n "${ImageVersion:-}"
+          cd src/engine
+          rustc --version
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src/engine -> target
+          key: wheel-dev-release-default-features-v1
+          env-vars: ImageVersion MACOSX_DEPLOYMENT_TARGET
+          cache-bin: "false"
+          cache-workspace-crates: "false"
+
+      - name: Remove restored workspace artifacts
+        run: |
+          cd src/engine
+          cargo clean --workspace --locked
+          cargo clean --workspace --release --locked
+
       - name: Build the Studio assets
         run: make studio-ui-generate
 

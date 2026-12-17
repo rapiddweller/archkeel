@@ -4,12 +4,18 @@
 """`--timings FILE` writes the seconds of the phases of the core and changes nothing else (#659)."""
 
 import json
+import re
 from pathlib import Path
 
 from core_support import HONEST, SUFFIX, case_root
 from test_cli_core_only_scan import command
 
 PHASES = ["prepare", "collect", "validate", "evaluate", "render", "join"]
+PROGRESS = re.compile(r"archkeel: scanning .+, \d+ s so far\.\.\.")
+
+
+def _beyond_progress(stderr: str) -> list[str]:
+    return [line for line in stderr.splitlines() if not PROGRESS.fullmatch(line)]
 
 
 def _timings(path: Path) -> dict[str, object]:
@@ -29,7 +35,9 @@ def test_validate_writes_the_phases_and_the_output_stays_the_same(
         plain = command(binary, root, "--json")
         timed = command(binary, root, "--json", "--timings", str(target))
     assert timed.returncode == plain.returncode == 0, plain.stderr + timed.stderr
-    assert timed.stdout == plain.stdout and timed.stderr == plain.stderr == ""
+    assert timed.stdout == plain.stdout
+    # A slow runner adds the progress line of #1621 to standard error; nothing else may appear.
+    assert _beyond_progress(plain.stderr) == _beyond_progress(timed.stderr) == []
     document = _timings(target)
     seconds = list(document["phases"].values())
     assert all(isinstance(time, float) and time >= 0 for time in seconds)

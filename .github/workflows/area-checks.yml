@@ -35,7 +35,8 @@ jobs:
     # cutoff in runs 47663265564, 47665157758 and 47669643558 (annotation: exceeded the maximum time).
     # With a cached core and no failure, `CLI and core` then took 15.7 to 19.2 minutes and reached only
     # 87% at its 20-minute cutoff in run 49782571730.
-    timeout-minutes: ${{ (inputs.base || github.event.pull_request.base.sha) != '' && (matrix.area == 'CLI and core' && 30 || (matrix.area == 'native collectors' && 20 || 15)) || 40 }}
+    # AD-4140 moves 39 Rust CLI files to `core scans`; replays project 826 s, so it gets 20 minutes.
+    timeout-minutes: ${{ (inputs.base || github.event.pull_request.base.sha) != '' && (matrix.area == 'CLI and core' && 30 || ((matrix.area == 'native collectors' || matrix.area == 'core scans') && 20 || 15)) || 40 }}
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -89,8 +90,7 @@ jobs:
 
       - name: Install locked dependencies
         if: steps.select.outputs.selected == 'run'
-        # The Explorer MCP tests (tests/test_explorer_mcp_hostile.py) need the fastmcp extra.
-        run: uv sync --locked ${{ matrix.area == 'CLI and core' && '--extra mcp' || '' }}
+        run: uv sync --locked ${{ (matrix.area == 'CLI and core' || matrix.area == 'reports') && '--extra mcp' || '' }}
 
       - name: Install the pinned Rust toolchain
         if: steps.select.outputs.selected == 'run'
@@ -128,7 +128,7 @@ jobs:
 
       # AD-1047: these tests read compiler facts and need rustc-dev and llvm-tools.
       - name: Install the compiler type-reach components
-        if: steps.select.outputs.selected == 'run' && (matrix.area == 'CLI and core' || matrix.area == 'core scans' || matrix.area == 'collectors' || matrix.area == 'native collector evidence')
+        if: steps.select.outputs.selected == 'run' && (matrix.area == 'CLI and core' || matrix.area == 'core scans' || matrix.area == 'collectors' || matrix.area == 'native collector evidence' || matrix.area == 'reports')
         run: make type-reach-setup
 
       # AD-1062: the fixture matrix pins the result of two real projects (FastAPI, bazel_worker).
