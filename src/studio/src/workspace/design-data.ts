@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { contractsFromSnapshot, forEachPublished, matchesEvaluatedContract, validContractDocuments, type ArchitectureTree } from "./architecture-tree.js";
+import { contractsFromSnapshot, forEachPublished, matchesEvaluatedContract, validContractDocuments } from "./architecture-tree.js";
 import { fetchContractNode } from "../api/contract-overview.js";
-import type { DesignData, StudioMode, VerificationSummary } from "./contracts.js";
+import type { ArchitectureTree, DesignData, StudioMode, VerificationSummary } from "./contracts.js";
 import type { ContractDocumentSnapshot, ContractNodeView, UmlView } from "../design-model/contracts.js";
 import { fetchRelations } from "../api/studio-api.js";
 import type { ArtifactKind, MapResponse, StudioEdge, StudioItem } from "../model/studio-model.js";

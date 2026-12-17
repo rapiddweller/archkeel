@@ -8,19 +8,171 @@
     "Render a view, resolve a relationship or decide a verdict."
   ],
   "layer": "foundation",
-  "modules": [
-    "studio.src.studio.src.workspace.architecture_x2d_tree_x2e_ts",
-    "studio.src.studio.src.workspace.context_x2d_persistence_x2e_ts",
-    "studio.src.studio.src.workspace.contracts_x2e_ts",
-    "studio.src.studio.src.workspace.design_x2d_data_x2e_ts",
-    "studio.src.studio.src.workspace.design_x2d_navigation_x2e_ts",
-    "studio.src.studio.src.workspace.map_x2d_scope_x2e_ts",
-    "studio.src.studio.src.workspace.relationship_x2d_context_x2e_ts",
-    "studio.src.studio.src.workspace.review_x2d_state_x2e_ts",
-    "studio.src.studio.src.workspace.verification_x2d_state_x2e_ts",
-    "studio.src.studio.src.workspace.violation_x2d_context_x2e_ts",
-    "studio.src.studio.src.workspace.workspace_x2d_state_x2e_ts",
-    "studio.src.studio.src.workspace.workspace_x2e_ts"
+  "provides": [
+    {
+      "id": "session",
+      "operations": [
+        {
+          "name": "useWorkspace",
+          "binding": "studio.src.studio.src.workspace.workspace_x2e_ts:useWorkspace"
+        },
+        {
+          "name": "useExploreHistory",
+          "binding": "studio.src.studio.src.workspace.workspace_x2e_ts:useExploreHistory"
+        },
+        {
+          "name": "componentKeyOf",
+          "binding": "studio.src.studio.src.workspace.workspace_x2e_ts:componentKeyOf"
+        }
+      ]
+    },
+    {
+      "id": "navigation",
+      "operations": [
+        {
+          "name": "modeFor",
+          "binding": "studio.src.studio.src.workspace.design_x2d_navigation_x2e_ts:modeFor"
+        },
+        {
+          "name": "modeRefusal",
+          "binding": "studio.src.studio.src.workspace.design_x2d_navigation_x2e_ts:modeRefusal"
+        },
+        {
+          "name": "viewOwner",
+          "binding": "studio.src.studio.src.workspace.design_x2d_navigation_x2e_ts:viewOwner"
+        },
+        {
+          "name": "canOpenScope",
+          "binding": "studio.src.studio.src.workspace.workspace_x2d_state_x2e_ts:canOpenScope"
+        }
+      ]
+    },
+    {
+      "id": "persistence",
+      "operations": [
+        {
+          "name": "collectDeclaredLayoutPositions",
+          "binding": "studio.src.studio.src.workspace.workspace_x2e_ts:collectDeclaredLayoutPositions"
+        },
+        {
+          "name": "loadPersistedContext",
+          "binding": "studio.src.studio.src.workspace.workspace_x2e_ts:loadPersistedContext"
+        },
+        {
+          "name": "savePersistedContext",
+          "binding": "studio.src.studio.src.workspace.workspace_x2e_ts:savePersistedContext"
+        },
+        {
+          "name": "projectStorageKey",
+          "binding": "studio.src.studio.src.workspace.workspace_x2e_ts:projectStorageKey"
+        },
+        {
+          "name": "loadTheme",
+          "binding": "studio.src.studio.src.workspace.workspace_x2e_ts:loadTheme"
+        },
+        {
+          "name": "saveTheme",
+          "binding": "studio.src.studio.src.workspace.workspace_x2e_ts:saveTheme"
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "ArchitectureTree",
+      "binding": "studio.src.studio.src.workspace.contracts_x2e_ts:ArchitectureTree"
+    },
+    {
+      "kind": "opaque",
+      "name": "EdgeBundle",
+      "binding": "studio.src.studio.src.workspace.contracts_x2e_ts:EdgeBundle"
+    },
+    {
+      "kind": "opaque",
+      "name": "FacetId",
+      "binding": "studio.src.studio.src.workspace.contracts_x2e_ts:FacetId"
+    },
+    {
+      "kind": "opaque",
+      "name": "InspectorProps",
+      "binding": "studio.src.studio.src.workspace.contracts_x2e_ts:InspectorProps"
+    },
+    {
+      "kind": "opaque",
+      "name": "InterfaceAccessScope",
+      "binding": "studio.src.studio.src.workspace.contracts_x2e_ts:InterfaceAccessScope"
+    },
+    {
+      "kind": "opaque",
+      "name": "NeighborFocus",
+      "binding": "studio.src.studio.src.workspace.contracts_x2e_ts:NeighborFocus"
+    },
+    {
+      "kind": "opaque",
+      "name": "RelationshipContext",
+      "binding": "studio.src.studio.src.workspace.contracts_x2e_ts:RelationshipContext"
+    },
+    {
+      "kind": "opaque",
+      "name": "ReviewState",
+      "binding": "studio.src.studio.src.workspace.contracts_x2e_ts:ReviewState"
+    },
+    {
+      "kind": "opaque",
+      "name": "StudioMode",
+      "binding": "studio.src.studio.src.workspace.contracts_x2e_ts:StudioMode"
+    },
+    {
+      "kind": "opaque",
+      "name": "VerdictKey",
+      "binding": "studio.src.studio.src.workspace.contracts_x2e_ts:VerdictKey"
+    },
+    {
+      "kind": "opaque",
+      "name": "VerificationState",
+      "binding": "studio.src.studio.src.workspace.contracts_x2e_ts:VerificationState"
+    },
+    {
+      "kind": "opaque",
+      "name": "VerificationSummary",
+      "binding": "studio.src.studio.src.workspace.contracts_x2e_ts:VerificationSummary"
+    },
+    {
+      "kind": "opaque",
+      "name": "ViolationContext",
+      "binding": "studio.src.studio.src.workspace.violation_x2d_context_x2e_ts:ViolationContext"
+    },
+    {
+      "kind": "opaque",
+      "name": "WhiteboardProps",
+      "binding": "studio.src.studio.src.workspace.contracts_x2e_ts:WhiteboardProps"
+    },
+    {
+      "kind": "opaque",
+      "name": "Workspace",
+      "binding": "studio.src.studio.src.workspace.contracts_x2e_ts:Workspace"
+    },
+    {
+      "kind": "opaque",
+      "name": "facets",
+      "binding": "studio.src.studio.src.workspace.workspace_x2d_state_x2e_ts:facets"
+    },
+    {
+      "kind": "opaque",
+      "name": "modes",
+      "binding": "studio.src.studio.src.workspace.design_x2d_navigation_x2e_ts:modes"
+    },
+    {
+      "kind": "opaque",
+      "name": "system",
+      "binding": "studio.src.studio.src.workspace.workspace_x2d_state_x2e_ts:system"
+    },
+    {
+      "kind": "opaque",
+      "name": "views",
+      "binding": "studio.src.studio.src.workspace.design_x2d_navigation_x2e_ts:views"
+    }
   ],
   "requires": [
     {

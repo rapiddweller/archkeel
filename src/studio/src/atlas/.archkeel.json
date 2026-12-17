@@ -1,23 +1,56 @@
 {
   "schema": "archkeel-contract-6",
   "id": "atlas",
+  "responsibilities": [
+    "Draw measured imports and modules. Explain the local selection in one inspector."
+  ],
+  "forbidden_responsibilities": [
+    "Collect facts, assign ownership or decide verdicts."
+  ],
   "layer": "presentation",
-  "responsibilities": ["Draw measured imports and modules. Explain the local selection in one inspector."],
-  "forbidden_responsibilities": ["Collect facts, assign ownership or decide verdicts."],
-  "modules": [
-    "studio.src.studio.src.atlas.Atlas_x2e_tsx",
-    "studio.src.studio.src.atlas.CodeFingerprint_x2e_tsx",
-    "studio.src.studio.src.atlas.CodeSkyline_x2e_tsx",
-    "studio.src.studio.src.atlas.CodeStrata_x2e_tsx",
-    "studio.src.studio.src.atlas.ImportCurrents_x2e_tsx",
-    "studio.src.studio.src.atlas.chart_x2e_ts"
+  "provides": [
+    {
+      "id": "atlas-view",
+      "operations": [
+        {
+          "name": "Atlas",
+          "binding": "studio.src.studio.src.atlas.Atlas_x2e_tsx:Atlas"
+        },
+        {
+          "name": "useAtlas",
+          "binding": "studio.src.studio.src.atlas.Atlas_x2e_tsx:useAtlas"
+        },
+        {
+          "name": "groupRoutes",
+          "binding": "studio.src.studio.src.atlas.Atlas_x2e_tsx:groupRoutes"
+        },
+        {
+          "name": "records",
+          "binding": "studio.src.studio.src.atlas.Atlas_x2e_tsx:records"
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "AtlasView",
+      "binding": "studio.src.studio.src.atlas.Atlas_x2e_tsx:AtlasView"
+    },
+    {
+      "kind": "opaque",
+      "name": "Route",
+      "binding": "studio.src.studio.src.atlas.Atlas_x2e_tsx:Route"
+    }
   ],
   "requires": [
     {
       "component": "api",
       "rationale": "Read the checked Atlas reply for the current snapshot.",
       "through": [],
-      "modules": ["studio.src.studio.src.api.studio_x2d_api_x2e_ts"]
+      "modules": [
+        "studio.src.studio.src.api.studio_x2d_api_x2e_ts"
+      ]
     }
   ]
 }

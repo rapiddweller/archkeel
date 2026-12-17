@@ -1,11 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { fetchChildren } from "../api/studio-api.js";
-import { declaredLayer, type ContractDocumentSnapshot, type ContractNodeView, type JsonValue } from "../design-model/contracts.js";
-import type { MapResponse, StudioItem } from "../model/studio-model.js";
+import { declaredLayer, type ContractDocumentSnapshot, type ContractNodeView } from "../design-model/contracts.js";
+import type { JsonValue, MapResponse, StudioItem } from "../model/studio-model.js";
 import type { ArchitectureTree } from "./contracts.js";
 import { system } from "./workspace-state.js";
-
-export type { ArchitectureTree };
 
 type JsonObject = { readonly [key: string]: JsonValue };
 

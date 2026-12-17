@@ -51,7 +51,7 @@ def test_interface_operation_opens_evidenced_source(tmp_path: Path, monkeypatch,
                     timeout=30,
                 )
                 page.select_map_card("document.querySelector('[data-id=\"component:provider\"]')")
-                page.evaluate("document.getElementById('explore-declared-interfaces').click()")
+                page.click_declared_interfaces()
                 page.wait(
                     "document.querySelector('#selection-details').innerText.includes('api')",
                     timeout=20,

@@ -1,4 +1,5 @@
-import type { ContractNodeView, JsonValue } from "../design-model/contracts.js";
+import type { ContractNodeView } from "../design-model/contracts.js";
+import type { JsonValue } from "../model/studio-model.js";
 import { fetchScopedOverview } from "../api/studio-api.js";
 
 function isRecord(value: unknown): value is Record<string, unknown> {

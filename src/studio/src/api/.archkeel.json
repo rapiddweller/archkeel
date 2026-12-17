@@ -8,15 +8,221 @@
     "Decide architecture rules or collect source facts."
   ],
   "layer": "foundation",
-  "modules": [
-    "studio.src.studio.src.api.contract_x2d_overview_x2e_ts",
-    "studio.src.studio.src.api.studio_x2d_api_x2d_contract_x2e_ts",
-    "studio.src.studio.src.api.studio_x2d_api_x2d_map_x2e_ts",
-    "studio.src.studio.src.api.studio_x2d_api_x2d_records_x2e_ts",
-    "studio.src.studio.src.api.studio_x2d_api_x2d_review_x2e_ts",
-    "studio.src.studio.src.api.studio_x2d_api_x2d_source_x2e_ts",
-    "studio.src.studio.src.api.studio_x2d_api_x2d_verification_x2e_ts",
-    "studio.src.studio.src.api.studio_x2d_api_x2e_ts"
+  "provides": [
+    {
+      "id": "snapshot",
+      "operations": [
+        {
+          "name": "fetchArtifact",
+          "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:fetchArtifact"
+        },
+        {
+          "name": "rescanViews",
+          "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:rescanViews"
+        },
+        {
+          "name": "fetchAtlas",
+          "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:fetchAtlas"
+        }
+      ]
+    },
+    {
+      "id": "map",
+      "operations": [
+        {
+          "name": "fetchItem",
+          "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:fetchItem"
+        },
+        {
+          "name": "fetchChildren",
+          "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:fetchChildren"
+        },
+        {
+          "name": "fetchMapPage",
+          "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:fetchMapPage"
+        },
+        {
+          "name": "fetchRelations",
+          "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:fetchRelations"
+        },
+        {
+          "name": "fetchAggregate",
+          "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:fetchAggregate"
+        },
+        {
+          "name": "fetchEvidence",
+          "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:fetchEvidence"
+        },
+        {
+          "name": "fetchSearch",
+          "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:fetchSearch"
+        }
+      ]
+    },
+    {
+      "id": "source",
+      "operations": [
+        {
+          "name": "fetchSource",
+          "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:fetchSource"
+        }
+      ]
+    },
+    {
+      "id": "verification",
+      "operations": [
+        {
+          "name": "fetchVerification",
+          "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:fetchVerification"
+        },
+        {
+          "name": "fetchPreviousVerification",
+          "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:fetchPreviousVerification"
+        },
+        {
+          "name": "fetchComparison",
+          "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:fetchComparison"
+        }
+      ]
+    },
+    {
+      "id": "review",
+      "operations": [
+        {
+          "name": "fetchReview",
+          "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:fetchReview"
+        },
+        {
+          "name": "fetchReviewQuestions",
+          "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:fetchReviewQuestions"
+        },
+        {
+          "name": "fetchBasis",
+          "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:fetchBasis"
+        },
+        {
+          "name": "fetchCanonicalFindings",
+          "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:fetchCanonicalFindings"
+        },
+        {
+          "name": "fetchFindingDetail",
+          "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:fetchFindingDetail"
+        },
+        {
+          "name": "fetchGroupedFindings",
+          "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:fetchGroupedFindings"
+        },
+        {
+          "name": "fetchEngineeringReview",
+          "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:fetchEngineeringReview"
+        }
+      ]
+    },
+    {
+      "id": "stories",
+      "operations": [
+        {
+          "name": "fetchStories",
+          "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:fetchStories"
+        },
+        {
+          "name": "fetchStory",
+          "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:fetchStory"
+        },
+        {
+          "name": "draftStory",
+          "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:draftStory"
+        }
+      ]
+    },
+    {
+      "id": "contract",
+      "operations": [
+        {
+          "name": "readContract",
+          "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:readContract"
+        },
+        {
+          "name": "readContractRevision",
+          "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:readContractRevision"
+        },
+        {
+          "name": "sendEdit",
+          "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:sendEdit"
+        },
+        {
+          "name": "fetchContractNode",
+          "binding": "studio.src.studio.src.api.contract_x2d_overview_x2e_ts:fetchContractNode"
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "AtlasComponent",
+      "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:AtlasComponent"
+    },
+    {
+      "kind": "opaque",
+      "name": "AtlasData",
+      "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:AtlasData"
+    },
+    {
+      "kind": "opaque",
+      "name": "AtlasMetric",
+      "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:AtlasMetric"
+    },
+    {
+      "kind": "opaque",
+      "name": "AtlasModule",
+      "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:AtlasModule"
+    },
+    {
+      "kind": "opaque",
+      "name": "EditRejected",
+      "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:EditRejected"
+    },
+    {
+      "kind": "opaque",
+      "name": "EvidencePage",
+      "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:EvidencePage"
+    },
+    {
+      "kind": "opaque",
+      "name": "HotspotPage",
+      "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:HotspotPage"
+    },
+    {
+      "kind": "opaque",
+      "name": "HotspotView",
+      "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:HotspotView"
+    },
+    {
+      "kind": "opaque",
+      "name": "Page",
+      "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:Page"
+    },
+    {
+      "kind": "opaque",
+      "name": "ReviewQueryArgs",
+      "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:ReviewQueryArgs"
+    },
+    {
+      "kind": "opaque",
+      "name": "ReviewQuestion",
+      "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:ReviewQuestion"
+    },
+    {
+      "kind": "opaque",
+      "name": "ScanProgress",
+      "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:ScanProgress"
+    },
+    {
+      "kind": "opaque",
+      "name": "SourcePage",
+      "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:SourcePage"
+    }
   ],
   "requires": [
     {

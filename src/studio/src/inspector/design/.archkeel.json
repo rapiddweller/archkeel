@@ -8,12 +8,20 @@
     "Edit contracts or decide a verdict."
   ],
   "layer": "presentation",
-  "modules": [
-    "studio.src.studio.src.inspector.design.ContractJson_x2e_tsx",
-    "studio.src.studio.src.inspector.design.DesignInspector_x2e_tsx",
-    "studio.src.studio.src.inspector.design.Panels_x2e_tsx",
-    "studio.src.studio.src.inspector.design.parts_x2e_tsx",
-    "studio.src.studio.src.inspector.design.view_x2d_model_x2e_ts"
+  "provides": [
+    {
+      "id": "design-views",
+      "operations": [
+        {
+          "name": "DesignInspector",
+          "binding": "studio.src.studio.src.inspector.design.DesignInspector_x2e_tsx:DesignInspector"
+        },
+        {
+          "name": "ContractJsonView",
+          "binding": "studio.src.studio.src.inspector.design.DesignInspector_x2e_tsx:ContractJsonView"
+        }
+      ]
+    }
   ],
   "requires": [
     {

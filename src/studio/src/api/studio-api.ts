@@ -114,6 +114,8 @@ export async function fetchSource(reference: string, limit: number, start?: numb
   return decodeSource(value, limit, start);
 }
 
+export type SourcePage = Awaited<ReturnType<typeof fetchSource>>;
+
 export interface EvidencePage {
   items: { path: string; line: number; reference: string; role?: string }[];
   relation: StudioEdge;

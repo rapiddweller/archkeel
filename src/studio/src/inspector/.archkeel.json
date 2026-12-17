@@ -8,21 +8,65 @@
     "Lay out the Whiteboard, own the active scope, request items to select or decide a verdict."
   ],
   "layer": "presentation",
-  "modules": [
-    "studio.src.studio.src.inspector.BrokenPath_x2e_tsx",
-    "studio.src.studio.src.inspector.Bundle_x2e_tsx",
-    "studio.src.studio.src.inspector.Edge_x2e_tsx",
-    "studio.src.studio.src.inspector.EvidenceSites_x2e_tsx",
-    "studio.src.studio.src.inspector.ObservedSurfaceModel_x2e_ts",
-    "studio.src.studio.src.inspector.ObservedSurface_x2e_tsx",
-    "studio.src.studio.src.inspector.Relations_x2e_tsx",
-    "studio.src.studio.src.inspector.RelationshipReview_x2e_tsx",
-    "studio.src.studio.src.inspector.SignatureType_x2e_tsx",
-    "studio.src.studio.src.inspector.SourceExcerpt_x2e_tsx",
-    "studio.src.studio.src.inspector.Source_x2e_tsx",
-    "studio.src.studio.src.inspector.Surface_x2e_tsx",
-    "studio.src.studio.src.inspector.index_x2e_tsx",
-    "studio.src.studio.src.inspector.view_x2d_model_x2e_ts"
+  "provides": [
+    {
+      "id": "selection",
+      "operations": [
+        {
+          "name": "Inspector",
+          "binding": "studio.src.studio.src.inspector.index_x2e_tsx:Inspector"
+        },
+        {
+          "name": "sourceForLeaf",
+          "binding": "studio.src.studio.src.inspector.index_x2e_tsx:sourceForLeaf"
+        }
+      ]
+    },
+    {
+      "id": "evidence",
+      "operations": [
+        {
+          "name": "InterfaceAccesses",
+          "binding": "studio.src.studio.src.inspector.index_x2e_tsx:InterfaceAccesses"
+        },
+        {
+          "name": "RelationshipReview",
+          "binding": "studio.src.studio.src.inspector.index_x2e_tsx:RelationshipReview"
+        },
+        {
+          "name": "Source",
+          "binding": "studio.src.studio.src.inspector.index_x2e_tsx:Source"
+        },
+        {
+          "name": "useOperationEvidence",
+          "binding": "studio.src.studio.src.inspector.index_x2e_tsx:useOperationEvidence"
+        }
+      ]
+    },
+    {
+      "id": "source-text",
+      "operations": [
+        {
+          "name": "BrokenPath",
+          "binding": "studio.src.studio.src.inspector.BrokenPath_x2e_tsx:BrokenPath"
+        },
+        {
+          "name": "SourceExcerpt",
+          "binding": "studio.src.studio.src.inspector.SourceExcerpt_x2e_tsx:SourceExcerpt"
+        },
+        {
+          "name": "paddedLabel",
+          "binding": "studio.src.studio.src.inspector.SourceExcerpt_x2e_tsx:paddedLabel"
+        }
+      ]
+    }
+  ],
+  "constants": [
+    {
+      "name": "SOURCE_LINES",
+      "type": "integer",
+      "binding": "studio.src.studio.src.inspector.SourceExcerpt_x2e_tsx:SOURCE_LINES"
+    }
   ],
   "requires": [
     {

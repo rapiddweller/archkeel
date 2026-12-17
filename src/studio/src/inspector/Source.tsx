@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { fetchReview, fetchSource } from "../api/studio-api.js";
+import { fetchReview, fetchSource, type SourcePage } from "../api/studio-api.js";
 import type { InterfaceImplementation } from "../model/review-model.js";
-import { colonLabel, SOURCE_LINES, SourceExcerpt, type SourcePage } from "./SourceExcerpt.js";
+import { colonLabel, SOURCE_LINES, SourceExcerpt } from "./SourceExcerpt.js";
 
 interface SourceProps {
   reference?: string | null;

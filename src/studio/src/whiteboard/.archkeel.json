@@ -8,17 +8,16 @@
     "Fetch evidence, own the active scope or decide a verdict."
   ],
   "layer": "presentation",
-  "modules": [
-    "studio.src.studio.src.whiteboard.DeclaredUml_x2e_tsx",
-    "studio.src.studio.src.whiteboard.MapDiagram_x2e_tsx",
-    "studio.src.studio.src.whiteboard.StructureInventory_x2e_tsx",
-    "studio.src.studio.src.whiteboard.card_x2d_details_x2e_ts",
-    "studio.src.studio.src.whiteboard.edges_x2e_tsx",
-    "studio.src.studio.src.whiteboard.index_x2e_tsx",
-    "studio.src.studio.src.whiteboard.layers_x2e_ts",
-    "studio.src.studio.src.whiteboard.layout_x2e_ts",
-    "studio.src.studio.src.whiteboard.nodes_x2e_tsx",
-    "studio.src.studio.src.whiteboard.relations_x2e_ts"
+  "provides": [
+    {
+      "id": "map",
+      "operations": [
+        {
+          "name": "Whiteboard",
+          "binding": "studio.src.studio.src.whiteboard.index_x2e_tsx:Whiteboard"
+        }
+      ]
+    }
   ],
   "requires": [
     {

@@ -8,12 +8,40 @@
     "Author contracts, collect source facts or decide a verdict."
   ],
   "layer": "presentation",
-  "modules": [
-    "studio.src.studio.src.shell.ArchitectureTree_x2e_tsx",
-    "studio.src.studio.src.shell.DesignCanvas_x2e_tsx",
-    "studio.src.studio.src.shell.Drawer_x2e_tsx",
-    "studio.src.studio.src.shell.InspectorPanel_x2e_tsx",
-    "studio.src.studio.src.shell.ScopeBar_x2e_tsx"
+  "provides": [
+    {
+      "id": "chrome",
+      "operations": [
+        {
+          "name": "ArchitectureTree",
+          "binding": "studio.src.studio.src.shell.ArchitectureTree_x2e_tsx:ArchitectureTree"
+        },
+        {
+          "name": "DesignCanvas",
+          "binding": "studio.src.studio.src.shell.DesignCanvas_x2e_tsx:DesignCanvas"
+        },
+        {
+          "name": "InspectorPanel",
+          "binding": "studio.src.studio.src.shell.InspectorPanel_x2e_tsx:InspectorPanel"
+        },
+        {
+          "name": "ScopeBar",
+          "binding": "studio.src.studio.src.shell.ScopeBar_x2e_tsx:ScopeBar"
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "opaque",
+      "name": "DesignAuthoringProps",
+      "binding": "studio.src.studio.src.shell.DesignCanvas_x2e_tsx:DesignAuthoringProps"
+    },
+    {
+      "kind": "opaque",
+      "name": "InspectorTab",
+      "binding": "studio.src.studio.src.shell.InspectorPanel_x2e_tsx:InspectorTab"
+    }
   ],
   "requires": [
     {
@@ -45,7 +73,6 @@
       "rationale": "Read the views and open the owner of a view.",
       "through": [],
       "modules": [
-        "studio.src.studio.src.workspace.architecture_x2d_tree_x2e_ts",
         "studio.src.studio.src.workspace.contracts_x2e_ts",
         "studio.src.studio.src.workspace.design_x2d_navigation_x2e_ts"
       ]

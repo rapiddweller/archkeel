@@ -38,7 +38,7 @@ def test_explore_opens_declared_interface(tmp_path: Path, release_core: Path) ->
             )
             engine = '[data-id="component:engine"]'
             page.wait(f"document.querySelector({json.dumps(engine)}) !== null", timeout=30)
-            page.evaluate("document.getElementById('explore-declared-interfaces').click()")
+            page.click_declared_interfaces()
             board = "document.querySelector('.studio-whiteboard .ak-uml-board')"
             page.wait(f"!!{board}?.querySelector('.ak-uml-classifier')", timeout=30)
             for _ in range(2):
@@ -63,7 +63,7 @@ def test_explore_opens_declared_interface(tmp_path: Path, release_core: Path) ->
             page.evaluate("document.getElementById('explore-architecture').click()")
             page.wait(f"!!document.querySelector({json.dumps(engine)})")
             page.select_map_card(f"document.querySelector({json.dumps(engine)})")
-            page.evaluate("document.getElementById('explore-declared-interfaces').click()")
+            page.click_declared_interfaces()
             page.wait(
                 "document.querySelector('#selection-details').innerText.includes('jobs')",
                 timeout=30,
@@ -88,7 +88,7 @@ def test_explore_opens_declared_interface(tmp_path: Path, release_core: Path) ->
                 timeout=10,
             )
             # Return to the map and inspect the same card again.
-            page.evaluate("document.getElementById('explore-declared-interfaces').click()")
+            page.click_declared_interfaces()
             page.wait(
                 "document.querySelector('#selection-details').innerText"
                 ".includes('Evaluated contract · declared interfaces')",
@@ -108,7 +108,7 @@ def test_explore_opens_declared_interface(tmp_path: Path, release_core: Path) ->
             page.wait(f"!!document.querySelector({json.dumps(engine)})")
             page.facet("declared")
             page.wait("document.querySelector('.ak-wb .react-flow__edge') !== null", timeout=10)
-            page.evaluate("document.getElementById('explore-declared-interfaces').click()")
+            page.click_declared_interfaces()
             page.wait(
                 "document.getElementById('explore-declared-interfaces')"
                 ".getAttribute('aria-pressed') === 'true'",
@@ -169,7 +169,7 @@ def test_component_shows_its_declared_interface_before_drilldown(
                 "document.querySelector('.studio-interface-names')?.innerText.includes('jobs')",
                 timeout=15,
             )
-            page.evaluate("document.getElementById('explore-declared-interfaces').click()")
+            page.click_declared_interfaces()
             board = "document.querySelector('.studio-whiteboard .ak-uml-board')"
             page.wait(f"!!{board}?.querySelector('.ak-uml-joint')", timeout=15)
             geometry = f"""Array.from(
@@ -236,7 +236,7 @@ def test_provider_choice_excludes_context_and_keeps_each_interface_separate(
             page.evaluate(f"{core}.dispatchEvent(new MouseEvent('dblclick', {{bubbles:true}}))")
             page.wait("""!!document.querySelector('[data-id="component:engine"]')""")
             page.wait("document.getElementById('explore-declared-interfaces')?.disabled === false")
-            page.evaluate("document.getElementById('explore-declared-interfaces').click()")
+            page.click_declared_interfaces()
             providers = """document.querySelector('[aria-label="Interface provider"]')"""
             page.wait(f"!!{providers}", timeout=10)
             assert page.evaluate(f"Array.from({providers}.options, o => o.value)") == [

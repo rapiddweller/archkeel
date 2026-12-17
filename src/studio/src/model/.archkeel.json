@@ -8,19 +8,403 @@
     "Decide architecture rules or collect source facts."
   ],
   "layer": "foundation",
-  "modules": [
-    "studio.src.studio.src.model.contract_x2d_edit_x2d_model_x2e_ts",
-    "studio.src.studio.src.model.review_x2d_model_x2e_ts",
-    "studio.src.studio.src.model.story_x2d_model_x2e_ts",
-    "studio.src.studio.src.model.studio_x2d_model_x2e_ts",
-    "studio.src.studio.src.model.type_x2d_shape_x2e_ts",
-    "studio.src.studio.src.model.verification_x2d_model_x2e_ts"
+  "provides": [
+    {
+      "id": "map-records",
+      "operations": [
+        {
+          "name": "classifierLabel",
+          "binding": "studio.src.studio.src.model.studio_x2d_model_x2e_ts:classifierLabel"
+        },
+        {
+          "name": "inventoryStatus",
+          "binding": "studio.src.studio.src.model.studio_x2d_model_x2e_ts:inventoryStatus"
+        },
+        {
+          "name": "memberInventory",
+          "binding": "studio.src.studio.src.model.studio_x2d_model_x2e_ts:memberInventory"
+        },
+        {
+          "name": "typeKindExplanation",
+          "binding": "studio.src.studio.src.model.studio_x2d_model_x2e_ts:typeKindExplanation"
+        }
+      ]
+    },
+    {
+      "id": "contract-edits",
+      "operations": [
+        {
+          "name": "afterLostAnswer",
+          "binding": "studio.src.studio.src.model.contract_x2d_edit_x2d_model_x2e_ts:afterLostAnswer"
+        },
+        {
+          "name": "dataTypeInput",
+          "binding": "studio.src.studio.src.model.contract_x2d_edit_x2d_model_x2e_ts:dataTypeInput"
+        },
+        {
+          "name": "describeEdit",
+          "binding": "studio.src.studio.src.model.contract_x2d_edit_x2d_model_x2e_ts:describeEdit"
+        },
+        {
+          "name": "describeGrantPermissions",
+          "binding": "studio.src.studio.src.model.contract_x2d_edit_x2d_model_x2e_ts:describeGrantPermissions"
+        },
+        {
+          "name": "describeOperation",
+          "binding": "studio.src.studio.src.model.contract_x2d_edit_x2d_model_x2e_ts:describeOperation"
+        },
+        {
+          "name": "editState",
+          "binding": "studio.src.studio.src.model.contract_x2d_edit_x2d_model_x2e_ts:editState"
+        },
+        {
+          "name": "mergeOperation",
+          "binding": "studio.src.studio.src.model.contract_x2d_edit_x2d_model_x2e_ts:mergeOperation"
+        },
+        {
+          "name": "offeredSelectors",
+          "binding": "studio.src.studio.src.model.contract_x2d_edit_x2d_model_x2e_ts:offeredSelectors"
+        },
+        {
+          "name": "operationFields",
+          "binding": "studio.src.studio.src.model.contract_x2d_edit_x2d_model_x2e_ts:operationFields"
+        },
+        {
+          "name": "refusalOf",
+          "binding": "studio.src.studio.src.model.contract_x2d_edit_x2d_model_x2e_ts:refusalOf"
+        },
+        {
+          "name": "setAliasBindings",
+          "binding": "studio.src.studio.src.model.contract_x2d_edit_x2d_model_x2e_ts:setAliasBindings"
+        }
+      ]
+    },
+    {
+      "id": "verification-views",
+      "operations": [
+        {
+          "name": "fileLimitLabel",
+          "binding": "studio.src.studio.src.model.verification_x2d_model_x2e_ts:fileLimitLabel"
+        },
+        {
+          "name": "selectFindings",
+          "binding": "studio.src.studio.src.model.verification_x2d_model_x2e_ts:selectFindings"
+        },
+        {
+          "name": "shownStatus",
+          "binding": "studio.src.studio.src.model.verification_x2d_model_x2e_ts:shownStatus"
+        },
+        {
+          "name": "signatureEnforcement",
+          "binding": "studio.src.studio.src.model.verification_x2d_model_x2e_ts:signatureEnforcement"
+        },
+        {
+          "name": "violatingPairs",
+          "binding": "studio.src.studio.src.model.verification_x2d_model_x2e_ts:violatingPairs"
+        }
+      ]
+    },
+    {
+      "id": "type-shape",
+      "operations": [
+        {
+          "name": "errorType",
+          "binding": "studio.src.studio.src.model.type_x2d_shape_x2e_ts:errorType"
+        },
+        {
+          "name": "isTypeShape",
+          "binding": "studio.src.studio.src.model.type_x2d_shape_x2e_ts:isTypeShape"
+        },
+        {
+          "name": "shapeLinks",
+          "binding": "studio.src.studio.src.model.type_x2d_shape_x2e_ts:shapeLinks"
+        }
+      ]
+    }
   ],
   "types": [
+    {
+      "kind": "opaque",
+      "name": "ArtifactKind",
+      "binding": "studio.src.studio.src.model.studio_x2d_model_x2e_ts:ArtifactKind"
+    },
+    {
+      "kind": "opaque",
+      "name": "BindingKind",
+      "binding": "studio.src.studio.src.model.type_x2d_shape_x2e_ts:BindingKind"
+    },
+    {
+      "kind": "opaque",
+      "name": "CanonicalFindingsPage",
+      "binding": "studio.src.studio.src.model.review_x2d_model_x2e_ts:CanonicalFindingsPage"
+    },
+    {
+      "kind": "opaque",
+      "name": "CardPositions",
+      "binding": "studio.src.studio.src.model.studio_x2d_model_x2e_ts:CardPositions"
+    },
+    {
+      "kind": "opaque",
+      "name": "CheckedStory",
+      "binding": "studio.src.studio.src.model.story_x2d_model_x2e_ts:CheckedStory"
+    },
+    {
+      "kind": "opaque",
+      "name": "ContractEdit",
+      "binding": "studio.src.studio.src.model.contract_x2d_edit_x2d_model_x2e_ts:ContractEdit"
+    },
+    {
+      "kind": "opaque",
+      "name": "ContractTree",
+      "binding": "studio.src.studio.src.model.contract_x2d_edit_x2d_model_x2e_ts:ContractTree"
+    },
+    {
+      "kind": "opaque",
+      "name": "DeclaredEntity",
+      "binding": "studio.src.studio.src.model.studio_x2d_model_x2e_ts:DeclaredEntity"
+    },
+    {
+      "kind": "opaque",
+      "name": "DeclaredRelationship",
+      "binding": "studio.src.studio.src.model.studio_x2d_model_x2e_ts:DeclaredRelationship"
+    },
+    {
+      "kind": "opaque",
+      "name": "DeclaredUml",
+      "binding": "studio.src.studio.src.model.studio_x2d_model_x2e_ts:DeclaredUml"
+    },
+    {
+      "kind": "opaque",
+      "name": "DesignActivity",
+      "binding": "studio.src.studio.src.model.contract_x2d_edit_x2d_model_x2e_ts:DesignActivity"
+    },
+    {
+      "kind": "opaque",
+      "name": "EditAnswer",
+      "binding": "studio.src.studio.src.model.contract_x2d_edit_x2d_model_x2e_ts:EditAnswer"
+    },
+    {
+      "kind": "opaque",
+      "name": "FileLimit",
+      "binding": "studio.src.studio.src.model.verification_x2d_model_x2e_ts:FileLimit"
+    },
+    {
+      "kind": "opaque",
+      "name": "GroupedFindingRow",
+      "binding": "studio.src.studio.src.model.review_x2d_model_x2e_ts:GroupedFindingRow"
+    },
+    {
+      "kind": "opaque",
+      "name": "GroupedFindingsPage",
+      "binding": "studio.src.studio.src.model.review_x2d_model_x2e_ts:GroupedFindingsPage"
+    },
+    {
+      "kind": "opaque",
+      "name": "InterfaceImplementation",
+      "binding": "studio.src.studio.src.model.review_x2d_model_x2e_ts:InterfaceImplementation"
+    },
     {
       "name": "JsonValue",
       "kind": "opaque",
       "binding": "studio.src.studio.src.model.studio_x2d_model_x2e_ts:JsonValue"
+    },
+    {
+      "kind": "opaque",
+      "name": "Located",
+      "binding": "studio.src.studio.src.model.verification_x2d_model_x2e_ts:Located"
+    },
+    {
+      "kind": "opaque",
+      "name": "MapEdge",
+      "binding": "studio.src.studio.src.model.studio_x2d_model_x2e_ts:MapEdge"
+    },
+    {
+      "kind": "opaque",
+      "name": "MapResponse",
+      "binding": "studio.src.studio.src.model.studio_x2d_model_x2e_ts:MapResponse"
+    },
+    {
+      "kind": "opaque",
+      "name": "NodeDocument",
+      "binding": "studio.src.studio.src.model.contract_x2d_edit_x2d_model_x2e_ts:NodeDocument"
+    },
+    {
+      "kind": "opaque",
+      "name": "Point",
+      "binding": "studio.src.studio.src.model.studio_x2d_model_x2e_ts:Point"
+    },
+    {
+      "kind": "opaque",
+      "name": "Refusal",
+      "binding": "studio.src.studio.src.model.contract_x2d_edit_x2d_model_x2e_ts:Refusal"
+    },
+    {
+      "kind": "opaque",
+      "name": "RelationKind",
+      "binding": "studio.src.studio.src.model.studio_x2d_model_x2e_ts:RelationKind"
+    },
+    {
+      "kind": "opaque",
+      "name": "RelationOrigin",
+      "binding": "studio.src.studio.src.model.studio_x2d_model_x2e_ts:RelationOrigin"
+    },
+    {
+      "kind": "opaque",
+      "name": "Resolution",
+      "binding": "studio.src.studio.src.model.studio_x2d_model_x2e_ts:Resolution"
+    },
+    {
+      "kind": "opaque",
+      "name": "ReviewCondition",
+      "binding": "studio.src.studio.src.model.review_x2d_model_x2e_ts:ReviewCondition"
+    },
+    {
+      "kind": "opaque",
+      "name": "ReviewFinding",
+      "binding": "studio.src.studio.src.model.review_x2d_model_x2e_ts:ReviewFinding"
+    },
+    {
+      "kind": "opaque",
+      "name": "ReviewFreshness",
+      "binding": "studio.src.studio.src.model.review_x2d_model_x2e_ts:ReviewFreshness"
+    },
+    {
+      "kind": "opaque",
+      "name": "ReviewLocation",
+      "binding": "studio.src.studio.src.model.review_x2d_model_x2e_ts:ReviewLocation"
+    },
+    {
+      "kind": "opaque",
+      "name": "ReviewObservedAccess",
+      "binding": "studio.src.studio.src.model.review_x2d_model_x2e_ts:ReviewObservedAccess"
+    },
+    {
+      "kind": "opaque",
+      "name": "ReviewResponse",
+      "binding": "studio.src.studio.src.model.review_x2d_model_x2e_ts:ReviewResponse"
+    },
+    {
+      "kind": "opaque",
+      "name": "Shape",
+      "binding": "studio.src.studio.src.model.type_x2d_shape_x2e_ts:Shape"
+    },
+    {
+      "kind": "opaque",
+      "name": "ShapeLink",
+      "binding": "studio.src.studio.src.model.type_x2d_shape_x2e_ts:ShapeLink"
+    },
+    {
+      "kind": "opaque",
+      "name": "StoryExternal",
+      "binding": "studio.src.studio.src.model.story_x2d_model_x2e_ts:StoryExternal"
+    },
+    {
+      "kind": "opaque",
+      "name": "StorySite",
+      "binding": "studio.src.studio.src.model.story_x2d_model_x2e_ts:StorySite"
+    },
+    {
+      "kind": "opaque",
+      "name": "StoryStep",
+      "binding": "studio.src.studio.src.model.story_x2d_model_x2e_ts:StoryStep"
+    },
+    {
+      "kind": "opaque",
+      "name": "StorySummary",
+      "binding": "studio.src.studio.src.model.story_x2d_model_x2e_ts:StorySummary"
+    },
+    {
+      "kind": "opaque",
+      "name": "StudioArtifact",
+      "binding": "studio.src.studio.src.model.studio_x2d_model_x2e_ts:StudioArtifact"
+    },
+    {
+      "kind": "opaque",
+      "name": "StudioCoverage",
+      "binding": "studio.src.studio.src.model.studio_x2d_model_x2e_ts:StudioCoverage"
+    },
+    {
+      "kind": "opaque",
+      "name": "StudioEdge",
+      "binding": "studio.src.studio.src.model.studio_x2d_model_x2e_ts:StudioEdge"
+    },
+    {
+      "kind": "opaque",
+      "name": "StudioIdentity",
+      "binding": "studio.src.studio.src.model.studio_x2d_model_x2e_ts:StudioIdentity"
+    },
+    {
+      "kind": "opaque",
+      "name": "StudioItem",
+      "binding": "studio.src.studio.src.model.studio_x2d_model_x2e_ts:StudioItem"
+    },
+    {
+      "kind": "opaque",
+      "name": "TypeShape",
+      "binding": "studio.src.studio.src.model.type_x2d_shape_x2e_ts:TypeShape"
+    },
+    {
+      "kind": "opaque",
+      "name": "Unproven",
+      "binding": "studio.src.studio.src.model.type_x2d_shape_x2e_ts:Unproven"
+    },
+    {
+      "kind": "opaque",
+      "name": "VerdictWord",
+      "binding": "studio.src.studio.src.model.verification_x2d_model_x2e_ts:VerdictWord"
+    },
+    {
+      "kind": "opaque",
+      "name": "Verification",
+      "binding": "studio.src.studio.src.model.verification_x2d_model_x2e_ts:Verification"
+    },
+    {
+      "kind": "opaque",
+      "name": "VerificationFinding",
+      "binding": "studio.src.studio.src.model.verification_x2d_model_x2e_ts:VerificationFinding"
+    },
+    {
+      "kind": "opaque",
+      "name": "VerificationPage",
+      "binding": "studio.src.studio.src.model.verification_x2d_model_x2e_ts:VerificationPage"
+    },
+    {
+      "kind": "opaque",
+      "name": "VerificationRule",
+      "binding": "studio.src.studio.src.model.verification_x2d_model_x2e_ts:VerificationRule"
+    },
+    {
+      "kind": "opaque",
+      "name": "WriterReceipt",
+      "binding": "studio.src.studio.src.model.contract_x2d_edit_x2d_model_x2e_ts:WriterReceipt"
+    },
+    {
+      "kind": "opaque",
+      "name": "WrittenOperation",
+      "binding": "studio.src.studio.src.model.contract_x2d_edit_x2d_model_x2e_ts:WrittenOperation"
+    }
+  ],
+  "constants": [
+    {
+      "name": "CAUSES",
+      "type": {
+        "list": "text"
+      },
+      "binding": "studio.src.studio.src.model.contract_x2d_edit_x2d_model_x2e_ts:CAUSES"
+    },
+    {
+      "name": "OUTCOMES",
+      "type": {
+        "list": "text"
+      },
+      "binding": "studio.src.studio.src.model.contract_x2d_edit_x2d_model_x2e_ts:OUTCOMES"
+    },
+    {
+      "name": "verdictWords",
+      "type": {
+        "list": "text"
+      },
+      "binding": "studio.src.studio.src.model.verification_x2d_model_x2e_ts:verdictWords"
     }
   ]
 }

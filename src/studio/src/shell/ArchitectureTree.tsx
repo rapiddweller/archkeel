@@ -1,7 +1,6 @@
 import { Drawer } from "./Drawer.js";
 import { useRef, useState, type KeyboardEvent } from "react";
-import type { ArchitectureTree as PublishedTree } from "../workspace/architecture-tree.js";
-import type { Workspace } from "../workspace/contracts.js";
+import type { ArchitectureTree as PublishedTree, Workspace } from "../workspace/contracts.js";
 import type { StudioItem } from "../model/studio-model.js";
 
 export function itemLabel(item: StudioItem, root = false): string {
