@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::type_reach_facts::{CompilerCall, Definition};
 use archkeel_facts::data::CallData;
 use archkeel_facts::identity::{stable_id, Part};
-use archkeel_facts::ids::{FactId, ModuleName};
+use archkeel_facts::ids::{EvidenceId, FactId, ModuleName};
 use archkeel_facts::nullable::Nullable;
 use archkeel_facts::vocab::{Area, EvidenceClass, Status};
 use archkeel_facts::{CallFact, Record, SymbolFact};
@@ -24,10 +24,51 @@ struct Endpoint {
     module: ModuleName,
     qualified: String,
     body_end: i64,
+    evidence: EvidenceId,
 }
 
 type Anchor<'a> = (&'a str, i64, i64, &'a str);
 type SiteKey<'a> = (&'a str, i64, i64);
+
+/// Why a written call has no compiler binding. Each cause stays distinct for Explorer and review.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Gap {
+    NoEvidence,
+    UnlinkableSpan,
+    UnscannedTarget,
+}
+
+impl Gap {
+    fn reason(self) -> &'static str {
+        match self {
+            Self::NoEvidence => "no compiler call evidence",
+            Self::UnlinkableSpan => "compiler call span does not link to one scanned caller",
+            Self::UnscannedTarget => "compiler call target is not one scanned definition",
+        }
+    }
+}
+
+/// The compiler candidates of one call site in one caller. Several targets keep the site partial.
+struct Candidates {
+    call: CompilerCall,
+    source: Endpoint,
+    targets: Vec<Endpoint>,
+    unscanned: usize,
+}
+
+impl Candidates {
+    fn exact(&self) -> Option<&Endpoint> {
+        match self.targets.as_slice() {
+            [target] if self.unscanned == 0 => Some(target),
+            _ => None,
+        }
+    }
+}
+
+struct Selection {
+    candidates: Vec<Candidates>,
+    gaps: BTreeMap<(String, i64, i64), Gap>,
+}
 
 fn endpoint<'a>(
     definitions: &'a BTreeMap<Anchor<'_>, Option<Endpoint>>,
@@ -44,16 +85,23 @@ fn endpoint<'a>(
         .as_ref()
 }
 
-fn proven(
+type AtSite<'a> = (
+    &'a CompilerCall,
+    &'a Endpoint,
+    BTreeMap<&'a FactId, &'a Endpoint>,
+    BTreeSet<&'a Definition>,
+);
+
+fn select(
     calls: &BTreeSet<CompilerCall>,
     definitions: &BTreeMap<Anchor<'_>, Option<Endpoint>>,
-) -> Vec<(CompilerCall, Endpoint, Endpoint)> {
-    let mut at_site = BTreeMap::new();
+) -> Selection {
+    let mut at_site: BTreeMap<_, AtSite<'_>> = BTreeMap::new();
+    let mut gaps = BTreeMap::new();
     for call in calls {
-        let (Some(source), Some(target)) = (
-            endpoint(definitions, &call.source),
-            endpoint(definitions, &call.target),
-        ) else {
+        let site = (call.site.file.clone(), call.site.line, call.site.column);
+        let Some(source) = endpoint(definitions, &call.source) else {
+            gaps.entry(site).or_insert(Gap::UnlinkableSpan);
             continue;
         };
         // An expansion can point at the macro invocation before the generated function name.
@@ -62,20 +110,36 @@ fn proven(
             || (call.site.line, call.site.column) < (owner.line, owner.column)
             || call.site.end_line > source.body_end
         {
+            gaps.entry(site).or_insert(Gap::UnlinkableSpan);
             continue;
         }
         let entry = at_site
             .entry((&source.id, &call.site))
-            .or_insert(Some((call, source, target)));
-        if entry.is_some_and(|(_, _, selected)| selected.id != target.id) {
-            *entry = None;
+            .or_insert_with(|| (call, source, BTreeMap::new(), BTreeSet::new()));
+        match endpoint(definitions, &call.target) {
+            Some(target) => {
+                entry.2.insert(&target.id, target);
+            }
+            None => {
+                entry.3.insert(&call.target);
+            }
         }
     }
-    at_site
-        .into_values()
-        .flatten()
-        .map(|(call, source, target)| (call.clone(), source.clone(), target.clone()))
-        .collect()
+    let mut candidates = Vec::new();
+    for (call, source, targets, unscanned) in at_site.into_values() {
+        if targets.is_empty() {
+            let site = (call.site.file.clone(), call.site.line, call.site.column);
+            gaps.entry(site).or_insert(Gap::UnscannedTarget);
+            continue;
+        }
+        candidates.push(Candidates {
+            call: call.clone(),
+            source: source.clone(),
+            targets: targets.into_values().cloned().collect(),
+            unscanned: unscanned.len(),
+        });
+    }
+    Selection { candidates, gaps }
 }
 
 impl Builder {
@@ -86,26 +150,39 @@ impl Builder {
             .flat_map(|facts| std::mem::take(&mut facts.compiler_calls))
             .collect();
         let endpoints = self.compiler_endpoints();
-        let known = proven(&calls, &endpoints);
+        let Selection { candidates, gaps } = select(&calls, &endpoints);
         drop(endpoints);
 
         let mut covered: BTreeSet<SiteKey<'_>> = BTreeSet::new();
-        for (call, source, target) in &known {
-            covered.insert((&call.site.file, call.site.line, call.site.column));
-            self.compiler_call(call, source, target);
+        for found in &candidates {
+            let at = &found.call.site;
+            covered.insert((&at.file, at.line, at.column));
+            self.compiler_call(found);
         }
         for module in modules {
-            self.unresolved_code_calls(module, &covered);
+            self.unresolved_code_calls(module, &covered, &gaps);
         }
         self.calls
             .sort_by(|left, right| left.fact_id().cmp(right.fact_id()));
     }
 
-    fn unresolved_code_calls(&mut self, module: &Module, covered: &BTreeSet<SiteKey<'_>>) {
+    fn unresolved_code_calls(
+        &mut self,
+        module: &Module,
+        covered: &BTreeSet<SiteKey<'_>>,
+        gaps: &BTreeMap<(String, i64, i64), Gap>,
+    ) {
         let known = |site: &Site| covered.contains(&(module.rel.as_str(), site.line, site.column));
+        let gap = |site: &Site| {
+            gaps.get(&(module.rel.clone(), site.line, site.column))
+                .copied()
+        };
         for call in module.scan.call_sites() {
             if !known(&call.site) && !call.callee.as_ref().is_some_and(known) {
-                self.unresolved_code_call(module, call);
+                let cause = gap(&call.site)
+                    .or_else(|| call.callee.as_ref().and_then(gap))
+                    .unwrap_or(Gap::NoEvidence);
+                self.unresolved_code_call(module, call, cause);
             }
         }
     }
@@ -116,10 +193,10 @@ impl Builder {
             let (SymbolFact::Function(data) | SymbolFact::Method(data)) = row.payload() else {
                 continue;
             };
-            let Some(place) = row
+            let Some((place_id, place)) = row
                 .evidence_ids
                 .first()
-                .and_then(|id| self.evidence.get(id.as_str()))
+                .and_then(|id| self.evidence.get(id.as_str()).map(|place| (id, place)))
             else {
                 continue;
             };
@@ -137,12 +214,16 @@ impl Builder {
                     module: data.module.clone(),
                     qualified: data.qualified_name.clone(),
                     body_end: data.body_end_line.unwrap_or(place.line),
+                    evidence: place_id.clone(),
                 }));
         }
         endpoints
     }
 
-    fn compiler_call(&mut self, call: &CompilerCall, source: &Endpoint, target: &Endpoint) {
+    /// One target binds the call exactly. Several targets, or a target outside the scan, keep
+    /// every scanned candidate with its definition evidence and never set a compiler binding.
+    fn compiler_call(&mut self, found: &Candidates) {
+        let Candidates { call, source, .. } = found;
         let at = &call.site;
         let evidence = self.cite_span(
             &at.file,
@@ -153,34 +234,50 @@ impl Builder {
                 excerpt: call.excerpt.clone(),
             },
         );
+        let exact = found.exact();
         let mut data = CallData::new(
             call.excerpt.clone(),
             (source.module.clone(), source.qualified.clone()),
-            Status::Resolved,
-            vec![target.qualified.clone()],
+            if exact.is_some() {
+                Status::Resolved
+            } else {
+                Status::PartiallyResolved
+            },
+            found.targets.iter().map(|t| t.qualified.clone()).collect(),
         );
         data.source_file = Some(at.file.clone());
         data.source_definition_id = Nullable::Value(source.id.clone());
-        data.compiler_target = Some(target.id.clone());
-        if call.macro_callsite {
-            data.reason = Some("compiler selected this call at the macro invocation".to_owned());
-        }
+        data.compiler_target = exact.map(|target| target.id.clone());
+        data.reason = if exact.is_none() {
+            data.candidate_count =
+                i64::try_from(found.targets.len() + found.unscanned).unwrap_or(i64::MAX);
+            data.candidates_truncated = found.unscanned > 0;
+            data.target_evidence_ids =
+                Some(found.targets.iter().map(|t| t.evidence.clone()).collect());
+            Some("conflicting compiler call targets".to_owned())
+        } else if call.macro_callsite {
+            Some("compiler selected this call at the macro invocation".to_owned())
+        } else {
+            None
+        };
+        let mut parts = vec![Part::Text(source.id.as_str())];
+        parts.extend(found.targets.iter().map(|t| Part::Text(t.id.as_str())));
+        parts.extend([
+            Part::Text(&at.file),
+            Part::Number(at.line),
+            Part::Number(at.column),
+            Part::Number(at.end_line),
+            Part::Number(at.end_column),
+        ]);
+        let title = match exact {
+            Some(target) => format!("Call to {}", target.qualified),
+            None => format!("Call with conflicting compiler targets: {}", call.excerpt),
+        };
         self.calls.push(Record {
-            id: FactId::new(stable_id(
-                "RSCOMPILEDCALL",
-                &[
-                    Part::Text(source.id.as_str()),
-                    Part::Text(target.id.as_str()),
-                    Part::Text(&at.file),
-                    Part::Number(at.line),
-                    Part::Number(at.column),
-                    Part::Number(at.end_line),
-                    Part::Number(at.end_column),
-                ],
-            )),
+            id: FactId::new(stable_id("RSCOMPILEDCALL", &parts)),
             evidence_class: EvidenceClass::Fact,
             area: Area::Source,
-            title: format!("Call to {}", target.qualified),
+            title,
             subjects: vec![source.qualified.clone()],
             evidence_ids: vec![evidence],
             fact_ids: Vec::new(),
@@ -188,7 +285,12 @@ impl Builder {
         });
     }
 
-    fn unresolved_code_call(&mut self, module: &Module, call: &crate::definitions::Call) {
+    fn unresolved_code_call(
+        &mut self,
+        module: &Module,
+        call: &crate::definitions::Call,
+        cause: Gap,
+    ) {
         let mut data = CallData::new(
             call.expression.clone(),
             (ModuleName::new(&module.module), module.module.clone()),
@@ -196,7 +298,7 @@ impl Builder {
             Vec::new(),
         );
         data.source_file = Some(module.rel.clone());
-        data.reason = Some("no unique compiler call evidence".to_owned());
+        data.reason = Some(cause.reason().to_owned());
         let evidence = self.cite_span(&module.rel, &call.site);
         self.calls.push(Record {
             id: crate::calls::call_id(&module.module, &module.rel, call),
@@ -210,3 +312,7 @@ impl Builder {
         });
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/call_sources_tests.rs"]
+mod tests;
