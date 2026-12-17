@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 """The map keeps its card text readable and its frames apart when the system is large."""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -78,9 +79,9 @@ def test_discovery_opens_at_system_and_finds_a_language(tmp_path: Path, with_gap
         page.wait(f"{overview} !== null")
 
 
-def test_discovery_draws_directory_imports_and_keeps_internal_evidence(tmp_path: Path) -> None:
+def two_folder_snapshot(tmp_path: Path) -> Path:
     part = "service"
-    snapshot = publish(
+    return publish(
         tmp_path,
         {
             "version": 1,
@@ -139,6 +140,10 @@ def test_discovery_draws_directory_imports_and_keeps_internal_evidence(tmp_path:
         },
         verified=False,
     )
+
+
+def test_discovery_draws_directory_imports_and_keeps_internal_evidence(tmp_path: Path) -> None:
+    snapshot = two_folder_snapshot(tmp_path)
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         overview = "document.querySelector('.ak-discovery')"
@@ -227,6 +232,47 @@ def test_discovery_draws_directory_imports_and_keeps_internal_evidence(tmp_path:
         page.evaluate("""[...document.querySelectorAll('.atlas button')]
             .find(b => b.textContent.includes('Inspect in Explore')).click()""")
         page.wait("document.querySelector('#selection-details')?.innerText.includes('service.m6')")
+
+
+def test_a_history_jump_during_a_scope_load_keeps_its_focus(tmp_path: Path) -> None:
+    """A jump that arrives between a scope load and the effects of that load must still restore."""
+    with studio(tmp_path, two_folder_snapshot(tmp_path)) as (page, url):
+        open_studio(page, url)
+        overview = "document.querySelector('.ak-discovery')"
+        page.wait(f"{overview} !== null")
+        page.evaluate(f"{overview}.querySelector('input').focus()")
+        page.send("Input.insertText", text="m6.py")
+        page.wait(f"{overview}.querySelectorAll('li button').length === 1")
+        page.evaluate(f"{overview}.querySelector('li button').click()")
+        page.wait("document.querySelector('.ak-focus-card')?.innerText.includes('m6.py')")
+        focused = page.evaluate("history.state")
+        page.evaluate("document.querySelector('.ak-connection-toolbar button').click()")
+        folder = f"{overview}?.querySelector('[data-kind=directory] button')"
+        page.wait(f"!!{folder}")
+        page.evaluate(f"{folder}.focus()")
+        page.press("Enter")
+        crumbs = "document.querySelector('#scope-breadcrumbs button')"
+        page.wait(f"{crumbs} !== null")
+        page.evaluate("history.back()")
+        page.wait(f"{crumbs} === null && {overview} !== null")
+        # A slow machine makes React yield between a commit and the effects of that commit. The
+        # observer runs at that point, like a second click on Back that arrives in the gap.
+        page.send("Emulation.setCPUThrottlingRate", rate=20)
+        page.evaluate(
+            f"""(() => {{
+                const observer = new MutationObserver(() => {{
+                    if (!{crumbs} || {overview}) return;
+                    observer.disconnect();
+                    window.jumped = true;
+                    dispatchEvent(new PopStateEvent('popstate', {{state: {json.dumps(focused)}}}));
+                }});
+                observer.observe(document.body, {{childList: true, subtree: true}});
+            }})()"""
+        )
+        page.evaluate("history.forward()")
+        page.wait("window.jumped === true", timeout=120)
+        page.send("Emulation.setCPUThrottlingRate", rate=1)
+        page.wait("document.querySelector('.ak-focus-card')?.innerText.includes('m6.py')")
 
 
 @pytest.mark.parametrize("sparse", [False, True])

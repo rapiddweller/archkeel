@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import type { FacetId, NeighborFocus, Workspace } from "./contracts.js";
 import { fetchMapPage } from "../api/studio-api.js";
 import type { MapResponse, StudioItem } from "../model/studio-model.js";
@@ -26,15 +26,17 @@ export function useExploreHistory<T>(workspace: Workspace, active: boolean) {
   const list = cards?.snapshot === snapshot && cards?.parent === parent && cards?.facet === facet && cards.list;
   const discovery = levels?.kind === "discovery" ? levels : null;
   const focus = discovery?.focus ?? null;
-  const restoring = useRef<Visit<T> | null>(null);
+  // State, not a ref: a jump must reach the effect together with the status that it caused. An effect ends only
+  // the restore that its own render started. A newer jump can arrive between a commit and its effects.
+  const [restoring, setRestoring] = useState<Visit<T> | null>(null);
   const enabled = active && workspace.artifact === "discovery" && workspace.mode === "explore" && !!snapshot;
   useEffect(() => {
-    restoring.current = null;
+    setRestoring(null);
   }, [visits]);
   const restore = useEffectEvent((event: PopStateEvent) => {
     const visit = typeof event.state === "string" && visits.get(event.state);
     if (!visit) return;
-    restoring.current = visit;
+    setRestoring(visit);
     setScene({ snapshot, atlas: visit.atlas });
     setCards({ snapshot, parent: visit.scope.at(-1)?.id, facet: visit.facet, list: visit.list });
     workspace.restoreExplore(visit.scope, visit.selection, visit.facet, visit.hideTests);
@@ -46,14 +48,14 @@ export function useExploreHistory<T>(workspace: Workspace, active: boolean) {
   }, [enabled]);
   useEffect(() => {
     if (!enabled || status !== "ready") return;
-    const visit = restoring.current;
+    const visit = restoring;
     if (visit) {
       if (discovery && !discovery.error) {
         if (focus !== visit.focus) return discovery.focusFile(visit.focus);
         if (visit.focus && !discovery.inventory) return;
         if (visit.list) discovery.load();
       }
-      restoring.current = null;
+      setRestoring(latest => latest === visit ? null : latest);
       return;
     }
     const current = visits.get(history.state);
@@ -64,7 +66,7 @@ export function useExploreHistory<T>(workspace: Workspace, active: boolean) {
     if (current) history.pushState(key, "");
     else history.replaceState(key, "");
     visits.set(key, { scope, selection, facet, focus, list, atlas, hideTests });
-  }, [enabled, status, visits, scope, parent, facet, selection, discovery, focus, list, atlas, hideTests]);
+  }, [enabled, status, visits, restoring, scope, parent, facet, selection, discovery, focus, list, atlas, hideTests]);
   return {
     atlas,
     setAtlas(next: T | null) { setScene({ snapshot, atlas: next }); },
