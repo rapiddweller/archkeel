@@ -54,25 +54,44 @@ def _jobs(workflow: str) -> dict[str, str]:
     return dict(zip(parts[1::2], parts[2::2], strict=True))
 
 
-def test_workflow_inventory_has_only_the_reviewed_triggers() -> None:
-    expected = {
-        "area-checks.yml": {"workflow_call"},
-        "ci.yml": {"push", "workflow_dispatch"},
-        "full-verification.yml": {"schedule", "workflow_call", "workflow_dispatch"},
-        "native-wheels.yml": {"workflow_call"},
-        "pr-gate.yml": {"pull_request", "workflow_dispatch"},
-        "release.yml": {"push", "release"},
-    }
-    found = {}
-    for path in (ROOT / ".github/workflows").iterdir():
-        if path.suffix not in {".yml", ".yaml"}:
-            continue
-        on = re.search(r"^on:\n((?: +[^\n]+\n)+)", path.read_text(), re.MULTILINE)
-        assert on is not None, path.name
-        found[path.name] = set(re.findall(r"^  (\w+):", on[1], re.MULTILINE))
-        if path.name == "release.yml":
-            assert "    tags:\n" in on[1] and "    branches:" not in on[1]
-    assert found == expected
+def _group(block: str, indent: str) -> tuple[str, str] | None:
+    found = re.search(
+        rf"^{indent}concurrency:\n{indent}  group: (.+)\n{indent}  cancel-in-progress: (.+)\n",
+        block,
+        re.MULTILINE,
+    )
+    return (found[1], found[2]) if found else None
+
+
+def test_every_concurrency_group_follows_the_standard() -> None:
+    """AD-4402 as properties of whatever workflow files exist; no list of file names (AD-1251)."""
+    groups = 0
+    for path in sorted((ROOT / ".github/workflows").glob("*.y*ml")):
+        head = path.read_text().split("\njobs:\n", 1)[0]
+        top = _group(head, "")
+        jobs = _jobs(path.name)
+        own = {job: _group(body, "    ") for job, body in jobs.items()}
+        for group, cancel in [found for found in (top, *own.values()) if found]:
+            groups += 1
+            # Without the ref, runs of other branches replace each other (main runs 50051319383,
+            # 50057809027 and 50059448234). Without the event, a dispatch cancels a push run.
+            assert "github.ref" in group, (path.name, group)
+            assert cancel == "false" or "github.event_name" in group, (path.name, group)
+        if top and re.search(r"^  workflow_call:", head, re.MULTILINE):
+            # A called workflow sees the name of its caller in `github.workflow`.
+            assert "github.workflow" not in top[0], path.name
+        for job, body in jobs.items():
+            if not job.startswith("publish"):
+                continue
+            # A publication never cancels, and a cancelled build of its own run skips it.
+            assert own[job] is None or own[job][1] == "false", (path.name, job)
+            assert "always()" not in body and "cancelled()" not in body, (path.name, job)
+            if top is None or top[1] == "false":
+                continue
+            cancelling = re.fullmatch(r"\$\{\{ github\.event_name == '(\w+)' \}\}", top[1])
+            event = re.search(r"if: github\.event_name == '(\w+)'", body)
+            assert cancelling and event and event[1] != cancelling[1], (path.name, job)
+    assert groups
 
 
 def test_pr_and_manual_runs_keep_their_base_commit() -> None:

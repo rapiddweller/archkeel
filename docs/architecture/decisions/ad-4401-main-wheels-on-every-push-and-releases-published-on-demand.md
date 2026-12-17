@@ -23,9 +23,10 @@ Measured on 2026-12-17:
 1. `main-build.yml` is deleted. `ci.yml` owns the main build. Each push to `main`, without path filters, runs the
    checks of CI, the job `native-wheels` (it calls `native-wheels.yml`) and then `publish-main-build`.
    A dispatch of `ci.yml` with the input `publish` on `main` publishes again. A dispatch without it only checks.
-2. The workflow group `ci-main` has no cancel (AD-674). A started run finishes, and the newest waiting run replaces
+2. (Replaced by AD-4402: a newer run cancels the older run's checks and wheel builds; a started publication runs
+   to its end.) The workflow group `ci-main` has no cancel (AD-674). A started run finishes, and the newest waiting run replaces
    an older waiting run. So the newest head of `main` always gets wheels.
-3. Publication stays serialized in the group `main-build-publish`. `tools/publish_main_build.py` stays the one
+3. Publication stays serialized in the group `main-build-publish` (AD-4402: `main-build-publish-<ref>`). `tools/publish_main_build.py` stays the one
    publisher. It skips a commit that does not descend from the public or staged build, so the latest pointer
    never moves to an older commit.
 4. Publication does not depend on Full or on the other CI jobs. `publish-main-build` needs only the six wheel jobs.

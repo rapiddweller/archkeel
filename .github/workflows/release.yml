@@ -16,10 +16,11 @@ on:
   release:
     types: [published]
 
+# AD-4402: one group for each tag and event. A newer push of the tag cancels the older verify, build
+# and draft. A published release runs in its own group without cancel: the PyPI upload runs to its end.
 concurrency:
-  group: release-${{ github.ref }}
-  # A release must finish without interruption after it starts publishing.
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
   verify:

@@ -19,8 +19,9 @@ permissions:
 env:
   ARCHKEEL_CORE_PROFILE: gate
 
+# AD-4402: a newer run of the same pull request or ref and event cancels the older run.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
