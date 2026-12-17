@@ -38,7 +38,7 @@ def test_windows_refuses_a_disk_root_longer_than_260_characters_with_a_typed_rea
     """The fixed Git executable cannot enter such a root (`git -C`: Filename too long).
 
     The core reads the work tree state only through that executable, so it cannot decide the
-    scan. The refusal is typed and the verdict is UNKNOWN, never PASS (AD-442).
+    scan. The command refuses with exit 2 and gives no verdict and no frame, never PASS (AD-442).
     """
     source = repository(tmp_path / "short", release_core)
     root = tmp_path
@@ -49,12 +49,9 @@ def test_windows_refuses_a_disk_root_longer_than_260_characters_with_a_typed_rea
     done = command(release_core, root, "--json")
     assert done.returncode == 2, done.stdout + done.stderr
     result = json.loads(done.stdout)
-    assert result["status"] == "UNKNOWN"
-    assert result["frame"]["rules"] == {}
-    refused = result["frame"]["self_test"]["collect"]["refused"]
-    assert refused.startswith("collect: unsupported: dirty: cannot read the work tree state"), (
-        refused
-    )
+    assert result["outcome"] == "command_refused" and result["status"] is None, result
+    assert "frame" not in result, result
+    assert "cannot read the work tree state" in result["refusal"]["message"], result
 
 
 def test_tree_contract_file_names_stay_posix(release_core: Path, tmp_path: Path) -> None:
@@ -87,7 +84,10 @@ def _short_path(path: Path) -> str:
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows path resolution")
 def test_windows_shell_resolves_disk_spellings(release_core: Path, tmp_path: Path) -> None:
-    root = repository(tmp_path / "long project name", release_core).resolve()
+    from test_cli_core_inside_trees import tree
+
+    # A Python project: the verdict needs no compiler facts, so PASS is the expected exit.
+    root = tree(tmp_path / "long project name").resolve()
     short = _short_path(root)
     spellings = [
         str(root),
@@ -121,7 +121,7 @@ def test_windows_network_and_device_roots_refuse(release_core: Path, text: str) 
     done = command(release_core, Path(text), "--json")
     assert done.returncode == 2, done.stdout + done.stderr
     result = json.loads(done.stdout)
-    assert result["status"] == "UNKNOWN"
+    assert result["outcome"] == "command_refused" and result["status"] is None, result
     assert result["refusal"]["kind"] == "invalid_input"
     # Send the same root directly, so a shell refusal cannot hide a core acceptance.
     refused = subprocess.run(
@@ -162,7 +162,7 @@ def test_windows_an_escaping_config_junction_has_no_verdict(
         done = command(release_core, root, "--config", "escape/archkeel.toml", "--json")
         assert done.returncode == 2, done.stdout + done.stderr
         result = json.loads(done.stdout)
-        assert result["status"] == "UNKNOWN"
+        assert result["outcome"] == "command_refused" and result["status"] is None, result
         assert "cannot read escape/archkeel.toml" in result["refusal"]["message"]
     finally:
         link.rmdir()
