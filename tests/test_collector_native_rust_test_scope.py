@@ -40,8 +40,8 @@ def _reply(root: Path, binary: Path, *, exclude: bool) -> dict[str, Any]:
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         (root / name).write_text(text)
     request = {
-        "protocol_version": "9.0.0",
-        "snapshot": {"root": str(root), "git_head": "a" * 40, "dirty": False},
+        "protocol_version": "18.0.0",
+        "source": {"root": str(root), "git_head": "a" * 40, "dirty": False},
         "scope": {"roots": ["crates"], "namespace": "native", "exclude_test_sources": exclude},
         "resolver": {"language": "rust"},
     }

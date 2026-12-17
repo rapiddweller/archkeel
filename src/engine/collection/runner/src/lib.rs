@@ -68,7 +68,7 @@ use archkeel_facts::envelope::Dirty;
 use archkeel_facts::envelope::Profile;
 #[cfg(test)]
 use archkeel_facts::request::Request;
-use archkeel_facts::request::{Resolver, Scope, Snapshot};
+use archkeel_facts::request::{Resolver, Scope, SourceInput};
 
 use crate::config_resolve::{language, request, ResolveError, TomlSource};
 use crate::config_scope::DeclaredScan;
@@ -104,7 +104,7 @@ pub fn prepare_rustc_facts() -> Result<String, Refusal> {
 impl ContractFiles {
     /// Prepare repository-level state (`git::head`, `repository::survey`, `git::dirty`) once on an
     /// already-opened `ContractDirectories` handle so every part of a run shares one verified
-    /// `(Root, Snapshot)` and one root contract byte buffer.
+    /// `(Root, SourceInput)` and one root contract byte buffer.
     pub fn prepare_repository(
         directories: &ContractDirectories,
         identity: &Identity<'_>,
@@ -112,8 +112,8 @@ impl ContractFiles {
     ) -> Result<Self, Refusal> {
         built(test_features())?;
         let root = directories.root().clone();
-        let snapshot = repository::verify_snapshot(&root, identity)?;
-        Ok(Self::from_verified(root, root_contract, Some(snapshot)))
+        let source_input = repository::verify_source_input(&root, identity)?;
+        Ok(Self::from_verified(root, root_contract, Some(source_input)))
     }
 }
 
@@ -232,10 +232,10 @@ impl LanguagePrepared {
         .map_err(|error| match error {
             ResolveError::Input(refusal) | ResolveError::Configuration { refusal, .. } => refusal,
         })?;
-        let snapshot = self.request.request.snapshot.clone();
+        let source_input = self.request.request.source.clone();
         self.language = language(config.profile);
         self.producer = producer::Plan::new(&config);
-        self.request = Prepared::new(request(snapshot, &config));
+        self.request = Prepared::new(request(source_input, &config));
         self.config = config;
         Ok(())
     }
@@ -273,7 +273,7 @@ impl LanguagePrepared {
             contract_budget.is_some(),
             contract_budget,
         )?;
-        let snapshot = repository::verify_snapshot(&root, identity)?;
+        let source_input = repository::verify_source_input(&root, identity)?;
         let contract = config
             .contract
             .as_ref()
@@ -282,7 +282,7 @@ impl LanguagePrepared {
             .transpose()?;
         Ok(finish_prepared(
             root,
-            snapshot,
+            source_input,
             config,
             contract,
             PhaseClock::elapsed(clock, started),
@@ -310,7 +310,7 @@ impl LanguagePrepared {
         self.config.contract = None;
         self.config.exclude_test_sources = false;
         self.producer.code_index();
-        let mut ask = request(self.request.request.snapshot.clone(), &self.config);
+        let mut ask = request(self.request.request.source.clone(), &self.config);
         match &mut ask.resolver {
             Resolver::Rust(settings) => settings.code_index = true,
             Resolver::TypeScript(settings) => settings.test_sources = Some(sources),
@@ -321,7 +321,7 @@ impl LanguagePrepared {
         Ok(())
     }
     /// Prepare one part (or a single-part verification) against an already-verified repository
-    /// snapshot and root contract buffer without re-running `root_of`, `git`, or `survey`.
+    /// source input and root contract buffer without re-running `root_of`, `git`, or `survey`.
     pub fn prepare_part(
         repo: &ContractFiles,
         part_dir: &str,
@@ -331,8 +331,8 @@ impl LanguagePrepared {
         clock: Option<&PhaseClock>,
     ) -> Result<LanguagePrepared, PrepareError> {
         let started = clock.map(PhaseClock::now);
-        let Some(snapshot) = repo.snapshot().cloned() else {
-            return Err(refused("root", "repository snapshot was not prepared").into());
+        let Some(source_input) = repo.source_input().cloned() else {
+            return Err(refused("root", "repository source input was not prepared").into());
         };
         let toml = match config_source {
             None => TomlSource::Absent,
@@ -346,7 +346,7 @@ impl LanguagePrepared {
             .then(|| ContractFiles::from_verified(repo.root().clone(), repo.file.clone(), None));
         Ok(finish_prepared(
             repo.root().clone(),
-            snapshot,
+            source_input,
             config,
             contract,
             PhaseClock::elapsed(clock, started),
@@ -392,7 +392,7 @@ impl LanguagePrepared {
                 crate::producer::check_at(
                     facts,
                     Some((
-                        &receipt.snapshot.root,
+                        &receipt.source.root,
                         config.exclude_test_sources,
                         code_index,
                     )),
@@ -466,12 +466,12 @@ impl LanguagePrepared {
 
 fn finish_prepared(
     root: repository::Root,
-    snapshot: Snapshot,
+    source_input: SourceInput,
     config: config::Config,
     contract: Option<ContractFiles>,
     prepared: Duration,
 ) -> LanguagePrepared {
-    let request = request(snapshot, &config);
+    let request = request(source_input, &config);
     let producer = producer::Plan::new(&config);
     LanguagePrepared {
         contract,

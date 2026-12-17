@@ -345,7 +345,7 @@ fn excerpt(mut at: Place) -> Place {
     at
 }
 
-/// Collect imports and gaps with the project compiler and its snapshot host.
+/// Collect imports and gaps with the project compiler and its source tree host.
 pub(in crate::compiler) fn collect(
     project: &Project<'_>,
     source: P<SourceFile>,

@@ -97,7 +97,7 @@ pub(crate) fn local_path(path: &Path) -> Option<PathBuf> {
 
 impl Root {
     /// The root of `text`. It must be absolute and canonical, as the shell resolves it, so the
-    /// root of the request and the snapshot root of the collector are one path.
+    /// root of the request and the source tree root of the collector are one path.
     pub(crate) fn of(text: &str) -> Result<Root, String> {
         let path = Path::new(text);
         if !path.is_absolute() {

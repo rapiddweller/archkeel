@@ -311,9 +311,9 @@ fn encoded_sources_keep_original_digests_and_compiler_text() {
         std::fs::write(tree.root.join("a.ts"), bytes).unwrap();
         let out = observe(Request::new(tree.path()));
         assert_eq!(out["declarations"]["symbols"][0]["name"], "answer");
-        let mut snapshot = archkeel_source::Snapshot::new(&tree.path());
-        snapshot.read("a.ts").unwrap();
-        let digest = snapshot.input_digest("a.ts").unwrap();
+        let mut source_tree = archkeel_source::SourceTree::new(&tree.path());
+        source_tree.read("a.ts").unwrap();
+        let digest = source_tree.input_digest("a.ts").unwrap();
         assert_eq!(out["inputs"][0]["sha256"], digest);
         assert!(digests.insert(digest.to_owned()));
     }

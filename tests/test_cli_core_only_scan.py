@@ -281,8 +281,8 @@ def test_subdirectory_and_selected_config_use_the_repository_root(built: Path) -
         )
         assert done.returncode == 0, done.stdout + done.stderr
         derived = json.loads(done.stdout)["frame"]["self_test"]["collect"]["request"]
-        assert derived["snapshot"]["root"] == str(root)
-        assert derived["snapshot"]["dirty"] is True
+        assert derived["source"]["root"] == str(root)
+        assert derived["source"]["dirty"] is True
 
 
 def test_an_explicit_project_root_inside_a_repository_keeps_its_own_config(built: Path) -> None:
@@ -303,7 +303,7 @@ def test_an_explicit_project_root_inside_a_repository_keeps_its_own_config(built
                 shutil.copy2(source, project / name)
         done = command(built / f"archkeel-core{SUFFIX}", project, "--json")
         assert done.returncode == 0, done.stdout + done.stderr
-        snapshot = json.loads(done.stdout)["frame"]["self_test"]["collect"]["request"]["snapshot"]
+        snapshot = json.loads(done.stdout)["frame"]["self_test"]["collect"]["request"]["source"]
         assert snapshot["root"] == str(project)
         assert snapshot["dirty"] is True
 

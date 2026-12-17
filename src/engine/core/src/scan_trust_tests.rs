@@ -80,7 +80,7 @@ fn a_linked_rust_inventory_is_complete_coverage() -> Result<(), &'static str> {
 #[ignore = "requires retained compiler receipts and the pinned Rust toolchain"]
 fn real_compiler_inventory_is_complete_for_a_linked_reply() -> Result<(), &'static str> {
     use archkeel_facts::envelope::Dirty;
-    use archkeel_facts::request::{RustRequest, RustSettings, Scope, Snapshot};
+    use archkeel_facts::request::{RustRequest, RustSettings, Scope, SourceInput};
     use archkeel_facts::type_reach::{
         AnalysisReceipts, AnalysisRun, CompilerReceipts, CompilerRun, Config,
     };
@@ -152,8 +152,8 @@ fn real_compiler_inventory_is_complete_for_a_linked_reply() -> Result<(), &'stat
         },
     };
     let request = RustRequest {
-        protocol_version: archkeel_facts::protocol::Version::V9,
-        snapshot: Snapshot {
+        protocol_version: archkeel_facts::protocol::Version::V18,
+        source: SourceInput {
             root: root.to_string_lossy().into_owned(),
             git_head: "a".repeat(40),
             dirty: Dirty::Known(false),

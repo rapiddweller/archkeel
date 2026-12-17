@@ -375,7 +375,7 @@ pub(crate) fn for_scan(
             let relative = Path::new(dir).strip_prefix(&real).ok()?;
             Some(relative.to_string_lossy().replace('\\', "/"))
         }));
-        // The snapshot lists paths with `/`; the members reader prints the separator of the platform.
+        // The source tree lists paths with `/`; the members reader prints the separator of the platform.
         // A member that is a symlink has two paths: Cargo builds the one it names, and the walk lists the real one.
         for (real_dir, targets) in &all.roots {
             if let Ok(relative) = Path::new(real_dir).strip_prefix(&real) {

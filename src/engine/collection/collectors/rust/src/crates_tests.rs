@@ -7,11 +7,11 @@
 use super::*;
 use crate::source::walk as list_files;
 use archkeel_source::test_tree::Tree;
-use archkeel_source::Snapshot;
+use archkeel_source::SourceTree;
 
 fn found(files: &[(&str, &str)]) -> Workspace {
     let root = Tree::new(files);
-    let mut source = Snapshot::new(&root.path());
+    let mut source = SourceTree::new(&root.path());
     let listed = list_files(&mut source, "").0;
     discover(&mut source, &listed, "ns")
 }

@@ -15,8 +15,8 @@ use super::{decode, typed_reply};
 fn reply_of(files: &[(&str, &str)]) -> archkeel_facts::envelope::Reply {
     let tree = Tree::new(files);
     let request = json!({
-        "protocol_version": "8.0.0",
-        "snapshot": {"root": tree.path(), "git_head": "0".repeat(40), "dirty": false},
+        "protocol_version": "17.0.0",
+        "source": {"root": tree.path(), "git_head": "0".repeat(40), "dirty": false},
         "scope": {"roots": ["lib"], "namespace": "shop"},
         "resolver": {"language": "dart"},
     });

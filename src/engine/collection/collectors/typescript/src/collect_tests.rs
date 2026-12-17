@@ -7,15 +7,15 @@
 
 use archkeel_facts::envelope::{Dirty, Profile};
 use archkeel_facts::protocol::Version;
-use archkeel_facts::request::{Scope, Snapshot as SnapshotRequest, TypeScriptSettings};
+use archkeel_facts::request::{Scope, SourceInput, TypeScriptSettings};
 
 use super::*;
 use archkeel_source::test_tree::Tree;
 
 pub(crate) fn request(tree: &Tree, exclude_test_sources: bool) -> TypeScriptRequest {
     TypeScriptRequest {
-        protocol_version: Version::V9,
-        snapshot: SnapshotRequest {
+        protocol_version: Version::V18,
+        source: SourceInput {
             root: tree.path(),
             git_head: "a".repeat(40),
             dirty: Dirty::Known(false),
@@ -48,7 +48,7 @@ pub(crate) fn reply(
     crate::typed_reply(
         request,
         provenance(),
-        Version::V9,
+        Version::V18,
         crate::Mode::Verification,
         None,
     )
@@ -260,9 +260,9 @@ fn the_index_does_not_observe_ignored_code_or_script_hosts() {
         ("src/built.js", "alert(1);"),
         ("src/report.html", "<script>unknown()</script>"),
     ]);
-    let mut snapshot = archkeel_source::Snapshot::new(&tree.path());
+    let mut source_tree = archkeel_source::SourceTree::new(&tree.path());
     let paths = super::Inventory::discover(
-        &mut snapshot,
+        &mut source_tree,
         &request(&tree, false),
         &["src".to_owned()],
         Some("src/visible.ts\0"),
@@ -277,14 +277,14 @@ fn the_index_does_not_observe_ignored_code_or_script_hosts() {
 #[test]
 fn changed_input_is_refused_before_any_facts_are_admitted() {
     let tree = archkeel_source::test_tree::Tree::new(&[("src/a.ts", "export const x=1;")]);
-    let mut snapshot = Snapshot::new(&tree.path());
-    snapshot.read("src/a.ts").unwrap();
+    let mut source_tree = SourceTree::new(&tree.path());
+    source_tree.read("src/a.ts").unwrap();
     let measured = Measured {
         path: "src/a.ts".to_owned(),
         sha256: "0".repeat(64),
     };
     assert_eq!(
-        verify(&mut snapshot, &mut HashMap::new(), vec![measured]).unwrap_err(),
+        verify(&mut source_tree, &mut HashMap::new(), vec![measured]).unwrap_err(),
         "input_changed: src/a.ts"
     );
 }

@@ -84,7 +84,7 @@
         "public.versioned_owner",
         "standard-library.pinned_names",
         "source-identity",
-        "source-snapshot",
+        "source-input",
         "source-files",
         "import-evidence",
         "declarations",

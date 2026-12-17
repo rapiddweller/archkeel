@@ -437,8 +437,8 @@ fn an_untrusted_part_holds_the_system_and_names_its_id() {
     let reply =
         archkeel_admission::ingest_reply(&golden_reply(), 1 << 30).expect("the golden reply");
     let request = serde_json::from_value(json!({
-        "protocol_version": "8.0.0",
-        "snapshot": {"root": "/r", "git_head": "head", "dirty": false},
+        "protocol_version": "17.0.0",
+        "source": {"root": "/r", "git_head": "head", "dirty": false},
         "scope": {"roots": ["src"], "namespace": "app"},
         "resolver": {"language": "python", "phase": "imports"}
     }))

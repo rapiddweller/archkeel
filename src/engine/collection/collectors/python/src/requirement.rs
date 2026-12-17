@@ -9,7 +9,7 @@ use archkeel_facts::envelope::validation::versioned_owner;
 use archkeel_facts::envelope::{RequirementState, TargetSource};
 use archkeel_facts::pinned_names;
 use archkeel_facts::request::{Interpreter, PythonRequest, PythonSettings};
-use archkeel_source::Snapshot;
+use archkeel_source::SourceTree;
 use toml::value::{Datetime, Offset};
 use toml::{Table, Value};
 
@@ -36,10 +36,10 @@ impl Prepared {
     }
 
     pub(crate) fn at(request: &PythonRequest, project: Option<&str>) -> Result<Self, String> {
-        let mut snapshot = Snapshot::new(&request.snapshot.root);
+        let mut source_tree = SourceTree::new(&request.source.root);
         let manifest = project.unwrap_or(PYPROJECT);
         let (interpreter, source) = select_target(
-            &mut snapshot,
+            &mut source_tree,
             &request.resolver,
             manifest,
             project.is_some(),
@@ -56,9 +56,9 @@ impl Prepared {
     }
 }
 
-/// Select the grammar and standard library from the snapshot and the configured target.
+/// Select the grammar and standard library from the source tree and the configured target.
 fn select_target(
-    snapshot: &mut Snapshot,
+    source_tree: &mut SourceTree,
     settings: &PythonSettings,
     manifest: &str,
     discovery: bool,
@@ -66,7 +66,7 @@ fn select_target(
     if let Some(interpreter) = &settings.interpreter {
         return Ok((interpreter.clone(), TargetSource::Legacy));
     }
-    let (required, state) = requirement(snapshot, manifest);
+    let (required, state) = requirement(source_tree, manifest);
     let (selected, source) = if let Some(value) = &settings.python {
         (
             (value.split('.').count() == 2)
@@ -131,7 +131,7 @@ fn select_target(
 /// `requires-python` range does not end at or below 3.14. A range that the collector cannot read
 /// can allow 3.14. Without a range, a `python` setting below 3.14 is the statement of the project.
 pub(crate) fn lazy_annotations(
-    snapshot: &mut Snapshot,
+    source_tree: &mut SourceTree,
     settings: &PythonSettings,
     minor: u8,
     manifest: &str,
@@ -139,7 +139,7 @@ pub(crate) fn lazy_annotations(
     if minor >= 14 {
         return true;
     }
-    match requirement(snapshot, manifest) {
+    match requirement(source_tree, manifest) {
         (Some(required), _) => {
             bounds(&required).is_none_or(|(_, upper)| upper.is_none_or(|end| end > [3, 14, 0]))
         }
@@ -183,8 +183,8 @@ fn version(text: &str) -> Option<[u32; 3]> {
 }
 
 /// The table of `pyproject.toml` as `tomllib` reads it, or `None` when it refuses the file.
-fn pyproject(snapshot: &mut Snapshot, manifest: &str) -> Option<Table> {
-    parse_manifest(&snapshot.read(manifest)?)
+fn pyproject(source_tree: &mut SourceTree, manifest: &str) -> Option<Table> {
+    parse_manifest(&source_tree.read(manifest)?)
 }
 
 fn parse_manifest(bytes: &[u8]) -> Option<Table> {
@@ -220,20 +220,20 @@ pub struct Script {
 /// `pyproject.toml` declares none. A file or a script value that cannot be read is an error:
 /// the list is then unknown, not empty.
 pub fn scripts(root: &str, manifest: &str) -> Result<Vec<Script>, String> {
-    snapshot_scripts(&mut Snapshot::new(root), manifest)
+    source_tree_scripts(&mut SourceTree::new(root), manifest)
 }
 
-pub(crate) fn snapshot_scripts(
-    snapshot: &mut Snapshot,
+pub(crate) fn source_tree_scripts(
+    source_tree: &mut SourceTree,
     manifest: &str,
 ) -> Result<Vec<Script>, String> {
     if manifest.ends_with("setup.py") {
         return Err("dynamic setup.py entry points are not evaluated".into());
     }
-    if !snapshot.is_file(manifest) {
+    if !source_tree.is_file(manifest) {
         return Ok(Vec::new());
     }
-    let table = pyproject(snapshot, manifest).ok_or("cannot be read")?;
+    let table = pyproject(source_tree, manifest).ok_or("cannot be read")?;
     let project = match table.get("project") {
         None => return Ok(Vec::new()),
         Some(value) => value.as_table().ok_or("project is not a table")?,
@@ -265,15 +265,15 @@ pub(crate) fn snapshot_scripts(
 
 /// The requirement and its state.
 pub(crate) fn requirement(
-    snapshot: &mut Snapshot,
+    source_tree: &mut SourceTree,
     manifest: &str,
 ) -> (Option<String>, RequirementState) {
     if manifest.ends_with("setup.py") {
         return (None, RequirementState::MetadataMissing);
     }
-    if !snapshot.is_file(manifest) {
-        // A link out of the snapshot or a directory is not valid metadata; nothing is missing.
-        let invalid = Snapshot::is_link(snapshot, manifest) || snapshot.is_dir(manifest);
+    if !source_tree.is_file(manifest) {
+        // A link out of the source tree or a directory is not valid metadata; nothing is missing.
+        let invalid = SourceTree::is_link(source_tree, manifest) || source_tree.is_dir(manifest);
         let state = if invalid {
             RequirementState::MetadataInvalid
         } else {
@@ -281,7 +281,7 @@ pub(crate) fn requirement(
         };
         return (None, state);
     }
-    let Some(table) = pyproject(snapshot, manifest) else {
+    let Some(table) = pyproject(source_tree, manifest) else {
         return (None, RequirementState::MetadataInvalid);
     };
     let declared = table

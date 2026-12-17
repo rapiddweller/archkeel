@@ -237,7 +237,7 @@ pub fn check(facts: &Facts) -> Result<(), String> {
     check_at(facts, None)
 }
 
-pub(crate) fn check_at(facts: &Facts, snapshot: Option<(&str, bool, bool)>) -> Result<(), String> {
+pub(crate) fn check_at(facts: &Facts, scanned: Option<(&str, bool, bool)>) -> Result<(), String> {
     if (facts.profile != Profile::Python
         && (!facts.http_get_routes.is_empty() || !facts.process_launches.is_empty()))
         || (facts.profile != Profile::TypeScript && !facts.http_gets.is_empty())
@@ -257,7 +257,7 @@ pub(crate) fn check_at(facts: &Facts, snapshot: Option<(&str, bool, bool)>) -> R
     match facts.profile {
         Profile::Python => archkeel_python_collector::check(facts),
         Profile::Dart => archkeel_dart_collector::check(facts),
-        Profile::Rust => archkeel_rust_collector::check(facts, snapshot),
+        Profile::Rust => archkeel_rust_collector::check(facts, scanned),
         Profile::TypeScript => Ok(()),
     }
 }

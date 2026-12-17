@@ -284,7 +284,7 @@ def bind_coverage(frame: Mapping[str, object], scan: Mapping[str, object] | None
         roots = as_text_list(scope.get("roots"), "scope.roots")
         labels = as_text_list(row.get("roots"), "coverage.roots")
         if (
-            row.get("snapshot") != request.get("snapshot")
+            row.get("snapshot") != request.get("source")
             or not roots
             or len(roots) != len(labels)
             or any(
@@ -305,13 +305,13 @@ def bind_request(
     if request.get("discover_root") is True:
         root = _work_tree_top(root) or root
     collected = as_object(json.loads(derived), "collect.request")
-    snapshot = as_object(collected.get("snapshot"), "collect.request.snapshot")
-    if as_text(snapshot.get("root"), "snapshot.root") != str(root):
+    source_input = as_object(collected.get("source"), "collect.request.source")
+    if as_text(source_input.get("root"), "source.root") != str(root):
         raise RequestMismatch("the core frame answers another root")
     head, dirty = request.get("git_head"), request.get("dirty")
-    if not isinstance(head, str) or snapshot.get("git_head") != head:
+    if not isinstance(head, str) or source_input.get("git_head") != head:
         raise RequestMismatch("the core frame answers another commit than the shell read")
-    if not isinstance(dirty, bool) or snapshot.get("dirty") is not dirty:
+    if not isinstance(dirty, bool) or source_input.get("dirty") is not dirty:
         raise RequestMismatch("the core frame answers another work tree state than the shell read")
     config_name = request.get("config")
     config_optional = request.get("config_optional") is True

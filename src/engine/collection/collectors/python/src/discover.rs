@@ -6,7 +6,7 @@
 //!
 //! `Path.rglob("*.py")` yields each entry whose name ends with `.py`, a directory too, and enters
 //! each directory that is not a symlink. A file under `__pycache__`, a file that resolves outside
-//! the snapshot and, when the scope leaves tests out, a test source (as written or as resolved)
+//! the source tree and, when the scope leaves tests out, a test source (as written or as resolved)
 //! is not selected. The order is the order of the path parts.
 //!
 //! What the walk cannot see soundly is an `Unseen` value, never a silent omission (AD-367): the
@@ -15,7 +15,7 @@
 use std::collections::HashSet;
 
 use archkeel_source::paths::join;
-use archkeel_source::{Hidden, Snapshot};
+use archkeel_source::{Hidden, SourceTree};
 
 /// A file or directory that the native walk cannot read soundly.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -26,7 +26,7 @@ pub(crate) enum Unseen {
     /// A name that is not UTF-8. Python selects the file or walks the directory; the native
     /// collector writes a collection gap that names the path.
     NotUtf8(String),
-    /// A selected file over `MAX_FILE_BYTES`, which the snapshot does not read (AD-319).
+    /// A selected file over `MAX_FILE_BYTES`, which the source tree does not read (AD-319).
     Oversized(String),
     /// A selected FIFO, socket or device. Python selects it and its read can block until the
     /// timeout; the native collector never reads it and writes a collection gap that names it.
@@ -35,11 +35,11 @@ pub(crate) enum Unseen {
 
 impl Unseen {
     /// The reason of the collection gap; `None` for `Missing`, whose gap is a parse failure.
-    pub(crate) fn reason(&self, snapshot: &Snapshot) -> Option<String> {
+    pub(crate) fn reason(&self, source_tree: &SourceTree) -> Option<String> {
         match self {
             Unseen::Missing(_) => None,
             Unseen::NotUtf8(path) => Some(format!("Source name is not UTF-8: {path}")),
-            Unseen::Oversized(path) => snapshot.size_gap(path),
+            Unseen::Oversized(path) => source_tree.size_gap(path),
             Unseen::Special(path) => Some(format!("Source is not a regular file: {path}")),
         }
     }
@@ -63,7 +63,7 @@ const FOREIGN: [&str; 5] = [".pyi", ".so", ".pyd", ".pyc", ".pyw"];
 
 /// The scope of the roots: the selected files and the unseen entries.
 pub(crate) fn scope(
-    snapshot: &mut Snapshot,
+    source_tree: &mut SourceTree,
     roots: &[String],
     exclude_tests: bool,
     excluded_paths: &[String],
@@ -78,16 +78,16 @@ pub(crate) fn scope(
         if is_excluded_path(trimmed, excluded_paths) {
             continue;
         }
-        if code_index && trimmed.ends_with(".py") && !snapshot.is_dir(root) {
+        if code_index && trimmed.ends_with(".py") && !source_tree.is_dir(root) {
             found.push(trimmed.to_owned());
             continue;
         }
-        if !snapshot.is_dir(root) {
+        if !source_tree.is_dir(root) {
             continue;
         }
         let mut pending = vec![trimmed.to_owned()];
         while let Some(directory) = pending.pop() {
-            let (files, directories) = snapshot.entries(&directory);
+            let (files, directories) = source_tree.entries(&directory);
             let names = files.iter().chain(directories.iter());
             for name in names {
                 place(join(&directory, name), &mut found, &mut foreign);
@@ -97,11 +97,11 @@ pub(crate) fn scope(
                 .map(|name| join(&directory, name))
                 .filter(|child| !is_excluded_path(child, excluded_paths));
             let (links, plain): (Vec<String>, Vec<String>) =
-                children.partition(|child| Snapshot::is_link(snapshot, child));
+                children.partition(|child| SourceTree::is_link(source_tree, child));
             linked.extend(links);
             pending.extend(plain);
             hidden(
-                snapshot,
+                source_tree,
                 &directory,
                 exclude_tests,
                 excluded_paths,
@@ -112,20 +112,21 @@ pub(crate) fn scope(
     let mut excluded: Vec<String> = found
         .iter()
         .filter(|rel| {
-            keep(snapshot, rel, false, &[]) && !keep(snapshot, rel, exclude_tests, excluded_paths)
+            keep(source_tree, rel, false, &[])
+                && !keep(source_tree, rel, exclude_tests, excluded_paths)
         })
         .cloned()
         .collect();
     excluded.sort();
     excluded.dedup();
-    found.retain(|rel| keep(snapshot, rel, exclude_tests, excluded_paths));
+    found.retain(|rel| keep(source_tree, rel, exclude_tests, excluded_paths));
     found.extend(unseen.iter().filter_map(|item| match item {
         Unseen::Missing(rel) => Some(rel.clone()),
         _ => None,
     }));
     found.sort_by(|left, right| left.split('/').cmp(right.split('/')));
     found.dedup();
-    foreign.retain(|rel| keep(snapshot, rel, exclude_tests, excluded_paths));
+    foreign.retain(|rel| keep(source_tree, rel, exclude_tests, excluded_paths));
     // AD-472: a stub beside its selected source module is no runtime module. Python imports the
     // `.py`, and a gap of that file holds the run when it does not read or parse.
     let sources: HashSet<&str> = found.iter().map(String::as_str).collect();
@@ -158,16 +159,16 @@ fn place(rel: String, found: &mut Vec<String>, foreign: &mut Vec<String>) {
     }
 }
 
-/// The entries of `directory` that `Snapshot::entries` leaves out. A dangling `*.py` link is
+/// The entries of `directory` that `SourceTree::entries` leaves out. A dangling `*.py` link is
 /// selected, as `Path.rglob` and `_inside` select it.
 fn hidden(
-    snapshot: &mut Snapshot,
+    source_tree: &mut SourceTree,
     directory: &str,
     exclude_tests: bool,
     excluded_paths: &[String],
     out: &mut Vec<Unseen>,
 ) {
-    for entry in snapshot.hidden_entries(directory) {
+    for entry in source_tree.hidden_entries(directory) {
         let item = match entry {
             Hidden::Dangling(name) if name.ends_with(".py") => {
                 let rel = join(directory, &name);
@@ -181,7 +182,7 @@ fn hidden(
             }
             Hidden::Special(name) if name.ends_with(".py") => {
                 let rel = join(directory, &name);
-                if !keep(snapshot, &rel, exclude_tests, excluded_paths) {
+                if !keep(source_tree, &rel, exclude_tests, excluded_paths) {
                     continue;
                 }
                 Unseen::Special(rel)
@@ -208,7 +209,7 @@ fn in_cache(rel: &str) -> bool {
 }
 
 fn keep(
-    snapshot: &mut Snapshot,
+    source_tree: &mut SourceTree,
     rel: &str,
     exclude_tests: bool,
     excluded_paths: &[String],
@@ -216,7 +217,7 @@ fn keep(
     if in_cache(rel) || is_excluded_path(rel, excluded_paths) {
         return false;
     }
-    let Some(real) = snapshot.real(rel) else {
+    let Some(real) = source_tree.real(rel) else {
         return false;
     };
     if is_excluded_path(&real, excluded_paths) {

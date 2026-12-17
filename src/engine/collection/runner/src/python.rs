@@ -2,17 +2,17 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Bind Python reply digests to the files of the snapshot.
+//! Bind Python reply digests to the files of the source tree.
 
 use archkeel_facts::envelope::{Input, Reply};
 use archkeel_facts::identity::sha256_hex;
 
 use crate::repository::{Over, Root};
 
-/// The largest input that the snapshot reads (AD-319); a larger file is no input.
+/// The largest input that the source tree reads (AD-319); a larger file is no input.
 const MAX_INPUT_BYTES: u64 = 4 << 20;
 
-/// Bind the Python reply to the ordered paths and bytes in the snapshot.
+/// Bind the Python reply to the ordered paths and bytes in the source tree.
 pub(crate) fn bound(root: &Root, reply: &Reply) -> Result<(), String> {
     let mut source = Vec::new();
     reread(root, reply, Some(&mut source))?;

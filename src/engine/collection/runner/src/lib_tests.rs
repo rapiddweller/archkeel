@@ -26,7 +26,7 @@ fn each_collector_profile_names_its_language() {
 
 #[test]
 fn request_version_and_test_scope_match_the_profile() {
-    let snapshot = Snapshot {
+    let source_input = SourceInput {
         root: "/repo".to_owned(),
         git_head: "fixture".to_owned(),
         dirty: Dirty::Known(false),
@@ -52,7 +52,7 @@ fn request_version_and_test_scope_match_the_profile() {
                 import_roots_ambiguous: false,
                 typescript_declarations: false,
             };
-            let request = serde_json::to_value(request(snapshot.clone(), &config)).unwrap();
+            let request = serde_json::to_value(request(source_input.clone(), &config)).unwrap();
             if profile == Profile::Python {
                 assert_eq!(
                     request["resolver"],
@@ -60,9 +60,9 @@ fn request_version_and_test_scope_match_the_profile() {
                 );
             }
             let expected = match (profile, excluded) {
-                (Profile::Python, _) => "10.0.0",
-                (_, true) => "9.0.0",
-                (_, false) => "8.0.0",
+                (Profile::Python, _) => "19.0.0",
+                (_, true) => "18.0.0",
+                (_, false) => "17.0.0",
             };
             assert_eq!(request["protocol_version"], expected);
             let scope = request["scope"].get("exclude_test_sources");
@@ -206,7 +206,7 @@ fn each_fixture_scans_in_the_core_and_keeps_the_typed_reply() {
             .map_err(|refusal| format!("{fixture}: {refusal}"))
             .unwrap();
         assert_eq!(scanned.profile, Profile::TypeScript);
-        assert_eq!(scanned.request.snapshot.root, text);
+        assert_eq!(scanned.request.source.root, text);
         assert!(matches!(scanned.request.resolver, Resolver::TypeScript(_)));
         let bytes = serde_json::to_vec(&scanned.request).unwrap();
         check_typescript_source_facts(&bytes, scanned.reply.reply());

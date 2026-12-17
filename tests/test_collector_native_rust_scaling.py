@@ -140,8 +140,8 @@ def _build(root: Path, shape: Shape, n: int) -> int:
 def _request(root: Path) -> bytes:
     return json.dumps(
         {
-            "protocol_version": "8.0.0",
-            "snapshot": {"root": str(root), "git_head": "a" * 40, "dirty": False},
+            "protocol_version": "17.0.0",
+            "source": {"root": str(root), "git_head": "a" * 40, "dirty": False},
             "scope": {"roots": ["crate"], "namespace": "app"},
             "resolver": {"language": "rust"},
         }

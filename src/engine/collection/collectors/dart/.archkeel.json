@@ -36,7 +36,7 @@
         "digests.sha256_hex",
         "evidence-identity.stable_id",
         "source-identity",
-        "source-snapshot",
+        "source-input",
         "source-files",
         "import-evidence",
         "declarations",
@@ -83,7 +83,7 @@
         },
         {
           "type": "Request",
-          "members": ["protocol_version", "resolver", "scope", "snapshot", "excludes_test_sources"]
+          "members": ["protocol_version", "resolver", "scope", "source", "excludes_test_sources"]
         }
       ]
     },
@@ -94,12 +94,12 @@
     },
     {
       "component": "native-source",
-      "rationale": "Read the snapshot and attach its physical line counts to Dart files (AD-1870).",
+      "rationale": "Read the source tree and attach its physical line counts to Dart files (AD-1870).",
       "through": ["public.dirname", "public.is_outside", "public.join", "public.normpath", "public.within"],
       "decided_by": "architect",
       "uses": [
         {
-          "type": "Snapshot",
+          "type": "SourceTree",
           "members": ["measure_files", "check_root", "is_file", "is_link", "listing", "new", "problems", "read_walked", "is_dir", "read", "inputs", "size_gap"]
         }
       ],

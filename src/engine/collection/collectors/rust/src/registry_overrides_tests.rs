@@ -6,7 +6,7 @@
 // (AD-774). A cache marker does not affect Cargo's configuration search (#1859).
 
 use archkeel_source::test_tree::Tree;
-use archkeel_source::Snapshot;
+use archkeel_source::SourceTree;
 
 use super::{configs, manifest, package_of_spec, Lines, Overrides};
 
@@ -14,9 +14,9 @@ const REPLACED: &str = "[build]\njobs = 1\n\n[source.crates-io]\nreplace-with = 
 const CACHE_TAG: &str = "Signature: 8a477f597d28d172789f06886806bc55\n";
 
 fn scan(tree: &Tree) -> (Overrides, bool) {
-    let mut snapshot = Snapshot::new(&tree.path());
-    let found = configs(&mut snapshot);
-    (found, snapshot.problems.is_empty())
+    let mut source_tree = SourceTree::new(&tree.path());
+    let found = configs(&mut source_tree);
+    (found, source_tree.problems.is_empty())
 }
 
 fn every(tree: &Tree) -> (bool, bool) {

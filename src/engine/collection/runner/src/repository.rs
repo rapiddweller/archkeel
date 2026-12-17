@@ -16,7 +16,7 @@ use crate::repository_root::{disk_text, local_path};
 pub use crate::repository_root::{DirectoryReadError, Over};
 pub(crate) use crate::repository_root::{Root, MAX_ENTRIES};
 use archkeel_facts::envelope::Dirty;
-use archkeel_facts::request::Snapshot;
+use archkeel_facts::request::SourceInput;
 use archkeel_source::paths::{is_cache_tag, CACHE_SIGNATURE, CACHE_TAG};
 use std::fs;
 use std::io::Read;
@@ -138,7 +138,7 @@ const MAX_TOTAL_BYTES: u64 = 1 << 30;
 #[derive(Debug)]
 struct ContractState {
     root: Root,
-    snapshot: Option<Snapshot>,
+    source_input: Option<SourceInput>,
 }
 
 /// Root contract bytes and the repository boundary for its mounts.
@@ -166,7 +166,10 @@ pub(crate) fn root_of(identity: &Identity<'_>) -> Result<Root, Refusal> {
 }
 
 /// Verify Git `HEAD`, work-budget survey, and dirty state for `root` against `identity`.
-pub(crate) fn verify_snapshot(root: &Root, identity: &Identity<'_>) -> Result<Snapshot, Refusal> {
+pub(crate) fn verify_source_input(
+    root: &Root,
+    identity: &Identity<'_>,
+) -> Result<SourceInput, Refusal> {
     let root_text = root
         .path()
         .to_str()
@@ -185,7 +188,7 @@ pub(crate) fn verify_snapshot(root: &Root, identity: &Identity<'_>) -> Result<Sn
     if identity.dirty.is_some_and(|claimed| claimed != dirty) {
         return Err(refused("dirty", "the request differs from the repository"));
     }
-    Ok(Snapshot {
+    Ok(SourceInput {
         root: root_text.to_owned(),
         git_head: head,
         dirty: Dirty::Known(dirty),
@@ -203,10 +206,10 @@ impl ContractFiles {
     pub(crate) fn from_verified(
         root: Root,
         file: (String, Vec<u8>),
-        snapshot: Option<Snapshot>,
+        source_input: Option<SourceInput>,
     ) -> Self {
         Self {
-            state: Arc::new(ContractState { root, snapshot }),
+            state: Arc::new(ContractState { root, source_input }),
             file,
         }
     }
@@ -215,8 +218,8 @@ impl ContractFiles {
         &self.state.root
     }
 
-    pub(crate) fn snapshot(&self) -> Option<&Snapshot> {
-        self.state.snapshot.as_ref()
+    pub(crate) fn source_input(&self) -> Option<&SourceInput> {
+        self.state.source_input.as_ref()
     }
 
     pub(crate) fn read(root: Root, path: String, budget: u64) -> Result<Self, Refusal> {
@@ -267,7 +270,7 @@ fn is_cache(directory: &Path) -> bool {
 /// The files below a proven cache directory are build output (AD-432). Their depth is charged, and
 /// their entries are charged to a budget of their own, because a collector can list them and a
 /// used build directory holds more entries than the source. Their bytes are not charged: the
-/// snapshot charges each byte that a collector reads there (AD-420). The survey selects no
+/// source tree charges each byte that a collector reads there (AD-420). The survey selects no
 /// source, so this rule cannot remove a file from a scan.
 pub(crate) fn survey(root: &Root) -> Result<(), String> {
     #[cfg(feature = "test-prep-count")]

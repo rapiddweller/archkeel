@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_facts::vocab::ExceptionName;
 use archkeel_source::paths::normpath;
-use archkeel_source::{Entry, RootCheck, Snapshot};
+use archkeel_source::{Entry, RootCheck, SourceTree};
 
 use crate::module::dart_module_name;
 use crate::pubspec::{self, Pubspec, SdkState};
@@ -39,7 +39,7 @@ pub(crate) struct Source {
     pub(crate) rel_path: String,
     pub(crate) module: String,
     pub(crate) content: Vec<u8>,
-    /// The SHA-256 of `content`, which `Snapshot::read` computed.
+    /// The SHA-256 of `content`, which `SourceTree::read` computed.
     pub(crate) digest: String,
 }
 
@@ -54,7 +54,7 @@ pub(crate) struct Discovery {
     pub(crate) sources: Vec<Source>,
     /// Empty when the package directory has no `pubspec.yaml`.
     pub(crate) package_name: String,
-    /// The directory of the package of the scan below the snapshot root, empty for the root: the
+    /// The directory of the package of the scan below the source tree root, empty for the root: the
     /// nearest directory at or above each scan root with a `pubspec.yaml` (#1539).
     pub(crate) package_dir: String,
     pub(crate) sdk: Option<String>,
@@ -69,7 +69,7 @@ const EXCLUDED: [&str; 3] = [".dart_tool", "pubcache", ".pub-cache"];
 const NOT_REGULAR: &str = "input is outside snapshot or not a regular file";
 
 struct Walk<'a> {
-    snapshot: &'a mut Snapshot,
+    source_tree: &'a mut SourceTree,
     seen: BTreeSet<String>,
     sources: Vec<Pending>,
     problems: Vec<Problem>,
@@ -85,13 +85,13 @@ struct Pending {
 /// Read each selected `.dart` file once. An error is a failure of the whole collection, as a
 /// `SnapshotError` of the Python collector is: a `pubspec.yaml` that is a link or has no name.
 pub(crate) fn discover(
-    snapshot: &mut Snapshot,
+    source_tree: &mut SourceTree,
     namespace: &str,
     roots: &[String],
     exclude_tests: bool,
 ) -> Result<Discovery, String> {
     let mut walk = Walk {
-        snapshot,
+        source_tree,
         seen: BTreeSet::new(),
         sources: Vec::new(),
         problems: Vec::new(),
@@ -100,10 +100,10 @@ pub(crate) fn discover(
     for root in roots {
         walk.root(root);
     }
-    let package_dir = package_dir(walk.snapshot, roots);
-    let (pubspec, pubspec_digest) = read_pubspec(walk.snapshot, &package_dir)?;
+    let package_dir = package_dir(walk.source_tree, roots);
+    let (pubspec, pubspec_digest) = read_pubspec(walk.source_tree, &package_dir)?;
     let Walk {
-        snapshot,
+        source_tree,
         sources: pending,
         mut problems,
         package_files,
@@ -150,10 +150,10 @@ pub(crate) fn discover(
         ));
     }
     collisions(&sources, &mut problems);
-    problems.extend(snapshot_problems(snapshot));
+    problems.extend(source_tree_problems(source_tree));
     sources.sort_by(|a, b| a.rel_path.cmp(&b.rel_path));
     excluded.sort();
-    let digests: BTreeMap<String, String> = snapshot
+    let digests: BTreeMap<String, String> = source_tree
         .inputs(|path, digest, _| (path.to_owned(), digest.to_owned()))
         .into_iter()
         .collect();
@@ -175,7 +175,7 @@ pub(crate) fn discover(
     })
 }
 
-/// The normalized scan roots without a repeat, in their first order, as `snapshot._roots`.
+/// The normalized scan roots without a repeat, in their first order, as `source tree._roots`.
 pub(crate) fn scan_roots(roots: &[String]) -> Vec<String> {
     let mut result: Vec<String> = Vec::new();
     for root in roots.iter().map(|root| normpath(root)) {
@@ -189,8 +189,8 @@ pub(crate) fn scan_roots(roots: &[String]) -> Vec<String> {
 /// Each problem that `archkeel-source` recorded, such as a name that is not UTF-8 or a
 /// directory that cannot be read, as a `SnapshotError` at the path that the text names. Nothing
 /// that the walk could not see stays silent.
-fn snapshot_problems(snapshot: &mut Snapshot) -> Vec<Problem> {
-    std::mem::take(&mut snapshot.problems)
+fn source_tree_problems(source_tree: &mut SourceTree) -> Vec<Problem> {
+    std::mem::take(&mut source_tree.problems)
         .into_iter()
         .map(|text| {
             let path = text
@@ -216,7 +216,7 @@ fn problem(path: &str, kind: ExceptionName, message: &str) -> Problem {
 
 impl Walk<'_> {
     fn root(&mut self, root: &str) {
-        let (kind, message) = match self.snapshot.check_root(root) {
+        let (kind, message) = match self.source_tree.check_root(root) {
             RootCheck::Contained => return self.directory(root, root),
             RootCheck::Link => (ExceptionName::DartSourceLink, "source root is a symlink"),
             RootCheck::NotDirectory => (
@@ -232,8 +232,8 @@ impl Walk<'_> {
     }
 
     fn directory(&mut self, root: &str, directory: &str) {
-        // A directory that cannot be read is a problem of the snapshot, which becomes a gap.
-        let Some(entries) = self.snapshot.listing(directory) else {
+        // A directory that cannot be read is a problem of the source tree, which becomes a gap.
+        let Some(entries) = self.source_tree.listing(directory) else {
             return;
         };
         let mut subdirectories = Vec::new();
@@ -282,9 +282,9 @@ impl Walk<'_> {
                 .push(problem(rel, ExceptionName::SnapshotError, NOT_REGULAR));
             return;
         }
-        // Any other refusal of the read is a problem of the snapshot, which becomes a gap.
-        let Some(content) = self.snapshot.read_walked(rel) else {
-            if let Some(message) = self.snapshot.size_gap(rel) {
+        // Any other refusal of the read is a problem of the source tree, which becomes a gap.
+        let Some(content) = self.source_tree.read_walked(rel) else {
+            if let Some(message) = self.source_tree.size_gap(rel) {
                 self.problems.push(Problem {
                     path: rel.to_owned(),
                     kind: ExceptionName::SnapshotError,
@@ -361,7 +361,7 @@ fn excluded_or_link(rel: &str, name: &str, entry: Entry) -> Option<Problem> {
     }
 }
 
-/// The `pubspec.yaml` of the package directory `dir` (empty for the snapshot root).
+/// The `pubspec.yaml` of the package directory `dir` (empty for the source tree root).
 pub(crate) fn pubspec_path(dir: &str) -> String {
     if str::is_empty(dir) {
         "pubspec.yaml".to_owned()
@@ -371,10 +371,10 @@ pub(crate) fn pubspec_path(dir: &str) -> String {
 }
 
 /// The package directory of the scan (#1539): the nearest directory at or above a scan root that
-/// holds a regular `pubspec.yaml`, when every scan root has the same one. Else the snapshot root,
+/// holds a regular `pubspec.yaml`, when every scan root has the same one. Else the source tree root,
 /// whose `pubspec.yaml` the survey reads as before; a package file between it and a scan root
 /// stays a gap.
-fn package_dir(snapshot: &mut Snapshot, roots: &[String]) -> String {
+fn package_dir(source_tree: &mut SourceTree, roots: &[String]) -> String {
     let mut found: Option<String> = None;
     for root in roots {
         let parts: Vec<&str> = if root == "." {
@@ -387,7 +387,7 @@ fn package_dir(snapshot: &mut Snapshot, roots: &[String]) -> String {
             .map(|end| parts[..end].join("/"))
             .find(|dir| {
                 let path = pubspec_path(dir);
-                snapshot.is_file(&path) && !Snapshot::is_link(snapshot, &path)
+                source_tree.is_file(&path) && !SourceTree::is_link(source_tree, &path)
             });
         let Some(nearest) = nearest else {
             return String::new();
@@ -403,13 +403,16 @@ fn package_dir(snapshot: &mut Snapshot, roots: &[String]) -> String {
 /// The metadata and the digest of the `pubspec.yaml` of the package directory. A missing file
 /// gives an empty name that no import matches; a link, an unreadable file or a missing name stops
 /// the collection.
-fn read_pubspec(snapshot: &mut Snapshot, dir: &str) -> Result<(Pubspec, Option<String>), String> {
+fn read_pubspec(
+    source_tree: &mut SourceTree,
+    dir: &str,
+) -> Result<(Pubspec, Option<String>), String> {
     let path = pubspec_path(dir);
     let path = String::as_str(&path);
-    if Snapshot::is_link(snapshot, path) {
+    if SourceTree::is_link(source_tree, path) {
         return Err("regular pubspec.yaml is required inside the snapshot".to_owned());
     }
-    if !snapshot.is_file(path) && !snapshot.is_dir(path) {
+    if !source_tree.is_file(path) && !source_tree.is_dir(path) {
         let missing = Pubspec {
             name: None,
             sdk: None,
@@ -417,7 +420,7 @@ fn read_pubspec(snapshot: &mut Snapshot, dir: &str) -> Result<(Pubspec, Option<S
         };
         return Ok((missing, None));
     }
-    let raw = snapshot
+    let raw = source_tree
         .read(path)
         .ok_or_else(|| format!("cannot read regular pubspec.yaml: {NOT_REGULAR}"))?;
     let metadata = pubspec::read(&raw);

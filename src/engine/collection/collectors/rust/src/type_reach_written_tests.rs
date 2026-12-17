@@ -31,7 +31,7 @@ fn resolve(written: &Written, records: &mut BTreeMap<String, Evidence>) -> (Conf
         (APP_FILE, "pub fn f() {\n    g();\n}"),
     ];
     let tree = archkeel_source::test_tree::Tree::new(&files);
-    let mut source = archkeel_source::Snapshot::new(&tree.path());
+    let mut source = archkeel_source::SourceTree::new(&tree.path());
     let paths = files.map(|(path, _)| path.to_string());
     let workspace = crate::crates::discover(&mut source, &paths, "ns");
     let walked = crate::tree::walk(&mut source, &workspace, false);

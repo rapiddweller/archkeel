@@ -27,8 +27,8 @@ fn gaps(found: &super::Survey) -> BTreeMap<String, usize> {
 fn scoped(files: &[(&str, &str)], roots: &[&str], exclude: bool) -> super::Survey {
     let tree = Tree::new(&with_pubspec(files));
     let request = json!({
-        "protocol_version": "9.0.0",
-        "snapshot": {"root": tree.path(), "git_head": "0".repeat(40), "dirty": false},
+        "protocol_version": "18.0.0",
+        "source": {"root": tree.path(), "git_head": "0".repeat(40), "dirty": false},
         "scope": {"roots": roots, "namespace": "shop", "exclude_test_sources": exclude},
         "resolver": {"language": "dart"},
     });
@@ -123,8 +123,8 @@ fn a_link_out_of_the_root_and_an_unreadable_directory_are_gaps() {
     let closed = tree.root.join("lib/closed");
     std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).unwrap();
     let request = json!({
-        "protocol_version": "8.0.0",
-        "snapshot": {"root": tree.path(), "git_head": "0".repeat(40), "dirty": false},
+        "protocol_version": "17.0.0",
+        "source": {"root": tree.path(), "git_head": "0".repeat(40), "dirty": false},
         "scope": {"roots": ["lib"], "namespace": "shop"},
         "resolver": {"language": "dart"},
     });
@@ -144,8 +144,8 @@ fn a_source_that_is_not_utf8_is_a_gap_and_has_no_module() {
     let tree = Tree::new(&with_pubspec(&[("lib/a.dart", "")]));
     std::fs::write(tree.root.join("lib/b.dart"), b"import 'a.dart';\n// \xff\n").unwrap();
     let request = json!({
-        "protocol_version": "8.0.0",
-        "snapshot": {"root": tree.path(), "git_head": "0".repeat(40), "dirty": false},
+        "protocol_version": "17.0.0",
+        "source": {"root": tree.path(), "git_head": "0".repeat(40), "dirty": false},
         "scope": {"roots": ["lib"], "namespace": "shop"},
         "resolver": {"language": "dart"},
     });
@@ -171,8 +171,8 @@ fn a_request_excludes_only_recognized_test_sources() {
         ("lib/test/helper.dart", ""),
     ]));
     let request = json!({
-        "protocol_version": "9.0.0",
-        "snapshot": {"root": tree.path(), "git_head": "0".repeat(40), "dirty": false},
+        "protocol_version": "18.0.0",
+        "source": {"root": tree.path(), "git_head": "0".repeat(40), "dirty": false},
         "scope": {"roots": ["lib"], "namespace": "shop", "exclude_test_sources": true},
         "resolver": {"language": "dart"},
     });
@@ -195,8 +195,8 @@ fn a_project_folder_named_test_does_not_exclude_its_library() {
         ("packages/test/lib/a_test.dart", ""),
     ]);
     let request = json!({
-        "protocol_version": "9.0.0",
-        "snapshot": {"root": tree.path(), "git_head": "0".repeat(40), "dirty": false},
+        "protocol_version": "18.0.0",
+        "source": {"root": tree.path(), "git_head": "0".repeat(40), "dirty": false},
         "scope": {"roots": ["packages/test"], "namespace": "shop", "exclude_test_sources": true},
         "resolver": {"language": "dart"},
     });
@@ -216,8 +216,8 @@ fn a_nested_package_named_test_does_not_hide_its_library() {
         ("packages/test/test/a_test.dart", ""),
     ]);
     let request = json!({
-        "protocol_version": "9.0.0",
-        "snapshot": {"root": tree.path(), "git_head": "0".repeat(40), "dirty": false},
+        "protocol_version": "18.0.0",
+        "source": {"root": tree.path(), "git_head": "0".repeat(40), "dirty": false},
         "scope": {"roots": ["."], "namespace": "shop", "exclude_test_sources": true},
         "resolver": {"language": "dart"},
     });
@@ -240,8 +240,8 @@ fn separate_package_roots_keep_a_package_named_test() {
         ("packages/other/test/b_test.dart", ""),
     ]);
     let request = json!({
-        "protocol_version": "9.0.0",
-        "snapshot": {"root": tree.path(), "git_head": "0".repeat(40), "dirty": false},
+        "protocol_version": "18.0.0",
+        "source": {"root": tree.path(), "git_head": "0".repeat(40), "dirty": false},
         "scope": {"roots": ["packages/test", "packages/other"], "namespace": "shop", "exclude_test_sources": true},
         "resolver": {"language": "dart"},
     });
@@ -263,8 +263,8 @@ fn a_selected_test_root_is_excluded_without_excluding_the_library_root() {
         ("test/helper.dart", ""),
     ]));
     let request = json!({
-        "protocol_version": "9.0.0",
-        "snapshot": {"root": tree.path(), "git_head": "0".repeat(40), "dirty": false},
+        "protocol_version": "18.0.0",
+        "source": {"root": tree.path(), "git_head": "0".repeat(40), "dirty": false},
         "scope": {"roots": ["lib", "test"], "namespace": "shop", "exclude_test_sources": true},
         "resolver": {"language": "dart"},
     });
@@ -282,8 +282,8 @@ fn a_library_that_claims_an_excluded_part_stays_unknown() {
         ("lib/a_test.dart", "part of 'a.dart';\n"),
     ]));
     let request = json!({
-        "protocol_version": "9.0.0",
-        "snapshot": {"root": tree.path(), "git_head": "0".repeat(40), "dirty": false},
+        "protocol_version": "18.0.0",
+        "source": {"root": tree.path(), "git_head": "0".repeat(40), "dirty": false},
         "scope": {"roots": ["lib"], "namespace": "shop", "exclude_test_sources": true},
         "resolver": {"language": "dart"},
     });
@@ -299,8 +299,8 @@ fn a_library_that_claims_an_excluded_part_stays_unknown() {
 fn a_scope_with_only_excluded_tests_is_not_complete() {
     let tree = Tree::new(&with_pubspec(&[("lib/a_test.dart", "")]));
     let request = json!({
-        "protocol_version": "9.0.0",
-        "snapshot": {"root": tree.path(), "git_head": "0".repeat(40), "dirty": false},
+        "protocol_version": "18.0.0",
+        "source": {"root": tree.path(), "git_head": "0".repeat(40), "dirty": false},
         "scope": {"roots": ["lib"], "namespace": "shop", "exclude_test_sources": true},
         "resolver": {"language": "dart"},
     });
@@ -321,8 +321,8 @@ fn a_linked_package_file_at_the_root_is_a_gap() {
     )
     .unwrap();
     let request = json!({
-        "protocol_version": "8.0.0",
-        "snapshot": {"root": tree.path(), "git_head": "0".repeat(40), "dirty": false},
+        "protocol_version": "17.0.0",
+        "source": {"root": tree.path(), "git_head": "0".repeat(40), "dirty": false},
         "scope": {"roots": ["lib"], "namespace": "shop"},
         "resolver": {"language": "dart"},
     });

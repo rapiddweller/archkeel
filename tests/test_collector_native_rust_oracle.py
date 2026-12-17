@@ -26,8 +26,8 @@ SYSROOT = {"std", "core", "alloc"}
 
 def _reply(binary: Path, root: Path) -> bytes:
     request = {
-        "protocol_version": "8.0.0",
-        "snapshot": {"root": str(root), "git_head": "0" * 40, "dirty": False},
+        "protocol_version": "17.0.0",
+        "source": {"root": str(root), "git_head": "0" * 40, "dirty": False},
         "scope": {"roots": ["src/engine"], "namespace": "native"},
         "resolver": {"language": "rust"},
     }

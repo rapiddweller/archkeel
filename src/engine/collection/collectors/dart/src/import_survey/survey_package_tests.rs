@@ -259,7 +259,7 @@ fn nested_packages_without_a_workspace_keep_their_gap() {
         "{:#?}",
         found.unknowns
     );
-    // Scan roots in two packages: the snapshot root stays the package, as before.
+    // Scan roots in two packages: the source tree root stays the package, as before.
     let found = run_roots(
         &[
             ("pubspec.yaml", WORKSPACE),

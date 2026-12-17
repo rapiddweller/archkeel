@@ -23,13 +23,13 @@ def request_bytes(
     *,
     roots: tuple[str, ...] = ("src",),
     language: str = "typescript",
-    version: str = "8.0.0",
+    version: str = "17.0.0",
     exclude_test_sources: bool = False,
     bundler: bool = False,
 ) -> bytes:
-    """The request for `root`. Only a 9.0.0 request states `exclude_test_sources`."""
+    """The request for `root`. Only an 18.0.0 request states `exclude_test_sources`."""
     scope: dict[str, Any] = {"roots": list(roots), "namespace": namespace}
-    if version == "9.0.0":
+    if version == "18.0.0":
         scope["exclude_test_sources"] = exclude_test_sources
     resolver: dict[str, Any] = {"language": language}
     if tsconfig is not None:
@@ -38,7 +38,7 @@ def request_bytes(
         resolver["bundler"] = True
     raw = {
         "protocol_version": version,
-        "snapshot": {"root": str(root), "git_head": "a" * 40, "dirty": False},
+        "source": {"root": str(root), "git_head": "a" * 40, "dirty": False},
         "scope": scope,
         "resolver": resolver,
     }

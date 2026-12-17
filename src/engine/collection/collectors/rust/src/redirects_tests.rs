@@ -12,7 +12,7 @@ const PATCH: &str = "[patch.crates-io]\nbase-crate = { path = \"base\" }\n";
 
 fn run(files: &[(&str, &str)]) -> Vec<(String, String)> {
     let root = Tree::new(files);
-    let mut source = Snapshot::new(&root.path());
+    let mut source = SourceTree::new(&root.path());
     let manifests: Vec<String> = files
         .iter()
         .map(|(name, _)| (*name).to_owned())

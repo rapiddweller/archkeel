@@ -211,7 +211,7 @@ fn extra_part(
         namespace,
         trust,
         roots,
-        snapshot: collection.snapshot.clone(),
+        snapshot: collection.source.clone(),
         entry_points,
         collect: Collect::Derived {
             contract_files: contract_files(&path, tree),

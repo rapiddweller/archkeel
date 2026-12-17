@@ -18,8 +18,8 @@ fn surveyed(files: &[(&str, &str)]) -> super::Survey {
     all.extend_from_slice(files);
     let tree = Tree::new(&all);
     let request = json!({
-        "protocol_version": "9.0.0",
-        "snapshot": {"root": tree.path(), "git_head": "0".repeat(40), "dirty": false},
+        "protocol_version": "18.0.0",
+        "source": {"root": tree.path(), "git_head": "0".repeat(40), "dirty": false},
         "scope": {"roots": ["lib"], "namespace": "shop", "exclude_test_sources": false},
         "resolver": {"language": "dart"},
     });

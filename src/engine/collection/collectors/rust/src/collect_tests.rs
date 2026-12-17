@@ -11,7 +11,7 @@ use crate::reply::Collected;
 use archkeel_facts::envelope::Dirty;
 use archkeel_facts::envelope::Target;
 use archkeel_facts::envelope::{Profile, Provenance};
-use archkeel_facts::request::{RustRequest, RustSettings, Scope, Snapshot};
+use archkeel_facts::request::{RustRequest, RustSettings, Scope, SourceInput};
 use archkeel_facts::{ImportFact, Record};
 use archkeel_source::test_tree::Tree;
 use std::collections::BTreeSet;
@@ -32,8 +32,8 @@ fn facts(files: &[(&str, &str)]) -> Collected {
 pub(crate) fn run(files: &[(&str, &str)], exclude_tests: bool) -> Collected {
     let root = Tree::new(files);
     let request = RustRequest {
-        protocol_version: Version::V8,
-        snapshot: Snapshot {
+        protocol_version: Version::V17,
+        source: SourceInput {
             root: root.path(),
             git_head: "a".repeat(40),
             dirty: Dirty::Known(false),
@@ -246,7 +246,7 @@ fn a_file_in_no_module_tree_and_a_scan_root_that_is_no_directory_are_gaps() {
 fn two_runs_give_the_same_facts() {
     let first = workspace("use base::f;\nuse std::io;\nfn g() { serde_json::json!(1); }");
     let second = workspace("use base::f;\nuse std::io;\nfn g() { serde_json::json!(1); }");
-    let (first, second) = (first.encode(Version::V8), second.encode(Version::V8));
+    let (first, second) = (first.encode(Version::V17), second.encode(Version::V17));
     assert_eq!(first, second);
 }
 

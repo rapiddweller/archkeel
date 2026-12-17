@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-// Consumer: `scan` binds a Python reply to the snapshot before the model reads it (AD-450). Each
+// Consumer: `scan` binds a Python reply to the source tree before the model reads it (AD-450). Each
 // planted difference between the reply and the files refuses the reply.
 
 use std::fs;
@@ -22,8 +22,8 @@ fn root(tree: &Tree) -> Root {
 
 fn request(tree: &Tree) -> String {
     json!({
-        "protocol_version": "10.0.0",
-        "snapshot": {"root": tree.path(), "git_head": "a".repeat(40), "dirty": false},
+        "protocol_version": "19.0.0",
+        "source": {"root": tree.path(), "git_head": "a".repeat(40), "dirty": false},
         "scope": {"roots": ["src"], "namespace": "app", "exclude_test_sources": false},
         "resolver": {"language": "python", "phase": "imports"},
     })

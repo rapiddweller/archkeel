@@ -17,7 +17,7 @@ use archkeel_wire::typed::assemble;
 
 use crate::builder::Builder;
 use crate::tree::Walked;
-use archkeel_source::Snapshot;
+use archkeel_source::SourceTree;
 
 const SECTIONS: [&str; 4] = ["imports", "symbols", "unknowns", "calls"];
 const FEATURES: [&str; 1] = ["rust-crate-edges"];
@@ -175,7 +175,7 @@ impl Builder {
         scope: Vec<String>,
         selected: Vec<String>,
         walked: Walked,
-        source: Snapshot,
+        source: SourceTree,
     ) -> Collected {
         let files_read = walked.modules.len() + self.manifests.len();
         // Drop parsed module trees before materializing gap records (#1942).
@@ -197,8 +197,8 @@ impl Builder {
         symbols.sort_by(|a, b| a.fact_id().cmp(b.fact_id()));
         let head = Head {
             provenance,
-            git_head: request.snapshot.git_head.clone(),
-            dirty: serde_json::to_value(&request.snapshot.dirty).unwrap_or_default(),
+            git_head: request.source.git_head.clone(),
+            dirty: serde_json::to_value(&request.source.dirty).unwrap_or_default(),
             scope,
             sections: SECTIONS.to_vec(),
             features: FEATURES.to_vec(),

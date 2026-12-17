@@ -110,7 +110,7 @@ fn source_digest_matches_the_python_listing() {
 
 #[test]
 fn the_reply_is_zlib_framed_json_of_protocol_13() {
-    for version in [Version::V8, Version::V9] {
+    for version in [Version::V17, Version::V18] {
         let wire = encode(version, head(), tail()).unwrap();
         // The host reads a first byte 0x78 as the zlib frame.
         assert_eq!(wire[0], 0x78);
@@ -139,7 +139,7 @@ fn a_gap_makes_the_collection_partial() {
         "",
         archkeel_facts::GapFact::collection("reason", ""),
     ));
-    let wire = encode(Version::V8, head(), partial).unwrap();
+    let wire = encode(Version::V17, head(), partial).unwrap();
     let mut plain = Vec::new();
     ZlibDecoder::new(wire.as_slice())
         .read_to_end(&mut plain)
@@ -153,14 +153,14 @@ fn an_unparsed_selected_file_is_not_full_in_the_stream() {
     let mut partial = tail();
     partial.selected_files.push("src/a.ts".to_owned());
     partial.files_read = 1;
-    let reply: Value = serde_json::from_str(&plain(Version::V8, head(), partial)).unwrap();
+    let reply: Value = serde_json::from_str(&plain(Version::V17, head(), partial)).unwrap();
     assert_eq!(reply["facts"]["coverage"]["full_scope"], false);
     assert_eq!(reply["facts"]["coverage"]["files_parsed"], 0);
 }
 
 #[test]
 fn the_plain_version_3_reply_is_not_written() {
-    assert!(encode(Version::V3, head(), tail()).is_err());
+    assert!(encode(Version::V16, head(), tail()).is_err());
 }
 
 #[test]
@@ -189,7 +189,7 @@ fn a_target_has_the_fields_of_its_kind() {
     ];
     let mut with_imports = head();
     with_imports.imports = targets.to_vec();
-    let wire = encode(Version::V8, with_imports, tail()).expect("encodes");
+    let wire = encode(Version::V17, with_imports, tail()).expect("encodes");
     let mut plain = String::new();
     ZlibDecoder::new(wire.as_slice())
         .read_to_string(&mut plain)
@@ -225,7 +225,7 @@ fn a_target_has_the_fields_of_its_kind() {
 fn the_construct_capability_has_a_place_in_the_reply() {
     let mut inner = head();
     inner.constructs = vec![("string_literal_compare", "partial")];
-    let wire = encode(Version::V9, inner, tail()).unwrap();
+    let wire = encode(Version::V18, inner, tail()).unwrap();
     let mut plain = String::new();
     ZlibDecoder::new(wire.as_slice())
         .read_to_string(&mut plain)
@@ -248,7 +248,7 @@ fn the_construct_capability_has_a_place_in_the_reply() {
 #[test]
 fn a_section_that_the_head_does_not_declare_next_is_an_error() {
     let mut bytes = Vec::new();
-    let result = encode_stream(Version::V9, head(), &mut bytes, |writer| {
+    let result = encode_stream(Version::V18, head(), &mut bytes, |writer| {
         writer.write_typed_section::<GapFact>(|_| {})?;
         Ok(tail())
     });
@@ -282,7 +282,7 @@ fn a_failed_write_stops_the_reply_before_the_remaining_pieces_and_flush() {
         writes: 0,
         flushed: false,
     };
-    let error = encode_stream(Version::V9, head(), &mut sink, |writer| {
+    let error = encode_stream(Version::V18, head(), &mut sink, |writer| {
         writer.write_typed_section::<ImportFact>(|_| {})?;
         writer.write_typed_section::<GapFact>(|_| {})?;
         Ok(tail())
@@ -315,7 +315,7 @@ fn the_streamed_reply_decodes_through_the_envelope_and_encodes_to_the_same_value
         archkeel_facts::GapFact::resolution("gap", "m"),
     )];
     last.evidence = vec![Evidence::at("src/a.ts", 1, 2, 3, "x")];
-    for version in [Version::V8, Version::V9] {
+    for version in [Version::V17, Version::V18] {
         let text = plain(version, full.clone(), last.clone());
         let decoded: Reply = serde_json::from_str(&text).unwrap();
         assert_eq!(decoded.protocol_version.as_str(), "15.0.0");
@@ -339,9 +339,9 @@ fn the_streamed_reply_decodes_through_the_envelope_and_encodes_to_the_same_value
 fn a_given_source_digest_replaces_the_digest_of_the_listing() {
     let mut given = head();
     given.source_digest = Some("e".repeat(64));
-    let decoded: Reply = serde_json::from_str(&plain(Version::V10, given, tail())).unwrap();
+    let decoded: Reply = serde_json::from_str(&plain(Version::V19, given, tail())).unwrap();
     assert_eq!(decoded.facts.source.source_digest, "e".repeat(64));
-    let listed: Reply = serde_json::from_str(&plain(Version::V10, head(), tail())).unwrap();
+    let listed: Reply = serde_json::from_str(&plain(Version::V19, head(), tail())).unwrap();
     assert_eq!(
         listed.facts.source.source_digest,
         source_digest(&head().inputs)

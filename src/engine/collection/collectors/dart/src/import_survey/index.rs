@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use archkeel_source::Snapshot;
+use archkeel_source::SourceTree;
 
 use crate::discover::Source;
 use crate::syntax::{Declaration, Syntax};
@@ -25,7 +25,7 @@ pub(crate) enum Kind {
 /// The selected sources of one survey with their parse and their kind.
 pub(crate) struct Index<'a> {
     pub(crate) package: &'a str,
-    /// The package directory below the snapshot root, empty for the root (#1539).
+    /// The package directory below the source tree root, empty for the root (#1539).
     pub(crate) package_dir: &'a str,
     pub(crate) sources: &'a [Source],
     pub(crate) syntax: Vec<Option<Syntax>>,
@@ -57,10 +57,10 @@ impl Index<'_> {
     }
 
     /// The selected source at `rel`, or whether a file that is not selected exists there.
-    pub(crate) fn locate(&self, snapshot: &mut Snapshot, rel: &str) -> Located {
+    pub(crate) fn locate(&self, source_tree: &mut SourceTree, rel: &str) -> Located {
         match self.by_rel.get(rel) {
             Some(index) => Located::Source(*index),
-            None if snapshot.is_file(rel) || Snapshot::is_link(snapshot, rel) => {
+            None if source_tree.is_file(rel) || SourceTree::is_link(source_tree, rel) => {
                 Located::NotSelected
             }
             None => Located::Missing,

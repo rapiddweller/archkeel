@@ -11,7 +11,7 @@
 use archkeel_facts::envelope::Profile;
 use archkeel_facts::protocol::Version;
 use archkeel_facts::request::{
-    DartSettings, PythonPhase, PythonSettings, Request, Resolver, RustSettings, Scope, Snapshot,
+    DartSettings, PythonPhase, PythonSettings, Request, Resolver, RustSettings, Scope, SourceInput,
     TypeScriptSettings,
 };
 
@@ -189,12 +189,12 @@ pub(crate) fn language(profile: Profile) -> archkeel_facts::language::Language {
     }
 }
 
-/// Build the collection request and its scope from the verified snapshot and configuration.
-pub(crate) fn request(snapshot: Snapshot, config: &Config) -> Request {
+/// Build the collection request and its scope from the verified source input and configuration.
+pub(crate) fn request(source_input: SourceInput, config: &Config) -> Request {
     let version = match (config.profile, config.exclude_test_sources) {
-        (Profile::Python, _) => Version::V10,
-        (_, true) => Version::V9,
-        (_, false) => Version::V8,
+        (Profile::Python, _) => Version::V19,
+        (_, true) => Version::V18,
+        (_, false) => Version::V17,
     };
     let resolver = match config.profile {
         Profile::Rust => Resolver::Rust(RustSettings::default()),
@@ -224,7 +224,7 @@ pub(crate) fn request(snapshot: Snapshot, config: &Config) -> Request {
     };
     Request {
         protocol_version: version,
-        snapshot,
+        source: source_input,
         scope: Scope {
             roots: config.roots.clone(),
             namespace: config.namespace.clone(),

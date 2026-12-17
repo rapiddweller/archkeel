@@ -353,8 +353,8 @@ pub(crate) fn fetch(scan: &Scanned, joined: bool) -> Option<WindowReviews> {
     let source = &scan.reply.facts().source;
     if (joined && governance != Governance::Independent)
         || source.dirty != Dirty::Known(false)
-        || source.git_head != scan.request.snapshot.git_head
-        || scan.request.snapshot.dirty != Dirty::Known(false)
+        || source.git_head != scan.request.source.git_head
+        || scan.request.source.dirty != Dirty::Known(false)
         || !scan.reply.linked()
         || !digest(&source.git_head, 40)
     {

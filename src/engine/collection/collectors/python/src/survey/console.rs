@@ -9,13 +9,13 @@ use std::path::Path;
 
 use archkeel_facts::data::entry_points::EntryEvidence;
 use archkeel_facts::{Record, SymbolFact};
-use archkeel_source::Snapshot;
+use archkeel_source::SourceTree;
 use ruff_python_ast::Stmt;
 
 use crate::inputs::PYPROJECT;
 use crate::module::Module;
 use crate::names::importable_path;
-use crate::requirement::{snapshot_scripts, ScriptTable};
+use crate::requirement::{source_tree_scripts, ScriptTable};
 
 #[derive(Default)]
 pub(super) struct Bindings {
@@ -24,12 +24,12 @@ pub(super) struct Bindings {
 }
 
 impl Bindings {
-    pub(super) fn read(snapshot: &mut Snapshot, manifest: Option<&str>) -> Self {
+    pub(super) fn read(source_tree: &mut SourceTree, manifest: Option<&str>) -> Self {
         let mut bindings = Self::default();
         let Some(manifest) = manifest.filter(|path| Path::new(path).ends_with(PYPROJECT)) else {
             return bindings;
         };
-        let Ok(scripts) = snapshot_scripts(snapshot, manifest) else {
+        let Ok(scripts) = source_tree_scripts(source_tree, manifest) else {
             return bindings;
         };
         for script in scripts {

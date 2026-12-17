@@ -11,7 +11,7 @@ use crate::registry_overrides::{self as overrides, Cited, Lines, Overrides};
 use crate::source::read_text;
 use crate::toml::{self, Table, Value};
 use archkeel_source::paths::join;
-use archkeel_source::Snapshot;
+use archkeel_source::SourceTree;
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Debug, Default)]
@@ -166,7 +166,7 @@ fn entry<'a>(value: &'a Value, inherited: Option<&'a Value>) -> Option<&'a Value
 }
 
 pub(crate) fn read(
-    snapshot: &mut Snapshot,
+    source_tree: &mut SourceTree,
     member: (&str, &Table),
     workspace: Option<(&str, &Table)>,
     manifest: &Manifest,
@@ -175,14 +175,14 @@ pub(crate) fn read(
     let mut local = Overrides::default();
     for (dir, manifest_table) in [workspace, Some(member)].into_iter().flatten() {
         let rel = join(dir, "Cargo.toml");
-        let text = read_text(snapshot, &rel).unwrap_or_default();
+        let text = read_text(source_tree, &rel).unwrap_or_default();
         overrides::manifest(manifest_table, &Lines::new(&rel, &text), &mut local);
     }
     let lock_path = join(root, "Cargo.lock");
-    if !snapshot.is_file(&lock_path) {
+    if !source_tree.is_file(&lock_path) {
         return Registry::default();
     }
-    let lock = read_text(snapshot, &lock_path)
+    let lock = read_text(source_tree, &lock_path)
         .ok()
         .and_then(|s| toml::parse(&s).ok());
     if !matches!(

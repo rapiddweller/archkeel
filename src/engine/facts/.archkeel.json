@@ -151,11 +151,11 @@
       ]
     },
     {
-      "id": "source-snapshot",
+      "id": "source-input",
       "operations": [],
       "uses": [
         {
-          "type": "Snapshot",
+          "type": "SourceInput",
           "projection": true
         },
         {
@@ -3154,8 +3154,8 @@
           "type": "Version"
         },
         {
-          "name": "snapshot",
-          "type": "Snapshot"
+          "name": "source",
+          "type": "SourceInput"
         },
         {
           "name": "scope",
@@ -5119,8 +5119,8 @@
           "type": "Version"
         },
         {
-          "name": "snapshot",
-          "type": "Snapshot"
+          "name": "source",
+          "type": "SourceInput"
         },
         {
           "name": "scope",
@@ -5571,8 +5571,8 @@
           "type": "Version"
         },
         {
-          "name": "snapshot",
-          "type": "Snapshot"
+          "name": "source",
+          "type": "SourceInput"
         },
         {
           "name": "scope",
@@ -5642,6 +5642,19 @@
       "name": "ResultBinding",
       "binding": "native.archkeel_facts.nested:ResultBinding",
       "projection": ["DefinitionContext", "EvidenceId", "FactId"]
+    },
+    {
+      "kind": "opaque",
+      "name": "RetiredVersion",
+      "binding": "native.archkeel_facts.protocol:RetiredVersion",
+      "methods": [
+        {
+          "name": "parse"
+        },
+        {
+          "name": "refusal"
+        }
+      ]
     },
     {
       "kind": "opaque",
@@ -5743,8 +5756,8 @@
           "type": "Version"
         },
         {
-          "name": "snapshot",
-          "type": "Snapshot"
+          "name": "source",
+          "type": "SourceInput"
         },
         {
           "name": "scope",
@@ -6090,8 +6103,8 @@
     },
     {
       "kind": "record",
-      "name": "Snapshot",
-      "binding": "native.archkeel_facts.request:Snapshot",
+      "name": "SourceInput",
+      "binding": "native.archkeel_facts.request:SourceInput",
       "projection": ["Dirty"]
     },
     {
@@ -6568,8 +6581,8 @@
           "type": "Version"
         },
         {
-          "name": "snapshot",
-          "type": "Snapshot"
+          "name": "source",
+          "type": "SourceInput"
         },
         {
           "name": "scope",

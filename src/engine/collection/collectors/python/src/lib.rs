@@ -110,7 +110,7 @@ pub fn typed_reply_with_navigation(
     Ok((reply, navigation_coverage))
 }
 
-/// Refuse a scan when its selected target changes while the collector reads the snapshot.
+/// Refuse a scan when its selected target changes while the collector reads the source tree.
 fn verify(prepared: &Prepared) -> Result<(), String> {
     let again = Prepared::at(
         &prepared.request,

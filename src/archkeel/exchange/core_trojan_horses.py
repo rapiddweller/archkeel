@@ -89,7 +89,7 @@ def _reviewed_checkout(frame: Mapping[str, object]) -> None:
     test = as_object(frame.get("self_test"), "self_test")
     collect = as_object(test.get("collect"), "collect")
     request = as_object(collect.get("request"), "request")
-    snapshot = as_object(request.get("snapshot"), "snapshot")
+    request_source = as_object(request.get("source"), "source")
     source = as_object(
         as_object(frame.get("verification"), "verification").get("revision"), "revision"
     )
@@ -97,8 +97,8 @@ def _reviewed_checkout(frame: Mapping[str, object]) -> None:
     if (
         not re.fullmatch(r"[a-f0-9]{40}", head)
         or source.get("dirty") is not False
-        or snapshot.get("git_head") != head
-        or snapshot.get("dirty") is not False
+        or request_source.get("git_head") != head
+        or request_source.get("dirty") is not False
     ):
         raise CoreError("the review does not match the scan")
     coverage = [as_object(row, "coverage[]") for row in _list(frame.get("coverage"), "coverage")]
@@ -108,7 +108,7 @@ def _reviewed_checkout(frame: Mapping[str, object]) -> None:
     ):
         raise CoreError("the review has incomplete part coverage")
     for row in coverage:
-        if row.get("linked") is not True or row.get("snapshot") != snapshot:
+        if row.get("linked") is not True or row.get("snapshot") != request_source:
             raise CoreError("the review requires the same linked checkout")
     files = as_object(collect.get("contract_files"), "contract_files")
     nodes = {
@@ -121,7 +121,7 @@ def _reviewed_checkout(frame: Mapping[str, object]) -> None:
         other = as_object(part.get("collect"), "part.collect")
         if (
             part.get("part") != row.get("part")
-            or as_object(other.get("request"), "request").get("snapshot") != snapshot
+            or as_object(other.get("request"), "request").get("source") != request_source
             or other.get("contract_files") != nodes
         ):
             raise CoreError("the review has a different part or contract")
