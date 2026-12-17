@@ -6,35 +6,110 @@
 //! (`NAME = 1`) and a type alias (`NAME: TypeAlias = other`). Release 4.0.1 admits these two as
 //! `static_constant` and `type_alias`. AD-3523 adds closed frozen sets of enum literals.
 
+use std::collections::{HashMap, HashSet};
+
 use archkeel_facts::data::ValueData;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::nullable::{Literal, Nullable};
 use archkeel_facts::vocab::{Area, SymbolCategory};
-use archkeel_facts::{Record, SymbolFact};
+use archkeel_facts::{FactData, Record, SymbolFact};
 use ruff_python_ast::{Expr, Operator, Stmt};
 use ruff_text_size::Ranged;
 
-use super::kind::{imported, Reading};
+use super::found::Alias;
+use super::kind::{imported, Reading, ROUNDS};
 use super::reader::{header, Reader};
+use super::sites::qualified_name;
+use crate::module::builtin_roles::{self, Role};
+use crate::module::Module;
 use crate::survey::bound::Bound;
 
-/// Keep the facade's own evidence. Only the kind comes from the unique import target.
-pub(in crate::survey) fn classify_reexports(
+/// A facade keeps its own evidence and takes only the proven kind of its target.
+pub(in crate::survey) fn classify_aliases(
     found: &mut [super::Found<'_>],
     context: &super::Context<'_>,
+    modules: &[Module],
+    bounds: &[Bound],
 ) {
-    let hidden = std::collections::HashSet::new();
+    let mut pending = HashMap::new();
+    for item in &*found {
+        let module = &modules[item.index].name;
+        for alias in &item.aliases {
+            if let Some(deps) = alias.dependencies(context, module, &bounds[item.index]) {
+                pending.insert(format!("{module}.{}", alias.name), deps);
+            }
+        }
+    }
+    // Only a prior round can supply an alias operand. A cycle cannot prove itself.
+    let mut proven = HashSet::new();
+    for _ in 0..ROUNDS {
+        let ready: Vec<_> = pending
+            .iter()
+            .filter(|(_, deps)| deps.iter().all(|dep| proven.contains(dep)))
+            .map(|(name, _)| name.clone())
+            .collect();
+        if ready.is_empty() {
+            break;
+        }
+        for name in ready {
+            pending.remove(&name);
+            proven.insert(name);
+        }
+    }
+    let hidden = HashSet::new();
     for record in found.iter_mut().flat_map(|item| &mut item.records) {
+        if let SymbolFact::TypeAlias(data) = record.payload() {
+            let target = record.payload().fields().qualified_name;
+            if !target.is_some_and(|name| proven.contains(name)) {
+                let mut binding = data.clone();
+                binding.symbol_category = None;
+                *record = value_record(
+                    record.fact_id().clone(),
+                    record.evidence_ids.clone(),
+                    &data.name,
+                    data.module.as_str(),
+                    SymbolFact::Binding(binding),
+                );
+            }
+            continue;
+        }
         let Some(data) = record.alias_mut() else {
             continue;
         };
         if context
             .resolve(&data.name, data.module.as_str(), &hidden)
-            .is_some_and(|(_, sym)| sym.type_alias)
+            .is_some_and(|(target, _)| proven.contains(&target))
         {
             data.symbol_category = Some(SymbolCategory::TypeAlias);
         }
+    }
+}
+
+impl Alias<'_> {
+    fn dependencies(
+        &self,
+        context: &super::Context<'_>,
+        module: &str,
+        bound: &Bound,
+    ) -> Option<Vec<String>> {
+        let mut deps = Vec::new();
+        for expr in &self.operands {
+            let name = qualified_name(expr)?;
+            let root = crate::module::first_part(&name);
+            if bound.unbound(&name)
+                && (builtin_roles::has(&name, Role::ANNOTATION)
+                    || crate::survey::call_count::builtin_exception(&name))
+            {
+                continue;
+            }
+            // An explicit TypeAlias assignment evaluates its right side immediately.
+            if !bound.bound_before(root, expr.start()) {
+                return None;
+            }
+            context.named_type(&name, module, &HashSet::new(), Some(&mut deps))?;
+        }
+        Some(deps)
     }
 }
 
@@ -110,13 +185,19 @@ fn type_alias(annotation: &Expr, reading: &Reading<'_>) -> bool {
 }
 
 /// Check the written form only. A call inside a type argument can compute a different alias.
-fn alias_expression(expr: &Expr, reading: &Reading<'_>) -> bool {
-    let valid = |item: &Expr| alias_expression(item, reading);
+fn alias_expression<'m>(
+    expr: &'m Expr,
+    reading: &Reading<'_>,
+    operands: &mut Vec<&'m Expr>,
+) -> bool {
+    let mut valid = |item: &'m Expr| alias_expression(item, reading, operands);
     match expr {
-        Expr::Name(_) => true,
-        Expr::Attribute(attr) => valid(&attr.value),
+        Expr::Name(_) | Expr::Attribute(_) => {
+            operands.push(expr);
+            true
+        }
         Expr::BinOp(op) => {
-            let operand = |item: &Expr| match item {
+            let mut operand = |item: &'m Expr| match item {
                 Expr::NoneLiteral(_) => true,
                 Expr::List(_) | Expr::Tuple(_) => false,
                 _ => valid(item),
@@ -156,14 +237,17 @@ fn alias_expression(expr: &Expr, reading: &Reading<'_>) -> bool {
 }
 
 /// The records of one module-body assignment: one for each of its names that it binds alone.
-pub(super) fn records(
+pub(super) fn records<'m>(
     scan: &mut Reader<'_, '_>,
-    statement: &Stmt,
+    statement: &'m Stmt,
     reading: &Reading<'_>,
     stated: &[Record<SymbolFact>],
+    aliases: &mut Vec<Alias<'m>>,
 ) -> Vec<Record<SymbolFact>> {
     let start = statement.range().start();
-    let Some((names, category, alias, binding)) = admitted(scan, statement, reading, stated) else {
+    let Some((names, category, alias, binding)) =
+        admitted(scan, statement, reading, stated, aliases)
+    else {
         return Vec::new();
     };
     let sole = names
@@ -179,6 +263,7 @@ fn admitted<'s>(
     statement: &'s Stmt,
     reading: &Reading<'_>,
     stated: &[Record<SymbolFact>],
+    aliases: &mut Vec<Alias<'s>>,
 ) -> Option<Admitted<'s>> {
     match statement {
         Stmt::Assign(node) => {
@@ -192,7 +277,8 @@ fn admitted<'s>(
             if !type_alias(&node.annotation, reading) {
                 return Some((vec![name], None, None, !constant(value, reading, stated)));
             }
-            if !alias_expression(value, reading) {
+            let mut operands = Vec::new();
+            if !alias_expression(value, reading, &mut operands) {
                 return Some((vec![name], None, None, true));
             }
             let text = match value {
@@ -202,6 +288,9 @@ fn admitted<'s>(
             }
             .ok()
             .flatten()?;
+            if reading.bound.sole(name, statement.start()) {
+                aliases.push(Alias { name, operands });
+            }
             Some((
                 vec![name],
                 Some(SymbolCategory::TypeAlias),
@@ -318,14 +407,31 @@ fn record(
         ],
     );
     let evidence = scan.evidence(statement);
-    let mut subjects = vec![qualname, module.name.clone()];
+    value_record(
+        FactId::new(id),
+        vec![EvidenceId::new(evidence)],
+        name,
+        &module.name,
+        fact,
+    )
+}
+
+fn value_record(
+    id: FactId,
+    evidence: Vec<EvidenceId>,
+    name: &str,
+    module: &str,
+    fact: SymbolFact,
+) -> Record<SymbolFact> {
+    let mut subjects = vec![module.to_owned()];
+    subjects.extend(fact.fields().qualified_name.map(str::to_owned));
     subjects.sort();
     Record::fact(
-        FactId::new(id),
+        id,
         Area::RepositoryTopology,
         name.to_owned(),
         subjects,
-        vec![EvidenceId::new(evidence)],
+        evidence,
         fact,
     )
 }

@@ -184,7 +184,7 @@ fn explicit_alias_import_requires_one_origin_and_the_exact_grant() {
     ] {
         for facade in [false, true] {
             let definition =
-                format!("class X: pass\nclass Y: pass\nElement: TypeAlias = {expression}");
+                format!("from pathlib import Path\nclass X: pass\nclass Y: pass\nElement: TypeAlias = {expression}");
             let result = check_alias_import(
                 name,
                 &definition,
@@ -236,6 +236,55 @@ fn explicit_alias_import_requires_one_origin_and_the_exact_grant() {
 }
 
 #[test]
+fn incomplete_alias_operands_remain_undecided_at_both_ports() {
+    for facade in [false, true] {
+        for (name, source) in [
+            ("missing", "class X: pass\nElement: TypeAlias = X | Missing"),
+            ("missing-member", "class X: pass\nElement: TypeAlias = X | X.Missing"),
+            ("missing-argument", "from pathlib import Path\nElement: TypeAlias = Callable[[Path, Missing], str]"),
+            ("later-binding", "Element: TypeAlias = Later | str\nclass Later: pass"),
+            ("opaque", "from typing import Any as Opaque\nElement: TypeAlias = tuple[Opaque, ...]"),
+            ("opaque-member", "import typing as t\nElement: TypeAlias = list[t.Any]"),
+            ("opaque-alias", "from typing import Any as Opaque\nEarlier: TypeAlias = tuple[Opaque, ...]\nElement: TypeAlias = Earlier"),
+            ("imported-opaque-alias", "from .models import Incomplete as Model\nElement: TypeAlias = Model | str"),
+            ("reexported-missing", "from . import models as models\nElement: TypeAlias = models.Missing | str"),
+            ("reexported-opaque", "from . import models as models\nElement: TypeAlias = models.Incomplete | str"),
+            ("nested-missing", "from . import models\nElement: TypeAlias = models.Outer.Missing | str"),
+        ] {
+            let result = check_alias_import(name, source, "Element", "UNKNOWN", facade);
+            let entry = result["verification"]["access_conformance"]["items"]
+                .as_array().unwrap().iter()
+                .find(|item| item["observed_binding"] == "shop.provider.values:Element")
+                .unwrap();
+            assert_eq!(entry["verdict"], "undecided", "{name} facade={facade}");
+            assert_eq!(entry["reason"], "incomplete import or port evidence", "{name} facade={facade}");
+            assert!(!entry["evidence"].as_array().unwrap().is_empty());
+        }
+    }
+}
+
+#[test]
+fn reexported_module_keeps_the_alias_at_both_ports() {
+    let source = "from . import models as models\nElement: TypeAlias = models.X | str";
+    for facade in [false, true] {
+        check_alias_import("reexported-module", source, "Element", "PASS", facade);
+    }
+}
+
+#[test]
+fn module_qualified_nested_class_keeps_the_alias_at_both_ports() {
+    for facade in [false, true] {
+        for (name, source) in [
+            ("nested-module", "from . import models\nElement: TypeAlias = models.Outer.Inner | str"),
+            ("nested-import", "from .models import Outer\nElement: TypeAlias = Outer.Inner | str"),
+            ("nested-dotted", "import shop.provider.models\nElement: TypeAlias = shop.provider.models.Outer.Inner | str"),
+        ] {
+            check_alias_import(name, source, "Element", "PASS", facade);
+        }
+    }
+}
+
+#[test]
 fn valid_operands_keep_the_alias_at_both_ports() {
     for facade in [false, true] {
         for module in [".models", "shop.provider.models"] {
@@ -249,6 +298,8 @@ fn valid_operands_keep_the_alias_at_both_ports() {
         for (name, source) in [
             ("dotted", "import collections.abc\nElement: TypeAlias = collections.abc.Iterable[str]"),
             ("nested-class-operand", "class Outer:\n    class Inner: pass\nElement: TypeAlias = Outer.Inner | str"),
+            ("local-any", "class Any: pass\nElement: TypeAlias = tuple[Any, ...]"),
+            ("local-missing", "class Missing: pass\nElement: TypeAlias = Missing | str"),
             ("prior-alias", "Earlier: TypeAlias = str\nElement: TypeAlias = tuple[Earlier, ...]"),
             ("builtin", "class Model: pass\nElement: TypeAlias = type[Model] | range | memoryview | ValueError"),
         ] {
@@ -275,7 +326,7 @@ fn alias_grants_cover_only_proven_local_bindings() {
         ),
         (
             "callable-alias",
-            "Element: TypeAlias = Callable[[Path], bytes]",
+            "from pathlib import Path\nElement: TypeAlias = Callable[[Path], bytes]",
             "Element",
             "PASS",
         ),
@@ -364,7 +415,7 @@ fn alias_use_distinguishes_annotation_operation_and_escape() {
     }
 }
 
-fn check_alias_import(
+pub(super) fn check_alias_import(
     name: &str,
     definition: &str,
     imported: &str,
@@ -375,7 +426,12 @@ fn check_alias_import(
     fs::create_dir_all(repo.join("shop/provider")).unwrap();
     fs::write(
         repo.join("shop/provider/models.py"),
-        "from typing import TypeAlias\nclass X: pass\nEarlier: TypeAlias = str\n",
+        "from typing import TypeAlias, Any as Opaque\nfrom pathlib import Path as Path\nimport pathlib as paths\nclass X: pass\nclass Outer:\n    class Inner: pass\nEarlier: TypeAlias = str\nIncomplete: TypeAlias = tuple[Opaque, ...]\n",
+    )
+    .unwrap();
+    fs::write(
+        repo.join("shop/provider/api.py"),
+        "from . import models as models\nfrom .models import X as Public, Outer as Wrapper, Path as File, Opaque as Hidden, paths as paths\n",
     )
     .unwrap();
     let mut root = root();
@@ -391,7 +447,7 @@ fn check_alias_import(
         "component":"provider","rationale":"Name the XML element.","through":[],
         "uses":[{"type":"Element","members":[]}]
     }]);
-    let source = format!("from typing import TypeAlias\nfrom collections.abc import Callable\nfrom pathlib import Path\nfrom lxml import etree\n{definition}\nOther: TypeAlias = str\n");
+    let source = format!("from typing import TypeAlias\nfrom collections.abc import Callable\nfrom lxml import etree\n{definition}\nOther: TypeAlias = str\n");
     let source = if facade {
         fs::write(repo.join("shop/provider/origin.py"), source).unwrap();
         "from shop.provider.origin import Element, Other\n__all__ = ['Element', 'Other']\n"

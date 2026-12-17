@@ -7,12 +7,11 @@
 use std::collections::{HashMap, HashSet};
 
 use super::member_annotations::{
-    container_element_expr, external_type, qualified_name, TypeRef, MAPPING_OWNERS,
+    container_element_expr, external_type, qualified_name, type_path, TypeRef, MAPPING_OWNERS,
 };
 use crate::module::builtin_roles::{self, Role};
 use crate::module::Module;
-use crate::survey::{binders::Binders, class_writes::ClassWrites};
-use archkeel_facts::data::ImportData;
+use crate::survey::{binders::Binders, class_writes::ClassWrites, imports::ModuleBinding};
 use archkeel_facts::envelope::Target;
 use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::{FactData, ImportFact, Record, SymbolFact};
@@ -26,53 +25,55 @@ use super::super::{
 /// What a name of the module body is, for a site.
 pub(crate) struct Sym {
     pub(in crate::survey) plain_class: bool,
-    pub(in crate::survey::declared) type_alias: bool,
+    alias_candidate: bool,
     pub class: bool,
     pub(super) default_instance: bool,
     pub function: bool,
     pub(super) direct_function: Option<FactId>,
 }
 
-type Imports = HashMap<String, HashMap<String, (String, Option<FactId>)>>;
+type Imports = HashMap<String, HashMap<String, Imported>>;
+type Bindings = HashMap<String, HashMap<String, ModuleBinding>>;
+
+#[derive(Clone)]
+pub(super) struct Imported {
+    pub target: String,
+    pub direct: Option<FactId>,
+    reexport: Option<ModuleBinding>,
+}
 
 /// Follow intra-part re-export chains (`pkg.__init__` -> `pkg.sub:sym`) up to bounded depth.
-fn resolve_reexports(imports: &mut Imports) {
+fn resolve_reexports(imports: &mut Imports, bindings: &Bindings) {
     let snapshot = imports.clone();
-    for map in imports.values_mut() {
-        for (target, direct) in map.values_mut() {
-            let resolved = follow_reexport_chain(&snapshot, target);
-            if resolved != *target {
-                *target = resolved;
-                *direct = None;
-            }
-        }
+    for import in imports.values_mut().flat_map(|map| map.values_mut()) {
+        follow_reexport_chain(&snapshot, bindings, import);
     }
 }
 
-fn follow_reexport_chain(snapshot: &Imports, start: &str) -> String {
-    let mut current = start.to_owned();
+fn follow_reexport_chain(snapshot: &Imports, bindings: &Bindings, import: &mut Imported) {
     let mut visited = HashSet::new();
     for _ in 0..8 {
-        if !visited.insert(current.clone()) {
+        if !visited.insert(import.target.clone()) {
             break;
         }
-        let Some((mod_name, sym_name)) = current.rsplit_once('.') else {
+        let Some((module, name)) = import.target.rsplit_once('.') else {
             break;
         };
-        let Some((next, _)) = snapshot.get(mod_name).and_then(|m| m.get(sym_name)) else {
+        // A terminal import can name a module or an external type without a scanned symbol.
+        if let Some(binding) = bindings.get(module).and_then(|map| map.get(name)) {
+            if let ModuleBinding::ExternalSymbol(target) = binding {
+                import.target.clone_from(target);
+            }
+            import.direct = None;
+            import.reexport = Some(binding.clone());
+            break;
+        }
+        let Some(next) = snapshot.get(module).and_then(|m| m.get(name)) else {
             break;
         };
-        current = next.clone();
+        import.target.clone_from(&next.target);
+        import.direct = None;
     }
-    current
-}
-
-/// How an `import` / `from ... import ...` binds a module or external symbol in one module.
-#[derive(Clone, Debug)]
-pub(super) enum ModuleBinding {
-    LocalModule(String),
-    ExternalModule(String),
-    ExternalSymbol(String),
 }
 
 /// The symbols of every module by qualified name, and the plain imports that bring one.
@@ -81,7 +82,7 @@ pub(crate) struct Context<'a> {
     pub symbols: HashMap<String, Sym>,
     /// For each importing module: the name that a plain import binds to the qualified name.
     pub(super) imports: Imports,
-    pub(super) module_bindings: HashMap<String, HashMap<String, ModuleBinding>>,
+    pub(super) module_bindings: Bindings,
     pub(super) process_runs: HashMap<String, HashMap<String, EvidenceId>>,
     pub(super) returns: HashMap<String, TypeRef>,
     pub(super) names: HashMap<String, HashSet<String>>,
@@ -127,7 +128,7 @@ impl<'a> Context<'a> {
             }
         }
         index.collect_imports(records, (sole, ambiguous), (targets, written));
-        resolve_reexports(&mut index.imports);
+        resolve_reexports(&mut index.imports, &index.module_bindings);
         for item in found {
             let module = &modules[item.index];
             index.index_annotations(module, item);
@@ -171,7 +172,7 @@ impl<'a> Context<'a> {
             };
             let sym = Sym {
                 plain_class: class && project.plain_class(name, self.writes),
-                type_alias: matches!(record.payload(), SymbolFact::TypeAlias(_)),
+                alias_candidate: matches!(record.payload(), SymbolFact::TypeAlias(_)),
                 default_instance: false,
                 class,
                 function,
@@ -260,7 +261,11 @@ impl<'a> Context<'a> {
                     .or_default()
                     .insert(
                         binding_name.clone(),
-                        (format!("{}.{symbol}", data.target_module.as_str()), direct),
+                        Imported {
+                            target: format!("{}.{symbol}", data.target_module.as_str()),
+                            direct,
+                            reexport: None,
+                        },
                     );
             }
             let Some(target) = target else {
@@ -269,7 +274,7 @@ impl<'a> Context<'a> {
             if matches!(target, Target::Local { module, .. } if written.contains(module.as_str())) {
                 continue;
             }
-            let Some(binding) = module_binding_from_import(data, binding_name, target) else {
+            let Some(binding) = ModuleBinding::from_import(data, binding_name, target) else {
                 continue;
             };
             super::process_launch::remember(&mut self.process_runs, record, target);
@@ -292,8 +297,8 @@ impl<'a> Context<'a> {
         }
         // A sole import may also have an alias record on the public facade.
         // Only the resolved import identifies the defining class.
-        if let Some((target, _)) = self.imports.get(module).and_then(|map| map.get(name)) {
-            return Some((target.clone(), self.symbols.get(target)?));
+        if let Some(import) = self.imports.get(module).and_then(|map| map.get(name)) {
+            return Some((import.target.clone(), self.symbols.get(&import.target)?));
         }
         let own = format!("{module}.{name}");
         self.symbols.get(&own).map(|sym| (own, sym))
@@ -346,46 +351,81 @@ impl Context<'_> {
                 elem: self.annotation(element, module, hidden).ok().map(Box::new),
             });
         }
-        self.named_annotation(expr, module, hidden)
+        qualified_name(expr)
+            .and_then(|name| self.named_type(&name, module, hidden, None))
             .ok_or("annotation has no unique concrete type binding")
     }
 
-    fn named_annotation(
+    pub(in crate::survey::declared) fn named_type(
         &self,
-        expr: &Expr,
+        name: &str,
         module: &str,
         hidden: &HashSet<String>,
+        alias_deps: Option<&mut Vec<String>>,
     ) -> Option<TypeRef> {
-        // A quoted forward reference is text, not a proven binding.
-        let name = qualified_name(expr)?;
-        let (head, tail) = name
-            .split_once('.')
-            .map_or((name.as_str(), None), |(h, t)| (h, Some(t)));
-        if hidden.contains(head) {
+        if hidden.contains(crate::module::first_part(name)) {
             return None;
         }
-        if let Some(tail) = tail {
-            return match self.module_bindings.get(module)?.get(head)? {
-                ModuleBinding::LocalModule(owner) => {
+        let alias = alias_deps.is_some();
+        let mut scope = module;
+        let mut path = name;
+        loop {
+            let (head, tail) = type_path(path);
+            let binding = self
+                .module_bindings
+                .get(scope)
+                .and_then(|map| map.get(head))
+                .or_else(|| {
+                    self.imports
+                        .get(scope)?
+                        .get(head)?
+                        .reexport
+                        .as_ref()
+                        .filter(|_| alias)
+                });
+            match (binding, tail) {
+                (Some(ModuleBinding::LocalModule(owner)), Some(tail)) => {
                     let full = format!("{owner}.{tail}");
-                    let (owner, key) = full.rsplit_once('.')?;
-                    let (target, sym) = self.resolve(key, owner, &HashSet::new())?;
-                    sym.class.then_some(TypeRef::Named(target))
+                    let (prefix, _) = crate::names::packages(&full)
+                        .filter(|p| p.len() >= owner.len())
+                        .filter_map(|p| self.binders.get_key_value(p))
+                        .last()?;
+                    scope = prefix;
+                    path = tail.get(scope.len() - owner.len()..)?;
                 }
-                ModuleBinding::ExternalModule(owner) => external_type(format!("{owner}.{tail}")),
-                ModuleBinding::ExternalSymbol(_) => None,
-            };
+                (Some(ModuleBinding::ExternalModule(owner)), Some(tail)) => {
+                    return external_type(format!("{owner}.{tail}"));
+                }
+                (Some(ModuleBinding::ExternalSymbol(owner)), Some(tail)) if alias => {
+                    external_type(owner.clone())?;
+                    return external_type(format!("{owner}.{tail}"));
+                }
+                (Some(ModuleBinding::ExternalSymbol(target)), None) => {
+                    return external_type(target.clone())
+                }
+                (None, _) => break,
+                _ => return None,
+            }
+            // Only alias operands can continue through another exported module.
+            if !alias {
+                break;
+            }
         }
-        if let Some((target, sym)) = self.resolve(head, module, hidden) {
-            return sym.class.then_some(TypeRef::Named(target));
+        let (head, tail) = type_path(path);
+        let Some((target, sym)) = self.resolve(head, scope, &HashSet::new()) else {
+            return self.builtin(module, name).map(TypeRef::Builtin);
+        };
+        if let Some(nested) = tail {
+            let name = format!("{target}.{nested}");
+            return (alias && sym.class && self.names.contains_key(&name))
+                .then_some(TypeRef::Named(name));
         }
-        if let Some(kind) = self.builtin(module, head) {
-            return Some(TypeRef::Builtin(kind));
+        if sym.alias_candidate {
+            alias_deps?.push(target.clone());
+        } else if !sym.class {
+            return None;
         }
-        match self.module_bindings.get(module)?.get(head)? {
-            ModuleBinding::ExternalSymbol(ext) => external_type(ext.clone()),
-            _ => None,
-        }
+        Some(TypeRef::Named(target))
     }
 
     // Use the original expression in its declaring scope. Never reparse a rendered signature.
@@ -438,39 +478,5 @@ impl Context<'_> {
             self.module_bindings.get(module).and_then(|map| map.get(id)),
             Some(ModuleBinding::ExternalSymbol(_))
         )
-    }
-}
-
-fn module_binding_from_import(
-    data: &ImportData,
-    binding_name: &str,
-    target: &Target,
-) -> Option<ModuleBinding> {
-    match (&data.symbol, target) {
-        (None, Target::Local { module, .. }) => {
-            let target_mod = data.target_module.as_str();
-            let bound = if target_mod.contains('.')
-                && binding_name == target_mod.split('.').next().unwrap_or("")
-            {
-                binding_name.to_owned()
-            } else {
-                module.as_str().to_owned()
-            };
-            Some(ModuleBinding::LocalModule(bound))
-        }
-        (None, Target::Builtin { name, .. }) => Some(ModuleBinding::ExternalModule(name.clone())),
-        (None, Target::External { package, .. }) => {
-            let mod_name = if data.target_module.as_str().is_empty() {
-                package.as_str().to_owned()
-            } else {
-                data.target_module.as_str().to_owned()
-            };
-            Some(ModuleBinding::ExternalModule(mod_name))
-        }
-        (Some(symbol), Target::Builtin { .. } | Target::External { .. }) => {
-            let full = format!("{}.{symbol}", data.target_module.as_str());
-            Some(ModuleBinding::ExternalSymbol(full))
-        }
-        (Some(_), Target::Local { .. }) | (_, Target::Unresolved { .. }) => None,
     }
 }

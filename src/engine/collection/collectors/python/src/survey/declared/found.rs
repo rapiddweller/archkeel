@@ -30,6 +30,12 @@ pub(super) struct ClassFields<'m> {
     pub annotations: Vec<(&'m str, &'m Expr)>,
 }
 
+/// A written alias needs the imports and nested classes of the complete index.
+pub(super) struct Alias<'m> {
+    pub name: &'m str,
+    pub operands: Vec<&'m Expr>,
+}
+
 /// What one module declares: its records and the sources of its sites.
 #[derive(Default)]
 pub(crate) struct Found<'m> {
@@ -38,6 +44,7 @@ pub(crate) struct Found<'m> {
     pub records: Vec<Record<SymbolFact>>,
     pub sources: Vec<Source<'m>>,
     pub(super) fields: Vec<ClassFields<'m>>,
+    pub(super) aliases: Vec<Alias<'m>>,
 }
 
 /// A class, function or value directly under its module.

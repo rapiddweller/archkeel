@@ -1,0 +1,28 @@
+# AD-2714: Prove Python alias operands after indexing
+
+**Status.** Proposed for #2714. Extends AD-2636 and addresses the limit in AD-3967.
+
+**Cause.** The written form of `Element: TypeAlias = X | Missing` supplied the alias kind.
+The exact grant then covered both a direct import and a facade import without evidence for `Missing`.
+
+**Decision.** Keep the operand nodes from the syntax check. Resolve them in the declaring module after the collector indexes classes, imports and re-exports.
+Use the existing name resolver and the binding order of an eager assignment.
+Use the local module binding even when a re-export also records its name.
+Keep the terminal module or external symbol in the existing re-export walk.
+Check the external identity, so renaming `typing.Any` cannot prove an operand.
+Resolve the first class after the module prefix. Check its nested path in the class index.
+An alias can depend only on proven aliases. A cycle cannot supply its own proof.
+Keep the binding, written expression and evidence when the collector cannot prove the kind.
+Copy only a proven kind to a facade. Eval decides the grant at the written port.
+
+**Alternatives.** An early check lacks nested classes and imported aliases.
+A second resolver in Eval can disagree with the collector. Rejecting the spelling `Any` rejects a local class with that name.
+
+**Limits.** The collector checks written external paths, not the contents of external packages.
+Star imports do not prove a unique binding. The alias stays undecided.
+It does not evaluate Python operators. Aliases still pending after the existing declaration rounds remain unproven.
+
+**Checks.** `incomplete_alias_operands_remain_undecided_at_both_ports` checks missing names, missing members, later bindings and opaque operands.
+It checks both local and imported alias chains. `valid_operands_keep_the_alias_at_both_ports` checks the valid forms and denied sibling imports.
+`reexported_module_keeps_the_alias_at_both_ports` and `module_qualified_nested_class_keeps_the_alias_at_both_ports` check the two module paths.
+`python_alias_operand_routes_at_both_ports` checks scanned and external names, re-exports, star imports, qualified modules and nested classes at both ports.

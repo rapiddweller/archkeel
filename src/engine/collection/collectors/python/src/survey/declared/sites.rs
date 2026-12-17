@@ -43,6 +43,7 @@ use super::scope::{self, Stored, Uses};
 use crate::module::{EvidenceMap, Module};
 use crate::survey::binders::Binders;
 use crate::survey::bound::Bound;
+pub(super) use member_annotations::qualified_name;
 pub(crate) use member_index::{Context, Sym};
 use member_scope::result_binding;
 use member_scope::{record, AttributeUses, LocalBindings};
@@ -269,8 +270,8 @@ impl Reading<'_> {
         let import = if target == format!("{}.{name}", self.module) {
             None
         } else {
-            let (_, import) = self.context.imports.get(self.module)?.get(name)?;
-            Some(import.as_ref()?.clone())
+            let import = self.context.imports.get(self.module)?.get(name)?;
+            Some(import.direct.clone()?)
         };
         Some((site.clone(), function.clone(), import))
     }
