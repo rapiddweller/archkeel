@@ -8,7 +8,7 @@
 //! A bounded YAML parse finds keys, not words in scalar values. An unreadable form keeps a gap.
 
 use archkeel_facts::envelope::Input;
-use archkeel_source::Snapshot;
+use archkeel_source::SourceTree;
 
 use super::index::Index;
 use super::names::{GapName, Gaps, Place};
@@ -19,12 +19,12 @@ use crate::discover::{pubspec_path, Discovery, PACKAGE_FILES};
 
 const PUBSPEC: &str = "pubspec.yaml";
 
-/// Add the package gaps of `discovery`, of the snapshot root and of each directory above a scan
+/// Add the package gaps of `discovery`, of the source tree root and of each directory above a scan
 /// root to `gaps`, and return the inputs and the package map (AD-800). A package file above a
 /// scan root can own the files below it, as the root `pubspec.yaml` owns `lib`.
 /// `.dart_tool/package_config.json` keeps its own check (`config.rs`, AD-454).
 pub(crate) fn package_gaps(
-    snapshot: &mut Snapshot,
+    source_tree: &mut SourceTree,
     discovery: &Discovery,
     roots: &[String],
     index: &Index<'_>,
@@ -34,8 +34,14 @@ pub(crate) fn package_gaps(
     let mut map = PackageMap::default();
     let own = pubspec_path(&discovery.package_dir);
     if discovery.pubspec_digest.is_some() {
-        if let Some(raw) = snapshot.read(&own) {
-            map = pubspec_gaps(&raw, snapshot, (discovery, roots, index), gaps, &mut inputs);
+        if let Some(raw) = source_tree.read(&own) {
+            map = pubspec_gaps(
+                &raw,
+                source_tree,
+                (discovery, roots, index),
+                gaps,
+                &mut inputs,
+            );
         }
     }
     let workspace_root = map.workspace_root.as_deref().map(pubspec_path);
@@ -55,7 +61,7 @@ pub(crate) fn package_gaps(
             } else {
                 format!("{dir}/{name}")
             };
-            if snapshot.is_file(&rel) || Snapshot::is_link(snapshot, &rel) {
+            if source_tree.is_file(&rel) || SourceTree::is_link(source_tree, &rel) {
                 files.push(rel);
             }
         }
@@ -80,7 +86,7 @@ pub(crate) fn package_gaps(
 /// key by key keeps the whole-scope gaps of its words.
 fn pubspec_gaps(
     raw: &[u8],
-    snapshot: &mut Snapshot,
+    source_tree: &mut SourceTree,
     (discovery, roots, index): (&Discovery, &[String], &Index<'_>),
     gaps: &mut Gaps,
     inputs: &mut Vec<Input>,
@@ -105,7 +111,7 @@ fn pubspec_gaps(
     if let Some(value) = document.as_mapping_get("resolution") {
         if value.as_str() != Some("workspace") {
             gaps.named(GapName::Workspace, Place::File(&own), message);
-        } else if let Some(seen) = workspace::above(snapshot, discovery, roots, inputs) {
+        } else if let Some(seen) = workspace::above(source_tree, discovery, roots, inputs) {
             map.members = seen.members;
             map.local_names = seen.local;
             map.declared.extend(seen.overrides);
@@ -116,7 +122,7 @@ fn pubspec_gaps(
     }
     if document.as_mapping_get("workspace").is_some() {
         let name = &discovery.package_name;
-        match workspace::workspace(text, snapshot, name, roots, index, inputs) {
+        match workspace::workspace(text, source_tree, name, roots, index, inputs) {
             Some(members) => map.members = members,
             None => gaps.named(GapName::Workspace, Place::File(&own), message),
         }

@@ -55,8 +55,8 @@ pub fn typed_reply(
     let full_scope = found.coverage.full_scope;
     let head = Head {
         provenance,
-        git_head: request.snapshot.git_head.clone(),
-        dirty: serde_json::to_value(&request.snapshot.dirty).map_err(|error| error.to_string())?,
+        git_head: request.source.git_head.clone(),
+        dirty: serde_json::to_value(&request.source.dirty).map_err(|error| error.to_string())?,
         scope: found.scope,
         sections: SURVEY_SECTIONS.map(SectionName::as_str).to_vec(),
         features: Vec::new(),

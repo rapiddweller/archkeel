@@ -111,8 +111,8 @@ where
                 self.request
                     .check()
                     .map_err(|why| refused("collector", why))?;
-                let git_head = self.request.snapshot.git_head.clone();
-                let dirty = self.request.snapshot.dirty.clone();
+                let git_head = self.request.source.git_head.clone();
+                let dirty = self.request.source.dirty.clone();
                 let scope = self.request.scope.clone();
                 let reply = produce(self.request)?;
                 let source = reply.observations().source();
@@ -157,7 +157,7 @@ const STACK_BYTES: usize = 256 << 20;
 pub(crate) fn collect(profile: Profile, request: &[u8]) -> Result<Ingested, Refusal> {
     let request: Request =
         serde_json::from_slice(request).map_err(|why| refused("request", why.to_string()))?;
-    let root = request.snapshot.root.clone();
+    let root = request.source.root.clone();
     let exclude_tests = request.scope.exclude_test_sources.unwrap_or(false);
     Prepared::new(request)
         .collect(
@@ -244,8 +244,8 @@ mod source_port_tests {
     #[test]
     fn a_typed_source_producer_uses_the_neutral_collection_boundary() {
         let request: Request<SourceKind, SourceScope> = serde_json::from_value(json!({
-            "protocol_version": "9.0.0",
-            "snapshot": {"root": "/repo", "git_head": "a", "dirty": false},
+            "protocol_version": "18.0.0",
+            "source": {"root": "/repo", "git_head": "a", "dirty": false},
             "scope": {"roots": ["ops"]},
             "resolver": {"source": "manifest"}
         }))
@@ -283,7 +283,7 @@ mod source_port_tests {
             .err()
             .expect("a reply for another snapshot must be refused");
         assert_eq!(refusal.part, "collector");
-        assert!(refusal.reason.contains("snapshot"));
+        assert!(refusal.reason.contains("source"));
         let mut alternate_scope = reply.clone();
         alternate_scope.facts.source.scope = vec!["other".to_owned()];
         alternate_scope.facts.inputs[0].path = "other/deployment.yaml".to_owned();

@@ -13,7 +13,7 @@ use archkeel_facts::nested::{CallOperation, Parameter, WrittenCallTarget};
 use archkeel_facts::nullable::Nullable;
 use archkeel_facts::vocab::{MethodKind, Status};
 use archkeel_facts::{CallFact, CommonData, Record, Section, SymbolFact};
-use archkeel_source::Snapshot;
+use archkeel_source::SourceTree;
 
 use crate::builder::call_span_id;
 use crate::calls::{call_id, operation_matches};
@@ -29,7 +29,7 @@ type EvidenceIndex<'a> = HashMap<&'a EvidenceId, &'a Evidence>;
 type Files<'a> = HashMap<&'a str, HashSet<&'a str>>;
 
 /// Check the Rust producer's signature claims and direct-call witnesses.
-pub fn check(facts: &Facts, snapshot: Option<(&str, bool, bool)>) -> Result<(), String> {
+pub fn check(facts: &Facts, scanned: Option<(&str, bool, bool)>) -> Result<(), String> {
     let evidence: EvidenceIndex<'_> = facts.evidence.iter().map(|site| (&site.id, site)).collect();
     let mut files = Files::new();
     for file in &facts.files {
@@ -65,7 +65,7 @@ pub fn check(facts: &Facts, snapshot: Option<(&str, bool, bool)>) -> Result<(), 
             ));
         }
     }
-    direct_calls(facts, &evidence, &files, &symbols, snapshot)
+    direct_calls(facts, &evidence, &files, &symbols, scanned)
 }
 
 type CallCitations<'a> = (
@@ -80,7 +80,7 @@ fn direct_calls(
     evidence: &EvidenceIndex<'_>,
     files: &Files<'_>,
     symbols: &Symbols<'_>,
-    snapshot: Option<(&str, bool, bool)>,
+    scanned: Option<(&str, bool, bool)>,
 ) -> Result<(), String> {
     if facts
         .direct_calls
@@ -108,7 +108,7 @@ fn direct_calls(
                 row.fact_id().as_str()
             ));
         }
-        if snapshot.is_some() {
+        if scanned.is_some() {
             let anchor = evidence[&row.evidence_ids[0]];
             let operation = evidence[&row.evidence_ids[1]];
             citations.entry(anchor.file.as_str()).or_default().push((
@@ -119,8 +119,8 @@ fn direct_calls(
             ));
         }
     }
-    match snapshot {
-        Some(snapshot) if !citations.is_empty() => check_source_lines(facts, snapshot, &citations),
+    match scanned {
+        Some(scanned) if !citations.is_empty() => check_source_lines(facts, scanned, &citations),
         _ => Ok(()),
     }
 }
@@ -130,18 +130,18 @@ fn check_source_lines(
     (root, exclude_tests, code_index): (&str, bool, bool),
     citations: &HashMap<&str, Vec<CallCitations<'_>>>,
 ) -> Result<(), String> {
-    let mut snapshot = Snapshot::open_root(root)?;
+    let mut source_tree = SourceTree::open_root(root)?;
     let inputs: HashMap<_, _> = facts
         .inputs
         .iter()
         .map(|input| (input.path.as_str(), input.digest.as_str()))
         .collect();
     for (&path, sites) in citations {
-        let text = crate::source::read_text(&mut snapshot, path)?;
+        let text = crate::source::read_text(&mut source_tree, path)?;
         let expected = inputs
             .get(path)
             .ok_or("call source needs an input digest")?;
-        if snapshot.input_digest(path) != Some(*expected) {
+        if source_tree.input_digest(path) != Some(*expected) {
             return Err(format!("Rust call source digest changed: {path}"));
         }
         let lines: Vec<_> = text.split('\n').collect();

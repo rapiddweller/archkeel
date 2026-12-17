@@ -142,8 +142,8 @@ fn an_unreadable_directory_is_a_gap() {
     let locked = tree.root.join("src/app/locked");
     std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
     let readable = std::fs::read_dir(&locked).is_ok();
-    let mut snapshot = archkeel_source::Snapshot::new(&tree.path());
-    let scope = crate::discover::scope(&mut snapshot, &["src".to_owned()], false, &[], false);
+    let mut source_tree = archkeel_source::SourceTree::new(&tree.path());
+    let scope = crate::discover::scope(&mut source_tree, &["src".to_owned()], false, &[], false);
     std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
     if readable {
         eprintln!("skipped: the superuser can read a directory with mode 000");
@@ -155,7 +155,7 @@ fn an_unreadable_directory_is_a_gap() {
     std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
     let wanted = format!("{UNREADABLE}: Unreadable source directory: src/app/locked");
     assert!(reasons(&found).contains(&wanted), "{:?}", reasons(&found));
-    let gaps: Vec<String> = problems(&snapshot.problems)
+    let gaps: Vec<String> = problems(&source_tree.problems)
         .iter()
         .map(|gap| gap.title.clone())
         .collect();

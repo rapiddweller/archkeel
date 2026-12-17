@@ -6,19 +6,19 @@
 //!
 //! The inputs include selected files, inspected outside sources and the project's settings.
 //! The source digest is SHA-256 over `path \0 bytes \0` of each input, in the order of the paths.
-//! A file that cannot be read is no input; the snapshot cannot read a file over 4 MiB (AD-319).
+//! A file that cannot be read is no input; the source tree cannot read a file over 4 MiB (AD-319).
 
 use std::collections::BTreeMap;
 
 use archkeel_facts::envelope::{Input, Role};
 use archkeel_facts::identity::{sha256_hex, Sha256Stream};
-use archkeel_source::Snapshot;
+use archkeel_source::SourceTree;
 
 pub(crate) const PYPROJECT: &str = "pyproject.toml";
 
 /// The inputs, sorted by path, and the source digest.
 pub(crate) fn inputs(
-    snapshot: &mut Snapshot,
+    source_tree: &mut SourceTree,
     selected: &[String],
     parsed: &[Input],
     manifest: &str,
@@ -30,13 +30,13 @@ pub(crate) fn inputs(
     for input in parsed {
         paths.entry(input.path.as_str()).or_insert(Role::Resolution);
     }
-    if snapshot.is_file(manifest) {
+    if source_tree.is_file(manifest) {
         paths.entry(manifest).or_insert(Role::Resolution);
     }
     let mut source = Sha256Stream::default();
     let mut found = Vec::new();
     for (rel, role) in paths {
-        let raw = match snapshot.read(rel) {
+        let raw = match source_tree.read(rel) {
             Some(raw) => raw,
             None => continue,
         };

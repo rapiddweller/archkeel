@@ -114,10 +114,8 @@ def check(
         )
         core = _verify_core(envelope, _core_bytes(wheel))
         collect = obj(obj(frame["self_test"])["collect"])
-        snapshot = obj(collect["request"])["snapshot"]
-        require(
-            snapshot == {"root": str(root), "git_head": commit, "dirty": False}, "snapshot differs"
-        )
+        source = obj(collect["request"])["source"]
+        require(source == {"root": str(root), "git_head": commit, "dirty": False}, "source differs")
         files = obj(collect["contract_files"])
         for name, digest in files.items():
             path = root / name

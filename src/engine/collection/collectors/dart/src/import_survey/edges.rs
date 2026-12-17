@@ -15,7 +15,7 @@ use archkeel_facts::identity::{package_of, stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
 use archkeel_facts::vocab::{Area, EvidenceClass};
 use archkeel_facts::{data::ImportData, envelope::Target, ImportFact, Record};
-use archkeel_source::Snapshot;
+use archkeel_source::SourceTree;
 
 use super::binding::{published, Binding, Surface};
 use super::index::{Index, Kind, Located, Owners};
@@ -44,7 +44,7 @@ enum Resolved {
 
 /// The edges of each library and each owned part.
 pub(crate) fn edges(
-    snapshot: &mut Snapshot,
+    source_tree: &mut SourceTree,
     index: &Index<'_>,
     owners: &Owners,
     gaps: &mut Gaps,
@@ -71,7 +71,7 @@ pub(crate) fn edges(
                     module,
                     publishes,
                 };
-                let edges = directive_edges(snapshot, (index, &surface), &from, directive, gaps);
+                let edges = directive_edges(source_tree, (index, &surface), &from, directive, gaps);
                 found.extend(edges);
             }
         }
@@ -92,7 +92,7 @@ struct From<'a> {
 
 /// The records of each URI of one directive: one for each name that it binds (AD-749).
 fn directive_edges(
-    snapshot: &mut Snapshot,
+    source_tree: &mut SourceTree,
     (index, surface): (&Index<'_>, &Surface),
     from: &From<'_>,
     directive: &Directive,
@@ -101,7 +101,7 @@ fn directive_edges(
     let binding = Binding::of(directive);
     let mut found = Vec::new();
     for uri in uris(directive) {
-        let Some(target) = resolve(snapshot, index, (from.source, directive), uri, gaps) else {
+        let Some(target) = resolve(source_tree, index, (from.source, directive), uri, gaps) else {
             continue;
         };
         // A route ends at its first hop only in a local library that re-exports nothing.
@@ -143,7 +143,7 @@ fn uris(directive: &Directive) -> Vec<&str> {
 
 /// The target of `uri`, or a named gap.
 fn resolve(
-    snapshot: &mut Snapshot,
+    source_tree: &mut SourceTree,
     index: &Index<'_>,
     (source, directive): (&Source, &Directive),
     uri: &str,
@@ -185,7 +185,7 @@ fn resolve(
             return Some(Resolved::Builtin(module));
         }
         Uri::External { package, module } => return Some(Resolved::External { package, module }),
-        Uri::Local(rel) => match index.locate(snapshot, &rel) {
+        Uri::Local(rel) => match index.locate(source_tree, &rel) {
             Located::Source(target) => match index.kinds[target] {
                 Kind::Library => {
                     let module = index.sources[target].module.clone();

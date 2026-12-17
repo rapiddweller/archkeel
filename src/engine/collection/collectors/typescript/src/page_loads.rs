@@ -9,7 +9,7 @@ use archkeel_facts::identity::outside_script_id;
 use archkeel_facts::page_load::{PageLoad, PageLoadTarget, PageWrite};
 use archkeel_facts::request::TypeScriptAssembly;
 use archkeel_facts::{GapFact, Record};
-use archkeel_source::Snapshot;
+use archkeel_source::SourceTree;
 use serde::Serialize;
 use std::sync::Arc;
 
@@ -59,14 +59,14 @@ pub(crate) enum ScriptCode {
 }
 
 pub(crate) fn page_inputs(
-    snapshot: &mut Snapshot,
+    source_tree: &mut SourceTree,
     pages: &[String],
     assembly: Option<&TypeScriptAssembly>,
 ) -> Vec<PageInput> {
     pages
         .iter()
         .map(|path| {
-            let data = snapshot.capture(path);
+            let data = source_tree.capture(path);
             let state = match data {
                 Some(ref bytes) if std::str::from_utf8(bytes).is_err() => PageState::Undecodable,
                 Some(ref bytes) => states(path, bytes),
@@ -74,11 +74,11 @@ pub(crate) fn page_inputs(
             };
             PageInput {
                 path: path.clone(),
-                digest: snapshot.input_digest(path).map(str::to_owned),
+                digest: source_tree.input_digest(path).map(str::to_owned),
                 state,
                 assembly: assembly
                     .filter(|a| a.page == *path && is_html(path))
-                    .and_then(|a| assembly::manifest(snapshot, &a.manifest)),
+                    .and_then(|a| assembly::manifest(source_tree, &a.manifest)),
             }
         })
         .collect()

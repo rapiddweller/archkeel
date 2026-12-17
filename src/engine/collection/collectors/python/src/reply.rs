@@ -20,7 +20,7 @@ use archkeel_facts::sections::SignalFact;
 use archkeel_facts::{
     CallFact, ConstructFact, GapFact, ImportFact, Record, ReferenceFact, SymbolFact,
 };
-use archkeel_source::Snapshot;
+use archkeel_source::SourceTree;
 use archkeel_wire::stream::{encode_stream, Head, SectionSink, Tail};
 use archkeel_wire::typed::assemble;
 
@@ -212,17 +212,21 @@ fn parts(
     build: &Build<'_>,
 ) -> Result<(Head, Records), String> {
     let request = &prepared.request;
-    let mut snapshot = Snapshot::new(&request.snapshot.root);
+    let mut source_tree = SourceTree::new(&request.source.root);
     let selected = survey.coverage.selected_files.clone();
-    let (inputs, source_digest) =
-        inputs::inputs(&mut snapshot, &selected, &survey.parsed, &prepared.manifest);
+    let (inputs, source_digest) = inputs::inputs(
+        &mut source_tree,
+        &selected,
+        &survey.parsed,
+        &prepared.manifest,
+    );
     same_inputs(&inputs, &survey.parsed)?;
-    let provenance = provenance(prepared, &mut snapshot, build)?;
+    let provenance = provenance(prepared, &mut source_tree, build)?;
     let validation = validation(&provenance.runtime.version);
     let head = Head {
         provenance,
-        git_head: request.snapshot.git_head.clone(),
-        dirty: serde_json::to_value(&request.snapshot.dirty).map_err(|error| error.to_string())?,
+        git_head: request.source.git_head.clone(),
+        dirty: serde_json::to_value(&request.source.dirty).map_err(|error| error.to_string())?,
         scope: request
             .scope
             .roots
@@ -271,10 +275,10 @@ fn same_inputs(inputs: &[Input], parsed: &[Input]) -> Result<(), String> {
 /// the interpreter block and the requirement of `pyproject.toml` (`runtime.collector_provenance`).
 fn provenance(
     prepared: &Prepared,
-    snapshot: &mut Snapshot,
+    source_tree: &mut SourceTree,
     build: &Build<'_>,
 ) -> Result<Provenance, String> {
-    let (required, requirement_state) = requirement::requirement(snapshot, &prepared.manifest);
+    let (required, requirement_state) = requirement::requirement(source_tree, &prepared.manifest);
     let manifest = &prepared.manifest;
     let interpreter = &prepared.interpreter;
     let source = prepared.source;

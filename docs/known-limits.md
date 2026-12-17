@@ -272,7 +272,7 @@ See the [CLI reference](reference.md) for current commands and baselines.
   is still collected.
 - The shell trusts the rule rows of the core binary that it located. It checks the root, the commit,
   the dirty state, the configuration and all contract file digests against its request (AD-438).
-  A nested file changed since the request started is refused. Keep the snapshot unchanged during a run.
+  A nested file changed since the request started is refused. Keep the source tree unchanged during a run.
 - ArchKeel checks its Rust source in `native/` with the core: 89 rules PASS, 0 FAIL, 3 UNKNOWN, 0 violations.
   The gate compares the result with the base commit and keeps no list of accepted gaps
   ([AD-1064](architecture/decisions/ad-1064-the-pin-files-are-deleted-and-the-base-comparison-is-the-only-self-check-gate.md)).

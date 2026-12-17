@@ -9,7 +9,7 @@ use super::*;
 
 fn state(text: &str) -> (Option<String>, RequirementState) {
     let tree = Tree::new(&[("pyproject.toml", text)]);
-    requirement(&mut Snapshot::new(&tree.path()), PYPROJECT)
+    requirement(&mut SourceTree::new(&tree.path()), PYPROJECT)
 }
 
 #[test]
@@ -18,7 +18,7 @@ fn target_is_selected_inside_the_collector() {
         "pyproject.toml",
         "[project]\nrequires-python = '>=3.13,<3.14'\n",
     )]);
-    let mut snapshot = Snapshot::new(&tree.path());
+    let mut source_tree = SourceTree::new(&tree.path());
     let mut settings = PythonSettings {
         phase: PythonPhase::Imports,
         code_index: false,
@@ -26,14 +26,15 @@ fn target_is_selected_inside_the_collector() {
         python: None,
         interpreter: None,
     };
-    let (interpreter, source) = select_target(&mut snapshot, &settings, PYPROJECT, false).unwrap();
+    let (interpreter, source) =
+        select_target(&mut source_tree, &settings, PYPROJECT, false).unwrap();
     assert_eq!(interpreter.version.as_str(), "3.13.0");
     assert_eq!(source, TargetSource::Requirement);
     assert!(interpreter
         .stdlib_module_names
         .contains(&"_interpreters".to_owned()));
     settings.python = Some("3.10".to_owned());
-    let error = select_target(&mut snapshot, &settings, PYPROJECT, false).unwrap_err();
+    let error = select_target(&mut source_tree, &settings, PYPROJECT, false).unwrap_err();
     assert!(error.contains("3.10") && error.contains("3.11–3.14"));
 }
 
@@ -56,7 +57,7 @@ fn the_requirement_follows_project_then_poetry() {
     );
     assert_eq!(state("[project\n").1, RequirementState::MetadataInvalid);
     let missing = requirement(
-        &mut Snapshot::new(&Tree::new(&[("a.py", "")]).path()),
+        &mut SourceTree::new(&Tree::new(&[("a.py", "")]).path()),
         PYPROJECT,
     );
     assert_eq!(missing.1, RequirementState::MetadataMissing);
@@ -126,7 +127,7 @@ fn selected(requires: &str) -> Result<String, String> {
         interpreter: None,
     };
     select_target(
-        &mut Snapshot::new(&tree.path()),
+        &mut SourceTree::new(&tree.path()),
         &settings,
         PYPROJECT,
         false,
@@ -140,7 +141,7 @@ fn poetry_declared_unsupported_version_is_refused_unless_overridden() {
         "pyproject.toml",
         "[tool.poetry.dependencies]\npython = '^3.9'\n",
     )]);
-    let mut snapshot = Snapshot::new(&tree.path());
+    let mut source_tree = SourceTree::new(&tree.path());
     let mut settings = PythonSettings {
         phase: PythonPhase::Imports,
         code_index: false,
@@ -148,12 +149,12 @@ fn poetry_declared_unsupported_version_is_refused_unless_overridden() {
         python: None,
         interpreter: None,
     };
-    assert!(select_target(&mut snapshot, &settings, PYPROJECT, false)
+    assert!(select_target(&mut source_tree, &settings, PYPROJECT, false)
         .unwrap_err()
         .contains("3.9"));
     settings.python = Some("3.11".to_owned());
     assert_eq!(
-        select_target(&mut snapshot, &settings, PYPROJECT, false)
+        select_target(&mut source_tree, &settings, PYPROJECT, false)
             .unwrap()
             .0
             .version
@@ -198,7 +199,7 @@ fn annotations_are_lazy_when_the_requirement_allows_python_3_14() {
             python: python.map(ToOwned::to_owned),
         };
         lazy_annotations(
-            &mut Snapshot::new(&tree.path()),
+            &mut SourceTree::new(&tree.path()),
             &settings,
             minor,
             PYPROJECT,

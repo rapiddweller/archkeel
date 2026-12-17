@@ -48,8 +48,8 @@ Row = tuple[str, str, str, str, str | None]
 
 def _collector_rows(binary: Path, root: Path) -> set[Row]:
     request = {
-        "protocol_version": "9.0.0",
-        "snapshot": {"root": str(root), "git_head": "0" * 40, "dirty": False},
+        "protocol_version": "18.0.0",
+        "source": {"root": str(root), "git_head": "0" * 40, "dirty": False},
         "scope": {"roots": ["src/engine"], "namespace": "native", "exclude_test_sources": True},
         "resolver": {"language": "rust"},
     }

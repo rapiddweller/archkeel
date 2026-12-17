@@ -2,10 +2,10 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Expose only compiler-requested snapshot inputs through a read-only virtual root.
+//! Expose only compiler-requested source tree inputs through a read-only virtual root.
 
 use archkeel_source::{
-    Snapshot,
+    SourceTree,
     paths::{join, normpath},
     work,
 };
@@ -86,25 +86,25 @@ pub(crate) struct Measured {
 }
 
 pub(in crate::compiler) struct Inputs {
-    snapshot: Mutex<Snapshot>,
+    source_tree: Mutex<SourceTree>,
     inventory: Option<BTreeSet<String>>,
 }
 
 impl Inputs {
     pub(in crate::compiler) fn new(request: &mut Request) -> Result<Self> {
         Ok(Self {
-            snapshot: Mutex::new(Snapshot::open_root(&request.root)?),
+            source_tree: Mutex::new(SourceTree::open_root(&request.root)?),
             inventory: request.inventory.take(),
         })
     }
 
-    fn lock(&self) -> MutexGuard<'_, Snapshot> {
-        self.snapshot.lock().unwrap_or_else(|poisoned| {
-            let mut snapshot = poisoned.into_inner();
-            snapshot
+    fn lock(&self) -> MutexGuard<'_, SourceTree> {
+        self.source_tree.lock().unwrap_or_else(|poisoned| {
+            let mut source_tree = poisoned.into_inner();
+            source_tree
                 .problems
                 .insert("compiler snapshot lock poisoned".into());
-            snapshot
+            source_tree
         })
     }
 
@@ -123,18 +123,18 @@ impl Inputs {
         Some(name)
     }
 
-    fn admitted(&self, path: &str, snapshot: &mut Snapshot) -> bool {
+    fn admitted(&self, path: &str, source_tree: &mut SourceTree) -> bool {
         self.inventory
             .as_ref()
-            .is_none_or(|set| set.contains(path) && snapshot.real(path).as_deref() == Some(path))
+            .is_none_or(|set| set.contains(path) && source_tree.real(path).as_deref() == Some(path))
     }
 
     pub(in crate::compiler) fn validate(&self) -> Result<()> {
         Self::check(&self.lock())
     }
 
-    fn check(snapshot: &Snapshot) -> Result<()> {
-        if let Some(reason) = snapshot.problems.first() {
+    fn check(source_tree: &SourceTree) -> Result<()> {
+        if let Some(reason) = source_tree.problems.first() {
             return Err(reason.clone().into());
         }
         Ok(())
@@ -147,9 +147,9 @@ impl Inputs {
     /// Call after the last compiler read. The compiler can retain its host.
     /// Release its captured bytes before the collector verifies the digests on disk.
     pub(in crate::compiler) fn finish(&self, root: &str) -> Result<Vec<Measured>> {
-        let snapshot = std::mem::replace(&mut *self.lock(), Snapshot::new(root));
-        Self::check(&snapshot)?;
-        Ok(snapshot.inputs(|path, digest, _| Measured {
+        let source_tree = std::mem::replace(&mut *self.lock(), SourceTree::new(root));
+        Self::check(&source_tree)?;
+        Ok(source_tree.inputs(|path, digest, _| Measured {
             path: path.to_owned(),
             sha256: digest.to_owned(),
         }))
@@ -163,29 +163,29 @@ impl Inputs {
     }
 
     pub(in crate::compiler) fn bytes(&self, path: &str) -> Option<Vec<u8>> {
-        let mut snapshot = self.lock();
+        let mut source_tree = self.lock();
         if work::depth_limit().is_none() {
-            snapshot
+            source_tree
                 .problems
                 .insert("compiler read outside the scan budget".into());
             return None;
         }
         if Self::path(&join(ROOT, path)) != Some(path)
-            || !self.admitted(path, &mut snapshot)
-            || !snapshot.is_file(path)
+            || !self.admitted(path, &mut source_tree)
+            || !source_tree.is_file(path)
         {
             return None;
         }
-        let result = if snapshot.input_digest(path).is_some() {
-            snapshot.read(path)
+        let result = if source_tree.input_digest(path).is_some() {
+            source_tree.read(path)
         } else {
-            snapshot.capture(path)
+            source_tree.capture(path)
         };
         if result.is_none() {
-            let reason = snapshot
+            let reason = source_tree
                 .size_gap(path)
                 .unwrap_or_else(|| format!("unavailable source: {path}"));
-            snapshot.problems.insert(reason);
+            source_tree.problems.insert(reason);
         }
         result
     }
@@ -200,8 +200,8 @@ impl FS for Inputs {
         let Some(name) = Self::path(path) else {
             return false;
         };
-        let mut snapshot = self.lock();
-        self.admitted(name, &mut snapshot) && snapshot.is_file(name)
+        let mut source_tree = self.lock();
+        self.admitted(name, &mut source_tree) && source_tree.is_file(name)
     }
 
     fn read_file(&self, path: &str) -> Option<String> {
@@ -217,12 +217,12 @@ impl FS for Inputs {
         let Some(name) = Self::path(path) else {
             return Entries::default();
         };
-        let mut snapshot = self.lock();
-        if !snapshot.is_dir(name) {
+        let mut source_tree = self.lock();
+        if !source_tree.is_dir(name) {
             return Entries::default();
         }
-        let (mut files, mut directories) = snapshot.entries(name);
-        files.retain(|file| file != ".git" && self.admitted(&join(name, file), &mut snapshot));
+        let (mut files, mut directories) = source_tree.entries(name);
+        files.retain(|file| file != ".git" && self.admitted(&join(name, file), &mut source_tree));
         directories.retain(|dir| dir != ".git");
         Entries {
             files,

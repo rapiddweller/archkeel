@@ -118,7 +118,7 @@
         "public.owner_table_rows",
         "standard-library.pinned_names",
         "source-identity",
-        "source-snapshot",
+        "source-input",
         "source-files",
         "import-evidence",
         "declarations",
@@ -197,7 +197,7 @@
         },
         {
           "type": "Request",
-          "members": ["protocol_version", "resolver", "scope", "snapshot", "excludes_test_sources"]
+          "members": ["protocol_version", "resolver", "scope", "source", "excludes_test_sources"]
         },
         {
           "type": "Profile",
@@ -212,12 +212,12 @@
     },
     {
       "component": "native-source",
-      "rationale": "Read the snapshot and attach its physical line counts to Python files (AD-1870).",
+      "rationale": "Read the source tree and attach its physical line counts to Python files (AD-1870).",
       "decided_by": "architect",
       "through": ["public.is_cache_tag", "public.join"],
       "uses": [
         {
-          "type": "Snapshot",
+          "type": "SourceTree",
           "members": [
             "measure_files",
             "is_dir",

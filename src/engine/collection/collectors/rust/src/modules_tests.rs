@@ -10,7 +10,7 @@ use crate::crates::discover;
 use crate::source::walk as list_files;
 use crate::tree::walk;
 use archkeel_source::test_tree::Tree;
-use archkeel_source::Snapshot;
+use archkeel_source::SourceTree;
 
 fn outcome(files: &[(&str, &str)], module: &str, path: &str) -> Outcome {
     let mut all = vec![(
@@ -24,7 +24,7 @@ fn outcome(files: &[(&str, &str)], module: &str, path: &str) -> Outcome {
 /// Like `outcome`, with the manifest in `all`.
 fn outcome_in(all: &[(&str, &str)], module: &str, path: &str) -> Outcome {
     let root = Tree::new(all);
-    let mut source = Snapshot::new(&root.path());
+    let mut source = SourceTree::new(&root.path());
     let listed = list_files(&mut source, "").0;
     let workspace = discover(&mut source, &listed, "ns");
     let walked = walk(&mut source, &workspace, false);

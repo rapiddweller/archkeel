@@ -67,7 +67,7 @@ pub(crate) struct ExtraPart {
     pub(crate) reply: Ingested,
     pub(crate) trust: Trust,
     pub(crate) roots: Vec<String>,
-    pub(crate) snapshot: archkeel_facts::request::Snapshot,
+    pub(crate) snapshot: archkeel_facts::request::SourceInput,
     pub(crate) entry_points: Option<archkeel_facts::data::entry_points::EntryPoints>,
     /// The request that the core derived for this part and the digest of its contract files.
     pub(crate) collect: Collect,

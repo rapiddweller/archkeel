@@ -17,7 +17,7 @@ use crate::site::Site;
 use crate::source::read_text;
 use crate::test_scope::in_test_directory;
 use archkeel_source::paths::{dirname, join};
-use archkeel_source::Snapshot;
+use archkeel_source::SourceTree;
 
 /// One file of a module tree, read and scanned.
 pub(crate) struct Module {
@@ -98,12 +98,12 @@ struct Pending {
 const MAX_MODULE_DEPTH: usize = 64;
 
 #[cfg(test)]
-pub(crate) fn walk(source: &mut Snapshot, workspace: &Workspace, exclude_tests: bool) -> Walked {
+pub(crate) fn walk(source: &mut SourceTree, workspace: &Workspace, exclude_tests: bool) -> Walked {
     walk_sources(source, workspace, exclude_tests, false, &BTreeMap::new())
 }
 
 pub(crate) fn walk_sources(
-    source: &mut Snapshot,
+    source: &mut SourceTree,
     workspace: &Workspace,
     exclude_tests: bool,
     code_index: bool,
@@ -161,7 +161,7 @@ pub(crate) fn walk_sources(
 impl Walked {
     fn start(
         &mut self,
-        source: &mut Snapshot,
+        source: &mut SourceTree,
         index: usize,
         krate: &Crate,
         root: &Root,
@@ -216,7 +216,7 @@ impl Walked {
 
     fn crate_tree(
         &mut self,
-        source: &mut Snapshot,
+        source: &mut SourceTree,
         (index, target): (usize, &str),
         krate: &Crate,
         first: Pending,
@@ -283,7 +283,7 @@ impl Walked {
     }
 
     /// The text of a file. A test file that cannot be read is out of scope, so it is no problem.
-    fn read(&mut self, source: &mut Snapshot, file: &Pending) -> Option<String> {
+    fn read(&mut self, source: &mut SourceTree, file: &Pending) -> Option<String> {
         match read_text(source, &file.rel) {
             Ok(text) => {
                 if !file.test {
@@ -336,7 +336,7 @@ impl Walked {
 
     fn child(
         &mut self,
-        source: &mut Snapshot,
+        source: &mut SourceTree,
         krate: &Crate,
         parent: &Pending,
         child: &Child,
@@ -419,7 +419,7 @@ impl Walked {
 
 /// The file of `mod name;` and whether a `path` attribute chose it.
 fn locate(
-    source: &mut Snapshot,
+    source: &mut SourceTree,
     parent: &Pending,
     child: &Child,
     name: &str,

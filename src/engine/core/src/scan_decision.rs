@@ -105,7 +105,7 @@ pub(super) enum ContractMode {
 }
 
 fn shares_checkout(
-    primary: &archkeel_facts::request::Snapshot,
+    primary: &archkeel_facts::request::SourceInput,
     part: &dual_run::ExtraPart,
     contract_files: &std::collections::BTreeMap<String, String>,
 ) -> bool {
@@ -118,7 +118,7 @@ fn shares_checkout(
     part.trust.settings.producer() == archkeel_model::Producer::Trusted
         && part.reply.linked()
         && &part.snapshot == primary
-        && request.snapshot == part.snapshot
+        && request.source == part.snapshot
         && source.git_head == part.snapshot.git_head
         && source.dirty == part.snapshot.dirty
         && files == contract_files
@@ -155,7 +155,7 @@ pub(super) fn decide(
             .collect();
     let window_reviews = if others
         .iter()
-        .all(|part| shares_checkout(&scanned.request.snapshot, part, &contract_files))
+        .all(|part| shares_checkout(&scanned.request.source, part, &contract_files))
     {
         crate::github_window_reviews::fetch(&scanned, !others.is_empty())
     } else {
@@ -258,7 +258,7 @@ fn system_reviews_require_the_same_linked_checkout_and_contract_for_each_part() 
         .unwrap()
         .collect(None, false)
         .unwrap();
-    let snapshot = scan.request.snapshot.clone();
+    let snapshot = scan.request.source.clone();
     let files = std::collections::BTreeMap::from([(".archkeel.json".to_owned(), "a".repeat(64))]);
     let trust = dual_run::linked_trust(
         scan.collector(),
@@ -286,10 +286,10 @@ fn system_reviews_require_the_same_linked_checkout_and_contract_for_each_part() 
     other.root.push_str("/other");
     assert!(!shares_checkout(&other, &part, &files));
     let dual_run::Collect::Derived { request, .. } = &mut part.collect;
-    request.snapshot.git_head = "b".repeat(40);
+    request.source.git_head = "b".repeat(40);
     assert!(!shares_checkout(&snapshot, &part, &files));
     let dual_run::Collect::Derived { request, .. } = &mut part.collect;
-    request.snapshot = snapshot.clone();
+    request.source = snapshot.clone();
     assert!(shares_checkout(&snapshot, &part, &files));
     part.trust.settings = part
         .trust

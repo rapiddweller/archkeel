@@ -43,7 +43,7 @@ def test_an_unbound_other_projects_pass_is_a_refusal(
     assert core_only.run(["validate", "--root", str(root), "--json"]) in (0, 2)
     out = json.loads(capsys.readouterr().out)
     document = out["frame"]
-    snapshot = document["self_test"]["collect"]["request"]["snapshot"]
+    snapshot = document["self_test"]["collect"]["request"]["source"]
     if fault == "foreign-root":
         snapshot["root"] = str(tmp_path / "other")
     else:

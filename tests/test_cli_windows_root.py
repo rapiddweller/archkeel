@@ -106,9 +106,7 @@ def test_windows_shell_resolves_disk_spellings(release_core: Path, tmp_path: Pat
             assert resolve_root(Path(text)) == root, text
             done = command(release_core, Path(text), "--json")
             assert done.returncode == 0, done.stdout + done.stderr
-            snapshot = json.loads(done.stdout)["frame"]["self_test"]["collect"]["request"][
-                "snapshot"
-            ]
+            snapshot = json.loads(done.stdout)["frame"]["self_test"]["collect"]["request"]["source"]
             assert snapshot["root"] == str(root)
     finally:
         junction.rmdir()

@@ -146,7 +146,7 @@ impl RustInputs {
             .as_mut()
             .and_then(|facts| facts.receipts.as_mut())
         {
-            let checked = recheck_published(receipts, std::path::Path::new(&request.snapshot.root));
+            let checked = recheck_published(receipts, std::path::Path::new(&request.source.root));
             accept_published(receipts, checked)
         } else {
             Vec::new()
@@ -192,7 +192,7 @@ impl RustInputs {
         let (mut calls, configured) = rustc_facts::read_indirect(
             facts.receipts.as_ref(),
             collection,
-            std::path::Path::new(&request.snapshot.root),
+            std::path::Path::new(&request.source.root),
             &verified_analysis,
         );
         calls.complete &= self.single_workspace;

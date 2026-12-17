@@ -15,7 +15,7 @@ use archkeel_facts::pyminor::PyMinor;
 use archkeel_facts::request::PythonRequest;
 use archkeel_facts::sections::SignalFact;
 use archkeel_facts::{ConstructFact, GapFact, ImportFact, Record, SymbolFact};
-use archkeel_source::Snapshot;
+use archkeel_source::SourceTree;
 use binders::Binders;
 use bound::Bound;
 use declared::project_annotations::annotations;
@@ -110,20 +110,20 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let request: &PythonRequest = &prepared.request;
     let interpreter = &prepared.interpreter;
     let minor: PyMinor = interpreter.version.minor();
-    let mut snapshot = Snapshot::new(&request.snapshot.root);
+    let mut source_tree = SourceTree::new(&request.source.root);
     let namespace = &request.scope.namespace;
     let roots = &request.scope.roots;
     let exclude = request.excludes_test_sources();
     let excluded_paths = &prepared.excluded;
     let scope = discover::scope(
-        &mut snapshot,
+        &mut source_tree,
         roots,
         exclude,
         excluded_paths,
         request.resolver.code_index,
     );
     let naming = (namespace.as_str(), roots.as_slice());
-    let mut parsed = parse_unshadowed(&mut snapshot, &scope, naming, minor);
+    let mut parsed = parse_unshadowed(&mut source_tree, &scope, naming, minor);
     let project = layout::project_names(&scope.selected, namespace, roots, minor);
     let uncertain = request.resolver.import_roots_ambiguous;
     let found = layout::gaps(
@@ -138,10 +138,10 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         .map(|name| (*name).to_owned())
         .collect();
     namespace_packages.sort();
-    let mut outside = outside::inspect(&mut snapshot, (roots, &scope.selected), excluded_paths);
+    let mut outside = outside::inspect(&mut source_tree, (roots, &scope.selected), excluded_paths);
     let settings = &request.resolver;
     let lazy_314 = crate::requirement::lazy_annotations(
-        &mut snapshot,
+        &mut source_tree,
         settings,
         minor.number(),
         &prepared.manifest,
@@ -228,7 +228,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         .collect();
     let unread_all = binders::unread_all(modules, &binders);
     let manifest = (read && !uncertain).then_some(prepared.manifest.as_str());
-    let mut scripts = console::Bindings::read(&mut snapshot, manifest);
+    let mut scripts = console::Bindings::read(&mut source_tree, manifest);
     let mut files = Vec::with_capacity(modules.len());
     for ((module, names), imports) in modules.iter().zip(&binders).zip(&aliases) {
         let stable = stable::bindings(module, names, imports, minor);
@@ -237,10 +237,10 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         }
         files.push(stable::file_fact(module, names, stable, &mut evidence));
     }
-    snapshot.measure_files(&mut files);
+    source_tree.measure_files(&mut files);
     let mut unknowns = parsed.gaps;
     if exclude {
-        let excluded = Excluded::find(&mut snapshot, roots, namespace, minor, excluded_paths);
+        let excluded = Excluded::find(&mut source_tree, roots, namespace, minor, excluded_paths);
         unknowns.extend(excluded.gaps(&imports, &lookup.bindings, scope.selected.is_empty()));
     }
     let resolved = targets::resolve(
@@ -328,7 +328,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     unknowns.extend(outside_gaps);
     unknowns.extend(escapes.gaps(&covered, &mut evidence, None));
     unknowns.extend(sites.into_values());
-    unknowns.extend(layout::problems(&snapshot.problems));
+    unknowns.extend(layout::problems(&source_tree.problems));
     let selected: HashSet<&str> = scope.selected.iter().map(String::as_str).collect();
     let mut resolution: HashSet<&str> = outside.modules.iter().map(|m| m.rel.as_str()).collect();
     resolution.insert(&prepared.manifest);
@@ -422,7 +422,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         unread_all,
         sole_binders,
         ambiguous,
-        parsed: snapshot
+        parsed: source_tree
             .inputs(|path, digest, source| {
                 (selected.contains(path) || resolution.contains(path)).then(|| Input {
                     path: path.to_owned(),

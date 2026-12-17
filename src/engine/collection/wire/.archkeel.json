@@ -67,7 +67,11 @@
         },
         {
           "type": "Request",
-          "members": ["dart", "python", "rust", "typescript", "validate", "protocol_version", "resolver", "scope", "snapshot", "excludes_test_sources"]
+          "members": ["dart", "python", "rust", "typescript", "validate", "protocol_version", "resolver", "scope", "source", "excludes_test_sources"]
+        },
+        {
+          "type": "RetiredVersion",
+          "members": ["parse", "refusal"]
         },
         {
           "type": "Source",

@@ -7,7 +7,7 @@
 use archkeel_facts::envelope::Evidence;
 use archkeel_facts::identity::{inside, module_identity};
 use archkeel_facts::{GapFact, Record};
-use archkeel_source::Snapshot;
+use archkeel_source::SourceTree;
 use archkeel_source::paths::normpath;
 use serde::{Deserialize, Serialize};
 
@@ -32,11 +32,11 @@ fn safe_path(path: &str) -> bool {
     !path.contains('\0') && path != "." && inside(path) && normpath(path) == path
 }
 
-pub(crate) fn manifest(snapshot: &mut Snapshot, path: &str) -> Option<ManifestInput> {
+pub(crate) fn manifest(source_tree: &mut SourceTree, path: &str) -> Option<ManifestInput> {
     if !safe_path(path) {
         return None;
     }
-    let manifest: Manifest = serde_json::from_slice(&snapshot.capture(path)?).ok()?;
+    let manifest: Manifest = serde_json::from_slice(&source_tree.capture(path)?).ok()?;
     if !safe_path(&manifest.artifact)
         || manifest.parts.is_empty()
         || manifest.parts.iter().any(|part| !safe_path(part))
@@ -44,7 +44,7 @@ pub(crate) fn manifest(snapshot: &mut Snapshot, path: &str) -> Option<ManifestIn
         return None;
     }
     Some(ManifestInput {
-        digest: snapshot.input_digest(path)?.to_owned(),
+        digest: source_tree.input_digest(path)?.to_owned(),
         manifest,
     })
 }

@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Bind the compiler's input digests to the scanned snapshot before publishing any record.
+//! Bind the compiler's input digests to the scanned source tree before publishing any record.
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -14,7 +14,7 @@ use archkeel_facts::identity::module_identity;
 use archkeel_facts::ids::ModuleName;
 use archkeel_facts::request::TypeScriptRequest;
 use archkeel_facts::{GapFact, Record};
-use archkeel_source::Snapshot;
+use archkeel_source::SourceTree;
 use archkeel_source::paths::{join, within};
 use archkeel_wire::stream::Head;
 
@@ -42,15 +42,15 @@ struct Inventory {
     excluded: BTreeSet<String>,
 }
 
-fn installed(snapshot: &mut Snapshot, dir: &str, child: &str) -> bool {
+fn installed(source_tree: &mut SourceTree, dir: &str, child: &str) -> bool {
     let manifest = match child {
         "node_modules" | "jspm_packages" => "package.json",
         "bower_components" => "bower.json",
         _ => return false,
     };
     let path = join(dir, manifest);
-    snapshot.is_file(&path)
-        && snapshot.capture(&path).is_some_and(|bytes| {
+    source_tree.is_file(&path)
+        && source_tree.capture(&path).is_some_and(|bytes| {
             serde_json::from_slice::<serde_json::Map<String, serde_json::Value>>(&bytes).is_ok()
         })
 }
@@ -62,7 +62,7 @@ pub(super) fn source_suffix(extension: &str) -> bool {
 }
 
 impl Inventory {
-    fn inspect(&mut self, path: String, snapshot: &mut Snapshot, request: &TypeScriptRequest) {
+    fn inspect(&mut self, path: String, source_tree: &mut SourceTree, request: &TypeScriptRequest) {
         let Some((_, suffix)) = path.rsplit_once('.') else {
             return;
         };
@@ -75,7 +75,7 @@ impl Inventory {
         {
             if request.excludes_test_sources()
                 && (test_sources::is_test_source(&path)
-                    || snapshot
+                    || source_tree
                         .real(&path)
                         .is_some_and(|p| test_sources::is_test_source(&p)))
             {
@@ -87,7 +87,7 @@ impl Inventory {
     }
 
     fn from_git(
-        snapshot: &mut Snapshot,
+        source_tree: &mut SourceTree,
         request: &TypeScriptRequest,
         roots: &[String],
         listing: &str,
@@ -100,40 +100,40 @@ impl Inventory {
         };
         let paths = listing.split_terminator('\0').filter(selected);
         for path in paths {
-            if snapshot.is_file(path) {
-                inventory.inspect(path.to_owned(), snapshot, request);
+            if source_tree.is_file(path) {
+                inventory.inspect(path.to_owned(), source_tree, request);
             }
         }
         inventory
     }
 
     fn discover(
-        snapshot: &mut Snapshot,
+        source_tree: &mut SourceTree,
         request: &TypeScriptRequest,
         roots: &[String],
         git: Option<&str>,
     ) -> Self {
         if let Some(listing) = git {
-            return Self::from_git(snapshot, request, roots, listing);
+            return Self::from_git(source_tree, request, roots, listing);
         }
         let mut inventory = Self::default();
         let mut seen = BTreeSet::new();
         let mut pending = roots.to_vec();
         while let Some(dir) = pending.pop() {
-            if !snapshot.is_dir(&dir) {
-                inventory.inspect(dir, snapshot, request);
+            if !source_tree.is_dir(&dir) {
+                inventory.inspect(dir, source_tree, request);
                 continue;
             }
-            if !snapshot.real(&dir).is_some_and(|real| seen.insert(real)) {
+            if !source_tree.real(&dir).is_some_and(|real| seen.insert(real)) {
                 continue;
             }
-            let (names, dirs) = snapshot.entries(&dir);
+            let (names, dirs) = source_tree.entries(&dir);
             for name in names {
-                inventory.inspect(join(&dir, &name), snapshot, request);
+                inventory.inspect(join(&dir, &name), source_tree, request);
             }
             pending.extend(
                 dirs.into_iter()
-                    .filter(|child| child != ".git" && !installed(snapshot, &dir, child))
+                    .filter(|child| child != ".git" && !installed(source_tree, &dir, child))
                     .map(|child| join(&dir, &child)),
             );
         }
@@ -142,18 +142,18 @@ impl Inventory {
 }
 
 fn read_input(
-    snapshot: &mut Snapshot,
+    source_tree: &mut SourceTree,
     sources: &mut HashMap<String, Vec<String>>,
     path: &str,
 ) -> Result<(), String> {
-    let bytes = snapshot.read(path).ok_or_else(|| {
-        snapshot
+    let bytes = source_tree.read(path).ok_or_else(|| {
+        source_tree
             .size_gap(path)
             .unwrap_or_else(|| format!("unavailable TypeScript input: {path}"))
     })?;
     let text = String::from_utf8_lossy(&bytes);
     if matches!(text, std::borrow::Cow::Owned(_)) {
-        snapshot
+        source_tree
             .problems
             .insert(format!("Invalid UTF-8 in compiler input: {path}"));
     }
@@ -167,14 +167,14 @@ fn read_input(
 }
 
 fn verify(
-    snapshot: &mut Snapshot,
+    source_tree: &mut SourceTree,
     sources: &mut HashMap<String, Vec<String>>,
     inputs: Vec<Measured>,
 ) -> Result<(), String> {
     let mut seen = BTreeSet::new();
     for input in inputs {
-        read_input(snapshot, sources, &input.path)?;
-        if snapshot.input_digest(&input.path) != Some(input.sha256.as_str()) {
+        read_input(source_tree, sources, &input.path)?;
+        if source_tree.input_digest(&input.path) != Some(input.sha256.as_str()) {
             return Err(format!("input_changed: {}", input.path));
         }
         if !seen.insert(input.path) {
@@ -223,15 +223,18 @@ fn positioned(
 
 fn observe(
     request: &TypeScriptRequest,
-    snapshot: &mut Snapshot,
+    source_tree: &mut SourceTree,
     paths: &Inventory,
     sources: &mut HashMap<String, Vec<String>>,
     roots: &[String],
     mode: compiler::Mode,
     inventory: Option<&str>,
 ) -> Result<(Scan, compiler::Document), CollectorFailure> {
-    let page_inputs =
-        page_loads::page_inputs(snapshot, &paths.pages, request.resolver.assembly.as_ref());
+    let page_inputs = page_loads::page_inputs(
+        source_tree,
+        &paths.pages,
+        request.resolver.assembly.as_ref(),
+    );
     let scope = compiler::Scope {
         roots: roots.to_vec(),
         tests: request.resolver.test_sources.clone().unwrap_or_default(),
@@ -245,7 +248,7 @@ fn observe(
         inputs,
         declarations,
     } = compiler::run(request, scope, mode, inventory)?;
-    verify(snapshot, sources, inputs)?;
+    verify(source_tree, sources, inputs)?;
     Ok((scan, declarations))
 }
 
@@ -255,18 +258,18 @@ pub(crate) fn gather(
     mode: compiler::Mode,
     inventory: Option<&str>,
 ) -> Result<Collected, CollectorFailure> {
-    let mut snapshot = Snapshot::new(&request.snapshot.root);
+    let mut source_tree = SourceTree::new(&request.source.root);
     let roots: Vec<_> = request
         .scope
         .roots
         .iter()
         .map(|root| join(".", root))
         .collect();
-    let mut paths = Inventory::discover(&mut snapshot, request, &roots, inventory);
+    let mut paths = Inventory::discover(&mut source_tree, request, &roots, inventory);
     let mut sources = HashMap::new();
     let (scan, declarations) = observe(
         request,
-        &mut snapshot,
+        &mut source_tree,
         &paths,
         &mut sources,
         &roots,
@@ -290,7 +293,7 @@ pub(crate) fn gather(
             .get(path)
             .ok_or_else(|| format!("missing compiler input: {path}"))?;
         paths.code.remove(path);
-        snapshot.select(path);
+        source_tree.select(path);
         let module =
             module_identity(namespace, path).map_err(|_| format!("invalid module path: {path}"))?;
         let first = lines.first().map_or("", |s| s.trim_end());
@@ -324,10 +327,10 @@ pub(crate) fn gather(
         .code
         .retain(|path| !scan.external_files.contains(path));
     unselected(&paths.code, &scan.installed_sources, &mut plan);
-    for reason in &snapshot.problems {
+    for reason in &source_tree.problems {
         plan.problem(reason);
     }
-    snapshot.measure_files(&mut files);
+    source_tree.measure_files(&mut files);
     files.sort_by(|a, b| a.rel_path.cmp(&b.rel_path));
     plan.selected_files = files.iter().map(|f| f.rel_path.clone()).collect();
     let mut features = records::NATIVE_IMPORTS.to_vec();
@@ -336,12 +339,12 @@ pub(crate) fn gather(
     }
     let head = Head {
         provenance,
-        git_head: request.snapshot.git_head.clone(),
-        dirty: serde_json::to_value(&request.snapshot.dirty).map_err(|e| e.to_string())?,
+        git_head: request.source.git_head.clone(),
+        dirty: serde_json::to_value(&request.source.dirty).map_err(|e| e.to_string())?,
         scope: roots
             .into_iter()
             .map(|root| {
-                if snapshot.is_dir(&root) {
+                if source_tree.is_dir(&root) {
                     format!("{root}/**")
                 } else {
                     root
@@ -354,7 +357,7 @@ pub(crate) fn gather(
         ],
         features,
         constructs: Vec::new(),
-        inputs: snapshot.inputs(|path, digest, selected| Input {
+        inputs: source_tree.inputs(|path, digest, selected| Input {
             path: path.to_owned(),
             digest: digest.to_owned(),
             role: Role::of_read(selected),

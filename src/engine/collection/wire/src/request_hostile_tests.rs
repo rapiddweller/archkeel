@@ -37,8 +37,8 @@ fn refused_by_all(input: &[u8]) {
 
 fn valid() -> Value {
     json!({
-        "protocol_version": "8.0.0",
-        "snapshot": {"root": "/repository", "git_head": "a".repeat(40), "dirty": false},
+        "protocol_version": "17.0.0",
+        "source": {"root": "/repository", "git_head": "a".repeat(40), "dirty": false},
         "scope": {"roots": ["src"], "namespace": "shop"},
         "resolver": {"language": "typescript", "tsconfig": "tsconfig.json"},
     })
@@ -77,7 +77,7 @@ fn deep_nesting_is_refused_without_a_stack_overflow() {
 
 #[test]
 fn a_long_string_or_a_long_list_gives_a_refusal_or_a_bounded_decode() {
-    for field in ["/snapshot/root", "/snapshot/git_head", "/scope/namespace"] {
+    for field in ["/source/root", "/source/git_head", "/scope/namespace"] {
         let mut value = valid();
         *value.pointer_mut(field).unwrap() = json!(format!("/{}", "a".repeat(8 << 20)));
         let started = Instant::now();

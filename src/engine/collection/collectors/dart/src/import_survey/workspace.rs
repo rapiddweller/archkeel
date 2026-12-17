@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use archkeel_facts::envelope::{Input, Role};
 use archkeel_facts::identity::sha256_hex;
 use archkeel_source::paths::{normpath, within};
-use archkeel_source::Snapshot;
+use archkeel_source::SourceTree;
 use saphyr::Yaml;
 
 use super::index::Index;
@@ -26,7 +26,7 @@ const MEMBERS: usize = 128;
 /// survey cannot read it. An import of a member is a gap at the import (AD-800).
 pub(super) fn workspace(
     text: &str,
-    snapshot: &mut Snapshot,
+    source_tree: &mut SourceTree,
     own: &str,
     roots: &[String],
     index: &Index<'_>,
@@ -35,10 +35,10 @@ pub(super) fn workspace(
     if text.contains(['&', '*', '!', '\\']) || index.syntax.iter().any(Option::is_none) {
         return None;
     }
-    if snapshot.is_file("pubspec.lock")
-        || Snapshot::is_link(snapshot, "pubspec.lock")
-        || snapshot.is_file(".dart_tool/package_config.json")
-        || Snapshot::is_link(snapshot, ".dart_tool/package_config.json")
+    if source_tree.is_file("pubspec.lock")
+        || SourceTree::is_link(source_tree, "pubspec.lock")
+        || source_tree.is_file(".dart_tool/package_config.json")
+        || SourceTree::is_link(source_tree, ".dart_tool/package_config.json")
     {
         return None;
     }
@@ -59,17 +59,17 @@ pub(super) fn workspace(
         if roots
             .iter()
             .any(|root| root == "." || root.split('/').next() == Some(dir))
-            || Snapshot::is_link(snapshot, dir)
-            || snapshot.is_file(&format!("{dir}/pubspec_overrides.yaml"))
-            || Snapshot::is_link(snapshot, &format!("{dir}/pubspec_overrides.yaml"))
+            || SourceTree::is_link(source_tree, dir)
+            || source_tree.is_file(&format!("{dir}/pubspec_overrides.yaml"))
+            || SourceTree::is_link(source_tree, &format!("{dir}/pubspec_overrides.yaml"))
         {
             return None;
         }
         let path = format!("{dir}/pubspec.yaml");
-        if Snapshot::is_link(snapshot, &path) {
+        if SourceTree::is_link(source_tree, &path) {
             return None;
         }
-        let raw = snapshot.read(&path)?;
+        let raw = source_tree.read(&path)?;
         let Ok(member_text) = std::str::from_utf8(&raw) else {
             return None;
         };
@@ -134,7 +134,7 @@ fn member_safe(doc: &Yaml<'_>) -> bool {
 
 /// The workspace above the package directory that lists the package (#1539).
 pub(super) struct Above {
-    /// The directory of the workspace root, empty for the snapshot root.
+    /// The directory of the workspace root, empty for the source tree root.
     pub(super) root: String,
     /// The names of the other packages of the workspace, the root package too.
     pub(super) members: BTreeSet<String>,
@@ -146,11 +146,11 @@ pub(super) struct Above {
 
 /// One readable `pubspec.yaml` of a workspace: its text, digest and document. `None` for a link,
 /// a missing file or a form that the survey does not read key by key.
-fn readable(snapshot: &mut Snapshot, path: &str, inputs: &mut Vec<Input>) -> Option<String> {
-    if Snapshot::is_link(snapshot, path) {
+fn readable(source_tree: &mut SourceTree, path: &str, inputs: &mut Vec<Input>) -> Option<String> {
+    if SourceTree::is_link(source_tree, path) {
         return None;
     }
-    let raw = snapshot.read(path)?;
+    let raw = source_tree.read(path)?;
     let text = std::str::from_utf8(&raw).ok()?.to_owned();
     let words = keys(&text);
     if words.escape || text.contains(['&', '*', '!']) {
@@ -164,12 +164,12 @@ fn readable(snapshot: &mut Snapshot, path: &str, inputs: &mut Vec<Input>) -> Opt
     Some(text)
 }
 
-/// The workspace root of a member package below the snapshot root: the nearest directory above
+/// The workspace root of a member package below the source tree root: the nearest directory above
 /// the package with a `pubspec.yaml`, which must list the package in `workspace:`. Each member
 /// `pubspec.yaml` must be readable, and no member directory may hold a scan root. `None` when the
 /// survey cannot read the workspace: then each import of a package is a gap.
 pub(super) fn above(
-    snapshot: &mut Snapshot,
+    source_tree: &mut SourceTree,
     discovery: &Discovery,
     roots: &[String],
     inputs: &mut Vec<Input>,
@@ -179,9 +179,9 @@ pub(super) fn above(
     let root = (0..Vec::len(&parts))
         .rev()
         .map(|end| parts[..end].join("/"))
-        .find(|candidate| snapshot.is_file(&pubspec_path(candidate)))?;
+        .find(|candidate| source_tree.is_file(&pubspec_path(candidate)))?;
     let mut read = Vec::new();
-    let text = readable(snapshot, &pubspec_path(&root), &mut read)?;
+    let text = readable(source_tree, &pubspec_path(&root), &mut read)?;
     let document = yaml(&text)?;
     let listed = document.as_mapping_get("workspace")?.as_sequence()?;
     if Vec::len(listed) > MEMBERS {
@@ -204,7 +204,7 @@ pub(super) fn above(
         if member == dir {
             own = true;
         } else {
-            let (name, local) = member_package(snapshot, &member, roots, &mut read)?;
+            let (name, local) = member_package(source_tree, &member, roots, &mut read)?;
             found.members.insert(name);
             found.local.extend(local);
         }
@@ -217,19 +217,19 @@ pub(super) fn above(
 /// The name of one other member of a workspace and the names that it declares with a local
 /// origin. `None` when the member holds a scan root, has its own overrides file or is not read.
 fn member_package(
-    snapshot: &mut Snapshot,
+    source_tree: &mut SourceTree,
     member: &str,
     roots: &[String],
     read: &mut Vec<Input>,
 ) -> Option<(String, Vec<String>)> {
     let overrides = format!("{member}/pubspec_overrides.yaml");
     if roots.iter().any(|scan| within(member, scan))
-        || snapshot.is_file(&overrides)
-        || Snapshot::is_link(snapshot, &overrides)
+        || source_tree.is_file(&overrides)
+        || SourceTree::is_link(source_tree, &overrides)
     {
         return None;
     }
-    let text = readable(snapshot, &pubspec_path(member), read)?;
+    let text = readable(source_tree, &pubspec_path(member), read)?;
     let document = yaml(&text)?;
     let name = Yaml::as_str(document.as_mapping_get("name")?).filter(|s| is_identifier(s))?;
     let local = declared(&document)?

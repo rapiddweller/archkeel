@@ -72,7 +72,7 @@ def evidence(tmp_path, monkeypatch):
     )
     frame["windows"] = {"WINDOWS-ACCEPTED": []}
     frame["window_inventory"] = {"WINDOWS-ACCEPTED": dict(count=0, complete=True)}
-    frame["self_test"]["collect"]["request"]["snapshot"] = snapshot
+    frame["self_test"]["collect"]["request"]["source"] = snapshot
     frame["self_test"]["collect"]["contract_files"] = files
     frame["coverage"] = [
         dict(frame["coverage"][0], part=name, snapshot=snapshot, roots=[name])
@@ -212,9 +212,9 @@ def test_a_real_dirty_checkout_is_refused(evidence):
     )
     clean = identity(root)
     assert clean is not None and clean[1] is False
-    snapshot = result["frame"]["self_test"]["collect"]["request"]["snapshot"]
+    snapshot = result["frame"]["self_test"]["collect"]["request"]["source"]
     snapshot["git_head"] = clean[0]
-    other = result["frame"]["self_test"]["parts"][0]["collect"]["request"]["snapshot"]
+    other = result["frame"]["self_test"]["parts"][0]["collect"]["request"]["source"]
     other["git_head"] = clean[0]
     result["frame"]["verification"]["revision"]["git_head"] = clean[0]
     assert release_system.check(result, root, wheel, clean[0]) == []
@@ -223,7 +223,7 @@ def test_a_real_dirty_checkout_is_refused(evidence):
     assert dirty == (clean[0], True)
     snapshot["dirty"] = dirty[1]
     other["dirty"] = dirty[1]
-    assert release_system.check(result, root, wheel, clean[0]) == ["snapshot differs"]
+    assert release_system.check(result, root, wheel, clean[0]) == ["source differs"]
 
 
 @pytest.mark.parametrize(
@@ -266,9 +266,9 @@ def test_bad_evidence_is_refused(evidence, change):
     elif change == "open_windows":
         frame["rules"]["WINDOWS-ACCEPTED"][1] = "UNKNOWN"
     elif change == "commit":
-        frame["self_test"]["collect"]["request"]["snapshot"]["git_head"] = "b" * 40
+        frame["self_test"]["collect"]["request"]["source"]["git_head"] = "b" * 40
     elif change == "dirty":
-        frame["self_test"]["collect"]["request"]["snapshot"]["dirty"] = True
+        frame["self_test"]["collect"]["request"]["source"]["dirty"] = True
     elif change == "contract":
         (root / ".archkeel.json").write_text("{}")
     elif change == "part_contract":

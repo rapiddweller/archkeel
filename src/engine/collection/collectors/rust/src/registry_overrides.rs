@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 
 use crate::toml::{self, Table, Value};
 use archkeel_source::paths::{basename, join};
-use archkeel_source::{Entry, Snapshot};
+use archkeel_source::{Entry, SourceTree};
 
 const CONFIGS: [&str; 2] = ["config.toml", "config"];
 /// Directories that hold no Cargo setting of the work tree: the Git store and installed packages.
@@ -60,7 +60,7 @@ impl Overrides {
 
 /// The Cargo configurations of the whole repository. A directory that cannot be listed, a link
 /// to a directory, or a walk over the limits may hide a configuration: every crate is changed.
-pub(crate) fn configs(snapshot: &mut Snapshot) -> Overrides {
+pub(crate) fn configs(source_tree: &mut SourceTree) -> Overrides {
     let mut found = Overrides::default();
     let mut pending = vec![(String::new(), 0_usize)];
     let mut remaining = MAX_ENTRIES;
@@ -75,7 +75,7 @@ pub(crate) fn configs(snapshot: &mut Snapshot) -> Overrides {
             found.every(hidden(&dir, "is beyond the limits of the walk"));
             break;
         }
-        let Some(entries) = Snapshot::listing(snapshot, &dir) else {
+        let Some(entries) = SourceTree::listing(source_tree, &dir) else {
             found.every(hidden(&dir, "cannot be listed"));
             break;
         };
@@ -89,7 +89,7 @@ pub(crate) fn configs(snapshot: &mut Snapshot) -> Overrides {
         for (name, kind) in entries {
             let rel = join(&dir, &name);
             if cargo && CONFIGS.contains(&String::as_str(&name)) {
-                config_file(snapshot, &rel, &mut found);
+                config_file(source_tree, &rel, &mut found);
             }
             match kind {
                 // A link named `.cargo` may lead to a configuration outside the repository.
@@ -97,7 +97,7 @@ pub(crate) fn configs(snapshot: &mut Snapshot) -> Overrides {
                 Entry::Directory if !SKIPPED.contains(&String::as_str(&name)) => {
                     pending.push((rel, depth + 1));
                 }
-                Entry::Link { to_directory: true } if !covered_link(snapshot, &rel) => {
+                Entry::Link { to_directory: true } if !covered_link(source_tree, &rel) => {
                     found.every(hidden(&rel, "is a link"));
                 }
                 _ => (),
@@ -107,15 +107,15 @@ pub(crate) fn configs(snapshot: &mut Snapshot) -> Overrides {
     found
 }
 
-fn covered_link(snapshot: &mut Snapshot, rel: &str) -> bool {
+fn covered_link(source_tree: &mut SourceTree, rel: &str) -> bool {
     // The walk visits the real directory itself, so the alias cannot hide a configuration.
-    snapshot
+    source_tree
         .real(rel)
         .is_some_and(|real| !real.split('/').any(|name| SKIPPED.contains(&name)))
 }
 
-fn config_file(snapshot: &mut Snapshot, rel: &str, found: &mut Overrides) {
-    let read = snapshot
+fn config_file(source_tree: &mut SourceTree, rel: &str, found: &mut Overrides) {
+    let read = source_tree
         .read(rel)
         .and_then(|bytes| String::from_utf8(bytes).ok())
         .and_then(|text| Some((toml::parse(&text).ok()?, text)));

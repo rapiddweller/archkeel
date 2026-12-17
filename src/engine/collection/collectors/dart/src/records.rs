@@ -56,7 +56,7 @@ pub(crate) struct Sections {
 pub(crate) fn sections(discovery: &Discovery, roots: &[String], syntax: &[Syntax]) -> Sections {
     let mut evidence = BTreeMap::new();
     let inputs = inputs(discovery);
-    // `_prepare_sources`: the gaps of the parse first, then the snapshot problems. The first gap
+    // `_prepare_sources`: the gaps of the parse first, then the source tree problems. The first gap
     // of an id stays, and the file evidence is written last, as `_files` writes it.
     let mut gaps = BTreeMap::new();
     for (source, parsed) in discovery.sources.iter().zip(syntax) {
@@ -91,7 +91,7 @@ pub(crate) fn sections(discovery: &Discovery, roots: &[String], syntax: &[Syntax
     }
 }
 
-/// The gaps of the snapshot problems and of the SDK support of `discovery`. The first gap of an
+/// The gaps of the source tree problems and of the SDK support of `discovery`. The first gap of an
 /// id stays.
 pub(crate) fn discovery_gaps(
     discovery: &Discovery,

@@ -14,14 +14,14 @@ fn the_source_digest_hashes_each_path_and_its_bytes_in_path_order() {
         ("pyproject.toml", "[x]"),
         ("script.py", "outside"),
     ]);
-    let mut snapshot = Snapshot::new(&tree.path());
+    let mut source_tree = SourceTree::new(&tree.path());
     let selected = ["b.py".to_owned(), "a.py".to_owned()];
     let outside = Input {
         path: "script.py".to_owned(),
         digest: sha256_hex(b"outside"),
         role: Role::Resolution,
     };
-    let (found, digest) = inputs(&mut snapshot, &selected, &[outside], PYPROJECT);
+    let (found, digest) = inputs(&mut source_tree, &selected, &[outside], PYPROJECT);
     let paths: Vec<(&str, Role)> = found
         .iter()
         .map(|item| (item.path.as_str(), item.role))

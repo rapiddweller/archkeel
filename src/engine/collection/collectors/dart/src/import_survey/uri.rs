@@ -16,15 +16,15 @@ pub(crate) enum Uri {
     Builtin(String),
     /// A library of another package, with the package and the module `<package>.<path>`.
     External { package: String, module: String },
-    /// A path relative to the snapshot root: a relative URI or a URI of the own package.
+    /// A path relative to the source tree root: a relative URI or a URI of the own package.
     Local(String),
-    /// A path above the snapshot root, or above `lib` for the own package.
+    /// A path above the source tree root, or above `lib` for the own package.
     Outside,
     /// A URI that the survey does not read, with the reason.
     Unsupported(&'static str),
 }
 
-/// Classify `uri` of a directive in the source `importer`, for a package at the snapshot root.
+/// Classify `uri` of a directive in the source `importer`, for a package at the source tree root.
 #[cfg(test)]
 pub(crate) fn classify(importer: &str, uri: &str, own: &str) -> Uri {
     classify_in(importer, uri, own, "")
@@ -32,7 +32,7 @@ pub(crate) fn classify(importer: &str, uri: &str, own: &str) -> Uri {
 
 /// Classify `uri` of a directive in the source `importer`. `own` is the package name of the
 /// package `pubspec.yaml`, empty when there is none: then a `package:` URI is never local. `dir`
-/// is the package directory below the snapshot root, empty for the root (#1539).
+/// is the package directory below the source tree root, empty for the root (#1539).
 pub(crate) fn classify_in(importer: &str, uri: &str, own: &str, dir: &str) -> Uri {
     // A percent escape, a backslash and a NUL can name one file in more than one way.
     if uri.is_empty() || uri.contains(['\\', '\0', '?', '#', '%']) {

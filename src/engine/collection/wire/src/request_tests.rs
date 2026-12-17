@@ -15,7 +15,7 @@ use archkeel_facts::request::{PythonPhase, PythonRequest};
 fn request(version: &str) -> Value {
     json!({
         "protocol_version": version,
-        "snapshot": {"root": "/repository", "git_head": "a".repeat(40), "dirty": false},
+        "source": {"root": "/repository", "git_head": "a".repeat(40), "dirty": false},
         "scope": {"roots": ["src"], "namespace": "shop"},
         "resolver": {"language": "typescript", "tsconfig": "tsconfig.json"},
     })
@@ -27,17 +27,17 @@ fn decoded(value: &Value) -> Result<TypeScriptRequest, String> {
 
 #[test]
 fn a_request_encodes_back_to_the_value_it_was_decoded_from() {
-    let mut bundler = request("8.0.0");
+    let mut bundler = request("17.0.0");
     bundler["resolver"]["bundler"] = json!(true);
-    let mut unknown = request("3.0.0");
-    unknown["snapshot"]["dirty"] = json!("unknown");
-    let mut v9 = request("9.0.0");
+    let mut unknown = request("16.0.0");
+    unknown["source"]["dirty"] = json!("unknown");
+    let mut v9 = request("18.0.0");
     v9["scope"]["exclude_test_sources"] = json!(false);
-    let mut rust = request("8.0.0");
+    let mut rust = request("17.0.0");
     rust["resolver"] = json!({"language": "rust"});
     for value in [
-        request("3.0.0"),
-        request("8.0.0"),
+        request("16.0.0"),
+        request("17.0.0"),
         bundler,
         unknown,
         v9,
@@ -50,13 +50,13 @@ fn a_request_encodes_back_to_the_value_it_was_decoded_from() {
 
 #[test]
 fn a_field_that_the_request_does_not_know_or_a_wrong_type_is_refused() {
-    let mut value = request("8.0.0");
+    let mut value = request("17.0.0");
     value["extra"] = json!(1);
     assert!(decoded(&value)
         .unwrap_err()
         .contains("unknown field `extra`"));
     for (pointer, replacement, text) in [
-        ("/snapshot/git_head", json!(1), "invalid type: integer"),
+        ("/source/git_head", json!(1), "invalid type: integer"),
         ("/scope/roots", json!("src"), "invalid type: string"),
         ("/resolver/tsconfig", json!(null), "invalid type: null"),
         (
@@ -65,14 +65,14 @@ fn a_field_that_the_request_does_not_know_or_a_wrong_type_is_refused() {
             "unknown variant `kotlin`",
         ),
     ] {
-        let mut value = request("8.0.0");
+        let mut value = request("17.0.0");
         *value.pointer_mut(pointer).unwrap() = replacement;
         let error = decoded(&value).unwrap_err();
         assert!(error.starts_with("invalid collection request: "), "{error}");
         assert!(error.contains(text), "{pointer}: {error}");
     }
-    let mut value = request("8.0.0");
-    value["snapshot"].as_object_mut().unwrap().remove("dirty");
+    let mut value = request("17.0.0");
+    value["source"].as_object_mut().unwrap().remove("dirty");
     assert!(decoded(&value)
         .unwrap_err()
         .contains("missing field `dirty`"));
@@ -80,7 +80,7 @@ fn a_field_that_the_request_does_not_know_or_a_wrong_type_is_refused() {
 
 #[test]
 fn decodes_the_requests_the_host_sends_to_typescript() {
-    for (text, version) in [("3.0.0", Version::V3), ("8.0.0", Version::V8)] {
+    for (text, version) in [("16.0.0", Version::V16), ("17.0.0", Version::V17)] {
         let request = decoded(&request(text)).unwrap();
         assert_eq!(request.protocol_version, version);
         assert_eq!(request.scope.roots, ["src"]);
@@ -91,23 +91,23 @@ fn decodes_the_requests_the_host_sends_to_typescript() {
 }
 
 #[test]
-fn version_9_carries_the_test_scope_and_older_versions_refuse_it() {
-    let mut value = request("9.0.0");
+fn version_18_carries_the_test_scope_and_older_versions_refuse_it() {
+    let mut value = request("18.0.0");
     assert_eq!(decoded(&value).unwrap_err(), "scope fields mismatch");
     value["scope"]["exclude_test_sources"] = json!(true);
     let request_v9 = decoded(&value).unwrap();
     assert!(request_v9.excludes_test_sources());
-    assert_eq!(request_v9.protocol_version, Version::V9);
-    value["protocol_version"] = json!("8.0.0");
+    assert_eq!(request_v9.protocol_version, Version::V18);
+    value["protocol_version"] = json!("17.0.0");
     assert_eq!(decoded(&value).unwrap_err(), "scope fields mismatch");
 }
 
 #[test]
 fn the_reply_version_is_the_version_the_host_accepts() {
-    assert_eq!(reply_version(Version::V3), Version::V8);
-    assert_eq!(reply_version(Version::V8), Version::V8);
-    assert_eq!(reply_version(Version::V9), Version::V9);
-    assert_eq!(reply_version(Version::V10), Version::V10);
+    assert_eq!(reply_version(Version::V16), Version::V17);
+    assert_eq!(reply_version(Version::V17), Version::V17);
+    assert_eq!(reply_version(Version::V18), Version::V18);
+    assert_eq!(reply_version(Version::V19), Version::V19);
 }
 
 #[test]
@@ -116,8 +116,8 @@ fn refuses_versions_the_typescript_host_never_sends() {
         let error = decoded(&request(version)).unwrap_err();
         assert!(
             error.contains(
-                "unsupported collection protocol version, expected one of 3.0.0, 8.0.0, 9.0.0, \
-                 10.0.0"
+                "unsupported collection protocol version, expected one of 16.0.0, 17.0.0, 18.0.0, \
+                 19.0.0"
             ),
             "{error}"
         );
@@ -126,7 +126,7 @@ fn refuses_versions_the_typescript_host_never_sends() {
 
 #[test]
 fn bundler_is_present_only_when_true() {
-    let mut value = request("8.0.0");
+    let mut value = request("17.0.0");
     value["resolver"]["bundler"] = json!(true);
     assert!(decoded(&value).unwrap().resolver.bundler);
     value["resolver"]["bundler"] = json!(false);
@@ -139,21 +139,21 @@ fn bundler_is_present_only_when_true() {
 
 #[test]
 fn refuses_other_languages_and_unsafe_paths() {
-    let mut value = request("8.0.0");
+    let mut value = request("17.0.0");
     value["resolver"] = json!({"language": "kotlin"});
     assert!(decoded(&value)
         .unwrap_err()
         .contains("unknown variant `kotlin`"));
     let cases = [
         (
-            "/snapshot/root",
+            "/source/root",
             json!("relative/root"),
-            "snapshot.root must be an absolute path",
+            "source.root must be an absolute path",
         ),
         (
             "/scope/roots",
             json!(["../src"]),
-            "scope.roots must stay inside the snapshot",
+            "scope.roots must stay inside the source tree",
         ),
         (
             "/scope/roots",
@@ -176,13 +176,13 @@ fn refuses_other_languages_and_unsafe_paths() {
             "scope.namespace must be a dotted namespace",
         ),
         (
-            "/snapshot/dirty",
+            "/source/dirty",
             json!("yes"),
-            "snapshot.dirty must be a boolean or unknown",
+            "source.dirty must be a boolean or unknown",
         ),
     ];
     for (pointer, replacement, message) in cases {
-        let mut value = request("8.0.0");
+        let mut value = request("17.0.0");
         *value.pointer_mut(pointer).unwrap() = replacement;
         let error = decoded(&value).unwrap_err();
         assert!(error.contains(message), "{pointer}: {error}");
@@ -191,21 +191,18 @@ fn refuses_other_languages_and_unsafe_paths() {
 
 #[test]
 fn accepts_windows_roots_and_the_unknown_dirty_state() {
-    let mut value = request("3.0.0");
-    value["snapshot"]["root"] = json!(concat!("C", ":\\work\\repository"));
-    value["snapshot"]["dirty"] = json!("unknown");
+    let mut value = request("16.0.0");
+    value["source"]["root"] = json!(concat!("C", ":\\work\\repository"));
+    value["source"]["dirty"] = json!("unknown");
     let request = decoded(&value).unwrap();
-    assert_eq!(
-        request.snapshot.dirty,
-        Dirty::Unknown(UnknownDirty::Unknown)
-    );
-    value["snapshot"]["root"] = json!(concat!("C", ":\\work/repository"));
+    assert_eq!(request.source.dirty, Dirty::Unknown(UnknownDirty::Unknown));
+    value["source"]["root"] = json!(concat!("C", ":\\work/repository"));
     assert!(decoded(&value).is_err());
 }
 
 #[test]
 fn a_rust_request_has_a_resolver_with_one_field() {
-    let mut value = request("8.0.0");
+    let mut value = request("17.0.0");
     value["resolver"] = json!({"language": "rust"});
     let rust = decode_rust(&serde_json::to_vec(&value).unwrap()).unwrap();
     assert_eq!(
@@ -248,10 +245,10 @@ fn decoded_python(value: &Value) -> Result<PythonRequest, String> {
 }
 
 #[test]
-fn a_python_request_is_version_10_and_carries_the_interpreter_block() {
-    let value = python("10.0.0");
+fn a_python_request_is_version_19_and_carries_the_interpreter_block() {
+    let value = python("19.0.0");
     let typed = decoded_python(&value).unwrap();
-    assert_eq!(typed.protocol_version, Version::V10);
+    assert_eq!(typed.protocol_version, Version::V19);
     assert_eq!(typed.resolver.phase, PythonPhase::Imports);
     assert_eq!(
         typed
@@ -272,23 +269,23 @@ fn a_python_request_is_version_10_and_carries_the_interpreter_block() {
 }
 
 #[test]
-fn the_python_resolver_and_version_10_need_each_other() {
-    let mut old = python("9.0.0");
+fn the_python_resolver_and_version_19_need_each_other() {
+    let mut old = python("18.0.0");
     assert_eq!(
         decoded_python(&old).unwrap_err(),
-        "the Python resolver requires protocol 10.0.0"
+        "the Python resolver requires protocol 19.0.0"
     );
-    old["protocol_version"] = json!("8.0.0");
+    old["protocol_version"] = json!("17.0.0");
     old["scope"]
         .as_object_mut()
         .unwrap()
         .remove("exclude_test_sources");
     assert!(decoded_python(&old).is_err());
-    let mut typescript = request("10.0.0");
+    let mut typescript = request("19.0.0");
     typescript["scope"]["exclude_test_sources"] = json!(false);
     assert_eq!(
         decoded(&typescript).unwrap_err(),
-        "protocol 10.0.0 requires the Python resolver"
+        "protocol 19.0.0 requires the Python resolver"
     );
 }
 
@@ -342,7 +339,7 @@ fn the_interpreter_block_is_closed_and_checked() {
         ),
     ];
     for (pointer, replacement, message) in cases {
-        let mut value = python("10.0.0");
+        let mut value = python("19.0.0");
         let (parent, key) = pointer.rsplit_once('/').unwrap();
         value.pointer_mut(parent).unwrap()[key] = replacement;
         let error = decoded_python(&value).unwrap_err();
@@ -363,7 +360,7 @@ fn the_interpreter_block_is_closed_and_checked() {
         "3.11.1+rc1",
     ];
     for version in hostile {
-        let mut value = python("10.0.0");
+        let mut value = python("19.0.0");
         value["resolver"]["interpreter"]["version"] = json!(version);
         let error = decoded_python(&value).unwrap_err();
         assert!(
@@ -379,7 +376,7 @@ fn the_interpreter_block_is_closed_and_checked() {
         "3.13.0rc2+",
         "3.11.0",
     ] {
-        let mut value = python("10.0.0");
+        let mut value = python("19.0.0");
         value["resolver"]["interpreter"]["version"] = json!(version);
         assert!(decoded_python(&value).is_ok(), "{version}");
     }
@@ -387,7 +384,7 @@ fn the_interpreter_block_is_closed_and_checked() {
 
 #[test]
 fn a_duplicate_key_is_refused_because_the_request_is_ambiguous() {
-    let text = r#"{"protocol_version":"8.0.0","snapshot":{"root":"/r","git_head":"a","dirty":false},
+    let text = r#"{"protocol_version":"17.0.0","source":{"root":"/r","git_head":"a","dirty":false},
         "scope":{"roots":["src"],"namespace":"shop","namespace":"other"},
         "resolver":{"language":"typescript","tsconfig":"tsconfig.json"}}"#;
     let error = decode(text.as_bytes()).unwrap_err();
@@ -395,12 +392,12 @@ fn a_duplicate_key_is_refused_because_the_request_is_ambiguous() {
 }
 
 // Consumer: the native Dart collector (#880, PR 8 slice 2). The host writes the Dart resolver
-// `{"language": "dart"}` with protocol 3.0.0, 8.0.0 or 9.0.0; protocol 10.0.0 stays Python only.
+// `{"language": "dart"}` with protocol 3.0.0, 8.0.0 or 9.0.0; protocol 19.0.0 stays Python only.
 
 fn dart(version: &str) -> Value {
     let mut value = request(version);
     value["resolver"] = json!({"language": "dart"});
-    if matches!(version, "9.0.0" | "10.0.0") {
+    if matches!(version, "18.0.0" | "19.0.0") {
         value["scope"]["exclude_test_sources"] = json!(true);
     }
     value
@@ -412,35 +409,69 @@ fn decoded_dart(value: &Value) -> Result<archkeel_facts::request::DartRequest, S
 
 #[test]
 fn a_dart_request_decodes_with_each_protocol_that_the_host_sends_for_dart() {
-    for version in ["3.0.0", "8.0.0", "9.0.0"] {
+    for version in ["16.0.0", "17.0.0", "18.0.0"] {
         let value = dart(version);
         let typed = decoded_dart(&value).unwrap();
         assert_eq!(typed.scope.namespace, "shop", "{version}");
         let wire: Request = serde_json::from_value(value.clone()).unwrap();
         assert_eq!(serde_json::to_value(&wire).unwrap(), value, "{version}");
     }
-    assert!(decoded_dart(&dart("9.0.0"))
+    assert!(decoded_dart(&dart("18.0.0"))
         .unwrap()
         .excludes_test_sources());
 }
 
 #[test]
-fn protocol_10_stays_python_only_and_each_collector_refuses_another_language() {
+fn protocol_19_stays_python_only_and_each_collector_refuses_another_language() {
     assert_eq!(
-        decoded_dart(&dart("10.0.0")).unwrap_err(),
-        "protocol 10.0.0 requires the Python resolver"
+        decoded_dart(&dart("19.0.0")).unwrap_err(),
+        "protocol 19.0.0 requires the Python resolver"
     );
     assert_eq!(
-        decoded_dart(&request("8.0.0")).unwrap_err(),
+        decoded_dart(&request("17.0.0")).unwrap_err(),
         "Dart collector requires the Dart resolver"
     );
     assert_eq!(
-        decoded(&dart("8.0.0")).unwrap_err(),
+        decoded(&dart("17.0.0")).unwrap_err(),
         "TypeScript collector requires the TypeScript resolver"
     );
-    let mut extra = dart("8.0.0");
+    let mut extra = dart("17.0.0");
     extra["resolver"]["tsconfig"] = json!("tsconfig.json");
     assert!(decoded_dart(&extra)
         .unwrap_err()
         .contains("unknown field `tsconfig`"));
+}
+
+#[test]
+fn a_request_with_a_retired_version_is_refused_with_the_version_to_send() {
+    for (retired, current) in [
+        ("3.0.0", "16.0.0"),
+        ("8.0.0", "17.0.0"),
+        ("9.0.0", "18.0.0"),
+        ("10.0.0", "19.0.0"),
+    ] {
+        // The old frame names the source `snapshot`, and the key comes before the version.
+        let frame = format!(
+            r#"{{"snapshot":{{"root":"/r","git_head":"a","dirty":false}},"protocol_version":"{retired}","scope":{{"roots":["src"],"namespace":"shop"}},"resolver":{{"language":"typescript","tsconfig":"tsconfig.json"}}}}"#
+        );
+        let error = decode(frame.as_bytes()).unwrap_err();
+        assert!(
+            error.contains(&format!("protocol {retired} is retired"))
+                && error.contains(&format!("send {current}")),
+            "{error}"
+        );
+        assert!(decoded(&request(retired))
+            .unwrap_err()
+            .contains("is retired"));
+    }
+}
+
+#[test]
+fn a_current_version_with_the_old_field_name_is_refused() {
+    let mut value = request("17.0.0");
+    let source = value["source"].take();
+    value.as_object_mut().unwrap().remove("source");
+    value["snapshot"] = source;
+    let error = decoded(&value).unwrap_err();
+    assert!(error.contains("unknown field `snapshot`"), "{error}");
 }

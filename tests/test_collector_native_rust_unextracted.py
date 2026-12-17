@@ -42,7 +42,7 @@ def dump_rust_binary(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 def _facts(root: Path, binary: Path, lib: str) -> dict[str, Any]:
     repository(root, binary, {"crates/app/src/lib.rs": lib})
-    request = request_bytes(root, "native", roots=("crates",), language="rust", version="9.0.0")
+    request = request_bytes(root, "native", roots=("crates",), language="rust", version="18.0.0")
     return collect(binary, request)
 
 

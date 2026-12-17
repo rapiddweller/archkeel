@@ -67,7 +67,7 @@ def test_scan_derives_fixture_state_not_the_callers_checkout(
         if fixture_dirty:
             (root / "untracked").write_text("fixture change")
         frame = scan(built, root)
-        snapshot = frame["self_test"]["collect"]["request"]["snapshot"]
+        snapshot = frame["self_test"]["collect"]["request"]["source"]
         assert snapshot["root"] == str(root.resolve())
         assert snapshot["dirty"] is fixture_dirty
 

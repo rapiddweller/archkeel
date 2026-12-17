@@ -8676,9 +8676,9 @@
           "$ref": "#/$defs/Version",
           "description": "The protocol version that the reply must use."
         },
-        "snapshot": {
-          "$ref": "#/$defs/Snapshot",
-          "description": "The tree that the collector reads."
+        "source": {
+          "$ref": "#/$defs/SourceInput",
+          "description": "The source that the collector reads."
         },
         "scope": {
           "$ref": "#/$defs/Scope",
@@ -8691,7 +8691,7 @@
       },
       "required": [
         "protocol_version",
-        "snapshot",
+        "source",
         "scope",
         "resolver"
       ],
@@ -8701,34 +8701,34 @@
       "oneOf": [
         {
           "type": "string",
-          "const": "3.0.0",
-          "description": "Protocol 3, the oldest request."
+          "const": "16.0.0",
+          "description": "Protocol 16, the oldest request."
         },
         {
           "type": "string",
-          "const": "8.0.0",
-          "description": "Protocol 8."
+          "const": "17.0.0",
+          "description": "Protocol 17."
         },
         {
           "type": "string",
-          "const": "9.0.0",
-          "description": "Protocol 9: the scope can exclude test sources."
+          "const": "18.0.0",
+          "description": "Protocol 18: the scope can exclude test sources."
         },
         {
           "type": "string",
-          "const": "10.0.0",
-          "description": "Protocol 10: the request of the native Python collector."
+          "const": "19.0.0",
+          "description": "Protocol 19: the request of the native Python collector."
         }
       ],
       "description": "A request version that the host sends to a native collector."
     },
-    "Snapshot": {
+    "SourceInput": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "root": {
           "type": "string",
-          "description": "The absolute snapshot root."
+          "description": "The absolute root of the source tree."
         },
         "git_head": {
           "type": "string",
@@ -8744,7 +8744,7 @@
         "git_head",
         "dirty"
       ],
-      "description": "The snapshot to read."
+      "description": "The identity of the source that the collector reads: its root, its commit and its dirty state."
     },
     "Dirty": {
       "anyOf": [
@@ -8778,7 +8778,7 @@
           "items": {
             "type": "string"
           },
-          "description": "Nonempty relative paths that stay inside the snapshot and neither repeat nor overlap."
+          "description": "Nonempty relative paths that stay inside the source tree and neither repeat nor overlap."
         },
         "namespace": {
           "type": "string",
@@ -8786,14 +8786,14 @@
         },
         "exclude_test_sources": {
           "type": "boolean",
-          "description": "Present exactly in a 9.0.0 request (AD-313)."
+          "description": "Present exactly in an 18.0.0 request (AD-313)."
         }
       },
       "required": [
         "roots",
         "namespace"
       ],
-      "description": "The part of the snapshot to read."
+      "description": "The part of the source tree to read."
     },
     "Resolver": {
       "oneOf": [
@@ -8807,7 +8807,7 @@
             },
             "tsconfig": {
               "type": "string",
-              "description": "A relative path that stays inside the snapshot."
+              "description": "A relative path that stays inside the source tree."
             },
             "bundler": {
               "const": true,
@@ -8909,11 +8909,11 @@
       "properties": {
         "manifest": {
           "type": "string",
-          "description": "The ordered assembly manifest, relative to the snapshot."
+          "description": "The ordered assembly manifest, relative to the source tree."
         },
         "page": {
           "type": "string",
-          "description": "The emitted HTML page, relative to the snapshot."
+          "description": "The emitted HTML page, relative to the source tree."
         }
       },
       "required": [
@@ -9265,7 +9265,7 @@
           "$ref": "#/$defs/Adapter"
         },
         "snapshot": {
-          "$ref": "#/$defs/Snapshot"
+          "$ref": "#/$defs/SourceInput"
         },
         "source_digest": {
           "type": "string"

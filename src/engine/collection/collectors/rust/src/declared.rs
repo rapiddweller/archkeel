@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 
 use archkeel_facts::envelope::Evidence;
 use archkeel_source::paths::join;
-use archkeel_source::Snapshot;
+use archkeel_source::SourceTree;
 
 use crate::builder::{Builder, Form, Origin};
 use crate::crates::{Crate, Workspace};
@@ -22,7 +22,7 @@ impl Builder {
         workspace: &Workspace,
         namespace: &str,
         taken: &BTreeSet<&str>,
-        source: &mut Snapshot,
+        source: &mut SourceTree,
     ) {
         for krate in &workspace.crates {
             let rel = join(&krate.dir, "Cargo.toml");

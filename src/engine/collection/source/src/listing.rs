@@ -2,15 +2,15 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! A walk of the snapshot that does not follow a symbolic link.
+//! A walk of the source tree that does not follow a symbolic link.
 //!
-//! `Snapshot::entries` and `Snapshot::read` follow a link that stays inside the snapshot, as the
+//! `SourceTree::entries` and `SourceTree::read` follow a link that stays inside the source tree, as the
 //! TypeScript collector does, and resolve the real path of each file. The Dart collector follows
 //! no link: it names each link as a gap. This walk gives it each link as a link, so the symlink
 //! rule stays in this crate.
 //!
 //! Containment: `check_root` resolves the real path of a scan root once and requires a directory
-//! inside the snapshot. `listing` marks each real directory below a checked root as walked; a
+//! inside the source tree. `listing` marks each real directory below a checked root as walked; a
 //! link is never walked. `read_walked` reads only a file whose parent is walked, so no part of
 //! its path is a link. It compares the file before and after the open, as the `samestat` check of
 //! the Python collector does, so a file that changes into a link is not read.
@@ -18,7 +18,7 @@
 use std::fs::{self, File, Metadata};
 use std::io::{Error, ErrorKind, Read};
 
-use super::{digest, ReadInput, Snapshot, MAX_FILE_BYTES};
+use super::{digest, ReadInput, SourceTree, MAX_FILE_BYTES};
 use crate::paths::{dirname, is_outside, join};
 
 const MAX_LISTING_ENTRIES: usize = 1_000_000;
@@ -43,17 +43,17 @@ pub enum Entry {
 /// The result of the check of one scan root.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RootCheck {
-    /// A directory inside the snapshot, and not a link: the walk can start here.
+    /// A directory inside the source tree, and not a link: the walk can start here.
     Contained,
     /// A root that is a symbolic link: the walk does not follow it.
     Link,
     /// Missing, or not a directory.
     NotDirectory,
-    /// The real path of the root is outside the snapshot.
+    /// The real path of the root is outside the source tree.
     Escapes,
 }
 
-impl Snapshot {
+impl SourceTree {
     /// Check the scan root `rel` once, with its real path. A contained root starts a walk.
     pub fn check_root(&mut self, rel: &str) -> RootCheck {
         if is_outside(rel) {
@@ -78,7 +78,7 @@ impl Snapshot {
 
     /// The sorted entries of the directory `rel`, without following a link.
     ///
-    /// `None` when `rel` is outside the snapshot, is incomplete, or exceeds the entry limit.
+    /// `None` when `rel` is outside the source tree, is incomplete, or exceeds the entry limit.
     /// When `rel` is walked, each real subdirectory becomes walked too.
     pub fn listing(&mut self, rel: &str) -> Option<Vec<(String, Entry)>> {
         self.listing_at_most(rel, MAX_LISTING_ENTRIES)
@@ -147,7 +147,7 @@ impl Snapshot {
         Some(entries)
     }
 
-    /// Whether `rel` is a symbolic link inside the snapshot.
+    /// Whether `rel` is a symbolic link inside the source tree.
     pub fn is_link(&self, rel: &str) -> bool {
         !is_outside(rel)
             && fs::symlink_metadata(self.absolute(rel))

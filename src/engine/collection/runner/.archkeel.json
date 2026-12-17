@@ -491,7 +491,7 @@
         "public.inventory_written",
         "public.matrix",
         "source-identity",
-        "source-snapshot",
+        "source-input",
         "source-files",
         "calls",
         "producer-profile",
@@ -563,7 +563,7 @@
         },
         {
           "type": "Request",
-          "members": ["protocol_version", "resolver", "scope", "snapshot", "excludes_test_sources", "validate", "check", "python", "rust", "dart", "typescript"]
+          "members": ["protocol_version", "resolver", "scope", "source", "excludes_test_sources", "validate", "check", "python", "rust", "dart", "typescript"]
         },
         {
           "type": "Profile",

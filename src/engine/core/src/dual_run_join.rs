@@ -17,7 +17,7 @@ use super::types::{settings_of, ExtraPart};
 /// part cannot supply evidence, and the `collect` part of each part's self-test.
 #[derive(Default)]
 pub(super) struct Joined {
-    pub(super) ids: Vec<(String, archkeel_facts::request::Snapshot)>,
+    pub(super) ids: Vec<(String, archkeel_facts::request::SourceInput)>,
     pub(super) gap: Option<String>,
     pub(super) collects: Vec<frame_parts::PartCollect>,
     pub(super) namespaces: Vec<String>,

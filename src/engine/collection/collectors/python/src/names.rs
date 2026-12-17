@@ -16,7 +16,7 @@ pub(crate) fn packages(module: &str) -> impl Iterator<Item = &str> {
     module.match_indices('.').map(move |(at, _)| &module[..at])
 }
 
-/// The dotted module of a snapshot path: the path from the first part where the namespace
+/// The dotted module of a source tree path: the path from the first part where the namespace
 /// starts, without its last suffix and without a last `__init__`. `None` when the path does not
 /// hold the namespace (`module_for` raises `ValueError`).
 pub(crate) fn module_for(rel: &str, namespace: &str, minor: PyMinor) -> Option<String> {

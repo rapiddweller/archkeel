@@ -144,7 +144,7 @@ pub(super) fn compile<'a>(
         None,
     );
     let mut options = ProgramOptions::new(P::new(line), host);
-    // Snapshot budgets belong to the reading thread.
+    // SourceTree budgets belong to the reading thread.
     options.single_threaded = tsrs_core::Tristate::True;
     let program = new_program(context, options).map_err(|e| e.to_string())?;
     let diagnostics = program.get_options_diagnostics();

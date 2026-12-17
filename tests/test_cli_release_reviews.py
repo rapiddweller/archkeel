@@ -37,7 +37,7 @@ def test_system_binds_the_conditional_rule_and_every_marker(evidence, change):
     elif change == "other_contract":
         base["self_test"]["parts"][0]["collect"]["contract_files"] = {}
     elif change == "other_commit":
-        base["self_test"]["parts"][0]["collect"]["request"]["snapshot"]["git_head"] = "c" * 40
+        base["self_test"]["parts"][0]["collect"]["request"]["source"]["git_head"] = "c" * 40
     elif change == "absent":
         del base["premises"]
     elif change == "external":
@@ -71,8 +71,8 @@ def test_shell_rejects_an_unbound_joined_window_review(evidence, change):
     if change == "dirty":
         revision["dirty"] = True
     elif change == "unbound":
-        revision["git_head"] = collect["request"]["snapshot"]["git_head"] = ""
-        other["request"]["snapshot"]["git_head"] = ""
+        revision["git_head"] = collect["request"]["source"]["git_head"] = ""
+        other["request"]["source"]["git_head"] = ""
     elif change == "missing_part":
         frame["coverage"].pop()
     else:
@@ -125,7 +125,7 @@ def test_release_binds_external_user_to_every_part(change, evidence):
     elif change == "both":
         review["digest"] = base["verification"]["premises"][0]["premise_id"] = "0" * 64
     elif change == "snapshot":
-        other["request"]["snapshot"]["git_head"] = "f" * 40
+        other["request"]["source"]["git_head"] = "f" * 40
     elif change == "detached":
         base["coverage"][1]["linked"] = False
     elif change == "files":
@@ -133,5 +133,5 @@ def test_release_binds_external_user_to_every_part(change, evidence):
     elif change == "missing":
         test["parts"] = []
     elif change == "foreign":
-        base["coverage"][1]["snapshot"] = dict(other["request"]["snapshot"], root="/other")
+        base["coverage"][1]["snapshot"] = dict(other["request"]["source"], root="/other")
     assert (check(evidence) == []) is (change == "approved")

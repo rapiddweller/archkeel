@@ -6,7 +6,7 @@
 
 use archkeel_source::paths::{is_outside, normpath};
 
-/// Remove `.` and `..` parts. `None` when the path leaves the snapshot or is not relative.
+/// Remove `.` and `..` parts. `None` when the path leaves the source tree or is not relative.
 pub(crate) fn normalize(path: &str) -> Option<String> {
     if path.starts_with('/') || path.contains('\\') || path.contains('\0') {
         return None;

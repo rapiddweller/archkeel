@@ -17,7 +17,7 @@ struct Project {
     prepared: LanguagePrepared,
 }
 
-/// Independent projects bound to the same verified repository snapshot.
+/// Independent projects bound to the same verified repository source input.
 pub struct DiscoveryPlan {
     projects: Vec<Project>,
     failures: Vec<ProjectFailure>,
@@ -73,7 +73,7 @@ impl LanguagePrepared {
                 config_resolve::resolve(&root, "", source, None, false, None)?,
             )]
         };
-        let snapshot = repository::verify_snapshot(&root, identity)?;
+        let source_input = repository::verify_source_input(&root, identity)?;
         let mut projects = Vec::with_capacity(configs.len());
         let mut elapsed = PhaseClock::elapsed(clock, started);
         let mut dirs = BTreeSet::new();
@@ -83,7 +83,7 @@ impl LanguagePrepared {
             .collect();
         for (dir, manifest, config) in configs {
             let mut prepared =
-                finish_prepared(root.clone(), snapshot.clone(), config, None, elapsed);
+                finish_prepared(root.clone(), source_input.clone(), config, None, elapsed);
             elapsed = Duration::ZERO;
             let language = prepared.language;
             let id = if shared.contains(&dir) {

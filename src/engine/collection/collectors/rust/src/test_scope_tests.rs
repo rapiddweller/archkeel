@@ -7,7 +7,7 @@
 use super::*;
 use archkeel_facts::envelope::{Dirty, Profile, Provenance};
 use archkeel_facts::protocol::Version;
-use archkeel_facts::request::{RustRequest, RustSettings, Scope, Snapshot};
+use archkeel_facts::request::{RustRequest, RustSettings, Scope, SourceInput};
 use archkeel_facts::type_reach::{FactsRefusal, RefusalCause};
 use archkeel_source::test_tree::Tree;
 use std::collections::BTreeMap;
@@ -30,8 +30,8 @@ fn survey(
         ("crates/out/src/lib.rs", ""),
     ]);
     let request = RustRequest {
-        protocol_version: Version::V8,
-        snapshot: Snapshot {
+        protocol_version: Version::V17,
+        source: SourceInput {
             root: tree.path(),
             git_head: "a".repeat(40),
             dirty: Dirty::Known(false),
