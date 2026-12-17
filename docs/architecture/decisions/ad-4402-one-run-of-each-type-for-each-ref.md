@@ -64,4 +64,6 @@ same type cancels the older run and every job in it. The owner decided two excep
 
 ## Tests
 
-`tests/test_make_gate.py` (`test_each_workflow_follows_the_concurrency_standard`), `tests/test_main_build.py`.
+`tests/test_make_gate.py::test_every_concurrency_group_follows_the_standard` checks the rules as properties of
+whatever workflow files exist. It lists no file names (AD-1251). The workflow inventory test and the `ci.yml` text
+pin of `tests/test_main_build.py` are deleted: AD-1251 deleted the reviewed list of workflow files and trigger pins.

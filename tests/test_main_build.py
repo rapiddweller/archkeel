@@ -421,22 +421,3 @@ def test_the_release_must_stay_a_published_pre_release(
     with pytest.raises(ValueError, match="pre-release"):
         _publish(hub, monkeypatch, 1)
     assert hub.mutations == 0
-
-
-def test_each_main_push_builds_and_publishes_without_full() -> None:
-    text = (Path(__file__).parents[1] / ".github/workflows/ci.yml").read_text()
-    head, jobs = text.split("\njobs:\n", 1)
-    assert "  push:\n    branches: [main]\n" in head and "paths" not in head
-    # AD-4402: no workflow group, so no newer run cancels a started publication.
-    assert "\nconcurrency:" not in head
-    wheels = jobs.split("  native-wheels:\n", 1)[1].split("\n\n", 1)[0]
-    assert "    uses: ./.github/workflows/native-wheels.yml" in wheels
-    publish = jobs.split("  publish-main-build:\n", 1)[1].split("\n  check:\n", 1)[0]
-    assert "    needs: native-wheels\n" in publish
-    assert (
-        "if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish)"
-        in publish
-    )
-    group = "group: main-build-publish-${{ github.ref }}\n"
-    assert group + "      cancel-in-progress: false\n" in publish
-    assert "run: python3 tools/publish_main_build.py\n" in publish
