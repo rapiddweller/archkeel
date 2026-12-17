@@ -15,10 +15,10 @@ use crate::{RunGap, Verdict};
 use archkeel_model::{Cause, Part, Reason};
 use serde_json::{json, Value};
 
-use crate::evaluate;
-use crate::scope_tests::{
+use crate::crate_tests::scope_tests::{
     add_rule, construct_rule, head, not_complete, unchanged, unread, with, DECIDED,
 };
+use crate::evaluate;
 use crate::tests::{contract, reply, shop_settings};
 
 /// The verdict word and reason of each rule, the scope of the run and the gap of its run proof.

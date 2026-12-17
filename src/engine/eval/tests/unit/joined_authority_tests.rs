@@ -8,7 +8,7 @@
 use archkeel_model::{Graph, Model};
 use serde_json::{json, Value};
 
-use crate::join_tests::{part, Cross};
+use crate::crate_tests::join_tests::{part, Cross};
 use crate::rule_kind_tests::rule;
 use crate::tests::contract;
 
