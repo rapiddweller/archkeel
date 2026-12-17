@@ -31,6 +31,13 @@ The six identities: `test_the_workflow_from_discovery_to_a_proven_violation[whee
 `test_wheel_evaluated_revision_refuses_missing_or_partial_identity` with four parameters, and
 `test_the_vertical_slice_discovery_then_a_draft_contract_on_the_installed_wheel[wheel]`.
 
+## Skipped jobs
+
+`.github/AGENTS.md` allows no job condition that can skip a job, except the listed cases. The PR mode skips the
+macOS and Windows jobs. Before this change the PR mode skipped the Linux and Windows jobs in the same way, without
+an entry in that list. The list now names this case. The Linux job has no condition, so the PR gate always runs
+its wheel and acceptance. A missing Linux job fails the aggregate `PR gate` (run 50096156665).
+
 ## Matrix
 
 The Linux matrix has only `include` entries. GitHub applies `exclude` before `include`, so an `exclude` removes
