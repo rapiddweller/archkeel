@@ -15,11 +15,11 @@ import json
 from pathlib import Path
 from typing import Any
 
+from contract_projects import project as contract_project
+from contract_tree import node
 from python_interface_plants import GRAPH
 from test_cli_core_only_scan import command
 from test_cli_native_python_imports import rows, verdict
-from v6_projects import project as v6_project
-from v6_tree import node
 
 SOURCE = "import importlib\n\n\ndef load(name):\n    return importlib.import_module(name)\n"
 BOUNDARY = {
@@ -59,7 +59,7 @@ def build(root: Path, loads: list[str], public: list[str]) -> Path:
         "src/app/registry": node("registry", requires=[grant]),
         "src/app/tasks": node("tasks", modules=public),
     }
-    return v6_project(
+    return contract_project(
         root,
         "python",
         files,

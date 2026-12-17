@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from v6_tree import node, write_tree
+from contract_tree import node, write_tree
 
 PUBLIC = {"kind": "public", "basis": "declared"}
 

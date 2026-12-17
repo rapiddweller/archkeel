@@ -464,13 +464,13 @@ fn direct_uses(module: &Module) -> Uses<'_> {
 }
 
 #[cfg(test)]
-#[path = "cross_crate_calls_tests.rs"]
+#[path = "../tests/unit/cross_crate_calls_tests.rs"]
 mod cross_crate_calls_tests;
 
 #[cfg(test)]
-#[path = "calls_tests.rs"]
+#[path = "../tests/unit/calls_tests.rs"]
 mod tests;
 
 #[cfg(test)]
-#[path = "self_method_tests.rs"]
+#[path = "../tests/unit/self_method_tests.rs"]
 mod self_method_tests;

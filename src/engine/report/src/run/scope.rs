@@ -160,5 +160,5 @@ impl ScopeHolds {
 }
 
 #[cfg(test)]
-#[path = "scope_tests.rs"]
+#[path = "../../tests/unit/run/scope_tests.rs"]
 mod tests;

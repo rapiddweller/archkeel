@@ -11,9 +11,9 @@ import sys
 from pathlib import Path
 
 import pytest
+from contract_projects import project
 from core_support import HONEST, SUFFIX, case_root
 from test_cli_core_only import GUARD, ROOT
-from v6_projects import project
 
 
 def command(
@@ -224,7 +224,7 @@ def test_zero_decided_rules_stay_unknown_and_nonzero(
     """A tree without a rule decides nothing: UNKNOWN with `no_decided_rule`, never PASS.
 
     A grant (`requires`) is no rule. `allowed_dependency` is removed in 5.0 (see
-    `test_cli_v6_removed_rule_kinds.py`), so a declaration of the old form is a refusal.
+    `test_cli_contract_removed_rule_kinds.py`), so a declaration of the old form is a refusal.
     """
     nodes = {"src/app/a": _node("a"), "src/app/b": _node("b")}
     if grant:

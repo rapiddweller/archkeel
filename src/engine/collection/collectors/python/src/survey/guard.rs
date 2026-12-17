@@ -105,5 +105,5 @@ impl<'a> Visitor<'a> for Imports {
 }
 
 #[cfg(test)]
-#[path = "guard_tests.rs"]
+#[path = "../../tests/unit/survey/guard_tests.rs"]
 mod tests;

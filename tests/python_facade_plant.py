@@ -14,10 +14,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+from contract_projects import project as contract_project
+from contract_tree import node
 from corpus_support import commit_tree
 from python_deep_mount_plant import GRAPH, PROJECT, rules
-from v6_projects import project as v6_project
-from v6_tree import node
 
 ITEM = "pkg.lib.types:Item"
 MAKE = "pkg.lib.api:make"
@@ -133,7 +133,7 @@ def build(root: Path, variant: Variant) -> Path:
         "modules": ["pkg.lib.api"],
     }
     main = node("main", requires=[grant])
-    made = v6_project(
+    made = contract_project(
         root,
         "python",
         {**files, "pyproject.toml": PROJECT},

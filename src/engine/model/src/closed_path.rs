@@ -92,5 +92,5 @@ pub fn cycle_path(members: &[String], links: &[Link]) -> Vec<Step> {
 }
 
 #[cfg(test)]
-#[path = "closed_path_tests.rs"]
+#[path = "../tests/unit/closed_path_tests.rs"]
 mod tests;

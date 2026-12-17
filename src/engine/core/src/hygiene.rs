@@ -184,8 +184,8 @@ pub(crate) fn rule_allowances(
 }
 
 #[cfg(test)]
-#[path = "hygiene_holds_tests.rs"]
+#[path = "../tests/unit/hygiene_holds_tests.rs"]
 mod holds_tests;
 #[cfg(test)]
-#[path = "hygiene_tests.rs"]
+#[path = "../tests/unit/hygiene_tests.rs"]
 mod tests;

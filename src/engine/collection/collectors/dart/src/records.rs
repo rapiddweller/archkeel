@@ -299,5 +299,5 @@ pub(crate) fn pattern(root: &str) -> String {
 }
 
 #[cfg(test)]
-#[path = "records_tests.rs"]
+#[path = "../tests/unit/records_tests.rs"]
 mod tests;

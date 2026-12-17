@@ -481,5 +481,5 @@ impl<'m> Writer<'m, '_> {
 }
 
 #[cfg(test)]
-#[path = "declared_tests.rs"]
+#[path = "../../../tests/unit/survey/declared/declared_tests.rs"]
 mod tests;

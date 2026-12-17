@@ -109,5 +109,5 @@ pub(crate) fn answer(input: &[u8]) -> Result<Answered, String> {
 }
 
 #[cfg(test)]
-#[path = "check_tests.rs"]
+#[path = "../tests/unit/check_tests.rs"]
 mod tests;

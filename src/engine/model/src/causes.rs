@@ -287,5 +287,5 @@ impl fmt::Display for Part {
 }
 
 #[cfg(test)]
-#[path = "causes_tests.rs"]
+#[path = "../tests/unit/causes_tests.rs"]
 mod tests;

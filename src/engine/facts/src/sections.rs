@@ -486,5 +486,5 @@ impl Section {
 }
 
 #[cfg(test)]
-#[path = "sections_tests.rs"]
+#[path = "../tests/unit/sections_tests.rs"]
 mod tests;

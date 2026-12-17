@@ -489,5 +489,5 @@ fn discovered(kind: TargetKind, folder: &str, below: &str, files: &[String]) -> 
 }
 
 #[cfg(test)]
-#[path = "crates_tests.rs"]
+#[path = "../tests/unit/crates_tests.rs"]
 mod tests;

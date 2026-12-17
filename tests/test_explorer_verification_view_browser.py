@@ -18,12 +18,12 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
+from contract_projects import project, rule
+from contract_tree import grants, node, provides
 from explorer_support import browser
 from shop_system import SHOP_PART
 from studio_dataset import READY
 from test_explorer_verdict import ENTITIES, EVAL_LINE, Scan, _plants, _scan
-from v6_projects import project, rule
-from v6_tree import grants, node, provides
 
 from archkeel.cli import core_explorer, core_only
 from archkeel.cli.core_arguments import OutputMode, parse

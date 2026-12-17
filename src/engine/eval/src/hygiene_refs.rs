@@ -491,5 +491,5 @@ fn space(character: char) -> bool {
 }
 
 #[cfg(test)]
-#[path = "hygiene_refs_tests.rs"]
+#[path = "../tests/unit/hygiene_refs_tests.rs"]
 mod tests;

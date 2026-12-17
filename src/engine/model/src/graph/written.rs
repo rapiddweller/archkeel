@@ -487,9 +487,9 @@ fn imports(site: &Site) -> Vec<Import> {
 }
 
 #[cfg(test)]
-#[path = "written_tests.rs"]
+#[path = "../../tests/unit/graph/written_tests.rs"]
 mod tests;
 
 #[cfg(test)]
-#[path = "platform_coverage_tests.rs"]
+#[path = "../../tests/unit/graph/platform_coverage_tests.rs"]
 mod platform_coverage_tests;

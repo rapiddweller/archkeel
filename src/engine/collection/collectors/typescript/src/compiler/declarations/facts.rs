@@ -387,5 +387,5 @@ pub(super) fn field_record(
 }
 
 #[cfg(test)]
-#[path = "facts_tests.rs"]
+#[path = "../../../tests/unit/compiler/declarations/facts_tests.rs"]
 mod tests;

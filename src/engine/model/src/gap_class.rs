@@ -306,5 +306,5 @@ impl Scoped {
 }
 
 #[cfg(test)]
-#[path = "gap_class_tests.rs"]
+#[path = "../tests/unit/gap_class_tests.rs"]
 mod tests;

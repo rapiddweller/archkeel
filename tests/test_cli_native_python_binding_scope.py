@@ -7,10 +7,10 @@ import json
 from pathlib import Path
 
 import pytest
+from contract_projects import project, rule
+from contract_tree import node
 from test_cli_core_only_scan import command
 from test_cli_native_python_indirect import forbid
-from v6_projects import project, rule
-from v6_tree import node
 
 FRAME = {"kind": "opaque", "name": "Frame", "binding": "pandas:DataFrame"}
 

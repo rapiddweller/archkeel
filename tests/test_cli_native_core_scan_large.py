@@ -7,7 +7,7 @@ The frame of a linked scan was once compared with the frame of the same collecto
 the `check` request of a standalone collector binary. That binary is gone (commit 0be594a8c, one
 native executable): the test keeps the part that still holds: the core gives a decided frame for
 large honest source and refuses by name only above the operator work limit. The refusal of a
-forged or unverified collector reply is tested in `native/core/src/check_tests.rs`
+forged or unverified collector reply is tested in `src/engine/core/tests/unit/check_tests.rs`
 (`an_unverified_reply_cannot_prove_a_violation`,
 `a_reply_of_another_adapter_with_the_digest_of_this_build_is_not_verified`,
 `a_request_that_states_trust_is_refused`).

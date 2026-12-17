@@ -11,9 +11,9 @@ import sys
 from pathlib import Path
 
 import pytest
+from contract_projects import project, rule
 from core_support import HONEST, SUFFIX, case_root
 from test_cli_core_only import GUARD, ROOT
-from v6_projects import project, rule
 
 from archkeel.cli import core_only
 from archkeel.exchange import scan as scan_request

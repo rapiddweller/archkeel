@@ -311,5 +311,5 @@ pub(crate) fn is_test_module(path: &str) -> bool {
 }
 
 #[cfg(test)]
-#[path = "discover_tests.rs"]
+#[path = "../tests/unit/discover_tests.rs"]
 mod tests;

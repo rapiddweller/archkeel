@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::error::{invalid, ParseError};
 use crate::grammar::declarations::MemberUse;
 use crate::grammar::node::{self, DataType, Grant, Interface, Operation, Use};
-use crate::grammar::parse::Node6;
+use crate::grammar::parse::NodeDocument;
 use crate::grammar::parts::{parts, Parts};
 use crate::grammar::references::{names as type_expr_names, overlaps_operation, planned_member};
 use crate::macros::{wrap_all, Wrap};
@@ -435,7 +435,7 @@ fn grant_selectors(
 /// Rewrite the grants of every node against the surface of its providers. A grant that reaches no
 /// selectable item (neither explicit port nor provider type binding) is dropped: it permits nothing.
 pub(crate) fn grants(
-    node: &Node6,
+    node: &NodeDocument,
     surfaces: &BTreeMap<String, Surface<'_>>,
 ) -> Result<Option<Vec<Requirement>>, ParseError> {
     let p = parts(node);
@@ -475,5 +475,5 @@ pub(crate) fn grants(
 }
 
 #[cfg(test)]
-#[path = "grants_tests.rs"]
+#[path = "../../tests/unit/grammar/grants_tests.rs"]
 mod tests;

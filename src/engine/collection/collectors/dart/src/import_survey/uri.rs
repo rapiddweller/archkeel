@@ -103,5 +103,5 @@ pub(crate) fn generated(rel: &str) -> bool {
 }
 
 #[cfg(test)]
-#[path = "uri_tests.rs"]
+#[path = "../../tests/unit/import_survey/uri_tests.rs"]
 mod tests;

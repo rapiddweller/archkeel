@@ -269,5 +269,5 @@ pub(crate) fn uml_row(contract: Option<&Usable>, path: &str) -> Option<(String, 
 }
 
 #[cfg(test)]
-#[path = "contract_tests.rs"]
+#[path = "../tests/unit/contract_tests.rs"]
 mod tests;

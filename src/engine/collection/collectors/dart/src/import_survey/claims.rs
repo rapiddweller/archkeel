@@ -124,12 +124,5 @@ fn first_part(name: &str) -> &str {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_first_part_names_the_namespace_of_a_module() {
-        assert_eq!(first_part("shop.a"), "shop");
-        assert_eq!(first_part("shop"), "shop");
-    }
-}
+#[path = "../../tests/unit/import_survey/claims_tests.rs"]
+mod tests;

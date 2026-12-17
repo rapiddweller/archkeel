@@ -160,5 +160,5 @@ fn supported(value: &str, work: &Work) -> Result<Option<&'static str>, Stop> {
 }
 
 #[cfg(test)]
-#[path = "sdk_tests.rs"]
+#[path = "../tests/unit/sdk_tests.rs"]
 mod tests;

@@ -130,5 +130,5 @@ impl<'a> Index<'a> {
 }
 
 #[cfg(test)]
-#[path = "modules_tests.rs"]
+#[path = "../tests/unit/modules_tests.rs"]
 mod tests;

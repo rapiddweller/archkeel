@@ -80,25 +80,25 @@ pub(super) fn sites_with_bindings(
 }
 
 #[cfg(test)]
-#[path = "hazards_tests.rs"]
+#[path = "../../tests/unit/survey/hazards_tests.rs"]
 mod tests;
 
 #[cfg(test)]
-#[path = "hazards_inert_tests.rs"]
+#[path = "../../tests/unit/survey/hazards_inert_tests.rs"]
 mod inert_tests;
 
 #[cfg(test)]
-#[path = "hazards_import_read_tests.rs"]
+#[path = "../../tests/unit/survey/hazards_import_read_tests.rs"]
 mod import_read_tests;
 
 #[cfg(test)]
-#[path = "hazards_sys_witness_tests.rs"]
+#[path = "../../tests/unit/survey/hazards_sys_witness_tests.rs"]
 mod sys_witness_tests;
 
 #[cfg(test)]
-#[path = "hazards_anchor_tests.rs"]
+#[path = "../../tests/unit/survey/hazards_anchor_tests.rs"]
 mod anchor_tests;
 
 #[cfg(test)]
-#[path = "hazards_key_read_tests.rs"]
+#[path = "../../tests/unit/survey/hazards_key_read_tests.rs"]
 mod key_read_tests;

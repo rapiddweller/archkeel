@@ -140,64 +140,8 @@ fn same_file(before: &Metadata, after: &Metadata) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::FallbackDirectories as ContractDirectories;
-    use super::*;
-    use crate::repository::tests::scratch;
-
-    /// Codex #2507 P1. A contract read must run on a platform without the store lock; writes stay refused.
-    #[cfg(not(unix))]
-    #[test]
-    fn a_read_runs_unguarded_and_a_write_is_still_refused_without_the_lock() {
-        let root = scratch("contract-guard");
-        let files = ContractDirectories::new(Root::of(root.to_str().unwrap()).unwrap(), 5).unwrap();
-        assert_eq!(files.guarded(|| 7), Ok(7));
-        assert_eq!(files.exclusive(|| 7), Err(Unreadable));
-        assert_eq!(files.write("a/node", b"x"), Err(Unreadable));
-    }
-
-    #[test]
-    fn listings_return_direct_paths_and_reads_charge_the_shared_byte_limit() {
-        let root = scratch("contract-directories");
-        fs::create_dir_all(root.join("child/subdir")).unwrap();
-        fs::create_dir(root.join(".git")).unwrap();
-        fs::write(root.join("child/a"), "123").unwrap();
-        fs::write(root.join("child/b"), "456").unwrap();
-        let files = ContractDirectories::new(Root::of(root.to_str().unwrap()).unwrap(), 5).unwrap();
-        assert_eq!(files.child_dirs(""), Ok(vec!["child".to_owned()]));
-        assert_eq!(
-            files.child_dirs("child"),
-            Ok(vec!["child/subdir".to_owned()])
-        );
-        assert_eq!(files.read("child/missing"), Ok(None));
-        assert_eq!(files.read("child/a"), Ok(Some(b"123".to_vec())));
-        assert_eq!(files.read("child/b"), Err(TooMany));
-        assert_eq!(files.read("../escape"), Err(Escape));
-        assert_eq!(files.read("child/subdir"), Err(Unreadable));
-        files.entries_left.set(0);
-        assert_eq!(files.child_dirs(""), Err(TooMany));
-    }
-
-    #[test]
-    #[cfg(unix)]
-    fn links_are_never_returned_as_directories_or_read_as_files() {
-        let root = scratch("contract-dir-links");
-        let outside = scratch("contract-outside");
-        fs::create_dir(root.join("actual")).unwrap();
-        fs::write(outside.join("file"), "outside").unwrap();
-        fs::write(root.join("actual/file"), "inside").unwrap();
-        std::os::unix::fs::symlink(outside.as_ref(), root.join("escape")).unwrap();
-        std::os::unix::fs::symlink(root.join("actual"), root.join("alias")).unwrap();
-        std::os::unix::fs::symlink(root.join("actual/file"), root.join("link")).unwrap();
-        let files =
-            ContractDirectories::new(Root::of(root.to_str().unwrap()).unwrap(), 1024).unwrap();
-        assert_eq!(files.child_dirs(""), Ok(vec!["actual".to_owned()]));
-        assert_eq!(files.child_dirs("escape"), Err(Escape));
-        assert_eq!(files.read("escape/file"), Err(Escape));
-        assert_eq!(files.read("alias/file"), Err(Escape));
-        assert_eq!(files.read("link"), Err(Escape));
-    }
-}
+#[path = "../tests/unit/repository_directory_tests.rs"]
+mod tests;
 
 #[cfg(not(unix))]
 fn same_file(before: &Metadata, after: &Metadata) -> bool {

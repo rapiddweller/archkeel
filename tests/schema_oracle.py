@@ -15,7 +15,7 @@ from archkeel.exchange.core_schema import schema_file
 FRAME = "archkeel-core-frame-2.schema.json"
 REFUSAL = "archkeel-core-refusal-1.schema.json"
 CONTRACT = "archkeel-core-contract-2.schema.json"
-NODE6 = "archkeel-contract-6.schema.json"
+CONTRACT_NODE = "archkeel-contract-6.schema.json"
 
 
 def schema(name: str) -> Mapping[str, object]:

@@ -267,5 +267,5 @@ pub(super) fn resolve(
 }
 
 #[cfg(test)]
-#[path = "targets_tests.rs"]
+#[path = "../../tests/unit/survey/targets_tests.rs"]
 pub(crate) mod tests;

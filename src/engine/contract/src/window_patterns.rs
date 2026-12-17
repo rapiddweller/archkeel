@@ -347,5 +347,5 @@ fn lower_hex(byte: u8) -> bool {
 }
 
 #[cfg(test)]
-#[path = "window_patterns_tests.rs"]
+#[path = "../tests/unit/window_patterns_tests.rs"]
 mod tests;

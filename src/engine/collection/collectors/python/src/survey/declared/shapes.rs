@@ -388,5 +388,5 @@ pub(in crate::survey) fn attach(
 }
 
 #[cfg(test)]
-#[path = "shapes_tests.rs"]
+#[path = "../../../tests/unit/survey/declared/shapes_tests.rs"]
 mod tests;

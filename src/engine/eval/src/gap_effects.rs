@@ -441,5 +441,5 @@ pub(crate) fn reads_profile_page_loads(model: &Model, rule: &Rule) -> bool {
 }
 
 #[cfg(test)]
-#[path = "gap_effects_tests.rs"]
+#[path = "../tests/unit/gap_effects_tests.rs"]
 pub(crate) mod tests;

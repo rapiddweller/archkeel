@@ -67,5 +67,5 @@ pub(super) fn layout(module: &str) -> GapEffect {
 }
 
 #[cfg(test)]
-#[path = "effects_tests.rs"]
+#[path = "../../tests/unit/survey/effects_tests.rs"]
 mod tests;

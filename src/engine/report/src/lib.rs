@@ -80,6 +80,7 @@
 mod construct;
 
 #[cfg(test)]
+#[path = "../tests/unit/construct_replay_tests.rs"]
 mod construct_replay_tests;
 
 mod assumed;
@@ -118,5 +119,5 @@ pub use status::Unexplained;
 pub use topology::{project_topology, Topology};
 
 #[cfg(test)]
-#[path = "run/tests.rs"]
+#[path = "../tests/unit/run/tests.rs"]
 mod run_tests;

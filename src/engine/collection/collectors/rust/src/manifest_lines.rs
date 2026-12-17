@@ -103,5 +103,5 @@ fn unquote(key: &str) -> &str {
 }
 
 #[cfg(test)]
-#[path = "manifest_lines_tests.rs"]
+#[path = "../tests/unit/manifest_lines_tests.rs"]
 mod tests;

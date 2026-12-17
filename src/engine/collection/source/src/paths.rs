@@ -80,7 +80,7 @@ pub fn within(scope: &str, path: &str) -> bool {
 }
 
 #[cfg(test)]
-#[path = "paths_tests.rs"]
+#[path = "../tests/unit/paths_tests.rs"]
 mod tests;
 
 /// The name of a cache directory tag (<https://bford.info/cachedir/>), and how its text starts.

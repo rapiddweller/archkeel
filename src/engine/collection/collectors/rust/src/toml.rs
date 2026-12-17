@@ -410,5 +410,5 @@ impl Value {
 }
 
 #[cfg(test)]
-#[path = "toml_tests.rs"]
+#[path = "../tests/unit/toml_tests.rs"]
 mod tests;

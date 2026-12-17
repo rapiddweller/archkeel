@@ -7,13 +7,13 @@ import json
 from pathlib import Path
 
 import pytest
+from contract_projects import rule
 from core_support import run
 from corpus_support import commit_tree
 from test_cli_native_dart_imports import BASE as DART_BASE
 from test_cli_native_dart_imports import project as dart_project
 from test_cli_native_python_imports import edit_json
 from test_collector_false_pass_sources import BASE as TS_BASE
-from v6_projects import rule
 
 from archkeel.cli import core_only
 

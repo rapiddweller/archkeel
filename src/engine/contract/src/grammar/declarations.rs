@@ -125,9 +125,9 @@ pub struct DeclaredConstant {
 }
 
 #[cfg(test)]
-#[path = "record_projection_tests.rs"]
+#[path = "../../tests/unit/grammar/record_projection_tests.rs"]
 mod record_projection_tests;
 
 #[cfg(test)]
-#[path = "declarations_tests.rs"]
+#[path = "../../tests/unit/grammar/declarations_tests.rs"]
 mod tests;

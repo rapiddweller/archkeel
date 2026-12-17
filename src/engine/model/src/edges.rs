@@ -352,5 +352,5 @@ fn rank(edges: &mut [Edge]) {
 }
 
 #[cfg(test)]
-#[path = "edges_tests.rs"]
+#[path = "../tests/unit/edges_tests.rs"]
 pub(crate) mod tests;

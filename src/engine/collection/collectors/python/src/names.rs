@@ -196,5 +196,5 @@ fn is_package(rel: &str) -> bool {
 }
 
 #[cfg(test)]
-#[path = "names_tests.rs"]
+#[path = "../tests/unit/names_tests.rs"]
 mod tests;

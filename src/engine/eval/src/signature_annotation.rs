@@ -460,5 +460,5 @@ pub(super) fn record_comparison(
 pub(crate) mod ts;
 
 #[cfg(test)]
-#[path = "signature_annotation_tests.rs"]
+#[path = "../tests/unit/signature_annotation_tests.rs"]
 mod tests;

@@ -142,5 +142,5 @@ impl<'m> Roots<'m> {
 }
 
 #[cfg(test)]
-#[path = "roots_tests.rs"]
+#[path = "../tests/unit/roots_tests.rs"]
 mod tests;

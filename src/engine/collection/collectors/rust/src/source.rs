@@ -75,5 +75,5 @@ fn walk_into(
 }
 
 #[cfg(test)]
-#[path = "source_tests.rs"]
+#[path = "../tests/unit/source_tests.rs"]
 mod tests;

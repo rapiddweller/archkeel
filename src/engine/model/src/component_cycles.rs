@@ -112,5 +112,5 @@ fn cycles_in(
 }
 
 #[cfg(test)]
-#[path = "component_cycles_tests.rs"]
+#[path = "../tests/unit/component_cycles_tests.rs"]
 mod tests;

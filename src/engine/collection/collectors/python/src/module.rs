@@ -188,7 +188,7 @@ fn to_i64(value: usize) -> i64 {
 pub(crate) use archkeel_text::rstrip;
 
 #[cfg(test)]
-#[path = "survey/module_tests.rs"]
+#[path = "../tests/unit/survey/module_tests.rs"]
 mod tests;
 
 /// The identifier of an expression that is a plain name.

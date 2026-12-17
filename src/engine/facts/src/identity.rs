@@ -174,5 +174,5 @@ pub fn is_identifier(value: &str) -> bool {
 }
 
 #[cfg(test)]
-#[path = "identity_tests.rs"]
+#[path = "../tests/unit/identity_tests.rs"]
 mod tests;

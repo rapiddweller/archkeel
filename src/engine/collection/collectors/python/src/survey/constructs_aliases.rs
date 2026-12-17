@@ -307,5 +307,5 @@ fn builtin_names(node: &ruff_python_ast::StmtImport, unique: &HashSet<String>) -
 }
 
 #[cfg(test)]
-#[path = "constructs_aliases_tests.rs"]
+#[path = "../../tests/unit/survey/constructs_aliases_tests.rs"]
 mod tests;

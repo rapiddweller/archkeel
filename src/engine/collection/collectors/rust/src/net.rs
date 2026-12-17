@@ -138,5 +138,5 @@ pub(crate) fn note_string(value: &str, found: &mut BTreeSet<String>) {
 }
 
 #[cfg(test)]
-#[path = "net_tests.rs"]
+#[path = "../tests/unit/net_tests.rs"]
 mod tests;

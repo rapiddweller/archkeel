@@ -10,12 +10,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from contract_projects import project as contract_project
+from contract_tree import node
 from core_support import EMPTY_GRAPH
 from corpus_support import commit_tree
 from test_cli_native_python_imports import RULE, verdict
 from test_cli_python_writer_sites import _approve
-from v6_projects import project as v6_project
-from v6_tree import node
 
 HOLD = 'import importlib.resources\nimportlib.resources.files("app")\n'
 SERVICE = "def run() -> None:\n    pass\n"
@@ -72,7 +72,7 @@ def write_tree(
         )
     entries = public if facade_in_service else ["app.facade:run"]
     nodes["src/app/client"] = node("client", requires=[grant(uses, entries)])
-    return v6_project(root, "python", {"p": EMPTY_GRAPH, **files}, rules=rules, nodes=nodes)
+    return contract_project(root, "python", {"p": EMPTY_GRAPH, **files}, rules=rules, nodes=nodes)
 
 
 def tree(

@@ -464,5 +464,5 @@ pub(crate) fn layer_gaps<'a>(contract: &'a Contract, rule: &LayerOrder) -> Vec<&
 }
 
 #[cfg(test)]
-#[path = "limits_tests.rs"]
+#[path = "../tests/unit/limits_tests.rs"]
 mod tests;

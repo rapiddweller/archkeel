@@ -12,11 +12,11 @@ import sys
 from pathlib import Path
 
 import pytest
+from contract_projects import PYTHON_DEFAULTS
+from contract_tree import node
 from corpus_support import commit_tree
 from test_cli_core_only_scan import command
 from test_cli_native_python_imports import BASE, RULE, edit_json, project, rows, rules, verdict
-from v6_projects import PYTHON_DEFAULTS
-from v6_tree import node
 
 
 @pytest.mark.parametrize("crosses", [False, True])

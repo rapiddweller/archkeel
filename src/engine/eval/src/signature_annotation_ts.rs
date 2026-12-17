@@ -343,13 +343,13 @@ fn compare_ts(declared: &DeclaredType, found: &TsType) -> Compared {
 }
 
 #[cfg(test)]
-#[path = "signature_annotation_ts_tests.rs"]
+#[path = "../tests/unit/signature_annotation_ts_tests.rs"]
 mod tests;
 
 #[cfg(test)]
-#[path = "signature_annotation_ts_eval_tests.rs"]
+#[path = "../tests/unit/signature_annotation_ts_eval_tests.rs"]
 mod eval_tests;
 
 #[cfg(test)]
-#[path = "signature_nested_ts_eval_tests.rs"]
+#[path = "../tests/unit/signature_nested_ts_eval_tests.rs"]
 mod nested_eval_tests;

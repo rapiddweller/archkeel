@@ -462,5 +462,5 @@ fn locate(
 }
 
 #[cfg(test)]
-#[path = "tree_tests.rs"]
+#[path = "../tests/unit/tree_tests.rs"]
 mod tests;

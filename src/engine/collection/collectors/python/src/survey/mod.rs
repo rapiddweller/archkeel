@@ -40,7 +40,7 @@ mod external_loader;
 mod failures;
 mod globals_locals;
 #[cfg(test)]
-#[path = "globals_read_tests.rs"]
+#[path = "../../tests/unit/survey/globals_read_tests.rs"]
 mod globals_read_tests;
 mod guard;
 mod hazards;
@@ -62,7 +62,7 @@ mod stable;
 mod statement;
 pub(crate) mod support;
 #[cfg(test)]
-#[path = "syspath_tests.rs"]
+#[path = "../../tests/unit/survey/syspath_tests.rs"]
 mod syspath_tests;
 mod targets;
 mod typing_count;

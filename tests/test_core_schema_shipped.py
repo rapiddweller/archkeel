@@ -11,8 +11,8 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from schema_oracle import CONTRACT, FRAME, NODE6, REFUSAL, validator
-from v6_projects import project
+from contract_projects import project
+from schema_oracle import CONTRACT, CONTRACT_NODE, FRAME, REFUSAL, validator
 
 from archkeel.exchange import core_frame, core_json
 
@@ -100,7 +100,7 @@ def test_real_core_frame_and_contract_match_jsonschema_oracle(
     assert not contract_oracle.is_valid({**contract, "extra": True})
 
 
-def test_shipped_refusal_and_node6_schemas_match_jsonschema_oracle() -> None:
+def test_shipped_refusal_and_node_schemas_match_jsonschema_oracle() -> None:
     refusal_oracle = validator(REFUSAL)
     valid_refusal = {
         "protocol": "archkeel-core-refusal-1",
@@ -121,7 +121,7 @@ def test_shipped_refusal_and_node6_schemas_match_jsonschema_oracle() -> None:
         (ROOT / "src/archkeel/.archkeel.json", "ChildNode"),
     ):
         node = json.loads(path.read_text(encoding="utf-8"))
-        oracle = validator(NODE6, def_name)
+        oracle = validator(CONTRACT_NODE, def_name)
         oracle.validate(node)
         assert not oracle.is_valid({**node, "unexpected_key": True})
 

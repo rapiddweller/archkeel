@@ -63,5 +63,5 @@ impl<'a> View<'a> {
 }
 
 #[cfg(test)]
-#[path = "view_tests.rs"]
+#[path = "../tests/unit/view_tests.rs"]
 mod tests;

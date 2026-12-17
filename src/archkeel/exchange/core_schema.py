@@ -22,14 +22,14 @@ from .core_json import CoreError, as_object
 _SCHEMA_NAME: Final = "archkeel-core-frame-2.schema.json"
 _REFUSAL_NAME: Final = "archkeel-core-refusal-1.schema.json"
 _CONTRACT_NAME: Final = "archkeel-core-contract-2.schema.json"
-_NODE6_NAME: Final = "archkeel-contract-6.schema.json"
+_NODE_NAME: Final = "archkeel-contract-6.schema.json"
 # The live schemas: the tests check a frame, a refusal, a contract, an edit and the Studio replies.
 # The wheel ships the whole `schema/` folder (`pyproject.toml`). The smoke test reads this list.
 LIVE_SCHEMAS: Final = (
     _SCHEMA_NAME,
     _REFUSAL_NAME,
     _CONTRACT_NAME,
-    _NODE6_NAME,
+    _NODE_NAME,
     "archkeel-edit-outcomes-1.json",  # read by core_contract.py
     "studio-map-page.schema.json",
     "studio-proposals.schema.json",
@@ -60,7 +60,7 @@ def _schema(name: str) -> Mapping[str, object]:
 @cache
 def contract_definitions() -> dict[str, dict[str, object]]:
     """Read the generated marker-6 definitions used in client guidance."""
-    definitions = as_object(_schema(_NODE6_NAME)["$defs"], "$defs")
+    definitions = as_object(_schema(_NODE_NAME)["$defs"], "$defs")
     return {name: as_object(value, name) for name, value in definitions.items()}
 
 

@@ -17,10 +17,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from contract_projects import project as contract_project
 from corpus_support import commit_tree
 from test_cli_native_dart_imports import GRAPH
 from test_cli_native_python_imports import RULE, rows, verdict
-from v6_projects import project as v6_project
 
 HEAD = "name: shop\nenvironment:\n  sdk: ^3.4.0\n"
 FILES = {
@@ -76,7 +76,7 @@ def tree(
     """A marker-6 Dart project. The components of these plants are single files, so each rule
     reads modules (`level: module`): a node owns a directory, not a file."""
     written = {"p": GRAPH, **files}
-    made = v6_project(root, "dart", written, rules=contract_rules)
+    made = contract_project(root, "dart", written, rules=contract_rules)
     config = (
         f'[scan]\nlanguage = "dart"\nroots = {json.dumps(list(roots))}\nnamespace = "{namespace}"\n'
     )

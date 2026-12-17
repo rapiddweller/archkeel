@@ -339,5 +339,5 @@ fn same_coverage(coverage: &Coverage, files: usize) -> Result<(), String> {
 }
 
 #[cfg(test)]
-#[path = "reply_tests.rs"]
+#[path = "../tests/unit/reply_tests.rs"]
 mod tests;

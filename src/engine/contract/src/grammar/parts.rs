@@ -6,14 +6,14 @@
 
 use crate::grammar::names::{ModulePath, SafePath, Text};
 use crate::grammar::node::{Constant, DataType, DecidedBy, Grant, Interface, Lifecycle};
-use crate::grammar::parse::Node6;
+use crate::grammar::parse::NodeDocument;
 
 /// One node of the tree and the file that holds it.
 pub(crate) struct Entry<'a> {
     /// The repository-relative file of the node.
     pub(crate) file: &'a str,
     /// The parsed node.
-    pub(crate) node: &'a Node6,
+    pub(crate) node: &'a NodeDocument,
 }
 
 /// The parts of a node that every node holds, root or not.
@@ -33,7 +33,7 @@ pub(crate) struct Parts<'a> {
 }
 
 /// The common parts of a node.
-pub(crate) fn parts(node: &Node6) -> Parts<'_> {
+pub(crate) fn parts(node: &NodeDocument) -> Parts<'_> {
     macro_rules! of {
         ($n:expr) => {
             Parts {
@@ -56,7 +56,7 @@ pub(crate) fn parts(node: &Node6) -> Parts<'_> {
         };
     }
     match node {
-        Node6::Root(n) => of!(n),
-        Node6::Child(n) => of!(n),
+        NodeDocument::Root(n) => of!(n),
+        NodeDocument::Child(n) => of!(n),
     }
 }

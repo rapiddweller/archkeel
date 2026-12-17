@@ -12,11 +12,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from contract_projects import project as contract_project
+from contract_tree import node
 from corpus_support import commit_tree
 from test_cli_core_only_scan import command
 from test_cli_native_python_imports import RULE, rows, verdict
-from v6_projects import project as v6_project
-from v6_tree import node
 
 PUBSPEC = "name: shop\nenvironment:\n  sdk: ^3.4.0\n"
 BASE = {
@@ -66,7 +66,7 @@ def project(root: Path, files: dict[str, str | bytes], *, extra: str = "") -> Pa
         for directory, found in nodes.items()
         if any(name.startswith(directory + "/") for name in written)
     }
-    tree = v6_project(root, "dart", written, rules=contract_rules(), nodes=owned)
+    tree = contract_project(root, "dart", written, rules=contract_rules(), nodes=owned)
     if extra:
         (tree / "archkeel.toml").write_text((tree / "archkeel.toml").read_text() + extra)
         commit_tree(tree)

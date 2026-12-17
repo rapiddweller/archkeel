@@ -370,5 +370,5 @@ fn package_of(name: &str, value: &Value, workspace: &Table) -> String {
 }
 
 #[cfg(test)]
-#[path = "manifest_tests.rs"]
+#[path = "../tests/unit/manifest_tests.rs"]
 mod tests;

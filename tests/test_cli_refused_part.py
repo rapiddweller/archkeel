@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from v6_projects import project
+from contract_projects import project
 
 from archkeel.cli import core_only
 from archkeel.delivery.words import _refused_part, _RefusedPart, fix_for

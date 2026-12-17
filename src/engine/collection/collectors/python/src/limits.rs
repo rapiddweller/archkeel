@@ -495,5 +495,5 @@ fn modern(minor: PyMinor) -> bool {
     !matches!(minor, PyMinor::Py311)
 }
 #[cfg(test)]
-#[path = "limits_tests.rs"]
+#[path = "../tests/unit/limits_tests.rs"]
 mod tests;

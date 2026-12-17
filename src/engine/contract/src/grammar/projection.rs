@@ -15,7 +15,7 @@ use crate::grammar::declarations::{
 };
 pub(crate) use crate::grammar::grants::{grants, present, surface, Surface};
 use crate::grammar::node::{self, Constant, DataType, EnumValue, Operation, TypeExpr};
-use crate::grammar::parse::Node6;
+use crate::grammar::parse::NodeDocument;
 use crate::grammar::parts::{parts, Entry};
 use crate::grammar::signatures::{DeclaredParameter, DeclaredSignature, DeclaredType, Owner};
 use crate::macros::{wrap_all, Wrap};
@@ -429,7 +429,7 @@ fn of_constant(component: &str, constant: &Constant) -> DeclaredConstant {
 
 /// The component of a validated marker-6 node, with the grants not yet resolved: Model and Eval read the
 /// grants only after `grants` has rewritten them against the providers.
-pub(crate) fn project(node: &Node6) -> Result<NodeRead, ParseError> {
+pub(crate) fn project(node: &NodeDocument) -> Result<NodeRead, ParseError> {
     let p = parts(node);
     let own = surface(&p);
     let planned_component = p.lifecycle.is_some();
@@ -468,16 +468,16 @@ pub(crate) fn project(node: &Node6) -> Result<NodeRead, ParseError> {
         lifecycle: planned_component.then_some(Lifecycle::Planned),
         path: None,
         scan: match node {
-            Node6::Root(root) => match root.scan.as_ref().map(measuring_area) {
+            NodeDocument::Root(root) => match root.scan.as_ref().map(measuring_area) {
                 Some(Ok(area)) => area,
                 Some(Err(message)) => return Err(invalid(message)),
                 None => None,
             },
-            Node6::Child(child) => child.scan.as_ref().map(child_measuring_area),
+            NodeDocument::Child(child) => child.scan.as_ref().map(child_measuring_area),
         },
     };
     let (contract_mode, rules, declarations) = match node {
-        Node6::Root(root) => (
+        NodeDocument::Root(root) => (
             root.contract_mode,
             root.rules
                 .as_ref()
@@ -487,7 +487,7 @@ pub(crate) fn project(node: &Node6) -> Result<NodeRead, ParseError> {
                 .as_ref()
                 .map(|declarations| declarations.0.clone()),
         ),
-        Node6::Child(_) => (None, Vec::new(), None),
+        NodeDocument::Child(_) => (None, Vec::new(), None),
     };
     Ok(NodeRead {
         component,

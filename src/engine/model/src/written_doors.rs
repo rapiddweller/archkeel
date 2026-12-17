@@ -229,5 +229,5 @@ fn route<'m>(
 }
 
 #[cfg(test)]
-#[path = "written_doors_tests.rs"]
+#[path = "../tests/unit/written_doors_tests.rs"]
 mod tests;

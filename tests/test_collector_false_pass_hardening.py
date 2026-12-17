@@ -22,11 +22,11 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from contract_tree import node as contract_node
+from contract_tree import write_tree
 from core_support import runtime_status
 from corpus_support import commit_tree
 from test_cli_native_python_imports import command, verdict
-from v6_tree import node as v6_node
-from v6_tree import write_tree
 
 GRAPH = "# Target\n\n<!-- archkeel-component-graph -->\n```mermaid\ngraph TD\n    a --> b\n```\n"
 CYCLE_GRAPH = GRAPH.replace("a --> b\n", "a --> b\n    b --> a\n")
@@ -89,15 +89,15 @@ def scan(
     grant = {"component": "b", "rationale": "r", "through": [], "modules": [port]}
     base = "lib/src" if "dart" in config else "src"
     nodes = {
-        f"{base}/a": v6_node("a", requires=[grant]),
-        f"{base}/b": v6_node("b", modules=[port]),
+        f"{base}/a": contract_node("a", requires=[grant]),
+        f"{base}/b": contract_node("b", modules=[port]),
     }
     written = {"archkeel.toml": f"[scan]\n{config}", "p": graph, **files}
     for name, text in written.items():
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
-    write_tree(root, v6_node("app", rules=rules), nodes)
+    write_tree(root, contract_node("app", rules=rules), nodes)
     commit_tree(root)
     return root
 

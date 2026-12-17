@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from contract_tree import node, provides, write_tree
 from core_support import run
 from corpus_support import commit_tree
 from discovery_support import discover
@@ -31,7 +32,6 @@ from rust_repository import APP as APP_MANIFEST
 from rust_repository import component, repository, rule, statuses, validate
 from rustc_dev_support import needs_rustc_dev
 from test_cli_native_rust_interface import _rustc_accepts
-from v6_tree import node, provides, write_tree
 
 from archkeel.cli import core_only
 

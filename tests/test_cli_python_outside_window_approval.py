@@ -9,10 +9,10 @@ import sys
 from pathlib import Path
 
 import pytest
+from contract_projects import CONTRACT, approve, project, rule
 from core_support import run
 from corpus_support import commit_tree
 from jsonschema import Draft202012Validator
-from v6_projects import CONTRACT, approve, project, rule
 
 from archkeel.cli import core_only
 

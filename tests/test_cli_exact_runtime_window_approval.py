@@ -8,13 +8,13 @@ import sys
 from pathlib import Path
 
 import pytest
+from contract_projects import approve, project, window_pattern
 from corpus_support import commit_tree
 from rust_repository import repository, validate
 from rustc_dev_support import needs_rustc_dev, use_worker_facts_cache
 from test_cli_native_dart_imports import BASE as DART_BASE
 from test_cli_native_python_imports import BASE as PYTHON_BASE
 from test_cli_native_python_imports import verdict
-from v6_projects import approve, project, window_pattern
 
 RULE = "WINDOWS-ACCEPTED"
 

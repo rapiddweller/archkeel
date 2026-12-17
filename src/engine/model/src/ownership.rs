@@ -160,5 +160,5 @@ pub(crate) fn with_directory_claims<'m>(
 }
 
 #[cfg(test)]
-#[path = "ownership_tests.rs"]
+#[path = "../tests/unit/ownership_tests.rs"]
 mod tests;

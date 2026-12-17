@@ -24,4 +24,5 @@ pub(crate) mod schema;
 pub(crate) mod semantic;
 pub(crate) mod signatures;
 #[cfg(test)]
+#[path = "../../tests/unit/grammar/tests.rs"]
 mod tests;

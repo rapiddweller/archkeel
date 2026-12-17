@@ -17,9 +17,9 @@ from pathlib import Path
 from typing import NamedTuple
 
 import pytest
+from contract_tree import node, write_tree
 from corpus_support import commit_tree
 from test_cli_native_python_imports import command, rows, verdict
-from v6_tree import node, write_tree
 
 TS_CONFIG = {
     "compilerOptions": {"target": "ES2022", "module": "esnext", "moduleResolution": "bundler"},

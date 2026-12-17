@@ -326,5 +326,5 @@ const MODULE_KINDS: [RuleKind; 5] = [
 ];
 
 #[cfg(test)]
-#[path = "receipts_tests.rs"]
+#[path = "../tests/unit/receipts_tests.rs"]
 mod tests;

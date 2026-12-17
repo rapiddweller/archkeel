@@ -449,5 +449,5 @@ fn bind(used: &Use, modules: &BTreeMap<&str, String>) -> Option<Use> {
 }
 
 #[cfg(test)]
-#[path = "type_reach_written_tests.rs"]
+#[path = "../tests/unit/type_reach_written_tests.rs"]
 mod tests;

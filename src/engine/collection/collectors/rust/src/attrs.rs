@@ -370,5 +370,5 @@ macro_rules! scoped_nodes {
 pub(crate) use scoped_nodes;
 
 #[cfg(test)]
-#[path = "attrs_tests.rs"]
+#[path = "../tests/unit/attrs_tests.rs"]
 mod tests;

@@ -93,5 +93,5 @@ impl Decision {
 
 /// The one home of two rules that the ruling of the report also checks (review M6, M9 of #1090).
 #[cfg(test)]
-#[path = "verdict_tests.rs"]
+#[path = "../tests/unit/verdict_tests.rs"]
 mod tests;

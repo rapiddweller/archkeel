@@ -481,5 +481,5 @@ fn operation<'a>(
 }
 
 #[cfg(test)]
-#[path = "requires_written_tests.rs"]
+#[path = "../tests/unit/requires_written_tests.rs"]
 mod tests;

@@ -7,9 +7,9 @@ import json
 from pathlib import Path
 from typing import Any
 
+from contract_projects import project
+from contract_tree import node
 from test_cli_core_only_scan import command
-from v6_projects import project
-from v6_tree import node
 
 FILES = {
     "src/app/__init__.py": "",

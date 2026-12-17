@@ -266,13 +266,13 @@ fn read(
 }
 
 #[cfg(test)]
-#[path = "uses_tests.rs"]
+#[path = "../../tests/unit/survey/uses_tests.rs"]
 mod tests;
 
 #[cfg(test)]
-#[path = "uses_scope_tests.rs"]
+#[path = "../../tests/unit/survey/uses_scope_tests.rs"]
 mod scope_tests;
 
 #[cfg(test)]
-#[path = "uses_scope_state_tests.rs"]
+#[path = "../../tests/unit/survey/uses_scope_state_tests.rs"]
 mod scope_state_tests;
