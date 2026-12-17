@@ -53,7 +53,7 @@ pub(crate) struct Scan {
     pub(crate) bundler: bool,
 }
 
-/// One diagnostic of the project compiler, with its place when a measured file holds it.
+/// One diagnostic of the project compiler, with its place when the compiler gives one.
 #[derive(Serialize)]
 struct Reported {
     code: String,
@@ -115,9 +115,9 @@ fn inspect(mut request: Request) -> Result<Output> {
     }
     let mut diagnostics = Vec::new();
     for d in tsrs_compiler::sort_and_deduplicate_diagnostics(&errors) {
+        // A diagnostic outside the selected files keeps its place: the limitation names it.
         let at = d
             .file()
-            .filter(|s| project.selected.contains(relative(s.file_name())))
             .zip(d.pos())
             .map(|(source, pos)| site_range(source, pos, pos))
             .transpose()?;

@@ -89,3 +89,22 @@ fn a_clean_project_states_no_limitation() {
         .is_empty()
     );
 }
+
+#[test]
+fn a_diagnostic_outside_the_selected_files_keeps_its_place() {
+    let found = limitations(
+        &[
+            (
+                "src/d.ts",
+                "import { x } from '../other/dep'\nexport const y: number = x\n",
+            ),
+            ("other/dep.ts", "export const x: string = 1\n"),
+        ],
+        crate::Mode::Verification,
+    );
+    assert!(
+        found
+            .iter()
+            .any(|l| l.file.as_deref() == Some("other/dep.ts") && l.line == Some(1))
+    );
+}
