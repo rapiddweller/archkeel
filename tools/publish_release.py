@@ -157,12 +157,11 @@ def _draft(repository: str, tag: str, commit: str) -> Release | None:
     pages = _api(repository, "releases?per_page=100", "--paginate", "--slurp")
     if not isinstance(pages, list) or any(not isinstance(page, list) for page in pages):
         raise ValueError("invalid release inventory")
-    matches = [
-        release
-        for page in pages
-        for value in page
-        if (release := _release(value))["tag_name"] == tag
-    ]
+    values = [value for page in pages for value in page]
+    if any(not isinstance(value, dict) for value in values):
+        raise ValueError("invalid release inventory")
+    # Only the release of this tag is checked strictly. Another release cannot block it.
+    matches = [_release(value) for value in values if value.get("tag_name") == tag]
     if len(matches) > 1:
         raise ValueError("multiple releases name this tag")
     if not matches:

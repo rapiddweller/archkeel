@@ -33,6 +33,7 @@ class Remote:
         self.move_tag_after_upload = False
         self.tag_ref = None
         self.tag_objects = {}
+        self.others = []
 
     def run(self, args, *, check, stdout=None):
         self.events.append(tuple(args))
@@ -87,7 +88,7 @@ class Remote:
         if "/git/tags/" in endpoint:
             return {"object": self.tag_objects[endpoint.rsplit("/", 1)[1]]}
         if endpoint.endswith("releases?per_page=100"):
-            return [[self.release] if self.release else []]
+            return [[*self.others, *([self.release] if self.release else [])]]
         if endpoint.endswith("releases/tags/5.0.0"):
             # GitHub answers 404 for a draft on this endpoint.
             if self.release is None or self.release["draft"]:
@@ -286,7 +287,6 @@ def test_unexpected_local_assets_stop_before_creating_a_draft(release, directory
         ("id", True),
         ("id", "7"),
         ("draft", "false"),
-        ("tag_name", None),
         ("target_commitish", []),
         ("author", None),
         ("body", []),
@@ -311,6 +311,15 @@ def test_malformed_release_metadata_blocks_the_draft(release, field, value):
     with pytest.raises(ValueError):
         draft(release)
     assert remote.mutations() == []
+
+
+def test_an_unrelated_release_with_a_null_uploader_does_not_block_the_draft(release):
+    remote = release[0]
+    # The live asset shape (GET 2026-12-17) of another tag, with the uploader of a deleted account.
+    asset = {"id": 800166282, "name": "archkeel-4.0.1-py3-none-any.whl", "uploader": None}
+    remote.others = [{"id": 5, "tag_name": "4.0.1", "author": None, "assets": [asset]}]
+    draft(release)
+    assert remote.release["draft"] and set(remote.assets) == ASSETS
 
 
 def test_nested_annotated_tag_is_resolved_through_exact_git_objects(release):
