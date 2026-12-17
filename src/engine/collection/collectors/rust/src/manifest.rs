@@ -206,14 +206,7 @@ pub(crate) fn read(
             }
         };
         if let Some(found) = dependency_dir(value, workspace.get(name), (dir, workspace_dir)) {
-            paths
-                .entry(package.clone())
-                .and_modify(|known| {
-                    if known.as_deref() != Some(found.as_str()) {
-                        *known = None;
-                    }
-                })
-                .or_insert(Some(found));
+            add_path(&mut paths, &package, found);
         }
         dependencies.insert(ident(name), package.clone());
         declared.push(Declared {
@@ -356,6 +349,16 @@ enum Locality {
     Remote,
     /// `workspace = true` and no entry of that name in the workspace: the source is not known.
     Missing,
+}
+
+/// Record the directory of `package`. Two different paths for one package name no directory.
+fn add_path(paths: &mut BTreeMap<String, Option<String>>, package: &str, found: String) {
+    let known = paths
+        .entry(package.to_owned())
+        .or_insert_with(|| Some(found.clone()));
+    if known.as_deref() != Some(found.as_str()) {
+        *known = None;
+    }
 }
 
 /// The directory that a `path` dependency names, relative to the source tree: an own path from
