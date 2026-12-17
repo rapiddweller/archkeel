@@ -307,6 +307,87 @@
       "allowed_sources": ["native.archkeel_typescript_collector"]
     },
     {
+      "kind": "external_dependency_scope",
+      "id": "EXTERNAL-CAP",
+      "rationale": "Only the core crate sets the limited global allocator. The rust-analyzer worker sets its memory limit through it, without unsafe code of ours (AD-4412). The architect confirmed this in the review of AD-4412, 17 December 2026.",
+      "provenance": ["docs/architecture/decisions/ad-4412-rust-analyzer-navigation-without-a-build.md"],
+      "decided_by": "agent",
+      "dependency": "cap",
+      "allowed_sources": ["native.archkeel_core"]
+    },
+    {
+      "kind": "external_dependency_scope",
+      "id": "EXTERNAL-RA-CFG",
+      "rationale": "Only the analyzer module of the Rust collector reads navigation evidence from ra_ap_cfg (AD-4412). Its results leave the collector only as FACTS.",
+      "provenance": ["docs/architecture/decisions/ad-4412-rust-analyzer-navigation-without-a-build.md"],
+      "decided_by": "agent",
+      "dependency": "ra_ap_cfg",
+      "allowed_sources": ["native.archkeel_rust_collector.analyzer"]
+    },
+    {
+      "kind": "external_dependency_scope",
+      "id": "EXTERNAL-RA-HIR",
+      "rationale": "Only the analyzer module of the Rust collector reads navigation evidence from ra_ap_hir (AD-4412). Its results leave the collector only as FACTS.",
+      "provenance": ["docs/architecture/decisions/ad-4412-rust-analyzer-navigation-without-a-build.md"],
+      "decided_by": "agent",
+      "dependency": "ra_ap_hir",
+      "allowed_sources": ["native.archkeel_rust_collector.analyzer"]
+    },
+    {
+      "kind": "external_dependency_scope",
+      "id": "EXTERNAL-RA-IDE",
+      "rationale": "Only the analyzer module of the Rust collector reads navigation evidence from ra_ap_ide (AD-4412). Its results leave the collector only as FACTS.",
+      "provenance": ["docs/architecture/decisions/ad-4412-rust-analyzer-navigation-without-a-build.md"],
+      "decided_by": "agent",
+      "dependency": "ra_ap_ide",
+      "allowed_sources": ["native.archkeel_rust_collector.analyzer"]
+    },
+    {
+      "kind": "external_dependency_scope",
+      "id": "EXTERNAL-RA-IDE-DB",
+      "rationale": "Only the analyzer module of the Rust collector reads navigation evidence from ra_ap_ide_db (AD-4412). Its results leave the collector only as FACTS.",
+      "provenance": ["docs/architecture/decisions/ad-4412-rust-analyzer-navigation-without-a-build.md"],
+      "decided_by": "agent",
+      "dependency": "ra_ap_ide_db",
+      "allowed_sources": ["native.archkeel_rust_collector.analyzer"]
+    },
+    {
+      "kind": "external_dependency_scope",
+      "id": "EXTERNAL-RA-INTERN",
+      "rationale": "Only the analyzer module of the Rust collector reads navigation evidence from ra_ap_intern (AD-4412). Its results leave the collector only as FACTS.",
+      "provenance": ["docs/architecture/decisions/ad-4412-rust-analyzer-navigation-without-a-build.md"],
+      "decided_by": "agent",
+      "dependency": "ra_ap_intern",
+      "allowed_sources": ["native.archkeel_rust_collector.analyzer"]
+    },
+    {
+      "kind": "external_dependency_scope",
+      "id": "EXTERNAL-RA-PATHS",
+      "rationale": "Only the analyzer module of the Rust collector reads navigation evidence from ra_ap_paths (AD-4412). Its results leave the collector only as FACTS.",
+      "provenance": ["docs/architecture/decisions/ad-4412-rust-analyzer-navigation-without-a-build.md"],
+      "decided_by": "agent",
+      "dependency": "ra_ap_paths",
+      "allowed_sources": ["native.archkeel_rust_collector.analyzer"]
+    },
+    {
+      "kind": "external_dependency_scope",
+      "id": "EXTERNAL-RA-SYNTAX",
+      "rationale": "Only the analyzer module of the Rust collector reads navigation evidence from ra_ap_syntax (AD-4412). Its results leave the collector only as FACTS.",
+      "provenance": ["docs/architecture/decisions/ad-4412-rust-analyzer-navigation-without-a-build.md"],
+      "decided_by": "agent",
+      "dependency": "ra_ap_syntax",
+      "allowed_sources": ["native.archkeel_rust_collector.analyzer"]
+    },
+    {
+      "kind": "external_dependency_scope",
+      "id": "EXTERNAL-RA-TRIOMPHE",
+      "rationale": "Only the analyzer module of the Rust collector reads navigation evidence from triomphe (AD-4412). Its results leave the collector only as FACTS.",
+      "provenance": ["docs/architecture/decisions/ad-4412-rust-analyzer-navigation-without-a-build.md"],
+      "decided_by": "agent",
+      "dependency": "triomphe",
+      "allowed_sources": ["native.archkeel_rust_collector.analyzer"]
+    },
+    {
       "kind": "forbidden_dependency",
       "id": "NATIVE-EVAL-NO-LIMITATIONS",
       "rationale": "Eval must not read limitations. A limitation is evidence of reach and never a verdict, so it can never change one (AD-4421). The architect confirmed this in the review of #2871, 17 December 2026.",
