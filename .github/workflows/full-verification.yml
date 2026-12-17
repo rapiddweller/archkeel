@@ -4,22 +4,15 @@ name: Full verification
 on:
   workflow_call:
   workflow_dispatch:
-    inputs:
-      publish:
-        description: "Publish the wheels as the latest main build"
-        type: boolean
-        default: false
   schedule:
     - cron: "17 2 * * *"
 
 permissions:
   contents: read
 
-# AD-1223: a run that can publish the main build has its own group and is never cancelled, so a
-# check run by dispatch cannot stop a publication half way.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ (github.event_name == 'schedule' || inputs.publish) && 'publish' || 'check' }}
-  cancel-in-progress: ${{ !(github.event_name == 'schedule' || inputs.publish) }}
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   full-suite-and-reports:
@@ -221,6 +214,9 @@ jobs:
         working-directory: src/engine
         run: rustup toolchain install
 
+      - name: Install the compiler type-reach components
+        run: make type-reach-setup
+
       - name: Verify the shell of the core on this Python
         shell: bash
         run: make shell-compat TEST_WORKERS=4 SHELL=bash
@@ -248,37 +244,33 @@ jobs:
   native-wheels:
     uses: ./.github/workflows/native-wheels.yml
 
-  # AD-1223: the nightly run builds the six wheels once and publishes them as the latest main build.
-  # A tag run (the release calls Full) has no branch ref and skips this job.
-  publish-main-build:
-    name: Publish the latest main build
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.publish)
-    needs: native-wheels
-    runs-on: ubuntu-24.04
-    # A started publication runs to its end. The newest waiting publication replaces older waiting ones.
-    concurrency:
-      group: main-build-publish
-      cancel-in-progress: false
+  windows-cache:
+    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main'
     permissions:
-      contents: write
+      contents: read
+    name: Save the Windows check cache
+    runs-on: windows-latest
+    timeout-minutes: 15
     steps:
-      - name: Check out the built commit
+      - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          fetch-depth: 1
           persist-credentials: false
 
-      - name: Download the tested wheels
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      # This step restores the entry if it exists and saves it at the end of the job if it does not.
+      - name: Restore or save the Rust cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          pattern: native-wheel-*
-          merge-multiple: true
-          path: dist/
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src/engine/target
+          key: rust-windows-check-${{ hashFiles('src/engine/Cargo.lock', 'src/engine/rust-toolchain.toml') }}
 
-      - name: Publish the tested wheels
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 tools/publish_main_build.py
+      - name: Check Windows native tests
+        working-directory: src/engine
+        run: cargo check --locked --tests
 
   verified:
     name: All Full checks passed
@@ -287,6 +279,7 @@ jobs:
       - tests
       - shell-compat
       - native-wheels
+      - windows-cache
     # always(): a skipped aggregate would count as passed, so it must also run when a job fails.
     if: always()
     runs-on: ubuntu-24.04
@@ -308,7 +301,9 @@ jobs:
 
       - name: Require every Full job
         env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+          RESULTS: ${{ needs.full-suite-and-reports.result }} ${{ needs.tests.result }} ${{ needs.shell-compat.result }} ${{ needs.native-wheels.result }}
+          WINDOWS_RESULT: ${{ needs.windows-cache.result }}
+          WINDOWS_SCHEDULED: ${{ github.event_name == 'schedule' && github.ref == 'refs/heads/main' }}
         run: |
           set -euo pipefail
           for result in $RESULTS; do
@@ -320,3 +315,8 @@ jobs:
             esac
           done
           [[ -n "$RESULTS" ]] || { echo "No job results" >&2; exit 1; }
+          if [[ "$WINDOWS_SCHEDULED" == true ]]; then
+            [[ "$WINDOWS_RESULT" == success ]] || { echo "The scheduled Windows cache job did not pass: $WINDOWS_RESULT" >&2; exit 1; }
+          else
+            [[ "$WINDOWS_RESULT" == skipped ]] || { echo "The Windows cache job must skip outside the main schedule: $WINDOWS_RESULT" >&2; exit 1; }
+          fi

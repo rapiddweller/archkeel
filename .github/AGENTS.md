@@ -5,8 +5,8 @@ The gate enforces Eval's binding decisions. Never turn engineering observation c
 Reuse one verified frame for identical inputs. Coordinate Cargo builds and reuse the shared compiler cache.
 
 A job has no condition that
-can skip it; only an aggregate uses `if: always()`. The exception is the main build publishers
-(AD-824, AD-1223). Do not add temporary or diagnostic workflows;
+can skip it; only an aggregate uses `if: always()`. The exceptions are the main build publisher
+(AD-824, AD-1223) and Full's scheduled Windows cache job (AD-1390). Do not add temporary or diagnostic workflows;
 use existing Make targets or dispatch Full verification. A new workflow file needs the owner's
 approval in its PR text: no test lists the workflow files (AD-1251).
 

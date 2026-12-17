@@ -310,6 +310,13 @@ def _compare_wheel_and_core(
         "report", "--root", str(root), "--output", str(target), "--format", "json", "--json"
     )
     report_result = json.loads(report.stdout)
+    if WINDOWS:
+        # Atomic file output needs POSIX directory handles (AD-440, AD-476): Windows refuses it.
+        assert (report.returncode, report_result["exit_code"]) == (2, 2), report_result
+        assert report_result["outcome"] == "delivery_failed", report_result
+        assert report_result["refusal"]["kind"] == "io_error", report_result
+        assert not target.exists()
+        return
     assert (report_result["status"], report.returncode, report_result["exit_code"]) == (
         status,
         code,
@@ -321,11 +328,14 @@ def _compare_wheel_and_core(
 
 @pytest.mark.skipif(not WINDOWS, reason="Windows redirected output")
 def test_windows_redirected_text_is_utf8(
-    installed: Installed, crate: Path, monkeypatch: pytest.MonkeyPatch
+    installed: Installed, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # A Python project needs no compiler build permission, so the verdict is PASS.
+    root = tmp_path / "clean"
+    clean_python_project(root)
     monkeypatch.delitem(installed.environment, "PYTHONIOENCODING", raising=False)
     monkeypatch.setitem(installed.environment, "PYTHONUTF8", "0")
-    done = installed.validate(crate, "--text")
+    done = installed.validate(root, "--text")
     assert done.returncode == 0, (done.stdout, done.stderr)
     assert " · " in done.stdout
 

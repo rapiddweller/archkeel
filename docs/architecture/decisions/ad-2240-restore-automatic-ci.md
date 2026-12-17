@@ -11,3 +11,8 @@ The owner restores branch protection, including the required `PR gate` check and
 
 Verification does not stop at the first failure. Independent checks run to completion; a failed
 build can block checks that need it. The aggregate lists failed jobs, steps and test names.
+
+**Amendment.** CI no longer runs nightly because main pushes already run the same checks.
+The manual run stays. Full still runs nightly.
+
+**Amendment.** Full now runs the Windows cache job on its nightly main schedule. The area checks run through their callers only.

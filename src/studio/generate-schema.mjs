@@ -1,5 +1,6 @@
 // Generate the Studio map types and validator from the one schema (AD-3419). The output is not versioned (AD-3244).
 import { readFileSync, writeFileSync } from "node:fs";
+import { basename } from "node:path";
 import Ajv from "ajv";
 import standaloneCode from "ajv/dist/standalone/index.js";
 import { compile } from "json-schema-to-typescript";
@@ -8,7 +9,7 @@ import { standaloneEsm } from "./standalone-esm.mjs";
 const [schemaPath, typesPath, validatorPath] = process.argv.slice(2);
 const schema = JSON.parse(readFileSync(schemaPath, "utf8"));
 const types = await compile(schema, schema.title, {
-  bannerComment: `// Generated from ${schemaPath.split("/").pop()}. Do not edit; not versioned.`,
+  bannerComment: `// Generated from ${basename(schemaPath)}. Do not edit; not versioned.`,
   unreachableDefinitions: true,
 });
 writeFileSync(typesPath, types);

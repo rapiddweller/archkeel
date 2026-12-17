@@ -27,3 +27,5 @@ entry are used.
 
 The old entries stay until the repository evicts them. A person can delete the entries of closed pull
 requests with `gh cache delete`.
+
+**Amendment.** Full now owns the scheduled Windows cache job. The PR gate keeps the same restore key.
