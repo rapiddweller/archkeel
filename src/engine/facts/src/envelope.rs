@@ -133,6 +133,9 @@ object! {
         /// Written calls linked to declarations for Explorer, independent of runtime resolution.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         pub source_call_candidates: Vec<SourceCallCandidate>,
+        /// What the producer could not state. Evidence, never a verdict (AD-4412). A wire reply carries none.
+        #[serde(skip)]
+        pub limitations: Vec<crate::limitation::Limitation>,
         /// The producer's scope statement. A saved statement is not live authority.
         #[serde(default, skip_serializing, deserialize_with = "crate::nullable::present")]
         pub scope_premise: Option<String>,

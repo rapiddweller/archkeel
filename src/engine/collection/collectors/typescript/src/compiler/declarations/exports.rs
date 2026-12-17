@@ -11,6 +11,7 @@ use super::model::{Citation, Declaration};
 use super::session::{FileDeclarations, inline_function, unalias};
 use crate::compiler::inputs::{Result, relative};
 use crate::compiler::project::in_project;
+use archkeel_facts::limitation::TypescriptCause;
 
 impl FileDeclarations<'_, '_> {
     pub(super) fn exports(&mut self) -> Result<()> {
@@ -30,7 +31,7 @@ impl FileDeclarations<'_, '_> {
             };
             let Some(first) = nodes.first().and_then(|n| get_source_file_of_node(*n)) else {
                 self.gap(
-                    "export_without_declaration",
+                    TypescriptCause::ExportWithoutDeclaration,
                     format!("{name} has no declaration"),
                     at_file(),
                 );
@@ -51,7 +52,7 @@ impl FileDeclarations<'_, '_> {
             if !starred {
                 starred = true;
                 self.gap(
-                    "export_star_not_read",
+                    TypescriptCause::ExportStarNotRead,
                     format!("names re-exported through export * are not published at {file}"),
                     at_file(),
                 );
@@ -108,7 +109,7 @@ impl FileDeclarations<'_, '_> {
         }
         if alias && carried > 1 {
             self.gap(
-                "alias_overloads_not_carried",
+                TypescriptCause::AliasOverloadsNotCarried,
                 format!(
                     "{name} re-exports {carried} declarations of {}; the alias names the first",
                     symbol.name()

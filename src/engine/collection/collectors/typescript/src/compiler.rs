@@ -31,7 +31,7 @@ pub(super) use inputs::Scope;
 use inputs::{Measured, Request, Result, relative};
 use location::{Gap, diagnostic, site_range};
 use serde::Serialize;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::time::Duration;
 use tsrs_compiler::Context;
 
@@ -53,12 +53,20 @@ pub(crate) struct Scan {
     pub(crate) bundler: bool,
 }
 
+/// One diagnostic of the project compiler, with its place when a measured file holds it.
+#[derive(Serialize)]
+struct Reported {
+    code: String,
+    message: String,
+    at: Option<location::Place>,
+}
+
 #[derive(Serialize)]
 struct Provider {
     typescript: &'static str,
     tsconfig: String,
     tsconfig_sha256: String,
-    diagnostics: BTreeMap<String, usize>,
+    diagnostics: Vec<Reported>,
 }
 
 #[derive(Serialize)]
@@ -105,9 +113,19 @@ fn inspect(mut request: Request) -> Result<Output> {
     if program.options().get_emit_declarations() {
         errors.extend(program.get_declaration_diagnostics(&context, None));
     }
-    let mut diagnostics = BTreeMap::new();
+    let mut diagnostics = Vec::new();
     for d in tsrs_compiler::sort_and_deduplicate_diagnostics(&errors) {
-        *diagnostics.entry(format!("TS{}", d.code())).or_default() += 1;
+        let at = d
+            .file()
+            .filter(|s| project.selected.contains(relative(s.file_name())))
+            .zip(d.pos())
+            .map(|(source, pos)| site_range(source, pos, pos))
+            .transpose()?;
+        diagnostics.push(Reported {
+            code: format!("TS{}", d.code()),
+            message: diagnostic(d),
+            at,
+        });
     }
     let mut files = Vec::new();
     for &source in &project.files {

@@ -376,6 +376,11 @@ impl Model {
         self.graph().observed().scope_premise.as_deref()
     }
 
+    /// What the producers could not state. Evidence for Report, never read by a verdict (AD-4412).
+    pub fn limitations(&self) -> &[archkeel_facts::limitation::Limitation] {
+        &self.graph().observed().limitations
+    }
+
     /// The observed files excluded from the source scope.
     pub fn excluded_sources(&self) -> &[ExcludedSource] {
         &self.graph().observed().excluded_sources

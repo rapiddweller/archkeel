@@ -89,6 +89,9 @@ pub struct Ruling {
     /// stays `complete`: the shell reads it.
     #[serde(skip_serializing_if = "Option::is_none")]
     premise: Option<String>,
+    /// What the producers could not state. Evidence of reach, never a verdict (AD-4412).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    limitations: Vec<archkeel_facts::limitation::Limitation>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     excluded_sources: Vec<String>,
     #[serde(skip)]
@@ -342,6 +345,7 @@ pub fn render_ruling(
                 .collect()
         }),
         premise: premise.map(str::to_owned),
+        limitations: observed.map_or_else(Vec::new, |model| model.limitations().to_vec()),
         unsupported,
         causes: rows.causes,
         contract_kind,
