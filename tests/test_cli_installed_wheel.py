@@ -27,6 +27,7 @@ from core_support import NATIVE, ROOT, SUFFIX, case_root
 from filelock import FileLock
 from smoke_test import clean_python_project
 
+from archkeel.exchange.core_binary import INSTALL_COMMAND
 from archkeel.exchange.native_scan import SCAN_PROTOCOL
 from archkeel.git.repository import identity
 from tools.fixture_tree import fixture_tree
@@ -350,7 +351,7 @@ def test_a_wheel_without_its_binary_or_digest_refuses(changed: Installed, crate:
     changed.digest.unlink()
     refusal = changed.refusal(crate)
     assert refusal["kind"] == "core_binary_not_found"
-    assert "install a platform wheel of archkeel" in refusal["message"]
+    assert INSTALL_COMMAND in refusal["message"]
 
 
 def test_a_wheel_with_a_wrong_digest_refuses(changed: Installed, crate: Path) -> None:
@@ -427,4 +428,4 @@ def test_an_installed_package_never_runs_a_build_output_beside_its_environment(
 
     refusal = changed.refusal(crate)
     assert refusal["kind"] == "core_binary_not_found", refusal
-    assert "install a platform wheel of archkeel" in refusal["message"]
+    assert INSTALL_COMMAND in refusal["message"]

@@ -25,12 +25,19 @@ INSTALL_COMMAND = (
     "--find-links https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build "
     "'archkeel[mcp]>=5.0.0.dev0'"
 )
+
+
+def pip_install_command(python: str) -> str:
+    """The prebuilt install for the environment of one interpreter, for one venv."""
+    return (
+        f"{python} -m pip install --only-binary=archkeel "
+        "--find-links https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build "
+        "'archkeel[mcp]>=5.0.0.dev0'"
+    )
+
+
 #: The same install for an environment without uv.
-INSTALL_COMMAND_PIP = (
-    "python -m pip install --only-binary=archkeel "
-    "--find-links https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build "
-    "'archkeel[mcp]>=5.0.0.dev0'"
-)
+INSTALL_COMMAND_PIP = pip_install_command("python")
 
 
 class CoreBinaryNotFound(CoreError):

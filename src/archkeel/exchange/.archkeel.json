@@ -31,6 +31,7 @@
         {"name": "exchange", "binding": "archkeel.exchange.native_scan:exchange"},
         {"name": "confirm", "binding": "archkeel.exchange.core_binary:confirm"},
         {"name": "installed_version", "binding": "archkeel.exchange.core_binary:installed_version"},
+        {"name": "pip_install_command", "binding": "archkeel.exchange.core_binary:pip_install_command"},
         {"name": "locate_core", "binding": "archkeel.exchange.core_binary:locate_core"}
       ]
     },
