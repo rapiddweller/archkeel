@@ -122,7 +122,7 @@ pub(crate) struct SelfMethod {
 #[derive(Debug)]
 pub(crate) struct Call {
     pub(crate) scope: Vec<String>,
-    pub(crate) owner: Option<String>,
+    pub(crate) owner: Option<(String, Site)>,
     pub(crate) path: Vec<String>,
     pub(crate) expression: String,
     pub(crate) site: Site,

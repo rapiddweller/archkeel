@@ -64,12 +64,14 @@ impl Reader<'_, '_> {
             Item::Fn(function) => {
                 let name = plain(&function.sig.ident);
                 if !body.gated {
-                    self.out
-                        .functions
-                        .insert((self.scope.clone(), name.clone()));
+                    self.out.functions.insert((self.scope.clone(), name));
                 }
                 body.visit_item_fn(function);
-                Some(name)
+                Some(&function.sig.ident)
+            }
+            Item::Impl(_) | Item::Trait(_) if self.filter.code_index => {
+                visit::visit_item(&mut body, item);
+                None
             }
             _ => {
                 body.visit_item(item);
@@ -118,7 +120,7 @@ impl Reader<'_, '_> {
     fn emit(
         &mut self,
         body: &Body<'_>,
-        owner: Option<String>,
+        owner: Option<&syn::Ident>,
         inherent: Option<(&str, &syn::ImplItemFn, SelfKind, &syn::ItemImpl)>,
     ) {
         let impl_reason = body
@@ -144,7 +146,10 @@ impl Reader<'_, '_> {
             let (anchor, callee) = site.locations(self.lines);
             self.out.sites.push(Call {
                 scope: self.scope.clone(),
-                owner: owner.clone(),
+                owner: owner
+                    .or(site.method.as_ref())
+                    .filter(|_| !site.deferred)
+                    .map(|name| (plain(name), Site::preview(self.lines, name.span()))),
                 path: site.path.clone(),
                 expression: site.expression.clone(),
                 site: anchor,
@@ -203,6 +208,8 @@ fn plain_self(expr: &Expr) -> bool {
 }
 
 struct Written {
+    method: Option<syn::Ident>,
+    deferred: bool,
     span: Span,
     callee: Option<Span>,
     expression: String,
@@ -234,6 +241,7 @@ impl Written {
 
 #[derive(Default)]
 struct Body<'a> {
+    method: Option<syn::Ident>,
     sites: Vec<Written>,
     names: BTreeSet<String>,
     local_items: bool,
@@ -279,6 +287,8 @@ impl Body<'_> {
             .deferred
             .then_some("The call is in a nested callable or item");
         self.sites.push(Written {
+            method: self.method.clone(),
+            deferred: self.deferred,
             span,
             callee,
             expression,
@@ -300,13 +310,21 @@ impl<'ast> Visit<'ast> for Body<'_> {
 
     fn visit_impl_item(&mut self, item: &'ast ImplItem) {
         if !self.excludes(crate::attrs::impl_item_attributes(item)) {
+            if let ImplItem::Fn(method) = item {
+                self.method = self.filter.code_index.then(|| method.sig.ident.clone());
+            }
             visit::visit_impl_item(self, item);
+            self.method = None;
         }
     }
 
     fn visit_trait_item(&mut self, item: &'ast syn::TraitItem) {
         if !self.excludes(crate::attrs::trait_item_attributes(item)) {
+            if let syn::TraitItem::Fn(method) = item {
+                self.method = self.filter.code_index.then(|| method.sig.ident.clone());
+            }
             visit::visit_trait_item(self, item);
+            self.method = None;
         }
     }
 

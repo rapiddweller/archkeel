@@ -117,6 +117,39 @@ fn reason<'a>(facts: &'a Collected, expression: &str) -> Vec<&'a str> {
 }
 
 #[test]
+fn nested_calls_do_not_borrow_the_outer_caller() {
+    use archkeel_facts::nullable::Nullable;
+    let text = "fn helper() {}\nfn outer() { let _ = || helper(); }\n\
+        pub struct T;\nimpl T { fn run(&self) { helper(); } }\n\
+        trait Action { fn act(&self) { helper(); } }\n";
+    let facts = index(
+        &[("crates/Cargo.toml", BASE), ("crates/src/lib.rs", text)],
+        None,
+    );
+    let mut owners: Vec<_> = facts
+        .calls
+        .iter()
+        .filter_map(|row| {
+            let Nullable::Value(id) = &row.payload().data().source_definition_id else {
+                return None;
+            };
+            let symbol = facts
+                .symbols
+                .iter()
+                .find(|row| row.fact_id() == id)
+                .unwrap();
+            let SymbolFact::Method(method) = symbol.payload() else {
+                panic!("unexpected caller")
+            };
+            Some(method.name.as_str())
+        })
+        .collect();
+    owners.sort_unstable();
+    assert_eq!(facts.calls.len(), 3);
+    assert_eq!(owners, ["act", "run"]);
+}
+
+#[test]
 fn without_selection_the_index_has_no_navigation_candidates() {
     let facts = index(&files(), None);
     assert!(facts.navigation.is_empty());
@@ -231,23 +264,14 @@ fn candidates_point_at_the_definition_records_and_their_evidence() {
 
 #[test]
 fn two_runs_give_the_same_candidates() {
-    let first = index(
-        &files(),
-        Some(RustAnalyzer {
-            library: None,
-            worker: None,
-        }),
-    )
-    .navigation;
-    let second = index(
-        &files(),
-        Some(RustAnalyzer {
-            library: None,
-            worker: None,
-        }),
-    )
-    .navigation;
-    assert_eq!(first, second);
+    let analyzer = Some(RustAnalyzer {
+        library: None,
+        worker: None,
+    });
+    let first = index(&files(), analyzer.clone());
+    let second = index(&files(), analyzer);
+    assert_eq!(first.navigation, second.navigation);
+    assert_eq!(first.calls, second.calls);
 }
 
 #[test]
