@@ -89,6 +89,7 @@ pub(crate) struct Scan {
     pub references: Vec<Reference>,
     pub concerns: Vec<Concern>,
     pub children: Vec<Child>,
+    pub includes: Vec<Option<String>>,
     /// Each name that the file declares or imports (any namespace, any depth): a root in it is UNKNOWN.
     pub names: BTreeSet<String>,
     /// The names of `names` that can hide a crate. A name is left out only when its single source

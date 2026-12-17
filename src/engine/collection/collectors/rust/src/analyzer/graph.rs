@@ -90,30 +90,34 @@ pub(super) fn plan(
     modules: &[Module],
     source: &mut SourceTree,
     (root, library): (&str, Option<&str>),
-) -> Plan {
-    let mut rels: Vec<&str> = modules.iter().map(|module| module.rel.as_str()).collect();
-    rels.sort_unstable();
-    rels.dedup();
+) -> Result<Plan, String> {
+    use archkeel_source::paths::{dirname, join};
+    let mut rels = std::collections::BTreeSet::new();
+    for module in modules {
+        rels.insert(module.rel.clone());
+        for path in &module.scan.includes {
+            let rel = path
+                .as_ref()
+                .and_then(|path| crate::paths::normalize(&join(dirname(&module.rel), path)))
+                .ok_or_else(|| format!("Cannot locate include! in {}", module.rel))?;
+            rels.insert(rel);
+        }
+    }
     let files = rels
         .into_iter()
-        .filter_map(|rel| {
-            let text = source
-                .read(rel)
-                .and_then(|raw| String::from_utf8(raw).ok())?;
-            Some((rel.to_owned(), text))
-        })
-        .collect();
+        .map(|rel| crate::source::read_text(source, &rel).map(|text| (rel, text)))
+        .collect::<Result<_, _>>()?;
     let crates = workspace
         .crates
         .iter()
         .map(|krate| plan_crate(krate, workspace))
         .collect();
-    Plan {
+    Ok(Plan {
         root: root.to_owned(),
         library: library.map(str::to_owned),
         files,
         crates,
-    }
+    })
 }
 
 fn plan_crate(krate: &Crate, workspace: &Workspace) -> PlanCrate {

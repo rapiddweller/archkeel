@@ -103,10 +103,10 @@ impl Builder {
             source,
             (inputs.root, inputs.library),
         );
-        let worked = match inputs.worker {
+        let worked = plan.and_then(|plan| match inputs.worker {
             Some(command) => worker::run(command, &plan),
             None => analyze(&plan),
-        };
+        });
         match worked {
             Ok(worked) => {
                 if !worked.library {

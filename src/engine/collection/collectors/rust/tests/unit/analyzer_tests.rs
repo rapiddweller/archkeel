@@ -231,22 +231,8 @@ fn candidates_point_at_the_definition_records_and_their_evidence() {
 
 #[test]
 fn two_runs_give_the_same_candidates() {
-    let first = index(
-        &files(),
-        Some(RustAnalyzer {
-            library: None,
-            worker: None,
-        }),
-    )
-    .navigation;
-    let second = index(
-        &files(),
-        Some(RustAnalyzer {
-            library: None,
-            worker: None,
-        }),
-    )
-    .navigation;
+    let first = index(&files(), Some(RustAnalyzer::default())).navigation;
+    let second = index(&files(), Some(RustAnalyzer::default())).navigation;
     assert_eq!(first, second);
 }
 
@@ -455,7 +441,8 @@ fn an_included_module_can_shadow_a_dependency() {
     tree.extend([
         (
             "crates/app/src/main.rs",
-            "include!(\"items.inc\");\nfn main() { base::helper(); }\n",
+            "#[rustc_builtin_macro] macro_rules! include { ($file:expr) => {} }\n\
+             include!(\"items.inc\");\nfn main() { base::helper(); }\n",
         ),
         (
             "crates/app/src/items.inc",
@@ -467,6 +454,17 @@ fn an_included_module_can_shadow_a_dependency() {
     assert!(reason(&facts, "base::helper")
         .iter()
         .any(|why| why.contains("definition is not one scanned function")));
+    tree.retain(|(path, _)| *path != "crates/app/src/main.rs");
+    tree.push((
+        "crates/app/src/main.rs",
+        "include!(\"items.inc\"); fn main() { base::helper(); }",
+    ));
+    let missing = index(&tree, Some(RustAnalyzer::default()));
+    assert!(missing.navigation.is_empty());
+    assert!(missing
+        .navigation_limitations
+        .iter()
+        .any(|why| why.contains("Cannot expand include!")));
 }
 
 /// `gen` is a keyword in Rust 2024 and a plain name in Rust 2021. A call in a 2021 crate is read

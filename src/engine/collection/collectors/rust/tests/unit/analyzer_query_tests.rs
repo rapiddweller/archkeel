@@ -42,7 +42,7 @@ fn plan() -> Plan {
 fn the_parallel_answers_are_the_serial_answers_in_order() {
     let loaded = load(&plan()).unwrap();
     let files = indexed(&loaded, &loaded.host.analysis()).unwrap();
-    let sites = written_sites(&loaded, &files);
+    let sites = written_sites(&loaded, &files).unwrap();
     assert_eq!(sites.len(), 16);
     let serial = resolve(&loaded.host.analysis(), &sites, &files).unwrap();
     assert_eq!(answers(&loaded).unwrap(), serial);

@@ -210,6 +210,13 @@ pub(super) fn macro_call(walker: &mut Walker<'_>, node: &Macro) {
         walker.out.macro_calls.push(call);
     }
     if name == "include" {
+        if walker.scope.code_index {
+            walker.out.includes.push(
+                node.parse_body::<syn::LitStr>()
+                    .ok()
+                    .map(|path| path.value()),
+            );
+        }
         concern(
             walker,
             "The macro include! adds code that the scan does not read".to_owned(),
