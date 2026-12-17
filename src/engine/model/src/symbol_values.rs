@@ -114,7 +114,7 @@ fn binding(
 /// bound value of one construction.
 pub(crate) fn construction(
     table: &mut Symbols,
-    (call, found): (&CallData, &Construction),
+    (call, complete, found): (&CallData, bool, &Construction),
     (source, cited): (&str, &[EvidenceId]),
     bindings: &[(String, bool)],
 ) {
@@ -149,8 +149,10 @@ pub(crate) fn construction(
     if !unresolved && targets.is_empty() {
         return table.refuse("a construction has no classifier candidate");
     }
-    let resolved =
-        status == ResolutionKind::Resolved && targets.len() == 1 && !found.candidates_truncated;
+    let resolved = status == ResolutionKind::Resolved
+        && complete
+        && targets.len() == 1
+        && !found.candidates_truncated;
     let mut relations = vec![(RelationshipKind::Creates, source.to_owned(), true)];
     relations.extend(
         bindings

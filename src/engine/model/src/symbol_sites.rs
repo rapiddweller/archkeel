@@ -7,7 +7,8 @@
 //!
 //! Reference engine: `ir/source_graph.py` `_relationships`, `_site_relationship`, `_endpoint`,
 //! `_source_endpoint`, `_value_bindings` and `_construction_sites` at release 4.0.1. A site is
-//! resolved only with the status `resolved` and one target entity. A name that no record defines
+//! resolved only with the status `resolved`, one written name, a candidate count of one, no cut
+//! list and one target entity. A name that no record defines
 //! is a referenced entity, which a defined target never matches.
 
 use archkeel_contract::{EntityKind, RelationshipKind, ResolutionKind};
@@ -110,14 +111,14 @@ fn call(table: &mut Symbols, record: &Record<CallFact>) {
         truncated: Some(data.candidates_truncated),
         evidence: evidence(&record.evidence_ids),
     };
-    edge(table, site);
+    let complete = edge(table, site);
     let bindings = match &data.result_bindings {
         Some(sites) => crate::symbol_values::bindings(table, &source, sites, &record.evidence_ids),
         None => Vec::new(),
     };
     if let Nullable::Value(found) = &data.construction {
         let cited = (source.as_str(), record.evidence_ids.as_slice());
-        crate::symbol_values::construction(table, (data, found), cited, &bindings);
+        crate::symbol_values::construction(table, (data, complete, found), cited, &bindings);
     }
 }
 
@@ -240,7 +241,8 @@ pub(crate) fn endpoint(table: &mut Symbols, name: &str) -> Vec<String> {
 }
 
 /// `_site_relationship`: one edge of a site. The targets are the entities of each name, once.
-fn edge(table: &mut Symbols, site: Site<'_>) {
+/// True when the record names one candidate and its count proves that the list is complete.
+fn edge(table: &mut Symbols, site: Site<'_>) -> bool {
     let mut targets: Vec<String> = Vec::new();
     for name in site.names {
         for id in endpoint(table, name) {
@@ -249,6 +251,10 @@ fn edge(table: &mut Symbols, site: Site<'_>) {
             }
         }
     }
+    let refusal = |table: &mut Symbols, why: &str| {
+        table.refuse(why);
+        false
+    };
     let status = match (site.kind, site.status) {
         (RelationshipKind::Calls, Status::Decided)
             if site.names.is_empty() && site.count == Some(0) && site.truncated == Some(false) =>
@@ -256,21 +262,23 @@ fn edge(table: &mut Symbols, site: Site<'_>) {
             ResolutionKind::NotApplicable
         }
         (RelationshipKind::Calls, Status::Decided) => {
-            return table.refuse("a decided call does not prove an empty target set");
+            return refusal(table, "a decided call does not prove an empty target set");
         }
         (_, status) => match resolution(status) {
             Some(status) => status,
-            None => return table.refuse("a site has no resolution status"),
+            None => return refusal(table, "a site has no resolution status"),
         },
     };
     let names = i64::try_from(site.names.len()).unwrap_or(i64::MAX);
     if site.count.is_some_and(|count| count < names) {
-        return table.refuse("a candidate count is smaller than its targets");
+        return refusal(table, "a candidate count is smaller than its targets");
     }
     if status == ResolutionKind::Unresolved && !targets.is_empty() {
-        return table.refuse("an unresolved site has candidates");
+        return refusal(table, "an unresolved site has candidates");
     }
-    let resolved = status == ResolutionKind::Resolved && targets.len() == 1;
+    // A missing count or a cut list does not prove that the one written name is the only candidate.
+    let complete = site.names.len() == 1 && site.count == Some(1) && site.truncated != Some(true);
+    let resolved = status == ResolutionKind::Resolved && complete && targets.len() == 1;
     table.edges.push(Edge {
         reason: site.reason,
         fact_id: site.fact_id,
@@ -288,6 +296,7 @@ fn edge(table: &mut Symbols, site: Site<'_>) {
         },
         evidence: site.evidence,
     });
+    complete
 }
 
 #[cfg(test)]
