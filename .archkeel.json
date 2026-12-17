@@ -319,7 +319,7 @@
     {
       "kind": "external_dependency_scope",
       "id": "EXTERNAL-CAP",
-      "rationale": "Only the core crate sets the limited global allocator. The rust-analyzer worker sets its memory limit through it, without unsafe code of ours (AD-4412).",
+      "rationale": "Only the core crate sets the limited global allocator. The rust-analyzer worker sets its memory limit through it, without unsafe code of ours (AD-4412). The architect confirmed this in the review of AD-4412, 17 December 2026.",
       "provenance": ["docs/architecture/decisions/ad-4412-rust-analyzer-navigation-without-a-build.md"],
       "decided_by": "agent",
       "dependency": "cap",

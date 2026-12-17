@@ -10,9 +10,10 @@ AD-4412 on 17 December 2026:
 - the 4 license exceptions and the 7 duplicate-version skips in `deny.toml`.
 
 The same review decided crash isolation (decision 8) and when the analyzer runs (decision 9).
-The grants that the worker isolation adds wait for architect confirmation. Their rationales say
-"PENDING ARCHITECT APPROVAL". They are `Facts.coverage` for `native-rust`, and `navigation_worker`
-with `NAVIGATION_MEMORY_BYTES` for `native-runner`. `EXTERNAL-CAP` is new too.
+On the same day the architect confirmed the grants of the worker isolation: `Facts.coverage` for
+`native-rust`; `navigation_worker` and `NAVIGATION_MEMORY_BYTES` for `native-runner`;
+`source_call_limitations` in `source-files` of `native-facts`; `rust_navigation_worker` and
+`RUST_NAVIGATION_WORKER` in `public` of `native-runner`; and the rule `EXTERNAL-CAP` for `cap` 0.1.2.
 
 Applies [AD-4107](ad-4107-govern-structural-boundaries.md),
 [AD-3245](ad-3245-evaluate-existing-tools-before-building-generic-capability.md) and the draft
