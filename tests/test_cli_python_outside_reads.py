@@ -210,6 +210,36 @@ def test_a_read_only_outside_script_is_subject_to_the_premise(
     assert run(tmp_path, READS) == "orig"
 
 
+# #2087: the reads of DATAMIMIC CE `script/check_installed_authoring.py` without `sys.modules`.
+IMPORTLIB_READS = f"""\
+import importlib.metadata
+import importlib.resources
+import importlib.util
+
+import app.client
+
+try:
+    version = importlib.metadata.version("app")
+except importlib.metadata.PackageNotFoundError:
+    version = ""
+assert importlib.util.find_spec("{ABSENT}") is None
+package = importlib.resources.files("app")
+print(app.client.run())
+"""
+
+
+def test_metadata_resource_and_probe_reads_withhold_nothing(
+    release_core: Path, tmp_path: Path
+) -> None:
+    """The reads are subject to the premise. A module attribute write beside them holds."""
+    found = check(release_core, tmp_path, IMPORTLIB_READS, window=True)
+    assert found["INTERFACE"] == "PASS", found
+    assert run(tmp_path, IMPORTLIB_READS) == "orig"
+    writer = WRITES["imported module attribute"] + IMPORTLIB_READS
+    check(release_core, tmp_path / "w", writer, held=True)
+    assert run(tmp_path / "w", writer).splitlines()[-1] == "hooked"
+
+
 # The plants that reach the import system (`sys.modules`, a module attribute): whole-scope hold.
 HELD_WRITES = {
     "get then write",
