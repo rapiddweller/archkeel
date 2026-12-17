@@ -335,7 +335,7 @@ def query(
         if op is _Operation.CONTAINING_MODULE:
             return result | {"module": containing_module(db, text_arg(args, "parent"))}
         if op is _Operation.WINDOWS:
-            return read_windows(db, root, args, result, current, digests)
+            return read_windows(db, root, args, result, path.stem, current, digests)
         if op is _Operation.MAP:
             parent = text_arg(args, "parent", _SYSTEM_SCOPE[0])
             view = text_arg(args, "view", _SYSTEM_SCOPE[1])
