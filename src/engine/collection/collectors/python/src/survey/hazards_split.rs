@@ -9,9 +9,9 @@ use std::collections::HashSet;
 
 use super::binders::Binders;
 use super::bound::Bound;
-use super::hazards::{comprehension_trojans, reflect, sites_with_bindings, table, Site, LITERAL};
+use super::hazards::{comprehension_trojans, reflect, sites_with_bindings, table, Site};
 use super::imports::Written;
-use super::literal::Load;
+use super::literal::{Load, Loader};
 use crate::module::Module;
 
 #[cfg(test)]
@@ -89,7 +89,13 @@ pub(super) fn split(
             .into_iter()
             .chain(named)
         {
-            if site.kind == LITERAL {
+            if let Some(loader) = site.loader {
+                // The proof admits only an empty fromlist, so __import__ returns the root.
+                let returned = match loader {
+                    Loader::ImportModule => &site.detail,
+                    Loader::DunderImport => super::binders::first_part(&site.detail),
+                };
+                import.loads.insert(site.range, returned.to_owned());
                 literals.push((
                     index,
                     Load {

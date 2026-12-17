@@ -64,6 +64,8 @@ pub(super) struct Collected {
 /// The written origins before package resolution and the loader bindings they prove.
 pub(super) struct Written {
     pub origins: HashMap<String, Vec<String>>,
+    /// The module object each proven loader call returns, by source range.
+    pub loads: HashMap<ruff_text_size::TextRange, String>,
     pub proof: Proof,
 }
 
@@ -178,6 +180,7 @@ impl Collected {
                 collector.body(&module.tree.body, true, false);
                 self.written.push(Written {
                     origins: collector.origins,
+                    loads: HashMap::new(),
                     proof: Proof {
                         enabled: true,
                         ..Proof::default()

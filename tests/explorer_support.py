@@ -264,11 +264,14 @@ class Browser:
             element + ".dispatchEvent(new MouseEvent('click', {bubbles:true, shiftKey:true}))"
         )
 
+    def click_when_ready(self, selector: str, *, timeout: float = 30) -> None:
+        """Click a control once it is enabled; a disabled control drops a click silently."""
+        control = f"document.querySelector({json.dumps(selector)})"
+        self.wait(f"{control} !== null && {control}.disabled !== true", timeout=timeout)
+        self.evaluate(f"{control}.click()")
+
     def click_declared_interfaces(self) -> None:
-        # A disabled button (workspace not ready) drops a click silently.
-        button = "document.getElementById('explore-declared-interfaces')"
-        self.wait(f"{button}?.disabled === false", timeout=30)
-        self.evaluate(f"{button}.click()")
+        self.click_when_ready("#explore-declared-interfaces")
 
     def inspect_line(self) -> None:
         panel = "document.querySelector('[aria-label=\"Published relationship\"]')"

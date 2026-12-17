@@ -183,6 +183,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         (modules, &binders, &collected),
         (&outside.modules, &outside.binders, &outside_imports),
         &bounds,
+        &lookup,
         read,
     );
     let outside_gaps = outside.escape_gaps(outside_escapes, &mut evidence);
