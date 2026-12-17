@@ -52,8 +52,9 @@ AD-4407 measured 0 of 404 sampled Rust call lines without a build, and 404 with 
    definitions give several candidates for one call. The Explorer query links none of them.
    One scanned definition next to a definition outside the scan or a definition that is not a
    function gives no candidate: one candidate reads as a unique link.
-7. **Selectable.** The core request field `rust_navigation` (only with `code_index`) selects the
-   analyzer. It is off by default. Without it the collector does no extra work.
+7. **Selectable.** The core request field `rust_navigation` controls the analyzer of a code index.
+   `ScanRequest::navigates_rust` is the one place that decides it (decision 9). Without the
+   analyzer the collector does no extra work.
 8. **Crash isolation.** rust-analyzer runs in a worker process: the core binary with the argument
    `rust-navigation`. The collector writes the plan as JSON to the worker and reads its answers:
    for each written call name, the places of the definitions. The collector builds each candidate
@@ -74,10 +75,15 @@ AD-4407 measured 0 of 404 sampled Rust call lines without a build, and 404 with 
      depends on them. Without a limitation a selected analyzer states `source_calls: complete`.
    - The Explorer stores the texts as `call_coverage_limitations` in the coverage that each answer
      returns.
-9. **When it runs.** On by default for Studio, MCP and Discovery. In a verification scan (CLI
-   `validate`, CI gate) only when a rule requests this evidence. The selection uses the analysis
-   request, not a contract rule kind (AD-4406 amends AD-3426). This change keeps it selectable and
-   off by default. A later change turns it on.
+9. **When it runs.** The selection uses the analysis request, not a contract rule kind
+   (AD-4406 amends AD-3426).
+   - A Discovery code index (Studio, MCP, Discovery) navigates by default. `rust_navigation: false`
+     turns it off.
+   - A Discovery scan without a code index indexes no calls, so it does not navigate.
+   - A verification scan (CLI `validate`, CI gate) navigates only when a rule requests this
+     evidence. No rule kind reads navigation evidence today, so a verification scan does not
+     navigate. `rust_navigation: true` without `code_index` is refused. When a rule kind needs the
+     evidence, Eval states that need through the analysis request.
 
 ### Build or reuse for the memory limit (AD-3245)
 
@@ -159,3 +165,7 @@ links the `cfg(test)` variant of `now()`, because its graph enables `cfg(test)`.
   command, no executable, an unreadable reply, a signal, and an error reply. A descendant that
   keeps the pipes open cannot hold the scan.
 - `tests/test_explorer_call_paths.py`: a limitation reaches the stored coverage of the Explorer.
+- `core/tests/unit/scan_navigation_tests.rs`: a Rust code index navigates unless the request
+  turns it off. A verification scan does not navigate, keeps its verdicts after a navigating code
+  index, and refuses an explicit `rust_navigation: true`. In a core unit test the worker is the
+  test binary, so the navigation ends as a named limitation.

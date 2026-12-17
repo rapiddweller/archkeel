@@ -60,7 +60,7 @@ pub(crate) fn operation(
             "code_index requires Discovery".to_owned(),
         ));
     }
-    if request.rust_navigation && !request.code_index {
+    if request.rust_navigation == Some(true) && !request.code_index {
         return Err(crate::refusal::Error::Request(
             "rust_navigation requires code_index".to_owned(),
         ));
@@ -158,7 +158,7 @@ fn discover(
         };
         crate::refusal::Error::Refused(refusal)
     })?;
-    if request.rust_navigation {
+    if request.navigates_rust() {
         prepared.navigate_rust();
     }
     #[cfg(test)]
