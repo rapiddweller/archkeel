@@ -10,8 +10,8 @@ The facade then copied the same unproven alias kind.
 It runs before the collector indexes all nested classes and resolves imports across modules.
 The attempted check rejected valid dotted imports, nested classes, imported aliases and builtin types.
 
-**Limit.** An exact grant checks the written alias, not each operand.
-An opaque or missing operand can still give a covered import. A complete check needs the collector's resolved identities.
+**Limit at the time.** An exact grant checked only the written alias.
+[AD-2714](ad-2714-prove-python-alias-operands-after-indexing.md) uses the collector's resolved identities after indexing.
 
 **Checks.** `explicit_alias_import_requires_one_origin_and_the_exact_grant` checks direct imports, facades and the sibling grant.
 `valid_operands_keep_the_alias_at_both_ports` checks the valid forms that the proposed check rejected.

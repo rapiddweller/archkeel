@@ -236,6 +236,31 @@ fn explicit_alias_import_requires_one_origin_and_the_exact_grant() {
 }
 
 #[test]
+fn incomplete_alias_operands_remain_undecided_at_both_ports() {
+    for facade in [false, true] {
+        for (name, source) in [
+            ("missing", "class X: pass\nElement: TypeAlias = X | Missing"),
+            ("missing-member", "class X: pass\nElement: TypeAlias = X | X.Missing"),
+            ("missing-argument", "Element: TypeAlias = Callable[[Path, Missing], str]"),
+            ("later-binding", "Element: TypeAlias = Later | str\nclass Later: pass"),
+            ("opaque", "from typing import Any as Opaque\nElement: TypeAlias = tuple[Opaque, ...]"),
+            ("opaque-member", "import typing as t\nElement: TypeAlias = list[t.Any]"),
+            ("opaque-alias", "from typing import Any as Opaque\nEarlier: TypeAlias = tuple[Opaque, ...]\nElement: TypeAlias = Earlier"),
+            ("imported-opaque-alias", "from .models import Incomplete as Model\nElement: TypeAlias = Model | str"),
+        ] {
+            let result = check_alias_import(name, source, "Element", "UNKNOWN", facade);
+            let entry = result["verification"]["access_conformance"]["items"]
+                .as_array().unwrap().iter()
+                .find(|item| item["observed_binding"] == "shop.provider.values:Element")
+                .unwrap();
+            assert_eq!(entry["verdict"], "undecided", "{name} facade={facade}");
+            assert_eq!(entry["reason"], "incomplete import or port evidence", "{name} facade={facade}");
+            assert!(!entry["evidence"].as_array().unwrap().is_empty());
+        }
+    }
+}
+
+#[test]
 fn valid_operands_keep_the_alias_at_both_ports() {
     for facade in [false, true] {
         for module in [".models", "shop.provider.models"] {
@@ -249,6 +274,8 @@ fn valid_operands_keep_the_alias_at_both_ports() {
         for (name, source) in [
             ("dotted", "import collections.abc\nElement: TypeAlias = collections.abc.Iterable[str]"),
             ("nested-class-operand", "class Outer:\n    class Inner: pass\nElement: TypeAlias = Outer.Inner | str"),
+            ("local-any", "class Any: pass\nElement: TypeAlias = tuple[Any, ...]"),
+            ("local-missing", "class Missing: pass\nElement: TypeAlias = Missing | str"),
             ("prior-alias", "Earlier: TypeAlias = str\nElement: TypeAlias = tuple[Earlier, ...]"),
             ("builtin", "class Model: pass\nElement: TypeAlias = type[Model] | range | memoryview | ValueError"),
         ] {
@@ -375,7 +402,7 @@ fn check_alias_import(
     fs::create_dir_all(repo.join("shop/provider")).unwrap();
     fs::write(
         repo.join("shop/provider/models.py"),
-        "from typing import TypeAlias\nclass X: pass\nEarlier: TypeAlias = str\n",
+        "from typing import TypeAlias, Any as Opaque\nclass X: pass\nEarlier: TypeAlias = str\nIncomplete: TypeAlias = tuple[Opaque, ...]\n",
     )
     .unwrap();
     let mut root = root();

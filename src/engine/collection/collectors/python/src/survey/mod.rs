@@ -478,7 +478,7 @@ fn declarations<'a>(
         (targets, written),
         writes,
     );
-    declared::classify_reexports(&mut found, &context);
+    declared::classify_aliases(&mut found, &context, modules, bounds);
     let lazy = lazy_314.then_some(writes);
     declared::attach_shapes(&mut found, (modules, binders, bounds), imports, sets, lazy);
     let mut sites = declared::found::Sites::default();

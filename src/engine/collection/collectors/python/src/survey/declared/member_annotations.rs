@@ -7,7 +7,7 @@
 use ruff_python_ast::Expr;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) enum TypeRef {
+pub(in crate::survey::declared) enum TypeRef {
     Named(String),
     Builtin(&'static str),
     External(String),
@@ -35,7 +35,7 @@ pub(super) fn external_type(name: String) -> Option<TypeRef> {
         .then_some(TypeRef::External(name))
 }
 
-pub(super) fn qualified_name(expr: &Expr) -> Option<String> {
+pub(in crate::survey::declared) fn qualified_name(expr: &Expr) -> Option<String> {
     match expr {
         Expr::Name(name) => Some(name.id.to_string()),
         Expr::Attribute(attr) => {

@@ -26,7 +26,7 @@ use super::super::{
 /// What a name of the module body is, for a site.
 pub(crate) struct Sym {
     pub(in crate::survey) plain_class: bool,
-    pub(in crate::survey::declared) type_alias: bool,
+    alias_candidate: bool,
     pub class: bool,
     pub(super) default_instance: bool,
     pub function: bool,
@@ -171,7 +171,7 @@ impl<'a> Context<'a> {
             };
             let sym = Sym {
                 plain_class: class && project.plain_class(name, self.writes),
-                type_alias: matches!(record.payload(), SymbolFact::TypeAlias(_)),
+                alias_candidate: matches!(record.payload(), SymbolFact::TypeAlias(_)),
                 default_instance: false,
                 class,
                 function,
@@ -346,38 +346,55 @@ impl Context<'_> {
                 elem: self.annotation(element, module, hidden).ok().map(Box::new),
             });
         }
-        self.named_annotation(expr, module, hidden)
+        qualified_name(expr)
+            .and_then(|name| self.named_type(&name, module, hidden, None))
             .ok_or("annotation has no unique concrete type binding")
     }
 
-    fn named_annotation(
+    pub(in crate::survey::declared) fn named_type(
         &self,
-        expr: &Expr,
+        name: &str,
         module: &str,
         hidden: &HashSet<String>,
+        mut alias_deps: Option<&mut Vec<String>>,
     ) -> Option<TypeRef> {
-        // A quoted forward reference is text, not a proven binding.
-        let name = qualified_name(expr)?;
         let (head, tail) = name
             .split_once('.')
-            .map_or((name.as_str(), None), |(h, t)| (h, Some(t)));
+            .map_or((name, None), |(h, t)| (h, Some(t)));
         if hidden.contains(head) {
             return None;
         }
+        let alias = alias_deps.is_some();
+        let mut local = |(target, sym): (String, &Sym)| {
+            if sym.alias_candidate {
+                alias_deps.as_mut()?.push(target.clone());
+            } else if !sym.class {
+                return None;
+            }
+            Some(TypeRef::Named(target))
+        };
         if let Some(tail) = tail {
+            if let Some((owner, sym)) = self.resolve(head, module, hidden).filter(|_| alias) {
+                let nested = format!("{owner}.{tail}");
+                return (sym.class && self.names.contains_key(&nested))
+                    .then_some(TypeRef::Named(nested));
+            }
             return match self.module_bindings.get(module)?.get(head)? {
                 ModuleBinding::LocalModule(owner) => {
                     let full = format!("{owner}.{tail}");
                     let (owner, key) = full.rsplit_once('.')?;
-                    let (target, sym) = self.resolve(key, owner, &HashSet::new())?;
-                    sym.class.then_some(TypeRef::Named(target))
+                    local(self.resolve(key, owner, &HashSet::new())?)
                 }
                 ModuleBinding::ExternalModule(owner) => external_type(format!("{owner}.{tail}")),
+                ModuleBinding::ExternalSymbol(owner) if alias => {
+                    external_type(owner.clone())?;
+                    external_type(format!("{owner}.{tail}"))
+                }
                 ModuleBinding::ExternalSymbol(_) => None,
             };
         }
-        if let Some((target, sym)) = self.resolve(head, module, hidden) {
-            return sym.class.then_some(TypeRef::Named(target));
+        if let Some(symbol) = self.resolve(head, module, hidden) {
+            return local(symbol);
         }
         if let Some(kind) = self.builtin(module, head) {
             return Some(TypeRef::Builtin(kind));

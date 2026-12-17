@@ -52,7 +52,7 @@ mod values;
 pub(crate) use found::{Found, Source};
 pub(crate) use shapes::attach as attach_shapes;
 pub(crate) use sites::{site_records, Context};
-pub(super) use values::classify_reexports;
+pub(super) use values::classify_aliases;
 
 /// The declarations of one module. A module that native cannot read completely has none.
 pub(crate) fn records<'m>(
@@ -81,6 +81,7 @@ pub(crate) fn records<'m>(
         code_index: pytest.is_some(),
         out: Vec::new(),
         fields: Vec::new(),
+        aliases: Vec::new(),
         sources: Vec::new(),
     };
     let done = writer.run();
@@ -88,6 +89,7 @@ pub(crate) fn records<'m>(
         mut out,
         sources,
         fields,
+        aliases,
         ..
     } = writer;
     if done.is_err() {
@@ -100,6 +102,7 @@ pub(crate) fn records<'m>(
         records: out,
         sources,
         fields,
+        aliases,
     }
 }
 
@@ -115,6 +118,7 @@ struct Writer<'m, 'b> {
     out: Vec<Record<SymbolFact>>,
     sources: Vec<Source<'m>>,
     fields: Vec<found::ClassFields<'m>>,
+    aliases: Vec<found::Alias<'m>>,
 }
 
 impl<'m> Writer<'m, '_> {
@@ -159,7 +163,13 @@ impl<'m> Writer<'m, '_> {
                         self.binders,
                         (&local, self.project),
                     );
-                    let found = values::records(&mut self.scan, statement, &reading, &self.out);
+                    let found = values::records(
+                        &mut self.scan,
+                        statement,
+                        &reading,
+                        &self.out,
+                        &mut self.aliases,
+                    );
                     self.out.extend(found);
                 }
                 _ => {}
