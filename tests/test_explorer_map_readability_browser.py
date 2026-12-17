@@ -3,11 +3,10 @@
 # SPDX-License-Identifier: MIT
 """The map keeps its card text readable and its frames apart when the system is large."""
 
-import json
 from pathlib import Path
 
 import pytest
-from studio_dataset import open_studio, publish, studio, topology
+from studio_dataset import open_studio, publish, studio, topology, two_folder_snapshot
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
 
@@ -77,69 +76,6 @@ def test_discovery_opens_at_system_and_finds_a_language(tmp_path: Path, with_gap
         page.wait("document.querySelector('.ak-focus-card')?.innerText.includes('main.ts')")
         page.evaluate("document.querySelector('.ak-connection-toolbar button').click()")
         page.wait(f"{overview} !== null")
-
-
-def two_folder_snapshot(tmp_path: Path) -> Path:
-    part = "service"
-    return publish(
-        tmp_path,
-        {
-            "version": 1,
-            "observed_only": True,
-            "complete": True,
-            "truncated": False,
-            "coverage": [{"part": part, "states": {"source_calls": "partial"}}],
-            "components": [],
-            "modules": [],
-            "edges": [],
-            "explorer": [
-                {
-                    "part": part,
-                    "language": "python",
-                    "files": [
-                        {"module": f"{part}.m{i}", "path": f"{'api' if i < 8 else 'db'}/m{i}.py"}
-                        for i in range(204)
-                    ]
-                    + [{"module": "entry", "path": "main.py"}],
-                    "imports": [
-                        {
-                            "id": f"{part}-import-{i}",
-                            "source_module": f"{part}.m{i}",
-                            "target_module": f"{part}.m9",
-                            "resolution": "local",
-                            "evidence_class": "FACT",
-                            "evidence_ids": [],
-                        }
-                        for i in range(5, 9)
-                    ],
-                    "symbols": [
-                        {
-                            "id": f"{part}-fn-{i}",
-                            "kind": "function",
-                            "module": f"{part}.m{i}",
-                            "qualified_name": f"{part}.m{i}.run",
-                            "evidence_ids": [],
-                        }
-                        for i in (6, 7)
-                    ],
-                    "calls": [
-                        {
-                            "id": f"{part}-call",
-                            "source_definition_id": f"{part}-fn-6",
-                            "source_module": f"{part}.m6",
-                            "target_definition_id": f"{part}-fn-7",
-                            "expression": "run()",
-                            "targets": [f"{part}.m7.run"],
-                            "status": "resolved",
-                            "candidates_truncated": False,
-                            "evidence_ids": [],
-                        }
-                    ],
-                }
-            ],
-        },
-        verified=False,
-    )
 
 
 def test_discovery_draws_directory_imports_and_keeps_internal_evidence(tmp_path: Path) -> None:
@@ -232,83 +168,6 @@ def test_discovery_draws_directory_imports_and_keeps_internal_evidence(tmp_path:
         page.evaluate("""[...document.querySelectorAll('.atlas button')]
             .find(b => b.textContent.includes('Inspect in Explore')).click()""")
         page.wait("document.querySelector('#selection-details')?.innerText.includes('service.m6')")
-
-
-def test_a_history_jump_during_a_scope_load_keeps_its_focus(tmp_path: Path) -> None:
-    """A jump that arrives between a scope load and the effects of that load must still restore."""
-    with studio(tmp_path, two_folder_snapshot(tmp_path)) as (page, url):
-        open_studio(page, url)
-        overview = "document.querySelector('.ak-discovery')"
-        page.wait(f"{overview} !== null")
-        page.evaluate(f"{overview}.querySelector('input').focus()")
-        page.send("Input.insertText", text="m6.py")
-        page.wait(f"{overview}.querySelectorAll('li button').length === 1")
-        page.evaluate(f"{overview}.querySelector('li button').click()")
-        page.wait("document.querySelector('.ak-focus-card')?.innerText.includes('m6.py')")
-        focused = page.evaluate("history.state")
-        page.evaluate("document.querySelector('.ak-connection-toolbar button').click()")
-        folder = f"{overview}?.querySelector('[data-kind=directory] button')"
-        page.wait(f"!!{folder}")
-        page.evaluate(f"{folder}.focus()")
-        page.press("Enter")
-        crumbs = "document.querySelector('#scope-breadcrumbs button')"
-        page.wait(f"{crumbs} !== null")
-        page.evaluate("history.back()")
-        page.wait(f"{crumbs} === null && {overview} !== null")
-        # A slow machine makes React yield between a commit and the effects of that commit. The
-        # observer runs at that point, like a second click on Back that arrives in the gap.
-        page.send("Emulation.setCPUThrottlingRate", rate=20)
-        page.evaluate(
-            f"""(() => {{
-                const observer = new MutationObserver(() => {{
-                    if (!{crumbs} || {overview}) return;
-                    observer.disconnect();
-                    window.jumped = true;
-                    dispatchEvent(new PopStateEvent('popstate', {{state: {json.dumps(focused)}}}));
-                }});
-                observer.observe(document.body, {{childList: true, subtree: true}});
-            }})()"""
-        )
-        page.evaluate("history.forward()")
-        page.wait("window.jumped === true", timeout=120)
-        page.send("Emulation.setCPUThrottlingRate", rate=1)
-        page.wait("document.querySelector('.ak-focus-card')?.innerText.includes('m6.py')")
-
-
-def test_a_history_jump_before_a_visit_is_recorded_replaces_that_record(tmp_path: Path) -> None:
-    """A jump that arrives between the commit of a scope and its record must not add an entry."""
-    with studio(tmp_path, two_folder_snapshot(tmp_path)) as (page, url):
-        open_studio(page, url)
-        overview = "document.querySelector('.ak-discovery')"
-        page.wait(f"{overview} !== null")
-        page.wait("typeof history.state === 'string'")
-        start = page.evaluate("history.state")
-        page.evaluate(
-            "window.pushes = 0; const push = history.pushState.bind(history);"
-            "history.pushState = (...args) => { window.pushes += 1; return push(...args); }"
-        )
-        crumbs = "document.querySelector('#scope-breadcrumbs button')"
-        page.send("Emulation.setCPUThrottlingRate", rate=20)
-        page.evaluate(
-            f"""(() => {{
-                const observer = new MutationObserver(() => {{
-                    if (!{crumbs} || {overview}) return;
-                    observer.disconnect();
-                    window.jumped = true;
-                    dispatchEvent(new PopStateEvent('popstate', {{state: {json.dumps(start)}}}));
-                }});
-                observer.observe(document.body, {{childList: true, subtree: true}});
-            }})()"""
-        )
-        folder = f"{overview}?.querySelector('[data-kind=directory] button')"
-        page.evaluate(f"{folder}.focus()")
-        page.press("Enter")
-        page.wait("window.jumped === true", timeout=120)
-        page.send("Emulation.setCPUThrottlingRate", rate=1)
-        page.wait(f"{overview} !== null && {crumbs} === null")
-        painted = "new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))"
-        page.evaluate(painted)
-        assert page.evaluate("window.pushes") == 0
 
 
 @pytest.mark.parametrize("sparse", [False, True])

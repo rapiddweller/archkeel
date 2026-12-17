@@ -284,3 +284,66 @@ def publish_target_tree(folder: Path, documents: dict[str, Row], core_binary: Pa
         snapshot, folder, SnapshotIdentity("rev", "policy", "source"), result
     )
     return snapshot
+
+
+def two_folder_snapshot(tmp_path: Path) -> Path:
+    part = "service"
+    return publish(
+        tmp_path,
+        {
+            "version": 1,
+            "observed_only": True,
+            "complete": True,
+            "truncated": False,
+            "coverage": [{"part": part, "states": {"source_calls": "partial"}}],
+            "components": [],
+            "modules": [],
+            "edges": [],
+            "explorer": [
+                {
+                    "part": part,
+                    "language": "python",
+                    "files": [
+                        {"module": f"{part}.m{i}", "path": f"{'api' if i < 8 else 'db'}/m{i}.py"}
+                        for i in range(204)
+                    ]
+                    + [{"module": "entry", "path": "main.py"}],
+                    "imports": [
+                        {
+                            "id": f"{part}-import-{i}",
+                            "source_module": f"{part}.m{i}",
+                            "target_module": f"{part}.m9",
+                            "resolution": "local",
+                            "evidence_class": "FACT",
+                            "evidence_ids": [],
+                        }
+                        for i in range(5, 9)
+                    ],
+                    "symbols": [
+                        {
+                            "id": f"{part}-fn-{i}",
+                            "kind": "function",
+                            "module": f"{part}.m{i}",
+                            "qualified_name": f"{part}.m{i}.run",
+                            "evidence_ids": [],
+                        }
+                        for i in (6, 7)
+                    ],
+                    "calls": [
+                        {
+                            "id": f"{part}-call",
+                            "source_definition_id": f"{part}-fn-6",
+                            "source_module": f"{part}.m6",
+                            "target_definition_id": f"{part}-fn-7",
+                            "expression": "run()",
+                            "targets": [f"{part}.m7.run"],
+                            "status": "resolved",
+                            "candidates_truncated": False,
+                            "evidence_ids": [],
+                        }
+                    ],
+                }
+            ],
+        },
+        verified=False,
+    )
