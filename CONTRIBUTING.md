@@ -180,6 +180,14 @@ owns line rules and `collection/source` owns source reads. A helper that one cra
 file, directory or crate is named `util`, `utils`, `common`, `helper`, `helpers`, `misc` or
 `shared`.
 
+Test code does not live beside implementation code. `<crate>/src/` holds implementation only.
+A unit test that needs private access lives in `<crate>/tests/unit/<path below src>`. The module
+that it tests attaches it with `#[cfg(test)] #[path = "<relative path>"] mod tests;`, so no
+visibility changes. A test that uses only the public API is an integration test in
+`<crate>/tests/*.rs`. Test fixtures live in `<crate>/tests/fixtures/`. File and identifier names
+state their meaning, not a version number such as `v6`. A wire word such as the marker
+`archkeel-contract-6` stays as data.
+
 ## Browser assets
 
 Run `make schemas` after a schema source changes. It regenerates the Rust schemas first, then the

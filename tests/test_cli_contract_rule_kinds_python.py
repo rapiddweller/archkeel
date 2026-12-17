@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """The rule kinds `unused_public`, `interface_boundary`, `forbidden_construct` over marker-6 trees.
 
-The Contract owner's `eval/src/rule_kind_tests.rs` covers 11 of the 13 kinds over a frozen
+The Contract owner's `eval/tests/unit/rule_kind_tests.rs` covers 11 of the 13 kinds over a frozen
 TypeScript reply. That reply gives no construct, usage or publication facts. These three kinds
 need a collector that states them, so each runs here through the real `archkeel validate` with the
 Python collector and a marker-6 tree (a root node and two component nodes). Each kind has a PASS,
