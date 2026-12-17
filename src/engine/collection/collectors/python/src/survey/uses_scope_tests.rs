@@ -5,6 +5,58 @@
 use crate::survey::targets::tests::surveyed;
 
 #[test]
+fn a_loaded_namespace_package_exposes_its_scanned_children() {
+    let found = surveyed(&[
+        ("src/app/lib.py", ""),
+        ("src/app/other.py", ""),
+        ("src/app/writer.py", "__import__('app.lib').f = 1\n"),
+    ]);
+    assert_eq!(
+        found.opaque_surface,
+        ["app.lib", "app.other", "app.writer"]
+            .map(String::from)
+            .into()
+    );
+}
+
+#[test]
+fn a_package_binding_and_a_child_of_the_same_name_keep_both_targets() {
+    let found = surveyed(&[
+        ("src/app/__init__.py", ""),
+        ("src/app/lib.py", ""),
+        ("src/app/api/__init__.py", "import app.lib as item\n"),
+        ("src/app/api/item.py", ""),
+        (
+            "src/app/client.py",
+            "from app.api import item\nprint(item)\n",
+        ),
+    ]);
+    assert_eq!(
+        found.opaque_surface,
+        ["app.api.item", "app.lib"].map(String::from).into()
+    );
+}
+
+#[test]
+fn a_long_written_chain_keeps_the_module_not_the_facade() {
+    let found = surveyed(&[
+        ("src/app/__init__.py", ""),
+        ("src/app/lib.py", ""),
+        ("src/app/a.py", "import app.lib as item\n"),
+        ("src/app/b.py", "from app.a import item\n"),
+        ("src/app/c.py", "from app.b import item\n"),
+        ("src/app/d.py", "from app.c import item\n"),
+        ("src/app/e.py", "from app.d import item\n"),
+        ("src/app/f.py", "from app.e import item\n"),
+        ("src/app/g.py", "from app.f import item\n"),
+        ("src/app/h.py", "from app.g import item\n"),
+        ("src/app/i.py", "from app.h import item\n"),
+        ("src/app/client.py", "from app.i import item\nprint(item)\n"),
+    ]);
+    assert_eq!(found.opaque_surface, ["app.lib".to_owned()].into());
+}
+
+#[test]
 fn import_and_local_bindings_are_decided_in_the_write_scope() {
     // AD-2260: a parameter or loop target does not show its runtime value.
     for (writer, expected) in [

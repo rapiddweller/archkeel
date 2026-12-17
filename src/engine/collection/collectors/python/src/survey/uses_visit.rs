@@ -7,14 +7,16 @@
 
 use archkeel_facts::vocab::RouteWithheld;
 use ruff_python_ast::visitor::{self, Visitor};
-use ruff_python_ast::{Comprehension, Expr, ExprAttribute, ExprCall, ExprContext, Stmt};
+use ruff_python_ast::{Comprehension, Expr, ExprAttribute, ExprContext, Stmt};
 use ruff_text_size::Ranged;
 
 use super::super::module_scopes::{
-    definition, own_state_cause, own_state_receiver, resolve, unbounded_receiver, Resolved, Scope,
+    definition, own_state_cause, own_state_receiver, owner, resolve, unbounded_receiver, Resolved,
+    Scope,
 };
 use super::super::statement;
-use super::state::{Binding, Local, Site, Uses, NAMESPACE};
+use super::proof::Origin;
+use super::state::{Local, Site, Uses, NAMESPACE};
 use crate::module::{import_bindings, Module};
 
 impl Uses<'_, '_> {
@@ -40,66 +42,65 @@ impl Uses<'_, '_> {
         }
         self.scopes.pop();
     }
+
+    fn bindings(&self, name: &str) -> &[Origin<'_>] {
+        let Some(origins) = self.names.get(name) else {
+            return &[];
+        };
+        // A nested import cannot replace the sole module binding. A global declaration vetoes sole.
+        if origins.len() > 1 && owner(&self.scopes, name) == Some(0) {
+            if let Some(binding) = origins.iter().find(|origin| origin.sole) {
+                return std::slice::from_ref(binding);
+            }
+        }
+        origins
+    }
+
     fn denotes(&self, expr: &Expr) -> Vec<String> {
         match expr {
             Expr::Name(node) => {
-                let kinds = self.names.get(node.id.as_str());
-                kinds
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|kind| self.name(kind))
-                    .collect()
+                let mut targets = Vec::new();
+                for origin in self.bindings(node.id.as_str()) {
+                    self.scan.module_values(origin, &mut targets);
+                }
+                targets
             }
             Expr::Attribute(node) => self
                 .denotes(&node.value)
                 .into_iter()
                 .map(|module| format!("{module}.{}", node.attr.as_str()))
-                .filter(|child| self.scan.modules.contains(child.as_str()))
+                .filter(|child| self.scan.contains(child))
                 .collect(),
-            Expr::Call(call) => literal_import(call)
-                .filter(|name| self.scan.modules.contains(name))
-                .map(str::to_owned)
+            Expr::Call(call) => self
+                .loads
+                .get(&call.range())
+                .filter(|name| self.scan.contains(name))
+                .cloned()
                 .into_iter()
                 .collect(),
             _ => Vec::new(),
         }
     }
 
-    fn name(&self, kind: &Binding<'_>) -> Option<String> {
-        match kind {
-            Binding::Module(module) => Some((*module).to_owned()),
-            Binding::Attribute(anchor, symbol) => self.scan.module_value(anchor, symbol, 0),
-        }
-    }
-
     fn by_import(&self, expr: &Expr) -> bool {
         let Expr::Name(node) = expr else { return false };
-        self.names
-            .get(node.id.as_str())
-            .into_iter()
-            .flatten()
-            .any(|kind| matches!(kind, Binding::Attribute(..)))
+        self.bindings(node.id.as_str())
+            .iter()
+            .any(|origin| origin.symbol.is_some())
     }
 
-    fn escape(
-        &mut self,
-        possible: Vec<String>,
-        exact: Vec<String>,
-        kind: RouteWithheld,
-        expr: &Expr,
-    ) {
-        self.found
-            .modules
-            .extend(possible.iter().flat_map(|name| self.scan.below(name)));
+    fn possible_escape(&mut self, names: &[String], expr: &Expr) {
+        let affected = names.iter().flat_map(|name| self.scan.below(name));
         // A literal load already has its own receipt.
-        if !matches!(expr, Expr::Call(_)) {
-            self.found.unmeasured.extend(
-                possible
-                    .iter()
-                    .filter(|name| !exact.contains(name))
-                    .flat_map(|name| self.scan.below(name)),
-            );
+        for module in affected {
+            if !matches!(expr, Expr::Call(_)) {
+                self.found.unmeasured.insert(module.clone());
+            }
+            self.found.modules.insert(module);
         }
+    }
+
+    fn escape(&mut self, exact: &[String], kind: RouteWithheld, expr: &Expr) {
         let affected: Vec<_> = exact
             .iter()
             .flat_map(|name| self.scan.below(name))
@@ -168,13 +169,13 @@ impl Uses<'_, '_> {
                 RouteWithheld::EscapedWrite
             };
             if kind == RouteWithheld::EscapedWrite && !self.exact_receiver(&node.value, expr) {
-                self.escape(base, Vec::new(), kind, expr);
+                self.possible_escape(&base, expr);
                 self.record_operation(expr, kind, Vec::new());
             } else {
-                self.escape(Vec::new(), base, kind, expr);
+                self.escape(&base, kind, expr);
             }
         } else if !child.is_empty() {
-            self.escape(Vec::new(), child, RouteWithheld::EscapedChildModule, expr);
+            self.escape(&child, RouteWithheld::EscapedChildModule, expr);
         }
         true
     }
@@ -187,10 +188,6 @@ impl Uses<'_, '_> {
         self.assignment_target == Some(target.range())
             && self.local.get(name) == Some(&Local::Import)
             && resolve(&self.scopes, name) == Resolved::Imported
-            && matches!(
-                self.names.get(name).map(Vec::as_slice),
-                Some([Binding::Module(_)])
-            )
     }
 
     fn foreign_value_write(&mut self, node: &ExprAttribute, expr: &Expr) {
@@ -239,10 +236,9 @@ impl Uses<'_, '_> {
         let Some([binding]) = self.names.get(name).map(Vec::as_slice) else {
             return false;
         };
-        self.binders.count(name) == Some(1)
-            && self
-                .name(binding)
-                .is_some_and(|module| self.scan.modules.contains(module.as_str()))
+        binding.symbol.is_none()
+            && self.binders.count(name) == Some(1)
+            && self.scan.lookup.names.contains(binding.target)
     }
 
     fn learn(&mut self, stmt: &Stmt, introduced: &mut Vec<String>) {
@@ -343,29 +339,14 @@ impl<'a> Visitor<'a> for Uses<'_, '_> {
                 RouteWithheld::EscapedValue
             };
             // A load alone does not hand its result on; the loader has its own receipt.
-            let exact = match expr {
-                Expr::Call(_) => Vec::new(),
-                Expr::Name(node) if node.ctx != ExprContext::Load => Vec::new(),
-                _ => self.denotes(expr),
-            };
-            self.escape(bare, exact, kind, expr);
+            if matches!(expr, Expr::Call(_))
+                || matches!(expr, Expr::Name(node) if !node.ctx.is_load())
+            {
+                self.possible_escape(&bare, expr);
+            } else {
+                self.escape(&bare, kind, expr);
+            }
         }
         visitor::walk_expr(self, expr);
-    }
-}
-
-/// The module that `importlib.import_module("m")` or `__import__("m")` names.
-fn literal_import(call: &ExprCall) -> Option<&str> {
-    let name = match &*call.func {
-        Expr::Name(node) => node.id.as_str(),
-        Expr::Attribute(node) => node.attr.as_str(),
-        _ => return None,
-    };
-    if name != "import_module" && name != "__import__" {
-        return None;
-    }
-    match call.arguments.args.first()? {
-        Expr::StringLiteral(text) => Some(text.value.to_str()),
-        _ => None,
     }
 }

@@ -26,8 +26,13 @@ use ruff_text_size::{Ranged, TextRange};
 use crate::module::Module;
 
 use super::super::binders::Binders;
-/// The module and the symbol that an import names.
-pub(in crate::survey) type Origin<'m> = (&'m str, Option<&'m str>);
+/// A written import target and whether it is the sole binding at module scope.
+#[derive(Clone, Copy)]
+pub(in crate::survey) struct Origin<'m> {
+    pub target: &'m str,
+    pub symbol: Option<&'m str>,
+    pub sole: bool,
+}
 
 /// The classes of the scan whose own state is not proven, by module and class name.
 #[derive(Default)]
@@ -122,7 +127,11 @@ impl Reads {
         }
         let mut owner = None;
         for class in &self.constructions {
-            let [(target, Some(symbol))] = imports.get(&(caller, class.as_str()))?.as_slice()
+            let [Origin {
+                target,
+                symbol: Some(symbol),
+                ..
+            }] = imports.get(&(caller, class.as_str()))?.as_slice()
             else {
                 return None;
             };
@@ -336,7 +345,7 @@ pub(super) fn unproven<'m>(
     let mut importers: HashMap<&str, Vec<&str>> = HashMap::new();
     let mut symbols: HashMap<&str, HashSet<&str>> = HashMap::new();
     for ((importer, _), targets) in imports {
-        for (target, symbol) in targets {
+        for Origin { target, symbol, .. } in targets {
             importers.entry(target).or_default().push(importer);
             symbols
                 .entry(target)

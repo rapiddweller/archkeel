@@ -48,8 +48,8 @@ def test_windows_skip_unrelated_frame_data_and_keep_cursor_order(tmp_path: Path)
         return row
 
     db.row_factory = measure
-    first = read_windows(db, tmp_path, {"limit": 2}, {}, None)
-    last = read_windows(db, tmp_path, {"cursor": first["next_cursor"]}, {}, None)
+    first = read_windows(db, tmp_path, {"limit": 2}, {}, "snap", None)
+    last = read_windows(db, tmp_path, {"cursor": first["next_cursor"]}, {}, "snap", None)
     assert [item["window"]["id"] for item in first["items"] + last["items"]] == ["a", "m", "z"]
     assert first["total"] == last["total"] == 3 and last["next_cursor"] is None
     assert sum(sizes) < 2000
