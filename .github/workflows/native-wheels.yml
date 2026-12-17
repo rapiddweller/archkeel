@@ -119,6 +119,22 @@ jobs:
         with:
           node-version: "22"
 
+      - name: Identify the wheel build environment
+        id: wheel-cache
+        run: |
+          test -n "${ImageVersion:-}"
+          echo "image=$ImageVersion" >> "$GITHUB_OUTPUT"
+          echo "tags=$(git for-each-ref --format='%(objectname) %(refname)' refs/tags | shasum -a 256 | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the wheel build
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src/engine/target
+          key: wheel-macos-v1-${{ runner.arch }}-${{ steps.wheel-cache.outputs.image }}-${{ github.sha }}-${{ steps.wheel-cache.outputs.tags }}
+
       - name: Build the Studio assets
         run: make studio-ui-generate
 
