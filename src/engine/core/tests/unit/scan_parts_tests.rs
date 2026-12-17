@@ -396,6 +396,7 @@ fn three_part_size_repo(name: &str) -> super::tests::Scratch {
     fs::write(root.join("gamma/src/g/__init__.py"), "").unwrap();
     fs::write(root.join("gamma/src/g/z.py"), "def run():\n    return 3\n").unwrap();
     fs::write(root.join("alpha/src/a/bad.py"), [0xff_u8, 0xfe_u8, 0x00_u8]).unwrap();
+    fs::write(root.join("gamma/src/g/large.py"), "# line\n".repeat(150)).unwrap();
 
     let mut shop = node(&root, ".archkeel.json");
     let rules = shop["rules"].as_array_mut().unwrap();
@@ -403,6 +404,8 @@ fn three_part_size_repo(name: &str) -> super::tests::Scratch {
         ("SIZE-LENIENT", "**/*.py", 50),
         ("SIZE-STRICT", "**/*.py", 1),
         ("SIZE-ALPHA", "alpha/**/*.py", 50),
+        ("SIZE-100", "gamma/src/g/large.py", 100),
+        ("SIZE-200", "gamma/src/g/large.py", 200),
     ] {
         rules.push(json!({
             "id": id,
@@ -418,7 +421,7 @@ fn three_part_size_repo(name: &str) -> super::tests::Scratch {
     root
 }
 
-/// Deterministic counter proof on a 3-part system with 3 file-size rules (2 unique scopes) and
+/// Deterministic counter proof on a 3-part system with 5 file-size rules (3 unique scopes) and
 /// an unreadable (invalid UTF-8) file.
 #[test]
 fn a_three_part_system_run_loads_contract_parts_repo_and_file_sizes_once() {
@@ -450,24 +453,23 @@ fn a_three_part_system_run_loads_contract_parts_repo_and_file_sizes_once() {
         (frame, deltas)
     });
     // 1 tree assembly, 1 part discovery, 1 root read, 1 root_of, 1 survey, 1 git head, 1 git dirty,
-    // 2 unique `(include, exclude)` scopes across 3 rules & 3 parts.
-    assert_eq!(deltas.0..=deltas.6, 1..=1, "{deltas:?}");
+    // 3 unique `(include, exclude)` scopes across 5 rules & 3 parts.
     assert_eq!(
         (deltas.0, deltas.1, deltas.2, deltas.3, deltas.4, deltas.5, deltas.6, deltas.7),
-        (1, 1, 1, 1, 1, 1, 1, 2)
+        (1, 1, 1, 1, 1, 1, 1, 3)
     );
     let lenient = &frame["file_sizes"]["SIZE-LENIENT"];
     let unique_files = lenient["lines"].as_object().unwrap().len()
         + lenient["unreadable"].as_array().unwrap().len();
     assert_eq!(deltas.8, unique_files);
-    assert_eq!(
-        (
-            &frame["file_sizes"]["SIZE-LENIENT"]["max_lines"],
-            &frame["file_sizes"]["SIZE-STRICT"]["max_lines"],
-            &frame["file_sizes"]["SIZE-ALPHA"]["max_lines"],
-        ),
-        (&json!(50), &json!(1), &json!(50))
-    );
+    let strict = &frame["file_sizes"]["SIZE-100"]["lines"];
+    assert_eq!(strict["gamma/src/g/large.py"], 150);
+    assert_eq!(strict, &frame["file_sizes"]["SIZE-200"]["lines"]);
+    assert_eq!(verdict(&frame, "SIZE-100"), &json!("FAIL"));
+    assert_eq!(verdict(&frame, "SIZE-200"), &json!("PASS"));
+    for (id, max) in [("SIZE-LENIENT", 50), ("SIZE-STRICT", 1), ("SIZE-ALPHA", 50)] {
+        assert_eq!(frame["file_sizes"][id]["max_lines"], max);
+    }
     for rule_id in ["SIZE-LENIENT", "SIZE-STRICT", "SIZE-ALPHA"] {
         let unreadable = frame["file_sizes"][rule_id]["unreadable"]
             .as_array()
@@ -477,16 +479,14 @@ fn a_three_part_system_run_loads_contract_parts_repo_and_file_sizes_once() {
             "{rule_id}: {unreadable:?}"
         );
     }
-    assert_eq!(
-        (
-            verdict(&frame, "SIZE-STRICT"),
-            verdict(&frame, "SIZE-LENIENT"),
-            verdict(&frame, "SIZE-ALPHA"),
-        ),
-        (&json!("FAIL"), &json!("UNKNOWN"), &json!("UNKNOWN"))
-    );
+    for (id, expected) in [
+        ("SIZE-STRICT", "FAIL"),
+        ("SIZE-LENIENT", "FAIL"),
+        ("SIZE-ALPHA", "UNKNOWN"),
+    ] {
+        assert_eq!(verdict(&frame, id), &json!(expected));
+    }
 }
-
 #[test]
 fn a_broken_root_contract_refuses_system_with_human_readable_reason() {
     let root = repo("system-broken-root");

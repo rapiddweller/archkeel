@@ -19,6 +19,36 @@ fn lines(paths: &[&str]) -> BTreeMap<String, u64> {
 }
 
 #[test]
+fn one_inventory_is_assessed_against_the_current_contract_limit() {
+    let sizes = archkeel_facts::data::file_sizes::FileSizes {
+        lines: BTreeMap::from([("src/large.ts".to_owned(), 150)]),
+        unreadable: vec!["src/bad.ts".to_owned()],
+        listing_error: None,
+    };
+    for (max, expected_findings) in [(100, 1), (200, 0)] {
+        let mut nodes = crate::directory_tree_tests::authorized();
+        nodes[0].1["rules"] = serde_json::json!([crate::rule_kind_tests::rule(
+            "R",
+            "limit",
+            serde_json::json!({"metric": "physical_lines", "unit": "file", "source": {"include": ["src/**"]}, "max": max})
+        )]);
+        let model = crate::directory_tree_tests::model_set(&nodes, "src", |_| {}, |s| s);
+        let spec = model
+            .contract()
+            .rules()
+            .iter()
+            .find_map(|rule| match rule {
+                Rule::Limit(spec) => Some(spec),
+                _ => None,
+            })
+            .unwrap();
+        let found = assess(spec, Some(&sizes), None);
+        assert_eq!(found.files.len(), expected_findings);
+        assert_eq!(found.holds.len(), 1);
+    }
+}
+
+#[test]
 fn a_file_without_one_owner_is_unattributed_and_never_dropped() {
     let selected = lines(&["own", "mixed", "split", "none", "plain"]);
     let rows = [
@@ -57,7 +87,6 @@ fn the_model_run_publishes_a_denominator_that_adds_up() {
             settings.with_file_sizes(BTreeMap::from([(
                 "R".to_owned(),
                 archkeel_facts::data::file_sizes::FileSizes {
-                    max_lines: 500,
                     lines: lines(&["src/data/local.ts", "src/data/remote.ts", "src/stray.ts"]),
                     unreadable: vec!["src/bad.ts".to_owned()],
                     listing_error: None,

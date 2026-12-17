@@ -337,7 +337,7 @@ pub(crate) fn file_sizes(
     contract: &Usable,
     max_bytes: u64,
 ) -> FileSizeInventory {
-    let rules: Vec<(&str, &[String], &[String], u64)> = contract
+    let rules: Vec<(&str, &[String], &[String])> = contract
         .root
         .rules()
         .iter()
@@ -346,7 +346,6 @@ pub(crate) fn file_sizes(
                 rule.head().id().as_text(),
                 rule.source().include().as_slice(),
                 rule.source().exclude().as_slice(),
-                *rule.max(),
             )),
             _ => None,
         })

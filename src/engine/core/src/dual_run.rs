@@ -359,7 +359,7 @@ pub(crate) fn evaluate(run: Run, clock: Option<&PhaseClock>) -> Result<Evaluated
         connectors,
         measures,
         measures_state: (!joined.ids.is_empty()).then_some("NOT_MEASURED"),
-        file_sizes,
+        file_sizes: frame_parts::published_file_sizes(engine.usable(), &file_sizes),
         topology,
         explain,
         rule_rationales: engine

@@ -201,7 +201,9 @@ def summary(path: Path, status: int, log: str) -> list[str]:
     lines.append("  next: fix each violation." if found else "  next: none.")
     lines += unknown_causes(frames)
     lines += written_sites(frames)
-    lines += sizes(result.get("file_sizes", {}))
+    lines += sizes(
+        result.get("file_sizes", {}), result.get("details", {}), result.get("violations", {})
+    )
     lines += hotspots(frames)
     lines += cycles(frames)
     lines.append(footer)

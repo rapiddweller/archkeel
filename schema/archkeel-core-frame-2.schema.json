@@ -225,7 +225,7 @@
         "file_sizes": {
           "type": "object",
           "additionalProperties": {
-            "$ref": "#/$defs/FileSizes"
+            "$ref": "#/$defs/PublishedFileSizes"
           }
         },
         "topology": {
@@ -4711,14 +4711,13 @@
       "description": "The counts of one complete source inventory.",
       "additionalProperties": false
     },
-    "FileSizes": {
+    "PublishedFileSizes": {
       "type": "object",
       "properties": {
         "max_lines": {
           "type": "integer",
           "format": "uint64",
-          "minimum": 0,
-          "description": "The limit from the rule that selected these files."
+          "minimum": 0
         },
         "lines": {
           "type": "object",
