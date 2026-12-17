@@ -44,7 +44,7 @@
         "scan.use_discovery"
       ],
       "types": ["CoreError", "CoreFrame", "CoreRefused", "EditInput", "ProjectRoot", "RevisionUnavailable", "ScanOptions"],
-      "constants": ["AUTHORIZATION", "INITIAL_REVISION", "INSTALL_COMMAND", "INSTALL_COMMAND_PIP", "OUTCOME_TABLE"]
+      "constants": ["AUTHORIZATION", "INITIAL_REVISION", "INSTALL_COMMAND", "OUTCOME_TABLE"]
     },
     {
       "component": "shell-publish",

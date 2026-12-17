@@ -49,6 +49,8 @@ def test_a_rule_with_links_and_owned_windows_shows_the_published_count() -> None
     [
         _publication("R", 2, 2) + _publication("S", 1, 1),  # owned count, not the link count
         _publication("R", 1, 2) + _publication("S", 1, 1),  # more open than linked
+        _publication("R", 1, 0) + _publication("S", 1, 1),  # a linked open window shown as closed
+        _publication("R", 1, 1) + _publication("S", 1, 0),  # an owned open window shown as closed
         _publication("R", 1, 1),  # a rule with windows is not published
         _publication("R", 1, 1) + _publication("S", 1, 1) + _publication("T", 0, 0),
         _publication("R", 1, 1) + _publication("R", 1, 1) + _publication("S", 1, 1),
