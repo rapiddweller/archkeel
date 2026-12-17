@@ -16,7 +16,8 @@ use crate::requires::requires_aliases::ReexportAliases;
 #[derive(Default)]
 pub(crate) struct UsesAudit {
     held_uses: HashMap<String, &'static str>,
-    held_sites: HashMap<String, &'static str>,
+    // A site hold keeps the producer's diagnosis: another row at the same site inherits it.
+    held_sites: HashMap<String, String>,
     pub(crate) decisions: Vec<AccessDecision>,
 }
 
@@ -27,22 +28,25 @@ impl UsesAudit {
             .or_insert(reason);
     }
 
-    pub(crate) fn hold_sites(&mut self, evidence: &[String], reason: &'static str) {
+    pub(crate) fn hold_sites(&mut self, evidence: &[String], reason: &str) {
         for id in evidence {
-            self.held_sites.entry(id.clone()).or_insert(reason);
+            self.held_sites
+                .entry(id.clone())
+                .or_insert_with(|| reason.to_owned());
         }
     }
 
-    pub(crate) fn hold_for(&self, decision: &AccessDecision) -> Option<&'static str> {
+    pub(crate) fn hold_for(&self, decision: &AccessDecision) -> Option<&str> {
         self.held_uses
             .get(&decision.source_component)
+            .copied()
             .or_else(|| {
                 decision
                     .evidence
                     .iter()
                     .find_map(|id| self.held_sites.get(id))
+                    .map(String::as_str)
             })
-            .copied()
     }
 
     pub(crate) fn hold_profile(&mut self, model: &Model, graph: &Graph, reason: &'static str) {
@@ -67,10 +71,14 @@ impl UsesAudit {
         reason: &'static str,
         diagnosis: Option<&str>,
     ) {
+        let explained = match diagnosis {
+            Some(detail) => format!("{reason}: {detail}"),
+            None => reason.to_owned(),
+        };
         if ev.is_empty() {
             self.hold_comp(source, reason);
         }
-        self.hold_sites(ev, reason);
+        self.hold_sites(ev, &explained);
         self.decisions.push(AccessDecision {
             rule: rule_id.to_owned(),
             verdict: AccessVerdict::Undecided,
@@ -81,10 +89,7 @@ impl UsesAudit {
             observed_binding: None,
             contract_declaration: None,
             granted_operation: None,
-            reason: Some(match diagnosis {
-                Some(detail) => format!("{reason}: {detail}"),
-                None => reason.to_owned(),
-            }),
+            reason: Some(explained),
             uses_constrained: false,
         });
     }

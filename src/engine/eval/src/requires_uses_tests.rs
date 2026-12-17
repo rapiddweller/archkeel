@@ -461,6 +461,9 @@ mod written_uses_tests;
 #[path = "requires_projection_tests.rs"]
 mod projection_tests;
 
+#[path = "requires_held_site_tests.rs"]
+mod held_site_tests;
+
 #[test]
 fn typescript_structural_symbols_without_symbol_sites_holds_unknown_for_grant_uses() {
     let direct = json!({
