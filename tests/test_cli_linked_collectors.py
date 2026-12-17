@@ -89,7 +89,9 @@ def test_a_release_collector_panic_fails_the_whole_run(
     native = tmp_path / "src/engine"
     library = native / "collection/collectors/typescript/src/lib.rs"
     source = library.read_text(encoding="utf-8")
-    body = "    let collected = collect::gather(request,"
+    # The linked run reaches the collector through `typed_reply` (runner `producer.rs`); the
+    # streaming `reply` of the verification oracle holds a similar line and is not on this path.
+    body = "    let collected = collect::gather(request, provenance, mode, inventory)?;"
     assert source.count(body) == 1
     plant = (
         '    if request.resolver.tsconfig == "beta/tsconfig.json"\n'
