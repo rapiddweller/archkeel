@@ -63,6 +63,10 @@ jobs:
           UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/studio-venv
         run: make studio-ui-generate
 
+      # A dirty tree adds a local suffix to the wheel version, so the six wheels would differ.
+      - name: Check that the Studio generation left the tree clean
+        run: git diff --exit-code
+
       # The image sets the oldest glibc or musl of the wheel. JavaScript actions cannot run in it.
       - name: Build, check, install and run the wheel in the pinned image
         env:
@@ -143,6 +147,10 @@ jobs:
       - name: Build the Studio assets
         run: make studio-ui-generate
 
+      # A dirty tree adds a local suffix to the wheel version, so the six wheels would differ.
+      - name: Check that the Studio generation left the tree clean
+        run: git diff --exit-code
+
       - name: Build, check, install and run the wheel
         env:
           TAG: ${{ matrix.tag }}
@@ -214,6 +222,11 @@ jobs:
       - name: Build the Studio assets
         shell: bash
         run: make studio-ui-generate SHELL=bash
+
+      # A dirty tree adds a local suffix to the wheel version, so the six wheels would differ.
+      - name: Check that the Studio generation left the tree clean
+        shell: bash
+        run: git diff --exit-code
 
       - name: Build, check, install and run the wheel
         shell: bash
