@@ -87,11 +87,11 @@ impl<'r> Walk<'r> {
 
     pub(super) fn push(&mut self, kind: &'static str, detail: &str, node: &impl Ranged) {
         let trojan_horse = trojan_horse::form(kind, detail);
-        self.add(kind, detail, node, trojan_horse);
+        self.add(kind, detail, node, trojan_horse, None);
     }
 
     pub(super) fn push_text(&mut self, kind: &'static str, detail: &str, node: &impl Ranged) {
-        self.add(kind, detail, node, None);
+        self.add(kind, detail, node, None, None);
     }
 
     pub(super) fn add(
@@ -100,10 +100,12 @@ impl<'r> Walk<'r> {
         detail: &str,
         node: &impl Ranged,
         trojan_horse: Option<archkeel_facts::data::TrojanHorseForm>,
+        loader: Option<Loader>,
     ) {
         let enclosing = self.calls.last().or(self.stmts.last()).copied();
         self.found.push(Site {
             kind,
+            loader,
             detail: detail.to_owned(),
             range: node.range(),
             statement: Some(enclosing.unwrap_or_else(|| node.range())),
