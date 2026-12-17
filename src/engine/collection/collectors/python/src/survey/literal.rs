@@ -95,7 +95,7 @@ impl Proof {
     }
 
     /// The module that a call imports, when the proof covers its function and its argument.
-    pub(super) fn target(&self, call: &ExprCall, scopes: &[Scope]) -> Option<String> {
+    pub(super) fn target(&self, call: &ExprCall, scopes: &[Scope]) -> Option<(Loader, String)> {
         let loader = self.loader(&call.func, scopes)?;
         if self.shadowed(loader) {
             return None;
@@ -119,14 +119,12 @@ impl Proof {
             }
         }
         let name = args[0]?;
-        if loader == Loader::ImportModule {
-            return if text(name)?.starts_with('.') {
-                relative(name, args[1]?)
-            } else {
-                member(name)
-            };
-        }
-        dunder_target(&args)
+        let target = match loader {
+            Loader::ImportModule if text(name)?.starts_with('.') => relative(name, args[1]?),
+            Loader::ImportModule => member(name),
+            Loader::DunderImport => dunder_target(&args),
+        };
+        Some((loader, target?))
     }
 }
 

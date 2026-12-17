@@ -10,10 +10,10 @@ use std::collections::HashSet;
 use super::binders::Binders;
 use super::bound::Bound;
 use super::hazards::{
-    comprehension_trojans, reflect, sites_with_bindings, table, Site, LITERAL, RESOURCE_ANCHOR,
+    comprehension_trojans, reflect, sites_with_bindings, table, Site, RESOURCE_ANCHOR,
 };
 use super::imports::Written;
-use super::literal::Load;
+use super::literal::{Load, Loader};
 use crate::module::Module;
 
 #[cfg(test)]
@@ -91,15 +91,36 @@ pub(super) fn split(
             .into_iter()
             .chain(named)
         {
-            if site.kind == LITERAL || site.kind == RESOURCE_ANCHOR {
+            if site.kind == RESOURCE_ANCHOR {
+                // The anchor imports its package and returns a reader, not the module. It is no
+                // loader of the closed set of AD-1770 (AD-2231).
                 literals.push((
                     index,
                     Load {
                         scope: site.scope.item().to_owned(),
                         range: site.range,
-                        returns_module: site.kind == LITERAL,
+                        target: site.detail,
+                        fixed: false,
+                        returns_module: false,
+                    },
+                ));
+                continue;
+            }
+            if let Some(loader) = site.loader {
+                // The proof admits only an empty fromlist, so __import__ returns the root.
+                let returned = match loader {
+                    Loader::ImportModule => &site.detail,
+                    Loader::DunderImport => super::binders::first_part(&site.detail),
+                };
+                import.loads.insert(site.range, returned.to_owned());
+                literals.push((
+                    index,
+                    Load {
+                        scope: site.scope.item().to_owned(),
+                        range: site.range,
                         target: site.detail,
                         fixed: true,
+                        returns_module: true,
                     },
                 ));
                 continue;

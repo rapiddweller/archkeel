@@ -337,7 +337,7 @@ fn a_write_through_each_import_form_escapes_the_module() {
         "from app import lib as moved\nmoved.f = 1\n",
         "def go():\n    from app import lib\n    lib.f = 1\n",
         "import importlib\nimportlib.import_module('app.lib').f = 1\n",
-        "__import__('app.lib').f = 1\n",
+        "__import__('app.lib').lib.f = 1\n",
         "from app.lib import __dict__ as d\nd['f'] = 1\n",
     ] {
         assert_eq!(named(source), LIB, "{source}");
@@ -359,6 +359,8 @@ fn a_package_that_escapes_withholds_each_module_below_it() {
         "app.writer",
     ];
     assert_eq!(named("import app\ngetattr(app, 'lib').f = 1\n"), all);
+    // Without a fromlist, __import__ returns app, not app.lib.
+    assert_eq!(named("__import__('app.lib').f = 1\n"), all);
 }
 
 #[test]
