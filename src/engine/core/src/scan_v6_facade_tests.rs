@@ -192,8 +192,9 @@ fn python_alias_operand_routes_at_both_ports() {
         ("star-opaque", "from .models import *", "Opaque", "UNKNOWN"),
     ] {
         let source = format!("{import}\nElement: TypeAlias = {operand} | str");
+        let name = format!("alias-route-{name}");
         for facade in [false, true] {
-            super::literals::check_alias_import(name, &source, "Element", expected, facade);
+            super::literals::check_alias_import(&name, &source, "Element", expected, facade);
         }
     }
 }
