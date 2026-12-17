@@ -1,17 +1,30 @@
 <h1><img src="docs/assets/archkeel-mark.svg" alt="" height="28" align="absmiddle"> ArchKeel</h1>
 
-**Build software that holds together.**
+[![CI](https://github.com/rapiddweller/archkeel/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/rapiddweller/archkeel/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)
+[![Release](https://img.shields.io/github/v/release/rapiddweller/archkeel)](https://github.com/rapiddweller/archkeel/releases)
+[![Python](https://img.shields.io/python/required-version-toml?tomlFilePath=https%3A%2F%2Fraw.githubusercontent.com%2Frapiddweller%2Farchkeel%2Fmain%2Fpyproject.toml)](https://github.com/rapiddweller/archkeel/blob/main/pyproject.toml)
+[![License](https://img.shields.io/github/license/rapiddweller/archkeel)](https://github.com/rapiddweller/archkeel/blob/main/LICENSE)
 
-**Measure deeply. Govern structurally.** Your architecture contract names owners, boundaries
-and interfaces. ArchKeel checks the implementation against that plan. It shows which line crosses
-a boundary, which permission is missing and where the evidence stops.
+**Architecture checks for coding agents.** An architecture contract names owners, boundaries and
+interfaces. ArchKeel checks the code against that contract. It shows which line crosses a boundary,
+which permission is missing and where the evidence stops.
+
+**Measure deeply. Govern structurally.** A ship has a general arrangement plan. The engine room can
+replace a pump behind the same connections without a new plan. A new pipe through a watertight
+bulkhead needs a review, even if the pump works. ArchKeel applies that rule to software:
+
+| Ship | ArchKeel |
+| --- | --- |
+| General arrangement plan | The contract: components, `responsibilities`, `provides`, `requires` |
+| The ship as built | Source code. Collectors read it, and Model derives the relationships. |
+| Survey record and inaccessible areas | Evidence: source sites and coverage gaps |
+| Inspection decision | Eval decides PASS, CONDITIONAL PASS, FAIL or UNKNOWN. |
 
 <a href="https://archkeel.com/studio/"><img src="docs/assets/archkeel-vessel.webp" alt="A cutaway of a container ship shows orange dependency paths connecting containers on deck to software modules inside the hull." width="100%"></a>
 
-Follow one connection from the
-[ship’s plan to the code](docs/architecture/boundaries-interfaces-evidence.md).
+Follow one connection from the [ship’s plan to the code](docs/architecture/boundaries-interfaces-evidence.md).
 
-**[Open the live Studio demo](https://archkeel.com/studio/)** · [Quick start](#quick-start) · [Connect an agent](#archkeel-mcp-for-coding-agents) · [Contract rules](docs/rules.md) · [Migrate from 4.x](docs/migration-4-to-5.md)
+**[Open the live Studio demo](https://archkeel.com/studio/)** · [Install](#install) · [Example](#30-second-example) · [What an agent can ask](#what-an-agent-can-ask) · [Comparison](#comparison) · [Docs](#documentation)
 
 ## Install
 
@@ -26,36 +39,36 @@ Without uv, run `python -m pip install --only-binary=archkeel --find-links https
 Do not build the core to get the CLI. The wheel exists for macOS x86_64 and arm64, manylinux
 x86_64 and aarch64, musllinux x86_64 and win_amd64.
 
-## Quick start
+## 30-second example
 
-Install ArchKeel as above, then run `archkeel studio` at the root of your project. To try ArchKeel on its own
-source, see "Develop ArchKeel" below.
-
-## Develop ArchKeel
-
-Use a Git checkout of `main`, Python 3.11+,
-[uv](https://docs.astral.sh/uv/), Make, Rust with Cargo, Node.js and npm.
-Node.js builds the Studio UI. The installed analyzer does not need it.
-
-```bash
-make core
-make studio-ui-generate
-uv sync --locked --extra mcp
-source .venv/bin/activate
-archkeel studio --system --config src/archkeel/archkeel.toml
-```
-
-Keep the terminal open. In **Explore**, select **Atlas → Currents**.
-Select `workspace` on the ring to inspect its inbound and outbound imports.
-
-Stop Studio with Ctrl+C. Run the same system check in the terminal:
+Draft a contract for [HTTPX](https://github.com/encode/httpx) and check it:
 
 ```sh
-archkeel validate --system --config src/archkeel/archkeel.toml --summary
+git clone https://github.com/encode/httpx && cd httpx
+archkeel init
+echo 'python = "3.13"' >> archkeel.toml   # HTTPX declares 3.9; the collector reads 3.11–3.14
+archkeel validate --summary
 ```
 
-`--config` selects one part. `--system` includes the other parts of the contract tree.
-At commit `a25b4ef24`, this check returned `FAIL` with 248 violations. Exit code 1 means the check found violations.
+Output at HTTPX commit `e347fb5e`, 0.28 s on an Apple M5 Pro (shortened):
+
+```text
+validate: UNKNOWN -> exit 3 (PASS 1 · CONDITIONAL PASS 0 · UNKNOWN 1 · FAIL 0) · root . · config archkeel.toml
+ArchKeel verification: [UNKNOWN]
+…
+Rules: PASS 1 · CONDITIONAL PASS 0 · UNKNOWN 1 · FAIL 0
+Findings (proven violations): 0 · coverage gaps: 268
+…
+Windows (251)
+  WINDOWS-ACCEPTED: windows: 251, open: 251
+    …
+    httpx/_client.py:173:8 [Diagnosis: runtime_selection]: escaped_write: own-state not proven: a star import takes its module. open: Make it a door: replace the runtime effect with written structure. Or approve it in the contract with a reason.
+Details: 126 more lines omitted; use --text, --all or --json
+```
+
+The draft has two components, no grants and `TODO` responsibilities. ArchKeel finds no proven
+violation. It does not report PASS, because 251 runtime choices have no approval and the evidence has gaps.
+Run `archkeel studio` to inspect them, or connect an agent.
 
 ### Check your own repository
 
@@ -69,8 +82,60 @@ See the [onboarding guide](docs/onboarding.md) for a first decision.
 
 From a project root with `archkeel.toml` and a contract, run `archkeel studio` to inspect the project
 or `archkeel validate` to check it. Use `archkeel validate --summary` for a short CI log.
-To build a platform wheel from a checkout, run `make build` in the ArchKeel repository.
-The wheel in `dist/` includes the native core and Studio.
+
+## What an agent can ask
+
+Run the MCP server over standard input and output from the project root:
+
+```sh
+archkeel-mcp --root . --code   # code queries, no contract
+archkeel-mcp --root .          # code queries and the contract of ./archkeel.toml
+```
+
+For a contract tree with several parts, add `--system --config <part>/archkeel.toml`.
+ArchKeel checks itself with `archkeel-mcp --root . --system --config src/archkeel/archkeel.toml`.
+
+Call `session_info` first. It reports the repository, the session mode and `available_tools`.
+[Wait for the first snapshot](docs/explorer.md#wait-for-the-first-snapshot) before you query.
+
+| Ask the agent | MCP tools |
+| --- | --- |
+| Where is this function defined? | `code_search` finds indexed symbols. `search_code` finds text in project files. |
+| Who calls it? | Pass the definition ID and snapshot from `code_search` to `call_paths`. If calls are unlinked, use `code_search(text="name", scope="calls")` to inspect written calls. A name match does not prove the target. |
+| Which modules does this module import? | `query_graph` with an `IMPORTS` pattern. `get_graph_schema` lists the patterns. |
+| Which callers and tests does this change affect? | `change_impact` compares static paths on both sides of a Git change. |
+| Did the index include this directory? | `check_index_coverage` reports exclusions and missing evidence for each file. |
+| Does the contract permit this dependency? | `relationship_review` shows the grant, the observed sites, findings and gaps. `contract_read` shows the contract. |
+| Which rules are undecided, and why? | `unknowns` and `verification` |
+| Where should I start a review? | `engineering_review` with `view="findings"` or `view="catalog"`. [Reuse the Studio snapshot](docs/explorer.md#review-an-engineering-principle) to reproduce a selection. |
+
+A pinned Studio snapshot supports `search` and `source`, but not `code_search` or `call_paths`.
+
+**Live Studio sync:** Open **Design** on the same worktree and enable automatic refresh.
+An agent can use `contract_edit` with the current revision to write a draft. It cannot authorize the change.
+Review the edits in Studio. Call `rescan` in the live MCP session to verify the new revision.
+
+See [MCP setup](docs/explorer.md#connect-an-agent) and [compiler requirements](docs/explorer.md#compiler-requirements).
+
+## Comparison
+
+Three local MCP servers, five fixed agent questions, two repositories (HTTPX and ArchKeel), measured on
+17 December 2026. The [full method and raw numbers](docs/comparison.md) include the commands and versions.
+
+| | ArchKeel | [codebase-memory-mcp](https://github.com/DeusData/codebase-memory-mcp) 0.12.1 | [Serena](https://github.com/oraios/serena) 2.1.0 |
+| --- | --- | --- | --- |
+| Definitions, callers, imports | Yes | Yes | Yes (imports as text) |
+| Coverage gaps for each file | Yes | Best-effort signal | No |
+| Contract rules and a verdict for a dependency | Yes | No | No |
+| Missing evidence becomes UNKNOWN | Yes | No | No |
+| Callers of `locate_core` found (truth: 17) | 10, and an `unlinked_calls` gap | 17 (1 with a wrong name) | 17 |
+| Warm query median, HTTPX | 35–39 ms | 13–14 ms | 104–116 ms |
+| Warm query median, ArchKeel repository | 238–289 ms; 602 ms for the contract question | 12–48 ms | 105–244 ms |
+| First answer, ArchKeel repository | 28–31 s | 4.5 s (first index) | 0.5–0.8 s |
+| Languages | Rust, TypeScript, Python, Dart | 165 (its README) | Over 40 (its README) |
+
+ArchKeel is the slowest of the three on a large repository, and it links fewer calls behind
+function-local imports. It is the only one that checks a dependency against a contract and reports UNKNOWN when evidence is missing.
 
 ## How ArchKeel verifies architecture
 
@@ -94,7 +159,7 @@ New contracts created with `init_contract` use `contract_mode: structural`. The 
 Python construct checks produce observations with coverage. Explicit rules remain binding.
 Existing contracts without a mode keep their previous checks.
 
-### Reading the evidence
+### Doors and windows
 
 | What the scan finds | Example | What to check |
 | --- | --- | --- |
@@ -178,38 +243,33 @@ The Python call to `exchange` resolves. The snapshot also contains the definitio
 That does not prove that the Python process started it. Studio marks the transition **Unknown**
 and shows the author's explanation separately.
 
-## ArchKeel MCP for coding agents
+## Develop ArchKeel
 
-Use the Model Context Protocol (MCP) to give an agent access to the code index and contract.
-After the quick start, configure your client to run this command over standard input and output
-from the checkout root:
+Use a Git checkout of `main`, Python 3.11+,
+[uv](https://docs.astral.sh/uv/), Make, Rust with Cargo, Node.js and npm.
+Node.js builds the Studio UI. The installed analyzer does not need it.
 
-```sh
-archkeel-mcp --root . --system --config src/archkeel/archkeel.toml
+```bash
+make core
+make studio-ui-generate
+uv sync --locked --extra mcp
+source .venv/bin/activate
+archkeel studio --system --config src/archkeel/archkeel.toml
 ```
 
-Point the client at `.venv/bin/archkeel-mcp` if it does not use the active environment.
-Call `session_info` to check the repository, session mode and available tools.
-[Wait for the first snapshot](docs/explorer.md#wait-for-the-first-snapshot) before querying.
+Keep the terminal open. In **Explore**, select **Atlas → Currents**.
+Select `workspace` on the ring to inspect its inbound and outbound imports.
 
-For code queries without a contract, run `archkeel-mcp --root . --code`.
-A pinned Studio snapshot supports `search` and `source`, but not `code_search` or `call_paths`.
-Check `session_info().available_tools` before you choose a query.
+Stop Studio with Ctrl+C. Run the same system check in the terminal:
 
-| Ask the agent | MCP tools |
-| --- | --- |
-| Where is this function defined? | `code_search` finds indexed symbols. `search_code` finds text in project files. |
-| Who calls it? | Pass the definition ID and snapshot from `code_search` to `call_paths`. If calls are unlinked, use `code_search(text="name", scope="calls")` to inspect written calls. A name match does not prove the target. |
-| Which callers and tests does this change affect? | `change_impact` compares static paths on both sides of a Git change. |
-| Did the index include this directory? | `check_index_coverage` reports exclusions and missing evidence. |
-| Where should I start a review? | Call `engineering_review` with `view="findings"` or `view="catalog"`. [Reuse the Studio snapshot](docs/explorer.md#review-an-engineering-principle) to reproduce a selection. |
-| Does the contract permit this dependency? | Use `contract_read`, then inspect `relationship_review` and `findings`. |
+```sh
+archkeel validate --system --config src/archkeel/archkeel.toml --summary
+```
 
-**Live Studio sync:** Open **Design** on the same worktree and enable automatic refresh.
-An agent can use `contract_edit` with the current revision to write a draft. It cannot authorize the change.
-Review the edits in Studio. Call `rescan` in the live MCP session to verify the new revision.
-
-See [MCP setup](docs/explorer.md#connect-an-agent) and [compiler requirements](docs/explorer.md#compiler-requirements).
+`--config` selects one part. `--system` includes the other parts of the contract tree.
+At commit `a25b4ef24`, this check returned `FAIL` with 248 violations. Exit code 1 means the check found violations.
+To build a platform wheel from a checkout, run `make build` in the ArchKeel repository.
+The wheel in `dist/` includes the native core and Studio.
 
 ## FAQ
 
@@ -244,6 +304,14 @@ there are no callers if the index excluded a package. Check coverage and any rem
 No. ArchKeel embeds a TypeScript compiler written in Rust. Analysis needs neither Node.js nor a local
 TypeScript installation. Supply a valid `tsconfig.json`. Missing project dependencies can leave calls unresolved.
 
-[CLI reference](docs/reference.md) · [Studio walkthrough](docs/explorer.md) · [Contributing](https://github.com/rapiddweller/archkeel/blob/main/CONTRIBUTING.md)
+## Documentation
+
+[CLI reference](docs/reference.md) · [Studio and MCP](docs/explorer.md) · [Contract rules](docs/rules.md) · [Onboarding](docs/onboarding.md) · [Known limits](docs/known-limits.md) · [Comparison](docs/comparison.md) · [Migrate from 4.x](docs/migration-4-to-5.md) · [Contributing](https://github.com/rapiddweller/archkeel/blob/main/CONTRIBUTING.md)
+
+## Sponsors
+
+<a href="https://macroscope.com/"><img src="docs/assets/sponsor-macroscope.jpg" alt="Sponsored by Macroscope" width="300"></a>
+
+## License
 
 [MIT](https://github.com/rapiddweller/archkeel/blob/main/LICENSE) © 2026 Rapiddweller Asia Co., Ltd. Maintained by [Alexander Kell](https://github.com/ake2l).
