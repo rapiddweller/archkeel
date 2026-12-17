@@ -273,6 +273,7 @@
             "signature",
             "receiver",
             "annotation",
+            "annotation_shape",
             "inferred_builtin_type",
             "inferred_type",
             "modifiers",
@@ -286,11 +287,11 @@
         },
         {
           "type": "SymbolParam",
-          "members": ["name", "annotation", "kind", "default", "default_known"]
+          "members": ["name", "annotation", "shape", "kind", "default", "default_known"]
         },
         {
           "type": "SymbolSignature",
-          "members": ["parameters", "returns"]
+          "members": ["parameters", "returns", "returns_shape"]
         },
         {
           "type": "SymbolVisibility",
@@ -2321,6 +2322,12 @@
           }
         },
         {
+          "name": "annotation_shape",
+          "type": {
+            "optional": "native-facts.TypeShape"
+          }
+        },
+        {
           "name": "inferred_builtin_type",
           "type": {
             "optional": {
@@ -2391,6 +2398,12 @@
           }
         },
         {
+          "name": "shape",
+          "type": {
+            "optional": "native-facts.TypeShape"
+          }
+        },
+        {
           "name": "kind",
           "type": "native-contract.ParameterKind"
         },
@@ -2439,6 +2452,12 @@
           "name": "returns",
           "type": {
             "optional": "text"
+          }
+        },
+        {
+          "name": "returns_shape",
+          "type": {
+            "optional": "native-facts.TypeShape"
           }
         }
       ]
@@ -3265,7 +3284,7 @@
         "signature-model",
         "gap-effects"
       ],
-      "types": ["AliasGap", "CommonData", "FactsRefusal", "FileSizeInventory", "GapKind", "IntoSection", "Reply", "Declared", "OperationAnchor", "Part"],
+      "types": ["AliasGap", "CommonData", "FactsRefusal", "FileSizeInventory", "GapKind", "IntoSection", "Reply", "Declared", "OperationAnchor", "Part", "TypeShape"],
       "uses": [
         {
           "type": "Input",

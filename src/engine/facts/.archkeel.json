@@ -853,6 +853,7 @@
             "inferred_builtin_type",
             "literal_value",
             "name",
+            "shape",
             "is_static",
             "visibility"
           ]
@@ -1215,7 +1216,7 @@
       "uses": [
         {
           "type": "ValueData",
-          "members": ["alias", "annotation"]
+          "members": ["alias", "annotation", "annotation_shape"]
         }
       ]
     },
@@ -1228,6 +1229,7 @@
           "members": [
             "alias_gap",
             "annotation",
+            "annotation_shape",
             "definition_contexts",
             "initializer",
             "lexical_parent_id",
@@ -1345,6 +1347,7 @@
             "qualified_name",
             "receiver_parameter",
             "returns",
+            "returns_shape",
             "signature_complete",
             "source_member_binding_static",
             "symbol_category",
@@ -1500,6 +1503,12 @@
           "name": "annotation",
           "type": {
             "optional": "text"
+          }
+        },
+        {
+          "name": "shape",
+          "type": {
+            "optional": "TypeShape"
           }
         },
         {
@@ -3625,9 +3634,10 @@
       ]
     },
     {
-      "kind": "opaque",
+      "kind": "enumeration",
       "name": "Family",
-      "binding": "native.archkeel_facts.type_shape:Family"
+      "binding": "native.archkeel_facts.type_shape:Family",
+      "values": ["Sequence", "Mapping", "Tuple"]
     },
     {
       "kind": "enumeration",
@@ -7120,6 +7130,12 @@
         {
           "name": "annotation",
           "type": "Nullable"
+        },
+        {
+          "name": "annotation_shape",
+          "type": {
+            "optional": "TypeShape"
+          }
         },
         {
           "name": "class_header_static",

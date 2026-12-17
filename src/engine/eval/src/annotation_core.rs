@@ -20,44 +20,45 @@ pub(crate) enum Compared {
 pub(crate) enum Delims {
     Brackets,
     Rust,
-    TypeScript,
 }
 
-/// Split at a top-level separator for Python (`Brackets`), Rust, or TypeScript. `None` if unbalanced.
+/// Split at a top-level separator for Python (`Brackets`) or Rust. `None` if unbalanced.
 pub(crate) fn split_balanced(text: &str, sep: char, mode: Delims) -> Option<Vec<&str>> {
-    let (mut p, mut b, mut c, mut a, mut start, mut prev) = (0_i32, 0_i32, 0_i32, 0_i32, 0, ' ');
-    let (parens, braces, arrow) = match mode {
-        Delims::Brackets => (false, false, ' '),
-        Delims::Rust => (true, false, '-'),
-        Delims::TypeScript => (true, true, '='),
+    let (mut p, mut b, mut a, mut start, mut prev) = (0_i32, 0_i32, 0_i32, 0, ' ');
+    let (parens, arrow) = match mode {
+        Delims::Brackets => (false, ' '),
+        Delims::Rust => (true, '-'),
     };
     let mut parts = Vec::new();
     for (idx, ch) in text.char_indices() {
-        let track_angle = parens && (braces || (p == 0 && b == 0));
+        let track_angle = parens && p == 0 && b == 0;
         match ch {
             '[' => b += 1,
             ']' => b -= 1,
             '(' if parens => p += 1,
             ')' if parens => p -= 1,
-            '{' if braces => c += 1,
-            '}' if braces => c -= 1,
             '<' if track_angle => a += 1,
             '>' if track_angle && prev != arrow => a -= 1,
-            _ if ch == sep && p == 0 && b == 0 && c == 0 && a == 0 => {
+            _ if ch == sep && p == 0 && b == 0 && a == 0 => {
                 parts.push(&text[start..idx]);
                 start = idx + ch.len_utf8();
             }
             _ => {}
         }
-        if p < 0 || b < 0 || c < 0 || a < 0 {
+        if p < 0 || b < 0 || a < 0 {
             return None;
         }
         prev = ch;
     }
-    (p == 0 && b == 0 && c == 0 && a == 0).then(|| {
+    (p == 0 && b == 0 && a == 0).then(|| {
         parts.push(&text[start..]);
         parts
     })
+}
+
+/// The last segment of a qualified name.
+pub(crate) fn short_name(qualified: &str) -> &str {
+    qualified.rsplit('.').next().unwrap_or(qualified)
 }
 
 /// Combine multiple comparison outcomes, prioritizing `Differ` over `Unmapped` over `Same`.

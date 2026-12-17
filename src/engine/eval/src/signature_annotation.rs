@@ -8,13 +8,11 @@
 //! it does not know is not mapped: the result is `Unmapped`, never a guessed `Differ`.
 
 use archkeel_contract::DeclaredType;
+use archkeel_facts::type_shape::TypeShape;
 
+pub(crate) use crate::annotation_core::short_name;
 pub(crate) use crate::annotation_core::Compared;
 use crate::annotation_core::{all, builtin, split_balanced, wrapped_by, Delims};
-
-pub(super) fn short_name(qualified: &str) -> &str {
-    qualified.rsplit('.').next().unwrap_or(qualified)
-}
 
 /// The source language syntax used to parse and compare written type annotations.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -173,17 +171,33 @@ fn compare_in(declared: &DeclaredType, found: &Annotation) -> Compared {
     }
 }
 
-/// Compare a declared type with the written annotation text for a specific language.
+/// One written type of a measured entity: its text, and the tree that the collector read from it.
+#[derive(Clone, Copy)]
+pub(crate) struct Written<'a> {
+    pub(crate) text: &'a str,
+    /// Only TypeScript compares the tree. Python and Rust compare the text.
+    pub(crate) shape: Option<&'a TypeShape>,
+}
+
+impl<'a> Written<'a> {
+    pub(crate) fn text(text: &'a str) -> Self {
+        Written { text, shape: None }
+    }
+}
+
+/// Compare a declared type with a written type for a specific language.
 pub(crate) fn compare_for(
     language: Language,
     declared: &DeclaredType,
-    annotation: &str,
+    written: Written<'_>,
 ) -> Compared {
     match language {
-        Language::Python => compare(declared, annotation),
-        Language::Rust => parse_rust(annotation)
+        Language::Python => compare(declared, written.text),
+        Language::Rust => parse_rust(written.text)
             .map_or(Compared::Unmapped, |found| compare_rust(declared, &found)),
-        Language::TypeScript => ts::compare(declared, annotation),
+        Language::TypeScript => written
+            .shape
+            .map_or(Compared::Unmapped, |shape| ts::compare(declared, shape)),
     }
 }
 
@@ -433,11 +447,11 @@ pub(super) fn annotation_of(
     language: Language,
     place: &str,
     declared: &DeclaredType,
-    annotation: &str,
+    written: Written<'_>,
     found: &mut Found,
 ) {
-    let result = compare_for(language, declared, annotation);
-    record_comparison(place, declared, annotation, result, found);
+    let result = compare_for(language, declared, written);
+    record_comparison(place, declared, written.text, result, found);
 }
 
 pub(super) fn record_comparison(
@@ -456,7 +470,7 @@ pub(super) fn record_comparison(
     }
 }
 
-#[path = "signature_annotation_ts.rs"]
+#[path = "signature_shape_ts.rs"]
 pub(crate) mod ts;
 
 #[cfg(test)]

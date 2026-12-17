@@ -15,12 +15,14 @@ fn signature(names: &[&str]) -> SymbolSignature {
             .map(|name| SymbolParam {
                 name: (*name).to_owned(),
                 annotation: None,
+                shape: None,
                 kind: ParameterKind::Positional,
                 default: None,
                 default_known: true,
             })
             .collect(),
         returns: None,
+        returns_shape: None,
     }
 }
 
@@ -134,7 +136,10 @@ fn rust_unmeasured_signature_hold_uses_rust_wording_not_python() {
 
 #[test]
 fn rust_type_annotations_map_deterministically_and_keep_unmapped_forms_unknown() {
-    use crate::signature_annotation::{compare_for, Compared as C, Language::Rust};
+    use crate::signature_annotation::{Compared as C, Language::Rust, Written};
+    let compare_for = |language, declared: &DeclaredType, text: &str| {
+        crate::signature_annotation::compare_for(language, declared, Written::text(text))
+    };
     let n = |s: &str| DeclaredType::Name(s.to_owned());
     let ok = |d, rs| assert_eq!(compare_for(Rust, &d, rs), C::Same, "{rs}");
     let res = DeclaredType::Result(Box::new(n("Order")), Box::new(n("Err")));

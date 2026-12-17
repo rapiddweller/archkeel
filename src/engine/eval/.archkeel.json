@@ -1716,6 +1716,18 @@
           "members": ["as_str"]
         },
         {
+          "type": "TypeShape",
+          "members": ["Applied", "Collection", "Dynamic", "Named", "Nothing", "Primitive", "Union"]
+        },
+        {
+          "type": "Binding_type_shape",
+          "members": ["Builtin", "Defined", "Imported"]
+        },
+        {
+          "type": "Family",
+          "members": ["Mapping", "Sequence", "Tuple"]
+        },
+        {
           "type": "Unproven",
           "members": ["as_str"]
         },

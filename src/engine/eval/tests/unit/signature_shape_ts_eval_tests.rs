@@ -9,6 +9,7 @@ use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
 use archkeel_facts::nested::{AttributeDeclaration, MemberInventory, Parameter, VisibilityDetail};
 use archkeel_facts::nullable::Nullable;
 use archkeel_facts::sections::Section;
+use archkeel_facts::type_shape::TypeShape;
 use archkeel_facts::vocab::{
     Area, ClassKind, EvidenceClass, InventoryStatus, MemberKind, MethodKind, SymbolCategory,
 };
@@ -92,6 +93,24 @@ pub(super) fn header(name: &str, qualified: &str) -> Declared {
     }
 }
 
+/// The tree that the collector publishes for each written form that these tests use.
+fn shape_of(text: &str) -> TypeShape {
+    use super::tests::{array, bound, nothing, prim, promise, union, unproven, user};
+    match text {
+        "string" => prim("string"),
+        "number" => prim("number"),
+        "void" => prim("void"),
+        "User" | "Props" => user(text),
+        "JSX.Element" => bound(text, "Element"),
+        "User | null" => union(vec![user("User"), nothing()]),
+        "Promise<void>" => promise(prim("void")),
+        "Promise<string[]>" => promise(array(prim("string"))),
+        "Promise<number[]>" => promise(array(prim("number"))),
+        // A form without a fixture is not mapped: its test then reports UNKNOWN.
+        other => unproven(other),
+    }
+}
+
 pub(super) fn params_of(items: &[(&str, Option<&str>)]) -> Vec<Parameter> {
     items
         .iter()
@@ -103,7 +122,7 @@ pub(super) fn params_of(items: &[(&str, Option<&str>)]) -> Vec<Parameter> {
             position_evidence_id: None,
             default: None,
             default_known: true,
-            shape: None,
+            shape: annotation.map(shape_of),
         })
         .collect()
 }
@@ -134,10 +153,11 @@ pub(super) fn fn_rec(
     data.signature_complete = Some(true);
     data.parameters = params_of(params);
     data.returns = returns.map(str::to_owned);
+    data.returns_shape = returns.map(shape_of);
     sym_rec(id, qualified, SymbolFact::Function(data))
 }
 
-fn method_rec(
+pub(super) fn method_rec(
     id: &str,
     owner: &str,
     name: &str,
@@ -155,12 +175,19 @@ fn method_rec(
     data.signature_complete = Some(true);
     data.parameters = params_of(params);
     data.returns = returns.map(str::to_owned);
+    data.returns_shape = returns.map(shape_of);
     sym_rec(id, qualified, SymbolFact::Method(data))
 }
 
-fn attr(id: &str, name: &str, kind: &str, annotation: Option<&str>) -> AttributeDeclaration {
+pub(super) fn attr(
+    id: &str,
+    name: &str,
+    kind: &str,
+    annotation: Option<&str>,
+) -> AttributeDeclaration {
     AttributeDeclaration {
         annotation: annotation.map(str::to_owned),
+        shape: annotation.map(shape_of),
         constant: Nullable::Absent,
         decorator_evidence_ids: None,
         decorators: None,
@@ -174,7 +201,7 @@ fn attr(id: &str, name: &str, kind: &str, annotation: Option<&str>) -> Attribute
     }
 }
 
-fn class_rec(
+pub(super) fn class_rec(
     id: &str,
     name: &str,
     kind: ClassKind,
@@ -216,6 +243,7 @@ fn const_rec(id: &str, name: &str, annotation: Option<&str>) -> Record<SymbolFac
     );
     if let Some(ann) = annotation {
         data.annotation = Nullable::Value(ann.to_owned());
+        data.annotation_shape = Some(shape_of(ann));
     }
     sym_rec(id, qualified, SymbolFact::Constant(data))
 }
@@ -407,77 +435,5 @@ fn ts_interfaces_enums_constants_and_class_methods_pass_fail_and_unknown() {
         ));
         s.push(const_rec("C1", "API_VERSION", None));
     });
-    assert_eq!(verdict(&unknown, "SIG").0, "UNKNOWN");
-}
-
-#[test]
-fn ts_constructor_and_opaque_class_conformity() {
-    let mut ctor_provider = node("provider");
-    ctor_provider["types"] = json!([{
-        "kind": "opaque",
-        "name": "Service",
-        "binding": "shop.src.api_x2e_ts:Service",
-        "methods": [{
-            "name": "constructor",
-            "binding": "shop.src.api_x2e_ts.Service:constructor",
-            "signature": {"parameters": [{"name": "name", "type": "text"}], "returns": "unit"}
-        }]
-    }]);
-    let ctor = ts_eval(ctor_provider, |s| {
-        s.push(class_rec(
-            "T1",
-            "Service",
-            ClassKind::Class,
-            vec![],
-            None,
-            InventoryStatus::Complete,
-        ));
-        s.push(method_rec(
-            "M1",
-            "Service",
-            "constructor",
-            MethodKind::Constructor,
-            false,
-            &[("name", Some("string"))],
-            None,
-        ));
-    });
-    assert_eq!(verdict(&ctor, "SIG").0, "UNKNOWN");
-
-    let mut opaque = node("provider");
-    opaque["types"] =
-        json!([{"kind": "opaque", "name": "Token", "binding": "shop.src.api_x2e_ts:Token"}]);
-    let pass = ts_eval(opaque.clone(), |s| {
-        s.push(class_rec(
-            "T1",
-            "Token",
-            ClassKind::Class,
-            vec![attr("A1", "secret", "private", Some("string"))],
-            None,
-            InventoryStatus::Complete,
-        ));
-    });
-    let fail = ts_eval(opaque.clone(), |s| {
-        s.push(class_rec(
-            "T1",
-            "Token",
-            ClassKind::Class,
-            vec![attr("A1", "raw", "public", Some("string"))],
-            None,
-            InventoryStatus::Complete,
-        ));
-    });
-    let unknown = ts_eval(opaque, |s| {
-        s.push(class_rec(
-            "T1",
-            "Token",
-            ClassKind::Class,
-            vec![],
-            None,
-            InventoryStatus::Partial,
-        ));
-    });
-    assert_eq!(verdict(&pass, "SIG").0, "PASS");
-    assert_eq!(verdict(&fail, "SIG").0, "FAIL");
     assert_eq!(verdict(&unknown, "SIG").0, "UNKNOWN");
 }

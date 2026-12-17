@@ -27,6 +27,8 @@ closed! {
         Sequence = "sequence",
         /// Keys and values: `dict`, `Mapping`.
         Mapping = "mapping",
+        /// A fixed number of positions, each with its own type: `[A, B]` in TypeScript.
+        Tuple = "tuple",
     }
 }
 
@@ -79,7 +81,7 @@ closed! {
 }
 
 /// What a name is bound to when the module runs.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "binding", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Binding {
     /// A builtin of the language that no statement of the module hides. `target` is the name in
@@ -114,7 +116,7 @@ pub enum Binding {
 ///
 /// `text` is the text of the node in the form that the reference collector writes for it, the text
 /// that an exact exception of a rule matches.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "shape", rename_all = "snake_case", deny_unknown_fields)]
 pub enum TypeShape {
     /// No type is written.
