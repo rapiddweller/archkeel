@@ -19,16 +19,15 @@ export function eventLabel(step: StoryStep, index: number): string {
 }
 
 // Story order only. A repeated name or a second continuation does not show an execution count or a condition.
+// Each occurrence keeps its own continuation: two steps to the same name can carry different claims and evidence.
 export function storyOrder(steps: readonly StoryStep[], index: number) {
   const { node } = steps[index];
   const occurrences = steps.flatMap((step, position) => step.node === node ? [position] : []);
-  const next = new Map<string, Continuation>();
-  for (const position of occurrences) {
+  const next: Continuation[] = occurrences.flatMap(position => {
     const after = steps[position + 1];
-    if (after && !next.has(after.node))
-      next.set(after.node, { index: position + 1, node: after.node, event: eventLabel(after, position + 1) });
-  }
-  return { occurrences, next: [...next.values()] };
+    return after ? [{ index: position + 1, node: after.node, event: eventLabel(after, position + 1) }] : [];
+  });
+  return { occurrences, next, destinations: new Set(next.map(item => item.node)).size };
 }
 
 export function stepEvidence(step: StoryStep, index: number): StepEvidence {

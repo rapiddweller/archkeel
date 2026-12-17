@@ -13,7 +13,7 @@ export function TransitionInspector({ steps, index, onGo }: {
 }) {
   const step = steps[index];
   const { checked, claims, missing } = stepEvidence(step, index);
-  const { occurrences, next } = storyOrder(steps, index);
+  const { occurrences, next, destinations } = storyOrder(steps, index);
   const from = index ? steps[index - 1] : null;
   return <section className="story-box transition-inspector" aria-label="Transition evidence">
     <h3>Transition</h3>
@@ -33,10 +33,11 @@ export function TransitionInspector({ steps, index, onGo }: {
     <h3>Story order</h3>
     {occurrences.length > 1 && <p data-order="repeated">
       Repeated name at steps {occurrences.map(position => position + 1).join(", ")}.</p>}
-    {next.length > 1 && <p data-order="branch">Branch: the story continues in {next.length} ways after this name.</p>}
+    {destinations > 1 && <p data-order="branch">Branch: the story continues to {destinations} different names after this name.</p>}
     {next.length ? <ul>{next.map(item => <li key={item.index}>
-      <button type="button" className="detail-btn" onClick={() => onGo(item.index)}>
-        Step {item.index + 1} · {item.event} → {item.node}</button>
+      <button type="button" className="detail-btn" aria-current={item.index === index + 1 ? "step" : undefined}
+        onClick={() => onGo(item.index)}>
+        Step {item.index + 1} · {item.event} → {item.node}{item.index === index + 1 && " · next of this step"}</button>
     </li>)}</ul> : <p>The story ends here.</p>}
     <p className="meta">Story order is the author's order. It does not prove the execution order,
       a condition, an execution count or a cost.</p>

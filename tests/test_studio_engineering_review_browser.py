@@ -102,8 +102,9 @@ def test_inspect_the_report_story_transitions(tmp_path: Path, monkeypatch) -> No
         page.evaluate(f"{rows}[3].click()")
         page.wait(f"{inspector}?.querySelector('[data-order=repeated]') != null")
         order = page.evaluate(f"{inspector}.innerText")
-        assert "steps 4, 15, 17" in order and "continues in 3 ways" in order
+        assert "steps 4, 15, 17" in order and "continues to 3 different names" in order
         assert all(f"Step {n} ·" in order for n in (5, 16, 18))
+        assert "exchange · next of this step" in order
         assert row("checked") == "None" and "Send the scan request" in row("claim")
         assert row("missing") == "Definition or call evidence is unavailable."
         assert row("runtime").startswith("None.")
@@ -122,6 +123,33 @@ def test_inspect_the_report_story_transitions(tmp_path: Path, monkeypatch) -> No
         page.evaluate(f"{rows}[0].click()")
         at(1)
         assert row("checked").startswith("Not applicable") and row("missing") == "None"
+
+
+@pytest.mark.usefixtures("studio_assets")
+def test_a_repeated_destination_keeps_each_continuation(tmp_path: Path, monkeypatch) -> None:
+    # In the saved story, main continues to query at step 2 and again at step 6.
+    spec = json.loads((ROOT / ".archkeel/stories/query-studio-over-mcp.story.json").read_text())
+    steps = [
+        {"node": s["node"], "transition": s.get("transition", "call"), "status": "unknown"}
+        for s in spec["steps"]
+    ]
+    story = {"id": "mcp", "title": "MCP", "steps": steps, "chapters": [], "coverage": {}}
+    monkeypatch.setattr(core_explorer_http, "read_story", lambda *args: story)
+    monkeypatch.setattr(core_explorer_http, "query", _empty_project)
+    inspector = "document.querySelector('.transition-inspector')"
+    with studio(tmp_path, tmp_path / "db") as (page, url):
+        page.send("Page.navigate", url=url + "?story=mcp")
+        page.wait("document.querySelector('.story-node') !== null")
+        page.evaluate("document.getElementById('story-transitions').click()")
+        rows = "document.querySelectorAll('.transition-step')"
+        page.wait(f"{rows}.length === 7")
+        page.evaluate(f"{rows}[4].click()")
+        page.wait(f"{inspector}?.querySelector('[aria-current=step]') != null")
+        links = page.evaluate(f"[...{inspector}.querySelectorAll('li')].map(li => li.innerText)")
+        assert [link.split(" ·")[0] for link in links] == ["Step 2", "Step 4", "Step 6"]
+        assert "different names" in page.evaluate(f"{inspector}.innerText")
+        page.evaluate(f"{inspector}.querySelector('[aria-current=step]').click()")
+        page.wait("document.querySelector('#story-position').innerText.startsWith('Step 6 ')")
 
 
 @pytest.mark.usefixtures("studio_assets")
