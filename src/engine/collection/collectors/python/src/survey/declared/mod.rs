@@ -364,7 +364,7 @@ impl<'m> Writer<'m, '_> {
             );
             found.push(BaseDeclaration {
                 candidate_count: 1,
-                candidates_truncated: None,
+                candidates_truncated: Some(false),
                 evidence_ids: vec![EvidenceId::new(self.scan.evidence(base.expr))],
                 expression,
                 id: FactId::new(id),

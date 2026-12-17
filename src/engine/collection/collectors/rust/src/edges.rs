@@ -150,8 +150,7 @@ impl Builder {
                 Some(Found::Shadowed) => {
                     let reason = format!("A local name equals a crate name: {}", reference.root);
                     let evidence = self.cite(&module.rel, &reference.site);
-                    self.gap(&reason, Some(&evidence), &module.module);
-                    self.ended += 1;
+                    self.import_gap(&reason, &evidence, &module.module);
                 }
                 None => match bound_crate_path(index, workspace, krate, module, reference) {
                     Some((full, named)) => {
@@ -193,6 +192,11 @@ impl Builder {
         }
     }
 
+    fn import_gap(&mut self, reason: &str, evidence: &str, module: &str) {
+        self.gap(reason, Some(evidence), module);
+        self.ended += 1;
+    }
+
     pub(crate) fn import(
         &mut self,
         (workspace, krate): (&Workspace, &Crate),
@@ -203,7 +207,7 @@ impl Builder {
     ) {
         let (target_module, mut key) = match named {
             Named::Sysroot(name) => (name.clone(), format!("sysroot:{name}")),
-            Named::Package(package) | Named::Registry(package) => {
+            Named::Package { package, .. } | Named::Registry(package) => {
                 (package.clone(), format!("package:{package}"))
             }
         };
@@ -266,19 +270,16 @@ impl Builder {
                     None,
                 )
             }
-            Named::Package(package) => match workspace.member_of(krate, package) {
-                Some(root) => {
+            Named::Package { package, written } => match workspace.member_of(krate, written) {
+                Err(reason) => return self.import_gap(&reason, &evidence, from.module),
+                Ok(Some(root)) => {
                     other_crate = true;
                     let found = local_target(index, root, reference, import_id);
                     // #1405: a path into the workspace that the index cannot read is UNKNOWN,
                     // as the same path inside one crate is (`module_edges::unreadable`).
                     let (target, module, name) = match found {
                         Ok(found) => found,
-                        Err(reason) => {
-                            self.gap(&reason, Some(&evidence), from.module);
-                            self.ended += 1;
-                            return;
-                        }
+                        Err(reason) => return self.import_gap(&reason, &evidence, from.module),
                     };
                     let glob = matches!(reference.via, crate::scan::Via::Glob { .. });
                     (
@@ -287,7 +288,7 @@ impl Builder {
                         Some(if glob { glob_of(name) } else { name }),
                     )
                 }
-                None => (
+                Ok(None) => (
                     Target::External {
                         import_id,
                         package: PackageName::new(package.as_str()),
@@ -358,7 +359,7 @@ fn bound_crate_path(
     let names = index.crate_path(index.frame(&module.module)?, reference)?;
     match classify(&names[0], krate, &module.scan.shadows, false)? {
         // #946: a registry name of a crate of the workspace may be that crate.
-        Found::Edge(named @ (Named::Package(_) | Named::Registry(_))) if !matches!(&named, Named::Registry(p) if workspace.primary_of(p).is_none()) =>
+        Found::Edge(named @ (Named::Package { .. } | Named::Registry(_))) if !matches!(&named, Named::Registry(p) if workspace.primary_of(p).is_none()) =>
         {
             let full = Reference {
                 root: names[0].clone(),

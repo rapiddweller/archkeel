@@ -45,6 +45,42 @@ pub(crate) fn written_sites(facts: &Facts, envelope: &Envelope<'_>) -> Result<()
     Ok(())
 }
 
+/// A limitation is evidence of reach and carries no trust. Check only its shape.
+pub(crate) fn limitations(facts: &Facts, envelope: &Envelope<'_>) -> Result<(), String> {
+    for limitation in facts.limitations.iter().flatten() {
+        let place = (
+            limitation.file.is_some(),
+            limitation.line,
+            limitation.column,
+        );
+        let shaped = !limitation.producer_version.is_empty()
+            && !limitation.reason.trim().is_empty()
+            && match place {
+                (_, None, Some(_)) => false,
+                (false, Some(_), _) => false,
+                (_, line, column) => line.is_none_or(|n| n >= 1) && column.is_none_or(|n| n >= 0),
+            };
+        if !shaped {
+            return Err(format!(
+                "malformed {} limitation: {}",
+                limitation.cause.producer(),
+                limitation.reason
+            ));
+        }
+        if let Some(id) = limitation
+            .evidence_ids
+            .iter()
+            .find(|id| !envelope.evidence.contains_key(id.as_str()))
+        {
+            return Err(format!(
+                "dangling source evidence reference: {}",
+                id.as_str()
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Kinds whose proof is a Python check that Admission does not port yet.
 const UNCHECKED_KINDS: [&str; 5] = [
     "numeric_operand",

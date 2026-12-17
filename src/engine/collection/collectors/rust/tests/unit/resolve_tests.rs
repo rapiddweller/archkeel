@@ -50,14 +50,18 @@ fn found(root: &str, names: &[&str], absolute: bool) -> Option<Found> {
     classify(root, &krate(), &names, absolute)
 }
 
-fn edge(package: &str) -> Option<Found> {
-    Some(Found::Edge(Named::Package(package.to_owned())))
+/// The edge of the dependency that source writes as `written` and that names `package`.
+fn edge(written: &str, package: &str) -> Option<Found> {
+    Some(Found::Edge(Named::Package {
+        package: package.to_owned(),
+        written: written.to_owned(),
+    }))
 }
 
 #[test]
 fn a_dependency_and_a_renamed_dependency_are_edges() {
-    assert_eq!(found("json_dep", &[], false), edge("json_dep"));
-    assert_eq!(found("renamed", &[], false), edge("real_name"));
+    assert_eq!(found("json_dep", &[], false), edge("json_dep", "json_dep"));
+    assert_eq!(found("renamed", &[], false), edge("renamed", "real_name"));
 }
 
 #[test]
@@ -88,13 +92,16 @@ fn a_crate_name_that_the_file_also_declares_is_unknown_never_an_edge_and_never_h
     // Another name of the file changes nothing.
     assert_eq!(
         found("json_dep", &["Other", "serde"], false),
-        edge("json_dep")
+        edge("json_dep", "json_dep")
     );
 }
 
 #[test]
 fn a_path_that_starts_with_two_colons_is_the_crate_whatever_the_file_declares() {
-    assert_eq!(found("json_dep", &["json_dep"], true), edge("json_dep"));
+    assert_eq!(
+        found("json_dep", &["json_dep"], true),
+        edge("json_dep", "json_dep")
+    );
     let sysroot = Some(Found::Edge(Named::Sysroot("std".to_owned())));
     assert_eq!(found("std", &["std"], true), sysroot);
     assert_eq!(found("crate", &[], true), None);

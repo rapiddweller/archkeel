@@ -143,7 +143,7 @@ def hub(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Hub:
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("GITHUB_REPOSITORY", REPO)
     monkeypatch.setenv("GITHUB_SERVER_URL", "https://github.com")
-    monkeypatch.setenv("GITHUB_RUN_ID", "42")
+    monkeypatch.setenv("BUILD_RUN_ID", "42")
     state = Hub(tmp_path, shas[0])
     state.commits = shas
     monkeypatch.setattr(build, "command", state.command)
@@ -160,7 +160,7 @@ def _publish(
         old.unlink()
     for tag in build.TAGS:
         _wheel(dist, sha, tag, payload + tag.encode())
-    monkeypatch.setenv("GITHUB_SHA", sha)
+    monkeypatch.setenv("BUILD_SHA", sha)
     build.main()
 
 
@@ -288,7 +288,7 @@ def test_a_run_without_all_six_wheels_leaves_the_complete_set(
     next((hub.root / "dist").glob("*win_amd64.whl")).unlink()
     for wheel in (hub.root / "dist").glob("*.whl"):
         wheel.rename(wheel.with_name(wheel.name.replace(hub.commits[1][:9], hub.commits[2][:9])))
-    monkeypatch.setenv("GITHUB_SHA", hub.commits[2])
+    monkeypatch.setenv("BUILD_SHA", hub.commits[2])
     hub.calls.clear()
     with pytest.raises(ValueError, match="six wheels"):
         build.main()
@@ -398,7 +398,7 @@ def test_a_bad_candidate_is_refused_before_any_call(
         wheel = next(dist.glob("*.whl"))
         with zipfile.ZipFile(wheel, "w") as archive:
             archive.writestr("archkeel-9.dist-info/METADATA", "Version: 9\n")
-    monkeypatch.setenv("GITHUB_SHA", sha)
+    monkeypatch.setenv("BUILD_SHA", sha)
     with pytest.raises(ValueError):
         build.main()
     assert hub.calls == []

@@ -1,0 +1,90 @@
+name: Publish main build
+
+# AD-4440: publish the six wheels of a successful CI run of a push to main. CI cancels its older runs
+# completely; this workflow is a separate run, so no newer CI run can cancel a started publication.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  # Publish the wheels of one successful CI run of main again.
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "The id of a successful CI run of main"
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      sha: ${{ steps.build.outputs.sha }}
+      run_id: ${{ steps.build.outputs.run_id }}
+    steps:
+      # One check for both triggers: the run is a successful push run of CI on main in this repository.
+      - name: Read the CI run that built the wheels
+        id: build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id || inputs.run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]] || { echo "Not a run id: $RUN_ID" >&2; exit 2; }
+          run="$RUNNER_TEMP/run.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > "$run"
+          jq -e --arg repo "$GITHUB_REPOSITORY" '
+            .path == ".github/workflows/ci.yml" and .head_branch == "main" and .event == "push"
+            and .conclusion == "success" and .head_repository.full_name == $repo
+            and (.head_sha | test("^[0-9a-f]{40}$"))' "$run" > /dev/null \
+            || { echo "Run $RUN_ID is not a successful CI push run of main" >&2; exit 2; }
+          echo "sha=$(jq -r .head_sha "$run")" >> "$GITHUB_OUTPUT"
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+
+  publish:
+    name: Publish the latest main build
+    needs: validate
+    # Only verified builds can replace a pending job. Share the previous CI publisher's lock.
+    concurrency:
+      group: main-build-publish-refs/heads/main
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      # Older builds predate BUILD_SHA and BUILD_RUN_ID. Use this workflow's publisher.
+      - name: Check out the publisher and the main history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Download the tested wheels of that run
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          run-id: ${{ needs.validate.outputs.run_id }}
+          github-token: ${{ github.token }}
+          pattern: native-wheel-*
+          merge-multiple: true
+          path: dist/
+
+      # The publisher checks that the six wheels carry the version of this commit.
+      - name: Publish the tested wheels
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_SHA: ${{ needs.validate.outputs.sha }}
+          BUILD_RUN_ID: ${{ needs.validate.outputs.run_id }}
+        run: |
+          git merge-base --is-ancestor "$BUILD_SHA" HEAD
+          python3 tools/publish_main_build.py

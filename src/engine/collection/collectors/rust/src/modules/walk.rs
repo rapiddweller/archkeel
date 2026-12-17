@@ -349,8 +349,11 @@ impl Index<'_> {
             return None;
         }
         match classify(first, frame.krate, shadows, absolute)? {
-            Found::Edge(Named::Package(package)) => {
-                let root = &self.workspace.member_of(frame.krate, &package)?.module;
+            Found::Edge(Named::Package { written, .. }) => {
+                let root = match self.workspace.member_of(frame.krate, &written) {
+                    Ok(member) => &member?.module,
+                    Err(reason) => return Some(Outcome::Unknown(reason)),
+                };
                 let rest: Vec<String> = head[1..].iter().chain(tail).cloned().collect();
                 Some(self.walk(root, level, &rest, hops + 1))
             }

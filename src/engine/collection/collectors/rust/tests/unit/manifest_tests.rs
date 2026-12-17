@@ -138,6 +138,19 @@ fn a_package_with_a_path_entry_and_a_registry_entry_is_not_remote() {
         "",
     );
     assert!(found.remote.is_empty());
+    assert_eq!(found.paths["base"], Destination::Ambiguous);
+}
+
+#[test]
+fn an_outside_path_conflicts_with_a_member_only_for_the_same_key() {
+    let found = manifest(
+        "[package]\nname = \"app\"\n[dependencies]\nbase = { path = \"../base\" }\n\
+         alias = { package = \"base\", version = \"1\" }\n\
+         [dev-dependencies]\nbase = { path = \"../../outside\" }\n",
+        "",
+    );
+    assert_eq!(found.paths["base"], Destination::Ambiguous);
+    assert!(found.remote.contains("alias"));
 }
 
 #[test]
@@ -153,8 +166,9 @@ fn a_workspace_dependency_without_an_entry_is_unknown_and_not_remote() {
     );
 }
 
-/// A `path` names a directory from the crate, an inherited path from the workspace. Two paths for
-/// one package name no directory; a path that leaves the source tree names none.
+/// A `path` names a directory from the crate, an inherited path from the workspace, for each
+/// written dependency key. One key with two different paths is ambiguous; a path that leaves the
+/// source tree names none.
 #[test]
 fn a_path_dependency_names_its_directory_from_the_crate_or_the_workspace() {
     let found = manifest(
@@ -165,9 +179,31 @@ fn a_path_dependency_names_its_directory_from_the_crate_or_the_workspace() {
         "[workspace.dependencies]\nshared = { path = \"libs/shared\" }\n",
     );
     let expected = BTreeMap::from([
-        ("near".to_owned(), Some("near".to_owned())),
-        ("shared".to_owned(), Some("libs/shared".to_owned())),
-        ("twice".to_owned(), None),
+        ("near".to_owned(), Destination::Dir("near".to_owned())),
+        (
+            "shared".to_owned(),
+            Destination::Dir("libs/shared".to_owned()),
+        ),
+        ("twice".to_owned(), Destination::Ambiguous),
+    ]);
+    assert_eq!(found.paths, expected);
+}
+
+/// Two renamed dependencies on one package keep their own paths: the written key is the identity.
+#[test]
+fn two_renamed_dependencies_of_one_package_keep_their_own_paths() {
+    let found = manifest(
+        "[package]\nname = \"app\"\n[dependencies]\n\
+         local_base = { package = \"base\", path = \"../base\" }\n\
+         other_base = { package = \"base\", path = \"../third_party/base\" }\n",
+        "",
+    );
+    let expected = BTreeMap::from([
+        ("local_base".to_owned(), Destination::Dir("base".to_owned())),
+        (
+            "other_base".to_owned(),
+            Destination::Dir("third_party/base".to_owned()),
+        ),
     ]);
     assert_eq!(found.paths, expected);
 }
@@ -181,8 +217,8 @@ fn a_path_to_the_tree_root_names_the_root() {
         "[workspace.dependencies]\nshared = { path = \".\" }\n",
     );
     let expected = BTreeMap::from([
-        ("base".to_owned(), Some(String::new())),
-        ("shared".to_owned(), Some(String::new())),
+        ("base".to_owned(), Destination::Dir(String::new())),
+        ("shared".to_owned(), Destination::Dir(String::new())),
     ]);
     assert_eq!(own.paths, expected);
 }

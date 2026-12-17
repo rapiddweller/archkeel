@@ -72,10 +72,11 @@ impl Builder {
                 form: Form::Declared,
             };
             let package = dependency.package.clone();
-            let named = if krate.manifest.remote.contains(&package) {
+            let written = crate::manifest::ident(&dependency.key);
+            let named = if krate.manifest.remote.contains(&written) {
                 Named::Registry(package)
             } else {
-                Named::Package(package)
+                Named::Package { package, written }
             };
             self.import((workspace, krate), None, from, &reference, &named);
         }

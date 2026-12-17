@@ -20,6 +20,9 @@ Measured on 2026-12-17:
 
 ### A. The main build
 
+(AD-4440: the publication moves to `main-build.yml`, which runs after a successful CI push run of `main`, and it needs
+the whole CI run to pass. The input `publish` of `ci.yml` is replaced by a dispatch of `main-build.yml` with `run_id`.)
+
 1. `main-build.yml` is deleted. `ci.yml` owns the main build. Each push to `main`, without path filters, runs the
    checks of CI, the job `native-wheels` (it calls `native-wheels.yml`) and then `publish-main-build`.
    A dispatch of `ci.yml` with the input `publish` on `main` publishes again. A dispatch without it only checks.

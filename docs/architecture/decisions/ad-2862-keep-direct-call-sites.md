@@ -1,4 +1,4 @@
-# AD-4406 Keep every direct site in a symbol query
+# AD-2862 Keep every direct site in a symbol query
 
 Two calls in one function have the same endpoints. The traversal in
 [AD-3626](ad-3626-trace-code-changes-through-published-calls.md)
