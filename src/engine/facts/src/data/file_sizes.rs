@@ -12,8 +12,6 @@ pub type FileSizeInventory = BTreeMap<String, FileSizes>;
 /// A measured source selection. Failed reads never stand for zero lines.
 #[derive(Clone, Debug, Default, Eq, PartialEq, ::serde::Serialize, ::schemars::JsonSchema)]
 pub struct FileSizes {
-    /// The limit from the rule that selected these files.
-    pub max_lines: u64,
     /// Each readable file, with its physical line count.
     pub lines: BTreeMap<String, u64>,
     /// Each selected path that the scan could not read as UTF-8.

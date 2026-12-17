@@ -6,7 +6,7 @@
 //!
 //! Physical file facts (directory listing per unique `(include, exclude)` scope and line count per
 //! unique matched path) are separated from rule consumption so multiple `file_size` rules share
-//! both listings and disk reads while preserving per-rule `max_lines`, `unreadable`, and
+//! both listings and disk reads while preserving per-rule `unreadable` and
 //! `listing_error`.
 
 use std::collections::BTreeMap;
@@ -85,33 +85,28 @@ pub(crate) fn measure(
     root: &Root,
     include: &[String],
     exclude: &[String],
-    max_lines: u64,
     max_bytes: u64,
 ) -> FileSizes {
-    let mut batch = measure_batch(root, &[("", include, exclude, max_lines)], max_bytes);
-    batch.remove("").unwrap_or(FileSizes {
-        max_lines,
-        ..FileSizes::default()
-    })
+    let mut batch = measure_batch(root, &[("", include, exclude)], max_bytes);
+    batch.remove("").unwrap_or_default()
 }
 
 /// Measure all `file_size` rules in one batch, memoizing listings per unique `(include, exclude)`
 /// scope and line counts per unique matched file path.
 pub(crate) fn measure_batch(
     root: &Root,
-    rules: &[(&str, &[String], &[String], u64)],
+    rules: &[(&str, &[String], &[String])],
     max_bytes: u64,
 ) -> FileSizeInventory {
     let mut scopes: BTreeMap<(&[String], &[String]), ListedPaths> = BTreeMap::new();
     let mut line_counts: BTreeMap<String, Option<u64>> = BTreeMap::new();
     let mut inventory = FileSizeInventory::new();
 
-    for &(id, include, exclude, max_lines) in rules {
+    for &(id, include, exclude) in rules {
         let listed = scopes
             .entry((include, exclude))
             .or_insert_with(|| list_scope(root, include, exclude));
         let mut found = FileSizes {
-            max_lines,
             listing_error: listed.listing_error.clone(),
             ..FileSizes::default()
         };

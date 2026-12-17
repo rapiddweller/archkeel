@@ -81,7 +81,7 @@ def test_the_text_stays_within_40_lines_for_the_largest_input(tmp_path: Path) ->
     big = frame(
         status="FAIL",
         modules=12,
-        violations=12,
+        violations=6,
         causes=20,
         cycle_sizes=(2, 3, 4, 5, 6),
         rules=rules,
@@ -90,6 +90,10 @@ def test_the_text_stays_within_40_lines_for_the_largest_input(tmp_path: Path) ->
     files = {f"src/over{i}.py": 520 for i in range(6)}
     files |= {f"src/near{i}.py": 500 for i in range(70)}
     big["file_sizes"] = {"SHELL-FILE-SIZE": {"max_lines": 500, "lines": files, "unreadable": []}}
+    big["details"]["SHELL-FILE-SIZE"] = [
+        {"source": f"src/over{i}.py", "target": None, "evidence": []} for i in range(6)
+    ]
+    big["violations"]["SHELL-FILE-SIZE"] = 6
     write(tmp_path, "system", big)
     lines = tool.summary(tmp_path / tool.RESULT, 1, "x.log")
     assert len(lines) <= tool.MAX_LINES, "\n".join(lines)
@@ -198,7 +202,9 @@ def test_a_file_over_the_limit_is_listed_and_a_file_at_the_limit_is_near() -> No
                 "lines": {"src/clean.py": 3, "src/big.py": 520, "src/edge.py": 500},
                 "unreadable": [],
             }
-        }
+        },
+        {"SHELL-FILE-SIZE": [{"source": "src/big.py"}]},
+        {"SHELL-FILE-SIZE": 1},
     )
     assert lines[0] == "size (measured, limit 500): 1 files over it"
     assert lines[1] == "  over: src/big.py (520 lines)"
@@ -210,10 +216,26 @@ def test_a_file_over_the_limit_is_listed_and_a_file_at_the_limit_is_near() -> No
                 "lines": {"native/core/src/edge.rs": 500},
                 "unreadable": ["native/core/src/missing.rs"],
             }
-        }
+        },
+        {},
+        {},
     )
     assert partial[0] == "size (measured, partial, limit 500): 0 files over it"
     assert partial[-1] == "  next: restore each missing source input."
+
+
+def test_file_size_summary_uses_findings_and_marks_missing_findings_partial() -> None:
+    inventory = {
+        "SIZE": {
+            "max_lines": 500,
+            "lines": {"src/scoped.py": 150, "src/other.py": 600},
+            "unreadable": [],
+        }
+    }
+    lines = tool.sizes(inventory, {"SIZE": [{"source": "src/scoped.py"}]}, {"SIZE": 2})
+    assert lines[0] == "size (measured, partial, limit 500): 1 files over it"
+    assert lines[1] == "  over: src/scoped.py (150 lines)"
+    assert not any("src/other.py" in line for line in lines)
 
 
 def test_summary_uses_only_the_gate_output(

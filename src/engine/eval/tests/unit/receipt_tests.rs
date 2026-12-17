@@ -37,7 +37,6 @@ fn a_partial_file_listing_keeps_every_unread_file_and_a_measured_violation() {
     let settings = shop_settings().with_file_sizes(BTreeMap::from([(
         "SIZE".to_owned(),
         FileSizes {
-            max_lines: 1,
             lines: BTreeMap::from([("src/oversize.ts".to_owned(), 2)]),
             listing_error: Some("Git could not list every source file".to_owned()),
             unreadable: unreadable.clone(),

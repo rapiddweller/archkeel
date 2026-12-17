@@ -50,21 +50,15 @@ impl Scanned {
     }
 
     /// Read physical line counts in the selected paths of this repository.
-    pub fn file_sizes(
-        &self,
-        include: &[String],
-        exclude: &[String],
-        max_lines: u64,
-        max_bytes: u64,
-    ) -> FileSizes {
-        file_sizes::measure(&self.root, include, exclude, max_lines, max_bytes)
+    pub fn file_sizes(&self, include: &[String], exclude: &[String], max_bytes: u64) -> FileSizes {
+        file_sizes::measure(&self.root, include, exclude, max_bytes)
     }
 
     /// Measure every `limit` rule in one batch, memoizing listings per unique
     /// `(include, exclude)` scope and line counts per unique matched file path.
     pub fn measure_file_sizes(
         &self,
-        rules: &[(&str, &[String], &[String], u64)],
+        rules: &[(&str, &[String], &[String])],
         max_bytes: u64,
     ) -> FileSizeInventory {
         file_sizes::measure_batch(&self.root, rules, max_bytes)

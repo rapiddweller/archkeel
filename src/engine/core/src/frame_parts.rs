@@ -34,7 +34,7 @@ pub(crate) struct Parts {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) measures_state: Option<&'static str>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    pub(super) file_sizes: archkeel_facts::data::file_sizes::FileSizeInventory,
+    pub(super) file_sizes: BTreeMap<String, PublishedFileSizes>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) topology: Option<archkeel_report::Topology>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -57,6 +57,38 @@ pub(crate) struct Parts {
     pub(super) contract_revision: String,
     /// The gaps of the rules without a decision, each with its kind (AD-546).
     pub(super) gaps: Vec<crate::gap_rows::GapRow>,
+}
+
+#[derive(Serialize, ::schemars::JsonSchema)]
+pub(super) struct PublishedFileSizes {
+    pub(super) max_lines: u64,
+    #[serde(flatten)]
+    pub(super) measured: archkeel_facts::data::file_sizes::FileSizes,
+}
+
+pub(super) fn published_file_sizes(
+    contract: Option<&crate::contract::Usable>,
+    sizes: &archkeel_facts::data::file_sizes::FileSizeInventory,
+) -> BTreeMap<String, PublishedFileSizes> {
+    contract
+        .into_iter()
+        .flat_map(|contract| contract.root.rules())
+        .filter_map(|rule| {
+            let archkeel_contract::Rule::Limit(rule) = rule else {
+                return None;
+            };
+            let id = rule.head().id().as_text();
+            sizes.get(id).map(|measured| {
+                (
+                    id.to_owned(),
+                    PublishedFileSizes {
+                        max_lines: *rule.max(),
+                        measured: measured.clone(),
+                    },
+                )
+            })
+        })
+        .collect()
 }
 
 /// The rows of each section, as rows of the envelope or an error that names the bad row.

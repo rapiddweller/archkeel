@@ -406,7 +406,6 @@ pub(crate) fn sized(
         settings.with_file_sizes(std::collections::BTreeMap::from([(
             "R".to_owned(),
             FileSizes {
-                max_lines: 500,
                 lines: std::collections::BTreeMap::from([("src/main.ts".to_owned(), lines)]),
                 listing_error: listing_error.map(str::to_owned),
                 unreadable: Vec::new(),
