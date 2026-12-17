@@ -10,7 +10,8 @@ One record type serves all collectors. It replaces counts and truncated lists.
 1. `facts/src/limitation.rs` defines `Limitation`: producer version, cause, reason, optional code,
    file, line, column and evidence ids. `Cause` is a closed vocabulary for each producer.
    TypeScript is the first producer (`TypescriptCause`).
-2. The path is Facts, Admission, Model, Report frame. Admission checks the shape only: a reason,
+2. Verification uses Facts, Admission, Model and Report. Discovery publishes admitted records
+   directly in the core frame. Admission checks the shape only: a reason,
    a producer version, a line with a file, known evidence ids. It grants no trust.
    `Facts.limitations` is live only. A wire reply carries none.
 3. Eval must not read limitations. The rule `NATIVE-EVAL-NO-LIMITATIONS` fails when Eval names
@@ -22,7 +23,10 @@ One record type serves all collectors. It replaces counts and truncated lists.
    `limitations` pages it from the stored frame (HTTP route and MCP tool). Each page is bounded
    (1..100 rows, a byte budget) and states `total`, `shown`, `truncated` and `next_cursor`. A
    snapshot without a frame answers `frame: false`: that proves no absence. The reason is marked
-   untrusted text. Studio lists the page in the verification panel with "Show more".
+   untrusted text. Studio lists the page in the Explore inspector with "Show more".
+   A code index stores no frame. Studio reports that the list is unavailable.
+   An older frame, a failed project or a producer that does not record prevents proof of absence.
+   Known records remain visible. `test_discovery_limits_through_the_snapshot` checks this path.
 
 ## Why a new record
 

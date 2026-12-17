@@ -43,7 +43,10 @@ def read_limitations(
     header = {"snapshot": snap, **snapshot_freshness(db, root, current, digests)}
     if not has_table(db, "frame"):
         return bounded(
-            header | {"frame": False, "recorded": False, "total": 0, "shown": 0, "items": []} | _END
+            header
+            | {"frame": False, "recorded": False, "absence_proven": False}
+            | {"total": 0, "shown": 0, "items": []}
+            | _END
         )
     where = "AND json_extract(entry.value,'$.cause')=?" if cause else ""
     params = (cause,) if cause else ()
