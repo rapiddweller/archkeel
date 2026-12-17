@@ -139,6 +139,9 @@ pub(crate) struct ScopedCoverage {
     selected_files: Vec<String>,
     /// An older archive without states carries no measurement for these streams.
     states: Option<ScopeStates>,
+    /// Why the optional source call navigation is partial (AD-4412). No verdict reads it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    source_call_limitations: Vec<String>,
     gap_ids: Vec<FactId>,
     linked: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -182,6 +185,7 @@ impl ScopedCoverage {
             inputs: facts.inputs.clone(),
             selected_files: facts.coverage.selected_files.clone(),
             states: facts.coverage.scope_states,
+            source_call_limitations: facts.coverage.source_call_limitations.clone(),
             gap_ids: facts
                 .coverage
                 .gaps

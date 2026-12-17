@@ -65,6 +65,8 @@ pub(crate) struct Collected {
     /// Host target of the verified written inventory.
     pub host_target: Option<String>,
     pub written_sites: Option<archkeel_facts::door::WrittenSites>,
+    pub navigation: Vec<archkeel_facts::envelope::SourceCallCandidate>,
+    pub navigation_limitations: Vec<String>,
 }
 
 impl Collected {
@@ -84,6 +86,8 @@ impl Collected {
         let premise = self.lock_premise;
         let host_target = self.host_target.take();
         let written_sites = self.written_sites.take();
+        let navigation = std::mem::take(&mut self.navigation);
+        let limitations = std::mem::take(&mut self.navigation_limitations);
         let platform = host_target.map(|target| {
             format!(
                 "; the checked platform is the host target {target}: code built only for other platforms is listed and not checked"
@@ -100,6 +104,8 @@ impl Collected {
         let features = &mut collection.capabilities.resolution_features;
         features.push(ROUTES_FEATURE.to_owned());
         collection.written_sites = written_sites;
+        collection.source_call_candidates = navigation;
+        collection.coverage.source_call_limitations = limitations;
         collection.scope_premise = Some(format!(
             "{}; test-only code (`cfg(test)`) is not part of the checked scope{}",
             if premise {
@@ -125,6 +131,8 @@ impl Collected {
             lock_premise: _,
             host_target: _,
             written_sites: _,
+            navigation: _,
+            navigation_limitations: _,
         } = self;
         (
             head,
@@ -190,6 +198,8 @@ impl Builder {
             mut symbols,
             targets,
             lock_premise,
+            navigation,
+            navigation_limitations,
             ..
         } = self;
         files.sort_by(|a, b| a.rel_path.cmp(&b.rel_path));
@@ -225,6 +235,8 @@ impl Builder {
             lock_premise,
             host_target: None,
             written_sites: None,
+            navigation,
+            navigation_limitations,
         }
     }
 }

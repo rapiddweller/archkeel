@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 #![deny(unreachable_pub)]
 
+mod analyzer;
 #[cfg(test)]
 #[path = "../tests/unit/attribute_gap_tests.rs"]
 mod attribute_gap_tests;
@@ -61,6 +62,7 @@ use archkeel_facts::protocol::Version;
 use archkeel_facts::request::RustRequest;
 use archkeel_facts::type_reach::{CompilerReceipts, FactsRefusal};
 
+pub use crate::analyzer::{navigation_worker, NAVIGATION_MEMORY_BYTES};
 pub use crate::claims::check;
 pub use crate::crates::WorkspaceMembers;
 

@@ -65,7 +65,7 @@
         {"name": "record_object", "binding": "archkeel.explorer.records.rows:record_object"},
         {"name": "snapshot_identity", "binding": "archkeel.explorer.records.rows:snapshot_identity"},
         {"name": "source_call_records", "binding": "archkeel.explorer.records.rows:source_call_records"},
-        {"name": "store_coverage", "binding": "archkeel.explorer.records.rows:store_coverage"},
+        {"name": "store_coverage", "binding": "archkeel.explorer.records.coverage:store_coverage"},
         {"name": "store_target_metadata", "binding": "archkeel.explorer.records.rows:store_target_metadata"},
         {"name": "story_step", "binding": "archkeel.explorer.records.rows:story_step"},
         {"name": "strings", "binding": "archkeel.explorer.records.rows:strings"},

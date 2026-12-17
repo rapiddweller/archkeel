@@ -60,6 +60,11 @@ pub(crate) fn operation(
             "code_index requires Discovery".to_owned(),
         ));
     }
+    if request.rust_navigation && !request.code_index {
+        return Err(crate::refusal::Error::Request(
+            "rust_navigation requires code_index".to_owned(),
+        ));
+    }
     let identity = Identity {
         root: &request.root,
         config: request.config_path(),
@@ -140,7 +145,7 @@ fn discover(
     identity: &Identity<'_>,
     clock: Option<&PhaseClock>,
 ) -> Result<Answered, crate::refusal::Error> {
-    let prepared = archkeel_runner::LanguagePrepared::prepare_discovery(
+    let mut prepared = archkeel_runner::LanguagePrepared::prepare_discovery(
         identity,
         request.is_config_optional(),
         request.code_index,
@@ -153,6 +158,9 @@ fn discover(
         };
         crate::refusal::Error::Refused(refusal)
     })?;
+    if request.rust_navigation {
+        prepared.navigate_rust();
+    }
     #[cfg(test)]
     COLLECTION_STARTS.with(|count| count.set(count.get() + 1));
     let result = prepared

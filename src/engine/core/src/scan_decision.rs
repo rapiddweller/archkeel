@@ -57,6 +57,9 @@ pub(super) struct ScanRequest {
     pub(super) explorer: bool,
     #[serde(default)]
     pub(super) code_index: bool,
+    /// Add rust-analyzer navigation candidates to a Rust code index (AD-4412).
+    #[serde(default)]
+    pub(super) rust_navigation: bool,
     /// Give the seconds of the phases on standard error (#659). The frame does not change.
     #[serde(default)]
     pub(super) timings: bool,

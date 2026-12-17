@@ -139,6 +139,9 @@ pub struct Coverage {
     pub measures: Option<Vec<FileMeasures>>,
     /// The paths of the files that the scan selected.
     pub selected_files: Vec<String>,
+    /// Why the optional source call navigation is partial (AD-4412). No verdict reads it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub source_call_limitations: Vec<String>,
 }
 
 /// One place in a source file that a fact cites.

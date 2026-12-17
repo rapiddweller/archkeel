@@ -48,7 +48,7 @@ pub enum NavigationTrust {
     Linked,
 }
 
-/// The Python producer's measured binding, not a runtime-callee claim.
+/// The producer's measured binding, not a runtime-callee claim.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum NavigationBinding {
@@ -77,5 +77,10 @@ pub enum NavigationBinding {
     Receiver {
         /// The class declaration of the caller and target method.
         class_id: FactId,
+    },
+    /// An embedded language analyzer resolved the written name (AD-4412). Navigation only.
+    Analyzer {
+        /// The analyzer and its pinned version, for example `rust-analyzer 0.0.372`.
+        producer: String,
     },
 }

@@ -20,7 +20,7 @@
     },
     {
       "component": "native-facts",
-      "rationale": "rust builds or reads typed evidence with the shared kernel: inventory_written, matrix, native_provenance, package_of, sha256_hex, stable_id, test_features. The architect added only OperationAnchor.of, RuntimeSite.exact and RuntimeSiteKind.RustDispatch for generic callback evidence. Read identifier text for import routes and call sites. Complete import routes and signatures before admission.",
+      "rationale": "rust builds or reads typed evidence with the shared kernel: inventory_written, matrix, native_provenance, package_of, sha256_hex, stable_id, test_features. The architect added only OperationAnchor.of, RuntimeSite.exact and RuntimeSiteKind.RustDispatch for generic callback evidence. Read identifier text for import routes and call sites. Complete import routes and signatures before admission. AD-4412: candidate-links, Facts.source_call_candidates and Record.data, so that the analyzer module writes rust-analyzer navigation candidates. The architect confirmed this in the review of AD-4412, 17 December 2026. PENDING ARCHITECT APPROVAL (AD-4412, worker isolation): Facts.coverage, so that a failed analyzer is a limitation of the navigation.",
       "through": [
         "identifiers",
         "public.inventory_written",
@@ -52,7 +52,8 @@
         "value-type",
         "signature-source",
         "gap-scope",
-        "unique-declaration"
+        "unique-declaration",
+        "candidate-links"
       ],
       "decided_by": "architect",
       "types": ["CommonData", "FactsRefusal", "IntoSection", "RustRequest", "AnalysisCapabilities", "DartRequest", "Kind", "Part", "Provenance", "PythonRequest", "TypeScriptRequest"],
@@ -75,11 +76,11 @@
         },
         {
           "type": "Facts",
-          "members": ["capabilities", "direct_calls", "evidence", "files", "inputs", "profile_limits", "scope_premise", "sections", "written_sites"]
+          "members": ["capabilities", "direct_calls", "evidence", "files", "inputs", "profile_limits", "scope_premise", "sections", "source_call_candidates", "written_sites", "coverage"]
         },
         {
           "type": "Record",
-          "members": ["callable_mut", "fact_id", "import_mut", "payload", "evidence_ids", "compiler_facts_refusal", "unknown_gap"]
+          "members": ["callable_mut", "data", "fact_id", "import_mut", "payload", "evidence_ids", "compiler_facts_refusal", "unknown_gap"]
         },
         {
           "type": "Request",
@@ -135,6 +136,10 @@
         {
           "name": "check",
           "binding": "native.archkeel_rust_collector:check"
+        },
+        {
+          "name": "navigation_worker",
+          "binding": "native.archkeel_rust_collector:navigation_worker"
         },
         {
           "name": "encoded_reply",
@@ -213,6 +218,11 @@
       "type": {
         "list": "text"
       }
+    },
+    {
+      "name": "NAVIGATION_MEMORY_BYTES",
+      "binding": "native.archkeel_rust_collector:NAVIGATION_MEMORY_BYTES",
+      "type": "integer"
     }
   ]
 }

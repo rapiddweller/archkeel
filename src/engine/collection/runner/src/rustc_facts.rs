@@ -187,7 +187,10 @@ impl FactsTools {
     }
 }
 
-fn output_of(tools: &FactsTools, args: &[&str]) -> Result<Option<String>, std::io::Error> {
+pub(crate) fn output_of(
+    tools: &FactsTools,
+    args: &[&str],
+) -> Result<Option<String>, std::io::Error> {
     let out = Command::new(&tools.rustup).args(args).output()?;
     Ok(out
         .status

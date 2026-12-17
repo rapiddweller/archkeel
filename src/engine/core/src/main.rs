@@ -59,8 +59,26 @@ use archkeel_runner::PhaseClock;
 #[cfg(any(test, feature = "harness"))]
 mod check;
 
+/// The allocator of the core. It has no limit, except in the rust-analyzer worker (AD-4412).
+#[global_allocator]
+static ALLOCATOR: cap::Cap<std::alloc::System> = cap::Cap::new(std::alloc::System, usize::MAX);
+
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
+    if arguments == [archkeel_runner::rust_navigation::RUST_NAVIGATION_WORKER] {
+        let limit = |bytes| {
+            ALLOCATOR
+                .set_limit(bytes)
+                .map_err(|()| format!("cannot set the memory limit of {bytes} bytes"))
+        };
+        return match archkeel_runner::rust_navigation::rust_navigation_worker(limit) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("archkeel-core: {error}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     if arguments == ["prepare-rustc-facts"] {
         return match archkeel_runner::prepare_rustc_facts() {
             Ok(digest) => {
