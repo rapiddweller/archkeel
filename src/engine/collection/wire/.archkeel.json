@@ -6,7 +6,7 @@
   "requires": [
     {
       "component": "native-facts",
-      "rationale": "wire encodes and decodes collector requests and replies using typed kernel records and envelope structures.",
+      "rationale": "wire encodes and decodes collector requests and replies using typed kernel records and envelope structures. The architect confirmed the RetiredVersion grant (parse, refusal) in the review of #2833: the decoder refuses a retired request version before the typed decode, and FACTS owns the list.",
       "through": [],
       "uses": [
         {
