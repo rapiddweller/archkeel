@@ -20,6 +20,7 @@ use crate::survey::hazards_names::DYNAMIC;
 pub(in crate::survey) struct Site {
     pub kind: &'static str,
     pub detail: String,
+    pub loader: Option<crate::survey::literal::Loader>,
     pub range: TextRange,
     /// The call or the statement that holds the site, where the walk knows it (AD-1480).
     pub statement: Option<TextRange>,
@@ -63,6 +64,7 @@ impl Site {
     ) -> Self {
         Self {
             kind,
+            loader: None,
             detail: detail.to_owned(),
             range,
             statement: Some(statement),
