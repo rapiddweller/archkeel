@@ -9,6 +9,7 @@ pub use crate::envelope_vocab::{
 use crate::identity::sha256_hex;
 use crate::ids::{EvidenceId, FactId, ModuleName, PackageName};
 use crate::indirect_calls::IndirectCalls;
+use crate::limitation::Limitation;
 use crate::page_load::PageLoad;
 use crate::sections::Section;
 use schemars::JsonSchema;
@@ -135,7 +136,7 @@ object! {
         pub source_call_candidates: Vec<SourceCallCandidate>,
         /// What the producer could not state. Evidence, never a verdict (AD-4412). A wire reply carries none.
         #[serde(skip)]
-        pub limitations: Vec<crate::limitation::Limitation>,
+        pub limitations: Vec<Limitation>,
         /// The producer's scope statement. A saved statement is not live authority.
         #[serde(default, skip_serializing, deserialize_with = "crate::nullable::present")]
         pub scope_premise: Option<String>,

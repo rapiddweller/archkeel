@@ -113,6 +113,14 @@
       "types": ["CommonData", "IntoSection", "Declared", "OperationAnchor"],
       "uses": [
         {
+          "type": "Limitation",
+          "members": ["producer_version", "cause", "reason", "file", "line", "column", "evidence_ids"]
+        },
+        {
+          "type": "Cause",
+          "members": ["producer"]
+        },
+        {
           "type": "Part",
           "members": ["Number", "Text"]
         },
@@ -150,6 +158,7 @@
             "owned_files",
             "profile_limits",
             "runtime",
+            "limitations",
             "scope_premise",
             "sections",
             "source",

@@ -1560,6 +1560,9 @@
           "name": "page_load_gaps"
         },
         {
+          "name": "limitations"
+        },
+        {
           "name": "platform_coverage",
           "binding": "native.archkeel_model.model.Model:platform_coverage"
         },
@@ -3260,7 +3263,7 @@
         "signature-model",
         "gap-effects"
       ],
-      "types": ["CommonData", "FactsRefusal", "FileSizeInventory", "GapKind", "IntoSection", "Reply", "Declared", "OperationAnchor", "Part"],
+      "types": ["CommonData", "FactsRefusal", "FileSizeInventory", "GapKind", "IntoSection", "Reply", "Declared", "OperationAnchor", "Part", "Limitation"],
       "uses": [
         {
           "type": "Input",
@@ -3293,6 +3296,7 @@
             "profile",
             "profile_limits",
             "runtime",
+            "limitations",
             "scope_premise",
             "sections",
             "source",
