@@ -325,6 +325,7 @@ impl Document {
                     (row.file, &row.qualified, &row.id),
                     field,
                     citations.cite(&field.declaration)?,
+                    &definitions.shapes,
                 ));
             }
             symbols.push(Record {

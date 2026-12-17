@@ -10,6 +10,8 @@ on:
 permissions:
   contents: read
 
+# AD-4402: no concurrency group here. The calling job owns the group of this workflow.
+
 env:
   ARCHKEEL_CORE_PROFILE: gate
 

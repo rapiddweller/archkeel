@@ -50,8 +50,7 @@ Eval and Report also use Admission in tests only.
 | `archkeel-text` | Split lines, count them and trim text with Python `str` semantics. | None |
 | `archkeel-source` | Check paths, symlinks, size limits and parse budgets. Record digests and line counts. | `archkeel-facts`, `archkeel-text` |
 | `archkeel-wire` | Decode requests and build collector replies. | `archkeel-facts` |
-| `archkeel-dart-grammar` | Expose the vendored tree-sitter-dart 0.1.0 grammar (AD-342). | None |
-| `archkeel-dart-collector` | Measure Dart evidence. | `archkeel-build-support`, `archkeel-dart-grammar`, `archkeel-facts`, `archkeel-source`, `archkeel-text`, `archkeel-wire` |
+| `archkeel-dart-collector` | Measure Dart evidence. Parse Dart with the pinned crate `tree-sitter-dart` 0.3.0 (AD-4430). | `archkeel-build-support`, `archkeel-facts`, `archkeel-source`, `archkeel-text`, `archkeel-wire` |
 | `archkeel-python-collector` | Measure Python evidence. | `archkeel-build-support`, `archkeel-facts`, `archkeel-source`, `archkeel-text`, `archkeel-wire` |
 | `archkeel-rust-collector` | Measure Rust evidence. | `archkeel-build-support`, `archkeel-facts`, `archkeel-source`, `archkeel-wire` |
 | `archkeel-typescript-collector` | Measure TypeScript evidence. | `archkeel-build-support`, `archkeel-facts`, `archkeel-source`, `archkeel-wire` |
@@ -135,8 +134,9 @@ refuses the 100 reviewed sources and checks the H1–H5 scope/name families, but
 The pinned CPython inventory has 1,334 calls,
 257 message witnesses and 1,077 unproved rows. All current witnesses get native gaps; this is not
 a completeness proof. The compile oracle uses the default recursion limit of 1,000.
-A grammar crate links a vendored C parser and gives its language; only a grammar crate depends on
-`tree-sitter-language` (rule `NATIVE-EXTERNAL-TREE-SITTER-LANGUAGE`).
+The Dart collector loads its grammar from the pinned crates.io crate `tree-sitter-dart`. Rule
+`EXTERNAL-TREE-SITTER-DART` keeps that crate in the Dart collector
+([AD-4430](decisions/ad-4430-parse-dart-with-the-published-grammar-crate.md)).
 Clippy and `cargo deny` run outside the contract
 ([AD-327](decisions/ad-327-rust-architecture-rules-are-measured-in-the-gate.md)).
 The three self-contracts use `limit` rules to measure the 500-line limit.

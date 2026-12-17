@@ -12,6 +12,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use archkeel_source::paths::{join, normpath};
+
 use crate::toml::{Table, Value};
 
 /// Which build of the crate a dependency belongs to.
@@ -114,6 +116,8 @@ pub(crate) struct Manifest {
     /// The packages that only a registry or git entry names. Cargo fetches them from elsewhere,
     /// so a crate of the workspace with the same name is not their target.
     pub remote: BTreeSet<String>,
+    /// The directory of each `path` dependency by package; `None` for two different paths.
+    pub paths: BTreeMap<String, Option<String>>,
     /// What the reader does not know in the dependency tables: each one makes the crate UNKNOWN.
     pub unknown: Vec<String>,
     pub features: BTreeSet<String>,
@@ -169,7 +173,12 @@ pub(crate) fn is_workspace(table: &Table) -> bool {
 }
 
 /// The package of a manifest, or `None` for a virtual workspace.
-pub(crate) fn read(table: &Table, workspace: &Table) -> Option<Manifest> {
+/// `dir` is the directory of the manifest and `workspace_dir` the one of its workspace manifest.
+pub(crate) fn read(
+    table: &Table,
+    workspace: &Table,
+    (dir, workspace_dir): (&str, Option<&str>),
+) -> Option<Manifest> {
     let package = text(table, &["package", "name"])?.to_owned();
     let lib_name = text(table, &["lib", "name"])
         .filter(|name| *name != package && *name != ident(&package))
@@ -178,6 +187,7 @@ pub(crate) fn read(table: &Table, workspace: &Table) -> Option<Manifest> {
     let mut declared = Vec::new();
     let mut unknown = unknown_tables(table);
     let (mut local, mut remote) = (BTreeSet::new(), BTreeSet::new());
+    let mut paths: BTreeMap<String, Option<String>> = BTreeMap::new();
     for (name, value, kind) in dependency_entries(table) {
         if !matches!(value, Value::Text(_) | Value::Table(_)) {
             unknown.push(format!(
@@ -195,6 +205,9 @@ pub(crate) fn read(table: &Table, workspace: &Table) -> Option<Manifest> {
                 local.insert(package.clone())
             }
         };
+        if let Some(found) = dependency_dir(value, workspace.get(name), (dir, workspace_dir)) {
+            add_path(&mut paths, &package, found);
+        }
         dependencies.insert(ident(name), package.clone());
         declared.push(Declared {
             key: name.clone(),
@@ -217,6 +230,7 @@ pub(crate) fn read(table: &Table, workspace: &Table) -> Option<Manifest> {
         dependencies,
         declared,
         remote: remote.difference(&local).cloned().collect(),
+        paths,
         unknown,
         features,
         declares_test_features: get(table, &["package", "metadata", "archkeel", "test-features"])
@@ -335,6 +349,38 @@ enum Locality {
     Remote,
     /// `workspace = true` and no entry of that name in the workspace: the source is not known.
     Missing,
+}
+
+/// Record the directory of `package`. Two different paths for one package name no directory.
+fn add_path(paths: &mut BTreeMap<String, Option<String>>, package: &str, found: String) {
+    let known = paths
+        .entry(package.to_owned())
+        .or_insert_with(|| Some(found.clone()));
+    if known.as_deref() != Some(found.as_str()) {
+        *known = None;
+    }
+}
+
+/// The directory that a `path` dependency names, relative to the source tree: an own path from
+/// the crate, an inherited one from the workspace. `None` without a path, or outside the tree.
+fn dependency_dir(
+    value: &Value,
+    inherited: Option<&Value>,
+    (dir, workspace_dir): (&str, Option<&str>),
+) -> Option<String> {
+    let entry = value.table()?;
+    if let Some(path) = entry.get("path").and_then(Value::text) {
+        return tree_dir(&join(dir, path));
+    }
+    entry.get("workspace")?;
+    let path = inherited?.table()?.get("path")?.text()?;
+    tree_dir(&join(workspace_dir?, path))
+}
+
+/// A directory of the source tree, with the root as `""` like the `dir` of a root crate.
+fn tree_dir(path: &str) -> Option<String> {
+    crate::paths::normalize(path)
+        .or_else(|| (!path.starts_with('/') && normpath(path) == ".").then(String::new))
 }
 
 fn locality(value: &Value, inherited: Option<&Value>) -> Locality {

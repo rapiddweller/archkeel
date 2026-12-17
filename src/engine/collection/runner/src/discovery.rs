@@ -108,6 +108,13 @@ impl LanguagePrepared {
 }
 
 impl DiscoveryPlan {
+    /// Select rust-analyzer navigation for each Rust project of the plan (AD-4412).
+    pub fn navigate_rust(&mut self) {
+        for project in &mut self.projects {
+            project.prepared.navigate_rust();
+        }
+    }
+
     /// A workspace can already own a nested manifest. Reject duplicate source claims.
     pub fn collect(
         self,

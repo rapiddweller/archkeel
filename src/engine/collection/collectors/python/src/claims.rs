@@ -217,6 +217,8 @@ impl Navigation<'_> {
                     && candidate.expression.rsplit('.').next() == Some(target.name.as_str())
                     && matches!(self.symbols.get(class_id), Some(SymbolFact::Class(_)))
             }
+            // The Python survey has no embedded analyzer: such a claim is not its own.
+            NavigationBinding::Analyzer { .. } => false,
         };
         valid.then_some(())
     }

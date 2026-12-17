@@ -172,9 +172,9 @@ fn conditional_uris(
     let configurable = uri.filter(|item| item.kind() == "configurable_uri");
     let mut alternatives = Vec::new();
     for choice in named_all(configurable, "configuration_uri") {
-        let condition = named(choice, "configuration_uri_condition");
+        let condition = condition_text(choice, source);
         let alternative = literal_uri(named(choice, "uri"), source);
-        let (Some(condition), Some(alternative)) = (condition, alternative) else {
+        let (Some(text), Some(alternative)) = (condition, alternative) else {
             concerns.push(unsupported(
                 source,
                 choice,
@@ -182,7 +182,6 @@ fn conditional_uris(
             ));
             continue;
         };
-        let text = source.text(condition);
         let stripped = strip(&text);
         let count = stripped.chars().count();
         let inner: String = stripped
@@ -193,6 +192,14 @@ fn conditional_uris(
         alternatives.push((strip(&inner).to_owned(), alternative));
     }
     alternatives
+}
+
+/// The text `(test)` of a configuration URI, from its opening to its closing parenthesis.
+fn condition_text(choice: Node<'_>, source: &Source<'_>) -> Option<String> {
+    let tokens = children(choice);
+    let open = tokens.iter().find(|token| token.kind() == "(")?;
+    let close = tokens.iter().find(|token| token.kind() == ")")?;
+    named(choice, "uri_test").map(|_| source.decode(open.start_byte(), close.end_byte()))
 }
 
 /// `_literal_uri`: the string of a URI node, by the byte scan or by its string literals.

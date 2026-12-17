@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 use archkeel_contract::{DeclaredVariant, EntityKind};
 use archkeel_model::{SymbolEntity, Symbols};
 
-use crate::signature_annotation::{annotation_of, short_name, text, Found, Language};
+use crate::signature_annotation::{annotation_of, short_name, text, Found, Language, Written};
 
 pub(super) fn check_enum_variants(
     language: Language,
@@ -110,7 +110,7 @@ fn compare_variant_fields(
             let fplace = format!("{place}.{}", field.name);
             match obs_map.get(field.name.as_str()).copied() {
                 None => out.differ(&fplace, text(&field.ty), "missing"),
-                Some(ty) => annotation_of(language, &fplace, &field.ty, ty, out),
+                Some(ty) => annotation_of(language, &fplace, &field.ty, Written::text(ty), out),
             }
         }
         for (name, ty) in parsed {
@@ -126,7 +126,7 @@ fn compare_variant_fields(
         }
         for (field, obs_ty) in variant.fields.iter().zip(obs_types) {
             let fplace = format!("{place}.{}", field.name);
-            annotation_of(language, &fplace, &field.ty, obs_ty, out);
+            annotation_of(language, &fplace, &field.ty, Written::text(obs_ty), out);
         }
     } else {
         out.unmeasured

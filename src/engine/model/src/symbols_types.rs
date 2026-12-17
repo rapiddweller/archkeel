@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 
 use archkeel_contract::{EntityKind, ModifierKind, ParameterKind, RelationshipKind};
 use archkeel_contract::{ResolutionKind, VisibilityBasis, VisibilityKind};
+use archkeel_facts::type_shape::TypeShape;
 
 /// The visibility of an entity, as the record states it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -27,6 +28,8 @@ pub struct Param {
     pub name: String,
     /// The written type annotation.
     pub annotation: Option<String>,
+    /// The written type as the collector's tree.
+    pub shape: Option<TypeShape>,
     /// The calling convention of the parameter.
     pub kind: ParameterKind,
     /// The written default expression.
@@ -42,6 +45,8 @@ pub struct Signature {
     pub parameters: Vec<Param>,
     /// The written return annotation.
     pub returns: Option<String>,
+    /// The written return type as the collector's tree.
+    pub returns_shape: Option<TypeShape>,
 }
 
 /// What the collector measured about the receiver of a callable (its first parameter, when it has one).
@@ -80,6 +85,8 @@ pub struct Entity {
     pub literal_type: Option<String>,
     /// The written annotation.
     pub annotation: Option<String>,
+    /// The written annotation as the collector's tree.
+    pub annotation_shape: Option<TypeShape>,
     /// A proved built-in type and the written names that resolve to built-in types.
     pub inferred_builtin_type: Option<(String, BTreeMap<String, String>)>,
     /// The written type of a resolved constructor.

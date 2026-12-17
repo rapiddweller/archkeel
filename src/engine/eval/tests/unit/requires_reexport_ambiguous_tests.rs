@@ -35,6 +35,7 @@ fn add_export_session_id_attr_and_ref(reply: &mut archkeel_facts::envelope::Repl
             let attr_id = FactId::new("ATTR-ExportSession-id");
             cls.attribute_declarations.push(AttributeDeclaration {
                 annotation: Some("str".to_owned()),
+                shape: None,
                 constant: Nullable::Absent,
                 decorator_evidence_ids: None,
                 decorators: None,

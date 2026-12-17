@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Path constraints use the same Explorer publication as the live server."""
 
+import json
 import sqlite3
 from pathlib import Path
 
@@ -280,3 +281,29 @@ def test_forward_budget_counts_parallel_edges(tmp_path, monkeypatch):
     # Both parallel calls and the cycle spend the budget. A node limit would exclude this seed.
     assert explorer_call_paths._test_candidates(db, ["outside"], True) == ["outside"]
     db.close()
+
+
+def test_a_navigation_limitation_reaches_the_answer(tmp_path):
+    db = sqlite3.connect(":memory:")
+    failed = "Rust navigation failed: the worker stopped (signal: 6)"
+    topology = {
+        "observed_only": True,
+        "code_index": True,
+        "version": 1,
+        "components": [],
+        "modules": [],
+        "edges": [],
+        "explorer": [_part("core", "main", "other")],
+        "locations": {"main": {"path": "main.py", "line": 2, "end_line": 4}},
+        "coverage": [
+            {"states": {"source_calls": "partial"}, "source_call_limitations": [failed]},
+            {"states": {"source_calls": "complete"}},
+        ],
+    }
+    populate(db, topology, tmp_path)
+    # Each Explorer answer returns this stored coverage next to its items.
+    stored = json.loads(db.execute("SELECT coverage FROM analysis").fetchone()[0])
+    answer = paths(db, changes=[ChangedLines("main.py", ((3, 3),))])
+    db.close()
+    assert stored["call_coverage_limitations"] == [failed]
+    assert "partial_or_unknown_call_coverage" in answer["gaps"]

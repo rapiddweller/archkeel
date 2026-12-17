@@ -148,6 +148,7 @@ impl Coverage {
             gaps,
             measures: None,
             selected_files,
+            source_call_limitations: Vec::new(),
         }
     }
 }

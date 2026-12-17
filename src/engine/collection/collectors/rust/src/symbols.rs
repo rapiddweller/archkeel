@@ -328,6 +328,7 @@ impl Builder {
         );
         let evd = self.cite(&module.rel, site);
         AttributeDeclaration {
+            shape: None,
             annotation,
             constant: Nullable::Absent,
             decorator_evidence_ids: None,

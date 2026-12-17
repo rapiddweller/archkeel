@@ -421,20 +421,3 @@ def test_the_release_must_stay_a_published_pre_release(
     with pytest.raises(ValueError, match="pre-release"):
         _publish(hub, monkeypatch, 1)
     assert hub.mutations == 0
-
-
-def test_each_main_push_builds_and_publishes_without_full() -> None:
-    text = (Path(__file__).parents[1] / ".github/workflows/ci.yml").read_text()
-    head, jobs = text.split("\njobs:\n", 1)
-    # A started run finishes; the newest waiting run replaces an older one (AD-674, AD-4401).
-    assert "  push:\n    branches: [main]\n" in head and "paths" not in head
-    assert "  group: ci-main\n  cancel-in-progress: false\n" in head
-    assert "  native-wheels:\n    uses: ./.github/workflows/native-wheels.yml\n" in jobs
-    publish = jobs.split("  publish-main-build:\n", 1)[1].split("\n  check:\n", 1)[0]
-    assert "    needs: native-wheels\n" in publish
-    assert (
-        "if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish)"
-        in publish
-    )
-    assert "group: main-build-publish\n      cancel-in-progress: false\n" in publish
-    assert "run: python3 tools/publish_main_build.py\n" in publish

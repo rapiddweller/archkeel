@@ -81,10 +81,10 @@
     },
     {
       "component": "native-runner",
-      "rationale": "Core invokes the runner, prepares Rust compiler facts, tracks progress and reads the monotonic phase clock. MIGRATION_HINT is the one text of the 4.x migration step that Core's missing-root refusal repeats.",
+      "rationale": "Core invokes the runner, prepares Rust compiler facts, serves the rust-analyzer worker process (AD-4412), tracks progress and reads the monotonic phase clock. MIGRATION_HINT is the one text of the 4.x migration step that Core's missing-root refusal repeats.",
       "decided_by": "agent",
-      "constants": ["MIGRATION_HINT"],
-      "through": ["public.check", "public.prepare_rustc_facts", "public.steps", "discovery", "scan-inputs"],
+      "constants": ["MIGRATION_HINT", "RUST_NAVIGATION_WORKER"],
+      "through": ["public.check", "public.prepare_rustc_facts", "public.rust_navigation_worker", "public.steps", "discovery", "scan-inputs"],
       "types": ["DirectoryReadError", "Over", "PrepareError"],
       "uses": [
         {

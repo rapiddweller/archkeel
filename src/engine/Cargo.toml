@@ -13,7 +13,6 @@ members = [
     "collection/wire",
     "collection/text",
     "collection/collectors/dart",
-    "collection/collectors/dart/grammar",
     "collection/collectors/python",
     "collection/collectors/rust",
     "collection/collectors/typescript",
@@ -52,6 +51,9 @@ proc-macro2 = { version = "1.0", features = ["span-locations"] }
 syn = { version = "3.0", default-features = false, features = ["full", "visit", "parsing", "clone-impls"] }
 sha2 = "0.10"
 tree-sitter = "0.25"
+# The Dart grammar of the native Dart collector. A grammar release can change the tree, so the
+# pin is exact and an update is its own change with a reply comparison on a Dart corpus.
+tree-sitter-dart = "=0.3.0"
 # The contract parser checks a Python identifier (`str.isidentifier`) with the XID tables.
 unicode-ident = "1.0"
 # AD-334: the parser of the native Python collector. A 0.0.x release can change the tree, so the
@@ -59,6 +61,18 @@ unicode-ident = "1.0"
 ruff_python_ast = "=0.0.21"
 ruff_python_parser = "=0.0.21"
 ruff_text_size = "=0.0.21"
+# AD-4412: the rust-analyzer library resolves Rust names for source navigation without a build.
+# Its crates release together as 0.0.x, so each pin is exact and an update is its own change.
+ra_ap_cfg = "=0.0.372"
+ra_ap_hir = "=0.0.372"
+ra_ap_ide = "=0.0.372"
+# AD-4412: the memory limit of the rust-analyzer worker, without unsafe code of ours.
+cap = "=0.1.2"
+ra_ap_ide_db = "=0.0.372"
+ra_ap_intern = "=0.0.372"
+ra_ap_paths = "=0.0.372"
+ra_ap_syntax = "=0.0.372"
+triomphe = "0.1.14"
 # AD-334: `pyproject.toml` as `tomllib` reads it (TOML 1.0); an invalid file is `metadata_invalid`.
 toml = { version = "=0.8.23", default-features = false, features = ["parse"] }
 

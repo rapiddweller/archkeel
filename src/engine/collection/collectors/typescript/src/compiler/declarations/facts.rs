@@ -198,18 +198,21 @@ pub(super) fn fact(
     match &declaration.record {
         Kind::Function(op) | Kind::Method(op) => callable(declaration, op, header, ids),
         Kind::Interface { members, .. } => {
-            class_like(members, ClassKind::Protocol, header, evidence, methods)
+            class_like(members, ClassKind::Protocol, header, evidence, methods, ids)
         }
-        Kind::Class(members) => class_like(members, ClassKind::Class, header, evidence, methods),
-        Kind::Enum(members) => class_like(members, ClassKind::Enum, header, evidence, methods),
+        Kind::Class(members) => {
+            class_like(members, ClassKind::Class, header, evidence, methods, ids)
+        }
+        Kind::Enum(members) => class_like(members, ClassKind::Enum, header, evidence, methods, ids),
         Kind::TypeAlias { written, .. } => {
             let mut value = ValueData::declared(header, Some(SymbolCategory::TypeAlias), None);
             value.alias = Some(written.clone());
             SymbolFact::TypeAlias(value)
         }
-        Kind::Const { written } => {
+        Kind::Const { written, shape } => {
             let mut value = ValueData::declared(header, Some(SymbolCategory::Constant), None);
             value.annotation = written.clone().map_or(Nullable::Null, Nullable::Value);
+            value.annotation_shape = shape.as_ref().map(|s| shape_of(s, ids));
             SymbolFact::Constant(value)
         }
     }
@@ -275,6 +278,7 @@ fn class_like(
     header: Declared,
     evidence: &archkeel_facts::ids::EvidenceId,
     methods: &[FactId],
+    ids: &Shapes,
 ) -> SymbolFact {
     let visibility = header.visibility.clone();
     let module = header.module.as_str().to_owned();
@@ -325,6 +329,7 @@ fn class_like(
         .zip(&field_ids)
         .map(|(field, field_id)| AttributeDeclaration {
             annotation: field.written.clone(),
+            shape: field.shape.as_ref().map(|s| shape_of(s, ids)),
             constant: Nullable::Absent,
             decorator_evidence_ids: None,
             decorators: None,
@@ -347,6 +352,7 @@ pub(super) fn field_record(
     (file, qualified, owner): (&FileFact, &str, &FactId),
     field: &Field,
     evidence_id: EvidenceId,
+    ids: &Shapes,
 ) -> Record<SymbolFact> {
     let field_name = format!("{qualified}.{}", field.name);
     let mut value = ValueData::declared(
@@ -374,6 +380,7 @@ pub(super) fn field_record(
         .written
         .clone()
         .map_or(Nullable::Null, Nullable::Value);
+    value.annotation_shape = field.shape.as_ref().map(|s| shape_of(s, ids));
     Record {
         id: field_identity(file.module.as_str(), qualified, field),
         evidence_class: EvidenceClass::Fact,

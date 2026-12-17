@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 //! The request and the typed reply of the survey (AD-454). The reply declares the sections
-//! `imports`, `unknowns`, `symbols`, `calls` and `references` (AD-796).
+//! `symbols`, `imports` and `unknowns` (AD-796).
 
 use archkeel_facts::envelope::validation::{InterfaceNeed, Registered};
 use archkeel_facts::envelope::{

@@ -22,6 +22,9 @@ pub struct AttributeDeclaration {
     #[serde(deserialize_with = "crate::nullable::required")]
     #[schemars(required, with = "Nullable<String>")]
     pub annotation: Option<String>,
+    /// The written type as a tree. Absent when the collector does not write shapes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shape: Option<TypeShape>,
     /// The value of a constant attribute, when it is one.
     #[serde(default, skip_serializing_if = "Nullable::is_absent")]
     pub constant: Nullable<String>,

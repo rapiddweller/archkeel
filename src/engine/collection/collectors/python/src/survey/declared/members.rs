@@ -219,6 +219,7 @@ fn declaration(
         _ => None,
     };
     AttributeDeclaration {
+        shape: None,
         annotation,
         constant: archkeel_facts::nullable::Nullable::Absent,
         decorator_evidence_ids: getter.map(|d| vec![EvidenceId::new(scan.evidence(d))]),

@@ -48,6 +48,7 @@ mod repository_directory;
 mod repository_directory_unix;
 mod repository_root;
 mod run;
+pub mod rust_navigation;
 mod rustc_facts;
 mod rustc_facts_analysis_cache;
 mod rustc_facts_cache;

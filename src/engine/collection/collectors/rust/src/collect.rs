@@ -117,6 +117,11 @@ pub(crate) fn collect_with(
     }
     if request.resolver.code_index {
         builder_ref.code_index_calls(&walked.modules);
+        if let Some(inputs) =
+            crate::analyzer::Inputs::selected(request, &workspace, &walked.modules)
+        {
+            builder_ref.analyzer_navigation(&inputs, &mut source);
+        }
     }
     let (mut written_sites, mut platform) =
         builder_ref.written_sites(&modules_index, &walked.modules, &orphans, &test_features);

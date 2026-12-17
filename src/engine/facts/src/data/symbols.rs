@@ -246,6 +246,8 @@ facts_data! {
         [live never] alias_operands: Option<Vec<AliasOperand>>,
         /// The annotation as written.
         [read skip_nullable] annotation: Nullable<String>,
+        /// The shape of the written annotation.
+        [read skip] annotation_shape: Option<TypeShape>,
         /// True when the header of the class is read in full.
         [read skip] class_header_static: Option<bool>,
         /// The constant value, when it is one.
@@ -445,6 +447,7 @@ impl ValueData {
             alias_gap: None,
             alias_operands: None,
             annotation: Nullable::Absent,
+            annotation_shape: None,
             class_header_static: None,
             constant: Nullable::Absent,
             literal_type: None,

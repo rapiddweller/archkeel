@@ -8,7 +8,7 @@
 use archkeel_contract::{DeclaredSignature, ModifierKind, ParameterKind};
 use archkeel_model::{Model, RelatedSignature, SymbolEntity, SymbolReceiver, SymbolSignature};
 
-use crate::signature_annotation::{annotation_of, record_comparison, Found, Language};
+use crate::signature_annotation::{annotation_of, record_comparison, Found, Language, Written};
 use crate::violation::Check;
 
 #[path = "type_conformity.rs"]
@@ -117,19 +117,31 @@ fn compare_parts(
     }
     match (language, observed.returns.as_deref()) {
         // In Rust, an omitted return type on a complete signature is unit `()`, never a missing annotation.
-        (Language::Rust, None) => annotation_of(language, "return", &declared.returns, "()", found),
+        (Language::Rust, None) => annotation_of(
+            language,
+            "return",
+            &declared.returns,
+            Written::text("()"),
+            found,
+        ),
         (Language::TypeScript, Some(annotation)) if declared.is_async && is_async => {
-            let result = crate::signature_annotation::ts::compare_async_return(
-                &declared.returns,
-                annotation,
+            let result = observed.returns_shape.as_ref().map_or(
+                crate::annotation_core::Compared::Unmapped,
+                |shape| {
+                    crate::signature_annotation::ts::compare_async_return(&declared.returns, shape)
+                },
             );
             record_comparison("return", &declared.returns, annotation, result, found);
         }
         (_, None) => found
             .unmeasured
             .push("annotation missing: return".to_owned()),
-        (_, Some(annotation)) => {
-            annotation_of(language, "return", &declared.returns, annotation, found)
+        (_, Some(text)) => {
+            let written = Written {
+                text,
+                shape: observed.returns_shape.as_ref(),
+            };
+            annotation_of(language, "return", &declared.returns, written, found);
         }
     }
 }
@@ -180,7 +192,13 @@ fn parameter_of(
         None => found
             .unmeasured
             .push(format!("annotation missing: {}", declared.name)),
-        Some(annotation) => annotation_of(language, &place, &declared.ty, annotation, found),
+        Some(text) => {
+            let written = Written {
+                text,
+                shape: observed.shape.as_ref(),
+            };
+            annotation_of(language, &place, &declared.ty, written, found);
+        }
     }
 }
 

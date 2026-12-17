@@ -189,6 +189,7 @@ fn field_records(
         );
         let evidence = crate::records::cite(&mut gaps.evidence, source, site);
         attributes.push(AttributeDeclaration {
+            shape: None,
             annotation: None,
             constant: Nullable::Absent,
             decorator_evidence_ids: None,

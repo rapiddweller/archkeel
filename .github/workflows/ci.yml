@@ -18,15 +18,15 @@ permissions:
 env:
   ARCHKEEL_CORE_PROFILE: gate
 
-# AD-674: a running job on main finishes. GitHub keeps only the newest waiting run.
-# So a started build finishes, and the newest head of main always gets its wheels (AD-4401).
-concurrency:
-  group: ci-main
-  cancel-in-progress: false
-
+# AD-4402: a newer run of the same ref and event cancels the older run. The groups are on the jobs, not
+# on the workflow: a workflow group would also cancel a started `publish-main-build`. The event keeps a
+# dispatch from cancelling the wheels of a push.
 jobs:
   lint:
     name: Lint, types and architecture
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}-lint
+      cancel-in-progress: true
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -195,24 +195,31 @@ jobs:
           key: core-gate-${{ runner.os }}-${{ steps.native.outputs.hash }}
 
   area-checks:
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}-area-checks
+      cancel-in-progress: true
     uses: ./.github/workflows/area-checks.yml
 
   # AD-317, AD-436: build, install and run each platform wheel on its target.
   native-wheels:
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}-native-wheels
+      cancel-in-progress: true
     uses: ./.github/workflows/native-wheels.yml
 
-  # AD-863, AD-4401: publication needs only the six wheels. A failed platform skips it, so the
-  # previous complete set stays public. The publisher skips a commit that does not descend from the
-  # public build, so the latest pointer never moves back.
+  # AD-863, AD-4401: publication needs only the six wheels of this run. A failed or cancelled wheel
+  # build skips it, so the previous complete set stays public. The publisher skips a commit that does
+  # not descend from the public build, so the latest pointer never moves back.
   publish-main-build:
     name: Publish the latest main build
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish)
     needs: native-wheels
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    # A started publication runs to its end. The newest waiting publication replaces older waiting ones.
+    # AD-4402: the one job that no newer run cancels. A started publication (about one minute) runs
+    # to its end. The newest waiting publication replaces older waiting ones.
     concurrency:
-      group: main-build-publish
+      group: main-build-publish-${{ github.ref }}
       cancel-in-progress: false
     permissions:
       contents: write
@@ -237,6 +244,9 @@ jobs:
 
   check:
     name: All checks passed
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}-check
+      cancel-in-progress: true
     needs: [lint, area-checks, native-wheels]
     # always(): a skipped aggregate would count as passed, so it must also run when a job fails.
     if: always()

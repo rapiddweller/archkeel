@@ -24,6 +24,7 @@ from ..map.views import (
     map_search,
     map_view,
 )
+from ..records.coverage import store_coverage
 from ..records.filters import bool_arg, hide_test_paths, number_arg, text_arg
 from ..records.locations import (
     Direction,
@@ -40,7 +41,6 @@ from ..records.rows import (
     containing_module,
     read_artifact,
     snapshot_identity,
-    store_coverage,
     store_target_metadata,
     story_step,
     target_overview,

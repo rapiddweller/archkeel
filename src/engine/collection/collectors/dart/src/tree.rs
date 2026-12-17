@@ -237,7 +237,7 @@ pub(crate) fn declarations(
     let mut result = Vec::new();
     for node in named_children(root) {
         let declaration = match node.kind() {
-            "class_definition" => class(node, source, ClassKind::Class),
+            "class_declaration" => class(node, source, ClassKind::Class),
             "enum_declaration" => class(node, source, ClassKind::Enum),
             "mixin_declaration" => {
                 if children(node).iter().any(|child| child.kind() == "on") {
@@ -268,9 +268,10 @@ pub(crate) fn declarations(
 }
 
 fn function_alias(node: Node<'_>, source: &Source<'_>) -> Option<Declaration> {
+    let aliased = first_named_of(node, &["type"]).and_then(|aliased| aliased.named_child(0));
     if node.has_error()
         || !children(node).iter().any(|child| child.kind() == "=")
-        || first_named_of(node, &["function_type"]).is_none()
+        || aliased.is_none_or(|aliased| aliased.kind() != "function_type")
     {
         return None;
     }
@@ -283,29 +284,21 @@ fn function_alias(node: Node<'_>, source: &Source<'_>) -> Option<Declaration> {
 }
 
 fn class(node: Node<'_>, source: &Source<'_>, kind: ClassKind) -> Option<Declaration> {
-    let (name_node, body) = if kind == ClassKind::Mixin {
-        // The Dart grammar has no name or body field on a mixin.
-        (
-            first_named_of(node, &["identifier"])?,
-            first_named_of(node, &["class_body"])?,
-        )
-    } else {
-        (
-            node.child_by_field_name("name")?,
-            node.child_by_field_name("body")?,
-        )
-    };
+    let name_node = node.child_by_field_name("name")?;
+    let body = node.child_by_field_name("body")?;
     let name = source.text(name_node);
     let mut fields = Vec::new();
     let mut enum_members = Vec::new();
     for member in named_children(body) {
-        if member.kind() == "enum_constant" {
+        if member.kind() == "enum_entry" {
             if let Some(name) = member.child_by_field_name("name") {
                 enum_members.push(source.text(name));
                 fields.push((source.text(name), source.span(name)));
             }
-        } else if member.kind() == "declaration" {
-            collect_fields(member, source, &mut fields);
+        } else if member.kind() == "member_declaration" {
+            if let Some(declaration) = first_named_of(member, &["declaration"]) {
+                collect_fields(declaration, source, &mut fields);
+            }
         }
     }
     Some(Declaration {

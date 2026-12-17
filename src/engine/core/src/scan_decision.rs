@@ -57,6 +57,9 @@ pub(super) struct ScanRequest {
     pub(super) explorer: bool,
     #[serde(default)]
     pub(super) code_index: bool,
+    /// rust-analyzer navigation of a Rust code index (AD-4412). It is on unless this is `false`.
+    #[serde(default)]
+    pub(super) rust_navigation: Option<bool>,
     /// Give the seconds of the phases on standard error (#659). The frame does not change.
     #[serde(default)]
     pub(super) timings: bool,
@@ -73,6 +76,12 @@ pub(super) struct ScanRequest {
 }
 
 impl ScanRequest {
+    /// A Rust code index of Studio, MCP and Discovery navigates with rust-analyzer by default. A
+    /// verification scan does not: no rule reads navigation evidence (AD-4412, AD-4406).
+    pub(super) fn navigates_rust(&self) -> bool {
+        self.code_index && self.rust_navigation != Some(false)
+    }
+
     /// Effective configuration path string, defaulting to `archkeel.toml` when omitted or empty.
     pub(super) fn config_path(&self) -> &str {
         match self.config.as_deref() {
