@@ -5,8 +5,6 @@
 //! Conformity of declared `DataType` (`Record`, `Enumeration`, `Opaque`) and `Constant` specs
 //! against measured symbol tables (F2).
 
-use std::collections::{HashMap, HashSet};
-
 use archkeel_contract::{
     DeclaredConstant, DeclaredTypeKind, DeclaredTypeSpec, EntityKind, VisibilityKind,
 };
@@ -16,11 +14,13 @@ use archkeel_model::{
     Cause, Graph, Hygiene, Model, Reason, SignatureRelation, SymbolEntity, Symbols,
 };
 
+#[path = "record_conformity.rs"]
+mod record_conformity;
 #[path = "variant_conformity.rs"]
 mod variant_conformity;
 
 use crate::signature_annotation::{
-    annotation_of, short_name, text, Found, Language, MismatchedSignature,
+    annotation_of, short_name, Found, Language, MismatchedSignature,
 };
 use crate::violation::{Check, Violation};
 
@@ -303,9 +303,9 @@ fn check_type(
         DeclaredTypeKind::Opaque => {}
         // A projection drops the field-shape commitment, not the record-kind commitment.
         DeclaredTypeKind::Projection => {
-            record_kind_holds(entity, &mut found);
+            record_conformity::record_kind_holds(entity, &mut found);
         }
-        DeclaredTypeKind::Record => check_record(language, spec, entity, symbols, &mut found),
+        DeclaredTypeKind::Record => record_conformity::check_record(language, spec, entity, symbols, &mut found),
         DeclaredTypeKind::Enumeration => {
             let outcome =
                 variant_conformity::check_enum_variants(language, &spec.variants, entity, symbols);
@@ -341,92 +341,6 @@ fn check_opaque(entity: &SymbolEntity, symbols: &Symbols, found: &mut Found) {
                 "field visibility not measured: {}",
                 short_name(&attr.name)
             )),
-            VisibilityKind::Private | VisibilityKind::Package | VisibilityKind::Protected => {}
-        }
-    }
-}
-
-fn record_kind_holds(entity: &SymbolEntity, found: &mut Found) -> bool {
-    if entity.kind == EntityKind::Enum {
-        found.differ("kind", "record".to_owned(), "enumeration");
-        return false;
-    }
-    if !matches!(
-        entity.kind,
-        EntityKind::Class | EntityKind::Interface | EntityKind::Mixin
-    ) {
-        found
-            .unmeasured
-            .push("record field inventory not measured for this symbol kind".to_owned());
-        return false;
-    }
-    true
-}
-
-fn check_record(
-    language: Language,
-    spec: &DeclaredTypeSpec,
-    entity: &SymbolEntity,
-    symbols: &Symbols,
-    found: &mut Found,
-) {
-    if !record_kind_holds(entity, found) {
-        return;
-    }
-    let inventory = symbols.check_member_inventory(&entity.id, &[EntityKind::Attribute]);
-    let complete = inventory.is_ok();
-    found.unmeasured.extend(inventory.err());
-    let attrs = direct_children(symbols, &entity.id, EntityKind::Attribute);
-    if attrs
-        .iter()
-        .any(|field| field.member_binding_static == Some(false))
-    {
-        found
-            .unmeasured
-            .push("the field owner can change".to_owned());
-        return;
-    }
-    let by_name: HashMap<&str, &SymbolEntity> = attrs
-        .iter()
-        .map(|attr| (short_name(&attr.name), *attr))
-        .collect();
-    let mut declared_names = HashSet::new();
-    for field in &spec.fields {
-        declared_names.insert(field.name.as_str());
-        let place = format!("field {}", field.name);
-        let Some(observed) = by_name.get(field.name.as_str()).copied() else {
-            if complete {
-                found.differ(&place, text(&field.ty), "missing");
-            }
-            continue;
-        };
-        match observed.visibility.kind {
-            VisibilityKind::Public => match observed.annotation.as_deref() {
-                None => found
-                    .unmeasured
-                    .push(format!("annotation missing: {place}")),
-                Some(ann) => annotation_of(language, &place, &field.ty, ann, found),
-            },
-            VisibilityKind::Unknown => found
-                .unmeasured
-                .push(format!("field visibility not measured: {}", field.name)),
-            vis => found.differ(&place, "public".to_owned(), visibility_label(vis)),
-        }
-    }
-    for attr in attrs {
-        let name = short_name(&attr.name);
-        if declared_names.contains(name) {
-            continue;
-        }
-        match attr.visibility.kind {
-            VisibilityKind::Public => found.differ(
-                &format!("field {name}"),
-                "absent".to_owned(),
-                attr.annotation.as_deref().unwrap_or("public"),
-            ),
-            VisibilityKind::Unknown => found
-                .unmeasured
-                .push(format!("field visibility not measured: {name}")),
             VisibilityKind::Private | VisibilityKind::Package | VisibilityKind::Protected => {}
         }
     }
