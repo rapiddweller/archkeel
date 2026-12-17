@@ -253,6 +253,7 @@ def query(
             hide_test_paths(db)
         if op in (
             _Operation.ENGINEERING_REVIEW,
+            _Operation.RELATIONSHIP_REVIEW,
             _Operation.ATLAS,
             _Operation.VERIFICATION,
             _Operation.OVERVIEW,
@@ -313,6 +314,7 @@ def query(
                 digests,
                 kind=artifact["kind"].value,
                 coverage=json.loads(coverage) if coverage else None,
+                pages=projections.engineering,
             )
         if is_target and (op in _ANSWERS or op in {_Operation.WINDOWS, _Operation.VERIFICATION}):
             return {"snapshot": path.stem, "status": "not_available", "reason": "no verification"}

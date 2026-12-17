@@ -4,6 +4,8 @@
 """Keep declared intent and native results bound to the reviewed contract revision."""
 
 import json
+import sqlite3
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -18,7 +20,9 @@ from test_explorer_review_query import (
 from test_explorer_review_query import studio_assets as studio_assets
 
 from archkeel.exchange import core_contract
+from archkeel.explorer.query import dispatch
 from archkeel.explorer.query.dispatch import query
+from archkeel.explorer.query.projections import ProjectionCache
 
 
 @pytest.fixture(scope="session")
@@ -62,11 +66,30 @@ def test_live_contract_requires_complete_issue_free_matching_revision(
     monkeypatch.setattr(core_contract, "_ask", lambda *args: json.dumps(response).encode())
     args = {"consumer": "consumer", "provider": "provider"}
     verdict = query(snap, root, "verdict", {})
-    baseline = query(snap, root, "relationship_review", args)
+    cache = ProjectionCache()
+    baseline = query(snap, root, "relationship_review", args, verification_cache=cache)
+    assert baseline["evaluated_contract_revision"] == rev
     # The snapshot has no member grant. A document cannot replace its effective permissions.
     assert baseline["contract_grants"][0]["uses"] == []
     assert baseline["contract_grants"][0]["types"] == ["Token"]
     assert any(p["operation"] == "future" for p in baseline["planned_declarations"])
+    open_snapshot = dispatch.open_snapshot
+
+    @contextmanager
+    def without_frame(path: Path):
+        with open_snapshot(path) as db:
+            db.set_authorizer(
+                lambda action, table, *_: (
+                    sqlite3.SQLITE_DENY
+                    if action == sqlite3.SQLITE_READ and table == "frame"
+                    else sqlite3.SQLITE_OK
+                )
+            )
+            yield db
+
+    with monkeypatch.context() as warm:
+        warm.setattr(dispatch, "open_snapshot", without_frame)
+        assert query(snap, root, "relationship_review", args, verification_cache=cache) == baseline
     for changes in (
         {"outcome": "refused"},
         {"issues": [{"kind": "duplicate_id"}]},
@@ -83,7 +106,7 @@ def test_live_contract_requires_complete_issue_free_matching_revision(
         {"documents": {"one": {"id": "provider"}, "two": {"id": "provider"}}},
     ):
         response = good | changes
-        held = query(snap, root, "relationship_review", args)
+        held = query(snap, root, "relationship_review", args, verification_cache=cache)
         assert held["contract_grants"][0]["uses"] == []
         assert held["contract_grants"][0]["types"] == []
         assert not any(p["operation"] == "future" for p in held["planned_declarations"])
@@ -91,7 +114,7 @@ def test_live_contract_requires_complete_issue_free_matching_revision(
         assert query(snap, root, "verdict", {}) == verdict
     for missing in ("issues", "revision", "outcome", "documents"):
         response = {key: value for key, value in good.items() if key != missing}
-        held = query(snap, root, "relationship_review", args)
+        held = query(snap, root, "relationship_review", args, verification_cache=cache)
         assert held["contract_grants"][0]["uses"] == []
         assert held["contract_grants"][0]["types"] == []
         assert not any(p["operation"] == "future" for p in held["planned_declarations"])
