@@ -117,6 +117,10 @@ impl Scope {
         self.other.contains(name) || self.imported.contains_key(name)
     }
 
+    pub(super) fn class_local(&self, name: &str) -> bool {
+        self.kind == Kind::Class && self.defines(name) && !self.nonlocal.contains(name)
+    }
+
     pub(super) fn set_bounded(&mut self, bounded: Result<(), &'static str>) {
         self.unproven = bounded.err();
     }

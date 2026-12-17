@@ -41,12 +41,16 @@ function located(site: StorySite): boolean {
   return Boolean((site.path ?? site.file)?.trim()) && (site.line ?? 0) > 0;
 }
 
+// A published call relation counts only when it is resolved and has a located call site.
+export function checkedCalls(step: StoryStep) {
+  return (step.calls ?? []).filter(edge => edge.kind === "call" && edge.resolution === "resolved" &&
+    edge.target && edge.evidence?.some(site => site.role !== "declaration" && located(site)));
+}
+
 export function routeStyle(step: StoryStep): string {
   if (step.status !== "resolved" && step.status !== "proven") return proofClass(step.status);
   const call = !step.transition || step.transition === "call";
-  const checked = step.calls?.some(edge => edge.kind === "call" && edge.resolution === "resolved" &&
-    edge.target && edge.evidence?.some(site => site.role !== "declaration" && located(site)));
-  return call && checked ? "resolved" : "unknown";
+  return call && checkedCalls(step).length ? "resolved" : "unknown";
 }
 
 // The first step describes a definition. Later steps describe the incoming connection.

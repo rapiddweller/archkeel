@@ -3,9 +3,11 @@
 # SPDX-License-Identifier: MIT
 """Review prompts navigate to evidence without manufacturing a Discovery verdict."""
 
+import json
 from pathlib import Path
 
 import pytest
+from core_support import ROOT
 from explorer_support import Browser
 from studio_dataset import open_studio, publish, studio, topology
 from test_explorer_map_metrics import _inventory
@@ -56,6 +58,70 @@ def test_review_story_transitions(tmp_path: Path, monkeypatch) -> None:
         page.evaluate("document.getElementById('story-overview').click()")
         page.wait("document.querySelector('.story-board.overview') !== null")
         assert page.evaluate(f"{rows}.length") == 0
+
+
+@pytest.mark.usefixtures("studio_assets")
+def test_inspect_the_report_story_transitions(tmp_path: Path, monkeypatch) -> None:
+    # Order and notes come from the saved report story. Fixed statuses keep the test free of a scan.
+    spec = json.loads((ROOT / ".archkeel/stories/report-html.story.json").read_text())
+    unknown = {"status": "unknown", "reason": "Definition or call evidence is unavailable."}
+    steps = [
+        {"node": s["node"], "note": s["note"], "transition": s.get("transition", "call")} | unknown
+        for s in spec["steps"]
+    ]
+    steps[0] |= {"status": "recorded", "reason": "The definition is present in the snapshot."}
+    steps[5]["reason"] = "The snapshot does not record this subprocess boundary."
+    call = {
+        "id": "call:deliver",
+        "kind": "call",
+        "source": steps[17]["node"],
+        "target": steps[18]["node"],
+        "resolution": "resolved",
+        "expression": "_deliver",
+        "evidence": [{"path": "src/archkeel/cli/core_only.py", "line": 40, "role": "call"}],
+    }
+    resolved = {"status": "resolved", "reason": "The snapshot records a resolved call."}
+    steps[18] |= resolved | {"calls": [call]}
+    story = {"id": "report-html", "title": "Report", "steps": steps, "chapters": [], "coverage": {}}
+    monkeypatch.setattr(core_explorer_http, "read_story", lambda *args: story)
+    monkeypatch.setattr(core_explorer_http, "query", _empty_project)
+    inspector = "document.querySelector('.transition-inspector')"
+
+    def row(kind: str) -> str:
+        return page.evaluate(f"{inspector}.querySelector('[data-evidence={kind}] dd').innerText")
+
+    def at(step: int) -> None:
+        page.wait(f"document.querySelector('#story-position').innerText.startsWith('Step {step} ')")
+
+    with studio(tmp_path, tmp_path / "db") as (page, url):
+        page.send("Page.navigate", url=url + "?story=report-html")
+        page.wait("document.querySelector('.story-node') !== null")
+        page.evaluate("document.getElementById('story-transitions').click()")
+        rows = "document.querySelectorAll('.transition-step')"
+        page.wait(f"{rows}.length === 21")
+        page.evaluate(f"{rows}[3].click()")
+        page.wait(f"{inspector}?.querySelector('[data-order=repeated]') != null")
+        order = page.evaluate(f"{inspector}.innerText")
+        assert "steps 4, 15, 17" in order and "continues in 3 ways" in order
+        assert all(f"Step {n} ·" in order for n in (5, 16, 18))
+        assert row("checked") == "None" and "Send the scan request" in row("claim")
+        assert row("missing") == "Definition or call evidence is unavailable."
+        assert row("runtime").startswith("None.")
+        buttons = f"[...{inspector}.querySelectorAll('button')]"
+        page.evaluate(f"{buttons}.find(b => b.innerText.startsWith('Step 16')).click()")
+        at(16)
+        assert row("checked") == "None" and "Check the frame protocol" in row("claim")
+        assert page.evaluate(f"{inspector}.querySelector('[data-order]')") is None
+        page.evaluate(f"{rows}[5].click()")
+        at(6)
+        assert row("checked") == "None" and "subprocess boundary" in row("missing")
+        page.evaluate(f"{rows}[18].click()")
+        at(19)
+        assert row("checked") == "_deliver · src/archkeel/cli/core_only.py:40"
+        assert row("missing") == "None" and row("runtime").startswith("None.")
+        page.evaluate(f"{rows}[0].click()")
+        at(1)
+        assert row("checked").startswith("Not applicable") and row("missing") == "None"
 
 
 @pytest.mark.usefixtures("studio_assets")

@@ -15,7 +15,7 @@ use std::collections::HashSet;
 
 use super::super::binders::{handler_name, pattern_name, Binders};
 use super::super::support::Construct;
-use super::aliases::{builtin_construct, named_calls, Aliases};
+use super::aliases::{named_calls, Aliases};
 use super::annotation::Position;
 use super::ignores;
 use super::records::{Findings, Records};
@@ -150,6 +150,12 @@ impl<'a> Visitor<'a> for Walk<'_> {
                     self.visit_elif_else_clause(clause);
                 }
             }
+            Stmt::Match(node) => {
+                self.branch(&node.subject);
+                node.cases
+                    .iter()
+                    .for_each(|case| self.visit_match_case(case));
+            }
             Stmt::While(node) => {
                 self.branch(&node.test);
                 self.visit_body(&node.body);
@@ -209,6 +215,13 @@ impl<'a> Visitor<'a> for Walk<'_> {
 
     fn visit_expr(&mut self, expr: &'a Expr) {
         self.dictionary_observe(expr);
+        if let Expr::Named(node) = expr {
+            let binding = self.binding(&node.value);
+            self.visit_expr(&node.value);
+            self.visit_expr(&node.target);
+            self.bind_targets(std::slice::from_ref(&*node.target), binding);
+            return;
+        }
         if let Expr::BoolOp(node) = expr {
             self.short_circuit(&node.values);
             return;
@@ -425,65 +438,6 @@ impl Walk<'_> {
             SignalFact::AnyAnnotation(self.rows.signal_data(Signal::AnyAnnotation, Some(text))),
         );
         result
-    }
-
-    /// A name that is no callee of a recorded site. A form that binds the name again, or passes it
-    /// as a value, can call it where the survey does not look (#1537).
-    fn name(&mut self, expr: &Expr, id: &str) {
-        if self.consumed.contains(&expr.range()) {
-            return;
-        }
-        if let Some(construct) = builtin_construct(id) {
-            self.rows.hide(construct, expr);
-        }
-        let aliases: Vec<_> = self
-            .aliases
-            .callable_names
-            .iter()
-            .filter_map(|(name, construct, _, _)| (name == id).then_some(*construct))
-            .collect();
-        for construct in aliases {
-            self.rows.hide(construct, expr);
-        }
-        if id == "__dict__" {
-            self.rows.hide(Construct::DunderDict, expr);
-        }
-        if matches!(id, "__import__" | "import_module")
-            || self.aliases.loaders.contains(id)
-            || self.aliases.importlib.contains(id)
-        {
-            self.rows.hide(Construct::DynamicImport, expr);
-        }
-        if id == "cast" || self.aliases.cast.contains(id) || self.aliases.typing.contains(id) {
-            self.rows.hide(Construct::Cast, expr);
-        }
-    }
-
-    /// An attribute that is no callee of a recorded site. `x.cast`, `x.import_module` and `x.getattr`
-    /// name a function of a module that the survey does not follow.
-    fn attribute(&mut self, expr: &Expr, node: &ruff_python_ast::ExprAttribute) {
-        if let Expr::Name(base) = &*node.value {
-            let id = base.id.as_str();
-            let namespace = self.aliases.typing.contains(id) || self.aliases.importlib.contains(id);
-            // A plain attribute names one function of the module. A dunder attribute (`__dict__`,
-            // `__getattribute__`) reads the namespace by a name, so the module stays a hidden use.
-            let dunder = node.attr.as_str().starts_with("__") && node.attr.as_str().ends_with("__");
-            if namespace && !dunder {
-                self.consumed.insert(node.value.range());
-            }
-        }
-        let attr = node.attr.as_str();
-        if !self.consumed.contains(&expr.range()) {
-            if attr == "cast" {
-                self.rows.hide(Construct::Cast, expr);
-            }
-            if matches!(attr, "import_module" | "__import__") {
-                self.rows.hide(Construct::DynamicImport, expr);
-            }
-            if let Some(construct) = builtin_construct(attr) {
-                self.rows.hide(construct, expr);
-            }
-        }
     }
 
     fn broad(&self, expr: &Expr) -> bool {

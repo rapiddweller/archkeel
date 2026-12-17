@@ -74,7 +74,7 @@ def test_review_scope_rejects_conflicts_and_keeps_raw_imports_secondary(
     sites = ReviewSites([raw], set(), None, frozenset({"consumer"}))
     monkeypatch.setattr(explorer_review, "_collect_sites", lambda *args: sites)
     monkeypatch.setattr(explorer_review, "_scoped_findings", lambda *args: [])
-    selection = explorer_review._ReviewScope("", "", "", None, False, "", True, False)
+    selection = explorer_review._ReviewScope("", "", "", None, False, "", "", True, False)
     identity = {"verification_mode": "current", "verification_evidence_present": False}
     with sqlite3.connect(snapshot) as db:
         base, accesses, _ = explorer_review._review_scope_data(db, identity, {}, selection, 50)

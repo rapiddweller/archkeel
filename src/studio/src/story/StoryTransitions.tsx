@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { StoryStep } from "../model/story-model.js";
-import { proofMark, stepName, stepProof, transitionLabel } from "./proof.js";
+import { proofMark, stepName, stepProof } from "./proof.js";
+import { eventLabel } from "./transition-evidence.js";
 import "./transitions.css";
 
 function Endpoint({ step }: { step: StoryStep }) {
@@ -29,7 +30,7 @@ export function StoryTransitions({ steps, index, onGo }: {
     if (repeats && !repeated.has(step.node)) return [];
     const proof = stepProof(step, i);
     const [mark, label] = proofMark(proof);
-    const event = i === 0 ? "Start" : transitionLabel(step.transition) ?? step.transition ?? "call";
+    const event = eventLabel(step, i);
     if (term && ![step.node, step.title, step.note, step.question, step.reason, step.expression, event, label,
         step.lane, steps[i - 1]?.node, ...step.calls?.map(call => call.expression) ?? []]
       .some(text => text?.toLowerCase().includes(term))) return [];

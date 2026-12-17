@@ -220,6 +220,7 @@ export interface ReviewResponse {
   readonly truncated: boolean;
   readonly next_cursor: string | null;
   readonly interface_implementations?: readonly InterfaceImplementation[] | null;
+  readonly interface_implementations_total?: number | null;
   readonly interface_operation_status?: "matched" | "not_published" | "unavailable";
 }
 
