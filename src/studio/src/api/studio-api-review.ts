@@ -156,6 +156,7 @@ export function decodeReviewResponse(value: unknown): ReviewResponse {
       !Array.isArray(value.coverage_gaps) || !value.coverage_gaps.every(isCoverageGap) ||
       (value.interface_implementations !== undefined && value.interface_implementations !== null &&
         (!Array.isArray(value.interface_implementations) || !value.interface_implementations.every(isInterfaceImplementation))) ||
+      (value.interface_implementations_total != null && !isCount(value.interface_implementations_total)) ||
       (value.interface_operation_status !== undefined && value.interface_operation_status !== "matched" &&
         value.interface_operation_status !== "not_published" && value.interface_operation_status !== "unavailable")) {
     throw new Error("Invalid relationship review reply.");
@@ -209,6 +210,7 @@ export interface ReviewQueryArgs {
   readonly interface_operation?: string;
   readonly consumer?: string;
   readonly provider?: string;
+  readonly definition?: string;
   readonly component?: string;
   readonly direction?: "" | "both" | "in" | "out";
   readonly scope_only?: boolean;
@@ -222,6 +224,7 @@ export async function fetchReview(args: ReviewQueryArgs): Promise<ReviewResponse
   if (args.interface_operation) query.set("interface_operation", args.interface_operation);
   if (args.consumer) query.set("consumer", args.consumer);
   if (args.provider) query.set("provider", args.provider);
+  if (args.definition) query.set("definition", args.definition);
   if (args.component) query.set("component", args.component);
   if (args.direction) query.set("direction", args.direction);
   if (args.imports_only) query.set("imports_only", "true");

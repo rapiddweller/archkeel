@@ -263,6 +263,31 @@ def test_large_interface_reports_truncation_and_exact_drilldown(tmp_path: Path, 
     assert len(selected["interface_implementations"]) == 1
     assert selected["interface_implementations"][0]["operation"] == "operation_119"
     assert selected["interface_implementations"][0]["definition_evidence"] == "unknown"
+    # A definition filter returns its own binding even when the provider page is truncated.
+    first = review["interface_implementations"][0]
+    assert first["operation"] == "operation_000" and first["definition_id"]
+    for selected_id, expected in (
+        (first["definition_id"], ["operation_000"]),
+        ("definition:x", []),
+    ):
+        bound = query(
+            snap,
+            root,
+            "relationship_review",
+            {"provider": "provider", "definition": selected_id},
+            current=current,
+            digests=digests,
+        )
+        rows = bound["interface_implementations"]
+        assert [row["operation"] for row in rows if row["definition_id"]] == expected
+        # The other 119 operations have no observed definition and stay open, not absent.
+        assert {row["definition_id"] for row in rows} <= {selected_id, None}
+        assert bound["interface_implementations_total"] == 119 + len(expected)
+        mcp = _mcp_tools(snap, root, fingerprint)["relationship_review"]
+        same = mcp(provider="provider", definition=selected_id)
+        assert same["interface_implementations"] == bound["interface_implementations"]
+    with pytest.raises(ValueError, match="definition requires provider"):
+        query(snap, root, "relationship_review", {"definition": first["definition_id"]})
 
 
 def test_oversized_single_interface_evidence_is_explicitly_truncated():

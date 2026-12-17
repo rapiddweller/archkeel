@@ -119,7 +119,7 @@ def test_continuation_does_not_add_interface_operation_status() -> None:
     assert "interface_operation_status" not in answer
 
 
-def test_query_pages_255_accesses_with_provider_modules(tmp_path: Path) -> None:
+def _review_snapshot(tmp_path: Path) -> Path:
     import sqlite3
 
     from archkeel.explorer.query.dispatch import populate
@@ -166,6 +166,25 @@ def test_query_pages_255_accesses_with_provider_modules(tmp_path: Path) -> None:
     publish_snapshot(
         snap, SnapshotIdentity("a" * 40, "b" * 64, "c" * 64), populate_snapshot, "complete"
     )
+    return snap
+
+
+def test_definition_filter_continues_to_the_next_page(tmp_path: Path) -> None:
+    from test_explorer_identity_freshness import _mcp_tools
+
+    snap = _review_snapshot(tmp_path)
+    args = {"consumer": "consumer", "provider": "provider", "definition": "definition:x"}
+    first = query(snap, tmp_path, "relationship_review", args | {"compact": True})
+    follow = first["drilldown"]["observed_accesses"]["args"]
+    assert follow["definition"] == "definition:x" and follow["cursor"] == first["next_cursor"]
+    second = query(snap, tmp_path, "relationship_review", follow)
+    assert second["observed_accesses"] and second["counts"]["scope"] == first["counts"]["scope"]
+    mcp = _mcp_tools(snap, tmp_path, None)["relationship_review"](**follow)
+    assert mcp["observed_accesses"] == second["observed_accesses"]
+
+
+def test_query_pages_255_accesses_with_provider_modules(tmp_path: Path) -> None:
+    snap = _review_snapshot(tmp_path)
     cursor = ""
     pages = []
     while True:
