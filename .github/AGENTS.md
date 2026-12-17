@@ -13,3 +13,5 @@ approval in its PR text: no test lists the workflow files (AD-1251).
 
 Run hosted checks for a PR with the existing workflows.
 No label or edit trigger may start `pr-gate.yml`: a skipped run replaces the required `PR gate` check (AD-1061).
+
+Every PR text follows [pull_request_template.md](pull_request_template.md). It is the merge baseline: the first section is "## Explained simply".

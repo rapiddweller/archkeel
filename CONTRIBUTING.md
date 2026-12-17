@@ -55,6 +55,8 @@ One independent review covers the change. Fix its findings and run targeted chec
 counter-examples where the change can enable a PASS. Record unrelated findings in the existing
 register. Once a bounded work package is reviewed and integrated, reopen it only for new evidence.
 
+The PR text follows [.github/pull_request_template.md](.github/pull_request_template.md). It starts with "## Explained simply"; a PR without it is not merged.
+
 Integrate an authorized change without waiting for hosted CI. Respect enforced branch protection.
 Integration, architecture acceptance and final release acceptance are separate decisions. The release
 condition below remains unchanged. A PR that deletes a whole feature states the owner's approval.
