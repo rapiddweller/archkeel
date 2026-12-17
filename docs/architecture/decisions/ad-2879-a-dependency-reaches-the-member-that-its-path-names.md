@@ -18,8 +18,8 @@ app:  base::f()  → ns.base.f   (wrong)
 
 1. `manifest.rs` records the directory of each `path` dependency, relative to the source tree.
    An own path starts at the crate, an inherited `workspace = true` path at the workspace
-   manifest. A path outside the tree gives no directory. Two different paths for one package
-   give none.
+   manifest. A path to the root of the tree gives `""`, the `dir` of a root crate. A path
+   outside the tree gives no directory. Two different paths for one package give none.
 2. `Workspace::member_of(krate, package)` is the one decision: the scanned member at that
    directory with that package name, or none. An import, a module walk, a route walk and the
    rust-analyzer plan use it.

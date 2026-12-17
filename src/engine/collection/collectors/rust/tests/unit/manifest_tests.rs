@@ -171,3 +171,18 @@ fn a_path_dependency_names_its_directory_from_the_crate_or_the_workspace() {
     ]);
     assert_eq!(found.paths, expected);
 }
+
+/// A path to the root of the source tree names the root, as `""`: the `dir` of a root crate.
+#[test]
+fn a_path_to_the_tree_root_names_the_root() {
+    let own = manifest(
+        "[package]\nname = \"app\"\n[dependencies]\nbase = { path = \"..\" }\n\
+         shared = { workspace = true }\n",
+        "[workspace.dependencies]\nshared = { path = \".\" }\n",
+    );
+    let expected = BTreeMap::from([
+        ("base".to_owned(), Some(String::new())),
+        ("shared".to_owned(), Some(String::new())),
+    ]);
+    assert_eq!(own.paths, expected);
+}

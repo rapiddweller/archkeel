@@ -326,3 +326,26 @@ fn an_import_through_an_outside_path_is_external() {
     targets.sort();
     assert_eq!(targets, ["ns.app -> base", "ns.near -> ns.base"]);
 }
+
+/// A member reaches a scanned package at the root of the source tree through `path = ".."`.
+#[test]
+fn a_dependency_reaches_a_package_at_the_tree_root() {
+    let workspace = found(&[
+        (
+            "Cargo.toml",
+            "[package]\nname = \"base\"\n[workspace]\nmembers = [\"app\"]\n",
+        ),
+        ("src/lib.rs", "pub fn f() {}\n"),
+        (
+            "app/Cargo.toml",
+            "[package]\nname = \"app\"\n[dependencies]\nbase = { path = \"..\" }\n",
+        ),
+        ("app/src/lib.rs", "use base::f;\n"),
+    ]);
+    let app = workspace
+        .crates
+        .iter()
+        .find(|krate| krate.manifest.package == "app")
+        .unwrap();
+    assert!(workspace.member_of(app, "base").is_some());
+}

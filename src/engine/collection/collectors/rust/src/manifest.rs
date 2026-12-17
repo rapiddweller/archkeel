@@ -12,7 +12,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use archkeel_source::paths::join;
+use archkeel_source::paths::{join, normpath};
 
 use crate::toml::{Table, Value};
 
@@ -370,11 +370,17 @@ fn dependency_dir(
 ) -> Option<String> {
     let entry = value.table()?;
     if let Some(path) = entry.get("path").and_then(Value::text) {
-        return crate::paths::normalize(&join(dir, path));
+        return tree_dir(&join(dir, path));
     }
     entry.get("workspace")?;
     let path = inherited?.table()?.get("path")?.text()?;
-    crate::paths::normalize(&join(workspace_dir?, path))
+    tree_dir(&join(workspace_dir?, path))
+}
+
+/// A directory of the source tree, with the root as `""` like the `dir` of a root crate.
+fn tree_dir(path: &str) -> Option<String> {
+    crate::paths::normalize(path)
+        .or_else(|| (!path.starts_with('/') && normpath(path) == ".").then(String::new))
 }
 
 fn locality(value: &Value, inherited: Option<&Value>) -> Locality {
