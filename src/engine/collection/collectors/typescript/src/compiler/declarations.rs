@@ -174,9 +174,17 @@ impl FileDeclarations<'_, '_> {
             .parent()
             .and_then(|p| classes.get(&p))
             .and_then(|row| self.output.symbols.get(*row));
-        if member && parent.is_none() {
+        // Without a variable that holds the object, its method has no owner row. It keeps its
+        // location, as an inline callback does (AD-4403).
+        let unheld = index && parent.is_none() && named_object_method(source);
+        if member && parent.is_none() && !unheld {
             return Ok(None);
         }
+        let (member, suffix, kind) = if unheld {
+            (false, true, Kind::FunctionDeclaration)
+        } else {
+            (member, suffix, kind)
+        };
         let parent = match (member, lexical) {
             (true, _) => parent,
             (false, Lexical::Owned(row)) => self.output.symbols.get(row),
@@ -271,6 +279,12 @@ impl Holders {
         index: bool,
     ) {
         if !index || !tsrs_ast::is_function_like_declaration(node) || tsrs_ast::is_accessor(node) {
+            return;
+        }
+        // Two such objects can have one type, and the compiler then names only one method (AD-4403).
+        if source.parent().is_some_and(|parent| {
+            parent.kind() == Kind::ObjectLiteralExpression && !self.members.contains_key(&parent)
+        }) {
             return;
         }
         if source.kind() != Kind::VariableDeclaration || is_const(source) {
@@ -405,6 +419,17 @@ impl Selected {
             kind,
         })
     }
+}
+
+/// A method of an object literal with a plain written name. A computed name can be any name.
+fn named_object_method(node: P<Node>) -> bool {
+    node.kind() == Kind::MethodDeclaration
+        && node
+            .parent()
+            .is_some_and(|parent| parent.kind() == Kind::ObjectLiteralExpression)
+        && node
+            .name()
+            .is_some_and(|name| name.kind() == Kind::Identifier)
 }
 
 fn child_scope(
