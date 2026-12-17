@@ -275,6 +275,42 @@ def test_a_history_jump_during_a_scope_load_keeps_its_focus(tmp_path: Path) -> N
         page.wait("document.querySelector('.ak-focus-card')?.innerText.includes('m6.py')")
 
 
+def test_a_history_jump_before_a_visit_is_recorded_replaces_that_record(tmp_path: Path) -> None:
+    """A jump that arrives between the commit of a scope and its record must not add an entry."""
+    with studio(tmp_path, two_folder_snapshot(tmp_path)) as (page, url):
+        open_studio(page, url)
+        overview = "document.querySelector('.ak-discovery')"
+        page.wait(f"{overview} !== null")
+        page.wait("typeof history.state === 'string'")
+        start = page.evaluate("history.state")
+        page.evaluate(
+            "window.pushes = 0; const push = history.pushState.bind(history);"
+            "history.pushState = (...args) => { window.pushes += 1; return push(...args); }"
+        )
+        crumbs = "document.querySelector('#scope-breadcrumbs button')"
+        page.send("Emulation.setCPUThrottlingRate", rate=20)
+        page.evaluate(
+            f"""(() => {{
+                const observer = new MutationObserver(() => {{
+                    if (!{crumbs} || {overview}) return;
+                    observer.disconnect();
+                    window.jumped = true;
+                    dispatchEvent(new PopStateEvent('popstate', {{state: {json.dumps(start)}}}));
+                }});
+                observer.observe(document.body, {{childList: true, subtree: true}});
+            }})()"""
+        )
+        folder = f"{overview}?.querySelector('[data-kind=directory] button')"
+        page.evaluate(f"{folder}.focus()")
+        page.press("Enter")
+        page.wait("window.jumped === true", timeout=120)
+        page.send("Emulation.setCPUThrottlingRate", rate=1)
+        page.wait(f"{overview} !== null && {crumbs} === null")
+        painted = "new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))"
+        page.evaluate(painted)
+        assert page.evaluate("window.pushes") == 0
+
+
 @pytest.mark.parametrize("sparse", [False, True])
 def test_import_columns_fit_at_readable_zoom(tmp_path: Path, sparse: bool) -> None:
     folders = ["interfaces", "authoring", "engine", "domains", "randomness", "errors"]
