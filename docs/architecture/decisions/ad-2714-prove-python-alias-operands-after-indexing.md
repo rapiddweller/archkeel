@@ -20,7 +20,8 @@ For `import collections.abc`, the binding is `collections`. Append `abc` only on
 For `import collections.abc as collections`, the binding refers to `collections.abc`.
 Use the module that `import_target` recorded. The local name alone cannot distinguish the two imports.
 An assignment of `typing.List` preserves its one-argument head. Applying it once does not preserve that head.
-For a direct collection head, check the resolved path, writes to its name and the argument count.
+For a direct collection head, check the resolved path and the argument count.
+Reject a write to the name or an escape of the imported head, its module or a parent package.
 A read of `topology.modules` can block propagation through an assignment. It does not change the written import.
 A union can expose `Mapping[str, str]` after subscription. This does not expose `Mapping` before the lookup.
 An alias can depend only on proven aliases. A cycle cannot supply its own proof.

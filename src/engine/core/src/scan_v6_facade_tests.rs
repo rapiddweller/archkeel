@@ -91,19 +91,11 @@ fn alias_compound_head_needs_its_own_proof() {
 
 #[test]
 fn dotted_module_alias_can_equal_the_package_root() {
-    for (name, import, head) in [
-        (
-            "implicit-root",
-            "import collections.abc",
-            "collections.abc.Iterable",
-        ),
-        (
-            "explicit-root",
-            "import collections.abc as collections",
-            "collections.Iterable",
-        ),
+    for (name, alias, head) in [
+        ("implicit-root", "", "collections.abc.Iterable"),
+        ("explicit-root", " as collections", "collections.Iterable"),
     ] {
-        let source = format!("{import}\nElement: TypeAlias = {head}[str]");
+        let source = format!("import collections.abc{alias}\nElement: TypeAlias = {head}[str]");
         for facade in [false, true] {
             super::literals::check_alias_import(name, &source, "Element", "PASS", facade);
         }
@@ -131,7 +123,30 @@ fn external_generic_alias_keeps_its_head_role() {
 }
 
 #[test]
+fn collection_heads_need_an_intact_package_root() {
+    for (name, value, usage) in [
+        ("abc-head", "cabc.Iterable", "X[int]"),
+        ("abc-call", "cabc.Callable[[int], str]", "list[X]"),
+        ("typing-call", "typing.Callable[[int], str]", "list[X]"),
+    ] {
+        let body = format!("import collections.abc as cabc\nimport typing\nX = {value}\nElement: TypeAlias = {usage}");
+        let clean = format!("import collections\n{body}");
+        let escaped =
+            format!("import collections\nfrom vendor import expose\nexpose(collections)\n{body}");
+        for facade in [false, true] {
+            super::literals::check_alias_import(name, &clean, "Element", "PASS", facade);
+            super::literals::check_alias_import(name, &escaped, "Element", "UNKNOWN", facade);
+        }
+    }
+}
+
+#[test]
 fn external_generic_alias_needs_an_intact_head_and_valid_key() {
+    let escaped = "import collections\nfrom vendor import expose\nexpose(collections)\nimport collections.abc as cabc";
+    invalid_alias("escaped-direct", escaped, "cabc.Iterable[str]");
+    let exposed = "import typing\nfrom vendor import expose\nexpose(typing)";
+    invalid_alias("escaped-list", exposed, "typing.List[str]");
+    invalid_alias("escaped-tuple", exposed, "typing.Tuple[str, ...]");
     for (name, setup, expression) in [
         ("direct-write", "typing.List = int", "typing.List[int]"),
         ("direct-key", "", "typing.List[int, str]"),

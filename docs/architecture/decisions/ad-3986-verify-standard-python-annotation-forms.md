@@ -41,6 +41,9 @@ Other writes and escapes always apply. An unproven operation can withhold proof 
 
 For #2847, use the same pending check for a direct assignment of an imported value.
 Require a resolved, intact standard collection before propagating its subscription role.
+Check every parent package of a standard module or dependency.
+Code that receives `collections` can replace `collections.abc.Iterable` or `collections.abc.Callable`.
+This also withholds the proof for `typing.Callable`, which depends on `collections.abc`.
 For example, `X = typing.List` and `X: TypeAlias = typing.List` both allow `X[int]`.
 On CPython 3.11–3.13, `X[int, str]` and `X[int][str]` raise `TypeError`.
 The fixed `typing` collections require one argument for sequences and two for mappings.

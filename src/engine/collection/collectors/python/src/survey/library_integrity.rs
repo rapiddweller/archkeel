@@ -84,6 +84,16 @@ impl ClassWrites {
         writes
     }
 
+    // Passing a subscription result to an operator does not expose its head before lookup.
+    pub(in crate::survey) fn exposed_import(&self, target: &str) -> bool {
+        let exposed =
+            |name: &str| self.can_write(name) || self.receivers.library_values.contains(name);
+        crate::names::packages(target).any(exposed)
+            || target
+                .rsplit_once('.')
+                .is_some_and(|(_, name)| exposed(name))
+    }
+
     /// Ask for the exported object name after resolving its origin. Check each dependency too.
     pub(in crate::survey) fn intact(&self, object: &str) -> bool {
         self.library_complete

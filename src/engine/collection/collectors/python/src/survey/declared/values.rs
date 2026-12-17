@@ -19,7 +19,7 @@ use ruff_text_size::Ranged;
 
 use super::found::{Alias, AliasOperand};
 use super::kind::{imported, Reading, ROUNDS};
-use super::operands::{Form, Need, Value};
+use super::operands::{self, Form, Need, Value};
 use super::reader::{header, Reader};
 use super::sites::{qualified_name, TypeRef};
 use super::standard::Proof;
@@ -251,7 +251,11 @@ impl AliasReader<'_> {
                 Some(
                     form @ (Form::Callable | Form::Union | Form::TypeArgument | Form::Generic),
                 ) => *form,
-                _ if self.context.collection_head(&name, role) => Form::Generic,
+                _ if operands::collections()
+                    .any(|(path, kind)| path == name && kind.supports(role)) =>
+                {
+                    Form::Generic
+                }
                 _ => return false,
             },
             _ => Form::Generic,

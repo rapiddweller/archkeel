@@ -23,7 +23,7 @@ use ruff_python_ast::{Expr, Stmt};
 
 use super::super::{
     found::{top_level, AliasOperand, Found},
-    operands::{self, Need},
+    operands::Need,
     Project,
 };
 
@@ -354,17 +354,6 @@ impl Context<'_> {
             .ok_or("annotation has no unique concrete type binding")
     }
 
-    pub(in crate::survey::declared) fn collection_head(&self, target: &str, role: Need) -> bool {
-        // Check the written head here. An unrelated namespace read can veto propagation, not this import.
-        operands::collections().any(|(path, kind)| {
-            path == target
-                && kind.supports(role)
-                && path
-                    .rsplit_once('.')
-                    .is_some_and(|(_, name)| !self.writes.can_write(name))
-        })
-    }
-
     pub(in crate::survey::declared) fn named_type(
         &self,
         name: &str,
@@ -376,6 +365,14 @@ impl Context<'_> {
             return None;
         }
         let alias = operand.is_some();
+        let external = |target: String| {
+            if matches!(operand.as_ref().map(|op| op.role), Some(Need::Head(_)))
+                && self.writes.exposed_import(&target)
+            {
+                return None;
+            }
+            external_type(target)
+        };
         let mut scope = module;
         let mut path = name;
         loop {
@@ -403,14 +400,14 @@ impl Context<'_> {
                     path = tail.get(scope.len() - owner.len()..)?;
                 }
                 (Some(ModuleBinding::ExternalModule(owner)), Some(tail)) => {
-                    return external_type(format!("{owner}.{tail}"));
+                    return external(format!("{owner}.{tail}"));
                 }
                 (Some(ModuleBinding::ExternalSymbol(owner)), Some(tail)) if alias => {
                     external_type(owner.clone())?;
-                    return external_type(format!("{owner}.{tail}"));
+                    return external(format!("{owner}.{tail}"));
                 }
                 (Some(ModuleBinding::ExternalSymbol(target)), None) => {
-                    return external_type(target.clone())
+                    return external(target.clone())
                 }
                 (None, _) => break,
                 _ => return None,

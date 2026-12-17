@@ -158,13 +158,16 @@ pub(super) fn verify(
         !writes.can_replace_binding(name) && !shadows.shadows(name) && !roots.contains(name)
     };
     let verified = verified_modules(by_module, targets);
+    let intact_module = |module: &str| {
+        writes.intact(module) && crate::names::packages(module).all(|parent| writes.intact(parent))
+    };
     for (target, kind) in operands::collections() {
         let Some((module, name)) = target.rsplit_once('.') else {
             continue;
         };
         if verified.contains(module)
             && stable(first_part(module))
-            && writes.intact(module)
+            && intact_module(module)
             && writes.intact(name)
         {
             proof.values.insert(target.to_owned(), kind);
@@ -172,9 +175,9 @@ pub(super) fn verify(
     }
     for &(module, name, since, form, dependencies) in VERIFIED {
         let target = format!("{module}.{name}");
-        if !writes.intact(module)
+        if !intact_module(module)
             || !writes.intact(name)
-            || dependencies.iter().any(|dep| !writes.intact(dep))
+            || dependencies.iter().any(|dep| !intact_module(dep))
         {
             proof.invalidated.insert(target);
             continue;
