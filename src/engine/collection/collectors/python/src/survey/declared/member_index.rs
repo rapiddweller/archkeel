@@ -7,7 +7,7 @@
 use std::collections::{HashMap, HashSet};
 
 use super::member_annotations::{
-    container_element_expr, external_type, qualified_name, TypeRef, MAPPING_OWNERS,
+    container_element_expr, external_type, qualified_name, type_path, TypeRef, MAPPING_OWNERS,
 };
 use crate::module::builtin_roles::{self, Role};
 use crate::module::Module;
@@ -358,14 +358,17 @@ impl Context<'_> {
         hidden: &HashSet<String>,
         mut alias_deps: Option<&mut Vec<String>>,
     ) -> Option<TypeRef> {
-        let (head, tail) = name
-            .split_once('.')
-            .map_or((name, None), |(h, t)| (h, Some(t)));
+        let (head, tail) = type_path(name);
         if hidden.contains(head) {
             return None;
         }
         let alias = alias_deps.is_some();
-        let mut local = |(target, sym): (String, &Sym)| {
+        let mut local = |(target, sym): (String, &Sym), nested: Option<&str>| {
+            if let Some(path) = nested {
+                let name = format!("{target}.{path}");
+                return (alias && sym.class && self.names.contains_key(&name))
+                    .then_some(TypeRef::Named(name));
+            }
             if sym.alias_candidate {
                 alias_deps.as_mut()?.push(target.clone());
             } else if !sym.class {
@@ -373,33 +376,36 @@ impl Context<'_> {
             }
             Some(TypeRef::Named(target))
         };
+        let bindings = self.module_bindings.get(module);
         if let Some(tail) = tail {
-            if let Some((owner, sym)) = self.resolve(head, module, hidden).filter(|_| alias) {
-                let nested = format!("{owner}.{tail}");
-                return (sym.class && self.names.contains_key(&nested))
-                    .then_some(TypeRef::Named(nested));
-            }
-            return match self.module_bindings.get(module)?.get(head)? {
-                ModuleBinding::LocalModule(owner) => {
+            return match bindings.and_then(|map| map.get(head)) {
+                Some(ModuleBinding::LocalModule(owner)) => {
                     let full = format!("{owner}.{tail}");
-                    let (owner, key) = full.rsplit_once('.')?;
-                    local(self.resolve(key, owner, &HashSet::new())?)
+                    let owner = crate::names::packages(&full)
+                        .filter(|p| p.len() >= owner.len() && self.binders.contains_key(*p))
+                        .last()?;
+                    let path = full.strip_prefix(owner)?.strip_prefix('.')?;
+                    let (key, nested) = type_path(path);
+                    local(self.resolve(key, owner, &HashSet::new())?, nested)
                 }
-                ModuleBinding::ExternalModule(owner) => external_type(format!("{owner}.{tail}")),
-                ModuleBinding::ExternalSymbol(owner) if alias => {
+                Some(ModuleBinding::ExternalModule(owner)) => {
+                    external_type(format!("{owner}.{tail}"))
+                }
+                Some(ModuleBinding::ExternalSymbol(owner)) if alias => {
                     external_type(owner.clone())?;
                     external_type(format!("{owner}.{tail}"))
                 }
-                ModuleBinding::ExternalSymbol(_) => None,
+                None if alias => local(self.resolve(head, module, hidden)?, Some(tail)),
+                _ => None,
             };
         }
         if let Some(symbol) = self.resolve(head, module, hidden) {
-            return local(symbol);
+            return local(symbol, None);
         }
         if let Some(kind) = self.builtin(module, head) {
             return Some(TypeRef::Builtin(kind));
         }
-        match self.module_bindings.get(module)?.get(head)? {
+        match bindings?.get(head)? {
             ModuleBinding::ExternalSymbol(ext) => external_type(ext.clone()),
             _ => None,
         }

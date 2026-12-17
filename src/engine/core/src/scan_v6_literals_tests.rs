@@ -247,6 +247,9 @@ fn incomplete_alias_operands_remain_undecided_at_both_ports() {
             ("opaque-member", "import typing as t\nElement: TypeAlias = list[t.Any]"),
             ("opaque-alias", "from typing import Any as Opaque\nEarlier: TypeAlias = tuple[Opaque, ...]\nElement: TypeAlias = Earlier"),
             ("imported-opaque-alias", "from .models import Incomplete as Model\nElement: TypeAlias = Model | str"),
+            ("reexported-missing", "from . import models as models\nElement: TypeAlias = models.Missing | str"),
+            ("reexported-opaque", "from . import models as models\nElement: TypeAlias = models.Incomplete | str"),
+            ("nested-missing", "from . import models\nElement: TypeAlias = models.Outer.Missing | str"),
         ] {
             let result = check_alias_import(name, source, "Element", "UNKNOWN", facade);
             let entry = result["verification"]["access_conformance"]["items"]
@@ -256,6 +259,27 @@ fn incomplete_alias_operands_remain_undecided_at_both_ports() {
             assert_eq!(entry["verdict"], "undecided", "{name} facade={facade}");
             assert_eq!(entry["reason"], "incomplete import or port evidence", "{name} facade={facade}");
             assert!(!entry["evidence"].as_array().unwrap().is_empty());
+        }
+    }
+}
+
+#[test]
+fn reexported_module_keeps_the_alias_at_both_ports() {
+    let source = "from . import models as models\nElement: TypeAlias = models.X | str";
+    for facade in [false, true] {
+        check_alias_import("reexported-module", source, "Element", "PASS", facade);
+    }
+}
+
+#[test]
+fn module_qualified_nested_class_keeps_the_alias_at_both_ports() {
+    for facade in [false, true] {
+        for (name, source) in [
+            ("nested-module", "from . import models\nElement: TypeAlias = models.Outer.Inner | str"),
+            ("nested-import", "from .models import Outer\nElement: TypeAlias = Outer.Inner | str"),
+            ("nested-dotted", "import shop.provider.models\nElement: TypeAlias = shop.provider.models.Outer.Inner | str"),
+        ] {
+            check_alias_import(name, source, "Element", "PASS", facade);
         }
     }
 }
@@ -402,7 +426,7 @@ fn check_alias_import(
     fs::create_dir_all(repo.join("shop/provider")).unwrap();
     fs::write(
         repo.join("shop/provider/models.py"),
-        "from typing import TypeAlias, Any as Opaque\nclass X: pass\nEarlier: TypeAlias = str\nIncomplete: TypeAlias = tuple[Opaque, ...]\n",
+        "from typing import TypeAlias, Any as Opaque\nclass X: pass\nclass Outer:\n    class Inner: pass\nEarlier: TypeAlias = str\nIncomplete: TypeAlias = tuple[Opaque, ...]\n",
     )
     .unwrap();
     let mut root = root();

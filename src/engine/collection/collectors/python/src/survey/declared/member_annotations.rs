@@ -35,6 +35,11 @@ pub(super) fn external_type(name: String) -> Option<TypeRef> {
         .then_some(TypeRef::External(name))
 }
 
+pub(super) fn type_path(name: &str) -> (&str, Option<&str>) {
+    name.split_once('.')
+        .map_or((name, None), |(head, tail)| (head, Some(tail)))
+}
+
 pub(in crate::survey::declared) fn qualified_name(expr: &Expr) -> Option<String> {
     match expr {
         Expr::Name(name) => Some(name.id.to_string()),
