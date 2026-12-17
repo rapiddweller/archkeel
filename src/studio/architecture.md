@@ -56,7 +56,7 @@ Rules for ownership:
 - Reading state through an authorized public interface is not a violation. The Application reads `story.screen` to pause the Workspace; the Story still owns it.
 - A local request through the Architecture Client must not replace Workspace state. Its reply is dropped when the selection, the scope or the snapshot it was asked for has changed.
 
-The Story is a component of its own in the layer `presentation`; the Application, in the layer `startup`, reads its public interface. It shows checked stories, their evidence and source. The shell (`shell/`) is also a component of its own, `studio-shell`, in `presentation`: page chrome and the Design board host.
+The Story is a component of its own in the layer `presentation`; the Application, in the layer `startup`, reads its public interface. It shows checked stories, their evidence and source. In Transitions, it shows the checked static call, the claim, the missing evidence and the runtime observation of each step in separate rows, and the repeated names and branches of the story order. It derives no execution order, count or condition. The shell (`shell/`) is also a component of its own, `studio-shell`, in `presentation`: page chrome and the Design board host.
 
 ## Published interfaces
 

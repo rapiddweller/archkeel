@@ -34,3 +34,11 @@
   .transition-step > :first-child { grid-row: span 4; align-self: start; }
   .transition-step small { margin: 0; }
 }
+.transition-inspector dl { margin: 0 0 12px; }
+.transition-inspector dl > div { padding: 6px 0; border-top: 1px solid var(--line); }
+.transition-inspector dt { font-weight: 600; }
+.transition-inspector dd { margin: 2px 0 0; }
+.transition-inspector dd p { margin: 0; }
+.transition-inspector [data-evidence=checked] dd p { font-family: var(--font-mono); }
+.transition-inspector [data-order] { color: var(--unknown-text); }
+.transition-inspector ul { padding: 0; list-style: none; }
