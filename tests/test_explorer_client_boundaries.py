@@ -330,8 +330,15 @@ const limits = { items: [limitation], total: 3, shown: 1, truncated: true, next_
 const cut = await accepts(() => fetchLimitations(), limits);
 assert.deepEqual(
   [cut.items.length, cut.total, cut.truncated, cut.items[0].reason], [1, 3, true, "TS2322: x"]);
+assert.equal(cut.items[0].reason_truncated, false);
+assert.equal((await accepts(() => fetchLimitations(), {
+  ...limits, items: [{ ...limitation, reason: { ...limitation.reason, truncated: true } }],
+})).items[0].reason_truncated, true);
 await rejects(() => fetchLimitations(), { ...limits, truncated: "yes" });
 await rejects(() => fetchLimitations(), { ...limits, items: [{ ...limitation, reason: "bare" }] });
+await rejects(() => fetchLimitations(), {
+  ...limits, items: [{ ...limitation, reason: { text: "x", untrusted: true } }],
+});
 await rejects(() => fetchLimitations(), { ...limits, total: -1 });
 
 assert.equal((await accepts(() => fetchAggregate("a", 1), aggregate)).items[0].id, "e");

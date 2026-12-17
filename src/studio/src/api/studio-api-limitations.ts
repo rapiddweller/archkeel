@@ -7,6 +7,7 @@ export type Limitation = {
   readonly cause: string;
   readonly producer_version: string;
   readonly reason: string;
+  readonly reason_truncated: boolean;
   readonly code: string | null;
   readonly file: string | null;
   readonly line: number | null;
@@ -25,13 +26,13 @@ const optionalText = (value: unknown) => value === null || value === undefined |
 
 function decodeLimitation(row: unknown): Limitation | null {
   if (!isRecord(row) || !isCount(row.index) || typeof row.producer !== "string" || typeof row.cause !== "string" ||
-      typeof row.producer_version !== "string" || !isRecord(row.reason) || typeof row.reason.text !== "string" ||
+      typeof row.producer_version !== "string" || !isRecord(row.reason) || typeof row.reason.text !== "string" || typeof row.reason.truncated !== "boolean" ||
       !optionalText(row.code) || !optionalText(row.file) || !optionalCount(row.line) || !optionalCount(row.column)) {
     return null;
   }
   return {
     index: row.index, producer: row.producer, cause: row.cause, producer_version: row.producer_version,
-    reason: row.reason.text, code: row.code ?? null, file: row.file ?? null, line: row.line ?? null,
+    reason: row.reason.text, reason_truncated: row.reason.truncated, code: row.code ?? null, file: row.file ?? null, line: row.line ?? null,
     column: row.column ?? null,
   };
 }
