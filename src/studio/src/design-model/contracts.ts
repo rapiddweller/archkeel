@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import type { MemberUse, ReviewResponse } from "../model/review-model.js";
-export { memberLabels, type MemberUse } from "../model/review-model.js";
 import type { ArtifactKind, CardPositions, JsonValue, MapEdge, MapResponse, Point, StudioItem } from "../model/studio-model.js";
 
 // The four UML diagrams of the owner mock. Each reads one DesignScope.

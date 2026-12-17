@@ -57,9 +57,10 @@
     },
     {
       "component": "model",
-      "rationale": "Read the published items and the declared UML records.",
+      "rationale": "Read the published items and the declared UML records. Read the member labels of a declared grant.",
       "through": [],
       "modules": [
+        "studio.src.studio.src.model.review_x2d_model_x2e_ts",
         "studio.src.studio.src.model.studio_x2d_model_x2e_ts"
       ]
     }

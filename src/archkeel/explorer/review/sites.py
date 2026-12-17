@@ -404,7 +404,8 @@ def _written_accesses(
             "SELECT id FROM rule_verdict WHERE json_extract(body,'$.kind')='complete_requires'"
         )
     }
-    imports, remaining = list[Row](), list[Row]()
+    imports: list[Row] = []
+    remaining: list[Row] = []
     for site in observed.accesses:
         if site["source_component"] in observed.rust and site["kind"] in _IMPORT_KINDS:
             imports.append(site)

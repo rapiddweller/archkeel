@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { memberLabels, type DesignBoardProps, type MemberUse } from "../design-model/contracts.js";
+import type { DesignBoardProps } from "../design-model/contracts.js";
+import { memberLabels, type MemberUse } from "../model/review-model.js";
 import type { StudioItem } from "../model/studio-model.js";
 import { UmlBoard } from "../uml/UmlBoard.js";
 

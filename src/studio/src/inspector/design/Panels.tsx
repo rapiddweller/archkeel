@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { memberLabels, typePresentation, type DesignDependency, type DesignReviewContext } from "../../design-model/contracts.js";
+import { typePresentation, type DesignDependency, type DesignReviewContext } from "../../design-model/contracts.js";
+import { memberLabels } from "../../model/review-model.js";
 import { typeKindExplanation, type ArtifactKind } from "../../model/studio-model.js";
 import { Chips, ComponentButton, InterfaceRows, ItemButton, LinkRows, Muted, NO_OPERATION_LIST, Section, TextList, Through } from "./parts.js";
 import { itemName } from "./view-model.js";

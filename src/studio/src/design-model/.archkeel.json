@@ -129,7 +129,7 @@
   "requires": [
     {
       "component": "model",
-      "rationale": "Name the item and edge records of a design scope. Carry JsonValue in contract documents.",
+      "rationale": "Name the item and edge records of a design scope. Carry JsonValue in contract documents. Name the member use of a declared grant.",
       "through": [],
       "modules": [
         "studio.src.studio.src.model.review_x2d_model_x2e_ts",

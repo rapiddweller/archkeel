@@ -1,7 +1,8 @@
 import type { ElkExtendedEdge, ElkNode } from "elkjs";
 import type { DeclaredEntity, Point, StudioItem } from "../model/studio-model.js";
 import type { PlacedNode } from "./placement.js";
-import { declaredLayer, memberLabels, typePresentation, signatureLine } from "../design-model/contracts.js";
+import { declaredLayer, typePresentation, signatureLine } from "../design-model/contracts.js";
+import { memberLabels } from "../model/review-model.js";
 import type { DesignDataType, DesignDependency, DesignInterface, DesignScope } from "../design-model/contracts.js";
 import {
   UML_CARD_METRICS, classifierSize, dataTypeSize, edgeLabelSize, surfaceSize,

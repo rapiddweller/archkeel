@@ -1,6 +1,6 @@
 import type { DataType, Grant, Interface, Operation, TypeExpr, Use } from "./contract-6.js";
 import { validateDataType, validateGrant, validateInterface } from "./contract-validate.js";
-import { memberLabels } from "../design-model/contracts.js";
+import { memberLabels } from "../model/review-model.js";
 import type {
   ContractNodeView, DesignConsumer, DesignDataType, DesignInterface, DesignOperation,
 } from "../design-model/contracts.js";
