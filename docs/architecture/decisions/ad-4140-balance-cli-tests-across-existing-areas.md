@@ -17,6 +17,7 @@ Do not exclude native tests or documents from the cache key. The build digest in
 Replaying the four-worker schedule with JUnit times from runs 49830137609, 49850913132 and 49882411358
 projects a median longest area of 12:22 instead of 18:27. This assumes similar test and setup times.
 The wheel or its queue can still determine the PR time.
+The replay projects 826 s for `core scans`, so its PR timeout rises from 15 to 20 minutes.
 
 On the PR, compare the combined test IDs and skips of the three areas with the base.
 Compare the longest area and the whole gate separately. Record cache hits and queue time.

@@ -35,7 +35,8 @@ jobs:
     # cutoff in runs 47663265564, 47665157758 and 47669643558 (annotation: exceeded the maximum time).
     # With a cached core and no failure, `CLI and core` then took 15.7 to 19.2 minutes and reached only
     # 87% at its 20-minute cutoff in run 49782571730.
-    timeout-minutes: ${{ (inputs.base || github.event.pull_request.base.sha) != '' && (matrix.area == 'CLI and core' && 30 || (matrix.area == 'native collectors' && 20 || 15)) || 40 }}
+    # AD-4140 moves 39 Rust CLI files to `core scans`; replays project 826 s, so it gets 20 minutes.
+    timeout-minutes: ${{ (inputs.base || github.event.pull_request.base.sha) != '' && (matrix.area == 'CLI and core' && 30 || ((matrix.area == 'native collectors' || matrix.area == 'core scans') && 20 || 15)) || 40 }}
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
