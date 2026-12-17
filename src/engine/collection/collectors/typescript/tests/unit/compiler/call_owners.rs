@@ -61,13 +61,15 @@ fn a_let_function_is_a_target_until_its_file_writes_it() {
              export let shorthand = (x: number): number => x\n\
              export let cast = (x: number): number => x\n\
              ;(cast as unknown) = (x: number): number => x + 1\n\
+             export var twice = (x: number): number => x\n\
+             export var twice = (x: number): number => x + 1\n\
              export namespace N { export let inner = (x: number): number => x }\n\
              ;({ shorthand } = { shorthand: (x: number): number => x + 1 })\n",
         ),
         (
             "src/b.ts",
-            "import { kept, moved, shorthand, cast, N } from './a.js'\n\
-             export function use(): number { return kept(1) + moved(2) + shorthand(3) + cast(4) + N.inner(5) }\n",
+            "import { kept, moved, shorthand, cast, twice, N } from './a.js'\n\
+             export function use(): number { return kept(1) + moved(2) + shorthand(3) + cast(4) + twice(6) + N.inner(5) }\n",
         ),
     ]);
     assert!(call_of(&calls, "kept")["target"].is_object());
@@ -76,6 +78,7 @@ fn a_let_function_is_a_target_until_its_file_writes_it() {
     assert_eq!(moved["unresolved"], "target_not_indexed");
     assert!(call_of(&calls, "shorthand")["target"].is_null());
     assert!(call_of(&calls, "cast")["target"].is_null());
+    assert!(call_of(&calls, "twice")["target"].is_null());
     assert!(call_of(&calls, "N.inner")["target"].is_null());
 }
 

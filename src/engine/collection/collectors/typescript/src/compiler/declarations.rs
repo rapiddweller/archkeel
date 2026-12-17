@@ -304,7 +304,10 @@ impl Holders {
             let symbol = source
                 .name()
                 .and_then(|name| checker.get_symbol_at_location_exported(name));
-            if symbol.is_some_and(|symbol| !self.written.contains(&symbol)) {
+            // A `var` can be declared again, and each declaration then writes the binding.
+            if symbol.is_some_and(|symbol| {
+                symbol.declarations().len() == 1 && !self.written.contains(&symbol)
+            }) {
                 anchors.insert(source, at);
             }
         }
