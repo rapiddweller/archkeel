@@ -5,8 +5,8 @@ The gate enforces Eval's binding decisions. Never turn engineering observation c
 Reuse one verified frame for identical inputs. Coordinate Cargo builds and reuse the shared compiler cache.
 
 A job has no condition that
-can skip it; only an aggregate uses `if: always()`. The exceptions are the main build publisher of `ci.yml`
-(AD-824, AD-1223, AD-4401), Full's scheduled Windows cache job (AD-1390), the two events of `release.yml`:
+can skip it; only an aggregate job uses `if: ${{ !cancelled() }}`. No workflow uses `always()`: it keeps a cancelled run alive
+(AD-4440). The exceptions are the main build publisher of `main-build.yml` (AD-824, AD-1223, AD-4401, AD-4440), Full's scheduled Windows cache job (AD-1390), the two events of `release.yml`:
 a tag push drafts, a published release uploads (AD-4401), and the platform selection of `native-wheels.yml`:
 with `linux_x86_64_only` (the PR gate) the macOS and Windows jobs skip, and the Linux job, which has no
 condition, builds and accepts the manylinux x86_64 wheel (AD-4420). Do not add temporary or diagnostic workflows;
@@ -22,7 +22,7 @@ Every PR text follows [pull_request_template.md](pull_request_template.md). It i
 
 Owner decision of 2026-12-17 ([AD-4402](../docs/architecture/decisions/ad-4402-one-run-of-each-type-for-each-ref.md)).
 Each branch, tag or pull request runs at most one run of the same workflow and event type.
-A newer run of the same type cancels the older run and every job in it.
+A newer run of the same type cancels the older run and every job in it, at once.
 
 1. Write one workflow-level group: `${{ github.workflow }}-<ref or PR number>-${{ github.event_name }}`, with
    `cancel-in-progress: true`. A group without the ref lets a run of another branch replace the run. A group
@@ -30,10 +30,12 @@ A newer run of the same type cancels the older run and every job in it.
 2. A workflow that another workflow calls and that also runs alone (Full) writes its own literal name in the group.
    In a called workflow, `github.workflow` is the name of the caller, and a shared group cancels the caller.
 3. A reusable workflow (`workflow_call` only) has no group. The calling job owns it.
-4. A job that must never be cancelled does not rely on a workflow-level group: that group cancels the whole run.
-   Such a workflow puts the group on each job instead (`${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}-<job>`, cancel),
-   and the protected job gets its own group without cancel. The protected job needs the build of its own run,
-   so a cancelled build skips it.
-5. Protected jobs, as the owner decided: `publish-main-build` of `ci.yml` (group `main-build-publish-<ref>`) and the PyPI
-   `publish` of `release.yml`. The PyPI upload runs in its own run (event `release`), so `release.yml` adds the
-   event to its group and cancels only push runs.
+4. A job that must never be cancelled runs in its own run, never in a run that a newer run cancels.
+   Job-level groups do not replace a workflow-level group for checks: they cancel an
+   old job only when the same job of the new run starts, so the old run stays open (CI #3077, AD-4440).
+5. Protected jobs, as the owner decided: the main build publication (`main-build.yml`, started by `workflow_run`
+   after a successful CI push run of `main`) and the PyPI `publish` of `release.yml` (event `release`, so
+   `release.yml` adds the event to its group and cancels only push runs).
+   Only the validated main build job enters the fixed publication group, without cancellation.
+   A workflow-level group here would let a failed CI run replace a waiting publication.
+6. No job and no step uses `always()`. Use `${{ !cancelled() }}`: it runs after a failure, but not in a cancelled run.

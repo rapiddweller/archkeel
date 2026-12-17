@@ -70,7 +70,7 @@ jobs:
         run: make ci-core-check self-check SKIP_TESTS=1
 
       - name: Upload latest report evidence
-        if: always()
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: report-check-evidence
@@ -164,7 +164,7 @@ jobs:
           --artifact "pytest-results-full-$AREA" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload full suite JUnit results
-        if: always()
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: pytest-results-full-${{ matrix.area }}
@@ -176,7 +176,7 @@ jobs:
       # "CLI and core" writes them. The table is in the job summary; no limit is set, because the
       # spread of many nights is needed first (tests/timing_reference/README.md).
       - name: Upload phase timings
-        if: always()
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: phase-timings-${{ matrix.area }}
@@ -282,8 +282,9 @@ jobs:
       - shell-compat
       - native-wheels
       - windows-cache
-    # always(): a skipped aggregate would count as passed, so it must also run when a job fails.
-    if: always()
+    # AD-4440: the aggregate also runs when a job fails (a skipped aggregate would count as passed),
+    # but not in a cancelled run: a condition that ignores the cancel kept CI #3077 open for a runner.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     permissions:
       actions: read
