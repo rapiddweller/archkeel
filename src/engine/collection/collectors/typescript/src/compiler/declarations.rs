@@ -274,14 +274,15 @@ impl Holders {
         }
         if source.kind() != Kind::VariableDeclaration || is_const(source) {
             anchors.insert(source, at.clone());
-        } else if tsrs_ast::is_external_module(file) {
-            // A script file declares a global that another file can write.
+        } else if tsrs_ast::is_external_module(file) && !in_namespace(source) {
+            // A script file declares a global and a namespace declares a property. Another file can
+            // write either one.
             self.lets.push((source, at.clone()));
         }
     }
 
     fn note_write(&mut self, checker: &mut tsrs_checker::Checker, node: P<Node>) {
-        if node.kind() != Kind::Identifier || !tsrs_ast::is_write_access(node) {
+        if node.kind() != Kind::Identifier || !tsrs_ast::is_write_access(outer_expression(node)) {
             return;
         }
         // The name of a shorthand property binds the property, not the variable that it writes.
@@ -308,6 +309,28 @@ impl Holders {
             }
         }
     }
+}
+
+/// The operand that a write goes through: `(f as T) = g` and `f! = g` write `f`.
+fn outer_expression(mut node: P<Node>) -> P<Node> {
+    while let Some(parent) = node.parent().filter(|p| {
+        matches!(
+            p.kind(),
+            Kind::ParenthesizedExpression
+                | Kind::AsExpression
+                | Kind::NonNullExpression
+                | Kind::TypeAssertionExpression
+                | Kind::SatisfiesExpression
+        )
+    }) {
+        node = parent;
+    }
+    node
+}
+
+fn in_namespace(node: P<Node>) -> bool {
+    std::iter::successors(node.parent(), |n| n.parent())
+        .any(|n| n.kind() == Kind::ModuleDeclaration)
 }
 
 /// The scope that holds a declaration.
