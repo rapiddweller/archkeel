@@ -414,6 +414,11 @@ fn a_partial_standard_library_leaves_the_local_links() {
     assert_eq!(partial.navigation_limitations, [super::NO_LIBRARY]);
 }
 
+const NO_SYSROOT: Option<RustAnalyzer> = Some(RustAnalyzer {
+    library: None,
+    worker: None,
+});
+
 /// A path dependency outside the scan is not the scanned crate of the same name: rust-analyzer
 /// links no call into that crate.
 #[test]
@@ -423,13 +428,7 @@ fn a_dependency_outside_the_scan_is_not_the_scanned_crate_of_its_name() {
     let mut moved = files();
     moved.retain(|(path, _)| *path != "crates/app/Cargo.toml");
     moved.push(("crates/app/Cargo.toml", outside));
-    let facts = index(
-        &moved,
-        Some(RustAnalyzer {
-            library: None,
-            worker: None,
-        }),
-    );
+    let facts = index(&moved, NO_SYSROOT);
     // The app calls `helper` and `read` in the dependency; calls inside `base` stay linked.
     let into_dependency = |facts: &Collected| {
         names(facts)
@@ -437,13 +436,7 @@ fn a_dependency_outside_the_scan_is_not_the_scanned_crate_of_its_name() {
             .filter(|(expression, _)| matches!(expression.as_str(), "helper" | "read"))
             .count()
     };
-    let near = index(
-        &files(),
-        Some(RustAnalyzer {
-            library: None,
-            worker: None,
-        }),
-    );
+    let near = index(&files(), NO_SYSROOT);
     assert_eq!(into_dependency(&near), 2);
     assert_eq!(into_dependency(&facts), 0);
 }
@@ -469,4 +462,34 @@ fn a_call_is_read_with_the_edition_of_its_crate() {
         }),
     );
     assert_eq!(names(&facts), [("gen".to_owned(), "ns.old.gen".to_owned())]);
+}
+
+/// Two members with one package name stay two crates: the link goes into the member that the
+/// manifest path selects, not into the one that a name lookup finds first.
+#[test]
+fn a_dependency_links_into_the_member_that_its_path_selects() {
+    let mut tree = files();
+    tree.retain(|(path, _)| *path != "crates/Cargo.toml");
+    tree.extend([
+        (
+            "crates/Cargo.toml",
+            "[workspace]\nmembers = [\"base\", \"app\", \"two\"]\n",
+        ),
+        ("crates/two/Cargo.toml", BASE),
+        ("crates/two/src/lib.rs", "pub fn second() {}\n"),
+    ]);
+    let linked = |facts: &Collected| names(facts).iter().any(|(call, _)| call == "helper");
+    assert!(linked(&index(&tree, NO_SYSROOT)));
+
+    let ambiguous = format!(
+        "{APP}[dev-dependencies]\nbase = {{ package = \"base-crate\", path = \"../two\" }}\n"
+    );
+    tree.retain(|(path, _)| *path != "crates/app/Cargo.toml");
+    tree.push(("crates/app/Cargo.toml", &ambiguous));
+    let facts = index(&tree, NO_SYSROOT);
+    assert!(!linked(&facts));
+    assert!(facts
+        .navigation_limitations
+        .iter()
+        .any(|why| why.contains("names two paths: base")));
 }
