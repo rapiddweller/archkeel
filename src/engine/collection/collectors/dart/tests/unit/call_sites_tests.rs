@@ -40,6 +40,62 @@ fn each_call_form_names_its_callee_and_its_called_name() {
 }
 
 #[test]
+fn chained_cascade_calls_keep_the_section_and_each_selector() {
+    let text = "void f() { x..foo().bar<int>(); x?..foo()?.baz(); }";
+    assert_selectors(
+        text,
+        &[
+            ("..foo", "foo"),
+            ("..foo().bar<int>", "bar"),
+            ("?..foo", "foo"),
+            ("?..foo()?.baz", "baz"),
+        ],
+    );
+}
+
+#[test]
+fn implicit_constructor_invocations_keep_the_selector() {
+    assert_selectors(
+        "void f() { A.new(); A<int>.named(); A<int>.new(); }",
+        &[
+            ("A.new", "new"),
+            ("A<int>.named", "named"),
+            ("A<int>.new", "new"),
+        ],
+    );
+}
+
+#[test]
+fn explicit_generic_creations_cite_the_constructor_or_unnamed_type() {
+    assert_selectors(
+        "void f() { new A<int>.n(); const A<int>.named(); const A<int>(); }",
+        &[
+            ("new A<int>.n", "n"),
+            ("const A<int>.named", "named"),
+            ("const A<int>", "A"),
+        ],
+    );
+}
+
+fn assert_selectors(text: &str, expected: &[(&str, &str)]) {
+    let parsed = DartParser::new().unwrap().directives(text.as_bytes());
+    assert!(parsed.syntax.complete);
+    let mut calls = parsed.calls;
+    calls.sort_by_key(|call| call.site.start_byte);
+    let found: Vec<_> = calls
+        .iter()
+        .map(|call| {
+            assert_eq!(call.scope, ["f"]);
+            (
+                call.expression.as_str(),
+                &text[call.site.start_byte..call.site.end_byte],
+            )
+        })
+        .collect();
+    assert_eq!(found, expected);
+}
+
+#[test]
 fn overlapping_receivers_keep_bounded_text_and_distinct_sites() {
     let text = format!(
         "final x = '{}'{};",

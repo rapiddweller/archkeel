@@ -26,7 +26,9 @@ could attach an answer.
    `source_member_binding_static` is false: Dart dispatches an instance call at run time.
 2. The method inventory of a class lists the published method ids. It stays `partial`.
 3. The survey publishes each written call as one `calls` record: a call (`g()`, `a.b()`, `a?.b()`,
-   `g<int>()`), a cascade call (`..d()`) and an instance creation (`new A.n()`, `const A()`). The
+   `g<int>()`), a cascade call (`..d().e()`) and an instance creation (`A.new()`, `A<int>.n()`,
+   `new A<int>.n()`, `const A()`). Each call in a cascade cites its own selector.
+   A named creation cites the constructor selector, not the generic type. The
    record is `unresolved`, has no target and says `no Dart call resolver ran`. The evidence is the
    called name. A call inside a published function or method names it as `source_definition_id`
    and `source_scope`. Any other call belongs to its module.
@@ -37,7 +39,7 @@ could attach an answer.
 
 ## Measured
 
-On the 366 Dart packages of AD-4430, with call sites:
+On the 366 Dart packages of AD-4430, before the review fixes for cascades and constructors:
 
 - 30,707 functions, 137,915 methods and 1,585,387 written calls. 78 % of the calls name their
   function or method.

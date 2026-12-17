@@ -15,38 +15,52 @@ use crate::tree::{walk, Source};
 pub(crate) fn call_sites(root: Node<'_>, source: &Source<'_>) -> Vec<CallSite> {
     walk(root)
         .filter_map(|node| {
-            let (callee_end, name) = match node.kind() {
-                "call_expression" => {
-                    let callee = node.child_by_field_name("function")?;
-                    (callee.end_byte(), called_name(callee).unwrap_or(callee))
+            let (end, name) = match node.kind() {
+                "call_expression" | "cascade_call_expression" => {
+                    let callee = node
+                        .child_by_field_name("function")
+                        .or_else(|| node.child_by_field_name("property"))?;
+                    let end = node.child_by_field_name("type_arguments").unwrap_or(callee);
+                    (end, called_name(callee).unwrap_or(callee))
                 }
-                "cascade_call_expression" => {
-                    let property = node.child_by_field_name("property")?;
-                    (property.end_byte(), property)
-                }
-                "new_expression" | "const_object_expression" => {
-                    let created = node.child_by_field_name("type")?;
-                    let mut cursor = created.walk();
-                    let last = created
-                        .named_children(&mut cursor)
-                        .filter(|child| child.kind() == "type_identifier")
-                        .last();
-                    (created.end_byte(), last.unwrap_or(created))
+                "new_expression" | "const_object_expression" | "constructor_invocation" => {
+                    constructor(node)?
                 }
                 _ => return None,
             };
-            // A cascade call starts at its `..`, which its section holds.
-            let start = match node.kind() {
-                "cascade_call_expression" => node.parent().unwrap_or(node).start_byte(),
-                _ => node.start_byte(),
+            let start = if node.kind() == "cascade_call_expression" {
+                std::iter::successors(node.parent(), |parent| parent.parent())
+                    .find(|parent| parent.kind() == "cascade_section")?
+                    .start_byte()
+            } else {
+                node.start_byte()
             };
             Some(CallSite {
-                expression: expression(source, start, callee_end),
+                expression: expression(source, start, end.end_byte()),
                 site: source.span(name),
                 scope: scope(node, source),
             })
         })
         .collect()
+}
+
+fn constructor(node: Node<'_>) -> Option<(Node<'_>, Node<'_>)> {
+    if let Some(selector) = node.child_by_field_name("constructor") {
+        return Some((selector, selector));
+    }
+    // The grammar leaves the `new` token of `A.new()` outside the constructor field.
+    if node.kind() == "constructor_invocation" {
+        let selector = node
+            .children(&mut node.walk())
+            .find(|child| child.kind() == "new")?;
+        return Some((selector, selector));
+    }
+    let created = node.child_by_field_name("type")?;
+    let last = created
+        .named_children(&mut created.walk())
+        .filter(|child| child.kind() == "type_identifier")
+        .last();
+    Some((created, last.unwrap_or(created)))
 }
 
 // Chained calls share receiver prefixes. Keep the called end without copying the whole chain.
@@ -70,9 +84,10 @@ fn expression(source: &Source<'_>, start: usize, end: usize) -> String {
 fn called_name(callee: Node<'_>) -> Option<Node<'_>> {
     match callee.kind() {
         "identifier" => Some(callee),
-        "member_expression" | "null_aware_member_expression" => {
-            callee.child_by_field_name("property")
-        }
+        "member_expression"
+        | "null_aware_member_expression"
+        | "cascade_member_expression"
+        | "cascade_null_aware_member_expression" => callee.child_by_field_name("property"),
         "instantiation_expression" => called_name(callee.child_by_field_name("function")?),
         _ => None,
     }
