@@ -10,6 +10,7 @@ literal forms only.
 
 1. `files("a.b")` is a static import edge to `a.b` and no gap. The call has one positional argument
    and no keyword. The argument is a text written in the source with an absolute dotted name.
+   The edge is no fixed runtime load: the closed loader set of AD-1770 does not change.
 2. `find_spec("a") is None` and `find_spec("a") is not None` are no site. The argument is a text
    with a top-level name, and the compare has one operator. `None` can be on either side.
 3. The callee is a name that only an import of `importlib.resources.files` or of

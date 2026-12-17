@@ -50,6 +50,23 @@ fn a_literal_anchor_is_an_edge_to_its_package_and_no_import_system_effect() {
     }
 }
 
+/// The anchor edge is no fixed runtime load: AD-1770 closes its loader set without resource
+/// anchors. A literal `import_module` call stays one (control).
+#[test]
+fn a_literal_anchor_is_no_fixed_runtime_load() {
+    let fixed = |source: &str, target: &str| {
+        client(source).imports.iter().any(|record| {
+            let data = record.payload().data();
+            data.target_module.as_str() == target && data.fixed_runtime_load
+        })
+    };
+    let anchor = "from importlib.resources import files\nfiles(\"app.service\")\n";
+    assert!(edge(&client(anchor), "app.service"));
+    assert!(!fixed(anchor, "app.service"));
+    let call = "import importlib\nimportlib.import_module(\"app.service\")\n";
+    assert!(fixed(call, "app.service"));
+}
+
 #[test]
 fn a_literal_top_level_probe_is_no_site() {
     for source in [
