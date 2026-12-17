@@ -26,6 +26,7 @@ use archkeel_facts::vocab::RouteWithheld;
 
 use archkeel_facts::{ImportFact, Record};
 use ruff_python_ast::visitor::Visitor;
+use ruff_text_size::Ranged;
 
 use super::binders::Binders;
 use super::bound::Bound;
@@ -35,7 +36,7 @@ use super::module_scopes::{Kind, Scope};
 use super::uses_scan::Scan;
 use proof::Origin;
 pub(crate) use state::Escapes;
-use state::{Binding, Site, Uses, NAMESPACE};
+use state::{Site, Uses, NAMESPACE};
 
 #[path = "uses_own_state.rs"]
 mod own_state;
@@ -52,9 +53,10 @@ pub(super) fn escaped(
     (modules, binders, imports): Sources<'_>,
     (outside, outside_binders, outside_imports): Sources<'_>,
     bounds: &[Bound],
+    lookup: &super::package_body::Lookup<'_>,
     complete: bool,
 ) -> (Escapes, Vec<Escapes>) {
-    let import_origins = origins(imports);
+    let mut import_origins = origins(imports);
     let stars = (imports.records.iter().chain(&outside_imports.records))
         .filter(|record| record.payload().data().binding.as_deref() == Some("*"))
         .map(|record| record.payload().data().target_module.as_str().to_owned())
@@ -86,25 +88,23 @@ pub(super) fn escaped(
         &module_routes,
         &stars,
     );
+    // A loader call is not a written import statement for the constructor proof.
+    add_loaded_origins(&mut import_origins, modules, bounds, imports);
     let scan = Scan {
         unproven,
-        modules: modules.iter().map(|module| module.name.as_str()).collect(),
-        bounds: modules
-            .iter()
-            .zip(bounds)
-            .map(|(module, bound)| (module.name.as_str(), bound))
-            .collect(),
+        lookup,
         imports: import_origins,
     };
     let mut found = Escapes::default();
     let inside_imports = by_source(&imports.records);
-    for (module, binders) in modules.iter().zip(binders) {
+    for ((module, binders), written) in modules.iter().zip(binders).zip(&imports.written) {
         read(
             module,
             binders,
             &scan,
             inside_imports.get(module.name.as_str()),
             imports,
+            &written.loads,
             &mut found,
         );
     }
@@ -112,7 +112,8 @@ pub(super) fn escaped(
     let outside = outside
         .iter()
         .zip(outside_binders)
-        .map(|(module, binders)| {
+        .zip(&outside_imports.written)
+        .map(|((module, binders), written)| {
             let mut found = Escapes::default();
             read(
                 module,
@@ -120,6 +121,7 @@ pub(super) fn escaped(
                 &scan,
                 sources.get(module.name.as_str()),
                 outside_imports,
+                &written.loads,
                 &mut found,
             );
             found
@@ -129,14 +131,49 @@ pub(super) fn escaped(
 
 type Sources<'a> = (&'a [Module], &'a [Binders], &'a Collected);
 
+fn add_loaded_origins<'a>(
+    origins: &mut HashMap<(&'a str, &'a str), Vec<Origin<'a>>>,
+    modules: &'a [Module],
+    bounds: &[Bound],
+    imports: &'a Collected,
+) {
+    for ((module, bound), written) in modules.iter().zip(bounds).zip(&imports.written) {
+        if written.loads.is_empty() {
+            continue;
+        }
+        for stmt in &module.tree.body {
+            let Some((targets, Some(value))) = super::value::assignment_parts(stmt) else {
+                continue;
+            };
+            let Some(target) = written.loads.get(&value.range()) else {
+                continue;
+            };
+            let names = targets.into_iter().filter_map(crate::module::plain_name);
+            for name in names.filter(|name| bound.sole(name, stmt.range().start())) {
+                origins
+                    .entry((&module.name, name))
+                    .or_default()
+                    .push(Origin {
+                        target,
+                        symbol: None,
+                        sole: true,
+                    });
+            }
+        }
+    }
+}
+
 fn origins_of<'a>(
     imports: &'a Collected,
     record: &'a Record<ImportFact>,
 ) -> impl Iterator<Item = Origin<'a>> {
     let data = record.payload().data();
-    imports
-        .bound_modules(record)
-        .map(|target| (target, data.symbol.as_deref()))
+    let sole = imports.sole.contains(record.fact_id().as_str());
+    imports.bound_modules(record).map(move |target| Origin {
+        target,
+        symbol: data.symbol.as_deref(),
+        sole,
+    })
 }
 
 fn origins(imports: &Collected) -> HashMap<(&str, &str), Vec<Origin<'_>>> {
@@ -170,9 +207,10 @@ fn read(
     scan: &Scan<'_>,
     source: Option<&Vec<&Record<ImportFact>>>,
     imports: &Collected,
+    loads: &HashMap<ruff_text_size::TextRange, String>,
     found: &mut Escapes,
 ) {
-    let mut bindings: HashMap<&str, Vec<Binding<'_>>> = HashMap::new();
+    let mut bindings: HashMap<&str, Vec<Origin<'_>>> = HashMap::new();
     for record in source.into_iter().flatten() {
         let data = record.payload().data();
         let Some(binding) = data.binding.as_deref().filter(|name| *name != "*") else {
@@ -200,17 +238,13 @@ fn read(
         bindings
             .entry(binding)
             .or_default()
-            .extend(
-                origins_of(imports, record).map(|(target, symbol)| match symbol {
-                    None => Binding::Module(target),
-                    Some(name) => Binding::Attribute(target, name),
-                }),
-            );
+            .extend(origins_of(imports, record));
     }
     Uses {
         module,
         scan,
         names: &bindings,
+        loads,
         binders,
         found,
         statement: None,

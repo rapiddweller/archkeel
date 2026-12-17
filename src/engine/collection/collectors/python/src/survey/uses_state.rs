@@ -16,18 +16,11 @@ use super::super::binders::Binders;
 use super::super::class_writes::ClassWrites;
 use super::super::module_scopes::Scope;
 use super::super::{statement, targets, uses_scan::Scan};
+use super::proof::Origin;
 use crate::module::{EvidenceMap, Module};
 
 /// The attributes of a module that are its namespace.
 pub(super) const NAMESPACE: [&str; 4] = ["__dict__", "__all__", "__setattr__", "__delattr__"];
-
-/// What one imported name is in a module.
-pub(super) enum Binding<'a> {
-    /// `import a.b` (the name `a`), `import a.b as c`, `from a import b` where `a.b` is a module.
-    Module(&'a str),
-    /// `from a import x` where `a.x` is no module of the scan: the origin of the name.
-    Attribute(&'a str, &'a str),
-}
 
 /// The modules that escape and the written sites that expose their namespaces.
 #[derive(Default)]
@@ -51,6 +44,15 @@ pub(super) struct Affected {
     targets: BTreeSet<String>,
     pub(super) operation: Option<statement::AnchoredStatement>,
     own_state_reason: Option<String>,
+}
+
+fn exposed_roots(targets: &BTreeSet<String>) -> String {
+    targets
+        .iter()
+        .filter(|name| !crate::names::packages(name).any(|parent| targets.contains(parent)))
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 impl Escapes {
@@ -117,6 +119,8 @@ impl Escapes {
                 ) {
                     gap.title
                         .push_str("; the use hands on the module without locating a write");
+                    gap.title.push_str("; exposed: ");
+                    gap.title.push_str(&exposed_roots(&targets));
                     gap.gap_site_mut().1.reason = Some(gap.title.clone());
                 }
                 let (_, data) = gap.gap_site_mut();
@@ -157,7 +161,8 @@ impl Escapes {
 pub(super) struct Uses<'s, 'm> {
     pub(super) module: &'m Module,
     pub(super) scan: &'s Scan<'m>,
-    pub(super) names: &'s HashMap<&'m str, Vec<Binding<'m>>>,
+    pub(super) names: &'s HashMap<&'m str, Vec<Origin<'m>>>,
+    pub(super) loads: &'s HashMap<TextRange, String>,
     pub(super) binders: &'s Binders,
     pub(super) found: &'s mut Escapes,
     pub(super) statement: Option<TextRange>,
