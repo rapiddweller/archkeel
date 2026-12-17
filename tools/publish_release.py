@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""Verify a tag's draft assets before PyPI, then publish that same release."""
+"""Prepare the draft release of a verified tag; fetch a published release for PyPI (AD-4401)."""
 
 from __future__ import annotations
 
@@ -27,6 +27,10 @@ PLATFORM_TAGS = (
     "py3-none-musllinux_1_2_x86_64",
     "py3-none-win_amd64",
 )
+SUMS = "SHA256SUMS"
+VERSION = re.compile(r"\d+\.\d+\.\d+(?:(?:rc|a|b)\d+)?")
+# The draft job creates the release and uploads each asset with the token of the workflow.
+WORKFLOW = "github-actions[bot]"
 
 
 def _run(*args: str) -> bytes:
@@ -36,6 +40,7 @@ def _run(*args: str) -> bytes:
 class ReleaseAsset(TypedDict):
     id: int
     name: str
+    uploader: str
 
 
 class Release(TypedDict):
@@ -43,6 +48,7 @@ class Release(TypedDict):
     tag_name: str
     target_commitish: str
     draft: bool
+    author: str
     body: str | None
     assets: list[ReleaseAsset]
 
@@ -57,13 +63,20 @@ def _api(repository: str, path: str, *args: str) -> object:
     return value
 
 
+def _login(value: object) -> str:
+    login = value.get("login") if isinstance(value, dict) else None
+    if not isinstance(login, str) or not login:
+        raise ValueError("release user identity is missing")
+    return login
+
+
 def _release_asset(value: object) -> ReleaseAsset:
     if not isinstance(value, dict):
         raise ValueError("release asset must be an object")
     identity, name = value.get("id"), value.get("name")
     if type(identity) is not int or identity <= 0 or not isinstance(name, str) or not name:
         raise ValueError("invalid release asset identity")
-    return {"id": identity, "name": name}
+    return {"id": identity, "name": name, "uploader": _login(value.get("uploader"))}
 
 
 def _release(value: object) -> Release:
@@ -88,6 +101,7 @@ def _release(value: object) -> Release:
         "tag_name": tag,
         "target_commitish": commit,
         "draft": draft,
+        "author": _login(value.get("author")),
         "body": body,
         "assets": [_release_asset(asset) for asset in assets],
     }
@@ -121,26 +135,40 @@ def _tag_commit(repository: str, tag: str) -> str:
     return obj["sha"]
 
 
+def _version(tag: str) -> str:
+    version = tag.removeprefix("v")
+    if not VERSION.fullmatch(version):
+        raise ValueError("unsupported release tag")
+    return version
+
+
+def _owned(release: Release, commit: str) -> Release:
+    """Refuse a release that another commit or another user made."""
+    if release["target_commitish"] != commit:
+        raise ValueError("release was created for another commit")
+    if release["author"] != WORKFLOW or any(a["uploader"] != WORKFLOW for a in release["assets"]):
+        raise ValueError("release or one of its assets was not made by the release workflow")
+    return release
+
+
 def _draft(repository: str, tag: str, commit: str) -> Release | None:
     if _tag_commit(repository, tag) != commit:
         raise ValueError("release tag does not name the expected commit")
     pages = _api(repository, "releases?per_page=100", "--paginate", "--slurp")
     if not isinstance(pages, list) or any(not isinstance(page, list) for page in pages):
         raise ValueError("invalid release inventory")
-    matches = [
-        release
-        for page in pages
-        for value in page
-        if (release := _release(value))["tag_name"] == tag
-    ]
+    values = [value for page in pages for value in page]
+    if any(not isinstance(value, dict) for value in values):
+        raise ValueError("invalid release inventory")
+    # Only the release of this tag is checked strictly. Another release cannot block it.
+    matches = [_release(value) for value in values if value.get("tag_name") == tag]
     if len(matches) > 1:
         raise ValueError("multiple releases name this tag")
     if not matches:
         return None
-    release = matches[0]
-    if release["draft"] is not True or release["target_commitish"] != commit:
-        raise ValueError("refusing a published release or a draft for another commit")
-    return release
+    if matches[0]["draft"] is not True:
+        raise ValueError("refusing a published release")
+    return _owned(matches[0], commit)
 
 
 def _release_body(notes: Path, repository: str, tag: str, version: str) -> str:
@@ -160,59 +188,71 @@ def _release_body(notes: Path, repository: str, tag: str, version: str) -> str:
     )
 
 
-def _assets(dist: Path, plugin: Path, version: str) -> tuple[list[Path], dict[str, Path]]:
-    sdist = dist / f"archkeel-{version}.tar.gz"
-    platform = [dist / f"archkeel-{version}-{tag}.whl" for tag in PLATFORM_TAGS]
-    found = set(dist.glob("*.whl")) | set(dist.glob("*.tar.gz"))
-    if found - {sdist} - set(dist.glob(f"archkeel-{version}-*.whl")):
-        raise ValueError("distribution directory contains another version")
+def _distributions(version: str) -> list[str]:
     # AD-436: only a platform wheel carries the core. A pure wheel refuses each run.
-    if found != {sdist, *platform}:
+    return [
+        *(f"archkeel-{version}-{tag}.whl" for tag in PLATFORM_TAGS),
+        f"archkeel-{version}.tar.gz",
+    ]
+
+
+def _sums(files: dict[str, bytes]) -> bytes:
+    return "".join(
+        f"{hashlib.sha256(data).hexdigest()}  {name}\n" for name, data in sorted(files.items())
+    ).encode()
+
+
+def _local_assets(dist: Path, plugin: Path, version: str) -> dict[str, Path]:
+    distributions = {dist / name for name in _distributions(version)}
+    found = set(dist.glob("*.whl")) | set(dist.glob("*.tar.gz"))
+    if found - distributions - set(dist.glob(f"archkeel-{version}-*.whl")):
+        raise ValueError("distribution directory contains another version")
+    if found != distributions:
         raise ValueError("expected the sdist and exactly the six platform wheels for this tag")
-    distributions = [*platform, sdist]
     archive = plugin / f"archkeel-plugin-{version}.zip"
-    checksum = archive.with_suffix(".zip.sha256")
-    if set(plugin.iterdir()) != {archive, checksum}:
-        raise ValueError("plugin directory must contain only the archive and checksum")
-    paths = [*distributions, archive, checksum]
+    if set(plugin.iterdir()) != {archive}:
+        raise ValueError("plugin directory must contain only the plugin archive")
+    paths = [*sorted(distributions), archive]
     if any(path.is_symlink() or not path.is_file() or path.stat().st_size == 0 for path in paths):
         raise ValueError("release assets must be nonempty regular files")
-    expected = hashlib.sha256(archive.read_bytes()).hexdigest() + f"  {archive.name}\n"
-    if checksum.read_text() != expected:
-        raise ValueError("plugin checksum differs from its archive")
-    return distributions, {path.name: path for path in paths}
+    return {path.name: path for path in paths}
 
 
-def _verify_assets(
-    repository: str, release: Release, assets: dict[str, Path], *, complete: bool
-) -> set[str]:
-    remote = release["assets"]
-    names = [asset["name"] for asset in remote]
-    if len(set(names)) != len(names) or not set(names) <= assets.keys():
-        raise ValueError("draft contains unexpected or duplicate assets")
-    if complete and set(names) != assets.keys():
-        raise ValueError("draft is missing release assets")
-    for asset in remote:
-        actual = _run(
+def _downloads(repository: str, release: Release) -> dict[str, bytes]:
+    names = [asset["name"] for asset in release["assets"]]
+    if len(set(names)) != len(names):
+        raise ValueError("release contains duplicate assets")
+    return {
+        asset["name"]: _run(
             "gh",
             "api",
             f"repos/{repository}/releases/assets/{asset['id']}",
             "-H",
             "Accept: application/octet-stream",
         )
-        if actual != assets[asset["name"]].read_bytes():
-            raise ValueError(f"downloaded release asset differs: {asset['name']}")
-    return set(names)
+        for asset in release["assets"]
+    }
 
 
-def publish(repository: str, tag: str, commit: str, dist: Path, plugin: Path, notes: Path) -> None:
-    version = tag.removeprefix("v")
-    if not re.fullmatch(r"\d+\.\d+\.\d+(?:(?:rc|a|b)\d+)?", version):
-        raise ValueError("unsupported release tag")
+def _check_draft(repository: str, release: Release, files: dict[str, bytes]) -> set[str]:
+    remote = _downloads(repository, release)
+    if not remote.keys() <= files.keys():
+        raise ValueError("draft contains unexpected assets")
+    for name, data in remote.items():
+        if data != files[name]:
+            raise ValueError(f"downloaded release asset differs: {name}")
+    return set(remote)
+
+
+def draft(repository: str, tag: str, commit: str, dist: Path, plugin: Path, notes: Path) -> None:
+    """Create or complete the draft release of the tag. Publication is the owner's decision."""
+    version = _version(tag)
     if _run("git", "rev-parse", "HEAD").decode().strip() != commit:
         raise ValueError("checkout does not match the release commit")
     body = _release_body(notes, repository, tag, version)
-    distributions, assets = _assets(dist, plugin, version)
+    local = _local_assets(dist, plugin, version)
+    files = {name: path.read_bytes() for name, path in local.items()}
+    files[SUMS] = _sums(files)
     release = _draft(repository, tag, commit)
     if release is None:
         with tempfile.TemporaryDirectory() as directory:
@@ -238,61 +278,58 @@ def publish(repository: str, tag: str, commit: str, dist: Path, plugin: Path, no
         release = _draft(repository, tag, commit)
     if release is None:
         raise ValueError("draft release was not created")
-    release_id = release["id"]
     if release["body"] != body:
-        _api(repository, f"releases/{release_id}", "--method", "PATCH", "-f", f"body={body}")
-    existing = _verify_assets(repository, release, assets, complete=False)
-    missing = [str(path) for name, path in assets.items() if name not in existing]
-    if missing:
-        _run("gh", "release", "upload", tag, *missing, "--repo", repository)
+        _api(repository, f"releases/{release['id']}", "--method", "PATCH", "-f", f"body={body}")
+    existing = _check_draft(repository, release, files)
+    with tempfile.TemporaryDirectory() as directory:
+        paths = {**local, SUMS: Path(directory) / SUMS}
+        paths[SUMS].write_bytes(files[SUMS])
+        missing = [str(path) for name, path in sorted(paths.items()) if name not in existing]
+        if missing:
+            _run("gh", "release", "upload", tag, *missing, "--repo", repository)
     verified = _draft(repository, tag, commit)
-    if verified is None or verified["id"] != release_id or verified["body"] != body:
-        raise ValueError("draft identity changed before publication")
-    _verify_assets(repository, verified, assets, complete=True)
-    subprocess.run(
-        [
-            "uv",
-            "publish",
-            "--trusted-publishing",
-            "always",
-            "--check-url",
-            "https://pypi.org/simple",
-            "--publish-url",
-            "https://upload.pypi.org/legacy/",
-            *(str(path) for path in distributions),
-        ],
-        check=True,
-    )
-    verified = _draft(repository, tag, commit)
-    if verified is None or verified["id"] != release_id or verified["body"] != body:
-        raise ValueError("draft identity changed after PyPI publication")
-    _verify_assets(repository, verified, assets, complete=True)
-    result = _release(
-        _api(repository, f"releases/{release_id}", "--method", "PATCH", "-F", "draft=false")
-    )
-    if (
-        result["id"] != release_id
-        or result["draft"] is not False
-        or result["tag_name"] != tag
-        or result["target_commitish"] != commit
-    ):
-        raise ValueError("GitHub release publication was not confirmed")
+    if verified is None or verified["id"] != release["id"] or verified["body"] != body:
+        raise ValueError("draft identity changed while its assets were uploaded")
+    if _check_draft(repository, verified, files) != files.keys():
+        raise ValueError("draft is missing release assets")
+
+
+def fetch(repository: str, tag: str, commit: str, dist: Path) -> None:
+    """Write the distributions of the published release to `dist` after every check passes."""
+    version = _version(tag)
+    if _tag_commit(repository, tag) != commit:
+        raise ValueError("release tag does not name the expected commit")
+    release = _release(_api(repository, f"releases/tags/{quote(tag, safe='')}"))
+    if release["draft"] or release["tag_name"] != tag:
+        raise ValueError("release of the tag is not published")
+    _owned(release, commit)
+    remote = _downloads(repository, release)
+    distributions = _distributions(version)
+    expected = {*distributions, f"archkeel-plugin-{version}.zip", SUMS}
+    if remote.keys() != expected:
+        raise ValueError("release assets differ from the expected set")
+    if remote[SUMS] != _sums({n: d for n, d in remote.items() if n != SUMS}):
+        raise ValueError("release assets differ from SHA256SUMS")
+    dist.mkdir(parents=True)
+    for name in distributions:
+        (dist / name).write_bytes(remote[name])
 
 
 def main() -> None:
+    repository = os.environ["GITHUB_REPOSITORY"]
+    tag, commit = os.environ["GITHUB_REF_NAME"], os.environ["GITHUB_SHA"]
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--dist", type=Path, default=Path("dist"))
-    parser.add_argument("--plugin", type=Path, default=Path("build/plugin-release"))
-    parser.add_argument("--notes", type=Path, default=Path("RELEASE_NOTES.md"))
+    steps = parser.add_subparsers(required=True)
+    prepare = steps.add_parser("draft", help="create or complete the draft release of a tag")
+    prepare.add_argument("--dist", type=Path, default=Path("dist"))
+    prepare.add_argument("--plugin", type=Path, default=Path("build/plugin-release"))
+    prepare.add_argument("--notes", type=Path, default=Path("RELEASE_NOTES.md"))
+    prepare.set_defaults(step=lambda a: draft(repository, tag, commit, a.dist, a.plugin, a.notes))
+    published = steps.add_parser("fetch", help="fetch and check the published release for PyPI")
+    published.add_argument("--dist", type=Path, default=Path("dist"))
+    published.set_defaults(step=lambda a: fetch(repository, tag, commit, a.dist))
     args = parser.parse_args()
-    publish(
-        os.environ["GITHUB_REPOSITORY"],
-        os.environ["GITHUB_REF_NAME"],
-        os.environ["GITHUB_SHA"],
-        args.dist,
-        args.plugin,
-        args.notes,
-    )
+    args.step(args)
 
 
 if __name__ == "__main__":

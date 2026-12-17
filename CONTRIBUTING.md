@@ -120,15 +120,17 @@ aggregate would count as passed.
 | PR gate: PR gate | pull request or dispatch | `make pr-gate PR_BASE=<base-sha>` |
 | CI: Tests: `<area>` | push to `main` or by dispatch | `make fast-test AREA="<area>"` |
 | CI: Native: Rust checks and dependency policy | push to `main` or by dispatch | `make native-check` |
+| CI: Native wheel: `<target>` (six targets) | push to `main` or by dispatch | `make native-wheel NATIVE_TAG=<tag>` on the target |
+| CI: Publish the latest main build | push to `main`, or dispatch with `publish`; on `main` only | `python3 tools/publish_main_build.py` after the six wheels ([AD-4401](docs/architecture/decisions/ad-4401-main-wheels-on-every-push-and-releases-published-on-demand.md)) |
 | Full: Save the Windows check cache | nightly on `main` | `cargo check --locked --tests` in `src/engine/` on Windows |
-| CI: All checks passed | push to `main` or by dispatch | none: it needs every CI job and reports the time of each job ([AD-341](docs/architecture/decisions/ad-341-ci-has-a-time-budget-and-a-test-runs-on-any-free-worker.md)) |
+| CI: All checks passed | push to `main` or by dispatch | none: it needs every CI check job (not the publisher) and reports the time of each job ([AD-341](docs/architecture/decisions/ad-341-ci-has-a-time-budget-and-a-test-runs-on-any-free-worker.md)) |
 | Full: Architecture, build and report checks | nightly, dispatch, release | `make ci-core-check self-check SKIP_TESTS=1` |
 | Full: Tests: `<area>` | same as above | `make full-test AREA="<area>"` |
-| Latest main build: Publish | dispatch with `publish`, on `main` only | `python3 tools/publish_main_build.py` after the wheels build |
 | Full: Linux: shell and package on Python 3.12 | same as above | `make shell-compat`, then `make build smoke` |
 | Full: Native wheel: `<target>` (six targets) | same as above | `make native-wheel NATIVE_TAG=<tag>` on the target |
 | Full: All Full checks passed | same as above | none: it needs every Full job |
-| Release: Full, build and publish | each version tag | `make sdist plugin-release VERSION=<version>` |
+| Release: Full, build and draft | each version tag | `make sdist plugin-release VERSION=<version>`, then `python3 -m tools.publish_release draft` |
+| Release: publish | the owner publishes the draft release | `python3 -m tools.publish_release fetch`, then `uv publish` of `dist/` |
 
 To run the hosted PR gate, fetch the base branch and supply its full commit SHA. For a PR into `main`:
 
@@ -307,10 +309,17 @@ The repository root is the plugin. There is no second copy.
 
 ## Release assets
 
-The tag workflow automatically builds the plugin alongside the Python package.
+The tag workflow builds the plugin with the Python package.
 `make plugin-release VERSION=5.0.0` sets both exported manifest versions from the tag
 and verifies the ZIP and checksum under `build/plugin-release/`. Source manifests
 stay unchanged; no manual version bump or later asset upload is needed.
-The tag workflow owns one draft GitHub release: it verifies uploaded downloads
-before PyPI publication, then publishes that same draft. Do not create a competing
-release manually. After publication, the tag workflow starts Full verification on Main if the tag is still Main.
+
+A release has two steps ([AD-4401](docs/architecture/decisions/ad-4401-main-wheels-on-every-push-and-releases-published-on-demand.md)):
+
+1. Push the version tag. Full, the build and the job `draft` run. The draft release has the six platform wheels,
+   the sdist, the plugin ZIP and `SHA256SUMS`. Nothing goes to PyPI.
+2. Read the draft. Click "Publish release" to send the release to PyPI. The job `publish` checks the tag, the
+   commit, the author of each asset and `SHA256SUMS`, and uploads exactly the wheels and the sdist of the release.
+
+Do not create a release or add an asset manually: `publish` refuses a release or an asset of a person.
+Each push to `main` runs CI, which publishes the six wheels as the latest main build, without Full (AD-4401).

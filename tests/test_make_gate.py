@@ -59,10 +59,9 @@ def test_workflow_inventory_has_only_the_reviewed_triggers() -> None:
         "area-checks.yml": {"workflow_call"},
         "ci.yml": {"push", "workflow_dispatch"},
         "full-verification.yml": {"schedule", "workflow_call", "workflow_dispatch"},
-        "main-build.yml": {"workflow_dispatch"},
         "native-wheels.yml": {"workflow_call"},
         "pr-gate.yml": {"pull_request", "workflow_dispatch"},
-        "release.yml": {"push"},
+        "release.yml": {"push", "release"},
     }
     found = {}
     for path in (ROOT / ".github/workflows").iterdir():
@@ -172,7 +171,8 @@ def test_each_aggregate_needs_every_job_and_fails_closed(workflow: str, aggregat
     needs = re.search(r"needs: \[(.+)\]|needs:\n((?:      - .+\n)+)", body)
     assert needs is not None
     listed = re.findall(r"\w[\w-]*", needs[1] or needs[2])
-    assert set(listed) == set(jobs) - {aggregate}
+    # AD-4401: the publication of the main build is not a check.
+    assert set(listed) == set(jobs) - {aggregate, "publish-main-build"}
     script = dedent(body.split("        run: |\n", 1)[1])
     ok = " ".join(["success"] * (len(listed) - (workflow == "full-verification.yml")))
 

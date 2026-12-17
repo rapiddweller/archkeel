@@ -1,9 +1,15 @@
 name: CI
 
+# AD-4401: each push to main also builds the six wheels and publishes them as the latest main build.
 on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish the wheels as the latest main build (main only)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -13,6 +19,7 @@ env:
   ARCHKEEL_CORE_PROFILE: gate
 
 # AD-674: a running job on main finishes. GitHub keeps only the newest waiting run.
+# So a started build finishes, and the newest head of main always gets its wheels (AD-4401).
 concurrency:
   group: ci-main
   cancel-in-progress: false
@@ -190,9 +197,47 @@ jobs:
   area-checks:
     uses: ./.github/workflows/area-checks.yml
 
+  # AD-317, AD-436: build, install and run each platform wheel on its target.
+  native-wheels:
+    uses: ./.github/workflows/native-wheels.yml
+
+  # AD-863, AD-4401: publication needs only the six wheels. A failed platform skips it, so the
+  # previous complete set stays public. The publisher skips a commit that does not descend from the
+  # public build, so the latest pointer never moves back.
+  publish-main-build:
+    name: Publish the latest main build
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish)
+    needs: native-wheels
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # A started publication runs to its end. The newest waiting publication replaces older waiting ones.
+    concurrency:
+      group: main-build-publish
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - name: Check out the built commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Download the tested wheels
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: native-wheel-*
+          merge-multiple: true
+          path: dist/
+
+      - name: Publish the tested wheels
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/publish_main_build.py
+
   check:
     name: All checks passed
-    needs: [lint, area-checks]
+    needs: [lint, area-checks, native-wheels]
     # always(): a skipped aggregate would count as passed, so it must also run when a job fails.
     if: always()
     runs-on: ubuntu-24.04

@@ -2,6 +2,8 @@
 
 Status: accepted (owner decision 2026-11-18). It supersedes [AD-829](ad-829-main-build-publishes-only-a-verified-draft.md)
 and replaces its limit "later main builds need a safe replacement design". It keeps AD-824.
+Amended by AD-4401 (owner decision of 2026-12-17): each push to `main` runs `ci.yml`, which builds the wheels
+and publishes them. The notes name the version, the run link and the exact and floor install commands without a source build.
 
 ## Decision
 
@@ -20,7 +22,7 @@ After the six wheels pass their tests, `tools/publish_main_build.py` replaces th
 4. Read the release again. Each staged file must have the digest of the candidate. If not, stop.
    The old set is still the only public set.
 5. Rename the staged wheels to their final names. Rename `SHA256SUMS` to `SHA256SUMS.old`,
-   then `SHA256SUMS.staging` to `SHA256SUMS`. Write the notes (commit, date, wheel list, the two install commands).
+   then `SHA256SUMS.staging` to `SHA256SUMS`. Write the notes (commit, date, version, run link, wheel list, install commands; AD-4401).
 6. Read the release again and compare every digest. Then move the tag `main-build` to the commit.
 7. Delete only obsolete files of ours: wheels of another version, `*.staging`, `SHA256SUMS.old`.
    Any other asset stays.
@@ -41,7 +43,10 @@ one asset in one call. The new wheels appear for pip only after all six are stag
   Each wheel was tested on its own. The next run completes the rename.
 - For about two calls, `SHA256SUMS` is missing or lists the previous set. `SHA256SUMS.old` keeps the previous list until the end.
 - A user who downloads an old wheel while it is deleted gets a 404 once.
-- Serialization: the wheel build has the group `main-build-wheels-<event>` without cancel. A build that has
+- (Amended by AD-4401: the build and the publisher run in `ci.yml`. Its workflow group `ci-main` without cancel
+  replaces the group `main-build-wheels-<event>`. A started run finishes, and the newest waiting run, push or
+  dispatch, replaces an older waiting run. A group without cancel never stops a started run.)
+  Serialization: the wheel build has the group `main-build-wheels-<event>` without cancel. A build that has
   started finishes. The newest waiting build replaces older waiting ones, so at most one build runs and one waits.
   A cancel would starve the publication: a build takes about 20 minutes, and on 2026-11-18 merges came every
   10 to 17 minutes, so five runs in a row were cancelled before `publish`. Manual runs have their own queue

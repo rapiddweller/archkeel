@@ -290,7 +290,7 @@ def test_final_check_blocks_publication():
     assert workflow.index("python3 -m tools.release_system") < workflow.index(
         "name: Upload distributions"
     )
-    assert "publish:\n    needs: build" in workflow
+    assert "draft:\n    needs: build" in workflow
     assert '"${RELEASE_TAG#v}" == "5.0.0"' in workflow
 
 
