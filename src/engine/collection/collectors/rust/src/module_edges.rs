@@ -49,12 +49,12 @@ fn exported<'a>(
         return None;
     };
     let krate = index.workspace().crates.get(module.crate_index)?;
-    let Some(Found::Edge(Named::Package(package))) =
+    let Some(Found::Edge(Named::Package { written, .. })) =
         classify(first, krate, &module.scan.shadows, false)
     else {
         return None;
     };
-    let root = &index.workspace().member_of(krate, &package)?.module;
+    let root = &index.workspace().member_of(krate, &written).ok()??.module;
     let owner = index.frame(root)?.module;
     let found = defs.get(&(owner.crate_index, last.as_str()))?;
     match found.as_slice() {

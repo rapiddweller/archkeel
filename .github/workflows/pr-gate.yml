@@ -191,7 +191,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Save the Rust build cache
-        if: always() && steps.core.outputs.cache-hit != 'true'
+        if: ${{ !cancelled() && steps.core.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -201,7 +201,7 @@ jobs:
           key: rust-gate-pr-${{ runner.os }}-${{ hashFiles('src/engine/Cargo.lock', 'src/engine/rust-toolchain.toml') }}-${{ github.sha }}
 
       - name: Save the core for this native tree
-        if: always() && steps.build.outcome == 'success' && steps.core.outputs.cache-hit != 'true'
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.core.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -278,7 +278,9 @@ jobs:
   pr-gate:
     name: PR gate
     needs: [base, area-checks, windows-native, wheel-e2e]
-    if: always()
+    # AD-4440: the aggregate also runs when a job fails (a skipped aggregate would count as passed),
+    # but not in a cancelled run: a condition that ignores the cancel kept CI #3077 open for a runner.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

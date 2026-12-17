@@ -49,9 +49,9 @@ struct PlanCrate {
     features: Vec<String>,
     proc_macro: bool,
     roots: Vec<PlanRoot>,
-    /// Each dependency on a scanned member (`Workspace::member_of`): the crate name in this crate
-    /// and the package it names.
-    dependencies: Vec<(String, String)>,
+    /// Each dependency on a scanned member: the crate name in this crate and the index of the
+    /// member that `Workspace::dependency` selected, in `Plan::crates`.
+    dependencies: Vec<(String, usize)>,
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -88,11 +88,12 @@ pub(super) fn plan(
     workspace: &Workspace,
     files: Vec<(String, String)>,
     (root, library): (&str, Option<&str>),
+    limitations: &mut Vec<String>,
 ) -> Plan {
     let crates = workspace
         .crates
         .iter()
-        .map(|krate| plan_crate(krate, workspace))
+        .map(|krate| plan_crate(krate, workspace, limitations))
         .collect();
     Plan {
         root: root.to_owned(),
@@ -102,7 +103,7 @@ pub(super) fn plan(
     }
 }
 
-fn plan_crate(krate: &Crate, workspace: &Workspace) -> PlanCrate {
+fn plan_crate(krate: &Crate, workspace: &Workspace, limitations: &mut Vec<String>) -> PlanCrate {
     let manifest = &krate.manifest;
     PlanCrate {
         ident: krate.ident.clone(),
@@ -122,9 +123,14 @@ fn plan_crate(krate: &Crate, workspace: &Workspace) -> PlanCrate {
             .collect(),
         dependencies: manifest
             .dependencies
-            .iter()
-            .filter(|(_, package)| workspace.member_of(krate, package).is_some())
-            .map(|(key, package)| (crate::manifest::ident(key), package.clone()))
+            .keys()
+            .filter_map(|written| match workspace.dependency(krate, written) {
+                Ok(member) => member.map(|index| (written.clone(), index)),
+                Err(reason) => {
+                    limitations.push(reason);
+                    None
+                }
+            })
             .collect(),
     }
 }
@@ -213,22 +219,23 @@ pub(super) fn load(plan: &Plan) -> Result<Loaded, String> {
 
 type Crates = BTreeMap<(usize, String), (ra_ap_ide_db::base_db::CrateBuilderId, bool)>;
 
-/// Each target sees the library of its package and the libraries of its workspace dependencies.
+/// Each target sees the library of its package and the libraries of its workspace dependencies,
+/// by the index of the selected member: two crates with one name stay two crates.
 fn link_workspace(plan: &[PlanCrate], crates: &Crates, graph: &mut CrateGraphBuilder) {
-    let libraries: BTreeMap<&str, _> = crates
+    let libraries: BTreeMap<usize, _> = crates
         .iter()
         .filter(|(_, (_, library))| *library)
-        .map(|((index, _), (id, _))| (plan[*index].ident.as_str(), *id))
+        .map(|((index, _), (id, _))| (*index, *id))
         .collect();
     for ((index, _), (id, library)) in crates {
         let krate = &plan[*index];
         if !library {
-            if let Some(own) = libraries.get(krate.ident.as_str()) {
+            if let Some(own) = libraries.get(index) {
                 let _ = graph.add_dep(*id, DependencyBuilder::new(crate_name(&krate.own), *own));
             }
         }
-        for (name, package) in &krate.dependencies {
-            if let Some(target) = libraries.get(package.as_str()).filter(|t| *t != id) {
+        for (name, member) in &krate.dependencies {
+            if let Some(target) = libraries.get(member).filter(|t| *t != id) {
                 // A cycle is a manifest error: the analyzer loads the crates without the edge.
                 let _ = graph.add_dep(*id, DependencyBuilder::new(crate_name(name), *target));
             }

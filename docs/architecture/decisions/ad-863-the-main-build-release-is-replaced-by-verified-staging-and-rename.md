@@ -43,7 +43,8 @@ one asset in one call. The new wheels appear for pip only after all six are stag
   Each wheel was tested on its own. The next run completes the rename.
 - For about two calls, `SHA256SUMS` is missing or lists the previous set. `SHA256SUMS.old` keeps the previous list until the end.
 - A user who downloads an old wheel while it is deleted gets a 404 once.
-- (Amended by AD-4402: each job of `ci.yml` has its own group with cancel, so a newer run cancels an older wheel
+- (Amended by AD-4440: `main-build.yml` publishes in its own run after a successful CI push run of `main`.)
+  (Amended by AD-4402: each job of `ci.yml` has its own group with cancel, so a newer run cancels an older wheel
   build. Only `main-build-publish-<ref>` has no cancel: a started publication runs to its end.)
   (Amended by AD-4401: the build and the publisher run in `ci.yml`. Its workflow group `ci-main` without cancel
   replaces the group `main-build-wheels-<event>`. A started run finishes, and the newest waiting run, push or

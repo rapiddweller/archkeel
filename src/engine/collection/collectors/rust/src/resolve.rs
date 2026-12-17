@@ -26,8 +26,8 @@ const RELATIVE: [&str; 4] = ["crate", "self", "super", "Self"];
 pub(crate) enum Named {
     /// A crate of the sysroot, such as `std`.
     Sysroot(String),
-    /// A dependency: the package name as source writes it.
-    Package(String),
+    /// A dependency: its package, and the key that source writes for it.
+    Package { package: String, written: String },
     /// A dependency that a registry or git entry names: external, also when a crate of the
     /// workspace has the same name.
     Registry(String),
@@ -63,10 +63,13 @@ pub(crate) fn classify(
         if package == &krate.ident {
             return None;
         }
-        if krate.manifest.remote.contains(package) {
+        if krate.manifest.remote.contains(root) {
             Named::Registry(package.clone())
         } else {
-            Named::Package(package.clone())
+            Named::Package {
+                package: package.clone(),
+                written: root.to_owned(),
+            }
         }
     };
     Some(if !absolute && names.contains(root) {

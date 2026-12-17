@@ -11,7 +11,7 @@ use tree_sitter::{Node, Parser};
 use crate::characters::{is_assigned, is_space_byte};
 use crate::dartstr::unclosed_block_comment;
 use crate::directives::directives;
-use crate::syntax::{Concern, ConcernKind, Declaration, Directive, Span, Syntax};
+use crate::syntax::{CallSite, Concern, ConcernKind, Declaration, Directive, Span, Syntax};
 use crate::tree::{self, walk, Source};
 
 /// The deepest node that the parse reads. Python stops the whole scan with `RecursionError`
@@ -25,6 +25,8 @@ pub(crate) struct DartParser {
     parser: Parser,
     /// The share of the work limit that the sites of the last source used, in thousandths.
     pub(crate) work_permille: u64,
+    /// Read the written call sites too (AD-2883).
+    pub(crate) call_sites: bool,
 }
 
 impl DartParser {
@@ -36,27 +38,37 @@ impl DartParser {
         Ok(Self {
             parser,
             work_permille: 0,
+            call_sites: true,
         })
     }
 
-    /// Parse directives, supported declarations and runtime-operation sites once.
-    pub(crate) fn directives(
-        &mut self,
-        content: &[u8],
-    ) -> (Syntax, Vec<Operation>, Vec<Operation>, Vec<Declaration>) {
+    /// Parse directives, supported declarations, runtime-operation sites and call sites once.
+    pub(crate) fn directives(&mut self, content: &[u8]) -> Parsed {
         let source = Source::new(content);
         self.work_permille = 0;
         match self.front(content, &source) {
             Ok(front) => {
-                let (loader, mirrors) = token_spans(front.tree.root_node(), &source);
-                (
-                    finish(front.directives, front.concerns, front.language_version),
+                let root = front.tree.root_node();
+                let (loader, mirrors) = token_spans(root, &source);
+                Parsed {
+                    syntax: finish(front.directives, front.concerns, front.language_version),
                     loader,
                     mirrors,
-                    front.declarations,
-                )
+                    declarations: front.declarations,
+                    calls: if self.call_sites {
+                        crate::call_sites::call_sites(root, &source)
+                    } else {
+                        Vec::new()
+                    },
+                }
             }
-            Err(stopped) => (*stopped, Vec::new(), Vec::new(), Vec::new()),
+            Err(stopped) => Parsed {
+                syntax: *stopped,
+                loader: Vec::new(),
+                mirrors: Vec::new(),
+                declarations: Vec::new(),
+                calls: Vec::new(),
+            },
         }
     }
 
@@ -96,6 +108,17 @@ impl DartParser {
             language_version,
         })
     }
+}
+
+/// What one parse of a source gives.
+pub(crate) struct Parsed {
+    pub(crate) syntax: Syntax,
+    /// The `spawnUri` operations.
+    pub(crate) loader: Vec<Operation>,
+    /// The mirror operations.
+    pub(crate) mirrors: Vec<Operation>,
+    pub(crate) declarations: Vec<Declaration>,
+    pub(crate) calls: Vec<CallSite>,
 }
 
 pub(crate) struct Operation {

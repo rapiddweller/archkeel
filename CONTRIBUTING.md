@@ -115,8 +115,7 @@ workflows. A new workflow file needs the approval of the owner in its PR text (A
 
 ## Where things run
 
-No job has a condition, so no job shows as skipped. Each aggregate runs `always()`: a skipped
-aggregate would count as passed.
+Each aggregate uses `${{ !cancelled() }}`. It must report failed checks and stop on cancellation (AD-4440).
 
 | Workflow and job | Runs on | Command to reproduce |
 |---|---|---|
@@ -126,9 +125,9 @@ aggregate would count as passed.
 | CI: Tests: `<area>` | push to `main` or by dispatch | `make fast-test AREA="<area>"` |
 | CI: Native: Rust checks and dependency policy | push to `main` or by dispatch | `make native-check` |
 | CI: Native wheel: `<target>` (six targets) | push to `main` or by dispatch | `make native-wheel NATIVE_TAG=<tag>` on the target |
-| CI: Publish the latest main build | push to `main`, or dispatch with `publish`; on `main` only | `python3 tools/publish_main_build.py` after the six wheels ([AD-4401](docs/architecture/decisions/ad-4401-main-wheels-on-every-push-and-releases-published-on-demand.md)) |
+| Publish main build: Validate and publish | a successful CI push run of `main` (`workflow_run`), or dispatch on `main` with `run_id` | `python3 tools/publish_main_build.py` with `BUILD_SHA` and `BUILD_RUN_ID` of that run ([AD-4440](docs/architecture/decisions/ad-4440-a-newer-run-cancels-the-whole-older-run.md)) |
 | Full: Save the Windows check cache | nightly on `main` | `cargo check --locked --tests` in `src/engine/` on Windows |
-| CI: All checks passed | push to `main` or by dispatch | none: it needs every CI check job (not the publisher) and reports the time of each job ([AD-341](docs/architecture/decisions/ad-341-ci-has-a-time-budget-and-a-test-runs-on-any-free-worker.md)) |
+| CI: All checks passed | push to `main` or by dispatch | none: it needs every CI job and reports the time of each job ([AD-341](docs/architecture/decisions/ad-341-ci-has-a-time-budget-and-a-test-runs-on-any-free-worker.md)) |
 | Full: Architecture, build and report checks | nightly, dispatch, release | `make ci-core-check self-check SKIP_TESTS=1` |
 | Full: Tests: `<area>` | same as above | `make full-test AREA="<area>"` |
 | Full: Linux: shell and package on Python 3.12 | same as above | `make shell-compat`, then `make build smoke` |
@@ -335,4 +334,4 @@ A release has two steps ([AD-4401](docs/architecture/decisions/ad-4401-main-whee
    commit, the author of each asset and `SHA256SUMS`, and uploads exactly the wheels and the sdist of the release.
 
 Do not create a release or add an asset manually: `publish` refuses a release or an asset of a person.
-Each push to `main` runs CI, which publishes the six wheels as the latest main build, without Full (AD-4401).
+After CI passes for a push to `main`, `main-build.yml` publishes the six wheels without Full (AD-4440).

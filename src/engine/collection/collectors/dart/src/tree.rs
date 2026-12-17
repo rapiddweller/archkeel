@@ -11,7 +11,7 @@ use std::cell::Cell;
 use tree_sitter::{Node, TreeCursor};
 
 use crate::characters::first_chars;
-use crate::syntax::{Concern, ConcernKind, Declaration, DeclarationBody, Span};
+use crate::syntax::{Concern, ConcernKind, Declaration, DeclarationBody, Method, Span};
 use archkeel_facts::vocab::ClassKind;
 
 /// The excerpt of a span holds at most 400 characters. A character uses at most 4 bytes; 4 more
@@ -251,6 +251,7 @@ pub(crate) fn declarations(
                 class(node, source, ClassKind::Mixin)
             }
             "type_alias" => function_alias(node, source),
+            "function_declaration" | "external_function_declaration" => function(node, source),
             "extension_declaration" | "extension_type_declaration" => None,
             _ => continue,
         };
@@ -283,12 +284,45 @@ fn function_alias(node: Node<'_>, source: &Source<'_>) -> Option<Declaration> {
     })
 }
 
+/// A top-level function: the name of its `function_signature`.
+fn function(node: Node<'_>, source: &Source<'_>) -> Option<Declaration> {
+    let signature = node.child_by_field_name("signature")?;
+    if signature.kind() != "function_signature" {
+        return None;
+    }
+    let name = signature.child_by_field_name("name")?;
+    Some(Declaration {
+        name: source.text(name),
+        site: source.span(name),
+        body: DeclarationBody::Function,
+    })
+}
+
+/// A method of a class member: a `function_signature` in a method or in a body-less declaration.
+fn method(member: Node<'_>, source: &Source<'_>) -> Option<Method> {
+    let holder = first_named_of(member, &["method_declaration", "declaration"])?;
+    let header = match holder.kind() {
+        "method_declaration" => holder.child_by_field_name("signature")?,
+        _ => holder,
+    };
+    let signature = first_named_of(header, &["function_signature"])?;
+    let name = signature.child_by_field_name("name")?;
+    Some(Method {
+        name: source.text(name),
+        site: source.span(name),
+        is_static: children(header)
+            .iter()
+            .any(|child| child.kind() == "static"),
+    })
+}
+
 fn class(node: Node<'_>, source: &Source<'_>, kind: ClassKind) -> Option<Declaration> {
     let name_node = node.child_by_field_name("name")?;
     let body = node.child_by_field_name("body")?;
     let name = source.text(name_node);
     let mut fields = Vec::new();
     let mut enum_members = Vec::new();
+    let mut methods = Vec::new();
     for member in named_children(body) {
         if member.kind() == "enum_entry" {
             if let Some(name) = member.child_by_field_name("name") {
@@ -296,7 +330,9 @@ fn class(node: Node<'_>, source: &Source<'_>, kind: ClassKind) -> Option<Declara
                 fields.push((source.text(name), source.span(name)));
             }
         } else if member.kind() == "member_declaration" {
-            if let Some(declaration) = first_named_of(member, &["declaration"]) {
+            if let Some(method) = method(member, source) {
+                methods.push(method);
+            } else if let Some(declaration) = first_named_of(member, &["declaration"]) {
                 collect_fields(declaration, source, &mut fields);
             }
         }
@@ -308,6 +344,7 @@ fn class(node: Node<'_>, source: &Source<'_>, kind: ClassKind) -> Option<Declara
             kind,
             enum_members,
             fields,
+            methods,
         },
     })
 }

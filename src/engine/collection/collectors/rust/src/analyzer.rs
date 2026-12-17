@@ -87,6 +87,7 @@ impl Builder {
             workspace,
             files,
             (&request.source.root, analyzer.library.as_deref()),
+            &mut self.navigation_limitations,
         );
         let worked = match analyzer.worker.as_deref() {
             Some(command) => worker::run(command, &plan),
