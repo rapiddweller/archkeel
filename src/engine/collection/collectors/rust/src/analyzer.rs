@@ -102,6 +102,7 @@ impl Builder {
             inputs.modules,
             source,
             (inputs.root, inputs.library),
+            &mut self.navigation_limitations,
         );
         let worked = match inputs.worker {
             Some(command) => worker::run(command, &plan),
