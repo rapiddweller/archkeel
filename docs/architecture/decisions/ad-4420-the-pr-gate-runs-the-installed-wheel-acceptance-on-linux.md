@@ -24,12 +24,18 @@ check `PR gate` needs this job, so the PR could not merge.
 | Part | macOS arm64 PR leg (run 50062485169) | Linux |
 | --- | --- | --- |
 | Acceptance: collected | 6 (2 deselected) | 6: the same identities; the files have no platform condition |
-| Acceptance: result | 6 passed, 0 skipped | from the first PR gate run of this change |
-| `make native-wheel`: `tests/test_cli_installed_wheel.py` | 11 passed, 1 skipped (Windows redirected output) | 11 passed, 1 skipped, same skip (main run 50086264630) |
+| Acceptance: result | 6 passed, 0 skipped (294 s) | 6 passed, 0 skipped (38 s; PR gate run 50106741221) |
+| `make native-wheel`: `tests/test_cli_installed_wheel.py` | 11 passed, 1 skipped (Windows redirected output) | 11 passed, 1 skipped, same skip (main run 50086264630, PR gate run 50106741221) |
 
 The six identities: `test_the_workflow_from_discovery_to_a_proven_violation[wheel]`,
 `test_wheel_evaluated_revision_refuses_missing_or_partial_identity` with four parameters, and
 `test_the_vertical_slice_discovery_then_a_draft_contract_on_the_installed_wheel[wheel]`.
+
+## Matrix
+
+The Linux matrix has only `include` entries. GitHub applies `exclude` before `include`, so an `exclude` removes
+nothing here (run 50096156665 created no Linux job). A `fromJSON` choice between the PR list and the full list
+selects the entries, as the macOS job did before.
 
 ## Rejected
 
