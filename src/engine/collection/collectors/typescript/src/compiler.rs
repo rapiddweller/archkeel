@@ -34,6 +34,7 @@ use serde::Serialize;
 use std::collections::BTreeSet;
 use std::time::Duration;
 use tsrs_compiler::Context;
+use tsrs_core::P;
 
 #[derive(Serialize)]
 pub(crate) struct Source {
@@ -67,6 +68,7 @@ struct Provider {
     tsconfig: String,
     tsconfig_sha256: String,
     diagnostics: Vec<Reported>,
+    configuration: Vec<Reported>,
 }
 
 #[derive(Serialize)]
@@ -83,11 +85,41 @@ pub(crate) struct Output {
     pub(crate) declarations: Document,
 }
 
+/// Each diagnostic of the compiler with its place. A diagnostic outside the selected files keeps it.
+fn reported(errors: &[P<tsrs_ast::Diagnostic>]) -> Result<Vec<Reported>> {
+    tsrs_compiler::sort_and_deduplicate_diagnostics(errors)
+        .into_iter()
+        .map(|d| {
+            let at = d
+                .file()
+                .zip(d.pos())
+                .map(|(source, pos)| site_range(source, pos, pos))
+                .transpose()?;
+            Ok(Reported {
+                code: format!("TS{}", d.code()),
+                message: diagnostic(d),
+                at,
+            })
+        })
+        .collect()
+}
+
 fn inspect(mut request: Request) -> Result<Output> {
     let ctx = Context::background();
     let (context, _cancel) = ctx.with_timeout(Duration::from_secs(120));
     let mut gaps = Vec::new();
     let (project, installed_sources) = project::compile(&context, &mut request, &mut gaps)?;
+    // Tolerated configuration diagnostics are limitations too: a project with one is no clean record.
+    let configuration: Vec<Reported> = gaps
+        .iter()
+        .filter_map(|gap| {
+            Some(Reported {
+                code: gap.code.clone()?,
+                message: gap.reason.clone(),
+                at: gap.at.clone(),
+            })
+        })
+        .collect();
     let program = project.program;
     // The CLI stops at the first failing phase. ArchKeel also needs independent errors.
     let mut errors = program.get_syntactic_diagnostics(&context, None);
@@ -113,20 +145,7 @@ fn inspect(mut request: Request) -> Result<Output> {
     if program.options().get_emit_declarations() {
         errors.extend(program.get_declaration_diagnostics(&context, None));
     }
-    let mut diagnostics = Vec::new();
-    for d in tsrs_compiler::sort_and_deduplicate_diagnostics(&errors) {
-        // A diagnostic outside the selected files keeps its place: the limitation names it.
-        let at = d
-            .file()
-            .zip(d.pos())
-            .map(|(source, pos)| site_range(source, pos, pos))
-            .transpose()?;
-        diagnostics.push(Reported {
-            code: format!("TS{}", d.code()),
-            message: diagnostic(d),
-            at,
-        });
-    }
+    let diagnostics = reported(&errors)?;
     let mut files = Vec::new();
     for &source in &project.files {
         let path = relative(source.file_name()).to_owned();
@@ -169,6 +188,7 @@ fn inspect(mut request: Request) -> Result<Output> {
             .clone(),
         tsconfig: request.config,
         diagnostics,
+        configuration,
     };
     Ok(Output {
         scan: Scan {

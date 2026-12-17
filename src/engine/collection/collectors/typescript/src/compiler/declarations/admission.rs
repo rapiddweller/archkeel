@@ -399,7 +399,17 @@ fn limitations(document: &Declarations, provider: &Provider) -> Vec<Limitation> 
         column: found.at.as_ref().map(|at| at.column),
         evidence_ids: Vec::new(),
     });
-    gaps.chain(diagnostics).collect()
+    let configuration = provider.configuration.iter().map(|found| Limitation {
+        producer_version: version.to_owned(),
+        cause: Cause::Typescript(TypescriptCause::CompilerInput),
+        reason: found.message.clone(),
+        code: Some(found.code.clone()),
+        file: found.at.as_ref().map(|at| at.file.clone()),
+        line: found.at.as_ref().map(|at| at.line),
+        column: found.at.as_ref().map(|at| at.column),
+        evidence_ids: Vec::new(),
+    });
+    gaps.chain(configuration).chain(diagnostics).collect()
 }
 
 /// State what the run measured and what it could not state, in the premise of the scan. The text

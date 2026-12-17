@@ -108,3 +108,29 @@ fn a_diagnostic_outside_the_selected_files_keeps_its_place() {
             .any(|l| l.file.as_deref() == Some("other/dep.ts") && l.line == Some(1))
     );
 }
+
+#[test]
+fn a_configuration_diagnostic_is_a_limitation_and_never_a_recorded_absence() {
+    let tree = Tree::new(&[
+        (
+            "tsconfig.json",
+            r#"{"compilerOptions":{"someUnknownOption":true}}"#,
+        ),
+        ("src/e.ts", "export const a: number = 1\n"),
+    ]);
+    let found = crate::typed_reply(
+        &request(&tree, false),
+        provenance(),
+        Version::V18,
+        crate::Mode::Discovery,
+        None,
+    )
+    .unwrap()
+    .facts;
+    let kept = found.limitations.unwrap_or_default();
+    assert!(
+        kept.iter().any(|l| l.reason.contains("TS5023")),
+        "the configuration diagnostic is lost: {kept:?}"
+    );
+    assert!(kept.iter().all(|l| l.file.as_deref() != Some("src/e.ts")));
+}
