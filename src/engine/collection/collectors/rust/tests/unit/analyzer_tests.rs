@@ -40,7 +40,7 @@ mod local;
 fn main() {
     let reader = Reader;
     let _ = reader.read();
-    let _ = helper();
+    let _ = (helper, || helper());
     let _ = local::run();
     let _ = missing();
     let _ = Some(1).map(|x| x);
@@ -119,34 +119,38 @@ fn reason<'a>(facts: &'a Collected, expression: &str) -> Vec<&'a str> {
 #[test]
 fn nested_calls_do_not_borrow_the_outer_caller() {
     use archkeel_facts::nullable::Nullable;
-    let text = "fn helper() {}\nfn outer() { let _ = || helper(); }\n\
+    let text = "fn helper() {}\nfn outer() { let _ = || || helper();\n\
+        let _ = async { helper(); }; fn local() { helper(); } }\n\
         pub struct T;\nimpl T { fn run(&self) { helper(); trait Inner { fn nested(); } helper(); } }\n\
         trait Action { fn act(&self) { helper(); struct U; impl U { fn nested() {} } helper(); } }\n";
     let facts = index(
         &[("crates/Cargo.toml", BASE), ("crates/src/lib.rs", text)],
         None,
     );
-    let mut owners: Vec<_> = facts
-        .calls
-        .iter()
-        .filter_map(|row| {
-            let Nullable::Value(id) = &row.payload().data().source_definition_id else {
-                return None;
+    let mut owners = Vec::new();
+    for row in &facts.calls {
+        let Nullable::Value(id) = &row.payload().data().source_definition_id else {
+            continue;
+        };
+        let mut chain = Vec::new();
+        let mut next = Some(id);
+        while let Some(id) = next {
+            let symbol = facts.symbols.iter().find(|s| s.fact_id() == id).unwrap();
+            let (name, parent) = match symbol.payload() {
+                SymbolFact::Function(f) => (f.name.as_str(), f.lexical_parent_id.as_ref()),
+                SymbolFact::Method(m) => (m.name.as_str(), None),
+                _ => ("unexpected caller", None),
             };
-            let symbol = facts
-                .symbols
-                .iter()
-                .find(|row| row.fact_id() == id)
-                .unwrap();
-            Some(match symbol.payload() {
-                SymbolFact::Method(method) => method.name.as_str(),
-                _ => "unexpected caller",
-            })
-        })
-        .collect();
+            chain.push(name);
+            assert!(chain.len() <= 3);
+            next = parent;
+        }
+        owners.push(chain.join("/"));
+    }
     owners.sort_unstable();
-    assert_eq!(facts.calls.len(), 5);
-    assert_eq!(owners, ["act", "act", "run", "run"]);
+    assert_eq!(facts.calls.len(), 7);
+    let nested = "<closure@2:24>/<closure@2:21>/outer";
+    assert_eq!(owners, [nested, "act", "act", "run", "run"]);
 }
 
 #[test]

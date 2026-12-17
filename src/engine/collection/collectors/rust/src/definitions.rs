@@ -136,4 +136,12 @@ pub(crate) struct Call {
 pub(crate) struct Calls {
     pub(crate) functions: BTreeSet<(Vec<String>, String)>,
     pub(crate) sites: Vec<Call>,
+    pub(crate) closures: Vec<Closure>,
+}
+
+#[derive(Debug)]
+pub(crate) struct Closure {
+    pub parent: (String, Site),
+    pub anchor: (String, Site),
+    pub is_async: bool,
 }

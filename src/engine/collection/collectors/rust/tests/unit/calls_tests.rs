@@ -78,6 +78,14 @@ fn lexical_and_conditional_calls_do_not_get_targets() {
         .filter(|call| call.status == Status::Unresolved)
         .collect();
     assert_eq!(unresolved.len(), 10);
+    assert!(unresolved
+        .iter()
+        .any(|call| call.expression == "crate::local"
+            && call.reason.as_deref() == Some("The call is in a nested callable or item")
+            && !matches!(
+                call.source_definition_id,
+                archkeel_facts::nullable::Nullable::Value(_)
+            )));
     for call in unresolved {
         assert!(call.targets.is_empty());
         assert!(call.reason.is_some());

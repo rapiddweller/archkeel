@@ -393,19 +393,22 @@ def test_compiler_gap_is_stable_across_git_copies(tmp_path: Path, release_core: 
         assert delta["after"]["coverage"]["collection_gaps"] == [gap]
 
 
-def test_rust_navigation_preserves_both_call_sites_without_a_build(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def rust_navigation_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, text: str) -> Path:
     monkeypatch.delenv("ARCHKEEL_ALLOW_BUILD", raising=False)
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     root = tmp_path / "repo"
     (root / "src").mkdir(parents=True)
     (root / "Cargo.toml").write_text('[package]\nname="app"\nversion="0.1.0"\nedition="2021"\n')
     (root / "archkeel.toml").write_text('[scan]\nlanguage="rust"\nroots=["."]\nnamespace="app"\n')
-    (root / "src/lib.rs").write_text(
-        "fn helper() {}\npub fn execute() {\n    helper();\n    helper();\n}\n"
-    )
+    (root / "src/lib.rs").write_text("fn helper() {}\npub fn execute() {\n" + text + "\n}\n")
     prepare_disposable_git(root)
+    return root
+
+
+def test_rust_navigation_preserves_both_call_sites_without_a_build(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = rust_navigation_repo(tmp_path, monkeypatch, "    helper();\n    helper();")
     with ExitStack() as lease:
         api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
         helper = api.code_search("helper")
@@ -420,6 +423,28 @@ def test_rust_navigation_preserves_both_call_sites_without_a_build(
                 assert step["caller"] == source["id"]
                 assert step["callee"] == target["id"]
                 assert step["resolution"] == "source_candidate"
+
+
+def test_rust_closure_callers_round_trip(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    text = "let _ = helper;\nhelper();\nlet _ = (|| helper(), || || helper());"
+    root = rust_navigation_repo(tmp_path, monkeypatch, text)
+    with ExitStack() as lease:
+        api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
+        helper = api.code_search("helper")
+        (target,) = helper["items"]
+        inbound = api.call_paths(target["id"], helper["snapshot"], direction="in")
+        calls = [step for row in inbound["items"] for step in row["calls"]]
+        assert len(calls) == len({step["caller"] for step in calls}) == 3
+        assert sorted(step["locations"][0]["line"] for step in calls) == [4, 5, 5]
+        found = api.code_search("execute")["items"]
+        (outer,) = [row["id"] for row in found if row["name"].endswith(".execute")]
+        assert [s["locations"][0]["line"] for s in calls if s["caller"] == outer] == [4]
+        for step in calls:
+            assert step["resolution"] == "source_candidate" and step["callee"] == target["id"]
+            out = api.call_paths(step["caller"], helper["snapshot"], direction="out")
+            assert [call for row in out["items"] for call in row["calls"]] == [step]
 
 
 def test_cargo_refusal_reaches_code_tools(
