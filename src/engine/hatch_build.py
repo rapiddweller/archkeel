@@ -34,8 +34,11 @@ LINUX = re.compile(r"(manylinux_\d+_\d+_(?:x86_64|aarch64)|musllinux_\d+_\d+_x86
 SUPPORTED = "macOS x86_64 and arm64, manylinux x86_64 and aarch64, musllinux x86_64, win_amd64"
 NO_CORE = (
     f"A wheel of archkeel must carry the core binary {BINARY}, and this build has none. "
-    "Run `git clone https://github.com/rapiddweller/archkeel.git`, then "
-    "`cd archkeel && make build` to build a wheel in dist/. "
+    "Install the prebuilt wheel instead: "
+    "`uv tool install --no-build-package archkeel "
+    "--find-links https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build "
+    "'archkeel[mcp]>=5.0.0.dev0'`. "
+    "To build a wheel in a source checkout, run `make build` there. "
     f"On a supported host, set {REQUEST} to the absolute path of a prebuilt core. "
     f"Platform wheels exist for {SUPPORTED}."
 )

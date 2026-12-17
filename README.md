@@ -13,9 +13,27 @@ Follow one connection from the
 
 **[Open the live Studio demo](https://archkeel.com/studio/)** · [Quick start](#quick-start) · [Connect an agent](#archkeel-mcp-for-coding-agents) · [Contract rules](docs/rules.md) · [Migrate from 4.x](docs/migration-4-to-5.md)
 
+## Install
+
+Install the prebuilt wheel of `main`. It carries the core binary and the MCP extra:
+
+```sh
+uv tool install --no-build-package archkeel --find-links https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build 'archkeel[mcp]>=5.0.0.dev0'
+archkeel --version
+```
+
+Without uv, run `python -m pip install --only-binary=archkeel --find-links https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build 'archkeel[mcp]>=5.0.0.dev0'`.
+Do not build the core to get the CLI. The wheel exists for macOS x86_64 and arm64, manylinux
+x86_64 and aarch64, musllinux x86_64 and win_amd64.
+
 ## Quick start
 
-Try ArchKeel on this repository. Use a Git checkout of `main`, Python 3.11+,
+Install ArchKeel as above, then run `archkeel studio` at the root of your project. To try ArchKeel on its own
+source, see "Develop ArchKeel" below.
+
+## Develop ArchKeel
+
+Use a Git checkout of `main`, Python 3.11+,
 [uv](https://docs.astral.sh/uv/), Make, Rust with Cargo, Node.js and npm.
 Node.js builds the Studio UI. The installed analyzer does not need it.
 
@@ -51,7 +69,7 @@ See the [onboarding guide](docs/onboarding.md) for a first decision.
 
 From a project root with `archkeel.toml` and a contract, run `archkeel studio` to inspect the project
 or `archkeel validate` to check it. Use `archkeel validate --summary` for a short CI log.
-To build a platform wheel for use outside this checkout, run `make build` in the ArchKeel repository.
+To build a platform wheel from a checkout, run `make build` in the ArchKeel repository.
 The wheel in `dist/` includes the native core and Studio.
 
 ## How ArchKeel verifies architecture
