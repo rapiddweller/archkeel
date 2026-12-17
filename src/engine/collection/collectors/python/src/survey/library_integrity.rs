@@ -12,7 +12,7 @@ use crate::module::Module;
 use crate::survey::attribute_writer::WRITERS;
 use crate::survey::{binders::Binders, guard::Guard};
 
-use archkeel_facts::{ImportFact, Record};
+use archkeel_facts::{data::ImportData, ImportFact, Record};
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Decorator, Expr, ExprContext, Operator, Stmt};
 
@@ -46,7 +46,7 @@ impl ClassWrites {
             library_complete: complete,
             ..Self::default()
         };
-        let mut imports = HashMap::<_, HashMap<_, bool>>::new();
+        let mut imports = HashMap::<_, HashMap<_, Vec<_>>>::new();
         aliases::builtin_aliases(
             records.inspect(|record| {
                 writes.receivers.import(record);
@@ -56,8 +56,8 @@ impl ClassWrites {
                         .entry(data.source_module.as_str())
                         .or_default()
                         .entry(name.as_str())
-                        .and_modify(|module| *module |= data.symbol.is_none())
-                        .or_insert(data.symbol.is_none());
+                        .or_default()
+                        .push(data);
                 }
             }),
             [
@@ -84,14 +84,14 @@ impl ClassWrites {
         writes
     }
 
-    // Passing a subscription result to an operator does not expose its head before lookup.
+    // Passing OrderedDict as a factory does not expose the collections module itself.
     pub(in crate::survey) fn exposed_import(&self, target: &str) -> bool {
-        let exposed =
-            |name: &str| self.can_write(name) || self.receivers.library_values.contains(name);
-        crate::names::packages(target).any(exposed)
+        self.receivers.exposed_imports.contains(target)
+            || crate::names::packages(target)
+                .any(|path| self.receivers.exposed_imports.contains(path))
             || target
                 .rsplit_once('.')
-                .is_some_and(|(_, name)| exposed(name))
+                .is_some_and(|(_, name)| self.can_write(name))
     }
 
     /// Ask for the exported object name after resolving its origin. Check each dependency too.
@@ -105,7 +105,7 @@ impl ClassWrites {
 struct Uses<'a> {
     receivers: &'a mut Receivers,
     binders: &'a Binders,
-    imports: &'a HashMap<&'a str, bool>,
+    imports: &'a HashMap<&'a str, Vec<&'a ImportData>>,
     guard: &'a Guard,
 }
 
@@ -132,10 +132,12 @@ impl<'a> Uses<'a> {
             return None;
         };
         match value? {
-            Expr::Name(n) if self.imported(&n.id) => Some(name.id.as_str()),
+            Expr::Name(n) if self.imported(&n.id) && !self.module_binding(&n.id) => {
+                Some(name.id.as_str())
+            }
             Expr::Attribute(attr)
                 if attr.attr.as_str() != "__dict__"
-                    && matches!(&*attr.value, Expr::Name(n) if self.imports.get(n.id.as_str()) == Some(&true)) =>
+                    && matches!(&*attr.value, Expr::Name(n) if self.module_binding(&n.id)) =>
             {
                 Some(name.id.as_str())
             }
@@ -181,6 +183,25 @@ impl<'a> Uses<'a> {
         self.imports.contains_key(name) || self.imports.contains_key("*")
     }
 
+    fn module_binding(&self, name: &str) -> bool {
+        self.imports
+            .get(name)
+            .is_some_and(|imports| imports.iter().any(|data| data.symbol.is_none()))
+    }
+
+    fn expose_name(&mut self, name: &str) {
+        self.receivers.library_values.insert(name.to_owned());
+        // Alias propagation also follows the inputs of a completed subscription.
+        for data in self.imports.get(name).into_iter().flatten() {
+            let module = data.target_module.as_str();
+            let target = match &data.symbol {
+                Some(symbol) => format!("{module}.{symbol}"),
+                None => module.to_owned(),
+            };
+            self.receivers.exposed_imports.insert(target);
+        }
+    }
+
     fn expose_member(&mut self, mut expr: &Expr, member: &str) {
         while let Expr::Attribute(attr) = expr {
             expr = &attr.value;
@@ -189,8 +210,8 @@ impl<'a> Uses<'a> {
         if self.imported(&root.id) {
             self.receivers.library_values.insert(member.to_owned());
             // A qualified private helper can change all proofs from its module.
-            if self.imports.get(root.id.as_str()) == Some(&true) {
-                self.receivers.library_values.insert(root.id.to_string());
+            if self.module_binding(&root.id) {
+                self.expose_name(&root.id);
             }
         }
     }
@@ -261,7 +282,7 @@ impl<'a> Visitor<'a> for Uses<'a> {
     fn visit_expr(&mut self, expr: &'a Expr) {
         match expr {
             Expr::Name(n) if n.ctx == ExprContext::Load && self.imported(&n.id) => {
-                self.receivers.library_values.insert(n.id.to_string());
+                self.expose_name(&n.id);
             }
             Expr::Attribute(a) => {
                 if a.attr.as_str() == "__dict__" {

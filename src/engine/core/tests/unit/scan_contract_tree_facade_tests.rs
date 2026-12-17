@@ -205,7 +205,7 @@ fn python_alias_operand_kinds_at_both_ports() {
         ("generic", "", "dict[str, list[int]]"),
         (
             "mapping-union",
-            "from collections.abc import Mapping\nclass SnapshotIdentity: pass\ndef modules(topology): return topology.modules",
+            "from collections.abc import Mapping\nfrom collections import OrderedDict\nfrom dataclasses import field\ncache = field(default_factory=OrderedDict)\nclass SnapshotIdentity: pass\ndef modules(topology): return topology.modules",
             "SnapshotIdentity | tuple[SnapshotIdentity, Mapping[str, str]] | None",
         ),
         ("union", "", "Union[int, str]"),
