@@ -448,6 +448,27 @@ fn a_dependency_outside_the_scan_is_not_the_scanned_crate_of_its_name() {
     assert_eq!(into_dependency(&facts), 0);
 }
 
+#[test]
+fn an_included_module_can_shadow_a_dependency() {
+    let mut tree = files();
+    tree.retain(|(path, _)| *path != "crates/app/src/main.rs");
+    tree.extend([
+        (
+            "crates/app/src/main.rs",
+            "include!(\"items.inc\");\nfn main() { base::helper(); }\n",
+        ),
+        (
+            "crates/app/src/items.inc",
+            "mod base { pub fn helper() {} }\n",
+        ),
+    ]);
+    let facts = index(&tree, Some(RustAnalyzer::default()));
+    assert!(!names(&facts).iter().any(|(call, _)| call == "base::helper"));
+    assert!(reason(&facts, "base::helper")
+        .iter()
+        .any(|why| why.contains("definition is not one scanned function")));
+}
+
 /// `gen` is a keyword in Rust 2024 and a plain name in Rust 2021. A call in a 2021 crate is read
 /// with the edition of its crate, so it keeps its navigation link.
 #[test]
