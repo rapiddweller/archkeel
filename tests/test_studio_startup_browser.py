@@ -16,12 +16,14 @@ from studio_dataset import READY
 from test_cli_core_heartbeat import _core
 from test_explorer_identity_freshness import _init_repo, _verification_frame
 
-from archkeel.cli import core_explorer, native_scan
+from archkeel.cli import core_explorer
 from archkeel.cli.core_arguments import Options, OutputMode
-from archkeel.cli.core_binding import ProjectRoot
-from archkeel.cli.core_explorer_http import _ExplorerServer
-from archkeel.cli.core_frame import CoreError
-from archkeel.explorer_queries import query
+from archkeel.exchange import native_scan
+from archkeel.exchange.core_binding import ProjectRoot
+from archkeel.exchange.core_frame import CoreError
+from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.publish import prepare as publisher
+from archkeel.explorer.query.dispatch import query
 
 
 @pytest.mark.parametrize("mode", [OutputMode.TEXT, OutputMode.JSON])
@@ -110,7 +112,7 @@ def test_studio_shows_the_first_scan_before_publication(
     servers: Queue[_ExplorerServer] = Queue()
     collect, publish = Event(), Event()
     serve = _ExplorerServer.serve_forever
-    populate = core_explorer.populate
+    populate = publisher.populate
 
     def serving(server):
         servers.put(server)
@@ -129,7 +131,7 @@ def test_studio_shows_the_first_scan_before_publication(
         populate(*args, **kwargs)
 
     monkeypatch.setattr(_ExplorerServer, "serve_forever", serving)
-    monkeypatch.setattr(core_explorer, "populate", build)
+    monkeypatch.setattr(publisher, "populate", build)
     with ThreadPoolExecutor() as pool:
         running = pool.submit(
             core_explorer.launch,

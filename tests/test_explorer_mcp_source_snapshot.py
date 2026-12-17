@@ -9,10 +9,10 @@ from typing import Any
 
 import pytest
 
+from archkeel.explorer.mcp.server import _query_tools
+from archkeel.explorer.mcp.session import _ActiveSession
+from archkeel.explorer.query.dispatch import populate
 from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
-from archkeel.explorer_mcp import _query_tools
-from archkeel.explorer_mcp_session import _ActiveSession
-from archkeel.explorer_queries import populate
 
 
 class _Registry:

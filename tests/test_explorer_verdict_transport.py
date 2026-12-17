@@ -16,14 +16,16 @@ from corpus_support import Case, materialized
 from test_explorer_verdict import ENTITIES, Scan, _scan
 from test_explorer_verdict import broken as broken
 
-from archkeel import explorer_mcp
 from archkeel.cli import core_explorer, core_only
-from archkeel.cli.core_arguments import Options, OutputMode, parse
-from archkeel.cli.core_binding import ProjectRoot
-from archkeel.cli.core_explorer_http import _ExplorerServer
-from archkeel.cli.core_explorer_identity import current_identity
+from archkeel.cli.core_arguments import OutputMode, parse
+from archkeel.exchange import scan as scan_request
+from archkeel.exchange.core_binding import ProjectRoot
+from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.mcp import server as explorer_mcp
+from archkeel.explorer.publish import prepare as publisher
+from archkeel.explorer.query.dispatch import query
+from archkeel.explorer.snapshot.core_explorer_identity import current_identity
 from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
-from archkeel.explorer_queries import query
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
 
@@ -95,7 +97,7 @@ def test_discovery_explorer_keeps_observations_without_a_contract(
         core_only._explore(options, OutputMode.TEXT)
         _, _, project, binary, scan, verified = launched[0]
         assert verified is False
-        path, _ = core_explorer.prepare_snapshot(project, binary, scan, observed=True)
+        path, _ = publisher.prepare_snapshot(project, binary, scan, observed=True)
         overview = query(path, root, "overview", {})
         assert overview["items"]
         assert all(item["kind"] == "module" for item in overview["items"])
@@ -114,7 +116,7 @@ def test_discovery_explorer_keeps_observations_without_a_contract(
             calls.append(True)
             return scan(target)
 
-        assert core_explorer.prepare_snapshot(project, binary, rescan, observed=True)[0] != path
+        assert publisher.prepare_snapshot(project, binary, rescan, observed=True)[0] != path
         assert calls == [True]
 
 
@@ -126,11 +128,11 @@ def test_published_windows_keep_rejection_origin_and_evidence(
         project = ProjectRoot.of(root, None)
 
         def scan(target: ProjectRoot):
-            return core_only._exchange_scan(
-                Options(topology=True, explorer=True), target, release_core, []
+            return scan_request.exchange_scan(
+                scan_request.ScanOptions(topology=True, explorer=True), target, release_core, []
             )
 
-        path, _ = core_explorer.prepare_snapshot(project, release_core, scan, observed=False)
+        path, _ = publisher.prepare_snapshot(project, release_core, scan, observed=False)
         answer = query(path, root, "windows", {"component": "service"})
         registered = {}
 
@@ -166,7 +168,7 @@ def test_published_windows_keep_rejection_origin_and_evidence(
         contract.write_text(json.dumps(data))
         current = current_identity(project, release_core)
         assert query(path, root, "windows", {}, current=current)["freshness"] == "stale"
-        path, _ = core_explorer.prepare_snapshot(project, release_core, scan, observed=False)
+        path, _ = publisher.prepare_snapshot(project, release_core, scan, observed=False)
         answer = query(path, root, "windows", {"component": "service"})
         (item,) = answer["items"]
         assert item["window"].get("approval") is None

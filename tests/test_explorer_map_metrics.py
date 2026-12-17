@@ -9,8 +9,8 @@ import pytest
 from studio_dataset import open_studio, publish, studio
 from test_explorer_mcp_workflow import _ToolRegistry
 
-from archkeel import explorer_mcp
-from archkeel.explorer_queries import query
+from archkeel.explorer.mcp import server as explorer_mcp
+from archkeel.explorer.query.dispatch import query
 
 
 def test_discovery_uses_observed_lines_without_a_size_rule(tmp_path: Path) -> None:

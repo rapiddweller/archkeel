@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
-from archkeel.explorer_stories import list_stories, read_story, save_story
+from archkeel.explorer.stories.library import list_stories, read_story, save_story
 
 
 def snapshot(
@@ -226,7 +226,7 @@ def test_list_does_not_recheck_source_content(
     def no_recheck(*args: object) -> None:
         raise AssertionError("list must not read evidence")
 
-    monkeypatch.setattr("archkeel.explorer_stories._location", no_recheck)
+    monkeypatch.setattr("archkeel.explorer.stories.library._location", no_recheck)
     assert list_stories(tmp_path, db) == [{"id": "example", "title": "Story", "steps": 2}]
 
 

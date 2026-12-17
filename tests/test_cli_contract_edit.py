@@ -14,9 +14,9 @@ from pathlib import Path
 
 import pytest
 
-from archkeel import explorer_mcp
-from archkeel.cli import core_contract
-from archkeel.cli.core_contract import (
+from archkeel.cli import contract
+from archkeel.exchange import core_contract
+from archkeel.exchange.core_contract import (
     APPLIED,
     COULD_NOT_RUN,
     FAILED_AFTER_WRITE,
@@ -29,6 +29,7 @@ from archkeel.cli.core_contract import (
     RevisionReason,
     RevisionUnavailable,
 )
+from archkeel.explorer.mcp import server as explorer_mcp
 
 
 def _node(identifier: str, **fields: object) -> dict[str, object]:
@@ -42,7 +43,7 @@ def _node(identifier: str, **fields: object) -> dict[str, object]:
 
 @pytest.fixture
 def repository(tmp_path: Path, core_binary: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    monkeypatch.setattr(core_contract, "locate_core", lambda: core_binary)
+    monkeypatch.setattr(contract, "locate_core", lambda: core_binary)
     root = tmp_path / "repo"
     (root / "eval").mkdir(parents=True)
     (root / ".archkeel.json").write_text(json.dumps(_node("app")), encoding="utf-8")
@@ -64,7 +65,7 @@ def _files(root: Path) -> dict[str, bytes]:
 
 
 def _revision(root: Path, capsys: pytest.CaptureFixture[str]) -> str:
-    assert core_contract.run(["revision", "--root", str(root)]) == 0
+    assert contract.run(["revision", "--root", str(root)]) == 0
     return str(json.loads(capsys.readouterr().out)["revision"])
 
 
@@ -80,7 +81,7 @@ def _edit(
         "--edit",
         json.dumps(edit),
     ]
-    code = core_contract.run(argv)
+    code = contract.run(argv)
     return code, json.loads(capsys.readouterr().out)
 
 
@@ -156,7 +157,7 @@ def test_two_edits_from_one_revision_apply_exactly_once(
         barrier.wait()
         edit = {"op": "add_responsibility", "component": "eval", "text": text}
         argv = ["edit", "--root", str(repository), "--expected-revision", revision]
-        return core_contract.run([*argv, "--edit", json.dumps(edit)])
+        return contract.run([*argv, "--edit", json.dumps(edit)])
 
     with ThreadPoolExecutor(2) as pool:
         codes = list(pool.map(send, ["Writer one.", "Writer two."]))
@@ -238,9 +239,9 @@ def test_a_malformed_answer_is_an_unknown_outcome_with_exit_3(
     _canned(monkeypatch, MALFORMED[name])
     with pytest.raises(AnswerUnreadable):
         core_contract.apply_edit(tmp_path, Path("core"), "r", {"op": "x"})
-    monkeypatch.setattr(core_contract, "locate_core", lambda: Path("core"))
+    monkeypatch.setattr(contract, "locate_core", lambda: Path("core"))
     argv = ["edit", "--root", str(tmp_path), "--expected-revision", "r", "--edit", '{"op": "x"}']
-    code = core_contract.run(argv)
+    code = contract.run(argv)
     shown = json.loads(capsys.readouterr().out)
     assert code == 3, "a write may have happened: not exit 2"
     assert shown["outcome"] == "unknown_outcome"
@@ -252,15 +253,15 @@ def test_a_request_that_ends_without_an_answer_is_exit_3_and_input_errors_are_ex
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     _canned(monkeypatch, b"", status=1)
-    monkeypatch.setattr(core_contract, "locate_core", lambda: Path("core"))
+    monkeypatch.setattr(contract, "locate_core", lambda: Path("core"))
     base = ["edit", "--root", str(tmp_path), "--expected-revision", "r"]
-    assert core_contract.run([*base, "--edit", '{"op": "x"}']) == 3
+    assert contract.run([*base, "--edit", '{"op": "x"}']) == 3
     assert json.loads(capsys.readouterr().out)["outcome"] == "unknown_outcome"
-    assert core_contract.run([*base, "--edit", "{not json"]) == 2
+    assert contract.run([*base, "--edit", "{not json"]) == 2
     assert json.loads(capsys.readouterr().out)["outcome"] == "could_not_run"
     big = tmp_path / "edit.json"
     big.write_text(json.dumps({"op": "x", "text": "x" * core_contract.MAX_EDIT_BYTES}))
-    assert core_contract.run([*base, "--edit-file", str(big)]) == 2
+    assert contract.run([*base, "--edit-file", str(big)]) == 2
     shown = json.loads(capsys.readouterr().out)
     assert shown["outcome"] == "could_not_run" and "over" in shown["message"]
     with pytest.raises(EditTooLarge):
@@ -274,7 +275,9 @@ def test_the_revision_read_names_why_it_failed_and_holds_no_grammar_knowledge(
 ) -> None:
     def read(document: dict[str, object]) -> str:
         _canned(monkeypatch, json.dumps(document).encode())
-        return core_contract._read_revision(tmp_path, Path("core"))
+        revision = core_contract.read_tree(tmp_path, Path("core"))["revision"]
+        assert isinstance(revision, str)
+        return revision
 
     with pytest.raises(RevisionUnavailable) as refused:
         read({"outcome": "refused", "issues": [{"kind": "missing_root"}]})
@@ -296,7 +299,7 @@ def test_init_contract_creates_the_root_and_never_overwrites_or_writes_the_scan_
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    monkeypatch.setattr(core_contract, "locate_core", lambda: core_binary)
+    monkeypatch.setattr(contract, "locate_core", lambda: core_binary)
     root = tmp_path / "fresh"
     root.mkdir()
     init = {"op": "init_contract", "id": "system", "responsibilities": ["Own the system."]}
@@ -322,9 +325,9 @@ class _Server:
 def test_mcp_returns_the_typed_answer_for_every_outcome_and_never_authorizes(
     repository: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from archkeel.cli import core_binary as binary_module
+    from archkeel.exchange import core_binary as binary_module
 
-    monkeypatch.setattr(binary_module, "locate_core", core_contract.locate_core)
+    monkeypatch.setattr(binary_module, "locate_core", contract.locate_core)
     server = _Server()
     explorer_mcp._contract_tools(server, repository, mode="live_part")  # type: ignore[arg-type]
     description = " ".join((server.tools["contract_edit"].__doc__ or "").split())
@@ -375,18 +378,18 @@ def test_mcp_revision_returns_the_typed_answer_for_a_failure(
 ) -> None:
     server = _Server()
     monkeypatch.setattr(
-        core_contract,
+        contract,
         "locate_core",
         lambda: (_ for _ in ()).throw(core_contract.CoreError("no core")),
     )
-    from archkeel.cli import core_binary as binary_module
+    from archkeel.exchange import core_binary as binary_module
 
-    monkeypatch.setattr(binary_module, "locate_core", core_contract.locate_core)
+    monkeypatch.setattr(binary_module, "locate_core", contract.locate_core)
     explorer_mcp._contract_tools(server, tmp_path, mode="live_part")  # type: ignore[arg-type]
     shown = server.tools["contract_revision"]()
     assert (shown["outcome"], shown["exit_code"], shown["revision"]) == ("could_not_run", 2, None)
-    monkeypatch.setattr(core_contract, "locate_core", lambda: Path("core"))
-    monkeypatch.setattr(binary_module, "locate_core", core_contract.locate_core)
+    monkeypatch.setattr(contract, "locate_core", lambda: Path("core"))
+    monkeypatch.setattr(binary_module, "locate_core", contract.locate_core)
     server = _Server()
     explorer_mcp._contract_tools(server, tmp_path, mode="live_part")  # type: ignore[arg-type]
     monkeypatch.setattr(core_contract, "confirm", lambda _: None)

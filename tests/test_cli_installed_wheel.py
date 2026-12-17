@@ -27,7 +27,8 @@ from core_support import NATIVE, ROOT, SUFFIX, case_root
 from filelock import FileLock
 from smoke_test import clean_python_project
 
-from archkeel.cli.native_scan import SCAN_PROTOCOL, identity
+from archkeel.exchange.native_scan import SCAN_PROTOCOL
+from archkeel.git.repository import identity
 from tools.fixture_tree import fixture_tree
 
 NAME = f"archkeel-core{SUFFIX}"
@@ -164,7 +165,8 @@ def test_installed_wheel_reads_the_test_patterns(installed: Installed) -> None:
         [
             str(python),
             "-c",
-            "from pathlib import PurePath; from archkeel.source_paths import matches_test_path; "
+            "from pathlib import PurePath; "
+            "from archkeel.explorer.records.source_paths import matches_test_path; "
             "assert matches_test_path(PurePath('tests/example.py')); "
             "assert not matches_test_path(PurePath('src/example.py'))",
         ],

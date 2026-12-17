@@ -8,8 +8,8 @@ from pathlib import Path
 import pytest
 from test_explorer_review_drilldown import _pub
 
-from archkeel.explorer_finding import Basis, Finding, VerdictRows
-from archkeel.explorer_queries import query
+from archkeel.explorer.query.dispatch import query
+from archkeel.explorer.verification.finding import Basis, Finding, VerdictRows
 
 
 def test_binding_groups_do_not_merge_absent_and_empty_bindings(tmp_path: Path) -> None:

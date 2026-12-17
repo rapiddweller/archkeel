@@ -1,0 +1,128 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "shell-map",
+  "decided_by": "agent",
+  "responsibilities": [
+    "Project snapshot elements and relations into scoped maps.",
+    "For the existing snapshot map and call scope, associate a part-qualified module with a component-owned module only when explicit compatible part and observed FILE identity identify one unambiguous owner and one candidate. A matching name or path alone is not proof; a missing, conflicting or duplicated identity remains unknown, including incomplete part coverage. Preserve original relationship IDs, endpoints, kind, resolution, counts and source evidence. Expose bounded original relationship records with a typed unknown scope-attribution state when a candidate cannot be associated, without asserting that it belongs to the selected scope, changing its call resolution, creating a target, or hiding it. Publish pagination and truncation truthfully. Accept older unqualified snapshots without upgrading their attribution to known. Reuse existing map, source and snapshot mechanisms; do not make a new topology or evaluation.",
+    "Extend the existing MapEdge scope_class enum with unknown for a bounded original relationship whose attribution to the requested map scope is unproved. Keep source and target as their original published element IDs, and keep the original ID, kind, resolution, count and evidence; set drawn false. Such a record is a candidate, not an assertion that it belongs to the scope. Include it once in the existing map edge pagination and its typed per-scope counters; do not merge it into known internal or boundary counts. If the bounded candidate set or its evidence is incomplete, publish the existing incompleteness and continuation information rather than claiming exhaustion. Preserve established edge identities and counts and existing map behavior for proven relationships. Extend the existing shared MapPage schema and its decoders together; treat older payloads without unknown rows as readable without inferring complete attribution."
+  ],
+  "forbidden_responsibilities": [
+    "Reclassify a published edge or infer a missing owner.",
+    "Decide a verdict, a rule result or a status: Eval owns every verdict and Report publishes it; the Shell only delivers and shows it."
+  ],
+  "layer": "maps",
+  "provides": [
+    {
+      "id": "index",
+      "operations": [
+        {"name": "store_elements", "binding": "archkeel.explorer.map.elements:store_elements"},
+        {"name": "store_symbols", "binding": "archkeel.explorer.map.elements:store_symbols"},
+        {"name": "store_relations", "binding": "archkeel.explorer.map.relation_publish:store_relations"}
+      ]
+    },
+    {
+      "id": "boundary",
+      "operations": [
+        {"name": "collect_grants", "binding": "archkeel.explorer.map.relations:collect_grants"},
+        {"name": "collect_planned", "binding": "archkeel.explorer.map.relations:collect_planned"},
+        {"name": "component_boundary", "binding": "archkeel.explorer.map.relations:component_boundary"},
+        {"name": "scope_clauses", "binding": "archkeel.explorer.map.relations:scope_clauses"},
+        {"name": "module_hierarchy", "binding": "archkeel.explorer.map.hierarchy:module_hierarchy"}
+      ]
+    },
+    {
+      "id": "views",
+      "operations": [
+        {"name": "read_element_status", "binding": "archkeel.explorer.map.hierarchy:read_element_status"},
+        {"name": "aggregate_relations", "binding": "archkeel.explorer.map.views:aggregate_relations"},
+        {"name": "call_scope", "binding": "archkeel.explorer.map.views:call_scope"},
+        {"name": "decorate_elements", "binding": "archkeel.explorer.map.views:decorate_elements"},
+        {"name": "map_project", "binding": "archkeel.explorer.map.views:map_project"},
+        {"name": "map_search", "binding": "archkeel.explorer.map.views:map_search"},
+        {"name": "map_view", "binding": "archkeel.explorer.map.views:map_view"}
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "enumeration",
+      "name": "ElementStatus",
+      "binding": "archkeel.explorer.map.hierarchy:ElementStatus",
+      "values": ["KNOWN", "UNKNOWN"]
+    },
+    {"kind": "opaque", "name": "MapScopePages", "binding": "archkeel.explorer.map.views:MapScopePages"},
+    {
+      "kind": "enumeration",
+      "name": "MapView",
+      "binding": "archkeel.explorer.map.nodes:MapView",
+      "values": ["COMPONENTS", "MODULES", "HIERARCHY", "CONTENTS"]
+    },
+    {"kind": "opaque", "name": "Metric", "binding": "archkeel.explorer.map.nodes:Metric"},
+    {
+      "kind": "enumeration",
+      "name": "RelationKind",
+      "binding": "archkeel.explorer.map.relation_publish:RelationKind",
+      "values": ["CALL", "SOURCE_CALL", "IMPORT_SITE", "INFERRED_RECEIVER", "INTERFACE", "IMPORT", "REQUIRES"]
+    },
+    {
+      "kind": "enumeration",
+      "name": "StructuralKind",
+      "binding": "archkeel.explorer.map.nodes:StructuralKind",
+      "values": ["SYSTEM", "PART", "COMPONENT", "MODULE", "DIRECTORY", "LAYER", "FILE_GROUP"]
+    }
+  ],
+  "constants": [
+    {"name": "LINE_LIMIT", "type": "integer", "binding": "archkeel.explorer.map.elements:LINE_LIMIT"}
+  ],
+  "requires": [
+    {
+      "component": "shell-records",
+      "rationale": "Use the snapshot record identities, selection and page bounds; architect approved shell components, December 2026.",
+      "decided_by": "agent",
+      "through": [
+        "evidence.definition_evidence",
+        "evidence.origin_locations",
+        "evidence.owned_elements",
+        "index.call_records",
+        "index.endpoint",
+        "index.import_records",
+        "index.import_resolution",
+        "index.module_endpoint",
+        "index.record_key",
+        "index.record_object",
+        "index.row_iter",
+        "index.source_call_records",
+        "index.strings",
+        "index.unmeasured_nodes",
+        "selection.hide_test_paths",
+        "selection.number_arg",
+        "selection.text_arg"
+      ],
+      "uses": [
+        {"type": "Direction", "members": ["INBOUND", "OUTBOUND"]},
+        {"type": "ImportResolution", "members": ["BUILTIN", "EXTERNAL", "LOCAL", "UNKNOWN", "UNRESOLVED"]},
+        {"type": "Row", "members": []}
+      ],
+      "constants": ["OPEN_MODULE"]
+    },
+    {
+      "component": "shell-source",
+      "rationale": "Publish the original connector calls; architect approved shell components, December 2026.",
+      "decided_by": "agent",
+      "through": ["index.connector_calls"]
+    },
+    {
+      "component": "shell-verification",
+      "rationale": "Read typed finding fields for boundary sites; architect approved shell components, December 2026.",
+      "decided_by": "agent",
+      "through": ["findings.dict_list", "findings.str_list"]
+    },
+    {
+      "component": "shell-delivery",
+      "rationale": "architect approved shell components, December 2026",
+      "decided_by": "agent",
+      "through": ["text.readable"]
+    }
+  ]
+}

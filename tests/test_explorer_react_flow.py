@@ -13,7 +13,7 @@ import pytest
 from explorer_support import browser
 from studio_dataset import READY, open_studio, publish, show_measured_fixture, studio, topology
 
-from archkeel.cli import core_explorer_http
+from archkeel.explorer.http import server as core_explorer_http
 
 
 def mount_with(page, port: str) -> None:

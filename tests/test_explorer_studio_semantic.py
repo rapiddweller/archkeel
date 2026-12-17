@@ -15,11 +15,13 @@ from explorer_authoring import Editor
 from explorer_support import browser
 from studio_dataset import READY
 
-from archkeel.cli import core_explorer_http, core_target
-from archkeel.cli.core_contract import apply_edit, read_tree
+from archkeel.exchange.core_contract import apply_edit, read_tree
+from archkeel.explorer.http import server as core_explorer_http
+from archkeel.explorer.publish import target as core_target
+from archkeel.explorer.query.dispatch import populate, query
+from archkeel.explorer.records.rows import ContractRevision
 from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
-from archkeel.explorer_queries import ContractRevision, populate, query
-from archkeel.explorer_verdict import VerdictRows
+from archkeel.explorer.verification.finding import VerdictRows
 
 
 def _make_contract_tree(root: Path) -> None:
@@ -292,7 +294,6 @@ def test_contract_revision_endpoint_detects_external_edits_without_rescan(
         tree_before = read_tree(worktree.resolve(), core_binary)
         assert before["revision"] == tree_before["revision"]
 
-        # Simulate external MCP edit on disk.
         edit_res = apply_edit(
             worktree.resolve(),
             core_binary,

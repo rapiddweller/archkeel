@@ -15,17 +15,19 @@ from core_support import HONEST, case_root
 _LAUNCH = r"""
 import sys
 from pathlib import Path
-from archkeel.cli import core_explorer, core_only
-from archkeel.cli.core_arguments import Options, OutputMode, Command
-from archkeel.cli.core_binding import ProjectRoot
-from archkeel.cli.core_explorer_http import _ExplorerServer
+from archkeel.cli import core_explorer
+from archkeel.exchange import scan as scan_request
+from archkeel.cli.commands import Command
+from archkeel.cli.core_arguments import Options, OutputMode
+from archkeel.exchange.core_binding import ProjectRoot
+from archkeel.explorer.http.server import _ExplorerServer
 root, binary, mode = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
 project = ProjectRoot.of(root, None)
 original = core_explorer._launch_snapshot
 _ExplorerServer.serve_forever = lambda self: None
 def scan(target):
-    return core_only._exchange_scan(
-        Options(config=target.config, topology=True, explorer=True), target, binary, []
+    return scan_request.exchange_scan(
+        scan_request.ScanOptions(topology=True, explorer=True), target, binary, []
     )
 def pause(options, output, project, binary, identity, path, rescan):
     print('READY ' + str(path), flush=True)

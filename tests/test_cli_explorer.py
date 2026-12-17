@@ -11,12 +11,15 @@ from threading import Barrier
 import pytest
 from corpus_support import commit_tree
 
-from archkeel.cli import core_explorer_http, core_only
-from archkeel.cli.core_arguments import Options, parse
-from archkeel.cli.core_binding import ProjectRoot
-from archkeel.cli.core_explorer_identity import fingerprint
-from archkeel.cli.core_frame import CoreCommand, CoreFrame, Status
-from archkeel.cli.core_topology import LIMITS, frame_topology
+from archkeel.cli import core_only
+from archkeel.cli.commands import Command as CoreCommand
+from archkeel.cli.core_arguments import parse
+from archkeel.exchange import scan as scan_request
+from archkeel.exchange.core_binding import ProjectRoot
+from archkeel.exchange.core_frame import CoreFrame, Status
+from archkeel.exchange.core_topology import LIMITS, frame_topology
+from archkeel.explorer.http import server as core_explorer_http
+from archkeel.explorer.snapshot.core_explorer_identity import fingerprint
 
 
 def test_explorer_flags() -> None:
@@ -108,9 +111,9 @@ def test_explore_asks_the_core_for_no_report_page_and_serves_none(
     calls: list[dict[str, object]] = []
 
     def exchange(
-        options: Options, project: ProjectRoot, _binary: Path, _sink: list[bytes]
+        options: scan_request.ScanOptions, project: ProjectRoot, _binary: Path, _sink: list[bytes]
     ) -> tuple[bytes, CoreFrame]:
-        calls.append(core_only._request(options, project))
+        calls.append(scan_request._request(options, project))
         document = {
             "scope": "complete",
             "collection_gaps": [],
@@ -174,7 +177,7 @@ def test_explore_asks_the_core_for_no_report_page_and_serves_none(
 
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     monkeypatch.setattr(core_only, "locate_core", lambda: binary)
-    monkeypatch.setattr(core_only, "_exchange_scan", exchange)
+    monkeypatch.setattr(scan_request, "exchange_scan", exchange)
     monkeypatch.setattr(core_explorer_http._ExplorerServer, "serve_forever", exercise)
     code = core_only.run(["explore", "--root", str(root), "--no-open", "--port", "0", "--json"])
     assert code == 0, capsys.readouterr().out
@@ -293,7 +296,8 @@ def test_studio_and_explore_target_json_report_invoked_command_name(
 ) -> None:
     import json
 
-    from archkeel.cli import core_explorer, core_target
+    from archkeel.cli import core_explorer
+    from archkeel.explorer.publish import target as core_target
 
     root = tmp_path / "empty"
     root.mkdir()
@@ -339,7 +343,7 @@ def test_studio_and_explore_target_json_report_invoked_command_name(
     monkeypatch.setattr(
         core_target, "exchange", lambda *_a, **_k: (json.dumps(response).encode(), 0)
     )
-    monkeypatch.setattr(core_explorer, "_open_server", Server)
+    monkeypatch.setattr(core_explorer, "open_server", Server)
     assert core_only.run([command, "--target", "--root", str(root), "--json", "--no-open"]) == 0
     result = json.loads(capsys.readouterr().out)
     assert result["command"] == command
@@ -354,8 +358,10 @@ def test_mcp_main_passes_archkeel_version_to_fastmcp(
 
     from mcp_recording import record_server
 
-    from archkeel import explorer_mcp
-    from archkeel.cli import core_binary, core_explorer, core_target
+    from archkeel.exchange import core_binary
+    from archkeel.explorer.mcp import server as explorer_mcp
+    from archkeel.explorer.publish import prepare
+    from archkeel.explorer.publish import target as core_target
 
     root = tmp_path / "empty"
     root.mkdir()
@@ -381,7 +387,7 @@ def test_mcp_main_passes_archkeel_version_to_fastmcp(
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     record_server(monkeypatch, seen=seen)
     monkeypatch.setattr(sys, "argv", ["archkeel-mcp", "--target", "--root", str(root)])
-    monkeypatch.setattr(core_explorer, "locate_core", lambda: binary)
+    monkeypatch.setattr(prepare, "locate_core", lambda: binary)
     monkeypatch.setattr(core_target, "confirm", lambda _: None)
     monkeypatch.setattr(
         core_target, "exchange", lambda *_a, **_k: (json.dumps(response).encode(), 0)

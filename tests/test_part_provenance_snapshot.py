@@ -5,8 +5,8 @@
 
 from pathlib import Path
 
+from archkeel.explorer.query.dispatch import populate, query
 from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
-from archkeel.explorer_queries import populate, query
 
 
 def test_qualified_modules_keep_definition_identity_across_pages(tmp_path: Path) -> None:

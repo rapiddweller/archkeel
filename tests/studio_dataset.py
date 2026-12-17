@@ -14,11 +14,12 @@ from typing import Any
 
 from explorer_support import Browser, browser
 
-from archkeel.cli import core_explorer_http, core_target
-from archkeel.cli.core_explorer_http import _ExplorerServer
+from archkeel.explorer.http import server as core_explorer_http
+from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.publish import target as core_target
+from archkeel.explorer.query.dispatch import populate
 from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
-from archkeel.explorer_queries import populate
-from archkeel.explorer_verdict import VerdictRows
+from archkeel.explorer.verification.finding import VerdictRows
 
 Row = dict[str, Any]
 VERDICT_OPERATIONS = ("verdict", "verify", "findings", "unknowns", "windows", "rules")

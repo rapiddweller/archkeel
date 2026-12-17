@@ -11,8 +11,8 @@ from pathlib import Path
 import pytest
 from test_explorer_mcp_workflow import _git, _make_live_repo, _ToolRegistry
 
-from archkeel import explorer_mcp
-from archkeel.cli import core_binary, core_contract
+from archkeel.exchange import core_binary
+from archkeel.explorer.mcp import server as explorer_mcp
 
 
 def test_propose_only_the_exact_component_class(
@@ -26,7 +26,6 @@ def test_propose_only_the_exact_component_class(
     _git(root, "commit", "-am", "Add receiver and foreign writes.")
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     monkeypatch.setattr(core_binary, "locate_core", lambda: release_core)
-    monkeypatch.setattr(core_contract, "locate_core", lambda: release_core)
     with ExitStack() as lease:
         active, project, fingerprint = explorer_mcp._live_session(root, None, False, lease)
         server = _ToolRegistry()

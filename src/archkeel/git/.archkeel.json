@@ -1,0 +1,25 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "shell-git",
+  "decided_by": "agent",
+  "responsibilities": [
+    "Read Git identity, file lists and objects. Prepare disposable repositories for scan copies."
+  ],
+  "forbidden_responsibilities": [
+    "Run Core or select a scan mode.",
+    "Decide a verdict, a rule result or a status: Eval owns every verdict and Report publishes it; the Shell only delivers and shows it."
+  ],
+  "layer": "repository",
+  "provides": [
+    {
+      "id": "repository",
+      "operations": [
+        {"name": "identity", "binding": "archkeel.git.repository:identity"},
+        {"name": "prepare_disposable_git", "binding": "archkeel.git.repository:prepare_disposable_git"},
+        {"name": "read_git", "binding": "archkeel.git.repository:read_git"},
+        {"name": "tracked_and_unignored", "binding": "archkeel.git.repository:tracked_and_unignored"},
+        {"name": "tracked_at", "binding": "archkeel.git.repository:tracked_at"}
+      ]
+    }
+  ]
+}

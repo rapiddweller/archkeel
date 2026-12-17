@@ -27,10 +27,11 @@ from v6_tree import grants, node, provides
 
 from archkeel.cli import core_explorer, core_only
 from archkeel.cli.core_arguments import OutputMode, parse
-from archkeel.cli.core_explorer_http import _ExplorerServer
-from archkeel.cli.core_explorer_identity import current_identity
-from archkeel.cli.core_frame import CoreError
-from archkeel.cli.core_json import CoreRefused
+from archkeel.exchange.core_frame import CoreError
+from archkeel.exchange.core_json import CoreRefused
+from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.publish import prepare as publisher
+from archkeel.explorer.snapshot.core_explorer_identity import current_identity
 
 PANEL = "document.querySelector('#verification-status')?.dataset.status"
 
@@ -163,7 +164,7 @@ def test_a_failed_rescan_leaves_the_old_snapshot_historical_and_never_current(
             core_only._explore(options, OutputMode.JSON)
         _, _, project, binary, scan_again, _ = launched[0]
         with pytest.raises((CoreError, CoreRefused)):
-            core_explorer.prepare_snapshot(project, binary, scan_again, observed=False)
+            publisher.prepare_snapshot(project, binary, scan_again, observed=False)
         assert sorted(cache.rglob("*.sqlite3")) == before, "a refused scan publishes no snapshot"
         server = _ExplorerServer(scan.snapshot, scan.root, 0, fingerprint=scan.fingerprint)
         with server, ThreadPoolExecutor() as pool, browser(tmp_path / "profile") as page:
@@ -256,12 +257,12 @@ def _explore_scan(core: Path, cache: Path, root: Path) -> Iterator[Scan]:
         patch.setattr(core_explorer, "launch", lambda *args: launched.append(args) or 0)
         core_only._explore(parse(["explore", "--root", str(root), "--no-open"]), OutputMode.TEXT)
         _, _, found, binary, scan, verified = launched[0]
-        path, _ = core_explorer.prepare_snapshot(found, binary, scan, observed=not verified)
+        path, _ = publisher.prepare_snapshot(found, binary, scan, observed=not verified)
         yield Scan(
             root.resolve(),
             path,
             lambda: current_identity(found, binary),
-            lambda later: core_explorer.prepare_snapshot(
+            lambda later: publisher.prepare_snapshot(
                 found, binary, scan, observed=not verified, lease=later
             ),
         )

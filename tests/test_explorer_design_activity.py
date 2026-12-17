@@ -12,7 +12,7 @@ from threading import Thread
 import pytest
 from mcp_support import client_for, make_repo
 
-from archkeel.cli.core_explorer_http import _ExplorerServer
+from archkeel.explorer.http.server import _ExplorerServer
 
 
 @pytest.mark.usefixtures("studio_assets")
@@ -77,7 +77,7 @@ def test_only_confirmed_mcp_edits_have_receipts(
 def test_connections_expire_per_worktree_and_do_not_authorize(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from archkeel import explorer_activity as presence
+    from archkeel.explorer.query import activity as presence
 
     root = tmp_path / "left"
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))

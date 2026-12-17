@@ -7,7 +7,7 @@ import json
 import sqlite3
 from pathlib import Path
 
-from archkeel.explorer_verdict import _scan_premise, read_unknowns
+from archkeel.explorer.verification.verdict import _scan_premise, read_unknowns
 
 
 def _snapshot(*, frame: dict | None) -> sqlite3.Connection:

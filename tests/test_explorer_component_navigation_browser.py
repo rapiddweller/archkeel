@@ -10,9 +10,9 @@ import pytest
 from explorer_support import browser
 from studio_dataset import READY
 
-from archkeel.cli.core_explorer_http import _ExplorerServer
+from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.query.dispatch import populate
 from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
-from archkeel.explorer_queries import populate
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
 
@@ -268,7 +268,7 @@ def test_relationship_without_a_drawable_target_shows_its_evidence(
 ) -> None:
     from studio_dataset import open_studio, publish, studio, topology
 
-    from archkeel.cli import core_explorer_http
+    from archkeel.explorer.http import server as core_explorer_http
 
     original = core_explorer_http.query
 

@@ -11,7 +11,7 @@ import pytest
 from core_support import HONEST, case_root
 from test_cli_core_only_scan import command
 
-from archkeel.cli.core_frame import CoreError, read_frame
+from archkeel.exchange.core_frame import CoreError, read_frame
 
 
 def test_small_typescript_topology_links_the_existing_fail(release_core: Path) -> None:

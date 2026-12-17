@@ -20,13 +20,15 @@ from corpus_support import REPOSITORY, Case, materialized
 from mcp_recording import record_server
 from shop_system import SHOP_PART, shop_alone
 
-from archkeel import explorer_mcp
-from archkeel.cli import core_explorer, core_explorer_http, core_only
+from archkeel.cli import core_explorer, core_only
 from archkeel.cli.core_arguments import OutputMode, parse
-from archkeel.cli.core_explorer_identity import current_identity
+from archkeel.explorer.http import server as core_explorer_http
+from archkeel.explorer.mcp import server as explorer_mcp
+from archkeel.explorer.publish import prepare as publisher
+from archkeel.explorer.query.dispatch import populate, query
+from archkeel.explorer.snapshot.core_explorer_identity import current_identity
 from archkeel.explorer.snapshot.store import SnapshotIdentity, cache_path, publish_snapshot
-from archkeel.explorer_queries import populate, query
-from archkeel.explorer_verdict import Basis, Finding, Unknown, VerdictRows
+from archkeel.explorer.verification.finding import Basis, Finding, Unknown, VerdictRows
 
 SHOP = "fixtures/F-architecture"
 ENTITIES = "shop/model/entities.py"
@@ -89,7 +91,7 @@ def _scan(core: Path, cache: Path, files: dict[str, str]) -> Iterator[Scan]:
         options = parse(["explore", "--config", SHOP_PART, "--root", str(root), "--no-open"])
         core_only._explore(options, OutputMode.TEXT)
         options, _, project, binary, scan, verified = launched[0]
-        path, _ = core_explorer.prepare_snapshot(project, binary, scan, observed=not verified)
+        path, _ = publisher.prepare_snapshot(project, binary, scan, observed=not verified)
         yield Scan(root.resolve(), path, lambda: current_identity(project, binary))
 
 
@@ -469,7 +471,7 @@ def _view(core: Path, cache: Path, root: Path) -> Scan:
         options = parse(["explore", "--root", str(root), "--no-open"])
         core_only._explore(options, OutputMode.TEXT)
         options, _, project, binary, scan, verified = launched[0]
-        path, _ = core_explorer.prepare_snapshot(project, binary, scan, observed=not verified)
+        path, _ = publisher.prepare_snapshot(project, binary, scan, observed=not verified)
     return Scan(root.resolve(), path)
 
 

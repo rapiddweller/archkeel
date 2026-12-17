@@ -478,6 +478,46 @@
       "source_symbol_only": true
     },
     {
+      "kind": "layer_order",
+      "id": "SHELL-LAYER-ORDER",
+      "rationale": "Keep transports above the shared query and feature owners; architect approved shell components, December 2026.",
+      "provenance": ["docs/architecture/shell.md"],
+      "decided_by": "agent",
+      "layers": [
+        "repository",
+        "exchange",
+        "storage",
+        "records",
+        "findings",
+        "source",
+        "maps",
+        "reviews",
+        "dispatch",
+        "clients",
+        "analysis",
+        "transport",
+        "commands"
+      ],
+      "components": [
+        "shell-git",
+        "shell-exchange",
+        "shell-snapshot",
+        "shell-delivery",
+        "shell-records",
+        "shell-verification",
+        "shell-source",
+        "shell-map",
+        "shell-review",
+        "shell-query",
+        "shell-publish",
+        "shell-stories",
+        "shell-code",
+        "shell",
+        "shell-mcp",
+        "shell-cli"
+      ]
+    },
+    {
       "kind": "complete_assignment",
       "id": "SHELL-ASSIGNMENT-COMPLETE",
       "rationale": "A module that no component owns escapes every rule below.",
@@ -496,11 +536,11 @@
     {
       "kind": "external_dependency_scope",
       "id": "SHELL-ONLY-LAUNCH-STARTS-A-PROCESS",
-      "rationale": "The launch component runs the native core, Git, and the signed-in model for a Studio story request.",
+      "rationale": "Only the Core exchange, Git access and Studio story model can start processes.",
       "provenance": ["docs/architecture/decisions/ad-422-core-only-validation-renders-the-scan-frame.md"],
       "decided_by": "architect",
       "dependency": "subprocess",
-      "allowed_sources": ["archkeel.cli.native_scan", "archkeel.cli.story_model"]
+      "allowed_sources": ["archkeel.exchange.native_scan", "archkeel.git.repository", "archkeel.explorer.stories.story_model"]
     },
     {
       "kind": "external_dependency_scope",
@@ -509,7 +549,7 @@
       "provenance": ["docs/architecture/decisions/ad-432-the-rust-core-is-the-only-decision-path.md"],
       "decided_by": "architect",
       "dependency": "argparse",
-      "allowed_sources": ["archkeel.cli.core_arguments", "archkeel.explorer_mcp"]
+      "allowed_sources": ["archkeel.cli.core_arguments", "archkeel.explorer.mcp.server"]
     },
     {
       "kind": "external_dependency_scope",
@@ -518,16 +558,16 @@
       "provenance": ["docs/architecture/decisions/ad-438-the-default-scan-reads-and-binds-every-inside-contract.md"],
       "decided_by": "architect",
       "dependency": "tomllib",
-      "allowed_sources": ["archkeel.cli.core_binding", "archkeel.cli.init_binding"]
+      "allowed_sources": ["archkeel.exchange.core_binding", "archkeel.cli.init_binding"]
     },
     {
       "kind": "external_dependency_scope",
       "id": "SHELL-SECRETS-SCOPE",
-      "rationale": "Only report output and the Studio instance can import secrets. They generate temporary report names and Studio tokens.",
+      "rationale": "Only file delivery and the Studio instance can import secrets. They generate temporary file names and Studio tokens.",
       "provenance": ["docs/architecture/decisions/ad-440-report-files-present-the-same-core-ruling.md", "docs/architecture/decisions/ad-4062-limit-secrets-imports-to-two-modules.md"],
       "decided_by": "architect",
       "dependency": "secrets",
-      "exact_sources": ["archkeel.cli.core_explorer_instance", "archkeel.cli.core_output"]
+      "exact_sources": ["archkeel.explorer.http.instance", "archkeel.delivery.files"]
     },
     {
       "kind": "external_dependency_scope",
@@ -536,7 +576,7 @@
       "provenance": ["docs/architecture/decisions/ad-422-core-only-validation-renders-the-scan-frame.md"],
       "decided_by": "architect",
       "dependency": "sysconfig",
-      "allowed_sources": ["archkeel.cli.core_binary"]
+      "allowed_sources": ["archkeel.exchange.core_binary"]
     },
     {
       "kind": "external_dependency_scope",
@@ -554,7 +594,7 @@
       "provenance": ["docs/architecture/shell.md"],
       "decided_by": "architect",
       "dependency": "fastmcp",
-      "exact_sources": ["archkeel.explorer_mcp"]
+      "exact_sources": ["archkeel.explorer.mcp.server"]
     },
     {
       "kind": "external_dependency_scope",
@@ -563,7 +603,7 @@
       "provenance": ["docs/architecture/decisions/ad-3631-keep-compiler-upgrades-separate-from-code-queries.md"],
       "decided_by": "architect",
       "dependency": "antlr4",
-      "exact_sources": ["archkeel._explorer_cypher"]
+      "exact_sources": ["archkeel.explorer.code._cypher"]
     },
     {
       "kind": "external_dependency_scope",
@@ -572,7 +612,7 @@
       "provenance": ["docs/architecture/decisions/ad-3631-keep-compiler-upgrades-separate-from-code-queries.md"],
       "decided_by": "architect",
       "dependency": "antlr4_cypher",
-      "exact_sources": ["archkeel._explorer_cypher"]
+      "exact_sources": ["archkeel.explorer.code._cypher"]
     },
     {
       "kind": "external_dependency_scope",
@@ -581,7 +621,7 @@
       "provenance": ["docs/architecture/decisions/ad-3631-keep-compiler-upgrades-separate-from-code-queries.md"],
       "decided_by": "architect",
       "dependency": "regex",
-      "exact_sources": ["archkeel.explorer_files"]
+      "exact_sources": ["archkeel.explorer.source.files"]
     },
     {
       "kind": "complete_assignment",
@@ -676,7 +716,7 @@
       "rationale": "The frame reader does not know the command that calls it.",
       "provenance": ["docs/architecture/shell.md"],
       "decided_by": "agent",
-      "source": "archkeel.cli.core_frame",
+      "source": "archkeel.exchange.core_frame",
       "target": "archkeel.cli.core_only",
       "include_type_checking": true
     },
@@ -686,8 +726,8 @@
       "rationale": "A display decoder cannot reach the verdict reader.",
       "provenance": ["docs/architecture/shell.md"],
       "decided_by": "agent",
-      "source": "archkeel.cli.core_evidence",
-      "target": "archkeel.cli.core_frame",
+      "source": "archkeel.exchange.core_evidence",
+      "target": "archkeel.exchange.core_frame",
       "include_type_checking": true
     },
     {
@@ -696,8 +736,8 @@
       "rationale": "The topology decoder cannot supply a verdict or a scope proof.",
       "provenance": ["docs/architecture/shell.md"],
       "decided_by": "agent",
-      "source": "archkeel.cli.core_topology",
-      "target": "archkeel.cli.core_frame",
+      "source": "archkeel.exchange.core_topology",
+      "target": "archkeel.exchange.core_frame",
       "include_type_checking": true
     },
     {
@@ -706,8 +746,8 @@
       "rationale": "The binding part reads no rules.",
       "provenance": ["docs/architecture/decisions/ad-438-the-default-scan-reads-and-binds-every-inside-contract.md"],
       "decided_by": "agent",
-      "source": "archkeel.cli.core_binding",
-      "target": "archkeel.cli.core_frame",
+      "source": "archkeel.exchange.core_binding",
+      "target": "archkeel.exchange.core_frame",
       "include_type_checking": true
     },
     {
@@ -717,7 +757,7 @@
       "provenance": ["docs/architecture/decisions/ad-440-report-files-present-the-same-core-ruling.md"],
       "decided_by": "agent",
       "source": "archkeel.cli.core_output",
-      "target": "archkeel.cli.core_frame",
+      "target": "archkeel.exchange.core_frame",
       "include_type_checking": true
     },
     {
@@ -726,8 +766,8 @@
       "rationale": "The locate part finds a binary and reads no frame.",
       "provenance": ["docs/architecture/decisions/ad-422-core-only-validation-renders-the-scan-frame.md"],
       "decided_by": "agent",
-      "source": "archkeel.cli.core_binary",
-      "target": "archkeel.cli.core_frame",
+      "source": "archkeel.exchange.core_binary",
+      "target": "archkeel.exchange.core_frame",
       "include_type_checking": true
     },
     {
@@ -736,8 +776,8 @@
       "rationale": "The foundation knows no frame field.",
       "provenance": ["docs/architecture/shell.md"],
       "decided_by": "agent",
-      "source": "archkeel.cli.core_json",
-      "target": "archkeel.cli.core_frame",
+      "source": "archkeel.exchange.core_json",
+      "target": "archkeel.exchange.core_frame",
       "include_type_checking": true
     },
     {
@@ -747,7 +787,7 @@
       "provenance": ["docs/architecture/shell.md"],
       "decided_by": "agent",
       "source": "archkeel.cli.skill",
-      "target": "archkeel.cli.core_frame",
+      "target": "archkeel.exchange.core_frame",
       "include_type_checking": true
     },
     {
@@ -757,7 +797,7 @@
       "provenance": ["docs/architecture/shell.md"],
       "decided_by": "agent",
       "source": "archkeel.cli.init_draft",
-      "target": "archkeel.cli.core_frame",
+      "target": "archkeel.exchange.core_frame",
       "include_type_checking": true
     },
     {
@@ -767,7 +807,7 @@
       "provenance": ["docs/architecture/shell.md"],
       "decided_by": "agent",
       "source": "archkeel.cli.init_areas",
-      "target": "archkeel.cli.core_frame",
+      "target": "archkeel.exchange.core_frame",
       "include_type_checking": true
     },
     {
@@ -776,7 +816,7 @@
       "rationale": "The launch part does not know the command that calls it.",
       "provenance": ["docs/architecture/shell.md"],
       "decided_by": "agent",
-      "source": "archkeel.cli.native_scan",
+      "source": "archkeel.exchange.native_scan",
       "target": "archkeel.cli.core_only",
       "include_type_checking": true
     },

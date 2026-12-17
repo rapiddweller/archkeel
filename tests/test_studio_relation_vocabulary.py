@@ -263,7 +263,7 @@ def rust_import_resolutions(explorer: str) -> set[str]:
 
 
 def publisher_kinds() -> set[str]:
-    return python_kinds(_text("src/archkeel/explorer_relation_publish.py"))
+    return python_kinds(_text("src/archkeel/explorer/map/relation_publish.py"))
 
 
 def publisher_resolutions() -> set[str]:
@@ -271,8 +271,8 @@ def publisher_resolutions() -> set[str]:
         rust_status(_text("src/engine/facts/src/vocab.rs"))
         | rust_import_resolutions(_text("src/engine/report/src/explorer.rs"))
         | python_resolutions(
-            _text("src/archkeel/explorer_records.py"),
-            _text("src/archkeel/explorer_relation_publish.py"),
+            _text("src/archkeel/explorer/records/rows.py"),
+            _text("src/archkeel/explorer/map/relation_publish.py"),
         )
     )
 

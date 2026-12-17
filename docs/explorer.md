@@ -345,7 +345,7 @@ Put the steps in order. Each step names a declared `node`; its `note` holds the 
 When `story.chapters` has entries, each step names a chapter. Use `claim: true` only for an
 unverified transition, never for the first step. The story is checked when you save it.
 
-The authority for these fields is `_checked_spec` in `src/archkeel/explorer_story_spec.py`. A text is not empty and has
+The authority for these fields is `_checked_spec` in `src/archkeel/explorer/stories/spec.py`. A text is not empty and has
 at most 4096 characters. A story holds at most 1000 nodes, steps and chapters.
 
 | Field | Type | Required | Meaning |
@@ -432,7 +432,7 @@ python -m pip install '/abs/path/to/archkeel-<version>-<tags>.whl[mcp]'
 
 ### Wait for the first snapshot
 
-`archkeel-mcp` and `python -m archkeel.explorer_mcp` serve the same stdio API.
+`archkeel-mcp` and `python -m archkeel.explorer.mcp` serve the same stdio API.
 Live verification and Discovery start the first scan in the background.
 The handshake and tool list do not prove that the snapshot is ready.
 

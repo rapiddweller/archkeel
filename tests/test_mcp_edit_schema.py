@@ -9,8 +9,8 @@ from pathlib import Path
 
 from jsonschema import Draft202012Validator
 
-from archkeel.cli.core_contract import INITIAL_REVISION, Cause, run_edit
-from archkeel.cli.core_edit_schema import contract_edit_schema, edit_input_schema
+from archkeel.exchange.core_contract import INITIAL_REVISION, Cause, run_edit
+from archkeel.exchange.core_edit_schema import contract_edit_schema, edit_input_schema
 
 
 def test_each_discoverable_edit_works_with_the_writer(tmp_path: Path, release_core: Path) -> None:

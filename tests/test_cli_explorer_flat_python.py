@@ -9,8 +9,8 @@ import pytest
 from corpus_support import commit_tree
 from discovery_support import discover
 
-from archkeel.cli.core_json import CoreRefused
 from archkeel.cli.init_draft import NothingToDraft, _detect
+from archkeel.exchange.core_json import CoreRefused
 
 
 def test_observed_flat_scripts_use_the_real_native_collector(tmp_path: Path, built: Path) -> None:

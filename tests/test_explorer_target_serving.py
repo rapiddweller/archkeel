@@ -11,10 +11,13 @@ import pytest
 from mcp_recording import record_server
 from test_cli_optional_toml_explore import _commit, _run_explore_once
 
-from archkeel import explorer_mcp
-from archkeel.cli import core_binary, core_explorer, core_only, core_target
+from archkeel.cli import core_explorer, core_only
+from archkeel.exchange import core_binary
+from archkeel.explorer.mcp import server as explorer_mcp
+from archkeel.explorer.publish import prepare
+from archkeel.explorer.publish import target as core_target
+from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.snapshot.store import SnapshotIdentity
-from archkeel.explorer_queries import query
 
 
 def test_mcp_starts_from_target_without_snapshot(tmp_path: Path, monkeypatch) -> None:
@@ -51,7 +54,7 @@ def test_mcp_starts_from_target_without_snapshot(tmp_path: Path, monkeypatch) ->
     seen = {}
     registered = record_server(monkeypatch, seen=seen, during_run=during_run)
     monkeypatch.setattr(sys, "argv", ["archkeel-mcp", "--target", "--root", str(root)])
-    monkeypatch.setattr(core_explorer, "locate_core", lambda: binary)
+    monkeypatch.setattr(prepare, "locate_core", lambda: binary)
     monkeypatch.setattr(core_target, "confirm", lambda _: None)
     monkeypatch.setattr(core_target, "exchange", exchange)
     explorer_mcp.main()
@@ -113,7 +116,7 @@ def test_target_command_serves_without_git_or_scan(tmp_path: Path, monkeypatch, 
     monkeypatch.setattr(core_only, "locate_core", lambda: binary)
     monkeypatch.setattr(core_target, "confirm", lambda _: None)
     monkeypatch.setattr(core_target, "exchange", exchange)
-    monkeypatch.setattr(core_explorer, "_open_server", Server)
+    monkeypatch.setattr(core_explorer, "open_server", Server)
     assert core_only.run([command, "--target", "--root", str(root), "--json", "--no-open"]) == 0
     result = json.loads(capsys.readouterr().out)
     assert result["command"] == command

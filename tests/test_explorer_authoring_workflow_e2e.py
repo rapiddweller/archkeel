@@ -29,9 +29,9 @@ from corpus_support import commit_tree
 from explorer_authoring import git_diff_files, studio_editor
 from test_explorer_verification_view_browser import _explore_scan
 
-from archkeel import explorer_mcp
 from archkeel.cli import core_only
-from archkeel.cli.core_contract import _read_revision, read_tree
+from archkeel.exchange.core_contract import read_tree
+from archkeel.explorer.mcp import server as explorer_mcp
 
 FIXTURE = Path(__file__).parents[1] / "fixtures/R-authoring"
 ROOT_NODE = ".archkeel.json"
@@ -82,7 +82,7 @@ def test_the_authoring_workflow_from_a_repository_without_a_contract_to_pass_and
     release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
-    monkeypatch.setattr("archkeel.cli.core_binary.locate_core", lambda: release_core)
+    monkeypatch.setattr("archkeel.exchange.core_binary.locate_core", lambda: release_core)
     monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
     root = tmp_path / "repo"
     shutil.copytree(FIXTURE, root)
@@ -141,7 +141,7 @@ def test_the_authoring_workflow_from_a_repository_without_a_contract_to_pass_and
     assert need["component"] == "base-crate" and need["through"] == ["api.make"]
 
     # 7. The CLI and MCP read the same revision as Studio showed.
-    from_cli = _read_revision(root, release_core)
+    from_cli = read_tree(root, release_core)["revision"]
     registered: dict[str, object] = {}
 
     class Server:

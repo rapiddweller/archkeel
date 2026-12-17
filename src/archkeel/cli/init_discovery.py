@@ -37,22 +37,22 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from archkeel.explorer.snapshot.store import SnapshotIdentity, open_snapshot
-from archkeel.explorer_queries import query
-from archkeel.explorer_records import (
+from archkeel.explorer.query.dispatch import query
+from archkeel.explorer.records.rows import (
     ArtifactKind,
     ImportResolution,
     import_resolution,
     read_artifact,
 )
+from archkeel.explorer.snapshot.store import SnapshotIdentity, open_snapshot
 
-from .core_binary import locate_core
-from .core_binding import CONTRACT_FILE
-from .core_contract import run_edit
-from .core_json import CoreError
+from ..exchange.core_binary import locate_core
+from ..exchange.core_binding import CONTRACT_FILE
+from ..exchange.core_contract import run_edit
+from ..exchange.core_json import CoreError
+from ..git.repository import tracked_and_unignored, tracked_at
 from .init_areas import Layout, NothingToDraft
 from .init_draft import CONFIG, DOCUMENT, File, _detect, write_missing
-from .native_scan import tracked_and_unignored, tracked_at
 
 NODE = CONTRACT_FILE
 SIDECAR = ".archkeel.draft.json"

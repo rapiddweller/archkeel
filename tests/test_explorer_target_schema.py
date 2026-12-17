@@ -14,7 +14,7 @@ import jsonschema
 import pytest
 from studio_dataset import marker_6_documents, publish_target_tree
 
-from archkeel.explorer_queries import query
+from archkeel.explorer.query.dispatch import query
 
 SCHEMA = json.loads(
     (Path(__file__).parents[1] / "schema" / "studio-map-page.schema.json").read_text("utf-8")

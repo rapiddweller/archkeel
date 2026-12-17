@@ -9,10 +9,11 @@ from pathlib import Path
 
 import pytest
 
-from archkeel.cli import core_arguments, core_exit, core_only
-from archkeel.cli.core_frame import CoreCommand
-from archkeel.explorer_mcp_contract import contract_handlers
-from archkeel.explorer_mcp_session import _Mode
+from archkeel.cli import core_arguments, core_only
+from archkeel.cli.commands import Command as CoreCommand
+from archkeel.delivery import core_exit
+from archkeel.explorer.mcp.contract import contract_handlers
+from archkeel.explorer.mcp.session import _Mode
 
 
 @pytest.mark.parametrize("command", [command.value for command in CoreCommand])

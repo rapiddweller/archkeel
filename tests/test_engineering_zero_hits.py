@@ -12,7 +12,7 @@ from test_cli_core_only_scan import command
 from test_explorer_review_query import scan_repo
 from test_scoped_file_limits import configure
 
-from archkeel.explorer_queries import query
+from archkeel.explorer.query.dispatch import query
 
 
 def test_frame_publishes_the_file_denominator_before_the_warning_filter(release_core: Path) -> None:

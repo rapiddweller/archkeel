@@ -15,12 +15,12 @@ import pytest
 from mcp_support import PYTHON_LOGIC, client_for, python_project, wait_for_snapshot
 from rustc_dev_support import use_worker_facts_cache
 
-from archkeel.cli import core_explorer
-from archkeel.cli import core_explorer_identity as identity
-from archkeel.cli.core_binding import ProjectRoot
-from archkeel.cli.core_json import CoreRefused
-from archkeel.cli.native_scan import prepare_disposable_git
-from archkeel.explorer_code_tools import open_code_tools
+from archkeel.exchange.core_binding import ProjectRoot
+from archkeel.exchange.core_json import CoreRefused
+from archkeel.explorer.code.operations import open_code_tools
+from archkeel.explorer.publish import prepare as publisher
+from archkeel.explorer.snapshot import core_explorer_identity as identity
+from archkeel.git.repository import prepare_disposable_git
 
 
 def test_code_stdio(tmp_path: Path, release_core: Path) -> None:
@@ -430,7 +430,7 @@ def test_code_index_hashes_inputs_at_publication_and_reuse(
         assert sum(c.args[0] == release_core for c in reads) == 2
         assert api.code_search("helper")["snapshot"] == first["snapshot"]
         assert sum(c.args[0] == release_core for c in reads) == 3
-        writer = core_explorer.repository_writer
+        writer = publisher.repository_writer
 
         @contextmanager
         def change(path: Path) -> Iterator[None]:
@@ -438,7 +438,7 @@ def test_code_index_hashes_inputs_at_publication_and_reuse(
                 yield
             logic.write_text("def latest(): pass")
 
-        monkeypatch.setattr(core_explorer, "repository_writer", change)
+        monkeypatch.setattr(publisher, "repository_writer", change)
         logic.write_text("def changed(): pass")
         with pytest.raises(ValueError, match="sources changed"):
             api.code_search("changed")

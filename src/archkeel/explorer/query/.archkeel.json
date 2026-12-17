@@ -1,0 +1,147 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "shell-query",
+  "decided_by": "agent",
+  "responsibilities": [
+    "Dispatch bounded reads for a pinned generation.",
+    "For the existing relations query with scope unlinked_calls, preserve and paginate each original relation once while distinguishing scope attribution from call resolution. Add an optional typed scope_attribution field to each returned relation in that query: known or unknown. Unknown identifies a bounded candidate whose membership in the requested scope is unproved; it does not assert membership or change target, resolution, source evidence or verdict. Preserve known relation behavior, original IDs, endpoints and counts. Missing, ambiguous or truncated part and FILE identity remains unknown, including older unqualified snapshots. Show incomplete candidate coverage honestly. Extend the existing response reader and consumers together; do not create a new query or resolver."
+  ],
+  "forbidden_responsibilities": [
+    "Serve HTTP or MCP, issue a verdict or infer missing rows.",
+    "Decide a verdict, a rule result or a status: Eval owns every verdict and Report publishes it; the Shell only delivers and shows it."
+  ],
+  "layer": "dispatch",
+  "provides": [
+    {"id": "pages", "operations": [{"name": "query", "binding": "archkeel.explorer.query.dispatch:query"}]},
+    {
+      "id": "publication",
+      "operations": [
+        {"name": "populate", "binding": "archkeel.explorer.query.dispatch:populate"},
+        {"name": "system_map_edges", "binding": "archkeel.explorer.query.dispatch:system_map_edges"}
+      ]
+    },
+    {"id": "presence", "operations": [{"name": "activity", "binding": "archkeel.explorer.query.activity:activity"}]}
+  ],
+  "types": [
+    {"kind": "opaque", "name": "Connection", "binding": "archkeel.explorer.query.activity:Connection"},
+    {"kind": "opaque", "name": "Generation", "binding": "archkeel.explorer.query.startup:Generation"},
+    {"kind": "opaque", "name": "ProjectionCache", "binding": "archkeel.explorer.query.projections:ProjectionCache"},
+    {
+      "kind": "enumeration",
+      "name": "ScanPhase",
+      "binding": "archkeel.explorer.query.startup:ScanPhase",
+      "values": ["PREPARE", "SCAN", "PUBLISH"]
+    },
+    {"kind": "enumeration", "name": "ScanState", "binding": "archkeel.explorer.query.startup:ScanState", "values": ["PENDING", "FAILED"]},
+    {"kind": "opaque", "name": "SnapshotSession", "binding": "archkeel.explorer.query.startup:SnapshotSession"}
+  ],
+  "requires": [
+    {
+      "component": "shell-exchange",
+      "rationale": "Use the checked Core protocol, project identity and shell process operations; architect approved shell components, December 2026.",
+      "decided_by": "agent",
+      "through": ["frame.frame_variants", "process.cancel_on_shutdown"],
+      "uses": [{"type": "Status", "members": ["FAIL"]}]
+    },
+    {
+      "component": "shell-map",
+      "rationale": "Index and read scoped map rows; architect approved shell components, December 2026.",
+      "decided_by": "agent",
+      "through": [
+        "index.store_elements",
+        "index.store_relations",
+        "index.store_symbols",
+        "views.aggregate_relations",
+        "views.call_scope",
+        "views.decorate_elements",
+        "views.map_project",
+        "views.map_search",
+        "views.map_view",
+        "views.read_element_status"
+      ],
+      "uses": [{"type": "ElementStatus", "members": ["KNOWN"]}, {"type": "MapView", "members": ["COMPONENTS"]}],
+      "types": ["MapScopePages"]
+    },
+    {
+      "component": "shell-records",
+      "rationale": "Use the snapshot record identities, selection and page bounds; architect approved shell components, December 2026.",
+      "decided_by": "agent",
+      "through": [
+        "evidence.location_reference",
+        "evidence.relation_evidence",
+        "evidence.source_excerpt",
+        "evidence.source_path",
+        "index.containing_module",
+        "index.has_table",
+        "index.read_artifact",
+        "index.snapshot_identity",
+        "index.store_coverage",
+        "index.store_target_metadata",
+        "index.story_step",
+        "index.target_overview",
+        "index.unmeasured_nodes",
+        "selection.bool_arg",
+        "selection.cursor_scope",
+        "selection.hide_test_paths",
+        "selection.number_arg",
+        "selection.text_arg"
+      ],
+      "uses": [
+        {"type": "ArtifactKind", "members": ["DISCOVERY", "TARGET", "VERIFICATION"]},
+        {"type": "Direction", "members": ["BOTH", "INBOUND"]},
+        {"type": "Row", "members": []}
+      ],
+      "types": ["ContractRevision"],
+      "constants": ["ANSWER_BYTES"]
+    },
+    {
+      "component": "shell-review",
+      "rationale": "Use the shared review views; architect approved shell components, December 2026.",
+      "decided_by": "agent",
+      "through": ["reviews.read_engineering_review", "reviews.relationship_review"],
+      "types": ["EngineeringPages"],
+      "uses": [{"type": "EngineeringView", "members": ["CATALOG", "FINDINGS"]}]
+    },
+    {
+      "component": "shell-snapshot",
+      "rationale": "Use immutable snapshot identity and lifetime operations; architect approved shell components, December 2026.",
+      "decided_by": "agent",
+      "through": ["identity.unpack_fingerprint", "snapshots.open_snapshot", "snapshots.read_system_map", "snapshots.snapshot_lease"],
+      "types": ["SnapshotIdentity"],
+      "uses": [{"type": "Run", "members": ["path"]}, {"type": "FingerprintResult", "members": []}]
+    },
+    {
+      "component": "shell-source",
+      "rationale": "Build the indexed files, calls and definition digests; architect approved shell components, December 2026.",
+      "decided_by": "agent",
+      "through": ["index.code_projection", "index.store_definition_digests", "index.store_files", "index.store_inventory"]
+    },
+    {
+      "component": "shell-verification",
+      "rationale": "Read published findings and coverage without changing verdicts; architect approved shell components, December 2026.",
+      "decided_by": "agent",
+      "through": [
+        "findings.dict_list",
+        "findings.is_sha256_text",
+        "history.grouped_findings",
+        "history.read_findings",
+        "history.read_rules",
+        "history.read_target_holds",
+        "history.read_unknowns",
+        "history.read_verdict",
+        "history.read_verification",
+        "history.read_windows",
+        "history.store_verdict",
+        "history.verify_snapshot"
+      ],
+      "types": ["VerdictRows"],
+      "uses": [{"type": "VerificationProjection", "members": ["published"]}]
+    },
+    {
+      "component": "shell-delivery",
+      "rationale": "architect approved shell components, December 2026",
+      "decided_by": "agent",
+      "through": ["text.readable"]
+    }
+  ]
+}

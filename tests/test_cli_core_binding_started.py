@@ -16,8 +16,8 @@ from pathlib import Path
 
 import pytest
 
-from archkeel.cli.core_binding import _bind_inside, request_started_ns
-from archkeel.cli.core_json import RequestMismatch
+from archkeel.exchange.core_binding import _bind_inside, request_started_ns
+from archkeel.exchange.core_json import RequestMismatch
 
 
 def _file(tmp_path: Path) -> tuple[Path, str]:
@@ -68,7 +68,7 @@ def _linux(monkeypatch: pytest.MonkeyPatch, clock: _Clock, wait: float = 0.1) ->
     monkeypatch.setattr(sys, "platform", "linux")
     monkeypatch.setattr(time, "clock_gettime_ns", clock.read, raising=False)
     monkeypatch.setattr(time, "sleep", clock.sleep)
-    monkeypatch.setattr("archkeel.cli.core_binding._TICK_WAIT_S", wait)
+    monkeypatch.setattr("archkeel.exchange.core_binding._TICK_WAIT_S", wait)
 
 
 @pytest.mark.parametrize(

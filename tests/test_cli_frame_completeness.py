@@ -10,6 +10,7 @@ from test_cli_core_only_boundary import _response
 from test_explorer_verification_view_browser import _clean_project
 
 from archkeel.cli import core_only
+from archkeel.exchange import scan as scan_request
 
 
 @pytest.mark.parametrize(
@@ -62,7 +63,7 @@ def test_changed_scan(release_core, tmp_path, monkeypatch, capsys, damage, messa
         result["windows"] = [{"rule": "WINDOWS-ACCEPTED", "id": "unreported", "open": True}]
     else:
         document["window_inventory"]["WINDOWS-ACCEPTED"][damage] = 1 if damage == "count" else False
-    monkeypatch.setattr(core_only, "exchange", lambda *a, **kw: (_response(document), 0))
+    monkeypatch.setattr(scan_request, "exchange", lambda *a, **kw: (_response(document), 0))
     assert core_only.run(argv) == 2
     refusal = json.loads(capsys.readouterr().out)["refusal"]
     assert refusal["kind"] == "core_error" and message in refusal["message"]

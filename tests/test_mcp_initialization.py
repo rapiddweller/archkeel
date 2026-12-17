@@ -12,11 +12,13 @@ import pytest
 from mcp_recording import record_server
 from mcp_support import make_repo
 
-from archkeel import explorer_mcp, explorer_mcp_session
-from archkeel.cli import core_binary, core_explorer
+from archkeel.exchange import core_binary
+from archkeel.explorer.mcp import server as explorer_mcp
+from archkeel.explorer.mcp import session as explorer_mcp_session
+from archkeel.explorer.publish import prepare as publisher
+from archkeel.explorer.query.dispatch import populate
+from archkeel.explorer.query.projections import ProjectionCache
 from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
-from archkeel.explorer_projections import ProjectionCache
-from archkeel.explorer_queries import populate
 
 
 def test_missing_artifact_cannot_inherit_a_verification_kind(
@@ -50,7 +52,7 @@ def test_initial_scan_gate(
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     monkeypatch.setattr(sys, "argv", ["archkeel-mcp", "--root", str(root)])
     started, release, closed = Event(), Event(), Event()
-    prepare = core_explorer.prepare_snapshot
+    prepare = publisher.prepare_snapshot
 
     def slow(*args, lease, **kwargs):
         if not started.is_set():
@@ -134,7 +136,7 @@ def test_initial_scan_gate(
     def run(server, **kwargs):
         asyncio.run(drive(server))
 
-    monkeypatch.setattr(core_explorer, "prepare_snapshot", slow)
+    monkeypatch.setattr(publisher, "prepare_snapshot", slow)
     if fail:
         monkeypatch.setattr(explorer_mcp_session, "query", reject_snapshot)
     monkeypatch.setattr(fastmcp.FastMCP, "run", run)
@@ -159,7 +161,7 @@ def test_cancel_transport_during_initial_scan(tmp_path: Path, monkeypatch: pytes
             cancelled.set()
 
     monkeypatch.setattr(core_binary, "locate_core", lambda: Path(sys.executable))
-    monkeypatch.setattr(core_explorer, "prepare_snapshot", scan)
+    monkeypatch.setattr(publisher, "prepare_snapshot", scan)
     monkeypatch.setattr(sys, "argv", ["archkeel-mcp", "--root", str(tmp_path)])
     record_server(monkeypatch, during_run=disconnect)
     with pytest.raises(asyncio.CancelledError):

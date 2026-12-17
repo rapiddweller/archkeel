@@ -11,9 +11,9 @@ from time import sleep
 
 import pytest
 
-from archkeel.cli import native_scan
-from archkeel.cli.native_scan import _progress as progress
-from archkeel.cli.native_scan import scan_progress
+from archkeel.exchange import native_scan
+from archkeel.exchange.native_scan import _progress as progress
+from archkeel.exchange.native_scan import scan_progress
 
 
 class _Tty(io.StringIO):

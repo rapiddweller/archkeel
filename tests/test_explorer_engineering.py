@@ -14,12 +14,12 @@ from test_explorer_atlas import atlas_snapshot
 from test_explorer_map_metrics import _inventory
 from test_explorer_review_drilldown import _pub
 
-from archkeel import explorer_engineering
+from archkeel.explorer.query.dispatch import query
+from archkeel.explorer.query.projections import ProjectionCache
+from archkeel.explorer.records.pages import ANSWER_BYTES
+from archkeel.explorer.review import engineering as explorer_engineering
 from archkeel.explorer.snapshot.store import SnapshotIdentity
-from archkeel.explorer_finding import Basis, Finding, VerdictRows
-from archkeel.explorer_pages import ANSWER_BYTES
-from archkeel.explorer_projections import ProjectionCache
-from archkeel.explorer_queries import query
+from archkeel.explorer.verification.finding import Basis, Finding, VerdictRows
 
 
 def _review(path: Path, **args: object):

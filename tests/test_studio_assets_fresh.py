@@ -55,7 +55,9 @@ def test_the_assets_are_current_when_every_output_is_newer(
 
 
 def test_edit_catalogue_participates_in_studio_build() -> None:
-    assert studio_ui.ROOT / "src/archkeel/cli/core_edit_schema.py" in studio_ui.generator_inputs()
+    assert (
+        studio_ui.ROOT / "src/archkeel/exchange/core_edit_schema.py" in studio_ui.generator_inputs()
+    )
     assert studio_ui.STUDIO / "src/model/writer-edit.ts" in studio_ui.generated_outputs()
 
 

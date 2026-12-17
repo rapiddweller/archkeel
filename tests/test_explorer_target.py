@@ -10,12 +10,13 @@ from pathlib import Path
 import pytest
 from jsonschema import validate
 
-from archkeel import explorer_agent
-from archkeel.cli import core_target
+from archkeel.explorer.publish import target as core_target
+from archkeel.explorer.query.dispatch import populate, query
+from archkeel.explorer.records.rows import ContractRevision
 from archkeel.explorer.snapshot.store import SnapshotIdentity, open_snapshot, publish_snapshot
-from archkeel.explorer_queries import ContractRevision, populate, query
-from archkeel.explorer_stories import list_stories
-from archkeel.explorer_verdict import VerdictRows
+from archkeel.explorer.stories import agent as explorer_agent
+from archkeel.explorer.stories.library import list_stories
+from archkeel.explorer.verification.finding import VerdictRows
 
 
 def test_target_queries_keep_declarations_without_verification(tmp_path: Path) -> None:

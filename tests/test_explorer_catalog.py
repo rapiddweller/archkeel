@@ -5,7 +5,7 @@
 
 import pytest
 
-from archkeel.explorer_catalog import question_ids, question_kinds, read_catalog
+from archkeel.explorer.review.catalog import question_ids, question_kinds, read_catalog
 
 
 def test_catalog_is_complete_and_the_cursor_is_bound_to_the_selection() -> None:

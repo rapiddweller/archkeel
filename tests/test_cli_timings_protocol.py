@@ -14,8 +14,10 @@ import pytest
 from core_support import HONEST, case_root, run
 
 from archkeel.cli import core_only
-from archkeel.cli.core_json import CoreError
-from archkeel.cli.core_output import read_timings, write_new
+from archkeel.cli.core_output import write_new
+from archkeel.exchange import scan as scan_request
+from archkeel.exchange.core_json import CoreError
+from archkeel.exchange.timings import read_timings
 
 PHASES = {
     "prepare": 0.1,
@@ -129,7 +131,7 @@ def test_a_line_that_does_not_fit_the_run_is_an_error_and_writes_no_file(
     stderr: bytes,
     cause: str,
 ) -> None:
-    real = core_only.exchange
+    real = scan_request.exchange
 
     def other(binary: str, kind: str, request: bytes, stderr_sink: list[bytes], **_kw) -> Any:
         answer = real(binary, kind, request, stderr_sink)
@@ -138,7 +140,7 @@ def test_a_line_that_does_not_fit_the_run_is_an_error_and_writes_no_file(
 
     target = tmp_path / "timings.json"
     monkeypatch.setattr(core_only, "locate_core", lambda: core_binary)
-    monkeypatch.setattr(core_only, "exchange", other)
+    monkeypatch.setattr(scan_request, "exchange", other)
     with case_root(HONEST) as root:
         code, result = run("validate", "--root", str(root), "--timings", str(target))
     assert code == 2, result
@@ -153,9 +155,9 @@ def test_a_run_that_did_not_ask_for_timings_reads_no_standard_error(
         assert "timings" not in json.loads(request)
         return real(binary, kind, request)
 
-    real = core_only.exchange
+    real = scan_request.exchange
     monkeypatch.setattr(core_only, "locate_core", lambda: core_binary)
-    monkeypatch.setattr(core_only, "exchange", noisy)
+    monkeypatch.setattr(scan_request, "exchange", noisy)
     with case_root(HONEST) as root:
         code, result = run("validate", "--root", str(root))
     assert code == 0, result

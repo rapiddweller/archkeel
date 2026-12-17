@@ -16,9 +16,9 @@ import tomllib
 import zipfile
 from pathlib import Path
 
-from archkeel.cli.core_contract import read_tree
-from archkeel.cli.core_exit import ACCEPTED_STATUSES, EXIT_TABLE, Outcome, exit_for
-from archkeel.cli.core_frame import CoreError, Status, read_frame
+from archkeel.delivery.core_exit import ACCEPTED_STATUSES, EXIT_TABLE, Outcome, exit_for
+from archkeel.exchange.core_contract import read_tree
+from archkeel.exchange.core_frame import CoreError, Status, read_frame
 from tools.release_inputs import Object, array, loads, obj, require, text
 from tools.system_parts import part_nodes
 

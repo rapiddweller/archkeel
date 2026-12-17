@@ -1,10 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""Render Core's verification result as plain text, ANSI or GitHub Markdown.
-
-Core owns verdicts, counts and crossing identities. Keep all status labels in plain text.
-"""
+"""Render the published verification result as plain text, ANSI or GitHub Markdown."""
 
 from __future__ import annotations
 
@@ -14,7 +11,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Final, TextIO
 
-from .core_words import GAP_ACTIONS, file_limit, kind_label, plain, readable, unknown_cause
+from ..delivery.words import file_limit, gap_action, kind_label, plain, readable, unknown_cause
 
 LABELS: Final = {
     "PASS": "PASS",
@@ -337,7 +334,7 @@ class _Writer:
         out += self.causes()
         for row in rows:
             code = row.get("action")
-            action = f"action: {_action(str(code))}" if code else ""
+            action = f"action: {gap_action(str(code))}" if code else ""
             subject = "" if str(row.get("id")).startswith("hygiene:") else f"{row.get('id')}: "
             out += self.bullet(
                 "[GAP]",
@@ -441,10 +438,6 @@ def _window_line(window: Mapping[str, object]) -> str:
 
 def _finding_group_key(row: Mapping[str, object]) -> tuple[str, str, str]:
     return (str(row.get("rule") or ""), _ends(row), str(row.get("cause") or ""))
-
-
-def _action(code: str) -> str:
-    return next((words for known, words in GAP_ACTIONS.items() if str(known) == code), code)
 
 
 NOT_FOUND_CAUSE: Final = "project_module_not_found"

@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from mcp_support import client_for, wait_for_snapshot
 
-from archkeel.cli.native_scan import prepare_disposable_git
+from archkeel.git.repository import prepare_disposable_git
 
 
 @pytest.mark.parametrize("configured", [True, False])
@@ -41,7 +41,7 @@ def test_real_stdio_discovery_rescan_without_contract(
             sys.executable,
             [
                 "-m",
-                "archkeel.explorer_mcp",
+                "archkeel.explorer.mcp",
                 "--root",
                 str(root),
                 *(["--discovery"] if configured else []),

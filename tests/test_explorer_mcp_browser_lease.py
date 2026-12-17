@@ -16,10 +16,13 @@ from explorer_support import browser
 from shop_system import SHOP_PART
 from test_explorer_verdict import _plants, _scan
 
-from archkeel.cli import core_explorer, core_only
-from archkeel.cli.core_arguments import Command, Options, OutputMode
-from archkeel.cli.core_binding import ProjectRoot
-from archkeel.cli.core_explorer_http import _ExplorerServer
+from archkeel.cli import core_explorer
+from archkeel.cli.commands import Command
+from archkeel.cli.core_arguments import Options, OutputMode
+from archkeel.exchange import scan as scan_request
+from archkeel.exchange.core_binding import ProjectRoot
+from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.publish import prepare as publisher
 from archkeel.explorer.snapshot.store import (
     SnapshotIdentity,
     _lease,
@@ -45,7 +48,7 @@ def test_real_mcp_and_second_explorer_keep_pinned_snapshot_under_pressure(
     with _scan(release_core, tmp_path / "cache", _plants()) as first:
         project = ProjectRoot.of(first.root, SHOP_PART)
         published: list[Path] = []
-        original = core_explorer._publish
+        original = publisher._publish
 
         def pressure(path, *args, **kwargs):
             original(path, *args, **kwargs)
@@ -65,7 +68,7 @@ def test_real_mcp_and_second_explorer_keep_pinned_snapshot_under_pressure(
             else:
                 raise AssertionError("Cache pressure evicted a live Explorer snapshot")
 
-        monkeypatch.setattr(core_explorer, "_publish", pressure)
+        monkeypatch.setattr(publisher, "_publish", pressure)
         ready: Queue[_ExplorerServer] = Queue()
 
         class ReadyServer(_ExplorerServer):
@@ -74,11 +77,11 @@ def test_real_mcp_and_second_explorer_keep_pinned_snapshot_under_pressure(
                 ready.put(server)
                 return server
 
-        monkeypatch.setattr(core_explorer, "_open_server", ReadyServer)
+        monkeypatch.setattr(core_explorer, "open_server", ReadyServer)
 
         def scan(target: ProjectRoot):
-            return core_only._exchange_scan(
-                Options(config=target.config, topology=True, explorer=True),
+            return scan_request.exchange_scan(
+                scan_request.ScanOptions(topology=True, explorer=True),
                 target,
                 release_core,
                 [],
@@ -89,7 +92,7 @@ def test_real_mcp_and_second_explorer_keep_pinned_snapshot_under_pressure(
                 sys.executable,
                 [
                     "-m",
-                    "archkeel.explorer_mcp",
+                    "archkeel.explorer.mcp",
                     "--snapshot",
                     str(first.snapshot),
                     "--root",

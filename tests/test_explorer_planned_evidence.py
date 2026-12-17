@@ -9,8 +9,8 @@ import sqlite3
 import pytest
 from test_explorer_review_query import make_repo, provider_ops, req, resolve_core_bin, scan_repo
 
-from archkeel.explorer_map_relations import _has_observed_impl
-from archkeel.explorer_queries import query
+from archkeel.explorer.map.relations import _has_observed_impl
+from archkeel.explorer.query.dispatch import query
 
 
 @pytest.fixture(scope="session")
@@ -212,7 +212,7 @@ def test_nested_component_does_not_inherit_owner(db):
 
 
 def test_other_part_definition_does_not_close_provider_plan(db):
-    from archkeel.explorer_map_relations import collect_planned
+    from archkeel.explorer.map.relations import collect_planned
 
     module = 'module@["second","pkg.mod"]'
     key = 'definition@["second","DEF-2"]'

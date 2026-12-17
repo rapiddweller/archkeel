@@ -9,8 +9,8 @@
     "archkeel.cli.core_only.run",
     "archkeel.cli.core_only._decide",
     "archkeel.cli.core_only._scan",
-    "archkeel.cli.core_only._exchange_scan",
-    "archkeel.cli.native_scan.exchange",
+    "archkeel.exchange.scan.exchange_scan",
+    "archkeel.exchange.native_scan.exchange",
     "native.archkeel_core.main",
     "native.archkeel_core.scan_answer",
     "native.archkeel_core.scan.answer",
@@ -18,8 +18,8 @@
     "native.archkeel_core.scan.one",
     "native.archkeel_core.scan.decide",
     "native.archkeel_core.dual_run.run",
-    "archkeel.cli.core_frame.read_frame",
-    "archkeel.cli.core_exit.exit_for"
+    "archkeel.exchange.core_frame.read_frame",
+    "archkeel.delivery.core_exit.exit_for"
   ],
   "story": {
     "id": "validate-verdict",
@@ -59,13 +59,13 @@
       "chapter": "request"
     },
     {
-      "node": "archkeel.cli.core_only._exchange_scan",
+      "node": "archkeel.exchange.scan.exchange_scan",
       "title": "Bind the scan request",
       "note": "Serialize the request and confirm the core binary immediately before invoking it.",
       "chapter": "request"
     },
     {
-      "node": "archkeel.cli.native_scan.exchange",
+      "node": "archkeel.exchange.native_scan.exchange",
       "title": "Send the request",
       "note": "Pass the scan request to the child process on standard input.",
       "chapter": "request"
@@ -121,27 +121,27 @@
       "chapter": "result"
     },
     {
-      "node": "archkeel.cli.native_scan.exchange",
+      "node": "archkeel.exchange.native_scan.exchange",
       "title": "Receive the frame",
       "note": "Capture the child process output and exit status. The transport is a process boundary.",
       "transition": "process_response",
       "chapter": "result"
     },
     {
-      "node": "archkeel.cli.core_only._exchange_scan",
+      "node": "archkeel.exchange.scan.exchange_scan",
       "title": "Return to the shell",
       "note": "Hand the captured bytes and exit status to the wrapper.",
       "transition": "return",
       "chapter": "result"
     },
     {
-      "node": "archkeel.cli.core_frame.read_frame",
+      "node": "archkeel.exchange.core_frame.read_frame",
       "title": "Check the frame",
       "note": "Check its protocol, verdict and request binding before delivery.",
       "chapter": "result"
     },
     {
-      "node": "archkeel.cli.core_only._exchange_scan",
+      "node": "archkeel.exchange.scan.exchange_scan",
       "title": "Return the checked frame",
       "note": "Return the checked frame to the scan wrapper.",
       "transition": "return",
@@ -155,7 +155,7 @@
       "chapter": "result"
     },
     {
-      "node": "archkeel.cli.core_exit.exit_for",
+      "node": "archkeel.delivery.core_exit.exit_for",
       "title": "Set the exit status",
       "note": "A normal validation returns 0 for PASS, 1 for FAIL or 2 for UNKNOWN. JSON also names command or collection refusals.",
       "chapter": "result"

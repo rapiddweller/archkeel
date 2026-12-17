@@ -19,7 +19,9 @@ from test_cli_native_python_imports import BASE as PYTHON
 from v6_projects import project as v6_project
 from v6_projects import rule as v6_rule
 
-from archkeel.cli import core_only, native_scan
+from archkeel.cli import core_only
+from archkeel.exchange import native_scan
+from archkeel.exchange import scan as scan_request
 
 ASSIGN = v6_rule("ASSIGN", "complete_assignment", source="app")
 
@@ -63,7 +65,7 @@ def test_a_failed_execution_cannot_publish_frame_bytes(
         assert code == 0 and prior["status"] == "PASS"
         frame = json.dumps(prior["frame"]).encode()
         monkeypatch.setattr(
-            core_only, "exchange", lambda *_, **__: (frame[:20] if partial else frame, -6)
+            scan_request, "exchange", lambda *_, **__: (frame[:20] if partial else frame, -6)
         )
         code, result = run("validate", "--root", str(root))
         assert code == 2 and result["outcome"] == "command_refused"
@@ -139,7 +141,7 @@ def test_a_release_collector_panic_fails_the_whole_run(
         exchanges.append((*answer, stderr[0]))
         return answer
 
-    monkeypatch.setattr(core_only, "exchange", capture)
+    monkeypatch.setattr(scan_request, "exchange", capture)
     monkeypatch.setenv("ARCHKEEL_TEST_COLLECTOR_PANIC", "1")
     code, result = run(*args)
     assert len(exchanges) == 1, result

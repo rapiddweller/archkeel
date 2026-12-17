@@ -11,7 +11,7 @@ from pathlib import Path
 from core_support import ensure_target_dir
 from corpus_support import commit_tree
 
-from archkeel.cli import native_scan
+from archkeel.exchange import native_scan
 
 OVER_BUDGET = 1024**3 + 1
 

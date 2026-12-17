@@ -6,10 +6,10 @@
     "contract_digest": "fcfcf956f613dbd4c6a0957d30b6bb6f060a32679e0370de2a6be56a6acc9598"
   },
   "nodes": [
-    "archkeel.explorer_mcp.main",
-    "archkeel.explorer_queries.query",
-    "archkeel.explorer_mcp._query_tools",
-    "archkeel.explorer_map._map_view"
+    "archkeel.explorer.mcp.server.main",
+    "archkeel.explorer.query.dispatch.query",
+    "archkeel.explorer.mcp.server._query_tools",
+    "archkeel.explorer.map.views.map_view"
   ],
   "story": {
     "id": "query-studio-over-mcp",
@@ -31,46 +31,46 @@
   },
   "steps": [
     {
-      "node": "archkeel.explorer_mcp.main",
+      "node": "archkeel.explorer.mcp.server.main",
       "title": "Start archkeel-mcp",
       "note": "The client launches archkeel-mcp with the repository root and snapshot path printed by Studio.",
       "chapter": "bind"
     },
     {
-      "node": "archkeel.explorer_queries.query",
+      "node": "archkeel.explorer.query.dispatch.query",
       "title": "Check the snapshot",
       "note": "An overview query verifies the saved repository root before the service accepts requests.",
       "chapter": "bind"
     },
     {
-      "node": "archkeel.explorer_mcp.main",
+      "node": "archkeel.explorer.mcp.server.main",
       "title": "Create the MCP server",
       "note": "After the check succeeds, the process creates the local MCP server.",
       "chapter": "bind",
       "transition": "return"
     },
     {
-      "node": "archkeel.explorer_mcp._query_tools",
+      "node": "archkeel.explorer.mcp.server._query_tools",
       "title": "Register the map tool",
       "note": "The map tool accepts a parent, view and optional focus. It uses the same query as the Studio canvas.",
       "chapter": "listen"
     },
     {
-      "node": "archkeel.explorer_mcp.main",
+      "node": "archkeel.explorer.mcp.server.main",
       "title": "Listen on standard input",
       "note": "The entry point registers the story tools and starts the stdio transport.",
       "chapter": "listen",
       "transition": "return"
     },
     {
-      "node": "archkeel.explorer_queries.query",
+      "node": "archkeel.explorer.query.dispatch.query",
       "title": "Receive the client request",
       "note": "After startup, the client calls map. FastMCP dispatches to the registered callback. The snapshot does not identify this callback dispatch.",
       "chapter": "answer",
       "claim": true
     },
     {
-      "node": "archkeel.explorer_map._map_view",
+      "node": "archkeel.explorer.map.views.map_view",
       "title": "Return the system map",
       "chapter": "answer",
       "note": "The query reads the requested hierarchy and groups its directed relationships. The client receives the items and edges together with the snapshot identity and scan coverage."

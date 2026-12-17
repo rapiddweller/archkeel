@@ -10,10 +10,10 @@ from pathlib import Path
 import pytest
 from mcp_support import client_for
 
-from archkeel.cli.core_binding import ProjectRoot
-from archkeel.cli.impact_dependency import SourcePath, dependency_impact
-from archkeel.cli.impact_git import ImpactGitError
-from archkeel.explorer_code_tools import open_code_tools
+from archkeel.exchange.core_binding import ProjectRoot
+from archkeel.explorer.code.operations import open_code_tools
+from archkeel.explorer.source.impact_dependency import SourcePath, dependency_impact
+from archkeel.explorer.source.impact_git import ImpactGitError
 
 
 def _git(repo: Path, *args: str) -> str:

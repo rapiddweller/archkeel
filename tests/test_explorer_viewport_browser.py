@@ -19,9 +19,9 @@ from corpus_support import commit_tree
 from explorer_support import browser
 from studio_dataset import open_story
 
-from archkeel.cli import core_explorer_http
+from archkeel.explorer.http import server as core_explorer_http
+from archkeel.explorer.query.dispatch import populate, query
 from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
-from archkeel.explorer_queries import populate, query
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
 

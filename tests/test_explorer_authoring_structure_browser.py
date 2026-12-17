@@ -16,8 +16,8 @@ import pytest
 from explorer_authoring import git_diff_files, studio_editor
 from test_explorer_verification_view_browser import _clean_project, _explore_scan
 
-from archkeel import explorer_mcp
-from archkeel.cli.core_contract import _read_revision
+from archkeel.exchange.core_contract import read_tree
+from archkeel.explorer.mcp import server as explorer_mcp
 
 A = "src/app/a/.archkeel.json"
 B = "src/app/b/.archkeel.json"
@@ -141,7 +141,7 @@ def test_a_dependency_is_changed_and_removed_and_a_dangling_removal_is_refused(
 def test_a_new_component_with_an_interface_and_a_dependency_is_one_revision_for_cli_and_mcp(
     release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("archkeel.cli.core_binary.locate_core", lambda: release_core)
+    monkeypatch.setattr("archkeel.exchange.core_binary.locate_core", lambda: release_core)
     with _explore_scan(release_core, tmp_path / "cache", _clean_project(tmp_path / "p")) as scan:
         (scan.root / "src/app/c").mkdir()
         (scan.root / "src/app/c/__init__.py").write_text("def ping():\n    return 1\n")
@@ -171,7 +171,7 @@ def test_a_new_component_with_an_interface_and_a_dependency_is_one_revision_for_
             assert need["component"] == "c" and need["through"] == ["ports.ping"]
             shown = editor.text("ce-revision")
         # The same revision through the command line and through MCP.
-        from_cli = _read_revision(scan.root, release_core)
+        from_cli = read_tree(scan.root, release_core)["revision"]
         registered: dict[str, object] = {}
 
         class Server:
@@ -272,7 +272,7 @@ def test_changing_only_the_binding_keeps_every_other_property_of_the_operation(
     """MCP writes an async operation with an omittable parameter, errors and a binding.
 
     Studio changes only the binding: the file differs in the binding line and nowhere else."""
-    monkeypatch.setattr("archkeel.cli.core_binary.locate_core", lambda: release_core)
+    monkeypatch.setattr("archkeel.exchange.core_binary.locate_core", lambda: release_core)
     with _explore_scan(release_core, tmp_path / "cache", _clean_project(tmp_path / "p")) as scan:
         tools = _mcp_tools(scan.root)
         revision = tools["contract_revision"]()["revision"]
@@ -313,7 +313,7 @@ def test_a_part_that_the_editor_cannot_edit_is_read_only_and_cannot_be_dropped(
 ) -> None:
     """The output of this operation is not a plain type name. It is shown and cannot be edited, and
     a change of the binding leaves it as written."""
-    monkeypatch.setattr("archkeel.cli.core_binary.locate_core", lambda: release_core)
+    monkeypatch.setattr("archkeel.exchange.core_binary.locate_core", lambda: release_core)
     with _explore_scan(release_core, tmp_path / "cache", _clean_project(tmp_path / "p")) as scan:
         tools = _mcp_tools(scan.root)
         revision = tools["contract_revision"]()["revision"]
@@ -350,7 +350,7 @@ def test_switching_component_or_starting_a_new_operation_clears_the_edited_opera
 ) -> None:
     """Clicking Edit on one operation then switching component or clicking Write a new operation
     clears `base`, so a brand-new operation never reuses the prior operation's hidden flags."""
-    monkeypatch.setattr("archkeel.cli.core_binary.locate_core", lambda: release_core)
+    monkeypatch.setattr("archkeel.exchange.core_binary.locate_core", lambda: release_core)
     with _explore_scan(release_core, tmp_path / "cache", _clean_project(tmp_path / "p")) as scan:
         tools = _mcp_tools(scan.root)
         revision = tools["contract_revision"]()["revision"]

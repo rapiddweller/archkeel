@@ -1,0 +1,46 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "shell-stories",
+  "decided_by": "agent",
+  "responsibilities": [
+    "Check, save and read stories against snapshot evidence.",
+    "Request story drafts from the signed-in model. Check the result before saving it."
+  ],
+  "forbidden_responsibilities": [
+    "Infer calls or turn author claims into evidence.",
+    "Decide a verdict, a rule result or a status: Eval owns every verdict and Report publishes it; the Shell only delivers and shows it."
+  ],
+  "layer": "clients",
+  "provides": [
+    {
+      "id": "stories",
+      "operations": [
+        {"name": "create_story", "binding": "archkeel.explorer.stories.agent:create_story"},
+        {"name": "list_stories", "binding": "archkeel.explorer.stories.library:list_stories"},
+        {"name": "read_story", "binding": "archkeel.explorer.stories.library:read_story"},
+        {"name": "save_story", "binding": "archkeel.explorer.stories.library:save_story"},
+        {"name": "story_template", "binding": "archkeel.explorer.stories.library:story_template"}
+      ]
+    }
+  ],
+  "requires": [
+    {
+      "component": "shell-query",
+      "rationale": "Check saved steps against the shared evidence query; architect approved shell components, December 2026.",
+      "decided_by": "agent",
+      "through": ["pages.query"]
+    },
+    {
+      "component": "shell-snapshot",
+      "rationale": "Use immutable snapshot identity and lifetime operations; architect approved shell components, December 2026.",
+      "decided_by": "agent",
+      "through": ["snapshots.open_snapshot"]
+    },
+    {
+      "component": "shell-delivery",
+      "rationale": "architect approved shell components, December 2026",
+      "decided_by": "agent",
+      "through": ["files.write_new_at"]
+    }
+  ]
+}

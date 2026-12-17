@@ -16,8 +16,9 @@ import pytest
 from core_support import release_core, run  # noqa: F401  (release_core is a session fixture)
 from test_init_discovery import EVAL_MODULE, MODULES, _function, _import, _repo, _snapshot
 
-from archkeel.cli import core_only, core_target
+from archkeel.cli import core_only
 from archkeel.cli.init_discovery import NODE, SIDECAR
+from archkeel.explorer.publish import target as core_target
 
 
 def test_the_two_steps_write_the_skeleton_and_then_the_sidecar(tmp_path: Path) -> None:

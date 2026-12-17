@@ -34,7 +34,7 @@ def platform_tags() -> tuple[str, ...]:
 
 
 def carries_core(wheel: Path) -> bool:
-    """Whether the wheel holds the binary and its digest, as `cli/core_binary.py` reads them."""
+    """Whether the wheel holds the binary and digest read by `exchange/core_binary.py`."""
     try:
         with zipfile.ZipFile(wheel) as archive:
             names = {name for name in archive.namelist() if name.startswith("archkeel/_native/")}

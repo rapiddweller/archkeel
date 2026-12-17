@@ -22,10 +22,12 @@ from test_cli_core_only_boundary import (
 )
 from verification_literals import gap, result
 
-from archkeel.cli import core_binary, core_only, core_text, native_scan
-from archkeel.cli.core_exit import Outcome
-from archkeel.cli.core_frame import CoreError, Status
-from archkeel.cli.core_words import readable
+from archkeel.cli import core_only, core_text
+from archkeel.delivery.core_exit import Outcome
+from archkeel.delivery.words import readable
+from archkeel.exchange import core_binary, native_scan
+from archkeel.exchange import scan as scan_request
+from archkeel.exchange.core_frame import CoreError, Status
 
 
 @pytest.mark.parametrize(
@@ -48,7 +50,7 @@ def test_one_decoded_frame_selects_command_exit_and_supplies_the_report(
 
     monkeypatch.setattr(json.JSONDecoder, "raw_decode", count)
     monkeypatch.setattr(core_only, "locate_core", lambda: Path("core"))
-    monkeypatch.setattr(core_only, "exchange", lambda *_, **__: (reply, 0))
+    monkeypatch.setattr(scan_request, "exchange", lambda *_, **__: (reply, 0))
     target = tmp_path / "report.json"
     args = ["report", "--json", "--output", str(target), "--format", "json"]
     assert core_only.run(args) == expected
@@ -63,7 +65,7 @@ def test_text_names_each_failure_cause_edge_location_and_action(
 ) -> None:
     monkeypatch.setattr(core_only, "locate_core", lambda: Path("core"))
     monkeypatch.setattr(
-        core_only, "exchange", lambda *_, **__: (_response(json.loads(frame(Status.FAIL))), 0)
+        scan_request, "exchange", lambda *_, **__: (_response(json.loads(frame(Status.FAIL))), 0)
     )
     assert core_only.run(["validate", "--text"]) == 1
     text = capsys.readouterr().out
@@ -77,7 +79,7 @@ def test_text_names_each_unknown_kind_cause_location_and_action(
 ) -> None:
     monkeypatch.setattr(core_only, "locate_core", lambda: Path("core"))
     monkeypatch.setattr(
-        core_only, "exchange", lambda *_, **__: (_response(json.loads(frame(Status.UNKNOWN))), 0)
+        scan_request, "exchange", lambda *_, **__: (_response(json.loads(frame(Status.UNKNOWN))), 0)
     )
     assert core_only.run(["validate", "--text"]) == 3
     text = capsys.readouterr().out
@@ -103,7 +105,7 @@ def test_an_unported_rule_names_its_missing_kind(
         gaps=[gap("R2", "rule_kind_not_ported", reason, source="contract")],
     )
     monkeypatch.setattr(core_only, "locate_core", lambda: Path("core"))
-    monkeypatch.setattr(core_only, "exchange", lambda *_, **__: (_response(document), 3))
+    monkeypatch.setattr(scan_request, "exchange", lambda *_, **__: (_response(document), 3))
     assert core_only.run(["validate", "--text"]) == 3
     text = capsys.readouterr().out
     assert "R2" in text and "rule kind that the core does not decide yet" in text
@@ -134,7 +136,7 @@ def test_a_failed_exchange_never_falls_back_or_passes(
             "nonzero": (b"", 7),
         }[fault]
 
-    monkeypatch.setattr(core_only, "exchange", exchange)
+    monkeypatch.setattr(scan_request, "exchange", exchange)
     assert core_only.run(["validate", "--json"]) == 2
     result_doc = json.loads(capsys.readouterr().out)
     assert result_doc["status"] is None

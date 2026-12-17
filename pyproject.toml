@@ -30,7 +30,7 @@ Issues = "https://github.com/rapiddweller/archkeel/issues"
 
 [project.scripts]
 archkeel = "archkeel.cli:main"
-archkeel-mcp = "archkeel.explorer_mcp:main"
+archkeel-mcp = "archkeel.explorer.mcp.server:main"
 
 [project.optional-dependencies]
 mcp = [

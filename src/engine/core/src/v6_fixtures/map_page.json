@@ -47,7 +47,7 @@
     "id": "query",
     "operations": [
      {
-      "binding": "archkeel.explorer_queries:query",
+      "binding": "archkeel.explorer.query.dispatch:query",
       "name": "query",
       "signature": {
        "parameters": [
@@ -94,17 +94,17 @@
    }
   ],
   "responsibilities": [
-   "Serve one bounded operation against a published database (src/archkeel/explorer_queries.py). The reply is `Row`; MapResponse is defined once, in studio-model."
+   "Serve one bounded operation against a published database (src/archkeel/explorer/query/dispatch.py). The reply is `Row`; MapResponse is defined once, in studio-model."
   ],
   "schema": "archkeel-contract-6",
   "types": [
    {
-    "binding": "archkeel.explorer_queries:Row",
+    "binding": "archkeel.explorer.records.locations:Row",
     "kind": "opaque",
     "name": "Row"
    },
    {
-    "binding": "archkeel.explorer_map:MapScopePages",
+    "binding": "archkeel.explorer.map.views:MapScopePages",
     "kind": "opaque",
     "name": "MapScopePages"
    }
@@ -119,7 +119,7 @@
   "schema": "archkeel-contract-6",
   "types": [
    {
-    "binding": "archkeel.explorer_store:SnapshotIdentity",
+    "binding": "archkeel.explorer.snapshot.store:SnapshotIdentity",
     "kind": "opaque",
     "name": "SnapshotIdentity"
    }

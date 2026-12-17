@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from archkeel.cli.native_scan import prepare_disposable_git
+from archkeel.git.repository import prepare_disposable_git
 
 if TYPE_CHECKING:
     from fastmcp import Client
@@ -49,7 +49,7 @@ def client_for(root: Path, cache: Path, *flags: str) -> Client:
         "PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src"),
         "XDG_CACHE_HOME": str(cache),
     }
-    args = ["-m", "archkeel.explorer_mcp", *flags, "--root", str(root)]
+    args = ["-m", "archkeel.explorer.mcp", *flags, "--root", str(root)]
     return Client(StdioTransport(sys.executable, args, cwd=str(root), env=env))
 
 

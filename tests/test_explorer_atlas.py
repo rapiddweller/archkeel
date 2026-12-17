@@ -10,10 +10,10 @@ from pathlib import Path
 import pytest
 from studio_dataset import publish, topology
 
+from archkeel.explorer.query.dispatch import populate, query
+from archkeel.explorer.query.projections import ProjectionCache
 from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
-from archkeel.explorer_finding import Basis, Finding, Unknown, VerdictRows
-from archkeel.explorer_projections import ProjectionCache
-from archkeel.explorer_queries import populate, query
+from archkeel.explorer.verification.finding import Basis, Finding, Unknown, VerdictRows
 
 
 def atlas_snapshot(root: Path, size: int = 2) -> Path:
@@ -115,7 +115,7 @@ def test_empty_discovery(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
         pytest.fail("Discovery has no verification frame to decode")
 
     monkeypatch.setattr(
-        "archkeel.explorer_projections._load_verification_projection", reject_frame_read
+        "archkeel.explorer.query.projections._load_verification_projection", reject_frame_read
     )
     path = publish(tmp_path, topology([], 0), verified=False)
     result = query(path, tmp_path, "atlas", {})

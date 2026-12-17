@@ -20,8 +20,8 @@ from functools import partial
 from pathlib import Path
 from typing import Final, NoReturn
 
-from .core_frame import CheckKind, CoreError
-from .core_frame import CoreCommand as Command
+from ..exchange.core_json import CoreError
+from .commands import CheckKind, Command
 
 RELEASE: Final = "4.0.1"
 _LINE: Final = "not available in ArchKeel 5.0 yet"
@@ -138,7 +138,6 @@ class Options:
     port: int = 0
     port_given: bool = False
     no_open: bool = False
-    explorer: bool = False
     discovery: bool = False
     target: bool = False
     restart: bool = False
@@ -169,7 +168,6 @@ def _blank_namespace() -> argparse.Namespace:
         system=False,
         port=0,
         no_open=False,
-        explorer=False,
         discovery=False,
         target=False,
         restart=False,
@@ -212,7 +210,6 @@ def _freeze_options(
         system=parsed.system,
         port=parsed.port,
         no_open=parsed.no_open,
-        explorer=parsed.explorer,
         discovery=parsed.discovery,
         target=parsed.target,
         restart=parsed.restart,

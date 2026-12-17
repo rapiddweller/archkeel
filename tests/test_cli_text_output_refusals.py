@@ -19,7 +19,7 @@ from v6_tree import node
 from verification_literals import finding, gap, result
 
 from archkeel.cli import core_only
-from archkeel.cli.core_frame import Status
+from archkeel.exchange.core_frame import Status
 
 
 def _scan(
@@ -218,7 +218,7 @@ def test_each_refusal_kind_has_plain_words_and_its_own_fix(
     kind: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """#1353: no OS error code, no `development line`, and a fix for the kind."""
-    from archkeel.cli.core_frame import RefusalKind
+    from archkeel.exchange.core_frame import RefusalKind
 
     message = "cannot open x [Errno 2] No such file or directory: 'x' (os error 2)"
     core_only._refused(core_only.Command.VALIDATE, RefusalKind(kind), message, False)

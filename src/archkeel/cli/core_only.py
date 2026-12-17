@@ -15,31 +15,41 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Final
 
-from .core_arguments import NotOnThisLine, Options, OutputMode, command_of, output_mode, parse
-from .core_binary import CoreBinaryNotFound, confirm, installed_version, locate_core
-from .core_binding import CONTRACT_FILE, ProjectRoot, RootMode, request_started_ns, resolve_root
-from .core_catalog import catalog_output
-from .core_delivery import _deliver, _Refusal
-from .core_document import read_discovery
-from .core_exit import Outcome, envelope, exit_for, outcome_of
-from .core_frame import CoreCommand as Command
-from .core_frame import (
-    CoreError,
-    CoreFrame,
-    GapKind,
-    RefusalKind,
-    read_frame,
+from ..delivery.core_exit import Outcome, envelope, exit_for, outcome_of
+from ..delivery.words import fix_for, plain
+from ..exchange.core_binary import CoreBinaryNotFound, installed_version, locate_core
+from ..exchange.core_binding import (
+    CONTRACT_FILE,
+    ProjectRoot,
+    RootMode,
+    resolve_root,
 )
+from ..exchange.core_catalog import catalog_output
+from ..exchange.core_frame import (
+    CoreFrame,
+    RefusalKind,
+)
+from ..exchange.core_json import CoreError, CoreRefused, RequestMismatch
+from ..exchange.gap_kind import GapKind
+from ..exchange.scan import ScanOptions, exchange_scan, explorer_scan, use_discovery
+from ..exchange.timings import read_timings
+from .commands import Command
+from .contract import run as run_contract
+from .core_arguments import (
+    NotOnThisLine,
+    Options,
+    OutputMode,
+    command_of,
+    output_mode,
+    parse,
+)
+from .core_delivery import _deliver, _Refusal
 from .core_help import help_for
 from .core_init import _run_init
-from .core_json import CoreRefused, RequestMismatch
-from .core_output import read_timings
 from .core_text import _contract_files, header, refusal, render, summary
 from .core_verdict_view import Style, github_summary_path, terminal_style
 from .core_verdict_view import render as render_verdict
-from .core_words import fix_for, plain
 from .init_draft import DOCUMENT
-from .native_scan import SCAN_PROTOCOL, SCAN_RESPONSE_BYTES, exchange, identity, scan_progress
 
 
 def run(argv: Sequence[str]) -> int:
@@ -50,8 +60,6 @@ def run(argv: Sequence[str]) -> int:
             print(help_for(None), end="")
             return 0
         if argv[0] == "contract":
-            from .core_contract import run as run_contract
-
             return run_contract(argv[1:])
         if argv[0] == "--version":
             print(f"archkeel {installed_version()}")
@@ -135,32 +143,6 @@ def _install_skill(options: Options, mode: OutputMode) -> int:
         print(f"Installed Archkeel instructions: {path}")
         print(f"Use {name} in your agent session; start a new session if needed.")
     return code
-
-
-def _request(options: Options, project: ProjectRoot) -> dict[str, object]:
-    """The scan identity that the core answers, with the parts of the page."""
-    request: dict[str, object] = {
-        "protocol": SCAN_PROTOCOL,
-        "mode": "verification",
-        "root": str(project.path),
-        "config": options.config,
-        "discover_root": project.discover,
-    }
-    if (claim := identity(project.path)) is not None:
-        request["git_head"], request["dirty"] = claim
-    markdown = options.output is not None and options.format == "markdown"
-    if options.topology or markdown:
-        request["topology"] = True
-    if options.explorer:
-        request["explorer"] = True
-    if options.timings is not None:
-        request["timings"] = True
-    if options.system:
-        # The core reads the root tree and finds the other parts from the configuration of any part.
-        request["system"] = True
-    if not options.config_given and not (project.path / options.config).exists():
-        request["config_optional"] = True
-    return request
 
 
 def _print_text(
@@ -258,8 +240,9 @@ def _decide(options: Options, mode: OutputMode) -> int:
 
 
 def _launch_target_mode(options: Options, mode: OutputMode, project: ProjectRoot) -> int:
+    from archkeel.explorer.publish.target import TargetRefused
+
     from .core_explorer import launch_target
-    from .core_target import TargetRefused
 
     try:
         return launch_target(options, mode, project, locate_core())
@@ -282,48 +265,6 @@ def _launch_target_mode(options: Options, mode: OutputMode, project: ProjectRoot
         )
 
 
-def explorer_scan(
-    options: Options, target: ProjectRoot, binary: Path, *, code_index: bool = False
-) -> tuple[bytes, CoreFrame | Mapping[str, object]]:
-    """Run the same Explorer scan for CLI and MCP."""
-    report = Options(
-        command=Command.REPORT,
-        config=target.config,
-        config_given=options.config_given,
-        topology=True,
-        explorer=True,
-        system=options.system,
-    )
-    if options.discovery:
-        request = _request(report, target)
-        request["mode"] = "discovery"
-        if code_index:
-            request["code_index"] = True
-        confirm(binary)
-        with scan_progress(target.path):
-            stdout, status_code = exchange(
-                str(binary),
-                "scan",
-                json.dumps(request).encode(),
-                max_output_bytes=SCAN_RESPONSE_BYTES,
-            )
-        return stdout, read_discovery(stdout, status_code, request)
-    return _exchange_scan(report, target, binary, [])
-
-
-def use_discovery(project: ProjectRoot, options: Options) -> bool:
-    """Choose one live scan mode for Studio and MCP. Explicit requests take priority."""
-    configured = (project.path / project.config).is_file()
-    if not configured and options.config_given:
-        raise ValueError("choose an existing Explorer configuration with --config")
-    if options.discovery or options.system:
-        return options.discovery
-    contract = project.path / CONTRACT_FILE
-    if not contract.exists() and not contract.is_symlink():
-        return True
-    return not configured and contract.is_file() and project.root_contract_scan() is None
-
-
 def _explore(options: Options, mode: OutputMode) -> int:
     from .core_explorer import launch
 
@@ -331,48 +272,31 @@ def _explore(options: Options, mode: OutputMode) -> int:
         return _launch_target_mode(options, mode, ProjectRoot.top(options.root))
 
     project = ProjectRoot.of(options.root, options.config if options.config_given else None)
-    options = replace(options, discovery=use_discovery(project, options))
+    scan_options = ScanOptions(
+        config_given=options.config_given, system=options.system, discovery=options.discovery
+    )
+    scan_options = replace(scan_options, discovery=use_discovery(project, scan_options))
+    options = replace(options, discovery=scan_options.discovery)
     binary = locate_core()
 
     def scan(target: ProjectRoot) -> tuple[bytes, CoreFrame | Mapping[str, object]]:
-        return explorer_scan(options, target, binary)
+        return explorer_scan(scan_options, target, binary)
 
     return launch(options, mode, project, binary, scan, not options.discovery)
-
-
-def _exchange_scan(
-    options: Options, project: ProjectRoot, binary: Path, sink: list[bytes]
-) -> tuple[bytes, CoreFrame]:
-    """Request and bind a core frame before delivery or publication."""
-    request = _request(options, project)
-    confirm(binary)  # a bundled core is checked again immediately before it starts (#1095)
-    started_ns = request_started_ns()
-    payload = json.dumps(request).encode()
-    with scan_progress(project.path):
-        if options.timings is None:  # #659: the phase seconds come on standard error only if asked
-            stdout, status_code = exchange(
-                str(binary), "scan", payload, max_output_bytes=SCAN_RESPONSE_BYTES
-            )
-        else:
-            stdout, status_code = exchange(
-                str(binary), "scan", payload, stderr_sink=sink, max_output_bytes=SCAN_RESPONSE_BYTES
-            )
-    frame = read_frame(
-        stdout,
-        status_code,
-        scan=True,
-        require_protocol=True,
-        request=request,
-        started_ns=started_ns,
-    )
-    return stdout, frame
 
 
 def _scan(options: Options, project: ProjectRoot, binary: Path, mode: OutputMode) -> int:
     """Send the scan identity to the core and print the one frame that it gives."""
     sink: list[bytes] = []
     try:
-        _, frame = _exchange_scan(options, project, binary, sink)
+        request = ScanOptions(
+            config_given=options.config_given,
+            topology=options.topology
+            or (options.output is not None and options.format == "markdown"),
+            timings=options.timings is not None,
+            system=options.system,
+        )
+        _, frame = exchange_scan(request, project, binary, sink)
     except CoreRefused as error:
         # A refused scan names the root and the configuration that it refused (AD-776).
         message = plain(

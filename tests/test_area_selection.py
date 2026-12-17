@@ -222,7 +222,7 @@ def test_a_path_that_no_rule_names_selects_every_area() -> None:
 
 def test_a_source_change_selects_the_areas_that_it_can_reach() -> None:
     for path in (
-        "src/archkeel/cli/native_scan.py",
+        "src/archkeel/exchange/native_scan.py",
         "Makefile",
         ".github/workflows/pr-gate.yml",
     ):

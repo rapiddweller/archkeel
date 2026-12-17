@@ -13,8 +13,8 @@ from test_cli_core_only_scan import command
 from v6_projects import rule
 from v6_tree import grants, node, provides, write_tree
 
-from archkeel.cli.core_frame import CoreError, read_frame
-from archkeel.cli.core_json import CoreExit
+from archkeel.exchange.core_frame import CoreError, read_frame
+from archkeel.exchange.core_json import CoreExit
 
 FILES = {
     "README.md": "# Fixture\n",

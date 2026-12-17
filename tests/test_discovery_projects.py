@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from discovery_support import discover
 
-from archkeel.cli.core_json import CoreRefused
+from archkeel.exchange.core_json import CoreRefused
 
 
 def _write(root: Path, files: dict[str, str]) -> None:

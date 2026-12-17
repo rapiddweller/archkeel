@@ -21,6 +21,7 @@ import pytest
 from core_support import run
 
 from archkeel.cli import core_only
+from archkeel.exchange import scan as scan_request
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 ROW = "UML-TARGET-a2e40c5592b1b06a"
@@ -70,7 +71,7 @@ def test_a_uml_target_that_changes_after_the_core_read_it_is_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = _copy(tmp_path, "H-uml")
-    exchange = core_only.exchange
+    exchange = scan_request.exchange
 
     def stale(*arguments: Any, **keywords: Any) -> Any:
         answer = exchange(*arguments, **keywords)
@@ -80,7 +81,7 @@ def test_a_uml_target_that_changes_after_the_core_read_it_is_refused(
         path.write_text(json.dumps(contract, indent=2), encoding="utf-8")
         return answer
 
-    monkeypatch.setattr(core_only, "exchange", stale)
+    monkeypatch.setattr(scan_request, "exchange", stale)
     code, envelope = run("validate", "--root", str(root))
     assert "frame" not in envelope
     assert "contract digest differs" in envelope["refusal"]["message"]

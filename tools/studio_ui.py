@@ -45,7 +45,7 @@ def generator_inputs() -> list[Path]:
         STUDIO / "generate-schema.mjs",
         STUDIO / "generate-contract.mjs",
         STUDIO / "standalone-esm.mjs",
-        ROOT / "src/archkeel/cli/core_edit_schema.py",
+        ROOT / "src/archkeel/exchange/core_edit_schema.py",
         ROOT / "tools/studio_ui.py",
     ]
 
@@ -151,8 +151,8 @@ def generate_writer_edits(output: Path) -> None:
     The forms narrow the nested payloads they can author. A new field definition
     must have a known TypeScript type before the generated module can compile.
     """
-    from archkeel.cli.core_edit_schema import EDIT_FIELDS
-    from archkeel.cli.core_schema import contract_definitions
+    from archkeel.exchange.core_edit_schema import EDIT_FIELDS
+    from archkeel.exchange.core_schema import contract_definitions
 
     definitions = contract_definitions()
     lines = [
@@ -267,7 +267,7 @@ class _PageAssets(HTMLParser):
 
 
 def _check_routes(output: Path) -> None:
-    from archkeel.cli import core_explorer_http
+    from archkeel.explorer.http import server as core_explorer_http
 
     # Use the package files and the real routes. The checkout can contain stale output.
     for source in ASSETS.iterdir():
@@ -283,7 +283,7 @@ def _check_routes(output: Path) -> None:
         if Path(filename).parent == Path("archkeel/cli/assets"):
             shutil.copyfile(ROOT / original, output / Path(filename).name)
     # Pass the staged asset directory directly rather than monkey-patching module state.
-    server = core_explorer_http._open_server(output / "unused.db", ROOT, 0, assets_dir=output)
+    server = core_explorer_http.open_server(output / "unused.db", ROOT, 0, assets_dir=output)
     with server:
         page = _PageAssets()
         page.feed(server.assets["/"][0].decode("utf-8"))

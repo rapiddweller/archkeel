@@ -11,8 +11,9 @@ import pytest
 from verification_literals import finding, gap, place, result, unknown
 
 from archkeel.cli import core_only, core_text
-from archkeel.cli.core_exit import Outcome
-from archkeel.cli.core_frame import CoreError, RefusalKind, Status
+from archkeel.delivery.core_exit import Outcome
+from archkeel.exchange import scan as scan_request
+from archkeel.exchange.core_frame import CoreError, RefusalKind, Status
 
 HEAD = "a" * 40
 EXIT = {Status.PASS: 0, Status.FAIL: 1, Status.UNKNOWN: 3}
@@ -21,8 +22,8 @@ CORE_ONLY_VARIABLE = "ARCHKEEL_CORE_ONLY"
 
 
 def test_interrupted_discovery_identifies_the_scan_without_claiming_a_cause() -> None:
-    from archkeel.cli.core_document import read_discovery
-    from archkeel.cli.core_json import CoreExecutionError
+    from archkeel.exchange.core_document import read_discovery
+    from archkeel.exchange.core_json import CoreExecutionError
 
     with pytest.raises(CoreExecutionError, match=r"Discovery.*project.*signal 9"):
         read_discovery(b'{"frame":', -9, {"root": "/project"})
@@ -47,7 +48,7 @@ def test_interrupted_discovery_identifies_the_scan_without_claiming_a_cause() ->
     ],
 )
 def test_malformed_collection_gap_metadata_refuses(gap: object) -> None:
-    from archkeel.cli.core_frame import read_frame
+    from archkeel.exchange.core_frame import read_frame
 
     document = json.loads(frame())
     document["collection_gaps"] = gap
@@ -56,7 +57,7 @@ def test_malformed_collection_gap_metadata_refuses(gap: object) -> None:
 
 
 def _read(document: dict) -> object:
-    from archkeel.cli.core_frame import read_frame
+    from archkeel.exchange.core_frame import read_frame
 
     return read_frame(_response(document), 0, scan=True, require_protocol=True)
 
@@ -318,7 +319,7 @@ def test_call_measure_is_checked_before_the_frame_is_accepted() -> None:
 def no_environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.delenv(CORE_ONLY_VARIABLE, raising=False)
     monkeypatch.delenv(OLD_STAGE_ONE_VARIABLE, raising=False)
-    monkeypatch.setattr(core_only, "identity", lambda _: (HEAD, False))
+    monkeypatch.setattr(scan_request, "identity", lambda _: (HEAD, False))
     monkeypatch.chdir(tmp_path)
     (tmp_path / "archkeel.toml").write_text("[scan]\n")
     (tmp_path / ".archkeel.json").write_bytes(b"contract")
@@ -334,7 +335,9 @@ def test_an_old_engine_variable_selects_nothing(
 ) -> None:
     monkeypatch.setenv(variable, value)
     monkeypatch.setattr(core_only, "locate_core", lambda: Path("core"))
-    monkeypatch.setattr(core_only, "exchange", lambda *_, **__: (_response(json.loads(frame())), 0))
+    monkeypatch.setattr(
+        scan_request, "exchange", lambda *_, **__: (_response(json.loads(frame())), 0)
+    )
     assert core_only.run(["validate", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["status"] == Status.PASS
     assert core_only.run(["check", "--json"]) == 2
@@ -363,9 +366,11 @@ def test_a_frame_of_another_commit_or_work_tree_state_is_refused(
     """AD-432: the shell states the commit and the dirty state that it read. A frame that names
     another one answers another tree, so it is no verdict of this request."""
     claims = {"git_head": ("b" * 40, False), "dirty": (HEAD, True), "no-claim": None}
-    monkeypatch.setattr(core_only, "identity", lambda _: claims[fault])
+    monkeypatch.setattr(scan_request, "identity", lambda _: claims[fault])
     monkeypatch.setattr(core_only, "locate_core", lambda: Path("core"))
-    monkeypatch.setattr(core_only, "exchange", lambda *_, **__: (_response(json.loads(frame())), 0))
+    monkeypatch.setattr(
+        scan_request, "exchange", lambda *_, **__: (_response(json.loads(frame())), 0)
+    )
     assert core_only.run(["validate", "--json"]) == 2
     result = json.loads(capsys.readouterr().out)
     assert result["status"] is None
@@ -378,14 +383,14 @@ def test_missing_rows(monkeypatch, capsys, field):
     assert document["verification"][field]
     document["verification"][field] = []
     monkeypatch.setattr(core_only, "locate_core", lambda: Path("core"))
-    monkeypatch.setattr(core_only, "exchange", lambda *a, **kw: (_response(document), 0))
+    monkeypatch.setattr(scan_request, "exchange", lambda *a, **kw: (_response(document), 0))
     assert core_only.run(["validate", "--json"]) == 2
     refusal = json.loads(capsys.readouterr().out)["refusal"]
     assert refusal["kind"] == "core_error" and field in refusal["message"]
 
 
 def test_uml_declaration_with_a_gap_has_no_evaluated_row():
-    from archkeel.cli.core_frame import read_frame
+    from archkeel.exchange.core_frame import read_frame
 
     document = json.loads(frame(Status.UNKNOWN))
     target = "UML-TARGET-a2e40c5592b1b06a"

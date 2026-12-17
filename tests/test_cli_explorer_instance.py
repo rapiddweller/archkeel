@@ -14,11 +14,13 @@ from pathlib import Path
 
 import pytest
 
-from archkeel.cli import core_explorer, core_explorer_http, core_explorer_instance
+from archkeel.cli import core_explorer
 from archkeel.cli.core_arguments import parse
-from archkeel.cli.core_binding import ProjectRoot
-from archkeel.cli.core_explorer_http import _ExplorerServer
-from archkeel.cli.core_explorer_instance import (
+from archkeel.exchange.core_binding import ProjectRoot
+from archkeel.exchange.core_frame import CoreError
+from archkeel.explorer.http import instance as core_explorer_instance
+from archkeel.explorer.http import server as core_explorer_http
+from archkeel.explorer.http.instance import (
     SHUTDOWN_PATH,
     TOKEN_HEADER,
     new_token,
@@ -26,7 +28,7 @@ from archkeel.cli.core_explorer_instance import (
     running_url,
     stop_running,
 )
-from archkeel.cli.core_frame import CoreError
+from archkeel.explorer.http.server import _ExplorerServer
 from archkeel.explorer.snapshot.store import SnapshotIdentity
 
 SHAPE = "default:archkeel.toml"
@@ -240,7 +242,7 @@ def test_an_explicit_port_studio_leaves_the_default_record_intact(
         def serve_forever(self) -> None:
             assert running_url(root, shape) is not None  # intact while the forced server runs
 
-    monkeypatch.setattr(core_explorer, "_open_server", Forced)
+    monkeypatch.setattr(core_explorer, "open_server", Forced)
     monkeypatch.setattr(core_explorer, "open_snapshot", lambda *_a: nullcontext())
     monkeypatch.setattr(core_explorer, "attach_rescan", lambda *_a: None)
     with studio(root, recorded=shape):

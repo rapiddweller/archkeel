@@ -24,7 +24,7 @@ import pytest
 from core_support import ROOT, _build, check_build_tree, prebuilt_core
 from test_cli_native_python_imports import edit_json
 
-from archkeel.cli.core_binary import locate_core
+from archkeel.exchange.core_binary import locate_core
 
 FIXTURE = ROOT / "fixtures" / "e2e-v6-python"
 GIT = {

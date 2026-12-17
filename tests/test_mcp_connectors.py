@@ -12,9 +12,10 @@ from typing import Any
 import pytest
 from rustc_dev_support import use_worker_facts_cache
 
-from archkeel.cli.core_binding import ProjectRoot
-from archkeel.cli.native_scan import exchange, prepare_disposable_git
-from archkeel.explorer_code_tools import open_code_tools
+from archkeel.exchange.core_binding import ProjectRoot
+from archkeel.exchange.native_scan import exchange
+from archkeel.explorer.code.operations import open_code_tools
+from archkeel.git.repository import prepare_disposable_git
 
 _MIXED = Path(__file__).resolve().parents[1] / "fixtures/U-mixed"
 _PYTHON = "py/src/p/"

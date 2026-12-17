@@ -11,8 +11,8 @@ from pathlib import Path
 import pytest
 from test_explorer_review_query import make_repo, node, req, scan_repo
 
-from archkeel.explorer_queries import query
-from archkeel.explorer_review_budget import (
+from archkeel.explorer.query.dispatch import query
+from archkeel.explorer.review.budget import (
     build_finding_index,
     fit_review_answer,
     match_indexed_findings,
@@ -394,8 +394,8 @@ def test_complete_grant_uses_is_covered_via_eval_conformance_and_gap_breakdown(
 
 def test_python_has_no_grant_conformity_heuristics_and_missing_proof_stays_undecided() -> None:
     """Zero duplicate grant-matching helpers remain in Python review modules."""
-    import archkeel.explorer_finding as ef
-    import archkeel.explorer_review_budget as erb
+    import archkeel.explorer.review.budget as erb
+    import archkeel.explorer.verification.finding as ef
 
     for forbidden in ("_binding_matches", "_uses_allows", "_matching_grant"):
         assert not hasattr(ef, forbidden)

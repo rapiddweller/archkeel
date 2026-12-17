@@ -11,8 +11,8 @@ from explorer_support import browser
 from studio_dataset import READY
 from test_explorer_review_query import make_repo, provider_ops, req, resolve_core_bin, scan_repo
 
-from archkeel.cli.core_explorer_http import _ExplorerServer
-from archkeel.explorer_queries import query
+from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.query.dispatch import query
 
 
 @pytest.mark.parametrize("source_state", ["fresh", "stale", "rescan"])

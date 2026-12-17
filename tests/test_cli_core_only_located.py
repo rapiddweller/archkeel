@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from archkeel.cli.core_binding import ProjectRoot, RootMode
+from archkeel.exchange.core_binding import ProjectRoot, RootMode
 
 
 def repository(tmp_path: Path) -> Path:

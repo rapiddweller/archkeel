@@ -14,7 +14,7 @@ from test_explorer_review_drilldown import _pub
 from test_explorer_verdict import Scan
 from test_explorer_verdict import broken as broken
 
-from archkeel.explorer_finding import VerdictRows
+from archkeel.explorer.verification.finding import VerdictRows
 
 
 @pytest.mark.usefixtures("studio_assets")

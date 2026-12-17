@@ -5,8 +5,8 @@
 
 import pytest
 
-from archkeel.cli.core_json import CoreError
-from archkeel.cli.core_topology import LIMITS, frame_topology
+from archkeel.exchange.core_json import CoreError
+from archkeel.exchange.core_topology import LIMITS, frame_topology
 
 
 def frame(items: list[dict[str, object]]) -> dict[str, object]:

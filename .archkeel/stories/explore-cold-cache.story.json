@@ -8,15 +8,15 @@
   "nodes": [
     "archkeel.cli.core_only._explore",
     "archkeel.cli.core_explorer.launch",
-    "archkeel.cli.core_explorer._publish",
-    "archkeel.cli.core_only._exchange_scan",
-    "archkeel.cli.native_scan.exchange",
+    "archkeel.explorer.publish.prepare._publish",
+    "archkeel.exchange.scan.exchange_scan",
+    "archkeel.exchange.native_scan.exchange",
     "native.archkeel_core.main",
     "native.archkeel_core.scan_answer",
     "native.archkeel_core.scan.answer",
-    "archkeel.cli.core_frame.read_frame",
-    "archkeel.explorer_store.publish_snapshot",
-    "archkeel.explorer_store._build",
+    "archkeel.exchange.core_frame.read_frame",
+    "archkeel.explorer.snapshot.store.publish_snapshot",
+    "archkeel.explorer.snapshot.store._build",
     "studio.studio.src.explorer_x2d_navigation_x2e_ts.showScope"
   ],
   "story": {
@@ -63,19 +63,19 @@
       "chapter": "start"
     },
     {
-      "node": "archkeel.cli.core_explorer._publish",
+      "node": "archkeel.explorer.publish.prepare._publish",
       "title": "Prepare the scan",
       "note": "The publisher requests a fresh scan before preparing the snapshot.",
       "chapter": "start"
     },
     {
-      "node": "archkeel.cli.core_only._exchange_scan",
+      "node": "archkeel.exchange.scan.exchange_scan",
       "title": "Prepare the core request",
       "note": "The scan callback serializes the request and asks the native core for a frame. The callback binding is unresolved.",
       "chapter": "request"
     },
     {
-      "node": "archkeel.cli.native_scan.exchange",
+      "node": "archkeel.exchange.native_scan.exchange",
       "title": "Start the core process",
       "note": "The shell runs the core with the scan request on standard input and captures its output.",
       "chapter": "request"
@@ -114,47 +114,47 @@
       "transition": "return"
     },
     {
-      "node": "archkeel.cli.native_scan.exchange",
+      "node": "archkeel.exchange.native_scan.exchange",
       "title": "Receive the frame",
       "note": "The shell receives the child process output and exit code. The process response is not resolved as a call edge.",
       "chapter": "return",
       "transition": "process_response"
     },
     {
-      "node": "archkeel.cli.core_only._exchange_scan",
+      "node": "archkeel.exchange.scan.exchange_scan",
       "title": "Return to the scan",
       "note": "The exchange returns the captured frame bytes to the scan wrapper.",
       "chapter": "return",
       "transition": "return"
     },
     {
-      "node": "archkeel.cli.core_frame.read_frame",
+      "node": "archkeel.exchange.core_frame.read_frame",
       "title": "Validate the frame",
       "note": "The scan wrapper reads the frame and checks its protocol and request binding.",
       "chapter": "return"
     },
     {
-      "node": "archkeel.cli.core_only._exchange_scan",
+      "node": "archkeel.exchange.scan.exchange_scan",
       "title": "Return the checked frame",
       "note": "The frame reader returns to the wrapper. A static call does not prove a runtime return.",
       "chapter": "return",
       "transition": "return"
     },
     {
-      "node": "archkeel.cli.core_explorer._publish",
+      "node": "archkeel.explorer.publish.prepare._publish",
       "title": "Prepare the snapshot",
       "note": "The scan callback returns the frame to the publisher. Its dynamic binding is unresolved.",
       "chapter": "build",
       "transition": "return"
     },
     {
-      "node": "archkeel.explorer_store.publish_snapshot",
+      "node": "archkeel.explorer.snapshot.store.publish_snapshot",
       "title": "Publish the snapshot",
       "note": "The publisher builds a database when no matching snapshot exists.",
       "chapter": "build"
     },
     {
-      "node": "archkeel.explorer_store._build",
+      "node": "archkeel.explorer.snapshot.store._build",
       "title": "Write the database",
       "note": "The builder opens a temporary SQLite database and writes its snapshot transaction. The SQLite binding remains unknown.",
       "chapter": "build"

@@ -16,8 +16,8 @@ from studio_dataset import READY, open_studio, publish, studio, topology
 from test_explorer_review_query import node, scan_repo
 from test_studio_review_comparison_browser import write_review_repo
 
-from archkeel.cli import core_target
-from archkeel.cli.core_explorer_http import _ExplorerServer
+from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.publish import target as core_target
 from archkeel.explorer.snapshot.store import SnapshotIdentity
 
 pytestmark = pytest.mark.usefixtures("studio_assets")

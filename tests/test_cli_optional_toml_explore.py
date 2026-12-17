@@ -12,9 +12,9 @@ from pathlib import Path
 import pytest
 
 from archkeel.cli import core_explorer, core_only, init_areas, init_binding
-from archkeel.cli.core_binding import ProjectRoot
 from archkeel.cli.init_areas import NothingToDraft
-from archkeel.explorer_queries import query
+from archkeel.exchange.core_binding import ProjectRoot
+from archkeel.explorer.query.dispatch import query
 
 GIT = ["git", "-c", "user.email=test@example.invalid", "-c", "user.name=Test"]
 

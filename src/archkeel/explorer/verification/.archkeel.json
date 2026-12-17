@@ -1,0 +1,125 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "shell-verification",
+  "decided_by": "agent",
+  "responsibilities": [
+    "Read historical verdicts, findings, windows and freshness."
+  ],
+  "forbidden_responsibilities": [
+    "Run a scan, change a verdict or own a session cache.",
+    "Decide a verdict, a rule result or a status: Eval owns every verdict and Report publishes it; the Shell only delivers and shows it."
+  ],
+  "layer": "findings",
+  "provides": [
+    {
+      "id": "findings",
+      "operations": [
+        {"name": "canonical_finding_fields", "binding": "archkeel.explorer.verification.finding:canonical_finding_fields"},
+        {"name": "dict_list", "binding": "archkeel.explorer.verification.finding:dict_list"},
+        {"name": "finding_at", "binding": "archkeel.explorer.verification.finding:finding_at"},
+        {"name": "finding_basis", "binding": "archkeel.explorer.verification.finding:finding_basis"},
+        {"name": "finding_components", "binding": "archkeel.explorer.verification.finding:finding_components"},
+        {"name": "finding_subject", "binding": "archkeel.explorer.verification.finding:finding_subject"},
+        {"name": "is_sha256_text", "binding": "archkeel.explorer.verification.finding:is_sha256_text"},
+        {"name": "present_finding", "binding": "archkeel.explorer.verification.finding:present_finding"},
+        {"name": "str_list", "binding": "archkeel.explorer.verification.finding:str_list"},
+        {"name": "unknown_rule_row", "binding": "archkeel.explorer.verification.finding:unknown_rule_row"},
+        {"name": "with_source_references", "binding": "archkeel.explorer.verification.finding:with_source_references"},
+        {"name": "finding_where", "binding": "archkeel.explorer.verification.verdict:finding_where"},
+        {"name": "scoped_gaps", "binding": "archkeel.explorer.verification.results:scoped_gaps"}
+      ]
+    },
+    {
+      "id": "history",
+      "operations": [
+        {"name": "read_target_holds", "binding": "archkeel.explorer.verification.projection:read_target_holds"},
+        {"name": "grouped_findings", "binding": "archkeel.explorer.verification.results:grouped_findings"},
+        {"name": "read_verification", "binding": "archkeel.explorer.verification.results:read_verification"},
+        {"name": "read_windows", "binding": "archkeel.explorer.verification.results:read_windows"},
+        {"name": "read_findings", "binding": "archkeel.explorer.verification.verdict:read_findings"},
+        {"name": "read_rules", "binding": "archkeel.explorer.verification.verdict:read_rules"},
+        {"name": "read_unknowns", "binding": "archkeel.explorer.verification.verdict:read_unknowns"},
+        {"name": "read_verdict", "binding": "archkeel.explorer.verification.verdict:read_verdict"},
+        {"name": "snapshot_freshness", "binding": "archkeel.explorer.verification.verdict:snapshot_freshness"},
+        {"name": "store_verdict", "binding": "archkeel.explorer.verification.verdict:store_verdict"},
+        {"name": "verify_snapshot", "binding": "archkeel.explorer.verification.verdict:verify_snapshot"}
+      ]
+    }
+  ],
+  "types": [
+    {"kind": "opaque", "name": "Finding", "binding": "archkeel.explorer.verification.finding:Finding"},
+    {
+      "kind": "enumeration",
+      "name": "Freshness",
+      "binding": "archkeel.explorer.verification.verdict:Freshness",
+      "values": ["FRESH", "STALE", "UNKNOWN"]
+    },
+    {"kind": "opaque", "name": "Unknown", "binding": "archkeel.explorer.verification.finding:Unknown"},
+    {"kind": "opaque", "name": "VerdictRows", "binding": "archkeel.explorer.verification.finding:VerdictRows"},
+    {
+      "kind": "record",
+      "name": "VerificationProjection",
+      "binding": "archkeel.explorer.verification.projection:VerificationProjection",
+      "fields": [
+        {"name": "published", "type": {"optional": "shell-records.Row"}},
+        {"name": "rationales", "type": {"optional": "shell-records.Row"}},
+        {"name": "holds", "type": {"optional": "shell-exchange.TargetHolds"}}
+      ]
+    }
+  ],
+  "constants": [
+    {"name": "COVERED", "type": "text", "binding": "archkeel.explorer.verification.finding:COVERED"},
+    {"name": "UNDECIDED", "type": "text", "binding": "archkeel.explorer.verification.finding:UNDECIDED"},
+    {"name": "WINDOWS_ACCEPTED", "type": "text", "binding": "archkeel.explorer.verification.finding:WINDOWS_ACCEPTED"}
+  ],
+  "requires": [
+    {
+      "component": "shell-exchange",
+      "rationale": "Decode published target holds with the checked frame reader; architect approved shell components, December 2026.",
+      "decided_by": "agent",
+      "through": ["frame.as_object", "frame.frame_topology"],
+      "uses": [
+        {"type": "Location", "members": ["path", "line"]},
+        {"type": "TargetEvidence", "members": ["id", "part", "location"]},
+        {"type": "TargetHold", "members": ["fact_id", "source", "part", "evidence", "evidence_total", "evidence_truncated"]},
+        {"type": "TargetHolds", "members": ["items", "total", "truncated"]}
+      ]
+    },
+    {
+      "component": "shell-records",
+      "rationale": "Use the snapshot record identities, selection and page bounds; architect approved shell components, December 2026.",
+      "decided_by": "agent",
+      "through": [
+        "evidence.indexed_location_reference",
+        "evidence.source_path",
+        "index.frame_summary",
+        "index.has_table",
+        "index.record_object",
+        "index.row_iter",
+        "selection.bounded",
+        "selection.cursor_scope",
+        "selection.detail_page",
+        "selection.fit_page",
+        "selection.number_arg",
+        "selection.parse_cursor",
+        "selection.require_component",
+        "selection.require_rule",
+        "selection.require_window_cursor",
+        "selection.text_arg"
+      ],
+      "uses": [
+        {"type": "FindingFilter", "members": ["BINDING", "GROUP_BY", "MATCH"]},
+        {"type": "FindingGroup", "members": ["PAIR_BINDING"]},
+        {"type": "Row", "members": []}
+      ],
+      "constants": ["ANSWER_BYTES", "OVERSIZED"]
+    },
+    {
+      "component": "shell-snapshot",
+      "rationale": "Use immutable snapshot identity and lifetime operations; architect approved shell components, December 2026.",
+      "decided_by": "agent",
+      "through": [],
+      "uses": [{"type": "SnapshotIdentity", "members": ["contract", "revision", "source"]}]
+    }
+  ]
+}

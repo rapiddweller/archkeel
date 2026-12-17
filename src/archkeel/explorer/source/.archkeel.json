@@ -1,0 +1,97 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "shell-source",
+  "decided_by": "agent",
+  "responsibilities": [
+    "Index and read source files, symbols and call paths."
+  ],
+  "forbidden_responsibilities": [
+    "Assign architecture ownership or decide a rule.",
+    "Decide a verdict, a rule result or a status: Eval owns every verdict and Report publishes it; the Shell only delivers and shows it."
+  ],
+  "layer": "source",
+  "provides": [
+    {
+      "id": "index",
+      "operations": [
+        {"name": "code_projection", "binding": "archkeel.explorer.source.call_paths:code_projection"},
+        {"name": "connector_calls", "binding": "archkeel.explorer.source.call_paths:connector_calls"},
+        {"name": "store_inventory", "binding": "archkeel.explorer.source.call_paths:store_inventory"},
+        {"name": "store_definition_digests", "binding": "archkeel.explorer.source.compare:store_definition_digests"},
+        {"name": "store_files", "binding": "archkeel.explorer.source.files:store_files"}
+      ]
+    },
+    {
+      "id": "inspection",
+      "operations": [
+        {"name": "continued_definitions", "binding": "archkeel.explorer.source.call_paths:continued_definitions"},
+        {"name": "inventory", "binding": "archkeel.explorer.source.call_paths:inventory"},
+        {"name": "paths", "binding": "archkeel.explorer.source.call_paths:paths"},
+        {"name": "compare", "binding": "archkeel.explorer.source.compare:compare"},
+        {"name": "check_index_coverage", "binding": "archkeel.explorer.source.files:check_index_coverage"},
+        {"name": "search_code", "binding": "archkeel.explorer.source.files:search_code"},
+        {"name": "dependency_impact", "binding": "archkeel.explorer.source.impact_dependency:dependency_impact"},
+        {"name": "open_regular", "binding": "archkeel.explorer.source.impact_git:open_regular"},
+        {"name": "prepare_impact", "binding": "archkeel.explorer.source.impact_git:prepare_impact"}
+      ]
+    }
+  ],
+  "types": [
+    {"kind": "opaque", "name": "ChangedLines", "binding": "archkeel.explorer.source.call_paths:ChangedLines"},
+    {"kind": "opaque", "name": "DependencyImpact", "binding": "archkeel.explorer.source.impact_dependency:DependencyImpact"},
+    {"kind": "opaque", "name": "FileChange", "binding": "archkeel.explorer.source.impact_git:FileChange"},
+    {
+      "kind": "enumeration",
+      "name": "ImpactMode",
+      "binding": "archkeel.explorer.source.impact_git:ImpactMode",
+      "values": ["LOCAL", "VERSION", "BRANCH", "MR", "DEPENDENCY"]
+    },
+    {"kind": "opaque", "name": "ImpactSnapshot", "binding": "archkeel.explorer.source.impact_git:ImpactSnapshot"},
+    {"kind": "opaque", "name": "SourcePath", "binding": "archkeel.explorer.source.impact_dependency:SourcePath"}
+  ],
+  "requires": [
+    {
+      "component": "shell-exchange",
+      "rationale": "Read scan configuration and propagate Core errors; architect approved shell components, December 2026.",
+      "decided_by": "agent",
+      "through": ["project.parse_scan_toml"],
+      "types": ["CoreError"]
+    },
+    {
+      "component": "shell-records",
+      "rationale": "Use the snapshot record identities, selection and page bounds; architect approved shell components, December 2026.",
+      "decided_by": "agent",
+      "through": [
+        "evidence.source_path",
+        "index.endpoint",
+        "index.partial_scope",
+        "index.record_object",
+        "index.row_iter",
+        "index.strings",
+        "selection.number_arg",
+        "selection.text_arg"
+      ],
+      "uses": [{"type": "Row", "members": []}],
+      "constants": ["COMPLETE"]
+    },
+    {
+      "component": "shell-verification",
+      "rationale": "Validate the digest format used for snapshot evidence; architect approved shell components, December 2026.",
+      "decided_by": "agent",
+      "through": ["findings.is_sha256_text"]
+    },
+    {
+      "component": "shell-git",
+      "rationale": "architect approved shell components, December 2026",
+      "decided_by": "agent",
+      "through": ["repository.prepare_disposable_git", "repository.read_git", "repository.tracked_and_unignored"]
+    },
+    {
+      "component": "shell-snapshot",
+      "rationale": "architect approved shell components, December 2026",
+      "decided_by": "agent",
+      "through": ["identity.settled", "identity.stamp"],
+      "uses": [{"type": "Stamp", "members": []}]
+    }
+  ]
+}

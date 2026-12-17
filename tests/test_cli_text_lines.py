@@ -20,7 +20,7 @@ from test_cli_native_python_imports import verdict
 from test_cli_text_output import _run, environment  # noqa: F401
 from verification_literals import finding, result
 
-from archkeel.cli.core_frame import Status
+from archkeel.exchange.core_frame import Status
 
 ENTRY = ("app.lib.impl:f",)
 FILES = {LIB: "", IMPL: DEFINES, "src/app/sink.py": "def sink(value: object) -> None:\n    pass\n"}
@@ -51,7 +51,7 @@ def test_each_violation_is_listed_as_a_finding(capsys: pytest.CaptureFixture[str
 
 
 def test_the_call_summary_shows_the_percentage_and_the_meaning() -> None:
-    from archkeel.cli.core_evidence import call_lines
+    from archkeel.exchange.core_evidence import call_lines
 
     counts = {
         "calls_total": 6399,

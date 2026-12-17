@@ -8,7 +8,7 @@ import sqlite3
 
 import pytest
 
-from archkeel.explorer_review_sites import _collect_sites
+from archkeel.explorer.review.sites import _collect_sites
 
 
 def test_qualified_sites_use_only_unique_owners() -> None:

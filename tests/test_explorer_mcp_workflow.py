@@ -19,12 +19,12 @@ from typing import Any
 import pytest
 from mcp_support import wait_for_snapshot
 
-from archkeel import explorer_mcp
-from archkeel.cli import core_binary, core_contract
+from archkeel.exchange import core_binary
+from archkeel.explorer.mcp import server as explorer_mcp
+from archkeel.explorer.mcp.session import _ActiveSession
+from archkeel.explorer.query.dispatch import populate, query
+from archkeel.explorer.records.pages import ANSWER_BYTES
 from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
-from archkeel.explorer_mcp_session import _ActiveSession
-from archkeel.explorer_pages import ANSWER_BYTES
-from archkeel.explorer_queries import populate, query
 
 
 class _ToolRegistry:
@@ -112,7 +112,6 @@ def test_mcp_typed_edits_and_contract_read_positive_and_negative_controls(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(core_binary, "locate_core", lambda: release_core)
-    monkeypatch.setattr(core_contract, "locate_core", lambda: release_core)
     root = tmp_path / "repo"
     (root / "eval").mkdir(parents=True)
     (root / ".archkeel.json").write_text(json.dumps(_node("app")), encoding="utf-8")
@@ -237,7 +236,6 @@ def test_live_mcp_session_fail_to_pass_rescan_and_failure_preservation(
     cache = tmp_path / "cache"
     monkeypatch.setenv("XDG_CACHE_HOME", str(cache))
     monkeypatch.setattr(core_binary, "locate_core", lambda: release_core)
-    monkeypatch.setattr(core_contract, "locate_core", lambda: release_core)
 
     with ExitStack() as lease:
         active, resolved_root, fingerprint = explorer_mcp._live_session(root, None, False, lease)
@@ -317,7 +315,7 @@ def test_real_stdio_mcp_session_fail_to_pass_rescan(tmp_path: Path, release_core
     async def drive() -> None:
         transport = StdioTransport(
             sys.executable,
-            ["-m", "archkeel.explorer_mcp", "--root", str(root)],
+            ["-m", "archkeel.explorer.mcp", "--root", str(root)],
             cwd=str(root),
             env=env,
         )

@@ -7,11 +7,11 @@ import json
 import sqlite3
 from pathlib import Path
 
+from archkeel.explorer.map.layout import map_layout
+from archkeel.explorer.map.views import _projected
+from archkeel.explorer.query.dispatch import populate, query
 from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
-from archkeel.explorer_map import _projected
-from archkeel.explorer_map_layout import map_layout
-from archkeel.explorer_queries import populate, query
-from archkeel.explorer_verdict import VerdictRows
+from archkeel.explorer.verification.finding import VerdictRows
 
 
 def test_verified_part_layer_order_keeps_declared_rank(tmp_path: Path) -> None:
@@ -88,7 +88,7 @@ def test_verified_conflicting_layer_orders_do_not_invent_rank(tmp_path: Path) ->
 
 
 def test_conflicting_part_order_does_not_inherit_system_rank() -> None:
-    from archkeel.explorer_layers import layer_orders, scope_order
+    from archkeel.explorer.map.layers import layer_orders, scope_order
 
     with sqlite3.connect(":memory:") as db:
         db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
@@ -104,7 +104,7 @@ def test_conflicting_part_order_does_not_inherit_system_rank() -> None:
 
 
 def test_target_conflicting_layer_orders_do_not_invent_rank(tmp_path: Path) -> None:
-    from archkeel.explorer_queries import ContractRevision
+    from archkeel.explorer.records.rows import ContractRevision
 
     topology = {
         "version": 1,
