@@ -1,6 +1,6 @@
 # AD-2231: A literal resource anchor is an import edge, and a literal availability probe is no site
 
-**Status.** Proposed by the author of #2231. The owner accepts or rejects it in the review.
+**Status.** Owner decision. The architect accepted it in the review of #2828, 17 December 2026.
 It extends [AD-472](ad-472-a-direct-literal-import-call-is-a-python-import-edge.md) and
 [AD-3612](ad-3612-observe-python-resource-lookups-at-use.md). It answers item 3 of
 [AD-3924](ad-3924-an-import-table-read-is-an-exact-site-until-its-receiver-is-proved.md) for two
