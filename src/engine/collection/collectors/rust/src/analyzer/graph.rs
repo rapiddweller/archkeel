@@ -291,6 +291,8 @@ fn stitch(
     let mut stitched: Vec<(String, ra_ap_ide_db::base_db::CrateBuilderId)> = Vec::new();
     for (name, origin, deps) in SYSROOT {
         let Some(file) = sysroot_files(&mut tree, files, &mut set, name) else {
+            // The files queued so far need a source root, or the analysis host panics.
+            roots.push(SourceRoot::new_library(set));
             return Vec::new();
         };
         let id = graph.add_crate_root(

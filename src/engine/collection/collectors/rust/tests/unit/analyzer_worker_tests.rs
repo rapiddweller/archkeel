@@ -80,3 +80,28 @@ fn each_failure_of_the_worker_names_its_cause() {
         "no plan"
     );
 }
+
+/// A descendant that keeps the pipes open cannot hold the scan past the time limit.
+#[test]
+fn a_descendant_of_the_worker_cannot_hold_the_scan() {
+    let started = Instant::now();
+    let timed_out = run_within(
+        &shell("sleep 30 & sleep 30"),
+        &plan("/x"),
+        Duration::from_millis(200),
+    );
+    assert_eq!(
+        timed_out,
+        Err("the worker exceeded the time limit of 200ms".to_owned())
+    );
+    let ended = run_within(
+        &shell("cat >/dev/null; sleep 30 &"),
+        &plan("/x"),
+        Duration::from_millis(200),
+    );
+    assert_eq!(
+        ended,
+        Err("a process of the worker kept its output open past the time limit".to_owned())
+    );
+    assert!(started.elapsed() < Duration::from_secs(10));
+}

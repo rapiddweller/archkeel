@@ -7,7 +7,7 @@
 
 use std::io::{Read, Write};
 use std::process::{Child, Command, ExitStatus, Stdio};
-use std::thread::ScopedJoinHandle;
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
@@ -26,6 +26,8 @@ pub(super) struct Worked {
 /// The time budget of the worker. The ArchKeel engine needs about 20 s in a release build.
 const TIME_LIMIT: Duration = Duration::from_secs(600);
 const POLL: Duration = Duration::from_millis(20);
+/// How long the collector still reads a worker that ended at its time limit.
+const GRACE: Duration = Duration::from_secs(1);
 /// The end of the standard error of a failed worker that the cause quotes.
 const STDERR_TAIL: usize = 1024;
 
@@ -43,6 +45,7 @@ pub(super) fn run_within(
         .split_first()
         .ok_or_else(|| "no worker command".to_owned())?;
     let input = serde_json::to_vec(plan).map_err(|why| format!("cannot write the plan: {why}"))?;
+    let deadline = Instant::now() + limit;
     let mut child = Command::new(program)
         .args(arguments)
         .stdin(Stdio::piped())
@@ -56,29 +59,31 @@ pub(super) fn run_within(
         stop(&mut child);
         return Err("the worker has no pipes".to_owned());
     };
-    std::thread::scope(|scope| {
-        // A worker that stops early closes its input: the write error is not the cause.
-        scope.spawn(move || stdin.write_all(&input));
-        let output = scope.spawn(move || read_all(stdout));
-        let errors = scope.spawn(move || read_all(stderr));
-        let status = wait(&mut child, limit);
-        let output = joined(output)?;
-        let errors = joined(errors).unwrap_or_default();
-        let status = status?;
-        if !status.success() {
-            return Err(format!("the worker stopped ({status}){}", tail(&errors)));
-        }
-        serde_json::from_slice::<Result<Worked, String>>(&output)
-            .map_err(|why| format!("cannot read the worker reply: {why}"))?
-    })
+    // The pipe threads are detached: a descendant of the worker can keep a pipe open after the
+    // worker ends, and the time limit must still hold. A write error is never the cause.
+    std::thread::spawn(move || stdin.write_all(&input));
+    let output = drain(stdout);
+    let errors = drain(stderr);
+    let status = wait(&mut child, deadline, limit)?;
+    if !status.success() {
+        let errors = received(&errors, GRACE).unwrap_or_default();
+        return Err(format!("the worker stopped ({status}){}", tail(&errors)));
+    }
+    let output = received(
+        &output,
+        deadline
+            .saturating_duration_since(Instant::now())
+            .max(GRACE),
+    )?;
+    serde_json::from_slice::<Result<Worked, String>>(&output)
+        .map_err(|why| format!("cannot read the worker reply: {why}"))?
 }
 
-fn wait(child: &mut Child, limit: Duration) -> Result<ExitStatus, String> {
-    let started = Instant::now();
+fn wait(child: &mut Child, deadline: Instant, limit: Duration) -> Result<ExitStatus, String> {
     loop {
         match child.try_wait() {
             Ok(Some(status)) => return Ok(status),
-            Ok(None) if started.elapsed() >= limit => {
+            Ok(None) if Instant::now() >= deadline => {
                 stop(child);
                 return Err(format!("the worker exceeded the time limit of {limit:?}"));
             }
@@ -96,17 +101,31 @@ fn stop(child: &mut Child) {
     let _ = child.wait();
 }
 
-fn read_all(mut pipe: impl Read) -> Result<Vec<u8>, String> {
-    let mut bytes = Vec::new();
-    pipe.read_to_end(&mut bytes)
-        .map_err(|why| format!("cannot read the worker: {why}"))?;
-    Ok(bytes)
+/// Read a pipe to its end on a detached thread.
+fn drain(mut pipe: impl Read + Send + 'static) -> Receiver<Result<Vec<u8>, String>> {
+    let (sender, receiver) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let read = pipe
+            .read_to_end(&mut bytes)
+            .map(|_| bytes)
+            .map_err(|why| format!("cannot read the worker: {why}"));
+        let _ = sender.send(read);
+    });
+    receiver
 }
 
-fn joined(handle: ScopedJoinHandle<'_, Result<Vec<u8>, String>>) -> Result<Vec<u8>, String> {
-    handle
-        .join()
-        .map_err(|_| "the worker reader stopped".to_owned())?
+fn received(
+    receiver: &Receiver<Result<Vec<u8>, String>>,
+    within: Duration,
+) -> Result<Vec<u8>, String> {
+    match receiver.recv_timeout(within) {
+        Ok(read) => read,
+        Err(RecvTimeoutError::Timeout) => {
+            Err("a process of the worker kept its output open past the time limit".to_owned())
+        }
+        Err(RecvTimeoutError::Disconnected) => Err("the worker reader stopped".to_owned()),
+    }
 }
 
 /// The last lines of the standard error, as one line.

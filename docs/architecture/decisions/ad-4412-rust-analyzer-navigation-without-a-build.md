@@ -50,6 +50,8 @@ AD-4407 measured 0 of 404 sampled Rust call lines without a build, and 404 with 
    `rust-analyzer 0.0.372: <outcome>`: `no definition`, `definition outside the scanned files`,
    `definition is not one scanned function`, or `several definitions`. Several scanned
    definitions give several candidates for one call. The Explorer query links none of them.
+   One scanned definition next to a definition outside the scan or a definition that is not a
+   function gives no candidate: one candidate reads as a unique link.
 7. **Selectable.** The core request field `rust_navigation` (only with `code_index`) selects the
    analyzer. It is off by default. Without it the collector does no extra work.
 8. **Crash isolation.** rust-analyzer runs in a worker process: the core binary with the argument
@@ -59,10 +61,14 @@ AD-4407 measured 0 of 404 sampled Rust call lines without a build, and 404 with 
    - Limits: 600 s for the worker (`analyzer/worker.rs`), and 4 GiB of heap
      (`NAVIGATION_MEMORY_BYTES`). The core enforces the memory limit with a limited global
      allocator (`cap`). The allocator has no limit outside the worker.
+   - The pipes of the worker are read on detached threads. A descendant of the worker that keeps
+     a pipe open cannot hold the scan past the time limit.
    - A crash, a panic, a signal, the time limit, the memory limit or an unreadable reply becomes
      `Rust navigation failed: <cause>`. The cause is the exit status and the end of the standard
      error of the worker. A missing `rust-src` becomes `rust-analyzer has no standard library
      sources: calls on its types stay unresolved`.
+   - A `rust-src` with `core` but without `alloc` or `std` loads no standard library. The local
+     calls still link.
    - These texts go to `coverage.source_call_limitations`, and the part states
      `source_calls: partial`. They are not collection gaps. Eval reads neither, so no verdict
      depends on them. Without a limitation a selected analyzer states `source_calls: complete`.
@@ -145,8 +151,11 @@ links the `cfg(test)` variant of `now()`, because its graph enables `cfg(test)`.
   a `dyn` call to the trait declaration, no candidate without selection, each outcome reason,
   definition and call evidence, two runs give the same candidates, and the pin of the producer.
   A missing library and a failed worker are limitations: the calls and the gaps stay the same as
-  without the analyzer.
+  without the analyzer. A partial `rust-src` keeps the local links. One scanned definition next
+  to an outside or a non-function definition gives no candidate; the test changes real answers of
+  rust-analyzer for this.
 - `collection/collectors/rust/tests/unit/analyzer_worker_tests.rs`: the worker gets the plan and
   its answers arrive unchanged. The time limit stops a worker. Each failure names its cause: no
-  command, no executable, an unreadable reply, a signal, and an error reply.
+  command, no executable, an unreadable reply, a signal, and an error reply. A descendant that
+  keeps the pipes open cannot hold the scan.
 - `tests/test_explorer_call_paths.py`: a limitation reaches the stored coverage of the Explorer.

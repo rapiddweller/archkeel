@@ -139,8 +139,10 @@ impl Builder {
                 })
                 .collect();
             let outcome = Outcome::of(found.len(), answer.local.len(), answer.outside);
-            for target in found {
-                candidates.push(self.candidate(row, target));
+            // One candidate reads as a unique link. Next to definitions that a candidate cannot
+            // name, the call keeps only its reason, so the ambiguity stays visible.
+            if outcome.is_none() || found.len() > 1 {
+                candidates.extend(found.into_iter().map(|target| self.candidate(row, target)));
             }
             if let Some(outcome) = outcome {
                 outcomes.push((row, outcome));

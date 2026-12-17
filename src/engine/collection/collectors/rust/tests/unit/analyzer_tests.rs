@@ -306,3 +306,110 @@ fn the_worker_entry_answers_an_error_for_a_bad_plan() {
         Err("rust-analyzer needs an absolute scan root".to_owned())
     );
 }
+
+/// Collect with the real answers of rust-analyzer for this fixture, after `change`.
+#[cfg(unix)]
+fn with_answers(name: &str, change: impl FnOnce(&mut super::query::Answer)) -> Collected {
+    let dir = std::env::temp_dir().join(format!("archkeel-analyzer-{}-{name}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let plan = dir.join("plan.json");
+    let reply = dir.join("reply.json");
+    let shell = |script: String| Some(vec!["sh".to_owned(), "-c".to_owned(), script]);
+    let capture = format!("cat > '{}'; exit 1", plan.display());
+    index(
+        &files(),
+        Some(RustAnalyzer {
+            library: None,
+            worker: shell(capture),
+        }),
+    );
+    let answered = super::navigation_worker(&std::fs::read(&plan).unwrap());
+    let mut worked: super::Worked = serde_json::from_slice::<Result<_, String>>(&answered)
+        .unwrap()
+        .unwrap();
+    let helper = worked
+        .answers
+        .iter_mut()
+        .find(|answer| answer.local.iter().any(|(_, name)| name == "helper"))
+        .unwrap();
+    change(helper);
+    std::fs::write(
+        &reply,
+        serde_json::to_vec(&Ok::<_, String>(&worked)).unwrap(),
+    )
+    .unwrap();
+    let answer = format!("cat >/dev/null; cat '{}'", reply.display());
+    let facts = index(
+        &files(),
+        Some(RustAnalyzer {
+            library: None,
+            worker: shell(answer),
+        }),
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+    facts
+}
+
+/// One scanned definition next to a definition that no candidate can name is not a unique link.
+#[cfg(unix)]
+#[test]
+fn one_scanned_definition_next_to_another_definition_gives_no_candidate() {
+    let unchanged = with_answers("same", |_| {});
+    assert_eq!(
+        names(&unchanged),
+        names(&index(
+            &files(),
+            Some(RustAnalyzer {
+                library: None,
+                worker: None
+            })
+        ))
+    );
+    assert!(names(&unchanged)
+        .iter()
+        .any(|(expression, _)| expression == "helper"));
+    let several = format!("no compiler call evidence; {PRODUCER}: several definitions");
+    let outside = with_answers("outside", |answer| answer.outside += 1);
+    let local = with_answers("local", |answer| {
+        answer.local.push((
+            ("crates/base/src/lib.rs".to_owned(), 1, 0),
+            "Reader".to_owned(),
+        ));
+    });
+    for facts in [&outside, &local] {
+        assert_eq!(reason(facts, "helper"), [several.as_str()]);
+        let expected: Vec<_> = names(&unchanged)
+            .into_iter()
+            .filter(|(expression, _)| expression != "helper")
+            .collect();
+        assert_eq!(names(facts), expected);
+    }
+}
+
+/// A `rust-src` without `alloc` loads no standard library, and the local calls still link.
+#[test]
+fn a_partial_standard_library_leaves_the_local_links() {
+    let library = std::env::temp_dir().join(format!(
+        "archkeel-analyzer-{}-core-only",
+        std::process::id()
+    ));
+    std::fs::create_dir_all(library.join("core/src")).unwrap();
+    std::fs::write(library.join("core/src/lib.rs"), "pub mod marker {}\n").unwrap();
+    let partial = index(
+        &files(),
+        Some(RustAnalyzer {
+            library: Some(library.to_string_lossy().into_owned()),
+            worker: None,
+        }),
+    );
+    std::fs::remove_dir_all(&library).unwrap();
+    let none = index(
+        &files(),
+        Some(RustAnalyzer {
+            library: None,
+            worker: None,
+        }),
+    );
+    assert_eq!(names(&partial), names(&none));
+    assert_eq!(partial.navigation_limitations, [super::NO_LIBRARY]);
+}
