@@ -596,7 +596,9 @@ Target and pinned sessions do not expose these tools.
 1. Call `code_search(text="calculate")`. Keep the snapshot and definition ID.
 2. Call `call_paths(symbol=id, snapshot=snapshot, direction="in")` for callers.
    Use `direction="out"` for callees. A row with `symbol.is_test=true` identifies
-   a test. Read the ordered call sites and their source references.
+   a test. Each direct call gets a row, including a recursive call.
+   For indirect calls, read one shortest path per definition. Check the
+   resolution of each step. A source candidate does not prove a runtime call.
 3. Call `code_source(snapshot=snapshot, reference=reference)` for a checked
    excerpt. Repeat the search if the worktree changed.
 4. Call `change_impact()` to compare HEAD with the working tree. Inspect
