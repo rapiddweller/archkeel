@@ -11,6 +11,7 @@ import stat
 import sys
 import time
 from collections.abc import Callable, Mapping
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TypeAlias
 
@@ -115,20 +116,46 @@ def fingerprint(
         ":(exclude,glob).archkeel/stories/*.story.json",
         ":(exclude).archkeel.draft.json",
     )
-    state = identity(project.path, pathspec=inputs)
+    allow_build = build_allowed()
+    known = _DIGESTS
+    kept: dict[Path, tuple[Stamp, str]] = {}
+    # Git refreshes its index independently of the content checks. Wait for both before publication.
+    with ThreadPoolExecutor(max_workers=1) as worker:
+        pending = worker.submit(
+            _source_digests, project, inputs, system, discovery and allow_build, known, kept
+        )
+        state = identity(project.path, pathspec=inputs)
     if state is None:
         raise CoreError("the Explorer needs a Git work tree with a commit")
+    digests = pending.result()
+    source = hashlib.sha256(json.dumps([state[1], digests], sort_keys=True).encode()).hexdigest()
+    core = _digest_of(binary, binary.lstat(), known, kept)
+    # Publish the finished table in one step, so a parallel call never reads a half-built one.
+    # Only the files of this call stay, so the table cannot outgrow the work tree.
+    _DIGESTS = kept
+    # Include system scope in the identity so a part scan never collides with a full-system scan.
+    contract = hashlib.sha256(
+        json.dumps([project.config, core, discovery, allow_build, system]).encode()
+    ).hexdigest()
+    return SnapshotIdentity(state[0], contract, source), digests
+
+
+def _source_digests(
+    project: ProjectRoot,
+    inputs: tuple[str, ...],
+    system: bool,
+    include_locks: bool,
+    known: dict[Path, tuple[Stamp, str]],
+    kept: dict[Path, tuple[Stamp, str]],
+) -> dict[str, str]:
     files = tracked_and_unignored(project.path, pathspec=inputs) | {Path(project.config)}
     if system:
         files.add(Path(CONNECTORS))
-    allow_build = build_allowed()
-    if discovery and allow_build:
+    if include_locks:
         files.update(
             path.with_name(CARGO_LOCK) for path in list(files) if path.name == CARGO_MANIFEST
         )
     digests: dict[str, str] = {}
-    known = _DIGESTS
-    kept: dict[Path, tuple[Stamp, str]] = {}
     total = 0
     for name in sorted(files):
         file = project.path / name
@@ -152,16 +179,7 @@ def fingerprint(
             digests[name.as_posix()] = "directory"
         else:
             raise CoreError("the Explorer snapshot contains an unsupported file")
-    source = hashlib.sha256(json.dumps([state[1], digests], sort_keys=True).encode()).hexdigest()
-    core = _digest_of(binary, binary.lstat(), known, kept)
-    # Publish the finished table in one step, so a parallel call never reads a half-built one.
-    # Only the files of this call stay, so the table cannot outgrow the work tree.
-    _DIGESTS = kept
-    # Include system scope in the identity so a part scan never collides with a full-system scan.
-    contract = hashlib.sha256(
-        json.dumps([project.config, core, discovery, allow_build, system]).encode()
-    ).hexdigest()
-    return SnapshotIdentity(state[0], contract, source), digests
+    return digests
 
 
 def current_identity(
