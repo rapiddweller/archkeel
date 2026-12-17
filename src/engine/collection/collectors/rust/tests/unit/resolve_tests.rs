@@ -11,6 +11,7 @@ use crate::manifest::Manifest;
 
 fn krate() -> Crate {
     let manifest = Manifest {
+        paths: Default::default(),
         package: "my-app".to_owned(),
         lib_name: None,
         lib_path: None,

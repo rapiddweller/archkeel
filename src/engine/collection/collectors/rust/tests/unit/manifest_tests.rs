@@ -9,7 +9,7 @@ use crate::toml::parse;
 
 fn manifest(text: &str, workspace: &str) -> Manifest {
     let workspace = workspace_dependencies(&parse(workspace).unwrap());
-    read(&parse(text).unwrap(), &workspace).unwrap()
+    read(&parse(text).unwrap(), &workspace, ("app", Some(""))).unwrap()
 }
 
 #[test]
@@ -43,7 +43,7 @@ fn a_dependency_has_the_name_that_source_writes() {
 fn a_virtual_workspace_has_no_package() {
     let table = parse("[workspace]\nmembers = [\"a\"]\n").unwrap();
     assert!(is_workspace(&table));
-    assert!(read(&table, &Table::new()).is_none());
+    assert!(read(&table, &Table::new(), ("", None)).is_none());
 }
 
 #[test]
@@ -151,4 +151,23 @@ fn a_workspace_dependency_without_an_entry_is_unknown_and_not_remote() {
         found.unknown,
         ["A dependency of the workspace has no entry in [workspace.dependencies]: lost"]
     );
+}
+
+/// A `path` names a directory from the crate, an inherited path from the workspace. Two paths for
+/// one package name no directory; a path that leaves the source tree names none.
+#[test]
+fn a_path_dependency_names_its_directory_from_the_crate_or_the_workspace() {
+    let found = manifest(
+        "[package]\nname = \"app\"\n[dependencies]\nnear = { path = \"../near\" }\n\
+         shared = { workspace = true }\nfar = { path = \"../../out\" }\nreg = \"1\"\n\
+         [dev-dependencies]\ntwice = { path = \"../one\" }\n[build-dependencies]\n\
+         twice = { path = \"../two\" }\n",
+        "[workspace.dependencies]\nshared = { path = \"libs/shared\" }\n",
+    );
+    let expected = BTreeMap::from([
+        ("near".to_owned(), Some("near".to_owned())),
+        ("shared".to_owned(), Some("libs/shared".to_owned())),
+        ("twice".to_owned(), None),
+    ]);
+    assert_eq!(found.paths, expected);
 }

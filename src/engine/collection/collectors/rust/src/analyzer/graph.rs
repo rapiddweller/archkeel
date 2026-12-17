@@ -50,7 +50,8 @@ struct PlanCrate {
     features: Vec<String>,
     proc_macro: bool,
     roots: Vec<PlanRoot>,
-    /// Each workspace dependency: the crate name in this crate and the package it names.
+    /// Each dependency on a scanned member (`Workspace::member_of`): the crate name in this crate
+    /// and the package it names.
     dependencies: Vec<(String, String)>,
 }
 
@@ -102,7 +103,11 @@ pub(super) fn plan(
             Some((rel.to_owned(), text))
         })
         .collect();
-    let crates = workspace.crates.iter().map(plan_crate).collect();
+    let crates = workspace
+        .crates
+        .iter()
+        .map(|krate| plan_crate(krate, workspace))
+        .collect();
     Plan {
         root: root.to_owned(),
         library: library.map(str::to_owned),
@@ -111,7 +116,7 @@ pub(super) fn plan(
     }
 }
 
-fn plan_crate(krate: &Crate) -> PlanCrate {
+fn plan_crate(krate: &Crate, workspace: &Workspace) -> PlanCrate {
     let manifest = &krate.manifest;
     PlanCrate {
         ident: krate.ident.clone(),
@@ -132,7 +137,7 @@ fn plan_crate(krate: &Crate) -> PlanCrate {
         dependencies: manifest
             .dependencies
             .iter()
-            .filter(|(_, package)| !manifest.remote.contains(*package))
+            .filter(|(_, package)| workspace.member_of(krate, package).is_some())
             .map(|(key, package)| (crate::manifest::ident(key), package.clone()))
             .collect(),
     }

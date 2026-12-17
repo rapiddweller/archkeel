@@ -217,6 +217,18 @@ impl Workspace {
         self.primaries.get(package)?.as_ref()
     }
 
+    /// The module and file that `krate` reaches through its dependency `package`: only the
+    /// scanned member at the directory that its manifest names. A path outside the scan, a
+    /// registry entry or a path that the scan does not hold is no member.
+    pub(crate) fn member_of(&self, krate: &Crate, package: &str) -> Option<&Root> {
+        let dir = krate.manifest.paths.get(package)?.as_deref()?;
+        self.crates
+            .iter()
+            .find(|member| member.dir == dir && member.ident == package)?
+            .primary
+            .as_ref()
+    }
+
     /// Add the package of one manifest, with the edition and the dependencies of its workspace.
     fn member(
         &mut self,
@@ -231,7 +243,9 @@ impl Workspace {
             .as_ref()
             .map(|above| manifest::workspace_dependencies(&above.table))
             .unwrap_or_default();
-        let Some(mut read) = manifest::read(&parsed.table, &dependencies) else {
+        let workspace_dir = above.as_ref().map(|above| above.dir.as_str());
+        let Some(mut read) = manifest::read(&parsed.table, &dependencies, (dir, workspace_dir))
+        else {
             return;
         };
         if read.edition.is_none() {

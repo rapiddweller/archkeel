@@ -264,3 +264,65 @@ fn a_root_that_the_manifest_names_and_the_listing_lacks_is_a_problem() {
         ["The manifest names a source file that the scan did not list: target/lib.rs"]
     );
 }
+
+const BESIDE: &[(&str, &str)] = &[
+    (
+        "crates/Cargo.toml",
+        "[workspace]\nmembers = [\"app\", \"base\", \"near\", \"shared\"]\n\
+         [workspace.dependencies]\nshared = { path = \"shared\" }\n",
+    ),
+    ("crates/base/Cargo.toml", "[package]\nname = \"base\"\n"),
+    ("crates/base/src/lib.rs", "pub fn f() {}\n"),
+    ("crates/shared/Cargo.toml", "[package]\nname = \"shared\"\n"),
+    ("crates/shared/src/lib.rs", "pub fn g() {}\n"),
+    (
+        "crates/app/Cargo.toml",
+        "[package]\nname = \"app\"\n[dependencies]\nbase = { path = \"../../external/base\" }\n\
+         shared = { workspace = true }\n",
+    ),
+    ("crates/app/src/lib.rs", "use base::f;\nuse shared::g;\n"),
+    (
+        "crates/near/Cargo.toml",
+        "[package]\nname = \"near\"\n[dependencies]\nbase = { path = \"../base\" }\n",
+    ),
+    ("crates/near/src/lib.rs", "use base::f;\n"),
+];
+
+/// A dependency reaches a scanned member only at the directory that its manifest names. A path
+/// outside the scan names another crate, also when a member has the same name.
+#[test]
+fn a_dependency_reaches_the_member_at_the_directory_that_its_manifest_names() {
+    let workspace = found(BESIDE);
+    let krate = |name: &str| {
+        workspace
+            .crates
+            .iter()
+            .find(|krate| krate.manifest.package == name)
+            .unwrap()
+    };
+    assert!(workspace.member_of(krate("app"), "base").is_none());
+    assert!(workspace.member_of(krate("app"), "shared").is_some());
+    assert!(workspace.member_of(krate("near"), "base").is_some());
+}
+
+/// The import of the outside `base` is external; the one of the member `base` is local.
+#[test]
+fn an_import_through_an_outside_path_is_external() {
+    let facts = crate::collect::tests::run(BESIDE, false);
+    let mut targets: Vec<String> = facts
+        .imports
+        .iter()
+        .filter_map(|row| {
+            let data = archkeel_facts::ImportFact::data(row.payload());
+            data.specifier.as_deref()?.starts_with("base::").then(|| {
+                format!(
+                    "{} -> {}",
+                    data.source_package.as_str(),
+                    data.target_package.as_str()
+                )
+            })
+        })
+        .collect();
+    targets.sort();
+    assert_eq!(targets, ["ns.app -> base", "ns.near -> ns.base"]);
+}
