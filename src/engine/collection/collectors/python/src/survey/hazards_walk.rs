@@ -18,11 +18,14 @@ use super::super::hazards_names::{
     above, attribute_trojan_horse, first_hazard, hazard, module_hazard, BUILTIN_TROJAN_HORSES,
     DYNAMIC, IMPORT_FUNCTIONS, IMPORT_SYSTEM, TROJAN_HORSE_STRINGS,
 };
-use super::super::literal::Loader;
 use super::super::module_scopes::{Kind, Scope};
 use super::bind::imported;
 use super::{annotation, comprehension, namespace, reexport, reflect, trojan_horse};
 
+#[path = "hazards_walk_calls.rs"]
+mod calls;
+#[path = "hazards_walk_keys.rs"]
+mod keys;
 #[path = "hazards_walk_state.rs"]
 mod state;
 pub(super) use state::Walk;
@@ -42,51 +45,6 @@ impl Walk<'_> {
         self.visit_expr(&node.body);
         self.loader_scopes.pop();
         self.locals.pop();
-    }
-
-    /// `getattr(name, "attr")` and `getattr(name, "attr", default)` with a literal attribute that
-    /// is no trojan horse string read the one attribute `name.attr` (AD-530). Other forms: as before.
-    fn literal_getattr(&mut self, call: &ruff_python_ast::ExprCall) -> bool {
-        let args = &call.arguments.args;
-        let named = matches!(&*call.func, Expr::Name(f) if f.id.as_str() == "getattr");
-        let (Some(Expr::Name(root)), Some(attribute)) = (args.first(), args.get(1)) else {
-            return false;
-        };
-        if !named
-            || !(2..=3).contains(&args.len())
-            || !call.arguments.keywords.is_empty()
-            || self.local("getattr")
-            || self.getattr_bound
-            || self.bound.contains_key("getattr")
-        {
-            return false;
-        }
-        let loader = Loader::ALL
-            .into_iter()
-            .find(|loader| self.loader_module(root.id.as_str(), *loader));
-        let Expr::StringLiteral(attr) = attribute else {
-            if let Some(loader) = loader {
-                let qualified = format!("{}.{}", loader.module(), loader.member());
-                self.push(DYNAMIC, &qualified, call);
-            }
-            return false;
-        };
-        let attribute = attr.value.to_str();
-        let named_loader = loader.is_some_and(|loader| attribute == loader.member());
-        if !named_loader
-            && (TROJAN_HORSE_STRINGS.contains(&attribute) || comprehension::reflective(attribute))
-        {
-            return false;
-        }
-        let id = root.id.as_str();
-        if !self.local(id) {
-            let first = |origin: String| first_hazard(origin, &[attr.value.to_str()]);
-            if let Some((kind, name)) = self.origins(id).into_iter().find_map(first) {
-                self.push(kind, &name, call);
-            }
-        }
-        args.iter().skip(2).for_each(|item| self.visit_expr(item));
-        true
     }
 
     fn name(&mut self, id: &str, expr: &Expr) {
@@ -174,7 +132,10 @@ impl Walk<'_> {
                     self.visit_expr(&keyword.value);
                 }
             }
-            None if !reflect::code(expr, self.bound) && self.literal_getattr(call) => {}
+            None if !reflect::code(expr, self.bound) && self.literal_getattr(call) => {
+                let default = call.arguments.args.iter().skip(2);
+                default.for_each(|item| self.visit_expr(item));
+            }
             None => {
                 if matches!(&*call.func, Expr::Name(name)
                     if name.id.as_str() == "__import__" && self.local(name.id.as_str()))
@@ -333,6 +294,12 @@ impl Walk<'_> {
                 node.value.iter().for_each(|value| self.visit_expr(value));
                 return;
             }
+            Stmt::For(node) if self.key_read(&node.iter, node.is_async) => {
+                self.visit_expr(&node.target);
+                self.visit_body(&node.body);
+                self.visit_body(&node.orelse);
+                return;
+            }
             Stmt::TypeAlias(node) => {
                 self.visit_expr(&node.name);
                 node.type_params
@@ -407,6 +374,14 @@ impl<'a> Visitor<'a> for Walk<'_> {
         self.stmts.pop();
     }
 
+    fn visit_comprehension(&mut self, node: &'a ruff_python_ast::Comprehension) {
+        if !self.key_read(&node.iter, node.is_async) {
+            self.visit_expr(&node.iter);
+        }
+        self.visit_expr(&node.target);
+        node.ifs.iter().for_each(|test| self.visit_expr(test));
+    }
+
     fn visit_type_param(&mut self, param: &'a ruff_python_ast::TypeParam) {
         for expr in crate::survey::annotation_forms::parameter_types(param) {
             self.visit_annotation(expr);
@@ -439,7 +414,9 @@ impl<'a> Visitor<'a> for Walk<'_> {
             annotation::Text::Opaque => self.push_text(DYNAMIC, "annotation", expr),
         }
         if let Some((first, rest, targets, values)) = comprehension::parts(expr) {
-            self.visit_expr(&first.iter);
+            if !self.key_read(&first.iter, first.is_async) {
+                self.visit_expr(&first.iter);
+            }
             self.locals.push((targets, HashSet::new(), false));
             self.loader_scopes
                 .push(Scope::comprehension(std::iter::once(first).chain(rest)));
@@ -455,7 +432,9 @@ impl<'a> Visitor<'a> for Walk<'_> {
             Expr::Lambda(node) => self.lambda(node),
             Expr::Call(call) => {
                 self.calls.push(call.range());
-                self.call(expr, call);
+                if !self.anchor(expr, call) {
+                    self.call(expr, call);
+                }
                 self.calls.pop();
             }
             Expr::Subscript(_) if reflect::code(expr, self.bound) => {
@@ -463,6 +442,11 @@ impl<'a> Visitor<'a> for Walk<'_> {
                 visitor::walk_expr(self, expr);
             }
             Expr::Attribute(_) => self.chain(expr),
+            Expr::Compare(node) if self.availability_probe(node) => {}
+            Expr::Compare(node) if self.key_membership(node) => {
+                let left = node.operands.iter().take(1);
+                left.for_each(|operand| self.visit_expr(operand));
+            }
             Expr::Subscript(node) if self.annotation && !self.proof.shadowed_typing => {
                 self.visit_expr(&node.value);
                 match arguments(node, &self.loader_scopes) {

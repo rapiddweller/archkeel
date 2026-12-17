@@ -122,6 +122,8 @@ test("review and grouped findings decoders validate contract shapes strictly", (
   assert.throws(() => decodeReviewResponse({ ...validReview, interface_implementations: [{ ...evidence, source_evidence: "proven" }] }));
   assert.throws(() => decodeReviewResponse({ ...validReview, interface_implementations: [{ ...evidence, violation_sites: -1 }] }));
   assert.throws(() => decodeReviewResponse({ ...validReview, interface_operation_status: "pass" }));
+  assert.equal(decodeReviewResponse({ ...validReview, interface_implementations_total: 3 }).interface_implementations_total, 3);
+  assert.throws(() => decodeReviewResponse({ ...validReview, interface_implementations_total: -1 }));
 
   assert.throws(() => decodeReviewResponse({
     ...validReview,

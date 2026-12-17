@@ -187,15 +187,11 @@ fn a_class_attribute_named_code_keeps_the_dynamic_import_gap() {
 }
 
 #[test]
-fn a_read_of_sys_path_keeps_the_import_system_window() {
+fn a_subscript_of_sys_path_keeps_the_import_system_window() {
+    // AD-2087: a loop over `sys.path` is no site (`hazards_key_read_tests.rs`).
     for source in [
-        "import sys\nx = [p for p in sys.path if p]\n",
-        "import sys\nx = {p: 1 for p in sys.path}\n",
-        "import sys\nx = [a for b in c for a in sys.path]\n",
-        "import sys\nfor p in sys.path:\n    print(p)\n",
         "import sys\nx = sys.path[0]\n",
         "import sys\nx = sys.path[:1]\n",
-        "import sys\ndef f():\n    return [p for p in sys.path]\n",
     ] {
         assert!(has(source, IMPORT_SYSTEM), "{source}");
     }

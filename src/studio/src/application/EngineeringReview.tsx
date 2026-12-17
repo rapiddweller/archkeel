@@ -286,6 +286,8 @@ function Questions({ workspace, onMap, onInterfaces, onAtlas, onScenarios, onVer
         <CopyMcp name="engineering_review" args={{snapshot, view: "catalog", question: question.id}} label="Copy MCP request" />
         {measured && action !== onVerify && <button type="button" onClick={onVerify}>Verification details</button>}
       </div>
+      {question.view === "Scenarios" && <p>Open a checked story and select Transitions. Each step shows its checked
+        static call, claim, missing evidence and runtime observation separately.</p>}
       <p>Paste the request into an agent connected to this ArchKeel snapshot. Ask it to investigate the question and cite source locations.</p>
       <h3>Related checks</h3>
       {error && <p role="alert">{error} <button type="button" onClick={nextCursor ? loadMore : retry}>Retry</button></p>}

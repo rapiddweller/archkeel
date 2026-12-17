@@ -16,6 +16,62 @@ use crate::survey::binders::named_call;
 use crate::survey::support::Construct;
 
 impl Walk<'_> {
+    /// Keep a callable name that escapes a recorded call site as a hidden use.
+    pub(super) fn name(&mut self, expr: &Expr, id: &str) {
+        if self.consumed.contains(&expr.range()) {
+            return;
+        }
+        if let Some(construct) = builtin_construct(id) {
+            self.rows.hide(construct, expr);
+        }
+        let aliases: Vec<_> = self
+            .aliases
+            .callable_names
+            .iter()
+            .filter_map(|(name, construct, _, _)| (name == id).then_some(*construct))
+            .collect();
+        for construct in aliases {
+            self.rows.hide(construct, expr);
+        }
+        if id == "__dict__" {
+            self.rows.hide(Construct::DunderDict, expr);
+        }
+        if matches!(id, "__import__" | "import_module")
+            || self.aliases.loaders.contains(id)
+            || self.aliases.importlib.contains(id)
+        {
+            self.rows.hide(Construct::DynamicImport, expr);
+        }
+        if id == "cast" || self.aliases.cast.contains(id) || self.aliases.typing.contains(id) {
+            self.rows.hide(Construct::Cast, expr);
+        }
+    }
+
+    /// Keep an attribute that escapes a recorded call site as a hidden use.
+    pub(super) fn attribute(&mut self, expr: &Expr, node: &ruff_python_ast::ExprAttribute) {
+        if let Expr::Name(base) = &*node.value {
+            let id = base.id.as_str();
+            let namespace = self.aliases.typing.contains(id) || self.aliases.importlib.contains(id);
+            // A dunder attribute reads the module namespace and leaves a hidden use.
+            let dunder = node.attr.as_str().starts_with("__") && node.attr.as_str().ends_with("__");
+            if namespace && !dunder {
+                self.consumed.insert(node.value.range());
+            }
+        }
+        let attr = node.attr.as_str();
+        if !self.consumed.contains(&expr.range()) {
+            if attr == "cast" {
+                self.rows.hide(Construct::Cast, expr);
+            }
+            if matches!(attr, "import_module" | "__import__") {
+                self.rows.hide(Construct::DynamicImport, expr);
+            }
+            if let Some(construct) = builtin_construct(attr) {
+                self.rows.hide(construct, expr);
+            }
+        }
+    }
+
     pub(super) fn call(&mut self, expr: &Expr, call: &ExprCall) {
         let imported = self.imported_callable(expr, call);
         let span = call.func.range();

@@ -142,19 +142,20 @@ def rule_views(frame: CoreFrame) -> list[_RuleView]:
         other = ", ".join(sorted(set(frame.premises.other_subjects(rule))))
         view = _view(verdict.status, ids, other or None)
         linked = (
-            [window for window in frame.windows[rule] if window.is_open]
-            if rule in frame.windows
-            else [open_windows[key] for key in frame.window_links.get(rule, ())]
+            [open_windows[key] for key in frame.window_links[rule]]
+            if rule in frame.window_links
+            else [window for window in frame.windows.get(rule, ()) if window.is_open]
         )
+        open_count = frame.window_open.get(rule, 0)
         row: _RuleView = {
             "status": view["status"],
             "label": view["label"],
             "premise_ids": view["premise_ids"],
             "rule": rule,
             "kind": verdict.kind,
-            "windows": len(linked),
+            "windows": open_count,
         }
-        if linked and (
+        if open_count and (
             verdict.status is Status.UNKNOWN
             or (verdict.status is Status.FAIL and rule in frame.windows)
         ):

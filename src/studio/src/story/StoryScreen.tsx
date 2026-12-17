@@ -5,6 +5,7 @@ import { stepProof, storyStatus } from "./proof.js";
 import { StepDetails, StoryCaption } from "./StepDetails.js";
 import { StoryBoard } from "./StoryBoard.js";
 import { StoryTransitions } from "./StoryTransitions.js";
+import { TransitionInspector } from "./TransitionInspector.js";
 import { StoryChat } from "./StoryChat.js";
 import type { Story } from "./use-story.js";
 
@@ -131,6 +132,7 @@ export function StoryScreen({ story, handoff }: { story: Story; handoff?: React.
           {step && board && <>
             <Heading kind={`Step ${board.index + 1} / ${steps.length}`} title={step.title ?? step.function ?? step.node} />
             {transitions && handoff}
+            {transitions && <TransitionInspector steps={steps} index={board.index} onGo={story.go} />}
             <StepDetails step={step} index={board.index}
               onSource={reference => story.showSource(reference)} />
             {chat}

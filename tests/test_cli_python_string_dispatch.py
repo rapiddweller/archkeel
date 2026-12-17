@@ -178,6 +178,12 @@ def test_string_dispatch_counterexamples(release_core: Path, tmp_path: Path, sou
         't = {"a": int}\ndef use(t, k): return t[k]()\n',
         't = {"a": int}\ndef use(k): return lambda t: t[k]()\n',
         't = {"a": int}\ndef use(k):\n    t = {1: int}\n    return t[k]()\n',
+        't = {"a": int}\nk = 1\nclass C:\n    t = {1: int}\n    result = t[k]()\n',
+        "def use(k):\n    t = {1: 1}\n    match t[k]:\n        case 1: return 1\n",
+        (
+            'def use(k):\n    t = {"a": int}\n    (handler := t[k])\n'
+            "    handler = int\n    return handler()\n"
+        ),
         'def use(k):\n    t = {"a": 1}\n    return ready and t.get(k)\n',
         (
             'def use(value):\n    table = {"a": 1}\n'
@@ -262,6 +268,7 @@ def test_call_and_comparison_at_one_position_keep_both_locations(
             "    if flag:\n        table = {1: 1}\n"
             "    result = table.get(value)\n    if result: return 1\n    return 0\n",
             id="conditional-rebinding",
+            marks=pytest.mark.xfail(strict=True, raises=AssertionError, reason="#2705"),
         ),
         pytest.param(
             'def dispatch(k):\n    t = {"a": int}\n    return (handler := t[k])()\n',
@@ -275,6 +282,7 @@ def test_call_and_comparison_at_one_position_keep_both_locations(
             't = {"a": int}\ndef dispatch(k): return t[k]()\n'
             'result = dispatch("a")\nt = {1: int}\n',
             id="call-before-rebinding",
+            marks=pytest.mark.xfail(strict=True, raises=AssertionError, reason="#2705"),
         ),
         pytest.param(
             't = {"a": int}\nk = "a"\nclass C:\n    result = t[k]()\n    t = {1: int}\n',
@@ -287,9 +295,6 @@ def test_call_and_comparison_at_one_position_keep_both_locations(
         ),
     ],
 )
-@pytest.mark.xfail(
-    strict=True, raises=AssertionError, reason="Unobserved dictionary dispatch #2705"
-)
 def test_unobserved_dictionary_dispatch(release_core: Path, tmp_path: Path, source: str) -> None:
     compile(source, "counterexample.py", "exec")
     rule = {**CONSTRUCT, "id": "NO-STRING-COMPARE", "constructs": ["string_literal_compare"]}
@@ -297,6 +302,61 @@ def test_unobserved_dictionary_dispatch(release_core: Path, tmp_path: Path, sour
         release_core, tmp_path, Plant({"src/app/client/page.py": source}, [rule], {}, {})
     )
     assert rows(result)["NO-STRING-COMPARE"] in {"FAIL", "UNKNOWN"}
+
+
+def test_nested_class_reads_module_table_not_enclosing_class(
+    release_core: Path, tmp_path: Path
+) -> None:
+    source = (
+        't = {"a": int}\nk = "a"\nclass Outer:\n    t = {1: int}\n'
+        "    class Inner:\n        result = t[k]()\n"
+    )
+    namespace: dict[str, object] = {}
+    exec(compile(source, "counterexample.py", "exec"), namespace)
+    rule = {**CONSTRUCT, "id": "NO-STRING-COMPARE", "constructs": ["string_literal_compare"]}
+    result = scanned(
+        release_core, tmp_path, Plant({"src/app/client/page.py": source}, [rule], {}, {})
+    )
+    assert rows(result)["NO-STRING-COMPARE"] == "FAIL"
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        pytest.param(
+            't = {"a": int}\nk = "a"\ndef outer():\n    t = {1: int}\n'
+            "    class Inner:\n        global t\n        result = t[k]()\n"
+            "    return Inner.result\nout = outer()\n",
+            "FAIL",
+            id="class-global",
+        ),
+        pytest.param(
+            't = {1: int}\nk = 1\ndef outer():\n    t = {"a": int}\n'
+            "    class Inner:\n        result = t[k]()\n        t = {1: int}\n"
+            "    return Inner.result\nout = outer()\n",
+            "PASS",
+            id="class-later-assignment",
+        ),
+        pytest.param(
+            't = {1: int}\nk = "a"\ndef outer():\n    t = {"a": int}\n'
+            "    class Inner:\n        result = t[k]()\n"
+            "    return Inner.result\nout = outer()\n",
+            "FAIL",
+            id="class-free-name",
+        ),
+    ],
+)
+def test_class_scope_lookup_follows_python(
+    release_core: Path, tmp_path: Path, source: str, expected: str
+) -> None:
+    namespace: dict[str, object] = {}
+    exec(compile(source, "counterexample.py", "exec"), namespace)
+    assert namespace["out"] == 0
+    rule = {**CONSTRUCT, "id": "NO-STRING-COMPARE", "constructs": ["string_literal_compare"]}
+    result = scanned(
+        release_core, tmp_path, Plant({"src/app/client/page.py": source}, [rule], {}, {})
+    )
+    assert rows(result)["NO-STRING-COMPARE"] == expected
 
 
 def test_module_dispatch_with_an_unrelated_local_binding(

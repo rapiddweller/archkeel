@@ -277,6 +277,7 @@ def _verdict_tools(
         cursor: str = "",
         limit: int = 50,
         interface_operation: str = "",
+        definition: str = "",
         compact: bool = False,
         imports_only: bool = False,
         snapshot: str | None = None,
@@ -284,6 +285,7 @@ def _verdict_tools(
         """Review grants, accesses, findings and gaps. Start with compact=true to group rules
         and source locations by access. Follow next_cursor with the same filters (limit 1..200).
         Use imports_only=true for separate Rust import observations outside the Eval counts.
+        definition=<id> with provider keeps operations bound to it or with no observed definition.
         Continuations link omitted declarations. Observed means an exact file-backed name.
         False means not seen here. Null means no measured scope is available.
         Check coverage and freshness before drawing conclusions about missing evidence.
@@ -299,6 +301,7 @@ def _verdict_tools(
             cursor=cursor,
             limit=limit,
             interface_operation=interface_operation,
+            definition=definition,
             compact=compact,
             imports_only=imports_only,
         )

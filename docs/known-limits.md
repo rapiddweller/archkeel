@@ -8,11 +8,7 @@ Every false-PASS fix PR updates its row in this file in the same PR.
 | Python assumes scanned code leaves standard and third-party library objects unchanged. Indirect writes through containers, `__class__` chains, `__code__` replacement, `globals()`, reflection, call results or implicit operators can invalidate a verdict. Project objects need separate approval. | [AD-3990](architecture/decisions/ad-3990-python-trust-model.md) | Python collector |
 | Python fixed-load detection leaves non-empty `fromlist` and nonzero `level` calls as windows. These forms can load more modules or need package context. | `tests/test_collector_false_pass_python_literal_loader.py` | Python collector |
 | A conditional assignment can hide a dictionary that still drives a branch on another path. | `tests/test_cli_python_string_dispatch.py::test_unobserved_dictionary_dispatch[conditional-rebinding]` (strict xfail) | Python collector #2705 |
-| An assignment expression can hide an immediate call to the selected handler. | `tests/test_cli_python_string_dispatch.py::test_unobserved_dictionary_dispatch[walrus-immediate]` (strict xfail) | Python collector #2705 |
-| An assignment expression can hide a later call to the selected handler. | `tests/test_cli_python_string_dispatch.py::test_unobserved_dictionary_dispatch[walrus-later]` (strict xfail) | Python collector #2705 |
 | A later assignment can hide the table that a function reads before that assignment. | `tests/test_cli_python_string_dispatch.py::test_unobserved_dictionary_dispatch[call-before-rebinding]` (strict xfail) | Python collector #2705 |
-| A class body can read a global table before a local assignment hides it. | `tests/test_cli_python_string_dispatch.py::test_unobserved_dictionary_dispatch[class-before-local]` (strict xfail) | Python collector #2705 |
-| A dictionary lookup that supplies a `match` subject can pass with numeric cases. | `tests/test_cli_python_string_dispatch.py::test_unobserved_dictionary_dispatch[match-subject]` (strict xfail) | Python collector #2705 |
 
 ## Supported projects on main
 
@@ -1081,7 +1077,9 @@ forms below stay held. None of them ships as PASS.
   ns`, an outside file that shadows a standard-library name, an outside module
   that takes a binding, and a locally proven loader target escape the binding
   proof. A repository-wide write to `importlib.resources.files` is not in the
-  receiver proof.
+  receiver proof. The same limit applies to the literal anchor and probe of
+  AD-2231. An outside replacement of `files` or `find_spec` runs outside code,
+  and the stated premise covers its writes (AD-770), as for `import_module` of AD-472.
 - Declared escape closure (#2272, AD-1690). A reached module with `import
   app.other` binds the package `app`; `Origin.wide` is not followed. An aliased
   re-export chain longer than eight hops exits without a hold.
