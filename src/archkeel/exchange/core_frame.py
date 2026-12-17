@@ -28,8 +28,8 @@ from .core_evidence import (
     read_collection_gaps,
     read_details,
     read_locations,
-    read_pattern_counts,
     read_open_counts,
+    read_pattern_counts,
     read_window_links,
     read_windows,
 )
