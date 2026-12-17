@@ -127,3 +127,43 @@ def test_unproven_property_keeps_the_site(release_core: Path, tmp_path: Path, so
 def test_replaced_getter_is_not_evidence(release_core: Path, tmp_path: Path, provider: str) -> None:
     root = property_project(tmp_path, "def read(s: Session): return s.create_tables", provider)
     assert rows(verdict(release_core, root))["REQUIRES"] == "UNKNOWN"
+
+
+ENUM_PROVIDER = """\
+from enum import Enum
+class Other: pass
+class Session(Enum):
+    create_tables = 1
+    internal_reset = 2
+"""
+READ_ENUM = "def read(): return Session.create_tables, Session.internal_reset"
+
+
+def test_enum_member_read_checks_the_grant(release_core: Path, tmp_path: Path) -> None:
+    result = verdict(release_core, property_project(tmp_path, READ_ENUM, ENUM_PROVIDER))
+    assert rows(result)["REQUIRES"] == "FAIL"
+    assert "app.io.session:Session.create_tables" in covered_bindings(result)
+    [denied] = result["frame"]["details"]["REQUIRES"]
+    assert denied["target"] == "app.io.session:uses:Session.internal_reset"
+
+
+def test_projected_enum_keeps_the_cause_on_each_row(release_core: Path, tmp_path: Path) -> None:
+    """AD-4141: a written enum member does not prove a stable class after a projection."""
+    source = "def leak(f): return f(Session)\n" + READ_ENUM
+    result = verdict(release_core, property_project(tmp_path, source, ENUM_PROVIDER))
+    assert rows(result)["REQUIRES"] == "UNKNOWN"
+    frame = result["frame"]
+    assert frame["details"].get("REQUIRES", []) == []
+    held = [
+        row
+        for row in frame["verification"]["access_conformance"]["items"]
+        if row["verdict"] == "undecided" and frame["locations"][row["evidence"][0]]["line"] == 3
+    ]
+    # Each read holds its own row and the class reference row at the same site.
+    columns = sorted(frame["locations"][row["evidence"][0]]["column"] for row in held)
+    assert columns == [19, 19, 42, 42]
+    assert {row["target_component"] for row in held} == {"", "io"}
+    assert {row["reason"] for row in held} == {
+        "unresolved member reference cannot verify grant.uses: "
+        "a class projection prevents proof of a stable class binding"
+    }

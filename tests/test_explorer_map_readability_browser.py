@@ -178,7 +178,7 @@ def test_discovery_draws_directory_imports_and_keeps_internal_evidence(tmp_path:
         assert page.evaluate(requests) == ["hierarchy", "components", "components"]
         page.evaluate(f"{overview}.querySelector('li button').click()")
         page.wait("document.querySelector('.ak-focus-card')?.innerText.includes('m99.py')")
-        page.evaluate("""document.querySelector('[title="api/m6.py"]').click()""")
+        page.click_when_ready('[title="api/m6.py"]')
         page.wait("document.querySelector('.ak-focus-card')?.innerText.includes('m6.py')")
         page.evaluate("history.back()")
         page.wait("document.querySelector('.ak-focus-card')?.innerText.includes('m99.py')")

@@ -8,7 +8,6 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections.abc import Mapping
-from heapq import nsmallest
 from pathlib import Path
 from typing import Any, cast
 
@@ -231,6 +230,7 @@ def read_windows(
     root: Path,
     args: Row,
     result: Row,
+    snap: str,
     current: SnapshotIdentity | None,
     digests: Mapping[str, str] | None = None,
 ) -> Row:
@@ -239,8 +239,9 @@ def read_windows(
     cursor = text_arg(args, "cursor", "")
     limit = number_arg(args, "limit", 50, 200)
     require_component(db, component)
-    require_window_cursor(cursor)
     draft = args.get("draft_own_state") is True
+    if draft:
+        require_window_cursor(cursor)
     stored = db.execute(
         """SELECT (SELECT json_group_object(key,value) FROM json_each(document)
                    WHERE key='windows' OR CASE WHEN ? THEN key='window_inventory'
@@ -256,7 +257,6 @@ def read_windows(
     if draft:
         render, remaining = class_page(document, component, cursor, result | freshness)
         return bounded(fit_page(render, min(limit, remaining)))
-    total = 0
     matches: list[tuple[str, Row]] = []
     for rule, windows in record_object(document.get("windows", {})).items():
         for window in row_iter(windows):
@@ -264,11 +264,12 @@ def read_windows(
             if not component or (
                 assignment.get("kind") == "assigned" and assignment.get("component_id") == component
             ):
-                total += 1
                 key = json.dumps([rule, text_arg(window, "id")], separators=(",", ":"))
-                if key > cursor:
-                    matches.append((key, {"rule": rule, "window": window}))
-    candidates = nsmallest(limit, matches, key=lambda item: item[0])
+                matches.append((key, {"rule": rule, "window": window}))
+    total = len(matches)
+    scope = cursor_scope(snap, component)
+    offset = parse_cursor(cursor, scope, total, "windows")
+    candidates = sorted(matches, key=lambda item: item[0])[offset : offset + limit]
     prepared = guided([item for _, item in candidates], document)
     all_locations = record_object(document.get("locations", {}))
     all_gaps = list(row_iter(document.get("collection_gaps")))
@@ -286,7 +287,7 @@ def read_windows(
             window_location_ids(item, all_locations, loc_ids)
         page_locations = {key: all_locations[key] for key in sorted(loc_ids)}
         page_gaps = [gap for gap in all_gaps if gap.get("id") in page_ids]
-        cut = shown < len(matches)
+        cut = offset + shown < total
         return (
             result
             | {
@@ -302,7 +303,7 @@ def read_windows(
                 ),
                 "total": total,
                 "truncated": cut,
-                "next_cursor": candidates[shown - 1][0] if cut and shown else None,
+                "next_cursor": f"{scope}:{offset + shown}" if cut and shown else None,
             }
             | freshness
         )

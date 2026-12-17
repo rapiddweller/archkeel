@@ -57,7 +57,8 @@ REACT_GEOMETRY = """(relations => {
     return rect.left >= room.left - 1 && rect.right <= room.right + 1
       && rect.top >= room.top - 1 && rect.bottom <= room.bottom + 1;
   });
-  return {zoom, tiles, frames, edges, labels, borders, within,
+  const groupOpeners = groups.filter(node => node.querySelector('.ak-card-open')).length;
+  return {zoom, tiles, frames, edges, labels, borders, within, groupOpeners,
     layers: groups.map(node => node.querySelector('.ak-wb-name').textContent)};
 })"""
 
@@ -121,6 +122,8 @@ def test_eighty_components_collapse_into_bands(tmp_path: Path) -> None:
     result = measure(tmp_path, "eighty-components")
     assert len(result["frames"]) == 4
     assert result["tiles"] == []
+    # A layer is a visual band, not a scope: it offers no Open button (#2533).
+    assert result["groupOpeners"] == 0
     assert result["within"] or result["zoom"] >= READABLE_ZOOM, result["zoom"]
 
 

@@ -5,8 +5,6 @@
 //! Conformity of declared `DataType` (`Record`, `Enumeration`, `Opaque`) and `Constant` specs
 //! against measured symbol tables (F2).
 
-use std::collections::{HashMap, HashSet};
-
 use archkeel_contract::{
     DeclaredConstant, DeclaredTypeKind, DeclaredTypeSpec, EntityKind, VisibilityKind,
 };
@@ -16,11 +14,13 @@ use archkeel_model::{
     Cause, Graph, Hygiene, Model, Reason, SignatureRelation, SymbolEntity, Symbols,
 };
 
+#[path = "record_conformity.rs"]
+mod record_conformity;
 #[path = "variant_conformity.rs"]
 mod variant_conformity;
 
 use crate::signature_annotation::{
-    annotation_of, short_name, text, Found, Language, MismatchedSignature,
+    annotation_of, short_name, Found, Language, MismatchedSignature,
 };
 use crate::violation::{Check, Violation};
 
@@ -300,8 +300,14 @@ fn check_type(
             }
         }
         DeclaredTypeKind::Opaque if written => check_opaque(entity, symbols, &mut found),
-        DeclaredTypeKind::Opaque | DeclaredTypeKind::Projection => {}
-        DeclaredTypeKind::Record => check_record(language, spec, entity, symbols, &mut found),
+        DeclaredTypeKind::Opaque => {}
+        // A projection drops the field-shape commitment, not the record-kind commitment.
+        DeclaredTypeKind::Projection => {
+            record_conformity::record_kind_holds(entity, &mut found);
+        }
+        DeclaredTypeKind::Record => {
+            record_conformity::check_record(language, spec, entity, symbols, &mut found)
+        }
         DeclaredTypeKind::Enumeration => {
             let outcome =
                 variant_conformity::check_enum_variants(language, &spec.variants, entity, symbols);
@@ -326,7 +332,7 @@ fn check_opaque(entity: &SymbolEntity, symbols: &Symbols, found: &mut Found) {
         found.unmeasured.push(why);
         return;
     }
-    for attr in direct_children(symbols, &entity.id, EntityKind::Attribute) {
+    for attr in record_conformity::direct_children(symbols, &entity.id, EntityKind::Attribute) {
         match attr.visibility.kind {
             VisibilityKind::Public => found.differ(
                 &format!("field {}", short_name(&attr.name)),
@@ -337,85 +343,6 @@ fn check_opaque(entity: &SymbolEntity, symbols: &Symbols, found: &mut Found) {
                 "field visibility not measured: {}",
                 short_name(&attr.name)
             )),
-            VisibilityKind::Private | VisibilityKind::Package | VisibilityKind::Protected => {}
-        }
-    }
-}
-
-fn check_record(
-    language: Language,
-    spec: &DeclaredTypeSpec,
-    entity: &SymbolEntity,
-    symbols: &Symbols,
-    found: &mut Found,
-) {
-    if entity.kind == EntityKind::Enum {
-        found.differ("kind", "record".to_owned(), "enumeration");
-        return;
-    }
-    if !matches!(
-        entity.kind,
-        EntityKind::Class | EntityKind::Interface | EntityKind::Mixin
-    ) {
-        found
-            .unmeasured
-            .push("record field inventory not measured for this symbol kind".to_owned());
-        return;
-    }
-    let inventory = symbols.check_member_inventory(&entity.id, &[EntityKind::Attribute]);
-    let complete = inventory.is_ok();
-    found.unmeasured.extend(inventory.err());
-    let attrs = direct_children(symbols, &entity.id, EntityKind::Attribute);
-    if attrs
-        .iter()
-        .any(|field| field.member_binding_static == Some(false))
-    {
-        found
-            .unmeasured
-            .push("the field owner can change".to_owned());
-        return;
-    }
-    let by_name: HashMap<&str, &SymbolEntity> = attrs
-        .iter()
-        .map(|attr| (short_name(&attr.name), *attr))
-        .collect();
-    let mut declared_names = HashSet::new();
-    for field in &spec.fields {
-        declared_names.insert(field.name.as_str());
-        let place = format!("field {}", field.name);
-        let Some(observed) = by_name.get(field.name.as_str()).copied() else {
-            if complete {
-                found.differ(&place, text(&field.ty), "missing");
-            }
-            continue;
-        };
-        match observed.visibility.kind {
-            VisibilityKind::Public => match observed.annotation.as_deref() {
-                None => found
-                    .unmeasured
-                    .push(format!("annotation missing: {place}")),
-                Some(ann) => annotation_of(language, &place, &field.ty, ann, found),
-            },
-            VisibilityKind::Unknown => found
-                .unmeasured
-                .push(format!("field visibility not measured: {}", field.name)),
-            vis => found.differ(&place, "public".to_owned(), visibility_label(vis)),
-        }
-    }
-    for attr in attrs {
-        let name = short_name(&attr.name);
-        if declared_names.contains(name) {
-            continue;
-        }
-        match attr.visibility.kind {
-            VisibilityKind::Public => found.differ(
-                &format!("field {name}"),
-                "absent".to_owned(),
-                attr.annotation.as_deref().unwrap_or("public"),
-            ),
-            VisibilityKind::Unknown => found
-                .unmeasured
-                .push(format!("field visibility not measured: {name}")),
             VisibilityKind::Private | VisibilityKind::Package | VisibilityKind::Protected => {}
         }
     }
@@ -461,28 +388,6 @@ fn check_constant(
         Some(ann) => annotation_of(language, "type", &constant.ty, ann, &mut found),
     }
     found
-}
-
-fn direct_children<'a>(
-    symbols: &'a Symbols,
-    owner_id: &str,
-    kind: EntityKind,
-) -> Vec<&'a SymbolEntity> {
-    symbols
-        .entities()
-        .iter()
-        .filter(|e| e.parent.as_deref() == Some(owner_id) && e.kind == kind)
-        .collect()
-}
-
-fn visibility_label(kind: VisibilityKind) -> &'static str {
-    match kind {
-        VisibilityKind::Public => "public",
-        VisibilityKind::Package => "package",
-        VisibilityKind::Private => "private",
-        VisibilityKind::Protected => "protected",
-        VisibilityKind::Unknown => "unknown",
-    }
 }
 
 fn entity_kind_label(kind: EntityKind) -> &'static str {
