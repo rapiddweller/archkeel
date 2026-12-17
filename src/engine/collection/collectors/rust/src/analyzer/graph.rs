@@ -65,7 +65,7 @@ struct PlanRoot {
 /// The loaded analysis and the text of each scanned file, by its `FileId`.
 pub(super) struct Loaded {
     pub(super) host: AnalysisHost,
-    pub(super) local: Vec<(String, FileId, String)>,
+    pub(super) local: Vec<(String, FileId)>,
     pub(super) library: bool,
 }
 
@@ -157,7 +157,7 @@ pub(super) fn load(plan: &Plan) -> Result<Loaded, String> {
     for (rel, text) in &plan.files {
         let id = files.add(&mut set, format!("/{rel}"), text.clone());
         ids.insert(rel.as_str(), id);
-        local.push((rel.clone(), id, text.clone()));
+        local.push((rel.clone(), id));
     }
     let mut roots = vec![SourceRoot::new_local(set)];
     let mut graph = CrateGraphBuilder::default();
