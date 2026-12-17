@@ -8,6 +8,7 @@ import type { VerificationState, VerificationSummary, Workspace } from "../works
 import { canOpenScope } from "../workspace/workspace-state.js";
 import { Source } from "../inspector/index.js";
 import { GroupedFindings } from "./GroupedFindings.js";
+import { Limitations } from "./Limitations.js";
 
 const WORDS: readonly VerdictWord[] = ["PASS", "CONDITIONAL_PASS", "UNKNOWN", "FAIL"];
 const label = (word: VerdictWord) => word.replace("_", " ");
@@ -455,6 +456,7 @@ export function VerificationPanel({
           <ul id="verification-unknown">{rows.unknown.filter(row => !rule || row.rule === rule).map(row =>
             <li key={row.rule}>{row.rule}: {row.why ?? "not decided"}{row.missing ? ` · ${row.missing}` : ""}</li>)}</ul>
         </section>
+        {head?.snapshot ? <Limitations snapshot={head.snapshot} /> : null}
         <section aria-label="Premises" hidden={!shown("premises")}>
           <h3>Conditional premises</h3>
           <ul id="verification-premises">{rows.premises.filter(row => !rule || row.rule === rule).map(row =>
