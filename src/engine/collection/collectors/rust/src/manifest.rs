@@ -172,7 +172,7 @@ pub(crate) fn workspace_dependencies(table: &Table) -> Table {
         .unwrap_or_default()
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ::serde::Serialize, ::serde::Deserialize)]
 pub(crate) enum Edition {
     Rust2015,
     Rust2018,

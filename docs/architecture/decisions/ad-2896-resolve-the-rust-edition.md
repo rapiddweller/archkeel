@@ -10,4 +10,8 @@ same edition. The analyzer converts that value to its own type. An invalid year
 or a missing inherited year gives a manifest problem. The analyzer declines a
 graph with an unknown root edition. It cannot safely choose how to parse the file.
 
+The worker sends the edition through the external `::serde` crate. Both derives
+name that provider explicitly (AD-4035). Relative macro paths still need proof
+of the binding at the written site (AD-2550).
+
 `crates_tests.rs` checks omission, inheritance, overrides and unsupported years.
