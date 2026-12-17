@@ -8,11 +8,13 @@
   "nodes": [
     "archkeel.cli.core_only.run",
     "archkeel.cli.core_init._run_init",
-    "archkeel.cli.init_draft.draft",
+    "archkeel.cli.core_init._run_skeleton",
+    "archkeel.cli.init_discovery.skeleton",
+    "archkeel.cli.init_discovery._area",
     "archkeel.cli.init_draft._detect",
     "archkeel.cli.init_draft._discover",
-    "archkeel.cli.init_draft.write_missing",
-    "archkeel.cli.core_exit.exit_for"
+    "archkeel.cli.init_discovery.create_contract",
+    "archkeel.delivery.core_exit.exit_for"
   ],
   "story": {
     "id": "init-draft",
@@ -46,9 +48,21 @@
       "chapter": "discover"
     },
     {
-      "node": "archkeel.cli.init_draft.draft",
-      "title": "Draft a configuration",
-      "note": "Describe an individual scan or a system of multiple language parts.",
+      "node": "archkeel.cli.core_init._run_skeleton",
+      "title": "Start a new contract",
+      "note": "Without a snapshot, Init prepares a contract skeleton.",
+      "chapter": "discover"
+    },
+    {
+      "node": "archkeel.cli.init_discovery.skeleton",
+      "title": "Plan the contract",
+      "note": "Identify components from the selected project layout.",
+      "chapter": "discover"
+    },
+    {
+      "node": "archkeel.cli.init_discovery._area",
+      "title": "Choose the area",
+      "note": "Use the requested area or the only supported layout.",
       "chapter": "discover"
     },
     {
@@ -71,36 +85,43 @@
       "chapter": "write"
     },
     {
-      "node": "archkeel.cli.init_draft.draft",
-      "title": "Return the draft",
-      "note": "Prepare the scan configuration, contract and provenance page. Leave responsibility and rationale decisions for their owners.",
+      "node": "archkeel.cli.init_discovery._area",
+      "title": "Select the layout",
+      "note": "Reject an ambiguous selection.",
       "transition": "return",
       "chapter": "write"
     },
     {
-      "node": "archkeel.cli.core_init._run_init",
+      "node": "archkeel.cli.init_discovery.skeleton",
+      "title": "Build the plan",
+      "note": "Prepare the component names and paths. Leave grants to the owner.",
+      "transition": "return",
+      "chapter": "write"
+    },
+    {
+      "node": "archkeel.cli.core_init._run_skeleton",
       "title": "Return to Init",
-      "note": "Once the draft returns, ask the writer to create its missing files.",
+      "note": "Pass the plan to the contract writer.",
       "transition": "return",
       "chapter": "write"
     },
     {
-      "node": "archkeel.cli.init_draft.write_missing",
-      "title": "Create without replacing",
-      "note": "Create each file exclusively. An existing contract and its page stay in place.",
+      "node": "archkeel.cli.init_discovery.create_contract",
+      "title": "Create the contract",
+      "note": "Apply the initial edits without replacing an existing contract.",
       "chapter": "write"
     },
     {
-      "node": "archkeel.cli.core_init._run_init",
+      "node": "archkeel.cli.core_init._run_skeleton",
       "title": "Report the files",
-      "note": "A successful run lists the new files and completes without a rule verdict. When every target exists, Init refuses to replace any.",
+      "note": "List the new files without a rule verdict.",
       "transition": "return",
       "chapter": "result"
     },
     {
-      "node": "archkeel.cli.core_exit.exit_for",
+      "node": "archkeel.delivery.core_exit.exit_for",
       "title": "Finish without a verdict",
-      "note": "Exit 0 means the draft wrote files. Edit its TODOs and run Validate to get rule verdicts.",
+      "note": "Exit 0 means the draft is ready for review. It does not authorize the contract.",
       "chapter": "result"
     }
   ]

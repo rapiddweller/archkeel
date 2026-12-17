@@ -29,6 +29,12 @@ it is linked to a merged pull request or decision record. Each command in the bl
 
 Use a subprocess for the gate. Do not import a Python module of ArchKeel. Section 1 gives the reason.
 
+### MCP server entry point
+
+Replace `python -m archkeel.explorer_mcp` with `archkeel-mcp` in your MCP client.
+If the client starts Python directly, use `python -m archkeel.explorer.mcp`.
+Keep the same arguments, including `--root`. The MCP tool names stay the same.
+
 ### Old JSON keys of the CE gate
 
 The CE gate of 4.0.1 read these keys of `validation.json` and `completion.json`
