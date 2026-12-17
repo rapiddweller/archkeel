@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use archkeel_admission::Ingested;
 use archkeel_facts::data::entry_points::EntryPoints;
-use archkeel_facts::data::file_sizes::{FileSizeInventory, FileSizes};
+use archkeel_facts::data::file_sizes::FileSizeInventory;
 use archkeel_facts::envelope::Profile;
 use archkeel_facts::request::Request;
 
@@ -47,11 +47,6 @@ impl Scanned {
     /// Read the operator-configured Git origin of the verified scan root.
     pub fn git_origin(&self) -> Option<String> {
         crate::git::origin(self.root.path())
-    }
-
-    /// Read physical line counts in the selected paths of this repository.
-    pub fn file_sizes(&self, include: &[String], exclude: &[String], max_bytes: u64) -> FileSizes {
-        file_sizes::measure(&self.root, include, exclude, max_bytes)
     }
 
     /// Measure every `limit` rule in one batch, memoizing listings per unique
