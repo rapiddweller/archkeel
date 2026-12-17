@@ -40,6 +40,25 @@ fn each_call_form_names_its_callee_and_its_called_name() {
 }
 
 #[test]
+fn overlapping_receivers_keep_bounded_text_and_distinct_sites() {
+    let text = format!(
+        "final x = '{}'{};",
+        "😀".repeat(250_000),
+        ".trim()".repeat(128)
+    );
+    let parsed = DartParser::new().unwrap().directives(text.as_bytes());
+    assert!(parsed.syntax.complete);
+    assert_eq!(parsed.calls.len(), 128);
+    assert!(parsed.calls.iter().all(|call| {
+        call.expression.len() <= 400
+            && call.expression.starts_with('…')
+            && call.expression.ends_with(".trim")
+            && !call.expression.contains('�')
+            && &text[call.site.start_byte..call.site.end_byte] == "trim"
+    }));
+}
+
+#[test]
 fn a_call_belongs_to_its_function_or_method_and_else_to_the_module() {
     let text = "final top = a();\n\
         class C { void m() { void local() { b(); } c(); } int get g => d(); static void s() => e(); }\n\

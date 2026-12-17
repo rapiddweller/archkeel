@@ -130,7 +130,11 @@ pub(crate) fn survey(request: &DartRequest, call_sites: bool) -> Result<Survey, 
         })
         .collect();
     let symbols = crate::symbols::records(&index, &owners, &mut gaps);
-    let calls = crate::calls::records(&index, &owners, &symbols, &mut gaps);
+    let calls = if call_sites {
+        crate::calls::records(&index, &owners, &symbols, &mut gaps)
+    } else {
+        Vec::new()
+    };
     let unknowns: Vec<Record<GapFact>> = gaps.records.into_values().collect();
     #[cfg(test)]
     let named = gaps

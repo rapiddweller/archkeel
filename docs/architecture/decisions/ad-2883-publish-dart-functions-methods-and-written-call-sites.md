@@ -60,8 +60,11 @@ Cost on the Flutter framework package (the collector only, release build):
   violations, held scopes, windows and gaps as on `main`.
 - **A call record can claim a target.** Each record is `unresolved` with an empty target list.
   A test checks it.
-- **A shared name can bind the wrong caller.** When two published callables share a qualified
-  name, a call in them names neither and belongs to the module.
+- **A shared name can bind the wrong caller.** A call needs an enclosing scope and one matching
+  declaration in its own file. Module `shop.a.b` is not function `b` in `shop.a`.
+- **Chained calls can copy a large receiver many times.** Each expression keeps at most 400 UTF-8
+  bytes of valid source. A leading `…` marks an omitted prefix. The file and the byte range of
+  the called name identify the call, independently of this display text.
 
 ## Limits
 

@@ -28,12 +28,15 @@ pub(crate) fn records(
     symbols: &[Record<SymbolFact>],
     gaps: &mut Gaps,
 ) -> Vec<Record<CallFact>> {
-    let mut callables = HashMap::<&str, Option<&FactId>>::new();
+    let mut callables = HashMap::<(&str, &str), Option<&FactId>>::new();
     for row in symbols {
         if let SymbolFact::Function(data) | SymbolFact::Method(data) = row.payload() {
-            // A name that two definitions share names neither of them.
+            let Some(file) = data.source_file.as_deref() else {
+                continue;
+            };
+            // A part shares its library's module, but a lexical caller is in the same file.
             callables
-                .entry(data.qualified_name.as_str())
+                .entry((file, data.qualified_name.as_str()))
                 .and_modify(|entry| *entry = None)
                 .or_insert(Some(row.fact_id()));
         }
@@ -50,7 +53,14 @@ pub(crate) fn records(
                 .chain(call.scope.iter().map(String::as_str))
                 .collect::<Vec<_>>()
                 .join(".");
-            let definition = callables.get(named.as_str()).copied().flatten();
+            let definition = if call.scope.is_empty() {
+                None
+            } else {
+                callables
+                    .get(&(source.rel_path.as_str(), named.as_str()))
+                    .copied()
+                    .flatten()
+            };
             let scope = if definition.is_some() {
                 named
             } else {
@@ -71,9 +81,8 @@ pub(crate) fn records(
                 "DARTCALL",
                 &[
                     Part::Text(&source.rel_path),
-                    Part::Number(i64::try_from(call.site.line).unwrap_or(i64::MAX)),
-                    Part::Number(i64::try_from(call.site.column).unwrap_or(i64::MAX)),
-                    Part::Text(&call.expression),
+                    Part::Number(i64::try_from(call.site.start_byte).unwrap_or(i64::MAX)),
+                    Part::Number(i64::try_from(call.site.end_byte).unwrap_or(i64::MAX)),
                 ],
             );
             records.push(Record {

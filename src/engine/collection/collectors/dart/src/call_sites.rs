@@ -41,12 +41,29 @@ pub(crate) fn call_sites(root: Node<'_>, source: &Source<'_>) -> Vec<CallSite> {
                 _ => node.start_byte(),
             };
             Some(CallSite {
-                expression: source.decode(start, callee_end),
+                expression: expression(source, start, callee_end),
                 site: source.span(name),
                 scope: scope(node, source),
             })
         })
         .collect()
+}
+
+// Chained calls share receiver prefixes. Keep the called end without copying the whole chain.
+fn expression(source: &Source<'_>, start: usize, end: usize) -> String {
+    const LIMIT: usize = 400;
+    if end.saturating_sub(start) <= LIMIT {
+        return source.decode(start, end);
+    }
+    let mut from = end.saturating_sub(LIMIT - '…'.len_utf8());
+    while source
+        .data
+        .get(from)
+        .is_some_and(|byte| byte & 0xc0 == 0x80)
+    {
+        from += 1;
+    }
+    format!("…{}", source.decode(from, end))
 }
 
 /// The name that a callee calls: `g` in `g`, `b` in `a.b` or `a?.b`, `g` in `g<int>`.

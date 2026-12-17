@@ -119,6 +119,53 @@ fn each_written_call_is_unresolved_and_names_its_scope() {
 }
 
 #[test]
+fn a_module_is_not_a_caller_from_another_library() {
+    let reply = reply_of(&[
+        ("pubspec.yaml", "name: shop\n"),
+        (
+            "lib/a.dart",
+            "void b() {} class b2 { void f() { print(1); } }",
+        ),
+        ("lib/a/b.dart", "final x = DateTime.now();"),
+        ("lib/a/b2.dart", "void f() { print(2); }"),
+    ]);
+    let mut callers = std::collections::HashMap::new();
+    for section in &reply.facts.sections {
+        if let Section::Symbols(rows) = section {
+            for row in rows {
+                if let SymbolFact::Function(data) | SymbolFact::Method(data) = row.payload() {
+                    callers.insert(row.fact_id(), &data.source_file);
+                }
+            }
+        }
+    }
+    let mut checked = Vec::new();
+    for section in &reply.facts.sections {
+        let Section::Calls(rows) = section else {
+            continue;
+        };
+        for row in rows {
+            let CallFact::Calls(data) = row.payload() else {
+                continue;
+            };
+            if data.expression == "DateTime.now" {
+                assert_eq!(data.source_scope, "shop.a.b");
+                assert_eq!(data.source_definition_id, Nullable::Absent);
+            } else {
+                assert_eq!(data.source_scope, "shop.a.b2.f");
+                let Nullable::Value(id) = &data.source_definition_id else {
+                    panic!("missing lexical caller");
+                };
+                assert_eq!(callers[id], &data.source_file);
+            }
+            checked.push(data.expression.as_str());
+        }
+    }
+    checked.sort();
+    assert_eq!(checked, ["DateTime.now", "print", "print"]);
+}
+
+#[test]
 fn a_reply_without_call_sites_keeps_the_sections_of_verification() {
     // AD-2883: no rule reads a Dart call, so a verification scan does not pay for the calls.
     let reply = reply_with(
