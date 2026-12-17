@@ -20,7 +20,6 @@ use ra_ap_paths::AbsPathBuf;
 use serde::{Deserialize, Serialize};
 
 use crate::crates::{Crate, Workspace};
-use crate::tree::Module;
 
 /// The standard library crates that the graph stitches from `rust-src`, each with its
 /// dependencies. Cargo is not asked: a missing crate leaves its calls unresolved.
@@ -87,22 +86,9 @@ impl Files {
 /// The plan of the module files of the walk and the crates of the workspace.
 pub(super) fn plan(
     workspace: &Workspace,
-    modules: &[Module],
-    source: &mut SourceTree,
+    files: Vec<(String, String)>,
     (root, library): (&str, Option<&str>),
 ) -> Plan {
-    let mut rels: Vec<&str> = modules.iter().map(|module| module.rel.as_str()).collect();
-    rels.sort_unstable();
-    rels.dedup();
-    let files = rels
-        .into_iter()
-        .filter_map(|rel| {
-            let text = source
-                .read(rel)
-                .and_then(|raw| String::from_utf8(raw).ok())?;
-            Some((rel.to_owned(), text))
-        })
-        .collect();
     let crates = workspace
         .crates
         .iter()
