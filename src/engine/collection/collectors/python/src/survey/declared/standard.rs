@@ -32,7 +32,10 @@ pub(super) enum Form {
     TypedDict,
     RuntimeCheckable,
     Dataclass,
-    TypeVar,
+    TypeParameter,
+    NewType,
+    TypeArgument,
+    Union,
     Literal,
     Annotated,
     Callable,
@@ -66,7 +69,13 @@ const VERIFIED: &[(&str, &str, u8, Form, &[&str])] = &[
         Form::RuntimeCheckable,
         &["abc"],
     ),
-    ("typing", "TypeVar", 10, Form::TypeVar, &[]),
+    ("typing", "TypeVar", 10, Form::TypeParameter, &[]),
+    ("typing", "ParamSpec", 10, Form::TypeParameter, &[]),
+    ("typing", "TypeVarTuple", 11, Form::TypeParameter, &[]),
+    ("typing", "NewType", 10, Form::NewType, &[]),
+    ("typing", "Optional", 10, Form::TypeArgument, &[]),
+    ("typing", "Union", 10, Form::Union, &[]),
+    ("typing", "Unpack", 11, Form::TypeArgument, &[]),
     ("typing", "Literal", 10, Form::Literal, &[]),
     ("typing", "Annotated", 10, Form::Annotated, &[]),
     (
@@ -240,10 +249,15 @@ impl Reader<'_> {
             return None;
         };
         let proven = match value {
-            Expr::Call(call) => {
-                self.form(&call.func) == Some(Form::TypeVar)
-                    && matches!(&*call.arguments.args, [Expr::StringLiteral(_)])
-                    && call.arguments.keywords.is_empty()
+            Expr::Call(call) if call.arguments.keywords.is_empty() => {
+                match (self.form(&call.func)?, &*call.arguments.args) {
+                    (Form::TypeParameter, [Expr::StringLiteral(_)]) => true,
+                    (Form::NewType, [Expr::StringLiteral(_), base]) => matches!(
+                        self.names.eager_binding(base, &Hidden::default()),
+                        Binding::Builtin { target } if !self.writes.can_replace_binding(&target)
+                    ),
+                    _ => false,
+                }
             }
             Expr::Name(_) | Expr::Attribute(_) | Expr::Subscript(_) | Expr::BinOp(_) => {
                 self.value(value)
@@ -375,10 +389,15 @@ impl Reader<'_> {
             Some(Form::Annotated) => {
                 matches!(args, [ty, rest @ ..] if !rest.is_empty() && self.value(ty) && rest.iter().all(Expr::is_literal_expr))
             }
-            Some(Form::Callable) => {
-                matches!(args, [Expr::List(params), ret] if params.elts.iter().all(|t| self.value(t)) && self.value(ret))
-            }
-            Some(Form::Generic) => args.iter().all(|arg| self.value(arg)),
+            Some(Form::Callable) => match args {
+                [Expr::List(params), ret] => {
+                    params.elts.iter().all(|t| self.value(t)) && self.value(ret)
+                }
+                [params, ret] => self.value(params) && self.value(ret),
+                _ => false,
+            },
+            Some(Form::TypeArgument) => matches!(args, [item] if self.value(item)),
+            Some(Form::Union | Form::Generic) => args.iter().all(|arg| self.value(arg)),
             _ => {
                 matches!(self.names.eager_binding(head, &Hidden::default()), Binding::Builtin {target}
                 if matches!(target.as_str(), "list" | "tuple" | "dict" | "set" | "frozenset" | "type")

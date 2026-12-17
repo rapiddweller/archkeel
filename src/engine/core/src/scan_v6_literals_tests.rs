@@ -251,7 +251,8 @@ fn incomplete_alias_operands_remain_undecided_at_both_ports() {
             ("reexported-opaque", "from . import models as models\nElement: TypeAlias = models.Incomplete | str"),
             ("nested-missing", "from . import models\nElement: TypeAlias = models.Outer.Missing | str"),
         ] {
-            let result = check_alias_import(name, source, "Element", "UNKNOWN", facade);
+            let name = format!("alias-incomplete-{name}");
+            let result = check_alias_import(&name, source, "Element", "UNKNOWN", facade);
             let entry = result["verification"]["access_conformance"]["items"]
                 .as_array().unwrap().iter()
                 .find(|item| item["observed_binding"] == "shop.provider.values:Element")
@@ -267,7 +268,7 @@ fn incomplete_alias_operands_remain_undecided_at_both_ports() {
 fn reexported_module_keeps_the_alias_at_both_ports() {
     let source = "from . import models as models\nElement: TypeAlias = models.X | str";
     for facade in [false, true] {
-        check_alias_import("reexported-module", source, "Element", "PASS", facade);
+        check_alias_import("alias-reexported-module", source, "Element", "PASS", facade);
     }
 }
 
@@ -279,7 +280,8 @@ fn module_qualified_nested_class_keeps_the_alias_at_both_ports() {
             ("nested-import", "from .models import Outer\nElement: TypeAlias = Outer.Inner | str"),
             ("nested-dotted", "import shop.provider.models\nElement: TypeAlias = shop.provider.models.Outer.Inner | str"),
         ] {
-            check_alias_import(name, source, "Element", "PASS", facade);
+            let name = format!("alias-qualified-{name}");
+            check_alias_import(&name, source, "Element", "PASS", facade);
         }
     }
 }
@@ -289,11 +291,11 @@ fn valid_operands_keep_the_alias_at_both_ports() {
     for facade in [false, true] {
         for module in [".models", "shop.provider.models"] {
             let union = format!("from {module} import X\nElement: TypeAlias = X | str");
-            check_alias_import("imported-union", &union, "Element", "PASS", facade);
+            check_alias_import("alias-valid-union", &union, "Element", "PASS", facade);
             let source = format!(
                 "from {module} import Earlier as Model\nElement: TypeAlias = tuple[Model, ...]"
             );
-            check_alias_import("imported-alias", &source, "Element", "PASS", facade);
+            check_alias_import("alias-valid-model", &source, "Element", "PASS", facade);
         }
         for (name, source) in [
             ("dotted", "import collections.abc\nElement: TypeAlias = collections.abc.Iterable[str]"),
@@ -303,8 +305,9 @@ fn valid_operands_keep_the_alias_at_both_ports() {
             ("prior-alias", "Earlier: TypeAlias = str\nElement: TypeAlias = tuple[Earlier, ...]"),
             ("builtin", "class Model: pass\nElement: TypeAlias = type[Model] | range | memoryview | ValueError"),
         ] {
-            check_alias_import(name, source, "Element", "PASS", facade);
-            check_alias_import(name, source, "Other", "FAIL", facade);
+            let name = format!("alias-valid-{name}");
+            check_alias_import(&name, source, "Element", "PASS", facade);
+            check_alias_import(&name, source, "Other", "FAIL", facade);
         }
     }
 }

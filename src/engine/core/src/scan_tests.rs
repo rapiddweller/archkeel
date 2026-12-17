@@ -130,11 +130,25 @@ pub(crate) fn repository(name: &str) -> Scratch {
     fixture_repository(name, "H-typescript")
 }
 
+#[test]
+fn simultaneous_fixtures_with_the_same_name_are_independent() {
+    let first = repository("same-case");
+    fs::write(first.join("marker"), "first").unwrap();
+    let second = repository("same-case");
+    assert!(!second.join("marker").exists());
+    assert_eq!(fs::read_to_string(first.join("marker")).unwrap(), "first");
+}
+
 pub(crate) fn fixture_repository(name: &str, fixture: &str) -> Scratch {
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let next = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let root = Scratch(
         fs::canonicalize(std::env::temp_dir())
             .unwrap()
-            .join(format!("archkeel-core-scan-{name}-{}", std::process::id())),
+            .join(format!(
+                "archkeel-core-scan-{next}-{name}-{}",
+                std::process::id()
+            )),
     );
     let _ = fs::remove_dir_all(&root);
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))

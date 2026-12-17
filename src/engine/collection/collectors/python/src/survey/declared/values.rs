@@ -17,10 +17,11 @@ use archkeel_facts::{FactData, Record, SymbolFact};
 use ruff_python_ast::{Expr, Operator, Stmt};
 use ruff_text_size::Ranged;
 
-use super::found::Alias;
+use super::found::{Alias, AliasOperand};
 use super::kind::{imported, Reading, ROUNDS};
 use super::reader::{header, Reader};
 use super::sites::qualified_name;
+use super::standard::Proof;
 use crate::module::builtin_roles::{self, Role};
 use crate::module::Module;
 use crate::survey::bound::Bound;
@@ -29,6 +30,7 @@ use crate::survey::bound::Bound;
 pub(in crate::survey) fn classify_aliases(
     found: &mut [super::Found<'_>],
     context: &super::Context<'_>,
+    proof: &Proof,
     modules: &[Module],
     bounds: &[Bound],
 ) {
@@ -36,7 +38,7 @@ pub(in crate::survey) fn classify_aliases(
     for item in &*found {
         let module = &modules[item.index].name;
         for alias in &item.aliases {
-            if let Some(deps) = alias.dependencies(context, module, &bounds[item.index]) {
+            if let Some(deps) = alias.dependencies(context, proof, module, &bounds[item.index]) {
                 pending.insert(format!("{module}.{}", alias.name), deps);
             }
         }
@@ -90,11 +92,12 @@ impl Alias<'_> {
     fn dependencies(
         &self,
         context: &super::Context<'_>,
+        proof: &Proof,
         module: &str,
         bound: &Bound,
     ) -> Option<Vec<String>> {
         let mut deps = Vec::new();
-        for expr in &self.operands {
+        for &(expr, head) in &self.operands {
             let name = qualified_name(expr)?;
             let root = crate::module::first_part(&name);
             if bound.unbound(&name)
@@ -107,7 +110,12 @@ impl Alias<'_> {
             if !bound.bound_before(root, expr.start()) {
                 return None;
             }
-            context.named_type(&name, module, &HashSet::new(), Some(&mut deps))?;
+            let operand = AliasOperand {
+                proof,
+                head,
+                deps: &mut deps,
+            };
+            context.named_type(&name, module, &HashSet::new(), Some(operand))?;
         }
         Some(deps)
     }
@@ -188,12 +196,18 @@ fn type_alias(annotation: &Expr, reading: &Reading<'_>) -> bool {
 fn alias_expression<'m>(
     expr: &'m Expr,
     reading: &Reading<'_>,
-    operands: &mut Vec<&'m Expr>,
+    operands: &mut Vec<(&'m Expr, bool)>,
+    head: bool,
 ) -> bool {
-    let mut valid = |item: &'m Expr| alias_expression(item, reading, operands);
+    if let Expr::Subscript(sub) = expr {
+        if !alias_expression(&sub.value, reading, operands, true) {
+            return false;
+        }
+    }
+    let mut valid = |item: &'m Expr| alias_expression(item, reading, operands, false);
     match expr {
         Expr::Name(_) | Expr::Attribute(_) => {
-            operands.push(expr);
+            operands.push((expr, head));
             true
         }
         Expr::BinOp(op) => {
@@ -204,7 +218,7 @@ fn alias_expression<'m>(
             };
             op.op == Operator::BitOr && operand(&op.left) && operand(&op.right)
         }
-        Expr::Subscript(sub) if valid(&sub.value) => {
+        Expr::Subscript(sub) => {
             let Expr::Tuple(args) = &*sub.slice else {
                 return valid(&sub.slice);
             };
@@ -278,7 +292,7 @@ fn admitted<'s>(
                 return Some((vec![name], None, None, !constant(value, reading, stated)));
             }
             let mut operands = Vec::new();
-            if !alias_expression(value, reading, &mut operands) {
+            if !alias_expression(value, reading, &mut operands, false) {
                 return Some((vec![name], None, None, true));
             }
             let text = match value {

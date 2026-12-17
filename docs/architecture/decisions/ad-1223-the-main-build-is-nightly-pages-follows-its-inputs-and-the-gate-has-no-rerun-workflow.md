@@ -25,3 +25,6 @@ minutes of runners. The main build is a rolling preview, and the nightly Full ru
 jobs. `publish-main-build` and `main-build.yml` repeat the publish steps.
 
 **Tests.** `tests/test_main_build.py`, `tests/test_gallery_publication.py`, `tests/test_native_ci.py`, `tests/test_make_gate.py`.
+
+**Amendment.** Full no longer publishes the main build. `main-build.yml` owns publication.
+The release caller grants Full read access only.

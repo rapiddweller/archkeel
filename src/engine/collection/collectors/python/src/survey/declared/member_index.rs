@@ -18,7 +18,7 @@ use archkeel_facts::{FactData, ImportFact, Record, SymbolFact};
 use ruff_python_ast::{Expr, Stmt};
 
 use super::super::{
-    found::{top_level, Found},
+    found::{top_level, AliasOperand, Found},
     Project,
 };
 
@@ -361,12 +361,12 @@ impl Context<'_> {
         name: &str,
         module: &str,
         hidden: &HashSet<String>,
-        alias_deps: Option<&mut Vec<String>>,
+        operand: Option<AliasOperand<'_>>,
     ) -> Option<TypeRef> {
         if hidden.contains(crate::module::first_part(name)) {
             return None;
         }
-        let alias = alias_deps.is_some();
+        let alias = operand.is_some();
         let mut scope = module;
         let mut path = name;
         loop {
@@ -420,10 +420,13 @@ impl Context<'_> {
             return (alias && sym.class && self.names.contains_key(&name))
                 .then_some(TypeRef::Named(name));
         }
-        if sym.alias_candidate {
-            alias_deps?.push(target.clone());
-        } else if !sym.class {
-            return None;
+        if !sym.class {
+            let operand = operand?;
+            if sym.alias_candidate {
+                operand.deps.push(target.clone());
+            } else if !operand.proof.reads(&target, operand.head) {
+                return None;
+            }
         }
         Some(TypeRef::Named(target))
     }

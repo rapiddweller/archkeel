@@ -23,6 +23,8 @@ pub(super) struct Receivers {
     named_writes: HashMap<String, Projection>,
     computed_writes: Projection,
     runner_owners: HashSet<String>,
+    pub(super) pending_keys: HashSet<String>,
+    pub(super) applications: HashSet<String>,
 }
 
 #[derive(Default)]
@@ -134,7 +136,13 @@ impl Receivers {
         self.link(binding, data.target_module.as_str());
     }
 
-    pub(super) fn expression(&mut self, expr: &Expr, binders: &Binders, in_annotation: bool) {
+    pub(super) fn expression(
+        &mut self,
+        expr: &Expr,
+        binders: &Binders,
+        in_annotation: bool,
+        application: Option<&str>,
+    ) {
         match expr {
             Expr::Call(call) => {
                 if let Some((subject, _)) = type_check(call, binders) {
@@ -147,7 +155,7 @@ impl Receivers {
             // The annotation reader resolves type arguments. Runtime subscription
             // passes the key to user code, including a locally declared class.
             Expr::Subscript(sub) if !in_annotation && !builtin_type(&sub.value, binders) => {
-                self.subscription_key(&sub.slice, binders);
+                self.subscription_key(&sub.slice, binders, application);
             }
             Expr::BinOp(op) => self.operands(&op.left, &op.right, binders),
             Expr::Yield(_) | Expr::YieldFrom(_) => self.returned.visit_expr(expr),
@@ -196,18 +204,22 @@ impl Receivers {
                 .is_some_and(|p| p.origins.contains(class))
     }
 
-    fn subscription_key(&mut self, expr: &Expr, binders: &Binders) {
-        match expr {
-            Expr::Tuple(t) => t
+    fn subscription_key(&mut self, expr: &Expr, binders: &Binders, application: Option<&str>) {
+        match (expr, application) {
+            (Expr::Tuple(t), _) => t
                 .elts
                 .iter()
-                .for_each(|item| self.subscription_key(item, binders)),
-            Expr::List(l) => l
+                .for_each(|item| self.subscription_key(item, binders, application)),
+            (Expr::List(l), _) => l
                 .elts
                 .iter()
-                .for_each(|item| self.subscription_key(item, binders)),
-            Expr::Subscript(_) => {}
+                .for_each(|item| self.subscription_key(item, binders, application)),
+            (Expr::Subscript(_), _) => {}
             _ if builtin_type(expr, binders) => {}
+            (Expr::Name(name), Some(target)) => {
+                self.applications.insert(target.to_owned());
+                self.pending_keys.insert(name.id.to_string());
+            }
             _ => self.escaped.visit_expr(expr),
         }
     }
@@ -304,6 +316,7 @@ impl Receivers {
         });
         // A method value or a construction result is not the class itself.
         self.direct = self.escaped.names.clone();
+        self.direct.extend(self.pending_keys.iter().cloned());
         follow_names(&self.sources, &mut self.direct, |inputs| {
             exposed.extend(inputs.exposed_classes.iter().cloned());
             projected.extend(inputs.projected.iter().cloned());
@@ -320,6 +333,7 @@ impl Receivers {
         expand(&self.sources, &mut self.escaped.names);
         expand(&self.sources, &mut self.runner_owners);
         expand(&self.sources, &mut self.library_values);
+        expand(&self.sources, &mut self.pending_keys);
         self.escaped.names.extend(self.returned.names.drain());
         self.computed_writes.resolve(&self.sources);
         for projection in self.named_writes.values_mut() {
@@ -329,7 +343,7 @@ impl Receivers {
     }
 
     pub(super) fn contains(&self, name: &str) -> bool {
-        self.escaped.names.contains(name)
+        self.escaped.names.contains(name) || self.pending_keys.contains(name)
     }
 }
 

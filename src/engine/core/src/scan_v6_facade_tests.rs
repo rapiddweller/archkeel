@@ -6,6 +6,102 @@ use super::{fs, json, node, request};
 use crate::scan::tests::{fixture_repository, frame};
 
 #[test]
+fn python_alias_operand_kinds_at_both_ports() {
+    let typing =
+        "from typing import TypeVar, ParamSpec, TypeVarTuple, Unpack, NewType, Union, Optional";
+    for (name, setup, expression) in [
+        ("variable", "T = TypeVar('T')", "list[T]"),
+        ("parameter", "T = TypeVar('T')", "Callable[[T], int]"),
+        ("optional-variable", "T = TypeVar('T')", "Optional[T]"),
+        ("union-variable", "T = TypeVar('T')", "Union[T, str]"),
+        (
+            "qualified",
+            "import typing as t\nT = t.TypeVar('T')",
+            "list[T]",
+        ),
+        ("params", "P = ParamSpec('P')", "Callable[P, int]"),
+        ("variadic", "Ts = TypeVarTuple('Ts')", "tuple[Unpack[Ts]]"),
+        ("nominal", "Id = NewType('Id', int)", "list[Id]"),
+        ("implicit", "X = list[int]", "tuple[X, ...]"),
+        ("explicit", "X: TypeAlias = int", "list[X]"),
+        ("class", "class X: pass", "X"),
+        ("nullable", "", "int | None"),
+        ("generic", "", "dict[str, list[int]]"),
+        ("union", "", "Union[int, str]"),
+        ("optional", "", "Optional[str]"),
+        ("callable", "", "Callable[[int], str]"),
+    ] {
+        let source = format!("{typing}\n{setup}\nElement: TypeAlias = {expression}");
+        for facade in [false, true] {
+            super::literals::check_alias_import(name, &source, "Element", "PASS", facade);
+        }
+    }
+}
+
+#[test]
+fn unproven_typing_operands_stay_unknown_at_both_ports() {
+    for (name, setup, expression) in [
+        (
+            "shadow",
+            "def TypeVar(name): return Any\nT = TypeVar('T')",
+            "list[T]",
+        ),
+        (
+            "late",
+            "from typing import TypeVar",
+            "list[T]\nT = TypeVar('T')",
+        ),
+        (
+            "mutation",
+            "from typing import TypeVar\nTypeVar.__new__ = lambda *a: Any\nT = TypeVar('T')",
+            "list[T]",
+        ),
+        (
+            "bound",
+            "from typing import TypeVar\nT = TypeVar('T', bound=Any)",
+            "list[T]",
+        ),
+        (
+            "params",
+            "from typing import ParamSpec\nP = ParamSpec('P', bound=Any)",
+            "Callable[P, int]",
+        ),
+        (
+            "nominal",
+            "from typing import NewType\nId = NewType('Id', list[Any])",
+            "list[Id]",
+        ),
+        (
+            "missing",
+            "from typing import NewType\nId = NewType('Id', Missing)",
+            "list[Id]",
+        ),
+        ("implicit", "X = list[Any]", "tuple[X, ...]"),
+        (
+            "escape",
+            "from typing import TypeVar\ndef expose(t): t.changed = True\nT = TypeVar('T')\nexpose(T)",
+            "list[T]",
+        ),
+        (
+            "unknown-key",
+            "from typing import TypeVar\nclass Box:\n    def __getitem__(self, t): return t\nT = TypeVar('T')\nX: object = Box()[T]",
+            "list[T]",
+        ),
+        (
+            "subscription",
+            "from typing import TypeVar\nT = TypeVar('T')",
+            "T[int]",
+        ),
+        ("forward", "", "'Missing'"),
+    ] {
+        let source = format!("from typing import Any\n{setup}\nElement: TypeAlias = {expression}");
+        for facade in [false, true] {
+            super::literals::check_alias_import(name, &source, "Element", "UNKNOWN", facade);
+        }
+    }
+}
+
+#[test]
 fn python_alias_operand_routes_at_both_ports() {
     for (name, import, operand, expected) in [
         ("scanned", "from .models import X", "X", "PASS"),
@@ -96,8 +192,9 @@ fn python_alias_operand_routes_at_both_ports() {
         ("star-opaque", "from .models import *", "Opaque", "UNKNOWN"),
     ] {
         let source = format!("{import}\nElement: TypeAlias = {operand} | str");
+        let name = format!("alias-route-{name}");
         for facade in [false, true] {
-            super::literals::check_alias_import(name, &source, "Element", expected, facade);
+            super::literals::check_alias_import(&name, &source, "Element", expected, facade);
         }
     }
 }
