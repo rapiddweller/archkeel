@@ -33,12 +33,13 @@ fn shell_gap_kinds() -> String {
 }
 
 fn shell_gap_kind_path() -> std::path::PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../archkeel/cli/_gap_kind.py")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../archkeel/exchange/gap_kind.py")
 }
 
 #[test]
 fn the_shell_gap_kinds_equal_the_generated_vocabulary() {
-    let actual = std::fs::read_to_string(shell_gap_kind_path()).unwrap_or_default();
+    let actual = std::fs::read_to_string(shell_gap_kind_path())
+        .expect("the generated shell vocabulary exists at src/archkeel/exchange/gap_kind.py");
     assert_eq!(actual, shell_gap_kinds());
 }
 
