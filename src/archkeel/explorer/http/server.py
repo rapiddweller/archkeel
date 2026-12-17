@@ -46,7 +46,7 @@ _ROUTES = {
 _OPERATIONS = frozenset(
     (
         "overview atlas engineering_review children search relations evidence source story map "
-        "rules findings verdict verify unknowns windows proposals verification"
+        "rules findings verdict verify unknowns limitations windows proposals verification"
     ).split()
 ) | {_COMPARISON}
 _CSP = (

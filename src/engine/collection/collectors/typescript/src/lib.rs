@@ -113,3 +113,6 @@ mod assembly_tests;
 #[cfg(test)]
 #[path = "../tests/unit/bound_names_tests.rs"]
 mod bound_names_tests;
+#[cfg(test)]
+#[path = "../tests/unit/limitations_tests.rs"]
+mod limitations_tests;

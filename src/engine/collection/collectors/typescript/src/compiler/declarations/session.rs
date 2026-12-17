@@ -12,6 +12,7 @@ use super::model::{Citation, DeclarationGap, Declarations};
 use crate::compiler::inputs::{Mode, Result};
 use crate::compiler::location::place;
 use crate::compiler::project::Project;
+use archkeel_facts::limitation::TypescriptCause;
 
 pub(super) struct FileDeclarations<'a, 'project> {
     pub(super) project: &'a Project<'project>,
@@ -33,7 +34,7 @@ impl FileDeclarations<'_, '_> {
         })
     }
 
-    pub(super) fn gap(&mut self, cause: &'static str, reason: String, at: Option<Citation>) {
+    pub(super) fn gap(&mut self, cause: TypescriptCause, reason: String, at: Option<Citation>) {
         self.output.gaps.push(DeclarationGap { cause, reason, at });
     }
 

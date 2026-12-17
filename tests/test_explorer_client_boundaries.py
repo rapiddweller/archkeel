@@ -16,7 +16,7 @@ def test_studio_client_operation_boundaries() -> None:
     script = r"""
 import assert from "node:assert/strict";
 import {
-  fetchAggregate, fetchArtifact, fetchChildren, fetchMapPage, fetchRules,
+  fetchAggregate, fetchArtifact, fetchChildren, fetchLimitations, fetchMapPage, fetchRules,
   fetchSearch, fetchStories, fetchStory, draftStory,
 } from "./src/archkeel/cli/assets/api/studio-api.js";
 import { fetchContractNode } from "./src/archkeel/cli/assets/api/contract-overview.js";
@@ -319,6 +319,32 @@ assert.equal((await accepts(() => fetchRules(), {
 })).coverage, null);
 await rejects(() => fetchRules(), { ...rules, items: [{ rule: "r", label: 4 }] });
 await rejects(() => fetchRules(), { ...rules, freshness: "sometimes" });
+
+// A limitation page states its total and whether it is cut (AD-4421). A wrong shape is refused.
+const limitation = {
+  index: 0, producer: "typescript", cause: "diagnostic", producer_version: "7.1.0",
+  reason: { text: "TS2322: x", untrusted: true, truncated: false },
+  code: "TS2322", file: "a.ts", line: 1, column: 0,
+};
+const limits = {
+  items: [limitation], total: 3, shown: 1, recorded: true, truncated: true, next_cursor: "0",
+};
+const cut = await accepts(() => fetchLimitations(), limits);
+assert.deepEqual(
+  [cut.items.length, cut.total, cut.truncated, cut.items[0].reason], [1, 3, true, "TS2322: x"]);
+assert.equal(cut.items[0].reason_truncated, false);
+assert.equal((await accepts(() => fetchLimitations(), {
+  ...limits, items: [{ ...limitation, reason: { ...limitation.reason, truncated: true } }],
+})).items[0].reason_truncated, true);
+await rejects(() => fetchLimitations(), { ...limits, truncated: "yes" });
+await rejects(() => fetchLimitations(), { ...limits, items: [{ ...limitation, reason: "bare" }] });
+await rejects(() => fetchLimitations(), {
+  ...limits, items: [{ ...limitation, reason: { text: "x", untrusted: true } }],
+});
+await rejects(() => fetchLimitations(), { ...limits, total: -1 });
+await rejects(() => fetchLimitations(), { ...limits, recorded: undefined });
+const unrecorded = await accepts(() => fetchLimitations(), { ...limits, recorded: false });
+assert.equal(unrecorded.recorded, false);
 
 assert.equal((await accepts(() => fetchAggregate("a", 1), aggregate)).items[0].id, "e");
 assert.deepEqual((await accepts(() => fetchAggregate("a", 1), {

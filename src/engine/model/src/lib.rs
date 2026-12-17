@@ -58,6 +58,7 @@ pub use graph::Authority;
 pub use graph_join::JoinRefusal;
 mod imports;
 mod interface;
+mod limitations;
 pub use interface::{withheld_cause, withheld_hops};
 mod measures;
 mod model;

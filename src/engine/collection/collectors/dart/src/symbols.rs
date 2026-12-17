@@ -6,14 +6,15 @@
 
 use crate::import_survey::index::{Index, Kind, Owners};
 use crate::import_survey::names::Gaps;
-use crate::syntax::{DeclarationBody, Span};
-use archkeel_facts::data::{ClassData, Declared, ValueData};
+use crate::syntax::{DeclarationBody, Method, Span};
+use archkeel_facts::data::{CallableData, ClassData, Declared, ValueData};
 use archkeel_facts::identity::{package_of, stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
 use archkeel_facts::nested::{AttributeDeclaration, MemberInventory, VisibilityDetail};
 use archkeel_facts::nullable::Nullable;
 use archkeel_facts::vocab::{
-    Area, ClassKind, EvidenceClass, ExceptionName, InventoryStatus, MemberKind, SymbolCategory,
+    Area, ClassKind, EvidenceClass, ExceptionName, InventoryStatus, MemberKind, MethodKind,
+    SymbolCategory,
 };
 use archkeel_facts::{Record, SymbolFact};
 use std::collections::BTreeMap;
@@ -43,17 +44,23 @@ fn identity(prefix: &str, path: &str, name: &str, site: &Span) -> String {
     )
 }
 
+/// The library that owns the source `at`: itself, the owner of a part, or none for a source
+/// without a proven module.
+pub(crate) fn library_of(index: &Index<'_>, owners: &Owners, at: usize) -> Option<usize> {
+    match index.kinds[at] {
+        Kind::Library => Some(at),
+        Kind::Part => owners.get(&at).copied(),
+        Kind::Unknown => None,
+    }
+}
+
 pub(crate) fn records(
     index: &Index<'_>,
     owners: &Owners,
     gaps: &mut Gaps,
 ) -> Vec<Record<SymbolFact>> {
     let mut counts = BTreeMap::<(usize, &str), usize>::new();
-    let owner = |at: usize| match index.kinds[at] {
-        Kind::Library => Some(at),
-        Kind::Part => owners.get(&at).copied(),
-        Kind::Unknown => None,
-    };
+    let owner = |at: usize| library_of(index, owners, at);
     for (at, definitions) in index.declarations.iter().enumerate() {
         if let Some(library) = owner(at) {
             for definition in definitions {
@@ -88,14 +95,22 @@ pub(crate) fn records(
                 unique: false,
                 visibility: visibility(&definition.name),
             };
-            let data = symbol(&definition.body, header, source, &qualified, gaps);
+            let id = FactId::new(identity(
+                "DARTDEF",
+                &source.rel_path,
+                &qualified,
+                &definition.site,
+            ));
+            let methods = match &definition.body {
+                DeclarationBody::Class { methods, .. } => {
+                    method_records(methods, source, (&header, &id), gaps)
+                }
+                DeclarationBody::FunctionAlias | DeclarationBody::Function => Vec::new(),
+            };
+            let method_ids: Vec<FactId> = methods.iter().map(|row| row.id.clone()).collect();
+            let data = symbol(&definition.body, header, source, &method_ids, gaps);
             records.push(Record {
-                id: FactId::new(identity(
-                    "DARTDEF",
-                    &source.rel_path,
-                    &qualified,
-                    &definition.site,
-                )),
+                id,
                 evidence_class: EvidenceClass::Fact,
                 area: Area::Source,
                 title: format!("{qualified} declaration"),
@@ -104,9 +119,74 @@ pub(crate) fn records(
                 fact_ids: Vec::new(),
                 data,
             });
+            records.extend(methods);
         }
     }
     records.sort_by(|a, b| a.fact_id().as_str().cmp(b.fact_id().as_str()));
+    records
+}
+
+/// The method records of one class-like: `parent` is its header and its id (AD-2883).
+fn method_records(
+    methods: &[Method],
+    source: &crate::discover::Source,
+    (parent, parent_id): (&Declared, &FactId),
+    gaps: &mut Gaps,
+) -> Vec<Record<SymbolFact>> {
+    let mut counts = BTreeMap::<&str, usize>::new();
+    for method in methods {
+        *counts.entry(&method.name).or_default() += 1;
+    }
+    let mut records = Vec::new();
+    for method in methods {
+        let qualified = format!("{}.{}", parent.qualified_name, method.name);
+        let cited = crate::records::cite(&mut gaps.evidence, source, &method.site);
+        if counts
+            .get(method.name.as_str())
+            .copied()
+            .unwrap_or_default()
+            > 1
+        {
+            gaps.plain(
+                (&source.rel_path, method.site.line),
+                ExceptionName::UnsupportedDeclaration,
+                "duplicate Dart method identity",
+                Some(cited.clone()),
+            );
+        }
+        let header = Declared {
+            name: method.name.clone(),
+            qualified_name: qualified.clone(),
+            parent: Some(parent.qualified_name.clone()),
+            lexical_parent_id: Some(parent_id.clone()),
+            visibility: visibility(&method.name),
+            ..parent.clone()
+        };
+        let kind = if method.is_static {
+            MethodKind::Static
+        } else {
+            MethodKind::Instance
+        };
+        let mut data = CallableData::declared(header, Some(kind));
+        data.source_file = Some(source.rel_path.clone());
+        // Dart dispatches an instance call at run time: no member binding is static.
+        data.source_member_binding_static = Some(false);
+        records.push(Record {
+            id: FactId::new(identity(
+                "DARTDEF",
+                &source.rel_path,
+                &qualified,
+                &method.site,
+            )),
+            evidence_class: EvidenceClass::Fact,
+            area: Area::Source,
+            title: format!("{qualified} declaration"),
+            subjects: vec![qualified],
+            evidence_ids: vec![EvidenceId::new(cited)],
+            fact_ids: Vec::new(),
+            data: SymbolFact::Method(data),
+        });
+    }
     records
 }
 
@@ -114,10 +194,17 @@ fn symbol(
     body: &DeclarationBody,
     header: Declared,
     source: &crate::discover::Source,
-    qualified: &str,
+    method_ids: &[FactId],
     gaps: &mut Gaps,
 ) -> SymbolFact {
+    let qualified = header.qualified_name.clone();
+    let qualified = qualified.as_str();
     match body {
+        DeclarationBody::Function => {
+            let mut data = CallableData::declared(header, None);
+            data.source_file = Some(source.rel_path.clone());
+            SymbolFact::Function(data)
+        }
         DeclarationBody::FunctionAlias => SymbolFact::TypeAlias(ValueData::declared(
             header,
             Some(SymbolCategory::TypeAlias),
@@ -127,6 +214,7 @@ fn symbol(
             kind,
             enum_members,
             fields,
+            methods: _,
         } => {
             let mut data = ClassData::declared(header, *kind);
             data.source_file = Some(source.rel_path.clone());
@@ -147,7 +235,7 @@ fn symbol(
                     definition_ids: if kind == MemberKind::Attribute {
                         ids.clone()
                     } else {
-                        Vec::new()
+                        method_ids.to_vec()
                     },
                     kind,
                     reason: Some("Dart member inventory is incomplete".into()),

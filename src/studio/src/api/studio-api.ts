@@ -5,6 +5,8 @@ import type {
 } from "../model/studio-model.js";
 import type { CanonicalFindingsPage, GroupedFindingsPage, ReviewFinding } from "../model/review-model.js";
 import type { CheckedStory, StorySummary } from "../model/story-model.js";
+import { decodeLimitations } from "./studio-api-limitations.js";
+export type { Limitation, LimitationPage } from "./studio-api-limitations.js";
 import { decodeSource } from "./studio-api-source.js";
 import { isMapPage } from "./studio-api-map.js";
 import {
@@ -319,6 +321,10 @@ export async function fetchPreviousVerification(snapshot: string): Promise<Verif
     if (error instanceof Error && error.message === "There is no previous run.") return null;
     throw error;
   }
+}
+
+export async function fetchLimitations(cursor?: string, snapshot?: string | null) {
+  return decodeLimitations(await request("limitations", { cursor, limit: 25, snapshot }));
 }
 
 export async function fetchRules(cursor?: string): Promise<RulePage> {

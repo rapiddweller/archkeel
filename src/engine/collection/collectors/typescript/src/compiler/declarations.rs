@@ -16,6 +16,7 @@ mod shapes;
 
 use std::collections::{HashMap, HashSet};
 
+use archkeel_facts::limitation::TypescriptCause;
 use tsrs_ast::{Kind, Node, Symbol};
 use tsrs_core::P;
 
@@ -39,7 +40,7 @@ pub(in crate::compiler) fn collect(
             .input_errors
             .iter()
             .map(|reason| DeclarationGap {
-                cause: "compiler_input",
+                cause: TypescriptCause::CompilerInput,
                 reason: reason.clone(),
                 at: None,
             })

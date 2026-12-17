@@ -388,6 +388,16 @@
       "allowed_sources": ["native.archkeel_rust_collector.analyzer"]
     },
     {
+      "kind": "forbidden_dependency",
+      "id": "NATIVE-EVAL-NO-LIMITATIONS",
+      "rationale": "Eval must not read limitations. A limitation is evidence of reach and never a verdict, so it can never change one (AD-4421). The architect confirmed this in the review of #2871, 17 December 2026.",
+      "provenance": ["docs/architecture/decisions/ad-4421-retain-limitations-as-non-verdict-evidence.md"],
+      "decided_by": "agent",
+      "source": "native.archkeel_eval",
+      "target": "native.archkeel_facts.limitation",
+      "include_type_checking": true
+    },
+    {
       "kind": "complete_external_scope",
       "id": "EXTERNAL-COMPLETE",
       "rationale": "Every external crate imported by the Native workspace must be governed by an explicit external dependency rule.",

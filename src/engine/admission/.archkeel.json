@@ -73,7 +73,7 @@
   "requires": [
     {
       "component": "native-facts",
-      "rationale": "Admission checks reply shapes, record identities, input digests, source ownership, evidence ranges and coverage gaps before admission. It checks script effect IDs with the FACTS text and number parts (AD-4059). It normalizes archive claims and checks names across pinned standard library versions and SDK families (AD-4060).",
+      "rationale": "Admission checks reply shapes, record identities, input digests, source ownership, evidence ranges and coverage gaps before admission. It checks script effect IDs with the FACTS text and number parts (AD-4059). It normalizes archive claims and checks names across pinned standard library versions and SDK families (AD-4060). The architect confirmed this in the review of #2871, 17 December 2026.",
       "decided_by": "architect",
       "through": [
         "identifiers",
@@ -113,6 +113,14 @@
       "types": ["CommonData", "IntoSection", "Declared", "OperationAnchor"],
       "uses": [
         {
+          "type": "Limitation",
+          "members": ["producer_version", "cause", "reason", "file", "line", "column", "evidence_ids"]
+        },
+        {
+          "type": "Cause",
+          "members": ["producer"]
+        },
+        {
           "type": "Part",
           "members": ["Number", "Text"]
         },
@@ -150,6 +158,7 @@
             "owned_files",
             "profile_limits",
             "runtime",
+            "limitations",
             "scope_premise",
             "sections",
             "source",

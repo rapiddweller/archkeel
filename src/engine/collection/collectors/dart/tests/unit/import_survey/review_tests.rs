@@ -149,7 +149,10 @@ fn an_absolute_config_entry_into_this_root_is_a_gap() {
         "resolver": {"language": "dart"},
     });
     let decoded = super::reply::decode(request.to_string().as_bytes()).unwrap();
-    only(&super::survey(&decoded).unwrap(), "DartPackageConfig");
+    only(
+        &super::survey(&decoded, false).unwrap(),
+        "DartPackageConfig",
+    );
 }
 
 #[test]
@@ -298,7 +301,7 @@ fn an_imported_workspace_member_can_link_into_the_scan() {
         "resolver": {"language": "dart"},
     });
     let decoded = super::reply::decode(request.to_string().as_bytes()).unwrap();
-    let found = super::survey(&decoded).unwrap();
+    let found = super::survey(&decoded, false).unwrap();
     only(&found, "DartLocalPackage");
 }
 
@@ -340,7 +343,7 @@ fn a_configured_external_package_can_link_into_the_scan() {
         "resolver": {"language": "dart"},
     });
     let decoded = super::reply::decode(request.to_string().as_bytes()).unwrap();
-    let found = super::survey(&decoded).unwrap();
+    let found = super::survey(&decoded, false).unwrap();
     only(&found, "DartWorkspace");
 }
 
@@ -377,5 +380,8 @@ fn a_linked_package_configuration_is_a_gap() {
         "resolver": {"language": "dart"},
     });
     let decoded = super::reply::decode(request.to_string().as_bytes()).unwrap();
-    only(&super::survey(&decoded).unwrap(), "DartPackageConfig");
+    only(
+        &super::survey(&decoded, false).unwrap(),
+        "DartPackageConfig",
+    );
 }

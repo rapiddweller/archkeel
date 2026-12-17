@@ -82,6 +82,10 @@
         {
           "name": "fetchComparison",
           "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:fetchComparison"
+        },
+        {
+          "name": "fetchLimitations",
+          "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:fetchLimitations"
         }
       ]
     },
@@ -197,6 +201,11 @@
       "kind": "opaque",
       "name": "HotspotView",
       "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:HotspotView"
+    },
+    {
+      "kind": "opaque",
+      "name": "Limitation",
+      "binding": "studio.src.studio.src.api.studio_x2d_api_x2e_ts:Limitation"
     },
     {
       "kind": "opaque",
