@@ -124,6 +124,10 @@ impl Scope {
     pub(super) fn is_function(&self) -> bool {
         self.kind == Kind::Function
     }
+
+    pub(super) fn is_class(&self) -> bool {
+        self.kind == Kind::Class
+    }
 }
 
 /// Visit a definition's header in the current scope and return its body scope.

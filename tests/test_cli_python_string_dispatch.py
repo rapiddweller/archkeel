@@ -178,6 +178,12 @@ def test_string_dispatch_counterexamples(release_core: Path, tmp_path: Path, sou
         't = {"a": int}\ndef use(t, k): return t[k]()\n',
         't = {"a": int}\ndef use(k): return lambda t: t[k]()\n',
         't = {"a": int}\ndef use(k):\n    t = {1: int}\n    return t[k]()\n',
+        't = {"a": int}\nk = 1\nclass C:\n    t = {1: int}\n    result = t[k]()\n',
+        "def use(k):\n    t = {1: 1}\n    match t[k]:\n        case 1: return 1\n",
+        (
+            'def use(k):\n    t = {"a": int}\n    (handler := t[k])\n'
+            "    handler = int\n    return handler()\n"
+        ),
         'def use(k):\n    t = {"a": 1}\n    return ready and t.get(k)\n',
         (
             'def use(value):\n    table = {"a": 1}\n'
@@ -262,6 +268,7 @@ def test_call_and_comparison_at_one_position_keep_both_locations(
             "    if flag:\n        table = {1: 1}\n"
             "    result = table.get(value)\n    if result: return 1\n    return 0\n",
             id="conditional-rebinding",
+            marks=pytest.mark.xfail(strict=True, raises=AssertionError, reason="#2705"),
         ),
         pytest.param(
             'def dispatch(k):\n    t = {"a": int}\n    return (handler := t[k])()\n',
@@ -275,6 +282,7 @@ def test_call_and_comparison_at_one_position_keep_both_locations(
             't = {"a": int}\ndef dispatch(k): return t[k]()\n'
             'result = dispatch("a")\nt = {1: int}\n',
             id="call-before-rebinding",
+            marks=pytest.mark.xfail(strict=True, raises=AssertionError, reason="#2705"),
         ),
         pytest.param(
             't = {"a": int}\nk = "a"\nclass C:\n    result = t[k]()\n    t = {1: int}\n',
@@ -286,9 +294,6 @@ def test_call_and_comparison_at_one_position_keep_both_locations(
             id="match-subject",
         ),
     ],
-)
-@pytest.mark.xfail(
-    strict=True, raises=AssertionError, reason="Unobserved dictionary dispatch #2705"
 )
 def test_unobserved_dictionary_dispatch(release_core: Path, tmp_path: Path, source: str) -> None:
     compile(source, "counterexample.py", "exec")
