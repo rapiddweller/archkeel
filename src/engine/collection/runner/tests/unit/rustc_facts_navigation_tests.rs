@@ -90,6 +90,10 @@ fn write_fixture(dir: &Path) {
             "}\n",
             "macro_rules! make_fn { ($name:ident) => { pub fn $name() { Reader.read(); } }; }\n",
             "make_fn!(generated);\n",
+            "pub fn first() {}\n",
+            "pub fn second() {}\n",
+            "macro_rules! both { () => {{ first(); second(); }}; }\n",
+            "pub fn pair() { both!(); }\n",
         ),
     );
     write(
@@ -254,7 +258,15 @@ fn rust_code_index_keeps_test_and_macro_call_sites() {
         .values()
         .any(|entry| entry.name == "checks_reader" && entry.is_test == Some(true)));
 
+    assert_conflicting_pair(&facts);
+
     let no_compiler = code(&dir, None, &mut metadata);
+    assert!(no_compiler
+        .sections
+        .iter()
+        .filter_map(archkeel_facts::CallFact::records)
+        .flatten()
+        .all(|row| row.payload().data().reason.as_deref() == Some("no compiler call evidence")));
     assert!(!no_compiler
         .sections
         .iter()
@@ -269,4 +281,30 @@ fn rust_code_index_keeps_test_and_macro_call_sites() {
         .filter_map(archkeel_facts::CallFact::records)
         .flatten()
         .any(|row| row.payload().data().compiler_target.is_some()));
+}
+
+/// One invocation that expands to two calls keeps both candidates and binds neither.
+fn assert_conflicting_pair(facts: &Facts) {
+    let pair: Vec<_> = facts
+        .sections
+        .iter()
+        .filter_map(archkeel_facts::CallFact::records)
+        .flatten()
+        .map(|row| row.payload().data())
+        .filter(|data| data.source_scope.ends_with("pair"))
+        .collect();
+    assert_eq!(pair.len(), 1, "{pair:?}");
+    assert_eq!(
+        pair[0].status,
+        archkeel_facts::vocab::Status::PartiallyResolved
+    );
+    assert_eq!(pair[0].compiler_target, None);
+    assert_eq!(pair[0].candidate_count, 2);
+    assert_eq!(
+        pair[0].reason.as_deref(),
+        Some("conflicting compiler call targets")
+    );
+    let mut targets = pair[0].targets.clone();
+    targets.sort_unstable();
+    assert_eq!(targets, ["fixture.toy.first", "fixture.toy.second"]);
 }
