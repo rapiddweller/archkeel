@@ -79,6 +79,8 @@ def evidence(tmp_path, monkeypatch):
         for name in ("one", "two")
     ]
     published = frame["verification"]
+    # The core publishes a row for each rule with a window list, also an empty one.
+    published["window_rules"] = [dict(rule="WINDOWS-ACCEPTED", windows=0, open=0, patterns=[])]
     published["coverage"] = [dict(part=name, states=None) for name in ("one", "two")]
     primary = frame["self_test"]["collect"]["request"]
     primary["scope"]["roots"] = ["one"]
