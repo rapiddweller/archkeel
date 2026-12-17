@@ -305,7 +305,9 @@ fn check_type(
         DeclaredTypeKind::Projection => {
             record_conformity::record_kind_holds(entity, &mut found);
         }
-        DeclaredTypeKind::Record => record_conformity::check_record(language, spec, entity, symbols, &mut found),
+        DeclaredTypeKind::Record => {
+            record_conformity::check_record(language, spec, entity, symbols, &mut found)
+        }
         DeclaredTypeKind::Enumeration => {
             let outcome =
                 variant_conformity::check_enum_variants(language, &spec.variants, entity, symbols);
