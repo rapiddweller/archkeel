@@ -272,6 +272,7 @@ def test_compiler_binding_requires_current_configuration(
             assert lookup["coverage"]["unlinked_calls"] == 0
             (site,) = lookup["items"]
             assert site["resolution"] == "source_candidate", site
+            assert site["reason"] and site["line"] and site["reference"]
         config.write_text('{"compilerOptions":{"importsNotUsedAsValues":"preserve"}}')
         with pytest.raises(CoreRefused, match="TS5023.*importsNotUsedAsValues"):
             api.code_search("invoke")
