@@ -320,7 +320,7 @@ assert.equal((await accepts(() => fetchRules(), {
 await rejects(() => fetchRules(), { ...rules, items: [{ rule: "r", label: 4 }] });
 await rejects(() => fetchRules(), { ...rules, freshness: "sometimes" });
 
-// A limitation page states its total and whether it is cut (AD-4412). A wrong shape is refused.
+// A limitation page states its total and whether it is cut (AD-4421). A wrong shape is refused.
 const limitation = {
   index: 0, producer: "typescript", cause: "diagnostic", producer_version: "7.1.0",
   reason: { text: "TS2322: x", untrusted: true, truncated: false },

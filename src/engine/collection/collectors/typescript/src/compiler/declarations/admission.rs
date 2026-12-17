@@ -376,7 +376,7 @@ fn note(facts: &mut Facts, text: &str) {
     });
 }
 
-/// Retain what the run could not state, each with its cause and its place (AD-4412).
+/// Retain what the run could not state, each with its cause and its place (AD-4421).
 fn limitations(document: &Declarations, provider: &Provider) -> Vec<Limitation> {
     let version = provider.typescript;
     let gaps = document.gaps.iter().map(|gap| Limitation {

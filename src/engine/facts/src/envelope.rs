@@ -134,7 +134,7 @@ object! {
         /// Written calls linked to declarations for Explorer, independent of runtime resolution.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         pub source_call_candidates: Vec<SourceCallCandidate>,
-        /// What the producer could not state. Evidence, never a verdict (AD-4412). `None` means
+        /// What the producer could not state. Evidence, never a verdict (AD-4421). `None` means
         /// that the producer does not record limitations, so an empty list is a recorded absence
         /// and `None` is not. A wire reply carries none.
         #[serde(skip)]

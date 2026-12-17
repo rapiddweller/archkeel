@@ -319,8 +319,8 @@
     {
       "kind": "forbidden_dependency",
       "id": "NATIVE-EVAL-NO-LIMITATIONS",
-      "rationale": "Eval must not read limitations. A limitation is evidence of reach and never a verdict, so it can never change one (AD-4412).",
-      "provenance": ["docs/architecture/decisions/ad-4412-retain-limitations-as-non-verdict-evidence.md"],
+      "rationale": "Eval must not read limitations. A limitation is evidence of reach and never a verdict, so it can never change one (AD-4421).",
+      "provenance": ["docs/architecture/decisions/ad-4421-retain-limitations-as-non-verdict-evidence.md"],
       "decided_by": "agent",
       "source": "native.archkeel_eval",
       "target": "native.archkeel_facts.limitation",

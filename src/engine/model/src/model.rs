@@ -376,7 +376,7 @@ impl Model {
         self.graph().observed().scope_premise.as_deref()
     }
 
-    /// What the producers could not state. Evidence for Report, never read by a verdict (AD-4412).
+    /// What the producers could not state. Evidence for Report, never read by a verdict (AD-4421).
     pub fn limitations(&self) -> &[archkeel_facts::limitation::Limitation] {
         &self.graph().observed().limitations.items
     }

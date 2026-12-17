@@ -170,7 +170,7 @@ pub struct Observed {
     pub(crate) profile_limits: Option<ProfileLimits>,
     /// The linked collector's stated assumption (AD-540), absent for a wire reply.
     pub(crate) scope_premise: Option<String>,
-    /// What the producers could not state. Evidence only: no verdict reads it (AD-4412).
+    /// What the producers could not state. Evidence only: no verdict reads it (AD-4421).
     pub(crate) limitations: crate::limitations::Limitations,
     pub(crate) page_loads: Option<Vec<archkeel_facts::page_load::PageLoad>>,
     pub(crate) rust_indirect_calls: Option<archkeel_facts::indirect_calls::IndirectCalls>,

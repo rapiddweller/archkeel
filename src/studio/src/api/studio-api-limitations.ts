@@ -1,6 +1,6 @@
 import { isCount, isRecord } from "./studio-api-records.js";
 
-/** One thing that a producer could not state. Evidence of reach, never a verdict (AD-4412). */
+/** One thing that a producer could not state. Evidence of reach, never a verdict (AD-4421). */
 export type Limitation = {
   readonly index: number;
   readonly producer: string;

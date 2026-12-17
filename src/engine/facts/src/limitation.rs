@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! A limitation: what a producer could not state, kept as evidence (AD-4412).
+//! A limitation: what a producer could not state, kept as evidence (AD-4421).
 //!
 //! A limitation is an observation about the reach of the evidence. It is not a verdict and not a
 //! coverage gap. Eval never reads it, so it cannot change a decision. A summary text derives from
