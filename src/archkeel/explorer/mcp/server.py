@@ -14,7 +14,7 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol, TypeVar
 
-from ...exchange.core_binary import INSTALL_COMMAND, installed_version, locate_core
+from ...exchange.core_binary import installed_version, locate_core
 from ...exchange.core_binding import ProjectRoot
 from ...exchange.core_catalog import rule_catalog
 from ..code.operations import open_code_tools
@@ -27,7 +27,7 @@ from ..snapshot.store import open_snapshot
 from ..stories.library import list_stories, read_story, save_story
 from ..stories.library import story_template as template
 from .contract import contract_handlers
-from .diagnostics import session_diagnostics
+from .diagnostics import missing_extra_recovery, session_diagnostics
 from .session import (
     _freshness_reason,
     _live_session,
@@ -391,11 +391,7 @@ def main() -> None:
     except ModuleNotFoundError as error:
         if error.name != "fastmcp":
             raise
-        parser.exit(
-            2,
-            f"Install ArchKeel with the MCP extra: {INSTALL_COMMAND} "
-            "(in a source checkout: uv sync --extra mcp).\n",
-        )
+        parser.exit(2, missing_extra_recovery() + "\n")
     root = session.root.resolve(strict=True)
     with ExitStack() as lease:
         fingerprint: Callable[[], FingerprintResult] | None

@@ -428,13 +428,13 @@ def test_host_setup_and_missing_fastmcp_diagnostics(
     )
     assert "configured_server_not_loaded" in {item["code"] for item in host_not_loaded["issues"]}
 
-    # Real CLI entry reports exact `pip install 'archkeel[mcp]'` error when fastmcp is absent.
+    # Real CLI entry names the running interpreter when fastmcp is absent.
     monkeypatch.setitem(sys.modules, "fastmcp", None)
     monkeypatch.setattr(sys, "argv", ["archkeel-mcp", "--root", str(repo)])
     with pytest.raises(SystemExit) as exited:
         explorer_mcp.main()
     assert exited.value.code == 2
-    assert "pip install 'archkeel[mcp]'" in capsys.readouterr().err
+    assert f"{sys.executable} -m pip install" in capsys.readouterr().err
 
 
 def test_story_template_to_checked_playback(tmp_path: Path, release_core: Path) -> None:

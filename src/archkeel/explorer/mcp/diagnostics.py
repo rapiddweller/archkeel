@@ -7,13 +7,19 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shlex
 import shutil
 import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Final
 
-from ...exchange.core_binary import INSTALL_COMMAND, installed_version, locate_core
+from ...exchange.core_binary import (
+    INSTALL_COMMAND,
+    installed_version,
+    locate_core,
+    pip_install_command,
+)
 from ...exchange.core_contract import contract_edit_schema_summary
 from ...exchange.core_json import CoreError
 from ..query.dispatch import query
@@ -41,6 +47,17 @@ def _tax(code: str, summary: str, symptoms: str, detection: str, recovery: str) 
 
 
 _CODE_TOOLS = frozenset({"code_search", "code_source", "call_paths", "change_impact"})
+
+
+def missing_extra_recovery() -> str:
+    """Name the environment of the registered executable first: the uv tool installs elsewhere."""
+    return (
+        "Install the extra into the environment that runs the registered `archkeel-mcp`: "
+        f"`{pip_install_command(shlex.quote(sys.executable))}`. "
+        f"Or re-register the `archkeel-mcp` that `{INSTALL_COMMAND}` installs. "
+        "In a source checkout, run `uv sync --extra mcp`."
+    )
+
 
 _TAXONOMY_ENTRIES: Final[tuple[dict[str, str], ...]] = (
     _tax(
@@ -81,10 +98,7 @@ _TAXONOMY_ENTRIES: Final[tuple[dict[str, str], ...]] = (
         "The Python environment running `archkeel-mcp` lacks the optional `mcp` (`fastmcp`) extra.",
         "`archkeel-mcp` exits 2 with: `Install ArchKeel with the MCP extra`.",
         "Check whether `fastmcp` is installed in the configured Python environment.",
-        (
-            f"Run `{INSTALL_COMMAND}` in the target env, "
-            "or `uv sync --extra mcp` in a source checkout."
-        ),
+        missing_extra_recovery(),
     ),
     _tax(
         "wrong_worktree",
