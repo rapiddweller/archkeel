@@ -25,6 +25,43 @@ fn roots(krate: &Crate) -> Vec<(&str, &str)> {
 }
 
 #[test]
+fn only_an_explicit_workspace_request_inherits_the_edition() {
+    for (field, legacy) in [
+        ("", true),
+        ("edition = \"2015\"", true),
+        ("edition = \"2021\"", false),
+        ("edition.workspace = true", false),
+    ] {
+        let package = format!("[package]\nname = \"app\"\n{field}\n");
+        let workspace = found(&[
+            (
+                "Cargo.toml",
+                "[workspace]\nmembers = [\"app\"]\n[workspace.package]\nedition = \"2024\"\n",
+            ),
+            ("app/Cargo.toml", &package),
+            ("app/src/lib.rs", ""),
+        ]);
+        assert_eq!(workspace.problems, []);
+        assert_eq!(workspace.crates[0].manifest.legacy(), legacy, "{field}");
+    }
+}
+
+#[test]
+fn a_missing_or_unsupported_edition_is_a_manifest_problem() {
+    for field in ["edition.workspace = true", "edition = \"2099\""] {
+        let package = format!("[package]\nname = \"app\"\n{field}\n");
+        let workspace = found(&[("Cargo.toml", &package), ("src/lib.rs", "")]);
+        assert!(
+            workspace
+                .problems
+                .iter()
+                .any(|p| p.reason.contains("edition")),
+            "{field}"
+        );
+    }
+}
+
+#[test]
 fn a_package_has_a_primary_root_and_named_secondary_roots() {
     let workspace = found(&[
         ("Cargo.toml", "[workspace]\nmembers = [\"a\"]\n"),
