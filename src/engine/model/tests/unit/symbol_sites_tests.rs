@@ -333,14 +333,24 @@ fn complete_bases_of_each_kind_give_the_base_receipt() {
     let mut table = Symbols::default();
     known(&mut table, "pkg.Base", EntityKind::Class);
     known(&mut table, "pkg.Port", EntityKind::Interface);
+    known(&mut table, "pkg.Trace", EntityKind::Mixin);
     let found = vec![
         base(InheritanceKind::Inherits, "pkg.Base", 1, Some(false)),
         base(InheritanceKind::Realizes, "pkg.Port", 1, Some(false)),
+        base(InheritanceKind::MixesIn, "pkg.Trace", 1, Some(false)),
     ];
     class(&mut table, "pkg.Shop", None, found);
     class(&mut table, "pkg.Shop.Inner", Some("pkg.Shop"), Vec::new());
 
     assert!(table.broken.is_none());
+    assert_eq!(
+        table.edges.iter().map(|edge| edge.kind).collect::<Vec<_>>(),
+        [
+            RelationshipKind::Inherits,
+            RelationshipKind::Realizes,
+            RelationshipKind::MixesIn,
+        ]
+    );
     assert!(table
         .edges
         .iter()
@@ -370,14 +380,24 @@ fn a_partial_base_of_another_kind_takes_the_base_receipt() {
 
 #[test]
 fn a_partial_base_of_a_nested_class_takes_the_base_receipt_of_its_owner() {
-    let mut table = Symbols::default();
-    known(&mut table, "pkg.Base", EntityKind::Class);
-    let complete = vec![base(InheritanceKind::Inherits, "pkg.Base", 1, Some(false))];
-    let partial = vec![base(InheritanceKind::Inherits, "pkg.Base", 2, Some(false))];
-    class(&mut table, "pkg.Shop", None, complete);
-    class(&mut table, "pkg.Shop.Inner", Some("pkg.Shop"), partial);
+    for partial in [
+        base(InheritanceKind::Inherits, "pkg.Base", 2, Some(false)),
+        base(InheritanceKind::MixesIn, "pkg.Trace", 1, None),
+    ] {
+        let mut table = Symbols::default();
+        known(&mut table, "pkg.Base", EntityKind::Class);
+        known(&mut table, "pkg.Trace", EntityKind::Mixin);
+        let complete = vec![base(InheritanceKind::Inherits, "pkg.Base", 1, Some(false))];
+        class(&mut table, "pkg.Shop", None, complete);
+        class(
+            &mut table,
+            "pkg.Shop.Inner",
+            Some("pkg.Shop"),
+            vec![partial],
+        );
 
-    assert_eq!(table.edges[1].resolution, ResolutionKind::Partial);
-    assert!(!table.bases_complete("pkg.Shop.Inner"));
-    assert!(!table.bases_complete("pkg.Shop"));
+        assert_eq!(table.edges[1].resolution, ResolutionKind::Partial);
+        assert!(!table.bases_complete("pkg.Shop.Inner"));
+        assert!(!table.bases_complete("pkg.Shop"));
+    }
 }
