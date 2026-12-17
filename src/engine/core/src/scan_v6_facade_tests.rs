@@ -5,6 +5,90 @@
 use super::{fs, json, node, request};
 use crate::scan::tests::{fixture_repository, frame};
 
+fn invalid_alias(name: &str, setup: &str, expression: &str) {
+    let source = format!("{setup}\nElement: TypeAlias = {expression}");
+    for facade in [false, true] {
+        super::literals::check_alias_import(name, &source, "Element", "UNKNOWN", facade);
+    }
+}
+
+#[test]
+fn alias_leaf_cannot_become_a_subscription_head() {
+    let setup = "from typing import TypeVar\nT = TypeVar('T')\nX: TypeAlias = T";
+    invalid_alias("leaf-head", setup, "X[int]");
+    invalid_alias(
+        "chain-head",
+        &format!("{setup}\nY: TypeAlias = X"),
+        "Y[int]",
+    );
+}
+
+#[test]
+fn alias_callable_requires_a_parameter_list_or_specification() {
+    invalid_alias("callable-key", "", "list[Callable[int, int]]");
+    invalid_alias("callable-binding", "X = Callable[int, int]", "list[X]");
+    invalid_alias(
+        "callable-typing",
+        "import typing",
+        "typing.Callable[int, int]",
+    );
+    invalid_alias(
+        "callable-variable",
+        "from typing import TypeVar\nT = TypeVar('T')",
+        "Callable[T, int]",
+    );
+}
+
+#[test]
+fn alias_union_requires_at_least_one_type() {
+    invalid_alias(
+        "union-empty",
+        "from typing import Union\nX = Union[()]",
+        "list[X]",
+    );
+    invalid_alias("union-direct", "import typing as t", "t.Union[()]");
+}
+
+#[test]
+fn alias_optional_rejects_a_tuple_key() {
+    invalid_alias(
+        "optional-key",
+        "from typing import Optional\nX = Optional[int,]",
+        "list[X]",
+    );
+    invalid_alias(
+        "optional-direct",
+        "from typing import Optional as O",
+        "O[int,]",
+    );
+}
+
+#[test]
+fn alias_unpack_rejects_a_tuple_key() {
+    invalid_alias(
+        "unpack-key",
+        "from typing import Unpack\nX = Unpack[int,]",
+        "list[X]",
+    );
+    invalid_alias(
+        "unpack-direct",
+        "from typing import Unpack",
+        "tuple[Unpack[int,]]",
+    );
+}
+
+#[test]
+fn alias_compound_head_needs_its_own_proof() {
+    invalid_alias(
+        "tuple-head",
+        "from typing import TypeVar\nT = TypeVar('T')",
+        "(T,)[int]",
+    );
+    invalid_alias("applied-head", "", "list[int][int]");
+    invalid_alias("builtin-head", "", "int[int]");
+    invalid_alias("class-head", "class X: pass", "X[int]");
+}
+
 #[test]
 fn python_alias_operand_kinds_at_both_ports() {
     let typing =
@@ -20,6 +104,23 @@ fn python_alias_operand_kinds_at_both_ports() {
             "list[T]",
         ),
         ("params", "P = ParamSpec('P')", "Callable[P, int]"),
+        (
+            "params-alias",
+            "P = ParamSpec('P')\nX: TypeAlias = P",
+            "Callable[X, int]",
+        ),
+        ("params-any", "", "Callable[..., int]"),
+        (
+            "alias-leaf",
+            "T = TypeVar('T')\nX: TypeAlias = T",
+            "list[X]",
+        ),
+        (
+            "alias-head",
+            "X: TypeAlias = list\nY: TypeAlias = X",
+            "Y[int]",
+        ),
+        ("union-single", "", "Union[int,]"),
         ("variadic", "Ts = TypeVarTuple('Ts')", "tuple[Unpack[Ts]]"),
         ("nominal", "Id = NewType('Id', int)", "list[Id]"),
         ("implicit", "X = list[int]", "tuple[X, ...]"),

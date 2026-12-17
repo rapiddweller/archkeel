@@ -33,6 +33,7 @@ pub(super) enum Form {
     RuntimeCheckable,
     Dataclass,
     TypeParameter,
+    ParamSpec,
     NewType,
     TypeArgument,
     Union,
@@ -70,7 +71,7 @@ const VERIFIED: &[(&str, &str, u8, Form, &[&str])] = &[
         &["abc"],
     ),
     ("typing", "TypeVar", 10, Form::TypeParameter, &[]),
-    ("typing", "ParamSpec", 10, Form::TypeParameter, &[]),
+    ("typing", "ParamSpec", 10, Form::ParamSpec, &[]),
     ("typing", "TypeVarTuple", 11, Form::TypeParameter, &[]),
     ("typing", "NewType", 10, Form::NewType, &[]),
     ("typing", "Optional", 10, Form::TypeArgument, &[]),
@@ -107,12 +108,33 @@ const VERIFIED: &[(&str, &str, u8, Form, &[&str])] = &[
     ("logging", "LogRecord", 10, Form::Leaf, &[]),
 ];
 
+/// A name can retain a stronger role through assignments. A subscription result is only a leaf.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Value {
+    Leaf,
+    Generic,
+    ParamSpec,
+}
+
+impl Value {
+    pub(super) fn builtin(name: &str) -> Self {
+        match name {
+            "list" | "tuple" | "dict" | "set" | "frozenset" | "type" => Self::Generic,
+            _ => Self::Leaf,
+        }
+    }
+
+    pub(super) fn supports(self, required: Self) -> bool {
+        required == Self::Leaf || self == required
+    }
+}
+
 #[derive(Default)]
 pub(in crate::survey) struct Proof {
     pub(super) guarded: HashMap<String, HashMap<String, String>>,
     invalidated: HashSet<String>,
     pub(super) forms: HashMap<String, Form>,
-    pub(super) leaves: HashSet<String>,
+    pub(super) values: HashMap<String, Value>,
     pub(super) members: HashSet<String>,
 }
 
@@ -129,10 +151,16 @@ impl Proof {
     }
 
     pub(in crate::survey) fn reads(&self, target: &str, head: bool) -> bool {
-        matches!(self.forms.get(target), Some(Form::Generic))
-            || !head
-                && (self.leaves.contains(target)
-                    || matches!(self.forms.get(target), Some(Form::Leaf)))
+        self.value(target)
+            .is_some_and(|kind| !head || kind == Value::Generic)
+    }
+
+    pub(super) fn value(&self, target: &str) -> Option<Value> {
+        match self.forms.get(target) {
+            Some(Form::Generic) => Some(Value::Generic),
+            Some(Form::Leaf) => Some(Value::Leaf),
+            _ => self.values.get(target).copied(),
+        }
     }
 }
 
@@ -233,9 +261,15 @@ impl Reader<'_> {
         self.proof.forms.get(&target).copied()
     }
 
-    pub(super) fn definition<'a>(&self, stmt: &'a Stmt, deferred: bool) -> Option<&'a str> {
+    pub(super) fn definition<'a>(
+        &self,
+        stmt: &'a Stmt,
+        deferred: bool,
+    ) -> Option<(&'a str, Value)> {
         let (target, value) = match stmt {
-            Stmt::ClassDef(node) if self.class(node, deferred) => return Some(node.name.as_str()),
+            Stmt::ClassDef(node) if self.class(node, deferred) => {
+                return Some((node.name.as_str(), Value::Leaf))
+            }
             Stmt::Assign(node) => {
                 let [target] = node.targets.as_slice() else {
                     return None;
@@ -251,20 +285,24 @@ impl Reader<'_> {
         let proven = match value {
             Expr::Call(call) if call.arguments.keywords.is_empty() => {
                 match (self.form(&call.func)?, &*call.arguments.args) {
-                    (Form::TypeParameter, [Expr::StringLiteral(_)]) => true,
-                    (Form::NewType, [Expr::StringLiteral(_), base]) => matches!(
-                        self.names.eager_binding(base, &Hidden::default()),
-                        Binding::Builtin { target } if !self.writes.can_replace_binding(&target)
-                    ),
-                    _ => false,
+                    (Form::TypeParameter, [Expr::StringLiteral(_)]) => Value::Leaf,
+                    (Form::ParamSpec, [Expr::StringLiteral(_)]) => Value::ParamSpec,
+                    (Form::NewType, [Expr::StringLiteral(_), base])
+                        if matches!(
+                            self.names.eager_binding(base, &Hidden::default()),
+                            Binding::Builtin { target } if !self.writes.can_replace_binding(&target)
+                        ) =>
+                    {
+                        Value::Leaf
+                    }
+                    _ => return None,
                 }
             }
-            Expr::Name(_) | Expr::Attribute(_) | Expr::Subscript(_) | Expr::BinOp(_) => {
-                self.value(value)
-            }
-            _ => false,
+            Expr::Name(_) | Expr::Attribute(_) => self.named_value(value)?,
+            Expr::Subscript(_) | Expr::BinOp(_) if self.value(value) => Value::Leaf,
+            _ => return None,
         };
-        proven.then_some(name.id.as_str())
+        Some((name.id.as_str(), proven))
     }
 
     pub(super) fn class(&self, node: &StmtClassDef, deferred: bool) -> bool {
@@ -359,17 +397,25 @@ impl Reader<'_> {
                 .all(|p| p.default().is_none_or(Expr::is_literal_expr) && inert(p.annotation()))
     }
 
+    fn named_value(&self, expr: &Expr) -> Option<Value> {
+        self.binding_value(self.names.eager_binding(expr, &Hidden::default()))
+    }
+
+    fn binding_value(&self, binding: Binding) -> Option<Value> {
+        match binding {
+            Binding::Builtin { target } if !self.writes.mutates(&target) => {
+                Some(Value::builtin(&target))
+            }
+            Binding::Imported { target } | Binding::Defined { target, .. } => {
+                self.proof.value(&target)
+            }
+            _ => None,
+        }
+    }
+
     pub(super) fn value(&self, expr: &Expr) -> bool {
         match expr {
-            Expr::Name(_) | Expr::Attribute(_) => {
-                match self.names.eager_binding(expr, &Hidden::default()) {
-                    Binding::Builtin { target } => !self.writes.mutates(&target),
-                    Binding::Imported { target } | Binding::Defined { target, .. } => {
-                        self.proof.reads(&target, false)
-                    }
-                    _ => false,
-                }
-            }
+            Expr::Name(_) | Expr::Attribute(_) => self.named_value(expr).is_some(),
             Expr::NoneLiteral(_) | Expr::EllipsisLiteral(_) => true,
             Expr::BinOp(op) if op.op == Operator::BitOr => {
                 self.value(&op.left) && self.value(&op.right)
@@ -380,30 +426,49 @@ impl Reader<'_> {
     }
 
     fn application(&self, head: &Expr, slice: &Expr) -> bool {
+        let binding = self.names.eager_binding(head, &Hidden::default());
+        let form = match &binding {
+            Binding::Imported { target } => self.proof.forms.get(target).copied(),
+            _ => None,
+        }
+        .or_else(|| (self.binding_value(binding) == Some(Value::Generic)).then_some(Form::Generic));
+        form.is_some_and(|form| {
+            form.arguments(slice, |arg, role| match role {
+                Value::Leaf => self.value(arg),
+                _ => self.named_value(arg) == Some(role),
+            })
+        })
+    }
+}
+
+impl Form {
+    pub(super) fn arguments(
+        self,
+        slice: &Expr,
+        mut check: impl FnMut(&Expr, Value) -> bool,
+    ) -> bool {
         let args = match slice {
             Expr::Tuple(t) => t.elts.as_slice(),
             other => std::slice::from_ref(other),
         };
-        match self.form(head) {
-            Some(Form::Literal) => args.iter().all(Expr::is_literal_expr),
-            Some(Form::Annotated) => {
-                matches!(args, [ty, rest @ ..] if !rest.is_empty() && self.value(ty) && rest.iter().all(Expr::is_literal_expr))
+        match self {
+            Form::Literal => args.iter().all(Expr::is_literal_expr),
+            Form::Annotated => {
+                matches!(args, [ty, rest @ ..] if !rest.is_empty() && check(ty, Value::Leaf) && rest.iter().all(Expr::is_literal_expr))
             }
-            Some(Form::Callable) => match args {
-                [Expr::List(params), ret] => {
-                    params.elts.iter().all(|t| self.value(t)) && self.value(ret)
-                }
-                [params, ret] => self.value(params) && self.value(ret),
-                _ => false,
-            },
-            Some(Form::TypeArgument) => matches!(args, [item] if self.value(item)),
-            Some(Form::Union | Form::Generic) => args.iter().all(|arg| self.value(arg)),
-            _ => {
-                matches!(self.names.eager_binding(head, &Hidden::default()), Binding::Builtin {target}
-                if matches!(target.as_str(), "list" | "tuple" | "dict" | "set" | "frozenset" | "type")
-                    && !self.writes.mutates(&target))
-                    && args.iter().all(|arg| self.value(arg))
+            Form::Callable => {
+                let [params, ret] = args else { return false };
+                let valid = match params {
+                    Expr::List(items) => items.elts.iter().all(|t| check(t, Value::Leaf)),
+                    Expr::EllipsisLiteral(_) => true,
+                    _ => check(params, Value::ParamSpec),
+                };
+                valid && check(ret, Value::Leaf)
             }
+            Form::TypeArgument => !slice.is_tuple_expr() && check(slice, Value::Leaf),
+            Form::Union if args.is_empty() => false,
+            Form::Union | Form::Generic => args.iter().all(|arg| check(arg, Value::Leaf)),
+            _ => false,
         }
     }
 }

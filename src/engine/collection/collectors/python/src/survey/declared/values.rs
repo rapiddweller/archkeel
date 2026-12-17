@@ -20,8 +20,8 @@ use ruff_text_size::Ranged;
 use super::found::{Alias, AliasOperand};
 use super::kind::{imported, Reading, ROUNDS};
 use super::reader::{header, Reader};
-use super::sites::qualified_name;
-use super::standard::Proof;
+use super::sites::{qualified_name, TypeRef};
+use super::standard::{Form, Proof, Value};
 use crate::module::builtin_roles::{self, Role};
 use crate::module::Module;
 use crate::survey::bound::Bound;
@@ -38,8 +38,15 @@ pub(in crate::survey) fn classify_aliases(
     for item in &*found {
         let module = &modules[item.index].name;
         for alias in &item.aliases {
-            if let Some(deps) = alias.dependencies(context, proof, module, &bounds[item.index]) {
-                pending.insert(format!("{module}.{}", alias.name), deps);
+            let mut reader = AliasReader {
+                context,
+                proof,
+                module,
+                bound: &bounds[item.index],
+                deps: Vec::new(),
+            };
+            if reader.expression(alias.value, Value::Leaf) {
+                pending.insert(format!("{module}.{}", alias.name), reader.deps);
             }
         }
     }
@@ -48,7 +55,12 @@ pub(in crate::survey) fn classify_aliases(
     for _ in 0..ROUNDS {
         let ready: Vec<_> = pending
             .iter()
-            .filter(|(_, deps)| deps.iter().all(|dep| proven.contains(dep)))
+            .filter(|(_, deps)| {
+                deps.iter().all(|(dep, role)| {
+                    proven.contains(dep)
+                        && (*role == Value::Leaf || proof.value(dep) == Some(*role))
+                })
+            })
             .map(|(name, _)| name.clone())
             .collect();
         if ready.is_empty() {
@@ -85,39 +97,6 @@ pub(in crate::survey) fn classify_aliases(
         {
             data.symbol_category = Some(SymbolCategory::TypeAlias);
         }
-    }
-}
-
-impl Alias<'_> {
-    fn dependencies(
-        &self,
-        context: &super::Context<'_>,
-        proof: &Proof,
-        module: &str,
-        bound: &Bound,
-    ) -> Option<Vec<String>> {
-        let mut deps = Vec::new();
-        for &(expr, head) in &self.operands {
-            let name = qualified_name(expr)?;
-            let root = crate::module::first_part(&name);
-            if bound.unbound(&name)
-                && (builtin_roles::has(&name, Role::ANNOTATION)
-                    || crate::survey::call_count::builtin_exception(&name))
-            {
-                continue;
-            }
-            // An explicit TypeAlias assignment evaluates its right side immediately.
-            if !bound.bound_before(root, expr.start()) {
-                return None;
-            }
-            let operand = AliasOperand {
-                proof,
-                head,
-                deps: &mut deps,
-            };
-            context.named_type(&name, module, &HashSet::new(), Some(operand))?;
-        }
-        Some(deps)
     }
 }
 
@@ -192,61 +171,89 @@ fn type_alias(annotation: &Expr, reading: &Reading<'_>) -> bool {
     })
 }
 
-/// Check the written form only. A call inside a type argument can compute a different alias.
-fn alias_expression<'m>(
-    expr: &'m Expr,
-    reading: &Reading<'_>,
-    operands: &mut Vec<(&'m Expr, bool)>,
-    head: bool,
-) -> bool {
-    if let Expr::Subscript(sub) = expr {
-        if !alias_expression(&sub.value, reading, operands, true) {
-            return false;
-        }
-    }
-    let mut valid = |item: &'m Expr| alias_expression(item, reading, operands, false);
-    match expr {
-        Expr::Name(_) | Expr::Attribute(_) => {
-            operands.push((expr, head));
-            true
-        }
-        Expr::BinOp(op) => {
-            let mut operand = |item: &'m Expr| match item {
-                Expr::NoneLiteral(_) => true,
-                Expr::List(_) | Expr::Tuple(_) => false,
-                _ => valid(item),
-            };
-            op.op == Operator::BitOr && operand(&op.left) && operand(&op.right)
-        }
-        Expr::Subscript(sub) => {
-            let Expr::Tuple(args) = &*sub.slice else {
-                return valid(&sub.slice);
-            };
-            match args.elts.as_slice() {
-                [item, Expr::EllipsisLiteral(_)] => {
-                    valid(item)
-                        && (plain_name(&sub.value) == Some("tuple")
-                            && reading.bound.unbound("tuple")
-                            || imported(&sub.value, reading).is_some_and(|(module, name)| {
-                                matches!(module.as_str(), "typing" | "typing_extensions")
-                                    && name == "Tuple"
-                            }))
-                }
-                [Expr::EllipsisLiteral(_), result] => {
-                    valid(result)
-                        && imported(&sub.value, reading).is_some_and(|(module, name)| {
-                            matches!(
-                                module.as_str(),
-                                "collections.abc" | "typing" | "typing_extensions"
-                            ) && name == "Callable"
-                        })
-                }
-                _ => args.elts.iter().all(valid),
+struct AliasReader<'a> {
+    context: &'a super::Context<'a>,
+    proof: &'a Proof,
+    module: &'a str,
+    bound: &'a Bound,
+    deps: Vec<(String, Value)>,
+}
+
+impl AliasReader<'_> {
+    fn named(&mut self, expr: &Expr, role: Value) -> Option<TypeRef> {
+        let name = qualified_name(expr)?;
+        if self.bound.unbound(&name) {
+            if let Some(builtin) = builtin_roles::named(Role::ANNOTATION).find(|&n| n == name) {
+                return Value::builtin(builtin)
+                    .supports(role)
+                    .then_some(TypeRef::Builtin(builtin));
+            }
+            if role == Value::Leaf && crate::survey::call_count::builtin_exception(&name) {
+                return Some(TypeRef::Named(name));
             }
         }
-        Expr::List(items) => items.elts.iter().all(valid),
-        Expr::Tuple(items) => items.elts.iter().all(valid),
-        _ => false,
+        // An explicit TypeAlias assignment evaluates its right side immediately.
+        if !self
+            .bound
+            .bound_before(crate::module::first_part(&name), expr.start())
+        {
+            return None;
+        }
+        let operand = AliasOperand {
+            proof: self.proof,
+            role,
+            deps: &mut self.deps,
+        };
+        self.context
+            .named_type(&name, self.module, &HashSet::new(), Some(operand))
+    }
+
+    fn expression(&mut self, expr: &Expr, role: Value) -> bool {
+        match expr {
+            Expr::Name(_) | Expr::Attribute(_) => match self.named(expr, role) {
+                Some(TypeRef::External(_)) => role == Value::Leaf,
+                Some(_) => true,
+                None => false,
+            },
+            Expr::BinOp(op) if role == Value::Leaf && op.op == Operator::BitOr => {
+                [&*op.left, &*op.right]
+                    .into_iter()
+                    .all(|item| item.is_none_literal_expr() || self.expression(item, Value::Leaf))
+            }
+            Expr::Subscript(sub) if role == Value::Leaf => self.application(&sub.value, &sub.slice),
+            _ => false,
+        }
+    }
+
+    fn application(&mut self, head: &Expr, slice: &Expr) -> bool {
+        let Some(target) = self.named(head, Value::Generic) else {
+            return false;
+        };
+        let tuple = match &target {
+            TypeRef::Builtin("tuple") => true,
+            TypeRef::External(name) => {
+                matches!(name.as_str(), "typing.Tuple" | "typing_extensions.Tuple")
+            }
+            _ => false,
+        };
+        if tuple {
+            if let Some([item, Expr::EllipsisLiteral(_)]) =
+                slice.as_tuple_expr().map(|t| t.elts.as_slice())
+            {
+                return self.expression(item, Value::Leaf);
+            }
+        }
+        let form = match target {
+            TypeRef::External(name) => match self.proof.forms.get(&name) {
+                Some(
+                    form @ (Form::Callable | Form::Union | Form::TypeArgument | Form::Generic),
+                ) => *form,
+                _ if super::shapes::collection(&name).is_some() => Form::Generic,
+                _ => return false,
+            },
+            _ => Form::Generic,
+        };
+        form.arguments(slice, |arg, role| self.expression(arg, role))
     }
 }
 
@@ -291,19 +298,16 @@ fn admitted<'s>(
             if !type_alias(&node.annotation, reading) {
                 return Some((vec![name], None, None, !constant(value, reading, stated)));
             }
-            let mut operands = Vec::new();
-            if !alias_expression(value, reading, &mut operands, false) {
-                return Some((vec![name], None, None, true));
-            }
-            let text = match value {
+            let written = match value {
                 Expr::Name(_) | Expr::Attribute(_) => scan.text(Some(value)),
                 Expr::Subscript(_) | Expr::BinOp(_) => scan.written_text(Some(value)),
                 _ => return Some((vec![name], None, None, true)),
-            }
-            .ok()
-            .flatten()?;
+            };
+            let Ok(Some(text)) = written else {
+                return Some((vec![name], None, None, true));
+            };
             if reading.bound.sole(name, statement.start()) {
-                aliases.push(Alias { name, operands });
+                aliases.push(Alias { name, value });
             }
             Some((
                 vec![name],

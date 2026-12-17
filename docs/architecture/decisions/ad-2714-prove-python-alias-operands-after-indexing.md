@@ -5,7 +5,7 @@
 **Cause.** The written form of `Element: TypeAlias = X | Missing` supplied the alias kind.
 The exact grant then covered both a direct import and a facade import without evidence for `Missing`.
 
-**Decision.** Keep the operand nodes from the syntax check. Resolve them in the declaring module after the collector indexes classes, imports and re-exports.
+**Decision.** Keep the original expression. Resolve its operands in the declaring module after the collector indexes classes, imports and re-exports.
 Use the existing name resolver and the binding order of an eager assignment.
 Use the local module binding even when a re-export also records its name.
 Keep the terminal module or external symbol in the existing re-export walk.
@@ -13,6 +13,10 @@ Check the external identity, so renaming `typing.Any` cannot prove an operand.
 Resolve the first class after the module prefix. Check its nested path in the class index.
 For a binding such as `T = TypeVar("T")`, use the standard reader's proof for the resolved name.
 A proven leaf can be a type argument in `list[T]`. It does not prove that `T[int]` works.
+Keep the required role on each alias dependency. `X: TypeAlias = T` cannot turn a leaf into a subscription head.
+`X: TypeAlias = list` preserves the generic head. Only a proven parameter specification can replace a callable parameter list by name.
+Resolve the head before checking its key. A tuple such as `(T,)` has no proven head.
+For `import collections.abc`, the binding is `collections`. Append `abc` only once when resolving `collections.abc.Iterable`.
 An alias can depend only on proven aliases. A cycle cannot supply its own proof.
 Keep the binding, written expression and evidence when the collector cannot prove the kind.
 Copy only a proven kind to a facade. Eval decides the grant at the written port.
@@ -23,6 +27,7 @@ A second resolver in Eval can disagree with the collector. Rejecting the spellin
 **Limits.** The collector checks written external paths, not the contents of external packages.
 Star imports do not prove a unique binding. The alias stays undecided.
 The standard proof follows AD-3986. Python 3.14 and incomplete inputs supply no standard proof.
+This also withholds `Union`, `Optional` and `Callable` applications that require a verified standard head.
 It does not evaluate Python operators. Aliases still pending after the existing declaration rounds remain unproven.
 
 **Checks.** `incomplete_alias_operands_remain_undecided_at_both_ports` checks missing names, missing members, later bindings and opaque operands.
