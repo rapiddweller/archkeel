@@ -34,7 +34,6 @@
         "native-contract",
         "native-core",
         "native-dart",
-        "native-dart-grammar",
         "native-eval",
         "native-facts",
         "native-model",
@@ -47,15 +46,6 @@
         "native-typescript",
         "native-wire"
       ]
-    },
-    {
-      "kind": "external_dependency_scope",
-      "id": "EXTERNAL-CC",
-      "rationale": "Only native-dart-grammar owns compiling the bundled C Tree-sitter grammar during build.",
-      "provenance": ["docs/architecture/native.md"],
-      "decided_by": "agent",
-      "dependency": "cc",
-      "allowed_sources": ["native.archkeel_dart_grammar"]
     },
     {
       "kind": "external_dependency_scope",
@@ -210,12 +200,12 @@
     },
     {
       "kind": "external_dependency_scope",
-      "id": "EXTERNAL-TREE-SITTER-LANGUAGE",
-      "rationale": "Only native-dart-grammar owns the Tree-sitter language ABI binding for the bundled Dart grammar.",
+      "id": "EXTERNAL-TREE-SITTER-DART",
+      "rationale": "Only native-dart loads the pinned Dart grammar crate to parse Dart source (AD-4430).",
       "provenance": ["docs/architecture/native.md"],
       "decided_by": "agent",
-      "dependency": "tree_sitter_language",
-      "allowed_sources": ["native.archkeel_dart_grammar"]
+      "dependency": "tree_sitter_dart",
+      "allowed_sources": ["native.archkeel_dart_collector"]
     },
     {
       "kind": "external_dependency_scope",

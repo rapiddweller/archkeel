@@ -1,6 +1,6 @@
 # AD-342 The Dart grammar is vendored from the Python release and gated by a test of its bytes
 
-**Status.** Accepted. Epic #880, PR 8 slice 0. The owner decided the grammar source on 2026-11-09.
+**Status.** Superseded by [AD-4430](ad-4430-parse-dart-with-the-published-grammar-crate.md). Epic #880, PR 8 slice 0. The owner decided the grammar source on 2026-11-09.
 
 **Decision.**
 1. The crate `native/dart-grammar` (`archkeel-dart-grammar`) vendors the C parser of the sdist

@@ -116,8 +116,6 @@ dev = [
     "jsonschema==4.25.1",
     "filelock==4.0.10",
     "packaging>=24.2,<27",
-    "tree-sitter>=0.26,<0.27",
-    "tree-sitter-dart==0.1.0",
 ]
 
 [tool.pytest.ini_options]

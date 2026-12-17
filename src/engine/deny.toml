@@ -160,18 +160,17 @@ deny = [
     { crate = "duct", reason = "process: the collector starts no child process" },
     { crate = "command-group", reason = "process: the collector starts no child process" },
     # AD-327: only a collector crate may use a parser. `wrappers` names the crates that may depend
-    # on the denied crate. The grammar crate depends on `tree-sitter-language`, not on `tree-sitter`.
-    # AD-342: `archkeel-dart-grammar` uses `tree-sitter` as a dev-dependency only, for its parity test.
-    # AD-369: `archkeel-dart-collector` parses Dart source with the vendored grammar.
-    { crate = "tree-sitter", wrappers = ["archkeel-dart-grammar", "archkeel-dart-collector"], reason = "only a collector crate parses source" },
-    { crate = "tree-sitter-language", wrappers = ["tree-sitter", "archkeel-dart-grammar"], reason = "every grammar crate depends on it: a new grammar crate fails here until it is listed and has an external_dependency_scope rule" },
+    # on the denied crate. A grammar crate depends on `tree-sitter-language`, not on `tree-sitter`.
+    # AD-4430: `archkeel-dart-collector` parses Dart source with the pinned crate `tree-sitter-dart`.
+    { crate = "tree-sitter", wrappers = ["archkeel-dart-collector"], reason = "only a collector crate parses source" },
+    { crate = "tree-sitter-language", wrappers = ["tree-sitter", "tree-sitter-dart"], reason = "every grammar crate depends on it: a new grammar crate fails here until it is listed and has an external_dependency_scope rule" },
+    { crate = "tree-sitter-dart", wrappers = ["archkeel-dart-collector"], reason = "only the Dart collector parses Dart source" },
     { crate = "saphyr", wrappers = ["archkeel-dart-collector"], reason = "only the Dart collector parses pubspec YAML" },
     # AD-334: the Python parser and its tree. Only the Python collector uses them; the parser uses
     # the tree, and the helper crates of ruff use neither.
     { crate = "ruff_python_parser", wrappers = ["archkeel-python-collector"], reason = "only a collector crate parses source" },
     { crate = "ruff_python_ast", wrappers = ["archkeel-python-collector", "ruff_python_parser"], reason = "only a collector crate parses source" },
     { crate = "ruff_python_trivia", wrappers = ["ruff_python_ast", "ruff_python_parser"], reason = "a part of the Python parser, not for a crate of the workspace" },
-    { crate = "archkeel-dart-grammar", wrappers = ["archkeel-dart-collector"], reason = "only the Dart collector parses Dart source" },
 ]
 # Two versions are allowed only where a build-time dependency of a parser needs an older release.
 # Neither is linked into a binary.

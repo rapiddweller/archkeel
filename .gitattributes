@@ -5,12 +5,6 @@ src/engine/**/*.rs text eol=lf
 src/engine/**/Cargo.toml text eol=lf
 src/engine/**/Cargo.lock text eol=lf
 src/engine/**/rust-toolchain.toml text eol=lf
-src/engine/**/*.c text eol=lf
-src/engine/**/*.h text eol=lf
-
-# AD-342: the vendored parser of tree-sitter-dart 0.1.0 is generated code.
-src/engine/collection/collectors/dart/grammar/vendor/** linguist-vendored
-src/engine/collection/collectors/dart/grammar/vendor/src/parser.c linguist-generated
 
 # The demo tests classic Mac CR line endings; Git must keep these bytes.
 fixtures/python-newer-syntax-demo/sample/legacy.py -text
