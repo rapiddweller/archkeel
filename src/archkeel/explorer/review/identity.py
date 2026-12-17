@@ -8,6 +8,7 @@ from __future__ import annotations
 import sqlite3
 from collections.abc import Mapping
 from pathlib import Path
+from typing import NamedTuple
 
 from ..records.locations import Row
 from ..records.rows import ArtifactKind, declared_docs, has_table
@@ -57,6 +58,27 @@ def _live_contract(root: Path) -> tuple[str | None, dict[str, Row]]:
     return rev, docs
 
 
+class ReviewRevision(NamedTuple):
+    """Immutable fields from one stored frame. Freshness belongs to the request."""
+
+    contract: str | None
+    head: str | None
+    mode: str | None
+
+    @classmethod
+    def read(cls, db: sqlite3.Connection) -> ReviewRevision:
+        """Keep missing fields unknown without loading the findings."""
+        if has_table(db, "frame") and (
+            row := db.execute(
+                "SELECT json_extract(document,'$.verification.revision.contract_revision'),"
+                "json_extract(document,'$.verification.revision.git_head'),"
+                "json_extract(document,'$.verification.mode') FROM frame"
+            ).fetchone()
+        ):
+            return cls(*(v if isinstance(v, str) else None for v in row))
+        return cls(None, None, None)
+
+
 def review_identity(
     db: sqlite3.Connection,
     root: Path,
@@ -66,21 +88,14 @@ def review_identity(
     digests: Mapping[str, str] | None,
     *,
     selected: bool,
+    revision: ReviewRevision | None = None,
 ) -> tuple[Row, dict[str, Row]]:
     """Use only the contract saved in the snapshot or its exact verified revision."""
     freshness = snapshot_freshness(db, root, current, digests)
     snap_row = db.execute(
         "SELECT revision,contract,source FROM snapshot WHERE complete=1"
     ).fetchone()
-    frame_rev = frame_head = frame_mode = None
-    if has_table(db, "frame") and (
-        row := db.execute(
-            "SELECT json_extract(document,'$.verification.revision.contract_revision'),"
-            "json_extract(document,'$.verification.revision.git_head'),"
-            "json_extract(document,'$.verification.mode') FROM frame"
-        ).fetchone()
-    ):
-        frame_rev, frame_head, frame_mode = (v if isinstance(v, str) else None for v in row[:3])
+    frame_rev, frame_head, frame_mode = revision or ReviewRevision.read(db)
     verified = kind == ArtifactKind.VERIFICATION
     evaluated_rev = frame_rev if verified else None
     live_rev: str | None = None

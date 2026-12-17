@@ -34,6 +34,7 @@ from ..verification.verdict import finding_where, snapshot_freshness
 from .atlas import AtlasProjection, AtlasReply, read_atlas
 from .catalog import question_ids, question_kinds, read_catalog
 from .contract_basis import contract_basis
+from .identity import ReviewRevision
 
 
 class EngineeringView(StrEnum):
@@ -248,12 +249,20 @@ def _rank(
 
 
 class EngineeringPages:
-    """Keep the Atlas and a bounded set of rankings for one pinned snapshot."""
+    """Keep the revision, Atlas and bounded rankings for one pinned snapshot."""
 
     def __init__(self) -> None:
         self._lock = Lock()
+        self._revision: ReviewRevision | None = None
         self._atlas: dict[bool, AtlasProjection] = {}
         self._rankings: OrderedDict[_Selection, _Ranking] = OrderedDict()
+
+    def revision(self, db: sqlite3.Connection) -> ReviewRevision:
+        """Read only the three revision fields, once per snapshot."""
+        with self._lock:
+            if self._revision is None:
+                self._revision = ReviewRevision.read(db)
+            return self._revision
 
     def _projection(
         self, db: sqlite3.Connection, coverage: Row, hide_tests: bool

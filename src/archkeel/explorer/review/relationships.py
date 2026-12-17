@@ -32,6 +32,7 @@ from .budget import (
     match_indexed_findings,
     project_conformance_site,
 )
+from .engineering import EngineeringPages
 from .identity import review_identity
 from .sites import (
     WRITTEN_ACCESS,
@@ -389,6 +390,7 @@ def relationship_review(
     *,
     kind: str,
     coverage: Row | None,
+    pages: EngineeringPages,
 ) -> Row:
     """Compare the selected declared grants with their observed access sites."""
     consumer, provider = _selector(args, "consumer"), _selector(args, "provider")
@@ -433,8 +435,9 @@ def relationship_review(
         compact,
         imports_only,
     )
+    selected = bool(component or consumer or provider)
     identity, docs = review_identity(
-        db, root, snap, kind, current, digests, selected=bool(component or consumer or provider)
+        db, root, snap, kind, current, digests, selected=selected, revision=pages.revision(db)
     )
     base, classified, comp_ids_by_name = _review_scope_data(db, identity, docs, selection, limit)
     base["coverage"] = (
@@ -456,17 +459,14 @@ def relationship_review(
     unres_count = len(base["unresolved_sites"]) if isinstance(base["unresolved_sites"], list) else 0
     total = len(classified)
     offset = parse_cursor(cursor, scope, total, "review")
-    scope_desc = (
-        f"pair:{consumer}->{provider}"
-        if consumer and provider
-        else f"component:{component}:{dir_label}"
-        if component
-        else f"consumer:{consumer}"
-        if consumer
-        else f"provider:{provider}"
-        if provider
-        else "system"
-    )
+    if consumer and provider:
+        scope_desc = f"pair:{consumer}->{provider}"
+    elif component:
+        scope_desc = f"component:{component}:{dir_label}"
+    elif consumer:
+        scope_desc = f"consumer:{consumer}"
+    else:
+        scope_desc = f"provider:{provider}" if provider else "system"
     initial_limit = min(limit, max(0, total - offset))
     page = classified[offset : offset + initial_limit]
     if compact:
