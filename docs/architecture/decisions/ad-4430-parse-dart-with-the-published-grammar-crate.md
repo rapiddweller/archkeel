@@ -1,6 +1,6 @@
 # AD-4430: Parse Dart with the published grammar crate
 
-**Status.** Proposed by the Dart collector lane, 17 December 2026. The owner decides at review.
+**Status.** Owner decision, 17 December 2026. **Owner:** Alexander Kell.
 Supersedes [AD-342](ad-342-the-dart-grammar-is-vendored-from-the-python-release-and-gated-by-a-test-of-its-bytes.md).
 Applies [AD-3245](ad-3245-evaluate-existing-tools-before-building-generic-capability.md) and the
 owner goal of [AD-4407](ad-4407-evaluate-resolvers-for-code-navigation.md): a collector uses an
@@ -27,6 +27,17 @@ external library and does not keep its own copy.
    for the items (`item_label` in `parse.rs`), not the node kinds of the grammar. The labels are
    the words of the first native release. A mixin and a factory constructor get no label, as
    before. A top-level variable list bounds its expression, as before.
+
+## Owner decision
+
+The architect approved the contract changes in the review of #2878 on 17 December 2026:
+
+- the new rule `EXTERNAL-TREE-SITTER-DART`;
+- the removal of the rules `EXTERNAL-CC` and `EXTERNAL-TREE-SITTER-LANGUAGE`;
+- the removal of the architect-owned component `native-dart-grammar` and the `requires` entry of
+  `native-dart` on it.
+
+The `decided_by` values do not change.
 
 ## AD-3245 answers
 
