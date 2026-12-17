@@ -300,9 +300,15 @@ fn a_dependency_reaches_the_member_at_the_directory_that_its_manifest_names() {
             .find(|krate| krate.manifest.package == name)
             .unwrap()
     };
-    assert!(workspace.member_of(krate("app"), "base").is_none());
-    assert!(workspace.member_of(krate("app"), "shared").is_some());
-    assert!(workspace.member_of(krate("near"), "base").is_some());
+    assert!(workspace.member_of(krate("app"), "base").unwrap().is_none());
+    assert!(workspace
+        .member_of(krate("app"), "shared")
+        .unwrap()
+        .is_some());
+    assert!(workspace
+        .member_of(krate("near"), "base")
+        .unwrap()
+        .is_some());
 }
 
 /// The import of the outside `base` is external; the one of the member `base` is local.
@@ -347,7 +353,7 @@ fn a_dependency_reaches_a_package_at_the_tree_root() {
         .iter()
         .find(|krate| krate.manifest.package == "app")
         .unwrap();
-    assert!(workspace.member_of(app, "base").is_some());
+    assert!(workspace.member_of(app, "base").unwrap().is_some());
 }
 
 const RENAMED: &[(&str, &str)] = &[
@@ -390,7 +396,7 @@ fn a_renamed_dependency_crosses_into_its_own_member() {
     );
 }
 
-/// One written dependency with two scanned destinations is a named gap, not an external crate.
+/// One written dependency with two destinations is a named gap, not an external crate.
 #[test]
 fn one_written_dependency_with_two_paths_is_a_named_gap() {
     let mut files = RENAMED.to_vec();
@@ -412,5 +418,5 @@ fn one_written_dependency_with_two_paths_is_a_named_gap() {
     assert!(facts
         .gaps
         .iter()
-        .any(|gap| gap.title.contains("names two paths: base")));
+        .any(|gap| gap.title.contains("conflicting destinations: base")));
 }

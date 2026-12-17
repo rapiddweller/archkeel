@@ -491,5 +491,5 @@ fn a_dependency_links_into_the_member_that_its_path_selects() {
     assert!(facts
         .navigation_limitations
         .iter()
-        .any(|why| why.contains("names two paths: base")));
+        .any(|why| why.contains("conflicting destinations: base")));
 }
