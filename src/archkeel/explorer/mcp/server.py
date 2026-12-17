@@ -14,7 +14,7 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol, TypeVar
 
-from ...exchange.core_binary import installed_version, locate_core
+from ...exchange.core_binary import INSTALL_COMMAND, installed_version, locate_core
 from ...exchange.core_binding import ProjectRoot
 from ...exchange.core_catalog import rule_catalog
 from ..code.operations import open_code_tools
@@ -393,8 +393,8 @@ def main() -> None:
             raise
         parser.exit(
             2,
-            "Install the MCP extra: pip install 'archkeel[mcp]' "
-            "(or uv sync --extra mcp in a checkout).\n",
+            f"Install ArchKeel with the MCP extra: {INSTALL_COMMAND} "
+            "(in a source checkout: uv sync --extra mcp).\n",
         )
     root = session.root.resolve(strict=True)
     with ExitStack() as lease:

@@ -13,7 +13,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Final
 
-from ...exchange.core_binary import installed_version, locate_core
+from ...exchange.core_binary import INSTALL_COMMAND, installed_version, locate_core
 from ...exchange.core_contract import contract_edit_schema_summary
 from ...exchange.core_json import CoreError
 from ..query.dispatch import query
@@ -72,16 +72,19 @@ _TAXONOMY_ENTRIES: Final[tuple[dict[str, str], ...]] = (
             "(`CoreBinaryNotFound`, `TargetRefused`, invalid config)."
         ),
         (
-            "Fix pinned binary path, build/bundle `archkeel-core` (`make core`), and "
-            "point `--root` at a committed Git repo."
+            f"Fix the pinned binary path, install the prebuilt wheel with `{INSTALL_COMMAND}` "
+            "(in a source checkout: `make core`), and point `--root` at a committed Git repo."
         ),
     ),
     _tax(
         "missing_optional_dependency",
         "The Python environment running `archkeel-mcp` lacks the optional `mcp` (`fastmcp`) extra.",
-        "`archkeel-mcp` exits 2 with: `Install the MCP extra: pip install 'archkeel[mcp]'`.",
+        "`archkeel-mcp` exits 2 with: `Install ArchKeel with the MCP extra`.",
         "Check whether `fastmcp` is installed in the configured Python environment.",
-        "Run `pip install 'archkeel[mcp]'` in the target env, or `uv sync --extra mcp` in git.",
+        (
+            f"Run `{INSTALL_COMMAND}` in the target env, "
+            "or `uv sync --extra mcp` in a source checkout."
+        ),
     ),
     _tax(
         "wrong_worktree",

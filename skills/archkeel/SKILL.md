@@ -15,6 +15,21 @@ contract entry, or change the code to turn it into a door. Never hide a window t
 See [doors and windows](https://github.com/rapiddweller/archkeel/blob/main/README.md#doors-and-windows)
 for examples and the current approval limits.
 
+## Install
+
+Install the prebuilt wheel, which carries the core binary and the MCP extra:
+
+```sh
+uv tool install --no-build-package archkeel --find-links https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build 'archkeel[mcp]>=5.0.0.dev0'
+archkeel --version
+```
+
+Without uv, use `python -m pip install --only-binary=archkeel --find-links https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build 'archkeel[mcp]>=5.0.0.dev0'`.
+
+Install only with this command. Never run cargo, make, maturin, uv sync, uv run or pip install
+from a checkout or the plugin directory to get the CLI. If the install fails, report the platform
+and the error, and stop.
+
 ## MCP-first agent workflow
 
 **MCP (`archkeel-mcp`) is the default interactive architecture workflow for coding agents.**
@@ -49,8 +64,8 @@ fail, report the concrete cause and exact recovery step from the diagnostic taxo
 - `connection_failure`: Client failed to start `archkeel-mcp` (missing `archkeel-core` or invalid
   `--config`). Run `archkeel-mcp --root /abs/path/to/repo`
   directly in a shell to read its stderr error.
-- `missing_optional_dependency`: `archkeel-mcp` exited 2 because `fastmcp` is missing. Install
-  `pip install 'archkeel[mcp]'` in the pinned environment (or `uv sync --extra mcp` in a checkout).
+- `missing_optional_dependency`: `archkeel-mcp` exited 2 because `fastmcp` is missing. Run
+  the install command above in the pinned environment.
 - `wrong_worktree`: `session_info(expected_root="<cwd>")` shows `bound_worktree` points to a
   different repository or Git worktree. Re-register `--root` for the active worktree and reload.
 - `unsupported_capability`: Requested operation is unavailable in the active `session_mode`.
@@ -98,8 +113,8 @@ independently of the architecture verdict. Use `rescan` for a new verdict.
 
 ## CLI reference (bootstrap, standalone, and CI)
 
-The Rust core decides `validate` and `report`. There is no Python fallback. In a source checkout,
-run `make core` to build the core binary first.
+The Rust core decides `validate` and `report`. There is no Python fallback. Install the prebuilt wheel as above.
+Only a maintainer of ArchKeel itself builds the core with `make core` in a source checkout.
 
 - `archkeel validate [--root PATH] [--config PATH] [--system] [--json | --text | --summary]`
   checks the contract. PASS and CONDITIONAL PASS exit 0, FAIL exits 1, UNKNOWN exits 3, and a refusal exits 2.

@@ -19,6 +19,19 @@ from pathlib import Path
 
 from .core_json import CoreError
 
+#: The one command that installs a prebuilt wheel with the core binary (SPOT for runtime texts).
+INSTALL_COMMAND = (
+    "uv tool install --no-build-package archkeel "
+    "--find-links https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build "
+    "'archkeel[mcp]>=5.0.0.dev0'"
+)
+#: The same install for an environment without uv.
+INSTALL_COMMAND_PIP = (
+    "python -m pip install --only-binary=archkeel "
+    "--find-links https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build "
+    "'archkeel[mcp]>=5.0.0.dev0'"
+)
+
 
 class CoreBinaryNotFound(CoreError):
     """This install has no core binary, so no command can decide."""
@@ -77,6 +90,6 @@ def locate_core(package: Path | None = None) -> Path:
                 return binary
         raise CoreBinaryNotFound("the core binary is missing; run make core")
     raise CoreBinaryNotFound(
-        "this package holds no core binary; install a platform wheel of archkeel, or run from a "
-        "checkout after make core"
+        f"this package holds no core binary; install the prebuilt wheel with `{INSTALL_COMMAND}`, "
+        "or run from a source checkout after make core"
     )

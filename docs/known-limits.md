@@ -194,7 +194,8 @@ See the [CLI reference](reference.md) for current commands and baselines.
   when no other supported area is found. Multiple standalone scripts need an explicit scan or
   a supported [Python project layout](onboarding.md).
 - No release carries the core binary. A platform wheel of `main` carries it (`make native-wheel`),
-  and a build without the core refuses. Run `main` from a source checkout after `make core`.
+  and a build without the core refuses. Install the prebuilt wheel with `uv tool install --no-build-package archkeel --find-links https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build 'archkeel[mcp]>=5.0.0.dev0'`.
+  In a source checkout of ArchKeel, run `make core` instead.
 - The core decides on Windows since AD-442, and the installed Windows wheel must equal the core of
   the checkout. A release from `main` is open (AD-476): it publishes the sdist and the six platform
   wheels that Full builds and runs. The Windows wheel writes no report file (see `report --output`).

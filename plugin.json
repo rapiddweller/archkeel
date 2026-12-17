@@ -12,7 +12,7 @@
       "interface": {
         "displayName": "ArchKeel",
         "shortDescription": "Architecture checks for agents",
-        "longDescription": "Use the ArchKeel CLI to inspect a repository, review architecture contracts, and check coding-agent changes. Python static analysis and Dart/TypeScript import graphs have explicit limits; missing evidence remains UNKNOWN. Install the CLI separately; its Python package includes all three language collectors.",
+        "longDescription": "Use the ArchKeel CLI to inspect a repository, review architecture contracts, and check coding-agent changes. Python static analysis and Dart/TypeScript import graphs have explicit limits; missing evidence remains UNKNOWN. Install the CLI with `uv tool install --no-build-package archkeel --find-links https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build 'archkeel[mcp]>=5.0.0.dev0'`; its Python package includes all three language collectors. Never build the core from a checkout to get the CLI.",
         "developerName": "Rapiddweller",
         "category": "Developer Tools",
         "capabilities": ["Read", "Write"],

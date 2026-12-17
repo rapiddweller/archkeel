@@ -1,7 +1,9 @@
 # Local architecture Explorer
 
-Studio and MCP are available from this development checkout. Run `make core` here
-before starting Studio. Open a repository with `uv run archkeel studio /path/to/repository`.
+Install ArchKeel with the prebuilt wheel (see the [README](../README.md#install)):
+`uv tool install --no-build-package archkeel --find-links https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build 'archkeel[mcp]>=5.0.0.dev0'`.
+Open a repository with `archkeel studio /path/to/repository`. In a source checkout of ArchKeel,
+run `make core` first and use `uv run archkeel studio /path/to/repository`.
 Existing scripts can use `explore` as an alias.
 Omit the path to use the current repository, or use `--root PATH`. Do not combine both forms.
 Without a contract, the Explorer shows observed source and package groups. It does not write a
@@ -424,10 +426,10 @@ Start `archkeel-mcp` from a pinned virtualenv/wheel install or from a checkout (
 For a scan that used a non-default configuration in live or pinned mode, add `--config path/to/archkeel.toml`.
 In a checkout without an installed wheel, run via `uv --directory /abs/path/to/archkeel run --extra mcp archkeel-mcp ...`.
 
-For an installed wheel, install its optional `mcp` extra instead of running `uv sync` in a checkout:
+For an installed wheel, install with the `mcp` extra instead of running `uv sync` in a checkout:
 
 ```sh
-python -m pip install '/abs/path/to/archkeel-<version>-<tags>.whl[mcp]'
+python -m pip install --only-binary=archkeel --find-links https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build 'archkeel[mcp]>=5.0.0.dev0'
 ```
 
 ### Wait for the first snapshot
@@ -473,7 +475,7 @@ servers in the client), then call `session_info(expected_root="/abs/path/to/repo
 1. `missing_registration`: No `archkeel` MCP server in client config (installing `SKILL.md` alone does not register MCP). Register with `codex mcp add ...` and reload.
 2. `configured_server_not_loaded`: Configured on disk (`codex mcp list`), absent from the current running session. Start a new client session or reload MCP servers.
 3. `connection_failure`: The client could not start `archkeel-mcp` (for example, missing `archkeel-core` or invalid `--config`). Run `archkeel-mcp --root <repo>` directly in a shell to read stderr. If the handshake succeeded, check `scan_state` and `message` instead.
-4. `missing_optional_dependency`: `archkeel-mcp` exited 2 because `fastmcp` is absent. Run `pip install 'archkeel[mcp]'` (or `uv sync --extra mcp`).
+4. `missing_optional_dependency`: `archkeel-mcp` exited 2 because `fastmcp` is absent. Run `uv tool install --no-build-package archkeel --find-links https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build 'archkeel[mcp]>=5.0.0.dev0'` (in a source checkout: `uv sync --extra mcp`).
 5. `wrong_worktree`: `session_info(expected_root=...)` reports `worktree_match: false` because `bound_worktree` points at another checkout or Git worktree. Re-register `--root` for the intended worktree and reload.
 6. `unsupported_capability`: Operation is unavailable in the active `session_mode` (e.g., `verdict`/`findings` in `target` mode, or `rescan()` in `pinned_snapshot` mode). Restart with `--root` (and `--system` if multi-part).
 7. `rejected_input`: `contract_edit` returned `refused` (`stale`, `invalid`, `unsafe`, `store`, `exists`) or `could_not_run` / `failed_after_write` / `unknown_outcome`. Read `contract_revision()` before retrying on `stale` or `read_revision_before_retry: true`, and check `session_info()['contract_edit_schema']`.

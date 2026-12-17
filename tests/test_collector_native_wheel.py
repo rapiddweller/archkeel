@@ -27,6 +27,8 @@ from typing import Any
 import pytest
 from packaging.tags import platform_tags, sys_tags
 
+from archkeel.exchange.core_binary import INSTALL_COMMAND
+
 ROOT = Path(__file__).parents[1]
 MEMBER = "archkeel/_native/archkeel-core"
 VERSION = "0.0.0"
@@ -128,7 +130,7 @@ def test_without_a_request_the_hook_refuses_the_wheel(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="must carry the core binary archkeel-core"):
         hook.bundle(tmp_path, VERSION, "", data)
     assert "ARCHKEEL_BUNDLE_NATIVE=1" not in hook.NO_CORE
-    assert "git clone https://github.com/rapiddweller/archkeel.git" in hook.NO_CORE
+    assert "uv tool install --no-build-package archkeel" in hook.NO_CORE
     assert "absolute path of a prebuilt core" in hook.NO_CORE
     assert data == _data()
 
@@ -319,8 +321,9 @@ def test_a_wheel_build_without_the_core_refuses_from_the_checkout_and_from_the_s
         request.getfixturevalue("studio_assets")
     refused = _build(tmp_path / "wheel", "--wheel", str(ROOT))
     assert refused.returncode != 0 and hook.NO_CORE in refused.stderr, refused.stderr
-    # #1313: one actionable line, no traceback, and the line names the command of the README.
-    assert "Traceback" not in refused.stderr and "make build" in hook.NO_CORE, refused.stderr
+    # #1313: one actionable line, no traceback. The build hook cannot import the shell,
+    # so it keeps one copy of the install command of the shell.
+    assert "Traceback" not in refused.stderr and INSTALL_COMMAND in hook.NO_CORE, refused.stderr
     # The sdist has no native sources: it builds without the core, and its wheel needs the core.
     built = _build(tmp_path / "sdist", "--sdist", str(ROOT))
     assert built.returncode == 0, built.stderr

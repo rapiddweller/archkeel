@@ -275,7 +275,7 @@ else `native/target/release/archkeel-core` of the checkout that holds the packag
 An installed package has no checkout and uses only `archkeel/_native`.
 The digest finds a damaged or wrong file. It does not stop a party that can write both files,
 and the binary can change between the check and its start.
-It never reads the scanned project, the current directory or `PATH`. Build the core with `make core`.
+It never reads the scanned project, the current directory or `PATH`. Install the prebuilt wheel with `uv tool install --no-build-package archkeel --find-links https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build 'archkeel[mcp]>=5.0.0.dev0'`. In a source checkout, build the core with `make core`.
 A platform wheel carries the core and its digest in `archkeel/_native` (AD-436). No release carries it yet.
 A package without the core refuses with `core_binary_not_found`.
 The scan reads Git through the fixed system executable, not PATH. Missing Git is a named refusal.
