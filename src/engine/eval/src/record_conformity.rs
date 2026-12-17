@@ -9,7 +9,6 @@ use std::collections::{HashMap, HashSet};
 use archkeel_contract::{DeclaredTypeSpec, EntityKind, VisibilityKind};
 use archkeel_model::{SymbolEntity, Symbols};
 
-use super::{direct_children, visibility_label};
 use crate::signature_annotation::{annotation_of, short_name, text, Found, Language};
 
 pub(super) fn record_kind_holds(entity: &SymbolEntity, found: &mut Found) -> bool {
@@ -95,5 +94,27 @@ pub(super) fn check_record(
                 .push(format!("field visibility not measured: {name}")),
             VisibilityKind::Private | VisibilityKind::Package | VisibilityKind::Protected => {}
         }
+    }
+}
+
+pub(super) fn direct_children<'a>(
+    symbols: &'a Symbols,
+    owner_id: &str,
+    kind: EntityKind,
+) -> Vec<&'a SymbolEntity> {
+    symbols
+        .entities()
+        .iter()
+        .filter(|e| e.parent.as_deref() == Some(owner_id) && e.kind == kind)
+        .collect()
+}
+
+fn visibility_label(kind: VisibilityKind) -> &'static str {
+    match kind {
+        VisibilityKind::Public => "public",
+        VisibilityKind::Package => "package",
+        VisibilityKind::Private => "private",
+        VisibilityKind::Protected => "protected",
+        VisibilityKind::Unknown => "unknown",
     }
 }

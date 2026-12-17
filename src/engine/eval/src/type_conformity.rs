@@ -330,7 +330,7 @@ fn check_opaque(entity: &SymbolEntity, symbols: &Symbols, found: &mut Found) {
         found.unmeasured.push(why);
         return;
     }
-    for attr in direct_children(symbols, &entity.id, EntityKind::Attribute) {
+    for attr in record_conformity::direct_children(symbols, &entity.id, EntityKind::Attribute) {
         match attr.visibility.kind {
             VisibilityKind::Public => found.differ(
                 &format!("field {}", short_name(&attr.name)),
@@ -386,28 +386,6 @@ fn check_constant(
         Some(ann) => annotation_of(language, "type", &constant.ty, ann, &mut found),
     }
     found
-}
-
-fn direct_children<'a>(
-    symbols: &'a Symbols,
-    owner_id: &str,
-    kind: EntityKind,
-) -> Vec<&'a SymbolEntity> {
-    symbols
-        .entities()
-        .iter()
-        .filter(|e| e.parent.as_deref() == Some(owner_id) && e.kind == kind)
-        .collect()
-}
-
-fn visibility_label(kind: VisibilityKind) -> &'static str {
-    match kind {
-        VisibilityKind::Public => "public",
-        VisibilityKind::Package => "package",
-        VisibilityKind::Private => "private",
-        VisibilityKind::Protected => "protected",
-        VisibilityKind::Unknown => "unknown",
-    }
 }
 
 fn entity_kind_label(kind: EntityKind) -> &'static str {
