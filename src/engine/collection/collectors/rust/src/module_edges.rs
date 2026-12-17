@@ -54,7 +54,7 @@ fn exported<'a>(
     else {
         return None;
     };
-    let root = &index.workspace().primary_of(&package)?.module;
+    let root = &index.workspace().member_of(krate, &package)?.module;
     let owner = index.frame(root)?.module;
     let found = defs.get(&(owner.crate_index, last.as_str()))?;
     match found.as_slice() {

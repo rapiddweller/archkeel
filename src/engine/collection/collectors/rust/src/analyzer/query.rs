@@ -6,6 +6,7 @@
 
 use std::collections::BTreeMap;
 
+use ra_ap_hir::Semantics;
 use ra_ap_ide::{FilePosition, GotoDefinitionConfig, RaFixtureConfig, TextSize};
 use ra_ap_ide_db::FileId;
 use ra_ap_syntax::ast::HasArgList;
@@ -33,6 +34,8 @@ pub(super) struct Answer {
 /// Every call and method call name of the scanned files, in file and offset order.
 pub(super) fn answers(loaded: &Loaded) -> Result<Vec<Answer>, String> {
     let analysis = loaded.host.analysis();
+    // Parse as `goto_definition` does: with the edition of the crate of the file, not the newest.
+    let sema = Semantics::new(loaded.host.raw_database());
     let files: BTreeMap<FileId, (&str, &str)> = loaded
         .local
         .iter()
@@ -43,7 +46,7 @@ pub(super) fn answers(loaded: &Loaded) -> Result<Vec<Answer>, String> {
     };
     let mut found = Vec::new();
     for (id, (rel, text)) in &files {
-        let tree = analysis.parse(*id).map_err(cancelled)?;
+        let tree = sema.parse_guess_edition(*id);
         for node in tree.syntax().descendants() {
             let Some((anchor, name)) = written(node) else {
                 continue;

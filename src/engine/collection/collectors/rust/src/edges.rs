@@ -140,7 +140,7 @@ impl Builder {
                         .is_ok_and(|value| value == format!("{}:{_at}", module.rel)) => {}
                 Some(Found::Edge(named)) => {
                     self.import(
-                        workspace,
+                        (workspace, krate),
                         Some(index),
                         Origin::of(module),
                         reference,
@@ -155,7 +155,13 @@ impl Builder {
                 }
                 None => match bound_crate_path(index, workspace, krate, module, reference) {
                     Some((full, named)) => {
-                        self.import(workspace, Some(index), Origin::of(module), &full, &named);
+                        self.import(
+                            (workspace, krate),
+                            Some(index),
+                            Origin::of(module),
+                            &full,
+                            &named,
+                        );
                     }
                     None => self.module_edge(index, module, reference),
                 },
@@ -189,7 +195,7 @@ impl Builder {
 
     pub(crate) fn import(
         &mut self,
-        workspace: &Workspace,
+        (workspace, krate): (&Workspace, &Crate),
         index: Option<&Index<'_>>,
         from: Origin<'_>,
         reference: &Reference,
@@ -260,7 +266,7 @@ impl Builder {
                     None,
                 )
             }
-            Named::Package(package) => match workspace.primary_of(package) {
+            Named::Package(package) => match workspace.member_of(krate, package) {
                 Some(root) => {
                     other_crate = true;
                     let found = local_target(index, root, reference, import_id);

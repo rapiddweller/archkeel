@@ -413,3 +413,60 @@ fn a_partial_standard_library_leaves_the_local_links() {
     assert_eq!(names(&partial), names(&none));
     assert_eq!(partial.navigation_limitations, [super::NO_LIBRARY]);
 }
+
+/// A path dependency outside the scan is not the scanned crate of the same name: rust-analyzer
+/// links no call into that crate.
+#[test]
+fn a_dependency_outside_the_scan_is_not_the_scanned_crate_of_its_name() {
+    let outside = "[package]\nname = \"app\"\nedition = \"2021\"\n\
+        [dependencies]\nbase-crate = { path = \"../../external/base\" }\n";
+    let mut moved = files();
+    moved.retain(|(path, _)| *path != "crates/app/Cargo.toml");
+    moved.push(("crates/app/Cargo.toml", outside));
+    let facts = index(
+        &moved,
+        Some(RustAnalyzer {
+            library: None,
+            worker: None,
+        }),
+    );
+    // The app calls `helper` and `read` in the dependency; calls inside `base` stay linked.
+    let into_dependency = |facts: &Collected| {
+        names(facts)
+            .into_iter()
+            .filter(|(expression, _)| matches!(expression.as_str(), "helper" | "read"))
+            .count()
+    };
+    let near = index(
+        &files(),
+        Some(RustAnalyzer {
+            library: None,
+            worker: None,
+        }),
+    );
+    assert_eq!(into_dependency(&near), 2);
+    assert_eq!(into_dependency(&facts), 0);
+}
+
+/// `gen` is a keyword in Rust 2024 and a plain name in Rust 2021. A call in a 2021 crate is read
+/// with the edition of its crate, so it keeps its navigation link.
+#[test]
+fn a_call_is_read_with_the_edition_of_its_crate() {
+    let facts = index(
+        &[
+            (
+                "crates/Cargo.toml",
+                "[package]\nname = \"old\"\nedition = \"2021\"\n",
+            ),
+            (
+                "crates/src/lib.rs",
+                "fn gen() {}\npub fn demo() {\n    gen();\n}\n",
+            ),
+        ],
+        Some(RustAnalyzer {
+            library: None,
+            worker: None,
+        }),
+    );
+    assert_eq!(names(&facts), [("gen".to_owned(), "ns.old.gen".to_owned())]);
+}
