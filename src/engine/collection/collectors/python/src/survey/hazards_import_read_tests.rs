@@ -47,7 +47,6 @@ const READ: &str = "import sys\n\ndef seed():\n    return sys.modules.get(\"pand
 fn a_literal_lookup_is_one_exact_import_system_site() {
     for source in [
         READ,
-        "import sys\n\ndef seed():\n    return \"pandas\" in sys.modules\n",
         "import sys\n\ndef seed():\n    return sys.modules[\"pandas\"]\n",
         "import sys as s\n\ndef seed():\n    return s.modules.get(\"pandas\")\n",
     ] {
@@ -91,7 +90,7 @@ fn each_other_form_of_the_table_access_is_a_site_with_another_witness() {
         "import sys\n\ndef seed():\n    del sys.modules[\"pandas\"]\n",
         "import sys\n\ndef seed():\n    return sys.modules.setdefault(\"pandas\", None)\n",
         "import sys\n\ndef seed():\n    return sys.modules.pop(\"pandas\")\n",
-        "import sys\n\ndef seed():\n    return [name for name in sys.modules]\n",
+        "import sys\n\ndef seed():\n    return [sys.modules[name] for name in sys.modules]\n",
         "import sys\n\ndef seed():\n    return list(sys.modules.items())\n",
         "from sys import modules\n\ndef seed():\n    return modules.get(\"pandas\")\n",
         "import sys\nmodules = sys.modules\n\ndef seed():\n    return modules.get(\"pandas\")\n",

@@ -254,9 +254,8 @@ def test_a_name_that_still_reaches_an_import_is_never_pass(
 
 # Each control imports nothing in this run. Runtime reads still leave windows.
 S2_CLEAR = {
-    "sys.modules": (
-        "import sys\nok = 'numpy' in sys.modules\nmissing = 'pandas' not in sys.modules\n"
-    ),
+    # A membership test of `sys.modules` is no site (AD-2087); a lookup is.
+    "sys.modules": ("import sys\nok = sys.modules.get('numpy') is None\n"),
     "globals": "def names():\n    return sorted(set(globals().keys()))\n",
     "__spec__": (
         "import pkgutil\n"

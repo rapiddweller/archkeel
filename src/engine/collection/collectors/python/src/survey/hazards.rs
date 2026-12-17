@@ -98,3 +98,7 @@ mod sys_witness_tests;
 #[cfg(test)]
 #[path = "hazards_anchor_tests.rs"]
 mod anchor_tests;
+
+#[cfg(test)]
+#[path = "hazards_key_read_tests.rs"]
+mod key_read_tests;

@@ -24,6 +24,8 @@ use super::{annotation, comprehension, namespace, reexport, reflect, trojan_hors
 
 #[path = "hazards_walk_calls.rs"]
 mod calls;
+#[path = "hazards_walk_keys.rs"]
+mod keys;
 #[path = "hazards_walk_state.rs"]
 mod state;
 pub(super) use state::Walk;
@@ -292,6 +294,12 @@ impl Walk<'_> {
                 node.value.iter().for_each(|value| self.visit_expr(value));
                 return;
             }
+            Stmt::For(node) if self.key_read(&node.iter, node.is_async) => {
+                self.visit_expr(&node.target);
+                self.visit_body(&node.body);
+                self.visit_body(&node.orelse);
+                return;
+            }
             Stmt::TypeAlias(node) => {
                 self.visit_expr(&node.name);
                 node.type_params
@@ -366,6 +374,14 @@ impl<'a> Visitor<'a> for Walk<'_> {
         self.stmts.pop();
     }
 
+    fn visit_comprehension(&mut self, node: &'a ruff_python_ast::Comprehension) {
+        if !self.key_read(&node.iter, node.is_async) {
+            self.visit_expr(&node.iter);
+        }
+        self.visit_expr(&node.target);
+        node.ifs.iter().for_each(|test| self.visit_expr(test));
+    }
+
     fn visit_type_param(&mut self, param: &'a ruff_python_ast::TypeParam) {
         for expr in crate::survey::annotation_forms::parameter_types(param) {
             self.visit_annotation(expr);
@@ -398,7 +414,9 @@ impl<'a> Visitor<'a> for Walk<'_> {
             annotation::Text::Opaque => self.push_text(DYNAMIC, "annotation", expr),
         }
         if let Some((first, rest, targets, values)) = comprehension::parts(expr) {
-            self.visit_expr(&first.iter);
+            if !self.key_read(&first.iter, first.is_async) {
+                self.visit_expr(&first.iter);
+            }
             self.locals.push((targets, HashSet::new(), false));
             self.loader_scopes
                 .push(Scope::comprehension(std::iter::once(first).chain(rest)));
@@ -425,6 +443,10 @@ impl<'a> Visitor<'a> for Walk<'_> {
             }
             Expr::Attribute(_) => self.chain(expr),
             Expr::Compare(node) if self.availability_probe(node) => {}
+            Expr::Compare(node) if self.key_membership(node) => {
+                let left = node.operands.iter().take(1);
+                left.for_each(|operand| self.visit_expr(operand));
+            }
             Expr::Subscript(node) if self.annotation && !self.proof.shadowed_typing => {
                 self.visit_expr(&node.value);
                 match arguments(node, &self.loader_scopes) {
