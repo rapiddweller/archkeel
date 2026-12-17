@@ -379,37 +379,55 @@ fn note(facts: &mut Facts, text: &str) {
 /// Retain what the run could not state, each with its cause and its place (AD-4421).
 fn limitations(document: &Declarations, provider: &Provider) -> Vec<Limitation> {
     let version = provider.typescript;
-    let gaps = document.gaps.iter().map(|gap| Limitation {
-        producer_version: version.to_owned(),
-        cause: Cause::Typescript(gap.cause),
-        reason: gap.reason.clone(),
-        code: None,
-        file: gap.at.as_ref().map(|at| at.file().to_owned()),
-        line: gap.at.as_ref().map(Citation::line),
-        column: gap.at.as_ref().and_then(Citation::span).map(|at| at.column),
-        evidence_ids: Vec::new(),
-    });
-    let diagnostics = provider.diagnostics.iter().map(|found| Limitation {
-        producer_version: version.to_owned(),
-        cause: Cause::Typescript(TypescriptCause::Diagnostic),
-        reason: found.message.clone(),
-        code: Some(found.code.clone()),
-        file: found.at.as_ref().map(|at| at.file.clone()),
-        line: found.at.as_ref().map(|at| at.line),
-        column: found.at.as_ref().map(|at| at.column),
-        evidence_ids: Vec::new(),
-    });
-    let configuration = provider.configuration.iter().map(|found| Limitation {
-        producer_version: version.to_owned(),
-        cause: Cause::Typescript(TypescriptCause::CompilerInput),
-        reason: found.message.clone(),
-        code: Some(found.code.clone()),
-        file: found.at.as_ref().map(|at| at.file.clone()),
-        line: found.at.as_ref().map(|at| at.line),
-        column: found.at.as_ref().map(|at| at.column),
-        evidence_ids: Vec::new(),
-    });
-    gaps.chain(configuration).chain(diagnostics).collect()
+    // One compiler message is one limitation. A tolerated option error reaches us as an input error
+    // of the project, as a configuration diagnostic and as a program diagnostic: keep the coded one.
+    let mut seen = std::collections::HashSet::new();
+    let coded: Vec<Limitation> = provider
+        .configuration
+        .iter()
+        .map(|found| (TypescriptCause::CompilerInput, found))
+        .chain(
+            provider
+                .diagnostics
+                .iter()
+                .map(|found| (TypescriptCause::Diagnostic, found)),
+        )
+        .filter(|(_, found)| {
+            // The place is part of the identity: one message can stand at two places.
+            let place = found.at.as_ref().map(|at| (&at.file, at.line, at.column));
+            seen.insert((found.message.as_str(), place))
+        })
+        .map(|(cause, found)| Limitation {
+            producer_version: version.to_owned(),
+            cause: Cause::Typescript(cause),
+            reason: found.message.clone(),
+            code: Some(found.code.clone()),
+            file: found.at.as_ref().map(|at| at.file.clone()),
+            line: found.at.as_ref().map(|at| at.line),
+            column: found.at.as_ref().map(|at| at.column),
+            evidence_ids: Vec::new(),
+        })
+        .collect();
+    let gaps = document
+        .gaps
+        .iter()
+        .filter(|gap| {
+            !(gap.cause == TypescriptCause::CompilerInput
+                && coded.iter().any(|kept| kept.reason == gap.reason))
+        })
+        .map(|gap| Limitation {
+            producer_version: version.to_owned(),
+            cause: Cause::Typescript(gap.cause),
+            reason: gap.reason.clone(),
+            code: None,
+            file: gap.at.as_ref().map(|at| at.file().to_owned()),
+            line: gap.at.as_ref().map(Citation::line),
+            column: gap.at.as_ref().and_then(Citation::span).map(|at| at.column),
+            evidence_ids: Vec::new(),
+        });
+    let mut all: Vec<Limitation> = gaps.collect();
+    all.extend(coded);
+    all
 }
 
 /// State what the run measured and what it could not state, in the premise of the scan. The text

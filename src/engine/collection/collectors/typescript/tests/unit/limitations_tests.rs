@@ -134,3 +134,49 @@ fn a_configuration_diagnostic_is_a_limitation_and_never_a_recorded_absence() {
     );
     assert!(kept.iter().all(|l| l.file.as_deref() != Some("src/e.ts")));
 }
+
+#[test]
+fn a_tolerated_option_error_is_stated_once() {
+    let found = limitations(
+        &[("src/f.ts", "export const a: number = 1\n")],
+        crate::Mode::Verification,
+    );
+    assert!(found.is_empty());
+    let tree = Tree::new(&[
+        (
+            "tsconfig.json",
+            r#"{"compilerOptions":{"types":["missing"]}}"#,
+        ),
+        ("src/f.ts", "export const a: number = 1\n"),
+    ]);
+    let kept = crate::typed_reply(
+        &request(&tree, false),
+        provenance(),
+        Version::V18,
+        crate::Mode::Discovery,
+        None,
+    )
+    .unwrap()
+    .facts
+    .limitations
+    .unwrap();
+    assert_eq!(
+        kept.iter().filter(|l| l.reason.contains("TS2688")).count(),
+        1,
+        "{kept:?}"
+    );
+}
+
+#[test]
+fn one_message_at_two_places_stays_two_limitations() {
+    let found = limitations(
+        &[(
+            "src/g.ts",
+            "export const a: number = 'x'\nexport const b: number = 'x'\n",
+        )],
+        crate::Mode::Verification,
+    );
+    let at: Vec<_> = found.iter().map(|l| (l.reason.clone(), l.line)).collect();
+    assert_eq!(at.len(), 2, "{at:?}");
+    assert_eq!(at[0].0, at[1].0);
+}
