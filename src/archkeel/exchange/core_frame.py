@@ -29,6 +29,7 @@ from .core_evidence import (
     read_details,
     read_locations,
     read_pattern_counts,
+    read_open_counts,
     read_window_links,
     read_windows,
 )
@@ -172,6 +173,8 @@ class CoreFrame:
     windows: Mapping[str, tuple[Window, ...]] = field(default_factory=dict)
     window_findings: Mapping[str, tuple[Window, ...]] = field(default_factory=dict)
     window_links: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+    # The open window count of each rule, as the core publishes it (Eval/Report owns the count).
+    window_open: Mapping[str, int] = field(default_factory=dict)
     pattern_counts: Mapping[str, Mapping[str, tuple[int, int]]] = field(default_factory=dict)
 
     @property
@@ -384,6 +387,8 @@ def read_frame(
         for rule, row in rules.items()
     }
     findings, windows = read_windows(frame.get("windows", {}), allow_open)
+    links = read_window_links(frame.get("rule_windows", {}), findings)
+    published = as_object(frame["verification"], "verification")
     check_inventory(
         frame,
         findings,
@@ -427,6 +432,7 @@ def read_frame(
         ),
         windows=windows,
         window_findings=findings,
-        window_links=read_window_links(frame.get("rule_windows", {}), findings),
+        window_links=links,
+        window_open=read_open_counts(published.get("window_rules"), findings, links),
         pattern_counts=read_pattern_counts(frame.get("window_patterns", {}), findings),
     )
