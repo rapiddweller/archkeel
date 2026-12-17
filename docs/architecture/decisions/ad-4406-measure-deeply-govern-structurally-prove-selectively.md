@@ -80,6 +80,21 @@ observation about evidence limits. It is not a defect or a task by itself.
    the decision semantics differ. Never copy the evaluation engine for each language.
 4. Keep unsupported capability, incomplete collection and proven absence as separate states.
 
+## Amendments to earlier decisions
+
+1. **[AD-3426](ad-3426-one-path-for-the-compiler-evidence-of-a-rust-scan.md).** Today the contract rule
+   kinds decide whether a Rust scan acquires compiler evidence (`needed` follows the requirements). This
+   is amended. Acquisition is decided by the operator permission and by the requested analysis. The rule
+   set does not decide it. AD-3426 carries an "Amended by" note. The code change is a separate PR.
+2. **[AD-4107](ad-4107-govern-structural-boundaries.md), "Cost boundary".** Refined, not removed. Cost
+   still limits language analysis: the A/B/C classification and the Hydra stop rule apply. A binding
+   rule is needed only for Eval work (class B), not for evidence acquisition (class A). Do not fix the
+   measured application to suit the analyzer.
+3. **[AD-2714](ad-2714-prove-python-alias-operands-after-indexing.md).** An exact alias grant proves
+   the written binding only. It does not prove the target behind the alias.
+
+Existing contract commitments and build permissions do not change.
+
 ## Examples
 
 - **A.** 150 call sites against a maximum of 100 give FAIL. No target resolution is needed.
