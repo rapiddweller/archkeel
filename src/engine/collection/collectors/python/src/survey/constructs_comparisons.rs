@@ -133,7 +133,11 @@ impl Walk<'_> {
         if let Some(binding) = self.dispatch_bindings.last()?.current.get(name) {
             return Some(*binding);
         }
-        let at = owner(&self.dispatch_scopes, name)?;
+        let at = if self.dispatch_scopes.last()?.class_local(name) {
+            0
+        } else {
+            owner(&self.dispatch_scopes, name)?
+        };
         let frame = self.dispatch_bindings.get(at)?;
         if self.dispatch_scopes[at + 1..]
             .iter()
@@ -150,6 +154,7 @@ impl Walk<'_> {
         match value {
             Expr::Dict(_) if literal_member(value) => Binding::Table,
             Expr::Name(name) => self.visible(name.id.as_str()).unwrap_or(Binding::Other),
+            Expr::Named(node) => self.binding(&node.value),
             _ if self.dictionary_lookup(value) => Binding::Selection,
             _ => Binding::Other,
         }
