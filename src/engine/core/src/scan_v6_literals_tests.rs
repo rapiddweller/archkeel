@@ -184,7 +184,7 @@ fn explicit_alias_import_requires_one_origin_and_the_exact_grant() {
     ] {
         for facade in [false, true] {
             let definition =
-                format!("class X: pass\nclass Y: pass\nElement: TypeAlias = {expression}");
+                format!("from pathlib import Path\nclass X: pass\nclass Y: pass\nElement: TypeAlias = {expression}");
             let result = check_alias_import(
                 name,
                 &definition,
@@ -241,7 +241,7 @@ fn incomplete_alias_operands_remain_undecided_at_both_ports() {
         for (name, source) in [
             ("missing", "class X: pass\nElement: TypeAlias = X | Missing"),
             ("missing-member", "class X: pass\nElement: TypeAlias = X | X.Missing"),
-            ("missing-argument", "Element: TypeAlias = Callable[[Path, Missing], str]"),
+            ("missing-argument", "from pathlib import Path\nElement: TypeAlias = Callable[[Path, Missing], str]"),
             ("later-binding", "Element: TypeAlias = Later | str\nclass Later: pass"),
             ("opaque", "from typing import Any as Opaque\nElement: TypeAlias = tuple[Opaque, ...]"),
             ("opaque-member", "import typing as t\nElement: TypeAlias = list[t.Any]"),
@@ -326,7 +326,7 @@ fn alias_grants_cover_only_proven_local_bindings() {
         ),
         (
             "callable-alias",
-            "Element: TypeAlias = Callable[[Path], bytes]",
+            "from pathlib import Path\nElement: TypeAlias = Callable[[Path], bytes]",
             "Element",
             "PASS",
         ),
@@ -415,7 +415,7 @@ fn alias_use_distinguishes_annotation_operation_and_escape() {
     }
 }
 
-fn check_alias_import(
+pub(super) fn check_alias_import(
     name: &str,
     definition: &str,
     imported: &str,
@@ -426,7 +426,12 @@ fn check_alias_import(
     fs::create_dir_all(repo.join("shop/provider")).unwrap();
     fs::write(
         repo.join("shop/provider/models.py"),
-        "from typing import TypeAlias, Any as Opaque\nclass X: pass\nclass Outer:\n    class Inner: pass\nEarlier: TypeAlias = str\nIncomplete: TypeAlias = tuple[Opaque, ...]\n",
+        "from typing import TypeAlias, Any as Opaque\nfrom pathlib import Path as Path\nimport pathlib as paths\nclass X: pass\nclass Outer:\n    class Inner: pass\nEarlier: TypeAlias = str\nIncomplete: TypeAlias = tuple[Opaque, ...]\n",
+    )
+    .unwrap();
+    fs::write(
+        repo.join("shop/provider/api.py"),
+        "from . import models as models\nfrom .models import X as Public, Outer as Wrapper, Path as File, Opaque as Hidden, paths as paths\n",
     )
     .unwrap();
     let mut root = root();
@@ -442,7 +447,7 @@ fn check_alias_import(
         "component":"provider","rationale":"Name the XML element.","through":[],
         "uses":[{"type":"Element","members":[]}]
     }]);
-    let source = format!("from typing import TypeAlias\nfrom collections.abc import Callable\nfrom pathlib import Path\nfrom lxml import etree\n{definition}\nOther: TypeAlias = str\n");
+    let source = format!("from typing import TypeAlias\nfrom collections.abc import Callable\nfrom lxml import etree\n{definition}\nOther: TypeAlias = str\n");
     let source = if facade {
         fs::write(repo.join("shop/provider/origin.py"), source).unwrap();
         "from shop.provider.origin import Element, Other\n__all__ = ['Element', 'Other']\n"

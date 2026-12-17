@@ -6,6 +6,103 @@ use super::{fs, json, node, request};
 use crate::scan::tests::{fixture_repository, frame};
 
 #[test]
+fn python_alias_operand_routes_at_both_ports() {
+    for (name, import, operand, expected) in [
+        ("scanned", "from .models import X", "X", "PASS"),
+        (
+            "scanned-facade",
+            "from .api import Public",
+            "Public",
+            "PASS",
+        ),
+        ("external", "from pathlib import Path", "Path", "PASS"),
+        (
+            "external-facade",
+            "from .models import Path",
+            "Path",
+            "PASS",
+        ),
+        (
+            "renamed-chain",
+            "from .api import File as Local",
+            "Local",
+            "PASS",
+        ),
+        ("star", "from .models import *", "X", "UNKNOWN"),
+        ("module", "from . import models", "models.Path", "PASS"),
+        ("module-chain", "from . import api", "api.File", "PASS"),
+        (
+            "local-module",
+            "from .api import models",
+            "models.X",
+            "PASS",
+        ),
+        (
+            "local-module-chain",
+            "from . import api",
+            "api.models.X",
+            "PASS",
+        ),
+        (
+            "external-module",
+            "from .models import paths",
+            "paths.Path",
+            "PASS",
+        ),
+        (
+            "external-module-chain",
+            "from . import api",
+            "api.paths.Path",
+            "PASS",
+        ),
+        ("nested", "from . import api", "api.Wrapper.Inner", "PASS"),
+        (
+            "missing",
+            "from .models import Missing",
+            "Missing",
+            "UNKNOWN",
+        ),
+        (
+            "missing-member",
+            "from . import api",
+            "api.models.Missing",
+            "UNKNOWN",
+        ),
+        (
+            "missing-nested",
+            "from . import api",
+            "api.Wrapper.Missing",
+            "UNKNOWN",
+        ),
+        ("opaque", "from .models import Opaque", "Opaque", "UNKNOWN"),
+        (
+            "opaque-chain",
+            "from .api import Hidden",
+            "Hidden",
+            "UNKNOWN",
+        ),
+        (
+            "opaque-member",
+            "from . import api",
+            "api.Hidden",
+            "UNKNOWN",
+        ),
+        (
+            "star-missing",
+            "from .models import *",
+            "Missing",
+            "UNKNOWN",
+        ),
+        ("star-opaque", "from .models import *", "Opaque", "UNKNOWN"),
+    ] {
+        let source = format!("{import}\nElement: TypeAlias = {operand} | str");
+        for facade in [false, true] {
+            super::literals::check_alias_import(name, &source, "Element", expected, facade);
+        }
+    }
+}
+
+#[test]
 fn python_facade_grants_need_a_bound_origin() {
     for guard in [
         "",

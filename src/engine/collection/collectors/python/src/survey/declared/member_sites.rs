@@ -14,8 +14,9 @@ use ruff_python_ast::{Expr, ExprAttribute, ExprCall};
 use ruff_text_size::{Ranged, TextSize};
 
 use super::member_annotations::TypeRef;
-use super::member_index::{Context, ModuleBinding};
+use super::member_index::Context;
 use super::member_scope::{AttributeUses, LocalBindings, ScopedBinding};
+use crate::survey::imports::ModuleBinding;
 
 type Inference = Result<TypeRef, &'static str>;
 
@@ -90,7 +91,7 @@ impl MemberResolver<'_> {
                 target
                     .rsplit_once('.')
                     .is_some_and(|(owner, name)| owner == self.module && written(name))
-                    || imports.any(|(name, (class, _))| class == target && written(name))
+                    || imports.any(|(name, import)| &import.target == target && written(name))
             }
             TypeRef::Builtin(name) => written(name),
             _ => false,

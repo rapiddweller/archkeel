@@ -6,7 +6,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use archkeel_facts::{ImportFact, Record};
+use archkeel_facts::{data::ImportData, envelope::Target, ImportFact, Record};
 
 use super::binders::Binders;
 use super::bound::Bound;
@@ -21,6 +21,48 @@ mod statements;
 pub(super) use statements::Alias;
 use statements::{attribute, Collector};
 pub(super) use statements::{literal_records, Aliases};
+
+/// A proven module or external symbol bound by one import.
+#[derive(Clone, Debug)]
+pub(super) enum ModuleBinding {
+    LocalModule(String),
+    ExternalModule(String),
+    ExternalSymbol(String),
+}
+
+impl ModuleBinding {
+    pub(super) fn from_import(
+        data: &ImportData,
+        binding_name: &str,
+        target: &Target,
+    ) -> Option<Self> {
+        let path = data.target_module.as_str();
+        match (&data.symbol, target) {
+            (None, Target::Local { module, .. }) => {
+                let bound = if path.contains('.') && binding_name == crate::module::first_part(path)
+                {
+                    binding_name
+                } else {
+                    module.as_str()
+                };
+                Some(Self::LocalModule(bound.to_owned()))
+            }
+            (None, Target::Builtin { name, .. }) => Some(Self::ExternalModule(name.clone())),
+            (None, Target::External { package, .. }) => {
+                let owner = if path.is_empty() {
+                    package.as_str()
+                } else {
+                    path
+                };
+                Some(Self::ExternalModule(owner.to_owned()))
+            }
+            (Some(symbol), Target::Builtin { .. } | Target::External { .. }) => {
+                Some(Self::ExternalSymbol(format!("{path}.{symbol}")))
+            }
+            (Some(_), Target::Local { .. }) | (_, Target::Unresolved { .. }) => None,
+        }
+    }
+}
 
 /// The import records of all modules, sorted by id, and the aliases of each module.
 /// `binders` has one entry for each module.

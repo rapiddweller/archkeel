@@ -270,8 +270,8 @@ impl Reading<'_> {
         let import = if target == format!("{}.{name}", self.module) {
             None
         } else {
-            let (_, import) = self.context.imports.get(self.module)?.get(name)?;
-            Some(import.as_ref()?.clone())
+            let import = self.context.imports.get(self.module)?.get(name)?;
+            Some(import.direct.clone()?)
         };
         Some((site.clone(), function.clone(), import))
     }
