@@ -18,13 +18,14 @@ permissions:
 env:
   ARCHKEEL_CORE_PROFILE: gate
 
-# AD-4402: a newer run of the same ref cancels the older run. The groups are on the jobs, not on
-# the workflow: a workflow group would also cancel a started `publish-main-build`.
+# AD-4402: a newer run of the same ref and event cancels the older run. The groups are on the jobs, not
+# on the workflow: a workflow group would also cancel a started `publish-main-build`. The event keeps a
+# dispatch from cancelling the wheels of a push.
 jobs:
   lint:
     name: Lint, types and architecture
     concurrency:
-      group: ${{ github.workflow }}-${{ github.ref }}-lint
+      group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}-lint
       cancel-in-progress: true
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -195,14 +196,14 @@ jobs:
 
   area-checks:
     concurrency:
-      group: ${{ github.workflow }}-${{ github.ref }}-area-checks
+      group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}-area-checks
       cancel-in-progress: true
     uses: ./.github/workflows/area-checks.yml
 
   # AD-317, AD-436: build, install and run each platform wheel on its target.
   native-wheels:
     concurrency:
-      group: ${{ github.workflow }}-${{ github.ref }}-native-wheels
+      group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}-native-wheels
       cancel-in-progress: true
     uses: ./.github/workflows/native-wheels.yml
 
@@ -244,7 +245,7 @@ jobs:
   check:
     name: All checks passed
     concurrency:
-      group: ${{ github.workflow }}-${{ github.ref }}-check
+      group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}-check
       cancel-in-progress: true
     needs: [lint, area-checks, native-wheels]
     # always(): a skipped aggregate would count as passed, so it must also run when a job fails.

@@ -91,7 +91,7 @@ def test_each_workflow_follows_the_concurrency_standard() -> None:
         head = path.read_text().split("\njobs:\n", 1)[0]
         jobs = {job: _group(body, "    ") for job, body in _jobs(path.name).items()}
         found[path.name] = (_group(head, ""), {job: group for job, group in jobs.items() if group})
-    run = "${{ github.workflow }}-${{ github.ref }}"
+    run = "${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}"
     ci_jobs = {
         job: (f"{run}-{job}", "true") for job in ("lint", "area-checks", "native-wheels", "check")
     }
@@ -101,17 +101,21 @@ def test_each_workflow_follows_the_concurrency_standard() -> None:
         "area-checks.yml": (None, {}),
         "ci.yml": (None, ci_jobs),
         # The literal name: a called workflow sees the name of its caller in `github.workflow`.
-        "full-verification.yml": (("full-verification-${{ github.ref }}", "true"), {}),
+        "full-verification.yml": (
+            ("full-verification-${{ github.ref }}-${{ github.event_name }}", "true"),
+            {},
+        ),
         "native-wheels.yml": (None, {}),
         "pr-gate.yml": (
             (
-                "${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}",
+                "${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}"
+                "-${{ github.event_name }}",
                 "true",
             ),
             {},
         ),
         "release.yml": (
-            (f"{run}-${{{{ github.event_name }}}}", "${{ github.event_name == 'push' }}"),
+            (run, "${{ github.event_name == 'push' }}"),
             {},
         ),
     }
@@ -121,6 +125,9 @@ def test_each_workflow_follows_the_concurrency_standard() -> None:
         g for head, jobs in found.values() for g in ([head] if head else []) + list(jobs.values())
     ]
     assert groups and all("github.ref" in group for group, _ in groups)
+    # A run of another event never cancels this run: a dispatch on main cancelled the wheels of a
+    # push (review of #2858). Only the publisher group, without cancel, spans the events.
+    assert all("github.event_name" in group for group, cancel in groups if cancel != "false")
     # The protected publications need the build of their own run, so a cancelled build skips them.
     assert "    needs: native-wheels\n" in _jobs("ci.yml")["publish-main-build"]
     assert "if: github.event_name == 'release'" in _jobs("release.yml")["publish"]

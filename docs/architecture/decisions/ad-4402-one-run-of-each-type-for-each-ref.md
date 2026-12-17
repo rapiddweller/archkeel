@@ -5,8 +5,8 @@ AD-863 (serialization) and AD-4401 (point A.2). The rules are in [.github/AGENTS
 
 ## Decision
 
-Each branch, tag or pull request runs at most one run of the same workflow and event type. A newer run cancels
-the older run and every job in it. The owner decided two exceptions:
+Each branch, tag or pull request runs at most one run of the same workflow and event type. A newer run of the
+same type cancels the older run and every job in it. The owner decided two exceptions:
 
 1. The main build publication (`publish-main-build` of `ci.yml`, about one minute) is never cancelled during the
    upload. The wheel builds before it are cancelled.
@@ -15,15 +15,17 @@ the older run and every job in it. The owner decided two exceptions:
 
 | Workflow | Group | Cancel |
 | --- | --- | --- |
-| `pr-gate.yml` | `${{ github.workflow }}-<PR number or ref>` (workflow) | yes |
-| `full-verification.yml` | `full-verification-${{ github.ref }}` (workflow) | yes |
-| `ci.yml` | `${{ github.workflow }}-${{ github.ref }}-<job>` on `lint`, `area-checks`, `native-wheels`, `check` | yes |
+| `pr-gate.yml` | `${{ github.workflow }}-<PR number or ref>-${{ github.event_name }}` (workflow) | yes |
+| `full-verification.yml` | `full-verification-${{ github.ref }}-${{ github.event_name }}` (workflow) | yes |
+| `ci.yml` | `${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}-<job>` on `lint`, `area-checks`, `native-wheels`, `check` | yes |
 | `ci.yml` `publish-main-build` | `main-build-publish-${{ github.ref }}` (job) | no |
 | `release.yml` | `${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}` (workflow) | push only |
 | `area-checks.yml`, `native-wheels.yml` | none: the calling job owns the group | — |
 
 ## Reason, with the GitHub documentation
 
+- Each cancelling group contains the event. Without it, a dispatch on `main` with `publish=false` cancelled the
+  wheels of a push, and neither run published (review of #2858).
 - Each group contains the ref. The old fixed group `ci-main` let dispatches of a feature branch replace the waiting
   runs of `main`: runs 50051319383, 50057809027 and 50059448234 of `main` were cancelled, and no main build was published.
 
