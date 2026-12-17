@@ -9,7 +9,9 @@ use std::collections::HashSet;
 
 use super::binders::Binders;
 use super::bound::Bound;
-use super::hazards::{comprehension_trojans, reflect, sites_with_bindings, table, Site};
+use super::hazards::{
+    comprehension_trojans, reflect, sites_with_bindings, table, Site, RESOURCE_ANCHOR,
+};
 use super::imports::Written;
 use super::literal::{Load, Loader};
 use crate::module::Module;
@@ -89,6 +91,21 @@ pub(super) fn split(
             .into_iter()
             .chain(named)
         {
+            if site.kind == RESOURCE_ANCHOR {
+                // The anchor imports its package and returns a reader, not the module. It is no
+                // loader of the closed set of AD-1770 (AD-2231).
+                literals.push((
+                    index,
+                    Load {
+                        scope: site.scope.item().to_owned(),
+                        range: site.range,
+                        target: site.detail,
+                        fixed: false,
+                        returns_module: false,
+                    },
+                ));
+                continue;
+            }
             if let Some(loader) = site.loader {
                 // The proof admits only an empty fromlist, so __import__ returns the root.
                 let returned = match loader {
@@ -103,6 +120,7 @@ pub(super) fn split(
                         range: site.range,
                         target: site.detail,
                         fixed: true,
+                        returns_module: true,
                     },
                 ));
                 continue;
@@ -156,9 +174,11 @@ pub(super) fn local_binding(
     body: &Bound,
     local: &HashSet<(&str, &str)>,
 ) -> bool {
-    use super::hazards_names::{FILES, TRAVERSABLE, VERSION};
-    matches!(site.detail.as_str(), FILES | TRAVERSABLE | VERSION)
-        && site.binding.as_deref().is_some_and(|name| {
-            body.sole(name, site.range.start()) && local.contains(&(module.name.as_str(), name))
-        })
+    use super::hazards_names::{FILES, FIND_SPEC, TRAVERSABLE, VERSION};
+    matches!(
+        site.detail.as_str(),
+        FILES | FIND_SPEC | TRAVERSABLE | VERSION
+    ) && site.binding.as_deref().is_some_and(|name| {
+        body.sole(name, site.range.start()) && local.contains(&(module.name.as_str(), name))
+    })
 }

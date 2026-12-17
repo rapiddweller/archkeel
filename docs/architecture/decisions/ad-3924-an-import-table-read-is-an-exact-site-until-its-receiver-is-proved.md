@@ -3,6 +3,9 @@
 Status: accepted. Extends [AD-1820](ad-1820-a-window-pattern-accepts-a-finite-set-of-sites.md)
 and [AD-2451](ad-2451-approve-exact-outside-expressions.md).
 It answers ArchKeel #2346 and #2345 (DATAMIMIC CE #834) in part.
+Amended by [AD-2087](ad-2087-a-key-read-of-the-import-tables-is-no-import-system-site.md): a
+single membership test and a loop over `sys.modules` or `sys.path` through the sole `import sys`
+are no import-system site.
 
 ## Decision
 

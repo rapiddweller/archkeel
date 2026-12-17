@@ -11,11 +11,14 @@ pub(in crate::survey) const DYNAMIC: &str = "dynamic_import";
 pub(in crate::survey) const IMPORT_SYSTEM: &str = "import_system_change";
 /// A proven literal import call: a static edge, not a gap (AD-472, `literal.rs`).
 pub(in crate::survey) const LITERAL: &str = "literal_import";
+/// A proven literal resource anchor: a static edge whose call returns no module (AD-2231).
+pub(in crate::survey) const RESOURCE_ANCHOR: &str = "resource_anchor";
 
 pub(super) const RUNTIME: &str = "python_runtime";
 pub(super) const TRAVERSABLE: &str = "importlib.resources.abc.Traversable";
 pub(super) const FILES: &str = "importlib.resources.files";
 pub(super) const VERSION: &str = "importlib.metadata.version";
+pub(super) const FIND_SPEC: &str = "importlib.util.find_spec";
 
 const FILE_CONFIG: &str = "logging.config.fileConfig";
 pub(super) const FILE_CONFIG_MEMBER: &str = "fileConfig";

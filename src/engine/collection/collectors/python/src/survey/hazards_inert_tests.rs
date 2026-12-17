@@ -299,19 +299,14 @@ fn a_code_type_in_an_annotation_keeps_the_site() {
 }
 
 #[test]
-fn a_literal_membership_test_of_sys_modules_keeps_the_site() {
-    for source in [
-        "import sys\nif 'numpy' in sys.modules:\n    pass\n",
-        "import sys\nok = 'numpy' not in sys.modules\n",
-        "import sys as s\nok = 'numpy' in s.modules\n",
-    ] {
-        assert!(clear_count(source, "sys.modules") >= 1, "{source}");
-    }
+fn an_aliased_or_handed_out_lookup_of_sys_modules_keeps_the_site() {
+    // AD-2087: a membership test through the sole `import sys` binding is no site.
+    let source = "import sys as s\nok = 'numpy' in s.modules\n";
+    assert!(clear_count(source, "sys.modules") >= 1, "{source}");
     for source in [
         "import sys\nx = sys.modules['numpy']\n",
         "import sys\nx = sys.modules.get('numpy')\n",
         "import sys\nm = sys.modules\nok = 'numpy' in m\n",
-        "import sys\nok = name in sys.modules\n",
         "import sys\nok = 'a' in sys.modules in other\n",
         "import sys\nok = 'a' in sys.modules.keys()\n",
         "import sys\nok = 'a' in sys.modules\nsys.modules['b'] = c\n",

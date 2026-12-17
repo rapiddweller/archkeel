@@ -1,6 +1,9 @@
 # AD-2426: Outside Python import state needs process evidence
 
 The owner decided this on 2026-12-02. This decision supersedes AD-2412.
+Amended by [AD-2087](ad-2087-a-key-read-of-the-import-tables-is-no-import-system-site.md): a
+single membership test and a loop over `sys.modules` or `sys.path` through the sole `import sys`
+are no import-system site.
 
 An outside import-system site has unknown process reach unless the scan proves that reach.
 It is a coverage gap, not an observed window. The affected rules and the window inventory
