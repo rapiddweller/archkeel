@@ -393,6 +393,35 @@ def test_compiler_gap_is_stable_across_git_copies(tmp_path: Path, release_core: 
         assert delta["after"]["coverage"]["collection_gaps"] == [gap]
 
 
+def test_rust_navigation_preserves_both_call_sites_without_a_build(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("ARCHKEEL_ALLOW_BUILD", raising=False)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    root = tmp_path / "repo"
+    (root / "src").mkdir(parents=True)
+    (root / "Cargo.toml").write_text('[package]\nname="app"\nversion="0.1.0"\nedition="2021"\n')
+    (root / "archkeel.toml").write_text('[scan]\nlanguage="rust"\nroots=["."]\nnamespace="app"\n')
+    (root / "src/lib.rs").write_text(
+        "fn helper() {}\npub fn execute() {\n    helper();\n    helper();\n}\n"
+    )
+    prepare_disposable_git(root)
+    with ExitStack() as lease:
+        api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
+        helper = api.code_search("helper")
+        (target,) = helper["items"]
+        (source,) = api.code_search("execute")["items"]
+        for symbol, direction in [(target, "in"), (source, "out")]:
+            result = api.call_paths(symbol["id"], helper["snapshot"], direction=direction)
+            sites = [step for row in result["items"] for step in row["calls"]]
+            assert len(sites) == 2, result
+            assert {step["locations"][0]["line"] for step in sites} == {3, 4}
+            for step in sites:
+                assert step["caller"] == source["id"]
+                assert step["callee"] == target["id"]
+                assert step["resolution"] == "source_candidate"
+
+
 def test_cargo_refusal_reaches_code_tools(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
