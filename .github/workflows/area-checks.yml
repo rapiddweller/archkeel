@@ -89,8 +89,7 @@ jobs:
 
       - name: Install locked dependencies
         if: steps.select.outputs.selected == 'run'
-        # The Explorer MCP tests (tests/test_explorer_mcp_hostile.py) need the fastmcp extra.
-        run: uv sync --locked ${{ matrix.area == 'CLI and core' && '--extra mcp' || '' }}
+        run: uv sync --locked ${{ (matrix.area == 'CLI and core' || matrix.area == 'reports') && '--extra mcp' || '' }}
 
       - name: Install the pinned Rust toolchain
         if: steps.select.outputs.selected == 'run'
@@ -128,7 +127,7 @@ jobs:
 
       # AD-1047: these tests read compiler facts and need rustc-dev and llvm-tools.
       - name: Install the compiler type-reach components
-        if: steps.select.outputs.selected == 'run' && (matrix.area == 'CLI and core' || matrix.area == 'core scans' || matrix.area == 'collectors' || matrix.area == 'native collector evidence')
+        if: steps.select.outputs.selected == 'run' && (matrix.area == 'CLI and core' || matrix.area == 'core scans' || matrix.area == 'collectors' || matrix.area == 'native collector evidence' || matrix.area == 'reports')
         run: make type-reach-setup
 
       # AD-1062: the fixture matrix pins the result of two real projects (FastAPI, bazel_worker).
