@@ -5,6 +5,9 @@ It supersedes the refusal part of [AD-2400](ad-2400-rust-door-rules-need-compile
 permission, and it removes the legacy mode that [AD-1047](ad-1047-rust-dispatch-gaps-use-compiler-type-reach.md)
 and [AD-1130](ad-1130-the-operator-allows-the-build-of-a-scanned-repository.md) left beside the derived path.
 
+Amended by [AD-4406](ad-4406-measure-deeply-govern-structurally-prove-selectively.md): the operator permission
+and the requested analysis decide the acquisition of compiler evidence, not the contract rule kinds.
+
 ## Context
 
 A Rust scan had two ways to ask for compiler facts:

@@ -6,10 +6,12 @@ CI runs on pull requests, on each push to `main`, nightly and by hand
 
 ## Before changing a language analyzer
 
-Follow the [structural decision](docs/architecture/decisions/ad-4107-govern-structural-boundaries.md).
-Name the affected boundary, binding rule, missing fact and a runnable counterexample.
-Use existing compiler evidence first. If more precision cannot change a binding decision, keep the
-observation and stop. After two failed approaches, reassess the need before another experiment.
+Follow [AD-4406](docs/architecture/decisions/ad-4406-measure-deeply-govern-structurally-prove-selectively.md)
+and the [structural decision](docs/architecture/decisions/ad-4107-govern-structural-boundaries.md).
+Classify the work. Evidence acquisition (A) improves a collector and needs no binding rule.
+Architectural evaluation (B) names the boundary, binding rule, missing fact and a runnable counterexample.
+Semantic completeness (C) stops. Use existing compiler evidence first.
+After two failed approaches, apply the Hydra stop rule before another experiment.
 
 ## Set up
 
