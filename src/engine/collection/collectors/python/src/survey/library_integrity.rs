@@ -84,16 +84,6 @@ impl ClassWrites {
         writes
     }
 
-    // Passing OrderedDict as a factory does not expose the collections module itself.
-    pub(in crate::survey) fn exposed_import(&self, target: &str) -> bool {
-        self.receivers.exposed_imports.contains(target)
-            || crate::names::packages(target)
-                .any(|path| self.receivers.exposed_imports.contains(path))
-            || target
-                .rsplit_once('.')
-                .is_some_and(|(_, name)| self.can_write(name))
-    }
-
     /// Ask for the exported object name after resolving its origin. Check each dependency too.
     pub(in crate::survey) fn intact(&self, object: &str) -> bool {
         self.library_complete

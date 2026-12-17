@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 
-use archkeel_facts::data::{entry_points::EntryPoints, CallableData};
+use archkeel_facts::data::{entry_points::EntryPoints, AliasOperand, CallableData};
 use archkeel_facts::envelope::{DirectCall, Facts, SourceCallCandidate, Target};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
 use archkeel_facts::measures::FileMeasures;
@@ -98,6 +98,10 @@ struct Symbol {
     returns_evidence_id: Option<EvidenceId>,
     #[serde(skip_serializing_if = "Nullable::is_absent")]
     annotation: Nullable<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    alias: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    alias_operands: Option<Vec<AliasOperand>>,
     accessor_kind: Option<String>,
     property_operation: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -184,6 +188,10 @@ fn inventory(data: &MemberInventory) -> Inventory {
 
 fn symbol(row: &Record<SymbolFact>, files: &Files<'_>) -> Symbol {
     let fields = FactData::fields(row.payload());
+    let alias = match row.payload() {
+        SymbolFact::TypeAlias(data) => Some(data),
+        _ => None,
+    };
     let (method, class, visibility_detail) = match row.payload() {
         SymbolFact::Method(method) | SymbolFact::Function(method) => {
             (Some(method), None, &method.visibility_detail)
@@ -226,6 +234,8 @@ fn symbol(row: &Record<SymbolFact>, files: &Files<'_>) -> Symbol {
         returns_error_index: method.and_then(|m| m.returns_error_index),
         returns_evidence_id: method.and_then(|m| m.returns_evidence_id.clone()),
         annotation: method.map_or(Nullable::Absent, |m| m.annotation.clone()),
+        alias: alias.and_then(|data| data.alias.clone()),
+        alias_operands: alias.and_then(|data| data.alias_operands.clone()),
         accessor_kind: method.and_then(|m| m.accessor_kind.clone()),
         property_operation: method
             .and_then(|m| m.property_binding.as_ref())

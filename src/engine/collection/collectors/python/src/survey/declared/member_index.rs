@@ -18,19 +18,19 @@ use crate::survey::{
 };
 use archkeel_facts::envelope::Target;
 use archkeel_facts::ids::{EvidenceId, FactId};
+use archkeel_facts::vocab::AliasGap;
 use archkeel_facts::{FactData, ImportFact, Record, SymbolFact};
 use ruff_python_ast::{Expr, Stmt};
 
 use super::super::{
-    found::{top_level, AliasOperand, Found},
-    operands::Need,
+    found::{top_level, Found},
     Project,
 };
 
 /// What a name of the module body is, for a site.
 pub(crate) struct Sym {
     pub(in crate::survey) plain_class: bool,
-    alias_candidate: bool,
+    reexport: bool,
     pub class: bool,
     pub(super) default_instance: bool,
     pub function: bool,
@@ -175,7 +175,7 @@ impl<'a> Context<'a> {
             };
             let sym = Sym {
                 plain_class: class && project.plain_class(name, self.writes),
-                alias_candidate: matches!(record.payload(), SymbolFact::TypeAlias(_)),
+                reexport: matches!(record.payload(), SymbolFact::Alias(_)),
                 default_instance: false,
                 class,
                 function,
@@ -350,7 +350,7 @@ impl Context<'_> {
             });
         }
         qualified_name(expr)
-            .and_then(|name| self.named_type(&name, module, hidden, None))
+            .and_then(|name| self.named_type(&name, module, hidden, false).ok())
             .ok_or("annotation has no unique concrete type binding")
     }
 
@@ -359,22 +359,22 @@ impl Context<'_> {
         name: &str,
         module: &str,
         hidden: &HashSet<String>,
-        operand: Option<AliasOperand<'_>>,
-    ) -> Option<TypeRef> {
+        alias: bool,
+    ) -> Result<TypeRef, AliasGap> {
         if hidden.contains(crate::module::first_part(name)) {
-            return None;
+            return Err(AliasGap::Opaque);
         }
-        let alias = operand.is_some();
         let external = |target: String| {
-            if matches!(operand.as_ref().map(|op| op.role), Some(Need::Head(_)))
-                && self.writes.exposed_import(&target)
+            if alias
+                && crate::names::packages(&target).any(|p| external_type(p.to_owned()).is_none())
             {
-                return None;
+                return Err(AliasGap::Opaque);
             }
-            external_type(target)
+            external_type(target).ok_or(AliasGap::Opaque)
         };
         let mut scope = module;
         let mut path = name;
+        let mut missing = AliasGap::MissingName;
         loop {
             let (head, tail) = type_path(path);
             let binding = self
@@ -391,26 +391,29 @@ impl Context<'_> {
                 });
             match (binding, tail) {
                 (Some(ModuleBinding::LocalModule(owner)), Some(tail)) => {
+                    missing = AliasGap::MissingMember;
                     let full = format!("{owner}.{tail}");
                     let (prefix, _) = crate::names::packages(&full)
                         .filter(|p| p.len() >= owner.len())
                         .filter_map(|p| self.binders.get_key_value(p))
-                        .last()?;
+                        .last()
+                        .ok_or(AliasGap::MissingMember)?;
                     scope = prefix;
-                    path = tail.get(scope.len() - owner.len()..)?;
+                    path = tail
+                        .get(scope.len() - owner.len()..)
+                        .ok_or(AliasGap::MissingMember)?;
                 }
                 (Some(ModuleBinding::ExternalModule(owner)), Some(tail)) => {
                     return external(format!("{owner}.{tail}"));
                 }
                 (Some(ModuleBinding::ExternalSymbol(owner)), Some(tail)) if alias => {
-                    external_type(owner.clone())?;
                     return external(format!("{owner}.{tail}"));
                 }
                 (Some(ModuleBinding::ExternalSymbol(target)), None) => {
                     return external(target.clone())
                 }
                 (None, _) => break,
-                _ => return None,
+                _ => return Err(AliasGap::Opaque),
             }
             // Only alias operands can continue through another exported module.
             if !alias {
@@ -419,28 +422,25 @@ impl Context<'_> {
         }
         let (head, tail) = type_path(path);
         let Some((target, sym)) = self.resolve(head, scope, &HashSet::new()) else {
-            return self.builtin(module, name).map(TypeRef::Builtin);
+            return self
+                .builtin(module, name)
+                .map(TypeRef::Builtin)
+                .ok_or(missing);
         };
+        // A re-export cycle has no terminal declaration.
+        if alias && sym.reexport {
+            return Err(missing);
+        }
         if let Some(nested) = tail {
             let name = format!("{target}.{nested}");
-            return (operand.is_some_and(|op| op.role == Need::Leaf)
-                && sym.class
-                && self.names.contains_key(&name))
-            .then_some(TypeRef::Named(name));
+            return (alias && sym.class && self.names.contains_key(&name))
+                .then_some(TypeRef::Named(name))
+                .ok_or(AliasGap::MissingMember);
         }
-        if sym.class {
-            if operand.is_some_and(|op| op.role != Need::Leaf) {
-                return None;
-            }
-        } else {
-            let operand = operand?;
-            if sym.alias_candidate {
-                operand.deps.push((target.clone(), operand.role));
-            } else if !operand.proof.value(&target)?.supports(operand.role) {
-                return None;
-            }
+        if !alias && !sym.class {
+            return Err(AliasGap::Opaque);
         }
-        Some(TypeRef::Named(target))
+        Ok(TypeRef::Named(target))
     }
 
     // Use the original expression in its declaring scope. Never reparse a rendered signature.

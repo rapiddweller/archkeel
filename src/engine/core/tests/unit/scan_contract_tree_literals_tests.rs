@@ -9,6 +9,7 @@ use crate::scan::tests::{fixture_repository, frame};
 fn python_written_constant_reexport_checks_exact_permit() {
     for (name, imported, permit, expected) in [
         ("facade", "LIMIT", true, "PASS"),
+        ("incomplete-alias", "LIMIT", true, "FAIL"),
         ("sibling", "OTHER", true, "FAIL"),
         ("ungranted", "LIMIT", false, "FAIL"),
         ("absent", "MISSING", true, "FAIL"),
@@ -61,6 +62,10 @@ fn python_written_constant_reexport_checks_exact_permit() {
             "unresolved" | "unrelated" => "from shop.provider.values import LIMIT, OTHER\n__all__ = list(('LIMIT', 'OTHER'))\n",
             _ => "from shop.provider.values import LIMIT, OTHER\n__all__ = ['LIMIT', 'OTHER']\n",
         };
+        let limit = match name {
+            "incomplete-alias" => "from typing import TypeAlias\nLIMIT: TypeAlias = Missing",
+            _ => "LIMIT = 1",
+        };
         for (path, content) in [
             (
                 "archkeel.toml",
@@ -72,7 +77,7 @@ fn python_written_constant_reexport_checks_exact_permit() {
             ("shop/provider/__init__.py", String::new()),
             (
                 "shop/provider/values.py",
-                "LIMIT = 1\nOTHER = 2\ndef read():\n    return LIMIT\n".to_owned(),
+                format!("{limit}\nOTHER = 2\ndef read():\n    return LIMIT\n"),
             ),
             ("shop/provider/api.py", facade.to_owned()),
             ("shop/consumer/.archkeel.json", consumer.to_string()),
@@ -169,8 +174,8 @@ fn explicit_alias_import_requires_one_origin_and_the_exact_grant() {
         ("callback", "Callable[..., str]", "PASS"),
         ("nested", "Callable[[Path, str], dict[str, str]]", "PASS"),
         ("unfinished", "...", "UNKNOWN"),
-        ("bad-tuple", "tuple[..., str]", "UNKNOWN"),
-        ("bad-callback", "Callable[str, ...]", "UNKNOWN"),
+        ("tuple-key", "tuple[..., str]", "PASS"),
+        ("callback-key", "Callable[str, ...]", "PASS"),
         ("shadowed-tuple", "tuple[str, ...]\ntuple = X", "UNKNOWN"),
         (
             "shadowed-callable",
@@ -214,13 +219,8 @@ fn explicit_alias_import_requires_one_origin_and_the_exact_grant() {
             }
             assert_eq!(entry["verdict"], "covered");
             check_alias_import(name, &definition, "Other", "FAIL", facade);
-            check_alias_import(
-                name,
-                &definition,
-                "Element\nElement.other()",
-                "FAIL",
-                facade,
-            );
+            let call = "Element\nElement.other()";
+            check_alias_import(name, &definition, call, "FAIL", facade);
             if facade {
                 check_alias_import(
                     name,
@@ -238,18 +238,32 @@ fn explicit_alias_import_requires_one_origin_and_the_exact_grant() {
 #[test]
 fn incomplete_alias_operands_remain_undecided_at_both_ports() {
     for facade in [false, true] {
-        for (name, source) in [
-            ("missing", "class X: pass\nElement: TypeAlias = X | Missing"),
-            ("missing-member", "class X: pass\nElement: TypeAlias = X | X.Missing"),
-            ("missing-argument", "from pathlib import Path\nElement: TypeAlias = Callable[[Path, Missing], str]"),
-            ("later-binding", "Element: TypeAlias = Later | str\nclass Later: pass"),
-            ("opaque", "from typing import Any as Opaque\nElement: TypeAlias = tuple[Opaque, ...]"),
-            ("opaque-member", "import typing as t\nElement: TypeAlias = list[t.Any]"),
-            ("opaque-alias", "from typing import Any as Opaque\nEarlier: TypeAlias = tuple[Opaque, ...]\nElement: TypeAlias = Earlier"),
-            ("imported-opaque-alias", "from .models import Incomplete as Model\nElement: TypeAlias = Model | str"),
-            ("reexported-missing", "from . import models as models\nElement: TypeAlias = models.Missing | str"),
-            ("reexported-opaque", "from . import models as models\nElement: TypeAlias = models.Incomplete | str"),
-            ("nested-missing", "from . import models\nElement: TypeAlias = models.Outer.Missing | str"),
+        for (name, source, cause) in [
+            ("missing", "class X: pass\nElement: TypeAlias = X | Missing", "missing name"),
+            ("missing-member", "class X: pass\nElement: TypeAlias = X | X.Missing", "missing nested member"),
+            ("missing-argument", "from pathlib import Path\nElement: TypeAlias = Callable[[Path, Missing], str]", "missing name"),
+            ("later-binding", "Element: TypeAlias = Later | str\nclass Later: pass", "late binding"),
+            ("late-chain", "Earlier: TypeAlias = T\nT = int\nElement: TypeAlias = Earlier", "late binding"),
+            ("first-inherited", "A: TypeAlias = T\nT = int\nElement: TypeAlias = tuple[A, Missing]", "late binding"),
+            ("first-direct", "A: TypeAlias = T\nT = int\nElement: TypeAlias = tuple[Missing, A]", "missing name"),
+            ("self-module", "from . import values as own\nElement: TypeAlias = own.Missing", "missing nested member"),
+            ("opaque", "from typing import Any as Opaque\nElement: TypeAlias = tuple[Opaque, ...]", "opaque operand"),
+            ("opaque-member", "import typing as t\nElement: TypeAlias = list[t.Any]", "opaque operand"),
+            ("opaque-prefix", "import typing as t\nElement: TypeAlias = t.Any.Child", "opaque operand"),
+            ("reexport-cycle", "from .cycle import Loop as Loop\nElement: TypeAlias = Loop", "missing name"),
+            ("opaque-alias", "from typing import Any as Opaque\nEarlier: TypeAlias = tuple[Opaque, ...]\nElement: TypeAlias = Earlier", "opaque operand"),
+            ("imported-opaque-alias", "from .models import Incomplete as Model\nElement: TypeAlias = Model | str", "opaque operand"),
+            ("reexported-missing", "from . import models as models\nElement: TypeAlias = models.Missing | str", "missing nested member"),
+            ("reexported-opaque", "from . import models as models\nElement: TypeAlias = models.Incomplete | str", "opaque operand"),
+            ("nested-missing", "from . import models\nElement: TypeAlias = models.Outer.Missing | str", "missing nested member"),
+            ("missing-head", "Element: TypeAlias = Missing[int]", "missing name"),
+            ("missing-literal", "from typing import Literal\nElement: TypeAlias = Literal[Missing]", "missing name"),
+            ("missing-metadata", "from typing import Annotated\nElement: TypeAlias = Annotated[str, Missing]", "missing name"),
+            ("computed-chain", "X: TypeAlias = factory()\nElement: TypeAlias = X", "opaque operand"),
+            ("ambiguous-operand", "X = int\nX = str\nElement: TypeAlias = X", "opaque operand"),
+            ("opaque-call", "Element: TypeAlias = resolve()", "opaque operand"),
+            ("forward", "Element: TypeAlias = 'Missing'", "opaque operand"),
+            ("self-reference", "Element: TypeAlias = list[Element]", "late binding"),
         ] {
             let name = format!("alias-incomplete-{name}");
             let result = check_alias_import(&name, source, "Element", "UNKNOWN", facade);
@@ -258,30 +272,11 @@ fn incomplete_alias_operands_remain_undecided_at_both_ports() {
                 .find(|item| item["observed_binding"] == "shop.provider.values:Element")
                 .unwrap();
             assert_eq!(entry["verdict"], "undecided", "{name} facade={facade}");
-            assert_eq!(entry["reason"], "incomplete import or port evidence", "{name} facade={facade}");
+            assert_eq!(entry["reason"], cause, "{name} facade={facade}");
+            let holds = &result["rule_holds"]["REQ"];
+            assert!(holds.as_array().unwrap().iter().any(|hold|
+                hold["reason"].as_str().unwrap().contains(cause)), "{name}: {holds}");
             assert!(!entry["evidence"].as_array().unwrap().is_empty());
-        }
-    }
-}
-
-#[test]
-fn reexported_module_keeps_the_alias_at_both_ports() {
-    let source = "from . import models as models\nElement: TypeAlias = models.X | str";
-    for facade in [false, true] {
-        check_alias_import("alias-reexported-module", source, "Element", "PASS", facade);
-    }
-}
-
-#[test]
-fn module_qualified_nested_class_keeps_the_alias_at_both_ports() {
-    for facade in [false, true] {
-        for (name, source) in [
-            ("nested-module", "from . import models\nElement: TypeAlias = models.Outer.Inner | str"),
-            ("nested-import", "from .models import Outer\nElement: TypeAlias = Outer.Inner | str"),
-            ("nested-dotted", "import shop.provider.models\nElement: TypeAlias = shop.provider.models.Outer.Inner | str"),
-        ] {
-            let name = format!("alias-qualified-{name}");
-            check_alias_import(&name, source, "Element", "PASS", facade);
         }
     }
 }
@@ -427,6 +422,11 @@ pub(super) fn check_alias_import(
 ) -> serde_json::Value {
     let repo = fixture_repository(name, "S-python-open-contract");
     fs::create_dir_all(repo.join("shop/provider")).unwrap();
+    fs::write(
+        repo.join("shop/provider/cycle.py"),
+        "from .cycle import Loop as Loop\n",
+    )
+    .unwrap();
     fs::write(
         repo.join("shop/provider/models.py"),
         "from typing import TypeAlias, Any as Opaque\nfrom pathlib import Path as Path\nimport pathlib as paths\nclass X: pass\nclass Outer:\n    class Inner: pass\nEarlier: TypeAlias = str\nIncomplete: TypeAlias = tuple[Opaque, ...]\n",

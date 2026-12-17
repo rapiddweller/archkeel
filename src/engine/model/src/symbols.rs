@@ -222,6 +222,7 @@ impl Entity {
         Entity {
             id,
             kind,
+            alias_gap: None,
             name: name.to_owned(),
             parent: None,
             defined: true,
@@ -358,6 +359,7 @@ fn symbol(record: &Record<SymbolFact>) -> Option<Entity> {
         SymbolFact::Function(data) | SymbolFact::Method(data) => callable(&mut entity, data),
         other => {
             let data = value(other)?;
+            entity.alias_gap = data.alias_gap;
             entity.annotation = nullable(&data.annotation);
             entity.literal_type.clone_from(&data.literal_type);
             if kind == EntityKind::Binding {

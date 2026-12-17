@@ -1178,12 +1178,30 @@
       ]
     },
     {
+      "id": "alias-gap",
+      "operations": [],
+      "uses": [
+        {
+          "type": "AliasGap",
+          "members": ["as_str"]
+        }
+      ]
+    },
+    {
       "id": "value-definition",
       "operations": [],
       "uses": [
         {
+          "type": "AliasGap",
+          "members": ["Late", "MissingMember", "MissingName", "Opaque"]
+        },
+        {
+          "type": "AliasOperand",
+          "members": ["binding", "column", "gap", "line", "status", "written"]
+        },
+        {
           "type": "ValueData",
-          "members": ["alias", "annotation", "constant", "declared", "literal_type", "module", "name", "parent", "source_binding_unique", "symbol_category"]
+          "members": ["alias", "alias_gap", "alias_operands", "annotation", "constant", "declared", "literal_type", "module", "name", "parent", "source_binding_unique", "symbol_category"]
         }
       ]
     },
@@ -1204,6 +1222,7 @@
         {
           "type": "ValueData",
           "members": [
+            "alias_gap",
             "annotation",
             "definition_contexts",
             "initializer",
@@ -6323,6 +6342,26 @@
       ]
     },
     {
+      "kind": "record",
+      "name": "AliasOperand",
+      "binding": "native.archkeel_facts.data:AliasOperand",
+      "fields": [
+        {"name": "binding", "type": {"optional": "text"}},
+        {"name": "column", "type": "integer"},
+        {"name": "gap", "type": {"optional": "AliasGap"}},
+        {"name": "line", "type": "integer"},
+        {"name": "status", "type": "Status"},
+        {"name": "written", "type": "text"}
+      ]
+    },
+    {
+      "kind": "enumeration",
+      "name": "AliasGap",
+      "binding": "native.archkeel_facts.vocab:AliasGap",
+      "values": ["Late", "MissingMember", "MissingName", "Opaque"],
+      "methods": [{"name": "as_str"}]
+    },
+    {
       "kind": "enumeration",
       "name": "SymbolCategory",
       "binding": "native.archkeel_facts.vocab:SymbolCategory",
@@ -7053,6 +7092,14 @@
           "type": {
             "optional": "text"
           }
+        },
+        {
+          "name": "alias_gap",
+          "type": {"optional": "AliasGap"}
+        },
+        {
+          "name": "alias_operands",
+          "type": {"optional": {"list": "AliasOperand"}}
         },
         {
           "name": "annotation",

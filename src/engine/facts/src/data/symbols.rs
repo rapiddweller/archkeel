@@ -4,6 +4,9 @@
 
 //! The data of the symbols section.
 
+use schemars::JsonSchema;
+use serde::Serialize;
+
 use crate::data::entry_points::EntryEvidence;
 use crate::ids::{EvidenceId, FactId, ModuleName, PackageName};
 use crate::nested::{
@@ -13,7 +16,24 @@ use crate::nested::{
 };
 use crate::nullable::{Literal, Nullable};
 use crate::type_shape::TypeShape;
-use crate::vocab::{ClassKind, MethodKind, SymbolCategory, Visibility};
+use crate::vocab::{AliasGap, ClassKind, MethodKind, Status, SymbolCategory, Visibility};
+
+/// One occurrence in the written expression of an alias.
+#[derive(Clone, Debug, PartialEq, Serialize, JsonSchema)]
+pub struct AliasOperand {
+    /// The spelling at the use site.
+    pub written: String,
+    /// The qualified binding, when known.
+    pub binding: Option<String>,
+    /// The resolution of this occurrence, including a referenced alias.
+    pub status: Status,
+    /// Why the binding is incomplete.
+    pub gap: Option<AliasGap>,
+    /// One-based line in the declaration file.
+    pub line: i64,
+    /// Zero-based byte offset in the line.
+    pub column: i64,
+}
 
 facts_data! {
     /// A class, an interface, an enum or a mixin declaration.
@@ -220,6 +240,10 @@ facts_data! {
     pub struct ValueData {
         /// The type that the alias names.
         [read skip] alias: Option<String>,
+        /// The first unresolved operand of this declaration or its re-export.
+        [live never] alias_gap: Option<AliasGap>,
+        /// All occurrences in source order, including repeated names.
+        [live never] alias_operands: Option<Vec<AliasOperand>>,
         /// The annotation as written.
         [read skip_nullable] annotation: Nullable<String>,
         /// True when the header of the class is read in full.
@@ -418,6 +442,8 @@ impl ValueData {
     ) -> Self {
         ValueData {
             alias: None,
+            alias_gap: None,
+            alias_operands: None,
             annotation: Nullable::Absent,
             class_header_static: None,
             constant: Nullable::Absent,

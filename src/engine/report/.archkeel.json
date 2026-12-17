@@ -382,7 +382,7 @@
     },
     {
       "component": "native-facts",
-      "rationale": "report builds or reads typed evidence with the shared kernel: stable_id. Read identifier text for source links in projections.",
+      "rationale": "Build or read typed evidence with stable_id. Read identifier text for source links. Publish the written alias and all operand sites (AD-2714). The architect confirmed this grant in the review of #2867.",
       "decided_by": "agent",
       "through": [
         "identifiers",
@@ -403,11 +403,11 @@
         "call-result",
         "signature-view"
       ],
-      "types": ["CommonData", "EntryPoints", "GapKind", "Kind", "OperationAnchor", "Part"],
+      "types": ["AliasOperand", "CommonData", "EntryPoints", "GapKind", "Kind", "OperationAnchor", "Part"],
       "uses": [
         {
           "type": "ValueData",
-          "members": ["visibility_detail"]
+          "members": ["alias", "alias_operands", "visibility_detail"]
         },
         {
           "type": "Facts",

@@ -201,6 +201,7 @@ pub(crate) fn requires(
     let mut publication = false;
     let mut undecided = 0;
     let mut unproven = HashSet::new();
+    let mut causes = std::collections::BTreeSet::new();
     for crossing in crossings
         .iter()
         .filter(|crossing| crossing.permission.verdict().is_none())
@@ -209,6 +210,8 @@ pub(crate) fn requires(
             unproven.insert(crossing.import.id());
         } else if crossing.import.selected_impl() {
             publication = true;
+        } else if let Some(cause) = crate::requires_written::alias_cause(model, crossing) {
+            causes.insert(cause);
         } else {
             undecided += 1;
         }
@@ -217,6 +220,7 @@ pub(crate) fn requires(
         .then(|| Cause::published_impl().into())
         .into_iter()
         .chain((undecided != 0).then(|| Cause::Undecided(undecided).into()))
+        .chain(causes.into_iter().map(|cause| Cause::Receipt(cause).into()))
         .collect();
     let mut violations: Vec<Violation> = crossings
         .iter()
@@ -289,7 +293,7 @@ fn crossing_decisions(
             let (verdict, decl, op, reason, uses_constrained) = match c.permission.verdict() {
                 Some(false) => return None,
                 None => {
-                    let msg = crate::requires_written::undecided_reason(c);
+                    let msg = crate::requires_written::undecided_reason(model, c);
                     (
                         AccessVerdict::Undecided,
                         None,

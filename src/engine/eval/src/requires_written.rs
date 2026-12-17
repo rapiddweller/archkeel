@@ -17,7 +17,21 @@ use crate::crossing::{
 const MISSING_MEMBER: Permission<'static> =
     Permission::MissingMember("written site does not identify accessed member for grant.uses");
 
-pub(super) fn undecided_reason(c: &Crossing<'_>) -> &'static str {
+/// The unresolved operand that the collector kept for an imported alias.
+pub(super) fn alias_cause(model: &Model, c: &Crossing<'_>) -> Option<&'static str> {
+    let binding = format!("{}:{}", c.import.target_module(), c.import.symbol()?);
+    match model.related_declaration(Some(&binding)) {
+        archkeel_model::SignatureRelation::Matched(entity) => {
+            entity.alias_gap.map(|gap| gap.as_str())
+        }
+        _ => None,
+    }
+}
+
+pub(super) fn undecided_reason(model: &Model, c: &Crossing<'_>) -> &'static str {
+    if let Some(cause) = alias_cause(model, c) {
+        return cause;
+    }
     match c.permission {
         Permission::MissingMember(reason) => reason,
         Permission::UnprovenRoute => {

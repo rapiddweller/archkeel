@@ -20,6 +20,28 @@ fn modules(files: &[(&str, &str, &str)]) -> Vec<Module> {
         .collect()
 }
 
+#[test]
+fn dotted_module_alias_can_equal_the_package_root() {
+    for (suffix, expected) in [("", "collections"), (" as collections", "collections.abc")] {
+        let text = format!("import collections.abc{suffix}");
+        let modules = modules(&[("app/use.py", "app.use", &text)]);
+        let binders = [Binders::of(&modules[0].tree)];
+        let bounds = [Bound::of(&modules[0].tree.body)];
+        let imports = collect_all(
+            (&modules, &binders, &bounds),
+            &Lookup::default(),
+            "app",
+            &mut EvidenceMap::new(),
+        );
+        let record = &imports.records[0];
+        assert_eq!(
+            imports.sole_binding(record).map(String::as_str),
+            Some("collections")
+        );
+        assert_eq!(imports.bound_module(record), Some(expected));
+    }
+}
+
 /// One record as (source, target, symbol, binding, type checking, module level, reexport).
 type Row = (String, String, Option<String>, String, bool, bool, bool);
 

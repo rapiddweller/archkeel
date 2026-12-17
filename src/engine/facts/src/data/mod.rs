@@ -32,6 +32,7 @@ pub use sites::CallData;
 pub use sites::ReferenceData;
 pub use sites::SourceRoleData;
 pub use sites::UnusedBindingData;
+pub use symbols::AliasOperand;
 pub use symbols::CallableData;
 pub use symbols::ClassData;
 pub use symbols::Declared;

@@ -152,10 +152,10 @@ section_facts! {
 }
 
 impl Record<SymbolFact> {
-    /// Complete a re-export without replacing its kind or evidence.
+    /// Attach binding evidence to a written alias or its re-export.
     pub fn alias_mut(&mut self) -> Option<&mut ValueData> {
         match &mut self.data {
-            SymbolFact::Alias(value) => Some(value),
+            SymbolFact::Alias(value) | SymbolFact::TypeAlias(value) => Some(value),
             _ => None,
         }
     }
