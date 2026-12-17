@@ -400,8 +400,8 @@ fn shadowed_schemars_and_a_foreign_attribute_keep_expansion_gaps() {
 fn a_config_search_past_the_depth_bound_withholds_the_model() {
     let path = format!("crates/{}file", "d/".repeat(130));
     let tree = archkeel_source::test_tree::Tree::new(&[(&path, "")]);
-    let mut snapshot = archkeel_source::Snapshot::new(&tree.path());
-    assert!(crate::registry_overrides::configs(&mut snapshot)
+    let mut source_tree = archkeel_source::SourceTree::new(&tree.path());
+    assert!(crate::registry_overrides::configs(&mut source_tree)
         .all
         .is_some());
 }
@@ -411,11 +411,11 @@ fn a_config_search_past_the_depth_bound_withholds_the_model() {
 fn a_config_symlink_withholds_the_model_without_following_it() {
     let tree = archkeel_source::test_tree::Tree::new(&[("crates/file", "")]);
     std::os::unix::fs::symlink("/does-not-exist", tree.root.join("crates/.cargo")).unwrap();
-    let mut snapshot = archkeel_source::Snapshot::new(&tree.path());
-    assert!(crate::registry_overrides::configs(&mut snapshot)
+    let mut source_tree = archkeel_source::SourceTree::new(&tree.path());
+    assert!(crate::registry_overrides::configs(&mut source_tree)
         .all
         .is_some());
-    assert!(snapshot.problems.is_empty());
+    assert!(source_tree.problems.is_empty());
 }
 
 #[test]

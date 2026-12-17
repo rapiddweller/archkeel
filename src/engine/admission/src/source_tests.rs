@@ -29,8 +29,8 @@ fn source_reply() -> Reply<EvidenceFacts> {
 #[test]
 fn a_manifest_entity_keeps_its_source_owner_without_a_language_module() {
     let request: Request<SourceKind, SourceScope> = serde_json::from_value(json!({
-        "protocol_version": "9.0.0",
-        "snapshot": {"root": "/repo", "git_head": "a", "dirty": false},
+        "protocol_version": "18.0.0",
+        "source": {"root": "/repo", "git_head": "a", "dirty": false},
         "scope": {"roots": ["ops"]},
         "resolver": {"source": "manifest"}
     }))

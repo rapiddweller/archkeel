@@ -6,7 +6,7 @@
 //! Dart resolves each `package:` URI with it, so the survey reads it when it exists.
 //!
 //! - Absent: no `pub get` ran yet. The language maps the own package to `lib/`, as the survey does.
-//! - Present: the own package must have `rootUri` at the snapshot root and `packageUri` `lib/`.
+//! - Present: the own package must have `rootUri` at the source tree root and `packageUri` `lib/`.
 //!   Another package must use an absolute file URI outside the root; a relative URI is local.
 //! - A link, an unreadable or malformed file, or an entry that the survey cannot place is a gap.
 
@@ -15,19 +15,19 @@ use std::path::Path;
 use archkeel_facts::envelope::{Input, Role};
 use archkeel_facts::identity::sha256_hex;
 use archkeel_source::paths::{is_outside, join, normpath};
-use archkeel_source::Snapshot;
+use archkeel_source::SourceTree;
 use serde_json::Value;
 
 use super::names::{GapName, Gaps, Place};
 
 pub(crate) const CONFIG: &str = ".dart_tool/package_config.json";
 
-/// Check the configuration of `snapshot` for the own package `own` in the package directory
-/// `dir`. Give its input when it is read. A package below the snapshot root (#1539) has its
+/// Check the configuration of `source tree` for the own package `own` in the package directory
+/// `dir`. Give its input when it is read. A package below the source tree root (#1539) has its
 /// configuration in its directory or at a workspace root: the survey does not read it there, so
 /// each such file is a gap.
 pub(crate) fn config_gaps(
-    snapshot: &mut Snapshot,
+    source_tree: &mut SourceTree,
     root: &str,
     (own, dir): (&str, &str),
     gaps: &mut Gaps,
@@ -42,7 +42,7 @@ pub(crate) fn config_gaps(
                 .map_or(String::new(), |(head, _)| head.to_owned());
         }
         for place in places {
-            if snapshot.is_file(&place) || Snapshot::is_link(snapshot, &place) {
+            if source_tree.is_file(&place) || SourceTree::is_link(source_tree, &place) {
                 let message =
                     "the package is below the snapshot root; this configuration is not read";
                 gaps.named(GapName::PackageConfig, Place::File(&place), message);
@@ -50,15 +50,16 @@ pub(crate) fn config_gaps(
         }
         return None;
     }
-    if !Snapshot::is_link(snapshot, CONFIG)
-        && !snapshot.is_file(CONFIG)
-        && !Snapshot::is_link(snapshot, ".dart_tool")
+    if !SourceTree::is_link(source_tree, CONFIG)
+        && !source_tree.is_file(CONFIG)
+        && !SourceTree::is_link(source_tree, ".dart_tool")
     {
         return None;
     }
-    let raw = (!Snapshot::is_link(snapshot, CONFIG) && !Snapshot::is_link(snapshot, ".dart_tool"))
-        .then(|| snapshot.read(CONFIG))
-        .flatten();
+    let raw = (!SourceTree::is_link(source_tree, CONFIG)
+        && !SourceTree::is_link(source_tree, ".dart_tool"))
+    .then(|| source_tree.read(CONFIG))
+    .flatten();
     let Some(raw) = raw else {
         let message = "the package configuration is a link or cannot be read";
         gaps.named(GapName::PackageConfig, Place::File(CONFIG), message);
@@ -117,14 +118,14 @@ fn check(raw: &[u8], root: &str, own: &str) -> Result<(), String> {
     }
 }
 
-/// Where a `rootUri` points, seen from the snapshot root.
+/// Where a `rootUri` points, seen from the source tree root.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Location {
-    /// The snapshot root itself.
+    /// The source tree root itself.
     Root,
-    /// Below the snapshot root.
+    /// Below the source tree root.
     Inside,
-    /// Outside the snapshot root.
+    /// Outside the source tree root.
     Outside,
     /// A form that the survey does not read: another scheme or an escape.
     Unknown,

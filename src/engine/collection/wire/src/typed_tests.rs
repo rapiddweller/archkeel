@@ -90,7 +90,7 @@ fn typed(version: Version) -> Result<Reply, String> {
 
 #[test]
 fn the_typed_reply_equals_the_decoded_stream_value_and_bytes() {
-    for version in [Version::V8, Version::V9] {
+    for version in [Version::V17, Version::V18] {
         let (typed, decoded) = (typed(version).unwrap(), decoded(version));
         assert_eq!(
             serde_json::to_vec(&typed).unwrap(),
@@ -102,7 +102,7 @@ fn the_typed_reply_equals_the_decoded_stream_value_and_bytes() {
 
 #[test]
 fn a_typed_reply_needs_each_declared_section_in_order() {
-    let missing = assemble(Version::V8, head(), |sink| {
+    let missing = assemble(Version::V17, head(), |sink| {
         sink.write_typed_section::<ImportFact>(|_| {})?;
         Ok(tail())
     });
@@ -110,7 +110,7 @@ fn a_typed_reply_needs_each_declared_section_in_order() {
         missing.unwrap_err(),
         "cannot assemble the reply: a declared section was not given"
     );
-    let swapped = assemble(Version::V8, head(), |sink| {
+    let swapped = assemble(Version::V17, head(), |sink| {
         sink.write_typed_section::<GapFact>(|_| {})?;
         Ok(tail())
     });
@@ -120,8 +120,8 @@ fn a_typed_reply_needs_each_declared_section_in_order() {
 }
 
 #[test]
-fn version_3_has_no_typed_reply() {
-    assert!(typed(Version::V3)
+fn version_16_has_no_typed_reply() {
+    assert!(typed(Version::V16)
         .unwrap_err()
-        .contains("no compressed reply for version 3.0.0"));
+        .contains("no compressed reply for version 16.0.0"));
 }

@@ -2,25 +2,25 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! What is specific to Rust in the read of a snapshot. `archkeel-source` owns the reads, the
+//! What is specific to Rust in the read of a source tree. `archkeel-source` owns the reads, the
 //! containment, the symlink rule and the size limit; this file only names a failed read and
 //! lists the source files below a directory.
 
 use std::collections::BTreeSet;
 
-use archkeel_source::Snapshot;
+use archkeel_source::SourceTree;
 
 /// The deepest directory that the walk enters.
 const MAX_DEPTH: usize = 128;
 
-/// Read a file as text. The reason of a failure names the file. A path that leaves the snapshot
+/// Read a file as text. The reason of a failure names the file. A path that leaves the source tree
 /// is never read: `archkeel-source` refuses it and records a problem, which is a gap.
-pub(crate) fn read_text(snapshot: &mut Snapshot, rel: &str) -> Result<String, String> {
-    match snapshot.read(rel) {
+pub(crate) fn read_text(source_tree: &mut SourceTree, rel: &str) -> Result<String, String> {
+    match source_tree.read(rel) {
         Some(bytes) => {
             String::from_utf8(bytes).map_err(|_| format!("File is not valid UTF-8: {rel}"))
         }
-        None => Err(snapshot.size_gap(rel).unwrap_or_else(|| {
+        None => Err(source_tree.size_gap(rel).unwrap_or_else(|| {
             format!("Unreadable file, or a path that leaves the snapshot: {rel}")
         })),
     }
@@ -29,21 +29,21 @@ pub(crate) fn read_text(snapshot: &mut Snapshot, rel: &str) -> Result<String, St
 /// What Cargo writes into its own build output, which no source directory holds.
 pub(crate) const BUILD_MARKERS: [&str; 2] = ["CACHEDIR.TAG", ".rustc_info.json"];
 
-/// The files below `rel`, relative to the snapshot, sorted. A hidden directory and the build
+/// The files below `rel`, relative to the source tree, sorted. A hidden directory and the build
 /// output are not entered: a directory with a Cargo marker file, and the `target` directory
 /// beside a `Cargo.toml`. A module directory named `target` is read like any other. A directory is entered once, so a link cannot make a loop.
 /// The second list holds each directory below `MAX_DEPTH` that the walk did not enter: its files are not read, so the caller names a gap (#1002).
-pub(crate) fn walk(snapshot: &mut Snapshot, rel: &str) -> (Vec<String>, Vec<String>) {
+pub(crate) fn walk(source_tree: &mut SourceTree, rel: &str) -> (Vec<String>, Vec<String>) {
     let mut found = Vec::new();
     let mut deep = Vec::new();
     let mut seen = BTreeSet::new();
-    walk_into(snapshot, rel, 0, &mut seen, (&mut found, &mut deep));
+    walk_into(source_tree, rel, 0, &mut seen, (&mut found, &mut deep));
     found.sort();
     (found, deep)
 }
 
 fn walk_into(
-    snapshot: &mut Snapshot,
+    source_tree: &mut SourceTree,
     rel: &str,
     depth: usize,
     seen: &mut BTreeSet<String>,
@@ -54,10 +54,10 @@ fn walk_into(
         deep.push(rel.to_owned());
         return;
     }
-    if !seen.insert(snapshot.real(rel).unwrap_or_else(|| rel.to_owned())) {
+    if !seen.insert(source_tree.real(rel).unwrap_or_else(|| rel.to_owned())) {
         return;
     }
-    let (files, directories) = snapshot.entries(rel);
+    let (files, directories) = source_tree.entries(rel);
     if files
         .iter()
         .any(|name| BUILD_MARKERS.contains(&name.as_str()))
@@ -69,7 +69,7 @@ fn walk_into(
     found.extend(files.iter().map(|name| child(name)));
     for name in directories {
         if !(manifest_here && name == "target") && !name.starts_with('.') {
-            walk_into(snapshot, &child(&name), depth + 1, seen, (found, deep));
+            walk_into(source_tree, &child(&name), depth + 1, seen, (found, deep));
         }
     }
 }

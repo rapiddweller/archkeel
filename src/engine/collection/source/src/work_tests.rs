@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 use super::*;
-use crate::{test_tree::Tree, Snapshot};
+use crate::{test_tree::Tree, SourceTree};
 
 fn permits(path: &str, bytes: &[u8]) -> bool {
     super::permits(std::path::Path::new(""), path, bytes)
@@ -14,9 +14,9 @@ fn repeated_reads_of_one_path_do_not_spend_the_retained_input_budget_again() {
     let text = "x".repeat(1 << 20);
     let tree = Tree::new(&[("source", &text)]);
     let result = bounded(|| {
-        let mut snapshot = Snapshot::new(&tree.path());
+        let mut source_tree = SourceTree::new(&tree.path());
         for _ in 0..65 {
-            assert!(snapshot.read("source").is_some());
+            assert!(source_tree.read("source").is_some());
         }
         assert_eq!(charged_bytes(), Some(text.len() as u64));
         assert_eq!(read_bytes(), Some(65 * text.len() as u64));
@@ -48,9 +48,9 @@ fn distinct_source_aliases_keep_their_own_retained_input_charge() {
     std::os::unix::fs::symlink("source", std::path::Path::new(&tree.path()).join("alias")).unwrap();
     assert_eq!(
         bounded(|| {
-            let mut snapshot = Snapshot::new(&tree.path());
-            assert!(snapshot.read("source").is_some());
-            assert!(snapshot.read("alias").is_some());
+            let mut source_tree = SourceTree::new(&tree.path());
+            assert!(source_tree.read("source").is_some());
+            assert!(source_tree.read("alias").is_some());
             assert_eq!(charged_bytes(), Some(8));
         }),
         Ok(())
@@ -62,10 +62,10 @@ fn every_snapshot_read_is_checked_and_a_hit_discards_the_result() {
     let deep = "(".repeat(50_000);
     let tree = Tree::new(&[("first", "fact"), ("deep", &deep), ("last", "other")]);
     let result = bounded(|| {
-        let mut snapshot = Snapshot::new(&tree.path());
-        assert!(snapshot.read("first").is_some());
-        assert!(snapshot.read("deep").is_none());
-        assert!(snapshot.read("last").is_none());
+        let mut source_tree = SourceTree::new(&tree.path());
+        assert!(source_tree.read("first").is_some());
+        assert!(source_tree.read("deep").is_none());
+        assert!(source_tree.read("last").is_none());
         42
     });
     assert_eq!(
@@ -75,7 +75,7 @@ fn every_snapshot_read_is_checked_and_a_hit_discards_the_result() {
             scope: WorkScope::File,
         })
     );
-    assert!(Snapshot::new(&tree.path()).read("deep").is_some());
+    assert!(SourceTree::new(&tree.path()).read("deep").is_some());
 }
 
 #[test]
@@ -191,9 +191,9 @@ fn actual_nesting_is_separate_from_file_width_and_literal_text() {
 fn the_walked_read_cannot_bypass_the_charge() {
     let tree = Tree::new(&[("deep", &"(".repeat(50_000))]);
     let result = bounded(|| {
-        let mut snapshot = Snapshot::new(&tree.path());
-        assert_eq!(snapshot.check_root("."), crate::RootCheck::Contained);
-        assert!(snapshot.read_walked("deep").is_none());
+        let mut source_tree = SourceTree::new(&tree.path());
+        assert_eq!(source_tree.check_root("."), crate::RootCheck::Contained);
+        assert!(source_tree.read_walked("deep").is_none());
     });
     assert_eq!(result.unwrap_err().path, "deep");
 }

@@ -24,8 +24,8 @@ const BUILD: Build<'static> = Build {
 
 fn request(root: &str) -> PythonRequest {
     let raw = json!({
-        "protocol_version": "10.0.0",
-        "snapshot": {"root": root, "git_head": "a".repeat(40), "dirty": false},
+        "protocol_version": "19.0.0",
+        "source": {"root": root, "git_head": "a".repeat(40), "dirty": false},
         "scope": {"roots": ["src"], "namespace": "app", "exclude_test_sources": false},
         "resolver": {"language": "python", "phase": "imports", "interpreter": {
             "version": "3.12.10", "stdlib_module_names": ["os"], "builtin_module_names": ["sys"]}},
@@ -244,12 +244,12 @@ fn a_failure_is_a_gap_and_the_coverage_is_partial() {
 #[test]
 fn the_source_digest_is_the_digest_of_the_python_collector() {
     let tree = Tree::new(&SHOP);
-    let mut snapshot = Snapshot::new(&tree.path());
+    let mut source_tree = SourceTree::new(&tree.path());
     let selected = vec![
         "src/app/__init__.py".to_owned(),
         "src/app/sub.py".to_owned(),
     ];
-    let (_, expected) = inputs::inputs(&mut snapshot, &selected, &[], inputs::PYPROJECT);
+    let (_, expected) = inputs::inputs(&mut source_tree, &selected, &[], inputs::PYPROJECT);
     let (reply, _) = decoded(&SHOP);
     assert_eq!(reply.observations().source.source_digest, expected);
     assert_eq!(reply.observations().source.scope, ["src/**"]);

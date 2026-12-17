@@ -47,8 +47,8 @@ MODULES = [
 
 def _facts(binary: Path, root: Path) -> dict[str, Any]:
     request = {
-        "protocol_version": "9.0.0",
-        "snapshot": {"root": str(root), "git_head": "0" * 40, "dirty": False},
+        "protocol_version": "18.0.0",
+        "source": {"root": str(root), "git_head": "0" * 40, "dirty": False},
         "scope": {"roots": ["native"], "namespace": "native", "exclude_test_sources": True},
         "resolver": {"language": "rust"},
     }

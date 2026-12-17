@@ -5,14 +5,14 @@
 use super::{real_tools, scratch, work_dirs, FactsTools, REAL};
 use archkeel_facts::envelope::{Dirty, Facts};
 use archkeel_facts::protocol::Version;
-use archkeel_facts::request::{RustRequest, RustSettings, Scope, Snapshot};
+use archkeel_facts::request::{RustRequest, RustSettings, Scope, SourceInput};
 use archkeel_facts::type_reach::CompilerReceipts;
 use std::path::PathBuf;
 
 pub(super) fn source_facts(dir: &std::path::Path) -> Facts {
     let request = RustRequest {
-        protocol_version: Version::V8,
-        snapshot: Snapshot {
+        protocol_version: Version::V17,
+        source: SourceInput {
             root: dir.to_str().unwrap().to_owned(),
             git_head: "a".repeat(40),
             dirty: Dirty::Known(false),
@@ -27,7 +27,7 @@ pub(super) fn source_facts(dir: &std::path::Path) -> Facts {
     archkeel_rust_collector::typed_reply(
         &request,
         archkeel_rust_collector::provenance(),
-        Version::V8,
+        Version::V17,
         None,
         None,
         &[],

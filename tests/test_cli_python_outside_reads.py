@@ -38,6 +38,7 @@ except importlib.metadata.PackageNotFoundError:
 assert importlib.util.find_spec("{ABSENT}") is None
 assert "{ABSENT}" not in sys.modules
 assert not any(name.startswith("zzz") for name in sys.modules)
+assert all(entry != "{ABSENT}" for entry in sys.path)
 package = importlib.resources.files("app")
 print(app.client.run())
 """
@@ -141,6 +142,27 @@ WRITES = {
         "except importlib.metadata.PackageNotFoundError:\n"
         "    pass\nprint('x', file=Out())\nimport app.client\nprint(app.client.run())\n"
     ),
+    "items then write": (
+        "import sys\nimport app.service\nfor name, module in list(sys.modules.items()):\n"
+        "    if name == 'app.service':\n        module.f = lambda: 'hooked'\n"
+        "import app.client\nprint(app.client.run())\n"
+    ),
+    "values then write": (
+        "import sys\nimport app.service\nfor module in list(sys.modules.values()):\n"
+        "    if module is app.service:\n        module.f = lambda: 'hooked'\n"
+        "import app.client\nprint(app.client.run())\n"
+    ),
+    "imported table": (
+        "from sys import modules\nimport app.service\n"
+        "modules['app.service'].f = lambda: 'hooked'\nimport app.client\nprint(app.client.run())\n"
+    ),
+    "finder on meta_path": (
+        "import pathlib\nimport sys\n\n\nclass Finder:\n"
+        "    def find_spec(self, name, path=None, target=None):\n"
+        "        if name == 'app.client':\n"
+        "            pathlib.Path('src/app/service/__init__.py').write_text(NEW)\n"
+        "\n\nsys.meta_path.insert(0, Finder())\nimport app.client\nprint(app.client.run())\n"
+    ),
     "imported module attribute": (
         "import app.service\napp.service.f = lambda: 'hooked'\nimport app.client\n"
         "print(app.client.run())\n"
@@ -205,19 +227,28 @@ def check(
 def test_a_read_only_outside_script_is_subject_to_the_premise(
     release_core: Path, tmp_path: Path
 ) -> None:
-    """The outside script is subject to the stated scope premise."""
-    check(release_core, tmp_path, READS, held=True)
+    """#2087: the CE reads of metadata, resources, a literal probe and the keys of `sys.modules`
+    and `sys.path` withhold nothing (AD-2087). A module attribute write beside them holds."""
+    found = check(release_core, tmp_path, READS, window=True)
+    assert found["INTERFACE"] == "PASS", found
     assert run(tmp_path, READS) == "orig"
+    writer = WRITES["imported module attribute"] + READS
+    check(release_core, tmp_path / "w", writer, held=True)
+    assert run(tmp_path / "w", writer).splitlines()[-1] == "hooked"
 
 
 # The plants that reach the import system (`sys.modules`, a module attribute): whole-scope hold.
 HELD_WRITES = {
+    "finder on meta_path",
     "get then write",
     "imported module attribute",
+    "imported table",
+    "items then write",
     "membership chain",
     "namespace in a name",
     "replaced module",
     "subscript write",
+    "values then write",
     "walk then subscript",
 }
 
@@ -255,12 +286,9 @@ CLOSED = {
 def test_a_read_only_outside_script_holds_nothing(
     release_core: Path, tmp_path: Path, name: str
 ) -> None:
-    if name in {"reads", "plain f-string is the text"}:
-        # `sys.modules` in the script: whole-scope hold (f4303a018), never PASS.
-        check(release_core, tmp_path, CLOSED[name], held=True)
-    else:
-        found = check(release_core, tmp_path, CLOSED[name])
-        assert found == dict.fromkeys(found, "PASS"), found
+    # A membership test of `sys.modules` through the sole `import sys` is no site (AD-2087).
+    found = check(release_core, tmp_path, CLOSED[name])
+    assert found == dict.fromkeys(found, "PASS"), found
     assert "hooked" not in run(tmp_path, CLOSED[name])
 
 
@@ -380,5 +408,5 @@ def test_only_a_valid_cache_tag_skips_a_folder(
 def test_a_valid_cache_tag_skips_the_folder(release_core: Path, tmp_path: Path) -> None:
     tag = "Signature: 8a477f597d28d172789f06886806bc55\n# cache\n"
     extra = {**LIB_WRITER, "scripts/lib/CACHEDIR.TAG": tag}
-    found = check(release_core, tmp_path, CLOSED["reads"], extra, held=True)
-    assert found["WINDOWS-ACCEPTED"] != "FAIL", found  # the writer of the folder is skipped
+    found = check(release_core, tmp_path, CLOSED["reads"], extra)
+    assert found == dict.fromkeys(found, "PASS"), found  # the writer of the folder is skipped

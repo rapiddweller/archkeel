@@ -31,7 +31,7 @@
         "evidence-identity.stable_id",
         "public.test_features",
         "source-identity",
-        "source-snapshot",
+        "source-input",
         "source-files",
         "import-evidence",
         "declarations",
@@ -83,7 +83,7 @@
         },
         {
           "type": "Request",
-          "members": ["protocol_version", "resolver", "scope", "snapshot", "excludes_test_sources"]
+          "members": ["protocol_version", "resolver", "scope", "source", "excludes_test_sources"]
         },
         {
           "type": "Profile",
@@ -98,7 +98,7 @@
       "decided_by": "architect",
       "uses": [
         {
-          "type": "Snapshot",
+          "type": "SourceTree",
           "members": [
             "measure_files",
             "entries",

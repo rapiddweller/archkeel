@@ -10,7 +10,7 @@
 //!   receipt does not hold for it.
 //! - A script file (a name that no import can spell) is no module: it has no layout and no gap.
 //! - A stub or compiled module file below a root: Python can import it, the survey cannot read it.
-//! - A directory or entry that the snapshot cannot read (#1043).
+//! - A directory or entry that the source tree cannot read (#1043).
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -233,7 +233,7 @@ fn foreign(files: &[String]) -> Vec<Record<GapFact>> {
         .collect()
 }
 
-/// A gap for each problem of the snapshot: a directory or an entry that it cannot read.
+/// A gap for each problem of the source tree: a directory or an entry that it cannot read.
 pub(super) fn problems(problems: &BTreeSet<String>) -> Vec<Record<GapFact>> {
     problems
         .iter()

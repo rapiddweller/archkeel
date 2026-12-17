@@ -2,10 +2,10 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Every read of the snapshot goes through here, as through `config.Snapshot`.
+//! Every read of the source tree goes through here, as through `config.Snapshot`.
 //!
 //! A read is contained and digested, and the file is never executed. A path that leaves the
-//! snapshot, by name or by symlink, is never read.
+//! source tree, by name or by symlink, is never read.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs::{self, File};
@@ -20,11 +20,11 @@ use crate::paths::{is_outside, join, normpath};
 
 const OUTSIDE: &str = "Resolver input outside snapshot";
 const SYMLINK: &str = "Resolver symlink outside snapshot";
-const CHANGED: &str = "Snapshot input changed during collection";
+const CHANGED: &str = "SourceTree input changed during collection";
 /// The largest file that the collector reads, including generated source (AD-319, AD-420).
 pub const MAX_FILE_BYTES: u64 = 4 * 1024 * 1024;
 
-/// A directory entry that a collector cannot read soundly (`Snapshot::hidden_entries`).
+/// A directory entry that a collector cannot read soundly (`SourceTree::hidden_entries`).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Hidden {
     /// A symlink whose target does not exist.
@@ -36,7 +36,7 @@ pub enum Hidden {
         /// True when the entry is a directory.
         directory: bool,
     },
-    /// An entry inside the snapshot that is neither a file nor a directory: a FIFO, a socket or a
+    /// An entry inside the source tree that is neither a file nor a directory: a FIFO, a socket or a
     /// device. A read of it can block, so no collector reads it.
     Special(String),
 }
@@ -58,13 +58,13 @@ impl ReadInput {
 }
 
 /// A read-only view of one source tree that every collector reads through, so that all collectors see the same files.
-pub struct Snapshot {
+pub struct SourceTree {
     root: PathBuf,
     // The directories above the root, which the format lookup must also cover.
     depth: usize,
     inputs: BTreeMap<String, ReadInput>,
     captured: HashMap<String, Vec<u8>>,
-    // The snapshot does not change during one collection, so each real path is looked up once.
+    // The source tree does not change during one collection, so each real path is looked up once.
     reals: HashMap<String, Option<String>>,
     oversized: BTreeSet<String>,
     // The directories that a walk without links reached from a checked scan root (`listing.rs`).
@@ -73,8 +73,8 @@ pub struct Snapshot {
     pub problems: BTreeSet<String>,
 }
 
-impl Snapshot {
-    /// Open a snapshot whose root must be a directory and not a symbolic link.
+impl SourceTree {
+    /// Open a source tree whose root must be a directory and not a symbolic link.
     pub fn open_root(root: &str) -> Result<Self, String> {
         let link = fs::symlink_metadata(root).is_ok_and(|found| found.file_type().is_symlink());
         if link {
@@ -107,7 +107,7 @@ impl Snapshot {
         }
     }
 
-    /// `Snapshot.depth`: the number of directories above the root.
+    /// `SourceTree.depth`: the number of directories above the root.
     pub fn depth(&self) -> usize {
         self.depth
     }
@@ -124,7 +124,7 @@ impl Snapshot {
         path
     }
 
-    /// The real snapshot-relative path of an existing entry; `None` when absent or escaping.
+    /// The real path of an existing entry, relative to the source tree; `None` when absent or escaping.
     pub fn real(&mut self, rel: &str) -> Option<String> {
         if is_outside(rel) {
             return None;
@@ -145,7 +145,7 @@ impl Snapshot {
         real
     }
 
-    /// True when `rel` is a file inside the snapshot.
+    /// True when `rel` is a file inside the source tree.
     pub fn is_file(&mut self, rel: &str) -> bool {
         if is_outside(rel) {
             if self.absolute(rel).exists() {
@@ -157,7 +157,7 @@ impl Snapshot {
             .is_some_and(|real| self.absolute(&real).is_file())
     }
 
-    /// True when `rel` is a directory inside the snapshot.
+    /// True when `rel` is a directory inside the source tree.
     pub fn is_dir(&mut self, rel: &str) -> bool {
         self.real(rel)
             .is_some_and(|real| self.absolute(&real).is_dir())
@@ -248,7 +248,7 @@ impl Snapshot {
         }
     }
 
-    /// Sorted file and directory names; symlinks are followed only inside the snapshot.
+    /// Sorted file and directory names; symlinks are followed only inside the source tree.
     ///
     /// A directory or an entry that cannot be read is a problem, never a silent omission.
     pub fn entries(&mut self, rel: &str) -> (Vec<String>, Vec<String>) {
@@ -314,7 +314,7 @@ impl Snapshot {
         found
     }
 
-    /// The entry as `Hidden::Special` when it resolves inside the snapshot to an entry that is
+    /// The entry as `Hidden::Special` when it resolves inside the source tree to an entry that is
     /// neither a file nor a directory.
     fn special(&mut self, rel: &str, entry: &fs::DirEntry) -> Option<Hidden> {
         let name = entry.file_name().into_string().ok()?;
@@ -384,5 +384,5 @@ fn relative_text(path: &Path) -> String {
 pub(crate) mod listing;
 
 #[cfg(test)]
-#[path = "snapshot_tests.rs"]
+#[path = "source_tree_tests.rs"]
 mod tests;

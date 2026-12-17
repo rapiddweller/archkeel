@@ -260,7 +260,7 @@
         "evidence-identity.evidence_id",
         "public.library_family",
         "digests.sha256_hex",
-        "source-snapshot",
+        "source-input",
         "source-files",
         "publication",
         "launch-evidence",
@@ -327,7 +327,7 @@
         },
         {
           "type": "Request",
-          "members": ["snapshot"]
+          "members": ["source"]
         }
       ]
     },

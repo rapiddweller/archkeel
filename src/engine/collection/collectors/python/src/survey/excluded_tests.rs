@@ -27,7 +27,7 @@ fn a_test_path_outside_the_namespace_is_named_under_its_source_root() {
 #[test]
 fn an_excluded_package_matches_its_modules_and_not_a_longer_name() {
     let mut found = Excluded::find(
-        &mut Snapshot::new("/"),
+        &mut SourceTree::new("/"),
         &[],
         "app",
         crate::test_minor(12),
@@ -64,9 +64,9 @@ fn a_dangling_link_under_the_test_exclusion_is_a_gap_that_names_it() {
     let app = std::path::Path::new(&tree.path()).join("src/app");
     std::os::unix::fs::symlink("ghost.py", app.join("test_link.py")).unwrap();
     std::os::unix::fs::symlink("tests/gone.py", app.join("helper.py")).unwrap();
-    let mut snapshot = Snapshot::new(&tree.path());
+    let mut source_tree = SourceTree::new(&tree.path());
     let found = Excluded::find(
-        &mut snapshot,
+        &mut source_tree,
         &["src".to_owned()],
         "app",
         crate::test_minor(12),

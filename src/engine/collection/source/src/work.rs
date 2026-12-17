@@ -85,7 +85,7 @@ pub(crate) fn read_bytes() -> Option<u64> {
         .map(|budget| budget.reads)
 }
 
-/// Bound every snapshot read on this thread. A hit discards the whole result, including facts
+/// Bound every source tree read on this thread. A hit discards the whole result, including facts
 /// that the collector made before the hit. The binary collector keeps its existing host limit.
 pub fn bounded<T>(work: impl FnOnce() -> T) -> Result<T, WorkLimit> {
     struct Restore(bool);

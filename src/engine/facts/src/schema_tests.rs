@@ -98,7 +98,7 @@ fn every_request_version_gets_the_current_collection_reply() {
         let reply = reply_version(*version).compressed();
         assert_eq!(reply, Some(ProtocolVersion::V15), "{version:?}");
     }
-    assert_eq!(Version::V3.compressed(), None);
+    assert_eq!(Version::V16.compressed(), None);
 }
 
 #[test]

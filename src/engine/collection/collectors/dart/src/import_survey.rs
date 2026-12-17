@@ -30,7 +30,7 @@ use archkeel_facts::ids::FactId;
 use archkeel_facts::ids::ModuleName;
 use archkeel_facts::request::DartRequest;
 use archkeel_facts::{GapFact, ImportFact, Record, SymbolFact};
-use archkeel_source::Snapshot;
+use archkeel_source::SourceTree;
 
 use crate::characters::is_blank;
 use crate::discover::{discover, scan_roots, Discovery};
@@ -86,9 +86,9 @@ pub(crate) struct Survey {
 /// The survey of `request`. An error is a refusal of the whole request, never a partial survey.
 pub(crate) fn survey(request: &DartRequest) -> Result<Survey, String> {
     let roots = scan_roots(&request.scope.roots);
-    let mut snapshot = Snapshot::open_root(&request.snapshot.root)?;
+    let mut source_tree = SourceTree::open_root(&request.source.root)?;
     let found = discover(
-        &mut snapshot,
+        &mut source_tree,
         &request.scope.namespace,
         &roots,
         request.excludes_test_sources(),
@@ -105,17 +105,18 @@ pub(crate) fn survey(request: &DartRequest) -> Result<Survey, String> {
             None,
         );
     }
-    let root = &request.snapshot.root;
+    let root = &request.source.root;
     let own = (found.package_name.as_str(), found.package_dir.as_str());
-    let config = config::config_gaps(&mut snapshot, root, own, &mut gaps);
+    let config = config::config_gaps(&mut source_tree, root, own, &mut gaps);
     let mut index = parse_sources(&found, &mut gaps)?;
-    let (packages, map) = package::package_gaps(&mut snapshot, &found, &roots, &index, &mut gaps);
+    let (packages, map) =
+        package::package_gaps(&mut source_tree, &found, &roots, &index, &mut gaps);
     index.packages = map;
-    let owners = parts::owners(&mut snapshot, &index, &mut gaps);
-    let built = edges::edges(&mut snapshot, &index, &owners, &mut gaps);
+    let owners = parts::owners(&mut source_tree, &index, &mut gaps);
+    let built = edges::edges(&mut source_tree, &index, &owners, &mut gaps);
     parts::bind_runtime_owners(&mut gaps, &index, &owners);
     let mut files = file_facts(&index, &mut gaps);
-    snapshot.measure_files(&mut files);
+    source_tree.measure_files(&mut files);
     let inputs = with_config(inputs(&found), config, packages);
     let parts: Vec<PartOwner> = owners
         .iter()

@@ -7,7 +7,7 @@
 // expected problems are the ones of `snapshot.read_snapshot` of the Python collector.
 
 use archkeel_source::test_tree::Tree;
-use archkeel_source::Snapshot;
+use archkeel_source::SourceTree;
 
 use super::*;
 
@@ -15,7 +15,7 @@ const PUBSPEC: &str = "name: shop\nenvironment:\n  sdk: ^3.0.0\n";
 
 fn run(tree: &Tree, roots: &[&str]) -> Result<Discovery, String> {
     let roots: Vec<String> = roots.iter().map(|root| (*root).to_owned()).collect();
-    discover(&mut Snapshot::new(&tree.path()), "shop", &roots, false)
+    discover(&mut SourceTree::new(&tree.path()), "shop", &roots, false)
 }
 
 fn problems(found: &Discovery) -> Vec<(&str, &str)> {
@@ -153,13 +153,13 @@ fn a_pubspec_without_a_valid_name_stops_the_collection() {
 fn a_source_over_the_size_limit_is_a_problem_and_not_a_source() {
     let large = "a".repeat(archkeel_source::MAX_FILE_BYTES as usize + 1);
     let tree = Tree::new(&[("pubspec.yaml", PUBSPEC), ("lib/big.dart", &large)]);
-    let mut snapshot = Snapshot::new(&tree.path());
-    let found = discover(&mut snapshot, "shop", &["lib".to_owned()], false).unwrap();
+    let mut source_tree = SourceTree::new(&tree.path());
+    let found = discover(&mut source_tree, "shop", &["lib".to_owned()], false).unwrap();
     assert!(found.sources.is_empty());
     assert_eq!(problems(&found), [("lib/big.dart", "SnapshotError")]);
     assert_eq!(
         Some(&found.problems[0].message),
-        snapshot.size_gap("lib/big.dart").as_ref()
+        source_tree.size_gap("lib/big.dart").as_ref()
     );
 }
 
@@ -190,11 +190,11 @@ fn a_file_link_and_a_directory_link_that_escape_are_gaps_and_never_read() {
 fn each_problem_of_the_snapshot_is_a_typed_gap() {
     // A name that is not UTF-8 cannot exist on macOS, so this case feeds the problem directly.
     let tree = Tree::new(&[("pubspec.yaml", PUBSPEC), ("lib/a.dart", "")]);
-    let mut snapshot = Snapshot::new(&tree.path());
-    snapshot
+    let mut source_tree = SourceTree::new(&tree.path());
+    source_tree
         .problems
         .insert("Source name is not UTF-8: lib/x\u{fffd}".to_owned());
-    let found = discover(&mut snapshot, "shop", &["lib".to_owned()], false).unwrap();
+    let found = discover(&mut source_tree, "shop", &["lib".to_owned()], false).unwrap();
     assert_eq!(
         found.problems,
         [problem(
@@ -203,7 +203,7 @@ fn each_problem_of_the_snapshot_is_a_typed_gap() {
             "Source name is not UTF-8: lib/x\u{fffd}"
         )]
     );
-    assert!(snapshot.problems.is_empty());
+    assert!(source_tree.problems.is_empty());
 }
 
 #[cfg(target_os = "linux")]

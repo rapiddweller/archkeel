@@ -12,7 +12,7 @@ use archkeel_facts::identity::{evidence_id, sha256_hex};
 use archkeel_facts::ids::FactId;
 use archkeel_facts::indirect_calls::IndirectCalls;
 use archkeel_facts::page_load::PageLoad;
-use archkeel_facts::request::Snapshot;
+use archkeel_facts::request::SourceInput;
 use archkeel_facts::{GapFact, Record, Section};
 use archkeel_model::Settings;
 use archkeel_runner::Scanned;
@@ -132,7 +132,7 @@ fn recorded_locations(reply: Option<&Ingested>) -> BTreeMap<String, Location> {
 pub(crate) struct ScopedCoverage {
     part: Option<String>,
     producer: Adapter,
-    snapshot: Snapshot,
+    snapshot: SourceInput,
     source_digest: String,
     roots: Vec<String>,
     inputs: Vec<Input>,
@@ -160,7 +160,7 @@ struct SourceObservations {
 }
 
 impl ScopedCoverage {
-    pub(super) fn of(reply: &Ingested, snapshot: &Snapshot, part: Option<&str>) -> Self {
+    pub(super) fn of(reply: &Ingested, snapshot: &SourceInput, part: Option<&str>) -> Self {
         let facts = reply.facts();
         let dynamic_imports = facts
             .sections
@@ -269,7 +269,7 @@ impl Verification {
     ) -> Self {
         let coverage = match (reply, collect) {
             (Some(reply), Some(Collect::Derived { request, .. })) => {
-                let mut coverage = ScopedCoverage::of(reply, &request.snapshot, part);
+                let mut coverage = ScopedCoverage::of(reply, &request.source, part);
                 coverage.observe_records(reply, ruling.cited_facts());
                 vec![coverage]
             }
@@ -334,7 +334,7 @@ pub(crate) fn discovered(
         let reply = &scanned.reply;
         frame
             .coverage
-            .push(ScopedCoverage::of(reply, &scanned.request.snapshot, part));
+            .push(ScopedCoverage::of(reply, &scanned.request.source, part));
         let measures = archkeel_model::measure_facts(reply.facts()).map(|(_, rows)| rows);
         let mut inventory = explorer_parts(Some(reply.facts_with_origin()), true, entry, measures);
         let mut gaps = collection_gaps(Some(reply));

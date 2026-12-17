@@ -347,8 +347,9 @@ fn a_call_without_evaluation_and_a_module_without_an_evaluator_are_no_site() {
     }
 }
 
+/// A literal anchor is an import edge to its package and no window (AD-2231).
 #[test]
-fn written_resources_keep_the_edges_and_only_the_lookup_window() {
+fn written_resources_keep_the_edges_and_a_literal_anchor_is_an_edge() {
     use crate::survey::targets::tests::surveyed;
     for (files, typ) in [
         ("files", "Traversable"),
@@ -366,21 +367,16 @@ fn written_resources_keep_the_edges_and_only_the_lookup_window() {
                 "{symbol}"
             );
         }
+        assert!(found.imports.iter().any(|r| {
+            let data = r.payload().data();
+            data.target_module.as_str() == "app" && data.symbol.is_none()
+        }));
         let sites: Vec<_> = found
             .unknowns
             .iter()
             .filter(|r| r.payload().data().runtime_hazard)
-            .map(|r| {
-                (
-                    r.payload().data().line,
-                    r.payload().data().reason.as_deref(),
-                )
-            })
             .collect();
-        assert_eq!(
-            sites,
-            [(Some(4), Some("python_runtime: importlib.resources.files"))]
-        );
+        assert!(sites.is_empty(), "{source}");
     }
 }
 

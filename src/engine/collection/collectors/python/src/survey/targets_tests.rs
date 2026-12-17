@@ -33,8 +33,8 @@ pub(crate) fn survey_version(
     (version, stdlib): (&str, &[&str]),
 ) -> Survey {
     let raw = json!({
-        "protocol_version": "10.0.0",
-        "snapshot": {"root": tree.path(), "git_head": "a".repeat(40), "dirty": false},
+        "protocol_version": "19.0.0",
+        "source": {"root": tree.path(), "git_head": "a".repeat(40), "dirty": false},
         "scope": {"roots": roots, "namespace": namespace, "exclude_test_sources": false},
         "resolver": {"language": "python", "phase": "imports", "interpreter": {
             "version": version, "stdlib_module_names": stdlib,

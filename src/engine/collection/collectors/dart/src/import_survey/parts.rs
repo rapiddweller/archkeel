@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 
 use archkeel_facts::GapFact;
-use archkeel_source::Snapshot;
+use archkeel_source::SourceTree;
 
 use super::index::{Index, Kind, Located, Owners};
 use super::names::{module_effect, GapName, Gaps, Place};
@@ -47,11 +47,11 @@ pub(crate) fn bind_runtime_owners(gaps: &mut Gaps, index: &Index<'_>, owners: &O
 }
 
 /// The owner of each part that has one. The claims of the libraries are read first.
-pub(crate) fn owners(snapshot: &mut Snapshot, index: &Index<'_>, gaps: &mut Gaps) -> Owners {
+pub(crate) fn owners(source_tree: &mut SourceTree, index: &Index<'_>, gaps: &mut Gaps) -> Owners {
     let mut claims: BTreeMap<usize, Vec<(usize, &Directive)>> = BTreeMap::new();
     for library in libraries(index) {
         for directive in directives(index, library, DirectiveKind::Part) {
-            if let Some(part) = claimed(snapshot, index, library, directive, gaps) {
+            if let Some(part) = claimed(source_tree, index, library, directive, gaps) {
                 claims.entry(part).or_default().push((library, directive));
             }
         }
@@ -132,7 +132,7 @@ pub(crate) fn directives<'a>(
 
 /// The part that the `part` directive of `library` claims, or a gap when it gives no part.
 fn claimed(
-    snapshot: &mut Snapshot,
+    source_tree: &mut SourceTree,
     index: &Index<'_>,
     library: usize,
     directive: &Directive,
@@ -158,7 +158,7 @@ fn claimed(
             return None;
         }
     };
-    match index.locate(snapshot, &rel) {
+    match index.locate(source_tree, &rel) {
         Located::Source(part) if index.kinds[part] == Kind::Part => Some(part),
         // The source without a proven kind already has its gap.
         Located::Source(part) if index.kinds[part] == Kind::Unknown => None,

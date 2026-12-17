@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Verify the compiler receipts against the source snapshot.
+//! Verify the compiler receipts against the source tree.
 //!
 //! The rustc driver writes one JSON-lines file for each Cargo unit and configuration. The first line
 //! is a `build` record: the schema number, the text of `rustc -vV`, the SHA-256 of the driver source,
@@ -263,13 +263,13 @@ pub(crate) fn announced(
     receipts: Option<Result<&CompilerReceipts, &FactsRefusal>>,
     analysis: &[VerifiedAnalysis],
     (excludes_tests, navigation): (bool, bool),
-    source: &mut archkeel_source::Snapshot,
+    source: &mut archkeel_source::SourceTree,
     files: &[String],
 ) -> Announced {
     Some(receipts?.map_err(Clone::clone).and_then(|receipts| {
         let mut scanned = BTreeMap::new();
         for file in files.iter().filter(|file| file.ends_with(".rs")) {
-            // A failed read can leave an earlier digest in the snapshot.
+            // A failed read can leave an earlier digest in the source tree.
             let digest = source
                 .read(file)
                 .and_then(|_| source.input_digest(file))

@@ -34,11 +34,22 @@ def test_comparison_can_mutate_path(release_core: Path, tmp_path: Path, comparis
     assert result["status"] == "FAIL"
 
 
-def test_literal_membership_comparison_remains_unknown(release_core: Path, tmp_path: Path) -> None:
-    source = "import sys\nx = 'a' in sys.path\n"
+def test_a_chained_membership_comparison_remains_unknown(
+    release_core: Path, tmp_path: Path
+) -> None:
+    # A chained compare hands `sys.path` to the next operand (AD-2087).
+    source = "import sys\nx = 'a' in sys.path in sink\n"
     result = verdict(release_core, tree(tmp_path, Plant("literal", source)))
     assert "import_system_change" in json.dumps(result)
     assert result["status"] == "FAIL"
+
+
+def test_a_single_membership_comparison_is_no_import_system_site(
+    release_core: Path, tmp_path: Path
+) -> None:
+    source = "import sys\nx = 'a' in sys.path\n"
+    result = verdict(release_core, tree(tmp_path, Plant("literal", source)))
+    assert "import_system_change" not in json.dumps(result)
 
 
 def test_issue_1847_runtime_reads_keep_their_windows(release_core: Path, tmp_path: Path) -> None:
@@ -55,7 +66,7 @@ def test_issue_1847_runtime_reads_keep_their_windows(release_core: Path, tmp_pat
                 "    inspect(1)\n"
                 "    a = Plan.code\n"
                 "    b = Plan.name\n"
-                "    paths = [p for p in sys.path if p]\n"
+                "    paths = list(sys.path)\n"
                 "    return [a, b, *paths]\n"
             ),
             "p": "# Target\n\n<!-- archkeel-component-graph -->\n"

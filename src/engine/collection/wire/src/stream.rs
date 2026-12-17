@@ -185,7 +185,7 @@ pub fn encode_stream<W: Write>(
     mut sink: W,
     produce: impl FnOnce(&mut Sections<'_>) -> io::Result<Tail>,
 ) -> Result<(), String> {
-    if version == Version::V3 {
+    if version == Version::V16 {
         return Err("a native collector writes only the compressed reply".to_owned());
     }
     let failed = |error: io::Error| format!("cannot write the reply: {error}");

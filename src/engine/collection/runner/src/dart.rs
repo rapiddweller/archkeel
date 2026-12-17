@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Bind Dart reply digests to the files of the snapshot (AD-468).
+//! Bind Dart reply digests to the files of the source tree (AD-468).
 
 use archkeel_facts::envelope::{source_digest, Reply};
 

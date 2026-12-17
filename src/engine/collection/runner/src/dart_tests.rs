@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-// Consumer: `scan` binds a Dart reply to the snapshot, and admission accepts only a complete and
+// Consumer: `scan` binds a Dart reply to the source tree, and admission accepts only a complete and
 // consistent import survey (AD-468). Each planted claim refuses the reply.
 
 use std::fs;
@@ -34,8 +34,8 @@ fn project() -> Tree {
 
 fn reply(tree: &Tree) -> Reply {
     let request = json!({
-        "protocol_version": "8.0.0",
-        "snapshot": {"root": tree.path(), "git_head": "a".repeat(40), "dirty": false},
+        "protocol_version": "17.0.0",
+        "source": {"root": tree.path(), "git_head": "a".repeat(40), "dirty": false},
         "scope": {"roots": ["lib"], "namespace": "shop"},
         "resolver": {"language": "dart"},
     });

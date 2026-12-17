@@ -3,6 +3,7 @@ import { test } from "node:test";
 import type { StudioEdge } from "../../src/studio/src/model/studio-model.js";
 import type { StoryStep } from "../../src/studio/src/model/story-model.js";
 import { stepEvidence, storyOrder } from "../../src/studio/src/story/transition-evidence.js";
+import saved from "../../.archkeel/stories/query-studio-over-mcp.story.json";
 
 const call: StudioEdge = {
   id: "r1", kind: "call", source: "a", target: "b", resolution: "resolved", expression: "b()",
@@ -23,7 +24,8 @@ test("a repeated name and a branch come from story order only", () => {
   assert.deepEqual(order.occurrences, [0, 2, 4]);
   assert.deepEqual(order.next.map(item => [item.index, item.node, item.event]),
     [[1, "b", "call"], [3, "c", "call"], [5, "d", "call"]]);
-  assert.deepEqual(storyOrder(steps, 5), { occurrences: [5], next: [] });
+  assert.equal(order.destinations, 3);
+  assert.deepEqual(storyOrder(steps, 5), { occurrences: [5], next: [], destinations: 0 });
 });
 
 test("each step separates a checked call, a claim and missing evidence", () => {
@@ -47,4 +49,13 @@ test("a return keeps its checked forward call and its missing runtime return", (
   const back = stepEvidence({ ...steps[2], calls: [call] }, 2);
   assert.deepEqual(back.checked, [call]);
   assert.equal(back.missing, "The runtime return is not observed.");
+});
+
+test("two continuations to the same name stay two steps", () => {
+  // In the saved story, main continues to query at step 2 (startup check) and step 6 (client dispatch).
+  const order = storyOrder(saved.steps.map(({ node }) => ({ node, status: "unknown" })), 4);
+  assert.deepEqual(order.occurrences, [0, 2, 4]);
+  assert.deepEqual(order.next.map(item => item.index + 1), [2, 4, 6]);
+  assert.equal(order.next[2].node, "archkeel.explorer.query.dispatch.query");
+  assert.equal(order.destinations, 2);
 });

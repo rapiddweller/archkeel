@@ -17,8 +17,8 @@ const PUBSPEC: &str = "name: shop\nenvironment:\n  sdk: ^3.4.0\n";
 pub(crate) fn run_roots(files: &[(&str, &str)], roots: &[&str]) -> Survey {
     let tree = Tree::new(files);
     let request = json!({
-        "protocol_version": "8.0.0",
-        "snapshot": {"root": tree.path(), "git_head": "0".repeat(40), "dirty": false},
+        "protocol_version": "17.0.0",
+        "source": {"root": tree.path(), "git_head": "0".repeat(40), "dirty": false},
         "scope": {"roots": roots, "namespace": "shop"},
         "resolver": {"language": "dart"},
     });

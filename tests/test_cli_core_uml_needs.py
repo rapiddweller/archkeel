@@ -157,7 +157,7 @@ _ABSENT = object()
 COMMIT = frozenset(
     {
         "/coverage[0]/snapshot/git_head",
-        "/self_test/collect/request/snapshot/git_head",
+        "/self_test/collect/request/source/git_head",
         "/verification/revision/git_head",
     }
 )

@@ -143,8 +143,8 @@ fn an_absolute_config_entry_into_this_root_is_a_gap() {
     std::fs::create_dir_all(tree.root.join(".dart_tool")).unwrap();
     std::fs::write(tree.root.join(CONFIG), config(&format!("{OWN}, {inside}"))).unwrap();
     let request = serde_json::json!({
-        "protocol_version": "8.0.0",
-        "snapshot": {"root": tree.path(), "git_head": "0".repeat(40), "dirty": false},
+        "protocol_version": "17.0.0",
+        "source": {"root": tree.path(), "git_head": "0".repeat(40), "dirty": false},
         "scope": {"roots": ["lib"], "namespace": "shop"},
         "resolver": {"language": "dart"},
     });
@@ -292,8 +292,8 @@ fn an_imported_workspace_member_can_link_into_the_scan() {
     ]);
     std::os::unix::fs::symlink("../lib", tree.root.join("other/lib")).unwrap();
     let request = serde_json::json!({
-        "protocol_version": "8.0.0",
-        "snapshot": {"root": tree.path(), "git_head": "0".repeat(40), "dirty": false},
+        "protocol_version": "17.0.0",
+        "source": {"root": tree.path(), "git_head": "0".repeat(40), "dirty": false},
         "scope": {"roots": ["lib"], "namespace": "shop"},
         "resolver": {"language": "dart"},
     });
@@ -334,8 +334,8 @@ fn a_configured_external_package_can_link_into_the_scan() {
     );
     std::fs::write(tree.root.join(CONFIG), config(&format!("{OWN}, {entry}"))).unwrap();
     let request = serde_json::json!({
-        "protocol_version": "8.0.0",
-        "snapshot": {"root": tree.path(), "git_head": "0".repeat(40), "dirty": false},
+        "protocol_version": "17.0.0",
+        "source": {"root": tree.path(), "git_head": "0".repeat(40), "dirty": false},
         "scope": {"roots": ["lib"], "namespace": "shop"},
         "resolver": {"language": "dart"},
     });
@@ -371,8 +371,8 @@ fn a_linked_package_configuration_is_a_gap() {
     std::fs::create_dir_all(tree.root.join(".dart_tool")).unwrap();
     std::os::unix::fs::symlink(tree.root.join("real.json"), tree.root.join(CONFIG)).unwrap();
     let request = serde_json::json!({
-        "protocol_version": "8.0.0",
-        "snapshot": {"root": tree.path(), "git_head": "0".repeat(40), "dirty": false},
+        "protocol_version": "17.0.0",
+        "source": {"root": tree.path(), "git_head": "0".repeat(40), "dirty": false},
         "scope": {"roots": ["lib"], "namespace": "shop"},
         "resolver": {"language": "dart"},
     });

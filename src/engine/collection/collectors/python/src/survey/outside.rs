@@ -6,7 +6,7 @@
 //! AD-770). Such a write changes a route: `app.lib.f = secret` in a script makes
 //! `from app.lib import f` give a private function.
 //!
-//! The walk reads the snapshot outside the scan modules. It does not enter `.git`, a symbolic
+//! The walk reads the source tree outside the scan modules. It does not enter `.git`, a symbolic
 //! link, `__pycache__`, `node_modules`, a directory with a `CACHEDIR.TAG` (build output, AD-432) or
 //! a `pyvenv.cfg` (installed packages). A test file (`is_test_source`) is not read: the stated
 //! premise of the run covers test code, as it covers code outside the repository.
@@ -33,7 +33,7 @@ use archkeel_facts::pyminor::PyMinor;
 use archkeel_facts::vocab::ResolutionDimension;
 use archkeel_facts::{GapFact, Record};
 use archkeel_source::paths::{is_cache_tag, join, CACHE_TAG};
-use archkeel_source::{Entry, Snapshot};
+use archkeel_source::{Entry, SourceTree};
 use ruff_text_size::TextRange;
 
 use super::binders::Binders;
@@ -163,7 +163,8 @@ impl Outside {
             imports,
             &self.shadows,
         );
-        for (index, load) in &literals {
+        // A resource anchor imports its package like a written import and hands out no module.
+        for (index, load) in literals.iter().filter(|(_, load)| load.returns_module) {
             let hit = reached(&load.target, &names);
             let module = &self.modules[*index];
             self.withheld.extend(site_of(
@@ -222,12 +223,12 @@ impl Outside {
 
 /// Read files outside the scan once.
 pub(super) fn inspect(
-    snapshot: &mut Snapshot,
+    source_tree: &mut SourceTree,
     (roots, selected): (&[String], &[String]),
     excluded_paths: &[String],
 ) -> Outside {
     let selected: HashSet<&str> = selected.iter().map(String::as_str).collect();
-    let files = walk(snapshot, &selected, excluded_paths);
+    let files = walk(source_tree, &selected, excluded_paths);
     let roots: HashSet<String> = roots
         .iter()
         .map(|root| {
@@ -245,7 +246,7 @@ pub(super) fn inspect(
     let mut outside = Vec::new();
     let mut unread = Vec::new();
     for rel in &files.python {
-        match read(snapshot, rel, Vec::len(&outside)) {
+        match read(source_tree, rel, Vec::len(&outside)) {
             Ok(module) => outside.push(module),
             Err(reason) => unread.push(super::failures::file_gap(rel, &reason, reason.clone())),
         }
@@ -319,9 +320,9 @@ fn site_of(
     })
 }
 
-fn read(snapshot: &mut Snapshot, rel: &str, index: usize) -> Result<Module, String> {
-    let raw = snapshot.read(rel).ok_or_else(|| {
-        snapshot
+fn read(source_tree: &mut SourceTree, rel: &str, index: usize) -> Result<Module, String> {
+    let raw = source_tree.read(rel).ok_or_else(|| {
+        source_tree
             .size_gap(rel)
             .unwrap_or_else(|| format!("Cannot read outside Python source: {rel}"))
     })?;
@@ -343,9 +344,13 @@ fn read(snapshot: &mut Snapshot, rel: &str, index: usize) -> Result<Module, Stri
 
 /// True when the directory holds a regular `CACHEDIR.TAG` with the valid signature: the rule of the
 /// repository walk (AD-432). An empty tag, a wrong one or a directory of that name skips nothing.
-fn has_cache_tag(snapshot: &mut Snapshot, names: &HashMap<&str, Entry>, directory: &str) -> bool {
+fn has_cache_tag(
+    source_tree: &mut SourceTree,
+    names: &HashMap<&str, Entry>,
+    directory: &str,
+) -> bool {
     names.get(CACHE_TAG) == Some(&Entry::File)
-        && snapshot
+        && source_tree
             .read(&join(directory, CACHE_TAG))
             .is_some_and(|raw| is_cache_tag(&raw))
 }
@@ -363,12 +368,16 @@ fn is_outside_fixture(rel: &str) -> bool {
         || parts.any(|part| matches!(part, "fixtures" | "__fixtures__" | "testdata"))
 }
 
-/// The Python files and the compiled module files of the snapshot outside the scan modules.
-fn walk(snapshot: &mut Snapshot, selected: &HashSet<&str>, excluded_paths: &[String]) -> Files {
+/// The Python files and the compiled module files of the source tree outside the scan modules.
+fn walk(
+    source_tree: &mut SourceTree,
+    selected: &HashSet<&str>,
+    excluded_paths: &[String],
+) -> Files {
     let mut files = Files::default();
     let mut pending = vec![String::new()];
     while let Some(directory) = pending.pop() {
-        let Some(entries) = snapshot.listing(if String::is_empty(&directory) {
+        let Some(entries) = source_tree.listing(if String::is_empty(&directory) {
             "."
         } else {
             &directory
@@ -380,13 +389,13 @@ fn walk(snapshot: &mut Snapshot, selected: &HashSet<&str>, excluded_paths: &[Str
             .map(|(n, e)| (String::as_str(n), *e))
             .collect();
         if names.get(VENV_MARKER) == Some(&Entry::File)
-            || has_cache_tag(snapshot, &names, &directory)
+            || has_cache_tag(source_tree, &names, &directory)
         {
             continue;
         }
         for (name, entry) in &entries {
             let rel = join(&directory, name);
-            let real = snapshot.real(&rel);
+            let real = source_tree.real(&rel);
             if crate::discover::is_excluded_path(&rel, excluded_paths)
                 || real
                     .as_deref()

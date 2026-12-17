@@ -138,8 +138,8 @@
     },
     {
       "kind": "record",
-      "name": "Snapshot",
-      "binding": "native.archkeel_source:Snapshot",
+      "name": "SourceTree",
+      "binding": "native.archkeel_source:SourceTree",
       "fields": [
         {
           "name": "problems",

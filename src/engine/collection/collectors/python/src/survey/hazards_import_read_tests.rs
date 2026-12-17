@@ -47,7 +47,6 @@ const READ: &str = "import sys\n\ndef seed():\n    return sys.modules.get(\"pand
 fn a_literal_lookup_is_one_exact_import_system_site() {
     for source in [
         READ,
-        "import sys\n\ndef seed():\n    return \"pandas\" in sys.modules\n",
         "import sys\n\ndef seed():\n    return sys.modules[\"pandas\"]\n",
         "import sys as s\n\ndef seed():\n    return s.modules.get(\"pandas\")\n",
     ] {
@@ -91,7 +90,7 @@ fn each_other_form_of_the_table_access_is_a_site_with_another_witness() {
         "import sys\n\ndef seed():\n    del sys.modules[\"pandas\"]\n",
         "import sys\n\ndef seed():\n    return sys.modules.setdefault(\"pandas\", None)\n",
         "import sys\n\ndef seed():\n    return sys.modules.pop(\"pandas\")\n",
-        "import sys\n\ndef seed():\n    return [name for name in sys.modules]\n",
+        "import sys\n\ndef seed():\n    return [sys.modules[name] for name in sys.modules]\n",
         "import sys\n\ndef seed():\n    return list(sys.modules.items())\n",
         "from sys import modules\n\ndef seed():\n    return modules.get(\"pandas\")\n",
         "import sys\nmodules = sys.modules\n\ndef seed():\n    return modules.get(\"pandas\")\n",
@@ -167,14 +166,15 @@ fn a_loader_chained_on_the_read_is_its_own_loader_site() {
         .any(|site| exact(READ, None).contains(site)));
 }
 
-/// #2345: a `find_spec` probe and a resource anchor are exact `python_runtime` sites today. Each
-/// carries no typed no-load proof, and a dotted or computed name is a site of the same kind.
+/// #2345: a computed or dotted `find_spec` name, a spec that leaves the call and a computed
+/// resource anchor are exact `python_runtime` sites. AD-2231 proves only the literal forms.
 #[test]
 fn find_spec_and_resource_anchors_are_exact_runtime_sites_without_a_no_load_proof() {
     for source in [
         "import importlib.util\n\ndef check(n):\n    return importlib.util.find_spec(n)\n",
         "from importlib.util import find_spec\n\ndef check():\n    return find_spec(\"a.b\")\n",
-        "from importlib.resources import files\n\ndef demos():\n    return files(\"app.resources\")\n",
+        "from importlib.util import find_spec\n\ndef check():\n    return find_spec(\"a\")\n",
+        "from importlib.resources import files\n\ndef demos(n):\n    return files(n)\n",
     ] {
         let found = sites(source);
         assert!(!found.is_empty(), "{source}");

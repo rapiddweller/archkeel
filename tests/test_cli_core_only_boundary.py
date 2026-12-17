@@ -233,8 +233,8 @@ def _document(status: Status) -> dict:
             "collect": {
                 "contract_files": {".archkeel.json": hashlib.sha256(b"contract").hexdigest()},
                 "request": {
-                    "protocol_version": "9.0.0",
-                    "snapshot": snapshot,
+                    "protocol_version": "18.0.0",
+                    "source": snapshot,
                     "scope": {
                         "roots": ["src"],
                         "namespace": "app",

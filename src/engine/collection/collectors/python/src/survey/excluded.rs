@@ -16,7 +16,7 @@ use archkeel_facts::ids::{FactId, ModuleName};
 use archkeel_facts::vocab::{Area, ResolutionDimension};
 use archkeel_facts::{GapFact, ImportFact, Record};
 use archkeel_source::paths::join;
-use archkeel_source::{Hidden, Snapshot};
+use archkeel_source::{Hidden, SourceTree};
 
 use super::failures::record;
 use crate::discover::{is_excluded_path, test_in_scope};
@@ -39,7 +39,7 @@ pub(super) struct Excluded {
 impl Excluded {
     /// `ExcludedTests.find`.
     pub(super) fn find(
-        snapshot: &mut Snapshot,
+        source_tree: &mut SourceTree,
         roots: &[String],
         namespace: &str,
         minor: PyMinor,
@@ -53,14 +53,14 @@ impl Excluded {
             dangling: Vec::new(),
         };
         for root in roots {
-            if !snapshot.is_dir(root) {
+            if !source_tree.is_dir(root) {
                 continue;
             }
             let source_root = root.trim_end_matches('/');
             let mut pending = vec![source_root.to_owned()];
             while let Some(directory) = pending.pop() {
                 found.walk(
-                    snapshot,
+                    source_tree,
                     (source_root, &directory),
                     namespace,
                     excluded_paths,
@@ -74,29 +74,29 @@ impl Excluded {
     /// One directory of the walk: its test packages, its test files and the directories to enter.
     fn walk(
         &mut self,
-        snapshot: &mut Snapshot,
+        source_tree: &mut SourceTree,
         (source_root, directory): (&str, &str),
         namespace: &str,
         excluded_paths: &[String],
         pending: &mut Vec<String>,
     ) {
-        let (files, directories) = snapshot.entries(directory);
+        let (files, directories) = source_tree.entries(directory);
         for name in &directories {
             let rel = join(directory, name);
-            self.directory(snapshot, (source_root, &rel), namespace, excluded_paths);
-            if !Snapshot::is_link(snapshot, &rel) {
+            self.directory(source_tree, (source_root, &rel), namespace, excluded_paths);
+            if !SourceTree::is_link(source_tree, &rel) {
                 pending.push(rel);
             }
         }
         let sources = files.iter().chain(&directories);
         for name in sources.filter(|name| name.ends_with(".py")) {
             let rel = join(directory, name);
-            if let Some(real) = snapshot.real(&rel) {
+            if let Some(real) = source_tree.real(&rel) {
                 self.file(source_root, &[rel, real], namespace, excluded_paths);
             }
         }
         // A dangling link: Python resolves it without a check, so it is judged as written.
-        for entry in snapshot.hidden_entries(directory) {
+        for entry in source_tree.hidden_entries(directory) {
             match entry {
                 Hidden::Dangling(name) if name.ends_with(".py") => {
                     let rel = join(directory, &name);
@@ -115,12 +115,12 @@ impl Excluded {
 
     fn directory(
         &mut self,
-        snapshot: &mut Snapshot,
+        source_tree: &mut SourceTree,
         (source_root, rel): (&str, &str),
         namespace: &str,
         excluded_paths: &[String],
     ) {
-        let Some(real) = snapshot.real(rel) else {
+        let Some(real) = source_tree.real(rel) else {
             return;
         };
         let init = format!("{rel}/__init__.py");

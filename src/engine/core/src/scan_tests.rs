@@ -40,13 +40,13 @@ fn missing_provenance_is_derived_and_a_false_clean_claim_is_refused() {
     request.as_object_mut().unwrap().remove("dirty");
     let (clean, _) = frame(&request);
     assert_eq!(
-        clean["self_test"]["collect"]["request"]["snapshot"]["dirty"],
+        clean["self_test"]["collect"]["request"]["source"]["dirty"],
         false
     );
     fs::write(root.join("untracked.txt"), "new file").unwrap();
     let (dirty, _) = frame(&request);
     assert_eq!(
-        dirty["self_test"]["collect"]["request"]["snapshot"]["dirty"],
+        dirty["self_test"]["collect"]["request"]["source"]["dirty"],
         true
     );
     request["dirty"] = json!(false);
@@ -199,8 +199,8 @@ fn the_core_runs_the_collector_and_derives_the_request() {
         );
     }
     let derived = derived(&frame).unwrap();
-    assert_eq!(derived["protocol_version"], "9.0.0");
-    assert_eq!(derived["snapshot"]["root"], root.to_str().unwrap());
+    assert_eq!(derived["protocol_version"], "18.0.0");
+    assert_eq!(derived["source"]["root"], root.to_str().unwrap());
     assert_eq!(
         derived["scope"],
         json!({"roots": ["src"], "namespace": "shop", "exclude_test_sources": true})

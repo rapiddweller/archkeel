@@ -222,8 +222,8 @@ fn scan_exclude_prevents_outside_hold_while_non_excluded_script_still_holds() {
         ),
     ]);
     let raw = serde_json::json!({
-        "protocol_version": "10.0.0",
-        "snapshot": {"root": tree.path(), "git_head": "a".repeat(40), "dirty": false},
+        "protocol_version": "19.0.0",
+        "source": {"root": tree.path(), "git_head": "a".repeat(40), "dirty": false},
         "scope": {"roots": ["src"], "namespace": "app", "exclude_test_sources": false},
         "resolver": {"language": "python", "phase": "imports", "interpreter": {
             "version": "3.14.0", "stdlib_module_names": ["importlib", "json", "os", "sys"],

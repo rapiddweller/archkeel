@@ -133,7 +133,7 @@ Each language runs its own
 collector inside the core. A scan with `collector_argv` gives at most UNKNOWN, because an external
 collector cannot prove a rule ([AD-344](architecture/decisions/ad-344-only-a-producer-that-the-host-trusts-can-give-pass.md)).
 
-Collector stdout defaults to a finite 64 MiB limit; protocol 8.0.0 replies are
+Collector stdout defaults to a finite 64 MiB limit; protocol 15.0.0 replies are
 zlib-compressed, so the limit counts compressed bytes and the decompressed size is
 bounded at 16 times the limit. Large valid scopes may set
 `collector_output_limit_bytes = 268435456` (256 MiB) in `[scan]`. The value must

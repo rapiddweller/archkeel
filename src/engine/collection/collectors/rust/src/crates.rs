@@ -16,7 +16,7 @@ use crate::paths::normalize;
 use crate::source::read_text;
 use crate::toml::{self, Table};
 use archkeel_source::paths::{dirname, join};
-use archkeel_source::Snapshot;
+use archkeel_source::SourceTree;
 
 #[path = "redirects.rs"]
 mod redirects;
@@ -64,7 +64,7 @@ pub(crate) struct Root {
 
 pub(crate) struct Crate {
     pub ident: String,
-    /// The directory of the manifest, relative to the snapshot.
+    /// The directory of the manifest, relative to the source tree.
     pub dir: String,
     pub manifest: Manifest,
     /// The text of `Cargo.toml`, read once, and the line of each dependency in it.
@@ -88,7 +88,7 @@ pub(crate) struct Workspace {
 }
 
 /// Find the crates among `files`, all the files below the scan roots.
-pub(crate) fn discover(source: &mut Snapshot, files: &[String], namespace: &str) -> Workspace {
+pub(crate) fn discover(source: &mut SourceTree, files: &[String], namespace: &str) -> Workspace {
     let mut found = Workspace {
         crates: Vec::new(),
         problems: Vec::new(),
@@ -132,7 +132,7 @@ fn is_manifest(file: &str) -> bool {
 
 /// The manifest of `dir`, read and parsed once; `Ok(None)` when the directory has none.
 fn manifest_table(
-    source: &mut Snapshot,
+    source: &mut SourceTree,
     tables: &mut BTreeMap<String, Option<Rc<Parsed>>>,
     dir: &str,
 ) -> Result<Option<Rc<Parsed>>, String> {
@@ -157,7 +157,7 @@ fn manifest_table(
 
 /// The nearest workspace manifest at or above `dir`.
 fn workspace_manifest(
-    source: &mut Snapshot,
+    source: &mut SourceTree,
     tables: &mut BTreeMap<String, Option<Rc<Parsed>>>,
     dir: &str,
 ) -> Option<Rc<Parsed>> {
@@ -178,7 +178,7 @@ fn workspace_manifest(
 /// The directories of `dirs` whose manifests alone do not prove a workspace membership. This is the check without
 /// `cargo metadata` (#1989): a crate is proven when no workspace manifest is above it, when it holds the workspace, or
 /// when the workspace names it in `members` (a name, or `<directory>/*`) and has no `exclude`.
-pub(crate) fn unproven_members<'a>(source: &mut Snapshot, dirs: &[&'a str]) -> Vec<&'a str> {
+pub(crate) fn unproven_members<'a>(source: &mut SourceTree, dirs: &[&'a str]) -> Vec<&'a str> {
     let mut tables = BTreeMap::new();
     let mut unproven = Vec::new();
     for dir in dirs {
@@ -220,7 +220,7 @@ impl Workspace {
     /// Add the package of one manifest, with the edition and the dependencies of its workspace.
     fn member(
         &mut self,
-        source: &mut Snapshot,
+        source: &mut SourceTree,
         tables: &mut BTreeMap<String, Option<Rc<Parsed>>>,
         (dir, parsed): (&str, &Parsed),
         files: &[String],
@@ -405,7 +405,7 @@ fn secondary(package: &str, target: &Target) -> String {
 }
 
 /// The targets that the manifest names and the files that Cargo finds by its conventions,
-/// each with its path relative to the snapshot. A target whose file is missing is left out;
+/// each with its path relative to the source tree. A target whose file is missing is left out;
 /// the missing file is a gap in the walk, not here.
 fn declared(manifest: &Manifest, dir: &str, files: &[String]) -> Vec<(Target, String)> {
     let mut targets: Vec<Target> = Vec::new();

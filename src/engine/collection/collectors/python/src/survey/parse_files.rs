@@ -10,7 +10,7 @@ use std::collections::HashSet;
 use archkeel_facts::pyminor::PyMinor;
 use archkeel_facts::vocab::ExceptionName;
 use archkeel_facts::{GapFact, Record};
-use archkeel_source::Snapshot;
+use archkeel_source::SourceTree;
 
 use super::failures::{self, early, NOT_FOUND};
 use crate::discover::{self, Unseen};
@@ -29,7 +29,7 @@ pub(super) struct Parsed {
 /// `parse_unshadowed`: the modules of the selected files that the import system can reach and
 /// that read, decode, parse and have a module name; a record for each other file.
 pub(super) fn parse_unshadowed(
-    snapshot: &mut Snapshot,
+    source_tree: &mut SourceTree,
     scope: &discover::Scope,
     (namespace, roots): (&str, &[String]),
     minor: PyMinor,
@@ -52,8 +52,8 @@ pub(super) fn parse_unshadowed(
         .iter()
         .filter(|rel| !skipped.contains(rel.as_str()))
     {
-        let Some(raw) = snapshot.read(rel) else {
-            match unread(snapshot, rel) {
+        let Some(raw) = source_tree.read(rel) else {
+            match unread(source_tree, rel) {
                 Ok(failure) => parsed.gaps.push(failures::failure(rel, &failure)),
                 Err(item) => unseen.push(item),
             }
@@ -72,7 +72,7 @@ pub(super) fn parse_unshadowed(
         | Unseen::Missing(rel)
         | Unseen::Special(rel)) = item;
         let reason = item
-            .reason(snapshot)
+            .reason(source_tree)
             .unwrap_or_else(|| format!("Source unseen: {rel}"));
         parsed.gaps.push(failures::unseen(rel, &reason));
     }
@@ -81,14 +81,14 @@ pub(super) fn parse_unshadowed(
 
 /// Why a selected file did not read: the failure of Python, or a file that the native
 /// collector does not see (over the size limit, AD-367 point 4).
-fn unread(snapshot: &mut Snapshot, rel: &str) -> Result<Failure, Unseen> {
-    if snapshot.size_gap(rel).is_some() {
+fn unread(source_tree: &mut SourceTree, rel: &str) -> Result<Failure, Unseen> {
+    if source_tree.size_gap(rel).is_some() {
         return Err(Unseen::Oversized(rel.to_owned()));
     }
-    if snapshot.is_dir(rel) {
+    if source_tree.is_dir(rel) {
         return Ok(early(ExceptionName::IsADirectoryError, "Is a directory"));
     }
-    if snapshot.real(rel).is_none() {
+    if source_tree.real(rel).is_none() {
         return Ok(early(ExceptionName::FileNotFoundError, NOT_FOUND));
     }
     Ok(early(

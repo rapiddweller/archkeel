@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::type_reach::Announced;
 use archkeel_facts::envelope::Provenance;
 use archkeel_facts::request::RustRequest;
-use archkeel_source::Snapshot;
+use archkeel_source::SourceTree;
 
 use crate::builder::Builder;
 use crate::crates::{discover, unproven_members, Workspace, WorkspaceMembers};
@@ -48,7 +48,7 @@ pub(crate) fn collect(
 }
 
 struct Listed {
-    source: Snapshot,
+    source: SourceTree,
     builder: Builder,
     scope: Vec<String>,
     files: Vec<String>,
@@ -58,7 +58,7 @@ pub(crate) fn collect_with(
     request: &RustRequest,
     provenance: Provenance,
     mut members: Option<Result<WorkspaceMembers, String>>,
-    announce: impl FnOnce(&mut Snapshot, &[String]) -> Announced,
+    announce: impl FnOnce(&mut SourceTree, &[String]) -> Announced,
 ) -> Collected {
     let Listed {
         mut source,
@@ -159,11 +159,11 @@ pub(crate) fn collect_with(
 
 fn walk_with_evidence(
     request: &RustRequest,
-    source: &mut Snapshot,
+    source: &mut SourceTree,
     workspace: &Workspace,
     mut listed: Vec<String>,
     test_features: &mut BTreeMap<String, BTreeSet<String>>,
-    announce: impl FnOnce(&mut Snapshot, &[String]) -> Announced,
+    announce: impl FnOnce(&mut SourceTree, &[String]) -> Announced,
 ) -> (Walked, Announced) {
     // Navigation needs the additional files claimed by the walk. It never narrows feature scope.
     if request.resolver.code_index {
@@ -174,7 +174,7 @@ fn walk_with_evidence(
         listed.dedup();
         return (walked, announce(source, &listed));
     }
-    // Only the debug receipts checked against this snapshot can authorize syntax exclusions.
+    // Only the debug receipts checked against this source tree can authorize syntax exclusions.
     let announced = announce(source, &listed);
     if !request.excludes_test_sources()
         || !matches!(&announced, Some(Ok((facts, _))) if !facts.is_empty())
@@ -266,7 +266,7 @@ fn rust_sources(files: &[String], walked: &Walked) -> Vec<String> {
 
 /// The scope labels and all the files below the roots.
 fn list(request: &RustRequest) -> Listed {
-    let mut source = Snapshot::new(&request.snapshot.root);
+    let mut source = SourceTree::new(&request.source.root);
     let mut builder = Builder::with_exclude_tests(
         request.excludes_test_sources() && !request.resolver.code_index,
     );
@@ -353,7 +353,7 @@ fn hold_foreign_edges(
 /// stays in the list and adds a gap.
 fn workspace_files(
     files: Vec<String>,
-    source: &mut Snapshot,
+    source: &mut SourceTree,
     builder: &mut Builder,
     members: Option<Result<WorkspaceMembers, String>>,
 ) -> (Vec<String>, Foreign, BTreeMap<String, BTreeSet<String>>) {
@@ -458,7 +458,7 @@ fn inside_member(dir: &str, kept: &BTreeSet<&str>) -> bool {
 
 /// The package name of a manifest. `None` for a virtual workspace manifest, which is no crate. A manifest that
 /// cannot be read counts as a crate with no name: the discovery of the crates says why it cannot be read.
-fn package_name(source: &mut Snapshot, file: &str) -> Option<String> {
+fn package_name(source: &mut SourceTree, file: &str) -> Option<String> {
     let table = read_text(source, file)
         .ok()
         .and_then(|text| toml::parse(&text).ok());
@@ -472,7 +472,7 @@ fn package_name(source: &mut Snapshot, file: &str) -> Option<String> {
 }
 
 /// The directory of each package manifest in `files`.
-fn package_dirs(files: &[String], source: &mut Snapshot) -> Vec<String> {
+fn package_dirs(files: &[String], source: &mut SourceTree) -> Vec<String> {
     let manifests = files
         .iter()
         .filter(|f| *f == "Cargo.toml" || f.ends_with("/Cargo.toml"));

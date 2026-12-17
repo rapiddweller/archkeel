@@ -2,8 +2,8 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The collection request that the host writes and a native collector reads (3.0.0, 8.0.0, 9.0.0,
-//! 10.0.0).
+//! The collection request that the host writes and a native collector reads (16.0.0, 17.0.0, 18.0.0,
+//! 19.0.0).
 //!
 //! The types are closed: an unknown field is a decode error. The JSON schema of the request is
 //! generated from them (`schema::request_schema`). A rule that a type cannot hold, such as the
@@ -26,8 +26,8 @@ pub struct Request<R = Resolver, S = Scope> {
     /// The protocol version that the reply must use.
     #[serde(deserialize_with = "version")]
     pub protocol_version: Version,
-    /// The tree that the collector reads.
-    pub snapshot: Snapshot,
+    /// The source that the collector reads.
+    pub source: SourceInput,
     /// The files that the collector reads.
     pub scope: S,
     /// The resolver settings of the language.
@@ -38,16 +38,16 @@ pub struct Request<R = Resolver, S = Scope> {
 pub type TypeScriptRequest = Request<TypeScriptSettings>;
 /// A request for the Rust collector.
 pub type RustRequest = Request<RustSettings>;
-/// A request for the Python collector (10.0.0).
+/// A request for the Python collector (19.0.0).
 pub type PythonRequest = Request<PythonSettings>;
-/// A request for the Dart collector (3.0.0, 8.0.0 or 9.0.0).
+/// A request for the Dart collector (16.0.0, 17.0.0 or 18.0.0).
 pub type DartRequest = Request<DartSettings>;
 
-/// The snapshot to read.
+/// The identity of the source that the collector reads: its root, its commit and its dirty state.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct Snapshot {
-    /// The absolute snapshot root.
+pub struct SourceInput {
+    /// The absolute root of the source tree.
     pub root: String,
     /// The commit that the tree is at.
     pub git_head: String,
@@ -56,15 +56,15 @@ pub struct Snapshot {
     pub dirty: Dirty,
 }
 
-/// The part of the snapshot to read.
+/// The part of the source tree to read.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Scope {
-    /// Nonempty relative paths that stay inside the snapshot and neither repeat nor overlap.
+    /// Nonempty relative paths that stay inside the source tree and neither repeat nor overlap.
     pub roots: Vec<String>,
     /// A dotted namespace.
     pub namespace: String,
-    /// Present exactly in a 9.0.0 request (AD-313).
+    /// Present exactly in an 18.0.0 request (AD-313).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "bool")]
     pub exclude_test_sources: Option<bool>,
@@ -81,9 +81,9 @@ pub struct SourceScope {
 impl Request<SourceKind, SourceScope> {
     /// Validate source paths without applying language namespace rules.
     pub fn validate(&self) -> Result<(), String> {
-        self.snapshot.check()?;
+        self.source.check()?;
         if self.protocol_version.is_python() {
-            return Err("protocol 10.0.0 requires the Python resolver".to_owned());
+            return Err("protocol 19.0.0 requires the Python resolver".to_owned());
         }
         if self.scope.roots.is_empty() {
             return Err("scope.roots must be a nonempty array".to_owned());
@@ -117,7 +117,7 @@ pub struct TypeScriptSettings {
     /// A native Discovery request also reads these test files.
     #[serde(skip)]
     pub test_sources: Option<Vec<String>>,
-    /// A relative path that stays inside the snapshot.
+    /// A relative path that stays inside the source tree.
     pub tsconfig: String,
     /// The host writes `bundler` only when it is true, so false has one form: absent.
     #[serde(
@@ -136,9 +136,9 @@ pub struct TypeScriptSettings {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct TypeScriptAssembly {
-    /// The ordered assembly manifest, relative to the snapshot.
+    /// The ordered assembly manifest, relative to the source tree.
     pub manifest: String,
-    /// The emitted HTML page, relative to the snapshot.
+    /// The emitted HTML page, relative to the source tree.
     pub page: String,
 }
 
@@ -152,12 +152,12 @@ pub struct RustSettings {
 }
 
 /// The Dart collector has no settings: its resolver is `{"language": "dart"}`, as
-/// `ir/protocol.DartSettings` writes it. Protocol 10.0.0 stays Python only (AD-334, AD-368).
+/// `ir/protocol.DartSettings` writes it. Protocol 19.0.0 stays Python only (AD-334, AD-368).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DartSettings {}
 
-/// The settings of the Python collector (AD-334). Only protocol 10.0.0 carries them.
+/// The settings of the Python collector (AD-334). Only protocol 19.0.0 carries them.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PythonSettings {
@@ -219,7 +219,7 @@ fn version<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Version, D::Err
 
 fn dirty<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Dirty, D::Error> {
     Dirty::deserialize(deserializer)
-        .map_err(|_| serde::de::Error::custom("snapshot.dirty must be a boolean or unknown"))
+        .map_err(|_| serde::de::Error::custom("source.dirty must be a boolean or unknown"))
 }
 
 fn always_true(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
@@ -248,7 +248,7 @@ impl<R> Request<R> {
     fn with<S>(self, resolver: S) -> Request<S> {
         Request {
             protocol_version: self.protocol_version,
-            snapshot: self.snapshot,
+            source: self.source,
             scope: self.scope,
             resolver,
         }
@@ -293,8 +293,8 @@ impl Request {
         self.check()?;
         let python = matches!(self.resolver, Resolver::Python(_));
         match (python, self.protocol_version.is_python()) {
-            (true, false) => return Err("the Python resolver requires protocol 10.0.0".into()),
-            (false, true) => return Err("protocol 10.0.0 requires the Python resolver".into()),
+            (true, false) => return Err("the Python resolver requires protocol 19.0.0".into()),
+            (false, true) => return Err("protocol 19.0.0 requires the Python resolver".into()),
             _ => {}
         }
         if let Resolver::Python(settings) = &self.resolver {
@@ -310,20 +310,20 @@ impl Request {
 // that is not valid, as `facts_codec.decode_request` does.
 
 impl<R> Request<R> {
-    /// Check the snapshot and the scope. The settings of a language check themselves.
+    /// Check the source and the scope. The settings of a language check themselves.
     pub fn check(&self) -> Result<(), String> {
-        self.snapshot.check()?;
+        self.source.check()?;
         self.scope.check(self.protocol_version)
     }
 }
 
-impl Snapshot {
+impl SourceInput {
     fn check(&self) -> Result<(), String> {
-        text(&self.root, "snapshot.root")?;
+        text(&self.root, "source.root")?;
         if !is_absolute(&self.root) {
-            return Err("snapshot.root must be an absolute path".to_owned());
+            return Err("source.root must be an absolute path".to_owned());
         }
-        text(&self.git_head, "snapshot.git_head")
+        text(&self.git_head, "source.git_head")
     }
 }
 
@@ -451,7 +451,7 @@ fn text(value: &str, label: &str) -> Result<(), String> {
 fn relative(path: &str, label: &str) -> Result<(), String> {
     text(path, label)?;
     if !inside(path) {
-        return Err(format!("{label} must stay inside the snapshot"));
+        return Err(format!("{label} must stay inside the source tree"));
     }
     Ok(())
 }

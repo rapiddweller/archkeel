@@ -12,14 +12,14 @@ use crate::test_tree::Tree;
 fn physical_lines_use_the_captured_utf8_input_only() {
     let tree = Tree::new(&[("a", "one\r\ntwo\u{2028}three"), ("empty", "")]);
     fs::write(tree.root.join("binary"), [0xff]).unwrap();
-    let mut snapshot = Snapshot::new(&tree.path());
+    let mut source_tree = SourceTree::new(&tree.path());
     for path in ["a", "empty", "binary"] {
-        snapshot.read(path).unwrap();
+        source_tree.read(path).unwrap();
     }
     fs::write(tree.root.join("a"), "changed").unwrap();
     let mut files = ["a", "empty", "binary", "missing"]
         .map(|path| FileFact::of((path, path), false, "evidence".to_owned()));
-    snapshot.measure_files(&mut files);
+    source_tree.measure_files(&mut files);
     assert_eq!(
         files.map(|file| file.physical_lines),
         [Some(3), Some(0), None, None]
@@ -29,19 +29,19 @@ fn physical_lines_use_the_captured_utf8_input_only() {
 #[test]
 fn captured_input_keeps_bytes_and_digest_after_a_change() {
     let tree = Tree::new(&[("src/a.js", "before")]);
-    let mut snapshot = Snapshot::new(&tree.path());
+    let mut source_tree = SourceTree::new(&tree.path());
     assert_eq!(
-        snapshot.capture("src/a.js").as_deref(),
+        source_tree.capture("src/a.js").as_deref(),
         Some(b"before".as_slice())
     );
-    let before = snapshot.inputs(|path, digest, _| (path.to_owned(), digest.to_owned()));
+    let before = source_tree.inputs(|path, digest, _| (path.to_owned(), digest.to_owned()));
     fs::write(tree.root.join("src/a.js"), "after").unwrap();
     assert_eq!(
-        snapshot.read("src/a.js").as_deref(),
+        source_tree.read("src/a.js").as_deref(),
         Some(b"before".as_slice())
     );
     assert_eq!(
-        snapshot.inputs(|path, digest, _| (path.to_owned(), digest.to_owned())),
+        source_tree.inputs(|path, digest, _| (path.to_owned(), digest.to_owned())),
         before
     );
 }
@@ -49,23 +49,23 @@ fn captured_input_keeps_bytes_and_digest_after_a_change() {
 #[test]
 fn read_rejects_a_change_since_an_earlier_read() {
     let tree = Tree::new(&[("src/a.js", "before")]);
-    let mut snapshot = Snapshot::new(&tree.path());
+    let mut source_tree = SourceTree::new(&tree.path());
     assert_eq!(
-        snapshot.read("src/a.js").as_deref(),
+        source_tree.read("src/a.js").as_deref(),
         Some(b"before".as_slice())
     );
-    snapshot.select("src/a.js");
+    source_tree.select("src/a.js");
     let before =
-        snapshot.inputs(|path, digest, selected| (path.to_owned(), digest.to_owned(), selected));
+        source_tree.inputs(|path, digest, selected| (path.to_owned(), digest.to_owned(), selected));
     fs::write(tree.root.join("src/a.js"), "after").unwrap();
-    assert!(snapshot.read("src/a.js").is_none());
+    assert!(source_tree.read("src/a.js").is_none());
     assert_eq!(
-        snapshot.inputs(|path, digest, selected| (path.to_owned(), digest.to_owned(), selected)),
+        source_tree.inputs(|path, digest, selected| (path.to_owned(), digest.to_owned(), selected)),
         before
     );
-    assert!(snapshot
+    assert!(source_tree
         .problems
-        .contains("Snapshot input changed during collection"));
+        .contains("SourceTree input changed during collection"));
 }
 
 #[cfg(unix)]
@@ -73,41 +73,41 @@ fn read_rejects_a_change_since_an_earlier_read() {
 fn read_rejects_a_change_since_an_alias_was_read() {
     let tree = Tree::new(&[("src/a.js", "before")]);
     std::os::unix::fs::symlink("a.js", tree.root.join("src/alias.js")).unwrap();
-    let mut snapshot = Snapshot::new(&tree.path());
+    let mut source_tree = SourceTree::new(&tree.path());
     assert_eq!(
-        snapshot.read("src/alias.js").as_deref(),
+        source_tree.read("src/alias.js").as_deref(),
         Some(b"before".as_slice())
     );
-    let before = snapshot.inputs(|path, digest, _| (path.to_owned(), digest.to_owned()));
+    let before = source_tree.inputs(|path, digest, _| (path.to_owned(), digest.to_owned()));
     fs::write(tree.root.join("src/a.js"), "after").unwrap();
-    assert!(snapshot.read("src/a.js").is_none());
+    assert!(source_tree.read("src/a.js").is_none());
     assert_eq!(
-        snapshot.inputs(|path, digest, _| (path.to_owned(), digest.to_owned())),
+        source_tree.inputs(|path, digest, _| (path.to_owned(), digest.to_owned())),
         before
     );
-    assert!(snapshot
+    assert!(source_tree
         .problems
-        .contains("Snapshot input changed during collection"));
+        .contains("SourceTree input changed during collection"));
 }
 
 #[test]
 fn capture_rejects_a_change_since_an_earlier_read() {
     let tree = Tree::new(&[("src/a.js", "before")]);
-    let mut snapshot = Snapshot::new(&tree.path());
+    let mut source_tree = SourceTree::new(&tree.path());
     assert_eq!(
-        snapshot.read("src/a.js").as_deref(),
+        source_tree.read("src/a.js").as_deref(),
         Some(b"before".as_slice())
     );
-    let before = snapshot.inputs(|path, digest, _| (path.to_owned(), digest.to_owned()));
+    let before = source_tree.inputs(|path, digest, _| (path.to_owned(), digest.to_owned()));
     fs::write(tree.root.join("src/a.js"), "after").unwrap();
-    assert!(snapshot.capture("src/a.js").is_none());
+    assert!(source_tree.capture("src/a.js").is_none());
     assert_eq!(
-        snapshot.inputs(|path, digest, _| (path.to_owned(), digest.to_owned())),
+        source_tree.inputs(|path, digest, _| (path.to_owned(), digest.to_owned())),
         before
     );
-    assert!(snapshot
+    assert!(source_tree
         .problems
-        .contains("Snapshot input changed during collection"));
+        .contains("SourceTree input changed during collection"));
 }
 
 #[cfg(unix)]
@@ -115,17 +115,17 @@ fn capture_rejects_a_change_since_an_earlier_read() {
 fn captured_input_is_reused_through_a_symlink_alias() {
     let tree = Tree::new(&[("src/a.js", "before")]);
     std::os::unix::fs::symlink("a.js", tree.root.join("src/alias.js")).unwrap();
-    let mut snapshot = Snapshot::new(&tree.path());
+    let mut source_tree = SourceTree::new(&tree.path());
     assert_eq!(
-        snapshot.capture("src/a.js").as_deref(),
+        source_tree.capture("src/a.js").as_deref(),
         Some(b"before".as_slice())
     );
     fs::write(tree.root.join("src/a.js"), "after").unwrap();
     assert_eq!(
-        snapshot.read("src/alias.js").as_deref(),
+        source_tree.read("src/alias.js").as_deref(),
         Some(b"before".as_slice())
     );
-    let inputs = snapshot.inputs(|path, digest, _| (path.to_owned(), digest.to_owned()));
+    let inputs = source_tree.inputs(|path, digest, _| (path.to_owned(), digest.to_owned()));
     assert_eq!(inputs.len(), 2);
     assert_eq!(inputs[0].1, inputs[1].1);
 }
@@ -135,21 +135,21 @@ fn captured_input_is_reused_through_a_symlink_alias() {
 fn capture_rejects_a_change_since_an_alias_was_read() {
     let tree = Tree::new(&[("src/a.js", "before")]);
     std::os::unix::fs::symlink("a.js", tree.root.join("src/alias.js")).unwrap();
-    let mut snapshot = Snapshot::new(&tree.path());
+    let mut source_tree = SourceTree::new(&tree.path());
     assert_eq!(
-        snapshot.read("src/alias.js").as_deref(),
+        source_tree.read("src/alias.js").as_deref(),
         Some(b"before".as_slice())
     );
-    let before = snapshot.inputs(|path, digest, _| (path.to_owned(), digest.to_owned()));
+    let before = source_tree.inputs(|path, digest, _| (path.to_owned(), digest.to_owned()));
     fs::write(tree.root.join("src/a.js"), "after").unwrap();
-    assert!(snapshot.capture("src/a.js").is_none());
+    assert!(source_tree.capture("src/a.js").is_none());
     assert_eq!(
-        snapshot.inputs(|path, digest, _| (path.to_owned(), digest.to_owned())),
+        source_tree.inputs(|path, digest, _| (path.to_owned(), digest.to_owned())),
         before
     );
-    assert!(snapshot
+    assert!(source_tree
         .problems
-        .contains("Snapshot input changed during collection"));
+        .contains("SourceTree input changed during collection"));
 }
 
 #[cfg(unix)]
@@ -162,9 +162,9 @@ fn an_unreadable_directory_is_a_problem() {
     fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
     // A superuser can read the directory anyway, so the case does not exist for it.
     let readable = fs::read_dir(&locked).is_ok();
-    let mut snapshot = Snapshot::new(&tree.path());
-    let (_, directories) = snapshot.entries("src");
-    let (files, _) = snapshot.entries("src/locked");
+    let mut source_tree = SourceTree::new(&tree.path());
+    let (_, directories) = source_tree.entries("src");
+    let (files, _) = source_tree.entries("src/locked");
     fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
     if readable {
         eprintln!("skipped: the superuser can read a directory with mode 000");
@@ -172,7 +172,7 @@ fn an_unreadable_directory_is_a_problem() {
     }
     assert_eq!(directories, ["locked", "open"]);
     assert!(files.is_empty());
-    let problems: Vec<&String> = snapshot.problems.iter().collect();
+    let problems: Vec<&String> = source_tree.problems.iter().collect();
     assert_eq!(problems, ["Unreadable source directory: src/locked"]);
 }
 
@@ -188,10 +188,10 @@ fn a_name_that_is_not_utf8_is_a_problem() {
         "",
     )
     .unwrap();
-    let mut snapshot = Snapshot::new(&tree.path());
-    let (files, _) = snapshot.entries("src");
+    let mut source_tree = SourceTree::new(&tree.path());
+    let (files, _) = source_tree.entries("src");
     assert_eq!(files, ["a.ts"]);
-    let problems: Vec<&String> = snapshot.problems.iter().collect();
+    let problems: Vec<&String> = source_tree.problems.iter().collect();
     assert_eq!(problems, ["Source name is not UTF-8: src/b\u{fffd}.ts"]);
 }
 
@@ -203,19 +203,19 @@ fn a_file_over_the_size_limit_is_not_read() {
     let at_limit = "a".repeat(MAX_FILE_BYTES as usize);
     let over_limit = "a".repeat(MAX_FILE_BYTES as usize + 1);
     let tree = Tree::new(&[("src/at.ts", &at_limit), ("src/over.ts", &over_limit)]);
-    let mut snapshot = Snapshot::new(&tree.path());
+    let mut source_tree = SourceTree::new(&tree.path());
 
     assert_eq!(
-        snapshot.read("src/at.ts").map(|raw| raw.len()),
+        source_tree.read("src/at.ts").map(|raw| raw.len()),
         Some(at_limit.len())
     );
-    assert_eq!(snapshot.read("src/over.ts"), None);
+    assert_eq!(source_tree.read("src/over.ts"), None);
     assert_eq!(
-        snapshot.size_gap("src/over.ts").as_deref(),
+        source_tree.size_gap("src/over.ts").as_deref(),
         Some("Source file over the size limit of 4194304 bytes: src/over.ts")
     );
-    assert_eq!(snapshot.size_gap("src/at.ts"), None);
-    let inputs = snapshot.inputs(|path, _, _| path.to_owned());
+    assert_eq!(source_tree.size_gap("src/at.ts"), None);
+    let inputs = source_tree.inputs(|path, _, _| path.to_owned());
     assert_eq!(inputs, ["src/at.ts"]);
 }
 
@@ -223,13 +223,13 @@ fn a_file_over_the_size_limit_is_not_read() {
 fn a_file_over_the_size_limit_is_refused_once_and_then_at_once() {
     let over_limit = "a".repeat(MAX_FILE_BYTES as usize + 1);
     let tree = Tree::new(&[("src/over.ts", &over_limit), ("src/ok.ts", "x")]);
-    let mut snapshot = Snapshot::new(&tree.path());
-    assert!(!snapshot.readable("src/over.ts"));
+    let mut source_tree = SourceTree::new(&tree.path());
+    assert!(!source_tree.readable("src/over.ts"));
     // The file is now known as too large: a second question reads nothing.
     std::fs::remove_file(tree.root.join("src/over.ts")).unwrap();
-    assert!(!snapshot.readable("src/over.ts"));
-    assert!(snapshot.size_gap("src/over.ts").is_some());
-    assert!(snapshot.readable("src/ok.ts") && snapshot.readable("src/ok.ts"));
+    assert!(!source_tree.readable("src/over.ts"));
+    assert!(source_tree.size_gap("src/over.ts").is_some());
+    assert!(source_tree.readable("src/ok.ts") && source_tree.readable("src/ok.ts"));
 }
 
 #[cfg(unix)]
@@ -237,10 +237,10 @@ fn a_file_over_the_size_limit_is_refused_once_and_then_at_once() {
 fn a_symlink_is_known_as_a_link_and_its_target_is_not() {
     let tree = Tree::new(&[("src/pkg/a.py", "")]);
     std::os::unix::fs::symlink("pkg", std::path::Path::new(&tree.path()).join("src/link")).unwrap();
-    let snapshot = Snapshot::new(&tree.path());
-    assert!(snapshot.is_link("src/link"));
-    assert!(!snapshot.is_link("src/pkg"));
-    assert!(!snapshot.is_link("../src"));
+    let source_tree = SourceTree::new(&tree.path());
+    assert!(source_tree.is_link("src/link"));
+    assert!(!source_tree.is_link("src/pkg"));
+    assert!(!source_tree.is_link("../src"));
 }
 
 #[cfg(unix)]
@@ -250,10 +250,10 @@ fn a_dangling_link_is_a_hidden_entry_and_a_good_link_is_not() {
     let src = std::path::Path::new(&tree.path()).join("src");
     std::os::unix::fs::symlink("missing.py", src.join("dangling.py")).unwrap();
     std::os::unix::fs::symlink("a.py", src.join("good.py")).unwrap();
-    let mut snapshot = Snapshot::new(&tree.path());
+    let mut source_tree = SourceTree::new(&tree.path());
     assert_eq!(
-        snapshot.hidden_entries("src"),
+        source_tree.hidden_entries("src"),
         [Hidden::Dangling("dangling.py".to_owned())]
     );
-    assert_eq!(snapshot.entries("src").0, ["a.py", "good.py"]);
+    assert_eq!(source_tree.entries("src").0, ["a.py", "good.py"]);
 }

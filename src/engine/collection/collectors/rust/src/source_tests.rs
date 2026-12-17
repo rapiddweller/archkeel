@@ -13,9 +13,9 @@ use super::*;
 fn invalid_utf8_names_the_file_instead_of_replacing_bytes() {
     let root = Tree::new(&[("bad.rs", "")]);
     std::fs::write(root.root.join("bad.rs"), b"fn f() {} //\xff").unwrap();
-    let mut snapshot = Snapshot::new(&root.path());
+    let mut source_tree = SourceTree::new(&root.path());
     assert_eq!(
-        read_text(&mut snapshot, "bad.rs").unwrap_err(),
+        read_text(&mut source_tree, "bad.rs").unwrap_err(),
         "File is not valid UTF-8: bad.rs"
     );
 }
@@ -30,12 +30,12 @@ fn walks_sorted_files_and_skips_the_build_output_and_hidden_directories() {
         (".hidden/h.rs", ""),
         ("a/y.txt", ""),
     ]);
-    let mut snapshot = Snapshot::new(&root.path());
+    let mut source_tree = SourceTree::new(&root.path());
     assert_eq!(
-        walk(&mut snapshot, "").0,
+        walk(&mut source_tree, "").0,
         ["Cargo.toml", "a/x.rs", "a/y.txt", "b.rs"]
     );
-    assert_eq!(walk(&mut snapshot, "a").0, ["a/x.rs", "a/y.txt"]);
+    assert_eq!(walk(&mut source_tree, "a").0, ["a/x.rs", "a/y.txt"]);
 }
 
 #[test]
@@ -45,9 +45,9 @@ fn a_module_directory_named_target_is_read_like_any_other() {
         ("src/target/mod.rs", ""),
         ("src/target/arm.rs", ""),
     ]);
-    let mut snapshot = Snapshot::new(&root.path());
+    let mut source_tree = SourceTree::new(&root.path());
     assert_eq!(
-        walk(&mut snapshot, "").0,
+        walk(&mut source_tree, "").0,
         ["src/lib.rs", "src/target/arm.rs", "src/target/mod.rs"]
     );
 }
@@ -63,16 +63,16 @@ fn a_directory_that_holds_a_cargo_marker_is_build_output_wherever_it_is() {
         ("src/target/CACHEDIR.TAG", ""),
         ("src/target/z.rs", ""),
     ]);
-    let mut snapshot = Snapshot::new(&root.path());
-    assert_eq!(walk(&mut snapshot, "").0, ["src/lib.rs"]);
+    let mut source_tree = SourceTree::new(&root.path());
+    assert_eq!(walk(&mut source_tree, "").0, ["src/lib.rs"]);
 }
 
 #[test]
 fn a_read_gives_the_text_and_a_failed_read_names_its_file() {
     let root = Tree::new(&[("a.rs", "fn a() {}")]);
-    let mut snapshot = Snapshot::new(&root.path());
-    assert_eq!(read_text(&mut snapshot, "a.rs").unwrap(), "fn a() {}");
-    let reason = read_text(&mut snapshot, "none.rs").unwrap_err();
+    let mut source_tree = SourceTree::new(&root.path());
+    assert_eq!(read_text(&mut source_tree, "a.rs").unwrap(), "fn a() {}");
+    let reason = read_text(&mut source_tree, "none.rs").unwrap_err();
     assert!(reason.ends_with(": none.rs"), "{reason}");
 }
 
@@ -84,10 +84,10 @@ fn a_file_over_the_limit_gives_the_reason_of_the_snapshot_crate() {
         .open(root.root.join("big.rs"))
         .unwrap();
     big.set_len(archkeel_source::MAX_FILE_BYTES + 1).unwrap();
-    let mut snapshot = Snapshot::new(&root.path());
-    let reason = read_text(&mut snapshot, "big.rs").unwrap_err();
-    assert_eq!(reason, snapshot.size_gap("big.rs").unwrap());
-    assert!(snapshot.inputs(|_, _, _| ()).is_empty());
+    let mut source_tree = SourceTree::new(&root.path());
+    let reason = read_text(&mut source_tree, "big.rs").unwrap_err();
+    assert_eq!(reason, source_tree.size_gap("big.rs").unwrap());
+    assert!(source_tree.inputs(|_, _, _| ()).is_empty());
 }
 
 #[cfg(unix)]
@@ -101,21 +101,21 @@ fn a_link_that_stays_inside_is_followed_and_a_path_that_leaves_the_snapshot_is_n
     link(root.root.join("real.rs"), "inside.rs");
     link(outside.root.join("secret.rs"), "leak.rs");
     link(outside.root.clone(), "linkdir");
-    let mut snapshot = Snapshot::new(&root.path());
-    assert_eq!(read_text(&mut snapshot, "inside.rs").unwrap(), "x");
+    let mut source_tree = SourceTree::new(&root.path());
+    assert_eq!(read_text(&mut source_tree, "inside.rs").unwrap(), "x");
     for rel in ["leak.rs", "linkdir/secret.rs"] {
-        assert!(read_text(&mut snapshot, rel).is_err(), "{rel}");
-        assert!(!snapshot.is_file(rel));
+        assert!(read_text(&mut source_tree, rel).is_err(), "{rel}");
+        assert!(!source_tree.is_file(rel));
     }
-    assert!(!snapshot.is_dir("linkdir"));
-    let listed = walk(&mut snapshot, "").0;
+    assert!(!source_tree.is_dir("linkdir"));
+    let listed = walk(&mut source_tree, "").0;
     assert_eq!(listed, ["dir/in.rs", "inside.rs", "real.rs"]);
-    assert!(snapshot
+    assert!(source_tree
         .inputs(|path, _, _| path.contains("secret"))
         .iter()
         .all(|found| !found));
     // The escape is a problem, and the collector turns each problem into a gap.
-    assert!(!snapshot.problems.is_empty());
+    assert!(!source_tree.problems.is_empty());
 }
 
 #[cfg(unix)]
@@ -123,8 +123,8 @@ fn a_link_that_stays_inside_is_followed_and_a_path_that_leaves_the_snapshot_is_n
 fn a_link_loop_inside_the_snapshot_is_walked_once() {
     let root = Tree::new(&[("a/x.rs", "")]);
     std::os::unix::fs::symlink(&root.root, root.root.join("a/up")).unwrap();
-    let mut snapshot = Snapshot::new(&root.path());
-    assert_eq!(walk(&mut snapshot, "").0, ["a/x.rs"]);
+    let mut source_tree = SourceTree::new(&root.path());
+    assert_eq!(walk(&mut source_tree, "").0, ["a/x.rs"]);
 }
 
 #[test]
@@ -132,8 +132,8 @@ fn a_directory_below_the_depth_limit_is_listed_as_not_entered() {
     let deep = vec!["d"; 130].join("/");
     let file = format!("{deep}/x.rs");
     let root = Tree::new(&[("a.rs", ""), (file.as_str(), "")]);
-    let mut snapshot = Snapshot::new(&root.path());
-    let (files, not_entered) = walk(&mut snapshot, "");
+    let mut source_tree = SourceTree::new(&root.path());
+    let (files, not_entered) = walk(&mut source_tree, "");
     assert_eq!(files, ["a.rs"]);
     assert_eq!(not_entered, [vec!["d"; 129].join("/")]);
 }
@@ -144,8 +144,8 @@ fn a_link_below_the_depth_limit_does_not_hide_its_target_from_a_later_visit() {
     let deep = vec!["a"; 128].join("/");
     let root = Tree::new(&[("z/x.rs", ""), (format!("{deep}/y.rs").as_str(), "")]);
     std::os::unix::fs::symlink(root.root.join("z"), root.root.join(&deep).join("link")).unwrap();
-    let mut snapshot = Snapshot::new(&root.path());
-    let (files, not_entered) = walk(&mut snapshot, "");
+    let mut source_tree = SourceTree::new(&root.path());
+    let (files, not_entered) = walk(&mut source_tree, "");
     assert!(files.contains(&"z/x.rs".to_owned()));
     assert_eq!(not_entered, [format!("{deep}/link")]);
 }
