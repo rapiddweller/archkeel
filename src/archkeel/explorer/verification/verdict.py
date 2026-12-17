@@ -224,9 +224,12 @@ def stored_verdict(db: sqlite3.Connection) -> tuple[str, int, int, int, str | No
 
 
 def _scope(db: sqlite3.Connection) -> Row:
-    """The test sources that the scan left out; a snapshot of an older format says nothing."""
+    """State the test-source scope: what the scan left out, none, or that the snapshot is silent."""
     if not has_table(db, "excluded"):
-        return {"excluded_sources": None}
+        return {
+            "excluded_sources": None,
+            "scope": "This snapshot does not record its excluded test sources.",
+        }
     total = _count(db, "excluded")
     shown = [
         str(row[0])[:_TEXT_CHARS]
@@ -239,7 +242,7 @@ def _scope(db: sqlite3.Connection) -> Row:
         "excluded_sources": total,
         "excluded_paths": shown,
         "excluded_paths_cut": len(shown) < total,
-        "scope": "The verification snapshot excludes these test sources.",
+        "scope": f"The verification snapshot excludes {'these' if total else 'no'} test sources.",
     }
 
 
