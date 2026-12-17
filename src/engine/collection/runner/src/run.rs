@@ -283,7 +283,7 @@ mod source_port_tests {
             .err()
             .expect("a reply for another snapshot must be refused");
         assert_eq!(refusal.part, "collector");
-        assert!(refusal.reason.contains("source"));
+        assert!(refusal.reason.contains("snapshot"));
         let mut alternate_scope = reply.clone();
         alternate_scope.facts.source.scope = vec!["other".to_owned()];
         alternate_scope.facts.inputs[0].path = "other/deployment.yaml".to_owned();
