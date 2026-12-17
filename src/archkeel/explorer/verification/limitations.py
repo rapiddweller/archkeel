@@ -10,6 +10,7 @@ producer of the run records limitations. An older frame or a producer that does 
 `recorded` false.
 """
 
+import hashlib
 import json
 import sqlite3
 from collections.abc import Mapping
@@ -38,8 +39,7 @@ def read_limitations(
     cause = text_arg(args, "cause", "")
     limit = number_arg(args, "limit", 25, 100)
     cursor = text_arg(args, "cursor", "")
-    if cursor and not (cursor.isascii() and cursor.isdecimal() and int(cursor) < _MAX_KEY):
-        raise ValueError("invalid cursor")
+    after = _after(cursor, _scope(snap, cause))
     header = {"snapshot": snap, **snapshot_freshness(db, root, current, digests)}
     if not has_table(db, "frame"):
         return bounded(
@@ -53,9 +53,10 @@ def read_limitations(
     fetched = db.execute(
         f"SELECT entry.key,entry.value {_FROM} WHERE entry.key>? {where} "
         "ORDER BY entry.key LIMIT ?",
-        (int(cursor) if cursor else -1, *params, limit + 1),
+        (after, *params, limit + 1),
     ).fetchall()
     items: list[Row] = []
+    last = -1
     size = len(json.dumps(header))
     for key, body in fetched[:limit]:
         item = _item(key, json.loads(body))
@@ -64,16 +65,39 @@ def read_limitations(
         if items and size > ANSWER_BYTES - 400:
             break
         items.append(item)
+        last = key
     more = len(items) < len(fetched)
     return bounded(
         header
         | {"frame": True, "recorded": recorded, "total": total, "shown": len(items)}
         | {"absence_proven": recorded and total == 0, "items": items}
-        | {"truncated": more, "next_cursor": str(items[-1]["index"]) if more and items else None}
+        | {
+            "truncated": more,
+            "next_cursor": _cursor(last, snap, cause) if more else None,
+        }
     )
 
 
 _END: Row = {"truncated": False, "next_cursor": None}
+
+
+def _scope(snap: str, cause: str) -> str:
+    """A cursor holds only an index, so it is bound to the snapshot and the filter that made it."""
+    return hashlib.sha256(f"{snap}\0{cause}".encode()).hexdigest()[:16]
+
+
+def _cursor(index: int, snap: str, cause: str) -> str:
+    return f"{index}.{_scope(snap, cause)}"
+
+
+def _after(cursor: str, scope: str) -> int:
+    """The index that a cursor continues after, or -1 for the first page."""
+    if not cursor:
+        return -1
+    index, _, tag = cursor.partition(".")
+    if not (index.isascii() and index.isdecimal() and int(index) < _MAX_KEY and tag == scope):
+        raise ValueError("invalid cursor")
+    return int(index)
 
 
 def _item(index: int, body: Row) -> Row:

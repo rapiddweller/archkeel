@@ -74,8 +74,21 @@ def test_absence_is_proven_only_when_every_producer_records_limitations() -> Non
 
 
 def test_a_cursor_above_the_integer_range_is_refused() -> None:
+    db = _db([_limitation(1)])
+    tag = _ask(_db([_limitation(n) for n in range(3)]), limit=1)["next_cursor"].split(".")[1]
     with pytest.raises(ValueError, match="cursor"):
-        _ask(_db([_limitation(1)]), cursor=str(2**63))
+        _ask(db, cursor=f"{2**63}.{tag}")
+
+
+def test_a_cursor_is_bound_to_its_snapshot_and_its_filter() -> None:
+    rows = [_limitation(n, "diagnostic" if n % 2 else "compiler_input") for n in range(6)]
+    db = _db(rows)
+    cursor = _ask(db, limit=1)["next_cursor"]
+    assert _ask(db, limit=1, cursor=cursor)["items"]
+    with pytest.raises(ValueError, match="cursor"):
+        _ask(db, limit=1, cursor=cursor, cause="diagnostic")
+    with pytest.raises(ValueError, match="cursor"):
+        read_limitations(db, Path("."), {"limit": 1, "cursor": cursor}, "other", None)
 
 
 def test_the_byte_budget_cuts_a_page_and_the_cursor_still_reaches_every_row() -> None:

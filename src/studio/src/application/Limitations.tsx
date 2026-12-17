@@ -33,9 +33,11 @@ export function Limitations({ snapshot }: { snapshot: string }) {
     return () => { generation.current++; };
   }, [snapshot]);  // eslint-disable-line react-hooks/exhaustive-deps
   if (error) return <p role="status">Limitations unavailable. {error}</p>;
-  if (!recorded) return <p role="status">Limitations are not recorded for this snapshot. This is not a proof that none exist.</p>;
-  if (total === 0) return null;
+  const notice = recorded ? null : <p role="status">
+    Not every collector records limitations for this snapshot. An empty list is not a proof that none exist.</p>;
+  if (total === 0) return notice;
   return <section aria-label="Limitations">
+    {notice}
     <h3>Limitations ({rows.length} of {total})</h3>
     <p>What the collectors could not state. They hold no rule and change no verdict.</p>
     <ul>{rows.map(row => <li key={row.index}>
