@@ -15,6 +15,7 @@ import json
 from pathlib import Path
 
 import pytest
+from contract_tree import grants, node, operations, provides
 from corpus_support import commit_tree
 from test_cli_core_only_scan import command
 from test_cli_core_uml_review import (
@@ -29,7 +30,6 @@ from test_cli_core_uml_review import (
     ts,
     uml_row,
 )
-from v6_tree import grants, node, operations, provides
 
 LAZY = {
     "t-dyn-mod": "export const one = import('../b/t');\n",

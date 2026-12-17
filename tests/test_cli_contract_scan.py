@@ -14,8 +14,8 @@ import sys
 from pathlib import Path
 
 import pytest
+from contract_projects import project, rule
 from core_support import run
-from v6_projects import project, rule
 
 from archkeel.cli import core_only
 

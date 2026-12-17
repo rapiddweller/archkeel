@@ -22,7 +22,7 @@ def test_typescript_test_file(test_file: Path, tmp_path: Path) -> None:
 def test_the_glob_finds_the_known_files() -> None:
     # A rename or a move that hides a file from the glob fails here, not silently.
     assert {path.name for path in FILES} >= {
-        "design_declared_v6.test.ts",
+        "design_declared_interfaces.test.ts",
         "design_interface_projection.test.ts",
         "workspace_selection.test.ts",
     }

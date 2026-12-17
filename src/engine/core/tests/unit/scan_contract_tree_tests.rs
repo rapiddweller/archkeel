@@ -462,8 +462,8 @@ fn typescript_signature_conformity_covers_pass_fail_unknown_and_retires_s8_holds
     assert_eq!(unknown["rules"]["SIG"][1], "UNKNOWN", "{unknown}");
 }
 
-#[path = "scan_v6_literals_tests.rs"]
+#[path = "scan_contract_tree_literals_tests.rs"]
 mod literals;
 
-#[path = "scan_v6_facade_tests.rs"]
+#[path = "scan_contract_tree_facade_tests.rs"]
 mod facade;

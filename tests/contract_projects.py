@@ -4,7 +4,7 @@
 """Small Python, Dart and TypeScript repositories with a marker-6 contract tree.
 
 Consumer: the tests that decide one rule or one window over a few files, with no component
-structure of their own. The tree comes from `v6_tree`; this module adds the project files of a
+structure of their own. The tree comes from `contract_tree`; this module adds the project files of a
 language and the commit. A test that needs components passes `nodes`: a directory and its node.
 """
 
@@ -15,8 +15,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+from contract_tree import node, write_tree
 from corpus_support import commit_tree
-from v6_tree import node, write_tree
 
 CONTRACT = ".archkeel.json"
 PROVENANCE = ["README.md"]

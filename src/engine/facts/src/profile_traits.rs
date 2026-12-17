@@ -210,7 +210,7 @@ impl Profile {
     /// So an import that names a whole module binds no name of it, and the interface rule judges
     /// the uses. A TypeScript namespace object is a value: a use through it is no record, so its
     /// import stays the one place to judge. Python records a name row for a read through a module
-    /// object (`m.name` gives `module:name`, plant in `tests/test_cli_v6_python_door_granularity.py`);
+    /// object (`m.name` gives `module:name`, plant in `tests/test_cli_contract_python_door_granularity.py`);
     /// the flag is false because the import of the module object stays a row of its own.
     pub fn namespace_uses_recorded(self) -> bool {
         match self {

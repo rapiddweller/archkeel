@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 
 import pytest
-from test_e2e_v6_workflow import (
+from test_e2e_workflow import (
     SCAN,
     Shop,
     install,  # noqa: F401

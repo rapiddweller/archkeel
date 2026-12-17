@@ -435,7 +435,7 @@ pub(crate) struct ChildScan {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub(crate) enum Marker {
     #[serde(rename = "archkeel-contract-6")]
-    V6,
+    Current,
 }
 
 macro_rules! node {

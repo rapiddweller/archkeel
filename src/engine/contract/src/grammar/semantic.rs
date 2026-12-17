@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::grammar::node::{DataType, EnumValue, Operation, Signature};
-use crate::grammar::parse::Node6;
+use crate::grammar::parse::NodeDocument;
 use crate::grammar::parts::Parts;
 pub(crate) use crate::grammar::parts::{parts, Entry};
 use crate::grammar::projection::{held, LIFECYCLE_CAPABILITY};
@@ -364,7 +364,7 @@ fn path_within_dir(dir: &str, raw: &str, strictly_inside: bool) -> bool {
 /// and must stay inside the child component's own directory.
 fn child_scan_scope(entries: &[Entry<'_>]) -> Result<(), Finding> {
     for entry in entries {
-        let Node6::Child(child) = entry.node else {
+        let NodeDocument::Child(child) = entry.node else {
             continue;
         };
         let Some(scan) = &child.scan else {

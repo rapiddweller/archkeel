@@ -8,10 +8,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from contract_projects import rule
+from contract_tree import grants, node, provides, write_tree
 from corpus_support import commit_tree
 from test_cli_core_only_scan import command
-from v6_projects import rule
-from v6_tree import grants, node, provides, write_tree
 
 from archkeel.exchange.core_frame import CoreError, read_frame
 from archkeel.exchange.core_json import CoreExit

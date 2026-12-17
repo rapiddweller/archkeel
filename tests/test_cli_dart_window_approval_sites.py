@@ -5,11 +5,11 @@
 
 from pathlib import Path
 
+from contract_projects import approve, project
 from corpus_support import commit_tree
 from test_cli_exact_runtime_window_approval import RULE, _sites
 from test_cli_native_dart_imports import BASE as DART_BASE
 from test_cli_native_python_imports import verdict
-from v6_projects import approve, project
 
 
 def test_dart_two_calls_on_one_line_need_two_approvals(release_core: Path, tmp_path: Path) -> None:

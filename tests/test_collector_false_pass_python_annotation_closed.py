@@ -18,6 +18,7 @@ import textwrap
 from pathlib import Path
 
 import pytest
+from contract_projects import approve
 from core_support import runtime_status
 from python_annotation_binding_plants import BINDING_PLANTS
 from python_annotation_class_plants import CLASS_PLANTS
@@ -26,7 +27,6 @@ from rust_repository import rule
 from test_cli_exact_runtime_window_approval import _sites
 from test_collector_false_pass_python_annotation_routes import _counter
 from test_collector_false_pass_python_trojan_attribute import _verdict
-from v6_projects import approve
 
 pytestmark = pytest.mark.skipif(shutil.which("python3.12") is None, reason="Python is the oracle")
 

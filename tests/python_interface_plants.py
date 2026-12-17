@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from v6_tree import node, write_tree
+from contract_tree import node, write_tree
 
 GRAPH = "# Target\n\n<!-- archkeel-component-graph -->\n```mermaid\ngraph TD\n    root\n```\n"
 LIB = "src/app/lib/__init__.py"

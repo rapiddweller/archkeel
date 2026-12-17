@@ -13,9 +13,9 @@ import json
 from pathlib import Path
 
 import pytest
+from contract_projects import project, rule
+from contract_tree import node
 from test_cli_core_only_scan import command
-from v6_projects import project, rule
-from v6_tree import node
 
 CODE = "from pathlib import Path\n\ndef use(path: Path) -> Path:\n    return path\n"
 SAME_SPELLING = "from app.other import Path\n\ndef use(path: Path) -> Path:\n    return path\n"

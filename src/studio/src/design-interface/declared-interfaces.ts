@@ -85,14 +85,14 @@ function dataTypeOf(type: DataType, interfaceId: string, referencedBy: readonly 
   return { ...base, kind: type.kind };
 }
 
-export interface V6Skipped {
+export interface SkippedEntries {
   /** Entries of `provides` or `types` that the generated validator refused. Each is named once. */
   refused: readonly string[];
 }
 
-export interface V6Projection {
+export interface DeclaredInterfaces {
   interfaces: readonly DesignInterface[];
-  skipped: V6Skipped;
+  skipped: SkippedEntries;
 }
 
 // `null`: the key is absent (no entries). `"refused"`: the key is present and holds no list, so the projection is
@@ -191,7 +191,7 @@ function declaredConsumers(
   return new Map([...consumers].map(([key, byConsumer]) => [key, [...byConsumer.values()]]));
 }
 
-export function interfacesFromDocuments(documents: ReadonlyMap<string, ContractNodeView>): V6Projection {
+export function interfacesFromDocuments(documents: ReadonlyMap<string, ContractNodeView>): DeclaredInterfaces {
   const refused: string[] = [];
   const parsed = [...documents].filter(([, view]) => view.node !== null)
     .map(([componentId, view]) => parse(componentId, view, refused));

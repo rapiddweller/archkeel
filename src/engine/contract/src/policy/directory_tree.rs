@@ -10,7 +10,7 @@ use crate::canonical::canonical_digest;
 use crate::contract::{check_rule_components, rule_declaration_ids};
 use crate::document::Contract;
 use crate::error::{invalid, ParseError, Parsed};
-use crate::grammar::parse::{parse_node6, Node6};
+use crate::grammar::parse::{parse_node_document, NodeDocument};
 use crate::grammar::projection::{grants, project, surface, NodeRead, Surface};
 use crate::grammar::semantic::{check, holds, parts, Entry};
 use crate::graph::check_declared_graph;
@@ -45,8 +45,8 @@ pub fn assemble_directory_tree(reader: &impl TreeReader) -> Result<ContractTree,
         .read(NODE_FILE)
         .map_err(|failure| read_error(NODE_FILE, failure))?
         .ok_or(TreeError::MissingRoot)?;
-    let mut v6 = Vec::new();
-    let root = parse_node(&bytes, true, NODE_FILE, &mut v6)
+    let mut documents = Vec::new();
+    let root = parse_node(&bytes, true, NODE_FILE, &mut documents)
         .map_err(|error| node_error(NODE_FILE, error))?;
     let digest = ContractDigest::of_bytes(&bytes);
     let located = locate(
@@ -57,9 +57,9 @@ pub fn assemble_directory_tree(reader: &impl TreeReader) -> Result<ContractTree,
         String::new(),
     );
     let mut nodes = vec![located];
-    let excluded = excluded(&v6);
-    let skipped = walk(reader, &mut nodes, &mut v6, &excluded)?;
-    resolve_v6(&mut nodes, &v6)?;
+    let excluded = excluded(&documents);
+    let skipped = walk(reader, &mut nodes, &mut documents, &excluded)?;
+    resolve_grants(&mut nodes, &documents)?;
     let root_ids = rule_declaration_ids(root.declarations.as_ref(), &root.rules);
     check_references(&nodes, &root_ids)?;
 
@@ -91,7 +91,7 @@ pub fn assemble_directory_tree(reader: &impl TreeReader) -> Result<ContractTree,
         Some(ContractRevision::from_digests(files)),
     );
     check_policy(tree.comparison()).map_err(|error| node_error(NODE_FILE, error))?;
-    let entries: Vec<Entry<'_>> = v6
+    let entries: Vec<Entry<'_>> = documents
         .iter()
         .map(|(file, node, _)| Entry { file, node })
         .collect();
@@ -109,7 +109,7 @@ pub fn assemble_directory_tree(reader: &impl TreeReader) -> Result<ContractTree,
         .clone_from(&tree.declared_constants);
     tree.excluded = excluded.into_iter().collect();
     tree.skipped_node_files = skipped;
-    tree.documents = v6
+    tree.documents = documents
         .into_iter()
         .map(|(file, _, document)| (file, document))
         .collect();
@@ -119,7 +119,7 @@ pub fn assemble_directory_tree(reader: &impl TreeReader) -> Result<ContractTree,
 fn walk(
     reader: &impl TreeReader,
     nodes: &mut Vec<LocatedComponent>,
-    v6: &mut Vec<(String, Node6, serde_json::Value)>,
+    documents: &mut Vec<(String, NodeDocument, serde_json::Value)>,
     excluded: &BTreeSet<String>,
 ) -> Result<usize, TreeError> {
     let mut pending = Vec::new();
@@ -136,8 +136,8 @@ fn walk(
             if nodes.len() == MAX_DIRECTORY_FILES {
                 return Err(read_error(&file, ReadFailure::TooMany));
             }
-            let node =
-                parse_node(&bytes, false, &file, v6).map_err(|error| node_error(&file, error))?;
+            let node = parse_node(&bytes, false, &file, documents)
+                .map_err(|error| node_error(&file, error))?;
             let digest = ContractDigest::of_bytes(&bytes);
             let located = locate(node.component, dir.path.clone(), file, digest, dir.owner);
             dir.owner = located.key.clone();
@@ -156,40 +156,40 @@ fn walk(
 }
 
 /// Read one marker-6 node. It is kept for the semantic checks and read as a component with its grants still
-/// open; `resolve_v6` closes them (AD-3405). Another marker is refused by the typed reader.
+/// open; `resolve_grants` closes them (AD-3405). Another marker is refused by the typed reader.
 fn parse_node(
     bytes: &[u8],
     root: bool,
     file: &str,
-    v6: &mut Vec<(String, Node6, serde_json::Value)>,
+    documents: &mut Vec<(String, NodeDocument, serde_json::Value)>,
 ) -> Result<NodeRead, ParseError> {
-    let node = parse_node6(bytes, root)?;
+    let node = parse_node_document(bytes, root)?;
     let read = project(&node)?;
     // The document is the typed node, serialized: the normalized form of what the reader accepted.
     let document = serde_json::to_value(&node).map_err(|error| invalid(error.to_string()))?;
-    v6.push((file.to_owned(), node, document));
+    documents.push((file.to_owned(), node, document));
     Ok(read)
 }
 
 /// Check the marker-6 nodes against each other (SM1 to SM3) and give each grant the permission of
 /// its provider's surface.
-fn resolve_v6(
+fn resolve_grants(
     nodes: &mut [LocatedComponent],
-    v6: &[(String, Node6, serde_json::Value)],
+    documents: &[(String, NodeDocument, serde_json::Value)],
 ) -> Result<(), TreeError> {
-    let entries: Vec<Entry<'_>> = v6
+    let entries: Vec<Entry<'_>> = documents
         .iter()
         .map(|(file, node, _)| Entry { file, node })
         .collect();
     check(&entries).map_err(|finding| node_error(&finding.file, invalid(finding.message)))?;
-    let surfaces: BTreeMap<String, Surface> = v6
+    let surfaces: BTreeMap<String, Surface> = documents
         .iter()
         .map(|(_, node, _)| {
             let own = parts(node);
             (own.id.to_owned(), surface(&own))
         })
         .collect();
-    for (file, node, _) in v6 {
+    for (file, node, _) in documents {
         let requires = grants(node, &surfaces).map_err(|error| node_error(file, error))?;
         if let Some(located) = nodes.iter_mut().find(|located| &located.file == file) {
             located.component.requires = requires;
@@ -289,9 +289,9 @@ fn excluded_node(reader: &impl TreeReader, directory: &str) -> Result<bool, Tree
 }
 
 /// The directories that the root `scan.exclude` takes out of the node walk. The code scan does not read this list.
-fn excluded(v6: &[(String, Node6, serde_json::Value)]) -> BTreeSet<String> {
-    match v6.first() {
-        Some((_, Node6::Root(root), _)) => root
+fn excluded(documents: &[(String, NodeDocument, serde_json::Value)]) -> BTreeSet<String> {
+    match documents.first() {
+        Some((_, NodeDocument::Root(root), _)) => root
             .scan
             .iter()
             .filter_map(|scan| scan.exclude.as_ref())
@@ -429,5 +429,5 @@ mod tests;
 #[path = "../../tests/unit/policy/directory_tree_exclude_tests.rs"]
 mod exclude_tests;
 #[cfg(test)]
-#[path = "../../tests/unit/policy/directory_tree6_tests.rs"]
-mod tests6;
+#[path = "../../tests/unit/policy/directory_tree_semantic_tests.rs"]
+mod semantic_tests;

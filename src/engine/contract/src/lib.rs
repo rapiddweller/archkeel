@@ -44,7 +44,7 @@ mod node;
 pub use grammar::declarations::{
     DeclaredConstant, DeclaredField, DeclaredTypeKind, DeclaredTypeSpec, DeclaredVariant, MemberUse,
 };
-pub use grammar::parse::NODE6_SCHEMA;
+pub use grammar::parse::NODE_SCHEMA;
 pub use grammar::projection::SIGNATURE_CAPABILITY;
 pub use grammar::semantic::Hold;
 pub use grammar::signatures::{DeclaredParameter, DeclaredSignature, DeclaredType};

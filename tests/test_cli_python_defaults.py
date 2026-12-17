@@ -6,11 +6,11 @@
 from pathlib import Path
 
 import pytest
+from contract_projects import PYTHON_DEFAULTS, project, rule
 from corpus_support import commit_tree
 from test_cli_core_only_scan import command
 from test_cli_native_python_imports import edit_json, rows, verdict
 from test_explorer_review_query import make_repo, provider_ops, req, scan_repo
-from v6_projects import PYTHON_DEFAULTS, project, rule
 
 from archkeel.explorer.query.dispatch import query
 

@@ -12,12 +12,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from contract_projects import project
+from contract_projects import rule as contract_rule
+from contract_tree import node
 from rust_repository import component, repository
 from rust_repository import rule as crate_rule
 from test_cli_core_only_scan import command
-from v6_projects import project
-from v6_projects import rule as v6_rule
-from v6_tree import node
 
 CLIENT = "app.src.client.client_x2e_ts"
 API = "app.src.service.api_x2e_ts"
@@ -36,7 +36,7 @@ ROOT_NODE = ".archkeel.json"
 def forbid(**fields: Any) -> dict[str, Any]:
     """The rule that forbids `client` the module `impl`, type imports included."""
     return {
-        **v6_rule("FORBID", "forbidden_dependency"),
+        **contract_rule("FORBID", "forbidden_dependency"),
         "source": CLIENT,
         "target": IMPL,
         "include_type_checking": True,
@@ -61,7 +61,7 @@ def scan(
     module that `service` publishes and `grant` the module that the interface rule lets reach
     `impl` as a module object.
     """
-    rule = v6_rule("INTERFACE", "interface_boundary")
+    rule = contract_rule("INTERFACE", "interface_boundary")
     if grant:
         rule["module_object_grants"] = [{"source_module": MODULES[grant], "target_module": IMPL}]
     project(

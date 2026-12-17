@@ -5,7 +5,7 @@
 //! The contract tree of the `Contract` request: a refused tree is a named state, no partial tree is ever used,
 //! and a UML target carries its comparison need (AD-3405). The hostile shapes of a tree (path escape, depth,
 //! file count, duplicate id, unreadable directory, a node of another marker) are refused by the reader of the
-//! contract crate (`policy::directory_tree_tests`, `policy::directory_tree6_tests`).
+//! contract crate (`policy::directory_tree_tests`, `policy::directory_tree_semantic_tests`).
 
 use serde_json::{json, Value};
 

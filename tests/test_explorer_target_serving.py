@@ -223,7 +223,7 @@ def test_studio_dot_discovers_sources_and_only_serves_target_on_request(
     assert observed["overview"]["artifact"]["kind"] == "discovery"
 
 
-def test_studio_target_refuses_an_invalid_v6_contract(
+def test_studio_target_refuses_an_invalid_contract_tree(
     tmp_path: Path, release_core: Path, monkeypatch, capsys
 ) -> None:
     monkeypatch.chdir(tmp_path)

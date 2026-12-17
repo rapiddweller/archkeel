@@ -5,7 +5,7 @@
 //! `scan.exclude` of the root node: the node walk skips the listed directories and never hides a component of the
 //! tree.
 
-use super::tests6::{node, refusal, repo};
+use super::semantic_tests::{node, refusal, repo};
 use super::*;
 use serde_json::{json, Value};
 

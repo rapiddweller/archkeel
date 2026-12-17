@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 use super::*;
-use crate::{ErrorKind, NODE6_SCHEMA};
+use crate::{ErrorKind, NODE_SCHEMA};
 use serde_json::{json, Value};
 
 #[derive(Default)]
@@ -28,7 +28,7 @@ impl TreeReader for MemoryTree {
 
 fn node(id: &str) -> Value {
     json!({
-        "schema": NODE6_SCHEMA,
+        "schema": NODE_SCHEMA,
         "id": id,
         "responsibilities": ["Own its directory."],
         "forbidden_responsibilities": []

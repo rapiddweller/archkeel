@@ -73,7 +73,7 @@ impl ContractStore for Memory {
 }
 
 pub(super) fn node(id: &str) -> Vec<u8> {
-    json!({"schema": NODE6_SCHEMA, "id": id, "responsibilities": ["Own its directory."]})
+    json!({"schema": NODE_SCHEMA, "id": id, "responsibilities": ["Own its directory."]})
         .to_string()
         .into_bytes()
 }
@@ -81,7 +81,7 @@ pub(super) fn node(id: &str) -> Vec<u8> {
 pub(super) fn repository(refuse: Option<&'static str>) -> Memory {
     let mut files = BTreeMap::new();
     files.insert(NODE_FILE.to_owned(), node("app"));
-    let mut eval = json!({"schema": NODE6_SCHEMA, "id": "eval", "responsibilities": ["Decide."]});
+    let mut eval = json!({"schema": NODE_SCHEMA, "id": "eval", "responsibilities": ["Decide."]});
     eval["provides"] = json!([{"id": "verdicts", "operations": [{"name": "decide", "binding": "archkeel_eval:decide"}]}]);
     files.insert(
         format!("native/eval/{NODE_FILE}"),

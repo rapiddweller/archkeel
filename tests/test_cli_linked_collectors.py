@@ -10,20 +10,20 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from contract_projects import project as contract_project
+from contract_projects import rule as contract_rule
 from core_support import HONEST, SUFFIX, _cargo, build_environment, case_root, copy_native, run
 from corpus_support import commit_tree
 from rust_repository import repository, rule
 from test_cli_core_only_scan import command
 from test_cli_native_dart_imports import BASE as DART
 from test_cli_native_python_imports import BASE as PYTHON
-from v6_projects import project as v6_project
-from v6_projects import rule as v6_rule
 
 from archkeel.cli import core_only
 from archkeel.exchange import native_scan
 from archkeel.exchange import scan as scan_request
 
-ASSIGN = v6_rule("ASSIGN", "complete_assignment", source="app")
+ASSIGN = contract_rule("ASSIGN", "complete_assignment", source="app")
 
 
 @pytest.mark.parametrize("language", ["python", "dart", "rust", "typescript"])
@@ -33,9 +33,9 @@ def test_core_alone_collects_each_language(
     binary = Path(shutil.copy2(release_core, tmp_path))
     project = tmp_path / "project"
     if language == "python":
-        root = v6_project(project, "python", PYTHON, rules=[ASSIGN])
+        root = contract_project(project, "python", PYTHON, rules=[ASSIGN])
     elif language == "dart":
-        root = v6_project(project, "dart", DART, rules=[ASSIGN])
+        root = contract_project(project, "dart", DART, rules=[ASSIGN])
     elif language == "rust":
         root = repository(
             project,

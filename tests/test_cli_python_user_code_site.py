@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from contract_projects import PYTHON_DEFAULTS
 from core_support import runtime_statuses
 from test_cli_core_only_scan import command
 from test_cli_core_uml_compare import module, target
@@ -28,7 +29,6 @@ from test_cli_python_trojan_horse_reach import (
     assert_doors_pass_with_open_windows,
     with_statement,
 )
-from v6_projects import PYTHON_DEFAULTS
 
 PREMISE = {
     "id": "P-USER",

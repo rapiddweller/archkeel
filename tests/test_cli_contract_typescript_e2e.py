@@ -10,9 +10,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from contract_projects import project, rule
+from contract_tree import node
 from core_support import run
-from v6_projects import project, rule
-from v6_tree import node
 
 from archkeel.cli import core_only
 from archkeel.exchange import scan as scan_request

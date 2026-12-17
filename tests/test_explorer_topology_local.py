@@ -11,10 +11,10 @@ from http.client import HTTPConnection
 from pathlib import Path
 
 import pytest
+from contract_tree import node
 from core_support import HONEST, case_root, run
 from corpus_support import Case, commit_tree, materialized
 from explorer_support import browser
-from v6_tree import node
 
 from archkeel.cli import core_only
 from archkeel.exchange import scan as scan_request

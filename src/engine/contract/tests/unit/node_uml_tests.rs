@@ -2,16 +2,16 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-use crate::grammar::parse::parse_node6;
-use crate::NODE6_SCHEMA;
+use crate::grammar::parse::parse_node_document;
+use crate::NODE_SCHEMA;
 use serde_json::{json, Value};
 
 fn roundtrip(node: &Value) {
-    let parsed = parse_node6(node.to_string().as_bytes(), true).unwrap();
+    let parsed = parse_node_document(node.to_string().as_bytes(), true).unwrap();
     let output = serde_json::to_value(&parsed).unwrap();
     assert_eq!(output, *node);
     assert_eq!(
-        parse_node6(output.to_string().as_bytes(), true).unwrap(),
+        parse_node_document(output.to_string().as_bytes(), true).unwrap(),
         parsed
     );
 }
@@ -19,7 +19,7 @@ fn roundtrip(node: &Value) {
 #[test]
 fn nested_uml_fields_keep_missing_null_empty_and_values() {
     let mut node = json!({
-        "schema": NODE6_SCHEMA, "id": "shop", "responsibilities": [],
+        "schema": NODE_SCHEMA, "id": "shop", "responsibilities": [],
         "forbidden_responsibilities": [], "declarations": {"uml": {
             "schema_version": "1.3.0", "entities": [{
                 "id": "thing", "kind": "class", "qualified_name": "shop.Thing",
@@ -57,7 +57,7 @@ fn nested_uml_fields_keep_missing_null_empty_and_values() {
     roundtrip(&node);
     for field in ["entities", "relationships", "scopes"] {
         let mut input = json!({
-            "schema": NODE6_SCHEMA, "id": "shop", "responsibilities": [],
+            "schema": NODE_SCHEMA, "id": "shop", "responsibilities": [],
             "forbidden_responsibilities": [], "declarations": {"uml": {
                 "schema_version": "1.3.0"
             }}
@@ -75,7 +75,7 @@ fn uml_rejects_bad_nested_field_types() {
         json!({"parameters": [{"name": "x", "extra": true}]}),
     ] {
         let node = json!({
-            "schema": NODE6_SCHEMA, "id": "shop", "responsibilities": [],
+            "schema": NODE_SCHEMA, "id": "shop", "responsibilities": [],
             "forbidden_responsibilities": [], "declarations": {"uml": {
                 "schema_version": "1.3.0", "entities": [{
                     "id": "thing", "kind": "class", "qualified_name": "shop.Thing",
@@ -83,6 +83,6 @@ fn uml_rejects_bad_nested_field_types() {
                 }]
             }}
         });
-        assert!(parse_node6(node.to_string().as_bytes(), true).is_err());
+        assert!(parse_node_document(node.to_string().as_bytes(), true).is_err());
     }
 }

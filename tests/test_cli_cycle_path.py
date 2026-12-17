@@ -14,11 +14,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from contract_projects import PYTHON_DEFAULTS, rule
+from contract_projects import project as contract_project
+from contract_tree import node
 from test_cli_core_only_scan import command
 from test_cli_native_python_imports import rows, verdict
-from v6_projects import PYTHON_DEFAULTS, rule
-from v6_projects import project as v6_project
-from v6_tree import node
 
 FILES = {
     "src/app/__init__.py": "import app.argument_markers\nimport app.build_tools\n",
@@ -39,7 +39,7 @@ def plant(root: Path) -> Path:
     nodes = {"src/app": node("root")} | {
         f"src/app/{name}": node(name) for name in ("argument_markers", "build_tools", "tools")
     }
-    return v6_project(
+    return contract_project(
         root, "python", FILES, rules=[rule("CYCLES", "no_component_cycles")], nodes=nodes
     )
 
@@ -86,7 +86,7 @@ def test_asymmetric_three_node_cycle_preserves_directed_order_in_text_and_json(
         "src/app/c/__init__.py": "import app.b\n",
     }
     nodes = {f"src/app/{name}": node(name) for name in ("a", "b", "c")}
-    root = v6_project(
+    root = contract_project(
         tmp_path, "python", files, rules=[rule("CYCLES", "no_component_cycles")], nodes=nodes
     )
     result = verdict(release_core, root)

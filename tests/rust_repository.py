@@ -15,9 +15,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from contract_tree import grants, node, operations, provides, write_tree
 from core_support import run
 from corpus_support import commit_tree
-from v6_tree import grants, node, operations, provides, write_tree
 
 from archkeel.cli import core_only
 

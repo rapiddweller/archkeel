@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from test_cli_v6_python_own_state_exposure import STORE, windows
+from test_cli_contract_python_own_state_exposure import STORE, windows
 
 METHOD = "class Local:\n    def patch(self, v):\n        self.page = v\n\n\n"
 CHANGE = "lambda self: 'secret'"

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """The vertical slice on the installed product: measure, design (MCP, Studio), implement, verify.
 
-The fixture `fixtures/e2e-v6-python` holds an unwanted dependency: `cli` reaches `app.lib.internal`.
+The fixture `fixtures/e2e-python` holds an unwanted dependency: `cli` reaches `app.lib.internal`.
 The steps, with the real Core, the real Writer and the installed wheel (`ARCHKEEL_E2E_WHEEL`):
 1 discover the code. 2 draft the Python skeleton into `--out`, then initialize the v6 tree
 with test rules through the Writer and measure the unwanted dependency (rule, file, line).
@@ -31,7 +31,7 @@ import pytest
 from explorer_authoring import Editor
 from explorer_support import browser
 from studio_dataset import READY
-from test_e2e_v6_workflow import (
+from test_e2e_workflow import (
     CLI_NODE,
     FIXTURE,
     GOOD_MAIN,

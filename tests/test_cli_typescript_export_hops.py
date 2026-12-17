@@ -12,10 +12,10 @@ import json
 from pathlib import Path
 
 import pytest
+from contract_projects import rule
+from contract_tree import node
 from test_collector_false_pass_sources import ROOT_NODE
 from ts_validate import _validate
-from v6_projects import rule
-from v6_tree import node
 
 USE = 'import * as ns from "../b/public";\nexport const a = ns;\n'
 NAMED = 'import { visible } from "../b/public";\nexport const a = visible;\n'

@@ -15,12 +15,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from contract_projects import PYTHON_DEFAULTS, rule
+from contract_projects import project as contract_project
+from contract_tree import node, provides
 from core_support import EMPTY_GRAPH
 from corpus_support import commit_tree
 from test_cli_core_only_scan import command
-from v6_projects import PYTHON_DEFAULTS, rule
-from v6_projects import project as v6_project
-from v6_tree import node, provides
 
 RULE = {"rationale": "Keep the boundary.", "provenance": ["p"], "decided_by": "architect"}
 COMPONENT = {
@@ -126,7 +126,7 @@ def project(
         for name, node_ in nodes.items()
         if any(w.startswith(name + "/") for w in written)
     }
-    tree = v6_project(
+    tree = contract_project(
         root,
         "python",
         written,
@@ -392,7 +392,7 @@ def session_project(tmp_path: Path, source: str, api: str = "app.io.api") -> Pat
             }
         ],
     )
-    return v6_project(
+    return contract_project(
         tmp_path,
         "python",
         files,

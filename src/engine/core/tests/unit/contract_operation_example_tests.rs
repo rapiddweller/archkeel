@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use std::fs;
 use std::path::PathBuf;
 
-const MAP_PAGE: &str = include_str!("../fixtures/v6_fixtures/map_page.json");
+const MAP_PAGE: &str = include_str!("../fixtures/map_page.json");
 
 struct Folder(PathBuf);
 

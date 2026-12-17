@@ -6,9 +6,9 @@
 from pathlib import Path
 
 import pytest
+from contract_projects import project, rule
+from contract_tree import node, provides
 from test_cli_native_python_imports import rows, verdict
-from v6_projects import project, rule
-from v6_tree import node, provides
 
 
 @pytest.mark.parametrize("guarded", [False, True])

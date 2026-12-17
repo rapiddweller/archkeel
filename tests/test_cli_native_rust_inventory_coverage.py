@@ -7,10 +7,10 @@ import json
 from pathlib import Path
 
 import pytest
+from contract_projects import approve
 from corpus_support import commit_tree
 from rust_repository import APP, BASE, CRATE_RULES, WORKSPACE, component, repository, rule, validate
 from rustc_dev_support import needs_rustc_dev, use_worker_facts_cache
-from v6_projects import approve
 
 pytestmark = needs_rustc_dev
 GAP = "pub fn invoke(callback: impl FnOnce()) { callback(); }\n"

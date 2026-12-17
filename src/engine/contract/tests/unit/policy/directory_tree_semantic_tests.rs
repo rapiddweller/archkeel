@@ -5,7 +5,7 @@
 //! Marker-6 assembly (S2a): the valid tree and one negative control for each semantic rule.
 
 use super::*;
-use crate::grammar::parse::NODE6_SCHEMA;
+use crate::grammar::parse::NODE_SCHEMA;
 use serde_json::{json, Value};
 
 #[derive(Default)]
@@ -36,7 +36,7 @@ impl TreeReader for Repo {
 }
 
 pub(super) fn node(id: &str) -> Value {
-    json!({"schema": NODE6_SCHEMA, "id": id, "responsibilities": ["Own its directory."]})
+    json!({"schema": NODE_SCHEMA, "id": id, "responsibilities": ["Own its directory."]})
 }
 
 fn provider(binding: Option<&str>) -> Value {
@@ -75,7 +75,7 @@ pub(super) fn refusal(root: Value, children: &[(&str, Value)]) -> String {
 }
 
 #[test]
-fn a_valid_v6_tree_gives_core_the_binding_of_the_operation_it_may_call() {
+fn a_valid_contract_tree_gives_core_the_binding_of_the_operation_it_may_call() {
     let tree = assemble_directory_tree(&repo(
         consumer(&["verdicts.decide"]),
         &[("eval", provider(Some("archkeel_eval:decide")))],
@@ -185,7 +185,7 @@ fn the_tree_exports_the_documents_as_read_and_names_its_holds() {
 #[test]
 fn information_loss_control_the_export_reads_back_to_the_same_typed_node_and_a_dropped_field_does_not(
 ) {
-    use crate::grammar::parse::parse_node6;
+    use crate::grammar::parse::parse_node_document;
     let mut eval = provider(Some("archkeel_eval:decide"));
     let operation = &mut eval["provides"][0]["operations"][0];
     operation["async"] = json!(true);
@@ -202,10 +202,10 @@ fn information_loss_control_the_export_reads_back_to_the_same_typed_node_and_a_d
         (format!("eval/{NODE_FILE}"), eval),
     ] {
         let root = file == NODE_FILE;
-        let kept = parse_node6(exported[&file].to_string().as_bytes(), root).unwrap();
+        let kept = parse_node_document(exported[&file].to_string().as_bytes(), root).unwrap();
         assert_eq!(
             kept,
-            parse_node6(source.to_string().as_bytes(), root).unwrap(),
+            parse_node_document(source.to_string().as_bytes(), root).unwrap(),
             "{file}"
         );
         for pointer in [
@@ -229,7 +229,7 @@ fn information_loss_control_the_export_reads_back_to_the_same_typed_node_and_a_d
             {
                 continue;
             }
-            let Ok(loss) = parse_node6(dropped.to_string().as_bytes(), root) else {
+            let Ok(loss) = parse_node_document(dropped.to_string().as_bytes(), root) else {
                 continue;
             };
             assert_ne!(
@@ -303,13 +303,13 @@ fn f1_each_dropped_field_alone_is_held() {
 
 #[test]
 fn f2_the_export_is_the_typed_document_and_the_serializer_is_stable() {
-    use crate::grammar::parse::parse_node6;
+    use crate::grammar::parse::parse_node_document;
     let mut eval = provider(Some("archkeel_eval:decide"));
     eval["provides"][0]["operations"][0]["signature"] =
         json!({"parameters": [], "returns": "unit"});
     let tree = tree_with(eval);
     let exported = &tree.documents()[&format!("eval/{NODE_FILE}")];
-    let typed = parse_node6(exported.to_string().as_bytes(), false).unwrap();
+    let typed = parse_node_document(exported.to_string().as_bytes(), false).unwrap();
     assert_eq!(serde_json::to_value(&typed).unwrap(), *exported);
 }
 
@@ -325,10 +325,10 @@ fn f5_a_grant_on_an_unbound_operation_is_refused() {
 
 #[test]
 fn sm20_two_nodes_in_one_directory_are_refused() {
-    use crate::grammar::parse::parse_node6;
+    use crate::grammar::parse::parse_node_document;
     use crate::grammar::semantic::{check, Entry};
-    let first = parse_node6(node("core").to_string().as_bytes(), false).unwrap();
-    let second = parse_node6(node("eval").to_string().as_bytes(), false).unwrap();
+    let first = parse_node_document(node("core").to_string().as_bytes(), false).unwrap();
+    let second = parse_node_document(node("eval").to_string().as_bytes(), false).unwrap();
     let entries = [
         Entry {
             file: "src/.archkeel.json",

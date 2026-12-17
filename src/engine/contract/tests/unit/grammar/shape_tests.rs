@@ -145,12 +145,12 @@ fn interface_member_grants_refuse_empty_invalid_inactive_and_overlapping_rights(
 fn structural_mode_is_an_explicit_root_choice() {
     let mut document = root();
     document["contract_mode"] = json!("structural");
-    let parsed = parse_node6(document.to_string().as_bytes(), true).unwrap();
+    let parsed = parse_node_document(document.to_string().as_bytes(), true).unwrap();
     assert_eq!(serde_json::to_value(parsed).unwrap(), document);
     refused_child(|v| v["contract_mode"] = json!("structural"));
     for bad in [Value::Null, json!(true), json!("observe")] {
         document["contract_mode"] = bad;
-        assert!(parse_node6(document.to_string().as_bytes(), true).is_err());
+        assert!(parse_node_document(document.to_string().as_bytes(), true).is_err());
     }
 }
 
@@ -213,11 +213,12 @@ fn ownership_respects_segments_and_can_narrow_an_implicit_directory() {
 #[test]
 fn a_root_with_uml_declarations_serializes_back_to_the_same_document() {
     let text = include_str!("../../../../../../fixtures/target-uml/.archkeel.json");
-    let node = parse_node6(text.as_bytes(), true).expect("the root reads");
+    let node = parse_node_document(text.as_bytes(), true).expect("the root reads");
     let written = serde_json::to_value(&node).expect("the root serializes");
     let read: Value = serde_json::from_str(text).expect("json");
     assert_eq!(written["declarations"]["uml"], read["declarations"]["uml"]);
-    let again = parse_node6(written.to_string().as_bytes(), true).expect("the written root reads");
+    let again =
+        parse_node_document(written.to_string().as_bytes(), true).expect("the written root reads");
     assert_eq!(serde_json::to_value(&again).unwrap(), written);
 }
 
@@ -253,7 +254,8 @@ fn a_record_given_as_an_array_is_refused_at_every_depth() {
     }
     let mut root = root();
     root["scan"] = json!(["rust", ["native"], ""]);
-    let error = parse_node6(root.to_string().as_bytes(), true).expect_err("a positional scan");
+    let error =
+        parse_node_document(root.to_string().as_bytes(), true).expect_err("a positional scan");
     assert!(error.message.contains("must be an object"), "{error:?}");
 }
 

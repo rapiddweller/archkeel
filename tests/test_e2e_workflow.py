@@ -5,7 +5,7 @@
 
 Every step runs a real process: the command line (`python -m archkeel.cli`), the Studio server
 (`explore`, HTTP), the MCP server (`archkeel.explorer.mcp`, stdio) and the real Core binary. The
-repository is the fixture `fixtures/e2e-v6-python`: two components (`lib`, `cli`), one typed public
+repository is the fixture `fixtures/e2e-python`: two components (`lib`, `cli`), one typed public
 operation (`lib` publishes `api.decide`) and one unwanted dependency (the file
 `src/app/cli/main.py` imports the unpublished module `app.lib.internal` of `lib`;
 the refactor makes it call the published `decide`). No mock stands in for evidence.
@@ -40,7 +40,7 @@ from core_support import ROOT, _build, check_build_tree, prebuilt_core
 
 from archkeel.exchange.core_binary import locate_core
 
-FIXTURE = ROOT / "fixtures" / "e2e-v6-python"
+FIXTURE = ROOT / "fixtures" / "e2e-python"
 LIB_NODE = "src/app/lib/.archkeel.json"
 CLI_NODE = "src/app/cli/.archkeel.json"
 MAIN = "src/app/cli/main.py"

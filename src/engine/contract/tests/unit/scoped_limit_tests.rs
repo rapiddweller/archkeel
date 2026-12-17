@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-use crate::grammar::parse::parse_node6;
+use crate::grammar::parse::parse_node_document;
 use serde_json::json;
 
 #[test]
@@ -19,7 +19,7 @@ fn scoped_limits_round_trip_and_refuse_invalid_applications() {
     row["applications"] = json!([local]);
     for effect in ["measure", "warn", "enforce"] {
         node["rules"][0]["effect"] = json!(effect);
-        let parsed = parse_node6(node.to_string().as_bytes(), true).unwrap();
+        let parsed = parse_node_document(node.to_string().as_bytes(), true).unwrap();
         let projected = crate::grammar::projection::project(&parsed).unwrap();
         assert_eq!(crate::is_binding(&projected.rules[0]), effect == "enforce");
         let written = serde_json::to_value(crate::node_write::Rules(&projected.rules)).unwrap();
@@ -33,7 +33,7 @@ fn scoped_limits_round_trip_and_refuse_invalid_applications() {
         json!([{"scope":{"module":"x"},"max":0}]),
     ] {
         node["rules"][0]["applications"] = bad;
-        assert!(parse_node6(node.to_string().as_bytes(), true).is_err());
+        assert!(parse_node_document(node.to_string().as_bytes(), true).is_err());
     }
 }
 
@@ -45,7 +45,7 @@ fn limit_node() -> serde_json::Value {
 }
 
 fn refusal(node: &serde_json::Value) -> String {
-    parse_node6(node.to_string().as_bytes(), true)
+    parse_node_document(node.to_string().as_bytes(), true)
         .map(|_| String::new())
         .unwrap_or_else(|error| error.to_string())
 }

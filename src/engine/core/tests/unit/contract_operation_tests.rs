@@ -24,7 +24,7 @@ fn folder(name: &str) -> Folder {
 
 fn node(id: &str) -> Value {
     json!({
-        "schema": archkeel_contract::NODE6_SCHEMA,
+        "schema": archkeel_contract::NODE_SCHEMA,
         "id": id,
         "responsibilities": ["Own its directory."],
         "forbidden_responsibilities": []

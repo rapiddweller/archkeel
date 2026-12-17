@@ -16,8 +16,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from contract_tree import node, write_tree
 from test_cli_core_only_scan import command
-from v6_tree import node, write_tree
 
 
 def uml_row(frame: dict[str, Any]) -> str:

@@ -260,14 +260,14 @@ pub(crate) mod tests;
 #[path = "../tests/unit/contract_edit_tests.rs"]
 mod contract_edit_tests;
 #[cfg(test)]
+#[path = "../tests/unit/contract_operation_example_tests.rs"]
+mod contract_operation_example_tests;
+#[cfg(test)]
 #[path = "../tests/unit/contract_operation_tests.rs"]
 mod contract_operation_tests;
 #[cfg(test)]
-#[path = "../tests/unit/contract_operation_v6_tests.rs"]
-mod contract_operation_v6_tests;
-#[cfg(test)]
-#[path = "../tests/unit/scan_v6_tests.rs"]
-mod scan_v6_tests;
+#[path = "../tests/unit/scan_contract_tree_tests.rs"]
+mod scan_contract_tree_tests;
 
 #[cfg(test)]
 #[path = "../tests/unit/scan_symbol_preflight_tests.rs"]

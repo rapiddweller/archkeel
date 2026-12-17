@@ -17,9 +17,9 @@ from pathlib import Path
 from time import time_ns
 
 import pytest
+from contract_projects import project, rule
 from core_support import run
 from test_cli_core_only_scan import command
-from v6_projects import project, rule
 
 from archkeel.cli import core_only
 from archkeel.exchange import scan as scan_request

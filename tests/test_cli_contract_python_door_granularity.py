@@ -26,7 +26,7 @@ from test_cli_native_python_imports import edit_json
 
 from archkeel.exchange.core_binary import locate_core
 
-FIXTURE = ROOT / "fixtures" / "e2e-v6-python"
+FIXTURE = ROOT / "fixtures" / "e2e-python"
 GIT = {
     "GIT_AUTHOR_NAME": "Fixture Person",
     "GIT_AUTHOR_EMAIL": "person@example.invalid",

@@ -12,8 +12,8 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from contract_projects import project, rule
 from test_cli_core_only_scan import command
-from v6_projects import project, rule
 
 FIELDS = [
     ("role", True),

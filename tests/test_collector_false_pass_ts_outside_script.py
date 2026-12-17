@@ -8,10 +8,10 @@ from hashlib import sha256
 from pathlib import Path
 
 import pytest
+from contract_tree import node
 from core_support import runtime_status
 from test_collector_false_pass_sources import ROOT_NODE
 from ts_validate import _validate
-from v6_tree import node
 
 OUTSIDE = "globalThis.Math = { max() { return 7; } };\n"
 PAGE_PREMISE = {

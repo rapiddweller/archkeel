@@ -15,8 +15,8 @@ import pytest
 from archkeel.cli import core_arguments, core_only, init_discovery
 from archkeel.cli.core_arguments import OutputMode
 from archkeel.exchange.core_binary import CoreBinaryNotFound
+from tests.contract_projects import project
 from tests.test_cli_auto_init import cargo_workspace
-from tests.v6_projects import project
 
 HEAD = ["command", "outcome", "status", "exit_code"]
 

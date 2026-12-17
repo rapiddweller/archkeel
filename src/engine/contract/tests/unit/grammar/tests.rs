@@ -8,7 +8,7 @@
 use serde_json::{json, Value};
 
 use crate::error::ErrorKind;
-use crate::grammar::parse::{parse_layout6, parse_node6, Node6};
+use crate::grammar::parse::{parse_layout_document, parse_node_document, NodeDocument};
 use crate::grammar::projection::project;
 
 fn rule() -> Value {
@@ -33,8 +33,8 @@ fn root() -> Value {
            "scan": {"language": "rust", "roots": ["native"], "namespace": ""}, "rules": [rule()], "declarations": {}})
 }
 
-fn read_child(value: &Value) -> Result<Node6, crate::ParseError> {
-    parse_node6(value.to_string().as_bytes(), false)
+fn read_child(value: &Value) -> Result<NodeDocument, crate::ParseError> {
+    parse_node_document(value.to_string().as_bytes(), false)
 }
 
 fn refused_child(edit: impl FnOnce(&mut Value)) -> crate::ParseError {
@@ -45,12 +45,12 @@ fn refused_child(edit: impl FnOnce(&mut Value)) -> crate::ParseError {
 
 #[test]
 fn a_valid_child_and_a_valid_root_are_read() {
-    assert!(matches!(read_child(&child()), Ok(Node6::Child(_))));
+    assert!(matches!(read_child(&child()), Ok(NodeDocument::Child(_))));
     assert!(matches!(
-        parse_node6(root().to_string().as_bytes(), true),
-        Ok(Node6::Root(_))
+        parse_node_document(root().to_string().as_bytes(), true),
+        Ok(NodeDocument::Root(_))
     ));
-    assert!(parse_layout6(
+    assert!(parse_layout_document(
         json!({"schema": "archkeel-layout-1", "positions": [{"id": "core", "x": 1.0, "y": 2.0}]})
             .to_string()
             .as_bytes()
@@ -74,7 +74,8 @@ fn another_marker_is_a_wrong_generation() {
 #[test]
 fn a_flat_contract_is_refused_by_its_name() {
     let flat = json!({"schema_version": "3.26.0", "components": [], "rules": []});
-    let error = parse_node6(flat.to_string().as_bytes(), true).expect_err("a flat contract");
+    let error =
+        parse_node_document(flat.to_string().as_bytes(), true).expect_err("a flat contract");
     assert_eq!(error.kind, ErrorKind::Version);
     assert!(
         error
@@ -180,7 +181,7 @@ fn a_binding_names_an_item_and_never_a_module_path() {
 fn projected_components_keep_the_node_text_in_order() {
     for (mut document, is_root) in [(root(), true), (child(), false)] {
         let project = |node: &Value| {
-            let parsed = parse_node6(node.to_string().as_bytes(), is_root).unwrap();
+            let parsed = parse_node_document(node.to_string().as_bytes(), is_root).unwrap();
             project(&parsed).unwrap().component
         };
         let absent = project(&document);
@@ -245,9 +246,9 @@ fn a_child_node_accepts_and_projects_valid_scan_and_refuses_invalid_scan() {
 #[test]
 fn the_root_scan_root_must_be_a_safe_path_and_an_empty_namespace_is_accepted() {
     let mut value = root();
-    assert!(parse_node6(value.to_string().as_bytes(), true).is_ok());
+    assert!(parse_node_document(value.to_string().as_bytes(), true).is_ok());
     value["scan"]["roots"] = json!(["native/"]);
-    assert!(parse_node6(value.to_string().as_bytes(), true).is_err());
+    assert!(parse_node_document(value.to_string().as_bytes(), true).is_err());
 }
 
 #[test]
@@ -266,19 +267,19 @@ fn the_rules_are_the_existing_typed_catalog() {
         let mut value = root();
         edit(&mut value);
         assert!(
-            parse_node6(value.to_string().as_bytes(), true).is_err(),
+            parse_node_document(value.to_string().as_bytes(), true).is_err(),
             "{value}"
         );
     }
     let mut value = root();
     value["declarations"] = json!({"no_such_declaration": []});
-    assert!(parse_node6(value.to_string().as_bytes(), true).is_err());
+    assert!(parse_node_document(value.to_string().as_bytes(), true).is_err());
 }
 
 #[test]
 fn a_layout_file_holds_positions_only() {
     let layout = json!({"schema": "archkeel-layout-1", "positions": [], "requires": []});
-    assert!(parse_layout6(layout.to_string().as_bytes()).is_err());
+    assert!(parse_layout_document(layout.to_string().as_bytes()).is_err());
 }
 
 fn operation_of(child: &mut Value) -> &mut Value {
@@ -301,7 +302,7 @@ fn a13_a_result_without_errors_is_read() {
     operation_of(&mut node)
         .as_object_mut()
         .map(|operation| operation.remove("errors"));
-    assert!(parse_node6(node.to_string().as_bytes(), false).is_ok());
+    assert!(parse_node_document(node.to_string().as_bytes(), false).is_ok());
 }
 
 #[test]
@@ -309,7 +310,7 @@ fn a14_planned_is_the_only_lifecycle_and_it_is_read() {
     let mut node = child();
     node["lifecycle"] = json!("planned");
     operation_of(&mut node)["lifecycle"] = json!("planned");
-    assert!(parse_node6(node.to_string().as_bytes(), false).is_ok());
+    assert!(parse_node_document(node.to_string().as_bytes(), false).is_ok());
     for value in [json!("built"), json!("removed"), json!(true), Value::Null] {
         refused_child(|v| v["lifecycle"] = value.clone());
     }
@@ -319,7 +320,7 @@ fn a14_planned_is_the_only_lifecycle_and_it_is_read() {
 fn a17_an_obligation_is_required_and_nothing_else() {
     let mut node = child();
     node["requires"][0]["obligation"] = json!("required");
-    assert!(parse_node6(node.to_string().as_bytes(), false).is_ok());
+    assert!(parse_node_document(node.to_string().as_bytes(), false).is_ok());
     for value in [
         json!("optional"),
         json!("Required"),

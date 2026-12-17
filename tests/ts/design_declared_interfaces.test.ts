@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { interfacesFromDocuments, typeText } from "../../src/studio/src/design-interface/declared-v6.js";
+import { interfacesFromDocuments, typeText } from "../../src/studio/src/design-interface/declared-interfaces.js";
 import { verificationLabel } from "../../src/studio/src/design-model/contracts.js";
 import { typePresentation, signatureLine } from "../../src/studio/src/design-model/contracts.js";
 import { interfaceModel } from "../../src/studio/src/inspector/design/view-model.js";

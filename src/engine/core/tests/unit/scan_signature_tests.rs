@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 //! `signature_conformity` and Rust `interface_boundary` through the real Core (Python + Rust).
-//! Plants copy existing fixtures (`e2e-v6-python`, `P-rust-story`); the fixtures are not changed.
+//! Plants copy existing fixtures (`e2e-python`, `P-rust-story`); the fixtures are not changed.
 
 use std::fs;
 
@@ -99,7 +99,7 @@ fn plant_with(
 }
 
 fn python_repo(name: &str, rules: Value, lib: Value, cli_code: &str) -> super::tests::Scratch {
-    let root = fixture_repository(name, "e2e-v6-python");
+    let root = fixture_repository(name, "e2e-python");
     fs::write(
         root.join("archkeel.toml"),
         "[scan]\nlanguage = \"python\"\nroots = [\"src\"]\nnamespace = \"app\"\n",

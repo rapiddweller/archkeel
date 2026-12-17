@@ -25,7 +25,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from test_cli_v6_python_own_state_writes import GIT
+from test_cli_contract_python_own_state_writes import GIT
 
 from archkeel.cli import core_only
 

@@ -8,10 +8,10 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from contract_projects import project as contract_project
+from contract_tree import node
 from corpus_support import commit_tree
 from test_cli_native_python_imports import command, edit_json, verdict
-from v6_projects import project as v6_project
-from v6_tree import node
 
 GRAPH = (
     "# Target\n\n<!-- archkeel-component-graph -->\n```mermaid\nflowchart LR\n"
@@ -44,7 +44,7 @@ def tree(
         "src/a/one.ts": source,
         "src/b/t.ts": "export const t = 1;\nexport type TT = number;\n",
     }
-    return v6_project(root, "typescript", files, rules=rules, nodes=nodes)
+    return contract_project(root, "typescript", files, rules=rules, nodes=nodes)
 
 
 def ports_of(owner: dict, ports: list[str]) -> None:
