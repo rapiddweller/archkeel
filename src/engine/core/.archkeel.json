@@ -253,7 +253,7 @@
     },
     {
       "component": "native-facts",
-      "rationale": "core builds or reads typed evidence with the shared kernel: evidence_id, library_family, sha256_hex. The architect approved access to ProcessLaunch, HttpGetRoute, HttpGet to read connector evidence in 5.0 (AD-2415). Read identifier text for evidence references.",
+      "rationale": "core builds or reads typed evidence with the shared kernel: evidence_id, library_family, sha256_hex. The architect approved access to ProcessLaunch, HttpGetRoute, HttpGet to read connector evidence in 5.0 (AD-2415). Read identifier text for evidence references. The architect approved Core reading Facts.limitations to publish admitted records in Discovery without a verification model (AD-4421, #2892).",
       "decided_by": "agent",
       "through": [
         "identifiers",
@@ -300,6 +300,7 @@
             "http_gets",
             "indirect_calls",
             "inputs",
+            "limitations",
             "page_loads",
             "process_launches",
             "profile",

@@ -53,6 +53,9 @@ The architect confirmed these grants on 17 December 2026. Each rationale that ca
 - `shell-verification` provides `history.read_limitations`; `shell-query` requires it.
 - Studio `api` provides `fetchLimitations` and the type `Limitation`.
 
+For #2892, the architect also approved `native-core` reading `Facts.limitations` for Discovery.
+This permission does not extend to Eval.
+
 ## Deleted
 
 - `state_premise` count map over declaration gaps and the top-five diagnostics list.
