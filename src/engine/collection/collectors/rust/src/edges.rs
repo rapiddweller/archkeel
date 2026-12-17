@@ -56,6 +56,7 @@ impl Builder {
         platform: &crate::builder::PlatformSites,
     ) {
         let local = Local::of(module);
+        let mut unexpanded = BTreeSet::new();
         for concern in &module.scan.concerns {
             if concern.cfg_gate && platform.decides(&module.rel, &concern.site) {
                 continue;
@@ -68,6 +69,7 @@ impl Builder {
             }
             let evidence = self.cite(&module.rel, &concern.site);
             if let Some(scope) = &concern.source {
+                unexpanded.insert(scope.as_slice());
                 let source = std::iter::once(module.module.as_str())
                     .chain(scope.iter().map(String::as_str))
                     .collect::<Vec<_>>()
@@ -76,6 +78,9 @@ impl Builder {
             } else {
                 self.gap(&concern.reason, Some(&evidence), &module.module);
             }
+        }
+        if !unexpanded.is_empty() {
+            self.record_shadowable_calls(&local, &unexpanded);
         }
     }
 

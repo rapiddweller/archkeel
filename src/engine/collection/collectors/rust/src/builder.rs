@@ -136,6 +136,7 @@ pub(crate) struct Builder {
     pub(crate) navigation: Vec<archkeel_facts::envelope::SourceCallCandidate>,
     /// Why the rust-analyzer navigation is partial, when it is.
     pub(crate) navigation_limitations: Vec<String>,
+    pub(crate) shadowable_calls: BTreeSet<(String, i64, i64)>,
     /// Why the scan has no compiler facts, when it has none (AD-2260 rule 14).
     pub(crate) facts_missing: Option<archkeel_facts::door::Unavailability>,
 }

@@ -10,7 +10,7 @@ mod graph;
 mod query;
 mod worker;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_facts::envelope::SourceCallCandidate;
 use archkeel_facts::nested::{NavigationBinding, NavigationTrust};
@@ -37,6 +37,7 @@ const NO_LIBRARY: &str =
 /// Why a written call has no navigation candidate, or why it has several.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Outcome {
+    Shadowable,
     NoDefinition,
     OutsideScan,
     NotScannedDefinition,
@@ -57,6 +58,7 @@ impl Outcome {
 
     fn reason(self) -> &'static str {
         match self {
+            Self::Shadowable => "an unexpanded macro can add a shadowing item",
             Self::NoDefinition => "no definition",
             Self::OutsideScan => "definition outside the scanned files",
             Self::NotScannedDefinition => "definition is not one scanned function",
@@ -93,6 +95,29 @@ impl<'a> Inputs<'a> {
 }
 
 impl Builder {
+    pub(crate) fn record_shadowable_calls(
+        &mut self,
+        local: &crate::derive_imports::Local<'_>,
+        unexpanded: &BTreeSet<&[String]>,
+    ) {
+        let module = local.module;
+        for call in module.scan.call_sites() {
+            let Some(first) = call.path.first() else {
+                continue;
+            };
+            if !unexpanded.contains(call.scope.as_slice())
+                || matches!(first.as_str(), "self" | "Self" | "super" | "crate")
+                || local.binding(&call.scope, first).is_some()
+                || module.scan.has_function(&call.scope, first)
+                || module.scan.has_exact_item(&call.scope, first)
+            {
+                continue;
+            }
+            self.shadowable_calls
+                .insert((module.rel.clone(), call.site.line, call.site.column));
+        }
+    }
+
     /// Add one candidate for each scanned definition that rust-analyzer names at a written call
     /// without a compiler binding, and name the outcome in the reason of each other such call.
     /// A failure of the analyzer is a limitation of the navigation, never a gap of the scope.
@@ -130,6 +155,10 @@ impl Builder {
             let Some(&row) = calls.get(&answer.site) else {
                 continue;
             };
+            if self.shadowable_calls.contains(&answer.site) {
+                outcomes.push((row, Outcome::Shadowable));
+                continue;
+            }
             let found: Vec<&Endpoint> = answer
                 .local
                 .iter()
