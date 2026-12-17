@@ -43,7 +43,7 @@ use super::scope::{self, Stored, Uses};
 use crate::module::{EvidenceMap, Module};
 use crate::survey::binders::Binders;
 use crate::survey::bound::Bound;
-pub(super) use member_annotations::qualified_name;
+pub(super) use member_annotations::{qualified_name, TypeRef};
 pub(crate) use member_index::{Context, Sym};
 use member_scope::result_binding;
 use member_scope::{record, AttributeUses, LocalBindings};

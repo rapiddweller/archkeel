@@ -33,13 +33,13 @@ pub(super) struct ClassFields<'m> {
 /// A written alias needs the imports and nested classes of the complete index.
 pub(super) struct Alias<'m> {
     pub name: &'m str,
-    pub operands: Vec<(&'m Expr, bool)>,
+    pub value: &'m Expr,
 }
 
 pub(super) struct AliasOperand<'a> {
     pub proof: &'a super::standard::Proof,
-    pub head: bool,
-    pub deps: &'a mut Vec<String>,
+    pub role: super::standard::Value,
+    pub deps: &'a mut Vec<(String, super::standard::Value)>,
 }
 
 /// What one module declares: its records and the sources of its sites.

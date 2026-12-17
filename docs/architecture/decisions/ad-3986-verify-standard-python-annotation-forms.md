@@ -26,6 +26,13 @@ Require a string and a visible builtin type for `NewType`. Reject keywords and u
 Check the operands of `Union`, `Optional`, `Unpack` and the parameter form of `Callable`.
 These checks use the same import, binding order and library integrity evidence as `TypeVar`.
 
+For the review of #2838, keep the role of each proven value through imports and assignments.
+Use one key check for direct applications and previous assignments. `Union` needs at least one argument.
+`Optional` and `Unpack` need one type, not a tuple with one item.
+`Callable` needs a list of types, an ellipsis or a proven `ParamSpec`.
+On CPython 3.11–3.13, `collections.abc.Callable[int, int]` raises `TypeError`.
+`typing.Callable[int, int]` accepts the same key, but `int` does not prove the parameter role.
+
 A subscript can pass a key to user code. Treating every `Callable[P, int]` as an escape
 also invalidates the proof for `P` and its constructor. Keep named keys of module-level
 annotated assignments pending while the reader checks the complete expressions.

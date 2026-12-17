@@ -6,7 +6,7 @@
 
 use super::kind;
 use super::shape_names::Names;
-use super::standard::{self, Form, Proof, Reader};
+use super::standard::{self, Form, Proof, Reader, Value};
 use super::{dataclass, shapes};
 use crate::module::Module;
 use crate::survey::class_writes::{future_annotations, ClassWrites};
@@ -53,7 +53,7 @@ pub(in crate::survey) fn annotations(
             sets,
         )
     };
-    writes.check_applications(read, |(_, proof)| &proof.leaves)
+    writes.check_applications(read, |(_, proof), name| proof.values.contains_key(name))
 }
 
 struct Scope<'a> {
@@ -190,13 +190,13 @@ fn compose(
             let Stmt::ClassDef(node) = stmt else { continue };
             let target = format!("{}.{}", scope.module.name, node.name);
             if project.plain_class(&target, writes) && !writes.mutates(node.name.as_str()) {
-                proof.leaves.insert(target);
+                proof.values.insert(target, Value::Leaf);
             }
         }
     }
     // A round reads only the previous evidence. A cycle cannot seed itself.
     for _ in 0..kind::ROUNDS {
-        let before = proof.leaves.len();
+        let before = proof.values.len();
         let mut found = Vec::new();
         for scope in &scopes {
             let reader = Reader {
@@ -206,8 +206,8 @@ fn compose(
             };
             found.extend(reader.definitions(scope.module, scope.bound, scope.deferred));
         }
-        proof.leaves.extend(found);
-        if proof.leaves.len() == before {
+        proof.values.extend(found);
+        if proof.values.len() == before {
             break;
         }
     }
@@ -361,19 +361,23 @@ impl Scope<'_> {
 }
 
 impl Reader<'_> {
-    fn definitions(&self, module: &Module, bound: &Bound, deferred: bool) -> Vec<String> {
+    fn definitions(&self, module: &Module, bound: &Bound, deferred: bool) -> Vec<(String, Value)> {
         let mut found = Vec::new();
         for (name, target) in self.names.imported_names() {
-            if self.proof.reads(target, false) && !self.writes.mutates(name) {
-                found.push(format!("{}.{name}", module.name));
+            if let Some(kind) = self
+                .proof
+                .value(target)
+                .filter(|_| !self.writes.mutates(name))
+            {
+                found.push((format!("{}.{name}", module.name), kind));
             }
         }
         for stmt in &module.tree.body {
-            let Some(name) = self.definition(stmt, deferred) else {
+            let Some((name, kind)) = self.definition(stmt, deferred) else {
                 continue;
             };
             if bound.sole(name, stmt.start()) && !self.writes.mutates(name) {
-                found.push(format!("{}.{name}", module.name));
+                found.push((format!("{}.{name}", module.name), kind));
             }
         }
         found

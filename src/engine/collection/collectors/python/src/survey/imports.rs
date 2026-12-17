@@ -37,24 +37,24 @@ impl ModuleBinding {
         target: &Target,
     ) -> Option<Self> {
         let path = data.target_module.as_str();
-        match (&data.symbol, target) {
-            (None, Target::Local { module, .. }) => {
-                let bound = if path.contains('.') && binding_name == crate::module::first_part(path)
-                {
-                    binding_name
-                } else {
-                    module.as_str()
-                };
-                Some(Self::LocalModule(bound.to_owned()))
+        // `import a.b` binds a, so a later lookup must append b only once.
+        let bound = |module: &str| {
+            if path.contains('.') && binding_name == crate::module::first_part(path) {
+                binding_name.to_owned()
+            } else {
+                module.to_owned()
             }
-            (None, Target::Builtin { name, .. }) => Some(Self::ExternalModule(name.clone())),
+        };
+        match (&data.symbol, target) {
+            (None, Target::Local { module, .. }) => Some(Self::LocalModule(bound(module.as_str()))),
+            (None, Target::Builtin { name, .. }) => Some(Self::ExternalModule(bound(name))),
             (None, Target::External { package, .. }) => {
                 let owner = if path.is_empty() {
                     package.as_str()
                 } else {
                     path
                 };
-                Some(Self::ExternalModule(owner.to_owned()))
+                Some(Self::ExternalModule(bound(owner)))
             }
             (Some(symbol), Target::Builtin { .. } | Target::External { .. }) => {
                 Some(Self::ExternalSymbol(format!("{path}.{symbol}")))

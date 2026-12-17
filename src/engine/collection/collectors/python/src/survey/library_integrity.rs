@@ -4,7 +4,7 @@
 
 //! Possible receiver identities only veto a proof. A shared spelling never grants one.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use super::aliases::{self, Receivers};
 use super::{ClassWrites, RUNNERS};
@@ -21,11 +21,16 @@ impl ClassWrites {
     pub(in crate::survey) fn check_applications<T>(
         &mut self,
         read: impl Fn(&Self) -> T,
-        proven: impl Fn(&T) -> &HashSet<String>,
+        proven: impl Fn(&T, &str) -> bool,
     ) -> T {
         let keys = std::mem::take(&mut self.receivers.pending_keys);
         let result = read(self);
-        if self.receivers.applications.is_subset(proven(&result)) {
+        if self
+            .receivers
+            .applications
+            .iter()
+            .all(|name| proven(&result, name))
+        {
             return result;
         }
         self.receivers.pending_keys = keys;

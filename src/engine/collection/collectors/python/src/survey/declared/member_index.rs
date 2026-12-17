@@ -19,6 +19,7 @@ use ruff_python_ast::{Expr, Stmt};
 
 use super::super::{
     found::{top_level, AliasOperand, Found},
+    standard::Value,
     Project,
 };
 
@@ -417,14 +418,20 @@ impl Context<'_> {
         };
         if let Some(nested) = tail {
             let name = format!("{target}.{nested}");
-            return (alias && sym.class && self.names.contains_key(&name))
-                .then_some(TypeRef::Named(name));
+            return (operand.is_some_and(|op| op.role == Value::Leaf)
+                && sym.class
+                && self.names.contains_key(&name))
+            .then_some(TypeRef::Named(name));
         }
-        if !sym.class {
+        if sym.class {
+            if operand.is_some_and(|op| op.role != Value::Leaf) {
+                return None;
+            }
+        } else {
             let operand = operand?;
             if sym.alias_candidate {
-                operand.deps.push(target.clone());
-            } else if !operand.proof.reads(&target, operand.head) {
+                operand.deps.push((target.clone(), operand.role));
+            } else if !operand.proof.value(&target)?.supports(operand.role) {
                 return None;
             }
         }
