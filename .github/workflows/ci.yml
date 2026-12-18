@@ -193,12 +193,12 @@ jobs:
   area-checks:
     uses: ./.github/workflows/area-checks.yml
 
-  # AD-317, AD-436: build, install and run each platform wheel on its target.
+  # AD-317, AD-436: build, install and run each platform wheel on its target (#2911 defers Windows;
+  # #2923 makes macos-15-intel non-blocking until 5.0 is stable; candidate fix is cross-compile on arm64).
   native-wheels:
     uses: ./.github/workflows/native-wheels.yml
     with:
-      # #2911: non-blocking until 10 consecutive green runs on main; Full and Release stay blocking (AD-476).
-      allow_windows_failure: true
+      allow_macos_x86_64_failure: true
 
   check:
     name: All checks passed

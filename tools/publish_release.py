@@ -25,7 +25,6 @@ PLATFORM_TAGS = (
     "py3-none-manylinux_2_17_x86_64",
     "py3-none-manylinux_2_17_aarch64",
     "py3-none-musllinux_1_2_x86_64",
-    "py3-none-win_amd64",
 )
 SUMS = "SHA256SUMS"
 VERSION = re.compile(r"\d+\.\d+\.\d+(?:(?:rc|a|b)\d+)?")
@@ -208,7 +207,7 @@ def _local_assets(dist: Path, plugin: Path, version: str) -> dict[str, Path]:
     if found - distributions - set(dist.glob(f"archkeel-{version}-*.whl")):
         raise ValueError("distribution directory contains another version")
     if found != distributions:
-        raise ValueError("expected the sdist and exactly the six platform wheels for this tag")
+        raise ValueError("expected the sdist and exactly the five platform wheels for this tag")
     archive = plugin / f"archkeel-plugin-{version}.zip"
     if set(plugin.iterdir()) != {archive}:
         raise ValueError("plugin directory must contain only the plugin archive")

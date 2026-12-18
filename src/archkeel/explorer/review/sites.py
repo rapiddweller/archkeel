@@ -132,7 +132,9 @@ def _interface_evidence(
 
 
 WRITTEN_ACCESS = "written_access"
-_SITE_KINDS = ("import_site", "inferred_receiver", "call", "source_call")
+# `source_call` rows mirror `CallFact` navigation candidates without an independent `fact_id`;
+# `call` rows already carry Eval conformance and findings for those sites.
+_SITE_KINDS = ("import_site", "inferred_receiver", "call")
 _IMPORT_KINDS = {"import_site", "import", "inferred_receiver"}
 
 
@@ -145,7 +147,7 @@ def _endpoint_clauses(
     allow_null_target: bool = False,
 ) -> tuple[list[str], list[object]]:
     in_json = "IN (SELECT value FROM json_each(?))"
-    null_tgt = " OR (target IS NULL AND kind IN ('call','source_call','inferred_receiver'))"
+    null_tgt = " OR (target IS NULL AND kind IN ('call','inferred_receiver'))"
     tgt = f"(target {in_json}{null_tgt})" if allow_null_target else f"target {in_json}"
     clauses, qp = list[str](), list[object]()
     if c_owned and p_owned:

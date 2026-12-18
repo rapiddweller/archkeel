@@ -163,7 +163,7 @@ def test_a_tag_creates_one_complete_draft_and_stops(release):
     assert sums.keys() == ASSETS - {"SHA256SUMS"}
     assert all(hashlib.sha256(remote.assets[n]).hexdigest() == d for n, d in sums.items())
     # Each existing asset is read before the upload, and each asset again after it.
-    assert len([e for e in remote.events if "Accept: application/octet-stream" in e]) == 9
+    assert len([e for e in remote.events if "Accept: application/octet-stream" in e]) == 8
 
 
 @pytest.mark.parametrize(
@@ -251,7 +251,7 @@ def test_a_partially_uploaded_draft_resumes_without_replacing_existing_bytes(rel
     remote.events.clear()
     draft(release)
     upload = next(e for e in remote.events if e[1:3] == ("release", "upload"))
-    assert len(upload[4 : upload.index("--repo")]) == 8
+    assert len(upload[4 : upload.index("--repo")]) == 7
     assert remote.release["draft"] and set(remote.assets) == ASSETS
 
 
@@ -364,7 +364,7 @@ def test_release_body_uses_public_tag_links_and_omits_historical_separator(relea
 @pytest.mark.parametrize(
     "missing,added",
     [
-        (PLATFORM_WHEELS[5:], []),
+        (PLATFORM_WHEELS[4:], []),
         (PLATFORM_WHEELS, []),
         ([], ["archkeel-5.0.0-py3-none-manylinux_2_28_x86_64.whl"]),
         ([], ["archkeel-5.0.0-cp311-cp311-win_amd64.whl"]),
@@ -374,13 +374,13 @@ def test_release_body_uses_public_tag_links_and_omits_historical_separator(relea
     ],
     ids=["one-missing", "no-wheel", "unknown-tag", "abi-tag", "pure-wheel", "only-pure-wheel"],
 )
-def test_a_release_has_exactly_the_six_platform_wheels(release, missing, added):
+def test_a_release_has_exactly_the_five_platform_wheels(release, missing, added):
     remote, dist, _, _ = release
     for name in missing:
         (dist / name).unlink()
     for name in added:
         (dist / name).write_bytes(name.encode())
-    with pytest.raises(ValueError, match="exactly the six platform wheels"):
+    with pytest.raises(ValueError, match="exactly the five platform wheels"):
         draft(release)
     assert remote.release is None
 

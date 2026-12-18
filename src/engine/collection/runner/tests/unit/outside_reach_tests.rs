@@ -125,3 +125,181 @@ fn missing_workspace_member_holds_scanned_roots() {
     resolved["packages"].as_array_mut().unwrap().pop();
     assert!(!consistent_members(&metadata, &resolved, &ids));
 }
+
+struct RemoteGitDirs {
+    base: PathBuf,
+    ws: PathBuf,
+    ws_canon: PathBuf,
+    app: PathBuf,
+    member_base: PathBuf,
+    ext_git: PathBuf,
+    inside_git: PathBuf,
+    local_dep: PathBuf,
+    app_dir: String,
+    dirs: BTreeMap<String, BTreeSet<String>>,
+    names: BTreeSet<String>,
+}
+
+fn setup_remote_git_dirs(tag: &str) -> RemoteGitDirs {
+    let base = std::env::temp_dir().join(format!(
+        "archkeel-outside-reach-{tag}-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&base);
+    let (ws, ext_git, local_dep) = (
+        base.join("repo/ws"),
+        base.join("cargo_home/git/checkouts/ruff/650cd513/crates/ty_ide"),
+        base.join("vendor/local_dep"),
+    );
+    let (app, member_base, inside_git) = (
+        ws.join("app"),
+        ws.join("base"),
+        ws.join("vendor_cache/ty_ide"),
+    );
+    for dir in [&app, &member_base, &ext_git, &inside_git, &local_dep] {
+        std::fs::create_dir_all(dir).unwrap();
+    }
+    let (ws_canon, app_canon, base_canon) = (
+        ws.canonicalize().unwrap(),
+        app.canonicalize().unwrap(),
+        member_base.canonicalize().unwrap(),
+    );
+    let app_dir = app_canon.to_string_lossy().replace('\\', "/");
+    let base_dir = base_canon.to_string_lossy().replace('\\', "/");
+    let dirs = BTreeMap::from([
+        (app_dir.clone(), BTreeSet::new()),
+        (base_dir, BTreeSet::new()),
+    ]);
+    let names = BTreeSet::from(["app".to_owned(), "base".to_owned()]);
+    RemoteGitDirs {
+        base,
+        ws,
+        ws_canon,
+        app,
+        member_base,
+        ext_git,
+        inside_git,
+        local_dep,
+        app_dir,
+        dirs,
+        names,
+    }
+}
+
+fn remote_git_graph(
+    fx: &RemoteGitDirs,
+    pkg: Value,
+    extra_pkgs: Vec<Value>,
+    extra_nodes: Vec<Value>,
+) -> Value {
+    let mut packages = vec![
+        json!({"id":"app", "name":"app", "manifest_path": fx.app.join("Cargo.toml"), "dependencies":[]}),
+        json!({"id":"base", "name":"base", "manifest_path": fx.member_base.join("Cargo.toml"), "dependencies":[]}),
+        pkg,
+    ];
+    packages.extend(extra_pkgs);
+    let mut nodes = vec![
+        json!({"id":"app", "deps":[{"pkg":"ext"}]}),
+        json!({"id":"base", "deps":[]}),
+    ];
+    nodes.extend(extra_nodes);
+    json!({"workspace_root": fx.ws_canon, "workspace_members": ["app", "base"], "packages": packages, "resolve": {"nodes": nodes}})
+}
+
+#[test]
+fn remote_pinned_git_outside_workspace_needs_no_local_proof_and_rejects_counterexamples() {
+    let fx = setup_remote_git_dirs("a");
+    let cx = Cx {
+        production: true,
+        dirs: &fx.dirs,
+        names: &fx.names,
+        build: false,
+    };
+    let sha = "650cd513d4cb3f50c2694b68a895e2a5e86854f1";
+    let valid_ext = json!({
+        "id": "ext",
+        "name": "ty_ide",
+        "manifest_path": fx.ext_git.join("Cargo.toml"),
+        "source": format!("git+https://github.com/astral-sh/ruff?rev={sha}#{sha}"),
+        "targets": [{"kind": ["proc-macro"]}, {"kind": ["custom-build"]}],
+        "features": {"default": [], "extra": []},
+    });
+    assert!(!by_graph(
+        &remote_git_graph(
+            &fx,
+            valid_ext.clone(),
+            vec![],
+            vec![json!({"id":"ext", "deps":[]})]
+        ),
+        &fx.ws_canon,
+        &cx
+    )
+    .contains(&fx.app_dir));
+
+    for (key, value) in [
+        ("source", json!(format!("git+file:///some/repo#{sha}"))),
+        ("source", json!("git+https://github.com/astral-sh/ruff")),
+        ("name", json!("base")),
+        ("manifest_path", json!(fx.inside_git.join("Cargo.toml"))),
+        (
+            "manifest_path",
+            json!(fx.ws.parent().unwrap().join("Cargo.toml")),
+        ),
+    ] {
+        let mut bad = valid_ext.clone();
+        bad[key] = value;
+        assert!(by_graph(
+            &remote_git_graph(&fx, bad, vec![], vec![json!({"id":"ext", "deps":[]})]),
+            &fx.ws_canon,
+            &cx
+        )
+        .contains(&fx.app_dir));
+    }
+    let _ = std::fs::remove_dir_all(&fx.base);
+}
+
+#[test]
+fn remote_pinned_git_still_walks_downstream_routes_and_holds_without_resolution() {
+    let fx = setup_remote_git_dirs("b");
+    let cx = Cx {
+        production: true,
+        dirs: &fx.dirs,
+        names: &fx.names,
+        build: false,
+    };
+    let sha = "650cd513d4cb3f50c2694b68a895e2a5e86854f1";
+    let pinned = format!("git+https://github.com/astral-sh/ruff?rev={sha}#{sha}");
+    let valid_ext = json!({"id": "ext", "name": "ty_ide", "manifest_path": fx.ext_git.join("Cargo.toml"), "source": pinned});
+    assert!(by_graph(
+        &remote_git_graph(
+            &fx,
+            valid_ext.clone(),
+            vec![],
+            vec![json!({"id":"ext", "deps":[{"pkg":"base"}]})]
+        ),
+        &fx.ws_canon,
+        &cx
+    )
+    .contains(&fx.app_dir));
+    let local_pkg = json!({"id": "local_dep", "name": "local_dep", "manifest_path": fx.local_dep.join("Cargo.toml"), "source": null});
+    assert!(by_graph(
+        &remote_git_graph(
+            &fx,
+            valid_ext,
+            vec![local_pkg],
+            vec![
+                json!({"id":"ext", "deps":[{"pkg":"local_dep"}]}),
+                json!({"id":"local_dep", "deps":[]})
+            ]
+        ),
+        &fx.ws_canon,
+        &cx
+    )
+    .contains(&fx.app_dir));
+    let direct_meta = json!({
+        "workspace_root": fx.ws_canon,
+        "packages": [{"id": "app", "name": "app", "manifest_path": fx.app.join("Cargo.toml"), "dependencies": [{"name": "ty_ide", "source": pinned}]}],
+    });
+    assert!(by_direct_facts(&direct_meta, &BTreeSet::from(["app"]), &cx).contains(&fx.app_dir));
+    let _ = std::fs::remove_dir_all(&fx.base);
+}

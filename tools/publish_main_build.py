@@ -18,7 +18,6 @@ TAGS = {
     "py3-none-musllinux_1_2_x86_64",
     "py3-none-macosx_10_12_x86_64",
     "py3-none-macosx_11_0_arm64",
-    "py3-none-win_amd64",
 }
 LINKS = "https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build"
 RELEASE = "main-build"
@@ -91,8 +90,8 @@ def candidate(sha: str) -> list[Path]:
     wheels = sorted(Path("dist").glob("*.whl"))
     names = {wheel.name.removesuffix(".whl").split("-", 2)[-1] for wheel in wheels}
     versions = {wheel.name.split("-")[1] for wheel in wheels}
-    if len(wheels) != 6 or names != TAGS or len(versions) != 1:
-        raise ValueError(f"Expected six wheels of one version: {wheels}")
+    if len(wheels) != 5 or names != TAGS or len(versions) != 1:
+        raise ValueError(f"Expected five wheels of one version: {wheels}")
     (version,) = versions
     # hatch-vcs puts the abbreviated commit after "+g". A wheel of another commit must not pass.
     _, marker, abbreviated = version.partition("+g")

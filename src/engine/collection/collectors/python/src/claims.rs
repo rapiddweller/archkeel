@@ -13,7 +13,7 @@ use std::collections::{HashMap, HashSet};
 
 use archkeel_facts::envelope::{Evidence, Facts, SourceCallCandidate, Target};
 use archkeel_facts::ids::{EvidenceId, FactId};
-use archkeel_facts::nested::NavigationBinding;
+use archkeel_facts::nested::{NavigationBinding, NavigationTrust};
 use archkeel_facts::nullable::Nullable;
 use archkeel_facts::{pinned_names, CallFact, ImportFact, Section, SymbolFact};
 
@@ -217,8 +217,16 @@ impl Navigation<'_> {
                     && candidate.expression.rsplit('.').next() == Some(target.name.as_str())
                     && matches!(self.symbols.get(class_id), Some(SymbolFact::Class(_)))
             }
-            // The Python survey has no embedded analyzer: such a claim is not its own.
-            NavigationBinding::Analyzer { .. } => false,
+            NavigationBinding::Analyzer { producer } => {
+                candidate.trust == NavigationTrust::Linked
+                    && producer == crate::survey::ty_navigation::PRODUCER
+                    && self.evidence.contains_key(&candidate.call_evidence)
+                    && self.evidence.contains_key(&candidate.declaration_evidence)
+                    && matches!(
+                        target,
+                        SymbolFact::Class(_) | SymbolFact::Function(_) | SymbolFact::Method(_)
+                    )
+            }
         };
         valid.then_some(())
     }

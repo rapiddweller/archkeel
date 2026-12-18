@@ -4,16 +4,14 @@ on:
   workflow_call:
     inputs:
       # AD-4420: the PR gate builds only the manylinux x86_64 wheel and runs the installed-wheel
-      # acceptance on it. The main build runs all six wheels.
+      # acceptance on it. The main build runs the five non-Windows wheels (#2911).
       linux_x86_64_only:
         description: "Build only the manylinux x86_64 wheel and run the installed-wheel acceptance"
         type: boolean
         default: false
-      # #2911: allow CI on main to keep building, testing and uploading Windows wheels as
-      # non-blocking until 10 consecutive green main runs complete. Full verification and
-      # Release keep the default `false` so AD-476 remains blocking for releases.
-      allow_windows_failure:
-        description: "Allow the Windows x86_64 wheel job to fail without failing the caller"
+      # #2923: macos-15-intel is non-blocking until 5.0 is stable; candidate fix is cross-compile on arm64.
+      allow_macos_x86_64_failure:
+        description: "Allow macOS x86_64 wheel failure without failing the calling workflow"
         type: boolean
         default: false
 
@@ -165,6 +163,8 @@ jobs:
     name: "Native wheel: ${{ matrix.target }}"
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
+    # #2923: macos-15-intel is non-blocking until 5.0 is stable; candidate fix is cross-compile on arm64.
+    continue-on-error: ${{ matrix.artifact == 'macos-x86_64' && inputs.allow_macos_x86_64_failure }}
     strategy:
       fail-fast: false
       matrix:
@@ -258,108 +258,6 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: native-wheel-${{ matrix.artifact }}
-          path: dist/native/*.whl
-          if-no-files-found: error
-          retention-days: 7
-
-  native-wheel-windows:
-    if: ${{ !inputs.linux_x86_64_only }}
-    # #2911: keep running, testing and uploading Windows wheels as non-blocking until `main`
-    # completes 10 consecutive green runs, then return this job to blocking.
-    continue-on-error: ${{ inputs.allow_windows_failure }}
-    name: "Native wheel: Windows x86_64"
-    runs-on: windows-2025
-    timeout-minutes: 45
-    env:
-      UV_PYTHON: "3.11.12"
-    steps:
-      - name: Check out source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # Full-history fetches create unrelated refs that Windows cannot store. The tags give
-          # the version when the commit has a release tag.
-          fetch-depth: 1
-          fetch-tags: true
-          persist-credentials: false
-
-      - name: Fetch the history for the development version
-        shell: bash
-        run: git fetch --unshallow origin "$GITHUB_SHA"
-
-      - name: Install Make
-        run: choco install make --version=4.4.1 --yes --no-progress
-
-      - name: Install uv and Python
-        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
-        with:
-          enable-cache: true
-          python-version: "3.11.12"
-          version: "0.12.13"
-
-      - name: Install Node
-        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
-        with:
-          node-version: "22"
-
-      - name: Install the pinned Rust toolchain
-        shell: bash
-        run: |
-          test -n "${ImageVersion:-}"
-          auditable="$(sed -n 's/^CARGO_AUDITABLE_VERSION := //p' Makefile | tr -d '\r')"
-          test -n "$auditable"
-          echo "CARGO_AUDITABLE_VERSION=$auditable" >> "$GITHUB_ENV"
-          cd src/engine
-          rustc --version
-
-      - name: Cache Rust dependencies
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: src/engine -> target
-          key: wheel-dev-release-default-features-v1
-          env-vars: ImageVersion CARGO_AUDITABLE_VERSION
-          cache-bin: "true"
-          cache-workspace-crates: "false"
-
-      - name: Remove restored workspace artifacts
-        shell: bash
-        run: |
-          cd src/engine
-          cargo clean --workspace --locked
-          cargo clean --workspace --release --locked
-
-      - name: Build the Studio assets
-        shell: bash
-        run: make studio-ui-generate SHELL=bash
-
-      # A dirty tree (tracked or untracked files) adds a local suffix to the wheel version.
-      - name: Check that the Studio generation left the tree clean
-        shell: bash
-        run: |
-          git status --short
-          test -z "$(git status --porcelain)"
-
-      - name: Build, check, install and run the wheel
-        shell: bash
-        run: make native-wheel NATIVE_TAG=py3-none-win_amd64 SHELL=bash
-
-      - name: Run the installed wheel smoke test
-        shell: bash
-        run: uv run --isolated --no-project --with dist/native/*.whl tests/smoke_test.py
-
-      - name: Check disk path components and real Windows containment
-        working-directory: src/engine
-        run: cargo test --locked -p archkeel-runner disk_
-
-      # Reuse the release core from `make native-wheel` instead of rebuilding with `ARCHKEEL_VERSION=0+unknown`.
-      - name: Check disk roots through the release core and shell
-        env:
-          ARCHKEEL_REQUIRE_PREBUILT: "1"
-        run: uv run --locked python -m pytest -q -n 0 tests/test_cli_windows_root.py
-
-      - name: Upload the platform wheel
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: native-wheel-windows-x86_64
           path: dist/native/*.whl
           if-no-files-found: error
           retention-days: 7
