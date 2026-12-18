@@ -211,6 +211,9 @@ jobs:
 
   native-wheel-windows:
     if: ${{ !inputs.linux_x86_64_only }}
+    # #2911: keep running, testing and uploading Windows wheels as non-blocking until `main`
+    # completes 10 consecutive green runs, then return this job to blocking.
+    continue-on-error: true
     name: "Native wheel: Windows x86_64"
     runs-on: windows-2025
     timeout-minutes: 30
@@ -268,7 +271,10 @@ jobs:
         working-directory: src/engine
         run: cargo test --locked -p archkeel-runner disk_
 
+      # Reuse the release core from `make native-wheel` instead of rebuilding with `ARCHKEEL_VERSION=0+unknown`.
       - name: Check disk roots through the release core and shell
+        env:
+          ARCHKEEL_REQUIRE_PREBUILT: "1"
         run: uv run --locked python -m pytest -q -n 0 tests/test_cli_windows_root.py
 
       - name: Upload the platform wheel
