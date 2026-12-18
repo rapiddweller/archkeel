@@ -12,8 +12,6 @@
 #![deny(unreachable_pub)]
 mod call_sites;
 mod calls;
-mod characters;
-mod dartstr;
 mod directives;
 mod discover;
 mod import_survey;
@@ -25,7 +23,6 @@ mod records;
 mod symbols;
 mod syntax;
 mod tree;
-mod unicode_tables;
 
 pub use import_survey::claims::check;
 pub use import_survey::reply::decode;

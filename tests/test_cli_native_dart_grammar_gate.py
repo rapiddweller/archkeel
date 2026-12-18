@@ -11,6 +11,7 @@ the verdict of a clean project, so the plants test the source and not a broken f
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -231,3 +232,45 @@ def test_parity_r3_counter_examples_keep_unknown_and_fail(
         assert rows(res)["FORBID"] == "FAIL", (tag, res["frame"]["explained"])
         assert rows(res)["CYCLES"] == "FAIL", tag
         assert rows(res)["REQUIRES"] == "FAIL", tag
+
+    # Step B fixes: Unicode 15+ chars and `'${'/*'}'` pass clean; forbidden imports with them FAIL;
+    # raw-string URIs with literal `$` resolve (never DartUriNotLiteral) and `\x0c` is non-blank.
+    for tag, src in [
+        ("unicode15_clean", "class Model { final s = '\U0001fae8'; }\n"),
+        ("interp_comment_clean", "var s = '${'/*'}';\nclass Model {}\n"),
+    ]:
+        res = verdict(
+            release_core,
+            project(tmp_path / tag, {**BASE, "lib/domain/model.dart": src}),
+        )
+        assert rows(res) == decided(), (tag, res["frame"]["explained"])
+
+    for tag, src in [
+        ("unicode15_forbid", "import '../data/repo.dart';\n// \U0001fae8\nclass Model {}\n"),
+        ("interp_comment_forbid", "import '../data/repo.dart';\nvar s = '${'/*'}';\n"),
+        ("raw_uri_forbid", "import r'../data/repo.dart';\nclass Model {}\n"),
+    ]:
+        res = verdict(
+            release_core,
+            project(tmp_path / tag, {**BASE, "lib/domain/model.dart": src}),
+        )
+        assert rows(res)["FORBID"] == "FAIL", (tag, res["frame"]["explained"])
+
+    raw_dollar_missing = verdict(
+        release_core,
+        project(
+            tmp_path / "raw_dollar_missing",
+            {**BASE, "lib/domain/model.dart": "import r'a$b.dart';\nclass Model {}\n"},
+        ),
+    )
+    assert rows(raw_dollar_missing)["FORBID"] == "UNKNOWN"
+    gaps_text = json.dumps(raw_dollar_missing["frame"]["collection_gaps"])
+    assert "DartTargetMissing" in gaps_text
+    assert "DartUriNotLiteral" not in gaps_text
+
+    # Form feed (`\x0c\n`) is valid whitespace to tree-sitter-dart and passes cleanly.
+    formfeed_clean = verdict(
+        release_core,
+        project(tmp_path / "formfeed_clean", {**BASE, "lib/domain/extra.dart": "\x0c\n"}),
+    )
+    assert rows(formfeed_clean) == decided(), formfeed_clean["frame"]["explained"]

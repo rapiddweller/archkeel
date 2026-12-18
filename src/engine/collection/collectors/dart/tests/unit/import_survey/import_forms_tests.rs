@@ -225,4 +225,23 @@ fn counter_examples_for_directive_uri_and_string_literals_in_survey() {
         "{escaped_gaps:?}"
     );
     assert!(escaped_gaps.contains_key("DartTargetMissing"));
+
+    // Raw string URI with `$` treats `$` literally (Dart spec) rather than DartUriNotLiteral.
+    let raw_dollar = surveyed(&[("lib/a.dart", "import r'a$b.dart';\n")]);
+    let raw_gaps = gap_rows(&raw_dollar);
+    assert!(!raw_gaps.contains_key("DartUriNotLiteral"), "{raw_gaps:?}");
+    assert!(raw_gaps.contains_key("DartTargetMissing"));
+
+    // Form feed (`\x0c`) is not Dart spec whitespace, so `FileFact.blank` is false (stricter).
+    let blanks = surveyed(&[
+        ("lib/spaces.dart", " \t\r\n"),
+        ("lib/formfeed.dart", "\x0c\n"),
+    ]);
+    let blank_map: std::collections::BTreeMap<&str, bool> = blanks
+        .files
+        .iter()
+        .map(|f| (f.rel_path.as_str(), f.blank))
+        .collect();
+    assert_eq!(blank_map.get("lib/spaces.dart"), Some(&true));
+    assert_eq!(blank_map.get("lib/formfeed.dart"), Some(&false));
 }

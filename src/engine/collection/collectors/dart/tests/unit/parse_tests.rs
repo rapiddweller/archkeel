@@ -62,33 +62,19 @@ fn a_tree_deeper_than_the_limit_gives_one_syntax_concern() {
 }
 
 #[test]
-fn an_unclosed_comment_spans_to_the_end_of_the_source() {
-    let syntax = parse(b"class A {}\n/* a /* b */\n");
-    let concern = syntax
-        .concerns
-        .iter()
-        .find(|item| item.message.contains("nested block comment"))
-        .unwrap();
-    assert_eq!((concern.span.start_byte, concern.span.end_byte), (11, 24));
-}
-
-#[test]
-fn a_code_point_that_unicode_14_does_not_assign_gives_an_encoding_concern() {
-    let syntax = parse("var a = 1;\nvar s = 'x\u{10d40}';\n".as_bytes());
-    let found: Vec<(&str, usize, usize)> = syntax
-        .concerns
-        .iter()
-        .map(|c| {
-            (
-                c.message.as_str(),
-                c.span.line,
-                c.span.end_byte - c.span.start_byte,
-            )
-        })
-        .collect();
-    let message = "Dart source holds a code point that Unicode 14 does not assign.";
-    assert_eq!(found, [(message, 2, 4)]);
-    assert_eq!(syntax.first_error.unwrap().line, 2);
+fn valid_unicode_15_and_interpolated_comment_delimiters_parse_cleanly() {
+    for (name, src) in [
+        ("unicode-15-rohingya", "var a = 1;\nvar s = 'x\u{10d40}';\n"),
+        ("unicode-15-emoji", "class A { final s = '\u{1fae8}'; }\n"),
+        (
+            "interpolated-comment-open",
+            "var s = '${'/*'}';\nclass A {}\n",
+        ),
+    ] {
+        let syntax = parse(src.as_bytes());
+        assert!(syntax.complete, "{name}: {:?}", syntax.concerns);
+        assert!(syntax.first_error.is_none(), "{name}");
+    }
 }
 
 /// The deepest node below the root of `text`, counted from 0 as `Walk::depth` counts it.

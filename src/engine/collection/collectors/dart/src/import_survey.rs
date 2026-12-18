@@ -33,7 +33,6 @@ use archkeel_facts::request::DartRequest;
 use archkeel_facts::{CallFact, GapFact, ImportFact, Record, SymbolFact};
 use archkeel_source::SourceTree;
 
-use crate::characters::is_blank;
 use crate::discover::{discover, scan_roots, Discovery};
 use crate::parse::DartParser;
 use crate::records::{discovery_gaps, file_evidence, inputs, parse_gaps};
@@ -280,6 +279,12 @@ fn parse_sources<'a>(
         kinds,
         packages: package_map::PackageMap::default(),
     })
+}
+
+/// True when `raw` holds only Dart spec white space (` `, `\t`, `\n`, `\r`).
+pub(crate) fn is_blank(raw: &[u8]) -> bool {
+    raw.iter()
+        .all(|byte| matches!(byte, b' ' | b'\t' | b'\n' | b'\r'))
 }
 
 /// The file fact of each library, sorted by path as the sources are.

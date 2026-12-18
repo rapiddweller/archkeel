@@ -9,8 +9,8 @@ use archkeel_facts::identity::sha256_hex;
 use serde_json::json;
 
 use super::*;
-use crate::characters::is_blank;
 use crate::discover::{Problem, Source};
+use crate::import_survey::is_blank;
 use crate::parse::DartParser;
 
 struct Built {
@@ -218,4 +218,13 @@ fn a_source_that_is_not_utf8_gives_an_encoding_gap_and_a_syntax_gap() {
         .collect();
     kinds.sort();
     assert_eq!(kinds, ["SyntaxError", "invalid_encoding"]);
+}
+
+#[test]
+fn is_blank_uses_dart_spec_whitespace_only() {
+    assert!(is_blank(b" \t\n\r"));
+    assert!(is_blank(b""));
+    assert!(!is_blank(b"\x0c\n"));
+    assert!(!is_blank(b"\x0b"));
+    assert!(!is_blank("\u{a0}".as_bytes()));
 }
