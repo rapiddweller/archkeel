@@ -255,3 +255,75 @@ fn an_external_field_is_a_written_field() -> Result<(), String> {
     assert_eq!(found, [("x", 3), ("next", 4)]);
     Ok(())
 }
+
+#[test]
+fn counter_examples_for_language_version_override_and_dart_constructs() {
+    let cases: &[(&str, Vec<u8>, bool, Vec<&str>)] = &[
+        (
+            "dart-2.9-before-imports",
+            b"// @dart=2.9\nimport 'b.dart';\nclass A { String s; A(this.s); }\n".to_vec(),
+            false,
+            vec!["LanguageVersionError"],
+        ),
+        (
+            "dart-1.9-before-imports",
+            b"// @dart=1.9\nimport 'b.dart';\nclass A {}\n".to_vec(),
+            false,
+            vec!["LanguageVersionError"],
+        ),
+        (
+            "dart-foo-unparseable-override",
+            b"// @dart=foo\nimport 'b.dart';\nclass A {}\n".to_vec(),
+            true,
+            vec![],
+        ),
+        (
+            "dart-2.0-inside-multiline-string",
+            b"const s = '''\n// @dart=2.0\n''';\nclass A {}\n".to_vec(),
+            false,
+            vec!["LanguageVersionError"],
+        ),
+        (
+            "dart-2.0-after-declaration",
+            b"class A {}\n// @dart=2.0\n".to_vec(),
+            false,
+            vec!["LanguageVersionError"],
+        ),
+        (
+            "dart-2.9-with-dart3-constructs",
+            b"// @dart=2.9\nimport 'b.dart';\nlate final int x = 1;\nfinal r = (1, a: 2);\nint f((int, int) p) => switch (p) { (var a, var b) => a + b };\n".to_vec(),
+            false,
+            vec!["LanguageVersionError"],
+        ),
+        (
+            "dart-2.9-with-pre212-typedef-and-new",
+            b"// @dart=2.9\nimport 'b.dart';\ntypedef int OldOp(int a, int b);\nvar obj = new Object();\n".to_vec(),
+            false,
+            vec!["LanguageVersionError", "unsupported_declaration"],
+        ),
+        (
+            "dart-late-as-identifier",
+            b"import 'b.dart';\nint late = 1;\n".to_vec(),
+            true,
+            vec![],
+        ),
+        (
+            "dart-required-as-identifier",
+            b"import 'b.dart';\nint required = 2;\n".to_vec(),
+            true,
+            vec![],
+        ),
+        (
+            "dart-huge-999-4301-digits",
+            format!("// @dart={}.0\nclass A {{}}\n", "9".repeat(4301)).into_bytes(),
+            false,
+            vec!["LanguageVersionError"],
+        ),
+    ];
+    for (name, bytes, expected_complete, expected_kinds) in cases {
+        let syntax = parse(bytes);
+        let kinds: Vec<&str> = syntax.concerns.iter().map(|c| c.kind.as_str()).collect();
+        assert_eq!(syntax.complete, *expected_complete, "{name}: {kinds:?}");
+        assert_eq!(kinds, *expected_kinds, "{name}");
+    }
+}
