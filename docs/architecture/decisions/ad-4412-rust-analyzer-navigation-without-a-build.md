@@ -179,9 +179,10 @@ links the `cfg(test)` variant of `now()`, because its graph enables `cfg(test)`.
 
 ## Amendment: Edition, callers, closures, coverage, include! and macro limits (OD-I)
 
-**Status.** Draft for architect confirmation of Owner Decision OD-I (consolidated from #2896,
-#2897, #2899, #2898, #2901 and #2902). No new contract grants or permissions are added. Eval still
-reads no navigation candidate, closure symbol of a code index or `source_call_limitations`.
+**Status.** Accepted (Owner Decision OD-I, confirmed on 18 December 2026 after the 100-call-site
+oracle check found 0 wrong links). Consolidated from #2896, #2897, #2899, #2898, #2901 and #2902.
+No new contract grants or permissions are added. Eval still reads no navigation candidate, closure
+symbol of a code index or `source_call_limitations`.
 
 ### Behavior changes
 
@@ -232,6 +233,17 @@ reads no navigation candidate, closure symbol of a code index or `source_call_li
   `19,718` (`21,895` system total; `unlinked_calls` fell from `104,548` to `85,029`).
 - **Cargo-loaded `rust-analyzer 1.88.0` oracle on `src/engine` sample (10 symbols):** `13 / 13`
   1-hop `call_paths` sites matched the oracle (`0` wrong links, `ak_only = 0`).
+- **Cargo-loaded `rust-analyzer 1.88.0` 100-site oracle (`seed = 20261218`):** `96 / 100` sampled
+  call sites matched across `call_paths` (`25` `source_candidate` sites + `25` LSP `outgoingCalls`
+  workspace targets per repository; `0` wrong links):
+  - `src/engine` (`fb90ce4470eb5c77271e72d08d726d175e5c496d`, `19,718` `source_candidates`,
+    `77,039` `unlinked_calls`): `48 / 50` matched (`6` through `#2899` closure callers), `2` missing
+    (`macro_generated_item`: `record!` getters `spelling()` and `annotation()` in `model_uml.rs`),
+    `0` wrong links.
+  - `sharkdp/fd` (`f8d4e0e7de6e502b80b6d77f169e5b4a20f6742d`, `742` `source_candidates`, `1,663`
+    `unlinked_calls`): `48 / 50` matched (`1` through `#2899` closure callers), `2` missing
+    (`enum_variant_constructor`: `SizeFilter::Min` and `SizeFilter::Max` in `src/filter/size.rs`),
+    `0` wrong links.
 - **PR #2899 reference counts (prior tree-sitter / Serena oracle runs):** `81 / 81` missing closure
   callers recovered; `fd` `86 -> 108 / 117`; `src/engine` `162 -> 221 / 287`; `0` wrong links.
 - **Verdicts unchanged:** `make self-check` passes (`0` violations, `129` unknown gaps, `0`
