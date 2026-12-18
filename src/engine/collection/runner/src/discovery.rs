@@ -33,6 +33,64 @@ pub struct DiscoveryResult {
     pub scoped: bool,
 }
 
+struct DiscoveryConfigs {
+    root: repository::Root,
+    automatic: bool,
+    configs: Vec<(String, String, crate::config::Config)>,
+    failures: Vec<ProjectFailure>,
+    dirs: BTreeSet<String>,
+    shared: BTreeSet<String>,
+}
+
+fn resolve_discovery_configs(
+    identity: &Identity<'_>,
+    config_optional: bool,
+) -> Result<DiscoveryConfigs, PrepareError> {
+    built(test_features())?;
+    let root = repository::root_of(identity)?;
+    let source = if config_optional {
+        TomlSource::Optional(identity.config)
+    } else {
+        TomlSource::Explicit(identity.config)
+    };
+    let automatic = match source {
+        TomlSource::Optional(path) => {
+            repository::safe_config(path)?;
+            root.absent(path)
+        }
+        _ => false,
+    };
+    let mut failures = Vec::new();
+    let configs = if automatic {
+        project_detect::discovery_projects(&root, &mut failures)?
+            .into_iter()
+            .map(|(dir, manifest, scan)| {
+                let config = config_resolve::resolve_without_toml(&root, &dir, Some(&scan), false)?;
+                Ok::<_, PrepareError>((dir, manifest, config))
+            })
+            .collect::<Result<Vec<_>, _>>()?
+    } else {
+        vec![(
+            ".".to_owned(),
+            identity.config.to_owned(),
+            config_resolve::resolve(&root, "", source, None, false, None)?,
+        )]
+    };
+    let mut dirs = BTreeSet::new();
+    let shared: BTreeSet<_> = configs
+        .iter()
+        .filter_map(|(dir, _, _)| (!dirs.insert(dir.clone())).then_some(dir.clone()))
+        .collect();
+    Ok(DiscoveryConfigs {
+        root,
+        automatic,
+        configs,
+        failures,
+        dirs,
+        shared,
+    })
+}
+
 impl LanguagePrepared {
     /// Prepare a Discovery scan without requiring `archkeel.toml` when `config_optional` is true.
     pub fn prepare_discovery(
@@ -42,45 +100,17 @@ impl LanguagePrepared {
         clock: Option<&PhaseClock>,
     ) -> Result<DiscoveryPlan, PrepareError> {
         let started = clock.map(PhaseClock::now);
-        built(test_features())?;
-        let root = repository::root_of(identity)?;
-        let source = if config_optional {
-            TomlSource::Optional(identity.config)
-        } else {
-            TomlSource::Explicit(identity.config)
-        };
-        let automatic = match source {
-            TomlSource::Optional(path) => {
-                repository::safe_config(path)?;
-                root.absent(path)
-            }
-            _ => false,
-        };
-        let mut failures = Vec::new();
-        let configs = if automatic {
-            project_detect::discovery_projects(&root, &mut failures)?
-                .into_iter()
-                .map(|(dir, manifest, scan)| {
-                    let config =
-                        config_resolve::resolve_without_toml(&root, &dir, Some(&scan), false)?;
-                    Ok::<_, PrepareError>((dir, manifest, config))
-                })
-                .collect::<Result<Vec<_>, _>>()?
-        } else {
-            vec![(
-                ".".to_owned(),
-                identity.config.to_owned(),
-                config_resolve::resolve(&root, "", source, None, false, None)?,
-            )]
-        };
+        let DiscoveryConfigs {
+            root,
+            automatic,
+            configs,
+            failures,
+            dirs,
+            shared,
+        } = resolve_discovery_configs(identity, config_optional)?;
         let source_input = repository::verify_source_input(&root, identity)?;
         let mut projects = Vec::with_capacity(configs.len());
         let mut elapsed = PhaseClock::elapsed(clock, started);
-        let mut dirs = BTreeSet::new();
-        let shared: BTreeSet<_> = configs
-            .iter()
-            .filter_map(|(dir, _, _)| (!dirs.insert(dir.clone())).then_some(dir.clone()))
-            .collect();
         for (dir, manifest, config) in configs {
             let mut prepared =
                 finish_prepared(root.clone(), source_input.clone(), config, None, elapsed);
@@ -104,6 +134,43 @@ impl LanguagePrepared {
             });
         }
         Ok(DiscoveryPlan { projects, failures })
+    }
+
+    /// Resolve Discovery project policies from an already-verified [`crate::source_inventory::SourceInventory`]
+    /// without repeating `survey`, `git::head`, or `git::dirty`.
+    pub fn prepare_discovery_policies(
+        identity: &Identity<'_>,
+        config_optional: bool,
+        inventory: &crate::source_inventory::SourceInventory,
+    ) -> Result<Vec<(String, crate::source_inventory::PartPolicy)>, PrepareError> {
+        let DiscoveryConfigs {
+            root,
+            configs,
+            shared,
+            ..
+        } = resolve_discovery_configs(identity, config_optional)?;
+        let source_input = archkeel_facts::request::SourceInput {
+            root: inventory.canonical_root.clone(),
+            git_head: inventory.git_head.clone(),
+            dirty: archkeel_facts::envelope::Dirty::Known(inventory.dirty),
+        };
+        let mut out = Vec::with_capacity(configs.len());
+        for (dir, _manifest, config) in configs {
+            let prepared = finish_prepared(
+                root.clone(),
+                source_input.clone(),
+                config,
+                None,
+                Duration::ZERO,
+            );
+            let id = if shared.contains(&dir) {
+                format!("{dir}:{}", prepared.language.as_str())
+            } else {
+                dir
+            };
+            out.push((id, prepared.policy()));
+        }
+        Ok(out)
     }
 }
 

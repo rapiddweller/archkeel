@@ -59,6 +59,7 @@ mod rustc_facts_preparation;
 mod rustc_facts_records;
 mod rustc_facts_windowed;
 mod scanned;
+mod source_inventory;
 
 use std::collections::BTreeSet;
 use std::time::Duration;
@@ -83,40 +84,16 @@ pub use crate::run::check;
 #[cfg(test)]
 pub(crate) use crate::run::reply_of;
 pub(crate) use crate::run::Prepared;
-use crate::rustc_facts_preparation::facts_cache;
+pub use crate::rustc_facts_preparation::prepare_rustc_facts;
 #[cfg(test)]
 pub(crate) use crate::rustc_facts_preparation::ALLOW_BUILD;
 pub use crate::scanned::Scanned;
+pub use crate::source_inventory::{
+    compiler_evidence_key, definition_body_digests, rust_navigation_available, snapshot_digests,
+    DefinitionBodySpan, PartPolicy, SourceInventory,
+};
 
 use crate::producer::{built, test_features};
-
-/// Build the embedded compiler driver before a scan and return its source digest.
-pub fn prepare_rustc_facts() -> Result<String, Refusal> {
-    let base = facts_cache()?;
-    let tools = rustc_facts::FactsTools::system();
-    let channel = rustc_facts::channel()
-        .ok_or_else(|| refused("type reach", "the driver has no toolchain pin"))?;
-    let sha = rustc_facts::sha256();
-    rustc_facts::ensure(&tools.rustup, channel, &sha, &base)
-        .map_err(|cause| refused("type reach", cause.describe()))?;
-    Ok(sha)
-}
-
-impl ContractFiles {
-    /// Prepare repository-level state (`git::head`, `repository::survey`, `git::dirty`) once on an
-    /// already-opened `ContractDirectories` handle so every part of a run shares one verified
-    /// `(Root, SourceInput)` and one root contract byte buffer.
-    pub fn prepare_repository(
-        directories: &ContractDirectories,
-        identity: &Identity<'_>,
-        root_contract: (String, Vec<u8>),
-    ) -> Result<Self, Refusal> {
-        built(test_features())?;
-        let root = directories.root().clone();
-        let source_input = repository::verify_source_input(&root, identity)?;
-        Ok(Self::from_verified(root, root_contract, Some(source_input)))
-    }
-}
 
 /// The configuration and contract read before the collector runs.
 pub struct LanguagePrepared {
@@ -169,32 +146,26 @@ impl LanguagePrepared {
         &self.config.namespace
     }
 
+    /// Normalized collection-affecting settings for this prepared part.
+    pub fn policy(&self) -> PartPolicy {
+        PartPolicy {
+            profile: self.config.profile.as_str().to_owned(),
+            roots: self.config.roots.clone(),
+            namespace: self.config.namespace.clone(),
+            tsconfig: self.config.tsconfig.clone(),
+            bundler: self.config.bundler,
+            assembly_manifest: self.config.assembly_manifest.clone(),
+            assembly_page: self.config.assembly_page.clone(),
+            exclude_test_sources: self.config.exclude_test_sources,
+            python: self.config.python.clone(),
+            import_roots_ambiguous: self.config.import_roots_ambiguous,
+            typescript_declarations: self.config.typescript_declarations,
+        }
+    }
+
     /// Check the collector inputs after the contract has been validated.
     pub fn check_inputs(&self) -> Result<(), Refusal> {
-        if self.config.contract.is_some() && !self.config.exclude_test_sources {
-            return Err(refused(
-                "config",
-                "Verification checks production code only. Remove exclude_test_sources = false. Use Discovery to inspect tests.",
-            ));
-        }
-        for relative in &self.config.roots {
-            if !self.root.is_dir_or_file(relative, true) {
-                return Err(refused(
-                    "config",
-                    format!("scan root is not a directory or file: {relative}"),
-                ));
-            }
-        }
-        if self.config.profile == Profile::TypeScript && !self.root.is_file(&self.config.tsconfig) {
-            return Err(refused(
-                "config",
-                format!(
-                    "scan TypeScript config is not a file: {}",
-                    self.config.tsconfig
-                ),
-            ));
-        }
-        Ok(())
+        config_resolve::check_inputs(&self.root, &self.config)
     }
 
     /// True when `payload` is a valid TOML file containing only an empty `[scan]` stub (or only
@@ -332,6 +303,7 @@ impl LanguagePrepared {
         clock: Option<&PhaseClock>,
     ) -> Result<LanguagePrepared, PrepareError> {
         let started = clock.map(PhaseClock::now);
+        built(test_features())?;
         let Some(source_input) = repo.source_input().cloned() else {
             return Err(refused("root", "repository source input was not prepared").into());
         };

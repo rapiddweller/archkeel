@@ -5,9 +5,10 @@
 //! Prepare compiler facts for a Rust scan.
 
 use crate::refusal::{refused, Refusal};
+use crate::repository_root::Root;
 use crate::rustc_facts_analysis_cache::{read_index_receipts, VerificationCache};
 use crate::rustc_facts_command::WorkspaceMetadata;
-use crate::{repository, rustc_facts, rustc_facts_cache, rustc_facts_members};
+use crate::{rustc_facts, rustc_facts_cache, rustc_facts_members};
 use archkeel_facts::data::{RuntimeSite, RuntimeSiteKind};
 use archkeel_facts::envelope::{CollectionState, Reply};
 use archkeel_facts::identity::sha256_hex;
@@ -41,6 +42,18 @@ pub(crate) fn facts_cache() -> Result<PathBuf, Refusal> {
     std::fs::create_dir_all(&base)
         .and_then(|()| base.canonicalize())
         .map_err(|why| refused("type reach", format!("cannot open cache: {why}")))
+}
+
+/// Build the embedded compiler driver before a scan and return its source digest.
+pub fn prepare_rustc_facts() -> Result<String, Refusal> {
+    let base = facts_cache()?;
+    let tools = rustc_facts::FactsTools::system();
+    let channel = rustc_facts::channel()
+        .ok_or_else(|| refused("type reach", "the driver has no toolchain pin"))?;
+    let sha = rustc_facts::sha256();
+    rustc_facts::ensure(&tools.rustup, channel, &sha, &base)
+        .map_err(|cause| refused("type reach", cause.describe()))?;
+    Ok(sha)
 }
 
 pub(crate) struct ScanReceipts {
@@ -98,12 +111,7 @@ impl RustPlan {
         self.navigation = true;
     }
 
-    pub(crate) fn prepare(
-        self,
-        root: &repository::Root,
-        roots: &[String],
-        exclude_tests: bool,
-    ) -> RustInputs {
+    pub(crate) fn prepare(self, root: &Root, roots: &[String], exclude_tests: bool) -> RustInputs {
         let tools = rustc_facts::FactsTools::system();
         let mut metadata = WorkspaceMetadata::new(&tools.rustup, rustc_facts::channel());
         let receipts = (self.needed || self.build).then(|| {
@@ -223,7 +231,7 @@ impl RustInputs {
 }
 
 fn prepare_compiler_receipts(
-    root: &repository::Root,
+    root: &Root,
     roots: &[String],
     exclude_tests: bool,
     plan: &RustPlan,

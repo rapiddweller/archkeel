@@ -1,0 +1,279 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! Unit tests for `SourceInventory`, `compiler_evidence_key`, and `definition_body_digests`.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use archkeel_facts::identity::sha256_hex;
+
+use crate::{definition_body_digests, snapshot_digests, DefinitionBodySpan, Identity};
+
+static SEQ: AtomicU64 = AtomicU64::new(1);
+
+struct TempGitRepo(PathBuf);
+
+impl TempGitRepo {
+    fn new(label: &str) -> Self {
+        let id = SEQ.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "archkeel-runner-inv-{label}-{}-{id}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        Self(fs::canonicalize(&dir).unwrap())
+    }
+
+    fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for TempGitRepo {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn git(root: &Path, args: &[&str]) {
+    let bin = if cfg!(windows) {
+        "C:/Program Files/Git/cmd/git.exe"
+    } else {
+        "/usr/bin/git"
+    };
+    let status = Command::new(bin)
+        .args(args)
+        .current_dir(root)
+        .status()
+        .unwrap();
+    assert!(status.success(), "git {args:?} failed");
+}
+
+fn commit_all(root: &Path, msg: &str) {
+    git(root, &["add", "-A"]);
+    git(
+        root,
+        &[
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "-qm",
+            msg,
+        ],
+    );
+}
+
+#[test]
+fn snapshot_digests_excludes_contract_nodes_and_story_sidecars_and_hashes_cargo_locks() {
+    let repo = TempGitRepo::new("basic");
+    let r = repo.path();
+    git(r, &["init", "-q"]);
+    fs::create_dir_all(r.join("src")).unwrap();
+    fs::create_dir_all(r.join(".archkeel/stories")).unwrap();
+    fs::write(
+        r.join("archkeel.toml"),
+        "[scan]\nroots = [\"src\"]\nnamespace = \"app\"\n",
+    )
+    .unwrap();
+    fs::write(
+        r.join(".archkeel.json"),
+        "{\"schema\":\"archkeel-contract-6\",\"id\":\"app\"}\n",
+    )
+    .unwrap();
+    fs::write(r.join("src/lib.rs"), "pub fn a() {}\n").unwrap();
+    fs::write(
+        r.join("Cargo.toml"),
+        "[package]\nname = \"app\"\nversion = \"0.1.0\"\n",
+    )
+    .unwrap();
+    fs::write(r.join("Cargo.lock"), "version = 4\n").unwrap();
+    fs::write(r.join(".archkeel/stories/s1.story.json"), "{}\n").unwrap();
+    fs::write(r.join(".archkeel.draft.json"), "{}\n").unwrap();
+    commit_all(r, "init");
+
+    let root_str = r.to_str().unwrap();
+    let ident = Identity {
+        root: root_str,
+        config: "archkeel.toml",
+        discover_root: false,
+        git_head: None,
+        dirty: None,
+    };
+    let inv1 = snapshot_digests(&ident, &[]).unwrap();
+    assert!(!inv1.entries.contains_key(".archkeel.json"));
+    assert!(!inv1.entries.contains_key(".archkeel/stories/s1.story.json"));
+    assert!(!inv1.entries.contains_key(".archkeel.draft.json"));
+    assert_eq!(
+        inv1.entries.get("src/lib.rs"),
+        Some(&sha256_hex(b"pub fn a() {}\n"))
+    );
+    assert_eq!(
+        inv1.cargo_lock_digests.get("Cargo.lock"),
+        Some(&sha256_hex(b"version = 4\n"))
+    );
+
+    // Editing `.archkeel.json` must keep `SourceInventory.digest` unchanged.
+    fs::write(
+        r.join(".archkeel.json"),
+        "{\"schema\":\"archkeel-contract-6\",\"id\":\"app\",\"rules\":[]}\n",
+    )
+    .unwrap();
+    let inv2 = snapshot_digests(&ident, &[]).unwrap();
+    assert_eq!(inv1.digest, inv2.digest);
+    assert!(inv2.dirty);
+
+    // Deleting a tracked file records "missing" without error.
+    fs::remove_file(r.join("src/lib.rs")).unwrap();
+    let inv3 = snapshot_digests(&ident, &[]).unwrap();
+    assert_eq!(
+        inv3.entries.get("src/lib.rs").map(String::as_str),
+        Some("missing")
+    );
+    assert_ne!(inv2.digest, inv3.digest);
+}
+
+#[test]
+fn definition_body_digests_matches_exact_line_slices_and_rejects_out_of_range() {
+    let repo = TempGitRepo::new("body");
+    let r = repo.path();
+    fs::create_dir_all(r.join("src")).unwrap();
+    fs::write(
+        r.join("src/mod.py"),
+        "def f1():\n    return 1\n\ndef f2():\n    return 2\n",
+    )
+    .unwrap();
+    let root_str = r.to_str().unwrap();
+    let spans = vec![
+        DefinitionBodySpan {
+            id: "def-1".to_owned(),
+            path: "src/mod.py".to_owned(),
+            start_line: 1,
+            end_line: 2,
+        },
+        DefinitionBodySpan {
+            id: "def-2".to_owned(),
+            path: "src/mod.py".to_owned(),
+            start_line: 4,
+            end_line: 5,
+        },
+    ];
+    let got = definition_body_digests(root_str, false, &spans, 1 << 20).unwrap();
+    assert_eq!(
+        got.get("def-1"),
+        Some(&sha256_hex(b"def f1():\n    return 1"))
+    );
+    assert_eq!(
+        got.get("def-2"),
+        Some(&sha256_hex(b"def f2():\n    return 2"))
+    );
+
+    let bad = vec![DefinitionBodySpan {
+        id: "bad".to_owned(),
+        path: "src/mod.py".to_owned(),
+        start_line: 4,
+        end_line: 99,
+    }];
+    assert!(definition_body_digests(root_str, false, &bad, 1 << 20).is_err());
+
+    let missing = vec![DefinitionBodySpan {
+        id: "missing".to_owned(),
+        path: "src/missing.py".to_owned(),
+        start_line: 1,
+        end_line: 1,
+    }];
+    assert!(definition_body_digests(root_str, false, &missing, 1 << 20).is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn snapshot_digests_hashes_symlink_leaf_and_refuses_symlinked_parent_directory() {
+    use std::os::unix::fs::symlink;
+
+    let repo = TempGitRepo::new("symlinks");
+    let r = repo.path();
+    git(r, &["init", "-q"]);
+    fs::create_dir_all(r.join("src")).unwrap();
+    fs::write(
+        r.join("archkeel.toml"),
+        "[scan]\nroots = [\"src\"]\nnamespace = \"app\"\n",
+    )
+    .unwrap();
+    fs::write(r.join("src/lib.rs"), "pub fn a() {}\n").unwrap();
+    symlink("src/lib.rs", r.join("leaf_link")).unwrap();
+    commit_all(r, "init");
+
+    let root_str = r.to_str().unwrap();
+    let ident = Identity {
+        root: root_str,
+        config: "archkeel.toml",
+        discover_root: false,
+        git_head: None,
+        dirty: None,
+    };
+    let inv = snapshot_digests(&ident, &[]).unwrap();
+    assert_eq!(
+        inv.entries.get("leaf_link").map(String::as_str),
+        Some("link:src/lib.rs")
+    );
+
+    let outside = TempGitRepo::new("outside");
+    fs::write(outside.path().join("f.py"), "x = 1\n").unwrap();
+    fs::create_dir_all(r.join("pkg/sub")).unwrap();
+    fs::write(r.join("pkg/sub/f.py"), "x = 1\n").unwrap();
+    commit_all(r, "add pkg/sub/f.py");
+    fs::remove_dir_all(r.join("pkg/sub")).unwrap();
+    symlink(outside.path(), r.join("pkg/sub")).unwrap();
+
+    let err = snapshot_digests(&ident, &[]).unwrap_err();
+    assert!(
+        err.reason.contains("snapshot path has a linked parent"),
+        "unexpected refusal: {err:?}"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn snapshot_digests_distinguishes_symlinks_with_invalid_utf8_targets() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::fs::symlink;
+
+    let repo = TempGitRepo::new("nonutf8-links");
+    let r = repo.path();
+    git(r, &["init", "-q"]);
+    fs::create_dir_all(r.join("src")).unwrap();
+    fs::write(
+        r.join("archkeel.toml"),
+        "[scan]\nroots = [\"src\"]\nnamespace = \"app\"\n",
+    )
+    .unwrap();
+    fs::write(r.join("src/lib.rs"), "pub fn a() {}\n").unwrap();
+    symlink(OsStr::from_bytes(b"\xff\x01"), r.join("lnk_a")).unwrap();
+    symlink(OsStr::from_bytes(b"\xfe\x01"), r.join("lnk_b")).unwrap();
+    commit_all(r, "init");
+
+    let ident = Identity {
+        root: r.to_str().unwrap(),
+        config: "archkeel.toml",
+        discover_root: false,
+        git_head: None,
+        dirty: None,
+    };
+    let inv = snapshot_digests(&ident, &[]).unwrap();
+    assert_eq!(
+        inv.entries.get("lnk_a").map(String::as_str),
+        Some("link-hex:ff01")
+    );
+    assert_eq!(
+        inv.entries.get("lnk_b").map(String::as_str),
+        Some("link-hex:fe01")
+    );
+    assert_ne!(inv.entries.get("lnk_a"), inv.entries.get("lnk_b"));
+}
