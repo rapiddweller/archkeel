@@ -44,10 +44,6 @@ from .init_binding import (
 DOCUMENT: Final = "https://github.com/rapiddweller/archkeel/blob/main/docs/onboarding.md"
 
 
-def _slug(text: str) -> str:
-    return re.sub(r"[^A-Z0-9]+", "-", text.upper()).strip("-")
-
-
 class NothingToDraft(ValueError):
     """The layout names no components that the draft can state soundly."""
 

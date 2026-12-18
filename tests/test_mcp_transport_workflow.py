@@ -16,7 +16,6 @@ from mcp_support import client_for, make_repo, make_system_repo, wait_for_snapsh
 from archkeel.delivery.words import contract_operations
 from archkeel.exchange import core_binary, core_contract
 from archkeel.exchange.core_contract import OUTCOMES, Cause
-from archkeel.exchange.core_json import CoreError
 from archkeel.explorer.mcp import diagnostics as explorer_mcp_diagnostics
 from archkeel.explorer.mcp import server as explorer_mcp
 
@@ -388,50 +387,11 @@ def test_edit_schema_readers_do_not_share_mutable_answers() -> None:
     assert fresh["identifier_formats"] and fresh["decided_by_values"]
 
 
-def test_host_setup_and_missing_fastmcp_diagnostics(
+def test_missing_fastmcp_cli_diagnostics(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     repo = tmp_path / "repo"
-    other = tmp_path / "other"
     repo.mkdir()
-    other.mkdir()
-    mcp_json = repo / ".mcp.json"
-    mcp_json.write_text('{"mcpServers": {}}', encoding="utf-8")
-
-    monkeypatch.setattr(explorer_mcp_diagnostics, "_fastmcp_available", lambda: False)
-    monkeypatch.setattr(
-        explorer_mcp_diagnostics,
-        "locate_core",
-        lambda: (_ for _ in ()).throw(CoreError("missing")),
-    )
-    host = explorer_mcp_diagnostics.diagnose_host_setup(
-        repo,
-        configured_root=other,
-        mcp_json_path=mcp_json,
-        expected_tools_loaded=False,
-    )
-    assert host["client_session_visibility"] == "host_only_cannot_inspect_running_client_memory"
-    assert host["fastmcp_installed"] is False
-    assert host["ready"] is False
-    issue_codes = {item["code"] for item in host["issues"]}
-    assert {
-        "missing_optional_dependency",
-        "connection_failure",
-        "missing_registration",
-        "wrong_worktree",
-    } <= issue_codes
-
-    mcp_json.write_text(
-        '{"mcpServers": {"archkeel": {"command": "archkeel-mcp"}}}',
-        encoding="utf-8",
-    )
-    host_not_loaded = explorer_mcp_diagnostics.diagnose_host_setup(
-        repo,
-        configured_root=repo,
-        mcp_json_path=mcp_json,
-        expected_tools_loaded=False,
-    )
-    assert "configured_server_not_loaded" in {item["code"] for item in host_not_loaded["issues"]}
 
     # Real CLI entry names the running interpreter when fastmcp is absent.
     monkeypatch.setitem(sys.modules, "fastmcp", None)

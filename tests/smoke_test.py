@@ -164,16 +164,13 @@ def commands() -> None:
             text = cli(command, "--root", str(root), "--text")
             assert text.returncode == 0, (text.stdout, text.stderr)
             assert text.stdout.startswith(f"{command}: PASS -> exit 0"), text.stdout
-        message = refusal(cli("check", "--json"), "not_on_this_development_line")
-        assert "use archkeel validate --json" in message
-        assert "not available in ArchKeel 5.0 yet" in message
-        for command in ("guide", "story", "view"):
+        for command in ("check", "guide", "story", "view"):
             assert f"unknown command {command!r}" in refusal(
                 cli(command, "--json"), "invalid_input"
             )
         removed = cli("validate", "--root", str(root), "--native-core", "--json")
-        message = refusal(removed, "not_on_this_development_line")
-        assert "--native-core" in message and "no release has it" in message, message
+        message = refusal(removed, "invalid_input")
+        assert "--native-core" in message, message
         skill = cli("skill", "install", "codex", "--root", str(root), "--json")
         assert skill.returncode == 0, (skill.stdout, skill.stderr)
         installed = (root / ".agents/skills/archkeel/SKILL.md").read_text(encoding="utf-8")

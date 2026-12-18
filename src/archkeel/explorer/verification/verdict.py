@@ -484,17 +484,3 @@ def read_rules(
         current,
         digests,
     )
-
-
-def _is_contract_path(rel: str) -> bool:
-    return rel in {"archkeel.toml", ".archkeel.json"} or rel.endswith("/.archkeel.json")
-
-
-def _file_matches(root: Path, rel: str, digest: str, digests: Mapping[str, str] | None) -> bool:
-    if digests is not None:
-        return digests.get(rel) == digest
-    try:
-        with source_path(root, rel).open("rb") as stream:
-            return hashlib.file_digest(stream, "sha256").hexdigest() == digest
-    except (OSError, ValueError):
-        return False
