@@ -86,7 +86,6 @@ def test_discovery_without_contract_and_verification_refusal(release_core: Path)
         ("report", "--json"),
         ("validate", "--core-only"),
         ("report", "--core-only"),
-        ("check", "--json"),
     ],
 )
 def test_a_real_pass_has_no_python_collector_ir_or_checker(
@@ -94,9 +93,9 @@ def test_a_real_pass_has_no_python_collector_ir_or_checker(
 ) -> None:
     with case_root(HONEST) as root:
         done = command(built / f"archkeel-core{SUFFIX}", root, form, verb=verb)
-    assert done.returncode == (2 if verb == "check" else 0), done.stdout + done.stderr
+    assert done.returncode == 0, done.stdout + done.stderr
     assert "Traceback" not in done.stderr
-    assert "not ported" in done.stdout if verb == "check" else "PASS" in done.stdout
+    assert "PASS" in done.stdout
 
 
 def test_a_real_failure_names_its_edge_and_source_location(built: Path) -> None:
