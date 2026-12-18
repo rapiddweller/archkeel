@@ -69,7 +69,10 @@ fn missing_or_mismatched_receiver_evidence_reports_receiver_not_measured() {
     ] {
         let mut found = Found::default();
         compare_parts(
-            crate::signature_annotation::Language::Python,
+            crate::signature_annotation::Dialect {
+                language: crate::signature_annotation::Language::Python,
+                names: &Default::default(),
+            },
             &declared,
             false,
             &receiver,
@@ -138,7 +141,14 @@ fn rust_unmeasured_signature_hold_uses_rust_wording_not_python() {
 fn rust_type_annotations_map_deterministically_and_keep_unmapped_forms_unknown() {
     use crate::signature_annotation::{Compared as C, Language::Rust, Written};
     let compare_for = |language, declared: &DeclaredType, text: &str| {
-        crate::signature_annotation::compare_for(language, declared, Written::text(text))
+        crate::signature_annotation::compare_for(
+            crate::signature_annotation::Dialect {
+                language,
+                names: &Default::default(),
+            },
+            declared,
+            Written::text(text),
+        )
     };
     let n = |s: &str| DeclaredType::Name(s.to_owned());
     let ok = |d, rs| assert_eq!(compare_for(Rust, &d, rs), C::Same, "{rs}");

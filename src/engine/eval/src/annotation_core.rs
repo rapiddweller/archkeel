@@ -13,6 +13,8 @@ pub(crate) enum Compared {
     Differ,
     /// The form is outside the mapping table: the cause is `annotation form not mapped`.
     Unmapped,
+    /// The form is in the table, but the evidence does not prove the identity of a name: the cause.
+    Unproven(String),
 }
 
 /// Delimiter tracking modes for top-level type annotation splitting.
@@ -61,14 +63,17 @@ pub(crate) fn short_name(qualified: &str) -> &str {
     qualified.rsplit('.').next().unwrap_or(qualified)
 }
 
-/// Combine multiple comparison outcomes, prioritizing `Differ` over `Unmapped` over `Same`.
+/// Combine multiple comparison outcomes: `Differ`, then the first `Unproven`, then `Unmapped`, then `Same`.
 pub(crate) fn all(results: impl IntoIterator<Item = Compared>) -> Compared {
     let mut found = Compared::Same;
     for result in results {
         match result {
             Compared::Differ => return Compared::Differ,
-            Compared::Unmapped => found = Compared::Unmapped,
-            Compared::Same => {}
+            Compared::Unproven(cause) if !matches!(found, Compared::Unproven(_)) => {
+                found = Compared::Unproven(cause);
+            }
+            Compared::Unmapped if found == Compared::Same => found = Compared::Unmapped,
+            Compared::Unmapped | Compared::Unproven(_) | Compared::Same => {}
         }
     }
     found

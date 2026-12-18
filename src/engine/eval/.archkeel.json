@@ -1706,7 +1706,7 @@
     },
     {
       "component": "native-facts",
-      "rationale": "Identify records, bind external user reviews and compare module names. Use the canonical reason for an unproven binding (AD-4030). The architect confirmed this grant in the review of #2867.",
+      "rationale": "Identify records, bind external user reviews and compare module names. Use the canonical reason for an unproven binding (AD-4030). The architect confirmed this grant in the review of #2867. For #2893, Owner Decision #4 of 18 December 2026 approved Binding_type_shape.Unproven to report missing compiler proof.",
       "decided_by": "architect",
       "through": ["evidence-identity.stable_id", "digests.sha256_hex", "analysis-profile", "runtime-evidence", "construct-evidence", "structural-evidence", "alias-gap"],
       "types": ["Facts", "GapKind", "Declared", "Fields", "Kind", "OperationAnchor", "Part"],
@@ -1721,7 +1721,7 @@
         },
         {
           "type": "Binding_type_shape",
-          "members": ["Builtin", "Defined", "Imported"]
+          "members": ["Builtin", "Defined", "Imported", "Unproven"]
         },
         {
           "type": "Family",
@@ -1739,7 +1739,7 @@
     },
     {
       "component": "native-model",
-      "rationale": "Read ownership, topology, evidence and UML interfaces from Model. Explain unproven bindings with their builds and evidence (AD-4030). Cite the symbol edge reason only to explain an undecided access (AD-4054). Count an exact console binding as a user (AD-4061). Read the measured graph and the owners of observed modules. Graph members need separate permission. The architect confirmed this grant in the review of #2867.",
+      "rationale": "Read ownership, topology, evidence and UML interfaces from Model. Explain unproven bindings with their builds and evidence (AD-4030). Cite the symbol edge reason only to explain an undecided access (AD-4054). Count an exact console binding as a user (AD-4061). Read the measured graph and the owners of observed modules. Graph members need separate permission. The architect confirmed this grant in the review of #2867. For #2893, Owner Decision #4 of 18 December 2026 approved SymbolEntity.has_fact_id under symbol-evidence so Eval compares TypeScript definitions without reading FactId.as_str or Entity.id.",
       "decided_by": "architect",
       "through": [
         "ownership",

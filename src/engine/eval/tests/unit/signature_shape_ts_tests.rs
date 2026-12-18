@@ -5,8 +5,18 @@
 use archkeel_contract::DeclaredType as T;
 use archkeel_facts::type_shape::{Binding, Family, TypeShape, Unproven};
 
-use super::{compare, compare_async_return};
-use crate::signature_annotation::{compare_for, Compared as C, Language::TypeScript, Written};
+use crate::signature_annotation::{
+    compare_for, Compared as C, Dialect, Language::TypeScript, Written,
+};
+use crate::type_names::{Identity, Names};
+
+fn compare(declared: &T, found: &TypeShape) -> C {
+    super::compare(declared, found, &Names::default())
+}
+
+fn compare_async_return(declared: &T, found: &TypeShape) -> C {
+    super::compare_async_return(declared, found, &Names::default())
+}
 
 // The builders write the shapes that the TypeScript collector publishes for the written forms.
 
@@ -124,7 +134,6 @@ fn builtins_and_named_types_map() {
             union(vec![nothing(), union(vec![nothing(), nothing()])]),
         ),
         ("Order", user("Order")),
-        ("shop.Order", bound("Models.Order", "Order")),
         ("Element", bound("JSX.Element", "Element")),
         ("Date", library("Date")),
     ] {
@@ -137,8 +146,66 @@ fn builtins_and_named_types_map() {
             text: "",
             shape: Some(&found),
         };
-        assert_eq!(compare_for(TypeScript, &name(declared), written), C::Same);
+        assert_eq!(
+            compare_for(
+                Dialect {
+                    language: TypeScript,
+                    names: &Names::default()
+                },
+                &name(declared),
+                written
+            ),
+            C::Same
+        );
     }
+}
+
+#[test]
+fn a_qualified_order_needs_the_exact_package_or_definition() {
+    let order = name("shop.Order");
+    let imported = |package: &str| TypeShape::Named {
+        text: "Models.Order".into(),
+        binding: Binding::Imported {
+            target: format!("{package}#Order"),
+        },
+    };
+    let names = Names::default().with("shop.Order", Identity::Package("sales#Order".into()));
+    assert_eq!(super::compare(&order, &imported("sales"), &names), C::Same);
+    assert_eq!(
+        super::compare_async_return(&order, &promise(imported("billing")), &names),
+        C::Differ
+    );
+    let order_entity = archkeel_model::testing::symbol_entity("SYM-sales", "sales.Order", true);
+    let names = Names::default().with("shop.Order", Identity::Definition(&order_entity));
+    assert!(matches!(
+        super::compare(&order, &bound("Models.Order", "Order"), &names),
+        C::Unproven(_)
+    ));
+    let defined = |id: &str| TypeShape::Named {
+        text: "Models.Order".into(),
+        binding: Binding::Defined {
+            target: "src/sales.ts#Order".into(),
+            definition_id: Some(archkeel_facts::ids::FactId::new(id)),
+        },
+    };
+    assert_eq!(
+        super::compare(&order, &defined("SYM-sales"), &names),
+        C::Same
+    );
+    assert_eq!(
+        super::compare(&order, &defined("SYM-billing"), &names),
+        C::Differ
+    );
+    let un_defined = archkeel_model::testing::symbol_entity("SYM-sales", "sales.Order", false);
+    let un_names = Names::default().with("shop.Order", Identity::Definition(&un_defined));
+    assert_eq!(
+        super::compare(&order, &defined("SYM-sales"), &un_names),
+        C::Differ
+    );
+    assert!(matches!(
+        compare(&order, &imported("sales")),
+        C::Unproven(_)
+    ));
 }
 
 #[test]
@@ -157,7 +224,14 @@ fn a_name_is_the_symbol_that_the_compiler_bound_never_the_written_text() {
 fn a_written_type_without_a_tree_is_not_mapped() {
     let declared = name("text");
     assert_eq!(
-        compare_for(TypeScript, &declared, Written::text("string")),
+        compare_for(
+            Dialect {
+                language: TypeScript,
+                names: &Names::default()
+            },
+            &declared,
+            Written::text("string")
+        ),
         C::Unmapped
     );
 }

@@ -20,8 +20,9 @@ mod record_conformity;
 mod variant_conformity;
 
 use crate::signature_annotation::{
-    annotation_of, short_name, Found, Language, MismatchedSignature, Written,
+    annotation_of, short_name, Dialect, Found, Language, MismatchedSignature, Written,
 };
+use crate::type_names::Names;
 use crate::violation::{Check, Violation};
 
 pub(super) struct Emit<'a> {
@@ -113,13 +114,18 @@ fn binding_analysis<'a>(
         })
 }
 
-pub(super) fn binding_language(model: &Model, binding: Option<&str>) -> Option<Language> {
-    match binding_analysis(model, binding)?.language {
-        "python" => Some(Language::Python),
-        "rust" => Some(Language::Rust),
-        "typescript" => Some(Language::TypeScript),
-        _ => None,
-    }
+pub(super) fn binding_language<'a>(
+    model: &Model,
+    binding: Option<&str>,
+    names: &'a Names<'a>,
+) -> Option<Dialect<'a>> {
+    let language = match binding_analysis(model, binding)?.language {
+        "python" => Language::Python,
+        "rust" => Language::Rust,
+        "typescript" => Language::TypeScript,
+        _ => return None,
+    };
+    Some(Dialect { language, names })
 }
 
 pub(super) fn unmeasured_prefix(model: &Model, binding: Option<&str>) -> String {
@@ -129,7 +135,13 @@ pub(super) fn unmeasured_prefix(model: &Model, binding: Option<&str>) -> String 
     }
 }
 
-pub(super) fn check_into(id: &str, model: &Model, written: bool, check: &mut Check) {
+pub(super) fn check_into(
+    id: &str,
+    model: &Model,
+    names: &Names<'_>,
+    written: bool,
+    check: &mut Check,
+) {
     for spec in model.declared_types() {
         if spec.lifecycle.is_some()
             || (!spec.checks_members()
@@ -155,13 +167,13 @@ pub(super) fn check_into(id: &str, model: &Model, written: bool, check: &mut Che
                 relation: &relation,
                 suffix: "",
             },
-            check_type(model, spec, &relation, written),
+            check_type(model, names, spec, &relation, written),
             check,
         );
     }
 }
 
-pub(super) fn constants(id: &str, model: &Model, check: &mut Check) {
+pub(super) fn constants(id: &str, model: &Model, names: &Names<'_>, check: &mut Check) {
     for constant in model.declared_constants() {
         if constant.lifecycle.is_some() {
             continue;
@@ -178,7 +190,7 @@ pub(super) fn constants(id: &str, model: &Model, check: &mut Check) {
                 relation: &relation,
                 suffix: "",
             },
-            check_constant(model, constant, &relation),
+            check_constant(model, names, constant, &relation),
             check,
         );
     }
@@ -251,6 +263,7 @@ fn check_methods(methods: &[String], entity: &SymbolEntity, symbols: &Symbols, f
 
 fn check_type(
     model: &Model,
+    names: &Names<'_>,
     spec: &DeclaredTypeSpec,
     relation: &SignatureRelation<'_>,
     written: bool,
@@ -267,7 +280,7 @@ fn check_type(
     let Some(entity) = check_relation_common(relation, &mut found) else {
         return found;
     };
-    let Some(language) = binding_language(model, spec.binding.as_deref()) else {
+    let Some(language) = binding_language(model, spec.binding.as_deref(), names) else {
         found
             .unmeasured
             .push("declaration comparison not supported for this language".to_owned());
@@ -350,6 +363,7 @@ fn check_opaque(entity: &SymbolEntity, symbols: &Symbols, found: &mut Found) {
 
 fn check_constant(
     model: &Model,
+    names: &Names<'_>,
     constant: &DeclaredConstant,
     relation: &SignatureRelation<'_>,
 ) -> Found {
@@ -357,7 +371,7 @@ fn check_constant(
     let Some(entity) = check_relation_common(relation, &mut found) else {
         return found;
     };
-    let Some(language) = binding_language(model, constant.binding.as_deref()) else {
+    let Some(language) = binding_language(model, constant.binding.as_deref(), names) else {
         found
             .unmeasured
             .push("declaration comparison not supported for this language".to_owned());

@@ -8,7 +8,10 @@
 use archkeel_contract::{DeclaredSignature, ModifierKind, ParameterKind};
 use archkeel_model::{Model, RelatedSignature, SymbolEntity, SymbolReceiver, SymbolSignature};
 
-use crate::signature_annotation::{annotation_of, record_comparison, Found, Language, Written};
+use crate::signature_annotation::{
+    annotation_of, record_comparison, Dialect, Found, Language, Written,
+};
+use crate::type_names::Names;
 use crate::violation::Check;
 
 #[path = "type_conformity.rs"]
@@ -21,10 +24,11 @@ pub(crate) fn check(rule: &archkeel_contract::Rule, model: &Model) -> Check {
     let written = model.contract().rules().contains(rule);
     let declared = model.declared_signatures();
     let mut check = Check::default();
-    type_conformity::constants(id, model, &mut check);
-    type_conformity::check_into(id, model, written, &mut check);
+    let names = Names::of(model);
+    type_conformity::constants(id, model, &names, &mut check);
+    type_conformity::check_into(id, model, &names, written, &mut check);
     for related in model.related_signatures(declared) {
-        let language = binding_language(model, related.declared.binding.as_deref());
+        let language = binding_language(model, related.declared.binding.as_deref(), &names);
         let found = of(&related, language);
         push_found(
             Emit {
@@ -44,7 +48,7 @@ pub(crate) fn check(rule: &archkeel_contract::Rule, model: &Model) -> Check {
     check
 }
 
-fn of(related: &RelatedSignature<'_>, language: Option<Language>) -> Found {
+fn of(related: &RelatedSignature<'_>, language: Option<Dialect<'_>>) -> Found {
     let mut found = Found::default();
     if let Some(entity) = type_conformity::check_relation_common(&related.relation, &mut found) {
         match (&entity.signature, language) {
@@ -63,7 +67,7 @@ fn of(related: &RelatedSignature<'_>, language: Option<Language>) -> Found {
 }
 
 fn compare_signature(
-    language: Language,
+    language: Dialect<'_>,
     declared: &DeclaredSignature,
     entity: &SymbolEntity,
     observed: &SymbolSignature,
@@ -81,7 +85,7 @@ fn compare_signature(
 }
 
 fn compare_parts(
-    language: Language,
+    language: Dialect<'_>,
     declared: &DeclaredSignature,
     is_async: bool,
     receiver: &SymbolReceiver,
@@ -96,7 +100,7 @@ fn compare_parts(
         );
     }
     // The receiver comes from the measured evidence only (the entity kind and the method kind of the collector).
-    match receiver_skip_for(language, receiver, observed) {
+    match receiver_skip_for(language.language, receiver, observed) {
         None => found.unmeasured.push("receiver not measured".to_owned()),
         Some(skip) => {
             let parameters = &observed.parameters[skip..];
@@ -115,7 +119,7 @@ fn compare_parts(
             }
         }
     }
-    match (language, observed.returns.as_deref()) {
+    match (language.language, observed.returns.as_deref()) {
         // In Rust, an omitted return type on a complete signature is unit `()`, never a missing annotation.
         (Language::Rust, None) => annotation_of(
             language,
@@ -128,7 +132,11 @@ fn compare_parts(
             let result = observed.returns_shape.as_ref().map_or(
                 crate::annotation_core::Compared::Unmapped,
                 |shape| {
-                    crate::signature_annotation::ts::compare_async_return(&declared.returns, shape)
+                    crate::signature_annotation::ts::compare_async_return(
+                        &declared.returns,
+                        shape,
+                        language.names,
+                    )
                 },
             );
             record_comparison("return", &declared.returns, annotation, result, found);
@@ -157,14 +165,14 @@ fn default_word(has: bool) -> &'static str {
 
 /// One parameter: the default and the annotation.
 fn parameter_of(
-    language: Language,
+    language: Dialect<'_>,
     declared: &archkeel_contract::DeclaredParameter,
     observed: &archkeel_model::SymbolParam,
     found: &mut Found,
 ) {
     let place = format!("parameter {}", declared.name);
     // Marker 6 has no field for a restricted calling convention.
-    if language == Language::Python {
+    if language.language == Language::Python {
         let restricted = match observed.kind {
             ParameterKind::KeywordOnly => Some("keyword_only"),
             ParameterKind::PositionalOnly => Some("positional_only"),
@@ -236,7 +244,7 @@ fn receiver_skip(receiver: &SymbolReceiver, observed: &SymbolSignature) -> Optio
 }
 
 fn parameters_of(
-    language: Language,
+    language: Dialect<'_>,
     declared: &DeclaredSignature,
     observed: &[archkeel_model::SymbolParam],
     found: &mut Found,

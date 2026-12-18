@@ -9,10 +9,12 @@ use std::collections::{HashMap, HashSet};
 use archkeel_contract::{DeclaredVariant, EntityKind};
 use archkeel_model::{SymbolEntity, Symbols};
 
-use crate::signature_annotation::{annotation_of, short_name, text, Found, Language, Written};
+use crate::signature_annotation::{
+    annotation_of, short_name, text, Dialect, Found, Language, Written,
+};
 
 pub(super) fn check_enum_variants(
-    language: Language,
+    language: Dialect<'_>,
     variants: &[DeclaredVariant],
     entity: &SymbolEntity,
     symbols: &Symbols,
@@ -72,7 +74,7 @@ pub(super) fn check_enum_variants(
 }
 
 fn compare_variant_fields(
-    language: Language,
+    language: Dialect<'_>,
     variant: &DeclaredVariant,
     observed: &SymbolEntity,
     out: &mut Found,
@@ -80,7 +82,7 @@ fn compare_variant_fields(
     let place = format!("variant {}", variant.name);
     let Some(raw) = observed.annotation.as_deref().map(str::trim) else {
         if !variant.fields.is_empty() {
-            if language == Language::Rust {
+            if language.language == Language::Rust {
                 out.differ(&place, variant_summary(variant), "unit");
             } else {
                 out.unmeasured
@@ -93,7 +95,9 @@ fn compare_variant_fields(
     let positional = raw.strip_prefix('(').and_then(|s| s.strip_suffix(')'));
     if variant.fields.is_empty() {
         // A plain declaration constrains field count, not the Rust constructor syntax.
-        if language == Language::Rust && named.or(positional).is_some_and(|s| s.trim().is_empty()) {
+        if language.language == Language::Rust
+            && named.or(positional).is_some_and(|s| s.trim().is_empty())
+        {
             return;
         }
         if raw.starts_with('{') || raw.starts_with('(') {

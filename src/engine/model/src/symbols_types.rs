@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 
 use archkeel_contract::{EntityKind, ModifierKind, ParameterKind, RelationshipKind};
 use archkeel_contract::{ResolutionKind, VisibilityBasis, VisibilityKind};
+use archkeel_facts::ids::FactId;
 use archkeel_facts::type_shape::TypeShape;
 
 /// The visibility of an entity, as the record states it.
@@ -101,6 +102,13 @@ pub struct Entity {
     pub initializer: Option<String>,
     /// The evidence locations of the entity.
     pub evidence: Vec<String>,
+}
+
+impl Entity {
+    /// Whether this entity is the defined symbol with the given fact id.
+    pub fn has_fact_id(&self, id: &FactId) -> bool {
+        self.defined && !id.as_str().is_empty() && self.id == id.as_str()
+    }
 }
 
 /// One observed site: a directed edge between two entities.
