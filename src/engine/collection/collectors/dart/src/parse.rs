@@ -3,12 +3,12 @@
 // SPDX-License-Identifier: MIT
 
 //! `parse` of `analyzer/dart/parse.py` (slices 3a and 3b of #880): the definitions, the
-//! directives, the sites, the concerns, the first error and the language version of one source.
+//! directives, the sites, the concerns and the first error of one source.
 
 use std::ops::Range;
 use tree_sitter::{Node, Parser};
 
-use crate::characters::{is_assigned, is_space_byte};
+use crate::characters::is_assigned;
 use crate::dartstr::unclosed_block_comment;
 use crate::directives::directives;
 use crate::syntax::{CallSite, Concern, ConcernKind, Declaration, Directive, Span, Syntax};
@@ -51,7 +51,7 @@ impl DartParser {
                 let root = front.tree.root_node();
                 let (loader, mirrors) = token_spans(root, &source);
                 Parsed {
-                    syntax: finish(front.directives, front.concerns, front.language_version),
+                    syntax: finish(front.directives, front.concerns),
                     loader,
                     mirrors,
                     declarations: front.declarations,
@@ -82,13 +82,13 @@ impl DartParser {
                 crate::nesting::MAX_OPENERS
             );
             let concern = syntax_concern(source, at, at.saturating_add(1), &message);
-            return Err(Box::new(finish(Vec::new(), vec![concern], None)));
+            return Err(Box::new(finish(Vec::new(), vec![concern])));
         }
         let Some(tree) = self.parser.parse(content, None) else {
             // Tree-sitter returns no tree only after a cancel or a timeout, and this parser sets
             // neither. The concern keeps the file out of the facts if that changes.
             let concern = syntax_concern(source, 0, content.len(), INCOMPLETE);
-            return Err(Box::new(finish(Vec::new(), vec![concern], None)));
+            return Err(Box::new(finish(Vec::new(), vec![concern])));
         };
         let root = tree.root_node();
         let (mut concerns, _) = tree_concerns(root, source);
@@ -97,7 +97,6 @@ impl DartParser {
             concerns.push(syntax_concern(source, start, content.len(), message));
         }
         concerns.extend(encoding_concern(content, source));
-        let language_version = language_version(source, &mut concerns);
         let directives = directives(root, source, &mut concerns);
         let declarations = tree::declarations(root, source, &mut concerns);
         Ok(Front {
@@ -105,7 +104,6 @@ impl DartParser {
             tree,
             concerns,
             directives,
-            language_version,
         })
     }
 }
@@ -250,14 +248,9 @@ struct Front {
     tree: tree_sitter::Tree,
     concerns: Vec<Concern>,
     directives: Vec<Directive>,
-    language_version: Option<String>,
 }
 
-fn finish(
-    directives: Vec<Directive>,
-    mut concerns: Vec<Concern>,
-    language_version: Option<String>,
-) -> Syntax {
+fn finish(directives: Vec<Directive>, mut concerns: Vec<Concern>) -> Syntax {
     concerns.sort_by(|a, b| {
         (a.span.start_byte, a.kind.as_str()).cmp(&(b.span.start_byte, b.kind.as_str()))
     });
@@ -270,7 +263,6 @@ fn finish(
         complete: concerns.is_empty(),
         concerns,
         first_error,
-        language_version,
     }
 }
 
@@ -333,118 +325,6 @@ fn tree_concerns(root: Node<'_>, source: &Source<'_>) -> (Vec<Concern>, bool) {
         }
     }
     (concerns, deep)
-}
-
-/// `_language_version`: the first `// @dart=<major>.<minor>` line, as
-/// `re.search(rb"(?m)^\s*//\s*@dart=(\d+)\.(\d+)(?:\.\d+)?\s*$", content)` finds it.
-fn language_version(source: &Source<'_>, concerns: &mut Vec<Concern>) -> Option<String> {
-    let data = source.data;
-    let mut start = 0usize;
-    loop {
-        let landing = skip_space(data, start);
-        if let Some((major, minor, end)) = version_at(data, landing) {
-            let value = format!("{}.{}", major.text, minor.text);
-            if out_of_range(major, minor) {
-                concerns.push(Concern {
-                    kind: ConcernKind::LanguageVersionError,
-                    message: "Dart language override is outside supported range 2.12 through 3.12."
-                        .to_owned(),
-                    span: source.span_bytes(start, end),
-                });
-            }
-            return Some(value);
-        }
-        // Each line start up to `landing` lands on the same byte and fails the same way.
-        let after = landing.max(start);
-        let newline = data.get(after..)?.iter().position(|b| *b == b'\n')?;
-        start = after.saturating_add(newline).saturating_add(1);
-    }
-}
-
-fn skip_space(data: &[u8], from: usize) -> usize {
-    let run = data.get(from..).map_or(0, |rest| {
-        rest.iter().take_while(|b| is_space_byte(**b)).count()
-    });
-    from.saturating_add(run)
-}
-
-/// A decimal number as Python `int` writes it: no leading zeros.
-#[derive(Clone, Copy)]
-struct Number<'a> {
-    text: &'a str,
-    /// The digits as written, with the leading zeros, which Python `int` also counts.
-    digits: usize,
-}
-
-/// Python `int` refuses a text of more than 4 300 digits (`sys.int_info.default_max_str_digits`).
-const MAX_DIGITS: usize = 4300;
-
-impl<'a> Number<'a> {
-    fn of(digits: &'a str) -> Self {
-        let text = digits.trim_start_matches('0');
-        Self {
-            text: if text.is_empty() { "0" } else { text },
-            digits: digits.len(),
-        }
-    }
-
-    /// Python stops with `ValueError`; native gives the version concern (AD-369).
-    fn too_long(self) -> bool {
-        self.digits > MAX_DIGITS
-    }
-
-    /// The value, or `u64::MAX` for a number with more than 19 significant digits.
-    fn value(self) -> u64 {
-        self.text.parse().unwrap_or(u64::MAX)
-    }
-}
-
-/// `version < (2, 12) or version > (3, 12)`, or a number that Python `int` refuses.
-fn out_of_range(major: Number<'_>, minor: Number<'_>) -> bool {
-    let version = (major.value(), minor.value());
-    major.too_long() || minor.too_long() || !((2, 12)..=(3, 12)).contains(&version)
-}
-
-/// The match after `^\s*` at `at`: the major and the minor version and the end of the match.
-fn version_at(data: &[u8], at: usize) -> Option<(Number<'_>, Number<'_>, usize)> {
-    let rest = data.get(at..)?.strip_prefix(b"//")?;
-    let at = skip_space(data, data.len().saturating_sub(rest.len()));
-    let rest = data.get(at..)?.strip_prefix(b"@dart=")?;
-    let digits = |from: &[u8]| from.iter().take_while(|b| b.is_ascii_digit()).count();
-    let major_len = digits(rest);
-    let after_major = rest.get(major_len..)?;
-    if major_len == 0 {
-        return None;
-    }
-    let minor_part = after_major.strip_prefix(b".")?;
-    let minor_len = digits(minor_part);
-    if minor_len == 0 {
-        return None;
-    }
-    let mut tail = minor_part.get(minor_len..)?;
-    if let Some(patch) = tail.strip_prefix(b".") {
-        let patch_len = digits(patch);
-        if patch_len > 0 {
-            tail = patch.get(patch_len..)?;
-        }
-    }
-    let tail_at = data.len().saturating_sub(tail.len());
-    let end = line_end(data, tail_at)?;
-    let major = Number::of(std::str::from_utf8(rest.get(..major_len)?).ok()?);
-    let minor = Number::of(std::str::from_utf8(minor_part.get(..minor_len)?).ok()?);
-    Some((major, minor, end))
-}
-
-/// `\s*$` with `(?m)`: the longest white space run that ends at the end or before a `\n`.
-fn line_end(data: &[u8], from: usize) -> Option<usize> {
-    let run_end = skip_space(data, from);
-    if run_end == data.len() {
-        return Some(run_end);
-    }
-    let run = data.get(from..run_end)?;
-    run.iter()
-        .rposition(|b| *b == b'\n')
-        .map(|at| from.saturating_add(at))
 }
 
 #[cfg(test)]

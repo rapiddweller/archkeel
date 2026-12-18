@@ -40,8 +40,6 @@ pub(crate) enum ConcernKind {
     SyntaxError,
     #[serde(rename = "invalid_encoding")]
     InvalidEncoding,
-    #[serde(rename = "LanguageVersionError")]
-    LanguageVersionError,
     #[serde(rename = "unsupported_directive")]
     UnsupportedDirective,
     #[serde(rename = "unsupported_declaration")]
@@ -53,17 +51,13 @@ impl ConcernKind {
         match self {
             Self::SyntaxError => "syntax_error",
             Self::InvalidEncoding => "invalid_encoding",
-            Self::LanguageVersionError => "LanguageVersionError",
             Self::UnsupportedDirective => "unsupported_directive",
             Self::UnsupportedDeclaration => "unsupported_declaration",
         }
     }
 
     pub(crate) fn is_error(self) -> bool {
-        matches!(
-            self,
-            Self::SyntaxError | Self::InvalidEncoding | Self::LanguageVersionError
-        )
+        matches!(self, Self::SyntaxError | Self::InvalidEncoding)
     }
 }
 
@@ -115,7 +109,6 @@ pub(crate) struct Syntax {
     pub(crate) concerns: Vec<Concern>,
     pub(crate) first_error: Option<Span>,
     pub(crate) complete: bool,
-    pub(crate) language_version: Option<String>,
 }
 
 pub(crate) struct Declaration {

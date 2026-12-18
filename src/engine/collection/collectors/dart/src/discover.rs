@@ -13,7 +13,7 @@ use archkeel_source::paths::normpath;
 use archkeel_source::{Entry, RootCheck, SourceTree};
 
 use crate::module::dart_module_name;
-use crate::pubspec::{self, Pubspec, SdkState};
+use crate::pubspec::{self, Pubspec};
 
 /// The files that can change the package of a URI. The import survey names each one that the
 /// walk sees, because it resolves URIs from the root `pubspec.yaml` alone (AD-454).
@@ -57,8 +57,6 @@ pub(crate) struct Discovery {
     /// The directory of the package of the scan below the source tree root, empty for the root: the
     /// nearest directory at or above each scan root with a `pubspec.yaml` (#1539).
     pub(crate) package_dir: String,
-    pub(crate) sdk: Option<String>,
-    pub(crate) sdk_state: SdkState,
     /// The SHA-256 of `pubspec.yaml`, when it exists.
     pub(crate) pubspec_digest: Option<String>,
     pub(crate) problems: Vec<Problem>,
@@ -167,8 +165,6 @@ pub(crate) fn discover(
         sources,
         package_name: pubspec.name.unwrap_or_default(),
         package_dir,
-        sdk: pubspec.sdk,
-        sdk_state: pubspec.state,
         pubspec_digest,
         problems,
         package_files,
@@ -413,11 +409,7 @@ fn read_pubspec(
         return Err("regular pubspec.yaml is required inside the snapshot".to_owned());
     }
     if !source_tree.is_file(path) && !source_tree.is_dir(path) {
-        let missing = Pubspec {
-            name: None,
-            sdk: None,
-            state: SdkState::Missing,
-        };
+        let missing = Pubspec { name: None };
         return Ok((missing, None));
     }
     let raw = source_tree

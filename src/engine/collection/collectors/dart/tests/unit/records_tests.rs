@@ -10,7 +10,6 @@ use serde_json::json;
 use super::*;
 use crate::discover::{Problem, Source};
 use crate::parse::DartParser;
-use crate::pubspec::SdkState;
 
 fn source(rel_path: &str, module: &str, content: &str) -> Source {
     Source {
@@ -27,8 +26,6 @@ fn discovery(sources: Vec<Source>, problems: Vec<Problem>) -> Discovery {
         sources,
         package_name: "shop".to_owned(),
         package_dir: String::new(),
-        sdk: None,
-        sdk_state: SdkState::Missing,
         pubspec_digest: Some("d".repeat(64)),
         problems,
         package_files: Vec::new(),

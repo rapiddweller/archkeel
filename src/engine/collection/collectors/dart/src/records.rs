@@ -28,7 +28,6 @@ use archkeel_facts::Record;
 use serde_json::{Map, Value};
 
 use crate::discover::{Discovery, Source};
-use crate::pubspec::SdkState;
 use crate::syntax::{ConcernKind, Span, Syntax};
 use archkeel_text::splitlines;
 
@@ -91,8 +90,7 @@ pub(crate) fn sections(discovery: &Discovery, roots: &[String], syntax: &[Syntax
     }
 }
 
-/// The gaps of the source tree problems and of the SDK support of `discovery`. The first gap of an
-/// id stays.
+/// The gaps of the source tree problems of `discovery`. The first gap of an id stays.
 pub(crate) fn discovery_gaps(
     discovery: &Discovery,
     evidence: &mut BTreeMap<String, Evidence>,
@@ -107,11 +105,6 @@ pub(crate) fn discovery_gaps(
         let cited = content.map(|content| file_evidence(evidence, &found.path, content));
         let (id, record) = gap(&found.path, 1, found.kind, &found.message, cited);
         gaps.entry(id).or_insert(record);
-    }
-    let (_, sdk_gaps, _) = sdk_support(discovery.sdk_state, discovery.sdk.as_deref());
-    for record in sdk_gaps {
-        gaps.entry(record.fact_id().as_str().to_owned())
-            .or_insert(record);
     }
 }
 
@@ -137,29 +130,6 @@ pub(crate) fn inputs(discovery: &Discovery) -> Vec<Input> {
     inputs
 }
 
-/// `_sdk_constraints` writes one file-level gap without evidence: pubspec is not a source.
-pub(crate) fn sdk_support(
-    state: SdkState,
-    value: Option<&str>,
-) -> (bool, Vec<Record<GapFact>>, usize) {
-    let support = crate::sdk::check(state, value);
-    let gaps = support
-        .message
-        .map(|message| {
-            gap(
-                "pubspec.yaml",
-                1,
-                ExceptionName::SdkConstraintError,
-                message,
-                None,
-            )
-            .1
-        })
-        .into_iter()
-        .collect();
-    (support.message.is_none(), gaps, support.work)
-}
-
 /// The gaps of one parse, as `_prepare_sources` writes them: the first error as `SyntaxError`,
 /// then each concern that is not a syntax error, with the kind of the concern.
 pub(crate) fn parse_gaps(parsed: &Syntax) -> Vec<(&Span, ExceptionName, &str)> {
@@ -173,7 +143,6 @@ pub(crate) fn parse_gaps(parsed: &Syntax) -> Vec<(&Span, ExceptionName, &str)> {
             ConcernKind::SyntaxError if parsed.first_error.is_some() => continue,
             ConcernKind::SyntaxError => ExceptionName::DartSyntaxError,
             ConcernKind::InvalidEncoding => ExceptionName::InvalidEncoding,
-            ConcernKind::LanguageVersionError => ExceptionName::LanguageVersionError,
             ConcernKind::UnsupportedDirective => ExceptionName::DirectiveError,
             ConcernKind::UnsupportedDeclaration => ExceptionName::UnsupportedDeclaration,
         };
