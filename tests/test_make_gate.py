@@ -169,6 +169,56 @@ def test_failure_collection_lists_all_jobs_and_tests(tmp_path: Path) -> None:
         assert name in text
 
 
+def test_failure_collection_lists_non_blocking_step_failures_and_omits_clean_jobs(
+    tmp_path: Path,
+) -> None:
+    jobs = [
+        {
+            "name": "Clean job",
+            "conclusion": "success",
+            "steps": [{"name": "ok", "conclusion": "success"}],
+        },
+        {
+            "name": "Non-blocking failure",
+            "conclusion": "success",
+            "steps": [{"name": "failed", "conclusion": "failure"}],
+        },
+        {
+            "name": "Non-blocking cancel",
+            "conclusion": "success",
+            "steps": [{"name": "cancelled", "conclusion": "cancelled"}],
+        },
+        {
+            "name": "Non-blocking timeout",
+            "conclusion": "success",
+            "steps": [{"name": "timed out", "conclusion": "timed_out"}],
+        },
+    ]
+    text = report(jobs, tmp_path)
+    assert "Clean job" not in text
+    assert "- Job `Non-blocking failure`: success (non-blocking)" in text
+    assert "  - Step `failed`: failure" in text
+    assert "- Job `Non-blocking cancel`: success (non-blocking)" in text
+    assert "  - Step `cancelled`: cancelled" in text
+    assert "- Job `Non-blocking timeout`: success (non-blocking)" in text
+    assert "  - Step `timed out`: timed_out" in text
+
+
+def test_windows_wheel_stays_blocking_outside_main_ci() -> None:
+    wheels = (ROOT / ".github/workflows/native-wheels.yml").read_text()
+    head, _, _ = wheels.partition("\njobs:\n")
+    assert re.search(
+        r"allow_windows_failure:\n(?:        .+\n)*?        default: false\b",
+        head,
+    )
+    windows = _jobs("native-wheels.yml")["native-wheel-windows"]
+    assert "continue-on-error: ${{ inputs.allow_windows_failure }}" in windows
+    full_wheels = _jobs("full-verification.yml")["native-wheels"]
+    assert "allow_windows_failure" not in full_wheels
+    ci_wheels = _jobs("ci.yml")["native-wheels"]
+    assert "allow_windows_failure: true" in ci_wheels
+
+
 def test_native_checks_keep_going_after_failure(tmp_path: Path) -> None:
     override = tmp_path / "override.mk"
     targets = (

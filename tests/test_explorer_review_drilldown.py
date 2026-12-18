@@ -29,6 +29,7 @@ from archkeel.explorer.mcp import server as explorer_mcp
 from archkeel.explorer.query.dispatch import populate, query
 from archkeel.explorer.records.pages import ANSWER_BYTES
 from archkeel.explorer.review.budget import project_conformance_site
+from archkeel.explorer.snapshot.core_explorer_identity import snapshot_identity
 from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
 from archkeel.explorer.verification.finding import Basis, Finding, VerdictRows
 
@@ -95,7 +96,8 @@ def test_http_mcp_parity_pair_cause_drilldown_and_freshness_fingerprinting(
     )
     source_path = root / "src/app/consumer/écrit.py"
     (root / "src/app/consumer/use.py").rename(source_path)
-    snap, fp = scan_repo(root, tmp_path / "cache", core_bin, monkeypatch)
+    snap, _ = scan_repo(root, tmp_path / "cache", core_bin, monkeypatch)
+    fp = partial(snapshot_identity, snap, root, core_bin, include_checked_at=True)
     registered: dict[str, Callable[..., Any]] = {}
 
     class Server:
@@ -110,15 +112,22 @@ def test_http_mcp_parity_pair_cause_drilldown_and_freshness_fingerprinting(
         running = pool.submit(server.serve_forever)
         try:
             client = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+
+            def _same_reply(left: dict[str, Any], right: dict[str, Any]) -> None:
+                for side in (left, right):
+                    assert isinstance(ts := side.get("freshness_checked_at"), str) and ts.endswith(
+                        "Z"
+                    )
+                assert left | {"freshness_checked_at": ""} == right | {"freshness_checked_at": ""}
+
             mcp_rev = registered["relationship_review"](consumer="consumer", provider="provider")
             client.request("GET", "/api/v1/review?consumer=consumer&provider=provider")
-            http_rev = json.loads(client.getresponse().read())
-            assert http_rev == mcp_rev
+            _same_reply(json.loads(client.getresponse().read()), mcp_rev)
 
             mcp_grp = registered["findings"](group_by="pair_cause")
             client.request("GET", "/api/v1/findings?group_by=pair_cause")
             http_grp = json.loads(client.getresponse().read())
-            assert http_grp == mcp_grp
+            _same_reply(http_grp, mcp_grp)
             assert http_grp["total_findings"] == 2 and http_grp["total"] == 2
             g0 = http_grp["items"][0]
             expanded = registered["findings"](
@@ -140,8 +149,9 @@ def test_http_mcp_parity_pair_cause_drilldown_and_freshness_fingerprinting(
             client.request("GET", "/api/v1/review?consumer=consumer&provider=provider")
             stale_http = json.loads(client.getresponse().read())
             assert stale_http["input_freshness"] == "stale"
-            assert stale_http == registered["relationship_review"](
-                consumer="consumer", provider="provider"
+            _same_reply(
+                stale_http,
+                registered["relationship_review"](consumer="consumer", provider="provider"),
             )
         finally:
             server.shutdown()
@@ -455,13 +465,10 @@ def test_planned_grant_import_fallback_boundary_budget_new_contract_and_definiti
     )
     s_new, fp_new = scan_repo(repo, tmp_path / "cache_new", core_bin, monkeypatch)
     base_rev = query(s_new, repo, "relationship_review", pair)["evaluated_contract_revision"]
-    (repo / "src" / "app" / "extra").mkdir(parents=True)
-    (repo / "src" / "app" / "extra" / ".archkeel.json").write_text(
-        json.dumps(
-            {"schema": "archkeel-contract-6", "id": "extra", "responsibilities": ["Extra."]}
-        ),
-        encoding="utf-8",
-    )
+    extra_dir = repo / "src/app/extra"
+    extra_dir.mkdir(parents=True)
+    extra_doc = {"schema": "archkeel-contract-6", "id": "extra", "responsibilities": ["Extra."]}
+    (extra_dir / ".archkeel.json").write_text(json.dumps(extra_doc), encoding="utf-8")
     c_new, d_new = fp_new() or (None, None)
     st_new = query(s_new, repo, "relationship_review", pair, current=c_new, digests=d_new)
     assert st_new["input_freshness"] == "stale"
