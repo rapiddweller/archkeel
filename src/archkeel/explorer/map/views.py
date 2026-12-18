@@ -6,7 +6,8 @@
 import json
 import sqlite3
 from collections import OrderedDict
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from hashlib import sha256
 from threading import Lock
@@ -138,55 +139,54 @@ _TWIN_CTES = (
 )
 
 
+@contextmanager
 def _projection(
-    parent: str, visible: list[str], aliases: list[tuple[str, str]]
-) -> tuple[str, tuple[str, str]]:
+    db: sqlite3.Connection, parent: str, visible: list[str], aliases: list[tuple[str, str]]
+) -> Iterator[str]:
     # A more specific card owns its subtree, even when an ancestor also has a card.
     # Bridge `module:` owners to `module@` twins created per Explorer part so calls roll up.
-    # Keep seed membership uncorrelated so SQLite builds the lookup once per branch.
-    sql = (
-        """
-        WITH RECURSIVE seeds(visible,id) AS MATERIALIZED (
-            SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]') FROM json_each(?)
-        ), """
-        + _TWIN_CTES
-        + """, descendants(visible,id) AS (
-            SELECT visible,id FROM seeds
-            UNION
-            SELECT descendants.visible,element.id FROM descendants
-            JOIN element ON element.parent=descendants.id
-            WHERE element.id NOT IN (SELECT id FROM seeds WHERE id IS NOT NULL)
-            UNION
-            SELECT descendants.visible,twin_map.twin_id FROM descendants
-            JOIN twin_map ON twin_map.src_id=descendants.id
-            WHERE twin_map.twin_id NOT IN (SELECT id FROM seeds WHERE id IS NOT NULL)
-        ), owners(visible,id) AS MATERIALIZED (
-            SELECT visible,id FROM descendants
-            UNION SELECT id,id FROM element WHERE id=?
-        ), selected(id) AS MATERIALIZED (
-            SELECT relation.id FROM owners JOIN relation ON relation.source=owners.id
-            UNION SELECT relation.id FROM owners JOIN relation ON relation.target=owners.id
-        ), sites AS MATERIALIZED (
-            SELECT relation.id,coalesce(a.visible,relation.source) AS source,
-                coalesce(b.visible,relation.target) AS target,
-                relation.kind AS origin_kind,s.kind AS source_kind,
-                json_extract(relation.body,'$.part') AS part,
-                json_extract(relation.body,'$.resolution') AS status,
-                coalesce(json_extract(relation.body,'$.count'),1) AS weight,
-                relation.source IS NOT coalesce(a.visible,relation.source)
-                    OR relation.target IS NOT coalesce(b.visible,relation.target) AS projected,
-                CASE WHEN relation.kind='import' AND s.kind='component' THEN 1 ELSE 0 END
-                    AS priority
-            FROM selected JOIN relation USING(id)
-            LEFT JOIN owners a ON a.id=relation.source LEFT JOIN owners b ON b.id=relation.target
-            LEFT JOIN element s ON s.id=relation.source
-        ), contributors AS (
-            SELECT *,origin_kind AS kind,status AS resolution
-            FROM sites WHERE origin_kind!='import_site' OR status='local'
+    # Index owners in temp storage so endpoint joins never scan without automatic indexing.
+    db.execute("DROP TABLE IF EXISTS temp._map_owners")
+    db.execute("CREATE TEMP TABLE _map_owners(visible TEXT,id TEXT)")
+    try:
+        db.execute(
+            "WITH RECURSIVE seeds(visible,id) AS MATERIALIZED ("
+            "SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]') FROM json_each(?)), "
+            + _TWIN_CTES
+            + ", descendants(visible,id) AS (SELECT visible,id FROM seeds UNION "
+            "SELECT descendants.visible,element.id FROM descendants "
+            "JOIN element ON element.parent=descendants.id "
+            "WHERE element.id NOT IN (SELECT id FROM seeds WHERE id IS NOT NULL) UNION "
+            "SELECT descendants.visible,twin_map.twin_id FROM descendants "
+            "JOIN twin_map ON twin_map.src_id=descendants.id "
+            "WHERE twin_map.twin_id NOT IN (SELECT id FROM seeds WHERE id IS NOT NULL)) "
+            "INSERT INTO temp._map_owners(visible,id) "
+            "SELECT visible,id FROM descendants UNION SELECT id,id FROM element WHERE id=?",
+            (json.dumps([*((item, item) for item in visible), *aliases]), parent),
         )
-    """
-    )
-    return sql, (json.dumps([*((item, item) for item in visible), *aliases]), parent)
+        db.execute("CREATE INDEX temp._map_owners_id ON _map_owners(id,visible)")
+        yield (
+            "WITH selected(id) AS MATERIALIZED ("
+            "SELECT relation.id FROM temp._map_owners o JOIN relation ON relation.source=o.id "
+            "UNION SELECT relation.id FROM temp._map_owners o JOIN relation ON relation.target=o.id"
+            "), sites AS MATERIALIZED ("
+            "SELECT relation.id,coalesce(a.visible,relation.source) AS source,"
+            "coalesce(b.visible,relation.target) AS target,relation.kind AS origin_kind,"
+            "s.kind AS source_kind,json_extract(relation.body,'$.part') AS part,"
+            "json_extract(relation.body,'$.resolution') AS status,"
+            "coalesce(json_extract(relation.body,'$.count'),1) AS weight,"
+            "relation.source IS NOT coalesce(a.visible,relation.source) "
+            "OR relation.target IS NOT coalesce(b.visible,relation.target) AS projected,"
+            "CASE WHEN relation.kind='import' AND s.kind='component' THEN 1 ELSE 0 END AS priority "
+            "FROM selected JOIN relation USING(id) "
+            "LEFT JOIN temp._map_owners a ON a.id=relation.source "
+            "LEFT JOIN temp._map_owners b ON b.id=relation.target "
+            "LEFT JOIN element s ON s.id=relation.source), "
+            "contributors AS (SELECT *,origin_kind AS kind,status AS resolution "
+            "FROM sites WHERE origin_kind!='import_site' OR status='local')"
+        )
+    finally:
+        db.execute("DROP TABLE IF EXISTS temp._map_owners")
 
 
 def _projected(
@@ -198,20 +198,19 @@ def _projected(
     focus: str = "",
     hide_tests: bool = False,
 ) -> list[_MapEdge]:
-    sql, params = _projection(parent, visible, aliases)
     where = " WHERE (source=? OR target=?) AND source IS NOT target" if focus else ""
-    rows = db.execute(
-        sql + ",pairs AS (SELECT source,target,kind,resolution,"
-        "count(*)>1 OR max(projected OR origin_kind IN ('source_call','import_site')) AS aggregate,"
-        + _SITE_WEIGHT
-        + " AS count,"
-        "coalesce(min(id) FILTER (WHERE priority=0),min(id) FILTER (WHERE priority=1)) AS evidence "
-        "FROM contributors" + where + " GROUP BY source,target,kind,resolution) "
-        "SELECT pairs.*,CASE WHEN NOT aggregate THEN relation.body END,"
-        "json_extract(relation.body,'$.target_name') FROM pairs "
-        "JOIN relation ON relation.id=pairs.evidence ORDER BY pairs.evidence",
-        (*params, focus, focus) if focus else params,
-    ).fetchall()
+    with _projection(db, parent, visible, aliases) as sql:
+        rows = db.execute(
+            sql + ",pairs AS (SELECT source,target,kind,resolution,"
+            "count(*)>1 OR max(projected OR origin_kind IN ('source_call','import_site')) "
+            "AS aggregate," + _SITE_WEIGHT + " AS count,"
+            "coalesce(min(id) FILTER (WHERE priority=0),min(id) FILTER (WHERE priority=1)) "
+            "AS evidence FROM contributors" + where + " GROUP BY source,target,kind,resolution) "
+            "SELECT pairs.*,CASE WHEN NOT aggregate THEN relation.body END,"
+            "json_extract(relation.body,'$.target_name') FROM pairs "
+            "JOIN relation ON relation.id=pairs.evidence ORDER BY pairs.evidence",
+            (focus, focus) if focus else (),
+        ).fetchall()
     result: list[_MapEdge] = []
     for source, target, kind, resolution, _, count, evidence, body, target_name in rows:
         if body is not None:
@@ -472,21 +471,21 @@ def aggregate_relations(
     visible, aliases = focus_projection(layout, aliases, focus)
     if focus and focus not in {source, target}:
         raise ValueError("invalid aggregate")
-    sql, params = _projection(parent, visible, aliases)
-    rows = db.execute(
-        sql + ",chosen AS MATERIALIZED (SELECT * FROM contributors "
-        "WHERE source=? AND target IS ? AND kind=? AND resolution=?), "
-        "origins AS (SELECT part,origin_kind,source_kind,priority,"
-        "count(*) AS total,sum(weight) AS weight "
-        "FROM chosen GROUP BY part,origin_kind,source_kind,priority), "
-        "stats AS (SELECT sum(total) AS total," + _SITE_WEIGHT + " AS count,"
-        "json_group_array(json_object('part',part,'kind',origin_kind,'source_kind',source_kind,"
-        "'total',total,'count',weight)) AS origins FROM origins), "
-        "page AS (SELECT id FROM chosen WHERE id>? ORDER BY id LIMIT ?) "
-        "SELECT relation.body,stats.total,stats.count,stats.origins FROM stats "
-        "LEFT JOIN page ON true LEFT JOIN relation ON relation.id=page.id ORDER BY page.id",
-        (*params, source, target, kind, resolution, cursor, limit + 1),
-    ).fetchall()
+    with _projection(db, parent, visible, aliases) as sql:
+        rows = db.execute(
+            sql + ",chosen AS MATERIALIZED (SELECT * FROM contributors "
+            "WHERE source=? AND target IS ? AND kind=? AND resolution=?), "
+            "origins AS (SELECT part,origin_kind,source_kind,priority,"
+            "count(*) AS total,sum(weight) AS weight "
+            "FROM chosen GROUP BY part,origin_kind,source_kind,priority), "
+            "stats AS (SELECT sum(total) AS total," + _SITE_WEIGHT + " AS count,"
+            "json_group_array(json_object('part',part,'kind',origin_kind,"
+            "'source_kind',source_kind,'total',total,'count',weight)) AS origins FROM origins), "
+            "page AS (SELECT id FROM chosen WHERE id>? ORDER BY id LIMIT ?) "
+            "SELECT relation.body,stats.total,stats.count,stats.origins FROM stats "
+            "LEFT JOIN page ON true LEFT JOIN relation ON relation.id=page.id ORDER BY page.id",
+            (source, target, kind, resolution, cursor, limit + 1),
+        ).fetchall()
     items = [_map_edge(row[0]) for row in rows if row[0] is not None]
     return {
         "items": items[:limit],
