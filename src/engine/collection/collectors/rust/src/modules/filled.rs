@@ -7,6 +7,7 @@
 
 use std::collections::BTreeSet;
 
+use super::outcome::Outcome;
 use super::state::{Frame, Index};
 use crate::std_macros;
 use crate::tree::Module;
@@ -91,4 +92,36 @@ fn expands_to_no_binding(
         && !items.path_calls
         && !items.defines_macros
         && (items.calls.iter()).all(|inner| expands_to_no_binding(index, frame, inner, seen))
+}
+
+/// Resolve a member of `at` when `bare` found no module: a single module-level leaf may enter a
+/// crate, or an undeclared name under an unread macro stays `Outcome::Unknown`.
+pub(super) fn undeclared_or_crate(
+    index: &Index<'_>,
+    frame: &Frame<'_>,
+    at: &str,
+    names: &[String],
+    origin_crate: Option<usize>,
+) -> Option<Result<(String, Vec<String>), Outcome>> {
+    let leaves = frame.module_leaves(&names[0], at);
+    let scan = &frame.module.scan;
+    if scan.conditional_bindings.contains(&names[0]) {
+        return Some(Err(Outcome::Unknown(format!(
+            "A conditional use may not bind {}",
+            names[0]
+        ))));
+    }
+    let [leaf] = leaves.as_slice() else {
+        let key = (frame.scope_of(at), names[0].clone());
+        let undeclared = leaves.is_empty() && !scan.scoped_counts.contains_key(&key);
+        if undeclared && may_fill(frame.module) && !binds_nothing(index, frame) {
+            let reason = format!(
+                "A macro call at module level of {at} may bring in {}",
+                names[0]
+            );
+            return Some(Err(Outcome::Unknown(reason)));
+        }
+        return None;
+    };
+    index.leaf_crate(frame, &names[0], leaf, &names[1..], origin_crate)
 }

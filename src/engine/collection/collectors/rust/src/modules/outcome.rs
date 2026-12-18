@@ -2,7 +2,9 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! What a path of the module resolver names: a module edge, a type, or nothing the scan can say.
+//! What a path of the module resolver names: a module edge, a crate, or nothing the scan can say.
+
+use crate::resolve::Named;
 
 /// A module that a path names: the file that holds it and the first segment after it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -19,9 +21,12 @@ pub(crate) struct Edge {
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Outcome {
-    /// The path names no module of this crate (a crate, a type, a function).
+    /// The path names no module of this crate (a type, a function, or a direct crate root).
     None,
     Edge(Edge),
+    /// A `use` or `extern crate` binding in a module of this crate resolves the path to a
+    /// sysroot or external crate.
+    Crate(Named),
     /// The scan cannot say which module the path names, and says why.
     Unknown(String),
 }
