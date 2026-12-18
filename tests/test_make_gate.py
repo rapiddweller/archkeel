@@ -397,25 +397,49 @@ def test_studio_asset_generation_skips_typecheck_while_studio_check_runs_it() ->
     assert "tools/studio_ui.py --check" in check.stdout
 
 
-@pytest.mark.parametrize("auditable_present", [True, False])
-def test_native_wheel_installs_cargo_auditable_only_when_missing(
-    tmp_path: Path, auditable_present: bool
+@pytest.mark.parametrize(
+    ("installed_version", "binary_present", "expect_install"),
+    [
+        ("", False, True),
+        ("0.7.7", True, False),
+        ("0.7.6", True, True),
+        ("", True, False),
+    ],
+)
+def test_native_wheel_installs_cargo_auditable_only_when_missing_or_stale(
+    tmp_path: Path, installed_version: str, binary_present: bool, expect_install: bool
 ) -> None:
+    # Real `cargo` consumes `--version` itself and exits 0 even without cargo-auditable on PATH.
     log = tmp_path / "cargo.log"
-    cargo = tmp_path / "cargo"
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    cargo = tools / "cargo"
     cargo.write_text(
         "#!/bin/sh\n"
+        'if [ "$1" = "install" ] && [ "$2" = "--list" ]; then\n'
+        '  if [ -n "${TEST_AUDITABLE_LIST:-}" ]; then\n'
+        '    printf "cargo-auditable v%s:\\n" "$TEST_AUDITABLE_LIST"\n'
+        "  fi\n"
+        "  exit 0\n"
+        "fi\n"
         f'echo "$*" >> "{log}"\n'
-        'if [ "$1" = "auditable" ]; then '
-        f"exit {0 if auditable_present else 101}; fi\n"
+        'if [ "$1" = "auditable" ] && [ "$2" = "--version" ]; then exit 0; fi\n'
     )
     cargo.chmod(0o755)
-    uv = tmp_path / "uv"
+    if binary_present:
+        auditable = tools / "cargo-auditable"
+        auditable.write_text("#!/bin/sh\nexit 0\n")
+        auditable.chmod(0o755)
+    uv = tools / "uv"
     uv.write_text("#!/bin/sh\nmkdir -p dist/native\ntouch dist/native/stub.whl\n")
     uv.chmod(0o755)
     override = tmp_path / "override.mk"
     override.write_text(".PHONY: studio-ui-assets\nstudio-ui-assets:\n\t@:\n")
-    env = os.environ | {"PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"}
+    env = {
+        **os.environ,
+        "PATH": f"{tools}{os.pathsep}/usr/bin{os.pathsep}/bin",
+        "TEST_AUDITABLE_LIST": installed_version,
+    }
     result = subprocess.run(
         ["make", "-f", str(ROOT / "Makefile"), "-f", str(override), "native-wheel", f"UV={uv}"],
         cwd=tmp_path,
@@ -425,10 +449,9 @@ def test_native_wheel_installs_cargo_auditable_only_when_missing(
         check=False,
     )
     assert result.returncode == 0, result.stderr
-    calls = log.read_text().splitlines()
-    assert calls[0] == "auditable --version"
+    calls = log.read_text().splitlines() if log.exists() else []
     installed = any(line.startswith("install --locked cargo-auditable@") for line in calls)
-    assert installed is (not auditable_present), calls
+    assert installed is expect_install, calls
 
 
 def test_native_wheels_timeouts_and_caches_cover_every_platform() -> None:
@@ -445,3 +468,5 @@ def test_native_wheels_timeouts_and_caches_cover_every_platform() -> None:
         "sudo chown -R" in linux
         and "if: matrix.artifact == 'manylinux-x86_64'\n        run: sudo chown" not in linux
     )
+    areas = _jobs("area-checks.yml")["tests"]
+    assert "matrix.area == 'reports'" in areas and "make studio-ui-check" in areas

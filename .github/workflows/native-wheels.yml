@@ -71,7 +71,7 @@ jobs:
         env:
           IMAGE: ${{ matrix.image }}
         run: |
-          auditable="$(sed -n 's/^CARGO_AUDITABLE_VERSION := //p' Makefile)"
+          auditable="$(sed -n 's/^CARGO_AUDITABLE_VERSION := //p' Makefile | tr -d '\r')"
           test -n "$auditable"
           echo "image=$(printf '%s' "$IMAGE" | sha256sum | cut -c1-12)" >> "$GITHUB_OUTPUT"
           echo "auditable=$auditable" >> "$GITHUB_OUTPUT"
@@ -199,7 +199,9 @@ jobs:
       - name: Install the pinned Rust toolchain
         run: |
           test -n "${ImageVersion:-}"
-          echo "CARGO_AUDITABLE_VERSION=$(sed -n 's/^CARGO_AUDITABLE_VERSION := //p' Makefile)" >> "$GITHUB_ENV"
+          auditable="$(sed -n 's/^CARGO_AUDITABLE_VERSION := //p' Makefile | tr -d '\r')"
+          test -n "$auditable"
+          echo "CARGO_AUDITABLE_VERSION=$auditable" >> "$GITHUB_ENV"
           cd src/engine
           rustc --version
 
@@ -302,7 +304,10 @@ jobs:
       - name: Install the pinned Rust toolchain
         shell: bash
         run: |
-          echo "CARGO_AUDITABLE_VERSION=$(sed -n 's/^CARGO_AUDITABLE_VERSION := //p' Makefile)" >> "$GITHUB_ENV"
+          test -n "${ImageVersion:-}"
+          auditable="$(sed -n 's/^CARGO_AUDITABLE_VERSION := //p' Makefile | tr -d '\r')"
+          test -n "$auditable"
+          echo "CARGO_AUDITABLE_VERSION=$auditable" >> "$GITHUB_ENV"
           cd src/engine
           rustc --version
 

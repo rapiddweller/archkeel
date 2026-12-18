@@ -12,7 +12,7 @@ export CARGO_TERM_PROGRESS_WHEN := never
 export CARGO_TERM_QUIET := true
 endif
 
-.PHONY: native-test-compiler type-reach-setup gate full-test ci ci-check ci-core-check ci-pr-check ci-pr-static decision-index fast-test pr-native-lint pr-gate pr-gate-report pr-precheck pr-selected-test ci-artifacts-clean check test typescript-compiler-check lint typecheck flutter-demo-check compass-pinned-build plugin plugin-release build sdist smoke release-check studio-ui-install studio-typecheck studio-ui-generate studio-ui-check studio-ui-assets core core-run native-check native-test native-fmt native-driver-fmt native-clippy native-clippy-min native-clippy-features native-deny self-check self-check-run native-report rustc-facts-e2e rustc-facts-clippy native-tools cargo-deny-install native-wheel report-gallery
+.PHONY: native-test-compiler type-reach-setup gate full-test ci ci-check ci-core-check ci-pr-check ci-pr-static decision-index fast-test pr-native-lint pr-gate pr-gate-report pr-precheck pr-selected-test ci-artifacts-clean check test typescript-compiler-check lint typecheck flutter-demo-check compass-pinned-build plugin plugin-release build sdist smoke release-check studio-ui-install studio-typecheck studio-ui-generate studio-ui-check studio-ui-assets core core-run native-check native-test native-fmt native-driver-fmt native-clippy native-clippy-min native-clippy-features native-deny self-check self-check-run native-report rustc-facts-e2e rustc-facts-clippy native-tools cargo-deny-install cargo-auditable-install native-wheel report-gallery
 
 # These stages consume the previous stage's success, even with make -j.
 .NOTPARALLEL: gate full-test release-check ci ci-check ci-core-check ci-pr-check ci-pr-static pr-gate schemas
@@ -314,6 +314,12 @@ cargo-deny-install:
 		mkdir -p "$${CARGO_HOME:-$$HOME/.cargo}/bin"; \
 		install -m 0755 "$$work/$$name/cargo-deny" "$${CARGO_HOME:-$$HOME/.cargo}/bin/cargo-deny"
 
+# Cargo consumes `--version` itself even without cargo-auditable, so check PATH and the installed version.
+cargo-auditable-install:
+	@if ! command -v cargo-auditable >/dev/null 2>&1 || { cargo install --list 2>/dev/null | grep -q '^cargo-auditable v' && ! cargo install --list 2>/dev/null | grep -qx 'cargo-auditable v$(CARGO_AUDITABLE_VERSION):'; }; then \
+		cargo install --locked cargo-auditable@$(CARGO_AUDITABLE_VERSION); \
+	fi
+
 LINT_PATHS := src tests tools/package_plugin.py \
 	tools/publish_release.py tools/ci_budget.py tools/ci_daily.py tools/phase_timings.py tools/pr_report.py tools/self_check_gate.py tools/self_check_summary.py tools/file_size.py tools/release_core.py tools/release_system.py tools/release_inputs.py tools/dart_unicode_tables.py tools/fixture_tree.py tools/fixture_source.py tools/compass_build.py tools/studio_ui.py \
  src/engine/hatch_build.py
@@ -347,9 +353,8 @@ compass-pinned-build:
 
 # #1313: what a user runs on a checkout. The sdist cannot be installed alone (it has no core), so
 # this also builds the platform wheel of this host with the core in `dist/`. It installs
-# cargo-auditable when `cargo auditable` is missing; `make native-wheel` adds the full checks.
-build: sdist
-	@cargo auditable --version >/dev/null 2>&1 || cargo install --locked cargo-auditable@$(CARGO_AUDITABLE_VERSION)
+# cargo-auditable when missing or at another version; `make native-wheel` adds the full checks.
+build: sdist cargo-auditable-install
 	ARCHKEEL_BUNDLE_NATIVE=1 $(UV) build --wheel --no-sources --out-dir dist
 	$(UV) tool run --from twine==7.0.0 twine check --strict dist/*
 
