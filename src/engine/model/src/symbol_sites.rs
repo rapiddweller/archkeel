@@ -7,8 +7,8 @@
 //!
 //! Reference engine: `ir/source_graph.py` `_relationships`, `_site_relationship`, `_endpoint`,
 //! `_source_endpoint`, `_value_bindings` and `_construction_sites` at release 4.0.1. A site is
-//! resolved only with the status `resolved`, one written name, a candidate count of one, no cut
-//! list and one target entity. A name that no record defines
+//! resolved only with the status `resolved`, one written name, a candidate count of one, an
+//! explicit `candidates_truncated: false` and one target entity. A name that no record defines
 //! is a referenced entity, which a defined target never matches.
 
 use archkeel_contract::{EntityKind, RelationshipKind, ResolutionKind};
@@ -57,7 +57,7 @@ pub(crate) fn sites(table: &mut Symbols, facts: &Facts, symbols: &[Record<Symbol
     }
 }
 
-/// The base edges of one class, and whether each of its bases is resolved.
+/// The base edges of one class, and whether each of its base edges is resolved.
 fn bases(table: &mut Symbols, record: &Record<SymbolFact>, data: &ClassData) {
     let mut resolved = true;
     for base in &data.base_declarations {
@@ -65,7 +65,6 @@ fn bases(table: &mut Symbols, record: &Record<SymbolFact>, data: &ClassData) {
             table.refuse("a base has no relationship kind");
             continue;
         };
-        resolved &= base.status == Status::Resolved;
         let site = Site {
             reason: None,
             fact_id: None,
@@ -77,7 +76,7 @@ fn bases(table: &mut Symbols, record: &Record<SymbolFact>, data: &ClassData) {
             truncated: base.candidates_truncated,
             evidence: evidence(&base.evidence_ids),
         };
-        edge(table, site);
+        resolved &= edge(table, site) == Some(ResolutionKind::Resolved);
     }
     table
         .bases
@@ -111,7 +110,8 @@ fn call(table: &mut Symbols, record: &Record<CallFact>) {
         truncated: Some(data.candidates_truncated),
         evidence: evidence(&record.evidence_ids),
     };
-    let complete = edge(table, site);
+    let complete = complete(&site);
+    edge(table, site);
     let bindings = match &data.result_bindings {
         Some(sites) => crate::symbol_values::bindings(table, &source, sites, &record.evidence_ids),
         None => Vec::new(),
@@ -240,9 +240,15 @@ pub(crate) fn endpoint(table: &mut Symbols, name: &str) -> Vec<String> {
     vec![id]
 }
 
+/// True when the record names one candidate and states that its list is complete. An absent
+/// count or truncation flag proves nothing.
+fn complete(site: &Site<'_>) -> bool {
+    site.names.len() == 1 && site.count == Some(1) && site.truncated == Some(false)
+}
+
 /// `_site_relationship`: one edge of a site. The targets are the entities of each name, once.
-/// True when the record names one candidate and its count proves that the list is complete.
-fn edge(table: &mut Symbols, site: Site<'_>) -> bool {
+/// The resolution of the edge, or `None` when the table refuses the site.
+fn edge(table: &mut Symbols, site: Site<'_>) -> Option<ResolutionKind> {
     let mut targets: Vec<String> = Vec::new();
     for name in site.names {
         for id in endpoint(table, name) {
@@ -253,7 +259,7 @@ fn edge(table: &mut Symbols, site: Site<'_>) -> bool {
     }
     let refusal = |table: &mut Symbols, why: &str| {
         table.refuse(why);
-        false
+        None
     };
     let status = match (site.kind, site.status) {
         (RelationshipKind::Calls, Status::Decided)
@@ -276,27 +282,26 @@ fn edge(table: &mut Symbols, site: Site<'_>) -> bool {
     if status == ResolutionKind::Unresolved && !targets.is_empty() {
         return refusal(table, "an unresolved site has candidates");
     }
-    // A missing count or a cut list does not prove that the one written name is the only candidate.
-    let complete = site.names.len() == 1 && site.count == Some(1) && site.truncated != Some(true);
-    let resolved = status == ResolutionKind::Resolved && complete && targets.len() == 1;
+    let resolved = status == ResolutionKind::Resolved && complete(&site) && targets.len() == 1;
+    let resolution = if status == ResolutionKind::NotApplicable {
+        ResolutionKind::NotApplicable
+    } else if resolved {
+        ResolutionKind::Resolved
+    } else if status == ResolutionKind::Unresolved {
+        ResolutionKind::Unresolved
+    } else {
+        ResolutionKind::Partial
+    };
     table.edges.push(Edge {
         reason: site.reason,
         fact_id: site.fact_id,
         kind: site.kind,
         source: site.source,
         target: resolved.then(|| targets.remove(0)),
-        resolution: if status == ResolutionKind::NotApplicable {
-            ResolutionKind::NotApplicable
-        } else if resolved {
-            ResolutionKind::Resolved
-        } else if status == ResolutionKind::Unresolved {
-            ResolutionKind::Unresolved
-        } else {
-            ResolutionKind::Partial
-        },
+        resolution,
         evidence: site.evidence,
     });
-    complete
+    Some(resolution)
 }
 
 #[cfg(test)]

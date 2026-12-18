@@ -10,7 +10,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use crate::manifest::{self, ident, Manifest, Target, TargetKind};
+use crate::manifest::{self, ident, Destination, Manifest, Target, TargetKind};
 use crate::manifest_lines::LineIndex;
 use crate::paths::normalize;
 use crate::source::read_text;
@@ -221,16 +221,31 @@ impl Workspace {
         self.primaries.get(package)?.as_ref()
     }
 
-    /// The module and file that `krate` reaches through its dependency `package`: only the
-    /// scanned member at the directory that its manifest names. A path outside the scan, a
-    /// registry entry or a path that the scan does not hold is no member.
-    pub(crate) fn member_of(&self, krate: &Crate, package: &str) -> Option<&Root> {
-        let dir = krate.manifest.paths.get(package)?.as_deref()?;
-        self.crates
-            .iter()
-            .find(|member| member.dir == dir && member.ident == package)?
-            .primary
-            .as_ref()
+    /// Where the dependency that `krate` writes as `written` leads: the scanned member at the
+    /// directory that its manifest names, a crate outside the scan, or a conflict. A registry
+    /// entry and a path that the scan does not hold lead outside.
+    pub(crate) fn dependency(&self, krate: &Crate, written: &str) -> Result<Option<usize>, String> {
+        let Some(package) = krate.manifest.dependencies.get(written) else {
+            return Ok(None);
+        };
+        match krate.manifest.paths.get(written) {
+            None => Ok(None),
+            Some(Destination::Ambiguous) => Err(format!(
+                "A Cargo dependency has conflicting destinations: {written} in {}",
+                join(&krate.dir, "Cargo.toml")
+            )),
+            Some(Destination::Dir(dir)) => Ok(self
+                .crates
+                .iter()
+                .position(|member| &member.dir == dir && &member.ident == package)),
+        }
+    }
+
+    /// The module and file of the scanned member that `written` reaches, when it reaches one.
+    pub(crate) fn member_of(&self, krate: &Crate, written: &str) -> Result<Option<&Root>, String> {
+        Ok(self
+            .dependency(krate, written)?
+            .and_then(|index| self.crates[index].primary.as_ref()))
     }
 
     /// Add the package of one manifest, with the edition and the dependencies of its workspace.

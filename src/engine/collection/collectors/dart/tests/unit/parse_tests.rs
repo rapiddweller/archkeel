@@ -8,7 +8,7 @@
 use super::*;
 
 fn parse(text: &[u8]) -> Syntax {
-    DartParser::new().unwrap().directives(text).0
+    DartParser::new().unwrap().directives(text).syntax
 }
 
 #[test]
@@ -197,7 +197,10 @@ fn the_depth_limit_flags_depth_900_and_not_899() {
 
 /// The enclosing item of each mirror operation: the anchor of an approval hashes it.
 fn mirror_items(text: &str) -> Vec<String> {
-    let (_, _, mirrors, _) = DartParser::new().unwrap().directives(text.as_bytes());
+    let mirrors = DartParser::new()
+        .unwrap()
+        .directives(text.as_bytes())
+        .mirrors;
     mirrors
         .into_iter()
         .map(|operation| operation.item)
@@ -225,7 +228,10 @@ fn the_anchor_item_keeps_the_labels_of_the_first_native_release() {
             "[[\"enum_declaration\",\"E\"],[\"getter_signature\",\"g\"]]",
         ]
     );
-    let (_, _, mirrors, _) = DartParser::new().unwrap().directives(text.as_bytes());
+    let mirrors = DartParser::new()
+        .unwrap()
+        .directives(text.as_bytes())
+        .mirrors;
     let top = mirrors.first().unwrap().expression.clone();
     assert_eq!(&text.as_bytes()[top], b"top = reflect(1)");
 }
@@ -235,7 +241,7 @@ fn an_external_field_is_a_written_field() -> Result<(), String> {
     // AD-4430: the vendored grammar dropped `external` fields, for example the fields of an FFI
     // struct. The grammar crate reads them as declarations of the class.
     let text = "final class Point extends Struct {\n  @Int32()\n  external int x;\n  external Pointer<Void> next;\n}\n";
-    let (_, _, _, declarations) = DartParser::new()?.directives(text.as_bytes());
+    let declarations = DartParser::new()?.directives(text.as_bytes()).declarations;
     let [declaration] = declarations.as_slice() else {
         return Err(format!("one declaration, found {}", declarations.len()));
     };

@@ -286,11 +286,6 @@ impl Model {
         &self.components
     }
 
-    /// The number of components in the model.
-    pub fn component_count(&self) -> usize {
-        self.components.len()
-    }
-
     /// The component entries `(id, component)` in contract order.
     pub fn component_entries(&self) -> impl Iterator<Item = (ComponentId, &Component)> {
         self.components.iter()
@@ -374,6 +369,16 @@ impl Model {
     /// The assumption that the collector states for its proofs (AD-540), if it states one.
     pub fn scope_premise(&self) -> Option<&str> {
         self.graph().observed().scope_premise.as_deref()
+    }
+
+    /// What the producers could not state. Evidence for Report, never read by a verdict (AD-4421).
+    pub fn limitations(&self) -> &[archkeel_facts::limitation::Limitation] {
+        &self.graph().observed().limitations.items
+    }
+
+    /// True when every producer of the run records limitations: only then is an empty list a proof.
+    pub fn limitations_recorded(&self) -> bool {
+        self.graph().observed().limitations.recorded
     }
 
     /// The observed files excluded from the source scope.

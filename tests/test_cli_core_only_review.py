@@ -110,7 +110,7 @@ def test_a_refusal_is_not_presented_as_an_unknown_rule(
     text = capsys.readouterr().out
     if form == "--json":
         refusal = json.loads(text)["refusal"]
-        assert refusal["kind"] == "not_on_this_development_line" and "#" not in refusal["message"]
+        assert refusal["kind"] == "invalid_input" and "#" not in refusal["message"]
     else:
         assert "REFUSED -> exit 2" in text.splitlines()[0] and "not_on_this" not in text
 

@@ -12,7 +12,15 @@ use serde_json::json;
 
 use super::{decode, typed_reply};
 
-fn reply_of(files: &[(&str, &str)]) -> archkeel_facts::envelope::Reply {
+pub(crate) fn reply_of(files: &[(&str, &str)]) -> archkeel_facts::envelope::Reply {
+    reply_with(files, true)
+}
+
+/// The reply of `files`, with or without the written call sites.
+pub(crate) fn reply_with(
+    files: &[(&str, &str)],
+    call_sites: bool,
+) -> archkeel_facts::envelope::Reply {
     let tree = Tree::new(files);
     let request = json!({
         "protocol_version": "17.0.0",
@@ -26,12 +34,13 @@ fn reply_of(files: &[(&str, &str)]) -> archkeel_facts::envelope::Reply {
         &request,
         provenance,
         reply_version(request.protocol_version),
+        call_sites,
     )
     .unwrap()
 }
 
 #[test]
-fn the_typed_reply_declares_symbols_imports_and_unknowns() {
+fn the_typed_reply_declares_symbols_imports_unknowns_and_calls() {
     let reply = reply_of(&[
         ("pubspec.yaml", "name: shop\nenvironment:\n  sdk: ^3.4.0\n"),
         ("lib/a.dart", "import 'b.dart';\nimport 'dart:io';\n"),
@@ -44,7 +53,8 @@ fn the_typed_reply_declares_symbols_imports_and_unknowns() {
         [
             SectionName::Symbols,
             SectionName::Imports,
-            SectionName::Unknowns
+            SectionName::Unknowns,
+            SectionName::Calls
         ]
     );
     assert!(facts.capabilities.resolution_features.is_empty());
@@ -198,7 +208,11 @@ fn duplicate_declarations_and_unsupported_types_stay_unknown() {
 #[test]
 fn real_dart_fixture_yields_explicit_class_fields() -> Result<(), String> {
     let source = include_bytes!("../../../../../../../fixtures/G-dart/lib/domain/entities.dart");
-    let (syntax, _, _, declarations) = crate::parse::DartParser::new().unwrap().directives(source);
+    let crate::parse::Parsed {
+        syntax,
+        declarations,
+        ..
+    } = crate::parse::DartParser::new().unwrap().directives(source);
     assert!(syntax.first_error.is_none());
     let order = declarations
         .iter()
@@ -435,7 +449,11 @@ fn declaration_line(symbol: &archkeel_facts::SymbolFact) -> Result<i64, String> 
 
 #[test]
 fn constrained_mixins_and_other_aliases_stay_open() {
-    let (syntax, _, _, declarations) = crate::parse::DartParser::new().unwrap().directives(
+    let crate::parse::Parsed {
+        syntax,
+        declarations,
+        ..
+    } = crate::parse::DartParser::new().unwrap().directives(
         b"mixin M on A {}\ntypedef Names = List<String>;\ntypedef int Function() Old(int x);\n",
     );
     assert!(declarations.is_empty());

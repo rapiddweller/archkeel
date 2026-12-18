@@ -152,6 +152,7 @@ fn joined_observed(parts: &[Graph]) -> Observed {
         observed
             .owned_files
             .extend(other.owned_files.iter().cloned());
+        observed.limitations.join(&other.limitations);
         for (pair, whole) in &other.named_sites {
             let slot = observed.named_sites.entry(pair.clone()).or_insert(*whole);
             *slot &= *whole;

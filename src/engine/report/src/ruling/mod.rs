@@ -89,6 +89,13 @@ pub struct Ruling {
     /// stays `complete`: the shell reads it.
     #[serde(skip_serializing_if = "Option::is_none")]
     premise: Option<String>,
+    /// What the producers could not state. Evidence of reach, never a verdict (AD-4421).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    limitations: Vec<archkeel_facts::limitation::Limitation>,
+    /// True when every producer of the run records limitations. A frame without it cannot prove
+    /// that no limitation exists (AD-4421).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    limitations_recorded: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     excluded_sources: Vec<String>,
     #[serde(skip)]
@@ -342,6 +349,8 @@ pub fn render_ruling(
                 .collect()
         }),
         premise: premise.map(str::to_owned),
+        limitations: observed.map_or_else(Vec::new, |model| model.limitations().to_vec()),
+        limitations_recorded: observed.is_some_and(Model::limitations_recorded),
         unsupported,
         causes: rows.causes,
         contract_kind,

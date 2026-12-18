@@ -108,6 +108,7 @@ OPERATIONS: dict[str, dict[str, Any]] = {
     "verdict": {},
     "findings": {"rule": "", "component": "", "cursor": "", "limit": 5},
     "unknowns": {"kind": "", "cursor": "", "limit": 5},
+    "limitations": {"cause": "", "cursor": "", "limit": 5},
 }
 
 

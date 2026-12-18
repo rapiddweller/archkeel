@@ -98,6 +98,7 @@ impl Settings {
     }
 
     /// The physical line counts read by the host for each file size rule.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn with_file_sizes(self, file_sizes: FileSizeInventory) -> Self {
         Self {
             file_sizes: Arc::new(file_sizes),
@@ -246,6 +247,7 @@ impl Settings {
     }
 
     /// The settings of a joined system: the namespaces of ALL its parts.
+    #[cfg(any(test, feature = "test-support"))]
     #[must_use]
     pub fn with_namespaces(mut self, namespaces: Vec<String>) -> Self {
         self.namespaces = namespaces;

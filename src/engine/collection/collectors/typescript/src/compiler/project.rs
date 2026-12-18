@@ -103,11 +103,11 @@ fn errors(
             18002 | 18003 if tests => {}
             5023 | 5108 if mode == Mode::Discovery && program_gaps.is_some() => {
                 if let Some(gaps) = &mut program_gaps {
-                    gaps.push(Gap::collection(diagnostic(d), None));
+                    gaps.push(Gap::tolerated(d));
                 }
             }
             2688 | 6053 | 6059 => match &mut program_gaps {
-                Some(gaps) => gaps.push(Gap::collection(diagnostic(d), None)),
+                Some(gaps) => gaps.push(Gap::tolerated(d)),
                 None => refused.push(diagnostic(d)),
             },
             _ => refused.push(diagnostic(d)),

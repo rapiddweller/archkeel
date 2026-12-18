@@ -8,11 +8,10 @@ import { fetchArtifact, rescanViews, type ScanProgress } from "../api/studio-api
 import type { ArtifactKind, StudioArtifact, StudioItem } from "../model/studio-model.js";
 import { ArchitectureTree } from "../shell/ArchitectureTree.js";
 import { DesignCanvas } from "../shell/DesignCanvas.js";
-import { InspectorPanel } from "../shell/InspectorPanel.js";
+import { InspectorPanel, type InspectorTab } from "../shell/InspectorPanel.js";
 import { ActivityButton, ChangesView, RevisionNotice } from "./ChangesView.js";
 import { ContractEditor } from "./ContractEditor.js";
 import { useContractDraft, type ContractDraft } from "./useContractDraft.js";
-import type { InspectorTab } from "../shell/InspectorPanel.js";
 import { ScopeBar } from "../shell/ScopeBar.js";
 import { StoryScreen } from "../story/StoryScreen.js";
 import { useStory } from "../story/use-story.js";
@@ -21,6 +20,7 @@ import { modeFor, modeRefusal, modes } from "../workspace/design-navigation.js";
 import { Search } from "./Search.js";
 import { ExploreControls, ExportButton, InspectModule, LiveRefreshButton, StudioBrand, StudioStart, TestPaths, ThemeButton } from "./StudioControls.js";
 import { VerificationPanel } from "./VerificationPanel.js";
+import { Limitations } from "./Limitations.js";
 import { useDesignAuthoring, useVerificationDrawerFocus } from "./studio-hooks.js";
 import { signatureEnforcement, violatingPairs, type VerdictWord } from "../model/verification-model.js";
 import { ViolationContext } from "../workspace/violation-context.js";
@@ -154,7 +154,6 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
   const [verificationVerdict, setVerificationVerdict] = useState<VerdictWord | "">(() => initialPrefs.verificationVerdict ?? "");
   const story = useStory(initialStory);
   const storyActive = story.screen !== null;
-
   useEffect(() => {
     savePersistedContext(projectKey, { showTree, showInspector, verificationOpen, verificationVerdict });
   }, [projectKey, showTree, showInspector, verificationOpen, verificationVerdict]);
@@ -473,7 +472,8 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
               entity={workspace.entity} artifact={artifact.kind}
               response={response} onOpen={open} onSelect={workspace.select} onSelectEntity={selectEntity}
               backTo={workspace.back} revealError={workspace.revealError}
-              onOpenDefinition={workspace.openDefinition} onOpenRelated={workspace.openRelated} onBack={workspace.goBack} /></> : null}
+              onOpenDefinition={workspace.openDefinition} onOpenRelated={workspace.openRelated} onBack={workspace.goBack} />
+            <Limitations key={response.snapshot} snapshot={response.snapshot} /></> : null}
           contract={designScope ? <ContractJsonView scope={designScope} selectedId={selectedId} /> : null}
           edit={<ContractEditor draft={contractDraft} hint={selection?.name ?? null} enforcement={enforcement} />}
           changes={<ChangesView draft={contractDraft} snapshot={workspace.verificationSummary?.snapshot} show={target ? showChange : undefined} />} pending={contractDraft.draft.length} />

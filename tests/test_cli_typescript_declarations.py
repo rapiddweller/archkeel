@@ -142,6 +142,11 @@ def test_a_project_that_does_not_type_check_states_the_diagnostics_as_a_gap(
     path, root = _snapshot(project, release_core)
     premise = query(path, root, "unknowns", {})["scope_premise"]["text"]
     assert "typescript_diagnostics" in premise and "TS2322" in premise
+    # The same diagnostic is a limitation with its place, and the page states its bound.
+    listed = query(path, root, "limitations", {"cause": "diagnostic", "limit": 5})
+    wrong = [item for item in listed["items"] if item["code"] == "TS2322"]
+    assert len(wrong) == 1 and wrong[0]["file"].endswith("broken.ts") and wrong[0]["line"] == 1
+    assert listed["total"] >= 1 and listed["truncated"] is (listed["total"] > listed["shown"])
     # The declarations that the compiler could read are still published.
     assert [i for i in query(path, root, "search", {"text": "fetchPage"})["items"]]
 
@@ -191,6 +196,11 @@ def test_declarations_do_not_change_import_verdicts_or_import_coverage(
         assert asked[0][key] == plain[0][key], key
     premise = asked[2]["scope_premise"]["text"]
     assert ("typescript_diagnostics" in premise) == broken, premise
+    # A limitation is evidence in the frame. It never reached a verdict above (AD-4421).
+    codes = [item.get("code") for item in asked[0].get("limitations", [])]
+    assert ("TS2322" in codes) == broken, codes
+    # Only a producer that records limitations lets an empty list prove absence (Q20).
+    assert asked[0].get("limitations_recorded") is True
 
 
 def test_a_project_installed_compiler_is_never_run(

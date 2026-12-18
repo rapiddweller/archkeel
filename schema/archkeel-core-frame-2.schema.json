@@ -187,6 +187,17 @@
           ],
           "description": "The one assumption that the collector states for its proofs (AD-540). The word of `scope`\nstays `complete`: the shell reads it."
         },
+        "limitations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Limitation"
+          },
+          "description": "What the producers could not state. Evidence of reach, never a verdict (AD-4421)."
+        },
+        "limitations_recorded": {
+          "type": "boolean",
+          "description": "True when every producer of the run records limitations. A frame without it cannot prove\nthat no limitation exists (AD-4421)."
+        },
         "excluded_sources": {
           "type": "array",
           "items": {
@@ -2317,6 +2328,122 @@
       "description": "Code that only another platform builds. The scope premise names the checked platform, so the row\nholds no rule and claims nothing about the code (AD-2406).",
       "additionalProperties": false
     },
+    "Limitation": {
+      "type": "object",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "producer_version": {
+              "type": "string",
+              "description": "The version of the producer that stated it."
+            },
+            "reason": {
+              "type": "string",
+              "description": "The reason, as the producer words it."
+            },
+            "code": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The code that the producer gives the case, such as a compiler diagnostic code."
+            },
+            "file": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The file, relative to the root, when the limitation has a place."
+            },
+            "line": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64",
+              "description": "The line of the place, counted from 1."
+            },
+            "column": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64",
+              "description": "The column of the place, as the evidence records of the producer count it."
+            },
+            "evidence_ids": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/EvidenceId"
+              },
+              "description": "The evidence records that show the place."
+            },
+            "producer": {
+              "type": "string",
+              "const": "typescript"
+            },
+            "cause": {
+              "$ref": "#/$defs/TypescriptCause"
+            }
+          },
+          "required": [
+            "producer_version",
+            "reason",
+            "producer",
+            "cause"
+          ],
+          "description": "The TypeScript collector.",
+          "additionalProperties": false
+        }
+      ],
+      "description": "One thing that a producer could not state, with its place.",
+      "unevaluatedProperties": false
+    },
+    "TypescriptCause": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "compiler_input",
+          "description": "The project compiler reports an input problem, such as an unsupported option."
+        },
+        {
+          "type": "string",
+          "const": "diagnostic",
+          "description": "The project compiler reports one diagnostic."
+        },
+        {
+          "type": "string",
+          "const": "export_without_declaration",
+          "description": "An exported name has no declaration to read."
+        },
+        {
+          "type": "string",
+          "const": "export_star_not_read",
+          "description": "An `export *` is not read."
+        },
+        {
+          "type": "string",
+          "const": "alias_overloads_not_carried",
+          "description": "An alias of an overloaded function does not carry the other signatures."
+        },
+        {
+          "type": "string",
+          "const": "return_type_unresolved",
+          "description": "The compiler cannot give the return type."
+        },
+        {
+          "type": "string",
+          "const": "parameter_type_not_written",
+          "description": "A parameter has no written type."
+        }
+      ],
+      "description": "What the TypeScript collector could not state."
+    },
+    "EvidenceId": {
+      "type": "string",
+      "description": "The id of one cited source location (`EVD-…`, `identity::evidence_id`)."
+    },
     "WindowRule": {
       "type": "object",
       "properties": {
@@ -2467,10 +2594,6 @@
     "FactId": {
       "type": "string",
       "description": "The id of a source record (`PREFIX-` and 16 hex digits, `identity::stable_id`)."
-    },
-    "EvidenceId": {
-      "type": "string",
-      "description": "The id of one cited source location (`EVD-…`, `identity::evidence_id`)."
     },
     "FileMeasures": {
       "type": "object",
@@ -3342,6 +3465,11 @@
           "type": "string",
           "const": "mapping",
           "description": "Keys and values: `dict`, `Mapping`."
+        },
+        {
+          "type": "string",
+          "const": "tuple",
+          "description": "A fixed number of positions, each with its own type: `[A, B]` in TypeScript."
         }
       ],
       "description": "How a collection type reads its element types."
@@ -9376,6 +9504,15 @@
           "additionalProperties": {
             "$ref": "#/$defs/Location2"
           }
+        },
+        "limitations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Limitation"
+          }
+        },
+        "limitations_recorded": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -11687,6 +11824,17 @@
           ],
           "description": "The annotation as written."
         },
+        "shape": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TypeShape"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The written type as a tree. Absent when the collector does not write shapes."
+        },
         "constant": {
           "type": [
             "string",
@@ -12566,6 +12714,17 @@
             "null"
           ],
           "description": "The annotation as written."
+        },
+        "annotation_shape": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TypeShape"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The shape of the written annotation."
         },
         "class_header_static": {
           "type": [

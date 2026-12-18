@@ -9,6 +9,13 @@ on:
         description: "Build only the manylinux x86_64 wheel and run the installed-wheel acceptance"
         type: boolean
         default: false
+      # #2911: allow CI on main to keep building, testing and uploading Windows wheels as
+      # non-blocking until 10 consecutive green main runs complete. Full verification and
+      # Release keep the default `false` so AD-476 remains blocking for releases.
+      allow_windows_failure:
+        description: "Allow the Windows x86_64 wheel job to fail without failing the caller"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -211,6 +218,9 @@ jobs:
 
   native-wheel-windows:
     if: ${{ !inputs.linux_x86_64_only }}
+    # #2911: keep running, testing and uploading Windows wheels as non-blocking until `main`
+    # completes 10 consecutive green runs, then return this job to blocking.
+    continue-on-error: ${{ inputs.allow_windows_failure }}
     name: "Native wheel: Windows x86_64"
     runs-on: windows-2025
     timeout-minutes: 30
@@ -268,7 +278,10 @@ jobs:
         working-directory: src/engine
         run: cargo test --locked -p archkeel-runner disk_
 
+      # Reuse the release core from `make native-wheel` instead of rebuilding with `ARCHKEEL_VERSION=0+unknown`.
       - name: Check disk roots through the release core and shell
+        env:
+          ARCHKEEL_REQUIRE_PREBUILT: "1"
         run: uv run --locked python -m pytest -q -n 0 tests/test_cli_windows_root.py
 
       - name: Upload the platform wheel

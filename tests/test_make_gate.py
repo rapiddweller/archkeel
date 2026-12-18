@@ -65,25 +65,41 @@ def _group(block: str, indent: str) -> tuple[str, str] | None:
 
 def test_every_concurrency_group_follows_the_standard() -> None:
     """AD-4402 as properties of whatever workflow files exist; no list of file names (AD-1251)."""
-    groups = 0
     for path in sorted((ROOT / ".github/workflows").glob("*.y*ml")):
-        head = path.read_text().split("\njobs:\n", 1)[0]
+        text = path.read_text()
+        head = text.split("\njobs:\n", 1)[0]
+        # AD-4440: `always()` keeps a job or step of a cancelled run alive; CI #3077 stayed open
+        # until its aggregate got a runner. A cancelled run must end at once.
+        assert "always()" not in text, path.name
         top = _group(head, "")
         jobs = _jobs(path.name)
         own = {job: _group(body, "    ") for job, body in jobs.items()}
-        for group, cancel in [found for found in (top, *own.values()) if found]:
-            groups += 1
+        if "  workflow_run:" in head:
+            # A skipped or refused run must not displace a waiting publication.
+            assert top is None
+            assert own == {
+                "validate": None,
+                "publish": ("main-build-publish-refs/heads/main", "false"),
+            }
+        elif re.search(r"^  (push|pull_request|workflow_dispatch|schedule):", head, re.MULTILINE):
+            assert top is not None, path.name
+            assert not any(own.values()), path.name
+            group, cancel = top
             # Without the ref, runs of other branches replace each other (main runs 50051319383,
             # 50057809027 and 50059448234). Without the event, a dispatch cancels a push run.
             assert "github.ref" in group, (path.name, group)
-            assert cancel == "false" or "github.event_name" in group, (path.name, group)
+            assert "github.event_name" in group, (path.name, group)
+            expected = "${{ github.event_name == 'push' }}" if "  release:" in head else "true"
+            assert cancel == expected, path.name
+        else:
+            assert top is None and not any(own.values()), path.name
         if top and re.search(r"^  workflow_call:", head, re.MULTILINE):
             # A called workflow sees the name of its caller in `github.workflow`.
             assert "github.workflow" not in top[0], path.name
         for job, body in jobs.items():
             if not job.startswith("publish"):
                 continue
-            # A publication never cancels, and a cancelled build of its own run skips it.
+            # A publication never cancels: no group of its own and no workflow group cancels it.
             assert own[job] is None or own[job][1] == "false", (path.name, job)
             assert "always()" not in body and "cancelled()" not in body, (path.name, job)
             if top is None or top[1] == "false":
@@ -91,7 +107,20 @@ def test_every_concurrency_group_follows_the_standard() -> None:
             cancelling = re.fullmatch(r"\$\{\{ github\.event_name == '(\w+)' \}\}", top[1])
             event = re.search(r"if: github\.event_name == '(\w+)'", body)
             assert cancelling and event and event[1] != cancelling[1], (path.name, job)
-    assert groups
+
+
+def test_main_build_uses_only_the_validated_push_run() -> None:
+    jobs = _jobs("main-build.yml")
+    validate = jobs["validate"]
+    assert "github.event.workflow_run.conclusion == 'success'" in validate
+    assert "github.event.workflow_run.event == 'push'" in validate
+    assert "github.ref == 'refs/heads/main'" in validate
+    assert "contents: write" not in validate
+    publish = jobs["publish"]
+    assert "needs: validate" in publish
+    assert "run-id: ${{ needs.validate.outputs.run_id }}" in publish
+    assert "BUILD_RUN_ID: ${{ needs.validate.outputs.run_id }}" in publish
+    assert "BUILD_SHA: ${{ needs.validate.outputs.sha }}" in publish
 
 
 def test_pr_and_manual_runs_keep_their_base_commit() -> None:
@@ -140,6 +169,56 @@ def test_failure_collection_lists_all_jobs_and_tests(tmp_path: Path) -> None:
         assert name in text
 
 
+def test_failure_collection_lists_non_blocking_step_failures_and_omits_clean_jobs(
+    tmp_path: Path,
+) -> None:
+    jobs = [
+        {
+            "name": "Clean job",
+            "conclusion": "success",
+            "steps": [{"name": "ok", "conclusion": "success"}],
+        },
+        {
+            "name": "Non-blocking failure",
+            "conclusion": "success",
+            "steps": [{"name": "failed", "conclusion": "failure"}],
+        },
+        {
+            "name": "Non-blocking cancel",
+            "conclusion": "success",
+            "steps": [{"name": "cancelled", "conclusion": "cancelled"}],
+        },
+        {
+            "name": "Non-blocking timeout",
+            "conclusion": "success",
+            "steps": [{"name": "timed out", "conclusion": "timed_out"}],
+        },
+    ]
+    text = report(jobs, tmp_path)
+    assert "Clean job" not in text
+    assert "- Job `Non-blocking failure`: success (non-blocking)" in text
+    assert "  - Step `failed`: failure" in text
+    assert "- Job `Non-blocking cancel`: success (non-blocking)" in text
+    assert "  - Step `cancelled`: cancelled" in text
+    assert "- Job `Non-blocking timeout`: success (non-blocking)" in text
+    assert "  - Step `timed out`: timed_out" in text
+
+
+def test_windows_wheel_stays_blocking_outside_main_ci() -> None:
+    wheels = (ROOT / ".github/workflows/native-wheels.yml").read_text()
+    head, _, _ = wheels.partition("\njobs:\n")
+    assert re.search(
+        r"allow_windows_failure:\n(?:        .+\n)*?        default: false\b",
+        head,
+    )
+    windows = _jobs("native-wheels.yml")["native-wheel-windows"]
+    assert "continue-on-error: ${{ inputs.allow_windows_failure }}" in windows
+    full_wheels = _jobs("full-verification.yml")["native-wheels"]
+    assert "allow_windows_failure" not in full_wheels
+    ci_wheels = _jobs("ci.yml")["native-wheels"]
+    assert "allow_windows_failure: true" in ci_wheels
+
+
 def test_native_checks_keep_going_after_failure(tmp_path: Path) -> None:
     override = tmp_path / "override.mk"
     targets = (
@@ -186,12 +265,11 @@ def test_native_checks_keep_going_after_failure(tmp_path: Path) -> None:
 def test_each_aggregate_needs_every_job_and_fails_closed(workflow: str, aggregate: str) -> None:
     jobs = _jobs(workflow)
     body = jobs[aggregate]
-    assert "if: always()" in body
+    assert "if: ${{ !cancelled() }}" in body
     needs = re.search(r"needs: \[(.+)\]|needs:\n((?:      - .+\n)+)", body)
     assert needs is not None
     listed = re.findall(r"\w[\w-]*", needs[1] or needs[2])
-    # AD-4401: the publication of the main build is not a check.
-    assert set(listed) == set(jobs) - {aggregate, "publish-main-build"}
+    assert set(listed) == set(jobs) - {aggregate}
     script = dedent(body.split("        run: |\n", 1)[1])
     ok = " ".join(["success"] * (len(listed) - (workflow == "full-verification.yml")))
 

@@ -99,7 +99,6 @@
             "collected",
             "validated",
             "collector",
-            "file_sizes",
             "entry_points",
             "absent_input",
             "git_origin",
@@ -337,9 +336,6 @@
       "methods": [
         {
           "name": "collector"
-        },
-        {
-          "name": "file_sizes"
         },
         {
           "name": "entry_points"

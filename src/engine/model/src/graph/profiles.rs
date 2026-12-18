@@ -81,6 +81,7 @@ impl Graph {
     }
 
     /// The profiles of the graph: one for a graph of one profile.
+    #[cfg(test)]
     pub fn profile_names(&self) -> Vec<&str> {
         self.profiles()
             .iter()
@@ -190,6 +191,7 @@ impl Graph {
     }
 
     /// True when `holds` is true of the graph of ANY profile (a requirement that one profile makes).
+    #[cfg(test)]
     pub fn any_profile(&self, holds: impl Fn(&Graph) -> bool) -> bool {
         self.profiles().iter().any(holds)
     }

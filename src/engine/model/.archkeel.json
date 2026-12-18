@@ -1563,6 +1563,12 @@
           "name": "page_load_gaps"
         },
         {
+          "name": "limitations"
+        },
+        {
+          "name": "limitations_recorded"
+        },
+        {
           "name": "platform_coverage",
           "binding": "native.archkeel_model.model.Model:platform_coverage"
         },
@@ -3249,7 +3255,7 @@
     },
     {
       "component": "native-facts",
-      "rationale": "Build typed evidence with shared identities and library exports. Relate compiler bindings to declarations and retain missing evidence across builds (AD-4030). Carry call and reference reasons to the symbol edge for diagnosis only (AD-4054). Keep console evidence on the linked public item (AD-4061). The architect confirmed this grant in the review of #2867.",
+      "rationale": "Build typed evidence with shared identities and library exports. Relate compiler bindings to declarations and retain missing evidence across builds (AD-4030). Carry call and reference reasons to the symbol edge for diagnosis only (AD-4054). Keep console evidence on the linked public item (AD-4061). The architect confirmed this grant in the review of #2867. The architect confirmed this in the review of #2871, 17 December 2026.",
       "decided_by": "architect",
       "through": [
         "identifiers",
@@ -3290,7 +3296,7 @@
         "signature-model",
         "gap-effects"
       ],
-      "types": ["AliasGap", "CommonData", "FactsRefusal", "FileSizeInventory", "GapKind", "IntoSection", "Reply", "Declared", "OperationAnchor", "Part", "TypeShape"],
+      "types": ["AliasGap", "CommonData", "FactsRefusal", "FileSizeInventory", "GapKind", "IntoSection", "Reply", "Declared", "OperationAnchor", "Part", "Limitation"],
       "uses": [
         {
           "type": "Input",
@@ -3323,6 +3329,7 @@
             "profile",
             "profile_limits",
             "runtime",
+            "limitations",
             "scope_premise",
             "sections",
             "source",

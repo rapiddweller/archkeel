@@ -191,9 +191,16 @@ fn missing_types_do_not_hide_independent_semantic_errors() {
         ("entry.ts", "export const x: number = 'oops';"),
     ]);
     let out = observe(Request::new(project.path()));
-    let counts = &out["declarations"]["provider"]["diagnostics"];
-    assert_eq!(counts["TS2688"], 1);
-    assert_eq!(counts["TS2322"], 1);
+    let count = |code: &str| {
+        out["declarations"]["provider"]["diagnostics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|found| found["code"] == code)
+            .count()
+    };
+    assert_eq!(count("TS2688"), 1);
+    assert_eq!(count("TS2322"), 1);
     assert!(
         out["scan"]["gaps"]
             .as_array()
@@ -356,7 +363,7 @@ fn check_project(directory: &str, entry: &str) {
     let out = observe(request);
     assert_eq!(
         out["declarations"]["provider"]["diagnostics"],
-        serde_json::json!({})
+        serde_json::json!([])
     );
     assert!(
         out["scan"]["files"]

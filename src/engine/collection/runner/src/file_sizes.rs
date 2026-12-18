@@ -81,16 +81,6 @@ fn read_lines(root: &Root, path: &str, max_bytes: u64) -> Option<u64> {
     }
 }
 
-pub(crate) fn measure(
-    root: &Root,
-    include: &[String],
-    exclude: &[String],
-    max_bytes: u64,
-) -> FileSizes {
-    let mut batch = measure_batch(root, &[("", include, exclude)], max_bytes);
-    batch.remove("").unwrap_or_default()
-}
-
 /// Measure all `file_size` rules in one batch, memoizing listings per unique `(include, exclude)`
 /// scope and line counts per unique matched file path.
 pub(crate) fn measure_batch(

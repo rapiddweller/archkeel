@@ -4,15 +4,9 @@
 
 //! The one typed definition of each collector fact that crosses the process boundary (AD-345).
 //!
-//! A collector builds these types, and the same types give two JSON forms:
-//!
-//! 1. The protocol 9 wire (`serde::Serialize`). For the native TypeScript collector it is
-//!    byte-equal to the reply of today, so it adopts the types without a change of the wire. A
-//!    Python or Dart reply decodes and encodes to an equal value, not to equal bytes: Python sorts
-//!    the keys, and the types write them in the order of the declaration.
-//!
-//! `schema::schema` generates the JSON schema of the wire from the types. The committed schema
-//! never changes: a change of a type that changes the schema fails `schema_tests`.
+//! A collector builds these types, and the same types give the JSON wire (`serde::Serialize`) and
+//! the JSON schema (`schema::schema`). The committed schema never changes: a change of a type that
+//! changes the schema fails `schema_tests`.
 //!
 //! The vocabularies are closed enums. A value that the protocol does not know is an error, not a
 //! string. A field that the wire always writes, also as `null`, must be present. The ids have no
@@ -38,6 +32,7 @@ pub mod identity;
 pub mod ids;
 pub mod indirect_calls;
 pub mod language;
+pub mod limitation;
 pub mod measures;
 pub mod nested;
 pub mod nullable;

@@ -1,14 +1,12 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""Session diagnostics, host setup checks, and Core-derived edit schema guidance for MCP."""
+"""Session diagnostics and Core-derived edit schema guidance for MCP."""
 
 from __future__ import annotations
 
 import hashlib
-import json
 import shlex
-import shutil
 import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -202,86 +200,6 @@ def _core_identity(core_binary_path: Path | None = None) -> Row:
         "version": installed_version(),
         "sha256": _sha256_of(binary),
         "error": None,
-    }
-
-
-def _read_mcp_json_archkeel(mcp_json_path: Path) -> dict[str, object] | None:
-    try:
-        data = json.loads(mcp_json_path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    servers = data.get("mcpServers") if isinstance(data, dict) else None
-    entry = servers.get("archkeel") if isinstance(servers, dict) else None
-    return entry if isinstance(entry, dict) else None
-
-
-def _fastmcp_available() -> bool:
-    prefix = Path(sys.prefix)
-    ver = f"python{sys.version_info.major}.{sys.version_info.minor}"
-    candidates = (
-        prefix / "lib" / ver / "site-packages",
-        prefix / "lib64" / ver / "site-packages",
-        prefix / "Lib" / "site-packages",
-    )
-    return any((base / "fastmcp" / "__init__.py").is_file() for base in candidates)
-
-
-def diagnose_host_setup(
-    root: Path,
-    *,
-    mcp_executable: str | None = None,
-    configured_root: Path | None = None,
-    mcp_json_path: Path | None = None,
-    expected_tools_loaded: bool | None = None,
-) -> Row:
-    """Run local host checks without claiming visibility into an unconnected client's memory."""
-    resolved_root = root.resolve()
-    has_fastmcp = _fastmcp_available()
-    core_info = _core_identity()
-    issues: list[Row] = []
-
-    if not has_fastmcp:
-        issues.append(diagnostic_entry("missing_optional_dependency"))
-    if not core_info["available"]:
-        issues.append(
-            diagnostic_entry("connection_failure", detail=f"Core unavailable: {core_info['error']}")
-        )
-
-    configured = configured_root is not None
-    if mcp_json_path is not None and mcp_json_path.is_file():
-        configured = _read_mcp_json_archkeel(mcp_json_path) is not None
-        if not configured:
-            issues.append(
-                diagnostic_entry(
-                    "missing_registration", detail=f"No 'archkeel' in {mcp_json_path}."
-                )
-            )
-
-    if configured_root is not None and configured_root.resolve() != resolved_root:
-        issues.append(
-            diagnostic_entry(
-                "wrong_worktree",
-                detail=(
-                    f"Configured --root is {configured_root.resolve()}, expected {resolved_root}."
-                ),
-            )
-        )
-    if configured and expected_tools_loaded is False:
-        issues.append(diagnostic_entry("configured_server_not_loaded"))
-
-    return {
-        "client_session_visibility": "host_only_cannot_inspect_running_client_memory",
-        "worktree": str(resolved_root),
-        "has_contract": (resolved_root / ".archkeel.json").is_file(),
-        "has_scan_config": (resolved_root / "archkeel.toml").is_file(),
-        "fastmcp_installed": has_fastmcp,
-        "mcp_executable": mcp_executable or shutil.which("archkeel-mcp"),
-        "native_core": core_info,
-        "mcp_configured": (
-            configured if (configured_root is not None or mcp_json_path is not None) else None
-        ),
-        "issues": issues,
-        "ready": has_fastmcp and bool(core_info["available"]) and not issues,
     }
 
 

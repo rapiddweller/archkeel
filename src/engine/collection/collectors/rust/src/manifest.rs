@@ -97,6 +97,15 @@ pub(crate) struct Target {
     pub path: String,
 }
 
+/// Where one written `path` dependency leads.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Destination {
+    /// A directory of the source tree; the root is `""`.
+    Dir(String),
+    /// Two dependency sections give the same key different destinations.
+    Ambiguous,
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct Manifest {
     pub package: String,
@@ -113,11 +122,11 @@ pub(crate) struct Manifest {
     pub dependencies: BTreeMap<String, String>,
     /// Each declared dependency, in the order of the sections and of the names.
     pub declared: Vec<Declared>,
-    /// The packages that only a registry or git entry names. Cargo fetches them from elsewhere,
+    /// The keys that only a registry or git entry names. Cargo fetches them from elsewhere,
     /// so a crate of the workspace with the same name is not their target.
     pub remote: BTreeSet<String>,
-    /// The directory of each `path` dependency by package; `None` for two different paths.
-    pub paths: BTreeMap<String, Option<String>>,
+    /// The destination of each `path` dependency by its written key (as source writes it).
+    pub paths: BTreeMap<String, Destination>,
     /// What the reader does not know in the dependency tables: each one makes the crate UNKNOWN.
     pub unknown: Vec<String>,
     pub features: BTreeSet<String>,
@@ -187,7 +196,7 @@ pub(crate) fn read(
     let mut declared = Vec::new();
     let mut unknown = unknown_tables(table);
     let (mut local, mut remote) = (BTreeSet::new(), BTreeSet::new());
-    let mut paths: BTreeMap<String, Option<String>> = BTreeMap::new();
+    let mut paths: BTreeMap<String, Destination> = BTreeMap::new();
     for (name, value, kind) in dependency_entries(table) {
         if !matches!(value, Value::Text(_) | Value::Table(_)) {
             unknown.push(format!(
@@ -195,20 +204,27 @@ pub(crate) fn read(
             ));
         }
         let package = package_of(name, value, workspace);
+        let key = ident(name);
         match locality(value, workspace.get(name)) {
-            Locality::Local => local.insert(package.clone()),
-            Locality::Remote => remote.insert(package.clone()),
+            Locality::Local => local.insert(key.clone()),
+            Locality::Remote => remote.insert(key.clone()),
             Locality::Missing => {
                 unknown.push(format!(
                     "A dependency of the workspace has no entry in [workspace.dependencies]: {name}"
                 ));
-                local.insert(package.clone())
+                local.insert(key.clone())
             }
         };
-        if let Some(found) = dependency_dir(value, workspace.get(name), (dir, workspace_dir)) {
-            add_path(&mut paths, &package, found);
+        let destination =
+            dependency_dir(value, workspace.get(name), (dir, workspace_dir)).map(Destination::Dir);
+        if let Some(previous) = dependencies.insert(key.clone(), package.clone()) {
+            if previous != package || paths.get(&key) != destination.as_ref() {
+                local.insert(key.clone());
+                paths.insert(key, Destination::Ambiguous);
+            }
+        } else if let Some(found) = destination {
+            paths.insert(key, found);
         }
-        dependencies.insert(ident(name), package.clone());
         declared.push(Declared {
             key: name.clone(),
             package,
@@ -349,16 +365,6 @@ enum Locality {
     Remote,
     /// `workspace = true` and no entry of that name in the workspace: the source is not known.
     Missing,
-}
-
-/// Record the directory of `package`. Two different paths for one package name no directory.
-fn add_path(paths: &mut BTreeMap<String, Option<String>>, package: &str, found: String) {
-    let known = paths
-        .entry(package.to_owned())
-        .or_insert_with(|| Some(found.clone()));
-    if known.as_deref() != Some(found.as_str()) {
-        *known = None;
-    }
 }
 
 /// The directory that a `path` dependency names, relative to the source tree: an own path from

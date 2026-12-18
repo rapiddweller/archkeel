@@ -1,15 +1,11 @@
 name: CI
 
-# AD-4401: each push to main also builds the six wheels and publishes them as the latest main build.
+# AD-4401, AD-4440: each push to main also builds the six wheels. `main-build.yml` publishes them after
+# a successful run.
 on:
   push:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      publish:
-        description: "Publish the wheels as the latest main build (main only)"
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -18,15 +14,15 @@ permissions:
 env:
   ARCHKEEL_CORE_PROFILE: gate
 
-# AD-4402: a newer run of the same ref and event cancels the older run. The groups are on the jobs, not
-# on the workflow: a workflow group would also cancel a started `publish-main-build`. The event keeps a
-# dispatch from cancelling the wheels of a push.
+# AD-4402, AD-4440: a newer run of the same ref and event cancels the older run and every job in it at
+# once. No job here publishes, so nothing must survive the cancel.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
 jobs:
   lint:
     name: Lint, types and architecture
-    concurrency:
-      group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}-lint
-      cancel-in-progress: true
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -167,14 +163,14 @@ jobs:
 
       # Save the dependency outputs until a lock or toolchain changes.
       - name: Save the compiler facts work
-        if: always() && steps.facts.outputs.cache-hit != 'true'
+        if: ${{ !cancelled() && steps.facts.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/archkeel/rustc-facts
           key: ${{ steps.facts.outputs.cache-primary-key }}
 
       - name: Save the Rust build cache
-        if: always()
+        if: ${{ !cancelled() }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -185,7 +181,7 @@ jobs:
 
       # AD-674: a PR gate whose src/engine/ tree is the same downloads this core and builds nothing.
       - name: Save the core for this native tree
-        if: always() && steps.build.outcome == 'success'
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -195,61 +191,21 @@ jobs:
           key: core-gate-${{ runner.os }}-${{ steps.native.outputs.hash }}
 
   area-checks:
-    concurrency:
-      group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}-area-checks
-      cancel-in-progress: true
     uses: ./.github/workflows/area-checks.yml
 
   # AD-317, AD-436: build, install and run each platform wheel on its target.
   native-wheels:
-    concurrency:
-      group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}-native-wheels
-      cancel-in-progress: true
     uses: ./.github/workflows/native-wheels.yml
-
-  # AD-863, AD-4401: publication needs only the six wheels of this run. A failed or cancelled wheel
-  # build skips it, so the previous complete set stays public. The publisher skips a commit that does
-  # not descend from the public build, so the latest pointer never moves back.
-  publish-main-build:
-    name: Publish the latest main build
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish)
-    needs: native-wheels
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    # AD-4402: the one job that no newer run cancels. A started publication (about one minute) runs
-    # to its end. The newest waiting publication replaces older waiting ones.
-    concurrency:
-      group: main-build-publish-${{ github.ref }}
-      cancel-in-progress: false
-    permissions:
-      contents: write
-    steps:
-      - name: Check out the built commit
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Download the tested wheels
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          pattern: native-wheel-*
-          merge-multiple: true
-          path: dist/
-
-      - name: Publish the tested wheels
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 tools/publish_main_build.py
+    with:
+      # #2911: non-blocking until 10 consecutive green runs on main; Full and Release stay blocking (AD-476).
+      allow_windows_failure: true
 
   check:
     name: All checks passed
-    concurrency:
-      group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}-check
-      cancel-in-progress: true
     needs: [lint, area-checks, native-wheels]
-    # always(): a skipped aggregate would count as passed, so it must also run when a job fails.
-    if: always()
+    # AD-4440: the aggregate also runs when a job fails (a skipped aggregate would count as passed),
+    # but not in a cancelled run: a condition that ignores the cancel kept CI #3077 open for a runner.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

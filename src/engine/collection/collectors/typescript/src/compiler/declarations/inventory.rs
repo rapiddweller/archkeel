@@ -15,6 +15,7 @@ use super::model::{Access, Field, Members, Operation, Parameter, Record, Returns
 use super::session::{FileDeclarations, inline_function};
 use crate::compiler::inputs::{Mode, Result};
 use crate::compiler::location::text;
+use archkeel_facts::limitation::TypescriptCause;
 
 impl FileDeclarations<'_, '_> {
     pub(super) fn record(
@@ -71,7 +72,7 @@ impl FileDeclarations<'_, '_> {
                 && inferred.as_intrinsic_type().intrinsic_name() == "error";
             if error {
                 self.gap(
-                    "return_type_unresolved",
+                    TypescriptCause::ReturnTypeUnresolved,
                     format!("the return type of {name} cannot be given"),
                     Some(self.citation(node)?),
                 );
@@ -103,7 +104,7 @@ impl FileDeclarations<'_, '_> {
         let type_node = node.type_node();
         if self.project.mode == Mode::Exports && type_node.is_none() {
             self.gap(
-                "parameter_type_not_written",
+                TypescriptCause::ParameterTypeNotWritten,
                 format!("parameter {name} has no written type"),
                 Some(self.citation(node)?),
             );

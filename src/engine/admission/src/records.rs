@@ -45,6 +45,42 @@ pub(crate) fn written_sites(facts: &Facts, envelope: &Envelope<'_>) -> Result<()
     Ok(())
 }
 
+/// A limitation is evidence of reach and carries no trust. Check only its shape.
+pub(crate) fn limitations(facts: &Facts, envelope: &Envelope<'_>) -> Result<(), String> {
+    for limitation in facts.limitations.iter().flatten() {
+        let place = (
+            limitation.file.is_some(),
+            limitation.line,
+            limitation.column,
+        );
+        let shaped = !limitation.producer_version.is_empty()
+            && !limitation.reason.trim().is_empty()
+            && match place {
+                (_, None, Some(_)) => false,
+                (false, Some(_), _) => false,
+                (_, line, column) => line.is_none_or(|n| n >= 1) && column.is_none_or(|n| n >= 0),
+            };
+        if !shaped {
+            return Err(format!(
+                "malformed {} limitation: {}",
+                limitation.cause.producer(),
+                limitation.reason
+            ));
+        }
+        if let Some(id) = limitation
+            .evidence_ids
+            .iter()
+            .find(|id| !envelope.evidence.contains_key(id.as_str()))
+        {
+            return Err(format!(
+                "dangling source evidence reference: {}",
+                id.as_str()
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Kinds whose proof is a Python check that Admission does not port yet.
 const UNCHECKED_KINDS: [&str; 5] = [
     "numeric_operand",
@@ -69,6 +105,8 @@ struct Pass<'a> {
     section: usize,
     position: usize,
     places: HashMap<String, (usize, usize)>,
+    attributes: HashMap<String, String>,
+    attribute_records: HashMap<String, Option<String>>,
     fact_refs: Vec<String>,
     methods: HashMap<String, HashSet<String>>,
     inventories: Vec<Inventory>,
@@ -141,6 +179,8 @@ impl Pass<'_> {
         if self.envelope.file_ids.contains(view.id) {
             return Err("file and record ids collide".to_owned());
         }
+        self.index_record_against_attributes(view, section)?;
+        self.index_attributes(view)?;
         self.fact_refs
             .extend(view.fact_ids.iter().map(|id| id.as_str().to_owned()));
         self.effects |= view.kind == "script_namespace_effect";
@@ -195,6 +235,68 @@ impl Pass<'_> {
                 view.data.target_package.map(str::to_owned),
             );
             self.imports.insert(view.id.to_owned(), fields);
+        }
+        Ok(())
+    }
+
+    fn index_record_against_attributes(
+        &mut self,
+        view: &View<'_>,
+        section: &Section,
+    ) -> Result<(), String> {
+        if !matches!(section, Section::Symbols(_)) || view.kind != "attribute" {
+            if self.attributes.contains_key(view.id) {
+                return Err(format!(
+                    "attribute definition id {} collides with source record id",
+                    view.id
+                ));
+            }
+            return Ok(());
+        }
+        let parent = view.data.lexical_parent_id.map(str::to_owned);
+        self.attribute_records
+            .insert(view.id.to_owned(), parent.clone());
+        if self
+            .attributes
+            .get(view.id)
+            .is_some_and(|owner| parent.as_deref() != Some(owner.as_str()))
+        {
+            return Err(format!(
+                "attribute definition id {} collides with source record id",
+                view.id
+            ));
+        }
+        Ok(())
+    }
+
+    fn index_attributes(&mut self, view: &View<'_>) -> Result<(), String> {
+        let Some(items) = view.data.attribute_declarations else {
+            return Ok(());
+        };
+        for item in items {
+            let id = item.definition_id.as_str();
+            if id.is_empty() {
+                return Err("empty attribute definition id".to_owned());
+            }
+            if self.envelope.file_ids.contains(id) {
+                return Err("file and attribute definition ids collide".to_owned());
+            }
+            let linked_attribute = self
+                .attribute_records
+                .get(id)
+                .is_some_and(|parent| parent.as_deref() == Some(view.id));
+            if self.places.contains_key(id) && !linked_attribute {
+                return Err(format!(
+                    "attribute definition id {id} collides with source record id"
+                ));
+            }
+            if self
+                .attributes
+                .insert(id.to_owned(), view.id.to_owned())
+                .is_some()
+            {
+                return Err(format!("duplicate attribute definition id {id}"));
+            }
         }
         Ok(())
     }
@@ -363,6 +465,8 @@ pub(crate) fn records(facts: &Facts, envelope: &Envelope<'_>) -> Result<(), Stri
         section: 0,
         position: 0,
         places: HashMap::new(),
+        attributes: HashMap::new(),
+        attribute_records: HashMap::new(),
         fact_refs: Vec::new(),
         methods: HashMap::new(),
         inventories: Vec::new(),

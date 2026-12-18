@@ -94,15 +94,26 @@ pub(crate) struct Gap {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) detail: Option<String>,
     pub(crate) at: Option<Place>,
+    /// The compiler code of a diagnostic that the collection tolerates, such as `TS5023`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) code: Option<String>,
 }
 
 impl Gap {
+    /// A diagnostic that the collection tolerates. The gap keeps its code for the limitation list.
+    pub(super) fn tolerated(d: P<Diagnostic>) -> Self {
+        Self {
+            code: Some(format!("TS{}", d.code())),
+            ..Self::collection(diagnostic(d), None)
+        }
+    }
     pub(super) fn resolution(reason: impl Into<String>, at: Option<Place>) -> Self {
         Self {
             kind: Kind::Resolution,
             detail: None,
             reason: reason.into(),
             at,
+            code: None,
         }
     }
     pub(super) fn collection(reason: impl Into<String>, at: Option<Place>) -> Self {
@@ -111,6 +122,7 @@ impl Gap {
             detail: None,
             reason: reason.into(),
             at,
+            code: None,
         }
     }
 }

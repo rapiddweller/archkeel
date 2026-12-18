@@ -3465,6 +3465,14 @@
           }
         },
         {
+          "name": "limitations",
+          "type": {
+            "optional": {
+              "list": "Limitation"
+            }
+          }
+        },
+        {
           "name": "process_launches",
           "type": {
             "list": "ProcessLaunch"
@@ -4747,6 +4755,35 @@
       "name": "Layout",
       "binding": "native.archkeel_facts.profile_traits:Layout",
       "values": ["ProjectFiles", "Other"]
+    },
+    {
+      "kind": "record",
+      "name": "Limitation",
+      "binding": "native.archkeel_facts.limitation:Limitation",
+      "fields": [
+        { "name": "producer_version", "type": "text" },
+        { "name": "cause", "type": "Cause" },
+        { "name": "reason", "type": "text" },
+        { "name": "code", "type": { "optional": "text" } },
+        { "name": "file", "type": { "optional": "text" } },
+        { "name": "line", "type": { "optional": "integer" } },
+        { "name": "column", "type": { "optional": "integer" } },
+        { "name": "evidence_ids", "type": { "list": "EvidenceId" } }
+      ]
+    },
+    {
+      "kind": "enumeration",
+      "name": "Cause",
+      "binding": "native.archkeel_facts.limitation:Cause",
+      "methods": [{ "name": "producer" }, { "name": "name" }],
+      "values": [{ "name": "Typescript", "fields": [{ "name": "value", "type": "TypescriptCause" }] }]
+    },
+    {
+      "kind": "enumeration",
+      "name": "TypescriptCause",
+      "binding": "native.archkeel_facts.limitation:TypescriptCause",
+      "methods": [{ "name": "name" }],
+      "values": ["CompilerInput", "Diagnostic", "ExportWithoutDeclaration", "ExportStarNotRead", "AliasOverloadsNotCarried", "ReturnTypeUnresolved", "ParameterTypeNotWritten"]
     },
     {
       "kind": "enumeration",
