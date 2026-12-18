@@ -118,10 +118,3 @@ fn a_typed_reply_needs_each_declared_section_in_order() {
         .unwrap_err()
         .contains("the section unknowns is not the next declared section"));
 }
-
-#[test]
-fn version_16_has_no_typed_reply() {
-    assert!(typed(Version::V16)
-        .unwrap_err()
-        .contains("no compressed reply for version 16.0.0"));
-}

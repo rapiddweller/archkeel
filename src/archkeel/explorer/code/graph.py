@@ -11,7 +11,6 @@ import math
 import sqlite3
 import time
 from dataclasses import dataclass, field
-from pathlib import Path
 
 from ..records.locations import Row
 from ._cypher import Edge, Label, Node, Read, Relationship, Rule, Term
@@ -80,12 +79,6 @@ _EDGE = {
             "reason",
             "expression",
             "part",
-            "run_id",
-            "trace_index",
-            "step",
-            "steps",
-            "label",
-            "count",
         )
     },
 }
@@ -118,7 +111,6 @@ def graph_schema() -> Row:
             "Use explicit File and Gap labels. Unlabelled nodes select Explorer elements.",
             "Only linked edges match. CALLS includes static candidates and connectors. "
             "Return r.resolution, r.binding and r.evidence to inspect a relationship.",
-            "OBSERVED_CALL is explicit and bound to the selected snapshot.",
             "Use WHERE for properties. ORDER BY requires projected columns. "
             "Use at most one anonymous variable-length segment per chain with explicit bounds.",
         ],
@@ -145,8 +137,6 @@ def _nodes(label: Label) -> str:
 
 
 def _edges(kind: Relationship, from_file: bool) -> str:
-    if kind == Relationship.OBSERVED:
-        return "SELECT id,source,target,kind,body FROM temp.observed_call"
     if kind == Relationship.HAS_GAP:
         return (
             "SELECT 'gap:'||rowid id,json_array('file',part,path) source,"
@@ -362,9 +352,6 @@ def query_graph(
     db: sqlite3.Connection,
     query: str,
     parameters: Row,
-    *,
-    trace_path: Path | None = None,
-    snapshot: str = "",
 ) -> Row:
     """Run one read-only pattern with a bounded SQL work and response budget."""
     from ._cypher import parse
@@ -372,12 +359,6 @@ def query_graph(
     read = parse(query)
     compiler = _Query(parameters)
     sql = compiler.compile(read)
-    if any(edge.kind is Relationship.OBSERVED for p in read.patterns for edge, _ in p.steps):
-        from .traces import attach_observations
-
-        if not trace_path or not snapshot:
-            raise ValueError("observations require a bound snapshot")
-        attach_observations(db, trace_path, snapshot)
     deadline = time.monotonic() + 2
     remaining = 50_000
 

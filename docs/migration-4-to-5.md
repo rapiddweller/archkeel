@@ -11,7 +11,7 @@ it is linked to a merged pull request or decision record. Each command in the bl
   are not in 5.0 (measured: `importlib.util.find_spec` finds none of them).
 - The Rust core decides each run ([AD-432](architecture/decisions/ad-432-the-rust-core-is-the-only-decision-path.md)).
   The command line prints its frame. Read the JSON.
-- `check` and `report --input` are refused with exit 2 ([#2020](https://github.com/rapiddweller/archkeel/pull/2020)).
+- `check` and `report --input` are removed and exit 2 with `invalid_input` ([#2020](https://github.com/rapiddweller/archkeel/pull/2020)).
 - Exit codes: `0` is PASS. `1` is FAIL. `2` is a refusal or a delivery failure. `3` is UNKNOWN.
   UNKNOWN never exits 0.
 
@@ -20,10 +20,10 @@ it is linked to a merged pull request or decision record. Each command in the bl
 | Old (4.0.1) | New (5.0) | JSON key to read |
 |---|---|---|
 | `archkeel report --output architecture.json --json` | `archkeel report --json` (prints the frame) | `status`, `exit_code`, `frame` |
-| `archkeel report --input architecture.json --only architecture --full --json` | refused. Use `archkeel report --json`. | `frame.rules`, `frame.gaps` |
-| `archkeel validate --baseline known-violations.json --json` | refused by name (retired); use the verdicts of the rules | none |
-| `archkeel validate --write-baseline known-violations.json` | refused by name (retired) | none |
-| `archkeel report --output architecture.html` | the same command (HTML is the default format) | none. The page is the output. |
+| `archkeel report --input architecture.json --only architecture --full --json` | removed (`invalid_input`, exit 2). Use `archkeel report --json`. | `frame.rules`, `frame.gaps` |
+| `archkeel validate --baseline known-violations.json --json` | removed (retired); use the verdicts of the rules | none |
+| `archkeel validate --write-baseline known-violations.json` | removed (retired) | none |
+| `archkeel report --output architecture.html` | `archkeel studio` (or `archkeel report --output report.md --format markdown`) | none |
 | `archkeel --version` | the same command | none |
 | EE `script/architecture`: `archkeel.analyzer.python.collect.PythonProviderCollector`, `archkeel.check.report.run_report`, `archkeel.check.validation.run_validate`, `archkeel.render.html.render_architecture_html` | a subprocess: `archkeel validate --json`, then `archkeel report --output FILE` | `status`, `exit_code` |
 
@@ -69,18 +69,19 @@ are retired in 5.0. A rising measure used to fail against the baseline; the repl
 verdicts of the rules (the cycle rules, `limit`, and the coupling and facade budgets). A numeric
 ratchet is not carried into 5.0. Delete `--baseline` and `--write-baseline` from the gate script.
 
-## 5. HTML report
+## 5. Report output and Studio
 
-`archkeel report --output architecture.html` writes one HTML page. It prints one line. The exit code
-is the exit code of the run: 3 when UNKNOWN stays open. Without `--output`, no file is written.
-Use `--format json` with `--output` to write the JSON frame to a file.
+`archkeel report --output report.json` writes the JSON frame (`--format json`, the default).
+`archkeel report --output report.md --format markdown` writes a Markdown guide of the components,
+responsibilities, requirements and layer orders. Without `--output`, no file is written.
+For interactive views, run `archkeel studio`.
 
 ## 6. Steps for the CE gate
 
 1. Delete the baseline file and its two options from the gate script.
 2. Replace each `report --input ... --only architecture --full` line with `archkeel report --json`.
 3. Replace each `report --output ... --json` line with `archkeel report --json`, or with
-   `archkeel report --output architecture.html` for the page.
+   `archkeel report --output report.json` for a file.
 4. Read the keys of section 2 in the gate script.
 
 ## 7. Migrate a 4.x contract (`architecture-contract.json`)
@@ -112,11 +113,11 @@ node does not exist yet.
 The test runs each line of the next block in a new fixture folder, in the order of the lines. The
 comment is the exit code that the line must give.
 
-```migration-check
+```text
 archkeel --version                                          # exit 0
 archkeel validate --json                                    # exit 3
 archkeel report --json                                      # exit 3
-archkeel report --output architecture.html                  # exit 3
-archkeel report --output architecture.json --format json    # exit 3
+archkeel report --output report.json                        # exit 3
+archkeel report --output report.md --format markdown        # exit 3
 archkeel report --input architecture.json --only architecture --full --json  # exit 2
 ```

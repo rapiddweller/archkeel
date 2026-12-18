@@ -7,7 +7,6 @@
 
 use tree_sitter::Node;
 
-use crate::characters::{is_space, is_word, strip};
 use crate::dartstr::{decode_dart_string, directive_uri, string_sequence};
 use crate::syntax::{Combinator, Concern, ConcernKind, Directive, DirectiveKind};
 use crate::tree::{
@@ -133,13 +132,8 @@ fn library_directive(
             .filter(|child| child.kind() == "identifier")
             .map(|child| source.text(child))
             .collect();
-        match mode {
-            Combinator::Show => directive.show.extend(names.iter().cloned()),
-            Combinator::Hide => directive.hide.extend(names.iter().cloned()),
-        }
         directive.combinators.push((mode, names));
     }
-    directive.deferred = deferred_as(&source.text(spec));
     directive.prefix = match named(spec, "import_prefix") {
         Some(prefix) => first_identifier(Some(prefix), source),
         None => named_all(Some(spec), "identifier")
@@ -149,32 +143,18 @@ fn library_directive(
     directive
 }
 
-/// `re.search(r"\bdeferred\s+as\b", text)`.
-fn deferred_as(text: &str) -> bool {
-    text.match_indices("deferred").any(|(at, word)| {
-        let before = text.get(..at).and_then(|head| head.chars().next_back());
-        let tail = text.get(at.saturating_add(word.len())..).unwrap_or("");
-        let after = tail.trim_start_matches(is_space);
-        let next = after.get(2..).and_then(|rest| rest.chars().next());
-        !before.is_some_and(is_word)
-            && after.len() < tail.len()
-            && after.starts_with("as")
-            && !next.is_some_and(is_word)
-    })
-}
-
 /// `_conditional_uris`: the `if (condition) 'uri'` alternatives of a configurable URI.
 fn conditional_uris(
     uri: Option<Node<'_>>,
     source: &Source<'_>,
     concerns: &mut Vec<Concern>,
-) -> Vec<(String, String)> {
+) -> Vec<String> {
     let configurable = uri.filter(|item| item.kind() == "configurable_uri");
     let mut alternatives = Vec::new();
     for choice in named_all(configurable, "configuration_uri") {
-        let condition = condition_text(choice, source);
-        let alternative = literal_uri(named(choice, "uri"), source);
-        let (Some(text), Some(alternative)) = (condition, alternative) else {
+        let alternative =
+            named(choice, "uri_test").and_then(|_| literal_uri(named(choice, "uri"), source));
+        let Some(alternative) = alternative else {
             concerns.push(unsupported(
                 source,
                 choice,
@@ -182,24 +162,9 @@ fn conditional_uris(
             ));
             continue;
         };
-        let stripped = strip(&text);
-        let count = stripped.chars().count();
-        let inner: String = stripped
-            .chars()
-            .skip(1)
-            .take(count.saturating_sub(2))
-            .collect();
-        alternatives.push((strip(&inner).to_owned(), alternative));
+        alternatives.push(alternative);
     }
     alternatives
-}
-
-/// The text `(test)` of a configuration URI, from its opening to its closing parenthesis.
-fn condition_text(choice: Node<'_>, source: &Source<'_>) -> Option<String> {
-    let tokens = children(choice);
-    let open = tokens.iter().find(|token| token.kind() == "(")?;
-    let close = tokens.iter().find(|token| token.kind() == ")")?;
-    named(choice, "uri_test").map(|_| source.decode(open.start_byte(), close.end_byte()))
 }
 
 /// `_literal_uri`: the string of a URI node, by the byte scan or by its string literals.
@@ -226,7 +191,3 @@ fn literal_uri(node: Option<Node<'_>>, source: &Source<'_>) -> Option<String> {
         .collect();
     pieces.map(|pieces| pieces.concat())
 }
-
-#[cfg(test)]
-#[path = "../tests/unit/directives_tests.rs"]
-mod tests;

@@ -2,14 +2,23 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-// Consumer: the host, which reads the inputs, the file facts and the gaps of the Dart reply. The
-// expected JSON comes from the Python collector (`collect._Collection`) on the same tree.
+use std::collections::BTreeMap;
 
+use archkeel_facts::envelope::FileFact;
+use archkeel_facts::identity::sha256_hex;
 use serde_json::json;
 
 use super::*;
+use crate::characters::is_blank;
 use crate::discover::{Problem, Source};
 use crate::parse::DartParser;
+
+struct Built {
+    inputs: Vec<Input>,
+    files: Vec<FileFact>,
+    gaps: Vec<Record<GapFact>>,
+    evidence: Vec<Evidence>,
+}
 
 fn source(rel_path: &str, module: &str, content: &str) -> Source {
     Source {
@@ -32,15 +41,44 @@ fn discovery(sources: Vec<Source>, problems: Vec<Problem>) -> Discovery {
     }
 }
 
-/// The sections with the parse of each source, as the dump builds them.
-fn build(discovery: &Discovery, roots: &[String]) -> Sections {
+fn build(discovery: &Discovery) -> Built {
     let mut parser = DartParser::new().unwrap();
     let syntax: Vec<_> = discovery
         .sources
         .iter()
         .map(|source| parser.directives(&source.content).syntax)
         .collect();
-    sections(discovery, roots, &syntax)
+    let mut evidence = BTreeMap::new();
+    let inputs = inputs(discovery);
+    let mut gaps = BTreeMap::new();
+    for (source, parsed) in discovery.sources.iter().zip(&syntax) {
+        for (span, kind, message) in parse_gaps(parsed) {
+            let cited = cite(&mut evidence, source, span);
+            let (id, record) = gap(&source.rel_path, span.line, kind, message, Some(cited));
+            gaps.entry(id).or_insert(record);
+        }
+    }
+    discovery_gaps(discovery, &mut evidence, &mut gaps);
+    let files = discovery
+        .sources
+        .iter()
+        .zip(&syntax)
+        .filter(|(_, parsed)| parsed.first_error.is_none())
+        .map(|(source, _)| {
+            let id = file_evidence(&mut evidence, &source.rel_path, &source.content);
+            FileFact::of(
+                (&source.rel_path, &source.module),
+                is_blank(&source.content),
+                id,
+            )
+        })
+        .collect();
+    Built {
+        inputs,
+        files,
+        gaps: gaps.into_values().collect(),
+        evidence: evidence.into_values().collect(),
+    }
 }
 
 #[test]
@@ -50,9 +88,8 @@ fn a_file_fact_cites_its_first_line_or_line_zero() {
         source("lib/b.dart", "shop.b", "\nclass B {}"),
         source("lib/c.dart", "shop.c", " \n\t"),
     ];
-    let built = build(&discovery(sources, Vec::new()), &["lib".to_owned()]);
+    let built = build(&discovery(sources, Vec::new()));
     let files = serde_json::to_value(&built.files).unwrap();
-    // The ids equaled those of the Python collector of release 4.0.1; its test is deleted.
     assert_eq!(files[0]["module"], json!("shop.a"));
     assert_eq!(files[0]["package"], json!("shop"));
     assert_eq!(files[0]["blank"], json!(false));
@@ -65,7 +102,6 @@ fn a_file_fact_cites_its_first_line_or_line_zero() {
         .collect();
     assert!(excerpts.contains(&("class A {}", 1)), "{evidence}");
     assert!(excerpts.contains(&("", 0)), "{evidence}");
-    assert_eq!(built.scope, ["lib/**/*.dart"]);
     let paths: Vec<&str> = built
         .inputs
         .iter()
@@ -84,10 +120,7 @@ fn a_problem_is_an_unknown_gap_at_line_one_of_its_path() {
         kind: archkeel_facts::vocab::ExceptionName::DartSourceLink,
         message: "source file is a symlink".to_owned(),
     };
-    let built = build(
-        &discovery(Vec::new(), vec![found.clone(), found]),
-        &[".".to_owned()],
-    );
+    let built = build(&discovery(Vec::new(), vec![found.clone(), found]));
     assert_eq!(built.gaps.len(), 1, "one problem gives one gap");
     let gap = serde_json::to_value(&built.gaps[0]).unwrap();
     assert_eq!(gap["kind"], json!("DartSourceLink"));
@@ -103,7 +136,6 @@ fn a_problem_is_an_unknown_gap_at_line_one_of_its_path() {
         gap["data"],
         json!({"file": "lib/link.dart", "line": 1, "message": "source file is a symlink"})
     );
-    assert_eq!(built.scope, ["**/*.dart"]);
 }
 
 #[test]
@@ -112,10 +144,7 @@ fn the_inputs_are_sorted_by_path_also_after_pubspec_yaml() {
         source("test/a_test.dart", "shop.a_test", ""),
         source("lib/a.dart", "shop.a", ""),
     ];
-    let built = build(
-        &discovery(sources, Vec::new()),
-        &["lib".to_owned(), "test".to_owned()],
-    );
+    let built = build(&discovery(sources, Vec::new()));
     let paths: Vec<&str> = built
         .inputs
         .iter()
@@ -125,37 +154,13 @@ fn the_inputs_are_sorted_by_path_also_after_pubspec_yaml() {
 }
 
 #[test]
-fn listing_digest_keeps_the_json_key_order_and_escaping() {
-    let inputs = vec![
-        Input {
-            path: "lib/\"a.dart".to_owned(),
-            digest: "abc\\def".to_owned(),
-            role: Role::Selected,
-        },
-        Input {
-            path: "pubspec.yaml".to_owned(),
-            digest: "123".to_owned(),
-            role: Role::Resolution,
-        },
-    ];
-    let old: String = inputs
-        .iter()
-        .map(|input| {
-            json!({"path": input.path, "digest": input.digest, "role": input.role.as_str()})
-                .to_string()
-        })
-        .collect();
-    assert_eq!(listing_digest(&inputs), sha256_hex(old.as_bytes()));
-}
-
-#[test]
 fn a_syntax_error_removes_the_file_fact_and_gives_a_gap_at_the_first_error() {
     let sources = vec![
         source("lib/a.dart", "shop.a", "class A {}\n"),
         source("lib/broken.dart", "shop.broken", "class A {}\nclass {\n"),
         source("lib/mixin.dart", "shop.mixin", "mixin M on A {}\n"),
     ];
-    let built = build(&discovery(sources, Vec::new()), &["lib".to_owned()]);
+    let built = build(&discovery(sources, Vec::new()));
     let files: Vec<&str> = built.files.iter().map(|f| f.rel_path.as_str()).collect();
     assert_eq!(files, ["lib/a.dart", "lib/mixin.dart"]);
     let gaps = serde_json::to_value(&built.gaps).unwrap();
@@ -202,7 +207,7 @@ fn a_syntax_error_removes_the_file_fact_and_gives_a_gap_at_the_first_error() {
 fn a_source_that_is_not_utf8_gives_an_encoding_gap_and_a_syntax_gap() {
     let mut latin = source("lib/latin.dart", "shop.latin", "");
     latin.content = b"// caf\xe9\nclass C {}\n".to_vec();
-    let built = build(&discovery(vec![latin], Vec::new()), &["lib".to_owned()]);
+    let built = build(&discovery(vec![latin], Vec::new()));
     assert!(built.files.is_empty());
     let gaps = serde_json::to_value(&built.gaps).unwrap();
     let mut kinds: Vec<String> = gaps

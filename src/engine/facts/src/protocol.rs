@@ -4,13 +4,13 @@
 
 //! The one list of the collection protocol versions that a native collector reads and writes.
 //!
-//! The host sends 16.0.0 to an explicit `collector_argv` and 17.0.0 to its built-in collector.
-//! Version 18.0.0 adds `scope.exclude_test_sources` (AD-313). Version 19.0.0 is the request of the
-//! native Python collector: the Python resolver with the interpreter block (AD-334). `Version::ALL`
-//! is the list that the request schema, the reply encoder and the Python host share
+//! The host sends 17.0.0 to its built-in collector. Version 18.0.0 adds
+//! `scope.exclude_test_sources` (AD-313). Version 19.0.0 is the request of the native Python
+//! collector: the Python resolver with the interpreter block (AD-334). `Version::ALL` is the list
+//! that the request schema, the reply encoder and the Python host share
 //! (`tests/test_native_versions.py`).
 //!
-//! The versions 16 to 19 name the source of the request `source` (AD-4142). The versions 3, 8, 9
+//! The versions 17 to 19 name the source of the request `source` (AD-4142). The versions 3, 8, 9
 //! and 10 named it `snapshot`. They are retired: `RetiredVersion` lists them, and a request that
 //! states one is refused with the version to send instead.
 
@@ -19,9 +19,7 @@ use crate::envelope_vocab::ProtocolVersion;
 closed! {
     /// A request version that the host sends to a native collector.
     pub enum Version {
-        /// Protocol 16, the oldest request.
-        V16 = "16.0.0",
-        /// Protocol 17.
+        /// Protocol 17, the oldest supported request.
         V17 = "17.0.0",
         /// Protocol 18: the scope can exclude test sources.
         V18 = "18.0.0",
@@ -33,7 +31,7 @@ closed! {
 closed! {
     /// A request version that named the source `snapshot`. A collector refuses it.
     pub enum RetiredVersion {
-        /// Replaced by 16.0.0.
+        /// Replaced by 17.0.0.
         V3 = "3.0.0",
         /// Replaced by 17.0.0.
         V8 = "8.0.0",
@@ -48,8 +46,7 @@ impl RetiredVersion {
     /// The version that a request must state instead.
     pub fn replacement(self) -> Version {
         match self {
-            Self::V3 => Version::V16,
-            Self::V8 => Version::V17,
+            Self::V3 | Self::V8 => Version::V17,
             Self::V9 => Version::V18,
             Self::V10 => Version::V19,
         }
@@ -77,23 +74,17 @@ impl Version {
         self == Self::V19
     }
 
-    /// The version of the compressed reply for this request version, or `None` when the version
-    /// has no compressed reply of its own. Each native collector writes the 15.0.0 reply.
-    /// A 16.0.0 request is answered as 17.0.0 (`reply_version`), with the same reply version.
-    pub fn compressed(self) -> Option<ProtocolVersion> {
+    /// The version of the compressed reply for this request version. Each native collector writes
+    /// the 15.0.0 reply (`AD-3028`).
+    pub fn compressed(self) -> ProtocolVersion {
         match self {
-            Self::V16 => None,
-            Self::V17 | Self::V18 | Self::V19 => Some(ProtocolVersion::V15),
+            Self::V17 | Self::V18 | Self::V19 => ProtocolVersion::V15,
         }
     }
 }
 
-/// The request version that a collector answers for a request version: a 16.0.0 request is read as
-/// 17.0.0. The compressed reply of each is 15.0.0 (`Version::compressed`, AD-3028).
+/// The request version that a collector answers for a request version. The compressed reply of
+/// each is 15.0.0 (`Version::compressed`, AD-3028).
 pub fn reply_version(request: Version) -> Version {
-    match request {
-        Version::V16 | Version::V17 => Version::V17,
-        Version::V18 => Version::V18,
-        Version::V19 => Version::V19,
-    }
+    request
 }

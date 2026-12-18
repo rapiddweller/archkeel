@@ -185,9 +185,6 @@ pub fn encode_stream<W: Write>(
     mut sink: W,
     produce: impl FnOnce(&mut Sections<'_>) -> io::Result<Tail>,
 ) -> Result<(), String> {
-    if version == Version::V16 {
-        return Err("a native collector writes only the compressed reply".to_owned());
-    }
     let failed = |error: io::Error| format!("cannot write the reply: {error}");
     let mut records = Piece::new();
     let expected = head.sections.clone();
@@ -298,13 +295,8 @@ pub(crate) fn source_of(head: &Head) -> io::Result<Source> {
 }
 
 /// The protocol version of the compressed reply of `version`.
-pub(crate) fn compressed(version: Version) -> io::Result<ProtocolVersion> {
-    version.compressed().ok_or_else(|| {
-        invalid(format!(
-            "no compressed reply for version {}",
-            version.as_str()
-        ))
-    })
+pub(crate) fn compressed(version: Version) -> ProtocolVersion {
+    version.compressed()
 }
 
 /// The text up to the records: the keys of `facts` that come before `sections`, in the order of
@@ -344,7 +336,7 @@ fn write_fields(out: &mut Piece, value: &impl Serialize) -> io::Result<()> {
 /// after `sections`, and the keys of the reply that come after `facts`.
 fn write_after(out: &mut Piece, head: &Head, version: Version) -> io::Result<()> {
     let source = source_of(head)?;
-    let protocol_version = compressed(version)?;
+    let protocol_version = compressed(version);
     out.write_all(b"],")?;
     let after = After {
         source: &source,

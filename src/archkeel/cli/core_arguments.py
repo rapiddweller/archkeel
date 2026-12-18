@@ -19,25 +19,7 @@ from functools import partial
 from pathlib import Path
 from typing import Final, NoReturn
 
-from ..exchange.core_json import CoreError
 from .commands import Command
-
-RELEASE: Final = "4.0.1"
-
-
-class NotOnThisLine(CoreError):
-    """A command or option of the deleted Python shell that ArchKeel 5.0 does not serve yet.
-
-    `fix` is the fix when the message names a 5.0 command. `None` keeps the fix of the kind.
-    """
-
-    def __init__(self, message: str, *, fix: str | None = None) -> None:
-        Exception.__init__(self, message, fix)
-
-    @property
-    def fix(self) -> str | None:
-        """The fix when the message names a 5.0 command, or `None`."""
-        return self.args[1] if len(self.args) > 1 and isinstance(self.args[1], str) else None
 
 
 @dataclass(frozen=True, slots=True)

@@ -37,7 +37,6 @@ class Relationship(StrEnum):
     CONTAINS = "CONTAINS"
     DEFINES = "DEFINES"
     HAS_GAP = "HAS_GAP"
-    OBSERVED = "OBSERVED_CALL"
 
 
 class Rule(StrEnum):

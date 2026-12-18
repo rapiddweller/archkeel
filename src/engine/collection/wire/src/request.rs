@@ -26,7 +26,7 @@ pub fn decode_python(payload: &[u8]) -> Result<PythonRequest, String> {
     parse(payload)?.python()
 }
 
-/// Decode a Dart request. Its resolver is `{"language": "dart"}` (16.0.0, 17.0.0 or 18.0.0).
+/// Decode a Dart request. Its resolver is `{"language": "dart"}` (17.0.0 or 18.0.0).
 pub fn decode_dart(payload: &[u8]) -> Result<DartRequest, String> {
     parse(payload)?.dart()
 }

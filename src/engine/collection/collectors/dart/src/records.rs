@@ -14,81 +14,16 @@
 use std::collections::BTreeMap;
 
 use archkeel_facts::data::GapData;
-#[cfg(test)]
-use archkeel_facts::envelope::FileFact;
 use archkeel_facts::envelope::{Evidence, Input, Role};
-#[cfg(test)]
-use archkeel_facts::identity::sha256_hex;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::vocab::{Area, EvidenceClass, ExceptionName};
 use archkeel_facts::GapFact;
 use archkeel_facts::Record;
-#[cfg(test)]
-use serde_json::{Map, Value};
 
 use crate::discover::{Discovery, Source};
 use crate::syntax::{ConcernKind, Span, Syntax};
-use archkeel_text::splitlines;
-
-#[cfg(test)]
-use crate::characters::is_blank;
-use crate::characters::rstrip;
-
-/// The reply sections of a discovery.
-#[cfg(test)]
-pub(crate) struct Sections {
-    /// Sorted by path.
-    pub(crate) inputs: Vec<Input>,
-    /// The glob of each scan root.
-    pub(crate) scope: Vec<String>,
-    pub(crate) files: Vec<FileFact>,
-    /// Sorted by id.
-    pub(crate) gaps: Vec<Record<GapFact>>,
-    /// Sorted by id.
-    pub(crate) evidence: Vec<Evidence>,
-}
-
-/// Build the sections of `discovery` for the scan roots `roots`. `syntax` holds the parse of
-/// each source, in the order of `discovery.sources`.
-#[cfg(test)]
-pub(crate) fn sections(discovery: &Discovery, roots: &[String], syntax: &[Syntax]) -> Sections {
-    let mut evidence = BTreeMap::new();
-    let inputs = inputs(discovery);
-    // `_prepare_sources`: the gaps of the parse first, then the source tree problems. The first gap
-    // of an id stays, and the file evidence is written last, as `_files` writes it.
-    let mut gaps = BTreeMap::new();
-    for (source, parsed) in discovery.sources.iter().zip(syntax) {
-        for (span, kind, message) in parse_gaps(parsed) {
-            let cited = cite(&mut evidence, source, span);
-            let (id, record) = gap(&source.rel_path, span.line, kind, message, Some(cited));
-            gaps.entry(id).or_insert(record);
-        }
-    }
-    discovery_gaps(discovery, &mut evidence, &mut gaps);
-    // A source with a syntax error has no file fact (`_prepare_sources` leaves it unparsed).
-    let files = discovery
-        .sources
-        .iter()
-        .zip(syntax)
-        .filter(|(_, parsed)| parsed.first_error.is_none())
-        .map(|(source, _)| {
-            let id = file_evidence(&mut evidence, &source.rel_path, &source.content);
-            FileFact::of(
-                (&source.rel_path, &source.module),
-                is_blank(&source.content),
-                id,
-            )
-        })
-        .collect();
-    Sections {
-        inputs,
-        scope: roots.iter().map(|root| pattern(root)).collect(),
-        files,
-        gaps: gaps.into_values().collect(),
-        evidence: evidence.into_values().collect(),
-    }
-}
+use archkeel_text::{rstrip, splitlines};
 
 /// The gaps of the source tree problems of `discovery`. The first gap of an id stays.
 pub(crate) fn discovery_gaps(
@@ -235,36 +170,6 @@ pub(crate) fn gap(
         },
     };
     (id, record)
-}
-
-#[cfg(test)]
-/// The Python listing: the compact JSON object of each input, joined with no separator.
-pub(crate) fn listing_digest(inputs: &[Input]) -> String {
-    let listing: String = inputs
-        .iter()
-        .map(|input| {
-            // `preserve_order` keeps the keys in the Python order.
-            Value::Object(Map::from_iter([
-                ("path".to_owned(), Value::String(input.path.clone())),
-                ("digest".to_owned(), Value::String(input.digest.clone())),
-                (
-                    "role".to_owned(),
-                    Value::String(input.role.as_str().to_owned()),
-                ),
-            ]))
-            .to_string()
-        })
-        .collect();
-    sha256_hex(listing.as_bytes())
-}
-
-#[cfg(test)]
-pub(crate) fn pattern(root: &str) -> String {
-    if root == "." {
-        "**/*.dart".to_owned()
-    } else {
-        format!("{root}/**/*.dart")
-    }
 }
 
 #[cfg(test)]

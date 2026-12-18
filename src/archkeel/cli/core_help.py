@@ -13,7 +13,6 @@ from typing import Final
 
 from ..delivery.core_exit import table_lines
 from .commands import Command
-from .core_arguments import RELEASE
 
 _OUTPUT: Final = """\
 Output: in a terminal, a short text summary (verdict first, then violations, then the causes
@@ -168,12 +167,6 @@ examples:
   archkeel init --out draft --area native
   archkeel init --from-snapshot ~/.cache/archkeel/explorer/<repo>/<key>.sqlite3 --out draft
 """
-_CHECK: Final = """\
-usage: archkeel check
-
-`check` is not available in ArchKeel 5.0 yet. Release {release} cannot read a 5.0 config.
-Use `archkeel validate --json` for the verdict. Nothing runs; the exit code is 2.
-"""
 _RULES: Final = """\
 usage: archkeel rules [--json | --text]
 
@@ -224,6 +217,4 @@ def help_for(command: Command | None) -> str:
         return _SKILL.format()
     if command is Command.INIT:
         return _INIT
-    if command is None:
-        return _TOOL.format(**fields)
-    return _CHECK.format(release=RELEASE)
+    return _TOOL.format(**fields)

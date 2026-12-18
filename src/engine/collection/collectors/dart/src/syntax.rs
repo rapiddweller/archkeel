@@ -70,11 +70,8 @@ pub(crate) struct Directive {
     #[serde(skip)]
     pub(crate) part_owner_is_uri: bool,
     pub(crate) prefix: Option<String>,
-    pub(crate) deferred: bool,
-    pub(crate) show: Vec<String>,
-    pub(crate) hide: Vec<String>,
     pub(crate) combinators: Vec<(Combinator, Vec<String>)>,
-    pub(crate) alternatives: Vec<(String, String)>,
+    pub(crate) alternatives: Vec<String>,
 }
 
 impl Directive {
@@ -85,9 +82,6 @@ impl Directive {
             target,
             part_owner_is_uri: false,
             prefix: None,
-            deferred: false,
-            show: Vec::new(),
-            hide: Vec::new(),
             combinators: Vec::new(),
             alternatives: Vec::new(),
         }

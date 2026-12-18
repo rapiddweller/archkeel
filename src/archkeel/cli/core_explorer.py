@@ -102,13 +102,16 @@ def _launch_snapshot(
             with suppress(BrokenPipeError):
                 print(f"Snapshot: {current}", flush=True)
 
-    def fingerprint_current() -> tuple[SnapshotIdentity, dict[str, str]] | None:
-        return snapshot_identity(server.snapshot, project.path, binary)
+    def fingerprint_current() -> tuple[SnapshotIdentity, dict[str, str], str | None] | None:
+        return snapshot_identity(
+            server.snapshot, project.path, binary, cached=True, include_checked_at=True
+        )
 
     def confirm_snapshot() -> None:
         if options.target:
             return
-        probed = fingerprint_current()
+        # Story creation validates freshness uncached so a recent edit cannot slip through the TTL.
+        probed = snapshot_identity(server.snapshot, project.path, binary)
         if probed is None or probed[0] != snapshot:
             raise CoreError("the project changed after the Explorer scan; run explore again")
 

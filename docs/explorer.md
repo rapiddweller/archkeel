@@ -654,7 +654,7 @@ unbounded paths are refused. CALLS includes candidates. Inspect
 `r.resolution`, `r.binding` and `r.evidence` on a named edge `[r:CALLS]`.
 Use `next_cursor` with the same arguments before starting another analysis.
 
-### Compare and observe calls
+### Compare calls
 
 `compare_graphs()` compares HEAD with the working tree. Set `mode` to
 `version` or `branch` with `base`, or to `mr` with `base` and `target`.
@@ -664,25 +664,6 @@ with a baseline bound at startup by `--compare-root`, or `dependency` with
 `paths`. Identities include the part, path, language, kind and qualified name.
 A move can appear as a removal and an addition. Check coverage on both sides.
 Body hashes cover whole source lines in the reported definition range.
-
-Use `ingest_traces` with a current snapshot, a new `run_id`, a `label` and
-`traces=[{"caller":"app.main","callee":"app.read","count":2},
-{"path":["app.main","app.read","app.parse"]}]`. Use definition IDs or
-unique qualified names. Each path contributes consecutive pairs. A run
-accepts 10,000 steps. Each path accepts 2 to 256 names. Replay the same
-input to page unresolved symbols. A conflicting run ID is refused.
-Observations stay in the local ArchKeel cache for that repository.
-Only bound pairs on the matching snapshot appear in the following query.
-They never change static results. To follow one path, select a single
-`r.run_id` and `r.trace_index`. Order by `r.step`. Both indices start at zero.
-Compare the number of returned steps with `r.steps` to detect missing links.
-`r.count` gives the multiplicity of the input trace.
-
-```cypher
-MATCH (a)-[r:OBSERVED_CALL]->(b)
-WHERE r.run_id = $run
-RETURN a.qualified_name, b.qualified_name, r.count
-```
 
 ### Compiler requirements
 
