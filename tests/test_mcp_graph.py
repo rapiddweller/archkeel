@@ -179,43 +179,6 @@ def test_query_rejects_unsupported_and_unsafe_input(graph: sqlite3.Connection, q
     ]
 
 
-def test_observation_is_separate_from_static_candidates(
-    graph: sqlite3.Connection, tmp_path: Path
-) -> None:
-    from archkeel.explorer.code.traces import Trace, ingest
-
-    store = tmp_path / "trace.sqlite3"
-    for snapshot in ("baseline", "current"):
-        ingest(
-            graph,
-            store,
-            snapshot,
-            snapshot + "-run",
-            "pytest",
-            [Trace(path=["lib.test_parse", "lib.parse_integer"], count=12)],
-        )
-    result = query_graph(
-        graph,
-        "MATCH (a:Test)-[r:OBSERVED_CALL]->(b) "
-        "RETURN a.name, b.name, r.run_id, r.count, r.resolution",
-        {},
-        trace_path=store,
-        snapshot="current",
-    )
-    assert result["items"] == [
-        {
-            "a.name": "test_parse",
-            "b.name": "parse_integer",
-            "r.run_id": "current-run",
-            "r.count": 12,
-            "r.resolution": "observed",
-        }
-    ]
-    assert query_graph(graph, "MATCH (a:Test)-[:CALLS]->(b) RETURN b.name", {})["items"] == [
-        {"b.name": "helper"}
-    ]
-
-
 def test_query_budget_keeps_the_connection_usable(graph: sqlite3.Connection) -> None:
     result = query_graph(graph, "MATCH (a),(b),(c),(d),(e) RETURN a.id,b.id,c.id,d.id,e.id", {})
     assert result["truncated"] and len(result["items"]) == 1000
@@ -256,7 +219,8 @@ def test_file_graph_and_run_identity_over_stdio(tmp_path: Path, release_core: Pa
                 return (await client.call_tool(name, args)).structured_content
 
             schema = await tool("get_graph_schema")
-            assert {"CALLS", "OBSERVED_CALL", "IMPORTS"} <= set(schema["relationships"])
+            assert {"CALLS", "IMPORTS"} <= set(schema["relationships"])
+            assert "OBSERVED_CALL" not in schema["relationships"]
             coverage = await tool(
                 "check_index_coverage", paths=["tests/test_logic.py", "missing.txt"]
             )
@@ -276,19 +240,6 @@ def test_file_graph_and_run_identity_over_stdio(tmp_path: Path, release_core: Pa
                 parameters={"n": "calculate"},
             )
             assert len(static["items"]) == 2
-            edge = static["items"][0]
-            args = {
-                "snapshot": original,
-                "run_id": "pytest1",
-                "label": "pytest",
-                "traces": [{**edge, "count": 3}, {"path": [edge["caller"], "missing"]}],
-            }
-            answer = await tool("ingest_traces", **args)
-            assert answer["items"] == [{"symbol": "missing", "reason": "unknown"}]
-            assert answer["bound_pairs"] == 1 and not answer["replayed"]
-            assert (await tool("ingest_traces", **args))["replayed"]
-            observed = "MATCH (a)-[r:OBSERVED_CALL]->(b) RETURN r.count AS n"
-            assert (await tool("query_graph", query=observed))["items"] == [{"n": 3}]
             logic.write_text("\n" + PYTHON_LOGIC)
             assert (await tool("compare_graphs"))["items"] == []
             logic.write_text(PYTHON_LOGIC.replace("return 1", "return 2"))
@@ -307,8 +258,6 @@ def test_file_graph_and_run_identity_over_stdio(tmp_path: Path, release_core: Pa
                 "compare_graphs", mode="snapshot", base=original, target=delta["target"]
             )
             assert saved["items"] == delta["items"]
-            assert (await tool("query_graph", query=observed))["items"] == []
-            assert (await client.call_tool("ingest_traces", args, raise_on_error=False)).is_error
             assert (
                 await client.call_tool(
                     "compare_graphs",
@@ -335,39 +284,3 @@ def test_unavailable_body_is_not_a_match(graph: sqlite3.Connection) -> None:
     (item,) = result["items"]
     assert item["node"]["name"] == "lib.helper"
     assert item["change"] == "uncompared"
-
-
-def test_trace_replay_rejects_conflicts_and_preserves_every_step(
-    graph: sqlite3.Connection, tmp_path: Path
-) -> None:
-    from archkeel.explorer.code.traces import Trace, ingest
-
-    path = tmp_path / "run.db"
-    chain = ["lib.test_parse", "lib.helper", "lib.parse_integer"]
-    first = ingest(graph, path, "s", "id", "label", [Trace(path=chain, count=2)])
-    assert first["bound_pairs"] == 2
-    with pytest.raises(ValueError, match="different"):
-        ingest(graph, path, "s", "id", "label", [Trace(path=chain[:2])])
-    with pytest.raises(ValueError, match="positive"):
-        ingest(graph, path, "s", "id2", "label", [Trace(path=chain, count=0)])
-    result = query_graph(
-        graph,
-        "MATCH (a)-[r:OBSERVED_CALL]->(b) "
-        "RETURN r.trace_index,r.step,r.steps,a.name,b.name,r.count ORDER BY r.step",
-        {},
-        trace_path=path,
-        snapshot="s",
-    )
-    assert result["items"] == [
-        {
-            "r.trace_index": 0,
-            "r.step": step,
-            "r.steps": 2,
-            "a.name": caller,
-            "b.name": callee,
-            "r.count": 2,
-        }
-        for step, (caller, callee) in enumerate(
-            [("test_parse", "helper"), ("helper", "parse_integer")]
-        )
-    ]

@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from archkeel.cli.core_arguments import NotOnThisLine, parse, parse_contract
+from archkeel.cli.core_arguments import parse, parse_contract
 from archkeel.exchange.core_binary import INSTALL_COMMAND, pip_install_command
 
 ROOT = Path(__file__).parents[1]
@@ -41,7 +41,7 @@ def _problems(text: str) -> list[str]:
         except SystemExit as exit_err:
             if exit_err.code != 0:
                 found.append(f"`archkeel {line}`: exited {exit_err.code}")
-        except (NotOnThisLine, ValueError) as error:
+        except ValueError as error:
             found.append(f"`archkeel {line}`: {error}")
     return found
 

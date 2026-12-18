@@ -8968,13 +8968,8 @@
       "oneOf": [
         {
           "type": "string",
-          "const": "16.0.0",
-          "description": "Protocol 16, the oldest request."
-        },
-        {
-          "type": "string",
           "const": "17.0.0",
-          "description": "Protocol 17."
+          "description": "Protocol 17, the oldest supported request."
         },
         {
           "type": "string",

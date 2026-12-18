@@ -150,8 +150,8 @@ Only a maintainer of ArchKeel itself builds the core with `make core` in a sourc
   contract skeleton for Cargo workspaces and Python projects (TypeScript, Dart, and single-crate
   Rust are refused). `init` never replaces existing files or runs verification. See `docs/onboarding.md`.
 
-Release 4.0.1 has `check`. Saved reports, `architecture.json`, amendments, `--component` and
-`--write-graph` are refused by option name. Never report PASS after a refusal.
+Unknown commands (such as `check`) and removed 4.0.1 options (such as `--baseline`, `--write-baseline`,
+`--component`, and `--write-graph`) exit 2 with `invalid_input`. Never report PASS after a refusal.
 
 ## Which projects get a verdict
 

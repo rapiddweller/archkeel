@@ -159,11 +159,6 @@ fn an_unparsed_selected_file_is_not_full_in_the_stream() {
 }
 
 #[test]
-fn the_plain_version_3_reply_is_not_written() {
-    assert!(encode(Version::V16, head(), tail()).is_err());
-}
-
-#[test]
 fn a_target_has_the_fields_of_its_kind() {
     let targets = [
         Target::Local {

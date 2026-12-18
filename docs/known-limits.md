@@ -203,10 +203,11 @@ See the [CLI reference](reference.md) for current commands and baselines.
   writer, a root and one component for each crate or physical package directory. Each decision is a
   `TODO`. Nothing is authorized. TypeScript, Dart, and single-crate Rust layouts remain refused by
   name.
-- `studio` opens the local Explorer. Existing scripts can use `explore`. Interactive, saved and
-  focused reports, `architecture.json`, amendments and `--write-graph` are refused by option name.
-  `--baseline` and `--write-baseline` are retired and refused by name ([reference](reference.md#baselines)).
-- `report --output PATH` writes one static HTML page or the JSON frame (`--format json`). It has no graph.
+- `studio` opens the local Explorer. Existing scripts can use `explore`. Removed 4.0.1 commands
+  and options (`check`, `--baseline`, `--write-baseline`, `--against`, `--amendment`, `--only`,
+  `--input`, `--write-graph`) fail as unknown arguments (`invalid_input`, exit 2; see
+  [reference](reference.md#baselines)).
+- `report --output PATH` writes the JSON frame (`--format json`, the default) or a Markdown guide (`--format markdown`). It has no graph.
   The parent must exist. Safe file output needs POSIX directory handles; Windows refuses `--output` with exit 2 (`io_error`), writes no file and keeps the frame.
 - A rule kind without a port in the core is UNKNOWN with the gap `rule_kind_not_ported`. The run exits 3.
 - The core compares the module and import part of `declarations.uml` (AD-494) and the symbol part

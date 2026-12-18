@@ -133,7 +133,7 @@ struct Named<'a> {
 /// `DartUriNotLiteral` (`directives.rs`).
 fn uris(directive: &Directive) -> Vec<&str> {
     let mut uris: Vec<&str> = directive.target.as_deref().into_iter().collect();
-    for (_, alternative) in &directive.alternatives {
+    for alternative in &directive.alternatives {
         if !uris.contains(&alternative.as_str()) {
             uris.push(alternative);
         }

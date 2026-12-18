@@ -288,3 +288,128 @@ fn a_future_import_has_the_rules_of_its_python() {
         assert_eq!(failure(barry, minor).1, 3);
     }
 }
+
+#[test]
+fn expressioncheck_counter_examples_refuse_invalid_forms_and_accept_valid_forms() {
+    let before_star_256 = format!("({}*rest) = values\n", "x,".repeat(256));
+    let invalid = [
+        ("duplicate-param-def", "def f(a, a): pass\n"),
+        ("duplicate-param-lambda", "f = lambda a, a: 1\n"),
+        ("debug-param-def", "def f(__debug__): pass\n"),
+        ("debug-param-lambda", "f = lambda __debug__: 1\n"),
+        ("debug-assign", "__debug__ = 1\n"),
+        ("single-starred-assign", "*a = 1\n"),
+        ("multiple-starred-assign", "(a, *b, *c) = x\n"),
+        ("unpack-256-before-star", &before_star_256),
+        ("for-multiple-starred", "for a, *b, *c in x: pass\n"),
+        ("genexpr-assign-target", "(x for x in y) = 1\n"),
+        ("comp-starred-target-alone", "[1 for *x in y]\n"),
+        (
+            "comp-yield-if",
+            "def f():\n    return [x for x in y if (yield 1)]\n",
+        ),
+        ("comp-walrus-iter", "[x for x in (y := [1])]\n"),
+        (
+            "comp-walrus-class",
+            "class C:\n    xs = [y := 1 for x in z]\n",
+        ),
+        (
+            "comp-walrus-rebind",
+            "[x for x in values if (y := 1) for y in values]\n",
+        ),
+        ("unparenthesized-bool-star", "x = [*a or b]\n"),
+    ];
+    for (name, source) in invalid {
+        for minor in [11, 12, 13, 14] {
+            assert_eq!(
+                failure(source, minor).0,
+                ExceptionName::SyntaxError,
+                "{name} on 3.{minor}"
+            );
+        }
+    }
+    assert_eq!(
+        failure("a.__debug__ += 1\n", 14).0,
+        ExceptionName::SyntaxError
+    );
+    for valid in [
+        "x = [*(a or b)]\n",
+        "a, *b, c = values\n",
+        "def f(a, b=1): return a + b\n",
+    ] {
+        for minor in [11, 12, 13, 14] {
+            assert!(outcome(valid, minor).is_ok(), "{valid} on 3.{minor}");
+        }
+    }
+}
+
+#[test]
+fn patterncheck_counter_examples_refuse_invalid_forms_and_accept_valid_forms() {
+    let before_star_256 = format!("match v:\n    case [{}*r]: pass\n", "_,".repeat(256));
+    let invalid = [
+        ("match-dup-capture-seq", "match v:\n    case [x, x]: pass\n"),
+        ("match-dup-capture-as", "match v:\n    case x as x: pass\n"),
+        (
+            "match-dup-capture-map",
+            "match v:\n    case {1: x, 2: x}: pass\n",
+        ),
+        (
+            "match-dup-capture-rest",
+            "match v:\n    case {1: x, **x}: pass\n",
+        ),
+        (
+            "match-irrefutable-name",
+            "match v:\n    case x: pass\n    case 1: pass\n",
+        ),
+        (
+            "match-irrefutable-wild",
+            "match v:\n    case _: pass\n    case 1: pass\n",
+        ),
+        ("match-irrefutable-or", "match v:\n    case x | 1: pass\n"),
+        (
+            "match-or-diff-bindings",
+            "match v:\n    case [x] | [y]: pass\n",
+        ),
+        (
+            "match-dup-map-key-str",
+            "match v:\n    case {'a': 1, 'a': 2}: pass\n",
+        ),
+        (
+            "match-dup-map-key-bool-int",
+            "match v:\n    case {0: 1, False: 2}: pass\n",
+        ),
+        (
+            "match-dup-class-kw",
+            "match v:\n    case C(x=1, x=2): pass\n",
+        ),
+        ("match-multiple-star", "match v:\n    case [*a, *b]: pass\n"),
+        ("match-256-before-star", &before_star_256),
+        ("match-fstring-value", "match v:\n    case f'{a}': pass\n"),
+        (
+            "match-rest-not-last",
+            "match v:\n    case {**rest, 'a': 1}: pass\n",
+        ),
+        (
+            "match-debug-capture",
+            "match v:\n    case __debug__: pass\n",
+        ),
+    ];
+    for (name, source) in invalid {
+        for minor in [11, 12, 13, 14] {
+            assert_eq!(
+                failure(source, minor).0,
+                ExceptionName::SyntaxError,
+                "{name} on 3.{minor}"
+            );
+        }
+    }
+    assert_eq!(
+        failure("match v:\n    case t'{a}': pass\n", 14).0,
+        ExceptionName::SyntaxError
+    );
+    let valid_capture_nonlocal =
+        "def f():\n    match v:\n        case x: pass\n    def g():\n        nonlocal x\n";
+    for minor in [11, 12, 13, 14] {
+        assert!(outcome(valid_capture_nonlocal, minor).is_ok());
+    }
+}

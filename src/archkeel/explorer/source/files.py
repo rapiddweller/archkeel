@@ -150,6 +150,14 @@ def store_files(
             (path, digest if is_sha256_text(digest) else None, status, reason),
         )
     db.execute("CREATE INDEX code_files_by_path ON code_file(path,part)")
+    # Covering partial index for code_search without scanning all JSON element bodies.
+    db.execute(
+        "CREATE INDEX element_decl ON element("
+        "json_extract(body,'$.declaration_evidence[0].path'),"
+        "json_extract(body,'$.declaration_evidence[0].line'),id,lower(name),"
+        "json_extract(body,'$.is_test')) "
+        "WHERE json_type(body,'$.declaration_evidence')='array'"
+    )
 
 
 def _paths(names: list[str]) -> set[str]:
