@@ -12,41 +12,6 @@ fn parse(text: &[u8]) -> Syntax {
 }
 
 #[test]
-fn the_language_version_is_the_first_override_line() {
-    type Case = (&'static [u8], Option<&'static str>, Option<(usize, usize)>);
-    let cases: [Case; 6] = [
-        (
-            b"// @dart=2.11\nvoid main() {}\n",
-            Some("2.11"),
-            Some((0, 13)),
-        ),
-        (
-            b"\n\n  // @dart=3.13  \n\nclass A {}\n",
-            Some("3.13"),
-            Some((0, 20)),
-        ),
-        (
-            b"  //  @dart=02.012.5\t\r\nclass A {}\n",
-            Some("2.12"),
-            None,
-        ),
-        (b"// @dart=3.x\n// @dart=3.0\n", Some("3.0"), None),
-        (b"class A {} // @dart=2.0\n", None, None),
-        (b"// @dart=9.0", Some("9.0"), Some((0, 12))),
-    ];
-    for (text, version, error) in cases {
-        let syntax = parse(text);
-        assert_eq!(syntax.language_version.as_deref(), version);
-        let span = syntax
-            .concerns
-            .iter()
-            .find(|item| item.kind == ConcernKind::LanguageVersionError)
-            .map(|item| (item.span.start_byte, item.span.end_byte));
-        assert_eq!(span, error, "{}", String::from_utf8_lossy(text));
-    }
-}
-
-#[test]
 fn the_first_error_is_the_first_error_concern_by_byte_and_kind() {
     let syntax = parse(b"mixin M on A {}\n// \xff\nclass A {}\nclass {\n");
     let found: Vec<(&str, usize, usize)> = syntax
@@ -105,42 +70,6 @@ fn an_unclosed_comment_spans_to_the_end_of_the_source() {
         .find(|item| item.message.contains("nested block comment"))
         .unwrap();
     assert_eq!((concern.span.start_byte, concern.span.end_byte), (11, 24));
-}
-
-fn version_error(text: &[u8]) -> bool {
-    parse(text)
-        .concerns
-        .iter()
-        .any(|item| item.kind == ConcernKind::LanguageVersionError)
-}
-
-#[test]
-fn the_supported_range_is_2_12_through_3_12() {
-    // `version < (2, 12) or version > (3, 12)` in `_language_version`.
-    assert!(!version_error(b"// @dart=3.12\n"));
-    assert!(!version_error(b"// @dart=2.12\n"));
-    assert!(version_error(b"// @dart=3.13\n"));
-    assert!(version_error(b"// @dart=2.11\n"));
-}
-
-#[test]
-fn a_version_number_over_4300_written_digits_is_out_of_range() {
-    // Python `int` raises `ValueError` here, also when the digits are leading zeros.
-    let mut minor = b"// @dart=3.".to_vec();
-    minor.extend([b'0'; 5000]);
-    minor.extend(b"1\n");
-    assert!(version_error(&minor));
-    let mut major = b"// @dart=".to_vec();
-    major.extend([b'0'; 4400]);
-    major.extend(b"3.0\n");
-    assert!(version_error(&major));
-    // 4 300 digits still convert in Python: `3.1`, in range.
-    let mut limit = b"// @dart=3.".to_vec();
-    limit.extend([b'0'; 4299]);
-    limit.extend(b"1\n");
-    let syntax = parse(&limit);
-    assert_eq!(syntax.language_version.as_deref(), Some("3.1"));
-    assert!(syntax.complete);
 }
 
 #[test]
@@ -254,4 +183,95 @@ fn an_external_field_is_a_written_field() -> Result<(), String> {
         .collect();
     assert_eq!(found, [("x", 3), ("next", 4)]);
     Ok(())
+}
+
+#[test]
+fn counter_examples_for_language_version_override_and_dart_constructs() {
+    type Case<'a> = (&'a str, Vec<u8>, bool, &'a [&'a str], &'a [&'a str]);
+    let huge = format!("// @dart={}.0\nclass A {{}}\n", "9".repeat(4301)).into_bytes();
+    let cases: &[Case<'_>] = &[
+        (
+            "dart-2.9-before-imports",
+            b"// @dart=2.9\nimport 'b.dart';\nclass A { String s; A(this.s); }\n".to_vec(),
+            true,
+            &[],
+            &["b.dart"],
+        ),
+        (
+            "dart-1.9-before-imports",
+            b"// @dart=1.9\nimport 'b.dart';\nclass A {}\n".to_vec(),
+            true,
+            &[],
+            &["b.dart"],
+        ),
+        (
+            "dart-foo-unparseable-override",
+            b"// @dart=foo\nimport 'b.dart';\nclass A {}\n".to_vec(),
+            true,
+            &[],
+            &["b.dart"],
+        ),
+        (
+            "dart-2.0-inside-multiline-string",
+            b"const s = '''\n// @dart=2.0\n''';\nclass A {}\n".to_vec(),
+            true,
+            &[],
+            &[],
+        ),
+        (
+            "dart-2.0-after-declaration",
+            b"class A {}\n// @dart=2.0\n".to_vec(),
+            true,
+            &[],
+            &[],
+        ),
+        (
+            "dart-2.9-with-dart3-constructs",
+            b"// @dart=2.9\nimport 'b.dart';\nlate final int x = 1;\nfinal r = (1, a: 2);\nint f((int, int) p) => switch (p) { (var a, var b) => a + b };\n".to_vec(),
+            true,
+            &[],
+            &["b.dart"],
+        ),
+        (
+            "dart-2.9-with-pre212-typedef-and-new",
+            b"// @dart=2.9\nimport 'b.dart';\ntypedef int OldOp(int a, int b);\nvar obj = new Object();\n".to_vec(),
+            false,
+            &["unsupported_declaration"],
+            &["b.dart"],
+        ),
+        (
+            "dart-late-as-identifier",
+            b"import 'b.dart';\nint late = 1;\n".to_vec(),
+            true,
+            &[],
+            &["b.dart"],
+        ),
+        (
+            "dart-required-as-identifier",
+            b"import 'b.dart';\nint required = 2;\n".to_vec(),
+            true,
+            &[],
+            &["b.dart"],
+        ),
+        ("dart-huge-999-4301-digits", huge, true, &[], &[]),
+        (
+            "dart-2.9-broken-syntax",
+            b"// @dart=2.9\nimport 'b.dart'\nclass Model {\n".to_vec(),
+            false,
+            &["syntax_error", "syntax_error"],
+            &["b.dart"],
+        ),
+    ];
+    for (name, bytes, expected_complete, expected_kinds, expected_targets) in cases {
+        let syntax = parse(bytes);
+        let kinds: Vec<&str> = syntax.concerns.iter().map(|c| c.kind.as_str()).collect();
+        let targets: Vec<&str> = syntax
+            .directives
+            .iter()
+            .filter_map(|d| d.target.as_deref())
+            .collect();
+        assert_eq!(syntax.complete, *expected_complete, "{name}: {kinds:?}");
+        assert_eq!(kinds.as_slice(), *expected_kinds, "{name}");
+        assert_eq!(targets.as_slice(), *expected_targets, "{name}");
+    }
 }

@@ -78,3 +78,80 @@ fn an_import_of_a_file_that_does_not_exist_is_a_gap_and_no_edge_to_a_module() {
         .any(|row| row.ends_with("shop.gone")));
     assert!(!gap_rows(&found).is_empty());
 }
+
+fn surveyed_raw(files: &[(&str, &str)]) -> Result<super::Survey, String> {
+    let tree = Tree::new(files);
+    let request = json!({
+        "protocol_version": "18.0.0",
+        "source": {"root": tree.path(), "git_head": "0".repeat(40), "dirty": false},
+        "scope": {"roots": ["lib"], "namespace": "shop", "exclude_test_sources": false},
+        "resolver": {"language": "dart"},
+    });
+    survey(
+        &crate::import_survey::reply::decode(request.to_string().as_bytes()).unwrap(),
+        false,
+    )
+}
+
+#[test]
+fn counter_examples_for_pubspec_sdk_constraints_in_survey() {
+    for (pubspec, source) in [
+        (
+            "name: shop\nenvironment:\n  sdk: '>=2.10.0 <3.0.0'\n",
+            "import 'b.dart';\nclass A { String s; A(this.s); }\n",
+        ),
+        ("name: shop\n", "import 'b.dart';\n"),
+        (
+            "name: shop\nenvironment:\n  sdk: bad_constraint\n",
+            "import 'b.dart';\n",
+        ),
+    ] {
+        let found = surveyed_raw(&[
+            ("pubspec.yaml", pubspec),
+            ("lib/a.dart", source),
+            ("lib/b.dart", "class B {}\n"),
+        ])
+        .unwrap();
+        assert_eq!(edge_rows(&found), ["shop.a import shop.b"]);
+        assert!(gap_rows(&found).is_empty(), "{pubspec}");
+        assert!(found.coverage.full_scope);
+    }
+
+    let malformed_yaml = surveyed_raw(&[
+        (
+            "pubspec.yaml",
+            "name: shop\nenvironment:\n  sdk: ^3.0.0\n  sdk: ^3.1.0\n",
+        ),
+        ("lib/a.dart", "class A {}\n"),
+    ]);
+    assert!(malformed_yaml.is_err());
+
+    let broken_pre_ns = surveyed_raw(&[
+        (
+            "pubspec.yaml",
+            "name: shop\nenvironment:\n  sdk: '>=2.10.0 <3.0.0'\n",
+        ),
+        ("lib/a.dart", "// @dart=2.9\nimport 'b.dart'\nclass A {\n"),
+        ("lib/b.dart", ""),
+    ])
+    .unwrap();
+    assert_eq!(gap_rows(&broken_pre_ns).get("SyntaxError"), Some(&1));
+    assert!(!broken_pre_ns.coverage.full_scope);
+}
+
+#[test]
+fn counter_examples_for_language_version_overrides_in_survey() {
+    let huge = format!("// @dart={}.0\nimport 'b.dart';\n", "9".repeat(4301));
+    for source in [
+        "// @dart=2.9\nimport 'b.dart';\nlate final int x = 1;\nfinal r = (1, a: 2);\n",
+        "// @dart=1.9\nimport 'b.dart';\n",
+        "// @dart=foo\nimport 'b.dart';\n",
+        "import 'b.dart';\nconst s = '''\n// @dart=2.0\n''';\n",
+        &huge,
+    ] {
+        let found = surveyed(&[("lib/a.dart", source), ("lib/b.dart", "class B {}\n")]);
+        assert_eq!(edge_rows(&found), ["shop.a import shop.b"]);
+        assert!(gap_rows(&found).is_empty(), "{source}");
+        assert!(found.coverage.full_scope);
+    }
+}

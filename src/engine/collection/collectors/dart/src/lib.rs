@@ -22,12 +22,10 @@ mod nesting;
 mod parse;
 mod pubspec;
 mod records;
-mod sdk;
 mod symbols;
 mod syntax;
 mod tree;
 mod unicode_tables;
-mod work;
 
 pub use import_survey::claims::check;
 pub use import_survey::reply::decode;

@@ -52,7 +52,6 @@ fn the_sources_of_each_root_are_read_with_their_module_and_digest() {
     assert_eq!(names, expected);
     assert_eq!(found.sources[1].digest, sha256_hex(b"class A {}"));
     assert_eq!(found.package_name, "shop");
-    assert_eq!(found.sdk.as_deref(), Some("^3.0.0"));
     assert_eq!(found.pubspec_digest, Some(sha256_hex(PUBSPEC.as_bytes())));
     assert!(found.problems.is_empty());
 }

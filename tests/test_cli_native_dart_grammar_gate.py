@@ -14,6 +14,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from test_cli_core_only_scan import command
 from test_cli_native_dart_imports import BASE, all_unknown, decided, project
 from test_cli_native_python_imports import rows, verdict
 
@@ -27,14 +28,6 @@ FORMS: dict[str, tuple[str, str | bytes]] = {
         "import 'package:shop/data/repo.dart'\nclass Model {}\n",
     ),
     "invalid-utf8": ("syntax errors prevent complete source facts", b"class A {}\n\xff\xfe\n"),
-    "future-language-version": (
-        "Dart language override is outside supported range 2.12 through 3.12.",
-        "// @dart=3.99\nclass Model {}\n",
-    ),
-    "old-language-version": (
-        "Dart language override is outside supported range 2.12 through 3.12.",
-        "// @dart=2.7\nclass Model {}\n",
-    ),
 }
 
 
@@ -66,7 +59,126 @@ def test_a_source_that_the_grammar_cannot_parse_soundly_is_a_named_gap(
 def test_a_pubspec_without_an_sdk_constraint_keeps_the_verdict(
     release_core: Path, tmp_path: Path
 ) -> None:
-    # AD-342: only a constraint outside 2.12 through 3.12 is a gap; no constraint is no gap.
     files = {**BASE, "pubspec.yaml": "name: shop\n"}
     result = verdict(release_core, project(tmp_path, files))
     assert rows(result) == decided(), result["frame"]["explained"]
+
+
+def test_old_dart_versions_preserve_violations_and_syntax_errors(
+    release_core: Path, tmp_path: Path
+) -> None:
+    # Step B counter-examples after removing Dart SDK and language-override gates:
+    # valid old/edge Dart code passes clean, forbidden imports FAIL, broken syntax stays UNKNOWN.
+    pre_ns_pubspec = "name: shop\nenvironment:\n  sdk: '>=2.10.0 <3.0.0'\n"
+    clean_pre_ns = verdict(
+        release_core,
+        project(
+            tmp_path / "pre_ns_clean",
+            {
+                **BASE,
+                "pubspec.yaml": pre_ns_pubspec,
+                "lib/domain/model.dart": "class Model { String s; Model(this.s); }\n",
+            },
+        ),
+    )
+    assert rows(clean_pre_ns) == decided()
+
+    forbid_pre_ns = verdict(
+        release_core,
+        project(
+            tmp_path / "pre_ns_forbid",
+            {
+                **BASE,
+                "pubspec.yaml": pre_ns_pubspec,
+                "lib/domain/model.dart": "import '../data/repo.dart';\nclass Model { String s; }\n",
+            },
+        ),
+    )
+    assert rows(forbid_pre_ns)["FORBID"] == "FAIL"
+    assert rows(forbid_pre_ns)["CYCLES"] == "FAIL"
+    assert rows(forbid_pre_ns)["REQUIRES"] == "FAIL"
+
+    broken_pre_ns = verdict(
+        release_core,
+        project(
+            tmp_path / "pre_ns_broken",
+            {
+                **BASE,
+                "pubspec.yaml": pre_ns_pubspec,
+                "lib/domain/model.dart": "import '../data/repo.dart'\nclass Model {\n",
+            },
+        ),
+    )
+    all_unknown(broken_pre_ns)
+    assert "syntax errors prevent complete source facts" in str(
+        broken_pre_ns["frame"]["collection_gaps"]
+    )
+
+    # Clean @dart= overrides and Dart 3.x constructs pass cleanly; broken syntax stays UNKNOWN.
+    for tag, src in [
+        ("2_9_clean", "// @dart=2.9\nclass Model { String s; }\n"),
+        (
+            "2_9_dart3",
+            "// @dart=2.9\nlate final int x = 1;\nfinal r = (1, a: 2);\n"
+            "int f((int, int) p) => switch (p) { (var a, var b) => a + b };\nclass Model {}\n",
+        ),
+        ("1_9", "// @dart=1.9\nclass Model {}\n"),
+        ("foo", "// @dart=foo\nclass Model {}\n"),
+        ("in_string", "const s = '''\n// @dart=2.0\n''';\nclass Model {}\n"),
+        ("huge_999", f"// @dart={'9' * 4301}.0\nclass Model {{}}\n"),
+    ]:
+        res = verdict(
+            release_core,
+            project(tmp_path / tag, {**BASE, "lib/domain/model.dart": src}),
+        )
+        assert rows(res) == decided(), (tag, res["frame"]["explained"])
+
+    for tag, src in [
+        ("2_9_forbid", "// @dart=2.9\nimport '../data/repo.dart';\nclass Model { String s; }\n"),
+        ("1_9_forbid", "// @dart=1.9\nimport '../data/repo.dart';\nclass Model {}\n"),
+        (
+            "foo_forbid",
+            "// @dart=foo\nimport '../data/repo.dart';\nclass Model {}\n",
+        ),
+        (
+            "pre212_ident",
+            "import '../data/repo.dart';\nint late = 1;\nint required = 2;\nclass Model {}\n",
+        ),
+    ]:
+        res = verdict(
+            release_core,
+            project(tmp_path / tag, {**BASE, "lib/domain/model.dart": src}),
+        )
+        assert rows(res)["FORBID"] == "FAIL", (tag, res["frame"]["explained"])
+
+    broken_2_9 = verdict(
+        release_core,
+        project(
+            tmp_path / "2_9_broken",
+            {**BASE, "lib/domain/model.dart": "// @dart=2.9\nclass Model {\n"},
+        ),
+    )
+    all_unknown(broken_2_9)
+    assert "syntax errors prevent complete source facts" in str(
+        broken_2_9["frame"]["collection_gaps"]
+    )
+
+    # Non-constraint sdk text passes; malformed pubspec YAML still refuses (exit 2).
+    bad_sdk = verdict(
+        release_core,
+        project(
+            tmp_path / "bad_sdk",
+            {**BASE, "pubspec.yaml": "name: shop\nenvironment:\n  sdk: bad_constraint\n"},
+        ),
+    )
+    assert rows(bad_sdk) == decided()
+
+    malformed_root = project(
+        tmp_path / "malformed_pubspec",
+        {
+            **BASE,
+            "pubspec.yaml": "name: shop\nenvironment:\n  sdk: ^3.0.0\n  sdk: ^3.1.0\n",
+        },
+    )
+    refused = command(release_core, malformed_root, "--json", verb="validate")
+    assert refused.returncode == 2
