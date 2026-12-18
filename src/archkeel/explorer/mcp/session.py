@@ -112,15 +112,9 @@ class _ActiveSession(SnapshotSession):
         self.mode = mode
         self.config = config
         self.binary = binary
-        self._rescan_seq = 0
 
     def has_rescan_recipe(self) -> bool:
         return self.startup is not None or self.can_rescan()
-
-    def run_rescan(self) -> Path:
-        path = super().run_rescan()
-        self._rescan_seq += 1
-        return path
 
 
 def _session_of(source: Path | _Session) -> _Session:
@@ -362,7 +356,13 @@ def _pinned_session(
 
     def pinned_fingerprint() -> FingerprintResult:
         nonlocal checked_once
-        result = snapshot_identity(active.current().path, root, config=config, cached=checked_once)
+        result = snapshot_identity(
+            active.current().path,
+            root,
+            config=config,
+            cached=checked_once,
+            include_checked_at=True,
+        )
         checked_once = True
         return result
 
@@ -416,15 +416,14 @@ def _live_session(
     else:
         initialize(lease)
 
-    checked_seq = 0
-
     def fingerprint() -> FingerprintResult:
-        nonlocal checked_seq
-        seq = active._rescan_seq
-        result = snapshot_identity(
-            active.current().path, project.path, binary, config=config, cached=seq == checked_seq
+        return snapshot_identity(
+            active.current().path,
+            project.path,
+            binary,
+            config=config,
+            cached=True,
+            include_checked_at=True,
         )
-        checked_seq = seq
-        return result
 
     return active, project.path, fingerprint

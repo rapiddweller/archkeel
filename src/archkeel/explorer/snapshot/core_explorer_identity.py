@@ -15,7 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from threading import Lock, local
+from threading import Lock
 from typing import Literal, TypeAlias, overload
 
 from ...exchange.core_binary import locate_core
@@ -37,7 +37,13 @@ def build_allowed() -> bool:
     return os.environ.get(_ALLOW_BUILD) == _ENABLED
 
 
-FingerprintResult: TypeAlias = SnapshotIdentity | tuple[SnapshotIdentity, Mapping[str, str]] | None
+FingerprintResult: TypeAlias = (
+    SnapshotIdentity
+    | tuple[SnapshotIdentity, Mapping[str, str]]
+    | tuple[SnapshotIdentity, Mapping[str, str], str | None]
+    | tuple[SnapshotIdentity | None, str | None]
+    | None
+)
 _FRESHNESS_TTL_SECONDS = 2.0
 
 
@@ -54,7 +60,6 @@ class _FreshnessEntry:
 _FreshnessKey: TypeAlias = tuple[Path, str, Path, bool, bool, bool]
 _FRESHNESS: dict[_FreshnessKey, _FreshnessEntry] = {}
 _freshness_lock = Lock()
-_checked_at_local = local()
 _monotonic: Callable[[], float] = time.monotonic
 
 
@@ -113,17 +118,24 @@ def unpack_fingerprint(
     tuple[SnapshotIdentity | None, Mapping[str, str] | None]
     | tuple[SnapshotIdentity | None, Mapping[str, str] | None, str | None]
 ):
-    """Read an optional fingerprint and its optional file digests."""
+    """Read an optional fingerprint, its optional file digests, and its check timestamp."""
     if fingerprint is None:
         return (None, None, None) if include_checked_at else (None, None)
-    _checked_at_local.value = None
     value = fingerprint()
-    ident, digests = value if isinstance(value, tuple) else (value, None)
+    ident: SnapshotIdentity | None = None
+    digests: Mapping[str, str] | None = None
+    checked_at: str | None = None
+    if isinstance(value, tuple):
+        if len(value) == 3:
+            ident, digests, checked_at = value
+        elif isinstance(value[1], Mapping):
+            ident, digests = value
+        else:
+            ident, checked_at = value
+    else:
+        ident = value
     if not include_checked_at:
         return ident, digests
-    checked_at = getattr(_checked_at_local, "value", None)
-    if not isinstance(checked_at, str):
-        checked_at = _utc_iso()
     return ident, digests, checked_at
 
 
@@ -228,7 +240,6 @@ def fingerprint(
     checked_at = _utc_iso()
     with _freshness_lock:
         _FRESHNESS[key] = _FreshnessEntry(checked_mono, checked_at, state[0], core, source, digests)
-    _checked_at_local.value = checked_at
     # Include system scope in the identity so a part scan never collides with a full-system scan.
     contract = _contract_digest(project.config, core, discovery, allow_build, system)
     return SnapshotIdentity(state[0], contract, source), digests
@@ -283,7 +294,7 @@ def _resolve_identity(
     discovery: bool = False,
     system: bool = False,
     cached: bool = False,
-) -> tuple[SnapshotIdentity, dict[str, str], str]:
+) -> tuple[SnapshotIdentity, dict[str, str], str | None]:
     allow_build = build_allowed()
     key = _freshness_key(project, binary, discovery, system, allow_build)
     if cached:
@@ -294,17 +305,15 @@ def _resolve_identity(
                 contract = _contract_digest(
                     project.config, entry.core, discovery, allow_build, system
                 )
-                _checked_at_local.value = entry.checked_at
                 return (
                     SnapshotIdentity(entry.revision, contract, entry.source),
                     dict(entry.digests),
                     entry.checked_at,
                 )
     ident, digests = fingerprint(project, binary, discovery=discovery, system=system)
-    checked_at = getattr(_checked_at_local, "value", None)
-    if not isinstance(checked_at, str):
-        checked_at = _utc_iso()
-    return ident, digests, checked_at
+    with _freshness_lock:
+        entry = _FRESHNESS.get(key)
+    return ident, digests, entry.checked_at if entry is not None else None
 
 
 @overload
@@ -345,10 +354,31 @@ def current_identity(
             project, binary, discovery=discovery, system=system, cached=cached
         )
     except (CoreError, OSError, ValueError):
-        checked_at = _utc_iso()
-        _checked_at_local.value = checked_at
-        return (None, checked_at) if include_checked_at else None
+        return (None, None) if include_checked_at else None
     return (ident, checked_at) if include_checked_at else ident
+
+
+@overload
+def snapshot_identity(
+    snapshot: Path,
+    root: Path,
+    binary: Path | None = None,
+    *,
+    config: str | None = None,
+    cached: bool = False,
+) -> tuple[SnapshotIdentity, dict[str, str]] | None: ...
+
+
+@overload
+def snapshot_identity(
+    snapshot: Path,
+    root: Path,
+    binary: Path | None = None,
+    *,
+    config: str | None = None,
+    cached: bool = False,
+    include_checked_at: Literal[True],
+) -> tuple[SnapshotIdentity, dict[str, str], str | None] | None: ...
 
 
 def snapshot_identity(
@@ -358,7 +388,12 @@ def snapshot_identity(
     *,
     config: str | None = None,
     cached: bool = False,
-) -> tuple[SnapshotIdentity, dict[str, str]] | None:
+    include_checked_at: bool = False,
+) -> (
+    tuple[SnapshotIdentity, dict[str, str]]
+    | tuple[SnapshotIdentity, dict[str, str], str | None]
+    | None
+):
     """Recompute the identity and file digests from the scan context recorded in `snapshot`.
 
     Shared by Studio HTTP and MCP so both check freshness with the exact same formula. Fails closed
@@ -369,17 +404,14 @@ def snapshot_identity(
         with open_snapshot(snapshot) as db:
             context = read_snapshot_context(db)
         if context is None:
-            _checked_at_local.value = _utc_iso()
             return None
         recorded_config, discovery, system = context
         if config is not None and config != recorded_config:
-            _checked_at_local.value = _utc_iso()
             return None
         project = ProjectRoot.of(root, recorded_config)
-        ident, digests, _ = _resolve_identity(
+        ident, digests, checked_at = _resolve_identity(
             project, binary or locate_core(), discovery=discovery, system=system, cached=cached
         )
-        return ident, digests
+        return (ident, digests, checked_at) if include_checked_at else (ident, digests)
     except (CoreError, OSError, ValueError, sqlite3.Error):
-        _checked_at_local.value = _utc_iso()
         return None

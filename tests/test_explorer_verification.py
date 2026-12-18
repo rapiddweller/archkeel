@@ -61,14 +61,27 @@ def test_stale_verdict_keeps_the_recorded_status_and_names_changed_inputs(
             registered[operation.__name__] = operation
 
     explorer_mcp._verdict_tools(Server(), scan.snapshot, tmp_path, scan.fingerprint)
-    mcp_verdict = registered["verdict"]()
-    assert isinstance(mcp_verdict.get("freshness_checked_at"), str)
-    assert mcp_verdict["freshness_checked_at"].endswith("Z")
-    assert {k: v for k, v in mcp_verdict.items() if k != "freshness_checked_at"} == answer
+    assert registered["verdict"]() == answer
     verified = registered["verify"]()
     assert verified["exit_code"] != 0
-    assert isinstance(verified.get("freshness_checked_at"), str)
     assert verified["verdict"] == answer
+
+    stamped: dict[str, object] = {}
+
+    class StampedServer:
+        def tool(self, operation: object) -> None:
+            stamped[operation.__name__] = operation
+
+    explorer_mcp._verdict_tools(
+        StampedServer(),
+        scan.snapshot,
+        tmp_path,
+        lambda: (scan.fingerprint(), "2026-12-18T00:00:00Z"),
+    )
+    mcp_verdict = stamped["verdict"]()
+    assert mcp_verdict.get("freshness_checked_at") == "2026-12-18T00:00:00Z"
+    assert {k: v for k, v in mcp_verdict.items() if k != "freshness_checked_at"} == answer
+    assert stamped["verify"]().get("freshness_checked_at") == "2026-12-18T00:00:00Z"
 
 
 @pytest.mark.usefixtures("studio_assets")

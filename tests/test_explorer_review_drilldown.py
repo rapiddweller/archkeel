@@ -29,6 +29,7 @@ from archkeel.explorer.mcp import server as explorer_mcp
 from archkeel.explorer.query.dispatch import populate, query
 from archkeel.explorer.records.pages import ANSWER_BYTES
 from archkeel.explorer.review.budget import project_conformance_site
+from archkeel.explorer.snapshot.core_explorer_identity import snapshot_identity
 from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
 from archkeel.explorer.verification.finding import Basis, Finding, VerdictRows
 
@@ -95,7 +96,8 @@ def test_http_mcp_parity_pair_cause_drilldown_and_freshness_fingerprinting(
     )
     source_path = root / "src/app/consumer/écrit.py"
     (root / "src/app/consumer/use.py").rename(source_path)
-    snap, fp = scan_repo(root, tmp_path / "cache", core_bin, monkeypatch)
+    snap, _ = scan_repo(root, tmp_path / "cache", core_bin, monkeypatch)
+    fp = partial(snapshot_identity, snap, root, core_bin, include_checked_at=True)
     registered: dict[str, Callable[..., Any]] = {}
 
     class Server:
@@ -112,10 +114,11 @@ def test_http_mcp_parity_pair_cause_drilldown_and_freshness_fingerprinting(
             client = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
 
             def _same_reply(left: dict[str, Any], right: dict[str, Any]) -> None:
-                assert isinstance(left.get("freshness_checked_at"), str)
-                assert isinstance(right.get("freshness_checked_at"), str)
-                strip = lambda d: {k: v for k, v in d.items() if k != "freshness_checked_at"}  # noqa: E731
-                assert strip(left) == strip(right)
+                for side in (left, right):
+                    assert isinstance(ts := side.get("freshness_checked_at"), str) and ts.endswith(
+                        "Z"
+                    )
+                assert left | {"freshness_checked_at": ""} == right | {"freshness_checked_at": ""}
 
             mcp_rev = registered["relationship_review"](consumer="consumer", provider="provider")
             client.request("GET", "/api/v1/review?consumer=consumer&provider=provider")
@@ -462,13 +465,10 @@ def test_planned_grant_import_fallback_boundary_budget_new_contract_and_definiti
     )
     s_new, fp_new = scan_repo(repo, tmp_path / "cache_new", core_bin, monkeypatch)
     base_rev = query(s_new, repo, "relationship_review", pair)["evaluated_contract_revision"]
-    (repo / "src" / "app" / "extra").mkdir(parents=True)
-    (repo / "src" / "app" / "extra" / ".archkeel.json").write_text(
-        json.dumps(
-            {"schema": "archkeel-contract-6", "id": "extra", "responsibilities": ["Extra."]}
-        ),
-        encoding="utf-8",
-    )
+    extra_dir = repo / "src/app/extra"
+    extra_dir.mkdir(parents=True)
+    extra_doc = {"schema": "archkeel-contract-6", "id": "extra", "responsibilities": ["Extra."]}
+    (extra_dir / ".archkeel.json").write_text(json.dumps(extra_doc), encoding="utf-8")
     c_new, d_new = fp_new() or (None, None)
     st_new = query(s_new, repo, "relationship_review", pair, current=c_new, digests=d_new)
     assert st_new["input_freshness"] == "stale"

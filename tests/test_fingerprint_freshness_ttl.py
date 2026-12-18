@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import subprocess
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -22,7 +23,9 @@ from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.explorer.code.operations import open_code_tools
 from archkeel.explorer.mcp import server as explorer_mcp
 from archkeel.explorer.mcp import session as explorer_session
+from archkeel.explorer.publish import prepare as explorer_prepare
 from archkeel.explorer.snapshot import core_explorer_identity as identity
+from archkeel.explorer.snapshot.store import SnapshotIdentity
 
 
 def _fake_clock(
@@ -110,7 +113,9 @@ def test_call_burst_50_runs_one_fingerprint_across_snapshot_and_code_tools(
 
         assert len(calls) == 1, f"expected 1 fingerprint in 50-call burst (<2s), got {len(calls)}"
         assert len(checked_times) == 1
-        assert code.index.freshness_checked_at == next(iter(checked_times))
+        code_path, code_checked_at = code.index.current(include_checked_at=True)
+        assert code_path.stem == first_code["snapshot"]
+        assert code_checked_at == next(iter(checked_times))
         # proposals and overview never attach freshness_checked_at.
         assert "freshness_checked_at" not in tools["proposals"]()
         assert "freshness_checked_at" not in tools["overview"]()
@@ -265,3 +270,107 @@ def test_all_freshness_checked_snapshot_operations_emit_checked_at(
             reply = tools[name](**kwargs)
             assert reply.get("freshness_checked_at") == expected_ts, (name, kwargs, reply)
         assert "freshness_checked_at" not in tools["engineering_review"](view="catalog")
+
+
+def test_rescan_reuses_publish_fingerprint_and_never_fabricates_timestamps(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "repo"
+    _make_live_repo(root, violated=False)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "0")
+    monkeypatch.setattr(core_binary, "locate_core", lambda: release_core)
+    advance = _fake_clock(monkeypatch)
+
+    prepare_calls: list[tuple[bool, bool]] = []
+    real_prepare_fp = explorer_prepare.fingerprint
+
+    def spy_prepare(
+        project: ProjectRoot,
+        binary: Path,
+        *,
+        discovery: bool = False,
+        system: bool = False,
+    ) -> tuple[Any, dict[str, str]]:
+        prepare_calls.append((discovery, system))
+        return real_prepare_fp(project, binary, discovery=discovery, system=system)
+
+    monkeypatch.setattr(explorer_prepare, "fingerprint", spy_prepare)
+    identity_calls = _spy_fingerprint(monkeypatch)
+
+    with ExitStack() as lease:
+        active, resolved_root, fp = explorer_session._live_session(root, None, False, lease)
+        registry = _ToolRegistry()
+        explorer_mcp._verdict_tools(registry, active, resolved_root, fp)  # type: ignore[arg-type]
+        tools = registry.tools
+
+        advance(5.0)
+        prepare_calls.clear()
+        identity_calls.clear()
+
+        rescanned = tools["rescan"]()
+        assert rescanned["outcome"] == "completed"
+        assert rescanned["freshness"] == "fresh"
+        ts = rescanned["freshness_checked_at"]
+        assert isinstance(ts, str) and ts.endswith("Z")
+        # prepare_snapshot runs pre-scan + post-scan TOCTOU (2); _rescan_summary hits TTL cache (0).
+        assert len(prepare_calls) == 2
+        assert len(identity_calls) == 0
+
+        # Subsequent read within TTL also avoids extra fingerprints and keeps the exact timestamp.
+        assert tools["verdict"]()["freshness_checked_at"] == ts
+        assert len(identity_calls) == 0
+
+        # Cross-thread snapshot_identity returns the exact checked_at without thread-local state.
+        snap_path = active.current().path
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            cross = pool.submit(
+                identity.snapshot_identity,
+                snap_path,
+                resolved_root,
+                release_core,
+                cached=True,
+                include_checked_at=True,
+            ).result()
+        assert cross is not None and cross[2] == ts
+
+    # Bare legacy callables and failed checks never fabricate _utc_iso().
+    bare = SnapshotIdentity("rev", "contract", "src")
+    assert identity.unpack_fingerprint(lambda: bare, include_checked_at=True) == (bare, None, None)
+    assert identity.unpack_fingerprint(lambda: (bare, {"a.py": "d"}), include_checked_at=True) == (
+        bare,
+        {"a.py": "d"},
+        None,
+    )
+    assert identity.current_identity(
+        ProjectRoot.of(tmp_path / "missing-git", None), release_core, include_checked_at=True
+    ) == (None, None)
+
+
+def test_code_comparison_returns_explicit_checked_at_without_leaking_to_mr_or_snapshot(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "repo"
+    _make_live_repo(root, violated=False)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.delenv("ARCHKEEL_ALLOW_BUILD", raising=False)
+    _fake_clock(monkeypatch)
+
+    with ExitStack() as lease:
+        code = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
+        local_impact = code.change_impact(mode="local")
+        assert isinstance(local_impact.get("freshness_checked_at"), str)
+        assert local_impact["freshness_checked_at"].endswith("Z")
+
+        local_cmp = code.compare_graphs(mode="local")
+        assert isinstance(local_cmp.get("freshness_checked_at"), str)
+        assert local_cmp["freshness_checked_at"].endswith("Z")
+
+        snap_id = code.code_search("VALUE")["snapshot"]
+        snap_cmp = code.compare_graphs(mode="snapshot", base=snap_id, target=snap_id)
+        assert "freshness_checked_at" not in snap_cmp
+
+        mr_cmp = code.compare_graphs(mode="mr", base="HEAD", target="HEAD")
+        assert "freshness_checked_at" not in mr_cmp
+        mr_impact = code.change_impact(mode="mr", target="HEAD", head="HEAD")
+        assert "freshness_checked_at" not in mr_impact
