@@ -47,7 +47,7 @@ type Files<'a> = BTreeMap<FileId, (&'a str, Arc<LineIndex>)>;
 pub(super) fn answers(loaded: &Loaded) -> Result<Vec<Answer>, String> {
     let analysis = loaded.host.analysis();
     let files = indexed(loaded, &analysis)?;
-    let sites = written_sites(loaded, &files);
+    let sites = written_sites(loaded, &files)?;
     let threads = std::thread::available_parallelism()
         .map_or(1, usize::from)
         .clamp(1, MAX_THREADS)
@@ -95,19 +95,30 @@ fn indexed<'a>(loaded: &'a Loaded, analysis: &Analysis) -> Result<Files<'a>, Str
 
 /// The written calls of each file, parsed as `goto_definition` parses: with the edition of the
 /// crate of the file, not the newest.
-fn written_sites(loaded: &Loaded, files: &Files<'_>) -> Vec<Site> {
+fn written_sites(loaded: &Loaded, files: &Files<'_>) -> Result<Vec<Site>, String> {
     let sema = Semantics::new(loaded.host.raw_database());
     let mut sites = Vec::new();
-    for id in files.keys() {
+    for (id, (rel, _)) in files {
         let tree = sema.parse_guess_edition(*id);
-        sites.extend(
-            tree.syntax()
-                .descendants()
-                .filter_map(written)
-                .map(|(anchor, name)| (*id, anchor, name)),
-        );
+        for node in tree.syntax().descendants() {
+            if let Some((anchor, name)) = written(node.clone()) {
+                sites.push((*id, anchor, name));
+                continue;
+            }
+            let Some(call) = ast::MacroCall::cast(node) else {
+                continue;
+            };
+            let name = call.path().and_then(|path| path.segment()?.name_ref());
+            if name.is_some_and(|name| name.text() == "include")
+                && sema
+                    .expand_allowed_builtins(&call)
+                    .is_none_or(|result| result.err.is_some())
+            {
+                return Err(format!("Cannot expand include! in {rel}"));
+            }
+        }
     }
-    sites
+    Ok(sites)
 }
 
 /// Ask rust-analyzer for the definitions of each site, in order.

@@ -46,7 +46,7 @@ struct PlanCrate {
     package: String,
     /// The crate name under which the other targets of the package see its library.
     own: String,
-    edition: Option<String>,
+    edition: crate::manifest::Edition,
     features: Vec<String>,
     proc_macro: bool,
     roots: Vec<PlanRoot>,
@@ -84,37 +84,54 @@ impl Files {
     }
 }
 
-/// The plan of the module files of the walk and the crates of the workspace.
+/// The plan of the module files of the walk, literal `include!` files, and workspace crates.
 pub(super) fn plan(
     workspace: &Workspace,
     modules: &[Module],
+    mut scanned: BTreeMap<String, Result<String, String>>,
     source: &mut SourceTree,
     (root, library): (&str, Option<&str>),
     limitations: &mut Vec<String>,
-) -> Plan {
-    let mut rels: Vec<&str> = modules.iter().map(|module| module.rel.as_str()).collect();
-    rels.sort_unstable();
-    rels.dedup();
-    let files = rels
-        .into_iter()
-        .filter_map(|rel| {
-            let text = source
-                .read(rel)
-                .and_then(|raw| String::from_utf8(raw).ok())?;
-            Some((rel.to_owned(), text))
-        })
-        .collect();
+) -> Result<Plan, String> {
+    use archkeel_source::paths::{dirname, join};
+    let mut includes = std::collections::BTreeSet::new();
+    for module in modules {
+        for path in &module.scan.includes {
+            let rel = path
+                .as_ref()
+                .and_then(|path| crate::paths::normalize(&join(dirname(&module.rel), path)))
+                .ok_or_else(|| format!("Cannot locate include! in {}", module.rel))?;
+            includes.insert(rel);
+        }
+    }
+    for rel in includes {
+        match scanned.get(&rel) {
+            Some(Ok(_)) => {}
+            Some(Err(reason)) => return Err(reason.clone()),
+            None => {
+                let text = crate::source::read_text(source, &rel)?;
+                scanned.insert(rel, Ok(text));
+            }
+        }
+    }
+    let mut files = Vec::with_capacity(scanned.len());
+    for (rel, result) in scanned {
+        match result {
+            Ok(text) => files.push((rel, text)),
+            Err(reason) => limitations.push(reason),
+        }
+    }
     let crates = workspace
         .crates
         .iter()
         .map(|krate| plan_crate(krate, workspace, limitations))
         .collect();
-    Plan {
+    Ok(Plan {
         root: root.to_owned(),
         library: library.map(str::to_owned),
         files,
         crates,
-    }
+    })
 }
 
 fn plan_crate(krate: &Crate, workspace: &Workspace, limitations: &mut Vec<String>) -> PlanCrate {
@@ -123,7 +140,7 @@ fn plan_crate(krate: &Crate, workspace: &Workspace, limitations: &mut Vec<String
         ident: krate.ident.clone(),
         package: manifest.package.clone(),
         own: crate::manifest::ident(manifest.lib_name.as_deref().unwrap_or(&manifest.package)),
-        edition: manifest.edition.clone(),
+        edition: manifest.edition,
         features: manifest.features.iter().cloned().collect(),
         proc_macro: manifest.proc_macro,
         roots: krate
@@ -187,7 +204,7 @@ pub(super) fn load(plan: &Plan) -> Result<Loaded, String> {
             };
             let id = graph.add_crate_root(
                 file,
-                edition(krate),
+                edition(krate)?,
                 Some(CrateDisplayName::from_canonical_name(&krate.ident)),
                 None,
                 crate_cfg(&cfg, krate),
@@ -339,13 +356,14 @@ fn crate_name(name: &str) -> CrateName {
     CrateName::normalize_dashes(name)
 }
 
-/// The edition as `Manifest::is_2015` reads it: anything else than 2018, 2021 or 2024 is 2015.
-fn edition(krate: &PlanCrate) -> Edition {
-    match krate.edition.as_deref() {
-        Some("2018") => Edition::Edition2018,
-        Some("2021") => Edition::Edition2021,
-        Some("2024") => Edition::Edition2024,
-        _ => Edition::Edition2015,
+fn edition(krate: &PlanCrate) -> Result<Edition, String> {
+    use crate::manifest::Edition as Rust;
+    match krate.edition {
+        Rust::Rust2015 => Ok(Edition::Edition2015),
+        Rust::Rust2018 => Ok(Edition::Edition2018),
+        Rust::Rust2021 => Ok(Edition::Edition2021),
+        Rust::Rust2024 => Ok(Edition::Edition2024),
+        Rust::Unknown => Err(format!("Unknown Rust edition for {}", krate.package)),
     }
 }
 

@@ -30,7 +30,7 @@ fn plan() -> Plan {
         "test": false,
         "files": files,
         "crates": [{
-            "ident": "app", "package": "app", "own": "app", "edition": "2021",
+            "ident": "app", "package": "app", "own": "app", "edition": crate::manifest::Edition::Rust2021,
             "features": [], "proc_macro": false, "dependencies": [],
             "roots": [{"rel": "src/lib.rs", "test": false, "library": true}]
         }]
@@ -42,7 +42,7 @@ fn plan() -> Plan {
 fn the_parallel_answers_are_the_serial_answers_in_order() {
     let loaded = load(&plan()).unwrap();
     let files = indexed(&loaded, &loaded.host.analysis()).unwrap();
-    let sites = written_sites(&loaded, &files);
+    let sites = written_sites(&loaded, &files).unwrap();
     assert_eq!(sites.len(), 16);
     let serial = resolve(&loaded.host.analysis(), &sites, &files).unwrap();
     assert_eq!(answers(&loaded).unwrap(), serial);
@@ -59,7 +59,7 @@ fn a_position_counts_characters_on_its_line() {
         "root": "/scan", "library": null, "test": false,
         "files": [["src/lib.rs", text]],
         "crates": [{
-            "ident": "app", "package": "app", "own": "app", "edition": "2021",
+            "ident": "app", "package": "app", "own": "app", "edition": crate::manifest::Edition::Rust2021,
             "features": [], "proc_macro": false, "dependencies": [],
             "roots": [{"rel": "src/lib.rs", "test": false, "library": true}]
         }]

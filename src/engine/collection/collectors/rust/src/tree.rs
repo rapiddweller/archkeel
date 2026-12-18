@@ -29,8 +29,7 @@ pub(crate) struct Module {
     pub target: String,
     /// A selected file is a child of this module.
     pub has_children: bool,
-    /// The first line of the file, trimmed at its end: the evidence of the file. The walk does
-    /// not keep the text, which only this line and `blank` need.
+    /// The first line of the file, trimmed at its end: the evidence of the file.
     pub first_line: String,
     pub blank: bool,
     pub scan: Scan,
@@ -58,6 +57,8 @@ impl Module {
 
 pub(crate) struct Walked {
     pub modules: Vec<Module>,
+    /// Navigation must use the same bytes as the syntax scan.
+    pub navigation_files: BTreeMap<String, Result<String, String>>,
     pub problems: Vec<Problem>,
     /// Source positions of module load problems for matching compiler coverage.
     pub missing_modules: BTreeMap<usize, Site>,
@@ -111,6 +112,7 @@ pub(crate) fn walk_sources(
 ) -> Walked {
     let mut walked = Walked {
         modules: Vec::new(),
+        navigation_files: BTreeMap::new(),
         problems: Vec::new(),
         missing_modules: BTreeMap::new(),
         claimed: BTreeSet::new(),
@@ -245,7 +247,7 @@ impl Walked {
             }
             let first = text.split('\n').next().unwrap_or("");
             self.modules.push(Module {
-                rel: file.rel,
+                rel: file.rel.clone(),
                 module: file.module,
                 crate_index: index,
                 target: target.to_owned(),
@@ -256,6 +258,9 @@ impl Walked {
                 gated: file.gated,
                 gates: file.gates,
             });
+            if self.code_index {
+                self.navigation_files.insert(file.rel, Ok(text));
+            }
         }
     }
 
@@ -291,11 +296,14 @@ impl Walked {
                 }
                 Some(text)
             }
+            Err(_) if file.test => None,
             Err(reason) => {
-                if !file.test {
-                    let file = file.rel.clone();
-                    self.problems.push(Problem { reason, file });
+                if self.code_index {
+                    self.navigation_files
+                        .insert(file.rel.clone(), Err(reason.clone()));
                 }
+                let file = file.rel.clone();
+                self.problems.push(Problem { reason, file });
                 None
             }
         }

@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Bind validated Rust compiler calls to exact written symbol receipts for Explorer.
+//! Bind Rust callers and validated compiler targets to exact symbol locations for Explorer.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -144,6 +144,19 @@ fn select(
     Selection { candidates, gaps }
 }
 
+fn written_caller(
+    module: &Module,
+    call: &crate::definitions::Call,
+    endpoints: &BTreeMap<Anchor<'_>, Option<Endpoint>>,
+) -> Option<Endpoint> {
+    let (name, site) = call.owner.as_ref()?;
+    let source = endpoints
+        .get(&(module.rel.as_str(), site.line, site.column, name.as_str()))?
+        .as_ref()?;
+    (source.module.as_str() == module.module && call.site.end_line <= source.body_end)
+        .then(|| source.clone())
+}
+
 impl Builder {
     pub(crate) fn code_index_calls(&mut self, modules: &[Module]) {
         let calls: BTreeSet<_> = self
@@ -153,40 +166,41 @@ impl Builder {
             .collect();
         let endpoints = self.definition_anchors();
         let Selection { candidates, gaps } = select(&calls, &endpoints);
-        drop(endpoints);
-
         let mut covered: BTreeSet<SiteKey<'_>> = BTreeSet::new();
         for found in &candidates {
             let at = &found.call.site;
             covered.insert((&at.file, at.line, at.column));
-            self.compiler_call(found);
         }
+        let mut written = Vec::new();
         for module in modules {
-            self.unresolved_code_calls(module, &covered, &gaps);
-        }
-        self.calls
-            .sort_by(|left, right| left.fact_id().cmp(right.fact_id()));
-    }
-
-    fn unresolved_code_calls(
-        &mut self,
-        module: &Module,
-        covered: &BTreeSet<SiteKey<'_>>,
-        gaps: &BTreeMap<(String, i64, i64), Gap>,
-    ) {
-        let known = |site: &Site| covered.contains(&(module.rel.as_str(), site.line, site.column));
-        let gap = |site: &Site| {
-            gaps.get(&(module.rel.clone(), site.line, site.column))
-                .copied()
-        };
-        for call in module.scan.call_sites() {
-            if !known(&call.site) && !call.callee.as_ref().is_some_and(known) {
+            let file = module.rel.as_str();
+            let known = |site: &Site| covered.contains(&(file, site.line, site.column));
+            let gap = |site: &Site| {
+                gaps.get(&(module.rel.clone(), site.line, site.column))
+                    .copied()
+            };
+            for call in module
+                .scan
+                .call_sites()
+                .iter()
+                .filter(|call| !known(&call.site) && !call.callee.as_ref().is_some_and(known))
+            {
                 let cause = gap(&call.site)
                     .or_else(|| call.callee.as_ref().and_then(gap))
                     .unwrap_or(Gap::NoEvidence);
-                self.unresolved_code_call(module, call, cause);
+                let caller = written_caller(module, call, &endpoints);
+                written.push((module, call, cause, caller));
             }
         }
+        drop(endpoints);
+        for found in &candidates {
+            self.compiler_call(found);
+        }
+        for (module, call, cause, caller) in written {
+            self.unresolved_code_call(module, call, cause, caller);
+        }
+        self.calls
+            .sort_by(|left, right| left.fact_id().cmp(right.fact_id()));
     }
 
     pub(crate) fn definition_anchors(&self) -> BTreeMap<Anchor<'_>, Option<Endpoint>> {
@@ -292,14 +306,21 @@ impl Builder {
         module: &Module,
         call: &crate::definitions::Call,
         cause: Gap,
+        caller: Option<Endpoint>,
     ) {
+        let source = caller
+            .as_ref()
+            .map_or(&module.module, |owner| &owner.qualified);
         let mut data = CallData::new(
             call.expression.clone(),
-            (ModuleName::new(&module.module), module.module.clone()),
+            (ModuleName::new(&module.module), source.clone()),
             Status::Unresolved,
             Vec::new(),
         );
         data.source_file = Some(module.rel.clone());
+        if let Some(owner) = &caller {
+            data.source_definition_id = Nullable::Value(owner.id.clone());
+        }
         data.reason = Some(cause.reason().to_owned());
         let evidence = self.cite_span(&module.rel, &call.site);
         self.calls.push(Record {
@@ -307,7 +328,7 @@ impl Builder {
             evidence_class: EvidenceClass::Fact,
             area: Area::Source,
             title: format!("Unresolved call to {}", call.expression),
-            subjects: vec![module.module.clone()],
+            subjects: vec![source.clone()],
             evidence_ids: vec![evidence],
             fact_ids: Vec::new(),
             data: CallFact::Calls(data),

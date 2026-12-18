@@ -139,7 +139,7 @@ pub(crate) fn registry(
     let Some(krate) = workspace
         .crates
         .get(module.crate_index)
-        .filter(|c| !c.manifest.legacy())
+        .filter(|c| c.manifest.has_extern_prelude())
     else {
         return false;
     };
@@ -179,7 +179,10 @@ fn modeled<'k>(
     usage: &Usage,
 ) -> Option<(&'k str, &'static Known)> {
     let module = local.module;
-    if !usage.complete || krate.manifest.legacy() || !module.scan.extern_crates.is_empty() {
+    if !usage.complete
+        || !krate.manifest.has_extern_prelude()
+        || !module.scan.extern_crates.is_empty()
+    {
         return None;
     }
     let glob = local.globs.iter().any(|r| {

@@ -258,20 +258,11 @@ impl Workspace {
         namespace: &str,
     ) {
         let above = workspace_manifest(source, tables, dir);
-        let dependencies = above
-            .as_ref()
-            .map(|above| manifest::workspace_dependencies(&above.table))
-            .unwrap_or_default();
+        let workspace = above.as_ref().map(|above| &above.table);
         let workspace_dir = above.as_ref().map(|above| above.dir.as_str());
-        let Some(mut read) = manifest::read(&parsed.table, &dependencies, (dir, workspace_dir))
-        else {
+        let Some(read) = manifest::read(&parsed.table, workspace, (dir, workspace_dir)) else {
             return;
         };
-        if read.edition.is_none() {
-            read.edition = above
-                .as_ref()
-                .and_then(|above| manifest::workspace_edition(&above.table));
-        }
         let registry = crate::registry::read(
             source,
             (dir, &parsed.table),

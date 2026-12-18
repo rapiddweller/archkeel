@@ -132,8 +132,7 @@ pub(crate) struct Manifest {
     pub features: BTreeSet<String>,
     /// Only Cargo evidence can identify which features the production scan can omit.
     pub declares_test_features: bool,
-    /// `package.edition`; `None` for `edition.workspace = true` until the workspace gives it.
-    pub edition: Option<String>,
+    pub edition: Edition,
     pub proc_macro: bool,
 }
 
@@ -144,10 +143,11 @@ impl Manifest {
             .filter(move |entry| !production || entry.kind != Kind::Dev)
     }
 
-    /// Edition 2015, also when the manifest names no edition or one that is not known: a `use`
-    /// path or a `::` path starts at the crate root there.
-    pub(crate) fn legacy(&self) -> bool {
-        !matches!(self.edition.as_deref(), Some("2018" | "2021" | "2024"))
+    pub(crate) fn has_extern_prelude(&self) -> bool {
+        matches!(
+            self.edition,
+            Edition::Rust2018 | Edition::Rust2021 | Edition::Rust2024
+        )
     }
 }
 
@@ -172,9 +172,39 @@ pub(crate) fn workspace_dependencies(table: &Table) -> Table {
         .unwrap_or_default()
 }
 
-/// `[workspace.package] edition` of a workspace manifest.
-pub(crate) fn workspace_edition(table: &Table) -> Option<String> {
-    text(table, &["workspace", "package", "edition"]).map(str::to_owned)
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ::serde::Serialize, ::serde::Deserialize)]
+pub(crate) enum Edition {
+    Rust2015,
+    Rust2018,
+    Rust2021,
+    Rust2024,
+    Unknown,
+}
+
+fn edition(table: &Table, workspace: Option<&Table>, unknown: &mut Vec<String>) -> Edition {
+    let Some(value) = get(table, &["package", "edition"]) else {
+        return Edition::Rust2015;
+    };
+    let inherited = get(table, &["package", "edition", "workspace"]) == Some(&Value::Boolean(true));
+    let year = if inherited {
+        workspace.and_then(|table| text(table, &["workspace", "package", "edition"]))
+    } else {
+        value.text()
+    };
+    match year {
+        Some("2015") => Edition::Rust2015,
+        Some("2018") => Edition::Rust2018,
+        Some("2021") => Edition::Rust2021,
+        Some("2024") => Edition::Rust2024,
+        _ => {
+            unknown.push(match year {
+                Some(year) => format!("Unsupported Rust edition: {year}"),
+                None if inherited => "Missing workspace.package.edition".to_owned(),
+                None => "Invalid package.edition".to_owned(),
+            });
+            Edition::Unknown
+        }
+    }
 }
 
 pub(crate) fn is_workspace(table: &Table) -> bool {
@@ -185,7 +215,7 @@ pub(crate) fn is_workspace(table: &Table) -> bool {
 /// `dir` is the directory of the manifest and `workspace_dir` the one of its workspace manifest.
 pub(crate) fn read(
     table: &Table,
-    workspace: &Table,
+    workspace: Option<&Table>,
     (dir, workspace_dir): (&str, Option<&str>),
 ) -> Option<Manifest> {
     let package = text(table, &["package", "name"])?.to_owned();
@@ -195,6 +225,8 @@ pub(crate) fn read(
     let mut dependencies = BTreeMap::new();
     let mut declared = Vec::new();
     let mut unknown = unknown_tables(table);
+    let edition = edition(table, workspace, &mut unknown);
+    let shared = workspace.map(workspace_dependencies).unwrap_or_default();
     let (mut local, mut remote) = (BTreeSet::new(), BTreeSet::new());
     let mut paths: BTreeMap<String, Destination> = BTreeMap::new();
     for (name, value, kind) in dependency_entries(table) {
@@ -203,9 +235,9 @@ pub(crate) fn read(
                 "A dependency has a form that the reader does not know: {name}"
             ));
         }
-        let package = package_of(name, value, workspace);
+        let package = package_of(name, value, &shared);
         let key = ident(name);
-        match locality(value, workspace.get(name)) {
+        match locality(value, shared.get(name)) {
             Locality::Local => local.insert(key.clone()),
             Locality::Remote => remote.insert(key.clone()),
             Locality::Missing => {
@@ -216,7 +248,7 @@ pub(crate) fn read(
             }
         };
         let destination =
-            dependency_dir(value, workspace.get(name), (dir, workspace_dir)).map(Destination::Dir);
+            dependency_dir(value, shared.get(name), (dir, workspace_dir)).map(Destination::Dir);
         if let Some(previous) = dependencies.insert(key.clone(), package.clone()) {
             if previous != package || paths.get(&key) != destination.as_ref() {
                 local.insert(key.clone());
@@ -251,7 +283,7 @@ pub(crate) fn read(
         features,
         declares_test_features: get(table, &["package", "metadata", "archkeel", "test-features"])
             .is_some(),
-        edition: text(table, &["package", "edition"]).map(str::to_owned),
+        edition,
         proc_macro: get(table, &["lib", "proc-macro"]) == Some(&Value::Boolean(true)),
     })
 }

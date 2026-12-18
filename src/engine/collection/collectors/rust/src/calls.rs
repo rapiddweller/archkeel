@@ -109,7 +109,11 @@ impl Builder {
         let owner = methods
             .as_ref()
             .map(|(source, _)| source.name.clone())
-            .or_else(|| call.owner.as_ref().map(|name| format!("{scope}.{name}")));
+            .or_else(|| {
+                call.owner
+                    .as_ref()
+                    .map(|(name, _)| format!("{scope}.{name}"))
+            });
         let source = methods.as_ref().map(|(source, _)| source).or_else(|| {
             owner
                 .as_ref()
