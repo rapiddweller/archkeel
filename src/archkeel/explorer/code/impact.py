@@ -12,6 +12,7 @@ from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import Literal, overload
 
 from ...exchange.core_binding import ProjectRoot
 from ..records.filters import text_arg
@@ -111,6 +112,7 @@ class _Pair:
     after: _Side
     diff: ImpactSnapshot
     metadata: Row
+    checked_at: str | None = None
 
 
 class _CodeAnalysis:
@@ -138,11 +140,18 @@ class _CodeAnalysis:
         """Release the active code index with the MCP connection."""
         self._lease.close()
 
-    def _identity(self) -> SnapshotIdentity:
-        identity = current_identity(self.project, self.binary, discovery=True, system=self.system)
+    def _identity(self, *, cached: bool = False) -> tuple[SnapshotIdentity, str | None]:
+        identity, checked_at = current_identity(
+            self.project,
+            self.binary,
+            discovery=True,
+            system=self.system,
+            cached=cached,
+            include_checked_at=True,
+        )
         if identity is None:
             raise ValueError("cannot establish the current source identity")
-        return identity
+        return identity, checked_at
 
     def _staged_index(
         self,
@@ -168,10 +177,25 @@ class _CodeAnalysis:
         self._comparison[side] = mode, revision, path
         return path
 
-    def current(self, identity: SnapshotIdentity | None = None) -> Path:
+    @overload
+    def current(self, identity: SnapshotIdentity | None = None) -> Path: ...
+
+    @overload
+    def current(
+        self, identity: SnapshotIdentity | None = None, *, include_checked_at: Literal[True]
+    ) -> tuple[Path, str | None]: ...
+
+    def current(
+        self, identity: SnapshotIdentity | None = None, *, include_checked_at: bool = False
+    ) -> Path | tuple[Path, str | None]:
         """Reuse only an index whose inputs still match the selected worktree."""
-        if self._active and self._active[0] == (identity or self._identity()):
-            return self._active[1]
+        if self._active is not None:
+            if identity is None:
+                current_id, checked_at = self._identity(cached=True)
+            else:
+                current_id, checked_at = identity, None
+            if self._active[0] == current_id:
+                return (self._active[1], checked_at) if include_checked_at else self._active[1]
         with ExitStack() as lease:
             path, built = prepare_code_index(
                 self.project, self.binary, lease, cache=self._cache, system=self.system
@@ -182,6 +206,9 @@ class _CodeAnalysis:
             self._lease = lease.pop_all()
             self._active = built, path
             previous.close()
+            if include_checked_at:
+                _, checked_at = self._identity(cached=True)
+                return path, checked_at
             return path
 
     @contextmanager
@@ -203,7 +230,7 @@ class _CodeAnalysis:
     def _pair(
         self, mode: str, target: str | None, head: str | None, commit: str | None
     ) -> Iterator[_Pair]:
-        start = self._identity() if mode != ImpactMode.MR else None
+        start, checked_at = self._identity() if mode != ImpactMode.MR else (None, None)
         with self._diff(mode, target, head, commit) as diff, ExitStack() as lease:
             sides: Row = {}
             if mode == ImpactMode.LOCAL and stage_local_lock(diff):
@@ -243,8 +270,9 @@ class _CodeAnalysis:
                 _Side(diff.after_id, comparisons[1][2], after_db),
                 diff,
                 sides,
+                checked_at,
             )
-            if start is not None and start != self._identity():
+            if start is not None and start != self._identity()[0]:
                 raise ValueError("worktree changed during the comparison")
 
     def _bound(self, handle: str) -> Path:
@@ -266,6 +294,7 @@ class _CodeAnalysis:
         """Share Git materialisation, publication, and source checks with impact."""
         with ExitStack() as lease:
             metadata: Row = {}
+            checked_at: str | None = None
             if mode == _SNAPSHOT:
                 left, right = self._bound(base), self._bound(target)
             elif mode == _REPOSITORY:
@@ -296,18 +325,26 @@ class _CodeAnalysis:
                 metadata.update(
                     base_revision=pair.before.revision, target_revision=pair.after.revision
                 )
+                checked_at = pair.checked_at
             if mode in (_SNAPSHOT, _REPOSITORY):
                 a, b = (lease.enter_context(open_snapshot(path)) for path in (left, right))
             else:
                 a, b = pair.before.db, pair.after.db
             result = compare(a, b, kinds, paths)
-            if mode == _REPOSITORY and (
-                current_identity(project, self.binary, discovery=True, system=self.system)
-                != peer_id
-                or self._identity() != _snapshot(b)
-            ):
-                raise ValueError("worktree changed during the comparison")
-            return result | metadata | {"mode": mode, "base": left.stem, "target": right.stem}
+            if mode == _REPOSITORY:
+                peer_now = current_identity(
+                    project, self.binary, discovery=True, system=self.system
+                )
+                worktree_now, checked_at = self._identity()
+                if peer_now != peer_id or worktree_now != _snapshot(b):
+                    raise ValueError("worktree changed during the comparison")
+            checked = {"freshness_checked_at": checked_at} if checked_at is not None else {}
+            return (
+                result
+                | metadata
+                | checked
+                | {"mode": mode, "base": left.stem, "target": right.stem}
+            )
 
     def impact(
         self,
@@ -377,4 +414,7 @@ class _CodeAnalysis:
                     }
                     for change in changes
                 )
-            return {"mode": mode, "files": len(changes), "items": rows, **sides}
+            checked = (
+                {"freshness_checked_at": pair.checked_at} if pair.checked_at is not None else {}
+            )
+            return {"mode": mode, "files": len(changes), "items": rows, **sides, **checked}

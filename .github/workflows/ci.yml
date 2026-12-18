@@ -196,6 +196,9 @@ jobs:
   # AD-317, AD-436: build, install and run each platform wheel on its target.
   native-wheels:
     uses: ./.github/workflows/native-wheels.yml
+    with:
+      # #2911: non-blocking until 10 consecutive green runs on main; Full and Release stay blocking (AD-476).
+      allow_windows_failure: true
 
   check:
     name: All checks passed

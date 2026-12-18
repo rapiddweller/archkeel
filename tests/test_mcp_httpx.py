@@ -304,6 +304,7 @@ def test_httpx_source_acceptance(tmp_path: Path, release_core: Path) -> None:
                 config.write_text(
                     '[scan]\nlanguage="python"\nroots=["httpx"]\nnamespace="httpx"\npython="3.11"\n'
                 )
+                await asyncio.sleep(2.05)
                 package, scoped = await _pages(client, "code_search", text="", scope="tests")
                 assert {row["name"] for row in scoped} == expect_inventory
                 assert package["coverage"]["test_definitions"] == len(scoped)
