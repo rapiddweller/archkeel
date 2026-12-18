@@ -180,6 +180,68 @@ pub(super) fn parts_run(
     evaluated.publish(clock, true).map_err(Into::into)
 }
 
+pub(crate) fn parts_evaluated(
+    request: &ScanRequest,
+    identity: &Identity<'_>,
+    clock: Option<&PhaseClock>,
+) -> Result<crate::dual_run::EvaluatedScan, crate::refusal::Error> {
+    let preparing = clock.map(PhaseClock::now);
+    let (usable, prepared) = prepare_system_parts(request, identity)
+        .map_err(|reason| crate::refusal::Error::Request(format!("system: {reason}")))?;
+    let mut prepare_total = PhaseClock::elapsed(clock, preparing);
+    let mut producer_prepare_total = Duration::ZERO;
+    let mut collect_total = Duration::ZERO;
+    let mut validate_total = Duration::ZERO;
+    let mut scans = Vec::with_capacity(prepared.len());
+    for (part_id, collector) in prepared {
+        let scanned = collector
+            .collect(clock, request.explorer)
+            .map_err(crate::refusal::Error::Refused)?;
+        prepare_total += scanned.prepared;
+        producer_prepare_total += scanned.producer_prepared;
+        collect_total += scanned.collected;
+        validate_total += scanned.validated;
+        scans.push((part_id, scanned));
+    }
+    let mut scans = scans.into_iter();
+    let Some((primary_id, primary)) = scans.next() else {
+        return Err(crate::refusal::Error::Request(
+            "system: the contract tree holds no part".to_owned(),
+        ));
+    };
+    let preparing_others = clock.map(PhaseClock::now);
+    let shared_file_sizes = Arc::new(scan_contracts::file_sizes(&primary, &usable, MAX_BYTES));
+    let others: Vec<ExtraPart> = scans
+        .map(|(id, scanned)| {
+            extra_part(
+                request,
+                id,
+                scanned,
+                &usable,
+                Arc::clone(&shared_file_sizes),
+            )
+        })
+        .collect();
+    prepare_total += PhaseClock::elapsed(clock, preparing_others);
+    let mut evaluated = decide(
+        primary,
+        (usable, 0),
+        request,
+        Some((primary_id, others)),
+        Some(shared_file_sizes),
+        clock,
+    )?;
+    evaluated.timings.prepare += prepare_total;
+    evaluated.timings.prepare_repo = evaluated
+        .timings
+        .prepare
+        .saturating_sub(producer_prepare_total);
+    evaluated.timings.prepare_producer = producer_prepare_total;
+    evaluated.timings.collect += collect_total;
+    evaluated.timings.validate += validate_total;
+    Ok(evaluated)
+}
+
 /// A further part: its reply, the settings that its trust decided, and the request that the core
 /// derived for it. Reuses the shared `Arc<FileSizeInventory>` without re-measuring file sizes.
 fn extra_part(

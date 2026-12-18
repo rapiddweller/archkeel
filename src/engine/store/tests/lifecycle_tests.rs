@@ -12,9 +12,9 @@ use std::time::Duration;
 
 use archkeel_facts::identity::sha256_hex;
 use archkeel_store::{
-    lease_path, probe_store, write_base_store, ArtifactKind, BaseStoreInput, LayerKind,
-    ProbeOutcome, SnapshotMeta, StoreError, StoreIdentityCheck, StorePlan, BUILDING_PREFIX,
-    CURRENT_STORE_FORMAT,
+    lease_path, probe_store, write_base_store, ArtifactKind, BaseStoreInput, BaseTables, LayerKind,
+    ProbeOutcome, SnapshotMeta, StoreError, StoreIdentityCheck, StorePlan, StoreReceipt,
+    BUILDING_PREFIX, CURRENT_STORE_FORMAT,
 };
 use rusqlite::Connection;
 
@@ -72,6 +72,21 @@ fn sample_meta<'a>(ev: &'a str, dec: Option<&'a str>, code: Option<&'a str>) -> 
         system_name: Some("System"),
         limitations_recorded: true,
     }
+}
+
+fn write_empty_base(
+    plan: &StorePlan,
+    ev: &str,
+    dec: Option<&str>,
+) -> Result<StoreReceipt, StoreError> {
+    let empty = BaseTables::default();
+    write_base_store(
+        plan,
+        BaseStoreInput {
+            meta: sample_meta(ev, dec, None),
+            tables: &empty,
+        },
+    )
 }
 
 fn acquire_shared_lease(store_path: &Path) -> Result<Connection, Box<dyn std::error::Error>> {
@@ -153,6 +168,7 @@ fn probe_store_rejects_missing_empty_corrupt_wrong_version_incomplete_and_mismat
         &plan,
         BaseStoreInput {
             meta: sample_meta(&ev, Some(&dec), None),
+            tables: &BaseTables::default(),
         },
     )
     .expect("write valid base");
@@ -203,6 +219,7 @@ fn failed_build_and_crash_cleanup_leave_zero_building_files() {
         &plan,
         BaseStoreInput {
             meta: sample_meta(&ev, Some(&dec), None),
+            tables: &BaseTables::default(),
         },
     )
     .expect_err("page budget failure must abort publication");
@@ -248,6 +265,7 @@ fn rejects_store_plan_with_mismatched_cache_root_or_repo_hash() {
             &bad_path_plan,
             BaseStoreInput {
                 meta: sample_meta(&dec, Some(&dec), None),
+                tables: &BaseTables::default(),
             },
         )
         .expect_err("write must validate final_path"),
@@ -294,13 +312,7 @@ fn eviction_skips_leased_store_and_evicts_oldest_unleased_store() {
         &format!("{key_a}.sqlite3"),
         16 << 20,
     );
-    let receipt_a = write_base_store(
-        &plan_a,
-        BaseStoreInput {
-            meta: sample_meta(&ev, Some(&key_a), None),
-        },
-    )
-    .expect("write store_a");
+    let receipt_a = write_empty_base(&plan_a, &ev, Some(&key_a)).expect("write store_a");
     thread::sleep(Duration::from_millis(20));
 
     let plan_b = plan_for(
@@ -309,13 +321,7 @@ fn eviction_skips_leased_store_and_evicts_oldest_unleased_store() {
         &format!("{key_b}.sqlite3"),
         16 << 20,
     );
-    let receipt_b = write_base_store(
-        &plan_b,
-        BaseStoreInput {
-            meta: sample_meta(&ev, Some(&key_b), None),
-        },
-    )
-    .expect("write store_b");
+    let receipt_b = write_empty_base(&plan_b, &ev, Some(&key_b)).expect("write store_b");
     thread::sleep(Duration::from_millis(20));
 
     let _lease_a = acquire_shared_lease(&plan_a.final_path).expect("acquire lease");
@@ -327,13 +333,8 @@ fn eviction_skips_leased_store_and_evicts_oldest_unleased_store() {
         max_generation_bytes: tight_budget,
         ..plan_a.clone()
     };
-    let receipt_c = write_base_store(
-        &plan_c,
-        BaseStoreInput {
-            meta: sample_meta(&ev, Some(&key_c), None),
-        },
-    )
-    .expect("write store_c under tight budget");
+    let receipt_c =
+        write_empty_base(&plan_c, &ev, Some(&key_c)).expect("write store_c under tight budget");
 
     assert!(
         plan_a.final_path.exists(),
@@ -361,13 +362,7 @@ fn eviction_returns_budget_exhausted_when_all_existing_stores_are_leased() {
         &format!("{key_a}.sqlite3"),
         16 << 20,
     );
-    let receipt_a = write_base_store(
-        &plan_a,
-        BaseStoreInput {
-            meta: sample_meta(&ev, Some(&key_a), None),
-        },
-    )
-    .expect("write store_a");
+    let receipt_a = write_empty_base(&plan_a, &ev, Some(&key_a)).expect("write store_a");
     let _lease_a = acquire_shared_lease(&plan_a.final_path).expect("acquire lease");
 
     let plan_b = StorePlan {
@@ -376,13 +371,8 @@ fn eviction_returns_budget_exhausted_when_all_existing_stores_are_leased() {
         max_generation_bytes: receipt_a.bytes + 4096,
         ..plan_a.clone()
     };
-    let err = write_base_store(
-        &plan_b,
-        BaseStoreInput {
-            meta: sample_meta(&ev, Some(&key_b), None),
-        },
-    )
-    .expect_err("must refuse when leased store fills budget");
+    let err = write_empty_base(&plan_b, &ev, Some(&key_b))
+        .expect_err("must refuse when leased store fills budget");
     assert!(matches!(err, StoreError::BudgetExhausted(_)));
     assert!(plan_a.final_path.exists());
     assert!(!plan_b.final_path.exists());
@@ -401,14 +391,7 @@ fn concurrent_writers_serialize_under_builder_and_publisher_locks() {
             let p = plan.clone();
             let ev_ref = &ev;
             let dec_ref = &dec;
-            scope.spawn(move || {
-                write_base_store(
-                    &p,
-                    BaseStoreInput {
-                        meta: sample_meta(ev_ref, Some(dec_ref), None),
-                    },
-                )
-            });
+            scope.spawn(move || write_empty_base(&p, ev_ref, Some(dec_ref)));
         }
     });
 
@@ -423,4 +406,69 @@ fn concurrent_writers_serialize_under_builder_and_publisher_locks() {
         probe_store(&plan, &check).expect("probe after concurrent writes"),
         ProbeOutcome::Hit { .. }
     ));
+}
+
+#[test]
+fn overwriting_existing_store_does_not_double_count_against_cache_budget() {
+    let tmp = TempRoot::new("overwrite-budget").expect("create temp dir");
+    let repo_hash = "7".repeat(64);
+    let ev_old = "1".repeat(64);
+    let ev_new = "2".repeat(64);
+    let dec = "c".repeat(64);
+
+    let initial_plan = plan_for(tmp.path(), &repo_hash, &format!("{dec}.sqlite3"), 16 << 20);
+    let first = write_empty_base(&initial_plan, &ev_old, Some(&dec)).expect("write initial store");
+
+    // Tight budget permits one store (`first.bytes + 4096`) but not two copies (`2 * first.bytes`).
+    let tight_plan = StorePlan {
+        max_cache_bytes: first.bytes + 4096,
+        max_generation_bytes: first.bytes + 4096,
+        ..initial_plan
+    };
+    let second = write_empty_base(&tight_plan, &ev_new, Some(&dec))
+        .expect("overwrite must subtract existing final_path size");
+    assert_eq!(second.reclaimed_bytes, 0);
+    assert!(tight_plan.final_path.exists());
+}
+
+#[test]
+fn eviction_budget_exhausted_does_not_delete_earlier_unleased_stores() {
+    let tmp = TempRoot::new("non-destructive-evict").expect("create temp dir");
+    let repo_hash = "8".repeat(64);
+    let ev = "0".repeat(64);
+    let key_a = "a".repeat(64);
+    let key_b = "b".repeat(64);
+    let key_c = "c".repeat(64);
+
+    let plan_a = plan_for(
+        tmp.path(),
+        &repo_hash,
+        &format!("{key_a}.sqlite3"),
+        16 << 20,
+    );
+    let receipt_a = write_empty_base(&plan_a, &ev, Some(&key_a)).expect("write unleased store_a");
+
+    let plan_b = StorePlan {
+        final_path: tmp.path().join(&repo_hash).join(format!("{key_b}.sqlite3")),
+        ..plan_a.clone()
+    };
+    let receipt_b = write_empty_base(&plan_b, &ev, Some(&key_b)).expect("write leased store_b");
+    let _lease_b = acquire_shared_lease(&plan_b.final_path).expect("hold shared lease on store_b");
+
+    // Budget allows store_b + half of store_a, so evicting only store_a is still insufficient.
+    let plan_c = StorePlan {
+        final_path: tmp.path().join(&repo_hash).join(format!("{key_c}.sqlite3")),
+        max_cache_bytes: receipt_b.bytes + (receipt_a.bytes / 2),
+        max_generation_bytes: 16 << 20,
+        ..plan_a.clone()
+    };
+    let err = write_empty_base(&plan_c, &ev, Some(&key_c))
+        .expect_err("insufficient reclaimable bytes must fail cleanly");
+    assert!(matches!(err, StoreError::BudgetExhausted(_)));
+    assert!(
+        plan_a.final_path.exists(),
+        "unleased store_a must stay intact when BudgetExhausted fires"
+    );
+    assert!(plan_b.final_path.exists());
+    assert!(!plan_c.final_path.exists());
 }

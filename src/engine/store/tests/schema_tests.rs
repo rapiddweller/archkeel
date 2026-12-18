@@ -10,7 +10,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use archkeel_store::{
     schema_python_module, write_base_store, write_code_store, ArtifactKind, BaseStoreInput,
-    CodeStoreInput, SnapshotMeta, StoreError, StorePlan, CURRENT_STORE_FORMAT,
+    BaseTables, CodeStoreInput, ElementRow, GapRow, LocationRow, RelationEvidenceRow, RelationRow,
+    SnapshotMeta, SourceFileRow, StoreError, StorePlan, SystemMapEdgeRow, VerificationSummaryRow,
+    CURRENT_STORE_FORMAT,
 };
 use rusqlite::Connection;
 
@@ -102,6 +104,7 @@ fn write_sample_stores(
                 system_name: Some("Archkeel"),
                 limitations_recorded: true,
             },
+            tables: &BaseTables::default(),
         },
     )?;
     write_code_store(
@@ -244,4 +247,146 @@ fn base_and_code_stores_create_bounded_schema_without_frame_and_support_attach()
     .expect("attach code store");
     assert_code_tables_present(&conn).expect("verify code tables");
     seed_and_verify_union(&conn).expect("verify union across attached code store");
+}
+
+fn sample_base_tables() -> BaseTables {
+    BaseTables {
+        verification_summary: Some(VerificationSummaryRow {
+            kind: "verification".to_owned(),
+            mode: "system".to_owned(),
+            status: "PASS".to_owned(),
+            exit_code: 0,
+            ..VerificationSummaryRow::default()
+        }),
+        gap: vec![GapRow {
+            id: "gap:1".to_owned(),
+            kind: "unresolved".to_owned(),
+            rule: Some("R1".to_owned()),
+            subject: "src/lib.rs".to_owned(),
+            reason: "missing".to_owned(),
+            at: Some("src/lib.rs:10".to_owned()),
+            part: None,
+            body_json: "{}".to_owned(),
+        }],
+        system_map_edge: vec![SystemMapEdgeRow {
+            seq: 0,
+            source: "component:a".to_owned(),
+            target: Some("component:b".to_owned()),
+            kind: "import".to_owned(),
+            resolution: "local".to_owned(),
+            count: 3,
+            aggregate: true,
+            relation_id: String::new(),
+            aggregate_id: "agg-1".to_owned(),
+            origin: Some("module".to_owned()),
+            source_name: Some("A".to_owned()),
+            target_name: Some("B".to_owned()),
+        }],
+        source_file: vec![SourceFileRow {
+            file_id: 1,
+            path: "src/lib.rs".to_owned(),
+            digest: Some("abc".to_owned()),
+            status: Some("indexed".to_owned()),
+            reason: None,
+        }],
+        location: vec![LocationRow {
+            loc_id: 1,
+            ref_id: "ref-1".to_owned(),
+            file_id: 1,
+            line: 10,
+            end_line: Some(12),
+            col: Some(4),
+        }],
+        element: vec![ElementRow {
+            id: "module:a".to_owned(),
+            name: "a".to_owned(),
+            kind: "module".to_owned(),
+            parent: "component:a".to_owned(),
+            source_loc_id: Some(1),
+            body: "{}".to_owned(),
+            ..ElementRow::default()
+        }],
+        relation: vec![RelationRow {
+            id: "relation:import:1".to_owned(),
+            source: "module:a".to_owned(),
+            target: Some("module:b".to_owned()),
+            kind: "import".to_owned(),
+            loc_id: Some(1),
+            count: 1,
+            evidence_count: 1,
+            source_name: Some("a".to_owned()),
+            target_name: Some("b".to_owned()),
+            body: "{}".to_owned(),
+            ..RelationRow::default()
+        }],
+        relation_evidence: vec![RelationEvidenceRow {
+            relation_id: "relation:import:1".to_owned(),
+            seq: 0,
+            loc_id: 1,
+            role: Some("site".to_owned()),
+            part: None,
+        }],
+        ..BaseTables::default()
+    }
+}
+
+#[test]
+fn write_base_store_persists_typed_rows_and_relational_locations() {
+    let tmp = TempRoot::new("base-rows").expect("create temp root");
+    let ev_key = "1".repeat(64);
+    let dec_key = "2".repeat(64);
+    let repo_hash = "3".repeat(64);
+    let base_path = tmp
+        .path()
+        .join(&repo_hash)
+        .join(format!("{dec_key}.sqlite3"));
+    let plan = StorePlan {
+        cache_root: tmp.path().to_path_buf(),
+        repo_hash: repo_hash.clone(),
+        final_path: base_path.clone(),
+        max_cache_bytes: 64 * 1024 * 1024,
+        max_generation_bytes: 32 * 1024 * 1024,
+    };
+    let tables = sample_base_tables();
+    write_base_store(
+        &plan,
+        BaseStoreInput {
+            meta: SnapshotMeta {
+                artifact_kind: ArtifactKind::Verification,
+                evidence_key: &ev_key,
+                decision_key: Some(&dec_key),
+                code_key: None,
+                compiler_evidence_key: Some("comp-1"),
+                eval_build: Some("eval-1"),
+                root: "/repo",
+                contract_revision: Some("rev-1"),
+                contract_digest: Some("cdig-1"),
+                built_at_head: Some("0123456789abcdef"),
+                built_dirty: Some(false),
+                system_id: Some("sys"),
+                system_name: Some("Sys"),
+                limitations_recorded: true,
+            },
+            tables: &tables,
+        },
+    )
+    .expect("write populated base store");
+
+    let conn = Connection::open(&base_path).expect("open base store");
+    let (status, target_name, path, edge_count): (String, String, String, i64) = conn
+        .query_row(
+            "SELECT vs.status, r.target_name, sf.path, sme.count \
+             FROM verification_summary vs \
+             JOIN relation r ON r.id = 'relation:import:1' \
+             JOIN location l ON l.loc_id = r.loc_id \
+             JOIN source_file sf ON sf.file_id = l.file_id \
+             JOIN system_map_edge sme ON sme.seq = 0",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        )
+        .expect("query populated tables");
+    assert_eq!(status, "PASS");
+    assert_eq!(target_name, "b");
+    assert_eq!(path, "src/lib.rs");
+    assert_eq!(edge_count, 3);
 }

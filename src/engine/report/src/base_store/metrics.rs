@@ -1,0 +1,296 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! Line counts, module measures, and metric hints for Base element rows.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use archkeel_store::{ElementRow, STRIPPED_BODY_FIELDS};
+use serde_json::{json, Map, Value};
+
+pub(crate) use super::location_index::array_objs;
+use super::location_index::{opt_text, record_key, text_or, LocationIndex};
+
+pub(crate) type MeasureMap = BTreeMap<(String, String), Map<String, Value>>;
+pub(crate) type FileFields = (Vec<(String, Value)>, Option<i64>);
+
+const ELEMENT_EXTRA_STRIP: &[&str] = &[
+    "name",
+    "parent",
+    "part",
+    "language",
+    "path",
+    "fact_id",
+    "source_loc_id",
+    "body_end_line",
+    "is_test",
+    "layer",
+    "ownership",
+    "qualified_name",
+    "declaration_evidence",
+];
+
+pub(crate) struct BuiltGraphContext {
+    pub(crate) elements: Vec<ElementRow>,
+    pub(crate) elem_meta: BTreeMap<String, (String, String)>,
+    pub(crate) elem_index_by_id_path: BTreeMap<(String, String), usize>,
+    pub(crate) module_fact_ids: BTreeMap<String, Option<String>>,
+}
+
+pub(crate) fn resolve_module_endpoint(
+    name: &str,
+    part: Option<&str>,
+    file: Option<&Value>,
+    module_fact_ids: &BTreeMap<String, Option<String>>,
+) -> Result<Option<String>, String> {
+    if name.is_empty() {
+        return Ok(None);
+    }
+    let key = record_key("module", name, part)?;
+    let Some(file_val) = file.filter(|v| !v.is_null()) else {
+        return Ok(Some(key));
+    };
+    if file_val.is_string() {
+        return Ok(None);
+    }
+    let Some(obj) = file_val.as_object() else {
+        return Ok(None);
+    };
+    if obj.get("kind").and_then(Value::as_str) != Some("observed") {
+        return Ok(None);
+    }
+    let fid = obj.get("id").and_then(Value::as_str);
+    let expected = module_fact_ids.get(&key).and_then(Option::as_deref);
+    if expected.is_some() && expected == fid {
+        Ok(Some(key))
+    } else {
+        Ok(None)
+    }
+}
+
+pub(crate) fn push_element(
+    ctx: &mut BuiltGraphContext,
+    id: &str,
+    name: &str,
+    kind: &str,
+    parent: &str,
+    source_loc_id: Option<i64>,
+    mut body: Map<String, Value>,
+) -> Result<(), String> {
+    let part = opt_text(body.get("part"));
+    let language = opt_text(body.get("language"));
+    let path = opt_text(body.get("path"));
+    let fact_id = opt_text(body.get("fact_id"));
+    let body_end_line = body.get("body_end_line").and_then(Value::as_i64);
+    let is_test = body
+        .get("is_test")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let layer = opt_text(body.get("layer"));
+    let ownership = opt_text(body.get("ownership"));
+
+    for field in STRIPPED_BODY_FIELDS
+        .iter()
+        .chain(ELEMENT_EXTRA_STRIP.iter())
+    {
+        body.remove(*field);
+    }
+    body.retain(|_, v| !v.is_null());
+
+    let idx = ctx.elements.len();
+    ctx.elem_meta
+        .insert(id.to_owned(), (name.to_owned(), parent.to_owned()));
+    if let Some(p) = &path {
+        ctx.elem_index_by_id_path
+            .insert((id.to_owned(), p.clone()), idx);
+    }
+    ctx.elements.push(ElementRow {
+        id: id.to_owned(),
+        name: name.to_owned(),
+        kind: kind.to_owned(),
+        parent: parent.to_owned(),
+        part,
+        language,
+        path,
+        fact_id,
+        source_loc_id,
+        body_end_line,
+        is_test,
+        layer,
+        ownership,
+        body: serde_json::to_string(&body).map_err(|e| e.to_string())?,
+    });
+    Ok(())
+}
+
+pub(crate) fn line_counts(topology: &Map<String, Value>) -> BTreeMap<String, i64> {
+    let mut counts: BTreeMap<String, i64> = BTreeMap::new();
+    let mut unavailable: BTreeSet<String> = BTreeSet::new();
+
+    for part in array_objs(topology.get("explorer")) {
+        for file in array_objs(part.get("files")) {
+            if let (Some(path), Some(val)) = (
+                file.get("path").and_then(Value::as_str),
+                file.get("physical_lines"),
+            ) {
+                observe_line(path, val, &mut counts, &mut unavailable);
+            }
+        }
+    }
+    collect_file_size_lines(topology, &mut counts, &mut unavailable);
+    for path in unavailable {
+        counts.remove(&path);
+    }
+    counts
+}
+
+fn collect_file_size_lines(
+    topology: &Map<String, Value>,
+    counts: &mut BTreeMap<String, i64>,
+    unavailable: &mut BTreeSet<String>,
+) {
+    let Some(fsizes) = topology.get("file_sizes").and_then(Value::as_object) else {
+        return;
+    };
+    for sel in fsizes.values().filter_map(Value::as_object) {
+        if let Some(unr) = sel.get("unreadable").and_then(Value::as_array) {
+            unavailable.extend(unr.iter().filter_map(Value::as_str).map(str::to_owned));
+        }
+        if let Some(lines) = sel.get("lines").and_then(Value::as_object) {
+            for (path, val) in lines {
+                observe_line(path, val, counts, unavailable);
+            }
+        }
+    }
+}
+
+fn observe_line(
+    path: &str,
+    val: &Value,
+    counts: &mut BTreeMap<String, i64>,
+    unavailable: &mut BTreeSet<String>,
+) {
+    match val.as_i64().filter(|&n| n >= 0) {
+        Some(n) => {
+            let prev = *counts.entry(path.to_owned()).or_insert(n);
+            if prev != n {
+                unavailable.insert(path.to_owned());
+            }
+        }
+        None => {
+            unavailable.insert(path.to_owned());
+        }
+    }
+}
+
+pub(crate) fn measure_map(topology: &Map<String, Value>) -> Result<MeasureMap, String> {
+    let mut map = BTreeMap::new();
+    for part in array_objs(topology.get("explorer")) {
+        let scope = opt_text(part.get("part"));
+        for row in array_objs(part.get("measures")) {
+            let mod_name = text_or(row.get("module"), "");
+            let file = text_or(row.get("file"), "");
+            let key = record_key("module", &mod_name, scope.as_deref())?;
+            map.insert((key, file), (*row).clone());
+        }
+    }
+    Ok(map)
+}
+
+pub(crate) fn file_fields(
+    key: &str,
+    path: &str,
+    measures: &MeasureMap,
+    lines: &BTreeMap<String, i64>,
+    index: &mut LocationIndex,
+) -> Result<FileFields, String> {
+    let (loc_id, ref_id) = index.register_location(path, 1, None, None);
+    let mut fields = vec![("source".to_owned(), Value::String(ref_id))];
+    if let Some(m) = measures.get(&(key.to_owned(), path.to_owned())) {
+        for name in [
+            "calls_total",
+            "typing_positions",
+            "untyped_private_accesses",
+        ] {
+            let val = m
+                .get(name)
+                .and_then(Value::as_i64)
+                .filter(|&v| v >= 0)
+                .ok_or_else(|| format!("invalid {name} for {path}"))?;
+            fields.push((name.to_owned(), Value::Number((val as u64).into())));
+        }
+    }
+    if let Some(&count) = lines.get(path) {
+        fields.push((
+            "physical_lines".to_owned(),
+            metric_hint(count, 301, Some(501), 1001, false),
+        ));
+    }
+    Ok((fields, Some(loc_id)))
+}
+
+pub(crate) fn metric_hint(
+    count: i64,
+    warning: i64,
+    high: Option<i64>,
+    critical: i64,
+    lower_bound: bool,
+) -> Value {
+    let mut level = if lower_bound { "unknown" } else { "normal" };
+    if count >= critical {
+        level = "critical";
+    } else if high.is_some_and(|h| count >= h) {
+        level = "high";
+    } else if count >= warning {
+        level = "warning";
+    }
+    json!({
+        "count": count,
+        "level": level,
+        "lower_bound": lower_bound,
+    })
+}
+
+/// Decode `_x<hex>_` escapes matching Python `delivery/words.py:readable`.
+pub(crate) fn readable(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = String::with_capacity(text.len());
+    let mut idx = 0usize;
+    while idx < bytes.len() {
+        if bytes[idx..].starts_with(b"_x") {
+            if let Some((decoded, end)) = decode_escape(bytes, idx + 2) {
+                out.push(decoded);
+                idx = end;
+                continue;
+            }
+        }
+        if let Some(ch) = text[idx..].chars().next() {
+            out.push(ch);
+            idx += ch.len_utf8();
+        } else {
+            break;
+        }
+    }
+    out
+}
+
+fn decode_escape(bytes: &[u8], start: usize) -> Option<(char, usize)> {
+    let mut end = start;
+    while end < bytes.len() && end - start < 6 && bytes[end].is_ascii_hexdigit() {
+        end += 1;
+    }
+    if end == start || end >= bytes.len() || bytes[end] != b'_' {
+        return None;
+    }
+    let slice = &bytes[start..end];
+    if slice.iter().any(|b| matches!(b, b'A'..=b'F')) {
+        return None;
+    }
+    let hex = std::str::from_utf8(slice).ok()?;
+    let code = u32::from_str_radix(hex, 16).ok()?;
+    let ch = char::from_u32(code)?;
+    let printable = !ch.is_control();
+    let ascii_alnum = ch.is_ascii_alphanumeric();
+    (printable && !ascii_alnum).then_some((ch, end + 1))
+}

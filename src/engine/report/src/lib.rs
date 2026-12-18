@@ -84,6 +84,7 @@ mod construct;
 mod construct_replay_tests;
 
 mod assumed;
+mod base_store;
 mod build_error;
 mod edge_links;
 mod engine_frame;
@@ -105,6 +106,23 @@ pub use verification::Verification;
 mod violation_detail;
 mod why;
 
+pub use base_store::{
+    prepare_discovery_base_store, prepare_target_store, BaseStoreContext, ContractComponentInfo,
+    DiscoveryStoreContext, TargetStoreContext,
+};
+
+/// Project a Verification `Ruling` + `EngineFrame` into typed Base-layer SQLite rows.
+///
+/// Keeps `Ruling` internals private inside `archkeel-report` while producing the slimmed Base
+/// schema (`element`, `relation`, `location`, `source_file`, `system_map_edge`, verification,
+/// window, premise, coverage, and gap tables) without writing a raw `frame` table.
+pub fn prepare_base_store(
+    _ruling: &Ruling,
+    frame: &EngineFrame,
+    context: &BaseStoreContext,
+) -> Result<archkeel_store::BaseTables, String> {
+    base_store::build_verification_tables(frame.document(), context)
+}
 pub use build_error::BuildError;
 pub use engine_frame::EngineFrame;
 #[cfg(test)]

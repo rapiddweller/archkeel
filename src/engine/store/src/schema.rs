@@ -79,7 +79,11 @@ impl ArtifactKind {
 pub(crate) type TableSpec = (&'static str, &'static str);
 
 pub(crate) fn table_ddl((name, spec): TableSpec) -> String {
-    format!("CREATE TABLE {name}({})", spec.replace(';', ","))
+    let (body, suffix) = match spec.strip_suffix("; WITHOUT ROWID") {
+        Some(rest) => (rest, " WITHOUT ROWID"),
+        None => (spec, ""),
+    };
+    format!("CREATE TABLE {name}({}){suffix}", body.replace(';', ","))
 }
 
 const SNAPSHOT_META_COLS: &str = "format_version INTEGER NOT NULL, layer TEXT NOT NULL, \
@@ -92,7 +96,7 @@ const SNAPSHOT_META_COLS: &str = "format_version INTEGER NOT NULL, layer TEXT NO
 const SOURCE_FILE_COLS: &str = "file_id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, \
     digest TEXT, status TEXT, reason TEXT";
 
-const LOCATION_COLS: &str = "loc_id INTEGER PRIMARY KEY, ref_id TEXT NOT NULL UNIQUE, \
+const LOCATION_COLS: &str = "loc_id INTEGER PRIMARY KEY, ref_id TEXT NOT NULL, \
     file_id INTEGER NOT NULL REFERENCES source_file(file_id), line INTEGER NOT NULL, \
     end_line INTEGER, col INTEGER";
 
@@ -104,10 +108,11 @@ const SLIM_ELEMENT_COLS: &str = "id TEXT PRIMARY KEY, name TEXT NOT NULL, kind T
 const SLIM_RELATION_COLS: &str = "id TEXT PRIMARY KEY, source TEXT NOT NULL, target TEXT, \
     kind TEXT NOT NULL, part TEXT, resolution TEXT, fact_id TEXT, edge_id TEXT, loc_id INTEGER, \
     count INTEGER NOT NULL DEFAULT 1, evidence_count INTEGER NOT NULL DEFAULT 0, \
-    origin_incomplete INTEGER NOT NULL DEFAULT 0, body TEXT NOT NULL";
+    origin_incomplete INTEGER NOT NULL DEFAULT 0, source_name TEXT, target_name TEXT, \
+    body TEXT NOT NULL";
 
 const RELATION_EVIDENCE_COLS: &str = "relation_id TEXT NOT NULL, seq INTEGER NOT NULL, \
-    loc_id INTEGER NOT NULL, role TEXT, part TEXT; PRIMARY KEY (relation_id, seq)";
+    loc_id INTEGER NOT NULL, role TEXT, part TEXT; PRIMARY KEY (relation_id, seq); WITHOUT ROWID";
 
 /// Authoritative Base-layer tables (`<decision_key>.sqlite3`). No raw `frame` table exists.
 pub(crate) const BASE_TABLES: &[TableSpec] = &[
@@ -185,6 +190,8 @@ pub(crate) const BASE_INDEXES: &[&str] = &[
     "CREATE INDEX element_by_path ON element(path)",
     "CREATE INDEX outbound ON relation(source, id)",
     "CREATE INDEX inbound ON relation(target, id)",
+    "CREATE INDEX relation_kind_res ON relation(kind, resolution)",
+    "CREATE UNIQUE INDEX location_by_ref ON location(ref_id)",
     "CREATE INDEX location_by_file ON location(file_id, line, loc_id)",
     "CREATE INDEX violation_rule ON violation(rule, id)",
     "CREATE INDEX violation_pair ON violation(source_component, target_component, cause)",
@@ -223,6 +230,8 @@ pub(crate) const CODE_INDEXES: &[&str] = &[
     "CREATE INDEX code_element_by_path ON code_element(path)",
     "CREATE INDEX code_outbound ON code_relation(source, id)",
     "CREATE INDEX code_inbound ON code_relation(target, id)",
+    "CREATE INDEX code_relation_kind_res ON code_relation(kind, resolution)",
+    "CREATE UNIQUE INDEX code_location_by_ref ON location(ref_id)",
     "CREATE INDEX code_location_by_file ON location(file_id, line, loc_id)",
     "CREATE INDEX code_files_by_path ON code_file(path, part)",
     "CREATE INDEX code_file_gaps_by_path ON code_file_gap(path, part)",

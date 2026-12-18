@@ -23,7 +23,7 @@ use crate::dual_run::{self, Answered, ReplyInput, Run, RunTrust};
 use crate::scan_contracts;
 
 /// The byte bound for scan inputs.
-pub(super) const MAX_BYTES: u64 = 64 << 20;
+pub(crate) const MAX_BYTES: u64 = 64 << 20;
 
 #[cfg(test)]
 thread_local! {
@@ -32,58 +32,58 @@ thread_local! {
 
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct ScanRequest {
+pub(crate) struct ScanRequest {
     #[serde(rename = "protocol")]
-    pub(super) _protocol: String,
-    pub(super) mode: ScanMode,
-    pub(super) root: String,
+    pub(crate) _protocol: String,
+    pub(crate) mode: ScanMode,
+    pub(crate) root: String,
     /// Repository-relative path to `archkeel.toml`. Omitting or setting `config_optional` lets
     /// the core resolve scan scope from `.archkeel.json` `scan` or deterministic project evidence
     /// when `archkeel.toml` is absent.
     #[serde(default)]
-    pub(super) config: Option<String>,
+    pub(crate) config: Option<String>,
     /// True when the caller did not explicitly request `--config` on the command line.
     #[serde(default)]
-    pub(super) config_optional: bool,
+    pub(crate) config_optional: bool,
     #[serde(default)]
-    pub(super) git_head: Option<String>,
+    pub(crate) git_head: Option<String>,
     #[serde(default)]
-    pub(super) dirty: Option<bool>,
+    pub(crate) dirty: Option<bool>,
     #[serde(default)]
-    pub(super) discover_root: bool,
+    pub(crate) discover_root: bool,
     #[serde(default)]
-    pub(super) topology: bool,
+    pub(crate) topology: bool,
     #[serde(default)]
-    pub(super) explorer: bool,
+    pub(crate) explorer: bool,
     #[serde(default)]
-    pub(super) code_index: bool,
+    pub(crate) code_index: bool,
     /// rust-analyzer navigation of a Rust code index (AD-4412). It is on unless this is `false`.
     #[serde(default)]
-    pub(super) rust_navigation: Option<bool>,
+    pub(crate) rust_navigation: Option<bool>,
     /// Give the seconds of the phases on standard error (#659). The frame does not change.
     #[serde(default)]
-    pub(super) timings: bool,
+    pub(crate) timings: bool,
     /// Verify the whole contract tree: each part collects with its effective configuration, the
     /// parts join into one model, and Eval decides once (D1).
     #[serde(default)]
-    pub(super) system: bool,
+    pub(crate) system: bool,
     /// The document revision that the caller read, for `contract_edit`.
     #[serde(default)]
-    pub(super) expected_revision: Option<String>,
+    pub(crate) expected_revision: Option<String>,
     /// The typed edit, for `contract_edit`.
     #[serde(default)]
-    pub(super) edit: Option<serde_json::Value>,
+    pub(crate) edit: Option<serde_json::Value>,
 }
 
 impl ScanRequest {
     /// A Rust code index of Studio, MCP and Discovery navigates with rust-analyzer by default. A
     /// verification scan does not: no rule reads navigation evidence (AD-4412, AD-4406).
-    pub(super) fn navigates_rust(&self) -> bool {
+    pub(crate) fn navigates_rust(&self) -> bool {
         self.code_index && self.rust_navigation != Some(false)
     }
 
     /// Effective configuration path string, defaulting to `archkeel.toml` when omitted or empty.
-    pub(super) fn config_path(&self) -> &str {
+    pub(crate) fn config_path(&self) -> &str {
         match self.config.as_deref() {
             Some(path) if !path.is_empty() => path,
             _ => "archkeel.toml",
@@ -91,20 +91,20 @@ impl ScanRequest {
     }
 
     /// True when `archkeel.toml` is optional (either omitted/empty or explicitly marked optional).
-    pub(super) fn is_config_optional(&self) -> bool {
+    pub(crate) fn is_config_optional(&self) -> bool {
         self.config_optional || self.config.as_deref().is_none_or(str::is_empty)
     }
 }
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(untagged)]
-pub(super) enum ScanMode {
+pub(crate) enum ScanMode {
     Run(dual_run::RunMode),
     Contract(ContractMode),
 }
 
 #[derive(Clone, Copy, Deserialize)]
-pub(super) enum ContractMode {
+pub(crate) enum ContractMode {
     #[serde(rename = "contract_v2")]
     Contract,
     #[serde(rename = "contract")]

@@ -21,6 +21,11 @@ pub struct EngineFrame {
 }
 
 impl EngineFrame {
+    /// Internal read access within `archkeel-report` while keeping `document` encapsulated.
+    pub(crate) fn document(&self) -> &Map<String, Value> {
+        &self.document
+    }
+
     /// The frame to publish.
     pub fn into_document(self) -> Map<String, Value> {
         self.document

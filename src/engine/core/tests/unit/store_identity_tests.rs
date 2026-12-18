@@ -11,8 +11,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use archkeel_runner::Identity;
 use archkeel_store::{
-    probe_store, write_base_store, ArtifactKind, BaseStoreInput, LayerKind, ProbeOutcome,
-    SnapshotMeta, StoreIdentityCheck, StorePlan,
+    probe_store, write_base_store, ArtifactKind, BaseStoreInput, BaseTables, LayerKind,
+    ProbeOutcome, SnapshotMeta, StoreIdentityCheck, StorePlan,
 };
 
 use super::{compute, CheckIdentityRequest};
@@ -277,6 +277,7 @@ fn condition_5_amended_commit_reuses_store_and_preserves_live_head_vs_built_at_h
                 system_name: None,
                 limitations_recorded: true,
             },
+            tables: &BaseTables::default(),
         },
     )
     .unwrap();

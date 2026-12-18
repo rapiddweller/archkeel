@@ -9,7 +9,9 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use archkeel_store::{write_base_store, ArtifactKind, BaseStoreInput, SnapshotMeta, StorePlan};
+use archkeel_store::{
+    write_base_store, ArtifactKind, BaseStoreInput, BaseTables, SnapshotMeta, StorePlan,
+};
 
 fn run() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -52,6 +54,7 @@ fn run() -> Result<(), String> {
                 system_name: None,
                 limitations_recorded: true,
             },
+            tables: &BaseTables::default(),
         },
     )
     .map_err(|err| err.to_string())?;

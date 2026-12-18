@@ -6,6 +6,7 @@
 
 use std::path::PathBuf;
 
+use crate::base_types::BaseTables;
 use crate::schema::{ArtifactKind, LayerKind};
 
 /// Target location and size bounds for one persistent SQLite store write or probe.
@@ -110,6 +111,8 @@ pub struct SnapshotMeta<'a> {
 pub struct BaseStoreInput<'a> {
     /// Store metadata written into `snapshot_meta`.
     pub meta: SnapshotMeta<'a>,
+    /// Typed Base-layer table rows written before `snapshot_meta`.
+    pub tables: &'a BaseTables,
 }
 
 /// Typed input payload for [`crate::write_code_store`].

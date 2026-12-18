@@ -414,10 +414,33 @@
     },
     {
       "component": "native-report",
-      "rationale": "core publishes the result only through the report crate: answer_sections, explorer_parts, project_topology, render_ruling, split_sections.",
-      "decided_by": "agent",
-      "through": ["public.answer_sections", "public.explorer_parts", "public.project_topology", "public.render_ruling", "public.split_sections", "ruling"],
-      "types": ["ObservedFile", "Verification", "BuildError", "Explain", "Named", "Section", "SectionAnswer", "Topology"],
+      "rationale": "core publishes the result and projects Base store tables only through the report crate.",
+      "decided_by": "architect",
+      "through": [
+        "public.answer_sections",
+        "public.explorer_parts",
+        "public.prepare_base_store",
+        "public.prepare_discovery_base_store",
+        "public.prepare_target_store",
+        "public.project_topology",
+        "public.render_ruling",
+        "public.split_sections",
+        "ruling"
+      ],
+      "types": [
+        "BaseStoreContext",
+        "BuildError",
+        "ContractComponentInfo",
+        "DiscoveryStoreContext",
+        "Explain",
+        "Named",
+        "ObservedFile",
+        "Section",
+        "SectionAnswer",
+        "TargetStoreContext",
+        "Topology",
+        "Verification"
+      ],
       "uses": [
         {
           "type": "EngineFrame",
@@ -435,18 +458,36 @@
     },
     {
       "component": "native-store",
-      "rationale": "Core probes persistent SQLite stores through native-store without opening SQLite directly (AD-3245).",
-      "decided_by": "agent",
+      "rationale": "Core probes and publishes persistent Base SQLite stores through native-store without opening SQLite directly (AD-3245, #2913).",
+      "decided_by": "architect",
       "through": [
-        "public.probe_store"
+        "public.probe_store",
+        "public.write_base_store"
       ],
       "types": [
+        "ArtifactKind",
+        "BaseStoreInput",
         "LayerKind",
         "ProbeOutcome",
+        "SnapshotMeta",
         "StoreIdentityCheck",
         "StorePlan"
       ],
-      "constants": ["CURRENT_STORE_FORMAT"]
+      "constants": ["CURRENT_STORE_FORMAT"],
+      "uses": [
+        {
+          "type": "BaseTables",
+          "members": ["verification_summary"]
+        },
+        {
+          "type": "VerificationSummaryRow",
+          "members": ["exit_code"]
+        },
+        {
+          "type": "StoreReceipt",
+          "members": ["path", "bytes", "reclaimed_bytes", "user_version"]
+        }
+      ]
     },
     {
       "component": "native-admission",
