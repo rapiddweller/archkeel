@@ -9,7 +9,64 @@ from pathlib import Path
 
 import pytest
 
+from archkeel.exchange.core_binding import ProjectRoot
+from archkeel.exchange.scan import ScanOptions, explorer_scan
+from archkeel.explorer.publish.prepare import prepare_snapshot
+from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.verification.limitations import read_limitations
+from archkeel.git.repository import prepare_disposable_git
+
+
+@pytest.mark.parametrize("other", [None, "python", "failed", "index"])
+def test_discovery_limits_through_the_snapshot(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, other: str | None
+) -> None:
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    root = tmp_path / "project"
+    (root / "src").mkdir(parents=True)
+    (root / "tsconfig.json").write_text('{"include":["src/**/*.ts"]}')
+    (root / "src/main.ts").write_text('export const wrong: number = "text";\n')
+    if other == "python":
+        (root / "pyproject.toml").write_text(
+            '[project]\nname="app"\nrequires-python=">=3.9"\n'
+            '[tool.maturin]\npython-source="python"\n'
+        )
+        (root / "python/app").mkdir(parents=True)
+        (root / "python/app/__init__.py").write_text("value = 1\n")
+    if other == "failed":
+        (root / "broken").mkdir()
+        (root / "broken/Cargo.toml").write_text("[not valid")
+    prepare_disposable_git(root)
+    index = other == "index"
+
+    def scan(target: ProjectRoot):
+        raw, frame = explorer_scan(
+            ScanOptions(discovery=True), target, release_core, code_index=index
+        )
+        assert frame["mode"] == "discovery" and "status" not in frame
+        if other == "python":
+            assert {part["language"] for part in frame["explorer"]} == {"typescript", "python"}
+        if other == "failed":
+            assert any(gap["kind"] == "project_gap" for gap in frame["collection_gaps"])
+        return raw, frame
+
+    path, _ = prepare_snapshot(
+        ProjectRoot.of(root, None),
+        release_core,
+        scan,
+        observed=True,
+        code_cache=tmp_path / "index" if index else None,
+    )
+    page = query(path, root, "limitations", {"cause": "diagnostic"})
+    assert "status" not in page and "verdict" not in page
+    assert page["absence_proven"] is False
+    if index:
+        assert page["frame"] is False and page["recorded"] is False
+        return
+    assert [(row["code"], row["file"], row["line"]) for row in page["items"]] == [
+        ("TS2322", "src/main.ts", 1)
+    ]
+    assert page["recorded"] is (other is None)
 
 
 def _db(items: list[dict] | None, recorded: bool = True) -> sqlite3.Connection:

@@ -11,6 +11,7 @@ use archkeel_facts::envelope::{Adapter, Input, ScopeStates};
 use archkeel_facts::identity::{evidence_id, sha256_hex};
 use archkeel_facts::ids::FactId;
 use archkeel_facts::indirect_calls::IndirectCalls;
+use archkeel_facts::limitation::Limitation;
 use archkeel_facts::page_load::PageLoad;
 use archkeel_facts::request::SourceInput;
 use archkeel_facts::{GapFact, Record, Section};
@@ -299,6 +300,10 @@ pub(crate) struct Discovered {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     connectors: Vec<crate::connectors::Connector>,
     locations: BTreeMap<String, Location>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    limitations: Vec<Limitation>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    limitations_recorded: bool,
 }
 
 /// Publish validated collector records without creating a model or invoking eval.
@@ -314,6 +319,8 @@ pub(crate) fn discovered(
         outcome: COMPLETED,
         coverage: Vec::new(),
         explorer: Vec::new(),
+        limitations: Vec::new(),
+        limitations_recorded: !scans.is_empty() && failures.is_empty(),
         collection_gaps: failures.into_iter().map(CollectionGap::project).collect(),
         locations: BTreeMap::new(),
         connectors: Vec::new(),
@@ -353,6 +360,10 @@ pub(crate) fn discovered(
         frame.explorer.extend(inventory);
         frame.collection_gaps.extend(gaps);
         frame.locations.extend(recorded_locations(Some(reply)));
+        match &reply.facts().limitations {
+            Some(items) => frame.limitations.extend_from_slice(items),
+            None => frame.limitations_recorded = false,
+        }
         phases.prepare += scanned.prepared;
         phases.prepare_repo += scanned.prepared.saturating_sub(scanned.producer_prepared);
         phases.prepare_producer += scanned.producer_prepared;

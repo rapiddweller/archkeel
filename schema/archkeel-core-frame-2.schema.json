@@ -9504,6 +9504,15 @@
           "additionalProperties": {
             "$ref": "#/$defs/Location2"
           }
+        },
+        "limitations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Limitation"
+          }
+        },
+        "limitations_recorded": {
+          "type": "boolean"
         }
       },
       "required": [
