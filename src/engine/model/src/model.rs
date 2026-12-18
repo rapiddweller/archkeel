@@ -286,11 +286,6 @@ impl Model {
         &self.components
     }
 
-    /// The number of components in the model.
-    pub fn component_count(&self) -> usize {
-        self.components.len()
-    }
-
     /// The component entries `(id, component)` in contract order.
     pub fn component_entries(&self) -> impl Iterator<Item = (ComponentId, &Component)> {
         self.components.iter()
