@@ -185,6 +185,114 @@ def test_old_dart_versions_preserve_violations_and_syntax_errors(
     assert refused.returncode == 2
 
 
+def test_parity_r4_version_gate_counter_examples(release_core: Path, tmp_path: Path) -> None:
+    # Additional Step A probes for Dart Parity Batch R4: @dart=2.7, pubspec SDK forms,
+    # 20-digit overflow, trailing @dart=2.0, old library/part/deferred syntax, and Dart 3.10 syntax.
+    clean_2_7 = verdict(
+        release_core,
+        project(
+            tmp_path / "2_7_clean",
+            {
+                **BASE,
+                "lib/domain/model.dart": "// @dart=2.7\nclass Model { String s; Model(this.s); }\n",
+            },
+        ),
+    )
+    assert rows(clean_2_7) == decided()
+
+    forbid_2_7 = verdict(
+        release_core,
+        project(
+            tmp_path / "2_7_forbid",
+            {
+                **BASE,
+                "lib/domain/model.dart": (
+                    "// @dart=2.7\nimport '../data/repo.dart';\nclass Model { String s; }\n"
+                ),
+            },
+        ),
+    )
+    assert rows(forbid_2_7)["FORBID"] == "FAIL"
+    assert rows(forbid_2_7)["CYCLES"] == "FAIL"
+    assert rows(forbid_2_7)["REQUIRES"] == "FAIL"
+
+    broken_2_7 = verdict(
+        release_core,
+        project(
+            tmp_path / "2_7_broken",
+            {**BASE, "lib/domain/model.dart": "// @dart=2.7\nclass Model {\n"},
+        ),
+    )
+    all_unknown(broken_2_7)
+    assert "syntax errors prevent complete source facts" in str(
+        broken_2_7["frame"]["collection_gaps"]
+    )
+
+    for tag, sdk in [
+        ("sdk_2_10", "^2.10.0"),
+        ("sdk_3_13", "^3.13.0"),
+        ("sdk_gt312_lt4", "'>3.12.0 <4.0.0'"),
+        ("sdk_non_ascii_digits", "^٣.٤.٠"),
+        ("sdk_nbsp", '"\u00a0^3.4.0"'),
+    ]:
+        res = verdict(
+            release_core,
+            project(
+                tmp_path / tag,
+                {
+                    **BASE,
+                    "pubspec.yaml": f"name: shop\nenvironment:\n  sdk: {sdk}\n",
+                    "lib/domain/model.dart": "import '../data/repo.dart';\nclass Model {}\n",
+                },
+            ),
+        )
+        assert rows(res)["FORBID"] == "FAIL", (tag, res["frame"]["explained"])
+
+    for tag, src in [
+        ("after_code", "import '../data/repo.dart';\nclass Model {}\n// @dart=2.0\n"),
+        (
+            "overflow_20",
+            "// @dart=99999999999999999999.0\nimport '../data/repo.dart';\nclass Model {}\n",
+        ),
+        (
+            "dot_shorthand_forbid",
+            "import '../data/repo.dart';\nenum E { a, b }\nE pick() => .a;\nclass Model {}\n",
+        ),
+    ]:
+        res = verdict(
+            release_core,
+            project(tmp_path / tag, {**BASE, "lib/domain/model.dart": src}),
+        )
+        assert rows(res)["FORBID"] == "FAIL", (tag, res["frame"]["explained"])
+
+    old_lib = verdict(
+        release_core,
+        project(
+            tmp_path / "old_lib_part_forbid",
+            {
+                **BASE,
+                "lib/domain/model.dart": (
+                    "library shop_domain;\n"
+                    "import '../data/repo.dart' deferred as d;\n"
+                    "part 'part_a.dart';\n"
+                    "class Model {}\n"
+                ),
+                "lib/domain/part_a.dart": "part of shop_domain;\nclass PartA {}\n",
+            },
+        ),
+    )
+    assert rows(old_lib)["FORBID"] == "FAIL", old_lib["frame"]["explained"]
+
+    dot_clean = verdict(
+        release_core,
+        project(
+            tmp_path / "dot_shorthand_clean",
+            {**BASE, "lib/domain/model.dart": "enum E { a, b }\nE pick() => .a;\nclass Model {}\n"},
+        ),
+    )
+    assert rows(dot_clean) == decided(), dot_clean["frame"]["explained"]
+
+
 def test_parity_r3_counter_examples_keep_unknown_and_fail(
     release_core: Path, tmp_path: Path
 ) -> None:

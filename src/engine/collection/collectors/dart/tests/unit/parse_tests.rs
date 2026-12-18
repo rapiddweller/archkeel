@@ -171,11 +171,27 @@ fn an_external_field_is_a_written_field() -> Result<(), String> {
     Ok(())
 }
 
+type ParseCase<'a> = (&'a str, Vec<u8>, bool, &'a [&'a str], &'a [&'a str]);
+
+fn assert_parse_cases(cases: &[ParseCase<'_>]) {
+    for (name, bytes, expected_complete, expected_kinds, expected_targets) in cases {
+        let syntax = parse(bytes);
+        let kinds: Vec<&str> = syntax.concerns.iter().map(|c| c.kind.as_str()).collect();
+        let targets: Vec<&str> = syntax
+            .directives
+            .iter()
+            .filter_map(|d| d.target.as_deref())
+            .collect();
+        assert_eq!(syntax.complete, *expected_complete, "{name}: {kinds:?}");
+        assert_eq!(kinds.as_slice(), *expected_kinds, "{name}");
+        assert_eq!(targets.as_slice(), *expected_targets, "{name}");
+    }
+}
+
 #[test]
 fn counter_examples_for_language_version_override_and_dart_constructs() {
-    type Case<'a> = (&'a str, Vec<u8>, bool, &'a [&'a str], &'a [&'a str]);
     let huge = format!("// @dart={}.0\nclass A {{}}\n", "9".repeat(4301)).into_bytes();
-    let cases: &[Case<'_>] = &[
+    let cases: &[ParseCase<'_>] = &[
         (
             "dart-2.9-before-imports",
             b"// @dart=2.9\nimport 'b.dart';\nclass A { String s; A(this.s); }\n".to_vec(),
@@ -248,18 +264,35 @@ fn counter_examples_for_language_version_override_and_dart_constructs() {
             &["b.dart"],
         ),
     ];
-    for (name, bytes, expected_complete, expected_kinds, expected_targets) in cases {
-        let syntax = parse(bytes);
-        let kinds: Vec<&str> = syntax.concerns.iter().map(|c| c.kind.as_str()).collect();
-        let targets: Vec<&str> = syntax
-            .directives
-            .iter()
-            .filter_map(|d| d.target.as_deref())
-            .collect();
-        assert_eq!(syntax.complete, *expected_complete, "{name}: {kinds:?}");
-        assert_eq!(kinds.as_slice(), *expected_kinds, "{name}");
-        assert_eq!(targets.as_slice(), *expected_targets, "{name}");
-    }
+    assert_parse_cases(cases);
+}
+
+#[test]
+fn counter_examples_for_r4_version_overrides_and_overflow() {
+    let cases: &[ParseCase<'_>] = &[
+        (
+            "dart-2.7-before-imports",
+            b"// @dart=2.7\nimport 'b.dart';\nclass A { String s; A(this.s); }\n".to_vec(),
+            true,
+            &[],
+            &["b.dart"],
+        ),
+        (
+            "dart-20-digit-overflow",
+            b"// @dart=99999999999999999999.0\nimport 'b.dart';\nclass A {}\n".to_vec(),
+            true,
+            &[],
+            &["b.dart"],
+        ),
+        (
+            "dart-3.10-dot-shorthand",
+            b"import 'b.dart';\nenum E { a, b }\nE pick() => .a;\n".to_vec(),
+            true,
+            &[],
+            &["b.dart"],
+        ),
+    ];
+    assert_parse_cases(cases);
 }
 
 #[test]
