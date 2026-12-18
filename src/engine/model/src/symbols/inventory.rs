@@ -117,7 +117,9 @@ fn partition_part_entity(
 ) {
     if !entity.defined && entity.id.starts_with("ref:") {
         deferred_refs.push((entity, can_resolve));
-    } else if !joined.by_id.contains_key(&entity.id) {
+    } else if joined.by_id.contains_key(&entity.id) {
+        joined.refuse(&format!("duplicate symbol id across parts: {}", entity.id));
+    } else {
         joined.insert(entity, can_resolve);
     }
 }
