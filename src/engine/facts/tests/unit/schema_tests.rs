@@ -96,9 +96,8 @@ fn every_request_version_gets_the_current_collection_reply() {
     use crate::protocol::Version;
     for version in Version::ALL {
         let reply = reply_version(*version).compressed();
-        assert_eq!(reply, Some(ProtocolVersion::V15), "{version:?}");
+        assert_eq!(reply, ProtocolVersion::V15, "{version:?}");
     }
-    assert_eq!(Version::V16.compressed(), None);
 }
 
 #[test]

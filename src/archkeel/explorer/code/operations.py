@@ -10,7 +10,6 @@ import json
 import sqlite3
 from collections.abc import Callable
 from contextlib import ExitStack
-from dataclasses import asdict
 from enum import StrEnum
 from pathlib import Path
 from threading import Lock
@@ -26,7 +25,6 @@ from ..source.files import check_index_coverage, search_code
 from ..source.impact_git import ImpactMode
 from .graph import graph_schema, query_graph
 from .impact import open_code_index
-from .traces import Trace, ingest, trace_store
 
 _INBOUND = "in"
 _DIRECTIONS = (_INBOUND, "out")
@@ -85,7 +83,6 @@ class _CodeTools:
             self.get_graph_schema,
             self.query_graph,
             self.compare_graphs,
-            self.ingest_traces,
         )
 
     def _page(
@@ -153,7 +150,8 @@ class _CodeTools:
         scope = SearchScope(scope)
 
         def search() -> Row:
-            path = self.index.current()
+            path, checked_at = self.index.current(include_checked_at=True)
+            checked = {"freshness_checked_at": checked_at} if checked_at is not None else {}
             with open_snapshot(path) as db:
                 if scope == SearchScope.CALLS:
                     rows = db.execute(
@@ -170,6 +168,16 @@ class _CodeTools:
                         (text, file, file),
                     ).fetchall()
                 else:
+                    clauses = ["json_type(body,'$.declaration_evidence')='array'"]
+                    params: list[object] = []
+                    if text:
+                        clauses.append("instr(lower(name),lower(?))>0")
+                        params.append(text)
+                    if file:
+                        clauses.append("json_extract(body,'$.declaration_evidence[0].path')=?")
+                        params.append(file)
+                    if scope == SearchScope.TESTS:
+                        clauses.append("json_extract(body,'$.is_test')=1")
                     rows = db.execute(
                         "SELECT id,name,kind,json_extract(body,'$.source') AS reference,"
                         "json_extract(body,'$.is_test') AS is_test,"
@@ -178,10 +186,10 @@ class _CodeTools:
                         "json_extract(body,'$.declaration_evidence[0].line') AS line,"
                         "coalesce(json_extract(body,'$.body_end_line'),"
                         "json_extract(body,'$.declaration_evidence[0].end_line')) AS end_line "
-                        "FROM element WHERE json_type(body,'$.declaration_evidence')='array' "
-                        "AND instr(lower(name),lower(?))>0 AND (?='' OR path=?) "
-                        "AND (?=0 OR is_test=1) ORDER BY path,line,id LIMIT 1001",
-                        (text, file, file, scope == SearchScope.TESTS),
+                        f"FROM element WHERE {' AND '.join(clauses)} "
+                        "ORDER BY json_extract(body,'$.declaration_evidence[0].path'),"
+                        "json_extract(body,'$.declaration_evidence[0].line'),id LIMIT 1001",
+                        params,
                     ).fetchall()
                 items: list[Row] = [dict(row) for row in rows[:1000]]
                 for item in items:
@@ -191,6 +199,7 @@ class _CodeTools:
                 coverage = inventory(db, gaps)
                 return {
                     "snapshot": path.stem,
+                    **checked,
                     "items": items,
                     "truncated": len(rows) > 1000,
                     "coverage": coverage,
@@ -204,16 +213,19 @@ class _CodeTools:
     ) -> Row:
         """Read a hash-checked excerpt using a reference from code_search or call_paths."""
         with self._lock:
-            path = self.index.current()
+            path, checked_at = self.index.current(include_checked_at=True)
             if snapshot != path.stem:
                 raise ValueError("code snapshot changed; search again")
             args: Row = {"reference": reference, "limit": limit}
             if start is not None:
                 args["start"] = start
-            result = query(path, self.index.project.path, "source", args)
+            checked = {"freshness_checked_at": checked_at} if checked_at is not None else {}
+            result = (
+                query(path, self.index.project.path, "source", args) | checked | {"untrusted": True}
+            )
             if len(json.dumps(result).encode()) > ANSWER_BYTES:
                 raise ValueError("excerpt exceeds the MCP byte limit; reduce limit")
-            return result | {"untrusted": True}
+            return result
 
     def call_paths(
         self,
@@ -232,12 +244,14 @@ class _CodeTools:
         def trace() -> Row:
             if direction not in _DIRECTIONS or not symbol:
                 raise ValueError("use a definition ID and direction in or out")
-            path = self.index.current()
+            path, checked_at = self.index.current(include_checked_at=True)
             if snapshot != path.stem:
                 raise ValueError("code snapshot changed; search again")
+            checked = {"freshness_checked_at": checked_at} if checked_at is not None else {}
             with open_snapshot(path) as db:
                 return {
                     "snapshot": path.stem,
+                    **checked,
                     **paths(db, symbol=symbol, inbound=direction == _INBOUND, depth=depth),
                 }
 
@@ -271,14 +285,21 @@ class _CodeTools:
         )
 
     def _live(self, operation: Callable[[sqlite3.Connection, str], Row], expected: str = "") -> Row:
-        path = self.index.current()
+        path, checked_at = self.index.current(include_checked_at=True)
         if expected and expected != path.stem:
             raise ValueError("code snapshot changed; search again")
+        checked = {"freshness_checked_at": checked_at} if checked_at is not None else {}
         with open_snapshot(path) as db:
             result = operation(db, path.stem.split("-", 1)[0])
             gaps: set[str] = set()
             coverage = inventory(db, gaps)
-            return {"snapshot": path.stem, "coverage": coverage, "gaps": sorted(gaps), **result}
+            return {
+                "snapshot": path.stem,
+                **checked,
+                "coverage": coverage,
+                "gaps": sorted(gaps),
+                **result,
+            }
 
     def check_index_coverage(
         self,
@@ -338,16 +359,10 @@ class _CodeTools:
     def query_graph(
         self, query: str, parameters: Row | None = None, cursor: str = "", limit: int = 25
     ) -> Row:
-        """Run a bounded read-only Cypher pattern. OBSERVED_CALL selects imported traces."""
+        """Run a bounded read-only Cypher pattern."""
 
-        def read(db: sqlite3.Connection, key: str) -> Row:
-            return query_graph(
-                db,
-                query,
-                parameters or {},
-                trace_path=trace_store(self.index.project.path),
-                snapshot=key,
-            )
+        def read(db: sqlite3.Connection, _: str) -> Row:
+            return query_graph(db, query, parameters or {})
 
         return self._page(
             ("query_graph", query, parameters), lambda: self._live(read), cursor, limit
@@ -370,30 +385,6 @@ class _CodeTools:
             lambda: self.index.compare_graphs(
                 mode, base, target, kinds or [], paths or [], self._peer
             ),
-            cursor,
-            limit,
-        )
-
-    def ingest_traces(
-        self,
-        run_id: str,
-        label: str,
-        snapshot: str,
-        traces: list[Trace],
-        cursor: str = "",
-        limit: int = 25,
-    ) -> Row:
-        """Record a named run on the current snapshot using qualified names or definition IDs.
-        Replay the identical payload to page unresolved names. A changed run needs a fresh ID."""
-        if not snapshot:
-            raise ValueError("a code snapshot is required")
-
-        def write(db: sqlite3.Connection, key: str) -> Row:
-            return ingest(db, trace_store(self.index.project.path), key, run_id, label, traces)
-
-        return self._page(
-            ("ingest_traces", run_id, label, snapshot, [asdict(t) for t in traces]),
-            lambda: self._live(write, snapshot),
             cursor,
             limit,
         )

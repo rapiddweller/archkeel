@@ -39,6 +39,7 @@ def _refused() -> list[dict[str, Any]]:
         lambda r: r.update(extra=1),
         lambda r: r["source"].update(dirty="yes"),
         lambda r: r.update(protocol_version="7.0.0"),
+        lambda r: r.update(protocol_version="16.0.0"),
         lambda r: r["resolver"].update(language="python"),
     ]:
         case = _request()
@@ -65,7 +66,7 @@ def test_the_schema_refuses_what_the_collector_refuses(request_value: dict[str, 
     assert not validator.is_valid(request_value)
 
 
-@pytest.mark.parametrize("version", ["16.0.0", "17.0.0", "18.0.0"])
+@pytest.mark.parametrize("version", ["17.0.0", "18.0.0"])
 def test_the_schema_accepts_what_the_collector_accepts(version: str) -> None:
     validator = Draft202012Validator(json.loads(SCHEMA.read_text(encoding="utf-8")))
     value = _request(version)

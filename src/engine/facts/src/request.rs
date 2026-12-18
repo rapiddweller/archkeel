@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The collection request that the host writes and a native collector reads (16.0.0, 17.0.0, 18.0.0,
+//! The collection request that the host writes and a native collector reads (17.0.0, 18.0.0,
 //! 19.0.0).
 //!
 //! The types are closed: an unknown field is a decode error. The JSON schema of the request is
@@ -40,7 +40,7 @@ pub type TypeScriptRequest = Request<TypeScriptSettings>;
 pub type RustRequest = Request<RustSettings>;
 /// A request for the Python collector (19.0.0).
 pub type PythonRequest = Request<PythonSettings>;
-/// A request for the Dart collector (16.0.0, 17.0.0 or 18.0.0).
+/// A request for the Dart collector (17.0.0 or 18.0.0).
 pub type DartRequest = Request<DartSettings>;
 
 /// The identity of the source that the collector reads: its root, its commit and its dirty state.

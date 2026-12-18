@@ -8,21 +8,20 @@ For an EE or CE gate, follow [docs/migration-4-to-5.md](docs/migration-4-to-5.md
 
 | What | 4.0.1 | 5.0 |
 |---|---|---|
-| Exit code | `validate`: PASS 0, FAIL 2. With `--baseline`: known violation 0, new violation 1. `report` exits 0 when it observed the repository, also with violations. | `validate` and `report`: PASS 0, FAIL 1, UNKNOWN or refusal 2. UNKNOWN never exits 0. |
-| `validate` without `archkeel.toml` | Exit 2 with the diagnostic `contract.invalid` ("run archkeel init"). Writes nothing. | Drafts `archkeel.toml` and a contract, then checks. Use `--no-init` or `ARCHKEEL_NO_INIT=1` to write nothing (exit 2). |
-| Command `check` | Available. | Refused: `not_on_this_development_line`, exit 2. |
-| `validate` options | `--against`, `--amendment`, `--write-amendment`, `--accept-new`, `--write-graph`, `--compact-open-decisions`, `--decided-by`, `--rationale` | Refused by name, exit 2. |
-| `report` options | `--only`, `--rule`, `--component`, `--full`, `--input`, `--baseline` | `--baseline` is an unknown argument (exit 1). The others are refused by name (exit 2). |
-| `init` options | `--source`, `--namespace`, `--language`, `--tsconfig`, `--full`, `--force`, `--collector-argv`, `--collector-output-limit-bytes` | Refused (exit 2). Run `init`, then edit `archkeel.toml`. |
-| `--write-baseline` | A flag. It writes the file of `--baseline`; new debt needs `--accept-new`. | Takes a file: `--write-baseline FILE`. `--baseline` and `--write-baseline` cannot name the same file. |
-| Baseline file | Schema 1.0.0 to 1.3.0. | Schema 1.5.0 (1.4.0 is read). A file of 1.4.0 names the first cause of a rule only and is compared on it; write it again once to name every cause (AD-1330). An older file is read, accepts no UNKNOWN, and its call and typing budgets exit 2 (`baseline.budget_of_older_schema`). |
-| `report` output | Saved `architecture.json`, focused reports. | `--output FILE` writes one `html` (default), `json` or `markdown` file. |
-| `archkeel.toml` | `collector_argv` starts your own collector. | `collector_argv` is refused: the core runs only its own collectors. All other `[scan]` keys stay. New keys: `collector_timeout_seconds`, `bundler`, `exclude_test_sources`, `python`, `import_roots_ambiguous`, `rust_type_reach`, `root`. |
+| Exit code | `validate`: PASS 0, FAIL 2. With `--baseline`: known violation 0, new violation 1. `report` exits 0 when it observed the repository, also with violations. | `validate` and `report`: PASS 0, FAIL 1, UNKNOWN 3, refusal 2. UNKNOWN never exits 0. |
+| `validate` without `archkeel.toml` | Exit 2 with the diagnostic `contract.invalid` ("run archkeel init"). Writes nothing. | Refuses without a verdict (`collection_refused`, exit 2). Run `archkeel init` to draft files; `--no-init` is accepted for compatibility. |
+| Command `check` | Available. | Removed: `invalid_input`, exit 2. Use `archkeel validate --json`. |
+| `validate` options | `--against`, `--amendment`, `--write-amendment`, `--accept-new`, `--write-graph`, `--compact-open-decisions`, `--decided-by`, `--rationale` | Removed (`invalid_input`, exit 2). |
+| `report` options | `--only`, `--rule`, `--component`, `--full`, `--input`, `--baseline` | Removed (`invalid_input`, exit 2). |
+| `init` options | `--source`, `--namespace`, `--language`, `--tsconfig`, `--full`, `--force`, `--collector-argv`, `--collector-output-limit-bytes` | Removed (`invalid_input`, exit 2). Run `init`, then edit `archkeel.toml`. |
+| `--baseline`, `--write-baseline` | Baseline file comparison and updates. | Retired and removed (`invalid_input`, exit 2). |
+| `report` output | Saved `architecture.json`, focused reports. | `--output FILE` writes `json` (default) or `markdown` (`--format markdown`). Interactive views live in `archkeel studio`. |
+| `archkeel.toml` | `collector_argv` starts your own collector. | `collector_argv` is refused: the core runs only its own collectors. All other `[scan]` keys stay. New keys: `collector_timeout_seconds`, `bundler`, `exclude_test_sources`, `python`, `import_roots_ambiguous`, `root`. |
 | JSON result | Result schema 7.0 and 8.0. | Starts with `command`, `outcome`, `status`, `exit_code`. A run that decides has a core `frame`. A command refusal has `refusal` and no frame. A collection refusal or a failed file write keeps its frame and also has `refusal`. |
 | Removed schemas | `architecture-graph`, `architecture-report`, `architecture-comparison`, `source-member-inventory` | Not written. |
 | Python API | `archkeel.api`, `archkeel.analyzer`, `archkeel.check`, `archkeel.ir`, `archkeel.host` | Not in the package. Run `archkeel` as a subprocess and read the JSON. |
-| Install | One pure wheel with six runtime dependencies. | Six platform wheels (macOS x86_64 and arm64, manylinux x86_64 and aarch64, musllinux x86_64, Windows x86_64). No runtime dependency. Other platforms need a native build. |
-| Commands | `check`, `init`, `report`, `skill`, `validate` | `validate`, `report`, `init`, `skill` and `studio` (`explore` is an alias). `guide`, `story` and `view` are unknown commands. |
+| Install | One pure wheel with six runtime dependencies. | Six platform wheels (macOS x86_64 and arm64, manylinux x86_64 and aarch64, musllinux x86_64, Windows x86_64). Optional `mcp` extra for `archkeel-mcp`. Other platforms need a native build. |
+| Commands | `check`, `init`, `report`, `skill`, `validate` | `validate`, `report`, `rules`, `init`, `contract`, `skill` and `studio` (`explore` is an alias). `check`, `guide`, `story` and `view` are unknown commands. |
 | Rust main binary | No Rust collector. | A package without a library names its main binary (the bin named like the package, else the bin of `src/main.rs`) with the package module name, `<namespace>.<package>`. A contract that named it `bin_<name>` must rename those modules (AD-1410). |
 
 ## Verdict changes
@@ -36,10 +35,10 @@ For an EE or CE gate, follow [docs/migration-4-to-5.md](docs/migration-4-to-5.md
 
 1. Install a platform wheel. Run `archkeel --version`.
 2. Replace each removed command and option in your scripts with the table above. Keep 4.0.1 for `check`, amendments and `--against`.
-3. Read `status`, `outcome` and `exit_code` of the JSON. Exit 1 is FAIL. With `--baseline`, exit 1 is also a difference, a refused run or a file that was not written. Exit 2 is not decided, or a refusal.
-4. Run `archkeel validate --no-init` in CI, so that a missing `archkeel.toml` writes no file.
-5. Write the baseline again: `archkeel validate --write-baseline known-violations.json`. Review the diff. Then run `archkeel validate --baseline known-violations.json`.
-6. Read each UNKNOWN in `frame.gaps`. Fix the cause, or accept it in the baseline.
+3. Read `status`, `outcome` and `exit_code` of the JSON. Exit 1 is FAIL. Exit 2 is a refusal. Exit 3 is UNKNOWN.
+4. Run `archkeel validate --json` in CI (use `archkeel init` first if the repository has no configuration).
+5. Replace baseline ratchets with contract rules (`limit`, cycles, coupling and facade budgets).
+6. Read each UNKNOWN in `frame.gaps` and fix the cause.
 7. Replace an import of `archkeel.*` with a subprocess call.
 8. Move a `collector_argv` setting to a collector that the core provides, or remove it.
 

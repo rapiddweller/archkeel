@@ -36,7 +36,6 @@ from ..exchange.timings import read_timings
 from .commands import Command
 from .contract import run as run_contract
 from .core_arguments import (
-    NotOnThisLine,
     Options,
     OutputMode,
     command_of,
@@ -83,7 +82,7 @@ def run(argv: Sequence[str]) -> int:
         output = any(arg == "--output" or arg.startswith("--output=") for arg in argv)
         message = _message(error, output=output)
         kind = _refusal_kind(error)
-        fix = error.fix if isinstance(error, NotOnThisLine) else None
+        fix: str | None = None
         refused_command = _command_or_none(argv)
         if refused_command in {Command.STUDIO, Command.EXPLORE} and isinstance(error, OSError):
             if error.errno == errno.EADDRINUSE:
@@ -120,7 +119,6 @@ def _refusal_kind(error: Exception) -> RefusalKind:
             return RefusalKind.COLLECTION_REFUSED
     kinds: tuple[tuple[type[Exception], RefusalKind], ...] = (
         (RequestMismatch, RefusalKind.REQUEST_MISMATCH),
-        (NotOnThisLine, RefusalKind.NOT_ON_THIS_LINE),
         (CoreBinaryNotFound, RefusalKind.CORE_BINARY_NOT_FOUND),
         (CoreError, RefusalKind.CORE_ERROR),
         (OSError, RefusalKind.IO_ERROR),

@@ -106,9 +106,11 @@ def test_call_burst_50_runs_one_fingerprint_across_snapshot_and_code_tools(
             elif idx % 5 == 3:
                 res = tools["code_search"]("VALUE")
                 assert res["snapshot"] == first_code["snapshot"]
+                checked_times.add(res["freshness_checked_at"])
             else:
                 res = tools["check_index_coverage"](paths=["src/app/a/__init__.py"])
                 assert res["snapshot"] == first_code["snapshot"]
+                checked_times.add(res["freshness_checked_at"])
             advance(0.02)
 
         assert len(calls) == 1, f"expected 1 fingerprint in 50-call burst (<2s), got {len(calls)}"
@@ -116,6 +118,17 @@ def test_call_burst_50_runs_one_fingerprint_across_snapshot_and_code_tools(
         code_path, code_checked_at = code.index.current(include_checked_at=True)
         assert code_path.stem == first_code["snapshot"]
         assert code_checked_at == next(iter(checked_times))
+        first_item = first_code["items"][0]
+        assert (
+            tools["code_source"](first_code["snapshot"], first_item["reference"])[
+                "freshness_checked_at"
+            ]
+            == code_checked_at
+        )
+        assert (
+            tools["call_paths"](first_item["id"], first_code["snapshot"])["freshness_checked_at"]
+            == code_checked_at
+        )
         # proposals and overview never attach freshness_checked_at.
         assert "freshness_checked_at" not in tools["proposals"]()
         assert "freshness_checked_at" not in tools["overview"]()

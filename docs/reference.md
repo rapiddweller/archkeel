@@ -21,9 +21,9 @@ The Python engine is deleted. The shell reads the arguments, starts the core and
 The core supports Rust, TypeScript, Python and Dart. See [known limits](known-limits.md)
 for the evidence each collector can provide.
 A config without `language` selects the Python profile. There is no partial PASS.
-The shell refuses legacy saved-report inputs, focused-report options, amendments and
-`--write-graph` by name with exit 2.
-`validate --baseline` and `validate --write-baseline` are retired: the shell refuses them by name with exit 2 ([baselines](#baselines)).
+Removed 4.0.1 commands (such as `check`) and options (such as `--baseline`, `--write-baseline`,
+`--against`, `--amendment`, `--only`, `--input`, `--write-graph`) fail as unknown arguments with
+`invalid_input` and exit 2 ([baselines](#baselines)).
 
 Release 4.0.1 has the Python engine: `check`, `init`, full reports and baselines for Python,
 Dart and TypeScript projects. It has no Rust profile, `explore`, Studio, stories or views.
@@ -186,7 +186,7 @@ Read `WINDOWS-ACCEPTED` as well as the project rules. See
 | --- | --- | --- | --- |
 | `validate`, `report` | PASS: the core decided each rule and no rule fails | FAIL: a rule fails | UNKNOWN: a rule or a part is not decided. Or a refusal: nothing was decided |
 | `skill install` | Instructions written | — | Target could not be updated |
-| Unsupported command | — | — | Typed refusal `not_on_this_development_line` |
+| Unknown command or option | — | — | Typed refusal `invalid_input` |
 
 Exit 0 needs a frame of the core. No path of the shell gives exit 0 for `validate` or `report` without it.
 Each JSON result starts with `command`, `outcome`, `status` and `exit_code`
@@ -213,7 +213,7 @@ The shell also compares the root, the commit and the dirty state of the frame wi
 A difference is a refusal. The rule rows are trusted to the located core binary.
 
 `--core-only` is accepted and changes nothing. `ARCHKEEL_CORE_ONLY` and `ARCHKEEL_NATIVE_CORE` are ignored.
-`--native-core`, `--html` and unported options of the Python engine give a typed refusal with exit 2.
+Removed 4.0.1 options such as `--native-core` and `--html` fail as unknown arguments (`invalid_input`, exit 2).
 `validate --timings FILE` and `report --timings FILE` write the seconds of the phases of the core as one JSON file
 (`prepare`, `collect`, `validate`, `evaluate`, `render`, `join` for a system run, and `core_seconds`, measured with a
 monotonic clock, AD-878). `core_seconds` is the time inside the core, not the time of the whole command.
@@ -233,45 +233,33 @@ A total over a budget sets `truncated` and keeps the exact total. The section ne
 `topology.complete` means only: the scope is complete and no list is truncated. It is not the verdict
 and does not mean that the run has no gap: an UNKNOWN run can show `complete: true`.
 
-`report --output PATH` writes one static HTML page. `--format json` writes the core frame instead.
-`--format html` is the default and needs `--output`. Without an output path, no file is written.
-`--format markdown` writes a Markdown guide of the components, their responsibilities, the requirements and the layer orders. It renders the topology of the core frame and adds no verdict (AD-1121).
-`report --part-of DOCUMENT --system-href URL` writes the page of one part of a system (#1451). The core
-reads the titles of the system and of the part from the system document, so the root of the Explorer reads
-"<part> of <system>" and links to `URL`, the page of the system. A document that is no system document, or
-that names no part with this configuration, is a refusal. Both options need an HTML `--output`.
-The HTML comes from the same ruling in the Rust core. It loads no external resource; each script is admitted by its hash (AD-496).
-Its architecture section is the Explorer: As-Is, Target and Diff for the system and for each component, with a drill-down (AD-606).
-It includes verdicts, counts, rule rows, violations, evidence locations, gaps, unsupported parts and request identity.
-The identity block lists each bound contract file and its SHA-256 digest, including nested contracts (AD-438).
-UNKNOWN and collection-refused frames write reports that show their verdict and causes.
-A refusal without an accepted frame writes nothing and says so. Stdout and verdict exits stay unchanged.
+`report --output PATH` writes the core JSON frame (`--format json`, the default) or a Markdown guide (`--format markdown`, AD-1121).
+Without `--output`, `--format` is refused and no file is written.
+`--format markdown` renders the components, their responsibilities, the requirements and the layer orders from the topology of the core frame and adds no verdict.
+Interactive views live in [ArchKeel Studio](explorer.md), which replaces the standalone HTML report.
+Verdict exits follow the exit table: UNKNOWN exits 3, FAIL exits 1, and PASS exits 0.
 If the report file cannot be written, stdout still shows the frame verdict with typed `io_error`, exit 2.
 Exit 2 replaces exit 1 of a FAIL: a run that cannot deliver the requested file is not a clean FAIL.
 The parent must exist. Ancestor links are allowed, including `/tmp` on macOS; the resolved parent is pinned once.
 A final-component link, directory or special file is refused. Empty and `.` output paths refuse before the scan.
 `--output -` refuses: standard output is not a file target; omit `--output`.
-An existing regular file is replaced atomically. When the HTML links to gap records,
-the same directory also contains the linked `archkeel-gaps-<sha256>.json` file.
-The page uses compact detail fields and cited evidence locations. The Tool block labels the core code digest.
-It shows no package version, because the scan request does not carry one. The crate version is not the package version.
+An existing regular file is replaced atomically.
 This safe file output requires POSIX directory handles; other platforms refuse file output.
 `validate --output` stays refused, as release 4.0.1 did not have it. See AD-440.
 
 ### Baselines
 
 The violation baseline is retired in 5.0 (`--baseline`, `--write-baseline`, the baseline file and the
-`baseline` object of the result). The shell refuses both options by name with exit 2, and the core
-refuses the request fields as unknown. A rising measure used to fail against the baseline. The
+`baseline` object of the result). Both options are removed and fail as unknown arguments (`invalid_input`, exit 2),
+and the core refuses unknown request fields. A rising measure used to fail against the baseline. The
 replacement is the verdicts of the rules themselves: the cycle rules, `limit` and the coupling and
 facade budgets (`max_names`). A numeric ratchet is not carried into 5.0. The measurement budgets
 `declarations.measurement_budgets` are retired with it, because they had no value of their own.
 
-`check` always refuses and names each check it cannot run: its expectation, lock, Git and host checks need #1103.
-No failure falls back to Python.
+The `check` command is removed (`unknown command 'check'`, `invalid_input`, exit 2). Use `archkeel validate --json`. No failure falls back to Python.
 
 The shell looks for the core only below its own package: `archkeel/_native` with a SHA-256 file,
-else `native/target/release/archkeel-core` of the checkout that holds the package below `src/`, else its debug build.
+else `src/engine/target/release/archkeel-core` of the checkout that holds the package below `src/`, else its debug build.
 An installed package has no checkout and uses only `archkeel/_native`.
 The digest finds a damaged or wrong file. It does not stop a party that can write both files,
 and the binary can change between the check and its start.

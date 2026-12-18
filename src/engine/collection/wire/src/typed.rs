@@ -51,7 +51,7 @@ pub fn assemble(
     produce: impl FnOnce(&mut TypedSections) -> io::Result<Tail>,
 ) -> Result<Reply, String> {
     let failed = |error: io::Error| format!("cannot assemble the reply: {error}");
-    let protocol_version = compressed(version).map_err(failed)?;
+    let protocol_version = compressed(version);
     let mut sections = TypedSections {
         expected: head.sections.clone(),
         sections: Vec::new(),

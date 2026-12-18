@@ -29,20 +29,13 @@ fn decoded(value: &Value) -> Result<TypeScriptRequest, String> {
 fn a_request_encodes_back_to_the_value_it_was_decoded_from() {
     let mut bundler = request("17.0.0");
     bundler["resolver"]["bundler"] = json!(true);
-    let mut unknown = request("16.0.0");
+    let mut unknown = request("17.0.0");
     unknown["source"]["dirty"] = json!("unknown");
     let mut v9 = request("18.0.0");
     v9["scope"]["exclude_test_sources"] = json!(false);
     let mut rust = request("17.0.0");
     rust["resolver"] = json!({"language": "rust"});
-    for value in [
-        request("16.0.0"),
-        request("17.0.0"),
-        bundler,
-        unknown,
-        v9,
-        rust,
-    ] {
+    for value in [request("17.0.0"), bundler, unknown, v9, rust] {
         let typed: Request = serde_json::from_value(value.clone()).unwrap();
         assert_eq!(serde_json::to_value(&typed).unwrap(), value);
     }
@@ -80,14 +73,12 @@ fn a_field_that_the_request_does_not_know_or_a_wrong_type_is_refused() {
 
 #[test]
 fn decodes_the_requests_the_host_sends_to_typescript() {
-    for (text, version) in [("16.0.0", Version::V16), ("17.0.0", Version::V17)] {
-        let request = decoded(&request(text)).unwrap();
-        assert_eq!(request.protocol_version, version);
-        assert_eq!(request.scope.roots, ["src"]);
-        assert_eq!(request.scope.namespace, "shop");
-        assert_eq!(request.resolver.tsconfig, "tsconfig.json");
-        assert!(!request.resolver.bundler && !request.excludes_test_sources());
-    }
+    let request = decoded(&request("17.0.0")).unwrap();
+    assert_eq!(request.protocol_version, Version::V17);
+    assert_eq!(request.scope.roots, ["src"]);
+    assert_eq!(request.scope.namespace, "shop");
+    assert_eq!(request.resolver.tsconfig, "tsconfig.json");
+    assert!(!request.resolver.bundler && !request.excludes_test_sources());
 }
 
 #[test]
@@ -104,7 +95,6 @@ fn version_18_carries_the_test_scope_and_older_versions_refuse_it() {
 
 #[test]
 fn the_reply_version_is_the_version_the_host_accepts() {
-    assert_eq!(reply_version(Version::V16), Version::V17);
     assert_eq!(reply_version(Version::V17), Version::V17);
     assert_eq!(reply_version(Version::V18), Version::V18);
     assert_eq!(reply_version(Version::V19), Version::V19);
@@ -112,12 +102,11 @@ fn the_reply_version_is_the_version_the_host_accepts() {
 
 #[test]
 fn refuses_versions_the_typescript_host_never_sends() {
-    for version in ["1.0.0", "7.0.0", "11.0.0", ""] {
+    for version in ["1.0.0", "7.0.0", "11.0.0", "16.0.0", ""] {
         let error = decoded(&request(version)).unwrap_err();
         assert!(
             error.contains(
-                "unsupported collection protocol version, expected one of 16.0.0, 17.0.0, 18.0.0, \
-                 19.0.0"
+                "unsupported collection protocol version, expected one of 17.0.0, 18.0.0, 19.0.0"
             ),
             "{error}"
         );
@@ -191,7 +180,7 @@ fn refuses_other_languages_and_unsafe_paths() {
 
 #[test]
 fn accepts_windows_roots_and_the_unknown_dirty_state() {
-    let mut value = request("16.0.0");
+    let mut value = request("17.0.0");
     value["source"]["root"] = json!(concat!("C", ":\\work\\repository"));
     value["source"]["dirty"] = json!("unknown");
     let request = decoded(&value).unwrap();
@@ -409,7 +398,7 @@ fn decoded_dart(value: &Value) -> Result<archkeel_facts::request::DartRequest, S
 
 #[test]
 fn a_dart_request_decodes_with_each_protocol_that_the_host_sends_for_dart() {
-    for version in ["16.0.0", "17.0.0", "18.0.0"] {
+    for version in ["17.0.0", "18.0.0"] {
         let value = dart(version);
         let typed = decoded_dart(&value).unwrap();
         assert_eq!(typed.scope.namespace, "shop", "{version}");
@@ -445,7 +434,7 @@ fn protocol_19_stays_python_only_and_each_collector_refuses_another_language() {
 #[test]
 fn a_request_with_a_retired_version_is_refused_with_the_version_to_send() {
     for (retired, current) in [
-        ("3.0.0", "16.0.0"),
+        ("3.0.0", "17.0.0"),
         ("8.0.0", "17.0.0"),
         ("9.0.0", "18.0.0"),
         ("10.0.0", "19.0.0"),
