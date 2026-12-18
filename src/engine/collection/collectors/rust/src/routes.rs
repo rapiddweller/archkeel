@@ -178,6 +178,15 @@ fn next(index: &Index<'_>, frame: &Frame<'_>, leaf: &Reference) -> Option<Next> 
             // The item must be the last segment: `use a::T::V` names a variant of `T`.
             (leaf.names.last() == Some(&item)).then_some(Next::Item(edge.lexical, item))
         }
+        Outcome::Crate(Named::Sysroot(_)) => Some(Next::Sysroot),
+        Outcome::Crate(Named::Package { package, .. }) => Some(Next::External {
+            package,
+            registry: false,
+        }),
+        Outcome::Crate(Named::Registry(package)) => Some(Next::External {
+            package,
+            registry: true,
+        }),
         Outcome::None | Outcome::Unknown(_) => None,
     }
 }
