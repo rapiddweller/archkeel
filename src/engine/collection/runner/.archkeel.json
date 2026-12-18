@@ -28,6 +28,36 @@
         {
           "name": "steps",
           "binding": "native.archkeel_runner:steps"
+        },
+        {
+          "name": "snapshot_digests",
+          "binding": "native.archkeel_runner:snapshot_digests"
+        },
+        {
+          "name": "definition_body_digests",
+          "binding": "native.archkeel_runner:definition_body_digests"
+        },
+        {
+          "name": "compiler_evidence_key",
+          "binding": "native.archkeel_runner:compiler_evidence_key"
+        },
+        {
+          "name": "rust_navigation_available",
+          "binding": "native.archkeel_runner:rust_navigation_available"
+        }
+      ],
+      "uses": [
+        {
+          "type": "SourceInventory",
+          "members": ["canonical_root", "git_head", "dirty", "digest", "file_count", "entries", "cargo_lock_digests", "cargo_manifest_digests"]
+        },
+        {
+          "type": "PartPolicy",
+          "members": ["profile", "roots", "namespace", "tsconfig", "bundler", "assembly_manifest", "assembly_page", "exclude_test_sources", "python", "import_roots_ambiguous", "typescript_declarations"]
+        },
+        {
+          "type": "DefinitionBodySpan",
+          "members": ["id", "path", "start_line", "end_line"]
         }
       ]
     },
@@ -59,7 +89,7 @@
         },
         {
           "type": "ContractFiles",
-          "members": ["file", "prepare_repository", "directories"]
+          "members": ["file", "prepare_repository", "from_inventory", "directories"]
         },
         {
           "type": "Identity",
@@ -71,13 +101,16 @@
             "contract",
             "language",
             "prepare",
+            "prepare_part",
             "collect",
             "bind_contract",
             "check_inputs",
             "include_tests",
             "namespace",
             "navigate_rust",
+            "policy",
             "prepare_discovery",
+            "prepare_discovery_policies",
             "reconcile_declared_scan",
             "set_excluded"
           ]
@@ -154,6 +187,9 @@
           "name": "prepare_repository"
         },
         {
+          "name": "from_inventory"
+        },
+        {
           "name": "directories"
         }
       ],
@@ -212,6 +248,9 @@
           "name": "prepare"
         },
         {
+          "name": "prepare_part"
+        },
+        {
           "name": "collect"
         },
         {
@@ -230,7 +269,13 @@
           "name": "navigate_rust"
         },
         {
+          "name": "policy"
+        },
+        {
           "name": "prepare_discovery"
+        },
+        {
+          "name": "prepare_discovery_policies"
         },
         {
           "name": "reconcile_declared_scan"
@@ -453,6 +498,50 @@
           "name": "scoped",
           "type": "bool"
         }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "SourceInventory",
+      "binding": "native.archkeel_runner:SourceInventory",
+      "fields": [
+        { "name": "canonical_root", "type": "text" },
+        { "name": "git_head", "type": "text" },
+        { "name": "dirty", "type": "bool" },
+        { "name": "digest", "type": "text" },
+        { "name": "file_count", "type": "integer" },
+        { "name": "entries", "type": { "map": ["text", "text"] } },
+        { "name": "cargo_lock_digests", "type": { "map": ["text", "text"] } },
+        { "name": "cargo_manifest_digests", "type": { "map": ["text", "text"] } }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "PartPolicy",
+      "binding": "native.archkeel_runner:PartPolicy",
+      "fields": [
+        { "name": "profile", "type": "text" },
+        { "name": "roots", "type": { "list": "text" } },
+        { "name": "namespace", "type": "text" },
+        { "name": "tsconfig", "type": "text" },
+        { "name": "bundler", "type": "bool" },
+        { "name": "assembly_manifest", "type": { "optional": "text" } },
+        { "name": "assembly_page", "type": { "optional": "text" } },
+        { "name": "exclude_test_sources", "type": "bool" },
+        { "name": "python", "type": { "optional": "text" } },
+        { "name": "import_roots_ambiguous", "type": "bool" },
+        { "name": "typescript_declarations", "type": "bool" }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "DefinitionBodySpan",
+      "binding": "native.archkeel_runner:DefinitionBodySpan",
+      "fields": [
+        { "name": "id", "type": "text" },
+        { "name": "path", "type": "text" },
+        { "name": "start_line", "type": "integer" },
+        { "name": "end_line", "type": "integer" }
       ]
     },
     {

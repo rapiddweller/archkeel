@@ -295,3 +295,27 @@ pub(crate) fn code_index_sources(
     }
     Ok(sources)
 }
+
+pub(crate) fn check_inputs(root: &Root, config: &Config) -> Result<(), Refusal> {
+    if config.contract.is_some() && !config.exclude_test_sources {
+        return Err(refused(
+            "config",
+            "Verification checks production code only. Remove exclude_test_sources = false. Use Discovery to inspect tests.",
+        ));
+    }
+    for relative in &config.roots {
+        if !root.is_dir_or_file(relative, true) {
+            return Err(refused(
+                "config",
+                format!("scan root is not a directory or file: {relative}"),
+            ));
+        }
+    }
+    if config.profile == Profile::TypeScript && !root.is_file(&config.tsconfig) {
+        return Err(refused(
+            "config",
+            format!("scan TypeScript config is not a file: {}", config.tsconfig),
+        ));
+    }
+    Ok(())
+}

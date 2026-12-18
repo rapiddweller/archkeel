@@ -40,6 +40,7 @@ mod rules;
 mod scan;
 mod scan_contracts;
 mod section_rows;
+mod store_identity;
 /// The exit code of a frame that names an unsupported or refused part.
 const NAMES_A_GAP: u8 = 3;
 /// The bytes of a scan request: the root, the config and a few flags. The core reads the files.
@@ -118,9 +119,10 @@ fn main() -> ExitCode {
         #[cfg(any(test, feature = "harness"))]
         [kind] if kind == "check" => respond_with(RequestKind::Check, REPLY_REQUEST_LIMIT),
         [kind] if kind == "scan" => respond_with(RequestKind::Scan, SCAN_REQUEST_LIMIT),
+        [kind] if kind == "check-identity" => respond_identity(SCAN_REQUEST_LIMIT),
         _ => {
             eprintln!(
-                "usage: archkeel-core scan (JSON on stdin) | rules [--text] | prepare-rustc-facts"
+                "usage: archkeel-core scan | check-identity (JSON on stdin) | rules [--text] | prepare-rustc-facts"
             );
             ExitCode::from(2)
         }
@@ -163,6 +165,35 @@ fn respond_with(kind: RequestKind, limit: u64) -> ExitCode {
         eprintln!("{message}");
     }
     ExitCode::from(code)
+}
+
+fn respond_identity(limit: u64) -> ExitCode {
+    let input = match read_request(io::stdin().lock(), limit) {
+        Ok(input) => input,
+        Err(Unread::Over) => {
+            eprintln!("archkeel-core: the request is larger than {limit} bytes");
+            return ExitCode::from(2);
+        }
+        Err(Unread::Io(error)) => {
+            eprintln!("archkeel-core: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let response = match store_identity::answer(&input) {
+        Ok(response) => response,
+        Err(error) => {
+            eprintln!("{error}");
+            return ExitCode::from(2);
+        }
+    };
+    let mut out = io::stdout().lock();
+    match serde_json::to_writer(&mut out, &response) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::FAILURE
+        }
+    }
 }
 
 fn check_build_tree(native: &Path) -> ExitCode {

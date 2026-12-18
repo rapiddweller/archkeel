@@ -203,6 +203,47 @@ impl ContractFiles {
             .map_err(|_| Refusal::contract("the repository directory cannot be opened"))
     }
 
+    /// Prepare repository-level state (`git::head`, `repository::survey`, `git::dirty`) once on an
+    /// already-opened `ContractDirectories` handle so every part of a run shares one verified
+    /// `(Root, SourceInput)` and one root contract byte buffer.
+    pub fn prepare_repository(
+        directories: &ContractDirectories,
+        identity: &Identity<'_>,
+        root_contract: (String, Vec<u8>),
+    ) -> Result<Self, Refusal> {
+        let root = directories.root().clone();
+        let source_input = verify_source_input(&root, identity)?;
+        Ok(Self::from_verified(root, root_contract, Some(source_input)))
+    }
+
+    /// Bind an already-verified inventory's Git state onto open directories without repeating
+    /// `survey`, `git::head`, or `git::dirty`.
+    pub fn from_inventory(
+        directories: &ContractDirectories,
+        canonical_root: &str,
+        git_head: &str,
+        dirty: bool,
+        root_contract: (String, Vec<u8>),
+    ) -> Result<Self, Refusal> {
+        let root = directories.root().clone();
+        let root_text = root
+            .path()
+            .to_str()
+            .ok_or_else(|| refused("root", "the root is not UTF-8"))?;
+        if root_text != canonical_root {
+            return Err(refused(
+                "root",
+                "inventory root differs from open directory root",
+            ));
+        }
+        let source_input = SourceInput {
+            root: root_text.to_owned(),
+            git_head: git_head.to_owned(),
+            dirty: Dirty::Known(dirty),
+        };
+        Ok(Self::from_verified(root, root_contract, Some(source_input)))
+    }
+
     pub(crate) fn from_verified(
         root: Root,
         file: (String, Vec<u8>),

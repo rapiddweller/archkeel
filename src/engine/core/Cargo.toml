@@ -33,6 +33,7 @@ archkeel-eval = { path = "../eval" }
 archkeel-facts.workspace = true
 archkeel-model = { path = "../model" }
 archkeel-report = { path = "../report" }
+archkeel-store = { path = "../store" }
 archkeel-admission.workspace = true
 cap.workspace = true
 serde.workspace = true

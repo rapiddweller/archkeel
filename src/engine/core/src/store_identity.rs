@@ -1,0 +1,320 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! Layered store identity keys (`evidence_key`, `code_key`, `decision_key`) and `check-identity`.
+
+#[path = "store_identity_policy.rs"]
+mod policy;
+
+use std::path::Path;
+
+use archkeel_facts::identity::sha256_hex;
+use archkeel_runner::{compiler_evidence_key, Identity};
+use archkeel_store::{
+    probe_store, LayerKind, ProbeOutcome, StoreIdentityCheck, StorePlan, CURRENT_STORE_FORMAT,
+};
+use serde::{Deserialize, Serialize};
+
+use crate::refusal::Error;
+use policy::{compute_discovery_inputs, compute_verification_inputs, hash_json, PolicyQuery};
+
+const DEFAULT_MAX_CACHE_BYTES: u64 = 2 * (1024 << 20);
+const DEFAULT_MAX_GENERATION_BYTES: u64 = 1024 << 20;
+
+/// Request payload for `archkeel-core check-identity`.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct CheckIdentityRequest {
+    pub(crate) root: String,
+    #[serde(default)]
+    pub(crate) config: Option<String>,
+    #[serde(default)]
+    pub(crate) config_optional: bool,
+    #[serde(default)]
+    pub(crate) discover_root: bool,
+    #[serde(default)]
+    pub(crate) system: bool,
+    #[serde(default)]
+    pub(crate) discovery: bool,
+    #[serde(default)]
+    pub(crate) rust_navigation: Option<bool>,
+    #[serde(default)]
+    pub(crate) cache_root: Option<String>,
+    #[serde(default)]
+    pub(crate) expected_evidence_key: Option<String>,
+    #[serde(default)]
+    pub(crate) expected_decision_key: Option<String>,
+    #[serde(default)]
+    pub(crate) expected_code_key: Option<String>,
+}
+
+impl CheckIdentityRequest {
+    fn config_path(&self) -> &str {
+        match self.config.as_deref() {
+            Some(path) if !path.is_empty() => path,
+            _ => "archkeel.toml",
+        }
+    }
+
+    fn is_config_optional(&self) -> bool {
+        self.config_optional || self.config.as_deref().is_none_or(str::is_empty)
+    }
+}
+
+/// Probe result for one persistent store layer.
+#[derive(Clone, Debug, Serialize)]
+pub(crate) struct StoreProbeReport {
+    pub(crate) status: &'static str,
+    pub(crate) path: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) user_version: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) built_at_head: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) built_dirty: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) reason: Option<String>,
+}
+
+/// Output payload for `archkeel-core check-identity`.
+#[derive(Clone, Debug, Serialize)]
+pub(crate) struct CheckIdentityResponse {
+    pub(crate) store_format: u32,
+    pub(crate) canonical_root: String,
+    pub(crate) repo_hash: String,
+    pub(crate) evidence_key: String,
+    pub(crate) code_key: String,
+    pub(crate) decision_key: String,
+    pub(crate) compiler_evidence_key: String,
+    pub(crate) eval_build: String,
+    pub(crate) git_head: String,
+    pub(crate) dirty: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) contract_revision: Option<String>,
+    pub(crate) source_digests_count: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) matches_expected_evidence: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) matches_expected_decision: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) matches_expected_code: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) base_store: Option<StoreProbeReport>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) code_store: Option<StoreProbeReport>,
+}
+
+/// Answer one `archkeel-core check-identity` JSON request.
+pub(crate) fn answer(input: &[u8]) -> Result<CheckIdentityResponse, String> {
+    let request: CheckIdentityRequest =
+        serde_json::from_slice(input).map_err(|err| format!("invalid identity request: {err}"))?;
+    compute(&request).map_err(|err| err.to_string())
+}
+
+/// Compute `evidence_key`, `code_key`, `decision_key`, live Git state, and optional store probes.
+pub(crate) fn compute(request: &CheckIdentityRequest) -> Result<CheckIdentityResponse, Error> {
+    let config_path = request.config_path();
+    let config_optional = request.is_config_optional();
+    let identity = Identity {
+        root: &request.root,
+        config: config_path,
+        discover_root: request.discover_root,
+        git_head: None,
+        dirty: None,
+    };
+    let query = PolicyQuery {
+        system: request.system,
+        discover_root: request.discover_root,
+        rust_navigation: request.rust_navigation,
+        config_path,
+        config_optional,
+    };
+    let (inventory, rust_src, collection_policy, contract_revision, provenance_digest) =
+        if request.discovery {
+            compute_discovery_inputs(&query, &identity)?
+        } else {
+            compute_verification_inputs(&query, &identity)?
+        };
+    let build_id = build_digest();
+    let evidence_key = hash_json(&(
+        CURRENT_STORE_FORMAT,
+        &build_id,
+        &inventory.digest,
+        &collection_policy,
+    ))?;
+    let navigates_rust = request.rust_navigation != Some(false);
+    let code_key = hash_json(&(
+        CURRENT_STORE_FORMAT,
+        &evidence_key,
+        &build_id,
+        navigates_rust,
+        &rust_src,
+        &inventory.cargo_lock_digests,
+    ))?;
+    let comp_key = compiler_evidence_key(&inventory);
+    let win_digest = window_reviews_env_digest();
+    let decision_key = hash_json(&(
+        CURRENT_STORE_FORMAT,
+        &build_id,
+        &evidence_key,
+        &contract_revision,
+        &provenance_digest,
+        &win_digest,
+        &comp_key,
+    ))?;
+    let repo_hash = sha256_hex(inventory.canonical_root.as_bytes());
+    let (base_store, code_store) = match request.cache_root.as_deref() {
+        Some(cache_root) => probe_layers(
+            Path::new(cache_root),
+            &repo_hash,
+            &inventory.canonical_root,
+            &evidence_key,
+            &decision_key,
+            &code_key,
+            &build_id,
+        )?,
+        None => (None, None),
+    };
+    Ok(CheckIdentityResponse {
+        store_format: CURRENT_STORE_FORMAT,
+        canonical_root: inventory.canonical_root,
+        repo_hash,
+        matches_expected_evidence: request
+            .expected_evidence_key
+            .as_deref()
+            .map(|exp| exp == evidence_key),
+        matches_expected_decision: request
+            .expected_decision_key
+            .as_deref()
+            .map(|exp| exp == decision_key),
+        matches_expected_code: request
+            .expected_code_key
+            .as_deref()
+            .map(|exp| exp == code_key),
+        evidence_key,
+        code_key,
+        decision_key,
+        compiler_evidence_key: comp_key,
+        eval_build: build_id,
+        git_head: inventory.git_head,
+        dirty: inventory.dirty,
+        contract_revision,
+        source_digests_count: inventory.file_count,
+        base_store,
+        code_store,
+    })
+}
+
+fn build_digest() -> String {
+    format!(
+        "{}:{}",
+        env!("ARCHKEEL_VERSION"),
+        env!("ARCHKEEL_CODE_DIGEST")
+    )
+}
+
+fn window_reviews_env_digest() -> String {
+    let gov = std::env::var("ARCHKEEL_GITHUB_GOVERNANCE").ok();
+    let pr = std::env::var("ARCHKEEL_GITHUB_PR").ok();
+    if gov.is_none() && pr.is_none() {
+        return "none".to_owned();
+    }
+    serde_json::to_vec(&(gov, pr))
+        .map(|bytes| sha256_hex(&bytes))
+        .unwrap_or_else(|_| "none".to_owned())
+}
+
+fn probe_layers(
+    cache_root: &Path,
+    repo_hash: &str,
+    canonical_root: &str,
+    evidence_key: &str,
+    decision_key: &str,
+    code_key: &str,
+    eval_build: &str,
+) -> Result<(Option<StoreProbeReport>, Option<StoreProbeReport>), Error> {
+    let base_path = cache_root
+        .join(repo_hash)
+        .join(format!("{decision_key}.sqlite3"));
+    let code_path = cache_root
+        .join(repo_hash)
+        .join(format!("{evidence_key}--code-{code_key}.sqlite3"));
+    let base = probe_one(
+        cache_root,
+        repo_hash,
+        &base_path,
+        &StoreIdentityCheck {
+            canonical_root,
+            layer: LayerKind::Base,
+            evidence_key,
+            secondary_key: decision_key,
+            eval_build: Some(eval_build),
+        },
+    )?;
+    let code = probe_one(
+        cache_root,
+        repo_hash,
+        &code_path,
+        &StoreIdentityCheck {
+            canonical_root,
+            layer: LayerKind::Code,
+            evidence_key,
+            secondary_key: code_key,
+            eval_build: None,
+        },
+    )?;
+    Ok((Some(base), Some(code)))
+}
+
+fn probe_one(
+    cache_root: &Path,
+    repo_hash: &str,
+    final_path: &Path,
+    expected: &StoreIdentityCheck<'_>,
+) -> Result<StoreProbeReport, Error> {
+    let plan = StorePlan {
+        cache_root: cache_root.to_path_buf(),
+        repo_hash: repo_hash.to_owned(),
+        final_path: final_path.to_path_buf(),
+        max_cache_bytes: DEFAULT_MAX_CACHE_BYTES,
+        max_generation_bytes: DEFAULT_MAX_GENERATION_BYTES,
+    };
+    let outcome = probe_store(&plan, expected)
+        .map_err(|err| Error::Request(format!("store probe failed: {err}")))?;
+    let path = final_path.to_string_lossy().into_owned();
+    Ok(match outcome {
+        ProbeOutcome::Hit {
+            user_version,
+            built_at_head,
+            built_dirty,
+        } => StoreProbeReport {
+            status: "hit",
+            path,
+            user_version: Some(user_version),
+            built_at_head,
+            built_dirty,
+            reason: None,
+        },
+        ProbeOutcome::Missing => StoreProbeReport {
+            status: "missing",
+            path,
+            user_version: None,
+            built_at_head: None,
+            built_dirty: None,
+            reason: None,
+        },
+        ProbeOutcome::Incompatible { reason } => StoreProbeReport {
+            status: "incompatible",
+            path,
+            user_version: None,
+            built_at_head: None,
+            built_dirty: None,
+            reason: Some(reason),
+        },
+    })
+}
+
+#[cfg(test)]
+#[path = "../tests/unit/store_identity_tests.rs"]
+mod tests;
