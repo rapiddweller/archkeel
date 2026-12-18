@@ -320,7 +320,8 @@ def _component(
         raise ValueError(f"The crate {name} {crate_version} has no license.")
     # cargo still accepts the old form `MIT/Apache-2.0`; SPDX writes it with OR.
     licenses = [{"expression": re.sub(r"\s*/\s*", " OR ", license)}]
-    if package["source"] is None:
+    source = package["source"]
+    if source is None:
         return {
             "type": kind,
             "bom-ref": name,
@@ -328,10 +329,20 @@ def _component(
             "version": version,
             "licenses": licenses,
         }
+    purl = f"pkg:cargo/{name}@{crate_version}"
+    if isinstance(source, str) and source.startswith("git+"):
+        # Lane T spike: pinned git crates carry no checksum in Cargo.lock.
+        return {
+            "type": kind,
+            "bom-ref": purl,
+            "name": name,
+            "version": crate_version,
+            "purl": purl,
+            "licenses": licenses,
+        }
     checksum = checksums.get((name, crate_version))
     if checksum is None:
         raise ValueError(f"The crate {name} {crate_version} has no checksum in Cargo.lock.")
-    purl = f"pkg:cargo/{name}@{crate_version}"
     return {
         "type": kind,
         "bom-ref": purl,

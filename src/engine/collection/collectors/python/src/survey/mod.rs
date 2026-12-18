@@ -65,6 +65,7 @@ pub(crate) mod support;
 #[path = "../../tests/unit/survey/syspath_tests.rs"]
 mod syspath_tests;
 mod targets;
+pub(crate) mod ty_navigation;
 mod typing_count;
 mod uses;
 mod uses_scan;
@@ -360,7 +361,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         &outside.shadows,
         &mut evidence,
     );
-    let (source_call_candidates, navigation_complete) = if prepared.navigation {
+    let (mut source_call_candidates, mut navigation_complete) = if prepared.navigation {
         call_navigation::collect(
             (modules, &binders),
             imports,
@@ -373,6 +374,14 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     } else {
         (Vec::new(), false)
     };
+    navigation_complete &= ty_navigation::merge(
+        prepared,
+        modules,
+        &index,
+        &symbols.records,
+        &evidence,
+        &mut source_call_candidates,
+    );
     let http_get_routes = if prepared.navigation && read {
         http_routes::collect(
             modules,

@@ -388,6 +388,42 @@
       "allowed_sources": ["native.archkeel_rust_collector.analyzer"]
     },
     {
+      "kind": "external_dependency_scope",
+      "id": "EXTERNAL-RUFF-DB",
+      "rationale": "Lane T spike: only the ty_navigation module of the Python collector uses ruff_db for in-memory ty database setup (AD-4407).",
+      "provenance": ["docs/architecture/decisions/ad-4407-evaluate-resolvers-for-code-navigation.md"],
+      "decided_by": "agent",
+      "dependency": "ruff_db",
+      "allowed_sources": ["native.archkeel_python_collector.survey.ty_navigation"]
+    },
+    {
+      "kind": "external_dependency_scope",
+      "id": "EXTERNAL-TY-IDE",
+      "rationale": "Lane T spike: only the ty_navigation module of the Python collector reads navigation candidates from ty_ide (AD-4407).",
+      "provenance": ["docs/architecture/decisions/ad-4407-evaluate-resolvers-for-code-navigation.md"],
+      "decided_by": "agent",
+      "dependency": "ty_ide",
+      "allowed_sources": ["native.archkeel_python_collector.survey.ty_navigation"]
+    },
+    {
+      "kind": "external_dependency_scope",
+      "id": "EXTERNAL-TY-PROJECT",
+      "rationale": "Lane T spike: only the ty_navigation module of the Python collector configures the in-memory ty_project database (AD-4407).",
+      "provenance": ["docs/architecture/decisions/ad-4407-evaluate-resolvers-for-code-navigation.md"],
+      "decided_by": "agent",
+      "dependency": "ty_project",
+      "allowed_sources": ["native.archkeel_python_collector.survey.ty_navigation"]
+    },
+    {
+      "kind": "external_dependency_scope",
+      "id": "EXTERNAL-TY-TEXT-SIZE",
+      "rationale": "Lane T spike: only the ty_navigation module of the Python collector translates byte offsets for ty_ide via ty_text_size (AD-4407).",
+      "provenance": ["docs/architecture/decisions/ad-4407-evaluate-resolvers-for-code-navigation.md"],
+      "decided_by": "agent",
+      "dependency": "ty_text_size",
+      "allowed_sources": ["native.archkeel_python_collector.survey.ty_navigation"]
+    },
+    {
       "kind": "forbidden_dependency",
       "id": "NATIVE-EVAL-NO-LIMITATIONS",
       "rationale": "Eval must not read limitations. A limitation is evidence of reach and never a verdict, so it can never change one (AD-4421). The architect confirmed this in the review of #2871, 17 December 2026.",

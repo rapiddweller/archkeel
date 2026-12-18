@@ -94,6 +94,11 @@ impl Module {
         &self.text
     }
 
+    /// The 1-based line number of a byte offset inside the module text.
+    pub(crate) fn line_of(&self, offset: usize) -> i64 {
+        to_i64(self.lines.line(offset).max(1))
+    }
+
     /// The exact source of a parsed expression.
     pub(crate) fn source_of(&self, node: &impl Ranged) -> Option<&str> {
         self.text
