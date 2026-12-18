@@ -64,6 +64,10 @@ impl Symbols {
 
     /// Add an entity to the table; a site name resolves to it when `resolvable`.
     pub(crate) fn insert(&mut self, entity: Entity, resolvable: bool) {
+        if self.by_id.contains_key(&entity.id) {
+            self.refuse(&format!("duplicate symbol id: {}", entity.id));
+            return;
+        }
         let index = self.entities.len();
         if resolvable {
             self.lookup
@@ -157,8 +161,17 @@ impl Symbols {
 
     /// Add the entities of the symbol records.
     pub(crate) fn symbols(&mut self, records: &[Record<SymbolFact>]) {
+        let mut declared_attrs: HashSet<(&str, &str)> = HashSet::new();
         let mut ids_of: HashMap<&str, Vec<&str>> = HashMap::new();
         for record in records {
+            if let SymbolFact::Class(data) = record.payload() {
+                let owner = record.fact_id().as_str();
+                declared_attrs.extend(
+                    data.attribute_declarations
+                        .iter()
+                        .map(|attr| (attr.definition_id.as_str(), owner)),
+                );
+            }
             if let Some(name) = record.payload().fields().qualified_name {
                 ids_of
                     .entry(name)
@@ -177,6 +190,9 @@ impl Symbols {
             }
         }
         for record in records {
+            if is_declared_class_attribute(&declared_attrs, record) {
+                continue;
+            }
             let Some(mut entity) = symbol(record) else {
                 self.refuse("a symbol record has no entity kind");
                 continue;
@@ -216,31 +232,18 @@ impl Symbols {
     }
 }
 
-impl Entity {
-    /// A defined entity without metadata.
-    pub(crate) fn named(id: String, kind: EntityKind, name: &str, evidence: Vec<String>) -> Self {
-        Entity {
-            id,
-            kind,
-            alias_gap: None,
-            name: name.to_owned(),
-            parent: None,
-            defined: true,
-            visibility: visibility(None, None),
-            signature: None,
-            receiver: Receiver::NotMeasured,
-            annotation: None,
-            annotation_shape: None,
-            inferred_builtin_type: None,
-            literal_type: None,
-            inferred_type: None,
-            modifiers: Vec::new(),
-            conditional: false,
-            member_binding_static: None,
-            initializer: None,
-            evidence,
-        }
-    }
+/// True when an attribute record duplicates an attribute entity emitted by its owning class.
+fn is_declared_class_attribute(
+    declared: &HashSet<(&str, &str)>,
+    record: &Record<SymbolFact>,
+) -> bool {
+    let SymbolFact::Attribute(data) = record.payload() else {
+        return false;
+    };
+    let Nullable::Value(parent) = &data.lexical_parent_id else {
+        return false;
+    };
+    declared.contains(&(record.fact_id().as_str(), parent.as_str()))
 }
 
 /// A closed contract value of a recorded word, or `None` for a word outside it.

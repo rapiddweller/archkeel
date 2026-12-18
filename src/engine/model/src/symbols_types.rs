@@ -121,3 +121,34 @@ pub struct Edge {
     /// The evidence locations of the site.
     pub evidence: Vec<String>,
 }
+
+impl Entity {
+    /// A defined entity without metadata.
+    pub(crate) fn named(id: String, kind: EntityKind, name: &str, evidence: Vec<String>) -> Self {
+        Entity {
+            id,
+            kind,
+            alias_gap: None,
+            name: name.to_owned(),
+            parent: None,
+            defined: true,
+            visibility: Visibility {
+                kind: VisibilityKind::Unknown,
+                basis: VisibilityBasis::Unknown,
+                spelling: None,
+            },
+            signature: None,
+            receiver: Receiver::NotMeasured,
+            annotation: None,
+            annotation_shape: None,
+            inferred_builtin_type: None,
+            literal_type: None,
+            inferred_type: None,
+            modifiers: Vec::new(),
+            conditional: false,
+            member_binding_static: None,
+            initializer: None,
+            evidence,
+        }
+    }
+}
