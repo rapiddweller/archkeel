@@ -12,13 +12,15 @@ use archkeel_store::{LocationRow, SourceFileRow};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
+type PendingLocation = (i64, String, i64, i64, Option<i64>, Option<i64>);
+
 /// Deduplicated source files and `(path, line)` locations for one Base-layer build.
 pub(crate) struct LocationIndex {
     file_digests: BTreeMap<String, String>,
     files: BTreeMap<String, i64>,
     file_rows: Vec<SourceFileRow>,
     locations: BTreeMap<(String, i64), (i64, String)>,
-    location_rows: Vec<LocationRow>,
+    location_rows: Vec<PendingLocation>,
 }
 
 impl LocationIndex {
@@ -74,26 +76,41 @@ impl LocationIndex {
         col: Option<i64>,
     ) -> (i64, String) {
         let key = (path.to_owned(), line);
-        if let Some(existing) = self.locations.get(&key) {
-            return existing.clone();
+        if let Some((loc_id, ref_id)) = self.locations.get(&key).cloned() {
+            if let Some(row) = usize::try_from(loc_id - 1)
+                .ok()
+                .and_then(|idx| self.location_rows.get_mut(idx))
+            {
+                row.4 = row.4.or(end_line);
+                row.5 = row.5.or(col);
+            }
+            return (loc_id, ref_id);
         }
         let file_id = self.register_file(path, None, None);
         let loc_id = i64::try_from(self.location_rows.len() + 1).unwrap_or(i64::MAX);
         let ref_id = location_reference(path, line);
         self.locations.insert(key, (loc_id, ref_id.clone()));
-        self.location_rows.push(LocationRow {
-            loc_id,
-            ref_id: ref_id.clone(),
-            file_id,
-            line,
-            end_line,
-            col,
-        });
+        self.location_rows
+            .push((loc_id, ref_id.clone(), file_id, line, end_line, col));
         (loc_id, ref_id)
     }
 
     pub(crate) fn into_rows(self) -> (Vec<SourceFileRow>, Vec<LocationRow>) {
-        (self.file_rows, self.location_rows)
+        let locs = self
+            .location_rows
+            .into_iter()
+            .map(
+                |(loc_id, ref_id, file_id, line, end_line, col)| LocationRow {
+                    loc_id,
+                    ref_id,
+                    file_id,
+                    line,
+                    end_line,
+                    col,
+                },
+            )
+            .collect();
+        (self.file_rows, locs)
     }
 }
 
@@ -429,7 +446,8 @@ fn add_origin_evidence(
     let mut ok = true;
     for item in ev_ids {
         let Some(ev_id) = item.as_str().filter(|s| !s.trim().is_empty()) else {
-            return false;
+            ok = false;
+            continue;
         };
         if uncertain.contains(ev_id) || evidence_parts.get(ev_id).is_none_or(|ps| ps.len() != 1) {
             ok = false;

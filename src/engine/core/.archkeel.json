@@ -414,7 +414,7 @@
     },
     {
       "component": "native-report",
-      "rationale": "core publishes the result and projects Base store tables only through the report crate.",
+      "rationale": "core publishes the result and projects Base store tables only through the report crate (#2913, Owner approval (18 December 2026)).",
       "decided_by": "architect",
       "through": [
         "public.answer_sections",
@@ -458,7 +458,7 @@
     },
     {
       "component": "native-store",
-      "rationale": "Core probes and publishes persistent Base SQLite stores through native-store without opening SQLite directly (AD-3245, #2913).",
+      "rationale": "Core probes and publishes persistent Base SQLite stores through native-store without opening SQLite directly (AD-3245, #2913, Owner approval (18 December 2026)).",
       "decided_by": "architect",
       "through": [
         "public.probe_store",

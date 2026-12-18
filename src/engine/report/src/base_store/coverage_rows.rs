@@ -35,9 +35,18 @@ pub(crate) fn populate_sources_and_excluded(
     tables: &mut BaseTables,
 ) {
     let has_approvals = doc
-        .get("approvals")
+        .get("premises")
         .and_then(Value::as_object)
-        .is_some_and(|m| !m.is_empty());
+        .and_then(|p| p.get("rules").and_then(Value::as_object).or(Some(p)))
+        .is_some_and(|rules| {
+            rules.values().any(|arr| {
+                arr.as_array().is_some_and(|items| {
+                    items
+                        .iter()
+                        .any(|item| item.get("approval").is_some_and(|a| !a.is_null()))
+                })
+            })
+        });
     let mut keys = BTreeSet::new();
     let contract_files = doc
         .get("self_test")
@@ -233,11 +242,17 @@ fn build_coverage_part_row(
             .and_then(|c| c.get("source_call_limitations"))
             .map(compact_json)
             .transpose()?,
-        inputs_count: counts
-            .and_then(|c| c.get("inputs").or_else(|| c.get("files")))
-            .and_then(Value::as_i64),
+        inputs_count: cov
+            .and_then(|c| c.get("inputs"))
+            .and_then(Value::as_array)
+            .map(|a| i64::try_from(a.len()).unwrap_or(i64::MAX))
+            .or_else(|| {
+                counts
+                    .and_then(|c| c.get("inputs").or_else(|| c.get("files")))
+                    .and_then(Value::as_i64)
+            }),
         gap_ids_json: cov
-            .and_then(|c| c.get("gaps"))
+            .and_then(|c| c.get("gap_ids"))
             .map(compact_json)
             .transpose()?,
     })
@@ -350,4 +365,26 @@ fn populate_topology_target_holds(
         });
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn coverage_part_reads_inputs_array_and_gap_ids() {
+        let doc: Map<String, Value> = serde_json::from_value(serde_json::json!({
+            "coverage": [{
+                "part": "core",
+                "inputs": [{ "kind": "file" }, { "kind": "file" }],
+                "gap_ids": ["G1", "G2"]
+            }]
+        }))
+        .expect("doc");
+        let mut out = Vec::new();
+        populate_coverage_parts(&doc, &mut out).expect("cov");
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].inputs_count, Some(2));
+        assert_eq!(out[0].gap_ids_json.as_deref(), Some(r#"["G1","G2"]"#));
+    }
 }

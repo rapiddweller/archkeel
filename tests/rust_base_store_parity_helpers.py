@@ -161,7 +161,7 @@ def _assert_elements_parity(py: sqlite3.Connection, rs: sqlite3.Connection) -> N
             "SELECT id, name, kind, parent, body FROM element"
         )
     }
-    rs_els: dict[str, tuple[str, str, str, Row]] = {}
+    rs_els: dict[str, tuple[Any, ...]] = {}
     for row in rs.execute(
         "SELECT id, name, kind, parent, part, language, path, fact_id, "
         "source_loc_id, body_end_line, is_test, layer, ownership, body FROM element"
@@ -182,32 +182,58 @@ def _assert_elements_parity(py: sqlite3.Connection, rs: sqlite3.Connection) -> N
             ownership,
             raw_body,
         ) = row
-        body = json.loads(raw_body)
-        body.update({"id": eid, "name": name, "kind": kind, "parent": parent})
-        for col, val in (
-            ("part", part),
-            ("language", lang),
-            ("path", path),
-            ("fact_id", fid),
-            ("body_end_line", end_line),
-            ("layer", layer),
-            ("ownership", ownership),
-        ):
-            if val is not None:
-                body[col] = val
-        if is_test:
-            body["is_test"] = True
-        if loc_id is not None:
-            body["source"] = locs[loc_id]["ref_id"]
-        rs_els[eid] = (name, kind, parent, body)
+        raw_obj = json.loads(raw_body)
+        rs_els[eid] = (
+            name,
+            kind,
+            parent,
+            part,
+            lang,
+            path,
+            fid,
+            loc_id,
+            end_line,
+            is_test,
+            layer,
+            ownership,
+            raw_obj,
+        )
 
     assert set(rs_els) == set(py_els)
+    stripped = set(STRIPPED_BODY_FIELDS) | {"name", "parent", "qualified_name", "evidence_ids"}
     for eid, (pname, pkind, pparent, pbody) in py_els.items():
-        rname, rkind, rparent, rbody = rs_els[eid]
+        (
+            rname,
+            rkind,
+            rparent,
+            rpart,
+            rlang,
+            rpath,
+            rfid,
+            loc_id,
+            rend_line,
+            ris_test,
+            rlayer,
+            rownership,
+            raw_obj,
+        ) = rs_els[eid]
         assert (rname, rkind, rparent) == (pname, pkind, pparent)
+        assert (rpart, rlang, rpath, rfid, rend_line, bool(ris_test), rlayer, rownership) == (
+            pbody.get("part"),
+            pbody.get("language"),
+            pbody.get("path"),
+            pbody.get("fact_id"),
+            pbody.get("body_end_line"),
+            bool(pbody.get("is_test", False)),
+            pbody.get("layer"),
+            pbody.get("ownership"),
+        )
+        if pbody.get("source") is not None:
+            assert loc_id is not None and locs[loc_id]["ref_id"] == pbody["source"]
+        if "qualified_name" in pbody:
+            assert rname == pbody["qualified_name"]
         nullable_cols = (
             "part",
-            "source",
             "language",
             "path",
             "fact_id",
@@ -215,21 +241,18 @@ def _assert_elements_parity(py: sqlite3.Connection, rs: sqlite3.Connection) -> N
             "layer",
             "ownership",
         )
+        single_decl = isinstance(de := pbody.get("declaration_evidence"), list) and len(de) <= 1
         p_norm = {
             k: v
             for k, v in pbody.items()
-            if k not in ("declaration_evidence", "qualified_name")
+            if k not in stripped
+            and not (k == "declaration_evidence" and single_decl)
             and v is not None
-            and not (k == "is_test" and v is False)
         }
-        if pbody.get("is_test") is False:
-            assert not rbody.get("is_test")
         for nullable_col in nullable_cols:
             if nullable_col in pbody and pbody[nullable_col] is None:
-                assert rbody.get(nullable_col) is None
-        if "qualified_name" in pbody:
-            assert rname == pbody["qualified_name"]
-        assert rbody == p_norm, f"element mismatch on {eid}"
+                assert raw_obj.get(nullable_col) is None
+        assert raw_obj == p_norm, f"element mismatch on {eid}"
 
 
 def _assert_relations_parity(py: sqlite3.Connection, rs: sqlite3.Connection) -> None:
@@ -316,10 +339,6 @@ def _assert_relations_parity(py: sqlite3.Connection, rs: sqlite3.Connection) -> 
         assert rev == p_ev, f"evidence mismatch on {rid}"
         stripped_keys = {
             *STRIPPED_BODY_FIELDS,
-            "part",
-            "resolution",
-            "fact_id",
-            "edge_id",
             "source_name",
             "target_name",
             "source_display_name",
@@ -327,8 +346,8 @@ def _assert_relations_parity(py: sqlite3.Connection, rs: sqlite3.Connection) -> 
             "source_owner",
             "target_owner",
             "evidence",
-            "origin_evidence_incomplete",
-            "count",
+            "evidence_ids",
+            "source_file",
             "source_definition_id",
             "target_definition_id",
             "candidates",
@@ -368,7 +387,7 @@ def _assert_system_map_parity(py: sqlite3.Connection, rs: sqlite3.Connection) ->
             "resolution": e["resolution"],
             "count": e.get("count", 1),
             "aggregate": bool(e.get("aggregate", False)),
-            "relation_id": e.get("relation_id", ""),
+            "relation_id": e.get("relation_id") or e["id"],
             "aggregate_id": e.get("aggregate_id", ""),
             "origin": e.get("origin"),
             "source_name": e.get("source_name"),

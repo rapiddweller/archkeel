@@ -15,22 +15,6 @@ use super::location_index::{opt_text, record_key, text_or, LocationIndex};
 pub(crate) type MeasureMap = BTreeMap<(String, String), Map<String, Value>>;
 pub(crate) type FileFields = (Vec<(String, Value)>, Option<i64>);
 
-const ELEMENT_EXTRA_STRIP: &[&str] = &[
-    "name",
-    "parent",
-    "part",
-    "language",
-    "path",
-    "fact_id",
-    "source_loc_id",
-    "body_end_line",
-    "is_test",
-    "layer",
-    "ownership",
-    "qualified_name",
-    "declaration_evidence",
-];
-
 pub(crate) struct BuiltGraphContext {
     pub(crate) elements: Vec<ElementRow>,
     pub(crate) elem_meta: BTreeMap<String, (String, String)>,
@@ -92,7 +76,7 @@ pub(crate) fn push_element(
 
     for field in STRIPPED_BODY_FIELDS
         .iter()
-        .chain(ELEMENT_EXTRA_STRIP.iter())
+        .chain(["name", "parent", "qualified_name", "evidence_ids"].iter())
     {
         body.remove(*field);
     }

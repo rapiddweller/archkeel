@@ -28,7 +28,7 @@ use coverage_rows::{
     populate_collection_gaps, populate_coverage_parts, populate_sources_and_excluded,
     populate_windows_and_engineering,
 };
-use location_index::{extract_site_coords, is_sha256_hex, opt_text, text_or, LocationIndex};
+use location_index::{extract_site_coords, opt_text, LocationIndex};
 use metrics::array_objs;
 use relation_rows::build_relations;
 use system_map::populate_system_map_edges;
@@ -97,11 +97,11 @@ pub(crate) fn build_verification_tables(
     for (p, d) in &extra_site_digests {
         index.record_assessed_digest(p, d);
     }
-    for (path, line) in site_paths {
-        index.register_location(&path, line, None, None);
-    }
     if let Some(locs) = doc.get("locations").and_then(Value::as_object) {
         register_access_locations(&tables.access_conformance, locs, &mut index);
+    }
+    for (path, line) in site_paths {
+        index.register_location(&path, line, None, None);
     }
 
     topology.insert(
@@ -235,10 +235,6 @@ fn build_verification_topology(
     }
 
     enrich_topology_from_contract(&mut topology, context);
-    for (p, d) in &context.file_digests {
-        let _ = is_sha256_hex(d);
-        let _ = p;
-    }
     Ok(topology)
 }
 
@@ -314,7 +310,6 @@ fn enrich_topology_from_contract(topology: &mut Map<String, Value>, context: &Ba
         );
         kept.push(Value::Object(row));
     }
-    let _ = text_or;
     topology.insert("components".to_owned(), Value::Array(kept));
 }
 
@@ -401,5 +396,56 @@ fn register_access_locations(
                 index.register_location(&path, line, end_line, col);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use location_index::resolve_origin_sites;
+
+    #[test]
+    fn access_locations_preserve_end_line_and_col_before_site_paths() {
+        let mut index = LocationIndex::new(BTreeMap::new());
+        let locs: Map<String, Value> = serde_json::from_value(serde_json::json!({
+            "L1": { "path": "src/a.py", "line": 12, "end_line": 14, "column": 5 }
+        }))
+        .expect("locs");
+        let ac = vec![AccessConformanceRow {
+            id: 0,
+            rule: "R".to_owned(),
+            source_component: "c1".to_owned(),
+            target_component: "c2".to_owned(),
+            verdict: "covered".to_owned(),
+            fact_id: None,
+            observed_binding: None,
+            contract_declaration: None,
+            granted_operation: None,
+            reason: None,
+            evidence_json: r#"{"evidence":["L1"]}"#.to_owned(),
+        }];
+        register_access_locations(&ac, &locs, &mut index);
+        index.register_location("src/a.py", 12, None, None);
+        let (_, rows) = index.into_rows();
+        assert_eq!(rows.len(), 1);
+        assert_eq!((rows[0].end_line, rows[0].col), (Some(14), Some(5)));
+    }
+
+    #[test]
+    fn origin_sites_skip_empty_evidence_ids_and_resolve_valid_ones() {
+        let mut index = LocationIndex::new(BTreeMap::new());
+        let locs: Map<String, Value> = serde_json::from_value(serde_json::json!({
+            "EV1": { "path": "src/b.py", "line": 9, "end_line": 9, "column": 1 }
+        }))
+        .expect("locs");
+        let row: Map<String, Value> = serde_json::from_value(serde_json::json!({
+            "origin_facts_complete": true,
+            "origin_facts": [{ "id": "F1", "evidence_ids": ["", "EV1"] }]
+        }))
+        .expect("row");
+        let (sites, incomplete) = resolve_origin_sites(&row, Vec::new(), &locs, None, &mut index);
+        assert!(incomplete);
+        assert_eq!(sites.len(), 1);
+        assert_eq!(sites[0].evidence_id.as_deref(), Some("EV1"));
     }
 }

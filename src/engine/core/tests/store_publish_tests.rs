@@ -154,6 +154,7 @@ fn scan_store_publishes_verification_reuses_hit_and_preserves_evidence_on_rule_e
     let built = run_scan_store(cache.path(), &req)?;
     assert_eq!(built["status"], "built");
     assert_eq!(built["artifact_kind"], "verification");
+    assert_eq!(built["exit_code"], 3);
     let store_path = PathBuf::from(built["store_path"].as_str().ok_or("store_path")?);
     assert!(store_path.is_file());
     assert!(built["compiler_evidence_key"].as_str().is_some());
@@ -162,6 +163,7 @@ fn scan_store_publishes_verification_reuses_hit_and_preserves_evidence_on_rule_e
     let hit = run_scan_store(cache.path(), &req)?;
     assert_eq!(hit["status"], "hit");
     assert_eq!(hit["decision_key"], built["decision_key"]);
+    assert_eq!(hit["exit_code"], 3);
 
     // Condition 4: rule-only edit changes decision_key without changing evidence_key or code_key.
     let before_id = run_check_identity(&json!({
@@ -228,6 +230,20 @@ fn scan_store_publishes_discovery_and_target_modes() -> Result<(), Box<dyn Error
     assert!(PathBuf::from(tgt["store_path"].as_str().ok_or("tgt path")?).is_file());
     let tgt_hit = run_scan_store(cache.path(), &tgt_req)?;
     assert_eq!(tgt_hit["status"], "hit");
+
+    // Target mode with `discover_root: true` from subdirectory resolves repository root first.
+    let sub_tgt = run_scan_store(
+        cache.path(),
+        &json!({
+            "protocol": "archkeel-core-scan-2",
+            "mode": "contract_v2",
+            "root": repo.path().join("src/app").to_str().ok_or("utf8")?,
+            "config": "archkeel.toml",
+            "discover_root": true
+        }),
+    )?;
+    assert_eq!(sub_tgt["status"], "hit");
+    assert_eq!(sub_tgt["store_path"], tgt["store_path"]);
     Ok(())
 }
 

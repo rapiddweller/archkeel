@@ -216,7 +216,7 @@ fn build_pair_row(
                 resolution,
                 count,
                 aggregate: false,
-                relation_id: String::new(),
+                relation_id: evidence.id.clone(),
                 aggregate_id: String::new(),
                 origin,
                 source_name: evidence.source_name.as_deref().map(readable),

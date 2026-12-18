@@ -50,6 +50,8 @@ pub enum ProbeOutcome {
         built_at_head: Option<String>,
         /// Build-time dirty flag stored in `snapshot_meta.built_dirty`.
         built_dirty: Option<bool>,
+        /// Stored verdict exit code (`None` for Target, Discovery, or Code layers).
+        exit_code: Option<i64>,
     },
     /// Store file does not exist at `final_path`.
     Missing,

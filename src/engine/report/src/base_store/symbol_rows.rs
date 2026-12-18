@@ -43,7 +43,8 @@ pub(crate) fn build_symbols(
             let sym_id = text_or(sym.get("id"), "");
             let key = record_key("definition", &sym_id, scope.as_deref())?;
             let owner = resolve_symbol_owner(sym, module_name, scope.as_deref(), ctx)?;
-            let (source_loc_id, anchor_ref) = collect_symbol_anchor(sym, locations, index);
+            let (source_loc_id, anchor_ref, declaration_evidence) =
+                collect_symbol_anchor(sym, locations, index);
 
             let mut body = (*sym).clone();
             body.insert("fact_id".to_owned(), Value::String(sym_id));
@@ -59,6 +60,12 @@ pub(crate) fn build_symbols(
             }
             if let Some(p) = &scope {
                 body.insert("part".to_owned(), Value::String(p.clone()));
+            }
+            if declaration_evidence.len() > 1 {
+                body.insert(
+                    "declaration_evidence".to_owned(),
+                    Value::Array(declaration_evidence),
+                );
             }
 
             let kind = text_or(sym.get("kind"), "");
@@ -195,23 +202,72 @@ fn collect_symbol_anchor(
     sym: &Map<String, Value>,
     locations: Option<&Map<String, Value>>,
     index: &mut LocationIndex,
-) -> (Option<i64>, Option<String>) {
+) -> (Option<i64>, Option<String>, Vec<Value>) {
     let Some(ev_ids) = sym.get("evidence_ids").and_then(Value::as_array) else {
-        return (None, None);
+        return (None, None, Vec::new());
     };
     let mut source_loc_id = None;
     let mut anchor_ref = None;
+    let mut evidence = Vec::new();
     for ev in ev_ids.iter().filter_map(Value::as_str) {
-        let Some((path, line, end_line, col)) =
-            extract_site_coords(locations.and_then(|m| m.get(ev)))
-        else {
+        let Some(site_val) = locations.and_then(|m| m.get(ev)) else {
+            continue;
+        };
+        let Some((path, line, end_line, col)) = extract_site_coords(Some(site_val)) else {
             continue;
         };
         let (loc_id, ref_id) = index.register_location(&path, line, end_line, col);
         if source_loc_id.is_none() {
             source_loc_id = Some(loc_id);
-            anchor_ref = Some(ref_id);
+            anchor_ref = Some(ref_id.clone());
         }
+        let mut decl_site = site_val.as_object().cloned().unwrap_or_default();
+        decl_site.insert("evidence_id".to_owned(), Value::String(ev.to_owned()));
+        decl_site.insert("reference".to_owned(), Value::String(ref_id));
+        evidence.push(Value::Object(decl_site));
     }
-    (source_loc_id, anchor_ref)
+    (source_loc_id, anchor_ref, evidence)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn symbol_anchor_keeps_multi_site_declaration_evidence_in_body() {
+        let mut index = LocationIndex::new(BTreeMap::new());
+        let locs: Map<String, Value> = serde_json::from_value(serde_json::json!({
+            "E1": { "path": "src/a.py", "line": 3 },
+            "E2": { "path": "src/a.py", "line": 10 }
+        }))
+        .expect("locs");
+        let explorer_val = serde_json::json!([{
+            "part": "core",
+            "language": "python",
+            "files": [],
+            "symbols": [
+                { "id": "S1", "kind": "function", "qualified_name": "a.single", "module": "a", "evidence_ids": ["E1"] },
+                { "id": "S2", "kind": "function", "qualified_name": "a.multi", "module": "a", "evidence_ids": ["E1", "E2"] }
+            ]
+        }]);
+        let topo: Map<String, Value> =
+            serde_json::from_value(serde_json::json!({ "locations": locs })).expect("topo");
+        let exp_arr = explorer_val.as_array().expect("arr");
+        let exp: Vec<&Map<String, Value>> = exp_arr.iter().filter_map(Value::as_object).collect();
+        let mut ctx = BuiltGraphContext {
+            elements: Vec::new(),
+            elem_meta: BTreeMap::new(),
+            elem_index_by_id_path: BTreeMap::new(),
+            module_fact_ids: BTreeMap::from([(
+                record_key("module", "a", Some("core")).expect("k"),
+                None,
+            )]),
+        };
+        build_symbols(&topo, &exp, &mut index, &mut ctx).expect("symbols");
+        assert_eq!(ctx.elements.len(), 2);
+        let b0: Value = serde_json::from_str(&ctx.elements[0].body).expect("b0");
+        let b1: Value = serde_json::from_str(&ctx.elements[1].body).expect("b1");
+        assert!(b0.get("declaration_evidence").is_none());
+        assert_eq!(b1["declaration_evidence"].as_array().map(Vec::len), Some(2));
+    }
 }

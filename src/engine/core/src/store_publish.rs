@@ -117,7 +117,11 @@ fn check_existing_base(
         eval_build: Some(eval_build),
     };
     match probe_store(plan, &check).map_err(|e| e.to_string())? {
-        ProbeOutcome::Hit { user_version, .. } => {
+        ProbeOutcome::Hit {
+            user_version,
+            exit_code,
+            ..
+        } => {
             let bytes = fs::metadata(final_path).map(|m| m.len()).unwrap_or(0);
             Ok(Some(StorePublishReceipt {
                 status: "hit",
@@ -130,7 +134,7 @@ fn check_existing_base(
                 bytes,
                 reclaimed_bytes: 0,
                 user_version,
-                exit_code: None,
+                exit_code,
             }))
         }
         ProbeOutcome::Missing | ProbeOutcome::Incompatible { .. } => Ok(None),
@@ -351,6 +355,16 @@ fn publish_target(
         git_head: request.git_head.as_deref(),
         dirty: request.dirty,
     };
+    let canonical_root = if request.discover_root {
+        archkeel_runner::snapshot_digests(&identity, &[])
+            .map_err(|e| (2, e.to_string()))?
+            .canonical_root
+    } else {
+        fs::canonicalize(&request.root)
+            .map_err(|e| (2, e.to_string()))?
+            .display()
+            .to_string()
+    };
     let contract = crate::contract_operation::read(&identity, MAX_BYTES);
     if !matches!(contract.outcome, ContractOutcome::Completed) || !contract.issues.is_empty() {
         return Err((2, "the Core refused the contract result".to_owned()));
@@ -358,10 +372,6 @@ fn publish_target(
     let Some(rev) = &contract.revision else {
         return Err((2, "the Core contract result has no revision".to_owned()));
     };
-    let canonical_root = fs::canonicalize(&request.root)
-        .map_err(|e| (2, e.to_string()))?
-        .display()
-        .to_string();
     let repo_hash = sha256_hex(canonical_root.as_bytes());
     let abs_cache = ensure_cache_outside_root(cache_dir, &canonical_root).map_err(|e| (2, e))?;
     let (ev_key, dec_key, eval_build) =

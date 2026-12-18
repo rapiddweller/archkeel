@@ -9,10 +9,10 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use archkeel_store::{
-    schema_python_module, write_base_store, write_code_store, ArtifactKind, BaseStoreInput,
-    BaseTables, CodeStoreInput, ElementRow, GapRow, LocationRow, RelationEvidenceRow, RelationRow,
-    SnapshotMeta, SourceFileRow, StoreError, StorePlan, SystemMapEdgeRow, VerificationSummaryRow,
-    CURRENT_STORE_FORMAT,
+    probe_store, schema_python_module, write_base_store, write_code_store, ArtifactKind,
+    BaseStoreInput, BaseTables, CodeStoreInput, ElementRow, GapRow, LayerKind, LocationRow,
+    ProbeOutcome, RelationEvidenceRow, RelationRow, SnapshotMeta, SourceFileRow, StoreError,
+    StoreIdentityCheck, StorePlan, SystemMapEdgeRow, VerificationSummaryRow, CURRENT_STORE_FORMAT,
 };
 use rusqlite::Connection;
 
@@ -389,4 +389,23 @@ fn write_base_store_persists_typed_rows_and_relational_locations() {
     assert_eq!(target_name, "b");
     assert_eq!(path, "src/lib.rs");
     assert_eq!(edge_count, 3);
+
+    let probed = probe_store(
+        &plan,
+        &StoreIdentityCheck {
+            canonical_root: "/repo",
+            layer: LayerKind::Base,
+            evidence_key: &ev_key,
+            secondary_key: &dec_key,
+            eval_build: Some("eval-1"),
+        },
+    )
+    .expect("probe populated base store");
+    assert!(matches!(
+        probed,
+        ProbeOutcome::Hit {
+            exit_code: Some(0),
+            ..
+        }
+    ));
 }

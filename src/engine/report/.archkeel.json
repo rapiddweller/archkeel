@@ -414,8 +414,8 @@
     },
     {
       "component": "native-facts",
-      "rationale": "Build or read typed evidence with stable_id. Read identifier text for source links. Publish the written alias and all operand sites (AD-2714). The architect confirmed this grant in the review of #2867.",
-      "decided_by": "agent",
+      "rationale": "Build or read typed evidence with stable_id. Read identifier text for source links. Publish the written alias and all operand sites (AD-2714). The architect confirmed this grant in the review of #2867. Owner approved digests.sha256_hex on 18 December 2026 for location_reference and relation:requires digests (#2913, #2922).",
+      "decided_by": "architect",
       "through": [
         "digests.sha256_hex",
         "identifiers",
@@ -561,7 +561,7 @@
     },
     {
       "component": "native-store",
-      "rationale": "report projects verified, discovery, and target models into BaseTables DTOs for archkeel-store (#2913).",
+      "rationale": "report projects verified, discovery, and target models into BaseTables DTOs for archkeel-store (#2913, Owner approval (18 December 2026)).",
       "decided_by": "architect",
       "through": [],
       "types": [

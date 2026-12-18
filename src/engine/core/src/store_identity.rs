@@ -320,6 +320,7 @@ fn probe_one(
             user_version,
             built_at_head,
             built_dirty,
+            exit_code: _,
         } => StoreProbeReport {
             status: "hit",
             path,

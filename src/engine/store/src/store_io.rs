@@ -9,7 +9,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use rusqlite::{Connection, OpenFlags, ToSql, Transaction};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, ToSql, Transaction};
 
 use crate::base_types::BaseTables;
 use crate::base_write::write_base_rows;
@@ -105,10 +105,21 @@ pub fn probe_store(
     {
         return Ok(incompat("store identity mismatch"));
     }
+    let exit_code = if expected.layer == LayerKind::Base {
+        conn.query_row(
+            "SELECT exit_code FROM verification_summary LIMIT 1",
+            [],
+            |r| r.get::<_, i64>(0),
+        )
+        .optional()?
+    } else {
+        None
+    };
     Ok(ProbeOutcome::Hit {
         user_version: version,
         built_at_head: head,
         built_dirty: dirty.map(|v| v != 0),
+        exit_code,
     })
 }
 

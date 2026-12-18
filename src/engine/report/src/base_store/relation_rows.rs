@@ -20,10 +20,6 @@ use super::relation_records::{
 };
 
 const RELATION_EXTRA_STRIP: &[&str] = &[
-    "part",
-    "resolution",
-    "fact_id",
-    "edge_id",
     "source_name",
     "target_name",
     "source_display_name",
@@ -31,7 +27,8 @@ const RELATION_EXTRA_STRIP: &[&str] = &[
     "source_owner",
     "target_owner",
     "evidence",
-    "origin_evidence_incomplete",
+    "evidence_ids",
+    "source_file",
     "source_definition_id",
     "target_definition_id",
     "candidates",
@@ -271,7 +268,6 @@ fn process_relation_row(
         &ctx.elem_meta,
     );
 
-    let body_json = build_relation_body(section, &row)?;
     let stored_res = opt_text(row.get("resolution")).unwrap_or_else(|| "declared".to_owned());
     let fact_id = opt_text(row.get("fact_id"));
     let edge_id = matches!(
@@ -281,6 +277,7 @@ fn process_relation_row(
     .then(|| opt_text(row.get("id")))
     .flatten()
     .or_else(|| opt_text(row.get("edge_id")));
+    let body_json = build_relation_body(&row, section, edge_id.as_deref(), incomplete)?;
     let count = row.get("count").and_then(Value::as_i64).unwrap_or(1);
 
     acc.relations.push(RelationRow {
@@ -450,14 +447,26 @@ fn compute_relation_key(
     record_key(&domain, &identity, None)
 }
 
-fn build_relation_body(section: SectionKind, row: &Map<String, Value>) -> Result<String, String> {
+fn build_relation_body(
+    row: &Map<String, Value>,
+    section: SectionKind,
+    edge_id: Option<&str>,
+    incomplete: bool,
+) -> Result<String, String> {
     let mut body = row.clone();
     if section == SectionKind::Requires {
         if let Some(eff) = body.remove("effective_uses") {
             body.insert("uses".to_owned(), build_requires_uses(&eff));
         }
     }
-    body.remove("count");
+    body.entry("resolution".to_owned())
+        .or_insert_with(|| Value::String("declared".to_owned()));
+    if let Some(eid) = edge_id {
+        body.insert("edge_id".to_owned(), Value::String(eid.to_owned()));
+    }
+    if incomplete {
+        body.insert("origin_evidence_incomplete".to_owned(), Value::Bool(true));
+    }
     for field in STRIPPED_BODY_FIELDS
         .iter()
         .chain(RELATION_EXTRA_STRIP.iter())

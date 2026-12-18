@@ -42,22 +42,23 @@ fn populate_verification_windows(
                 continue;
             };
             let id = text_or(obj.get("id"), "");
-            let window_kind = text_or(obj.get("kind"), "");
+            let window_kind = text_or(obj.get("window_kind"), "");
             let comp = obj.get("component").and_then(Value::as_object);
             let component_kind = comp.and_then(|c| opt_text(c.get("kind")));
             let component_id = comp.and_then(|c| opt_text(c.get("component_id")));
-            let ev_id = comp
-                .and_then(|c| c.get("evidence"))
-                .and_then(Value::as_str)
-                .or_else(|| {
-                    obj.get("evidence_ids")
-                        .and_then(Value::as_array)
-                        .and_then(|v| v.first())
-                        .and_then(Value::as_str)
-                });
+            let ev_id = obj
+                .get("evidence")
+                .and_then(Value::as_array)
+                .and_then(|v| v.first())
+                .and_then(Value::as_str);
             let loc = ev_id.and_then(|eid| locations?.get(eid)?.as_object());
-            let file = loc.and_then(|l| opt_text(l.get("path")));
-            let line = loc.and_then(|l| l.get("line")).and_then(Value::as_i64);
+            let file = loc
+                .and_then(|l| opt_text(l.get("path")))
+                .or_else(|| opt_text(obj.get("file")));
+            let line = loc
+                .and_then(|l| l.get("line"))
+                .and_then(Value::as_i64)
+                .or_else(|| obj.get("line").and_then(Value::as_i64));
             let approved = obj.get("approval").is_some_and(|v| !v.is_null());
             out.push(VerificationWindowRow {
                 rule: rule.clone(),
@@ -255,4 +256,38 @@ pub(crate) fn populate_access_conformance(
         });
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn windows_read_window_kind_evidence_and_file_line_fallbacks() {
+        let doc: Map<String, Value> = serde_json::from_value(serde_json::json!({
+            "locations": {
+                "EV1": { "path": "src/x.py", "line": 42 }
+            },
+            "windows": {
+                "R1": [
+                    { "id": "W1", "window_kind": "python_import_system", "evidence": ["EV1"] },
+                    { "id": "W2", "window_kind": "rust_dispatch", "file": "src/y.rs", "line": 7 }
+                ]
+            }
+        }))
+        .expect("doc");
+        let mut out = Vec::new();
+        populate_verification_windows(&doc, &mut out).expect("windows");
+        assert_eq!(out.len(), 2);
+        assert_eq!(out[0].window_kind, "python_import_system");
+        assert_eq!(
+            (out[0].file.as_deref(), out[0].line),
+            (Some("src/x.py"), Some(42))
+        );
+        assert_eq!(out[1].window_kind, "rust_dispatch");
+        assert_eq!(
+            (out[1].file.as_deref(), out[1].line),
+            (Some("src/y.rs"), Some(7))
+        );
+    }
 }

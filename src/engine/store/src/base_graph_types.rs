@@ -40,7 +40,7 @@ pub struct SystemMapEdgeRow {
     pub count: i64,
     /// Whether this edge aggregates multiple sites or requires expandability.
     pub aggregate: bool,
-    /// Deterministic relation record identifier (empty when aggregate).
+    /// Deterministic relation record identifier for both aggregate and non-aggregate edges.
     pub relation_id: String,
     /// Deterministic aggregate edge identifier (empty when non-aggregate).
     pub aggregate_id: String,

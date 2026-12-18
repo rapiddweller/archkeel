@@ -179,6 +179,7 @@ fn probe_store_rejects_missing_empty_corrupt_wrong_version_incomplete_and_mismat
             user_version: CURRENT_STORE_FORMAT,
             built_at_head: Some("deadbeef".to_owned()),
             built_dirty: Some(true),
+            exit_code: None,
         }
     );
 
