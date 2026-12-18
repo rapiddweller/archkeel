@@ -240,9 +240,11 @@ BASE_TABLES: Final[dict[str, tuple[str, ...]]] = {
         "edge_id",
         "loc_id",
         "count",
+        "evidence_count",
         "origin_incomplete",
         "body",
     ),
+    "relation_evidence": ("relation_id", "seq", "loc_id", "role", "part"),
 }
 
 CODE_TABLES: Final[dict[str, tuple[str, ...]]] = {
@@ -322,9 +324,11 @@ CODE_TABLES: Final[dict[str, tuple[str, ...]]] = {
         "edge_id",
         "loc_id",
         "count",
+        "evidence_count",
         "origin_incomplete",
         "body",
     ),
+    "code_relation_evidence": ("relation_id", "seq", "loc_id", "role", "part"),
     "code_superseded_relation": ("id",),
     "code_navigation": (
         "call_id",

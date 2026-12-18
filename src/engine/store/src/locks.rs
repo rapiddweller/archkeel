@@ -6,6 +6,7 @@
 
 use std::ffi::OsStr;
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -59,6 +60,28 @@ fn map_lock_err(path: &Path, err: rusqlite::Error) -> StoreError {
 
 pub(crate) fn is_hex(s: &str, len: usize) -> bool {
     s.len() == len && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// Verify that `repo_hash` is 64 lowercase hex chars and `final_path` lives under `cache_root/<repo_hash>`.
+pub(crate) fn validate_store_plan_dir(
+    cache_root: &Path,
+    repo_hash: &str,
+    final_path: &Path,
+) -> Result<(), StoreError> {
+    if !is_hex(repo_hash, 64) {
+        return Err(StoreError::InvalidInput(format!(
+            "invalid repo_hash (expected 64 lowercase hex chars): {repo_hash}"
+        )));
+    }
+    let expected_parent = cache_root.join(repo_hash);
+    if final_path.parent() != Some(expected_parent.as_path()) || final_path.file_name().is_none() {
+        return Err(StoreError::InvalidInput(format!(
+            "final_path {} must sit directly under {}",
+            final_path.display(),
+            expected_parent.display()
+        )));
+    }
+    Ok(())
 }
 
 /// Resolve the cache root above `<repo-hash>/<store>.sqlite3`, matching `store.py:_root`.
@@ -117,8 +140,10 @@ fn is_managed_store(path: &Path) -> bool {
 
 /// Sum sizes of published files under `cache_root`, ignoring `.building-*` and `.building.sqlite3`.
 pub(crate) fn cache_usage(cache_root: &Path) -> Result<u64, StoreError> {
-    let Ok(entries) = fs::read_dir(cache_root) else {
-        return Ok(0);
+    let entries = match fs::read_dir(cache_root) {
+        Ok(entries) => entries,
+        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(0),
+        Err(err) => return Err(err.into()),
     };
     let mut total: u64 = 0;
     for entry in entries {
@@ -128,8 +153,10 @@ pub(crate) fn cache_usage(cache_root: &Path) -> Result<u64, StoreError> {
         if name_str.starts_with(BUILDING_PREFIX) || name_str == ".building.sqlite3" {
             continue;
         }
-        let Ok(meta) = entry.metadata() else {
-            continue;
+        let meta = match entry.metadata() {
+            Ok(meta) => meta,
+            Err(err) if err.kind() == ErrorKind::NotFound => continue,
+            Err(err) => return Err(err.into()),
         };
         total = total.saturating_add(if meta.is_dir() {
             cache_usage(&entry.path())?
@@ -151,8 +178,10 @@ pub(crate) fn evict(cache_root: &Path, keep: &Path, needed: u64) -> Result<u64, 
         if !entry.file_type().is_ok_and(|ft| ft.is_dir()) {
             continue;
         }
-        let Ok(sub) = fs::read_dir(entry.path()) else {
-            continue;
+        let sub = match fs::read_dir(entry.path()) {
+            Ok(sub) => sub,
+            Err(err) if err.kind() == ErrorKind::NotFound => continue,
+            Err(err) => return Err(err.into()),
         };
         for item in sub.flatten() {
             let path = item.path();

@@ -103,8 +103,11 @@ const SLIM_ELEMENT_COLS: &str = "id TEXT PRIMARY KEY, name TEXT NOT NULL, kind T
 
 const SLIM_RELATION_COLS: &str = "id TEXT PRIMARY KEY, source TEXT NOT NULL, target TEXT, \
     kind TEXT NOT NULL, part TEXT, resolution TEXT, fact_id TEXT, edge_id TEXT, loc_id INTEGER, \
-    count INTEGER NOT NULL DEFAULT 1, origin_incomplete INTEGER NOT NULL DEFAULT 0, \
-    body TEXT NOT NULL";
+    count INTEGER NOT NULL DEFAULT 1, evidence_count INTEGER NOT NULL DEFAULT 0, \
+    origin_incomplete INTEGER NOT NULL DEFAULT 0, body TEXT NOT NULL";
+
+const RELATION_EVIDENCE_COLS: &str = "relation_id TEXT NOT NULL, seq INTEGER NOT NULL, \
+    loc_id INTEGER NOT NULL, role TEXT, part TEXT; PRIMARY KEY (relation_id, seq)";
 
 /// Authoritative Base-layer tables (`<decision_key>.sqlite3`). No raw `frame` table exists.
 pub(crate) const BASE_TABLES: &[TableSpec] = &[
@@ -173,6 +176,7 @@ pub(crate) const BASE_TABLES: &[TableSpec] = &[
     ("location", LOCATION_COLS),
     ("element", SLIM_ELEMENT_COLS),
     ("relation", SLIM_RELATION_COLS),
+    ("relation_evidence", RELATION_EVIDENCE_COLS),
 ];
 
 pub(crate) const BASE_INDEXES: &[&str] = &[
@@ -202,6 +206,7 @@ pub(crate) const CODE_TABLES: &[TableSpec] = &[
     ("code_body", "id TEXT PRIMARY KEY, digest TEXT NOT NULL"),
     ("code_element", SLIM_ELEMENT_COLS),
     ("code_relation", SLIM_RELATION_COLS),
+    ("code_relation_evidence", RELATION_EVIDENCE_COLS),
     ("code_superseded_relation", "id TEXT PRIMARY KEY"),
     ("code_navigation", "call_id TEXT PRIMARY KEY, part TEXT, declaration_id TEXT NOT NULL, \
      binding_kind TEXT NOT NULL, constructor_id TEXT, class_id TEXT, import_id TEXT, \

@@ -2,9 +2,9 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! SQLite store probing, atomic building, precheck gating, and publication.
+//! SQLite store probing, atomic building, and publication.
 
-use std::fs::{self, File};
+use std::fs::{self, OpenOptions};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -13,7 +13,8 @@ use rusqlite::{Connection, OpenFlags, ToSql, Transaction};
 
 use crate::error::StoreError;
 use crate::locks::{
-    cache_root_of, cache_usage, evict, lease_path, SqlLock, EXCL_TIMEOUT_MS, READER_TIMEOUT_MS,
+    cache_usage, evict, lease_path, validate_store_plan_dir, SqlLock, EXCL_TIMEOUT_MS,
+    READER_TIMEOUT_MS,
 };
 use crate::schema::{
     table_ddl, LayerKind, TableSpec, BASE_INDEXES, BASE_TABLES, BUILDER_LOCK, BUILDING_PREFIX,
@@ -46,6 +47,7 @@ pub fn probe_store(
     plan: &StorePlan,
     expected: &StoreIdentityCheck<'_>,
 ) -> Result<ProbeOutcome, StoreError> {
+    validate_store_plan_dir(&plan.cache_root, &plan.repo_hash, &plan.final_path)?;
     match fs::metadata(&plan.final_path) {
         Err(err) if err.kind() == ErrorKind::NotFound => return Ok(ProbeOutcome::Missing),
         Err(err) => return Err(err.into()),
@@ -54,18 +56,20 @@ pub fn probe_store(
     }
     let _guard = SqlLock::acquire(&lease_path(&plan.final_path)?, false, READER_TIMEOUT_MS)?;
     let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
-    let Ok(conn) = Connection::open_with_flags(&plan.final_path, flags) else {
-        return Ok(incompat("unreadable SQLite file"));
+    let conn = match Connection::open_with_flags(&plan.final_path, flags) {
+        Ok(conn) => conn,
+        Err(err) => return Ok(incompat(format!("unreadable SQLite file: {err}"))),
     };
-    let Ok(version) = conn.pragma_query_value(None, "user_version", |r| r.get::<_, u32>(0)) else {
-        return Ok(incompat("corrupt store header"));
+    let version = match conn.pragma_query_value(None, "user_version", |r| r.get::<_, u32>(0)) {
+        Ok(v) => v,
+        Err(err) => return Ok(incompat(format!("corrupt store header: {err}"))),
     };
     if version != CURRENT_STORE_FORMAT {
         return Ok(incompat(format!("unsupported store format {version}")));
     }
     let sql = "SELECT layer, evidence_key, decision_key, code_key, eval_build, root, \
                built_at_head, built_dirty FROM snapshot_meta WHERE complete = 1 LIMIT 1";
-    let Ok((layer, ev, dec, code, eval_b, root, head, dirty)) = conn.query_row(sql, [], |r| {
+    let (layer, ev, dec, code, eval_b, root, head, dirty) = match conn.query_row(sql, [], |r| {
         Ok((
             r.get::<_, String>(0)?,
             r.get::<_, String>(1)?,
@@ -76,8 +80,13 @@ pub fn probe_store(
             r.get::<_, Option<String>>(6)?,
             r.get::<_, Option<i64>>(7)?,
         ))
-    }) else {
-        return Ok(incompat("incomplete or missing snapshot_meta"));
+    }) {
+        Ok(row) => row,
+        Err(err) => {
+            return Ok(incompat(format!(
+                "incomplete or missing snapshot_meta: {err}"
+            )))
+        }
     };
     let sec_ok = match expected.layer {
         LayerKind::Base => dec.as_deref() == Some(expected.secondary_key),
@@ -105,41 +114,36 @@ pub fn probe_store(
 pub fn write_base_store(
     plan: &StorePlan,
     input: BaseStoreInput<'_>,
-    precheck: impl FnOnce() -> Result<(), StoreError>,
 ) -> Result<StoreReceipt, StoreError> {
-    publish_store(plan, LayerKind::Base, &input.meta, precheck)
+    publish_store(plan, LayerKind::Base, &input.meta)
 }
 
 /// Build and atomically publish a Code-layer store (`<evidence_key>--code-<code_key>.sqlite3`).
 pub fn write_code_store(
     plan: &StorePlan,
     input: CodeStoreInput<'_>,
-    precheck: impl FnOnce() -> Result<(), StoreError>,
 ) -> Result<StoreReceipt, StoreError> {
-    publish_store(plan, LayerKind::Code, &input.meta, precheck)
+    publish_store(plan, LayerKind::Code, &input.meta)
 }
 
 fn publish_store(
     plan: &StorePlan,
     layer: LayerKind,
     meta: &SnapshotMeta<'_>,
-    precheck: impl FnOnce() -> Result<(), StoreError>,
 ) -> Result<StoreReceipt, StoreError> {
+    validate_store_plan_dir(&plan.cache_root, &plan.repo_hash, &plan.final_path)?;
     let budget = plan.max_cache_bytes.min(plan.max_generation_bytes);
     if budget < STORE_PAGE_SIZE {
         return Err(StoreError::BudgetExhausted(
             "cache budget below one page".to_owned(),
         ));
     }
-    let parent = plan
-        .final_path
-        .parent()
-        .ok_or_else(|| StoreError::InvalidInput("store path has no parent".to_owned()))?;
-    let cache_root = cache_root_of(&plan.final_path);
-    fs::create_dir_all(&cache_root)?;
-    fs::create_dir_all(parent)?;
+    let cache_root = &plan.cache_root;
+    let parent = cache_root.join(&plan.repo_hash);
+    fs::create_dir_all(cache_root)?;
+    fs::create_dir_all(&parent)?;
     let _builder = SqlLock::acquire(&parent.join(BUILDER_LOCK), true, EXCL_TIMEOUT_MS)?;
-    for entry in fs::read_dir(parent)? {
+    for entry in fs::read_dir(&parent)? {
         let entry = entry?;
         if entry
             .file_name()
@@ -156,14 +160,13 @@ fn publish_store(
     ));
     let mut guard = TempBuildGuard(Some(temp.clone()));
     build_temp_db(&temp, budget, layer, meta)?;
-    precheck()?;
     let _publisher = SqlLock::acquire(&cache_root.join(PUBLISHER_LOCK), true, EXCL_TIMEOUT_MS)?;
     let temp_size = fs::metadata(&temp)?.len();
-    let needed = cache_usage(&cache_root)?
+    let needed = cache_usage(cache_root)?
         .saturating_add(temp_size)
         .saturating_sub(plan.max_cache_bytes);
     let reclaimed = if needed > 0 {
-        evict(&cache_root, &plan.final_path, needed)?
+        evict(cache_root, &plan.final_path, needed)?
     } else {
         0
     };
@@ -209,7 +212,11 @@ fn build_temp_db(
     tx.pragma_update(None, "user_version", CURRENT_STORE_FORMAT)?;
     tx.commit()?;
     drop(conn);
-    File::open(temp)?.sync_all()?;
+    OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(temp)?
+        .sync_all()?;
     Ok(())
 }
 

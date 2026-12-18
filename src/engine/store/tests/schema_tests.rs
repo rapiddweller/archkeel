@@ -103,7 +103,6 @@ fn write_sample_stores(
                 limitations_recorded: true,
             },
         },
-        || Ok(()),
     )?;
     write_code_store(
         &code_plan,
@@ -125,9 +124,68 @@ fn write_sample_stores(
                 limitations_recorded: false,
             },
         },
-        || Ok(()),
     )?;
     Ok((base_path, code_path))
+}
+
+fn assert_code_tables_present(conn: &Connection) -> rusqlite::Result<()> {
+    for table in [
+        "code_file",
+        "code_file_gap",
+        "code_body",
+        "code_element",
+        "code_relation",
+        "code_relation_evidence",
+        "code_superseded_relation",
+        "code_navigation",
+    ] {
+        let count: i64 = conn.query_row(
+            "SELECT count(*) FROM code.sqlite_schema WHERE type = 'table' AND name = ?1",
+            [table],
+            |r| r.get(0),
+        )?;
+        assert_eq!(count, 1, "missing code table {table}");
+    }
+    Ok(())
+}
+
+fn seed_and_verify_union(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute(
+        "INSERT INTO code.code_element(id, name, kind, parent, is_test, body) VALUES ('e2', 'test_a', 'function', 'm2', 1, '{}')",
+        [],
+    )?;
+    conn.execute(
+        "INSERT INTO code.code_superseded_relation VALUES ('r1')",
+        [],
+    )?;
+    conn.execute(
+        "INSERT INTO code.code_relation(id, source, target, kind, resolution, evidence_count, body) VALUES ('r1', 'e1', 'e2', 'call', 'source_candidate', 1, '{}')",
+        [],
+    )?;
+    conn.execute(
+        "INSERT INTO code.code_relation_evidence(relation_id, seq, loc_id, role, part) VALUES ('r1', 0, 2, 'call', 'tests')",
+        [],
+    )?;
+
+    let total_elements: i64 = conn.query_row(
+        "SELECT count(*) FROM (SELECT id FROM main.element UNION ALL SELECT id FROM code.code_element)",
+        [],
+        |r| r.get(0),
+    )?;
+    assert_eq!(total_elements, 2);
+
+    let upgraded_target: String = conn.query_row(
+        "SELECT target FROM (\
+           SELECT id, target FROM main.relation r \
+           WHERE NOT EXISTS (SELECT 1 FROM code.code_superseded_relation s WHERE s.id = r.id) \
+           UNION ALL \
+           SELECT id, target FROM code.code_relation\
+         ) WHERE id = 'r1'",
+        [],
+        |r| r.get(0),
+    )?;
+    assert_eq!(upgraded_target, "e2");
+    Ok(())
 }
 
 #[test]
@@ -169,71 +227,21 @@ fn base_and_code_stores_create_bounded_schema_without_frame_and_support_attach()
     )
     .expect("insert base element");
     conn.execute(
-        "INSERT INTO relation(id, source, target, kind, body) VALUES ('r1', 'e1', NULL, 'call', '{}')",
+        "INSERT INTO relation(id, source, target, kind, evidence_count, body) VALUES ('r1', 'e1', NULL, 'call', 1, '{}')",
         [],
     )
     .expect("insert base relation");
+    conn.execute(
+        "INSERT INTO relation_evidence(relation_id, seq, loc_id, role, part) VALUES ('r1', 0, 1, 'call', 'core')",
+        [],
+    )
+    .expect("insert base relation_evidence");
 
     conn.execute(
         "ATTACH DATABASE ?1 AS code",
         [code_path.to_str().expect("utf8 path")],
     )
     .expect("attach code store");
-    for table in [
-        "code_file",
-        "code_file_gap",
-        "code_body",
-        "code_element",
-        "code_relation",
-        "code_superseded_relation",
-        "code_navigation",
-    ] {
-        let count: i64 = conn
-            .query_row(
-                "SELECT count(*) FROM code.sqlite_schema WHERE type = 'table' AND name = ?1",
-                [table],
-                |r| r.get(0),
-            )
-            .expect("check code table");
-        assert_eq!(count, 1, "missing code table {table}");
-    }
-
-    conn.execute(
-        "INSERT INTO code.code_element(id, name, kind, parent, is_test, body) VALUES ('e2', 'test_a', 'function', 'm2', 1, '{}')",
-        [],
-    )
-    .expect("insert code element");
-    conn.execute(
-        "INSERT INTO code.code_superseded_relation VALUES ('r1')",
-        [],
-    )
-    .expect("insert superseded");
-    conn.execute(
-        "INSERT INTO code.code_relation(id, source, target, kind, resolution, body) VALUES ('r1', 'e1', 'e2', 'call', 'source_candidate', '{}')",
-        [],
-    )
-    .expect("insert upgraded code relation");
-
-    let total_elements: i64 = conn
-        .query_row(
-            "SELECT count(*) FROM (SELECT id FROM main.element UNION ALL SELECT id FROM code.code_element)",
-            [],
-            |r| r.get(0),
-        )
-        .expect("union elements");
-    assert_eq!(total_elements, 2);
-
-    let upgraded_target: String = conn
-        .query_row(
-            "SELECT target FROM (\
-               SELECT id, target FROM main.relation r \
-               WHERE NOT EXISTS (SELECT 1 FROM code.code_superseded_relation s WHERE s.id = r.id) \
-               UNION ALL \
-               SELECT id, target FROM code.code_relation\
-             ) WHERE id = 'r1'",
-            [],
-            |r| r.get(0),
-        )
-        .expect("union relations");
-    assert_eq!(upgraded_target, "e2");
+    assert_code_tables_present(&conn).expect("verify code tables");
+    seed_and_verify_union(&conn).expect("verify union across attached code store");
 }

@@ -15,8 +15,6 @@ pub enum StoreError {
     Sqlite(rusqlite::Error),
     /// Cache or generation size budget exhausted.
     BudgetExhausted(String),
-    /// Caller precheck rejected the build before publication.
-    PrecheckFailed(String),
     /// Invalid store plan, path, or input field.
     InvalidInput(String),
     /// Lock remained busy past its timeout.
@@ -29,7 +27,6 @@ impl fmt::Display for StoreError {
             Self::Io(err) => write!(f, "store I/O error: {err}"),
             Self::Sqlite(err) => write!(f, "store SQLite error: {err}"),
             Self::BudgetExhausted(msg) => write!(f, "store cache budget exhausted: {msg}"),
-            Self::PrecheckFailed(msg) => write!(f, "store precheck failed: {msg}"),
             Self::InvalidInput(msg) => write!(f, "invalid store input: {msg}"),
             Self::Busy(msg) => write!(f, "store lock busy: {msg}"),
         }

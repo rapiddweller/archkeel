@@ -154,7 +154,6 @@ fn probe_store_rejects_missing_empty_corrupt_wrong_version_incomplete_and_mismat
         BaseStoreInput {
             meta: sample_meta(&ev, Some(&dec), None),
         },
-        || Ok(()),
     )
     .expect("write valid base");
 
@@ -187,12 +186,14 @@ fn probe_store_rejects_missing_empty_corrupt_wrong_version_incomplete_and_mismat
 }
 
 #[test]
-fn precheck_failure_and_crash_cleanup_leave_zero_building_files() {
+fn failed_build_and_crash_cleanup_leave_zero_building_files() {
     let tmp = TempRoot::new("crash").expect("create temp dir");
     let repo_hash = "4".repeat(64);
     let ev = "5".repeat(64);
     let dec = "6".repeat(64);
-    let plan = plan_for(tmp.path(), &repo_hash, &format!("{dec}.sqlite3"), 16 << 20);
+    let mut plan = plan_for(tmp.path(), &repo_hash, &format!("{dec}.sqlite3"), 16 << 20);
+    // One SQLite page cannot fit all DDL tables, forcing mid-build failure after temp creation.
+    plan.max_generation_bytes = 4096;
     let repo_dir = plan.final_path.parent().expect("repo dir");
     fs::create_dir_all(repo_dir).expect("mkdir");
     let stale = repo_dir.join(format!("{BUILDING_PREFIX}99999-1.sqlite3"));
@@ -203,10 +204,9 @@ fn precheck_failure_and_crash_cleanup_leave_zero_building_files() {
         BaseStoreInput {
             meta: sample_meta(&ev, Some(&dec), None),
         },
-        || Err(StoreError::PrecheckFailed("input changed".to_owned())),
     )
-    .expect_err("precheck must abort publication");
-    assert!(matches!(err, StoreError::PrecheckFailed(_)));
+    .expect_err("page budget failure must abort publication");
+    assert!(matches!(err, StoreError::Sqlite(_)));
     assert!(!plan.final_path.exists());
 
     let leftover: Vec<_> = fs::read_dir(repo_dir)
@@ -221,6 +221,47 @@ fn precheck_failure_and_crash_cleanup_leave_zero_building_files() {
 }
 
 #[test]
+fn rejects_store_plan_with_mismatched_cache_root_or_repo_hash() {
+    let tmp = TempRoot::new("plan-dir").expect("create temp dir");
+    let repo_hash = "a".repeat(64);
+    let dec = "b".repeat(64);
+    let bad_path_plan = StorePlan {
+        cache_root: tmp.path().to_path_buf(),
+        repo_hash: repo_hash.clone(),
+        final_path: tmp.path().join("other").join(format!("{dec}.sqlite3")),
+        max_cache_bytes: 16 << 20,
+        max_generation_bytes: 16 << 20,
+    };
+    let check = StoreIdentityCheck {
+        canonical_root: "/workspace/repo",
+        layer: LayerKind::Base,
+        evidence_key: &dec,
+        secondary_key: &dec,
+        eval_build: None,
+    };
+    assert!(matches!(
+        probe_store(&bad_path_plan, &check).expect_err("probe must validate final_path"),
+        StoreError::InvalidInput(_)
+    ));
+    assert!(matches!(
+        write_base_store(
+            &bad_path_plan,
+            BaseStoreInput {
+                meta: sample_meta(&dec, Some(&dec), None),
+            },
+        )
+        .expect_err("write must validate final_path"),
+        StoreError::InvalidInput(_)
+    ));
+
+    let bad_hash_plan = plan_for(tmp.path(), "not-hex", &format!("{dec}.sqlite3"), 16 << 20);
+    assert!(matches!(
+        probe_store(&bad_hash_plan, &check).expect_err("probe must validate repo_hash"),
+        StoreError::InvalidInput(_)
+    ));
+}
+
+#[test]
 fn lease_path_uses_256_slots_at_cache_root_matching_python_store() {
     let tmp = TempRoot::new("lease").expect("create temp dir");
     let repo_hash = "a".repeat(64);
@@ -231,7 +272,9 @@ fn lease_path_uses_256_slots_at_cache_root_matching_python_store() {
     #[cfg(unix)]
     let bytes = std::os::unix::ffi::OsStrExt::as_bytes(abs.as_os_str());
     #[cfg(not(unix))]
-    let bytes = abs.to_string_lossy().into_owned().into_bytes();
+    let owned = abs.to_string_lossy().into_owned().into_bytes();
+    #[cfg(not(unix))]
+    let bytes = owned.as_slice();
     let expected_slot = &sha256_hex(bytes)[..2];
     assert_eq!(lease, tmp.path().join(format!(".lease-{expected_slot}")));
 }
@@ -256,7 +299,6 @@ fn eviction_skips_leased_store_and_evicts_oldest_unleased_store() {
         BaseStoreInput {
             meta: sample_meta(&ev, Some(&key_a), None),
         },
-        || Ok(()),
     )
     .expect("write store_a");
     thread::sleep(Duration::from_millis(20));
@@ -272,7 +314,6 @@ fn eviction_skips_leased_store_and_evicts_oldest_unleased_store() {
         BaseStoreInput {
             meta: sample_meta(&ev, Some(&key_b), None),
         },
-        || Ok(()),
     )
     .expect("write store_b");
     thread::sleep(Duration::from_millis(20));
@@ -291,7 +332,6 @@ fn eviction_skips_leased_store_and_evicts_oldest_unleased_store() {
         BaseStoreInput {
             meta: sample_meta(&ev, Some(&key_c), None),
         },
-        || Ok(()),
     )
     .expect("write store_c under tight budget");
 
@@ -326,7 +366,6 @@ fn eviction_returns_budget_exhausted_when_all_existing_stores_are_leased() {
         BaseStoreInput {
             meta: sample_meta(&ev, Some(&key_a), None),
         },
-        || Ok(()),
     )
     .expect("write store_a");
     let _lease_a = acquire_shared_lease(&plan_a.final_path).expect("acquire lease");
@@ -342,7 +381,6 @@ fn eviction_returns_budget_exhausted_when_all_existing_stores_are_leased() {
         BaseStoreInput {
             meta: sample_meta(&ev, Some(&key_b), None),
         },
-        || Ok(()),
     )
     .expect_err("must refuse when leased store fills budget");
     assert!(matches!(err, StoreError::BudgetExhausted(_)));
@@ -369,7 +407,6 @@ fn concurrent_writers_serialize_under_builder_and_publisher_locks() {
                     BaseStoreInput {
                         meta: sample_meta(ev_ref, Some(dec_ref), None),
                     },
-                    || Ok(()),
                 )
             });
         }
