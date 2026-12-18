@@ -6,8 +6,10 @@
 
 use super::alias::Aliases;
 use super::climb::inside;
+use super::outcome::Outcome;
 use crate::crates::{Crate, Workspace};
-use crate::resolve::classify;
+use crate::definitions::{Form, Owner};
+use crate::resolve::{classify, Found, Named};
 use crate::scan::{Reference, Via};
 use crate::tree::Module;
 use std::collections::{BTreeMap, BTreeSet};
@@ -175,6 +177,36 @@ impl Frame<'_> {
         .collect()
     }
 
+    /// Whether a name declared twice in `scope` is an unambiguous module + function pair.
+    pub(super) fn is_module_and_function(
+        &self,
+        scope: &[String],
+        first: &str,
+        (here_count, here_mod): (Option<usize>, bool),
+        here_bound: &[&Reference],
+    ) -> bool {
+        let scan = &self.module.scan;
+        here_count == Some(2)
+            && (here_mod || !here_bound.is_empty())
+            && here_bound
+                .iter()
+                .all(|leaf| matches!(leaf.via, Via::Use { block: false, .. }))
+            && scan.definitions.iter().any(|definition| {
+                definition.scope == scope
+                    && definition.name == first
+                    && definition.form == Form::Function
+                    && definition.owner == Owner::Module
+            })
+            && !scan
+                .macro_calls
+                .iter()
+                .any(|call| call.fills && call.scope == scope)
+            && !scan
+                .concerns
+                .iter()
+                .any(|concern| concern.source.as_ref().is_none_or(|source| source == scope))
+    }
+
     /// The `use` leaves at module level of the lexical module `at` that bind `name`.
     pub(super) fn module_leaves(&self, name: &str, at: &str) -> Vec<&Reference> {
         (self.bound(name).iter().copied())
@@ -223,9 +255,100 @@ impl<'a> Index<'a> {
     }
 }
 
-impl Index<'_> {}
+impl Index<'_> {
+    /// Resolve one module-level `use` or `extern crate` leaf when it starts at a crate.
+    pub(super) fn leaf_crate(
+        &self,
+        frame: &Frame<'_>,
+        name: &str,
+        leaf: &Reference,
+        tail: &[String],
+        origin_crate: Option<usize>,
+    ) -> Option<Result<(String, Vec<String>), Outcome>> {
+        let own = leaf.names.first().map(String::as_str) == Some(name);
+        let none = BTreeSet::new();
+        let shadows = (!own).then_some(&frame.module.scan.shadows);
+        let head = (
+            leaf.names.as_slice(),
+            leaf.absolute,
+            shadows.unwrap_or(&none),
+        );
+        self.crate_step(frame, head, tail, origin_crate)
+    }
+
+    /// Look up the single unambiguous module-level `use` leaf for `name` in lexical module `cur`
+    /// when `cur` belongs to `origin_crate`, returning `(target_frame, leaf, reexported)`.
+    pub(super) fn sole_leaf(
+        &self,
+        cur: &str,
+        name: &str,
+        origin_crate: usize,
+    ) -> Option<(&Frame<'_>, &Reference, bool)> {
+        let target = self.file_of(cur).and_then(|file| self.frames.get(file))?;
+        if target.module.crate_index != origin_crate {
+            return None;
+        }
+        let scan = &target.module.scan;
+        let scope = target.scope_of(cur);
+        if scan.scoped_counts.get(&(scope, name.to_owned())).copied() != Some(1)
+            || scan.conditional_bindings.contains(name)
+        {
+            return None;
+        }
+        let leaves = target.module_leaves(name, cur);
+        let [leaf] = leaves.as_slice() else {
+            return None;
+        };
+        let reexported = matches!(leaf.via, Via::Use { reexport: true, .. });
+        Some((target, *leaf, reexported))
+    }
+
+    /// Classify a path whose first segment may name a crate: returns either a workspace crate root
+    /// with remaining segments to walk, or an immediate `Outcome` (`Crate` / `Unknown`).
+    pub(super) fn crate_step(
+        &self,
+        frame: &Frame<'_>,
+        (head, absolute, shadows): (&[String], bool, &BTreeSet<String>),
+        tail: &[String],
+        origin_crate: Option<usize>,
+    ) -> Option<Result<(String, Vec<String>), Outcome>> {
+        let first = head.first()?;
+        if self.aliases.in_prelude(frame.root, first) {
+            return None;
+        }
+        let same_crate = origin_crate == Some(frame.module.crate_index);
+        match classify(first, frame.krate, shadows, absolute)? {
+            Found::Edge(Named::Package { package, written }) => {
+                match self.workspace.member_of(frame.krate, &written) {
+                    Ok(Some(member)) => {
+                        let rest = head[1..].iter().chain(tail).cloned().collect();
+                        Some(Ok((member.module.clone(), rest)))
+                    }
+                    Ok(None) if same_crate => {
+                        Some(Err(Outcome::Crate(Named::Package { package, written })))
+                    }
+                    Ok(None) => None,
+                    Err(reason) => Some(Err(Outcome::Unknown(reason))),
+                }
+            }
+            Found::Edge(Named::Registry(package))
+                if self.workspace.primary_of(&package).is_some() =>
+            {
+                let reason = format!(
+                    "A registry name of a crate of the workspace may be that crate: {first}"
+                );
+                Some(Err(Outcome::Unknown(reason)))
+            }
+            Found::Edge(named @ (Named::Sysroot(_) | Named::Registry(_))) if same_crate => {
+                Some(Err(Outcome::Crate(named)))
+            }
+            Found::Shadowed if same_crate => Some(Err(Outcome::Unknown(format!(
+                "A local name equals a crate name: {first}"
+            )))),
+            _ => None,
+        }
+    }
+}
 
 /// The deepest chain of explicit imports that the resolver follows.
 pub(crate) const MAX_HOPS: usize = 8;
-
-impl Index<'_> {}

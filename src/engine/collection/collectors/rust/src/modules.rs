@@ -79,7 +79,7 @@ impl<'a> Index<'a> {
             single.as_deref().unwrap_or(&reference.names),
             reference.absolute,
             (&lexical, globs, types),
-            0,
+            (0, Some(frame.module.crate_index)),
         );
         match outcome {
             Outcome::Edge(mut edge) if helper && edge.symbol.as_deref() == Some("") => {
@@ -125,7 +125,7 @@ impl<'a> Index<'a> {
     }
     /// From the module `start`, down each segment that names a child module.
     fn follow(&self, start: &str, level: i64, rest: &[String]) -> Outcome {
-        self.walk(start, level, rest, 0)
+        self.walk(start, level, rest, (0, None))
     }
 }
 

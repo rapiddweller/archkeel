@@ -48,6 +48,9 @@ mod scan;
 mod site;
 mod source;
 mod std_macros;
+#[cfg(test)]
+#[path = "../tests/unit/super_import_tests.rs"]
+mod super_import_tests;
 mod symbols;
 mod test_scope;
 mod tokens;
