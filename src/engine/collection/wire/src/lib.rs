@@ -4,7 +4,8 @@
 
 //! The collector wire that every native Archkeel collector shares.
 //!
-//! The host stays the trust boundary: `facts_codec.decode_response` validates each reply.
+//! Admission stays the trust boundary: `archkeel-admission` validates each reply (`ingest_reply`,
+//! `ingest_typed`).
 
 #![forbid(unsafe_code)]
 // AD-327: a public item that no other crate can reach is a lie in a library.

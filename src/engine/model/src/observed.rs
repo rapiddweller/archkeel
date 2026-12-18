@@ -112,13 +112,6 @@ impl Observed {
             .map(|gap| (gap.id.as_str(), &gap.effect))
     }
 
-    /// The observed source, target and gap ID of each unresolved pair.
-    pub fn observed_pairs(&self) -> impl Iterator<Item = (&str, &str, &str)> {
-        self.pair_gaps
-            .iter()
-            .map(|gap| (gap.source.as_str(), gap.target.as_str(), gap.id.as_str()))
-    }
-
     /// Whether each observed site of a pair has no open written route.
     pub fn named_sites(&self) -> &BTreeMap<(String, String), bool> {
         &self.named_sites
