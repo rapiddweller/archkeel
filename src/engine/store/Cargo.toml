@@ -1,0 +1,19 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+
+[package]
+name = "archkeel-store"
+description = "Persistent SQLite store DDL, locking, eviction, and atomic publication"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+archkeel-facts.workspace = true
+rusqlite.workspace = true
+
+[lints]
+workspace = true

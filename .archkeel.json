@@ -27,7 +27,7 @@
       "rationale": "Foundation supplies shared definitions and build inputs. Source reads and wire formats stay below collectors. Collectors cannot admit their own replies. Only the runner coordinates collection and admission. Collection cannot use the contract. Model relates admitted evidence to intent. Eval decides, Report publishes and Core coordinates the run.",
       "provenance": ["docs/architecture/native.md"],
       "decided_by": "agent",
-      "layers": ["foundation", "collection-input", "collectors", "admission", "runner", "contract", "model", "eval", "report", "core"],
+      "layers": ["foundation", "collection-input", "collectors", "admission", "runner", "contract", "model", "eval", "store", "report", "core"],
       "components": [
         "native-admission",
         "native-build-support",
@@ -42,6 +42,7 @@
         "native-runner",
         "native-rust",
         "native-source",
+        "native-store",
         "native-text",
         "native-typescript",
         "native-wire"
@@ -91,6 +92,15 @@
       "decided_by": "agent",
       "dependency": "ruff_text_size",
       "allowed_sources": ["native.archkeel_python_collector"]
+    },
+    {
+      "kind": "external_dependency_scope",
+      "id": "EXTERNAL-RUSQLITE",
+      "rationale": "Only native-store opens and writes persistent SQLite stores via rusqlite (AD-3245). The owner approved PR 1 on 18 December 2026.",
+      "provenance": ["docs/architecture/native.md"],
+      "decided_by": "architect",
+      "dependency": "rusqlite",
+      "allowed_sources": ["native.archkeel_store"]
     },
     {
       "kind": "external_dependency_scope",

@@ -192,6 +192,9 @@ deny = [
     { crate = "ruff_python_parser", wrappers = ["archkeel-python-collector"], reason = "only a collector crate parses source" },
     { crate = "ruff_python_ast", wrappers = ["archkeel-python-collector", "ruff_python_parser"], reason = "only a collector crate parses source" },
     { crate = "ruff_python_trivia", wrappers = ["ruff_python_ast", "ruff_python_parser"], reason = "a part of the Python parser, not for a crate of the workspace" },
+    # AD-3245: only archkeel-store opens and writes persistent SQLite stores via bundled SQLite.
+    { crate = "rusqlite", wrappers = ["archkeel-store"], reason = "only archkeel-store opens and writes SQLite stores" },
+    { crate = "libsqlite3-sys", wrappers = ["rusqlite"], reason = "only rusqlite links bundled SQLite" },
 ]
 # Two versions are allowed only where a build-time dependency of a parser needs an older release.
 # Neither is linked into a binary.

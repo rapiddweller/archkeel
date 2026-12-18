@@ -152,18 +152,7 @@ impl Builder {
                     let evidence = self.cite(&module.rel, &reference.site);
                     self.import_gap(&reason, &evidence, &module.module);
                 }
-                None => match bound_crate_path(index, workspace, krate, module, reference) {
-                    Some((full, named)) => {
-                        self.import(
-                            (workspace, krate),
-                            Some(index),
-                            Origin::of(module),
-                            &full,
-                            &named,
-                        );
-                    }
-                    None => self.module_edge(index, module, reference),
-                },
+                None => self.edge_fallback((workspace, krate), index, module, reference),
             }
         }
         let ended = self.ended - before;
@@ -176,6 +165,29 @@ impl Builder {
                 let evidence = self.cite(&module.rel, site);
                 self.gap(&reason, Some(&evidence), &module.module);
             }
+        }
+    }
+
+    fn edge_fallback(
+        &mut self,
+        (workspace, krate): (&Workspace, &Crate),
+        index: &Index<'_>,
+        module: &Module,
+        reference: &Reference,
+    ) {
+        let crate_edge =
+            bound_crate_path(index, workspace, krate, module, reference).or_else(|| {
+                self.module_edge(index, module, reference)
+                    .map(|named| (reference.clone(), named))
+            });
+        if let Some((full, named)) = crate_edge {
+            self.import(
+                (workspace, krate),
+                Some(index),
+                Origin::of(module),
+                &full,
+                &named,
+            );
         }
     }
 
@@ -434,7 +446,7 @@ pub(crate) fn local_target(
                 (edge.module.clone(), rel.to_owned(), named)
             }),
             Outcome::Unknown(reason) => return Err(reason),
-            Outcome::None => None,
+            Outcome::None | Outcome::Crate(_) => None,
         },
     };
     let whole = ImportName::whole();

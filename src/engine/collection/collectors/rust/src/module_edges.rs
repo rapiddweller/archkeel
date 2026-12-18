@@ -85,10 +85,8 @@ impl Builder {
         index: &Index<'_>,
         module: &Module,
         reference: &Reference,
-    ) {
-        let Some(frame) = index.frame(&module.module) else {
-            return;
-        };
+    ) -> Option<Named> {
+        let frame = index.frame(&module.module)?;
         // A glob names a module, also by one name (`use child::*;`): an empty last name lets the
         // path end at that module, as `through_glob` does (AD-608).
         let mut glob = None;
@@ -105,18 +103,40 @@ impl Builder {
             Outcome::None if reference.absolute && reference.in_macro.is_some() => {
                 let reason = "A macro_rules! body holds a path from the name of its own crate";
                 self.unreadable(module, reference, reason.to_owned());
+                None
             }
             // A path inside one crate that no module edge names: a local outcome.
-            Outcome::None => self.ended += 1,
-            Outcome::Unknown(reason) => self.unreadable(module, reference, reason),
+            Outcome::None => {
+                self.ended += 1;
+                None
+            }
+            Outcome::Crate(named) => {
+                if reference.in_macro.is_some()
+                    && reference.names.first().map(String::as_str) != Some("crate")
+                {
+                    let reason =
+                        "A macro_rules! body holds a module path that is relative to the place of the call";
+                    self.unreadable(module, reference, reason.to_owned());
+                    return None;
+                }
+                Some(named)
+            }
+            Outcome::Unknown(reason) => {
+                self.unreadable(module, reference, reason);
+                None
+            }
             Outcome::Edge(edge) if glob.is_none() && index.module_or_item(&edge).is_some() => {
                 let reason = index.module_or_item(&edge).unwrap_or_default();
                 self.unreadable(module, reference, reason);
+                None
             }
-            Outcome::Edge(edge) => match &reference.in_macro {
-                None => self.module_import(index, module, reference, &edge),
-                Some(_) => self.macro_use(index, module, reference, edge),
-            },
+            Outcome::Edge(edge) => {
+                match &reference.in_macro {
+                    None => self.module_import(index, module, reference, &edge),
+                    Some(_) => self.macro_use(index, module, reference, edge),
+                }
+                None
+            }
         }
     }
 

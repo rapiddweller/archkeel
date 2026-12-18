@@ -1,0 +1,157 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "native-store",
+  "responsibilities": [
+    "Own persistent SQLite evidence store DDL, PRAGMAs, format version, and schema export to the shell.",
+    "Probe, lock, evict, and atomically publish immutable Base and Code layer SQLite files."
+  ],
+  "forbidden_responsibilities": [
+    "Deciding rules, evaluating models, counting, grouping, or interpreting Facts or Contract.",
+    "Reading repository source files or running collectors."
+  ],
+  "layer": "store",
+  "decided_by": "architect",
+  "provides": [
+    {
+      "id": "public",
+      "operations": [
+        { "name": "lease_path", "binding": "native.archkeel_store:lease_path" },
+        { "name": "probe_store", "binding": "native.archkeel_store:probe_store" },
+        { "name": "schema_python_module", "binding": "native.archkeel_store:schema_python_module" },
+        { "name": "write_base_store", "binding": "native.archkeel_store:write_base_store" },
+        { "name": "write_code_store", "binding": "native.archkeel_store:write_code_store" }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "enumeration",
+      "name": "ArtifactKind",
+      "binding": "native.archkeel_store:ArtifactKind",
+      "values": ["Verification", "Discovery", "Target"]
+    },
+    {
+      "kind": "record",
+      "name": "BaseStoreInput",
+      "binding": "native.archkeel_store:BaseStoreInput",
+      "fields": [
+        { "name": "meta", "type": "SnapshotMeta" }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "CodeStoreInput",
+      "binding": "native.archkeel_store:CodeStoreInput",
+      "fields": [
+        { "name": "meta", "type": "SnapshotMeta" }
+      ]
+    },
+    {
+      "kind": "enumeration",
+      "name": "LayerKind",
+      "binding": "native.archkeel_store:LayerKind",
+      "values": ["Base", "Code"]
+    },
+    {
+      "kind": "enumeration",
+      "name": "ProbeOutcome",
+      "binding": "native.archkeel_store:ProbeOutcome",
+      "values": [
+        {
+          "name": "Hit",
+          "fields": [
+            { "name": "user_version", "type": "integer" },
+            { "name": "built_at_head", "type": { "optional": "text" } },
+            { "name": "built_dirty", "type": { "optional": "bool" } }
+          ]
+        },
+        "Missing",
+        {
+          "name": "Incompatible",
+          "fields": [
+            { "name": "reason", "type": "text" }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "SnapshotMeta",
+      "binding": "native.archkeel_store:SnapshotMeta",
+      "fields": [
+        { "name": "artifact_kind", "type": "ArtifactKind" },
+        { "name": "evidence_key", "type": "text" },
+        { "name": "decision_key", "type": { "optional": "text" } },
+        { "name": "code_key", "type": { "optional": "text" } },
+        { "name": "compiler_evidence_key", "type": { "optional": "text" } },
+        { "name": "eval_build", "type": { "optional": "text" } },
+        { "name": "root", "type": "text" },
+        { "name": "contract_revision", "type": { "optional": "text" } },
+        { "name": "contract_digest", "type": { "optional": "text" } },
+        { "name": "built_at_head", "type": { "optional": "text" } },
+        { "name": "built_dirty", "type": { "optional": "bool" } },
+        { "name": "system_id", "type": { "optional": "text" } },
+        { "name": "system_name", "type": { "optional": "text" } },
+        { "name": "limitations_recorded", "type": "bool" }
+      ]
+    },
+    {
+      "kind": "opaque",
+      "name": "StoreError",
+      "binding": "native.archkeel_store:StoreError"
+    },
+    {
+      "kind": "record",
+      "name": "StoreIdentityCheck",
+      "binding": "native.archkeel_store:StoreIdentityCheck",
+      "fields": [
+        { "name": "canonical_root", "type": "text" },
+        { "name": "layer", "type": "LayerKind" },
+        { "name": "evidence_key", "type": "text" },
+        { "name": "secondary_key", "type": "text" },
+        { "name": "eval_build", "type": { "optional": "text" } }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "StorePlan",
+      "binding": "native.archkeel_store:StorePlan",
+      "fields": [
+        { "name": "cache_root", "type": "text" },
+        { "name": "repo_hash", "type": "text" },
+        { "name": "final_path", "type": "text" },
+        { "name": "max_cache_bytes", "type": "integer" },
+        { "name": "max_generation_bytes", "type": "integer" }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "StoreReceipt",
+      "binding": "native.archkeel_store:StoreReceipt",
+      "fields": [
+        { "name": "path", "type": "text" },
+        { "name": "bytes", "type": "integer" },
+        { "name": "reclaimed_bytes", "type": "integer" },
+        { "name": "user_version", "type": "integer" }
+      ]
+    }
+  ],
+  "constants": [
+    { "name": "BUILDER_LOCK", "type": "text", "binding": "native.archkeel_store:BUILDER_LOCK" },
+    { "name": "BUILDING_PREFIX", "type": "text", "binding": "native.archkeel_store:BUILDING_PREFIX" },
+    { "name": "CURRENT_STORE_FORMAT", "type": "integer", "binding": "native.archkeel_store:CURRENT_STORE_FORMAT" },
+    { "name": "LEASE_LOCK_PREFIX", "type": "text", "binding": "native.archkeel_store:LEASE_LOCK_PREFIX" },
+    { "name": "LEASE_SLOTS", "type": "integer", "binding": "native.archkeel_store:LEASE_SLOTS" },
+    { "name": "PUBLISHER_LOCK", "type": "text", "binding": "native.archkeel_store:PUBLISHER_LOCK" },
+    { "name": "STORE_PAGE_SIZE", "type": "integer", "binding": "native.archkeel_store:STORE_PAGE_SIZE" },
+    { "name": "STRIPPED_BODY_FIELDS", "type": { "list": "text" }, "binding": "native.archkeel_store:STRIPPED_BODY_FIELDS" }
+  ],
+  "requires": [
+    {
+      "component": "native-facts",
+      "rationale": "Reuse shared SHA-256 helper for bounded lease slot hashing matching Python store.",
+      "decided_by": "architect",
+      "through": ["digests.sha256_hex"]
+    }
+  ]
+}

@@ -32,7 +32,7 @@ HANDWRITTEN_SCHEMAS := schema/studio-map-page.schema.json schema/studio-proposal
 schema-inventory:
 	@printf '%s\n' $(GENERATED_SCHEMAS) $(HANDWRITTEN_SCHEMAS)
 
-schemas: $(GENERATED_SCHEMAS) studio-ui-generate
+schemas: $(GENERATED_SCHEMAS) src/archkeel/exchange/store_schema.py studio-ui-generate
 
 schema/archkeel-contract-6.schema.json:
 	cd src/engine && ARCHKEEL_CONTRACT_SCHEMA_OUT="$(CURDIR)/$@" cargo test --locked -p archkeel-contract --lib -- --ignored write_the_contract_schema
@@ -54,6 +54,9 @@ src/engine/facts/schema/archkeel-facts-15.schema.json:
 
 src/engine/facts/schema/archkeel-request.schema.json:
 	cd src/engine && cargo test --locked -p archkeel-facts --lib -- --ignored write_the_request_schema
+
+src/archkeel/exchange/store_schema.py:
+	cd src/engine && cargo test --locked -p archkeel-store --test schema_tests -- --ignored write_store_schema
 
 ci: ci-check
 
