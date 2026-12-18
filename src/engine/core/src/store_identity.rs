@@ -10,7 +10,7 @@ mod policy;
 use std::path::Path;
 
 use archkeel_facts::identity::sha256_hex;
-use archkeel_runner::{compiler_evidence_key, Identity};
+use archkeel_runner::{compiler_evidence_key, Identity, SourceInventory};
 use archkeel_store::{
     probe_store, LayerKind, ProbeOutcome, StoreIdentityCheck, StorePlan, CURRENT_STORE_FORMAT,
 };
@@ -19,8 +19,8 @@ use serde::{Deserialize, Serialize};
 use crate::refusal::Error;
 use policy::{compute_discovery_inputs, compute_verification_inputs, hash_json, PolicyQuery};
 
-const DEFAULT_MAX_CACHE_BYTES: u64 = 2 * (1024 << 20);
-const DEFAULT_MAX_GENERATION_BYTES: u64 = 1024 << 20;
+pub(crate) const DEFAULT_MAX_CACHE_BYTES: u64 = 2 * (1024 << 20);
+pub(crate) const DEFAULT_MAX_GENERATION_BYTES: u64 = 1024 << 20;
 
 /// Request payload for `archkeel-core check-identity`.
 #[derive(Clone, Debug, Deserialize)]
@@ -112,8 +112,16 @@ pub(crate) fn answer(input: &[u8]) -> Result<CheckIdentityResponse, String> {
     compute(&request).map_err(|err| err.to_string())
 }
 
-/// Compute `evidence_key`, `code_key`, `decision_key`, live Git state, and optional store probes.
-pub(crate) fn compute(request: &CheckIdentityRequest) -> Result<CheckIdentityResponse, Error> {
+/// Computed identity plus source file digest map and raw inventory digest.
+pub(crate) struct ComputedIdentity {
+    pub(crate) response: CheckIdentityResponse,
+    pub(crate) inventory: SourceInventory,
+}
+
+/// Compute `evidence_key`, `code_key`, `decision_key`, live Git state, and source inventory.
+pub(crate) fn compute_with_inventory(
+    request: &CheckIdentityRequest,
+) -> Result<ComputedIdentity, Error> {
     let config_path = request.config_path();
     let config_optional = request.is_config_optional();
     let identity = Identity {
@@ -176,9 +184,9 @@ pub(crate) fn compute(request: &CheckIdentityRequest) -> Result<CheckIdentityRes
         )?,
         None => (None, None),
     };
-    Ok(CheckIdentityResponse {
+    let response = CheckIdentityResponse {
         store_format: CURRENT_STORE_FORMAT,
-        canonical_root: inventory.canonical_root,
+        canonical_root: inventory.canonical_root.clone(),
         repo_hash,
         matches_expected_evidence: request
             .expected_evidence_key
@@ -197,13 +205,37 @@ pub(crate) fn compute(request: &CheckIdentityRequest) -> Result<CheckIdentityRes
         decision_key,
         compiler_evidence_key: comp_key,
         eval_build: build_id,
-        git_head: inventory.git_head,
+        git_head: inventory.git_head.clone(),
         dirty: inventory.dirty,
         contract_revision,
         source_digests_count: inventory.file_count,
         base_store,
         code_store,
+    };
+    Ok(ComputedIdentity {
+        response,
+        inventory,
     })
+}
+
+/// Deterministic keys for Target (`contract_v2`) snapshots without a source scan.
+pub(crate) fn compute_target_keys(
+    contract_revision: &str,
+) -> Result<(String, String, String), Error> {
+    let build_id = build_digest();
+    let evidence_key = hash_json(&(CURRENT_STORE_FORMAT, &build_id, "target"))?;
+    let decision_key = hash_json(&(
+        CURRENT_STORE_FORMAT,
+        &build_id,
+        &evidence_key,
+        contract_revision,
+    ))?;
+    Ok((evidence_key, decision_key, build_id))
+}
+
+/// Compute `evidence_key`, `code_key`, `decision_key`, live Git state, and optional store probes.
+pub(crate) fn compute(request: &CheckIdentityRequest) -> Result<CheckIdentityResponse, Error> {
+    compute_with_inventory(request).map(|c| c.response)
 }
 
 fn build_digest() -> String {
@@ -288,6 +320,7 @@ fn probe_one(
             user_version,
             built_at_head,
             built_dirty,
+            exit_code: _,
         } => StoreProbeReport {
             status: "hit",
             path,

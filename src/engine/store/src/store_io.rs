@@ -9,8 +9,10 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use rusqlite::{Connection, OpenFlags, ToSql, Transaction};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, ToSql, Transaction};
 
+use crate::base_types::BaseTables;
+use crate::base_write::write_base_rows;
 use crate::error::StoreError;
 use crate::locks::{
     cache_usage, evict, lease_path, validate_store_plan_dir, SqlLock, EXCL_TIMEOUT_MS,
@@ -103,10 +105,21 @@ pub fn probe_store(
     {
         return Ok(incompat("store identity mismatch"));
     }
+    let exit_code = if expected.layer == LayerKind::Base {
+        conn.query_row(
+            "SELECT exit_code FROM verification_summary LIMIT 1",
+            [],
+            |r| r.get::<_, i64>(0),
+        )
+        .optional()?
+    } else {
+        None
+    };
     Ok(ProbeOutcome::Hit {
         user_version: version,
         built_at_head: head,
         built_dirty: dirty.map(|v| v != 0),
+        exit_code,
     })
 }
 
@@ -115,7 +128,7 @@ pub fn write_base_store(
     plan: &StorePlan,
     input: BaseStoreInput<'_>,
 ) -> Result<StoreReceipt, StoreError> {
-    publish_store(plan, LayerKind::Base, &input.meta)
+    publish_store(plan, LayerKind::Base, &input.meta, Some(input.tables))
 }
 
 /// Build and atomically publish a Code-layer store (`<evidence_key>--code-<code_key>.sqlite3`).
@@ -123,13 +136,14 @@ pub fn write_code_store(
     plan: &StorePlan,
     input: CodeStoreInput<'_>,
 ) -> Result<StoreReceipt, StoreError> {
-    publish_store(plan, LayerKind::Code, &input.meta)
+    publish_store(plan, LayerKind::Code, &input.meta, None)
 }
 
 fn publish_store(
     plan: &StorePlan,
     layer: LayerKind,
     meta: &SnapshotMeta<'_>,
+    base_tables: Option<&BaseTables>,
 ) -> Result<StoreReceipt, StoreError> {
     validate_store_plan_dir(&plan.cache_root, &plan.repo_hash, &plan.final_path)?;
     let budget = plan.max_cache_bytes.min(plan.max_generation_bytes);
@@ -159,10 +173,17 @@ fn publish_store(
         std::process::id()
     ));
     let mut guard = TempBuildGuard(Some(temp.clone()));
-    build_temp_db(&temp, budget, layer, meta)?;
+    build_temp_db(&temp, budget, layer, meta, base_tables)?;
     let _publisher = SqlLock::acquire(&cache_root.join(PUBLISHER_LOCK), true, EXCL_TIMEOUT_MS)?;
     let temp_size = fs::metadata(&temp)?.len();
+    // Replacing an existing store frees its bytes atomically, so exclude it from needed.
+    let existing_size = match fs::metadata(&plan.final_path) {
+        Ok(meta) => meta.len(),
+        Err(err) if err.kind() == ErrorKind::NotFound => 0,
+        Err(err) => return Err(err.into()),
+    };
     let needed = cache_usage(cache_root)?
+        .saturating_sub(existing_size)
         .saturating_add(temp_size)
         .saturating_sub(plan.max_cache_bytes);
     let reclaimed = if needed > 0 {
@@ -195,6 +216,7 @@ fn build_temp_db(
     budget: u64,
     layer: LayerKind,
     meta: &SnapshotMeta<'_>,
+    base_tables: Option<&BaseTables>,
 ) -> Result<(), StoreError> {
     let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE;
     let mut conn = Connection::open_with_flags(temp, flags)?;
@@ -205,8 +227,17 @@ fn build_temp_db(
     ))?;
     let tx = conn.transaction()?;
     match layer {
-        LayerKind::Base => apply_ddl(&tx, BASE_TABLES, BASE_INDEXES)?,
-        LayerKind::Code => apply_ddl(&tx, CODE_TABLES, CODE_INDEXES)?,
+        LayerKind::Base => {
+            apply_tables(&tx, BASE_TABLES)?;
+            if let Some(tables) = base_tables {
+                write_base_rows(&tx, tables)?;
+            }
+            apply_indexes(&tx, BASE_INDEXES)?;
+        }
+        LayerKind::Code => {
+            apply_tables(&tx, CODE_TABLES)?;
+            apply_indexes(&tx, CODE_INDEXES)?;
+        }
     }
     insert_snapshot_meta(&tx, layer, meta)?;
     tx.pragma_update(None, "user_version", CURRENT_STORE_FORMAT)?;
@@ -220,14 +251,14 @@ fn build_temp_db(
     Ok(())
 }
 
-fn apply_ddl(
-    tx: &Transaction<'_>,
-    tables: &[TableSpec],
-    indexes: &[&str],
-) -> Result<(), StoreError> {
+fn apply_tables(tx: &Transaction<'_>, tables: &[TableSpec]) -> Result<(), StoreError> {
     for spec in tables {
         tx.execute_batch(&table_ddl(*spec))?;
     }
+    Ok(())
+}
+
+fn apply_indexes(tx: &Transaction<'_>, indexes: &[&str]) -> Result<(), StoreError> {
     for index in indexes {
         tx.execute_batch(index)?;
     }

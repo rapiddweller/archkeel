@@ -1,0 +1,236 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! Contract enrichment and Target context conversion for `store_publish`.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use archkeel_report::{ContractComponentInfo, TargetStoreContext};
+use archkeel_runner::Identity;
+use archkeel_store::{ArtifactKind, StorePlan};
+use serde_json::{Map, Value};
+
+use crate::contract_result::Outcome as ContractOutcome;
+use crate::scan::{ScanRequest, MAX_BYTES};
+use crate::store_identity::{
+    CheckIdentityRequest, DEFAULT_MAX_CACHE_BYTES, DEFAULT_MAX_GENERATION_BYTES,
+};
+
+const INPUTS_CHANGED: &str = "The project or the ArchKeel build changed during the scan. Retry.";
+
+pub(super) struct ContractEnrichment {
+    pub(super) documents: Option<Map<String, Value>>,
+    pub(super) components: Vec<ContractComponentInfo>,
+    pub(super) revision: Option<String>,
+    pub(super) sys_id: Option<String>,
+    pub(super) sys_name: Option<String>,
+}
+
+pub(super) fn load_contract_enrichment(identity: &Identity<'_>) -> ContractEnrichment {
+    let contract = crate::contract_operation::read(identity, MAX_BYTES);
+    if !matches!(contract.outcome, ContractOutcome::Completed) || !contract.issues.is_empty() {
+        return ContractEnrichment {
+            documents: None,
+            components: Vec::new(),
+            revision: None,
+            sys_id: None,
+            sys_name: None,
+        };
+    }
+    let docs = contract
+        .documents
+        .as_ref()
+        .map(|d| d.iter().map(|(k, v)| (k.clone(), v.clone())).collect());
+    let root_name = root_contract_display_name(docs.as_ref());
+    let mut sys_id = None;
+    let mut sys_name = None;
+    let components = contract
+        .components
+        .iter()
+        .map(|c| {
+            let resolved_name = if c.path.is_empty() {
+                let name = root_name.clone().unwrap_or_else(|| c.name.clone());
+                sys_id = Some(c.id.clone());
+                sys_name = Some(name.clone());
+                name
+            } else {
+                c.name.clone()
+            };
+            ContractComponentInfo {
+                id: c.id.clone(),
+                path: c.path.clone(),
+                parent: c.parent.clone(),
+                name: resolved_name,
+            }
+        })
+        .collect();
+    ContractEnrichment {
+        documents: docs,
+        components,
+        revision: contract.revision.map(|r| r.digest),
+        sys_id,
+        sys_name,
+    }
+}
+
+pub(super) fn root_contract_display_name(docs: Option<&Map<String, Value>>) -> Option<String> {
+    let root = docs?.get(".archkeel.json")?.as_object()?;
+    for key in ["name", "id"] {
+        if let Some(s) = root.get(key).and_then(Value::as_str) {
+            let trimmed = s.trim();
+            if !trimmed.is_empty() {
+                return Some(trimmed.to_owned());
+            }
+        }
+    }
+    None
+}
+
+pub(super) fn target_context_from_json(
+    canonical_root: &str,
+    revision_digest: String,
+    revision_files: &BTreeMap<String, String>,
+    doc: &Value,
+) -> (TargetStoreContext, Option<String>, Option<String>) {
+    let docs = doc.get("documents").and_then(Value::as_object).cloned();
+    let root_name = root_contract_display_name(docs.as_ref());
+    let mut components = doc
+        .get("components")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let mut sys_id = None;
+    let mut sys_name = None;
+    for item in &mut components {
+        let Some(obj) = item.as_object_mut() else {
+            continue;
+        };
+        if obj.get("path").and_then(Value::as_str) == Some("") {
+            let fallback = obj
+                .get("id")
+                .and_then(Value::as_str)
+                .or_else(|| obj.get("name").and_then(Value::as_str))
+                .unwrap_or_default()
+                .to_owned();
+            let resolved = root_name.clone().unwrap_or(fallback);
+            obj.insert("name".to_owned(), Value::String(resolved.clone()));
+            sys_id = obj.get("id").and_then(Value::as_str).map(str::to_owned);
+            sys_name = Some(resolved);
+        }
+    }
+    let ctx = TargetStoreContext {
+        revision_digest,
+        revision_files: revision_files.clone(),
+        canonical_root: canonical_root.to_owned(),
+        components,
+        requires: doc
+            .get("requires")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default(),
+        layers: doc
+            .get("layers")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default(),
+        rules: doc
+            .get("rules")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default(),
+        declarations: doc.get("declarations").cloned().filter(|v| !v.is_null()),
+        documents: docs,
+        holds: doc
+            .get("holds")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default(),
+    };
+    (ctx, sys_id, sys_name)
+}
+
+pub(super) fn resolve_cache_root(override_path: Option<&Path>) -> Result<PathBuf, String> {
+    if let Some(dir) = override_path {
+        return Ok(dir.to_path_buf());
+    }
+    if let Some(xdg) = std::env::var_os("XDG_CACHE_HOME").filter(|v| !v.is_empty()) {
+        return Ok(PathBuf::from(xdg).join("archkeel").join("explorer"));
+    }
+    let home = std::env::var_os("HOME")
+        .filter(|v| !v.is_empty())
+        .ok_or_else(|| "cannot resolve Explorer cache directory without HOME".to_owned())?;
+    Ok(PathBuf::from(home)
+        .join(".cache")
+        .join("archkeel")
+        .join("explorer"))
+}
+
+pub(super) fn ensure_cache_outside_root(
+    cache_root: &Path,
+    canonical_root: &str,
+) -> Result<PathBuf, String> {
+    fs::create_dir_all(cache_root).map_err(|e| e.to_string())?;
+    let abs_cache = fs::canonicalize(cache_root).map_err(|e| e.to_string())?;
+    let abs_root = fs::canonicalize(canonical_root).map_err(|e| e.to_string())?;
+    if abs_cache.starts_with(&abs_root) {
+        return Err("the Explorer cache must be outside the project root".to_owned());
+    }
+    Ok(abs_cache)
+}
+
+pub(super) fn make_plan(
+    cache_root: &Path,
+    repo_hash: &str,
+    decision_key: &str,
+) -> (StorePlan, PathBuf) {
+    let final_path = cache_root
+        .join(repo_hash)
+        .join(format!("{decision_key}.sqlite3"));
+    let plan = StorePlan {
+        cache_root: cache_root.to_path_buf(),
+        repo_hash: repo_hash.to_owned(),
+        final_path: final_path.clone(),
+        max_cache_bytes: DEFAULT_MAX_CACHE_BYTES,
+        max_generation_bytes: DEFAULT_MAX_GENERATION_BYTES,
+    };
+    (plan, final_path)
+}
+
+pub(super) fn artifact_kind_word(kind: ArtifactKind) -> &'static str {
+    match kind {
+        ArtifactKind::Verification => "verification",
+        ArtifactKind::Discovery => "discovery",
+        ArtifactKind::Target => "target",
+    }
+}
+
+pub(super) fn identity_request(request: &ScanRequest, discovery: bool) -> CheckIdentityRequest {
+    CheckIdentityRequest {
+        root: request.root.clone(),
+        config: request.config.clone(),
+        config_optional: request.config_optional,
+        discover_root: request.discover_root,
+        system: request.system,
+        discovery,
+        rust_navigation: request.rust_navigation,
+        cache_root: None,
+        expected_evidence_key: None,
+        expected_decision_key: None,
+        expected_code_key: None,
+    }
+}
+
+pub(super) fn ensure_inventory_unchanged(
+    pre_inv: &str,
+    pre_dec: &str,
+    post_inv: &str,
+    post_dec: &str,
+) -> Result<(), (u8, String)> {
+    if post_inv != pre_inv || post_dec != pre_dec {
+        return Err((2, INPUTS_CHANGED.to_owned()));
+    }
+    Ok(())
+}

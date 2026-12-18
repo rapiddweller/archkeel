@@ -34,11 +34,19 @@ pub(crate) struct EvaluatedScan {
 }
 
 impl EvaluatedScan {
-    pub(crate) fn publish(
+    pub(crate) fn into_ruling_and_frame(
         self,
         clock: Option<&PhaseClock>,
         bind_verification: bool,
-    ) -> Result<Answered, String> {
+    ) -> Result<
+        (
+            archkeel_report::Ruling,
+            archkeel_report::EngineFrame,
+            bool,
+            Phases,
+        ),
+        String,
+    > {
         let started = clock.map(PhaseClock::now);
         let publication = Publication {
             parts: &self.parts,
@@ -47,13 +55,22 @@ impl EvaluatedScan {
         let frame = self
             .ruling
             .frame(&publication)
-            .map_err(|error| format!("{}: an inconsistent frame: {error}", self.case))?
-            .into_document();
+            .map_err(|error| format!("{}: an inconsistent frame: {error}", self.case))?;
         let mut timings = self.timings;
         timings.render += PhaseClock::elapsed(clock, started);
+        Ok((self.ruling, frame, self.names_a_gap, timings))
+    }
+
+    pub(crate) fn publish(
+        self,
+        clock: Option<&PhaseClock>,
+        bind_verification: bool,
+    ) -> Result<Answered, String> {
+        let (_ruling, frame, names_a_gap, timings) =
+            self.into_ruling_and_frame(clock, bind_verification)?;
         Ok(Answered {
-            frame: super::Frame::Document(frame),
-            names_a_gap: self.names_a_gap,
+            frame: super::Frame::Document(frame.into_document()),
+            names_a_gap,
             timings: Some(timings),
             timings_asked: false,
         })

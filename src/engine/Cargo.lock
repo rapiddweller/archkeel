@@ -152,6 +152,7 @@ dependencies = [
  "archkeel-eval",
  "archkeel-facts",
  "archkeel-model",
+ "archkeel-store",
  "flate2",
  "schemars",
  "serde",

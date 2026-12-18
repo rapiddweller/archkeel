@@ -41,6 +41,8 @@ mod scan;
 mod scan_contracts;
 mod section_rows;
 mod store_identity;
+mod store_publish;
+mod store_publish_context;
 /// The exit code of a frame that names an unsupported or refused part.
 const NAMES_A_GAP: u8 = 3;
 /// The bytes of a scan request: the root, the config and a few flags. The core reads the files.
@@ -113,6 +115,9 @@ fn main() -> ExitCode {
     // The `dual-run` and `check` kinds carry a collector
     // reply and trust it, so they exist in test builds and with the feature `harness` only
     // (#1095): no caller of a release binary can make a producer trusted.
+    if let Some(cache_override) = store_publish::parse_store_args(&arguments) {
+        return respond_store(cache_override.as_deref());
+    }
     match arguments.as_slice() {
         #[cfg(any(test, feature = "harness"))]
         [kind] if kind == "dual-run" => respond_with(RequestKind::DualRun, REPLY_REQUEST_LIMIT),
@@ -122,9 +127,43 @@ fn main() -> ExitCode {
         [kind] if kind == "check-identity" => respond_identity(SCAN_REQUEST_LIMIT),
         _ => {
             eprintln!(
-                "usage: archkeel-core scan | check-identity (JSON on stdin) | rules [--text] | prepare-rustc-facts"
+                "usage: archkeel-core scan [--store [<cache_root>]] | check-identity (JSON on stdin) | rules [--text] | prepare-rustc-facts"
             );
             ExitCode::from(2)
+        }
+    }
+}
+
+fn respond_store(cache_override: Option<&Path>) -> ExitCode {
+    let input = match read_request(io::stdin().lock(), SCAN_REQUEST_LIMIT) {
+        Ok(input) => input,
+        Err(Unread::Over) => {
+            eprintln!("archkeel-core: the request is larger than {SCAN_REQUEST_LIMIT} bytes");
+            return ExitCode::from(2);
+        }
+        Err(Unread::Io(error)) => {
+            eprintln!("archkeel-core: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let clock = PhaseClock::monotonic();
+    let beating = heartbeat::start();
+    let receipt = store_publish::publish_base_from_request(&input, cache_override, &clock);
+    beating.stop();
+    match receipt {
+        Ok(value) => {
+            let mut out = io::stdout().lock();
+            match serde_json::to_writer(&mut out, &value) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(error) => {
+                    eprintln!("{error}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        Err((code, message)) => {
+            eprintln!("{message}");
+            ExitCode::from(code)
         }
     }
 }

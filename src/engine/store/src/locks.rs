@@ -4,6 +4,8 @@
 
 //! Bounded SQLite file locks (`.builder`, `.publisher`, `.lease-<slot>`) and cache eviction.
 
+use std::collections::btree_map::Entry;
+use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::fs;
 use std::io::ErrorKind;
@@ -172,6 +174,47 @@ pub(crate) fn evict(cache_root: &Path, keep: &Path, needed: u64) -> Result<u64, 
     if needed == 0 {
         return Ok(0);
     }
+    let candidates = collect_eviction_candidates(cache_root, keep)?;
+    let mut held_locks: BTreeMap<PathBuf, SqlLock> = BTreeMap::new();
+    let mut selected: Vec<(u64, PathBuf)> = Vec::new();
+    let mut reclaimable: u64 = 0;
+
+    for (_, size, path) in candidates {
+        let lp = lease_path(&path)?;
+        if let Entry::Vacant(entry) = held_locks.entry(lp) {
+            match SqlLock::acquire(entry.key(), true, 0) {
+                Ok(guard) => {
+                    entry.insert(guard);
+                }
+                Err(StoreError::Busy(_)) => continue,
+                Err(err) => return Err(err),
+            }
+        }
+        selected.push((size, path));
+        reclaimable = reclaimable.saturating_add(size);
+        if reclaimable >= needed {
+            break;
+        }
+    }
+
+    // Never unlink any store if total reclaimable bytes cannot satisfy `needed`.
+    if reclaimable < needed {
+        return Ok(0);
+    }
+
+    let mut reclaimed: u64 = 0;
+    for (size, path) in selected {
+        if fs::remove_file(&path).is_ok() {
+            reclaimed = reclaimed.saturating_add(size);
+        }
+    }
+    Ok(reclaimed)
+}
+
+fn collect_eviction_candidates(
+    cache_root: &Path,
+    keep: &Path,
+) -> Result<Vec<(u128, u64, PathBuf)>, StoreError> {
     let mut candidates: Vec<(u128, u64, PathBuf)> = Vec::new();
     for entry in fs::read_dir(cache_root)? {
         let entry = entry?;
@@ -200,18 +243,5 @@ pub(crate) fn evict(cache_root: &Path, keep: &Path, needed: u64) -> Result<u64, 
         }
     }
     candidates.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.2.cmp(&b.2)));
-    let mut reclaimed: u64 = 0;
-    for (_, size, path) in candidates {
-        match SqlLock::acquire(&lease_path(&path)?, true, 0) {
-            Ok(_guard) if fs::remove_file(&path).is_ok() => {
-                reclaimed = reclaimed.saturating_add(size);
-                if reclaimed >= needed {
-                    break;
-                }
-            }
-            Ok(_) | Err(StoreError::Busy(_)) => {}
-            Err(err) => return Err(err),
-        }
-    }
-    Ok(reclaimed)
+    Ok(candidates)
 }

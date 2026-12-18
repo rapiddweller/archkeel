@@ -37,6 +37,18 @@
           "binding": "native.archkeel_report:explorer_parts"
         },
         {
+          "name": "prepare_base_store",
+          "binding": "native.archkeel_report:prepare_base_store"
+        },
+        {
+          "name": "prepare_discovery_base_store",
+          "binding": "native.archkeel_report:prepare_discovery_base_store"
+        },
+        {
+          "name": "prepare_target_store",
+          "binding": "native.archkeel_report:prepare_target_store"
+        },
+        {
           "name": "project_topology",
           "binding": "native.archkeel_report:project_topology"
         },
@@ -266,6 +278,26 @@
     },
     {
       "kind": "opaque",
+      "name": "BaseStoreContext",
+      "binding": "native.archkeel_report:BaseStoreContext"
+    },
+    {
+      "kind": "opaque",
+      "name": "ContractComponentInfo",
+      "binding": "native.archkeel_report:ContractComponentInfo"
+    },
+    {
+      "kind": "opaque",
+      "name": "DiscoveryStoreContext",
+      "binding": "native.archkeel_report:DiscoveryStoreContext"
+    },
+    {
+      "kind": "opaque",
+      "name": "TargetStoreContext",
+      "binding": "native.archkeel_report:TargetStoreContext"
+    },
+    {
+      "kind": "opaque",
       "name": "Verification",
       "binding": "native.archkeel_report:Verification"
     }
@@ -382,9 +414,10 @@
     },
     {
       "component": "native-facts",
-      "rationale": "Build or read typed evidence with stable_id. Read identifier text for source links. Publish the written alias and all operand sites (AD-2714). The architect confirmed this grant in the review of #2867.",
-      "decided_by": "agent",
+      "rationale": "Build or read typed evidence with stable_id. Read identifier text for source links. Publish the written alias and all operand sites (AD-2714). The architect confirmed this grant in the review of #2867. Owner approved digests.sha256_hex on 18 December 2026 for location_reference and relation:requires digests (#2913, #2922).",
+      "decided_by": "architect",
       "through": [
+        "digests.sha256_hex",
         "identifiers",
         "evidence-identity.stable_id",
         "source-identity",
@@ -523,6 +556,91 @@
         {
           "type": "TrojanHorses",
           "members": ["applied"]
+        }
+      ]
+    },
+    {
+      "component": "native-store",
+      "rationale": "report projects verified, discovery, and target models into BaseTables DTOs for archkeel-store (#2913, Owner approval (18 December 2026)).",
+      "decided_by": "architect",
+      "through": [],
+      "types": [
+        "CollectionGapRow",
+        "ContractRevisionRow",
+        "CoveragePartRow",
+        "DeclaredDocumentRow",
+        "DeclaredLayersRow",
+        "EngineeringObservationRow",
+        "GapRow",
+        "IndexedJsonRow",
+        "LimitationRow",
+        "LocationRow",
+        "RationaleRow",
+        "RelationEvidenceRow",
+        "RuleHoldRow",
+        "RulePremiseRow",
+        "RuleVerdictRow",
+        "RuleWindowRow",
+        "RustIndirectCallRow",
+        "SourceFileRow",
+        "SourceRow",
+        "SystemMapEdgeRow",
+        "TopologyTargetHoldRow",
+        "VerificationSummaryRow",
+        "VerificationWindowRow",
+        "ViolationRow",
+        "WindowInventoryRow",
+        "WindowPatternRow"
+      ],
+      "constants": ["STRIPPED_BODY_FIELDS"],
+      "uses": [
+        {
+          "type": "BaseTables",
+          "members": [
+            "verification_summary",
+            "rationale",
+            "rule_verdict",
+            "rule_hold",
+            "violation",
+            "gap",
+            "limitation",
+            "access_conformance",
+            "verification_window",
+            "rule_window",
+            "window_pattern",
+            "window_inventory",
+            "rule_premise",
+            "engineering_observation",
+            "rust_indirect_call",
+            "collection_gap",
+            "coverage_part",
+            "source",
+            "excluded",
+            "topology_target_hold",
+            "system_map_edge",
+            "contract_revision",
+            "declared_layers",
+            "declared_uml",
+            "declared_document",
+            "declared_hold",
+            "source_file",
+            "location",
+            "element",
+            "relation",
+            "relation_evidence"
+          ]
+        },
+        {
+          "type": "ElementRow",
+          "members": ["id", "name", "kind", "parent", "part", "path", "body"]
+        },
+        {
+          "type": "RelationRow",
+          "members": ["id", "source", "target", "kind", "resolution", "count", "source_name", "target_name"]
+        },
+        {
+          "type": "AccessConformanceRow",
+          "members": ["evidence_json"]
         }
       ]
     }

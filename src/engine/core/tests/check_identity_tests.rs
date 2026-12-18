@@ -12,8 +12,8 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use archkeel_store::{
-    probe_store, write_base_store, ArtifactKind, BaseStoreInput, LayerKind, ProbeOutcome,
-    SnapshotMeta, StoreIdentityCheck, StorePlan,
+    probe_store, write_base_store, ArtifactKind, BaseStoreInput, BaseTables, LayerKind,
+    ProbeOutcome, SnapshotMeta, StoreIdentityCheck, StorePlan,
 };
 use serde_json::{json, Value};
 
@@ -162,6 +162,7 @@ fn seed_base_store(
                 system_name: None,
                 limitations_recorded: true,
             },
+            tables: &BaseTables::default(),
         },
     )?;
     Ok(seeded_path)

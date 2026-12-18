@@ -28,12 +28,14 @@ use crate::scan_contracts::{self, Preflight, PreparedScan};
 
 #[path = "scan_decision.rs"]
 mod decision;
+use decision::decide;
 #[cfg(test)]
 use decision::COLLECTION_STARTS;
-use decision::{decide, ContractMode, ScanMode, ScanRequest, MAX_BYTES};
+pub(crate) use decision::{ContractMode, ScanMode, ScanRequest, MAX_BYTES};
 
 #[path = "scan_parts.rs"]
 mod parts_part;
+pub(crate) use parts_part::parts_evaluated;
 use parts_part::parts_run;
 
 /// The first words of the reason of a reply that the core cannot verify. The shell counts it.
@@ -49,11 +51,7 @@ pub(crate) enum ScanResult {
     Edit(Box<crate::contract_edit::EditResult>),
 }
 
-/// Read declared architecture or run collection as specified by the scan request.
-pub(crate) fn operation(
-    input: &[u8],
-    phase_clock: &PhaseClock,
-) -> Result<ScanResult, crate::refusal::Error> {
+pub(crate) fn decode_scan_request(input: &[u8]) -> Result<ScanRequest, crate::refusal::Error> {
     let request: ScanRequest = crate::decode::decode(input, PROTOCOL)?;
     if request.code_index && !matches!(request.mode, ScanMode::Run(dual_run::RunMode::Discovery)) {
         return Err(crate::refusal::Error::Request(
@@ -65,6 +63,34 @@ pub(crate) fn operation(
             "rust_navigation requires code_index".to_owned(),
         ));
     }
+    Ok(request)
+}
+
+pub(crate) fn run_verification_evaluated(
+    request: &ScanRequest,
+    identity: &Identity<'_>,
+    clock: Option<&PhaseClock>,
+) -> Result<dual_run::EvaluatedScan, crate::refusal::Error> {
+    if request.system {
+        return parts_evaluated(request, identity, clock);
+    }
+    one_evaluated(request, identity, clock)
+}
+
+pub(crate) fn run_discovery_answered(
+    request: &ScanRequest,
+    identity: &Identity<'_>,
+    clock: Option<&PhaseClock>,
+) -> Result<Answered, crate::refusal::Error> {
+    discover(request, identity, clock)
+}
+
+/// Read declared architecture or run collection as specified by the scan request.
+pub(crate) fn operation(
+    input: &[u8],
+    phase_clock: &PhaseClock,
+) -> Result<ScanResult, crate::refusal::Error> {
+    let request = decode_scan_request(input)?;
     let identity = Identity {
         root: &request.root,
         config: request.config_path(),
@@ -169,12 +195,11 @@ fn discover(
     dual_run::discovered(&result.scans, result.scoped, result.failures).map_err(Into::into)
 }
 
-/// The frame of the scan of one configuration.
-fn one(
+fn one_evaluated(
     request: &ScanRequest,
     identity: &Identity<'_>,
     clock: Option<&PhaseClock>,
-) -> Result<Answered, crate::refusal::Error> {
+) -> Result<dual_run::EvaluatedScan, crate::refusal::Error> {
     let preparing = clock.map(PhaseClock::now);
     // Pass no clock into `preflight_single` so this single span covers `LanguagePrepared::prepare`,
     // guarded tree assembly, capability checks, and `check_inputs` without double counting.
@@ -196,7 +221,18 @@ fn one(
     evaluated.timings.prepare += preflight_time;
     evaluated.timings.prepare_repo = evaluated.timings.prepare.saturating_sub(producer_prepared);
     evaluated.timings.prepare_producer = producer_prepared;
-    evaluated.publish(clock, true).map_err(Into::into)
+    Ok(evaluated)
+}
+
+/// The frame of the scan of one configuration.
+fn one(
+    request: &ScanRequest,
+    identity: &Identity<'_>,
+    clock: Option<&PhaseClock>,
+) -> Result<Answered, crate::refusal::Error> {
+    one_evaluated(request, identity, clock)?
+        .publish(clock, true)
+        .map_err(Into::into)
 }
 
 fn collect_scan(

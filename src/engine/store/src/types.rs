@@ -6,6 +6,7 @@
 
 use std::path::PathBuf;
 
+use crate::base_types::BaseTables;
 use crate::schema::{ArtifactKind, LayerKind};
 
 /// Target location and size bounds for one persistent SQLite store write or probe.
@@ -49,6 +50,8 @@ pub enum ProbeOutcome {
         built_at_head: Option<String>,
         /// Build-time dirty flag stored in `snapshot_meta.built_dirty`.
         built_dirty: Option<bool>,
+        /// Stored verdict exit code (`None` for Target, Discovery, or Code layers).
+        exit_code: Option<i64>,
     },
     /// Store file does not exist at `final_path`.
     Missing,
@@ -110,6 +113,8 @@ pub struct SnapshotMeta<'a> {
 pub struct BaseStoreInput<'a> {
     /// Store metadata written into `snapshot_meta`.
     pub meta: SnapshotMeta<'a>,
+    /// Typed Base-layer table rows written before `snapshot_meta`.
+    pub tables: &'a BaseTables,
 }
 
 /// Typed input payload for [`crate::write_code_store`].

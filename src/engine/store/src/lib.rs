@@ -6,12 +6,29 @@
 
 #![deny(unreachable_pub)]
 
+mod base_graph_types;
+mod base_graph_write;
+mod base_types;
+mod base_verdict_types;
+mod base_write;
 mod error;
 mod locks;
 mod schema;
 mod store_io;
 mod types;
 
+pub use base_graph_types::{
+    ElementRow, LocationRow, RelationEvidenceRow, RelationRow, SourceFileRow, SystemMapEdgeRow,
+    TopologyTargetHoldRow,
+};
+pub use base_types::{BaseTables, IndexedJsonRow};
+pub use base_verdict_types::{
+    AccessConformanceRow, CollectionGapRow, ContractRevisionRow, CoveragePartRow,
+    DeclaredDocumentRow, DeclaredLayersRow, EngineeringObservationRow, GapRow, LimitationRow,
+    RationaleRow, RuleHoldRow, RulePremiseRow, RuleVerdictRow, RuleWindowRow, RustIndirectCallRow,
+    SourceRow, VerificationSummaryRow, VerificationWindowRow, ViolationRow, WindowInventoryRow,
+    WindowPatternRow,
+};
 pub use error::StoreError;
 pub use locks::lease_path;
 pub use schema::{
