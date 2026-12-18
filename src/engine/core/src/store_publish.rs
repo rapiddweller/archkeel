@@ -14,8 +14,7 @@ use archkeel_report::{
 };
 use archkeel_runner::{Identity, PhaseClock};
 use archkeel_store::{
-    probe_store, write_base_store, ArtifactKind, BaseStoreInput, LayerKind, ProbeOutcome,
-    SnapshotMeta, StoreIdentityCheck, StorePlan,
+    write_base_store, ArtifactKind, BaseStoreInput, BaseTables, SnapshotMeta, StorePlan,
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -23,13 +22,17 @@ use serde_json::Value;
 use crate::contract_result::Outcome as ContractOutcome;
 use crate::dual_run::{Frame, RunMode};
 use crate::scan::{
-    decode_scan_request, run_discovery_answered, run_verification_evaluated, ContractMode,
+    decode_store_scan_request, run_discovery_answered, run_verification_evaluated, ContractMode,
     ScanMode, ScanRequest, MAX_BYTES,
 };
-use crate::store_identity::{compute_target_keys, compute_with_inventory};
+use crate::store_identity::{
+    compute_target_keys, compute_with_inventory, CheckIdentityRequest, ComputedIdentity,
+};
+use crate::store_publish_code::{publish_code_layer, CodeStorePublishReceipt};
 use crate::store_publish_context::{
-    artifact_kind_word, ensure_cache_outside_root, ensure_inventory_unchanged, identity_request,
-    load_contract_enrichment, make_plan, resolve_cache_root, target_context_from_json,
+    built_receipt, check_existing_base, ensure_cache_outside_root, ensure_inventory_unchanged,
+    identity_request, load_contract_enrichment, make_plan, non_empty, resolve_cache_root,
+    target_context_from_json,
 };
 
 /// Receipt emitted by `archkeel-core scan --store [<cache_root>]`.
@@ -47,7 +50,17 @@ pub(crate) struct StorePublishReceipt {
     pub(crate) user_version: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) exit_code: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) code_store: Option<CodeStorePublishReceipt>,
 }
+
+type CodeStage = (
+    ArtifactKind,
+    PathBuf,
+    ComputedIdentity,
+    StorePlan,
+    Option<BaseTables>,
+);
 
 /// Parse `scan --store` / `scan --store <path>` / `scan --store=<path>` CLI arguments.
 pub(crate) fn parse_store_args(arguments: &[String]) -> Option<Option<PathBuf>> {
@@ -68,85 +81,67 @@ pub(crate) fn publish_base_from_request(
     cache_override: Option<&Path>,
     clock: &PhaseClock,
 ) -> Result<StorePublishReceipt, (u8, String)> {
-    let mut request = decode_scan_request(input).map_err(|e| (2, e.to_string()))?;
-    if request.code_index {
-        return Err((
-            2,
-            "Base --store writer does not accept code_index=true".to_owned(),
-        ));
-    }
+    let request = decode_store_scan_request(input).map_err(|e| (2, e.to_string()))?;
     let cache_root = resolve_cache_root(cache_override).map_err(|e| (2, e))?;
+    let mut base_request = request.clone();
+    base_request.code_index = false;
+    base_request.rust_navigation = None;
 
-    match request.mode {
-        ScanMode::Contract(ContractMode::Contract) => publish_target(&request, &cache_root),
-        ScanMode::Contract(ContractMode::Legacy | ContractMode::Edit) => Err((
-            2,
-            "Base --store writer supports verification, discovery, or contract_v2".to_owned(),
-        )),
+    let (mut receipt, code_stage) = match base_request.mode {
+        ScanMode::Contract(ContractMode::Contract) => {
+            (publish_target(&base_request, &cache_root)?, None)
+        }
+        ScanMode::Contract(ContractMode::Legacy | ContractMode::Edit) => {
+            return Err((
+                2,
+                "Base --store writer supports verification, discovery, or contract_v2".to_owned(),
+            ));
+        }
         ScanMode::Run(RunMode::Discovery) => {
-            request.explorer = true;
-            publish_discovery(&request, &cache_root, clock)
+            base_request.explorer = true;
+            publish_discovery(&base_request, &request, &cache_root, clock)?
         }
         ScanMode::Run(RunMode::Verification) => {
-            request.explorer = true;
-            request.topology = true;
-            publish_verification(&request, &cache_root, clock)
+            base_request.explorer = true;
+            base_request.topology = true;
+            publish_verification(&base_request, &request, &cache_root, clock)?
         }
-    }
-}
-
-#[expect(
-    clippy::too_many_arguments,
-    reason = "store identity check carries precomputed decision metadata"
-)]
-fn check_existing_base(
-    plan: &StorePlan,
-    final_path: &Path,
-    canonical_root: &str,
-    artifact_kind: ArtifactKind,
-    evidence_key: &str,
-    decision_key: &str,
-    compiler_evidence_key: Option<&str>,
-    eval_build: &str,
-) -> Result<Option<StorePublishReceipt>, String> {
-    let check = StoreIdentityCheck {
-        canonical_root,
-        layer: LayerKind::Base,
-        evidence_key,
-        secondary_key: decision_key,
-        eval_build: Some(eval_build),
     };
-    match probe_store(plan, &check).map_err(|e| e.to_string())? {
-        ProbeOutcome::Hit {
-            user_version,
-            exit_code,
-            ..
-        } => {
-            let bytes = fs::metadata(final_path).map(|m| m.len()).unwrap_or(0);
-            Ok(Some(StorePublishReceipt {
-                status: "hit",
-                store_path: final_path.display().to_string(),
-                artifact_kind: artifact_kind_word(artifact_kind),
-                evidence_key: evidence_key.to_owned(),
-                decision_key: decision_key.to_owned(),
-                compiler_evidence_key: compiler_evidence_key.map(str::to_owned),
-                eval_build: eval_build.to_owned(),
-                bytes,
-                reclaimed_bytes: 0,
-                user_version,
-                exit_code,
-            }))
+    if request.code_index {
+        if let Some((kind, abs_cache, pre, base_plan, built_base)) = code_stage {
+            receipt.code_store = Some(publish_code_layer(
+                &request,
+                kind,
+                &abs_cache,
+                &pre,
+                &base_plan,
+                built_base.as_ref(),
+                clock,
+            )?);
         }
-        ProbeOutcome::Missing | ProbeOutcome::Incompatible { .. } => Ok(None),
     }
+    Ok(receipt)
 }
 
-fn publish_verification(
-    request: &ScanRequest,
+struct BaseBuildPlan {
+    id_req: CheckIdentityRequest,
+    pre: ComputedIdentity,
+    abs_cache: PathBuf,
+    plan: StorePlan,
+}
+
+enum BaseProbe {
+    Hit(Box<StorePublishReceipt>, Box<CodeStage>),
+    Build(Box<BaseBuildPlan>),
+}
+
+fn probe_base_stage(
+    full_request: &ScanRequest,
+    discovery: bool,
+    kind: ArtifactKind,
     cache_dir: &Path,
-    clock: &PhaseClock,
-) -> Result<StorePublishReceipt, (u8, String)> {
-    let id_req = identity_request(request, false);
+) -> Result<BaseProbe, (u8, String)> {
+    let id_req = identity_request(full_request, discovery);
     let pre = compute_with_inventory(&id_req).map_err(|e| (2, e.to_string()))?;
     let abs_cache =
         ensure_cache_outside_root(cache_dir, &pre.response.canonical_root).map_err(|e| (2, e))?;
@@ -159,7 +154,7 @@ fn publish_verification(
         &plan,
         &final_path,
         &pre.response.canonical_root,
-        ArtifactKind::Verification,
+        kind,
         &pre.response.evidence_key,
         &pre.response.decision_key,
         Some(&pre.response.compiler_evidence_key),
@@ -167,8 +162,34 @@ fn publish_verification(
     )
     .map_err(|e| (2, e))?
     {
-        return Ok(hit);
+        return Ok(BaseProbe::Hit(
+            Box::new(hit),
+            Box::new((kind, abs_cache, pre, plan, None)),
+        ));
     }
+    Ok(BaseProbe::Build(Box::new(BaseBuildPlan {
+        id_req,
+        pre,
+        abs_cache,
+        plan,
+    })))
+}
+
+fn publish_verification(
+    request: &ScanRequest,
+    full_request: &ScanRequest,
+    cache_dir: &Path,
+    clock: &PhaseClock,
+) -> Result<(StorePublishReceipt, Option<CodeStage>), (u8, String)> {
+    let BaseBuildPlan {
+        id_req,
+        pre,
+        abs_cache,
+        plan,
+    } = match probe_base_stage(full_request, false, ArtifactKind::Verification, cache_dir)? {
+        BaseProbe::Hit(hit, stage) => return Ok((*hit, Some(*stage))),
+        BaseProbe::Build(build) => *build,
+    };
 
     let scan_id = Identity {
         root: &request.root,
@@ -236,45 +257,42 @@ fn publish_verification(
         },
     )
     .map_err(|e| (2, e.to_string()))?;
-    Ok(built_receipt(
+    let receipt = built_receipt(
         ArtifactKind::Verification,
         receipt,
-        pre.response.evidence_key,
-        pre.response.decision_key,
-        Some(pre.response.compiler_evidence_key),
-        pre.response.eval_build,
+        pre.response.evidence_key.clone(),
+        pre.response.decision_key.clone(),
+        Some(pre.response.compiler_evidence_key.clone()),
+        pre.response.eval_build.clone(),
         exit_code,
+    );
+    Ok((
+        receipt,
+        Some((
+            ArtifactKind::Verification,
+            abs_cache,
+            pre,
+            plan,
+            full_request.code_index.then_some(tables),
+        )),
     ))
 }
 
 fn publish_discovery(
     request: &ScanRequest,
+    full_request: &ScanRequest,
     cache_dir: &Path,
     clock: &PhaseClock,
-) -> Result<StorePublishReceipt, (u8, String)> {
-    let id_req = identity_request(request, true);
-    let pre = compute_with_inventory(&id_req).map_err(|e| (2, e.to_string()))?;
-    let abs_cache =
-        ensure_cache_outside_root(cache_dir, &pre.response.canonical_root).map_err(|e| (2, e))?;
-    let (plan, final_path) = make_plan(
-        &abs_cache,
-        &pre.response.repo_hash,
-        &pre.response.decision_key,
-    );
-    if let Some(hit) = check_existing_base(
-        &plan,
-        &final_path,
-        &pre.response.canonical_root,
-        ArtifactKind::Discovery,
-        &pre.response.evidence_key,
-        &pre.response.decision_key,
-        Some(&pre.response.compiler_evidence_key),
-        &pre.response.eval_build,
-    )
-    .map_err(|e| (2, e))?
-    {
-        return Ok(hit);
-    }
+) -> Result<(StorePublishReceipt, Option<CodeStage>), (u8, String)> {
+    let BaseBuildPlan {
+        id_req,
+        pre,
+        abs_cache,
+        plan,
+    } = match probe_base_stage(full_request, true, ArtifactKind::Discovery, cache_dir)? {
+        BaseProbe::Hit(hit, stage) => return Ok((*hit, Some(*stage))),
+        BaseProbe::Build(build) => *build,
+    };
 
     let scan_id = Identity {
         root: &request.root,
@@ -333,14 +351,24 @@ fn publish_discovery(
         },
     )
     .map_err(|e| (2, e.to_string()))?;
-    Ok(built_receipt(
+    let receipt = built_receipt(
         ArtifactKind::Discovery,
         receipt,
-        pre.response.evidence_key,
-        pre.response.decision_key,
-        Some(pre.response.compiler_evidence_key),
-        pre.response.eval_build,
+        pre.response.evidence_key.clone(),
+        pre.response.decision_key.clone(),
+        Some(pre.response.compiler_evidence_key.clone()),
+        pre.response.eval_build.clone(),
         None,
+    );
+    Ok((
+        receipt,
+        Some((
+            ArtifactKind::Discovery,
+            abs_cache,
+            pre,
+            plan,
+            full_request.code_index.then_some(tables),
+        )),
     ))
 }
 
@@ -429,32 +457,4 @@ fn publish_target(
         eval_build,
         None,
     ))
-}
-
-fn built_receipt(
-    kind: ArtifactKind,
-    receipt: archkeel_store::StoreReceipt,
-    evidence_key: String,
-    decision_key: String,
-    compiler_evidence_key: Option<String>,
-    eval_build: String,
-    exit_code: Option<i64>,
-) -> StorePublishReceipt {
-    StorePublishReceipt {
-        status: "built",
-        store_path: receipt.path.display().to_string(),
-        artifact_kind: artifact_kind_word(kind),
-        evidence_key,
-        decision_key,
-        compiler_evidence_key,
-        eval_build,
-        bytes: receipt.bytes,
-        reclaimed_bytes: receipt.reclaimed_bytes,
-        user_version: receipt.user_version,
-        exit_code,
-    }
-}
-
-fn non_empty(s: &str) -> Option<&str> {
-    (!s.is_empty()).then_some(s)
 }

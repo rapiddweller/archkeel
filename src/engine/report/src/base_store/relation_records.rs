@@ -6,6 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use archkeel_store::{RelationEvidenceRow, RelationRow};
 use serde_json::{Map, Value};
 
 use super::location_index::{
@@ -13,6 +14,7 @@ use super::location_index::{
     EvidenceSite, LocationIndex,
 };
 use super::metrics::{metric_hint, resolve_module_endpoint, BuiltGraphContext};
+use super::relation_rows::{build_relation_body, SectionKind};
 
 pub(crate) fn build_call_rows(
     topology: &Map<String, Value>,
@@ -405,4 +407,82 @@ pub(crate) fn resolve_display_names(
         return (sn, tn);
     }
     (raw_source, raw_target)
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "shared relation row builder for Base and Code stores"
+)]
+pub(crate) fn build_relation_with_evidence(
+    section: SectionKind,
+    base_kind: &str,
+    relation_kind: &str,
+    has_domain: bool,
+    key: String,
+    row: &Map<String, Value>,
+    raw_source: Option<String>,
+    raw_target: Option<String>,
+    source: Option<String>,
+    target: Option<String>,
+    part: Option<String>,
+    ctx: &BuiltGraphContext,
+    locations: &Map<String, Value>,
+    part_ids: Option<&BTreeSet<String>>,
+    index: &mut LocationIndex,
+) -> Result<(RelationRow, Vec<RelationEvidenceRow>), String> {
+    let (refs, incomplete) = build_evidence_sites(row, part.as_deref(), locations, part_ids, index);
+    let primary_loc_id = refs.first().map(|r| r.loc_id);
+    let ev_count = i64::try_from(refs.len()).unwrap_or(i64::MAX);
+    let evidence_rows: Vec<RelationEvidenceRow> = refs
+        .into_iter()
+        .enumerate()
+        .map(|(seq, r)| RelationEvidenceRow {
+            relation_id: key.clone(),
+            seq: i64::try_from(seq).unwrap_or(i64::MAX),
+            loc_id: r.loc_id,
+            role: r.role,
+            part: r.part,
+        })
+        .collect();
+
+    let (source_name, target_name) = resolve_display_names(
+        has_domain,
+        base_kind,
+        raw_source,
+        raw_target,
+        source.as_deref(),
+        target.as_deref(),
+        &ctx.elem_meta,
+    );
+
+    let stored_res = opt_text(row.get("resolution")).unwrap_or_else(|| "declared".to_owned());
+    let fact_id = opt_text(row.get("fact_id"));
+    let edge_id = matches!(
+        section,
+        SectionKind::ModuleImport | SectionKind::ComponentImport
+    )
+    .then(|| opt_text(row.get("id")))
+    .flatten()
+    .or_else(|| opt_text(row.get("edge_id")));
+    let body_json = build_relation_body(row, section, edge_id.as_deref(), incomplete)?;
+    let count = row.get("count").and_then(Value::as_i64).unwrap_or(1);
+
+    let relation = RelationRow {
+        id: key,
+        source: source.unwrap_or_default(),
+        target,
+        kind: relation_kind.to_owned(),
+        part,
+        resolution: Some(stored_res),
+        fact_id,
+        edge_id,
+        loc_id: primary_loc_id,
+        count,
+        evidence_count: ev_count,
+        origin_incomplete: incomplete,
+        source_name,
+        target_name,
+        body: body_json,
+    };
+    Ok((relation, evidence_rows))
 }

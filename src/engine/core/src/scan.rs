@@ -35,8 +35,8 @@ pub(crate) use decision::{ContractMode, ScanMode, ScanRequest, MAX_BYTES};
 
 #[path = "scan_parts.rs"]
 mod parts_part;
-pub(crate) use parts_part::parts_evaluated;
 use parts_part::parts_run;
+pub(crate) use parts_part::{parts_code_scans, parts_evaluated};
 
 /// The first words of the reason of a reply that the core cannot verify. The shell counts it.
 #[cfg(test)]
@@ -56,6 +56,24 @@ pub(crate) fn decode_scan_request(input: &[u8]) -> Result<ScanRequest, crate::re
     if request.code_index && !matches!(request.mode, ScanMode::Run(dual_run::RunMode::Discovery)) {
         return Err(crate::refusal::Error::Request(
             "code_index requires Discovery".to_owned(),
+        ));
+    }
+    if request.rust_navigation == Some(true) && !request.code_index {
+        return Err(crate::refusal::Error::Request(
+            "rust_navigation requires code_index".to_owned(),
+        ));
+    }
+    Ok(request)
+}
+
+/// Decode a `scan --store` request, permitting `code_index` on both Verification and Discovery.
+pub(crate) fn decode_store_scan_request(
+    input: &[u8],
+) -> Result<ScanRequest, crate::refusal::Error> {
+    let request: ScanRequest = crate::decode::decode(input, PROTOCOL)?;
+    if request.code_index && matches!(request.mode, ScanMode::Contract(_)) {
+        return Err(crate::refusal::Error::Request(
+            "code_index requires Verification or Discovery".to_owned(),
         ));
     }
     if request.rust_navigation == Some(true) && !request.code_index {

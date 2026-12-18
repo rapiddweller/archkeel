@@ -15,8 +15,8 @@ use super::location_index::{
 };
 use super::metrics::{resolve_module_endpoint, BuiltGraphContext};
 use super::relation_records::{
-    build_call_rows, build_evidence_sites, build_import_site_rows, build_requires_uses,
-    build_source_call_rows, resolve_display_names, update_import_targets,
+    build_call_rows, build_import_site_rows, build_relation_with_evidence, build_requires_uses,
+    build_source_call_rows, update_import_targets,
 };
 
 const RELATION_EXTRA_STRIP: &[&str] = &[
@@ -35,7 +35,7 @@ const RELATION_EXTRA_STRIP: &[&str] = &[
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum SectionKind {
+pub(crate) enum SectionKind {
     Call,
     SourceCall,
     ImportSite,
@@ -46,7 +46,7 @@ enum SectionKind {
 }
 
 impl SectionKind {
-    fn as_str(self) -> &'static str {
+    pub(crate) fn as_str(self) -> &'static str {
         match self {
             Self::Call => "call",
             Self::SourceCall => "source_call",
@@ -58,7 +58,7 @@ impl SectionKind {
         }
     }
 
-    fn qualifies_part(self) -> bool {
+    pub(crate) fn qualifies_part(self) -> bool {
         matches!(
             self,
             Self::ModuleImport | Self::ComponentImport | Self::ImportSite | Self::Call
@@ -67,7 +67,7 @@ impl SectionKind {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum DomainKind {
+pub(crate) enum DomainKind {
     Module,
     Part,
     Component,
@@ -244,59 +244,25 @@ fn process_relation_row(
         part.as_deref(),
         &mut acc.declarations,
     )?;
-    let (refs, incomplete) =
-        build_evidence_sites(&row, part.as_deref(), locations, part_ids, index);
-    let primary_loc_id = refs.first().map(|r| r.loc_id);
-    let ev_count = i64::try_from(refs.len()).unwrap_or(i64::MAX);
-    for (seq, r) in refs.into_iter().enumerate() {
-        acc.evidence_rows.push(RelationEvidenceRow {
-            relation_id: key.clone(),
-            seq: i64::try_from(seq).unwrap_or(i64::MAX),
-            loc_id: r.loc_id,
-            role: r.role,
-            part: r.part,
-        });
-    }
-
-    let (source_name, target_name) = resolve_display_names(
-        domain.is_some(),
+    let (relation, evidence_rows) = build_relation_with_evidence(
+        section,
         base_kind,
+        relation_kind,
+        domain.is_some(),
+        key,
+        &row,
         raw_source,
         raw_target,
-        source.as_deref(),
-        target.as_deref(),
-        &ctx.elem_meta,
-    );
-
-    let stored_res = opt_text(row.get("resolution")).unwrap_or_else(|| "declared".to_owned());
-    let fact_id = opt_text(row.get("fact_id"));
-    let edge_id = matches!(
-        section,
-        SectionKind::ModuleImport | SectionKind::ComponentImport
-    )
-    .then(|| opt_text(row.get("id")))
-    .flatten()
-    .or_else(|| opt_text(row.get("edge_id")));
-    let body_json = build_relation_body(&row, section, edge_id.as_deref(), incomplete)?;
-    let count = row.get("count").and_then(Value::as_i64).unwrap_or(1);
-
-    acc.relations.push(RelationRow {
-        id: key,
-        source: source.unwrap_or_default(),
+        source,
         target,
-        kind: relation_kind.to_owned(),
         part,
-        resolution: Some(stored_res),
-        fact_id,
-        edge_id,
-        loc_id: primary_loc_id,
-        count,
-        evidence_count: ev_count,
-        origin_incomplete: incomplete,
-        source_name,
-        target_name,
-        body: body_json,
-    });
+        ctx,
+        locations,
+        part_ids,
+        index,
+    )?;
+    acc.relations.push(relation);
+    acc.evidence_rows.extend(evidence_rows);
     Ok(())
 }
 
@@ -323,7 +289,7 @@ fn record_import_target_coverage(
     }
 }
 
-fn collect_part_ids(topology: &Map<String, Value>) -> Option<BTreeSet<String>> {
+pub(crate) fn collect_part_ids(topology: &Map<String, Value>) -> Option<BTreeSet<String>> {
     if let Some(ids) = topology.get("system_part_ids").and_then(Value::as_array) {
         return Some(
             ids.iter()
@@ -340,7 +306,7 @@ fn collect_part_ids(topology: &Map<String, Value>) -> Option<BTreeSet<String>> {
     }
 }
 
-fn complete_source_parts(topology: &Map<String, Value>) -> BTreeSet<Option<String>> {
+pub(crate) fn complete_source_parts(topology: &Map<String, Value>) -> BTreeSet<Option<String>> {
     let mut set = BTreeSet::new();
     for cov in array_objs(topology.get("coverage")) {
         if cov
@@ -359,7 +325,7 @@ fn cloned_rows(val: Option<&Value>) -> Vec<Map<String, Value>> {
     array_objs(val).into_iter().cloned().collect()
 }
 
-fn is_known_resolution(r: &str) -> bool {
+pub(crate) fn is_known_resolution(r: &str) -> bool {
     matches!(
         r,
         "external" | "builtin" | "unresolved" | "unknown" | "local"
@@ -370,7 +336,7 @@ fn is_known_resolution(r: &str) -> bool {
     clippy::too_many_arguments,
     reason = "endpoint mapper matching relation_publish.py"
 )]
-fn resolve_endpoints(
+pub(crate) fn resolve_endpoints(
     domain: Option<DomainKind>,
     relation_kind: &str,
     resolution: Option<&str>,
@@ -416,7 +382,7 @@ fn resolve_endpoints(
     Ok((source, target))
 }
 
-fn compute_relation_key(
+pub(crate) fn compute_relation_key(
     section: SectionKind,
     row: &Map<String, Value>,
     source: Option<&str>,
@@ -447,7 +413,7 @@ fn compute_relation_key(
     record_key(&domain, &identity, None)
 }
 
-fn build_relation_body(
+pub(crate) fn build_relation_body(
     row: &Map<String, Value>,
     section: SectionKind,
     edge_id: Option<&str>,

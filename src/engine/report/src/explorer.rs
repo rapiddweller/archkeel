@@ -28,18 +28,18 @@ use files::{file_reference, FileReference, Files};
 #[derive(Serialize, JsonSchema)]
 #[schemars(description = "")]
 pub struct ExplorerPart {
-    part: Option<String>,
-    language: &'static str,
-    files: Vec<ObservedFile>,
+    pub(crate) part: Option<String>,
+    pub(crate) language: &'static str,
+    pub(crate) files: Vec<ObservedFile>,
     #[serde(skip_serializing_if = "Option::is_none")]
     measures: Option<Vec<FileMeasures>>,
     symbols: Option<Vec<Symbol>>,
     calls: Option<Vec<Call>>,
-    imports: Option<Vec<Import>>,
+    pub(crate) imports: Option<Vec<Import>>,
     /// The entry points that manifests and files prove; null when the language has no reader.
     entry_points: Option<EntryPoints>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    source_call_candidates: Vec<SourceCallCandidate>,
+    pub(crate) source_call_candidates: Vec<SourceCallCandidate>,
 }
 
 impl ExplorerPart {
@@ -292,8 +292,8 @@ struct Call {
 }
 
 #[derive(Serialize, JsonSchema)]
-struct Import {
-    id: FactId,
+pub(crate) struct Import {
+    pub(crate) id: FactId,
     provenance: RelationProvenance,
     evidence_class: &'static str,
     source_module: String,
@@ -317,7 +317,7 @@ struct Import {
     inferred_receiver: bool,
     resolution: &'static str,
     reason: Option<String>,
-    evidence_ids: Vec<EvidenceId>,
+    pub(crate) evidence_ids: Vec<EvidenceId>,
 }
 
 fn call(

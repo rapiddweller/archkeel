@@ -42,6 +42,7 @@ mod scan_contracts;
 mod section_rows;
 mod store_identity;
 mod store_publish;
+mod store_publish_code;
 mod store_publish_context;
 /// The exit code of a frame that names an unsupported or refused part.
 const NAMES_A_GAP: u8 = 3;

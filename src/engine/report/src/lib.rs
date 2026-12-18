@@ -86,6 +86,7 @@ mod construct_replay_tests;
 mod assumed;
 mod base_store;
 mod build_error;
+mod code_store;
 mod edge_links;
 mod engine_frame;
 mod explorer;
@@ -109,6 +110,10 @@ mod why;
 pub use base_store::{
     prepare_discovery_base_store, prepare_target_store, BaseStoreContext, ContractComponentInfo,
     DiscoveryStoreContext, TargetStoreContext,
+};
+pub use code_store::{
+    collect_definition_body_spans, prepare_code_store, CodePartInput, CodeProjectGap,
+    CodeStoreContext, DefinitionBodyTarget,
 };
 
 /// Project a Verification `Ruling` + `EngineFrame` into typed Base-layer SQLite rows.

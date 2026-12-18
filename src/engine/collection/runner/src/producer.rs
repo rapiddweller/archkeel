@@ -88,6 +88,12 @@ impl Plan {
         }
     }
 
+    pub(crate) fn disable_rustc_facts(&mut self) {
+        if let Some(plan) = &mut self.rust {
+            plan.disable_rustc_facts();
+        }
+    }
+
     pub(crate) fn set_excluded(&mut self, excluded: Vec<String>) {
         self.excluded = excluded;
     }

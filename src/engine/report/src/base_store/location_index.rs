@@ -4,7 +4,7 @@
 
 //! Deduplicated `source_file` / `location` indexing, key encoding, and `origin_locations` resolution.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use archkeel_facts::identity::sha256_hex;
@@ -12,11 +12,16 @@ use archkeel_store::{LocationRow, SourceFileRow};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
+pub(crate) use super::origin_sites::{resolve_origin_sites, EvidenceSite};
+
 type PendingLocation = (i64, String, i64, i64, Option<i64>, Option<i64>);
 
-/// Deduplicated source files and `(path, line)` locations for one Base-layer build.
+/// Deduplicated source files and `(path, line)` locations for one Base or Code store build.
 pub(crate) struct LocationIndex {
     file_digests: BTreeMap<String, String>,
+    base_locations: BTreeMap<String, i64>,
+    file_offset: i64,
+    loc_offset: i64,
     files: BTreeMap<String, i64>,
     file_rows: Vec<SourceFileRow>,
     locations: BTreeMap<(String, i64), (i64, String)>,
@@ -25,8 +30,21 @@ pub(crate) struct LocationIndex {
 
 impl LocationIndex {
     pub(crate) fn new(file_digests: BTreeMap<String, String>) -> Self {
+        Self::with_base(file_digests, BTreeMap::new(), 0)
+    }
+
+    /// Index only locations absent from `base_locations`, offsetting new IDs past Base.
+    pub(crate) fn with_base(
+        file_digests: BTreeMap<String, String>,
+        base_locations: BTreeMap<String, i64>,
+        max_base_file_id: i64,
+    ) -> Self {
+        let loc_offset = base_locations.values().copied().max().unwrap_or(0);
         Self {
             file_digests,
+            base_locations,
+            file_offset: max_base_file_id,
+            loc_offset,
             files: BTreeMap::new(),
             file_rows: Vec::new(),
             locations: BTreeMap::new(),
@@ -51,7 +69,8 @@ impl LocationIndex {
         if let Some(&id) = self.files.get(path) {
             return id;
         }
-        let id = i64::try_from(self.file_rows.len() + 1).unwrap_or(i64::MAX);
+        let next = i64::try_from(self.file_rows.len() + 1).unwrap_or(i64::MAX);
+        let id = self.file_offset.saturating_add(next);
         let digest = self
             .file_digests
             .get(path)
@@ -77,7 +96,8 @@ impl LocationIndex {
     ) -> (i64, String) {
         let key = (path.to_owned(), line);
         if let Some((loc_id, ref_id)) = self.locations.get(&key).cloned() {
-            if let Some(row) = usize::try_from(loc_id - 1)
+            let idx_val = loc_id.saturating_sub(self.loc_offset).saturating_sub(1);
+            if let Some(row) = usize::try_from(idx_val)
                 .ok()
                 .and_then(|idx| self.location_rows.get_mut(idx))
             {
@@ -86,9 +106,13 @@ impl LocationIndex {
             }
             return (loc_id, ref_id);
         }
-        let file_id = self.register_file(path, None, None);
-        let loc_id = i64::try_from(self.location_rows.len() + 1).unwrap_or(i64::MAX);
         let ref_id = location_reference(path, line);
+        if let Some(&base_loc_id) = self.base_locations.get(&ref_id) {
+            return (base_loc_id, ref_id);
+        }
+        let file_id = self.register_file(path, None, None);
+        let next = i64::try_from(self.location_rows.len() + 1).unwrap_or(i64::MAX);
+        let loc_id = self.loc_offset.saturating_add(next);
         self.locations.insert(key, (loc_id, ref_id.clone()));
         self.location_rows
             .push((loc_id, ref_id.clone(), file_id, line, end_line, col));
@@ -260,218 +284,6 @@ pub(crate) fn array_objs(val: Option<&Value>) -> Vec<&Map<String, Value>> {
     val.and_then(Value::as_array)
         .map(|arr| arr.iter().filter_map(Value::as_object).collect())
         .unwrap_or_default()
-}
-
-#[derive(Clone, Debug)]
-pub(crate) struct EvidenceSite {
-    pub(crate) loc_id: i64,
-    pub(crate) ref_id: String,
-    pub(crate) path: String,
-    pub(crate) line: i64,
-    pub(crate) role: Option<String>,
-    pub(crate) part: Option<String>,
-    pub(crate) evidence_id: Option<String>,
-}
-
-/// Resolve and deduplicate explicit origin evidence matching Python `origin_locations`.
-pub(crate) fn resolve_origin_sites(
-    row: &Map<String, Value>,
-    mut refs: Vec<EvidenceSite>,
-    locations: &Map<String, Value>,
-    parts: Option<&BTreeSet<String>>,
-    index: &mut LocationIndex,
-) -> (Vec<EvidenceSite>, bool) {
-    if !row.contains_key("origin_facts") && !row.contains_key("origin_facts_complete") {
-        return (refs, false);
-    }
-    let complete = row.get("origin_facts_complete").and_then(Value::as_bool) == Some(true);
-    let mut incomplete = !matches!(row.get("origin_facts_complete"), Some(Value::Bool(_)));
-    let origin_rows = match row.get("origin_facts").and_then(Value::as_array) {
-        Some(items) => items.as_slice(),
-        None => {
-            incomplete = true;
-            &[]
-        }
-    };
-
-    let (fact_counts, evidence_parts, uncertain_evidence) = scan_origins(origin_rows);
-    let row_part = row.get("part").and_then(Value::as_str);
-    let mut origins: BTreeMap<(Option<String>, String), EvidenceSite> = BTreeMap::new();
-
-    for origin in origin_rows {
-        let Some(obj) = origin.as_object() else {
-            incomplete = true;
-            continue;
-        };
-        if !add_origin_evidence(
-            obj,
-            row_part,
-            parts,
-            &fact_counts,
-            &evidence_parts,
-            &uncertain_evidence,
-            locations,
-            index,
-            &mut origins,
-        ) {
-            incomplete = true;
-        }
-    }
-
-    let found: BTreeSet<(Option<String>, String)> = origins
-        .values()
-        .map(|s| (s.evidence_id.clone(), s.ref_id.clone()))
-        .collect();
-    refs.retain(|item| {
-        let ev_ok = item.evidence_id.as_deref().is_none_or(|ev_id| {
-            !uncertain_evidence.contains(ev_id)
-                && evidence_parts.get(ev_id).is_none_or(|ps| ps.len() <= 1)
-        });
-        ev_ok && !found.contains(&(item.evidence_id.clone(), item.ref_id.clone()))
-    });
-    refs.extend(origins.into_values());
-    refs.sort_by(|a, b| {
-        a.path
-            .cmp(&b.path)
-            .then_with(|| a.line.cmp(&b.line))
-            .then_with(|| {
-                a.part
-                    .as_deref()
-                    .unwrap_or("")
-                    .cmp(b.part.as_deref().unwrap_or(""))
-            })
-    });
-    (refs, incomplete || !complete)
-}
-
-pub(crate) type OriginScan = (
-    BTreeMap<String, usize>,
-    BTreeMap<String, BTreeSet<Option<String>>>,
-    BTreeSet<String>,
-);
-
-fn scan_origins(origin_rows: &[Value]) -> OriginScan {
-    let mut fact_counts: BTreeMap<String, usize> = BTreeMap::new();
-    let mut evidence_parts: BTreeMap<String, BTreeSet<Option<String>>> = BTreeMap::new();
-    for obj in origin_rows.iter().filter_map(Value::as_object) {
-        if let Some(fid) = obj
-            .get("id")
-            .and_then(Value::as_str)
-            .filter(|s| !s.trim().is_empty())
-        {
-            *fact_counts.entry(fid.to_owned()).or_insert(0) += 1;
-        }
-        let part_opt = match obj.get("part") {
-            None | Some(Value::Null) => Some(None),
-            Some(Value::String(s)) => Some(Some(s.clone())),
-            Some(_) => None,
-        };
-        if let (Some(part), Some(ev_ids)) =
-            (part_opt, obj.get("evidence_ids").and_then(Value::as_array))
-        {
-            for ev in ev_ids
-                .iter()
-                .filter_map(Value::as_str)
-                .filter(|s| !s.trim().is_empty())
-            {
-                evidence_parts
-                    .entry(ev.to_owned())
-                    .or_default()
-                    .insert(part.clone());
-            }
-        }
-    }
-    let mut uncertain: BTreeSet<String> = BTreeSet::new();
-    for obj in origin_rows.iter().filter_map(Value::as_object) {
-        let fid_ok = obj
-            .get("id")
-            .and_then(Value::as_str)
-            .is_some_and(|fid| fact_counts.get(fid) == Some(&1));
-        if fid_ok {
-            continue;
-        }
-        if let Some(ev_ids) = obj.get("evidence_ids").and_then(Value::as_array) {
-            uncertain.extend(ev_ids.iter().filter_map(Value::as_str).map(str::to_owned));
-        }
-    }
-    (fact_counts, evidence_parts, uncertain)
-}
-
-#[expect(
-    clippy::too_many_arguments,
-    reason = "internal deduplication helper matching origin.py"
-)]
-fn add_origin_evidence(
-    obj: &Map<String, Value>,
-    row_part: Option<&str>,
-    parts: Option<&BTreeSet<String>>,
-    fact_counts: &BTreeMap<String, usize>,
-    evidence_parts: &BTreeMap<String, BTreeSet<Option<String>>>,
-    uncertain: &BTreeSet<String>,
-    locations: &Map<String, Value>,
-    index: &mut LocationIndex,
-    origins: &mut BTreeMap<(Option<String>, String), EvidenceSite>,
-) -> bool {
-    let Some(fid) = obj
-        .get("id")
-        .and_then(Value::as_str)
-        .filter(|s| !s.trim().is_empty())
-    else {
-        return false;
-    };
-    if fact_counts.get(fid) != Some(&1) {
-        return false;
-    }
-    let part = match obj.get("part") {
-        None | Some(Value::Null) => None,
-        Some(Value::String(s)) => Some(s.as_str()),
-        Some(_) => return false,
-    };
-    let part_in_scope = match (parts, part) {
-        (None, None) => true,
-        (None, Some(_)) => false,
-        (Some(set), Some(p)) => set.contains(p),
-        (Some(_), None) => false,
-    };
-    if !part_in_scope || row_part.is_some_and(|rp| Some(rp) != part) {
-        return false;
-    }
-    let Some(ev_ids) = obj
-        .get("evidence_ids")
-        .and_then(Value::as_array)
-        .filter(|v| !v.is_empty())
-    else {
-        return false;
-    };
-    let mut ok = true;
-    for item in ev_ids {
-        let Some(ev_id) = item.as_str().filter(|s| !s.trim().is_empty()) else {
-            ok = false;
-            continue;
-        };
-        if uncertain.contains(ev_id) || evidence_parts.get(ev_id).is_none_or(|ps| ps.len() != 1) {
-            ok = false;
-            continue;
-        }
-        let Some((path, line, end_line, col)) = extract_site_coords(locations.get(ev_id)) else {
-            ok = false;
-            continue;
-        };
-        let (loc_id, ref_id) = index.register_location(&path, line, end_line, col);
-        origins.insert(
-            (part.map(str::to_owned), ev_id.to_owned()),
-            EvidenceSite {
-                loc_id,
-                ref_id,
-                path,
-                line,
-                role: None,
-                part: part.map(str::to_owned),
-                evidence_id: Some(ev_id.to_owned()),
-            },
-        );
-    }
-    ok
 }
 
 pub(crate) fn extract_site_coords(

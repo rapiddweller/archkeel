@@ -182,6 +182,13 @@ impl DiscoveryPlan {
         }
     }
 
+    /// Clear compiler-fact requirements and build permission for every project in this plan.
+    pub fn disable_rustc_facts(&mut self) {
+        for project in &mut self.projects {
+            project.prepared.disable_rustc_facts();
+        }
+    }
+
     /// A workspace can already own a nested manifest. Reject duplicate source claims.
     pub fn collect(
         self,

@@ -1,0 +1,217 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use archkeel_store::{BaseDeltaRefs, STRIPPED_BODY_FIELDS};
+use serde_json::{Map, Value};
+
+use super::*;
+
+#[path = "code_store_fixture.rs"]
+mod code_store_fixture;
+use code_store_fixture::build_code_delta_fixture;
+
+#[test]
+fn collect_definition_body_spans_uses_body_end_line_and_skips_non_hex() {
+    let (facts, explorer) = build_code_delta_fixture();
+    let hex_a = "a".repeat(64);
+    let hex_b = "b".repeat(64);
+    let mut digests = BTreeMap::new();
+    digests.insert("src/main.ts".to_owned(), hex_a);
+    digests.insert("tests/main.test.ts".to_owned(), hex_b);
+    digests.insert("src/dep.ts".to_owned(), "missing".to_owned());
+
+    let spans = collect_definition_body_spans(
+        &[CodePartInput {
+            part_id: None,
+            explorer: &explorer,
+            facts: Some(&facts),
+            project_gap: None,
+        }],
+        &digests,
+    )
+    .expect("collect spans");
+
+    assert_eq!(spans.len(), 2);
+    let prod = spans
+        .iter()
+        .find(|s| s.id == "definition:TSDEF-1111111111111111")
+        .expect("prod span");
+    assert_eq!(prod.path, "src/main.ts");
+    assert_eq!((prod.start_line, prod.end_line), (5, 12));
+    let test = spans
+        .iter()
+        .find(|s| s.id == "definition:TSDEF-3333333333333333")
+        .expect("test span");
+    assert_eq!((test.start_line, test.end_line), (4, 8));
+}
+
+fn assert_delta_elements_and_relations(tables: &crate::code_store::CodeTables) {
+    // 1. Test delta only: prod modules/defs are absent from code_element; test module + test def are present.
+    let elem_ids: BTreeSet<&str> = tables.code_element.iter().map(|e| e.id.as_str()).collect();
+    assert!(elem_ids.contains("module:tests.main_test"));
+    assert!(elem_ids.contains("definition:TSDEF-3333333333333333"));
+    assert!(!elem_ids.contains("module:app.main"));
+    assert!(!elem_ids.contains("definition:TSDEF-1111111111111111"));
+
+    // 2 & 3. Relations: test call/import, navigation source_call, and superseded unresolved prod call;
+    // resolved prod call and prod import already in Base MUST NOT appear in code_relation or superseded_relations.
+    let rel_by_id: BTreeMap<&str, _> = tables
+        .code_relation
+        .iter()
+        .map(|r| (r.id.as_str(), r))
+        .collect();
+    assert!(rel_by_id.contains_key("relation:call:TSCALL-3333333333333333"));
+    assert!(rel_by_id.contains_key("relation:import_site:IMP-2222222222222222"));
+    assert!(rel_by_id.contains_key("relation:call:TSCALL-1111111111111111"));
+    assert!(!rel_by_id.contains_key("relation:call:TSCALL-2222222222222222"));
+    assert!(!rel_by_id.contains_key("relation:import_site:IMP-1111111111111111"));
+    assert!(rel_by_id
+        .keys()
+        .any(|k| k.starts_with("relation:source_call:")));
+
+    // TypeScript navigation upgrade promotes `partially_resolved` -> `source_candidate`.
+    let upgraded = rel_by_id["relation:call:TSCALL-1111111111111111"];
+    assert_eq!(upgraded.resolution.as_deref(), Some("source_candidate"));
+    assert_eq!(
+        upgraded.target.as_deref(),
+        Some("definition:TSDEF-2222222222222222")
+    );
+    assert_eq!(
+        tables.code_superseded_relation,
+        vec!["relation:call:TSCALL-1111111111111111".to_owned()]
+    );
+    assert!(!tables.code_navigation.is_empty());
+}
+
+fn assert_body_stripping_and_fks(
+    tables: &crate::code_store::CodeTables,
+    base_delta: &BaseDeltaRefs,
+) {
+    for el in &tables.code_element {
+        let obj: Map<String, Value> = serde_json::from_str(&el.body).expect("elem body json");
+        for &stripped in STRIPPED_BODY_FIELDS {
+            assert!(!obj.contains_key(stripped), "elem leaked {stripped}");
+        }
+    }
+    for rel in &tables.code_relation {
+        let obj: Map<String, Value> = serde_json::from_str(&rel.body).expect("rel body json");
+        for &stripped in STRIPPED_BODY_FIELDS {
+            assert!(!obj.contains_key(stripped), "rel leaked {stripped}");
+        }
+    }
+
+    let file_ids: BTreeSet<i64> = tables.source_file.iter().map(|f| f.file_id).collect();
+    for f in &tables.source_file {
+        assert!(f.file_id > base_delta.max_file_id);
+    }
+    for loc in &tables.location {
+        assert!(loc.loc_id > 1);
+        assert!(
+            file_ids.contains(&loc.file_id),
+            "orphan location file_id {}",
+            loc.file_id
+        );
+        assert_ne!(loc.ref_id, "EVD-4444444444444444");
+    }
+}
+
+fn assert_files_gaps_and_coverage(tables: &crate::code_store::CodeTables) {
+    assert_eq!(tables.code_body.len(), 2);
+    assert!(tables
+        .code_file_gap
+        .iter()
+        .any(|g| g.kind == "collection_gap" && g.reason == "parse_error"));
+    assert!(tables
+        .code_file_gap
+        .iter()
+        .any(|g| g.kind == "project_gap" && g.reason == "extra/package.json: unreadable manifest"));
+    let file_status: BTreeMap<&str, (&str, Option<&str>)> = tables
+        .code_file
+        .iter()
+        .map(|f| (f.path.as_str(), (f.status.as_str(), f.reason.as_deref())))
+        .collect();
+    assert_eq!(
+        file_status["src/broken.ts"],
+        ("partial", Some("collection_gap"))
+    );
+    assert_eq!(
+        file_status["src/unused.ts"],
+        ("excluded", Some("not_selected"))
+    );
+    assert_eq!(
+        file_status["src/deleted.ts"],
+        ("missing", Some("absent_at_scan"))
+    );
+    let cov = tables.code_coverage.as_ref().expect("code_coverage row");
+    assert_eq!(cov.test_definitions, 1);
+    assert_eq!(cov.source_candidates, 1);
+    assert_eq!(cov.unlinked_calls, 0);
+}
+
+#[test]
+fn prepare_code_store_enforces_three_delta_classes_and_disjoint_fks() {
+    let (facts, explorer) = build_code_delta_fixture();
+    let mut file_digests = BTreeMap::new();
+    file_digests.insert("src/main.ts".to_owned(), "1".repeat(64));
+    file_digests.insert("src/dep.ts".to_owned(), "2".repeat(64));
+    file_digests.insert("tests/main.test.ts".to_owned(), "3".repeat(64));
+    file_digests.insert("src/broken.ts".to_owned(), "4".repeat(64));
+    file_digests.insert("src/unused.ts".to_owned(), "5".repeat(64));
+    file_digests.insert("src/deleted.ts".to_owned(), "missing".to_owned());
+
+    let mut body_digests = BTreeMap::new();
+    body_digests.insert(
+        "definition:TSDEF-1111111111111111".to_owned(),
+        "f".repeat(64),
+    );
+    body_digests.insert(
+        "definition:TSDEF-3333333333333333".to_owned(),
+        "e".repeat(64),
+    );
+
+    let base_delta = BaseDeltaRefs {
+        element_ids: BTreeSet::from([
+            "module:app.main".to_owned(),
+            "module:app.dep".to_owned(),
+            "definition:TSDEF-1111111111111111".to_owned(),
+            "definition:TSDEF-2222222222222222".to_owned(),
+        ]),
+        relation_ids: BTreeSet::from([
+            "relation:call:TSCALL-1111111111111111".to_owned(),
+            "relation:call:TSCALL-2222222222222222".to_owned(),
+            "relation:import_site:IMP-1111111111111111".to_owned(),
+        ]),
+        resolved_relation_ids: BTreeSet::from(["relation:call:TSCALL-2222222222222222".to_owned()]),
+        location_refs: BTreeMap::from([("EVD-4444444444444444".to_owned(), 1)]),
+        max_file_id: 2,
+    };
+
+    let ctx = CodeStoreContext {
+        file_digests: &file_digests,
+        body_digests: &body_digests,
+        base_delta: &base_delta,
+        project_gaps: &[CodeProjectGap {
+            part: Some("extra".to_owned()),
+            id: "GAP_PROJ".to_owned(),
+            manifest: "extra/package.json".to_owned(),
+            reason: "unreadable manifest".to_owned(),
+        }],
+    };
+    let tables = prepare_code_store(
+        &[CodePartInput {
+            part_id: None,
+            explorer: &explorer,
+            facts: Some(&facts),
+            project_gap: None,
+        }],
+        &ctx,
+    )
+    .expect("prepare_code_store");
+
+    assert_delta_elements_and_relations(&tables);
+    assert_body_stripping_and_fks(&tables, &base_delta);
+    assert_files_gaps_and_coverage(&tables);
+}
