@@ -119,8 +119,9 @@ See [MCP setup](docs/explorer.md#connect-an-agent) and [compiler requirements](d
 
 ## Comparison
 
-Three local MCP servers, five fixed agent questions, two repositories (HTTPX and ArchKeel), measured on
-17 December 2026. The [full method and raw numbers](docs/comparison.md) include the commands and versions.
+Three local MCP servers, five fixed agent questions, five repositories across four languages (HTTPX,
+ArchKeel, fd, Immer and args), measured on 18 December 2026 at ArchKeel commit `51df86f73`. The
+[full method and raw numbers](docs/comparison.md) include the commands and versions.
 
 | | ArchKeel | [codebase-memory-mcp](https://github.com/DeusData/codebase-memory-mcp) 0.12.1 | [Serena](https://github.com/oraios/serena) 2.1.0 |
 | --- | --- | --- | --- |
@@ -128,14 +129,17 @@ Three local MCP servers, five fixed agent questions, two repositories (HTTPX and
 | Coverage gaps for each file | Yes | Best-effort signal | No |
 | Contract rules and a verdict for a dependency | Yes | No | No |
 | Missing evidence becomes UNKNOWN | Yes | No | No |
-| Callers of `locate_core` found (truth: 17) | 10, and an `unlinked_calls` gap | 17 (1 with a wrong name) | 17 |
-| Warm query median, HTTPX | 35–39 ms | 13–14 ms | 104–116 ms |
-| Warm query median, ArchKeel repository | 238–289 ms; 602 ms for the contract question | 12–48 ms | 105–244 ms |
-| First answer, ArchKeel repository | 28–31 s | 4.5 s (first index) | 0.5–0.8 s |
+| Callers found, five inputs (truth: 36) | 25, plus `unlinked_calls` gaps | 35 caller names (1 wrong on Self) | 36 |
+| First-party imports resolved (truth: 39) | 39 of 39 | 37 of 39 | Text lines only |
+| Warm query median, HTTPX | 1.2–3.3 ms | 13.4–16.6 ms | 109.9–125.3 ms |
+| Warm query median, ArchKeel repository | 1.8–14.4 ms; 370.1 ms for Q5 | 15.8–44.8 ms | 109.6–257.7 ms |
+| First answer, ArchKeel repository | 31.8 s after init (32.2 s from launch) | 4.0 s after init (4.4 s from launch) | 2.5 s after init (3.0 s from launch) |
 | Languages | Rust, TypeScript, Python, Dart | 165 (its README) | Over 40 (its README) |
 
-ArchKeel is the slowest of the three on a large repository, and it links fewer calls behind
-function-local imports. It is the only one that checks a dependency against a contract and reports UNKNOWN when evidence is missing.
+ArchKeel has the fastest warm Q1–Q4 queries across all five repositories (1.2–14.4 ms) and is the
+only server that checks a dependency against a contract and reports UNKNOWN when evidence is
+missing. On the large ArchKeel repository, a cold session still builds snapshots from scratch (~32 s);
+persistent-store work for `< 2 s` restarts on Lane J is still in progress.
 
 ## How ArchKeel verifies architecture
 
