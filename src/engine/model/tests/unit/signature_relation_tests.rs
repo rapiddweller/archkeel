@@ -479,20 +479,22 @@ fn duplicate_symbol_ids_cannot_create_two_copies_on_model_eval_path() {
     let reply = crate::edges::tests::golden().expect("fixture reply");
     let reply_two = single_symbol_reply(&reply);
     let joined = crate::Graph::join(vec![graph_of(reply), graph_of(reply_two)]).expect("joined");
-    let model = model_of(joined);
-    let symbols = model
-        .declaration_symbols("shop.src.domain.order_x2e_ts")
-        .expect("symbols");
-
-    assert_unique_id_storage(symbols);
+    let raw = joined.symbols().expect("raw symbol table");
+    let broken = raw.broken.as_deref();
+    assert!(broken.is_some_and(|w| w.contains("duplicate symbol id across parts")));
+    assert_unique_id_storage(raw);
     let id = "TSDEF-6c4b428bb51b9a4c";
-    assert_eq!(symbols.entities().iter().filter(|e| e.id == id).count(), 1);
-    let order = Some("shop.src.domain.order_x2e_ts:Order");
-    let first = resolved_entity(&model.related_declaration(order)).expect("resolved");
-    let second = resolved_entity(&model.related_declaration(order)).expect("resolved");
-    assert!(std::ptr::eq(first, second) && std::ptr::eq(first, symbols.get(id).expect("stored")));
-    assert!(matches!(
-        model.related_declaration(Some("shop.src.data.alias:AliasOrder")),
-        SignatureRelation::NoObserved { .. }
-    ));
+    assert_eq!(raw.entities().iter().filter(|e| e.id == id).count(), 1);
+
+    let model = model_of(joined);
+    let mod_name = "shop.src.domain.order_x2e_ts";
+    assert!(model.declaration_symbols(mod_name).is_none());
+    let no_table = |b| {
+        matches!(
+            model.related_declaration(Some(b)),
+            SignatureRelation::NoSymbolTable
+        )
+    };
+    assert!(no_table("shop.src.domain.order_x2e_ts:Order"));
+    assert!(no_table("shop.src.data.alias:AliasOrder"));
 }
