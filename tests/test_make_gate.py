@@ -374,3 +374,74 @@ def test_an_area_selects_only_its_files_and_fails_closed_when_empty() -> None:
     result, _ = _collected("--area=no such area", "tests/test_skill.py")
     assert result.returncode == pytest.ExitCode.USAGE_ERROR, result.stdout + result.stderr
     assert "is not an area" in result.stderr
+
+
+def test_studio_asset_generation_skips_typecheck_while_studio_check_runs_it() -> None:
+    generate = subprocess.run(
+        ["make", "-n", "-f", str(ROOT / "Makefile"), "studio-ui-generate"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "tools/studio_ui.py" in generate.stdout
+    assert "studio_typecheck" not in generate.stdout
+    check = subprocess.run(
+        ["make", "-n", "-f", str(ROOT / "Makefile"), "studio-ui-check"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "studio_typecheck" in check.stdout
+    assert "tools/studio_ui.py --check" in check.stdout
+
+
+@pytest.mark.parametrize("auditable_present", [True, False])
+def test_native_wheel_installs_cargo_auditable_only_when_missing(
+    tmp_path: Path, auditable_present: bool
+) -> None:
+    log = tmp_path / "cargo.log"
+    cargo = tmp_path / "cargo"
+    cargo.write_text(
+        "#!/bin/sh\n"
+        f'echo "$*" >> "{log}"\n'
+        'if [ "$1" = "auditable" ]; then '
+        f"exit {0 if auditable_present else 101}; fi\n"
+    )
+    cargo.chmod(0o755)
+    uv = tmp_path / "uv"
+    uv.write_text("#!/bin/sh\nmkdir -p dist/native\ntouch dist/native/stub.whl\n")
+    uv.chmod(0o755)
+    override = tmp_path / "override.mk"
+    override.write_text(".PHONY: studio-ui-assets\nstudio-ui-assets:\n\t@:\n")
+    env = os.environ | {"PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"}
+    result = subprocess.run(
+        ["make", "-f", str(ROOT / "Makefile"), "-f", str(override), "native-wheel", f"UV={uv}"],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    calls = log.read_text().splitlines()
+    assert calls[0] == "auditable --version"
+    installed = any(line.startswith("install --locked cargo-auditable@") for line in calls)
+    assert installed is (not auditable_present), calls
+
+
+def test_native_wheels_timeouts_and_caches_cover_every_platform() -> None:
+    jobs = _jobs("native-wheels.yml")
+    for name in ("native-wheel-macos", "native-wheel-windows"):
+        match = re.search(r"^    timeout-minutes: (\d+)\n", jobs[name], re.MULTILINE)
+        assert match is not None and int(match[1]) >= 45, name
+        assert "Swatinem/rust-cache@" in jobs[name], name
+        assert 'cache-bin: "true"' in jobs[name], name
+    linux = jobs["native-wheel-linux"]
+    assert "actions/cache/restore@" in linux and "actions/cache/save@" in linux
+    assert "matrix.artifact" in linux and "steps.cache_key.outputs.image" in linux
+    assert (
+        "sudo chown -R" in linux
+        and "if: matrix.artifact == 'manylinux-x86_64'\n        run: sudo chown" not in linux
+    )

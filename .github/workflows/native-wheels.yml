@@ -28,7 +28,7 @@ jobs:
   native-wheel-linux:
     name: "Native wheel: ${{ matrix.target }}"
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
@@ -51,6 +51,7 @@ jobs:
       - name: Install uv and Python
         uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
         with:
+          enable-cache: true
           python-version: "3.11.12"
           version: "0.12.13"
 
@@ -65,30 +66,72 @@ jobs:
           git status --short
           test -z "$(git status --porcelain)"
 
+      - name: Compute Linux wheel cache key
+        id: cache_key
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          auditable="$(sed -n 's/^CARGO_AUDITABLE_VERSION := //p' Makefile)"
+          test -n "$auditable"
+          echo "image=$(printf '%s' "$IMAGE" | sha256sum | cut -c1-12)" >> "$GITHUB_OUTPUT"
+          echo "auditable=$auditable" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Rust wheel cache
+        id: rust_cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ runner.temp }}/docker-cargo
+            src/engine/target
+          key: rust-wheel-linux-v1-${{ matrix.artifact }}-${{ steps.cache_key.outputs.image }}-${{ steps.cache_key.outputs.auditable }}-${{ hashFiles('src/engine/Cargo.lock', 'src/engine/rust-toolchain.toml', 'src/engine/**/Cargo.toml') }}
+          restore-keys: |
+            rust-wheel-linux-v1-${{ matrix.artifact }}-${{ steps.cache_key.outputs.image }}-${{ steps.cache_key.outputs.auditable }}-
+            rust-wheel-linux-v1-${{ matrix.artifact }}-${{ steps.cache_key.outputs.image }}-
+
       # The image sets the oldest glibc or musl of the wheel. JavaScript actions cannot run in it.
       - name: Build, check, install and run the wheel in the pinned image
         env:
           IMAGE: ${{ matrix.image }}
           TAG: ${{ matrix.tag }}
+          CACHE_HIT: ${{ steps.rust_cache.outputs.cache-hit }}
         run: |
-          docker run --rm -e TAG -v "$PWD:/io" -w /io "$IMAGE" bash -euo pipefail -c '
+          mkdir -p "${{ runner.temp }}/docker-cargo/registry" "${{ runner.temp }}/docker-cargo/git" "${{ runner.temp }}/docker-cargo/auditable"
+          docker run --rm -e TAG -e CACHE_HIT -v "$PWD:/io" -v "${{ runner.temp }}/docker-cargo:/cargo-cache" -w /io "$IMAGE" bash -euo pipefail -c '
             git config --global --add safe.directory /io
             # The core runs Git only from /usr/bin/git, and the image has it in /usr/local/bin.
             ln -s /usr/local/bin/git /usr/bin/git
             curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs \
               | sh -s -- -y --profile minimal --default-toolchain 1.100.0
             . "$HOME/.cargo/env"
+            rm -rf "$HOME/.cargo/registry" "$HOME/.cargo/git"
+            ln -s /cargo-cache/registry "$HOME/.cargo/registry"
+            ln -s /cargo-cache/git "$HOME/.cargo/git"
+            export CARGO_INSTALL_ROOT=/cargo-cache/auditable
+            # Drop restored workspace crates so the checkout always rebuilds from source.
+            (cd src/engine && cargo clean --workspace --locked && cargo clean --workspace --release --locked)
             python=/opt/python/cp311-cp311/bin/python
             "$python" -m pip install --disable-pip-version-check --quiet uv==0.12.13
-            export PATH="$(dirname "$python"):$PATH" UV_PYTHON="$python"
+            export PATH="/cargo-cache/auditable/bin:$(dirname "$python"):$PATH" UV_PYTHON="$python"
             make native-wheel NATIVE_TAG="$TAG"
             uv run --isolated --no-project --with dist/native/*.whl tests/smoke_test.py
+            if [ "${CACHE_HIT:-}" != "true" ]; then
+              # Keep only external dependencies in the saved cache.
+              (cd src/engine && cargo clean --workspace --locked && cargo clean --workspace --release --locked)
+            fi
           '
 
-      # The container ran as root. The acceptance below runs as the runner user.
-      - name: Give the checkout back to the runner user
-        if: matrix.artifact == 'manylinux-x86_64'
-        run: sudo chown -R "$(id -u):$(id -g)" .
+      # The container ran as root. Cache saving and acceptance below run as the runner user.
+      - name: Give the checkout and cache back to the runner user
+        run: sudo chown -R "$(id -u):$(id -g)" . "${{ runner.temp }}/docker-cargo"
+
+      - name: Save Rust wheel cache
+        if: steps.rust_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ runner.temp }}/docker-cargo
+            src/engine/target
+          key: ${{ steps.rust_cache.outputs.cache-primary-key }}
 
       # The acceptance workflow on the wheel that this job built from the checked-out commit: a
       # clean Python 3.12 venv holds only the wheel; the tests start `archkeel`, `archkeel studio`
@@ -121,7 +164,7 @@ jobs:
     if: ${{ !inputs.linux_x86_64_only }}
     name: "Native wheel: ${{ matrix.target }}"
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -156,6 +199,7 @@ jobs:
       - name: Install the pinned Rust toolchain
         run: |
           test -n "${ImageVersion:-}"
+          echo "CARGO_AUDITABLE_VERSION=$(sed -n 's/^CARGO_AUDITABLE_VERSION := //p' Makefile)" >> "$GITHUB_ENV"
           cd src/engine
           rustc --version
 
@@ -164,8 +208,8 @@ jobs:
         with:
           workspaces: src/engine -> target
           key: wheel-dev-release-default-features-v1
-          env-vars: ImageVersion MACOSX_DEPLOYMENT_TARGET
-          cache-bin: "false"
+          env-vars: ImageVersion MACOSX_DEPLOYMENT_TARGET CARGO_AUDITABLE_VERSION
+          cache-bin: "true"
           cache-workspace-crates: "false"
 
       - name: Remove restored workspace artifacts
@@ -223,7 +267,7 @@ jobs:
     continue-on-error: ${{ inputs.allow_windows_failure }}
     name: "Native wheel: Windows x86_64"
     runs-on: windows-2025
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       UV_PYTHON: "3.11.12"
     steps:
@@ -254,6 +298,29 @@ jobs:
         uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: "22"
+
+      - name: Install the pinned Rust toolchain
+        shell: bash
+        run: |
+          echo "CARGO_AUDITABLE_VERSION=$(sed -n 's/^CARGO_AUDITABLE_VERSION := //p' Makefile)" >> "$GITHUB_ENV"
+          cd src/engine
+          rustc --version
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src/engine -> target
+          key: wheel-dev-release-default-features-v1
+          env-vars: ImageVersion CARGO_AUDITABLE_VERSION
+          cache-bin: "true"
+          cache-workspace-crates: "false"
+
+      - name: Remove restored workspace artifacts
+        shell: bash
+        run: |
+          cd src/engine
+          cargo clean --workspace --locked
+          cargo clean --workspace --release --locked
 
       - name: Build the Studio assets
         shell: bash

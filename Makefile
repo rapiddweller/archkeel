@@ -73,7 +73,7 @@ studio-ui-install:
 studio-typecheck: studio-ui-install
 	cd src/engine && cargo test --locked -p archkeel-typescript-collector studio_typecheck -- --ignored
 
-studio-ui-generate: studio-typecheck
+studio-ui-generate: studio-ui-install
 	$(UV) run --locked python tools/studio_ui.py
 
 studio-ui-check: studio-typecheck
