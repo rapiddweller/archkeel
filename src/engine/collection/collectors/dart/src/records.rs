@@ -2,14 +2,8 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Build the reply sections that the discovery decides, as `collect._Collection` of the Python
-//! Dart collector builds them: the inputs, the source listing, the file facts, the gaps of the
-//! problems and their evidence.
-//!
-//! Slice 3a of #880 adds the parse: a source with a syntax error has no file fact and a
-//! `SyntaxError` gap, and each other concern of the parse is a gap. The Python collector also
-//! drops the file fact of a `part of` file and of a source with no unique owner; slices 4a and
-//! 4b add those rules.
+//! Build the reply records that discovery and parsing decide: inputs, gap records and source
+//! evidence.
 
 use std::collections::BTreeMap;
 
@@ -65,8 +59,8 @@ pub(crate) fn inputs(discovery: &Discovery) -> Vec<Input> {
     inputs
 }
 
-/// The gaps of one parse, as `_prepare_sources` writes them: the first error as `SyntaxError`,
-/// then each concern that is not a syntax error, with the kind of the concern.
+/// The gaps of one parse: the first error as `SyntaxError`, then each concern that is not a
+/// syntax error, with the kind of the concern.
 pub(crate) fn parse_gaps(parsed: &Syntax) -> Vec<(&Span, ExceptionName, &str)> {
     let mut found = Vec::new();
     if let Some(span) = &parsed.first_error {
@@ -86,7 +80,7 @@ pub(crate) fn parse_gaps(parsed: &Syntax) -> Vec<(&Span, ExceptionName, &str)> {
     found
 }
 
-/// `_Collection._gap` evidence: the span when it has an excerpt, else the first line.
+/// The evidence of one span when it has an excerpt, else the first line of the source.
 pub(crate) fn cite(
     evidence: &mut BTreeMap<String, Evidence>,
     source: &Source,
@@ -112,7 +106,7 @@ fn number(value: usize) -> i64 {
     i64::try_from(value).unwrap_or(i64::MAX)
 }
 
-/// `source_records.file_evidence`: line 1 when the first line holds text, else line 0.
+/// Line 1 when the first line holds text, else line 0.
 pub(crate) fn file_evidence(
     evidence: &mut BTreeMap<String, Evidence>,
     rel: &str,
@@ -133,7 +127,7 @@ pub(crate) fn file_evidence(
     id
 }
 
-/// The UNKNOWN record of one gap at `line` of `rel`, as `_Collection._gap` writes it.
+/// The UNKNOWN record of one gap at `line` of `rel`.
 pub(crate) fn gap(
     rel: &str,
     line: usize,

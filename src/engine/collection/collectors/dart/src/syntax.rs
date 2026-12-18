@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The directives and concerns of a Dart source.
+//! The directives, declarations, call sites and concerns of a Dart source.
 
 use serde::{Deserialize, Serialize};
 

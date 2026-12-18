@@ -2,9 +2,8 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Select and read the Dart sources of a request, as `snapshot.read_snapshot` of the Python Dart
-//! collector does. Each read goes through `archkeel-source`. No symbolic link is followed: a
-//! link is a problem, and each problem becomes a gap of the reply.
+//! Select and read the Dart sources of a request through `archkeel-source`. No symbolic link is
+//! followed: a link is a problem, and each problem becomes a gap of the reply.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -28,7 +27,7 @@ pub(crate) const PACKAGE_FILES: [&str; 4] = [
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Problem {
     pub(crate) path: String,
-    /// The `SnapshotProblemKind` of the Python collector, which the gap writes as its kind.
+    /// The `ExceptionName` written as the gap kind.
     pub(crate) kind: ExceptionName,
     pub(crate) message: String,
 }
@@ -80,8 +79,8 @@ struct Pending {
     content: Vec<u8>,
 }
 
-/// Read each selected `.dart` file once. An error is a failure of the whole collection, as a
-/// `SnapshotError` of the Python collector is: a `pubspec.yaml` that is a link or has no name.
+/// Read each selected `.dart` file once. A `pubspec.yaml` that is a link or has no valid name
+/// stops the collection.
 pub(crate) fn discover(
     source_tree: &mut SourceTree,
     namespace: &str,
@@ -171,7 +170,7 @@ pub(crate) fn discover(
     })
 }
 
-/// The normalized scan roots without a repeat, in their first order, as `source tree._roots`.
+/// The normalized scan roots without a repeat, in their first order.
 pub(crate) fn scan_roots(roots: &[String]) -> Vec<String> {
     let mut result: Vec<String> = Vec::new();
     for root in roots.iter().map(|root| normpath(root)) {
@@ -247,7 +246,7 @@ impl Walk<'_> {
     /// Handle one entry of a directory; give the path of a subdirectory that the walk enters.
     fn entry(&mut self, root: &str, rel: String, name: &str, entry: Entry) -> Option<String> {
         match entry {
-            // `os.walk` lists a link to a directory with the directories.
+            // Directory links are handled alongside directories so link and excluded-tree gaps surface.
             Entry::Directory | Entry::Link { to_directory: true } => {
                 match excluded_or_link(&rel, name, entry) {
                     Some(found) => self.problems.push(found),
