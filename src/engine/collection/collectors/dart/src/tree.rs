@@ -2,15 +2,13 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The tree helpers of the Dart parse, as `_Source`, `_walk`, `_named` and their neighbours in
-//! `analyzer/dart/parse.py`. The walk uses no recursion, so a deep tree cannot overflow the
-//! stack (AD-369).
+//! The tree helpers of the Dart parse. The walk uses no recursion, so a deep tree cannot
+//! overflow the stack (AD-369).
 
 use std::cell::Cell;
 
 use tree_sitter::{Node, TreeCursor};
 
-use crate::characters::first_chars;
 use crate::syntax::{Concern, ConcernKind, Declaration, DeclarationBody, Method, Span};
 use archkeel_facts::vocab::ClassKind;
 
@@ -170,14 +168,29 @@ pub(crate) fn walk(node: Node<'_>) -> Walk<'_> {
     Walk::new(node)
 }
 
-/// `node.children`: each child, also the anonymous tokens and the comments.
-pub(crate) fn children(node: Node<'_>) -> Vec<Node<'_>> {
-    node.children(&mut node.walk()).collect()
+/// `text[..]` truncated to at most `count` code points.
+fn first_chars(text: &str, count: usize) -> &str {
+    match text.char_indices().nth(count) {
+        Some((end, _)) => text.get(..end).unwrap_or(text),
+        None => text,
+    }
 }
 
 /// `node.named_children`.
 pub(crate) fn named_children(node: Node<'_>) -> Vec<Node<'_>> {
     node.named_children(&mut node.walk()).collect()
+}
+
+/// Whether `node` has a direct child (named or anonymous) with the given `kind`.
+pub(crate) fn has_child_kind(node: Node<'_>, kind: &str) -> bool {
+    node.children(&mut node.walk())
+        .any(|child| child.kind() == kind)
+}
+
+/// Whether `node` has a direct named child with the given `kind`.
+pub(crate) fn has_named_child_kind(node: Node<'_>, kind: &str) -> bool {
+    node.named_children(&mut node.walk())
+        .any(|child| child.kind() == kind)
 }
 
 /// `_named`: the child of the field `kind`, else the first named child of that kind.
@@ -194,8 +207,7 @@ pub(crate) fn named_in<'t>(node: Option<Node<'t>>, kind: &str) -> Option<Node<'t
 /// `_named_all`: the named children of one kind.
 pub(crate) fn named_all<'t>(node: Option<Node<'t>>, kind: &str) -> Vec<Node<'t>> {
     node.map(|node| {
-        named_children(node)
-            .into_iter()
+        node.named_children(&mut node.walk())
             .filter(|child| child.kind() == kind)
             .collect()
     })
@@ -204,8 +216,7 @@ pub(crate) fn named_all<'t>(node: Option<Node<'t>>, kind: &str) -> Vec<Node<'t>>
 
 /// The first named child of one of `kinds`.
 pub(crate) fn first_named_of<'t>(node: Node<'t>, kinds: &[&str]) -> Option<Node<'t>> {
-    named_children(node)
-        .into_iter()
+    node.named_children(&mut node.walk())
         .find(|child| kinds.contains(&child.kind()))
 }
 
@@ -240,7 +251,7 @@ pub(crate) fn declarations(
             "class_declaration" => class(node, source, ClassKind::Class),
             "enum_declaration" => class(node, source, ClassKind::Enum),
             "mixin_declaration" => {
-                if children(node).iter().any(|child| child.kind() == "on") {
+                if has_child_kind(node, "on") {
                     concerns.push(Concern {
                         kind: ConcernKind::UnsupportedDeclaration,
                         message: "Mixin on-constraints are not modeled by this parser.".to_owned(),
@@ -271,7 +282,7 @@ pub(crate) fn declarations(
 fn function_alias(node: Node<'_>, source: &Source<'_>) -> Option<Declaration> {
     let aliased = first_named_of(node, &["type"]).and_then(|aliased| aliased.named_child(0));
     if node.has_error()
-        || !children(node).iter().any(|child| child.kind() == "=")
+        || !has_child_kind(node, "=")
         || aliased.is_none_or(|aliased| aliased.kind() != "function_type")
     {
         return None;
@@ -310,9 +321,7 @@ fn method(member: Node<'_>, source: &Source<'_>) -> Option<Method> {
     Some(Method {
         name: source.text(name),
         site: source.span(name),
-        is_static: children(header)
-            .iter()
-            .any(|child| child.kind() == "static"),
+        is_static: has_child_kind(header, "static"),
     })
 }
 

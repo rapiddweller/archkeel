@@ -11,6 +11,7 @@ the verdict of a clean project, so the plants test the source and not a broken f
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -182,3 +183,94 @@ def test_old_dart_versions_preserve_violations_and_syntax_errors(
     )
     refused = command(release_core, malformed_root, "--json", verb="validate")
     assert refused.returncode == 2
+
+
+def test_parity_r3_counter_examples_keep_unknown_and_fail(
+    release_core: Path, tmp_path: Path
+) -> None:
+    # Unclosed block comments and invalid UTF-8 bytes must keep every rule UNKNOWN.
+    for tag, src in [
+        ("unclosed_nested", "class Model {}\n/* a /* b */\n"),
+        ("unclosed_trailing", "final x = 1 /* unclosed"),
+        ("unclosed_after_closed", "/* ok */ /*"),
+        ("unclosed_hiding_import", "class Model {} /* import '../data/repo.dart';"),
+        ("bad_utf8_comment", b"// \xff\xfe\nclass Model {}\n"),
+        ("bad_utf8_string", b"var s = '\xff';\n"),
+        ("uppercase_raw_uri", "import R'a$b.dart';\nclass Model {}\n"),
+    ]:
+        res = verdict(
+            release_core,
+            project(tmp_path / tag, {**BASE, "lib/domain/model.dart": src}),
+        )
+        all_unknown(res)
+
+    # Interpolated, empty, or malformed-escape URIs must keep domain rules UNKNOWN (never PASS).
+    for tag, src in [
+        ("interp_simple", "import '$a.dart';\nconst a = 'b';\nclass Model {}\n"),
+        ("interp_braced", "import '${a}.dart';\nconst a = 'b';\nclass Model {}\n"),
+        ("interp_nested", "import '${'foo'}.dart';\nclass Model {}\n"),
+        ("interp_adjacent", "import '../data/' '$b.dart';\nconst b = 'repo';\n"),
+        ("interp_cond", "import 'stub.dart' if (dart.library.io) '$x.dart';\n"),
+        ("unknown_escape", "import 'a\\q.dart';\nclass Model {}\n"),
+        ("empty_uri", "import '';\nclass Model {}\n"),
+    ]:
+        files = {**BASE, "lib/domain/stub.dart": "const s = 1;\n", "lib/domain/model.dart": src}
+        res = verdict(release_core, project(tmp_path / tag, files))
+        assert rows(res)["FORBID"] == "UNKNOWN", (tag, res["frame"]["explained"])
+        assert res["status"] == "UNKNOWN" and res["exit_code"] == 3, tag
+
+    # Valid forbidden imports with Unicode 14 emoji, annotations, or adjacent literal URIs FAIL.
+    for tag, src in [
+        ("unicode14_forbid", "import '../data/repo.dart';\n// \U0001fae0\nclass Model {}\n"),
+        ("annotated_forbid", "@Deprecated('x')\nimport '../data/repo.dart';\nclass Model {}\n"),
+        ("adjacent_forbid", "import /* c */ '../data/' 'repo.dart';\nclass Model {}\n"),
+    ]:
+        res = verdict(
+            release_core,
+            project(tmp_path / tag, {**BASE, "lib/domain/model.dart": src}),
+        )
+        assert rows(res)["FORBID"] == "FAIL", (tag, res["frame"]["explained"])
+        assert rows(res)["CYCLES"] == "FAIL", tag
+        assert rows(res)["REQUIRES"] == "FAIL", tag
+
+    # Step B fixes: Unicode 15+ chars and `'${'/*'}'` pass clean; forbidden imports with them FAIL;
+    # raw-string URIs with literal `$` resolve (never DartUriNotLiteral) and `\x0c` is non-blank.
+    for tag, src in [
+        ("unicode15_clean", "class Model { final s = '\U0001fae8'; }\n"),
+        ("interp_comment_clean", "var s = '${'/*'}';\nclass Model {}\n"),
+    ]:
+        res = verdict(
+            release_core,
+            project(tmp_path / tag, {**BASE, "lib/domain/model.dart": src}),
+        )
+        assert rows(res) == decided(), (tag, res["frame"]["explained"])
+
+    for tag, src in [
+        ("unicode15_forbid", "import '../data/repo.dart';\n// \U0001fae8\nclass Model {}\n"),
+        ("interp_comment_forbid", "import '../data/repo.dart';\nvar s = '${'/*'}';\n"),
+        ("raw_uri_forbid", "import r'../data/repo.dart';\nclass Model {}\n"),
+    ]:
+        res = verdict(
+            release_core,
+            project(tmp_path / tag, {**BASE, "lib/domain/model.dart": src}),
+        )
+        assert rows(res)["FORBID"] == "FAIL", (tag, res["frame"]["explained"])
+
+    raw_dollar_missing = verdict(
+        release_core,
+        project(
+            tmp_path / "raw_dollar_missing",
+            {**BASE, "lib/domain/model.dart": "import r'a$b.dart';\nclass Model {}\n"},
+        ),
+    )
+    assert rows(raw_dollar_missing)["FORBID"] == "UNKNOWN"
+    gaps_text = json.dumps(raw_dollar_missing["frame"]["collection_gaps"])
+    assert "DartTargetMissing" in gaps_text
+    assert "DartUriNotLiteral" not in gaps_text
+
+    # Form feed (`\x0c\n`) is valid whitespace to tree-sitter-dart and passes cleanly.
+    formfeed_clean = verdict(
+        release_core,
+        project(tmp_path / "formfeed_clean", {**BASE, "lib/domain/extra.dart": "\x0c\n"}),
+    )
+    assert rows(formfeed_clean) == decided(), formfeed_clean["frame"]["explained"]

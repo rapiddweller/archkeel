@@ -2,14 +2,12 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! `parse` of `analyzer/dart/parse.py` (slices 3a and 3b of #880): the definitions, the
-//! directives, the sites, the concerns and the first error of one source.
+//! Tree-sitter parse of one Dart source: directives, declarations, runtime-operation sites,
+//! call sites, concerns and the first error.
 
 use std::ops::Range;
 use tree_sitter::{Node, Parser};
 
-use crate::characters::is_assigned;
-use crate::dartstr::unclosed_block_comment;
 use crate::directives::directives;
 use crate::syntax::{CallSite, Concern, ConcernKind, Declaration, Directive, Span, Syntax};
 use crate::tree::{self, walk, Source};
@@ -92,10 +90,6 @@ impl DartParser {
         };
         let root = tree.root_node();
         let (mut concerns, _) = tree_concerns(root, source);
-        if let Some(start) = unclosed_block_comment(content) {
-            let message = "Dart source ends inside a nested block comment.";
-            concerns.push(syntax_concern(source, start, content.len(), message));
-        }
         concerns.extend(encoding_concern(content, source));
         let directives = directives(root, source, &mut concerns);
         let declarations = tree::declarations(root, source, &mut concerns);
@@ -266,27 +260,17 @@ fn finish(directives: Vec<Directive>, mut concerns: Vec<Concern>) -> Syntax {
     }
 }
 
-/// The UTF-8 error of Python, or else the first code point that Unicode 14 does not assign.
-/// Python 3.12 and later read such a code point with newer Unicode data than the oracle Python
-/// 3.11, so `\w` can differ: native names the file (L-27, AD-369).
+/// The UTF-8 validity check: `tree-sitter-dart` skips invalid UTF-8 bytes in comments and
+/// strings, so invalid UTF-8 must remain an `InvalidEncoding` concern.
 fn encoding_concern(content: &[u8], source: &Source<'_>) -> Option<Concern> {
-    let (start, end, message) = match std::str::from_utf8(content) {
-        Err(error) => {
-            let start = error.valid_up_to();
-            let end = error
-                .error_len()
-                .map_or(content.len(), |length| start.saturating_add(length));
-            (start, end, "Dart source is not valid UTF-8.")
-        }
-        Ok(text) => {
-            let (start, c) = text.char_indices().find(|(_, c)| !is_assigned(*c))?;
-            let message = "Dart source holds a code point that Unicode 14 does not assign.";
-            (start, start.saturating_add(c.len_utf8()), message)
-        }
-    };
+    let error = std::str::from_utf8(content).err()?;
+    let start = error.valid_up_to();
+    let end = error
+        .error_len()
+        .map_or(content.len(), |length| start.saturating_add(length));
     Some(Concern {
         kind: ConcernKind::InvalidEncoding,
-        message: message.to_owned(),
+        message: "Dart source is not valid UTF-8.".to_owned(),
         span: source.span_bytes(start, end),
     })
 }

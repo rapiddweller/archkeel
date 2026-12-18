@@ -2,20 +2,20 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The directives of `analyzer/dart/parse.py`: library, part, part of, import and export, with
-//! the concern of each URI that is not a plain string.
+//! Library, part, part-of, import and export directives from the Tree-sitter parse, with a
+//! concern for each URI that is not a plain string.
+
+use std::borrow::Cow;
 
 use tree_sitter::Node;
 
-use crate::dartstr::{decode_dart_string, directive_uri, string_sequence};
 use crate::syntax::{Combinator, Concern, ConcernKind, Directive, DirectiveKind};
 use crate::tree::{
-    children, first_identifier, first_in_walk, named, named_all, named_children, named_in,
-    text_children, walk, Source,
+    first_identifier, first_in_walk, first_named_of, has_named_child_kind, named, named_all,
+    named_children, named_in, text_children, Source,
 };
 
-/// The directives of the top level, sorted by their start byte. Each concern is appended to
-/// `concerns` in the order of the Python parse.
+/// The directives of the top level, sorted by their start byte.
 pub(crate) fn directives(
     root: Node<'_>,
     source: &Source<'_>,
@@ -98,10 +98,7 @@ fn library_directive(
         .or_else(|| named(spec, "uri"))
         .or_else(|| first_in_walk(spec, &["configurable_uri"]));
     let primary_node = named_in(uri, "uri").or(uri);
-    // Python `a or b`: an empty URI of the keyword scan falls back to the tree.
-    let primary = directive_uri(source.data, node.start_byte(), node.end_byte())
-        .filter(|text| !text.is_empty())
-        .or_else(|| literal_uri(primary_node, source));
+    let primary = literal_uri(primary_node, source);
     let mut directive = Directive::new(kind, source.span(node), primary);
     directive.alternatives = conditional_uris(uri, source, concerns);
     if directive.target.is_none() {
@@ -109,15 +106,9 @@ fn library_directive(
         concerns.push(unsupported(source, node, message));
     }
     for item in named_all(Some(spec), "combinator") {
-        let mode = match children(item)
-            .first()
-            .map(|first| source.text(*first))
-            .as_deref()
-        {
+        let mode = match item.child(0).map(|first| source.text(first)).as_deref() {
             Some("show") => Combinator::Show,
             Some("hide") => Combinator::Hide,
-            // Python raises here (`Combinator(...)` or an empty `children`) and stops the scan;
-            // the file gets a syntax concern (AD-369).
             _ => {
                 concerns.push(Concern {
                     kind: ConcernKind::SyntaxError,
@@ -167,27 +158,131 @@ fn conditional_uris(
     alternatives
 }
 
-/// `_literal_uri`: the string of a URI node, by the byte scan or by its string literals.
+/// The decoded plain string of a URI node from its `string_literal` CST pieces.
 fn literal_uri(node: Option<Node<'_>>, source: &Source<'_>) -> Option<String> {
     let node = node?;
-    if let Some(scanned) = string_sequence(source.data, node.start_byte(), node.end_byte()) {
-        return Some(scanned);
-    }
-    let strings = ["string_literal", "raw_string_literal"];
-    let literals: Vec<Node<'_>> = walk(node)
-        .filter(|item| strings.contains(&item.kind()))
-        .filter(|item| {
-            !named_children(*item)
-                .iter()
-                .any(|child| strings.contains(&child.kind()))
-        })
-        .collect();
-    if literals.is_empty() {
+    if node.has_error() {
         return None;
     }
-    let pieces: Option<Vec<String>> = literals
-        .iter()
-        .map(|item| decode_dart_string(&source.text(*item)))
-        .collect();
-    pieces.map(|pieces| pieces.concat())
+    let string = if node.kind() == "string_literal" {
+        node
+    } else {
+        first_named_of(node, &["string_literal"])?
+    };
+    let mut pieces = Vec::new();
+    for piece in named_children(string) {
+        if piece.is_extra() {
+            continue;
+        }
+        pieces.push(decode_string_piece(piece, source)?);
+    }
+    (!pieces.is_empty()).then(|| pieces.concat())
 }
+
+/// Decode one `string_literal_*` or `raw_string_literal_*` CST node. Returns `None` for
+/// interpolation, unknown escapes, surrogates or code points above U+10FFFF.
+fn decode_string_piece(piece: Node<'_>, source: &Source<'_>) -> Option<String> {
+    let (is_raw, quote) = match piece.kind() {
+        "raw_string_literal_single_quotes" => (true, "'"),
+        "raw_string_literal_double_quotes" => (true, "\""),
+        "raw_string_literal_single_quotes_multiple" => (true, "'''"),
+        "raw_string_literal_double_quotes_multiple" => (true, "\"\"\""),
+        "string_literal_single_quotes" => (false, "'"),
+        "string_literal_double_quotes" => (false, "\""),
+        "string_literal_single_quotes_multiple" => (false, "'''"),
+        "string_literal_double_quotes_multiple" => (false, "\"\"\""),
+        _ => return None,
+    };
+    if piece.has_error() || (!is_raw && has_named_child_kind(piece, "template_substitution")) {
+        return None;
+    }
+    let raw = source.text(piece);
+    let body = if is_raw {
+        raw.strip_prefix('r')?
+    } else {
+        raw.as_str()
+    };
+    let content = body.strip_prefix(quote)?.strip_suffix(quote)?;
+    if is_raw {
+        return Some(content.to_owned());
+    }
+    unescape(content).map(Cow::into_owned)
+}
+
+/// Unescape a non-raw Dart string body; returns `None` on unescaped `$` or invalid escapes.
+fn unescape(content: &str) -> Option<Cow<'_, str>> {
+    if !content.contains(['\\', '$']) {
+        return Some(Cow::Borrowed(content));
+    }
+    let mut decoded = String::with_capacity(content.len());
+    let mut rest = content;
+    while let Some(c) = rest.chars().next() {
+        if c == '$' {
+            return None;
+        }
+        if c != '\\' {
+            let run = rest.find(['\\', '$']).unwrap_or(rest.len());
+            decoded.push_str(rest.get(..run)?);
+            rest = rest.get(run..)?;
+            continue;
+        }
+        let (value, used) = escape(rest.get(1..)?)?;
+        decoded.push(value);
+        rest = rest.get(used.saturating_add(1)..)?;
+    }
+    Some(Cow::Owned(decoded))
+}
+
+/// Decode one escape after its backslash: the character and the number of bytes it uses.
+fn escape(text: &str) -> Option<(char, usize)> {
+    let first = text.chars().next()?;
+    let simple = match first {
+        '\\' | '\'' | '"' | '$' => Some(first),
+        'n' => Some('\n'),
+        'r' => Some('\r'),
+        't' => Some('\t'),
+        'b' => Some('\u{8}'),
+        'f' => Some('\u{c}'),
+        'v' => Some('\u{b}'),
+        _ => None,
+    };
+    if let Some(value) = simple {
+        return Some((value, 1));
+    }
+    let digits = |from: usize, count: usize| -> Option<u32> {
+        let part = text.get(from..from.saturating_add(count))?;
+        if part.len() == count && part.bytes().all(|b| b.is_ascii_hexdigit()) {
+            u32::from_str_radix(part, 16).ok()
+        } else {
+            None
+        }
+    };
+    let (code, used) = match first {
+        'x' => (digits(1, 2)?, 3),
+        'u' if text.get(1..2) == Some("{") => {
+            let count = text
+                .get(2..)?
+                .bytes()
+                .take(7)
+                .take_while(u8::is_ascii_hexdigit)
+                .count();
+            if !(1..=6).contains(&count)
+                || text.get(count.saturating_add(2)..count.saturating_add(3)) != Some("}")
+            {
+                (digits(1, 4)?, 5)
+            } else {
+                (digits(2, count)?, count.saturating_add(3))
+            }
+        }
+        'u' => (digits(1, 4)?, 5),
+        _ => return None,
+    };
+    if code > 0x0010_FFFF {
+        return None;
+    }
+    Some((char::from_u32(code)?, used))
+}
+
+#[cfg(test)]
+#[path = "../tests/unit/directives_tests.rs"]
+mod tests;
