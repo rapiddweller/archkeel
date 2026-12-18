@@ -15,12 +15,19 @@ from pathlib import Path
 def report(jobs: list[dict], directory: Path) -> str:
     lines = ["## Verification failures", ""]
     for job in jobs:
-        if job["conclusion"] not in ("failure", "cancelled", "timed_out", "action_required"):
+        failed_steps = [
+            step
+            for step in job.get("steps", [])
+            if step["conclusion"] in ("failure", "cancelled", "timed_out")
+        ]
+        if job["conclusion"] in ("failure", "cancelled", "timed_out", "action_required"):
+            lines.append(f"- Job `{job['name']}`: {job['conclusion']}")
+        elif failed_steps:
+            lines.append(f"- Job `{job['name']}`: {job['conclusion']} (non-blocking)")
+        else:
             continue
-        lines.append(f"- Job `{job['name']}`: {job['conclusion']}")
-        for step in job.get("steps", []):
-            if step["conclusion"] in ("failure", "cancelled", "timed_out"):
-                lines.append(f"  - Step `{step['name']}`: {step['conclusion']}")
+        for step in failed_steps:
+            lines.append(f"  - Step `{step['name']}`: {step['conclusion']}")
     for path in sorted(directory.rglob("*.xml")):
         try:
             root = ET.parse(path).getroot()
