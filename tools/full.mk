@@ -24,8 +24,7 @@ test: core
 # and the content, then install the wheel alone and read the verdicts of its core. Full
 # verification runs it on each target of the matrix.
 NATIVE_TAG ?=
-native-wheel: studio-ui-assets
-	cargo install --locked cargo-auditable@$(CARGO_AUDITABLE_VERSION)
+native-wheel: studio-ui-assets cargo-auditable-install
 	rm -rf dist/native
 	ARCHKEEL_BUNDLE_NATIVE=1 $(UV) build --wheel --no-sources --out-dir dist/native
 	@test -z "$(NATIVE_TAG)" || ls dist/native/archkeel-*-$(NATIVE_TAG).whl

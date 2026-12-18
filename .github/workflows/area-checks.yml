@@ -169,6 +169,10 @@ jobs:
         if: steps.select.outputs.selected == 'run' && (matrix.area == 'CLI and core' || matrix.area == 'native collectors' || matrix.area == 'reports')
         run: make studio-ui-generate
 
+      - name: Check the Studio types and generated modules
+        if: steps.select.outputs.selected == 'run' && matrix.area == 'reports'
+        run: make studio-ui-check
+
       - name: Run the fast tests of this area
         if: steps.select.outputs.selected == 'run'
         env:
