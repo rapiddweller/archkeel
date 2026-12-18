@@ -3465,6 +3465,11 @@
           "type": "string",
           "const": "mapping",
           "description": "Keys and values: `dict`, `Mapping`."
+        },
+        {
+          "type": "string",
+          "const": "tuple",
+          "description": "A fixed number of positions, each with its own type: `[A, B]` in TypeScript."
         }
       ],
       "description": "How a collection type reads its element types."
@@ -9499,6 +9504,15 @@
           "additionalProperties": {
             "$ref": "#/$defs/Location2"
           }
+        },
+        "limitations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Limitation"
+          }
+        },
+        "limitations_recorded": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -11810,6 +11824,17 @@
           ],
           "description": "The annotation as written."
         },
+        "shape": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TypeShape"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The written type as a tree. Absent when the collector does not write shapes."
+        },
         "constant": {
           "type": [
             "string",
@@ -12689,6 +12714,17 @@
             "null"
           ],
           "description": "The annotation as written."
+        },
+        "annotation_shape": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TypeShape"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The shape of the written annotation."
         },
         "class_header_static": {
           "type": [

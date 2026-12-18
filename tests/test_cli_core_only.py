@@ -12,8 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from archkeel.cli import core_arguments, core_only
-from archkeel.cli.commands import Command
+from archkeel.cli import core_only
 from archkeel.exchange.core_frame import RefusalKind
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -38,8 +37,7 @@ raise SystemExit(code)
 """
 
 
-REFUSED = ("check",)
-UNRELEASED = ("guide", "story", "view")
+UNRELEASED = ("check", "guide", "story", "view")
 
 
 def shell(*arguments: str) -> subprocess.CompletedProcess[str]:
@@ -60,7 +58,7 @@ def test_a_python_decision_package_cannot_be_imported(package: str) -> None:
 
 
 @pytest.mark.parametrize("switch", [(), ("--core-only",)], ids=["default", "core-only"])
-@pytest.mark.parametrize("command", ["validate", "report", *REFUSED])
+@pytest.mark.parametrize("command", ["validate", "report", *UNRELEASED])
 def test_no_command_imports_a_python_decision_package(
     command: str, switch: tuple[str, ...], tmp_path: Path
 ) -> None:
@@ -79,31 +77,6 @@ def test_a_switch_with_a_value_refuses_without_python_decision_imports(value: st
     assert '"kind": "invalid_input"' in done.stdout
 
 
-@pytest.mark.parametrize("extra", [(), ("--output", "x.html"), ("--core-only",)])
-@pytest.mark.parametrize("command", REFUSED)
-def test_a_command_of_the_release_line_stays_registered_and_refuses_with_its_kind(
-    command: str, extra: tuple[str, ...]
-) -> None:
-    """AD-432: the command is known, so the refusal is not `invalid_input`. It names the release
-    that has the command, or states that no release has it, and the tracking issue. Nothing runs
-    and nothing reports success."""
-    done = shell(command, *extra, "--json")
-    assert done.returncode == 2
-    assert done.stderr == ""
-    document = json.loads(done.stdout)
-    # AD-735: a refusal has no verdict, so its status is null.
-    assert document["status"] is None and document["exit_code"] == 2
-    assert document["refusal"]["kind"] == "not_on_this_development_line"
-    message = document["refusal"]["message"]
-    assert message.startswith(f"{command} is not available in ArchKeel 5.0 yet")
-    assert "use archkeel validate --json" in message and "release 4.0.1" not in message
-    assert "#" not in message
-    text = shell(command, *extra, "--text")
-    assert text.returncode == 2 and text.stderr == ""
-    assert text.stdout.splitlines()[:2] == [f"{command}: REFUSED -> exit 2", f"Problem: {message}"]
-    assert "not_on_this_development_line" not in text.stdout
-
-
 def test_main_help_lists_working_commands_once(capsys: pytest.CaptureFixture[str]) -> None:
     assert core_only.run(["--help"]) == 0
     help_text = capsys.readouterr().out
@@ -117,7 +90,7 @@ def test_main_help_lists_working_commands_once(capsys: pytest.CaptureFixture[str
         "contract",
         "skill",
     ]
-    for hidden in (*REFUSED, *UNRELEASED, "explore"):
+    for hidden in (*UNRELEASED, "explore"):
         assert f"  {hidden} " not in help_text
     for name in ("rules", "studio", "explore"):
         assert core_only.run([name, "--help"]) == 0
@@ -133,97 +106,6 @@ def test_never_released_commands_are_unknown(command: str, flags: tuple[str, ...
     assert result["command"] is None
     assert result["refusal"]["kind"] == "invalid_input"
     assert f"unknown command {command!r}" in result["refusal"]["message"]
-
-
-def test_check_names_each_check_that_is_not_ported() -> None:
-    done = shell("check", "--json")
-    message = json.loads(done.stdout)["refusal"]["message"]
-    for name in ("ratchets", "guardrails", "selected changes", "Git order", "host publication"):
-        assert name in message
-    assert "#" not in message
-
-
-@pytest.mark.parametrize("kind", list(core_arguments.CheckKind))
-@pytest.mark.parametrize(
-    "flags",
-    [
-        [],
-        [
-            "--expectation-commit",
-            "e",
-            "--head",
-            "h",
-            "--expected",
-            "expectation.json",
-            "--expected-digest",
-            "digest",
-            "--branch",
-            "origin/feature",
-            "--accepted-branch",
-            "origin/main",
-            "--host-records",
-            "host.json",
-        ],
-    ],
-)
-def test_each_mandatory_merge_check_is_named_without_a_scan(
-    kind: core_arguments.CheckKind,
-    flags: list[str],
-    capsys: pytest.CaptureFixture[str],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    def no_binary() -> Path:
-        pytest.fail("a refused check must not start the core")
-
-    monkeypatch.setattr(core_only, "locate_core", no_binary)
-    assert core_only.run(["check", "--json", *flags]) == 2
-    result = json.loads(capsys.readouterr().out)
-    assert kind in result["refusal"]["message"] and "#" not in result["refusal"]["message"]
-
-
-@pytest.mark.parametrize(
-    ("command", "option"),
-    [
-        (command, option)
-        for command in ("validate", "report")
-        for option in sorted(core_arguments.REMOVED_OPTIONS)
-        if (command, option) != ("report", "--output")
-    ],
-)
-def test_each_option_of_the_release_line_refuses_by_name(
-    command: str,
-    option: str,
-    capsys: pytest.CaptureFixture[str],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    def no_binary() -> Path:
-        pytest.fail("a refused option must not start the core")
-
-    monkeypatch.setattr(core_only, "locate_core", no_binary)
-    for flags in ([option], [option, "value"], [f"{option}=value"]):
-        assert core_only.run([command, "--json", *flags]) == 2
-        refusal = json.loads(capsys.readouterr().out)["refusal"]
-        assert refusal["kind"] == RefusalKind.NOT_ON_THIS_LINE
-        assert f"{command} {option} is not available" in refusal["message"]
-        assert "#" not in refusal["message"]
-        if option in core_arguments._REPLACEMENTS:
-            replacement = " ".join(core_arguments._REPLACEMENTS[option])
-            assert f"use archkeel {replacement}" in refusal["message"]
-            assert "release" not in refusal["message"]
-            continue
-        released = option not in core_arguments.UNRELEASED_OPTIONS
-        assert ("use release 4.0.1" in refusal["message"]) == released
-        assert ("no release has it" in refusal["message"]) != released
-
-
-@pytest.mark.parametrize(
-    "argv", [*core_arguments._REPLACEMENTS.values(), core_arguments._CHECK_REPLACEMENT]
-)
-def test_each_replacement_is_a_command_the_line_serves(argv: tuple[str, ...]) -> None:
-    """A refusal names a command. `parse` accepts it, so the command is served and runs. The core
-    is not started: it needs a project, and the parser alone decides the form (AD-596)."""
-    options = core_arguments.parse(argv)
-    assert options.command in {Command.VALIDATE, Command.REPORT}
 
 
 @pytest.mark.parametrize(
@@ -242,23 +124,3 @@ def test_an_unknown_command_or_argument_is_invalid_input(
     # AD-735: a refusal has no verdict, so its status is null.
     assert result["status"] is None
     assert result["refusal"]["kind"] == RefusalKind.INVALID_INPUT
-
-
-@pytest.mark.parametrize("option", sorted(core_arguments._REPLACEMENTS))
-def test_the_fix_line_of_a_replaced_option_names_a_command_that_parses(
-    option: str, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """`Problem:` names the 5.0 command; `Fix:` points at it. No release is named in either."""
-
-    def no_binary() -> Path:
-        pytest.fail("a refused option must not start the core")
-
-    monkeypatch.setattr(core_only, "locate_core", no_binary)
-    assert core_only.run(["validate", option, "x", "--text"]) == 2
-    lines = capsys.readouterr().out.splitlines()
-    problem = next(line for line in lines if line.startswith("Problem: "))
-    fix = next(line for line in lines if line.startswith("Fix: "))
-    assert "release" not in problem and "release" not in fix
-    assert "run the command named above" in fix
-    named = problem.split("use archkeel ", 1)[1].split()
-    assert core_arguments.parse(tuple(named)).command in {Command.VALIDATE, Command.REPORT}

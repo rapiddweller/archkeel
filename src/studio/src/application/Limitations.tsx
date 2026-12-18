@@ -18,6 +18,11 @@ export function Limitations({ snapshot }: { snapshot: string }) {
     return fetchLimitations(cursor, snapshot).then(
       page => {
         if (mine !== generation.current) return;
+        if (!page.frame) {
+          setError("This snapshot has no scan frame.");
+          setBusy(false);
+          return;
+        }
         setRows(held => cursor ? [...held, ...page.items] : page.items);
         setTotal(page.total); setRecorded(page.recorded); setNext(page.next_cursor); setBusy(false);
       },

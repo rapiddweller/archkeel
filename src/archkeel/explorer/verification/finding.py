@@ -429,30 +429,6 @@ def is_sha256_text(value: object) -> bool:
     return isinstance(value, str) and len(value) == 64 and all(ch in _HEX for ch in value)
 
 
-def _obs_binding_matches(observed: str | None, pattern: str) -> bool:
-    if not observed or not pattern:
-        return False
-    if observed == pattern:
-        return True
-    norm_obs, norm_pat = observed.replace(":", "."), pattern.replace(":", ".")
-    return norm_obs == norm_pat or norm_obs.startswith(norm_pat + ".")
-
-
-def _finding_binding_matches(site: Row, f_obs: str, exact_site: bool) -> bool:
-    binding = str(site.get("binding") or "")
-    target_mod = str(site.get("target_module") or "")
-    if ":" not in f_obs:
-        return not target_mod or f_obs == target_mod or _obs_binding_matches(binding, f_obs)
-    f_mod, _, f_tail = f_obs.partition(":")
-    if not f_tail.startswith(("uses:", "opaque:")):
-        return _obs_binding_matches(binding, f_obs)
-    member_ref = f_tail.partition(":")[2]
-    type_name, _, _ = member_ref.partition(".")
-    if _obs_binding_matches(binding, f"{f_mod}:{member_ref}"):
-        return True
-    return exact_site and target_mod == f_mod and binding == f"{f_mod}:{type_name}"
-
-
 def str_list(value: object) -> list[str]:
     """Select the strings from a list."""
     return [item for item in value if isinstance(item, str)] if isinstance(value, list) else []

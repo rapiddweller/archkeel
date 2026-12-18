@@ -144,6 +144,11 @@ def test_discovery_offers_no_declared_facet_and_no_verdict_link(
         assert page.evaluate(FACETS) == []
         assert page.evaluate("document.getElementById('map-facets') === null")
         assert page.evaluate("document.getElementById('explore-declared-interfaces') === null")
+        page.evaluate("document.querySelector('#inspector-toggle[aria-pressed=false]')?.click()")
+        page.wait(
+            "document.querySelector('#selection-details').innerText.includes("
+            "'Not every collector records limitations')"
+        )
 
 
 def test_search_opens_a_scope_and_details_toggle_changes_visibility(tmp_path: Path) -> None:

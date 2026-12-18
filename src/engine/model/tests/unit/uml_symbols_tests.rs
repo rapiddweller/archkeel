@@ -134,3 +134,66 @@ fn join_rebinds_cross_part_ref_targets_to_defined_entities_and_marks_ambiguous_p
     assert_eq!(joined.edges[1].resolution, ResolutionKind::Partial);
     assert!(joined.edges[1].target.is_none());
 }
+
+#[test]
+fn insert_refuses_duplicate_entity_id_without_overwriting_by_id() {
+    let mut table = Symbols::default();
+    table.push(Entity::named(
+        "ATTR-dup".to_owned(),
+        EntityKind::Attribute,
+        "shop.a.One.field",
+        Vec::new(),
+    ));
+    table.push(Entity::named(
+        "ATTR-dup".to_owned(),
+        EntityKind::Attribute,
+        "shop.a.Two.field",
+        Vec::new(),
+    ));
+    assert!(table.broken.is_some());
+    assert_eq!(table.entities().len(), 1);
+    assert_eq!(
+        table.get("ATTR-dup").map(|entity| entity.name.as_str()),
+        Some("shop.a.One.field")
+    );
+}
+
+#[test]
+fn join_refuses_duplicate_entity_id_across_parts() {
+    let mut part_one = Symbols::default();
+    part_one.push(Entity::named(
+        "ATTR-shared".to_owned(),
+        EntityKind::Attribute,
+        "shop.part1.Order.total",
+        Vec::new(),
+    ));
+    let mut part_two = Symbols::default();
+    part_two.push(Entity::named(
+        "ATTR-shared".to_owned(),
+        EntityKind::Attribute,
+        "shop.part2.Invoice.total",
+        Vec::new(),
+    ));
+
+    let joined = Symbols::join(vec![part_one, part_two]);
+    assert!(
+        joined
+            .broken
+            .as_deref()
+            .is_some_and(|why| why.contains("duplicate symbol id across parts: ATTR-shared")),
+        "{:?}",
+        joined.broken
+    );
+    assert_eq!(
+        joined
+            .entities()
+            .iter()
+            .filter(|entity| entity.id == "ATTR-shared")
+            .count(),
+        1
+    );
+    assert_eq!(
+        joined.get("ATTR-shared").map(|entity| entity.name.as_str()),
+        Some("shop.part1.Order.total")
+    );
+}

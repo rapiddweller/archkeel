@@ -327,7 +327,8 @@ const limitation = {
   code: "TS2322", file: "a.ts", line: 1, column: 0,
 };
 const limits = {
-  items: [limitation], total: 3, shown: 1, recorded: true, truncated: true, next_cursor: "0",
+  frame: true, items: [limitation], total: 3, shown: 1, recorded: true,
+  truncated: true, next_cursor: "0",
 };
 const cut = await accepts(() => fetchLimitations(), limits);
 assert.deepEqual(
@@ -343,6 +344,7 @@ await rejects(() => fetchLimitations(), {
 });
 await rejects(() => fetchLimitations(), { ...limits, total: -1 });
 await rejects(() => fetchLimitations(), { ...limits, recorded: undefined });
+await rejects(() => fetchLimitations(), { ...limits, frame: undefined });
 const unrecorded = await accepts(() => fetchLimitations(), { ...limits, recorded: false });
 assert.equal(unrecorded.recorded, false);
 

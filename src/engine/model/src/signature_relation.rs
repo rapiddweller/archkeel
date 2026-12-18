@@ -117,7 +117,9 @@ pub(crate) fn declaration_in_graph<'a>(
 
 /// The symbol table for `binding` (`module:Name` or module path) in single- or mixed-profile graphs.
 pub(crate) fn declaration_symbols<'a>(graph: &'a Graph, binding: &str) -> Option<&'a Symbols> {
-    evidence_for_binding(graph, binding)?.symbols()
+    evidence_for_binding(graph, binding)?
+        .symbols()
+        .filter(|table| table.broken.is_none())
 }
 
 fn lookup_in_graph<'a>(

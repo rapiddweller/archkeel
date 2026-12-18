@@ -102,6 +102,7 @@ def test_code_stdio(tmp_path: Path, release_core: Path) -> None:
                 "snapshot"
             ] == snapshot
             assert (await client.call_tool("code_source", source, raise_on_error=False)).is_error
+            await asyncio.sleep(2.05)
             fresh = (await client.call_tool("code_search", args)).structured_content
             assert fresh["snapshot"] != snapshot
             assert (await client.call_tool("code_search", page, raise_on_error=False)).is_error
@@ -124,6 +125,8 @@ def test_untracked_rename_and_removed_body(
 ) -> None:
     root = tmp_path / "repo"
     logic = python_project(root)
+    now_mono = [100.0]
+    monkeypatch.setattr(identity, "_monotonic", lambda: now_mono[0])
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     with ExitStack() as lease:
         api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
@@ -132,6 +135,8 @@ def test_untracked_rename_and_removed_body(
         assert initial["snapshot"] == second["snapshot"]
         extra = root / "src/app/extra.py"
         extra.write_text("def calculate():\n    return 22\n")
+        assert api.code_search("calculate")["snapshot"] == initial["snapshot"]
+        now_mono[0] += 2.1
         both = api.code_search("calculate")
         assert len(both["items"]) == 2 and initial["snapshot"] != both["snapshot"]
         for item in both["items"]:
@@ -139,6 +144,7 @@ def test_untracked_rename_and_removed_body(
             if calls["items"][0]["symbol"]["location"]["path"] == "src/app/extra.py":
                 assert len(calls["items"]) == 1
         extra.rename(root / "src/app/moved.py")
+        now_mono[0] += 2.1
         assert api.code_search("calculate")["snapshot"] != both["snapshot"]
         logic.write_text("")
         delta = api.change_impact(changed_file="src/app/logic.py")
@@ -246,8 +252,10 @@ test('unrelated', () => 1);
 
 
 def test_compiler_binding_requires_current_configuration(
-    tmp_path: Path, release_core: Path
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    now_mono = [100.0]
+    monkeypatch.setattr(identity, "_monotonic", lambda: now_mono[0])
     root = tmp_path / "repo"
     (root / "src").mkdir(parents=True)
     (root / "archkeel.toml").write_text(
@@ -274,9 +282,11 @@ def test_compiler_binding_requires_current_configuration(
             assert site["resolution"] == "source_candidate", site
             assert site["reason"] and site["line"] and site["reference"]
         config.write_text('{"compilerOptions":{"importsNotUsedAsValues":"preserve"}}')
+        now_mono[0] += 2.1
         with pytest.raises(CoreRefused, match="TS5023.*importsNotUsedAsValues"):
             api.code_search("invoke")
         config.write_text('{"extends":"./missing.json"}')
+        now_mono[0] += 2.1
         with pytest.raises(CoreRefused, match=r"TS5083.*\./missing\.json"):
             api.code_search("invoke")
 
@@ -477,12 +487,17 @@ def test_code_index_hashes_inputs_at_publication_and_reuse(
     # The digest cache would hide the reads that this test counts.
     monkeypatch.setattr(identity, "_DIGESTS", {})
     monkeypatch.setattr(identity, "_POSIX", False)
+    now_mono = [100.0]
+    monkeypatch.setattr(identity, "_monotonic", lambda: now_mono[0])
     with ExitStack() as lease:
         digest = patch.object(identity, "_file_digest", wraps=identity._file_digest)
         reads = lease.enter_context(digest).call_args_list
         api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
         first = api.code_search("calculate")
         assert sum(c.args[0] == release_core for c in reads) == 2
+        assert api.code_search("helper")["snapshot"] == first["snapshot"]
+        assert sum(c.args[0] == release_core for c in reads) == 2
+        now_mono[0] += 2.1
         assert api.code_search("helper")["snapshot"] == first["snapshot"]
         assert sum(c.args[0] == release_core for c in reads) == 3
         writer = publisher.repository_writer
@@ -495,5 +510,6 @@ def test_code_index_hashes_inputs_at_publication_and_reuse(
 
         monkeypatch.setattr(publisher, "repository_writer", change)
         logic.write_text("def changed(): pass")
+        now_mono[0] += 2.1
         with pytest.raises(ValueError, match="sources changed"):
             api.code_search("changed")

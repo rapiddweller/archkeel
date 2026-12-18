@@ -2,10 +2,9 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! `repr()` of a Python `str`, for the text of a record that a Python collector writes with it.
+//! `repr()` of a Python `str`, for the text that the native Python collector writes with it.
 //!
-//! Admission writes the receipt digest of a dependency proof from it (AD-346), and the native
-//! Python collector the message of a shadowed module gap (#797). One implementation serves both.
+//! The native Python collector uses it for literal unparsing and shadowed module gap messages (#797).
 
 use std::sync::OnceLock;
 

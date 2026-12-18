@@ -342,21 +342,7 @@ def test_an_old_engine_variable_selects_nothing(
     assert json.loads(capsys.readouterr().out)["status"] == Status.PASS
     assert core_only.run(["check", "--json"]) == 2
     refusal = json.loads(capsys.readouterr().out)["refusal"]
-    assert refusal["kind"] == RefusalKind.NOT_ON_THIS_LINE
-
-
-@pytest.mark.parametrize("command", ["validate", "report"])
-def test_the_stage_one_switch_is_refused_by_name(
-    command: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    def no_binary() -> Path:
-        pytest.fail("a refused option must not start the core")
-
-    monkeypatch.setattr(core_only, "locate_core", no_binary)
-    assert core_only.run([command, "--native-core", "--json"]) == 2
-    refusal = json.loads(capsys.readouterr().out)["refusal"]
-    assert refusal["kind"] == RefusalKind.NOT_ON_THIS_LINE
-    assert "--native-core" in refusal["message"] and "no release has it" in refusal["message"]
+    assert refusal["kind"] == RefusalKind.INVALID_INPUT
 
 
 @pytest.mark.parametrize("fault", ["git_head", "dirty", "no-claim"])

@@ -70,19 +70,6 @@ def test_topology_help_says_what_it_changes() -> None:
     assert "printed result" in text and "HTML" not in text
 
 
-@pytest.mark.parametrize("flag", ["--only", "--input"])
-def test_a_flag_that_does_not_exist_yet_refuses_in_plain_words(
-    flag: str, capsys: pytest.CaptureFixture[str]
-) -> None:
-    assert core_only.run(["report", flag, "x", "--text"]) == 2
-    text = capsys.readouterr().out
-    assert f"report {flag} is not available in ArchKeel 5.0 yet" in text
-    assert "development line" not in text
-    problem = next(line for line in text.splitlines() if line.startswith("Problem: "))
-    assert "use archkeel report --json" in problem and "release" not in problem
-    assert "#" not in text
-
-
 def test_skill_install_without_an_agent_names_the_fix(capsys: pytest.CaptureFixture[str]) -> None:
     assert core_only.run(["skill", "install", "--text"]) == 2
     text = capsys.readouterr().out

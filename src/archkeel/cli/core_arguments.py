@@ -3,9 +3,8 @@
 # SPDX-License-Identifier: MIT
 """Read the command line of the shell into typed options (AD-596).
 
-The shell serves `validate`, `report`, `rules`, `explore`, `init` and `skill`.
-It owns the options and the refusal of each command or option of the old Python shell.
-It starts no process, finds no binary and reads no frame.
+The shell serves `validate`, `report`, `rules`, `explore`, `init`, `studio` and `skill`.
+It owns the options. It starts no process, finds no binary and reads no frame.
 """
 
 from __future__ import annotations
@@ -21,53 +20,9 @@ from pathlib import Path
 from typing import Final, NoReturn
 
 from ..exchange.core_json import CoreError
-from .commands import CheckKind, Command
+from .commands import Command
 
 RELEASE: Final = "4.0.1"
-_LINE: Final = "not available in ArchKeel 5.0 yet"
-# The options of the deleted Python shell that release 4.0.1 does not have.
-UNRELEASED_OPTIONS: Final = frozenset(
-    {"--collector-timeout-seconds", "--html", "--native-core", "--strict"}
-)
-# Each option of the deleted Python shell. The shell refuses it by name.
-REMOVED_OPTIONS: Final = frozenset(
-    {
-        "--accept-new",
-        "--against",
-        "--amendment",
-        "--collector-argv",
-        "--collector-output-limit-bytes",
-        "--collector-timeout-seconds",
-        "--compact-open-decisions",
-        "--component",
-        "--decided-by",
-        "--full",
-        "--html",
-        "--input",
-        "--language",
-        "--namespace",
-        "--native-core",
-        "--only",
-        "--output",
-        "--rationale",
-        "--rule",
-        "--strict",
-        "--tsconfig",
-        "--write-amendment",
-        "--write-graph",
-    }
-)
-
-
-# The 5.0 command that replaces a removed option. Release 4.0.1 cannot read a 5.0 config, so it is
-# no remedy. The tests parse each command here, so each refusal names a command that runs.
-_REPLACEMENTS: Final[dict[str, tuple[str, ...]]] = {
-    "--against": ("validate", "--json"),
-    "--full": ("report", "--json"),
-    "--input": ("report", "--json"),
-    "--only": ("report", "--json"),
-}
-_CHECK_REPLACEMENT: Final = ("validate", "--json")
 
 
 class NotOnThisLine(CoreError):
@@ -83,31 +38,6 @@ class NotOnThisLine(CoreError):
     def fix(self) -> str | None:
         """The fix when the message names a 5.0 command, or `None`."""
         return self.args[1] if len(self.args) > 1 and isinstance(self.args[1], str) else None
-
-
-_REPLACED_FIX: Final = "run the command named above instead, or leave this option out."
-
-
-def _remedy(released: bool) -> str:
-    """The true way to get the refused part: a release that has it, or the fact that none has."""
-    return (
-        f"use release {RELEASE} for it"
-        if released
-        else f"no release has it; release {RELEASE} is older"
-    )
-
-
-def _use(argv: tuple[str, ...]) -> str:
-    return f"use archkeel {' '.join(argv)}"
-
-
-def _removed(command: str, name: str) -> NotOnThisLine:
-    """The refusal of a removed option: the 5.0 command when one replaces it, else the release."""
-    if name in _REPLACEMENTS:
-        return NotOnThisLine(
-            f"{command} {name} is {_LINE}; {_use(_REPLACEMENTS[name])}", fix=_REPLACED_FIX
-        )
-    return NotOnThisLine(f"{command} {name} is {_LINE}; {_remedy(name not in UNRELEASED_OPTIONS)}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -227,15 +157,6 @@ class _Parser(argparse.ArgumentParser):
         raise ValueError(message)
 
 
-def _active_checks() -> tuple[CheckKind, ...]:
-    """Every existing check authenticates a lock and evaluates an expectation (AD-399, #1103).
-
-    Ratchets and selected changes are inside authenticated bytes, not command-line choices.
-    There is no verdict-only form of the shipped check command.
-    """
-    return tuple(CheckKind)
-
-
 class OutputMode(StrEnum):
     """How a command line prints its result: one mode for the result and each refusal (AD-735)."""
 
@@ -268,17 +189,11 @@ _EXPLORE_COMMANDS: Final = frozenset({Command.EXPLORE, Command.STUDIO})
 
 
 def command_of(argv: Sequence[str]) -> Command:
-    """The registered command, or the refusal of a command that this line does not serve."""
+    """The registered command, or raise `ValueError` when unknown."""
     try:
-        command = Command(argv[0])
+        return Command(argv[0])
     except ValueError as error:
         raise ValueError(f"unknown command {argv[0]!r}; run archkeel --help") from error
-    if command is Command.CHECK:
-        names = "; ".join(_active_checks())
-        raise NotOnThisLine(
-            f"check is {_LINE}; {_use(_CHECK_REPLACEMENT)}; not ported: {names}", fix=_REPLACED_FIX
-        )
-    return command
 
 
 def _file_path(flag: str, value: str) -> Path:
@@ -364,9 +279,6 @@ def parse(argv: Sequence[str]) -> Options:
                 f"{error}; use: archkeel skill install claude (or codex); run archkeel skill --help"
             ) from error
         raise
-    for argument in extra:
-        if (name := argument.split("=", 1)[0]) in REMOVED_OPTIONS:
-            raise _removed(command, name)
     if extra:
         raise ValueError(f"unknown arguments: {' '.join(extra)}; run archkeel --help")
     root = parsed.root

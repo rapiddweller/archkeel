@@ -1,0 +1,376 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""Counter-examples and burst tests for the one session freshness owner (OD-H)."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+from corpus_support import commit_tree
+from test_explorer_mcp_workflow import _make_live_repo, _ToolRegistry
+
+from archkeel.exchange import core_binary
+from archkeel.exchange.core_binding import ProjectRoot
+from archkeel.explorer.code.operations import open_code_tools
+from archkeel.explorer.mcp import server as explorer_mcp
+from archkeel.explorer.mcp import session as explorer_session
+from archkeel.explorer.publish import prepare as explorer_prepare
+from archkeel.explorer.snapshot import core_explorer_identity as identity
+from archkeel.explorer.snapshot.store import SnapshotIdentity
+
+
+def _fake_clock(
+    monkeypatch: pytest.MonkeyPatch, start_mono: float = 1000.0
+) -> Callable[[float], None]:
+    mono = [start_mono]
+    utc = [datetime(2026, 12, 18, 6, 0, 0, tzinfo=UTC)]
+    monkeypatch.setattr(identity, "_monotonic", lambda: mono[0])
+    monkeypatch.setattr(identity, "_utc_now", lambda: utc[0])
+
+    def advance(seconds: float) -> None:
+        mono[0] += seconds
+        utc[0] += timedelta(seconds=seconds)
+
+    return advance
+
+
+def _spy_fingerprint(monkeypatch: pytest.MonkeyPatch) -> list[tuple[bool, bool]]:
+    calls: list[tuple[bool, bool]] = []
+    real = identity.fingerprint
+
+    def spy(
+        project: ProjectRoot,
+        binary: Path,
+        *,
+        discovery: bool = False,
+        system: bool = False,
+    ) -> tuple[Any, dict[str, str]]:
+        calls.append((discovery, system))
+        return real(project, binary, discovery=discovery, system=system)
+
+    monkeypatch.setattr(identity, "fingerprint", spy)
+    return calls
+
+
+def _open_tools(
+    root: Path, release_core: Path, lease: ExitStack
+) -> tuple[dict[str, Callable[..., Any]], Any]:
+    active, resolved_root, fp = explorer_session._live_session(root, None, False, lease)
+    registry = _ToolRegistry()
+    explorer_mcp._query_tools(registry, active, resolved_root)  # type: ignore[arg-type]
+    explorer_mcp._verdict_tools(registry, active, resolved_root, fp)  # type: ignore[arg-type]
+    code = open_code_tools(ProjectRoot.of(resolved_root, None), release_core, False, None, lease)
+    for op in code.operations():
+        registry.tool(op)
+    return registry.tools, code
+
+
+def test_call_burst_50_runs_one_fingerprint_across_snapshot_and_code_tools(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "repo"
+    _make_live_repo(root, violated=False)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "0")
+    monkeypatch.setattr(core_binary, "locate_core", lambda: release_core)
+    advance = _fake_clock(monkeypatch)
+    calls = _spy_fingerprint(monkeypatch)
+
+    with ExitStack() as lease:
+        tools, code = _open_tools(root, release_core, lease)
+        # First code_search builds the code index; advance clock past startup TTL.
+        first_code = code.code_search("VALUE")
+        advance(5.0)
+        calls.clear()
+
+        checked_times: set[str] = set()
+        for idx in range(50):
+            if idx % 5 == 0:
+                res = tools["verdict"]()
+                checked_times.add(res["freshness_checked_at"])
+            elif idx % 5 == 1:
+                res = tools["findings"]()
+                checked_times.add(res["freshness_checked_at"])
+            elif idx % 5 == 2:
+                res = tools["rules"]()
+                checked_times.add(res["freshness_checked_at"])
+            elif idx % 5 == 3:
+                res = tools["code_search"]("VALUE")
+                assert res["snapshot"] == first_code["snapshot"]
+            else:
+                res = tools["check_index_coverage"](paths=["src/app/a/__init__.py"])
+                assert res["snapshot"] == first_code["snapshot"]
+            advance(0.02)
+
+        assert len(calls) == 1, f"expected 1 fingerprint in 50-call burst (<2s), got {len(calls)}"
+        assert len(checked_times) == 1
+        code_path, code_checked_at = code.index.current(include_checked_at=True)
+        assert code_path.stem == first_code["snapshot"]
+        assert code_checked_at == next(iter(checked_times))
+        # proposals and overview never attach freshness_checked_at.
+        assert "freshness_checked_at" not in tools["proposals"]()
+        assert "freshness_checked_at" not in tools["overview"]()
+
+
+def test_edit_delete_contract_and_branch_counter_examples(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "repo"
+    _make_live_repo(root, violated=False)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.delenv("ARCHKEEL_ALLOW_BUILD", raising=False)
+    monkeypatch.setattr(core_binary, "locate_core", lambda: release_core)
+    advance = _fake_clock(monkeypatch)
+
+    with ExitStack() as lease:
+        tools, code = _open_tools(root, release_core, lease)
+        t0 = tools["verdict"]()["freshness_checked_at"]
+        snap0 = code.code_search("VALUE")["snapshot"]
+
+        # 1. Edit within 2s stays cached with original check time; after 2s reports stale.
+        target = root / "src" / "app" / "b" / "__init__.py"
+        target.write_text("VALUE = 99\n", encoding="utf-8")
+        advance(0.5)
+        within = tools["verdict"]()
+        assert within["freshness"] == "fresh"
+        assert within["freshness_checked_at"] == t0
+        assert tools["code_search"]("VALUE")["snapshot"] == snap0
+
+        advance(1.6)  # total 2.1s elapsed
+        stale_edit = tools["verdict"]()
+        assert stale_edit["freshness"] == "stale"
+        assert "src/app/b/__init__.py" in stale_edit["changed_inputs"]
+        t1 = stale_edit["freshness_checked_at"]
+        assert t1 != t0
+        # Subsequent cached read stays stale, never reverts to fresh.
+        advance(0.2)
+        assert tools["verdict"]()["freshness"] == "stale"
+        assert tools["verdict"]()["freshness_checked_at"] == t1
+
+        # Rescan inside 2s window forces a fresh check immediately.
+        rescanned = tools["rescan"]()
+        assert rescanned["outcome"] == "completed"
+        assert rescanned["freshness"] == "fresh"
+        t2 = rescanned["freshness_checked_at"]
+        assert t2 != t1
+
+        # 2. Delete a tracked file -> stale after 2s, rescan restores fresh.
+        extra = root / "src" / "app" / "b" / "extra.py"
+        extra.write_text("EXTRA = 1\n", encoding="utf-8")
+        subprocess.run(["git", "add", "."], cwd=root, check=True)
+        commit_tree(root)
+        assert tools["rescan"]()["outcome"] == "completed"
+        extra.unlink()
+        advance(2.1)
+        stale_del = tools["verdict"]()
+        assert stale_del["freshness"] == "stale"
+        assert "src/app/b/extra.py" in stale_del["changed_inputs"]
+        assert tools["rescan"]()["outcome"] == "completed"
+
+        # 3. Change the contract -> stale after 2s.
+        contract_file = root / ".archkeel.json"
+        doc = json.loads(contract_file.read_text(encoding="utf-8"))
+        doc["responsibilities"] = ["Updated responsibility"]
+        contract_file.write_text(json.dumps(doc), encoding="utf-8")
+        advance(2.1)
+        stale_contract = tools["verdict"]()
+        assert stale_contract["freshness"] == "stale"
+        assert ".archkeel.json" in stale_contract["changed_inputs"]
+        assert tools["rescan"]()["outcome"] == "completed"
+
+        # 4. Switch Git branch -> stale after 2s and code index rebuilds.
+        snap_before_branch = tools["code_search"]("VALUE")["snapshot"]
+        subprocess.run(["git", "checkout", "-b", "feature/other"], cwd=root, check=True)
+        subprocess.run(
+            [
+                "git",
+                "-c",
+                "user.email=test@example.com",
+                "-c",
+                "user.name=Test",
+                "commit",
+                "--allow-empty",
+                "-qm",
+                "branch commit",
+            ],
+            cwd=root,
+            check=True,
+        )
+        advance(2.1)
+        assert tools["verdict"]()["freshness"] == "stale"
+        assert tools["code_search"]("VALUE")["snapshot"] != snap_before_branch
+
+
+def test_file_changed_during_pair_comparison_is_not_hidden_by_ttl(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "repo"
+    _make_live_repo(root, violated=False)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.delenv("ARCHKEEL_ALLOW_BUILD", raising=False)
+    advance = _fake_clock(monkeypatch)
+
+    with ExitStack() as lease:
+        code = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
+        # Warm the 2s TTL cache first.
+        code.code_search("VALUE")
+        advance(0.1)
+
+        target = root / "src" / "app" / "a" / "__init__.py"
+        real_paths = code.index.impact
+
+        from archkeel.explorer.code import impact as impact_mod
+
+        real_fn = impact_mod.paths
+
+        def mutate_mid_comparison(*args: Any, **kwargs: Any) -> dict[str, Any]:
+            target.write_text("VALUE = 777\n", encoding="utf-8")
+            return real_fn(*args, **kwargs)
+
+        monkeypatch.setattr(impact_mod, "paths", mutate_mid_comparison)
+        with pytest.raises(ValueError, match="worktree changed during the comparison"):
+            real_paths("local", None, None, None, 6)
+
+
+def test_all_freshness_checked_snapshot_operations_emit_checked_at(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "repo"
+    _make_live_repo(root, violated=True)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.delenv("ARCHKEEL_ALLOW_BUILD", raising=False)
+    monkeypatch.setattr(core_binary, "locate_core", lambda: release_core)
+    _fake_clock(monkeypatch)
+
+    with ExitStack() as lease:
+        tools, _ = _open_tools(root, release_core, lease)
+        expected_ts = tools["verdict"]()["freshness_checked_at"]
+        assert expected_ts.endswith("Z")
+        for name, kwargs in (
+            ("verify", {}),
+            ("findings", {}),
+            ("findings", {"group_by": "pair_cause"}),
+            ("unknowns", {}),
+            ("limitations", {}),
+            ("rules", {}),
+            ("verification", {}),
+            ("windows", {}),
+            ("relationship_review", {}),
+            ("engineering_review", {"view": "findings"}),
+        ):
+            reply = tools[name](**kwargs)
+            assert reply.get("freshness_checked_at") == expected_ts, (name, kwargs, reply)
+        assert "freshness_checked_at" not in tools["engineering_review"](view="catalog")
+
+
+def test_rescan_reuses_publish_fingerprint_and_never_fabricates_timestamps(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "repo"
+    _make_live_repo(root, violated=False)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "0")
+    monkeypatch.setattr(core_binary, "locate_core", lambda: release_core)
+    advance = _fake_clock(monkeypatch)
+
+    prepare_calls: list[tuple[bool, bool]] = []
+    real_prepare_fp = explorer_prepare.fingerprint
+
+    def spy_prepare(
+        project: ProjectRoot,
+        binary: Path,
+        *,
+        discovery: bool = False,
+        system: bool = False,
+    ) -> tuple[Any, dict[str, str]]:
+        prepare_calls.append((discovery, system))
+        return real_prepare_fp(project, binary, discovery=discovery, system=system)
+
+    monkeypatch.setattr(explorer_prepare, "fingerprint", spy_prepare)
+    identity_calls = _spy_fingerprint(monkeypatch)
+
+    with ExitStack() as lease:
+        active, resolved_root, fp = explorer_session._live_session(root, None, False, lease)
+        registry = _ToolRegistry()
+        explorer_mcp._verdict_tools(registry, active, resolved_root, fp)  # type: ignore[arg-type]
+        tools = registry.tools
+
+        advance(5.0)
+        prepare_calls.clear()
+        identity_calls.clear()
+
+        rescanned = tools["rescan"]()
+        assert rescanned["outcome"] == "completed"
+        assert rescanned["freshness"] == "fresh"
+        ts = rescanned["freshness_checked_at"]
+        assert isinstance(ts, str) and ts.endswith("Z")
+        # prepare_snapshot runs pre-scan + post-scan TOCTOU (2); _rescan_summary hits TTL cache (0).
+        assert len(prepare_calls) == 2
+        assert len(identity_calls) == 0
+
+        # Subsequent read within TTL also avoids extra fingerprints and keeps the exact timestamp.
+        assert tools["verdict"]()["freshness_checked_at"] == ts
+        assert len(identity_calls) == 0
+
+        # Cross-thread snapshot_identity returns the exact checked_at without thread-local state.
+        snap_path = active.current().path
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            cross = pool.submit(
+                identity.snapshot_identity,
+                snap_path,
+                resolved_root,
+                release_core,
+                cached=True,
+                include_checked_at=True,
+            ).result()
+        assert cross is not None and cross[2] == ts
+
+    # Bare legacy callables and failed checks never fabricate _utc_iso().
+    bare = SnapshotIdentity("rev", "contract", "src")
+    assert identity.unpack_fingerprint(lambda: bare, include_checked_at=True) == (bare, None, None)
+    assert identity.unpack_fingerprint(lambda: (bare, {"a.py": "d"}), include_checked_at=True) == (
+        bare,
+        {"a.py": "d"},
+        None,
+    )
+    assert identity.current_identity(
+        ProjectRoot.of(tmp_path / "missing-git", None), release_core, include_checked_at=True
+    ) == (None, None)
+
+
+def test_code_comparison_returns_explicit_checked_at_without_leaking_to_mr_or_snapshot(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "repo"
+    _make_live_repo(root, violated=False)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.delenv("ARCHKEEL_ALLOW_BUILD", raising=False)
+    _fake_clock(monkeypatch)
+
+    with ExitStack() as lease:
+        code = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
+        local_impact = code.change_impact(mode="local")
+        assert isinstance(local_impact.get("freshness_checked_at"), str)
+        assert local_impact["freshness_checked_at"].endswith("Z")
+
+        local_cmp = code.compare_graphs(mode="local")
+        assert isinstance(local_cmp.get("freshness_checked_at"), str)
+        assert local_cmp["freshness_checked_at"].endswith("Z")
+
+        snap_id = code.code_search("VALUE")["snapshot"]
+        snap_cmp = code.compare_graphs(mode="snapshot", base=snap_id, target=snap_id)
+        assert "freshness_checked_at" not in snap_cmp
+
+        mr_cmp = code.compare_graphs(mode="mr", base="HEAD", target="HEAD")
+        assert "freshness_checked_at" not in mr_cmp
+        mr_impact = code.change_impact(mode="mr", target="HEAD", head="HEAD")
+        assert "freshness_checked_at" not in mr_impact
