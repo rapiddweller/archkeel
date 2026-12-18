@@ -221,6 +221,12 @@ def system_map_edges(db: sqlite3.Connection) -> Iterator[str]:
         yield json.dumps(edge)
 
 
+def _checked(answer: Row, checked_at: str | None) -> Row:
+    if checked_at is None or "freshness" not in answer:
+        return answer
+    return answer | {"freshness_checked_at": checked_at}
+
+
 def query(
     path: Path,
     root: Path,
@@ -268,9 +274,12 @@ def query(
             )
         if op is _Operation.ENGINEERING_REVIEW:
             review_view = EngineeringView(text_arg(args, "view", EngineeringView.FINDINGS))
+            checked_at: str | None = None
             if fingerprint and review_view is not EngineeringView.CATALOG:
-                current, digests = unpack_fingerprint(fingerprint)
-            return read_engineering_review(
+                current, digests, checked_at = unpack_fingerprint(
+                    fingerprint, include_checked_at=True
+                )
+            answer = read_engineering_review(
                 db,
                 root,
                 args,
@@ -282,6 +291,7 @@ def query(
                 coverage=json.loads(coverage) if coverage else {},
                 pages=projections.engineering,
             )
+            return _checked(answer, checked_at)
         if op is _Operation.ATLAS:
             if is_target:
                 return {"snapshot": path.stem, "status": "not_available", "reason": "no scan"}
@@ -296,19 +306,17 @@ def query(
                     hide_tests=hide_tests,
                 ),
             }
-        if fingerprint and (
-            op in _ANSWERS
-            or op
-            in {
-                _Operation.RELATIONSHIP_REVIEW,
-                _Operation.VERIFICATION,
-                _Operation.PROPOSALS,
-                _Operation.WINDOWS,
-            }
-        ):
-            current, digests = unpack_fingerprint(fingerprint)
+        checked_at = None
+        fresh_ops = _ANSWERS.keys() | {
+            _Operation.RELATIONSHIP_REVIEW,
+            _Operation.VERIFICATION,
+            _Operation.PROPOSALS,
+            _Operation.WINDOWS,
+        }
+        if fingerprint and op in fresh_ops:
+            current, digests, checked_at = unpack_fingerprint(fingerprint, include_checked_at=True)
         if op is _Operation.RELATIONSHIP_REVIEW:
-            return relationship_review(
+            answer = relationship_review(
                 db,
                 root,
                 args,
@@ -319,16 +327,17 @@ def query(
                 coverage=json.loads(coverage) if coverage else None,
                 pages=projections.engineering,
             )
+            return _checked(answer, checked_at)
         if is_target and (op in _ANSWERS or op in {_Operation.WINDOWS, _Operation.VERIFICATION}):
             return {"snapshot": path.stem, "status": "not_available", "reason": "no verification"}
+        fresh_args = (db, root, args, path.stem, current, digests)
         if op is _Operation.FINDINGS and text_arg(args, "group_by", ""):
-            return grouped_findings(db, root, args, path.stem, current, digests)
+            return _checked(grouped_findings(*fresh_args), checked_at)
         if op is _Operation.VERIFICATION:
-            return read_verification(
-                db, root, args, path.stem, current, digests, projection=projections.verification(db)
-            )
+            proj = projections.verification(db)
+            return _checked(read_verification(*fresh_args, projection=proj), checked_at)
         if op in _ANSWERS:
-            return _ANSWERS[op](db, root, args, path.stem, current, digests)
+            return _checked(_ANSWERS[op](*fresh_args), checked_at)
         if op is _Operation.PROPOSALS:
             return dict(proposals(db, root, path.stem, current))
         result = {"snapshot": path.stem, "coverage": json.loads(coverage) if coverage else None}
@@ -340,7 +349,8 @@ def query(
         if op is _Operation.CONTAINING_MODULE:
             return result | {"module": containing_module(db, text_arg(args, "parent"))}
         if op is _Operation.WINDOWS:
-            return read_windows(db, root, args, result, path.stem, current, digests)
+            answer = read_windows(db, root, args, result, path.stem, current, digests)
+            return _checked(answer, checked_at)
         if op is _Operation.MAP:
             parent = text_arg(args, "parent", _SYSTEM_SCOPE[0])
             view = text_arg(args, "view", _SYSTEM_SCOPE[1])
