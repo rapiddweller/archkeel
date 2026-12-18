@@ -65,49 +65,33 @@ impl Outcome {
     }
 }
 
-/// The inputs that the analyzer reads besides the walk.
-pub(crate) struct Inputs<'a> {
-    workspace: &'a Workspace,
-    modules: &'a [Module],
-    root: &'a str,
-    library: Option<&'a str>,
-    worker: Option<&'a [String]>,
-}
-
-impl<'a> Inputs<'a> {
-    /// The inputs when the request selected the analyzer, or `None`.
-    pub(crate) fn selected(
-        request: &'a RustRequest,
-        workspace: &'a Workspace,
-        modules: &'a [Module],
-    ) -> Option<Self> {
-        let analyzer = request.resolver.analyzer.as_ref()?;
-        Some(Self {
-            workspace,
-            modules,
-            root: &request.source.root,
-            library: analyzer.library.as_deref(),
-            worker: analyzer.worker.as_deref(),
-        })
-    }
-}
-
 impl Builder {
     /// Add one candidate for each scanned definition that rust-analyzer names at a written call
     /// without a compiler binding, and name the outcome in the reason of each other such call.
     /// A failure of the analyzer is a limitation of the navigation, never a gap of the scope.
-    pub(crate) fn analyzer_navigation(&mut self, inputs: &Inputs<'_>, source: &mut SourceTree) {
+    pub(crate) fn analyzer_navigation(
+        &mut self,
+        request: &RustRequest,
+        workspace: &Workspace,
+        modules: &[Module],
+        scanned: BTreeMap<String, Result<String, String>>,
+        source: &mut SourceTree,
+    ) {
+        let Some(analyzer) = &request.resolver.analyzer else {
+            return;
+        };
         let plan = graph::plan(
-            inputs.workspace,
-            inputs.modules,
+            workspace,
+            modules,
+            scanned,
             source,
-            (inputs.root, inputs.library),
+            (&request.source.root, analyzer.library.as_deref()),
             &mut self.navigation_limitations,
         );
-        let worked = match inputs.worker {
+        let worked = plan.and_then(|plan| match analyzer.worker.as_deref() {
             Some(command) => worker::run(command, &plan),
             None => analyze(&plan),
-        };
+        });
         match worked {
             Ok(worked) => {
                 if !worked.library {
@@ -122,12 +106,12 @@ impl Builder {
     }
 
     fn link(&mut self, answers: &[query::Answer]) {
-        let calls = self.written_call_index();
+        let mut calls = self.written_call_index();
         let anchors = self.definition_anchors();
         let mut candidates = Vec::new();
         let mut outcomes = Vec::new();
         for answer in answers {
-            let Some(&row) = calls.get(&answer.site) else {
+            let Some(row) = calls.remove(&answer.site) else {
                 continue;
             };
             let found: Vec<&Endpoint> = answer
@@ -150,6 +134,12 @@ impl Builder {
             }
         }
         drop(anchors);
+        if let Some((file, line, column)) = calls.keys().next() {
+            self.navigation_limitations.push(format!(
+                "{PRODUCER} did not examine {} written call sites; first: {file}:{line}:{column}",
+                calls.len()
+            ));
+        }
         for (row, outcome) in outcomes {
             let CallFact::Calls(data) = &mut self.calls[row].data else {
                 continue;

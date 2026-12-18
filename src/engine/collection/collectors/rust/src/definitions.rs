@@ -122,7 +122,7 @@ pub(crate) struct SelfMethod {
 #[derive(Debug)]
 pub(crate) struct Call {
     pub(crate) scope: Vec<String>,
-    pub(crate) owner: Option<String>,
+    pub(crate) owner: Option<(String, Site)>,
     pub(crate) path: Vec<String>,
     pub(crate) expression: String,
     pub(crate) site: Site,
@@ -136,4 +136,12 @@ pub(crate) struct Call {
 pub(crate) struct Calls {
     pub(crate) functions: BTreeSet<(Vec<String>, String)>,
     pub(crate) sites: Vec<Call>,
+    pub(crate) closures: Vec<Closure>,
+}
+
+#[derive(Debug)]
+pub(crate) struct Closure {
+    pub parent: (String, Site),
+    pub anchor: (String, Site),
+    pub is_async: bool,
 }

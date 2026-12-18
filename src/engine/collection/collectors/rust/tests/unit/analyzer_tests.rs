@@ -15,7 +15,7 @@ use archkeel_facts::{CommonData, SymbolFact};
 use archkeel_source::test_tree::Tree;
 
 use super::{Outcome, PRODUCER};
-use crate::collect::collect;
+use crate::collect::collect_with;
 use crate::reply::Collected;
 
 const WORKSPACE: &str = "[workspace]\nmembers = [\"base\", \"app\"]\n";
@@ -40,7 +40,7 @@ mod local;
 fn main() {
     let reader = Reader;
     let _ = reader.read();
-    let _ = helper();
+    let _ = (helper, || helper());
     let _ = local::run();
     let _ = missing();
     let _ = Some(1).map(|x| x);
@@ -60,7 +60,14 @@ fn files() -> Vec<(&'static str, &'static str)> {
 }
 
 fn index(files: &[(&str, &str)], analyzer: Option<RustAnalyzer>) -> Collected {
-    let root = Tree::new(files);
+    index_after_walk(Tree::new(files), analyzer, |_| {})
+}
+
+fn index_after_walk(
+    root: Tree,
+    analyzer: Option<RustAnalyzer>,
+    change: impl FnOnce(&std::path::Path),
+) -> Collected {
     let request = RustRequest {
         protocol_version: Version::V17,
         source: SourceInput {
@@ -79,8 +86,14 @@ fn index(files: &[(&str, &str)], analyzer: Option<RustAnalyzer>) -> Collected {
         },
     };
     let provenance = Provenance::native(Profile::Rust, ("1", "d"), ("1.88.0", "1.88"));
-    collect(&request, provenance, None, None, &[])
+    collect_with(&request, provenance, None, |_, _| {
+        change(std::path::Path::new(&request.source.root));
+        None
+    })
 }
+
+#[path = "analyzer_coverage_tests.rs"]
+mod coverage;
 
 fn calls(facts: &Collected) -> BTreeMap<String, &CallData> {
     facts
@@ -132,13 +145,7 @@ fn without_selection_the_index_has_no_navigation_candidates() {
 
 #[test]
 fn written_calls_link_to_scanned_definitions_without_a_compiler_binding() {
-    let facts = index(
-        &files(),
-        Some(RustAnalyzer {
-            library: None,
-            worker: None,
-        }),
-    );
+    let facts = index(&files(), NO_SYSROOT);
     assert_eq!(
         names(&facts),
         [
@@ -172,13 +179,7 @@ fn written_calls_link_to_scanned_definitions_without_a_compiler_binding() {
 
 #[test]
 fn each_call_without_one_candidate_names_its_outcome() {
-    let facts = index(
-        &files(),
-        Some(RustAnalyzer {
-            library: None,
-            worker: None,
-        }),
-    );
+    let facts = index(&files(), NO_SYSROOT);
     let none = format!("no compiler call evidence; {PRODUCER}: no definition");
     assert_eq!(reason(&facts, "missing"), [none.as_str()]);
     // Without `std` sources, `Option::map` has no definition. A limitation names the missing
@@ -192,13 +193,7 @@ fn each_call_without_one_candidate_names_its_outcome() {
 
 #[test]
 fn candidates_point_at_the_definition_records_and_their_evidence() {
-    let facts = index(
-        &files(),
-        Some(RustAnalyzer {
-            library: None,
-            worker: None,
-        }),
-    );
+    let facts = index(&files(), NO_SYSROOT);
     let symbols: BTreeMap<_, _> = facts
         .symbols
         .iter()
@@ -231,23 +226,10 @@ fn candidates_point_at_the_definition_records_and_their_evidence() {
 
 #[test]
 fn two_runs_give_the_same_candidates() {
-    let first = index(
-        &files(),
-        Some(RustAnalyzer {
-            library: None,
-            worker: None,
-        }),
-    )
-    .navigation;
-    let second = index(
-        &files(),
-        Some(RustAnalyzer {
-            library: None,
-            worker: None,
-        }),
-    )
-    .navigation;
-    assert_eq!(first, second);
+    let first = index(&files(), NO_SYSROOT);
+    let second = index(&files(), NO_SYSROOT);
+    assert_eq!(first.navigation, second.navigation);
+    assert_eq!(first.calls, second.calls);
 }
 
 #[test]
@@ -355,16 +337,7 @@ fn with_answers(name: &str, change: impl FnOnce(&mut super::query::Answer)) -> C
 #[test]
 fn one_scanned_definition_next_to_another_definition_gives_no_candidate() {
     let unchanged = with_answers("same", |_| {});
-    assert_eq!(
-        names(&unchanged),
-        names(&index(
-            &files(),
-            Some(RustAnalyzer {
-                library: None,
-                worker: None
-            })
-        ))
-    );
+    assert_eq!(names(&unchanged), names(&index(&files(), NO_SYSROOT)));
     assert!(names(&unchanged)
         .iter()
         .any(|(expression, _)| expression == "helper"));

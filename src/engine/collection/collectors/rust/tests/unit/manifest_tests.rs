@@ -8,8 +8,8 @@ use super::*;
 use crate::toml::parse;
 
 fn manifest(text: &str, workspace: &str) -> Manifest {
-    let workspace = workspace_dependencies(&parse(workspace).unwrap());
-    read(&parse(text).unwrap(), &workspace, ("app", Some(""))).unwrap()
+    let workspace = parse(workspace).unwrap();
+    read(&parse(text).unwrap(), Some(&workspace), ("app", Some(""))).unwrap()
 }
 
 #[test]
@@ -43,7 +43,7 @@ fn a_dependency_has_the_name_that_source_writes() {
 fn a_virtual_workspace_has_no_package() {
     let table = parse("[workspace]\nmembers = [\"a\"]\n").unwrap();
     assert!(is_workspace(&table));
-    assert!(read(&table, &Table::new(), ("", None)).is_none());
+    assert!(read(&table, None, ("", None)).is_none());
 }
 
 #[test]

@@ -13,7 +13,7 @@ use syn::{Expr, ImplItem, Item, PathArguments};
 
 use super::gates::{exact_path, inert, kind_of, module_inert, test_call_inert};
 use crate::attrs::{item_attributes, scoped_nodes, statement_attributes, Scope};
-use crate::definitions::{Call, Calls, SelfKind, SelfMethod};
+use crate::definitions::{Call, Calls, Closure, SelfKind, SelfMethod};
 use crate::site::{Site, MAX_CALL_LINE_BYTES};
 use crate::tokens::plain;
 
@@ -60,23 +60,21 @@ impl Reader<'_, '_> {
             gated: self.gated || !test_call_inert(attrs, self.filter.code_index),
             ..Body::default()
         };
-        let owner = match item {
+        match item {
             Item::Fn(function) => {
                 let name = plain(&function.sig.ident);
                 if !body.gated {
-                    self.out
-                        .functions
-                        .insert((self.scope.clone(), name.clone()));
+                    self.out.functions.insert((self.scope.clone(), name));
                 }
+                body.caller = Some(Caller::Named(function.sig.ident.clone()));
                 body.visit_item_fn(function);
-                Some(name)
             }
-            _ => {
-                body.visit_item(item);
-                None
+            Item::Impl(_) | Item::Trait(_) if self.filter.code_index => {
+                visit::visit_item(&mut body, item);
             }
+            _ => body.visit_item(item),
         };
-        self.emit(&body, owner, None);
+        self.emit(&body, None);
     }
 
     fn inherent(&mut self, item: &syn::ItemImpl) -> bool {
@@ -110,7 +108,7 @@ impl Reader<'_, '_> {
                 }
                 _ => None,
             };
-            self.emit(&body, None, context);
+            self.emit(&body, context);
         }
         true
     }
@@ -118,9 +116,15 @@ impl Reader<'_, '_> {
     fn emit(
         &mut self,
         body: &Body<'_>,
-        owner: Option<String>,
         inherent: Option<(&str, &syn::ImplItemFn, SelfKind, &syn::ItemImpl)>,
     ) {
+        for (parent, span, is_async) in &body.closures {
+            self.out.closures.push(Closure {
+                parent: parent.anchor(self.lines),
+                anchor: Caller::Closure(*span).anchor(self.lines),
+                is_async: *is_async,
+            });
+        }
         let impl_reason = body
             .impl_member
             .then_some("The call is in a nested callable or item");
@@ -139,12 +143,12 @@ impl Reader<'_, '_> {
             } else {
                 site.reason
                     .or(impl_reason)
-                    .or_else(|| body.limit(owner.is_some(), &site.path))
+                    .or_else(|| body.limit(body.caller.is_some(), &site.path))
             };
             let (anchor, callee) = site.locations(self.lines);
             self.out.sites.push(Call {
                 scope: self.scope.clone(),
-                owner: owner.clone(),
+                owner: site.caller.as_ref().map(|caller| caller.anchor(self.lines)),
                 path: site.path.clone(),
                 expression: site.expression.clone(),
                 site: anchor,
@@ -202,7 +206,26 @@ fn plain_self(expr: &Expr) -> bool {
         && path.qself.is_none() && path.path.is_ident("self"))
 }
 
+#[derive(Clone)]
+enum Caller {
+    Named(syn::Ident),
+    Closure(Span),
+}
+
+impl Caller {
+    fn anchor(&self, lines: &[&str]) -> (String, Site) {
+        match self {
+            Self::Named(name) => (plain(name), Site::preview(lines, name.span())),
+            Self::Closure(span) => {
+                let site = Site::preview(lines, *span);
+                (format!("<closure@{}:{}>", site.line, site.column), site)
+            }
+        }
+    }
+}
+
 struct Written {
+    caller: Option<Caller>,
     span: Span,
     callee: Option<Span>,
     expression: String,
@@ -234,6 +257,8 @@ impl Written {
 
 #[derive(Default)]
 struct Body<'a> {
+    caller: Option<Caller>,
+    closures: Vec<(Caller, Span, bool)>,
     sites: Vec<Written>,
     names: BTreeSet<String>,
     local_items: bool,
@@ -279,6 +304,7 @@ impl Body<'_> {
             .deferred
             .then_some("The call is in a nested callable or item");
         self.sites.push(Written {
+            caller: self.caller.clone(),
             span,
             callee,
             expression,
@@ -300,13 +326,25 @@ impl<'ast> Visit<'ast> for Body<'_> {
 
     fn visit_impl_item(&mut self, item: &'ast ImplItem) {
         if !self.excludes(crate::attrs::impl_item_attributes(item)) {
+            let enclosing = self.caller.take();
+            if let ImplItem::Fn(method) = item {
+                self.caller = (self.filter.code_index && !self.deferred)
+                    .then(|| Caller::Named(method.sig.ident.clone()));
+            }
             visit::visit_impl_item(self, item);
+            self.caller = enclosing;
         }
     }
 
     fn visit_trait_item(&mut self, item: &'ast syn::TraitItem) {
         if !self.excludes(crate::attrs::trait_item_attributes(item)) {
+            let enclosing = self.caller.take();
+            if let syn::TraitItem::Fn(method) = item {
+                self.caller = (self.filter.code_index && !self.deferred)
+                    .then(|| Caller::Named(method.sig.ident.clone()));
+            }
             visit::visit_trait_item(self, item);
+            self.caller = enclosing;
         }
     }
 
@@ -334,8 +372,10 @@ impl<'ast> Visit<'ast> for Body<'_> {
             return;
         }
         self.local_items = true;
+        let caller = self.caller.take();
         let prior = std::mem::replace(&mut self.deferred, true);
         visit::visit_item(self, item);
+        self.caller = caller;
         self.deferred = prior;
     }
 
@@ -348,14 +388,24 @@ impl<'ast> Visit<'ast> for Body<'_> {
     }
 
     fn visit_expr_closure(&mut self, expr: &'ast syn::ExprClosure) {
+        let caller = self.caller.take();
+        if let Some(parent) = caller.as_ref().filter(|_| self.filter.code_index) {
+            let span = expr.span();
+            self.closures
+                .push((parent.clone(), span, expr.asyncness.is_some()));
+            self.caller = Some(Caller::Closure(span));
+        }
         let prior = std::mem::replace(&mut self.deferred, true);
         visit::visit_expr_closure(self, expr);
+        self.caller = caller;
         self.deferred = prior;
     }
 
     fn visit_expr_async(&mut self, expr: &'ast syn::ExprAsync) {
+        let caller = self.caller.take();
         let prior = std::mem::replace(&mut self.deferred, true);
         visit::visit_expr_async(self, expr);
+        self.caller = caller;
         self.deferred = prior;
     }
 

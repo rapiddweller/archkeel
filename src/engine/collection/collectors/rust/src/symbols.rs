@@ -2,11 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The symbol records (AD-351, slice 5b-4a): one record for each definition that the scan reads,
-//! with its visibility and its module. A member of an inherent `impl` is a method of its type, and
-//! the type must be a definition of the same module and scope. A member whose type is not found
-//! there is not invented and gets no gap (AD-351): the graph lists the symbols as PARTIAL, and
-//! slice 5b-4b adds the count of unread items.
+//! Source declarations and their lexical parents. The inventory stays partial (AD-351).
 
 use std::collections::BTreeMap;
 
@@ -23,6 +19,9 @@ use archkeel_facts::{Record, SymbolFact};
 use crate::builder::Builder;
 use crate::definitions::{Access, Definition, Form, Owner};
 use crate::tree::Module;
+
+mod declarations;
+use declarations::{site_id, visibility_detail};
 
 /// Where a definition stands: its qualified name and the definition that holds it.
 struct Place {
@@ -67,23 +66,6 @@ fn place(module: &str, defs: &[Definition]) -> Vec<Option<Place>> {
             })
         })
         .collect()
-}
-
-fn visibility_detail(access: &Access, name: &str) -> VisibilityDetail {
-    let (kind, basis, spelling) = match access {
-        Access::Public => ("public", "declared", "pub".to_owned()),
-        Access::Package(text) => ("package", "declared", text.clone()),
-        Access::Private => ("private", "language", name.to_owned()),
-    };
-    VisibilityDetail {
-        basis: basis.to_owned(),
-        kind: kind.to_owned(),
-        spelling,
-    }
-}
-
-fn detail(def: &Definition) -> VisibilityDetail {
-    visibility_detail(&def.access, &def.name)
 }
 
 /// The member receipts of a class-like definition. Method inventories stay partial because another
@@ -180,14 +162,7 @@ fn fact(
 }
 
 pub(crate) fn id(module: &str, qualified: &str, def: &Definition) -> String {
-    let site = &def.site;
-    let parts = [
-        Part::Text(module),
-        Part::Text(qualified),
-        Part::Number(site.line),
-        Part::Number(site.column),
-    ];
-    stable_id("RSDEF", &parts)
+    site_id(module, qualified, &def.site)
 }
 
 impl Builder {
@@ -207,6 +182,14 @@ impl Builder {
                     .map(|at| id(&module.module, &at.qualified, def))
             })
             .collect();
+        let parents = defs
+            .iter()
+            .zip(&places)
+            .zip(&ids)
+            .filter_map(|((def, place), id)| {
+                Some((def, place.as_ref()?.qualified.as_str(), id.as_deref()?))
+            });
+        self.closure_symbols(module, parents);
         let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
         for found in places.iter().flatten() {
             *counts.entry(found.qualified.as_str()).or_default() += 1;
@@ -235,7 +218,7 @@ impl Builder {
                 parent: holder.map(|held| held.qualified.clone()),
                 lexical_parent_id: lexical.map(FactId::new),
                 unique: counts.get(at.qualified.as_str()) == Some(&1),
-                visibility: detail(def),
+                visibility: visibility_detail(&def.access, &def.name),
             };
             let signature = def
                 .signature
@@ -256,16 +239,8 @@ impl Builder {
             {
                 self.write_signature(&module.rel, signature, call);
             }
-            self.symbols.push(Record {
-                id: FactId::new(identity.as_str()),
-                evidence_class: EvidenceClass::Fact,
-                area: Area::Source,
-                title: format!("{} declaration", at.qualified),
-                subjects: vec![at.qualified.clone()],
-                evidence_ids: vec![EvidenceId::new(evidence)],
-                fact_ids: Vec::new(),
-                data,
-            });
+            let id = FactId::new(identity.as_str());
+            self.declaration(id, &at.qualified, evidence, data);
         }
     }
 
@@ -276,7 +251,7 @@ impl Builder {
         def: &Definition,
     ) -> Vec<AttributeDeclaration> {
         if def.form == Form::Enum {
-            let vis = detail(def);
+            let vis = visibility_detail(&def.access, &def.name);
             return def
                 .variants
                 .iter()
@@ -448,7 +423,7 @@ impl Builder {
                 signature: None,
             };
             let qualified = item_name(&module.module, &def);
-            let mut visibility = detail(&def);
+            let mut visibility = visibility_detail(&def.access, &def.name);
             if !named {
                 visibility.basis = "macro_call".to_owned();
                 visibility.spelling = format!("{}!", call.name);
