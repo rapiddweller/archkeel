@@ -112,9 +112,15 @@ class _ActiveSession(SnapshotSession):
         self.mode = mode
         self.config = config
         self.binary = binary
+        self._rescan_seq = 0
 
     def has_rescan_recipe(self) -> bool:
         return self.startup is not None or self.can_rescan()
+
+    def run_rescan(self) -> Path:
+        path = super().run_rescan()
+        self._rescan_seq += 1
+        return path
 
 
 def _session_of(source: Path | _Session) -> _Session:
@@ -139,7 +145,8 @@ def _rescan_summary(
     fingerprint: Callable[[], FingerprintResult] | None,
     cache: ProjectionCache,
 ) -> Row:
-    current, digests = unpack_fingerprint(fingerprint)
+    current, digests, checked_at = unpack_fingerprint(fingerprint, include_checked_at=True)
+    checked = {"freshness_checked_at": checked_at} if checked_at is not None else {}
     verdict_row = query(current_path, root, "verdict", {}, current=current, digests=digests)
     ver_answer = query(
         current_path,
@@ -169,6 +176,7 @@ def _rescan_summary(
             "findings_count": published.get("findings_count"),
             "gaps_count": published.get("gaps_count"),
             "freshness": ver_answer.get("freshness"),
+            **checked,
             "kind": ver_answer.get("kind"),
             "authorized": False,
         }
@@ -188,6 +196,7 @@ def _rescan_summary(
         "findings_count": None,
         "gaps_count": None,
         "freshness": ver_answer.get("freshness"),
+        **checked,
         "kind": kind,
         "authorized": False,
     }
@@ -349,9 +358,13 @@ def _pinned_session(
     config: str | None,
 ) -> tuple[_Session, Callable[[], FingerprintResult]]:
     active = _ActiveSession(snapshot, mode=_Mode.PINNED_SNAPSHOT, config=config)
+    checked_once = False
 
     def pinned_fingerprint() -> FingerprintResult:
-        return snapshot_identity(active.current().path, root, config=config)
+        nonlocal checked_once
+        result = snapshot_identity(active.current().path, root, config=config, cached=checked_once)
+        checked_once = True
+        return result
 
     return active, pinned_fingerprint
 
@@ -403,7 +416,15 @@ def _live_session(
     else:
         initialize(lease)
 
+    checked_seq = 0
+
     def fingerprint() -> FingerprintResult:
-        return snapshot_identity(active.current().path, project.path, binary, config=config)
+        nonlocal checked_seq
+        seq = active._rescan_seq
+        result = snapshot_identity(
+            active.current().path, project.path, binary, config=config, cached=seq == checked_seq
+        )
+        checked_seq = seq
+        return result
 
     return active, project.path, fingerprint

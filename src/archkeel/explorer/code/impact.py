@@ -133,13 +133,22 @@ class _CodeAnalysis:
         self._comparison: dict[str, tuple[str, str, Path]] = {}
         self._active: tuple[SnapshotIdentity, Path] | None = None
         self._lease = ExitStack()
+        self.freshness_checked_at: str | None = None
 
     def close(self) -> None:
         """Release the active code index with the MCP connection."""
         self._lease.close()
 
-    def _identity(self) -> SnapshotIdentity:
-        identity = current_identity(self.project, self.binary, discovery=True, system=self.system)
+    def _identity(self, *, cached: bool = False) -> SnapshotIdentity:
+        identity, checked_at = current_identity(
+            self.project,
+            self.binary,
+            discovery=True,
+            system=self.system,
+            cached=cached,
+            include_checked_at=True,
+        )
+        self.freshness_checked_at = checked_at
         if identity is None:
             raise ValueError("cannot establish the current source identity")
         return identity
@@ -170,7 +179,7 @@ class _CodeAnalysis:
 
     def current(self, identity: SnapshotIdentity | None = None) -> Path:
         """Reuse only an index whose inputs still match the selected worktree."""
-        if self._active and self._active[0] == (identity or self._identity()):
+        if self._active and self._active[0] == (identity or self._identity(cached=True)):
             return self._active[1]
         with ExitStack() as lease:
             path, built = prepare_code_index(
@@ -182,6 +191,7 @@ class _CodeAnalysis:
             self._lease = lease.pop_all()
             self._active = built, path
             previous.close()
+            self._identity(cached=True)
             return path
 
     @contextmanager
@@ -307,7 +317,17 @@ class _CodeAnalysis:
                 or self._identity() != _snapshot(b)
             ):
                 raise ValueError("worktree changed during the comparison")
-            return result | metadata | {"mode": mode, "base": left.stem, "target": right.stem}
+            checked = (
+                {"freshness_checked_at": self.freshness_checked_at}
+                if mode not in (_SNAPSHOT, ImpactMode.MR) and self.freshness_checked_at is not None
+                else {}
+            )
+            return (
+                result
+                | metadata
+                | checked
+                | {"mode": mode, "base": left.stem, "target": right.stem}
+            )
 
     def impact(
         self,
@@ -377,4 +397,9 @@ class _CodeAnalysis:
                     }
                     for change in changes
                 )
-            return {"mode": mode, "files": len(changes), "items": rows, **sides}
+            checked = (
+                {"freshness_checked_at": self.freshness_checked_at}
+                if mode != ImpactMode.MR and self.freshness_checked_at is not None
+                else {}
+            )
+            return {"mode": mode, "files": len(changes), "items": rows, **sides, **checked}

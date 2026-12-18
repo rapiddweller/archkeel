@@ -110,15 +110,21 @@ def test_http_mcp_parity_pair_cause_drilldown_and_freshness_fingerprinting(
         running = pool.submit(server.serve_forever)
         try:
             client = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+
+            def _same_reply(left: dict[str, Any], right: dict[str, Any]) -> None:
+                assert isinstance(left.get("freshness_checked_at"), str)
+                assert isinstance(right.get("freshness_checked_at"), str)
+                strip = lambda d: {k: v for k, v in d.items() if k != "freshness_checked_at"}  # noqa: E731
+                assert strip(left) == strip(right)
+
             mcp_rev = registered["relationship_review"](consumer="consumer", provider="provider")
             client.request("GET", "/api/v1/review?consumer=consumer&provider=provider")
-            http_rev = json.loads(client.getresponse().read())
-            assert http_rev == mcp_rev
+            _same_reply(json.loads(client.getresponse().read()), mcp_rev)
 
             mcp_grp = registered["findings"](group_by="pair_cause")
             client.request("GET", "/api/v1/findings?group_by=pair_cause")
             http_grp = json.loads(client.getresponse().read())
-            assert http_grp == mcp_grp
+            _same_reply(http_grp, mcp_grp)
             assert http_grp["total_findings"] == 2 and http_grp["total"] == 2
             g0 = http_grp["items"][0]
             expanded = registered["findings"](
@@ -140,8 +146,9 @@ def test_http_mcp_parity_pair_cause_drilldown_and_freshness_fingerprinting(
             client.request("GET", "/api/v1/review?consumer=consumer&provider=provider")
             stale_http = json.loads(client.getresponse().read())
             assert stale_http["input_freshness"] == "stale"
-            assert stale_http == registered["relationship_review"](
-                consumer="consumer", provider="provider"
+            _same_reply(
+                stale_http,
+                registered["relationship_review"](consumer="consumer", provider="provider"),
             )
         finally:
             server.shutdown()

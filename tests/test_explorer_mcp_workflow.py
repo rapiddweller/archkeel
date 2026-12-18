@@ -231,6 +231,10 @@ def test_live_mcp_session_fail_to_pass_rescan_and_failure_preservation(
     """Exercise FAIL -> edit/fix -> rescan -> PASS and failed-rescan preservation in one session."""
     from contextlib import ExitStack
 
+    from archkeel.explorer.snapshot import core_explorer_identity as identity
+
+    now_mono = [100.0]
+    monkeypatch.setattr(identity, "_monotonic", lambda: now_mono[0])
     root = tmp_path / "live-repo"
     _make_live_repo(root, violated=True)
     cache = tmp_path / "cache"
@@ -263,8 +267,13 @@ def test_live_mcp_session_fail_to_pass_rescan_and_failure_preservation(
 
         # Fix the violation on disk WITHOUT restarting the MCP session.
         (root / "src" / "app" / "a" / "__init__.py").write_text("VALUE = 1\n", encoding="utf-8")
+        within_ttl = server.tools["verdict"]()
+        assert within_ttl["freshness"] == "fresh"
+        assert within_ttl["freshness_checked_at"] == initial_verdict["freshness_checked_at"]
+        now_mono[0] += 2.1
         stale = server.tools["verdict"]()
         assert stale["freshness"] == "stale" and stale["kind"] == "historical"
+        assert stale["freshness_checked_at"] != initial_verdict["freshness_checked_at"]
 
         # Rescan swaps the active snapshot atomically and returns Core-published summary counts.
         rescanned = server.tools["rescan"]()

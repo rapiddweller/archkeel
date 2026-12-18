@@ -12,8 +12,11 @@ import sys
 import time
 from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import TypeAlias
+from threading import Lock, local
+from typing import Literal, TypeAlias, overload
 
 from ...exchange.core_binary import locate_core
 from ...exchange.core_binding import ProjectRoot
@@ -35,14 +38,93 @@ def build_allowed() -> bool:
 
 
 FingerprintResult: TypeAlias = SnapshotIdentity | tuple[SnapshotIdentity, Mapping[str, str]] | None
+_FRESHNESS_TTL_SECONDS = 2.0
+
+
+@dataclass(frozen=True, slots=True)
+class _FreshnessEntry:
+    checked_mono: float
+    checked_at: str
+    revision: str
+    core: str
+    source: str
+    digests: dict[str, str]
+
+
+_FreshnessKey: TypeAlias = tuple[Path, str, Path, bool, bool, bool]
+_FRESHNESS: dict[_FreshnessKey, _FreshnessEntry] = {}
+_freshness_lock = Lock()
+_checked_at_local = local()
+_monotonic: Callable[[], float] = time.monotonic
+
+
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _utc_iso() -> str:
+    return _utc_now().isoformat().replace("+00:00", "Z")
+
+
+def _contract_digest(
+    config: str, core: str, discovery: bool, allow_build: bool, system: bool
+) -> str:
+    return hashlib.sha256(
+        json.dumps([config, core, discovery, allow_build, system]).encode()
+    ).hexdigest()
+
+
+def _freshness_key(
+    project: ProjectRoot,
+    binary: Path,
+    discovery: bool,
+    system: bool,
+    allow_build: bool,
+) -> _FreshnessKey:
+    return (
+        project.path.resolve(),
+        project.config,
+        Path(os.path.abspath(binary)),
+        system,
+        allow_build,
+        discovery and allow_build,
+    )
+
+
+@overload
+def unpack_fingerprint(
+    fingerprint: Callable[[], FingerprintResult] | None,
+) -> tuple[SnapshotIdentity | None, Mapping[str, str] | None]: ...
+
+
+@overload
+def unpack_fingerprint(
+    fingerprint: Callable[[], FingerprintResult] | None,
+    *,
+    include_checked_at: Literal[True],
+) -> tuple[SnapshotIdentity | None, Mapping[str, str] | None, str | None]: ...
 
 
 def unpack_fingerprint(
     fingerprint: Callable[[], FingerprintResult] | None,
-) -> tuple[SnapshotIdentity | None, Mapping[str, str] | None]:
+    *,
+    include_checked_at: bool = False,
+) -> (
+    tuple[SnapshotIdentity | None, Mapping[str, str] | None]
+    | tuple[SnapshotIdentity | None, Mapping[str, str] | None, str | None]
+):
     """Read an optional fingerprint and its optional file digests."""
-    value = fingerprint() if fingerprint else None
-    return value if isinstance(value, tuple) else (value, None)
+    if fingerprint is None:
+        return (None, None, None) if include_checked_at else (None, None)
+    _checked_at_local.value = None
+    value = fingerprint()
+    ident, digests = value if isinstance(value, tuple) else (value, None)
+    if not include_checked_at:
+        return ident, digests
+    checked_at = getattr(_checked_at_local, "value", None)
+    if not isinstance(checked_at, str):
+        checked_at = _utc_iso()
+    return ident, digests, checked_at
 
 
 def _file_digest(file: Path, info: os.stat_result | None = None) -> str:
@@ -117,26 +199,38 @@ def fingerprint(
         ":(exclude).archkeel.draft.json",
     )
     allow_build = build_allowed()
+    key = _freshness_key(project, binary, discovery, system, allow_build)
     known = _DIGESTS
     kept: dict[Path, tuple[Stamp, str]] = {}
-    # Git refreshes its index independently of the content checks. Wait for both before publication.
-    with ThreadPoolExecutor(max_workers=1) as worker:
-        pending = worker.submit(
-            _source_digests, project, inputs, system, discovery and allow_build, known, kept
-        )
-        state = identity(project.path, pathspec=inputs)
-    if state is None:
-        raise CoreError("the Explorer needs a Git work tree with a commit")
-    digests = pending.result()
-    source = hashlib.sha256(json.dumps([state[1], digests], sort_keys=True).encode()).hexdigest()
-    core = _digest_of(binary, binary.lstat(), known, kept)
+    try:
+        # Git refreshes its index independently of content checks. Wait for both before
+        # publication.
+        with ThreadPoolExecutor(max_workers=1) as worker:
+            pending = worker.submit(
+                _source_digests, project, inputs, system, discovery and allow_build, known, kept
+            )
+            state = identity(project.path, pathspec=inputs)
+        if state is None:
+            raise CoreError("the Explorer needs a Git work tree with a commit")
+        digests = pending.result()
+        source = hashlib.sha256(
+            json.dumps([state[1], digests], sort_keys=True).encode()
+        ).hexdigest()
+        core = _digest_of(binary, binary.lstat(), known, kept)
+    except (CoreError, OSError, ValueError):
+        with _freshness_lock:
+            _FRESHNESS.pop(key, None)
+        raise
     # Publish the finished table in one step, so a parallel call never reads a half-built one.
     # Only the files of this call stay, so the table cannot outgrow the work tree.
     _DIGESTS = kept
+    checked_mono = _monotonic()
+    checked_at = _utc_iso()
+    with _freshness_lock:
+        _FRESHNESS[key] = _FreshnessEntry(checked_mono, checked_at, state[0], core, source, digests)
+    _checked_at_local.value = checked_at
     # Include system scope in the identity so a part scan never collides with a full-system scan.
-    contract = hashlib.sha256(
-        json.dumps([project.config, core, discovery, allow_build, system]).encode()
-    ).hexdigest()
+    contract = _contract_digest(project.config, core, discovery, allow_build, system)
     return SnapshotIdentity(state[0], contract, source), digests
 
 
@@ -182,14 +276,79 @@ def _source_digests(
     return digests
 
 
+def _resolve_identity(
+    project: ProjectRoot,
+    binary: Path,
+    *,
+    discovery: bool = False,
+    system: bool = False,
+    cached: bool = False,
+) -> tuple[SnapshotIdentity, dict[str, str], str]:
+    allow_build = build_allowed()
+    key = _freshness_key(project, binary, discovery, system, allow_build)
+    if cached:
+        now_mono = _monotonic()
+        with _freshness_lock:
+            entry = _FRESHNESS.get(key)
+            if entry is not None and now_mono - entry.checked_mono < _FRESHNESS_TTL_SECONDS:
+                contract = _contract_digest(
+                    project.config, entry.core, discovery, allow_build, system
+                )
+                _checked_at_local.value = entry.checked_at
+                return (
+                    SnapshotIdentity(entry.revision, contract, entry.source),
+                    dict(entry.digests),
+                    entry.checked_at,
+                )
+    ident, digests = fingerprint(project, binary, discovery=discovery, system=system)
+    checked_at = getattr(_checked_at_local, "value", None)
+    if not isinstance(checked_at, str):
+        checked_at = _utc_iso()
+    return ident, digests, checked_at
+
+
+@overload
 def current_identity(
-    project: ProjectRoot, binary: Path, *, discovery: bool = False, system: bool = False
-) -> SnapshotIdentity | None:
+    project: ProjectRoot,
+    binary: Path,
+    *,
+    discovery: bool = False,
+    system: bool = False,
+    cached: bool = False,
+) -> SnapshotIdentity | None: ...
+
+
+@overload
+def current_identity(
+    project: ProjectRoot,
+    binary: Path,
+    *,
+    discovery: bool = False,
+    system: bool = False,
+    cached: bool = False,
+    include_checked_at: Literal[True],
+) -> tuple[SnapshotIdentity | None, str | None]: ...
+
+
+def current_identity(
+    project: ProjectRoot,
+    binary: Path,
+    *,
+    discovery: bool = False,
+    system: bool = False,
+    cached: bool = False,
+    include_checked_at: bool = False,
+) -> SnapshotIdentity | None | tuple[SnapshotIdentity | None, str | None]:
     """Recompute the snapshot identity, or make no freshness claim."""
     try:
-        return fingerprint(project, binary, discovery=discovery, system=system)[0]
+        ident, _, checked_at = _resolve_identity(
+            project, binary, discovery=discovery, system=system, cached=cached
+        )
     except (CoreError, OSError, ValueError):
-        return None
+        checked_at = _utc_iso()
+        _checked_at_local.value = checked_at
+        return (None, checked_at) if include_checked_at else None
+    return (ident, checked_at) if include_checked_at else ident
 
 
 def snapshot_identity(
@@ -198,6 +357,7 @@ def snapshot_identity(
     binary: Path | None = None,
     *,
     config: str | None = None,
+    cached: bool = False,
 ) -> tuple[SnapshotIdentity, dict[str, str]] | None:
     """Recompute the identity and file digests from the scan context recorded in `snapshot`.
 
@@ -209,11 +369,17 @@ def snapshot_identity(
         with open_snapshot(snapshot) as db:
             context = read_snapshot_context(db)
         if context is None:
+            _checked_at_local.value = _utc_iso()
             return None
         recorded_config, discovery, system = context
         if config is not None and config != recorded_config:
+            _checked_at_local.value = _utc_iso()
             return None
         project = ProjectRoot.of(root, recorded_config)
-        return fingerprint(project, binary or locate_core(), discovery=discovery, system=system)
+        ident, digests, _ = _resolve_identity(
+            project, binary or locate_core(), discovery=discovery, system=system, cached=cached
+        )
+        return ident, digests
     except (CoreError, OSError, ValueError, sqlite3.Error):
+        _checked_at_local.value = _utc_iso()
         return None
