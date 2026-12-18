@@ -413,8 +413,6 @@ impl Index<'_> {
             return Outcome::Unknown("A conditional glob may not bind the name".to_owned());
         }
         let at = lexical(frame, &glob.scope);
-        let unknown =
-            |why: &str| Outcome::Unknown(format!("A glob import may bring in {}: {why}", names[0]));
         // An empty last name lets the path end at a module (`use yy::*;`, `use crate::*;`).
         let mut target = glob.names.clone();
         target.push(String::new());
@@ -439,10 +437,10 @@ impl Index<'_> {
             }
         }
         match reached {
-            Outcome::Unknown(reason) => unknown(&reason),
+            Outcome::Unknown(reason) => glob_unknown(&names[0], &reason),
             Outcome::Edge(edge) if edge.symbol.as_deref().is_none_or(str::is_empty) => {
                 let Some(target) = self.frames.get(edge.module.as_str()) else {
-                    return unknown("the module of the glob is not in the walk");
+                    return glob_unknown(&names[0], "the module of the glob is not in the walk");
                 };
                 match self.bare(
                     target,
@@ -451,13 +449,11 @@ impl Index<'_> {
                     (hops + 1, origin_crate),
                     true,
                 ) {
-                    Outcome::None => {
-                        self.glob_none(target, &edge, names, (hops, origin_crate), &unknown)
-                    }
+                    Outcome::None => self.glob_none(target, &edge, names, (hops, origin_crate)),
                     found => found,
                 }
             }
-            _ => unknown("its path names no module of the crate"),
+            _ => glob_unknown(&names[0], "its path names no module of the crate"),
         }
     }
 
@@ -467,7 +463,6 @@ impl Index<'_> {
         edge: &Edge,
         names: &[String],
         (hops, origin_crate): (usize, Option<usize>),
-        unknown: &dyn Fn(&str) -> Outcome,
     ) -> Outcome {
         if let Some(origin) = origin_crate {
             let found =
@@ -477,8 +472,15 @@ impl Index<'_> {
             }
         }
         if filled::may_fill(target.module) {
-            return unknown("a macro call at module level of its module may define it");
+            return glob_unknown(
+                &names[0],
+                "a macro call at module level of its module may define it",
+            );
         }
         Outcome::None
     }
+}
+
+fn glob_unknown(name: &str, why: &str) -> Outcome {
+    Outcome::Unknown(format!("A glob import may bring in {name}: {why}"))
 }
