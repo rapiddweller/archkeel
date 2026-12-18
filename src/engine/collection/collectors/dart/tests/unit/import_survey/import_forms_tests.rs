@@ -155,3 +155,74 @@ fn counter_examples_for_language_version_overrides_in_survey() {
         assert!(found.coverage.full_scope);
     }
 }
+
+#[test]
+fn counter_examples_for_directive_uri_and_string_literals_in_survey() {
+    // Non-literal or invalid directive URIs must remain UNKNOWN (never resolved edges or PASS).
+    for (name, src, expected_gap) in [
+        (
+            "simple-interp",
+            "import '$a.dart';\nconst a = 'b';\n",
+            "DartUriNotLiteral",
+        ),
+        (
+            "braced-interp",
+            "import '${a}.dart';\nconst a = 'b';\n",
+            "DartUriNotLiteral",
+        ),
+        (
+            "nested-string-interp",
+            "import '${'foo'}.dart';\n",
+            "DartUriNotLiteral",
+        ),
+        (
+            "second-adjacent-interp",
+            "import 'a' '$b.dart';\nconst b = 'c';\n",
+            "DartUriNotLiteral",
+        ),
+        (
+            "conditional-interp",
+            "import 'stub.dart' if (dart.library.io) '$x.dart';\n",
+            "DartUriNotLiteral",
+        ),
+        (
+            "unknown-escape",
+            "import 'a\\q.dart';\n",
+            "DartUriNotLiteral",
+        ),
+        ("empty-uri", "import '';\n", "DartUnsupportedUri"),
+        ("uppercase-raw", "import R'a$b.dart';\n", "SyntaxError"),
+    ] {
+        let found = surveyed(&[("lib/a.dart", src), ("lib/stub.dart", "const s = 1;\n")]);
+        let gaps = gap_rows(&found);
+        assert!(
+            gaps.contains_key(expected_gap),
+            "{name}: expected {expected_gap}, got {gaps:?}"
+        );
+        assert!(!found.coverage.full_scope, "{name}");
+    }
+
+    // Annotated and comment-separated adjacent literal URIs resolve cleanly without DartUriNotLiteral.
+    for (name, src) in [
+        ("annotated", "@Deprecated('x')\nimport 'b.dart';\n"),
+        ("adjacent-comment", "import /* c */ 'b' '.dart';\n"),
+    ] {
+        let found = surveyed(&[("lib/a.dart", src), ("lib/b.dart", "class B {}\n")]);
+        assert_eq!(edge_rows(&found), ["shop.a import shop.b"], "{name}");
+        assert!(
+            gap_rows(&found).is_empty(),
+            "{name}: {:?}",
+            gap_rows(&found)
+        );
+        assert!(found.coverage.full_scope, "{name}");
+    }
+
+    // Escaped quote inside URI is decoded without triggering DartUriNotLiteral.
+    let escaped = surveyed(&[("lib/a.dart", "import 'a\\'b.dart';\n")]);
+    let escaped_gaps = gap_rows(&escaped);
+    assert!(
+        !escaped_gaps.contains_key("DartUriNotLiteral"),
+        "{escaped_gaps:?}"
+    );
+    assert!(escaped_gaps.contains_key("DartTargetMissing"));
+}

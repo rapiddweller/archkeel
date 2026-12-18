@@ -275,3 +275,79 @@ fn counter_examples_for_language_version_override_and_dart_constructs() {
         assert_eq!(targets.as_slice(), *expected_targets, "{name}");
     }
 }
+
+#[test]
+fn counter_examples_for_tree_sitter_unclosed_comments_and_unicode_utf8() {
+    let mut ts_parser = tree_sitter::Parser::new();
+    ts_parser
+        .set_language(&tree_sitter_dart::LANGUAGE.into())
+        .unwrap();
+
+    // Every unclosed block comment case must fail in tree-sitter-dart itself AND in DartParser.
+    for (name, bytes) in [
+        ("open-at-start", b"/* a".as_slice()),
+        ("nested-unclosed", b"/* /* */"),
+        ("after-raw-string", b"r'\\' /*"),
+        ("after-triple-and-nested", b"'''a''' /* /* */ */ /*"),
+        ("after-strings", b"\"/*\" r\"x\" /*"),
+        ("nested-after-class", b"class A {}\n/* a /* b */\n"),
+        ("trailing-after-expr", b"final x = 1 /* unclosed"),
+        ("after-closed-comment", b"/* ok */ /*"),
+        ("hiding-import", b"class A {} /* import 'b.dart';"),
+    ] {
+        let tree = ts_parser.parse(bytes, None).unwrap();
+        assert!(
+            tree.root_node().has_error(),
+            "tree-sitter-dart must flag {name} as error"
+        );
+        let syntax = parse(bytes);
+        assert!(!syntax.complete, "{name}");
+        assert!(syntax.first_error.is_some(), "{name}");
+        assert!(
+            syntax
+                .concerns
+                .iter()
+                .any(|c| c.kind == ConcernKind::SyntaxError),
+            "{name}: {:?}",
+            syntax.concerns
+        );
+    }
+
+    // Valid Dart interpolation holding `'/*'` and Unicode 15+ code points parse cleanly in tree-sitter.
+    for (name, src) in [
+        (
+            "interpolated-comment-open",
+            "var s = '${'/*'}';\nclass A {}\n",
+        ),
+        ("unicode-15-emoji", "class A { final s = '\u{1fae8}'; }\n"),
+        ("unicode-15-rohingya", "var s = 'x\u{10d40}';\n"),
+    ] {
+        let tree = ts_parser.parse(src.as_bytes(), None).unwrap();
+        assert!(
+            !tree.root_node().has_error(),
+            "tree-sitter-dart must accept valid Dart {name}"
+        );
+    }
+
+    // Invalid UTF-8 bytes in comments or strings must always produce InvalidEncoding.
+    for (name, bytes) in [
+        (
+            "invalid-utf8-comment",
+            b"// \xff\xfe\nclass A {}\n".as_slice(),
+        ),
+        ("invalid-utf8-string", b"var s = '\xff';\n"),
+        ("truncated-utf8", b"class A {}\n\xe2\x82("),
+    ] {
+        let syntax = parse(bytes);
+        assert!(!syntax.complete, "{name}");
+        assert!(syntax.first_error.is_some(), "{name}");
+        assert!(
+            syntax
+                .concerns
+                .iter()
+                .any(|c| c.kind == ConcernKind::InvalidEncoding),
+            "{name}: {:?}",
+            syntax.concerns
+        );
+    }
+}
