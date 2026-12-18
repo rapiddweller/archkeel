@@ -175,11 +175,33 @@ fn a_qualified_order_needs_the_exact_package_or_definition() {
         super::compare_async_return(&order, &promise(imported("billing")), &names),
         C::Differ
     );
-    let names = Names::default().with("shop.Order", Identity::Definition("sales".into()));
+    let order_entity = archkeel_model::testing::symbol_entity("SYM-sales", "sales.Order", true);
+    let names = Names::default().with("shop.Order", Identity::Definition(&order_entity));
     assert!(matches!(
         super::compare(&order, &bound("Models.Order", "Order"), &names),
         C::Unproven(_)
     ));
+    let defined = |id: &str| TypeShape::Named {
+        text: "Models.Order".into(),
+        binding: Binding::Defined {
+            target: "src/sales.ts#Order".into(),
+            definition_id: Some(archkeel_facts::ids::FactId::new(id)),
+        },
+    };
+    assert_eq!(
+        super::compare(&order, &defined("SYM-sales"), &names),
+        C::Same
+    );
+    assert_eq!(
+        super::compare(&order, &defined("SYM-billing"), &names),
+        C::Differ
+    );
+    let un_defined = archkeel_model::testing::symbol_entity("SYM-sales", "sales.Order", false);
+    let un_names = Names::default().with("shop.Order", Identity::Definition(&un_defined));
+    assert_eq!(
+        super::compare(&order, &defined("SYM-sales"), &un_names),
+        C::Differ
+    );
     assert!(matches!(
         compare(&order, &imported("sales")),
         C::Unproven(_)

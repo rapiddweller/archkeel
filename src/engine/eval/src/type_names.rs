@@ -11,25 +11,40 @@
 use std::collections::BTreeMap;
 
 use archkeel_contract::{DeclaredTypeKind, EntityKind};
-use archkeel_model::{Model, SignatureRelation};
+use archkeel_model::{Model, SignatureRelation, SymbolEntity};
 
 /// What a qualified declared type is, as far as the evidence proves it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Identity {
-    /// The id of the one definition that the binding of the declared type names.
-    Definition(String),
+#[derive(Clone, Debug)]
+pub(crate) enum Identity<'m> {
+    /// The one definition that the binding of the declared type names.
+    Definition(&'m SymbolEntity),
     /// `package#Name`, the identity that the contract states for a type of a package.
     Package(String),
     /// The evidence does not prove the identity: the cause.
     Unproven(String),
 }
 
+impl PartialEq for Identity<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            // Each definition borrows from Model's symbol table, so the same binding yields the
+            // same entity reference.
+            (Self::Definition(a), Self::Definition(b)) => std::ptr::eq(*a, *b),
+            (Self::Package(a), Self::Package(b)) => a == b,
+            (Self::Unproven(a), Self::Unproven(b)) => a == b,
+            _ => false,
+        }
+    }
+}
+
+impl Eq for Identity<'_> {}
+
 /// The qualified declared types of one contract, with their identity.
 #[derive(Debug, Default)]
-pub(crate) struct Names(BTreeMap<String, Identity>);
+pub(crate) struct Names<'m>(BTreeMap<String, Identity<'m>>);
 
-impl Names {
-    pub(crate) fn of(model: &Model) -> Self {
+impl<'m> Names<'m> {
+    pub(crate) fn of(model: &'m Model) -> Self {
         let mut names = Names::default();
         for spec in model.declared_types() {
             let qualified = format!("{}.{}", spec.component, spec.name);
@@ -51,7 +66,7 @@ impl Names {
 
     /// `None` for a name without a component: it keeps the comparison by its final name.
     /// A dotted name that no declared type owns has no identity to prove.
-    pub(crate) fn identity(&self, name: &str) -> Option<Identity> {
+    pub(crate) fn identity(&self, name: &str) -> Option<Identity<'m>> {
         match self.0.get(name) {
             Some(identity) => Some(identity.clone()),
             None if name.contains('.') => Some(Identity::Unproven(
@@ -62,13 +77,13 @@ impl Names {
     }
 
     #[cfg(test)]
-    pub(crate) fn with(mut self, name: &str, identity: Identity) -> Self {
+    pub(crate) fn with(mut self, name: &str, identity: Identity<'m>) -> Self {
         self.0.insert(name.to_owned(), identity);
         self
     }
 }
 
-fn definition(model: &Model, binding: Option<&str>) -> Identity {
+fn definition<'m>(model: &'m Model, binding: Option<&str>) -> Identity<'m> {
     let unproven = |cause: &str| Identity::Unproven(cause.to_owned());
     match model.related_declaration(binding) {
         SignatureRelation::Matched(entity) | SignatureRelation::ObservedIncomplete(entity) => {
@@ -80,7 +95,7 @@ fn definition(model: &Model, binding: Option<&str>) -> Identity {
                 | EntityKind::TypeAlias
                     if entity.defined =>
                 {
-                    Identity::Definition(entity.id.clone())
+                    Identity::Definition(entity)
                 }
                 _ => unproven("the binding of the declared type names no type definition"),
             }

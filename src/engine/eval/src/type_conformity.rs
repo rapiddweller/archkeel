@@ -117,7 +117,7 @@ fn binding_analysis<'a>(
 pub(super) fn binding_language<'a>(
     model: &Model,
     binding: Option<&str>,
-    names: &'a Names,
+    names: &'a Names<'a>,
 ) -> Option<Dialect<'a>> {
     let language = match binding_analysis(model, binding)?.language {
         "python" => Language::Python,
@@ -135,7 +135,13 @@ pub(super) fn unmeasured_prefix(model: &Model, binding: Option<&str>) -> String 
     }
 }
 
-pub(super) fn check_into(id: &str, model: &Model, names: &Names, written: bool, check: &mut Check) {
+pub(super) fn check_into(
+    id: &str,
+    model: &Model,
+    names: &Names<'_>,
+    written: bool,
+    check: &mut Check,
+) {
     for spec in model.declared_types() {
         if spec.lifecycle.is_some()
             || (!spec.checks_members()
@@ -167,7 +173,7 @@ pub(super) fn check_into(id: &str, model: &Model, names: &Names, written: bool, 
     }
 }
 
-pub(super) fn constants(id: &str, model: &Model, names: &Names, check: &mut Check) {
+pub(super) fn constants(id: &str, model: &Model, names: &Names<'_>, check: &mut Check) {
     for constant in model.declared_constants() {
         if constant.lifecycle.is_some() {
             continue;
@@ -257,7 +263,7 @@ fn check_methods(methods: &[String], entity: &SymbolEntity, symbols: &Symbols, f
 
 fn check_type(
     model: &Model,
-    names: &Names,
+    names: &Names<'_>,
     spec: &DeclaredTypeSpec,
     relation: &SignatureRelation<'_>,
     written: bool,
@@ -357,7 +363,7 @@ fn check_opaque(entity: &SymbolEntity, symbols: &Symbols, found: &mut Found) {
 
 fn check_constant(
     model: &Model,
-    names: &Names,
+    names: &Names<'_>,
     constant: &DeclaredConstant,
     relation: &SignatureRelation<'_>,
 ) -> Found {

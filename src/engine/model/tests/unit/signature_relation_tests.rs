@@ -273,3 +273,19 @@ fn non_callable_declaration_matches_without_signature() {
     ));
     assert!(super::declaration_symbols(&graph, &mod_name).is_some());
 }
+
+#[test]
+fn entity_has_fact_id_requires_defined_non_empty_match() {
+    use archkeel_facts::ids::FactId;
+
+    let defined = entity("SYM-1", "app.Order", true, true);
+    assert!(defined.has_fact_id(&FactId::new("SYM-1")));
+    assert!(!defined.has_fact_id(&FactId::new("SYM-2")));
+    assert!(!defined.has_fact_id(&FactId::new("")));
+
+    let referenced = entity("SYM-1", "app.Order", true, false);
+    assert!(!referenced.has_fact_id(&FactId::new("SYM-1")));
+
+    let empty = entity("", "app.Empty", true, true);
+    assert!(!empty.has_fact_id(&FactId::new("")));
+}

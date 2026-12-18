@@ -28,7 +28,7 @@ pub(crate) enum Language {
 #[derive(Clone, Copy)]
 pub(crate) struct Dialect<'a> {
     pub(crate) language: Language,
-    pub(crate) names: &'a Names,
+    pub(crate) names: &'a Names<'a>,
 }
 
 /// A declared signature that differs from the measured one, at one place.

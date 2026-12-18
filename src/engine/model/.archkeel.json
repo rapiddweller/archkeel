@@ -282,7 +282,8 @@
             "evidence",
             "literal_type",
             "member_binding_static",
-            "alias_gap"
+            "alias_gap",
+            "has_fact_id"
           ]
         },
         {
@@ -2379,6 +2380,11 @@
           "type": {
             "optional": "bool"
           }
+        }
+      ],
+      "methods": [
+        {
+          "name": "has_fact_id"
         }
       ]
     },

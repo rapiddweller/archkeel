@@ -4,7 +4,17 @@
 
 //! Test builders for the model types whose fields are private. Only the `test-support` feature
 //! compiles this module.
-use crate::{ComponentId, PairGap};
+use archkeel_contract::EntityKind;
+
+use crate::symbols::Entity;
+use crate::{ComponentId, PairGap, SymbolEntity};
+
+/// An observed symbol entity for tests that compare definition identities without a full table.
+pub fn symbol_entity(id: &str, name: &str, defined: bool) -> SymbolEntity {
+    let mut entity = Entity::named(id.to_owned(), EntityKind::Class, name, Vec::new());
+    entity.defined = defined;
+    entity
+}
 
 /// An observed pair gap between two modules, with no owners and no flags.
 pub fn pair_gap(source: &str, target: &str) -> PairGap {
