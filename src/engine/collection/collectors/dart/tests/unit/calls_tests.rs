@@ -129,16 +129,22 @@ fn a_module_is_not_a_caller_from_another_library() {
         ("lib/a/b.dart", "final x = DateTime.now();"),
         ("lib/a/b2.dart", "void f() { print(2); }"),
     ]);
-    let mut callers = std::collections::HashMap::new();
-    for section in &reply.facts.sections {
-        if let Section::Symbols(rows) = section {
-            for row in rows {
-                if let SymbolFact::Function(data) | SymbolFact::Method(data) = row.payload() {
-                    callers.insert(row.fact_id(), &data.source_file);
-                }
+    let callers: std::collections::HashMap<_, _> = reply
+        .facts
+        .sections
+        .iter()
+        .filter_map(|section| match section {
+            Section::Symbols(rows) => Some(rows),
+            _ => None,
+        })
+        .flatten()
+        .filter_map(|row| match row.payload() {
+            SymbolFact::Function(data) | SymbolFact::Method(data) => {
+                Some((row.fact_id(), &data.source_file))
             }
-        }
-    }
+            _ => None,
+        })
+        .collect();
     let mut checked = Vec::new();
     for section in &reply.facts.sections {
         let Section::Calls(rows) = section else {
@@ -153,10 +159,11 @@ fn a_module_is_not_a_caller_from_another_library() {
                 assert_eq!(data.source_definition_id, Nullable::Absent);
             } else {
                 assert_eq!(data.source_scope, "shop.a.b2.f");
-                let Nullable::Value(id) = &data.source_definition_id else {
-                    panic!("missing lexical caller");
+                let caller_file = match &data.source_definition_id {
+                    Nullable::Value(id) => callers.get(id).copied(),
+                    Nullable::Absent | Nullable::Null => None,
                 };
-                assert_eq!(callers[id], &data.source_file);
+                assert_eq!(caller_file, Some(&data.source_file));
             }
             checked.push(data.expression.as_str());
         }
