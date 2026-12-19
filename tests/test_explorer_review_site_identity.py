@@ -311,9 +311,7 @@ def test_rust_imports_never_replace_missing_eval_accesses(native_schema: str) ->
         "binding": "pkg:first",
         "relation_id": "I",
     }
-    sites, imports = _written_accesses(
-        db, ReviewSites([raw], set(), None, frozenset({"a"})), [], []
-    )
+    sites, imports = _written_accesses(db, ReviewSites([raw], {}, None, frozenset({"a"})), [], [])
     assert sites == []
     assert imports == [raw]
 
@@ -337,4 +335,4 @@ def test_conflicting_written_bindings_are_rejected_in_both_orders(native_schema:
     other = row | {"observed_binding": "pkg:second"}
     for rows in ([row, other], [other, row]):
         with pytest.raises(ValueError, match="conflicting bindings"):
-            _written_accesses(db, ReviewSites([], set(), None, frozenset({"a"})), rows, [])
+            _written_accesses(db, ReviewSites([], {}, None, frozenset({"a"})), rows, [])

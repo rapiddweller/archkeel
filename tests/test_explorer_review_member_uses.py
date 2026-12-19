@@ -195,6 +195,14 @@ def test_real_core_unused_required_grant_is_no_missing_port(
         digests=digests,
     )
     assert [f["requires_cause"] for f in review["findings"]] == [{"kind": "unused_required_grant"}]
+    verdict = query(snap, root, "verification", {}, current=current, digests=digests)
+    (finding,) = [
+        f
+        for f in verdict["verification"]["findings"]
+        if f.get("requires_cause") == {"kind": "unused_required_grant"}
+    ]
+    assert finding["observed_binding"] is None
+    assert finding["contract_declaration"] == "component:consumer#requires.provider"
     assert review["findings"][0]["guidance"] == (
         "The grant `requires.provider` of the component `consumer` is required, but no use was "
         "observed. Use it, or drop `obligation`."

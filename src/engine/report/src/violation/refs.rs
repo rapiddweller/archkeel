@@ -34,7 +34,7 @@ pub(super) fn of(
             target_component,
             ..
         } => (
-            Some(binding_of(cited.target_module(), symbol.as_deref())),
+            (!cited.possible()).then(|| binding_of(cited.target_module(), symbol.as_deref())),
             cause.has_grant().then(|| {
                 format!(
                     "component:{}#requires.{}",

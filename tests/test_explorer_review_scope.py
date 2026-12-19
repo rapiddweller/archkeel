@@ -66,6 +66,101 @@ def test_review_checks_each_selector_before_reporting_empty(snapshot: Path, tmp_
     assert partial["truncated"] is False
 
 
+def test_provider_without_accesses_keeps_its_own_gaps(snapshot: Path, tmp_path: Path) -> None:
+    with sqlite3.connect(snapshot) as db:
+        db.execute("DELETE FROM gap")
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,?,?,'{}')",
+            [
+                ("component:api", "api", "component", "system"),
+                ("component:api_client", "api_client", "component", "system"),
+                ("module:client", "other.api_client", "module", "component:api_client"),
+            ],
+        )
+        db.executemany(
+            "INSERT INTO gap(id,kind,subject,reason,body_json) VALUES (?,'example',?,'gap',?)",
+            [
+                (key, subject, json.dumps({"subjects": [subject]}))
+                for key, subject in [
+                    ("client", "other.api_client"),
+                    ("consumer", "component:consumer"),
+                    ("module", "app.consumer.use"),
+                    ("unknown", "unassigned"),
+                ]
+            ],
+        )
+    for args, expected in [
+        ({"provider": "api"}, set()),
+        ({"component": "api"}, set()),
+        ({"provider": "api_client"}, {"client"}),
+        ({"provider": "consumer"}, {"consumer", "module"}),
+        ({}, {"client", "consumer", "module", "unknown"}),
+    ]:
+        full = query(snapshot, tmp_path, "relationship_review", args)
+        compact = query(snapshot, tmp_path, "relationship_review", args | {"compact": True})
+        if args:
+            assert full["counts"]["underlying_sites"] == compact["counts"]["underlying_sites"] == 0
+        assert {gap["gap_row_id"] for gap in full["coverage_gaps"]} == expected
+        assert full["coverage_gap_count"] == compact["coverage_gap_count"] == len(expected)
+        assert full["unattributed_gap_count"] == compact["unattributed_gap_count"] == 1
+
+
+@pytest.mark.parametrize(
+    "parts,path,published,expected",
+    [
+        (("native",), "src/input.rs", None, "native"),
+        (("native", "other"), "src/input.rs", None, None),
+        (("native", "other"), "src/input.rs", "other", "other"),
+        (("native",), "src/app/provider/api.py", None, None),
+    ],
+)
+def test_written_access_uses_only_an_unambiguous_source_part(
+    snapshot: Path,
+    tmp_path: Path,
+    parts: tuple[str, ...],
+    path: str,
+    published: str | None,
+    expected: str | None,
+) -> None:
+    evidence = {"evidence": ["EVD-1"], "locations": [{"path": path, "line": 2}]}
+    if published is not None:
+        evidence["part"] = published
+    with sqlite3.connect(snapshot) as db:
+        db.execute(
+            "INSERT INTO element(id,name,kind,parent,body) VALUES "
+            "('component:reader','reader','component','system','{}')"
+        )
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,path,part,language,body) "
+            "VALUES (?,'reader.input','module','component:reader','src/input.rs',?,'rust','{}')",
+            [(f"module:{p}", p) for p in parts],
+        )
+        db.execute("UPDATE element SET part='other' WHERE path='src/app/provider/api.py'")
+        db.execute(
+            "INSERT INTO access_conformance(rule,source_component,target_component,verdict,"
+            "fact_id,observed_binding,evidence_json) VALUES "
+            "('REQUIRES','reader','provider','covered','SITE-1','lib:run',?)",
+            (json.dumps(evidence),),
+        )
+        db.executemany(
+            "INSERT INTO gap(id,kind,part,subject,reason,body_json) "
+            "VALUES (?,'example',?,'','gap',?)",
+            [(p, p, '{"evidence_ids":["EVD-1"]}') for p in ("native", "other")],
+        )
+    args = {"consumer": "reader", "provider": "provider"}
+    for compact in (False, True):
+        review = query(snapshot, tmp_path, "relationship_review", args | {"compact": compact})
+        (site,) = review["observed_accesses"]
+        assert site["kind"] == "written_access"
+        assert site.get("part") == expected
+        if expected is None:
+            assert review["coverage_gap_count"] == 0
+            assert review["unattributed_gap_count"] >= 2
+        else:
+            assert site["condition"] == "undecided" and site["gap_ids"] == [expected]
+            assert review["coverage_gap_count"] == 1
+
+
 def test_review_scope_rejects_conflicts_and_keeps_raw_imports_secondary(
     snapshot: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -73,8 +168,8 @@ def test_review_scope_rejects_conflicts_and_keeps_raw_imports_secondary(
     from archkeel.explorer.review.sites import ReviewSites
 
     raw = {"source_component": "consumer", "target_component": "provider", "kind": "import"}
-    sites = ReviewSites([raw], set(), None, frozenset({"consumer"}))
-    monkeypatch.setattr(explorer_review, "_collect_sites", lambda *args: sites)
+    sites = ReviewSites([raw], {}, None, frozenset({"consumer"}))
+    monkeypatch.setattr(explorer_review, "_collect_sites", lambda *args, components: sites)
     monkeypatch.setattr(explorer_review, "_scoped_findings", lambda *args: [])
     selection = explorer_review._ReviewScope("", "", "", None, False, "", "", True, False)
     identity = {"verification_mode": "current", "verification_evidence_present": False}

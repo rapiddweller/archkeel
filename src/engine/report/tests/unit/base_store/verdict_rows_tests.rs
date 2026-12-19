@@ -146,6 +146,28 @@ fn target_holds_link_only_unambiguous_part_qualified_evidence() {
 }
 
 #[test]
+fn scope_inventory_keeps_all_causes_and_its_own_completeness() {
+    for (second, complete) in [("B", true), ("C", true), ("C", false)] {
+        let doc = json!({
+            "verification": {"status": "UNKNOWN", "scope": "first gap", "findings": []},
+            "topology": {},
+            "scope_holds": {"INVENTORY": {"complete": complete, "count": 2, "holds": [
+                {"kind": "other", "cause": "first gap"},
+                {"kind": "scoped_gaps", "id": second, "cause": "second gap",
+                 "link": {"kind": "door", "rule": "PRIVATE"}}
+            ]}}
+        });
+        let tables =
+            build_verification_tables(doc.as_object().unwrap(), &BaseStoreContext::default())
+                .unwrap();
+        let summary = tables.verification_summary.unwrap();
+        assert_eq!(summary.scope_holds, Some(false));
+        let view: Value = serde_json::from_str(&summary.verdict_view_json.unwrap()).unwrap();
+        assert_eq!(view["published"]["scope_holds"], doc["scope_holds"]);
+    }
+}
+
+#[test]
 fn truncated_target_holds_keep_their_total_without_a_delivered_item() {
     let doc = json!({
         "verification": {"status": "UNKNOWN", "findings": []},

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from typing import Any, NamedTuple, cast
+from typing import Any, NamedTuple
 
 from ...exchange.core_evidence import Location
 from ...exchange.core_topology import TargetEvidence, TargetHold, TargetHolds
@@ -98,7 +98,7 @@ def target_row(db: sqlite3.Connection, hold: TargetHold) -> Row:
 
 # A list of the published result is paged. The names are read from the result, so a list that the
 # core adds is paged at once. Nested objects whose list member grows with the run are listed here.
-_NESTED = (("missing_packages", "packages"), ("access_conformance", "items"))
+_NESTED = (("missing_packages", "packages"),)
 
 
 def result_slots(published: Row) -> list[tuple[str, str | None]]:
@@ -111,6 +111,10 @@ def result_slots(published: Row) -> list[tuple[str, str | None]]:
         for name, member in _NESTED
         if isinstance(nested := published.get(name), dict) and isinstance(nested.get(member), list)
     ]
+    if isinstance(inventories := published.get("scope_holds"), dict):
+        for rule, inventory in inventories.items():
+            if isinstance(inventory, dict) and isinstance(inventory.get("holds"), list):
+                found.append(("scope_holds", rule))
     return found
 
 
@@ -158,9 +162,13 @@ def read_rule_premises(db: sqlite3.Connection) -> dict[str, list[Row]]:
 
 
 def read_access_rows(
-    db: sqlite3.Connection, where: str = "1=1", params: list[str] | tuple[str, ...] = ()
+    db: sqlite3.Connection,
+    where: str = "1=1",
+    params: list[str] | tuple[str, ...] = (),
+    *,
+    page: range | None = None,
 ) -> list[Row]:
-    """Read typed `access_conformance` rows as canonical dicts."""
+    """Read access decisions in publication order, optionally for a single page."""
     keys = (
         "rule",
         "source_component",
@@ -173,12 +181,16 @@ def read_access_rows(
         "reason",
     )
     out: list[Row] = []
-    for r in db.execute(
+    query = (
         "SELECT rule, source_component, target_component, verdict, fact_id, "
         "observed_binding, contract_declaration, granted_operation, reason, evidence_json "
-        f"FROM access_conformance WHERE {where} ORDER BY id",
-        params,
-    ):
+        f"FROM access_conformance WHERE {where} ORDER BY id"
+    )
+    bindings: tuple[str | int, ...] = tuple(params)
+    if page is not None:
+        query += " LIMIT ? OFFSET ?"
+        bindings += (len(page), page.start)
+    for r in db.execute(query, bindings):
         parsed = json.loads(r[-1] or "[]")
         base = dict(zip(keys, r[:-1], strict=True))
         if isinstance(parsed, dict):
@@ -257,6 +269,11 @@ def read_gaps(db: sqlite3.Connection) -> list[Row]:
 def result_rows(published: Row, slot: tuple[str, str | None]) -> list[Any]:
     """Read the rows at a published result slot."""
     name, member = slot
-    return cast(
-        "list[Any]", published[name] if member is None else cast("Row", published[name])[member]
-    )
+    rows = published[name]
+    if member is not None and isinstance(rows, dict):
+        rows = rows[member]
+        if name == "scope_holds" and isinstance(rows, dict):
+            rows = rows["holds"]
+    if not isinstance(rows, list):
+        raise ValueError(f"invalid verification list {name}")
+    return rows

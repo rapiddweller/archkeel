@@ -90,6 +90,10 @@ pub(super) fn build_verdict_view(
                 published.insert(key.to_owned(), val.clone());
             }
         }
+        // The inventory describes why scope is open. Its completeness is independent of scope.
+        if let Some(inventory) = doc.get("scope_holds") {
+            published.insert("scope_holds".to_owned(), inventory.clone());
+        }
         if !published.is_empty() {
             obj.insert("published".to_owned(), Value::Object(published));
         }

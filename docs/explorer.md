@@ -503,8 +503,16 @@ The read tools `contract_read` and `contract_revision` still read the live
 worktree. In writable sessions, inspect `contract_edit_schema(op="add_grant")`
 for the nested request fields. The Writer decides whether an edit is valid.
 
+In `verification()`, `scope` describes the verified scope. When available,
+`scope_holds` lists the reasons per rule. Follow `next_cursor` for more rows.
+A complete list of reasons can describe an open scope. An absent inventory
+gives no count. `excluded_sources` lists the paths outside the scan.
+
 Start a boundary review with
 `relationship_review(consumer="orders", provider="store", compact=True)`.
+Use `coverage_gap_count` for gaps linked to the selection. Check
+`unattributed_gap_count` for gaps that lack a known owner or matching site.
+The project count includes those gaps. A scoped count can omit them.
 An unknown component gives an error. Check `coverage`, `missing_topology_components`
 and `freshness` before interpreting an empty page. Compare the provider's
 public module names with the recorded target modules and paths. Keep each
@@ -627,6 +635,9 @@ can supply excerpts. Temporary comparison sources expire after the scan.
 Use `check_index_coverage(paths=["src/app.py"], scopes=["tests"])` to check
 individual files and directories. Omit both filters to list the inventory.
 Check `status`, `reason`, `unlinked_calls`, `gap_count` and `unlocated_gaps`.
+In the call inventory, each entry in `call_coverage_limitations` gives the
+project part and the reason. Check `call_coverage_limitations_total` and
+`call_coverage_limitations_truncated` before using an empty list.
 A file can have no definitions and still have a complete observation.
 Use `search_code(pattern="return ", file_pattern="*.py", context=2)` for
 case-sensitive text search. Set `regex=true` to use a regular expression.

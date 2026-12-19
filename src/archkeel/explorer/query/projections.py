@@ -18,7 +18,6 @@ from ..records.locations import Row
 from ..review.engineering import EngineeringPages
 from ..verification.projection import (
     VerificationProjection,
-    read_access_rows,
     read_gaps,
     read_target_holds,
 )
@@ -169,32 +168,30 @@ def _load_verification_projection(db: sqlite3.Connection) -> VerificationProject
         "dirty": (bool(meta[2]) if meta[2] is not None else None) if meta else None,
         "git_head": str(meta[1]) if meta and meta[1] is not None else None,
     }
-    rules, raw_findings, windows, unknowns, extra_blobs = (
-        [json.loads(b) for (b,) in rows if b]
-        for rows in (
-            db.execute("SELECT body_json FROM rule_verdict ORDER BY id"),
-            db.execute("SELECT body_json FROM violation ORDER BY id"),
-            db.execute("SELECT body_json FROM verification_window ORDER BY rule, id"),
-            db.execute("SELECT body_json FROM gap WHERE kind='rule_unknown' ORDER BY id"),
-            [(verdict_view_json,), (missing_pkgs_json,)],
-        )
+    raw_findings = (
+        json.loads(body)
+        for (body,) in db.execute("SELECT body_json FROM violation ORDER BY id")
+        if body
     )
     findings = [
         {k: v for k, v in f.items() if k not in ("basis", "subject", "components", "at")}
         for f in raw_findings
         if isinstance(f, dict)
     ]
-    view_obj = extra_blobs[0] if verdict_view_json and extra_blobs else {}
+    view_obj = json.loads(verdict_view_json) if verdict_view_json else {}
     saved_pub = view_obj.get("published") if isinstance(view_obj, dict) else None
     extra_pub: Row = dict(saved_pub) if isinstance(saved_pub, dict) else {}
     gaps = extra_pub.pop("gaps", None)
     if not isinstance(gaps, list):
         gaps = read_gaps(db)
     _link_diagnostics(gaps)
-    pub_rules = extra_pub.pop("rules", None)
-    pub_unknown = extra_pub.pop("unknown", None)
-    pub_windows = extra_pub.pop("windows", None)
-    access_items = [{k: v for k, v in a.items() if k != "locations"} for a in read_access_rows(db)]
+
+    def section(key: str, statement: str) -> list[Row]:
+        rows = extra_pub.pop(key, None)
+        if isinstance(rows, list):
+            return rows
+        return [json.loads(body) for (body,) in db.execute(statement) if body]
+
     excluded = [str(r[0]) for r in db.execute("SELECT path FROM excluded ORDER BY path")]
     cov_parts = [
         {"part": p or None, "states": {"source": s, "source_calls": c, "windows": w}}
@@ -217,17 +214,20 @@ def _load_verification_projection(db: sqlite3.Connection) -> VerificationProject
             "UNKNOWN": int(c_unknown or 0),
             "CONDITIONAL_PASS": int(c_cp or 0),
         },
-        "rules": pub_rules if isinstance(pub_rules, list) else rules,
+        "rules": section("rules", "SELECT body_json FROM rule_verdict ORDER BY id"),
         "findings": findings,
         "findings_count": int(findings_count or 0),
         "gaps": gaps,
         "gaps_count": int(gaps_count or 0),
-        "unknown": pub_unknown if isinstance(pub_unknown, list) else unknowns,
-        "windows": pub_windows if isinstance(pub_windows, list) else windows,
+        "unknown": section(
+            "unknown", "SELECT body_json FROM gap WHERE kind='rule_unknown' ORDER BY id"
+        ),
+        "windows": section(
+            "windows", "SELECT body_json FROM verification_window ORDER BY rule, id"
+        ),
         "excluded_sources": excluded,
-        "access_conformance": {"items": access_items},
         "coverage": extra_pub.get("coverage", cov_parts),
-        "missing_packages": extra_blobs[-1] if missing_pkgs_json else None,
+        "missing_packages": json.loads(missing_pkgs_json) if missing_pkgs_json else None,
     }
     if declared_rules is not None:
         published["declared_rules_count"] = int(declared_rules)

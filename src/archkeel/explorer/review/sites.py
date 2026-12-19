@@ -10,15 +10,12 @@ import sqlite3
 from collections import Counter
 from collections.abc import Mapping
 from itertools import chain
-from typing import Literal, NamedTuple, TypedDict
+from typing import Literal, NamedTuple, TypedDict, TypeVar
 
 from ..records.definitions import definition_evidence
 from ..records.locations import Direction, Row, indexed_location_reference, relation_evidence_items
 from ..records.ownership import element_owners, owned_elements
-from ..records.rows import (
-    record_key,
-    site_locations,
-)
+from ..records.rows import record_key, site_locations
 from ..verification.finding import dict_list, str_list
 
 
@@ -177,7 +174,7 @@ def _site_rows(
 ) -> list[tuple[object, ...]]:
     ep_clauses, ep_qp = _endpoint_clauses(c_owned, p_owned, k_owned, direction, scope_only, True)
     where = " AND ".join([f"kind IN ({','.join('?' * len(_SITE_KINDS))})", *ep_clauses])
-    cols = "id,source,target,kind,resolution,fact_id,source_name,target_name,body"
+    cols = "id,source,target,kind,part,resolution,fact_id,source_name,target_name,body"
     rows = db.execute(
         f"SELECT {cols} FROM relation WHERE {where} ORDER BY id",
         [*_SITE_KINDS, *ep_qp],
@@ -225,13 +222,23 @@ def _resolve_target_mod(
     return body.get("target_name")
 
 
+_Key = TypeVar("_Key")
+
+
+def _record_unique(index: dict[_Key, str | None], key: _Key, value: str | None) -> None:
+    """Keep ambiguous identities unresolved even when a later row repeats one value."""
+    if index.setdefault(key, value) != value:
+        index[key] = None
+
+
 class ReviewSites(NamedTuple):
     """The access sites and modules selected for review."""
 
     accesses: list[Row]
-    source_modules: set[str]
+    subject_owners: Mapping[tuple[str | None, str], str | None]
     provider_modules: set[str] | None
     rust: frozenset[str] = frozenset()
+    source_parts: Mapping[tuple[str, str], str | None] | None = None
 
 
 def _collect_sites(
@@ -243,13 +250,15 @@ def _collect_sites(
     component: str,
     direction: Direction | None,
     scope_only: bool,
+    *,
+    components: Mapping[str, Row],
 ) -> ReviewSites:
     mod_rows = db.execute(
         "SELECT id,name,parent,path,part,language FROM element WHERE kind='module'"
     ).fetchall()
     module_paths = {str(mid): path for mid, _, _, path, _, _ in mod_rows}
     module_ids = set(module_paths)
-    module_owners = element_owners(db, module_ids, comp_names)
+    owners = element_owners(db, module_ids, comp_names)
     groups: dict[tuple[str, str], list[tuple[str, object, object]]] = {}
     for mid, name, parent, path, part, _ in mod_rows:
         if path:
@@ -260,14 +269,14 @@ def _collect_sites(
             continue
         group = groups[(name, path)]
         matches = [
-            module_owners[other]
+            owners[other]
             for other, _, other_part in group
-            if other in module_owners and (other_part == part or other_part is None)
+            if other in owners and (other_part == part or other_part is None)
         ]
         twins = [row for row in group if row[2]]
         if len(matches) == 1 and (
             len(twins) == 1
-            or any(other_part == part and other in module_owners for other, _, other_part in group)
+            or any(other_part == part and other in owners for other, _, other_part in group)
         ):
             aliases[str(mid)] = matches[0]
     c_owned, p_owned, k_owned = (
@@ -277,12 +286,9 @@ def _collect_sites(
     for owned, name in ((c_owned, consumer), (p_owned, provider), (k_owned, component)):
         owned.update(owned_elements(db, [key for key, owner in aliases.items() if owner == name]))
     if (consumer and not c_owned) or (provider and not p_owned) or (component and not k_owned):
-        return ReviewSites([], set(), None)
+        return ReviewSites([], {}, None)
     rows = _site_rows(db, c_owned, p_owned, k_owned, direction, scope_only)
-    elem_ids = {ep for row in rows for ep in (row[1], row[2]) if isinstance(ep, str)} | {
-        str(row[0]) for row in mod_rows
-    }
-    owners = module_owners
+    elem_ids = module_ids | {ep for row in rows for ep in row[1:3] if isinstance(ep, str)}
     owners.update(element_owners(db, elem_ids - module_ids, comp_names))
     alias_rows = db.execute(
         "WITH RECURSIVE owned(id,owner) AS ("
@@ -292,22 +298,29 @@ def _collect_sites(
         (json.dumps(aliases),),
     ).fetchall()
     owners.update({str(key): str(owner) for key, owner in alias_rows if key in elem_ids})
-    name_owners: dict[str, set[str | None]] = {}
+    mod_comps: dict[str, str | None] = {}
+    subject_owners: dict[tuple[str | None, str], str | None] = {}
+    source_parts: dict[tuple[str, str], str | None] = {}
     languages: dict[str, set[str | None]] = {}
-    for mid, name, _, _, _, language in mod_rows:
+    for mid, name, _, path, part, language in mod_rows:
         if owner := owners.get(str(mid)):
             languages.setdefault(owner, set()).add(language)
-        name_owners.setdefault(str(name), set()).add(owners.get(str(mid)))
-    mod_comps = {
-        name: owner
-        for name, found in name_owners.items()
-        if len(found) == 1 and (owner := next(iter(found))) is not None
-    }
-    mod_names = sorted(name_owners, key=len, reverse=True)
+            if path:
+                _record_unique(source_parts, (owner, path), part)
+        _record_unique(mod_comps, name, owner)
+        for key in (mid, name):
+            _record_unique(subject_owners, (part, key), owner)
+    for cid, name in comp_names.items():
+        component_part = components[cid].get("part")
+        part = component_part if isinstance(component_part, str) else None
+        for key in (cid, name):
+            _record_unique(subject_owners, (part, key), name)
+    mod_names = sorted(mod_comps, key=len, reverse=True)
     ev_by_rel = relation_evidence_items(db, [str(row[0]) for row in rows])
     bodies: list[tuple[str, str | None, str | None, str, Row]] = []
-    for rid, src, dst, rkind, res, fact_id, source_name, target_name, raw in rows:
+    for rid, src, dst, rkind, part, res, fact_id, source_name, target_name, raw in rows:
         body: Row = json.loads(str(raw)) if raw else {}
+        body["part"] = part
         if res is not None:
             body.setdefault("resolution", res)
         if fact_id is not None:
@@ -337,7 +350,6 @@ def _collect_sites(
         },
     )
     sites: list[Row] = []
-    owned_modules: set[str] = set()
     for rid, src, dst, rkind, body in bodies:
         src_mod = body.get("source_module") or body.get("source_name")
         dst_mod = _resolve_target_mod(dst, body, def_mods, mod_names)
@@ -355,8 +367,6 @@ def _collect_sites(
             continue
         if scope_only and component and (src_comp != component or dst_comp != component):
             continue
-        if isinstance(src_mod, str):
-            owned_modules.add(src_mod)
         targets = str_list(body.get("targets"))
         tname = body.get("target_name") or (targets[0] if targets else None)
         symbol = body.get("symbol")
@@ -379,6 +389,7 @@ def _collect_sites(
         sites.append(
             dict(
                 relation_id=str(rid),
+                part=body["part"],
                 fact_id=body.get("fact_id"),
                 kind=str(rkind),
                 source_component=src_comp,
@@ -404,7 +415,7 @@ def _collect_sites(
         else None
     )
     rust = frozenset(owner for owner, kinds in languages.items() if kinds == {"rust"})
-    return ReviewSites(sites, owned_modules, observed, rust)
+    return ReviewSites(sites, subject_owners, observed, rust, source_parts)
 
 
 def _site_sort_key(site: Row) -> tuple[str, int, int, str, str]:
@@ -460,13 +471,17 @@ def _written_accesses(
                 raise ValueError(f"conflicting bindings for written access {key}")
             continue
         locations = site_locations(row.get("locations"))
+        evidence = str_list(row.get("evidence"))
+        part = row.get("part")
         for place in locations:
             path, line = place["path"], place["line"]
             if isinstance(path, str) and isinstance(line, int):
                 place["reference"] = indexed_location_reference(db, path, line)
-        evidence = str_list(row.get("evidence"))
+                if part is None and observed.source_parts and len(evidence) == len(locations) == 1:
+                    part = observed.source_parts.get((src, path))
         sites[key] = dict(
             relation_id=record_key(WRITTEN_ACCESS, json.dumps(key, separators=(",", ":"))),
+            part=part,
             fact_id=ids[0],
             kind=WRITTEN_ACCESS,
             source_component=src,

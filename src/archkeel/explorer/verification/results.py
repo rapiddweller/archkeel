@@ -23,9 +23,10 @@ from ..records.locations import Row
 from ..records.pages import ANSWER_BYTES, bounded, cursor_scope, fit_page, parse_cursor
 from ..records.rows import record_object
 from ..snapshot.store import SnapshotIdentity
-from .finding import located_finding, with_source_references
+from .finding import located_finding, str_list, with_source_references
 from .projection import (
     VerificationProjection,
+    read_access_rows,
     read_collection_gaps,
     read_rule_premises,
     read_rule_windows,
@@ -65,6 +66,9 @@ def read_verification(
         return {"snapshot": snapshot, "kind": "discovery", "verification": None} | freshness
     row_text, _, part_text = (text_arg(args, "cursor", "0") or "0").partition(":")
     start, offset = int(row_text), int(part_text or 0)
+    # SQLite offsets and row slices use signed 64-bit indices.
+    if not (0 <= start < 2**63 and 0 <= offset < 2**63):
+        raise ValueError("invalid verification cursor")
     limit = number_arg(args, "limit", 25, 200)
     if args.get("gap_order") == "located_first" and isinstance(gaps := published.get("gaps"), list):
         published = published | {
@@ -96,6 +100,11 @@ def read_verification(
         return found
 
     prepared = {slot: rows_of(slot) for slot in slots}
+    # One extra decision tells us if another page exists without loading the complete audit.
+    accesses = read_access_rows(db, page=range(start, stop + 1))
+    prepared["access_conformance", "items"] = [
+        {k: v for k, v in item.items() if k != "locations"} for item in accesses[: stop - start]
+    ]
     big: dict[tuple[str, str | None] | None, str] = {}
 
     def answer(rows: int, size: int = 0) -> Row:
@@ -126,12 +135,19 @@ def read_verification(
                     for row in found
                     if isinstance(row, dict) and isinstance(row.get("rule"), str)
                 )
+            elif name == "scope_holds":
+                inventories = record_object(page[name])
+                page[name] = inventories | {
+                    member: record_object(inventories[member]) | {"holds": found}
+                }
             else:
-                page[name] = record_object(page[name]) | {member: found}
+                page[name] = record_object(page.get(name, {})) | {member: found}
         rest = size and any(len(text) > offset + size for text in big.values())
         taken = start + (1 if size else rows)
-        more = (holds is not None and len(holds.items) > taken) or any(
-            len(result_rows(published, slot)) > taken for slot in slots if slot is not None
+        more = (
+            len(accesses) > taken - start
+            or (holds is not None and len(holds.items) > taken)
+            or any(len(result_rows(published, slot)) > taken for slot in slots if slot is not None)
         )
         return {
             "snapshot": snapshot,
@@ -449,37 +465,28 @@ def grouped_findings(
 
 def scoped_gaps(
     db: sqlite3.Connection,
-    site_ev_ids: set[str],
-    owned_modules: set[str],
-    component: str,
-    consumer: str,
-) -> list[Row]:
-    """Query indexed `gap` rows matching scoped sites, modules, or components."""
-    clauses, params = list[str](), list[str]()
-    if site_ev_ids:
-        clauses.append(
-            "EXISTS (SELECT 1 FROM json_each(body_json,'$.evidence_ids') "
-            "WHERE value IN (SELECT value FROM json_each(?)))"
-        )
-        params.append(json.dumps(sorted(site_ev_ids)))
-    if owned_modules:
-        clauses.append(
-            "EXISTS (SELECT 1 FROM json_each(body_json,'$.subjects') "
-            "WHERE value IN (SELECT value FROM json_each(?)))"
-        )
-        params.append(json.dumps(sorted(owned_modules)))
-    if not clauses:
-        for name in (component, consumer):
-            if name:
-                clauses.append("subject LIKE ?")
-                params.append(f"%{name}%")
-    if not clauses and not (component or consumer):
-        clauses.append("1=1")
-    if not clauses:
-        return []
-    rows = db.execute(
-        f"SELECT id, body_json FROM gap WHERE ({' OR '.join(clauses)}) "
-        "AND kind!='rule_unknown' ORDER BY id",
-        params,
-    )
-    return [json.loads(raw) | {"gap_row_id": str(gid)} for gid, raw in rows]
+    site_ev_ids: set[tuple[str | None, str]],
+    subject_owners: Mapping[tuple[str | None, str], str | None],
+    components: set[str] | None,
+) -> tuple[list[Row], int]:
+    """Only None selects the project. Count gaps without a known owner or selected site."""
+    matches: list[Row] = []
+    unattributed = 0
+    for gid, part, raw in db.execute(
+        "SELECT id, part, body_json FROM gap WHERE kind!='rule_unknown' ORDER BY id"
+    ):
+        gap = record_object(json.loads(raw))
+        # A contract gap's singular subject is a rule name, not a component identity.
+        owners = {
+            owner
+            for subject in str_list(gap.get("subjects"))
+            if (owner := subject_owners.get((part, subject))) is not None
+        }
+        linked = any((part, eid) in site_ev_ids for eid in str_list(gap.get("evidence_ids")))
+        if not owners and not linked:
+            unattributed += 1
+        if components is None or linked or not owners.isdisjoint(components):
+            if part is not None:
+                gap["part"] = part
+            matches.append(gap | {"gap_row_id": str(gid)})
+    return matches, unattributed

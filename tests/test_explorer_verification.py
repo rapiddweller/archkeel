@@ -137,6 +137,7 @@ def _with_verification_rows(scan: Scan, verification: dict[str, object]) -> None
             "gaps",
             "premises",
             "rules",
+            "scope_holds",
             "undecided_accesses",
             "undecided_evidence_ids",
         )

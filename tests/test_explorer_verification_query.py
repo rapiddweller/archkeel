@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from test_explorer_verdict import ENTITIES, EVAL_LINE, _plants, _scan
 
 from archkeel.explorer.query.dispatch import query
@@ -268,6 +269,91 @@ def test_shared_diagnostic_keeps_each_import_path_across_pages(
     assert [r["reason"] for r in found] == [r["reason"] for r in gaps]
     assert [r.get("diagnostic_group") for r in found] == ["a", None, "a", None, None, None]
     assert found[0]["diagnostic_total"] == found[2]["diagnostic_total"] == 2
+
+
+@pytest.mark.parametrize(("second", "complete"), [("B", True), ("C", True), ("C", False)])
+def test_scope_reasons_keep_their_rule_and_inventory_state(
+    tmp_path, native_schema, second, complete
+):
+    from test_explorer_verdict import _rows, _synthetic
+    from test_explorer_verification import _verification_payload, _with_verification_rows
+
+    scan = _synthetic(tmp_path, _rows(tmp_path), native_schema=native_schema)
+    payload = _verification_payload(status="UNKNOWN") | {"scope": "first gap"}
+    _with_verification_rows(scan, payload)
+    assert "scope_holds" not in scan.ask("verification")["verification"]
+    reasons = [
+        {"kind": "other", "cause": "first gap"},
+        {
+            "kind": "scoped_gaps",
+            "id": second,
+            "cause": "second gap",
+            "link": {"kind": "door", "rule": "PRIVATE"},
+        },
+    ]
+    inventory = {"count": 2, "complete": complete, "holds": reasons}
+    _with_verification_rows(scan, payload | {"scope_holds": {"INVENTORY": inventory}})
+    first = scan.ask("verification", limit=1)
+    assert first["next_cursor"] == "1"
+    last = scan.ask("verification", limit=1, cursor=first["next_cursor"])
+    for page, reason in zip((first, last), reasons, strict=True):
+        result = page["verification"]
+        assert result["status"] == "UNKNOWN" and result["scope"] == "first gap"
+        assert result["scope_holds"] == {"INVENTORY": inventory | {"holds": [reason]}}
+    assert last["next_cursor"] is None
+
+
+def test_verification_reads_only_the_requested_access_rows(tmp_path, native_schema):
+    import sqlite3
+
+    from test_explorer_verdict import _rows, _synthetic
+    from test_explorer_verification import _verification_payload, _with_verification_rows
+
+    from archkeel.explorer.query.projections import SnapshotProjections
+    from archkeel.explorer.verification.results import read_verification
+
+    scan = _synthetic(tmp_path, _rows(tmp_path), native_schema=native_schema)
+    _with_verification_rows(scan, _verification_payload(status="UNKNOWN"))
+    seen = []
+
+    def track_access(cursor, row):
+        if any(column[0] == "observed_binding" for column in cursor.description):
+            seen.append(row)
+        return row
+
+    with sqlite3.connect(scan.snapshot) as db:
+        db.executemany(
+            "INSERT INTO access_conformance(rule,source_component,target_component,"
+            "verdict,fact_id,evidence_json) VALUES ('R','A','B','covered',?,'[]')",
+            ((f"site-{i}",) for i in range(10_001)),
+        )
+        db.row_factory = track_access
+        projection = SnapshotProjections().verification(db)
+        for cursor in ("-1", "0:-1", str(2**63), f"0:{2**63}"):
+            with pytest.raises(ValueError, match="invalid verification cursor"):
+                read_verification(
+                    db,
+                    tmp_path,
+                    {"cursor": cursor},
+                    scan.snapshot.stem,
+                    None,
+                    projection=projection,
+                )
+        assert not seen
+        for start, next_cursor in [(0, "1"), (1, "2"), (10_000, None)]:
+            answer = read_verification(
+                db,
+                tmp_path,
+                {"limit": 1, "cursor": str(start)},
+                scan.snapshot.stem,
+                None,
+                projection=projection,
+            )
+            (item,) = answer["verification"]["access_conformance"]["items"]
+            assert item["fact_id"] == f"site-{start}"
+            assert answer["next_cursor"] == next_cursor
+            assert len(seen) <= 2
+            seen.clear()
 
 
 def test_byte_budget_probes_do_not_repeat_source_lookups(
