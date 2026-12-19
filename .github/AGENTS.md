@@ -10,7 +10,7 @@ can skip it; only an aggregate job uses `if: ${{ !cancelled() }}`. No workflow u
 a tag push drafts, a published release uploads (AD-4401), and the platform selection of `native-wheels.yml`:
 with `linux_x86_64_only` (the PR gate) the macOS job skips and the Linux job builds and accepts only the
 manylinux x86_64 wheel (AD-4420); with `main_wheels_only` (main merges, B3) only manylinux x86_64 and
-macOS arm64 run; nightly and release runs leave both false for all five non-Windows wheels (#2911), and the draft fast-check selection (C3): on a draft PR, `area-checks.yml` skips `tests` and `native-compiler` when `draft_fast_only` is true, `pr-gate.yml` skips `wheel-e2e`, and `PR gate` exits 1 so a draft PR never produces a green required check. Do not add temporary or diagnostic workflows;
+macOS arm64 run; nightly and release runs leave both false for all five non-Windows wheels (#2911), and the draft fast-check selection (C3): on a draft PR, `area-checks.yml` skips `tests` and `native-compiler` when `draft_fast_only` is true, `pr-gate.yml` skips `wheel-e2e` and `pr-gate`, and `draft-checks` reports green when `build-core`, `base`, and `area-checks` pass and red only on a real failure, cancel, or skip. Do not add temporary or diagnostic workflows;
 use existing Make targets or dispatch Full verification. A new workflow file needs the owner's
 approval in its PR text: no test lists the workflow files (AD-1251).
 

@@ -48,7 +48,8 @@ Run `make native-check` for native changes. Use `make pr-gate-report` only for a
 diagnostic. `make ci-pr-check` includes a self-check and selected tests; do not run it after an
 equivalent check without a relevant change.
 
-A draft pull request runs only `build-core`, `PR base checks` and `Native: Rust checks and dependency policy`, and `PR gate` exits 1 so the draft cannot pass as merge-ready.
+A draft pull request runs only `build-core`, `PR base checks` and `Native: Rust checks and dependency policy`; `Draft checks` reports green when those fast checks pass and red only on a real failure, cancel or skip.
+`PR gate` does not run on a draft pull request.
 Agents must mark a pull request ready for review only after `make native-check`, `make ci-pr-static` and the targeted tests pass locally.
 Marking a pull request ready for review starts `ready_for_review` and runs the full `PR gate`, including `wheel-e2e`.
 
