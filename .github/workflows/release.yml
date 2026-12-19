@@ -1,7 +1,6 @@
+# AD-348, AD-436, AD-991, AD-4401, AD-4402, AD-4440: nightly full verification, release tag drafting, and PyPI trusted publishing.
 name: Release
 
-# AD-4401: a version tag ends with a draft GitHub release. PyPI gets the files only when the owner
-# publishes that draft. PyPI trusts this file name and the environment `pypi`: keep both.
 on:
   push:
     tags:
@@ -11,30 +10,94 @@ on:
       - "v[0-9]+.[0-9]+.[0-9]+"
       - "v[0-9]+.[0-9]+.[0-9]+rc[0-9]+"
       - "v[0-9]+.[0-9]+.[0-9]+[ab][0-9]+"
-  # The owner's click starts this event. A release that GITHUB_TOKEN publishes starts no workflow,
-  # so the draft job cannot start a PyPI upload by mistake.
+  # Only a human release publication triggers this event; GITHUB_TOKEN drafts cannot trigger PyPI upload.
   release:
     types: [published]
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+    inputs:
+      allow_macos_x86_64_failure:
+        description: "Allow macOS x86_64 wheel failure without failing verification"
+        type: boolean
+        default: false
 
-# AD-4402: one group for each tag and event. A newer push of the tag cancels the older verify, build
-# and draft. A published release runs in its own group without cancel: the PyPI upload runs to its end.
+# Cancel superseded tag/schedule/dispatch runs while letting published PyPI uploads run to completion.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: ${{ github.event_name == 'push' }}
+  cancel-in-progress: ${{ github.event_name != 'release' }}
 
 jobs:
   verify:
-    if: github.event_name == 'push'
-    uses: ./.github/workflows/full-verification.yml
-    # The upper limit for the jobs of Full: a called job cannot ask for more than its caller gives.
-    # Only `verified` asks for `actions: read`.
+    if: github.event_name != 'release'
+    uses: ./.github/workflows/_tests.yml
     permissions:
       contents: read
+    with:
+      profile: release
+      full_suite: true
+      run_base: true
+      run_lint: true
+      run_studio_check: true
+      run_areas: true
+      areas: '["core scans","CLI and core","native impl oracle","native collector evidence","native collectors","collectors","reports","self-check and CI"]'
+      fetch_sources: true
+      run_rust_checks: true
+      run_rust_compiler_tests: true
+      run_workflow_lint: true
+      run_shell_compat: true
+
+  wheels:
+    if: github.event_name != 'release'
+    uses: ./.github/workflows/_wheels.yml
+    permissions:
+      contents: read
+    with:
+      scope: all
+      # Keep macOS x86_64 non-blocking on schedule/dispatch while enforcing strict release tag pushes (#2923).
+      allow_macos_x86_64_failure: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || inputs.allow_macos_x86_64_failure }}
+
+  verified:
+    name: All Full checks passed
+    needs: [verify, wheels]
+    if: ${{ !cancelled() && github.event_name != 'release' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
       actions: read
+      contents: read
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Report job durations
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" --jq '.jobs[]' | python3 tools/ci_budget.py --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Require full test suite and platform wheels
+        env:
+          RESULTS: ${{ needs.verify.result }} ${{ needs.wheels.result }}
+        run: |
+          set -euo pipefail
+          for result in $RESULTS; do
+            case "$result" in
+              success) ;;
+              cancelled) echo "A verification job was cancelled" >&2; exit 1 ;;
+              skipped) echo "A verification job was skipped unexpectedly" >&2; exit 1 ;;
+              *) echo "A verification job failed: $result" >&2; exit 1 ;;
+            esac
+          done
+          [[ -n "$RESULTS" ]] || { echo "No verification results" >&2; exit 1; }
 
   build:
-    needs: verify
+    needs: [verify, wheels, verified]
+    if: ${{ success() && github.event_name == 'push' }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
@@ -71,7 +134,7 @@ jobs:
             echo "Release requires five platform wheels and one sdist" >&2
             exit 2
           }
-          # A wheel without a platform carries no core: none comes in and none is in dist/.
+          # Reject any pure-Python wheel because every published wheel must carry archkeel-core.
           for wheel in "${wheels[@]}"; do [[ "$wheel" != *-none-any.whl ]] || exit 2; done
           cp -- "${wheels[@]}" dist/
           published=(dist/*.whl)
@@ -82,7 +145,7 @@ jobs:
         run: python3 -m tools.release_core dist dist/archkeel-*-py3-none-manylinux_2_17_x86_64.whl
 
       - name: Restore the compiler facts work of main
-        if: ${{ github.ref_name == '5.0.0' || github.ref_name == 'v5.0.0' }}
+        if: ${{ contains(fromJSON('["5.0.0","v5.0.0"]'), github.ref_name) }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/archkeel/rustc-facts
@@ -103,7 +166,7 @@ jobs:
           fi
 
       - name: Require a pinned DATAMIMIC CE commit
-        if: ${{ github.ref_name == '5.0.0' || github.ref_name == 'v5.0.0' }}
+        if: ${{ contains(fromJSON('["5.0.0","v5.0.0"]'), github.ref_name) }}
         env:
           CE_COMMIT: ${{ vars.ARCHKEEL_5_CE_COMMIT }}
         run: |
@@ -113,7 +176,7 @@ jobs:
           }
 
       - name: Check out DATAMIMIC CE
-        if: ${{ github.ref_name == '5.0.0' || github.ref_name == 'v5.0.0' }}
+        if: ${{ contains(fromJSON('["5.0.0","v5.0.0"]'), github.ref_name) }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: rapiddweller/datamimic
@@ -123,7 +186,7 @@ jobs:
           persist-credentials: false
 
       - name: Verify DATAMIMIC CE with the candidate wheel
-        if: ${{ github.ref_name == '5.0.0' || github.ref_name == 'v5.0.0' }}
+        if: ${{ contains(fromJSON('["5.0.0","v5.0.0"]'), github.ref_name) }}
         env:
           CE_COMMIT: ${{ vars.ARCHKEEL_5_CE_COMMIT }}
           PYTHONPATH: ${{ github.workspace }}/src
@@ -133,7 +196,7 @@ jobs:
             --ce-root test-artifacts/release-ce
 
       - name: Upload the CE frame
-        if: ${{ !cancelled() && (github.ref_name == '5.0.0' || github.ref_name == 'v5.0.0') }}
+        if: ${{ !cancelled() && contains(fromJSON('["5.0.0","v5.0.0"]'), github.ref_name) }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: release-ce-frame
@@ -152,7 +215,7 @@ jobs:
           path: dist/
           if-no-files-found: error
 
-      # SHA256SUMS of the release lists the archive, so its own checksum file stays in the build.
+      # Keep the plugin checksum file out of the uploaded artifact because SHA256SUMS covers the archive.
       - name: Upload plugin archive
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -167,6 +230,7 @@ jobs:
   draft:
     needs: build
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
@@ -192,14 +256,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 -m tools.publish_release draft
 
-      - name: Failure footer
-        if: failure()
-        run: "printf 'FAIL: release draft\\nReproduce: python3 -m tools.publish_release draft\\n'"
-
-  # The owner publishes the draft. This job builds nothing: it uploads the draft's own files.
+  # Upload the verified assets of the draft release after the owner publishes it on GitHub.
   publish:
     if: github.event_name == 'release'
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     environment:
       name: pypi
     permissions:
@@ -211,7 +272,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install uv
+      - name: Set up toolchain
         uses: ./.github/actions/setup
         with: { uv-sync: "false", uv-cache: "false" }
 

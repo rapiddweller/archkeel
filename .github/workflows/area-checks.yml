@@ -56,7 +56,7 @@ jobs:
         with:
           # AD-1222: an area run with a base reads its merge base and `origin/main` only.
           fetch-depth: ${{ (inputs.base || github.event.pull_request.base.sha) != '' && 1 || 0 }}
-          persist-credentials: false
+          persist-credentials: true
 
       # The tests of this area read the history of paths (`tests/test_doc_references_exist.py`).
       - name: Fetch the history that the selection reads
@@ -64,7 +64,10 @@ jobs:
         env:
           BASE: ${{ inputs.base || github.event.pull_request.base.sha }}
           WHOLE: ${{ matrix.area == 'self-check and CI' && '--whole' || '' }}
-        run: python3 tools/fetch_history.py "$BASE" $WHOLE
+        run: |
+          args=("$BASE")
+          if [ -n "$WHOLE" ]; then args+=("$WHOLE"); fi
+          python3 tools/fetch_history.py "${args[@]}"
 
       - name: Select this area
         id: select
@@ -191,7 +194,7 @@ jobs:
         with:
           # AD-1222: a PR reads the merge base and `origin/main` only. A push to main keeps all branches.
           fetch-depth: ${{ (inputs.base || github.event.pull_request.base.sha) != '' && 1 || 0 }}
-          persist-credentials: false
+          persist-credentials: true
 
       - name: Fetch the history that the selection reads
         if: (inputs.base || github.event.pull_request.base.sha) != ''
@@ -246,7 +249,7 @@ jobs:
         with:
           # AD-1222: a PR reads the merge base and `origin/main` only. A push to main keeps all branches.
           fetch-depth: ${{ (inputs.base || github.event.pull_request.base.sha) != '' && 1 || 0 }}
-          persist-credentials: false
+          persist-credentials: true
 
       - name: Fetch the history that the selection reads
         if: (inputs.base || github.event.pull_request.base.sha) != ''

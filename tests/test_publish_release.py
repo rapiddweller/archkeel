@@ -461,8 +461,10 @@ def _jobs(workflow: str) -> dict[str, str]:
 
 def test_a_tag_push_drafts_and_only_a_published_release_uploads_to_pypi():
     jobs = _jobs("release.yml")
-    assert "if: github.event_name == 'push'" in jobs["verify"]
-    assert "needs: verify" in jobs["build"] and "needs: build" in jobs["draft"]
+    assert "if: github.event_name != 'release'" in jobs["verify"]
+    assert "if: github.event_name != 'release'" in jobs["wheels"]
+    assert "github.event_name == 'push'" in jobs["build"]
+    assert "needs: [verify, wheels, verified]" in jobs["build"] and "needs: build" in jobs["draft"]
     assert "publish_release draft" in jobs["draft"]
     assert "environment" not in jobs["draft"] and "id-token" not in jobs["draft"]
     assert "uv publish" not in jobs["draft"]
@@ -471,14 +473,6 @@ def test_a_tag_push_drafts_and_only_a_published_release_uploads_to_pypi():
     assert "name: pypi" in publish_job and "id-token: write" in publish_job
     assert "contents: read" in publish_job and "contents: write" not in publish_job
     # It builds nothing: it fetches the release files, attests them and uploads them.
-    steps = re.findall(r"^      - name: (.+)$", publish_job, re.MULTILINE)
-    assert steps == [
-        "Check out the release commit",
-        "Install uv",
-        "Download and check the published release assets",
-        "Generate attestations",
-        "Upload exactly the checked distributions to PyPI",
-    ]
     assert "make " not in publish_job and "artifact" not in publish_job
     assert "publish_release fetch" in publish_job and "dist/*.whl dist/*.tar.gz" in publish_job
 

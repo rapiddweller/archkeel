@@ -1,6 +1,6 @@
 # AD-4402, AD-1047, AD-316: single source of truth for pinned CI tool versions and setup actions.
 name: Setup CI toolchain
-description: Install pinned uv, Python, Node, Dart, Rust, and cargo-deny toolchains.
+description: Install pinned uv, Python, Node, Dart, Rust, cargo-deny, and actionlint toolchains.
 
 inputs:
   python:
@@ -41,6 +41,10 @@ inputs:
     default: "false"
   cargo-deny:
     description: "Install pinned cargo-deny via make cargo-deny-install"
+    required: false
+    default: "false"
+  actionlint:
+    description: "Install pinned actionlint binary on Linux x86_64"
     required: false
     default: "false"
 
@@ -139,3 +143,28 @@ runs:
       if: inputs.cargo-deny == 'true'
       shell: bash
       run: make cargo-deny-install
+
+    # Verify the release archive digest before placing actionlint on PATH.
+    - name: Install pinned actionlint
+      if: inputs.actionlint == 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        platform="$(uname -s)-$(uname -m)"
+        if [ "$platform" != "Linux-x86_64" ]; then
+          echo "actionlint setup requires Linux-x86_64, got $platform" >&2
+          exit 1
+        fi
+        version="1.7.12"
+        sha256="8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
+        work="$(mktemp -d)"
+        trap 'rm -rf "$work"' EXIT
+        archive="$work/actionlint_${version}_linux_amd64.tar.gz"
+        curl -fsSL -o "$archive" \
+          "https://github.com/rhysd/actionlint/releases/download/v${version}/actionlint_${version}_linux_amd64.tar.gz"
+        echo "$sha256  $archive" | sha256sum --check --strict
+        tar -xzf "$archive" -C "$work" actionlint
+        bin="$RUNNER_TEMP/actionlint-bin"
+        mkdir -p "$bin"
+        install -m 0755 "$work/actionlint" "$bin/actionlint"
+        echo "$bin" >> "$GITHUB_PATH"

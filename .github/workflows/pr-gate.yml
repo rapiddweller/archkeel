@@ -142,7 +142,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 1
-          persist-credentials: false
+          persist-credentials: true
 
       # AD-1222: the gate reads the merge base and `origin/main`, not every branch. The tool deepens the
       # fetch until the merge base is exact, and fails when it cannot.

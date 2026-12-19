@@ -1,13 +1,12 @@
+# AD-824, AD-1223, AD-4401, AD-4440: publish tested wheels from a completed CI push run on main in an isolated run.
 name: Publish main build
 
-# AD-4440: publish the tested wheels of a successful CI run of a push to main. CI cancels its older runs
-# completely; this workflow is a separate run, so no newer CI run can cancel a started publication.
 on:
   workflow_run:
     workflows: [CI]
     types: [completed]
     branches: [main]
-  # Publish the wheels of one successful CI run of main again.
+  # Republish the tested wheels of an existing successful CI push run on main.
   workflow_dispatch:
     inputs:
       run_id:
@@ -21,8 +20,8 @@ permissions:
 jobs:
   validate:
     if: >-
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
-      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+      github.ref == 'refs/heads/main' &&
+      contains(fromJSON('["workflow_dispatch::", "workflow_run:push:success"]'), format('{0}:{1}:{2}', github.event_name, github.event.workflow_run.event, github.event.workflow_run.conclusion))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -31,14 +30,16 @@ jobs:
       sha: ${{ steps.build.outputs.sha }}
       run_id: ${{ steps.build.outputs.run_id }}
     steps:
-      # One check for both triggers: the run is a successful push run of CI on main in this repository.
+      # Verify the target run is a successful CI push run on main in this repository.
       - name: Read the CI run that built the wheels
         id: build
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.event.workflow_run.id || inputs.run_id }}
+          RUN_PUSH_OK: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' }}
         run: |
           set -euo pipefail
+          [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" || "$RUN_PUSH_OK" == "true" ]]
           [[ "$RUN_ID" =~ ^[0-9]+$ ]] || { echo "Not a run id: $RUN_ID" >&2; exit 2; }
           run="$RUNNER_TEMP/run.json"
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > "$run"
@@ -50,16 +51,12 @@ jobs:
           echo "sha=$(jq -r .head_sha "$run")" >> "$GITHUB_OUTPUT"
           echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
 
-      - name: Failure footer
-        if: failure()
-        run: "printf 'FAIL: main-build validate\\nReproduce: gh run view <run_id>\\n'"
-
   publish:
     name: Publish the latest main build
     needs: validate
-    # Only verified builds can replace a pending job. Share the previous CI publisher's lock.
+    # Serialize publications without cancelling an active promotion.
     concurrency:
-      group: main-build-publish-refs/heads/main
+      group: main-build-publish-${{ github.ref }}
       cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -67,7 +64,7 @@ jobs:
       actions: read
       contents: write
     steps:
-      # Older builds predate BUILD_SHA and BUILD_RUN_ID. Use this workflow's publisher.
+      # Use this workflow's checked-out publisher against full main history.
       - name: Check out the publisher and the main history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -83,7 +80,7 @@ jobs:
           merge-multiple: true
           path: dist/
 
-      # The publisher checks that every downloaded wheel carries the version of this commit.
+      # Verify every downloaded wheel carries the commit version before promoting.
       - name: Publish the tested wheels
         env:
           GH_TOKEN: ${{ github.token }}
@@ -92,7 +89,3 @@ jobs:
         run: |
           git merge-base --is-ancestor "$BUILD_SHA" HEAD
           python3 tools/publish_main_build.py
-
-      - name: Failure footer
-        if: failure()
-        run: "printf 'FAIL: main-build publish\\nReproduce: python3 tools/publish_main_build.py\\n'"

@@ -79,17 +79,26 @@ def test_every_concurrency_group_follows_the_standard() -> None:
             assert top is None
             assert own == {
                 "validate": None,
-                "publish": ("main-build-publish-refs/heads/main", "false"),
+                "publish": ("main-build-publish-${{ github.ref }}", "false"),
             }
-        elif re.search(r"^  (push|pull_request|workflow_dispatch|schedule):", head, re.MULTILINE):
+        elif re.search(
+            r"^  (push|pull_request|merge_group|workflow_dispatch|schedule):", head, re.MULTILINE
+        ):
             assert top is not None, path.name
-            assert not any(own.values()), path.name
+            assert all(v is None for j, v in own.items() if not j.startswith("publish")), path.name
             group, cancel = top
             # Without the ref, runs of other branches replace each other (main runs 50051319383,
             # 50057809027 and 50059448234). Without the event, a dispatch cancels a push run.
             assert "github.ref" in group, (path.name, group)
             assert "github.event_name" in group, (path.name, group)
-            expected = "${{ github.event_name == 'push' }}" if "  release:" in head else "true"
+            has_publish = any(job.startswith("publish") for job in jobs)
+            expected = (
+                "${{ github.event_name != 'release' }}"
+                if "  release:" in head
+                else "false"
+                if has_publish
+                else "true"
+            )
             assert cancel == expected, path.name
         else:
             assert top is None and not any(own.values()), path.name
@@ -100,13 +109,14 @@ def test_every_concurrency_group_follows_the_standard() -> None:
             if not job.startswith("publish"):
                 continue
             # A publication never cancels: no group of its own and no workflow group cancels it.
-            assert own[job] is None or own[job][1] == "false", (path.name, job)
+            pub = own[job]
+            assert pub is None or (pub[1] == "false" and "github.ref" in pub[0]), (path.name, job)
             assert "always()" not in body and "cancelled()" not in body, (path.name, job)
             if top is None or top[1] == "false":
                 continue
-            cancelling = re.fullmatch(r"\$\{\{ github\.event_name == '(\w+)' \}\}", top[1])
+            excluded = re.fullmatch(r"\$\{\{ github\.event_name != '(\w+)' \}\}", top[1])
             event = re.search(r"if: github\.event_name == '(\w+)'", body)
-            assert cancelling and event and event[1] != cancelling[1], (path.name, job)
+            assert excluded and event and event[1] == excluded[1], (path.name, job)
 
 
 def test_main_build_uses_only_the_validated_push_run() -> None:
@@ -234,9 +244,9 @@ def test_native_wheels_allows_macos_x86_64_failure_only_on_non_release_callers()
     assert expr in full
     assert "default: false" in full
     release = (ROOT / ".github/workflows/release.yml").read_text()
-    assert "allow_macos_x86_64_failure" not in release
-    release_on = release.split("\nconcurrency:\n", 1)[0]
-    assert "schedule:" not in release_on and "workflow_dispatch:" not in release_on
+    assert expr in release and "default: false" in release
+    for caller in ("check.yml", "main.yml"):
+        assert "allow_macos_x86_64_failure" not in (ROOT / ".github/workflows" / caller).read_text()
 
     # In workflow_call, github.event_name is inherited from the caller (push/release).
     def _allow(event: str, allow_input: bool = False) -> bool:
