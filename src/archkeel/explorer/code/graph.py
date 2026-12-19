@@ -13,6 +13,7 @@ import time
 from dataclasses import dataclass, field
 
 from ..records.locations import Row
+from ..source.call_evidence import ALL_ELEMENTS_CTE, ALL_REL_EVIDENCE_CTE, ALL_RELATIONS_CTE
 from ._cypher import Edge, Label, Node, Read, Relationship, Rule, Term
 
 _MAX_ROWS = 1000
@@ -117,31 +118,57 @@ def graph_schema() -> Row:
     }
 
 
-def _nodes(label: Label) -> str:
+def _nodes(label: Label | None) -> str:
     # Materialize synthetic identities so SQLite can index both sides of HAS_GAP.
     if label == Label.FILE:
-        props = ",".join(f"'{k}',{k}" for k in _FILES)
+        props = ",".join(
+            f"'{k}',{col}"
+            for k, col in (
+                (
+                    k,
+                    "source_state"
+                    if k == "source"
+                    else "source_calls_state"
+                    if k == "source_calls"
+                    else k,
+                )
+                for k in _FILES
+            )
+        )
         return (
             "(WITH files AS MATERIALIZED (SELECT json_array('file',part,path) id,"
-            f"'file' kind,path name,json_object({props}) body FROM code_file) SELECT * FROM files)"
+            f"'file' kind,path name,json_object({props}) body "
+            "FROM code.code_file) SELECT * FROM files)"
         )
     if label == Label.GAP:
         return (
-            "(WITH gaps AS MATERIALIZED (SELECT json_array('gap',part,path,rowid) id,"
-            "json_extract(body,'$.kind') kind,json_set(body,'$.part',part,'$.path',path) body "
-            "FROM code_file_gap) SELECT * FROM gaps)"
+            "(WITH gaps AS MATERIALIZED (SELECT json_array('gap',part,path,seq) id,"
+            "kind,json_set(body,'$.part',part,'$.path',path) body "
+            "FROM code.code_file_gap) SELECT * FROM gaps)"
         )
+    base_elements = (
+        f"(WITH {ALL_ELEMENTS_CTE} SELECT id, name, kind, parent, "
+        "json_set(coalesce(body,'{}'),'$.part',part,'$.language',language,"
+        "'$.path',path,'$.is_test',is_test,"
+        "'$.body_end_line',body_end_line,'$.source',loc_ref,"
+        "'$.declaration_evidence',CASE WHEN json_type(body,'$.declaration_evidence')='array' "
+        "THEN json(body)->'declaration_evidence' "
+        "WHEN loc_ref IS NOT NULL THEN json_array(json_patch("
+        "json_object('path',loc_path,'line',loc_line,'reference',loc_ref),"
+        "json_object('end_line',loc_end_line,'column',loc_col,'part',part))) END) body "
+        "FROM all_el)"
+    )
     if not label:
-        return "element"
-    return f"(SELECT * FROM element WHERE {_LABELS[label]})"
+        return base_elements
+    return f"(SELECT * FROM {base_elements} WHERE {_LABELS[label]})"
 
 
 def _edges(kind: Relationship, from_file: bool) -> str:
     if kind == Relationship.HAS_GAP:
         return (
-            "SELECT 'gap:'||rowid id,json_array('file',part,path) source,"
-            "json_array('gap',part,path,rowid) target,'has_gap' kind, "
-            "json_object('evidence',json_array(json(body))) body FROM code_file_gap"
+            "SELECT 'gap:'||seq id,json_array('file',part,path) source,"
+            "json_array('gap',part,path,seq) target,'has_gap' kind, "
+            "json_object('evidence',json_array(json(body))) body FROM code.code_file_gap"
         )
     if kind in {Relationship.CONTAINS, Relationship.DEFINES}:
         condition = _DEFINITION if kind == Relationship.DEFINES else "parent IS NOT NULL"
@@ -150,13 +177,26 @@ def _edges(kind: Relationship, from_file: bool) -> str:
             owner = (
                 "json_array('file',json_extract(body,'$.part')," + _NODE["path"].format(t="") + ")"
             )
+        src = _nodes(None)
         return (
             f"SELECT '{kind}:'||id id,{owner} source,id target,'{kind}' kind,"
             "json_object('evidence',json_extract(body,'$.declaration_evidence')) body "
-            f"FROM element WHERE {condition}"
+            f"FROM {src} WHERE {condition}"
         )
     condition = _STATIC[kind] if kind else "kind IN ('call','import_site')"
-    return "SELECT id,source,target,kind,body FROM relation WHERE " + condition
+    all_rels = (
+        f"(WITH {ALL_RELATIONS_CTE}, {ALL_REL_EVIDENCE_CTE} "
+        "SELECT r.id,r.source,r.target,r.kind,"
+        "json_set(coalesce(r.body,'{}'),'$.resolution',r.resolution,"
+        "'$.part',r.part,'$.fact_id',r.fact_id,'$.evidence',"
+        "(SELECT json_group_array(json_patch("
+        "json_object('path',re.path,'line',re.line,'reference',re.ref_id),"
+        "json_object('end_line',re.end_line,'column',re.col,'role',re.role,"
+        "'part',coalesce(re.part,r.part)))) "
+        "FROM (SELECT * FROM all_rel_ev WHERE relation_id=r.id ORDER BY seq) re)) body "
+        "FROM all_rel r)"
+    )
+    return f"SELECT id,source,target,kind,body FROM {all_rels} WHERE {condition}"
 
 
 @dataclass

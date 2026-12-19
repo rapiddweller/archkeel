@@ -42,7 +42,7 @@ def test_rust_navigation_preserves_both_call_sites_without_a_build(
             for step in sites:
                 assert step["caller"] == source["id"]
                 assert step["callee"] == target["id"]
-                assert step["resolution"] == "source_candidate"
+                assert step["resolution"] == "resolved"
 
 
 def test_rust_closure_callers_round_trip(
@@ -62,6 +62,25 @@ def test_rust_closure_callers_round_trip(
         (outer,) = [row["id"] for row in found if row["name"].endswith(".execute")]
         assert [s["locations"][0]["line"] for s in calls if s["caller"] == outer] == [4]
         for step in calls:
-            assert step["resolution"] == "source_candidate" and step["callee"] == target["id"]
+            expected = "resolved" if step["caller"] == outer else "source_candidate"
+            assert step["resolution"] == expected and step["callee"] == target["id"]
             out = api.call_paths(step["caller"], helper["snapshot"], direction="out")
             assert [call for row in out["items"] for call in row["calls"]] == [step]
+
+
+def test_rust_method_candidate_stays_distinct_from_a_written_call(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = rust_navigation_repo(tmp_path, monkeypatch, "    helper();\n    S.helper();")
+    source = root / "src/lib.rs"
+    source.write_text("struct S;\nimpl S {fn helper(&self) {}}\n" + source.read_text())
+    with ExitStack() as lease:
+        api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
+        result = api.code_search("execute")
+        (execute,) = result["items"]
+        out = api.call_paths(execute["id"], result["snapshot"], direction="out")
+        assert sorted(
+            (step["locations"][0]["line"], step["callee_name"], step["resolution"])
+            for row in out["items"]
+            for step in row["calls"]
+        ) == [(5, "app.app.helper", "resolved"), (6, "app.app.S.helper", "source_candidate")]

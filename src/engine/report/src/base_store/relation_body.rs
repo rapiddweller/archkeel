@@ -6,10 +6,14 @@
 
 use std::collections::BTreeSet;
 
-use archkeel_store::{RelationEvidenceRow, RelationRow, STRIPPED_BODY_FIELDS};
+use archkeel_store::{
+    RelationEvidenceRow, RelationKind, RelationResolution, RelationRow, STRIPPED_BODY_FIELDS,
+};
 use serde_json::{Map, Value};
 
-use super::location_index::{array_objs, compact_json, opt_text, text_or, LocationIndex};
+use super::location_index::{
+    array_objs, compact_json, opt_text, record_key, text_or, LocationIndex,
+};
 use super::metrics::BuiltGraphContext;
 use super::relation_records::{build_evidence_sites, resolve_display_names};
 
@@ -22,10 +26,7 @@ const RELATION_EXTRA_STRIP: &[&str] = &[
     "target_owner",
     "evidence",
     "evidence_ids",
-    "source_file",
     "source_definition_id",
-    "target_definition_id",
-    "candidates",
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -83,11 +84,50 @@ pub(crate) fn build_requires_uses(eff: &Value) -> Value {
     Value::Array(uses)
 }
 
+fn can_reconstruct_source_file(
+    row: &Map<String, Value>,
+    relation_kind: RelationKind,
+    part: Option<&str>,
+    first_path: Option<&str>,
+    ctx: &BuiltGraphContext,
+) -> bool {
+    if !matches!(
+        relation_kind,
+        RelationKind::Call | RelationKind::ImportSite | RelationKind::InferredReceiver
+    ) {
+        return false;
+    }
+    let (Some(path), Some(smod)) = (first_path, row.get("source_module").and_then(Value::as_str))
+    else {
+        return false;
+    };
+    let Some(sf) = row.get("source_file").and_then(Value::as_object) else {
+        return false;
+    };
+    if sf.get("kind").and_then(Value::as_str) != Some("observed") {
+        return false;
+    }
+    let Some(fid) = sf
+        .get("id")
+        .and_then(Value::as_str)
+        .filter(|id| id.starts_with("FILE-"))
+    else {
+        return false;
+    };
+    let Ok(mod_key) = record_key("module", smod, part) else {
+        return false;
+    };
+    ctx.elem_index_by_id_path
+        .contains_key(&(mod_key.clone(), path.to_owned()))
+        && ctx.module_fact_ids.get(&mod_key).and_then(Option::as_deref) == Some(fid)
+}
+
 pub(crate) fn build_relation_body(
     row: &Map<String, Value>,
     section: SectionKind,
     edge_id: Option<&str>,
     incomplete: bool,
+    strip_source_file: bool,
 ) -> Result<String, String> {
     let mut body = row.clone();
     if section == SectionKind::Requires {
@@ -109,7 +149,11 @@ pub(crate) fn build_relation_body(
     {
         body.remove(*field);
     }
-    body.retain(|_, v| !v.is_null());
+    if strip_source_file {
+        body.remove("source_file");
+    }
+    // Preserve explicit three-state `binding_import_id: null` (`Nullable::Null`).
+    body.retain(|k, v| !v.is_null() || k == "binding_import_id");
     compact_json(&body)
 }
 
@@ -119,8 +163,8 @@ pub(crate) fn build_relation_body(
 )]
 pub(crate) fn build_relation_with_evidence(
     section: SectionKind,
-    base_kind: &str,
-    relation_kind: &str,
+    base_kind: RelationKind,
+    relation_kind: RelationKind,
     has_domain: bool,
     key: String,
     row: &Map<String, Value>,
@@ -136,6 +180,13 @@ pub(crate) fn build_relation_with_evidence(
 ) -> Result<(RelationRow, Vec<RelationEvidenceRow>), String> {
     let (refs, incomplete) = build_evidence_sites(row, part.as_deref(), locations, part_ids, index);
     let primary_loc_id = refs.first().map(|r| r.loc_id);
+    let strip_source_file = can_reconstruct_source_file(
+        row,
+        relation_kind,
+        part.as_deref(),
+        refs.first().map(|r| r.path.as_str()),
+        ctx,
+    );
     let ev_count = i64::try_from(refs.len()).unwrap_or(i64::MAX);
     let evidence_rows: Vec<RelationEvidenceRow> = refs
         .into_iter()
@@ -146,6 +197,7 @@ pub(crate) fn build_relation_with_evidence(
             loc_id: r.loc_id,
             role: r.role,
             part: r.part,
+            evidence_id: r.evidence_id,
         })
         .collect();
 
@@ -159,7 +211,16 @@ pub(crate) fn build_relation_with_evidence(
         &ctx.elem_meta,
     );
 
-    let stored_res = opt_text(row.get("resolution")).unwrap_or_else(|| "declared".to_owned());
+    let resolution = match row.get("resolution") {
+        Some(Value::String(word)) => {
+            Some(RelationResolution::try_from(word.as_str()).map_err(|error| error.to_string())?)
+        }
+        None if matches!(section, SectionKind::Requires | SectionKind::Interface) => {
+            Some(RelationResolution::Declared)
+        }
+        None | Some(Value::Null) => None,
+        Some(_) => return Err(format!("invalid resolution for {key}")),
+    };
     let fact_id = opt_text(row.get("fact_id"));
     let edge_id = matches!(
         section,
@@ -168,16 +229,22 @@ pub(crate) fn build_relation_with_evidence(
     .then(|| opt_text(row.get("id")))
     .flatten()
     .or_else(|| opt_text(row.get("edge_id")));
-    let body_json = build_relation_body(row, section, edge_id.as_deref(), incomplete)?;
-    let count = row.get("count").and_then(Value::as_i64).unwrap_or(1);
+    let body_json = build_relation_body(
+        row,
+        section,
+        edge_id.as_deref(),
+        incomplete,
+        strip_source_file,
+    )?;
+    let count = relation_count(section, row);
 
     let relation = RelationRow {
         id: key,
         source: source.unwrap_or_default(),
         target,
-        kind: relation_kind.to_owned(),
+        kind: relation_kind,
         part,
-        resolution: Some(stored_res),
+        resolution,
         fact_id,
         edge_id,
         loc_id: primary_loc_id,
@@ -189,4 +256,41 @@ pub(crate) fn build_relation_with_evidence(
         body: body_json,
     };
     Ok((relation, evidence_rows))
+}
+
+fn relation_count(section: SectionKind, row: &Map<String, Value>) -> Option<i64> {
+    let count = row.get("count").and_then(Value::as_i64);
+    if section == SectionKind::ComponentImport {
+        count
+    } else {
+        Some(count.unwrap_or(1))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn component_count_preserves_unknown_and_sites_default_to_one() {
+        for (value, expected) in [
+            (json!({}), None),
+            (json!({"count": null}), None),
+            (json!({"count": 0}), Some(0)),
+            (json!({"count": 4}), Some(4)),
+        ] {
+            assert_eq!(
+                relation_count(SectionKind::ComponentImport, value.as_object().unwrap()),
+                expected
+            );
+        }
+        for section in [
+            SectionKind::Call,
+            SectionKind::ImportSite,
+            SectionKind::ModuleImport,
+        ] {
+            assert_eq!(relation_count(section, &Map::new()), Some(1));
+        }
+    }
 }

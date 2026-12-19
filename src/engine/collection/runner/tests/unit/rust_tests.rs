@@ -38,8 +38,13 @@ pub(super) fn repository() -> crate::repository::tests::Scratch {
 }
 
 pub(super) fn public_reply(request: &[u8]) -> archkeel_admission::Ingested {
-    let request: Request = serde_json::from_slice(request).unwrap();
+    let mut request: Request = serde_json::from_slice(request).unwrap();
     request.validate().unwrap();
+    if let Resolver::Rust(ref mut settings) = request.resolver {
+        let root = crate::repository::Root::of(&request.source.root).unwrap();
+        let mut cargo = crate::cargo_metadata::CargoMetadata::new();
+        settings.cargo_metadata = cargo.snapshot_for_roots(&root, &request.scope.roots);
+    }
     let request = request.rust().unwrap();
     let bytes = run::isolated(move || {
         archkeel_rust_collector::encoded_reply(
@@ -339,5 +344,10 @@ fn disable_rustc_facts_prevents_compiler_fact_builds_after_binding_requirements(
         facts.coverage.scope_states.map(|s| s.windows),
         Some(CollectionState::NotRequested)
     );
+    assert!(facts
+        .coverage
+        .gaps
+        .iter()
+        .any(|gap| gap.subjects.iter().any(|s| s == "rust_type_reach")));
     assert!(facts.indirect_calls.is_none());
 }

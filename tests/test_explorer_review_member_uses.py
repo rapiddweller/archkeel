@@ -12,6 +12,7 @@ from test_explorer_review_query import make_repo, node, req, resolve_core_bin, s
 from test_explorer_review_query import studio_assets as studio_assets
 
 from archkeel.explorer.query.dispatch import query
+from archkeel.explorer.snapshot.core_explorer_identity import unpack_fingerprint
 
 
 @pytest.fixture(scope="session")
@@ -39,7 +40,7 @@ def test_real_core_publishes_projection_and_observed_field_separately(
         req(["items"]),
     )
     snap, fp = scan_repo(root, tmp_path / "cache", core_bin, monkeypatch)
-    current, digests = fp() or (None, None)
+    current, digests = unpack_fingerprint(fp)
     review = query(
         snap,
         root,
@@ -91,7 +92,7 @@ def test_real_core_member_uses_violation_is_uncovered_and_never_covered(
         cons,
     )
     snap, fp = scan_repo(root, tmp_path / "cache", core_bin, monkeypatch)
-    current, digests = fp() or (None, None)
+    current, digests = unpack_fingerprint(fp)
     review = query(
         snap,
         root,
@@ -148,7 +149,7 @@ def test_real_core_missing_port_keeps_its_distinct_cause(
         req(["api.allowed"]),
     )
     snap, fp = scan_repo(root, tmp_path / "cache", core_bin, monkeypatch)
-    current, digests = fp() or (None, None)
+    current, digests = unpack_fingerprint(fp)
     review = query(
         snap,
         root,
@@ -184,7 +185,7 @@ def test_real_core_unused_required_grant_is_no_missing_port(
         req(["api.ping"], obligation="required"),
     )
     snap, fp = scan_repo(root, tmp_path / "cache", core_bin, monkeypatch)
-    current, digests = fp() or (None, None)
+    current, digests = unpack_fingerprint(fp)
     review = query(
         snap,
         root,

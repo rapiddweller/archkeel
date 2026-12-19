@@ -6,11 +6,13 @@
 from pathlib import Path
 
 import pytest
+from corpus_support import commit_tree
 from studio_dataset import READY, open_story, studio
 
+from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.explorer.http import server as core_explorer_http
-from archkeel.explorer.query.dispatch import populate, query
-from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
+from archkeel.explorer.publish.current_store import current_store
+from archkeel.explorer.query.dispatch import query
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
 
@@ -29,10 +31,8 @@ def _map_reply(items: list[dict[str, str]]) -> dict[str, object]:
         "stubs": [],
         "edges": [],
         "scope_counts": {
-            "internal": {"drawn": 0, "underlying": 0, "not_drawn": 0},
-            "boundary": {"drawn": 0, "underlying": 0, "not_drawn": 0},
-            "external": {"drawn": 0, "underlying": 0, "not_drawn": 0},
-            "untargeted": {"drawn": 0, "underlying": 0, "not_drawn": 0},
+            kind: {"drawn": 0, "underlying": 0, "not_drawn": 0}
+            for kind in ("internal", "boundary", "external", "untargeted")
         },
         "total": len(items),
         "next_cursor": None,
@@ -270,23 +270,22 @@ def test_story_presentation_tracks_checked_evidence(tmp_path: Path, monkeypatch)
         assert badge == "? Unknown"
 
 
-def test_source_reply_must_match_the_expected_shape(tmp_path: Path, monkeypatch) -> None:
+def test_source_reply_must_match_the_expected_shape(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "project"
+    root.mkdir()
     source = "#" + "x" * 4095
-    (tmp_path / "app.py").write_text(source + "!\ndef first():\n")
-    topology = {
-        "version": 1,
-        "components": [],
-        "modules": [{"name": "app", "component": None, "path": "app.py"}],
-        "edges": [],
-    }
-    snapshot = tmp_path / "snapshot.sqlite"
-    publish_snapshot(
-        snapshot,
-        SnapshotIdentity("rev", "contract", "tree"),
-        lambda db: populate(db, topology, tmp_path),
-        "UNKNOWN",
+    source_lines = [source + "!", "def first():", "    pass"]
+    (root / "app.py").write_text("\n".join(source_lines) + "\n")
+    (root / "archkeel.toml").write_text(
+        "[scan]\nlanguage = 'python'\nroots = ['.']\nnamespace = ''\n"
     )
-    reference = query(snapshot, tmp_path, "children", {})["items"][0]["source"]
+    commit_tree(root)
+    snapshot = current_store(
+        ProjectRoot.of(root, None), release_core, discovery=True, cache=tmp_path / "cache"
+    ).base_path
+    reference = query(snapshot, root, "children", {})["items"][0]["source"]
     story = {
         "snapshot": snapshot.stem,
         "id": "example",
@@ -304,7 +303,7 @@ def test_source_reply_must_match_the_expected_shape(tmp_path: Path, monkeypatch)
     reply_fields = iter(
         [
             {"lines": [42]},
-            {"truncated_lines": [3]},
+            {"truncated_lines": [len(source_lines) + 1]},
             {"truncated_lines": None},
             {"start": 2},
             {"lines": ["x"] * 33},
@@ -314,9 +313,8 @@ def test_source_reply_must_match_the_expected_shape(tmp_path: Path, monkeypatch)
     )
 
     def source_reply(path, root, operation, arguments, **options):
-        if operation == "overview":
+        if operation != "source":
             return query(path, root, operation, arguments, **options)
-        assert operation == "source"
         assert arguments["reference"] == reference
         reply = query(path, root, operation, arguments, **options)
         fields = next(reply_fields, {})
@@ -327,7 +325,7 @@ def test_source_reply_must_match_the_expected_shape(tmp_path: Path, monkeypatch)
 
     monkeypatch.setattr(core_explorer_http, "read_story", lambda *args: story)
     monkeypatch.setattr(core_explorer_http, "query", source_reply)
-    with studio(tmp_path, snapshot) as (page, url):
+    with studio(root, snapshot) as (page, url):
         page.send("Page.navigate", url=url + "?story=example")
         link = "document.querySelector('#details button[title=\"app.py:1\"]')"
         page.wait(link + " !== null")

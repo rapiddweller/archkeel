@@ -13,13 +13,13 @@ use archkeel_report::{
     DiscoveryStoreContext,
 };
 use archkeel_runner::{Identity, PhaseClock};
-use archkeel_store::{
-    write_base_store, ArtifactKind, BaseStoreInput, BaseTables, SnapshotMeta, StorePlan,
-};
+use archkeel_store::{write_base_store, ArtifactKind, BaseStoreInput, SnapshotMeta, StorePlan};
+use serde::Serialize;
 use serde_json::Value;
 
-use crate::contract_result::Outcome as ContractOutcome;
+use crate::contract_result::{Issue as ContractIssue, Outcome as ContractOutcome};
 use crate::dual_run::{Frame, RunMode};
+use crate::phase_timings::{StoreLayer, StorePhase, StoreTiming};
 use crate::scan::{
     decode_store_scan_request, run_discovery_answered, run_verification_evaluated, ContractMode,
     ScanMode, ScanRequest, MAX_BYTES,
@@ -29,18 +29,12 @@ use crate::store_identity::{
 };
 use crate::store_publish_code::publish_code_layer;
 use crate::store_publish_context::{
-    built_receipt, check_existing_base, ensure_cache_outside_root, ensure_inventory_unchanged,
-    identity_request, load_contract_enrichment, make_plan, non_empty, resolve_cache_root,
-    target_context_from_json, StorePublishReceipt,
+    built_receipt, check_existing_base, contract_enrichment, ensure_cache_outside_root,
+    ensure_inventory_unchanged, identity_request, make_plan, non_empty, resolve_cache_root,
+    scan_identity, target_context_from_json, StorePublishReceipt,
 };
 
-type CodeStage = (
-    ArtifactKind,
-    PathBuf,
-    ComputedIdentity,
-    StorePlan,
-    Option<BaseTables>,
-);
+type CodeStage = (ArtifactKind, PathBuf, ComputedIdentity, StorePlan);
 
 /// Parse `scan --store` / `scan --store <path>` / `scan --store=<path>` CLI arguments.
 pub(crate) fn parse_store_args(arguments: &[String]) -> Option<Option<PathBuf>> {
@@ -55,12 +49,23 @@ pub(crate) fn parse_store_args(arguments: &[String]) -> Option<Option<PathBuf>> 
     }
 }
 
-/// Execute `scan --store` and serialize a [`StorePublishReceipt`] or structured error.
+/// Structured response emitted by `archkeel-core scan --store`.
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+pub(crate) enum StorePublishOutput {
+    Published(Box<StorePublishReceipt>),
+    Refused {
+        status: &'static str,
+        issues: Vec<ContractIssue>,
+    },
+}
+
+/// Execute `scan --store` and serialize a [`StorePublishOutput`] or structured error.
 pub(crate) fn publish_base_from_request(
     input: &[u8],
     cache_override: Option<&Path>,
     clock: &PhaseClock,
-) -> Result<StorePublishReceipt, (u8, String)> {
+) -> Result<StorePublishOutput, (u8, String)> {
     let request = decode_store_scan_request(input).map_err(|e| (2, e.to_string()))?;
     let cache_root = resolve_cache_root(cache_override).map_err(|e| (2, e))?;
     let mut base_request = request.clone();
@@ -69,7 +74,10 @@ pub(crate) fn publish_base_from_request(
 
     let (mut receipt, code_stage) = match base_request.mode {
         ScanMode::Contract(ContractMode::Contract) => {
-            (publish_target(&base_request, &cache_root)?, None)
+            match publish_target(&base_request, &cache_root)? {
+                StorePublishOutput::Published(r) => (*r, None),
+                refused @ StorePublishOutput::Refused { .. } => return Ok(refused),
+            }
         }
         ScanMode::Contract(ContractMode::Legacy | ContractMode::Edit) => {
             return Err((
@@ -88,19 +96,13 @@ pub(crate) fn publish_base_from_request(
         }
     };
     if request.code_index {
-        if let Some((kind, abs_cache, pre, base_plan, built_base)) = code_stage {
+        if let Some((kind, abs_cache, pre, base_plan)) = code_stage {
             receipt.code_store = Some(publish_code_layer(
-                &request,
-                kind,
-                &abs_cache,
-                &pre,
-                &base_plan,
-                built_base.as_ref(),
-                clock,
+                &request, kind, &abs_cache, &pre, &base_plan, clock,
             )?);
         }
     }
-    Ok(receipt)
+    Ok(StorePublishOutput::Published(Box::new(receipt)))
 }
 
 struct BaseBuildPlan {
@@ -144,7 +146,7 @@ fn probe_base_stage(
     {
         return Ok(BaseProbe::Hit(
             Box::new(hit),
-            Box::new((kind, abs_cache, pre, plan, None)),
+            Box::new((kind, abs_cache, pre, plan)),
         ));
     }
     Ok(BaseProbe::Build(Box::new(BaseBuildPlan {
@@ -161,28 +163,36 @@ fn publish_verification(
     cache_dir: &Path,
     clock: &PhaseClock,
 ) -> Result<(StorePublishReceipt, Option<CodeStage>), (u8, String)> {
+    let mut timing = StoreTiming::new(
+        request.timings.then_some(clock),
+        StoreLayer::BaseVerification,
+    );
     let BaseBuildPlan {
         id_req,
-        pre,
+        mut pre,
         abs_cache,
         plan,
     } = match probe_base_stage(full_request, false, ArtifactKind::Verification, cache_dir)? {
-        BaseProbe::Hit(hit, stage) => return Ok((*hit, Some(*stage))),
+        BaseProbe::Hit(hit, stage) => {
+            timing.record(StorePhase::IdentityAndProbeHit);
+            return Ok((*hit, Some(*stage)));
+        }
         BaseProbe::Build(build) => *build,
     };
 
-    let scan_id = Identity {
-        root: &request.root,
-        config: request.config_path(),
-        discover_root: request.discover_root,
-        git_head: Some(&pre.response.git_head),
-        dirty: Some(pre.response.dirty),
-    };
-    let evaluated = run_verification_evaluated(request, &scan_id, Some(clock))
+    timing.record(StorePhase::IdentityAndProbeMiss);
+
+    let scan_id = scan_identity(request, &pre.response);
+    let auth = pre
+        .verification
+        .ok_or_else(|| (2, "verification needs a contract tree".to_owned()))?;
+    let evaluated = run_verification_evaluated(*auth, request, &scan_id, Some(clock))
         .map_err(|e| (2, e.to_string()))?;
-    let (_, engine_frame, _, _) = evaluated
+    let (_, engine_frame, _, phases) = evaluated
         .into_ruling_and_frame(Some(clock), true)
         .map_err(|e| (2, e))?;
+    timing.record(StorePhase::VerificationFrame);
+    timing.evaluation(&phases);
     let post = compute_with_inventory(&id_req).map_err(|e| (2, e.to_string()))?;
     ensure_inventory_unchanged(
         &pre.inventory.digest,
@@ -190,13 +200,16 @@ fn publish_verification(
         &post.inventory.digest,
         &post.response.decision_key,
     )?;
+    timing.record(StorePhase::RecheckInputs);
 
-    let contract_meta = load_contract_enrichment(&scan_id);
+    // The recheck bound these documents to the decision. A separate read can see a later edit.
+    pre.verification = post.verification;
+    let auth = pre.contract().map_err(|e| (2, e.to_string()))?;
+    let contract_meta = contract_enrichment(&auth.tree, &pre.inventory.canonical_root);
     let sys_id = contract_meta.sys_id;
     let sys_name = contract_meta.sys_name;
     let context = BaseStoreContext {
-        file_digests: pre.inventory.entries.clone(),
-        config_path: request.config_path().to_owned(),
+        file_digests: pre.verification_inputs(),
         contract_documents: contract_meta.documents,
         contract_components: contract_meta.components,
         contract_revision: contract_meta.revision,
@@ -228,7 +241,10 @@ fn publish_verification(
         system_id: sys_id.as_deref(),
         system_name: sys_name.as_deref(),
         limitations_recorded,
+        config_path: request.config_path(),
+        system_mode: request.system,
     };
+    timing.record(StorePhase::ProjectStoreRows);
     let receipt = write_base_store(
         &plan,
         BaseStoreInput {
@@ -237,6 +253,7 @@ fn publish_verification(
         },
     )
     .map_err(|e| (2, e.to_string()))?;
+    timing.record(StorePhase::PublishStore);
     let receipt = built_receipt(
         ArtifactKind::Verification,
         receipt,
@@ -248,13 +265,7 @@ fn publish_verification(
     );
     Ok((
         receipt,
-        Some((
-            ArtifactKind::Verification,
-            abs_cache,
-            pre,
-            plan,
-            full_request.code_index.then_some(tables),
-        )),
+        Some((ArtifactKind::Verification, abs_cache, pre, plan)),
     ))
 }
 
@@ -264,23 +275,23 @@ fn publish_discovery(
     cache_dir: &Path,
     clock: &PhaseClock,
 ) -> Result<(StorePublishReceipt, Option<CodeStage>), (u8, String)> {
+    let mut timing = StoreTiming::new(request.timings.then_some(clock), StoreLayer::BaseDiscovery);
     let BaseBuildPlan {
         id_req,
         pre,
         abs_cache,
         plan,
     } = match probe_base_stage(full_request, true, ArtifactKind::Discovery, cache_dir)? {
-        BaseProbe::Hit(hit, stage) => return Ok((*hit, Some(*stage))),
+        BaseProbe::Hit(hit, stage) => {
+            timing.record(StorePhase::IdentityAndProbeHit);
+            return Ok((*hit, Some(*stage)));
+        }
         BaseProbe::Build(build) => *build,
     };
 
-    let scan_id = Identity {
-        root: &request.root,
-        config: request.config_path(),
-        discover_root: request.discover_root,
-        git_head: Some(&pre.response.git_head),
-        dirty: Some(pre.response.dirty),
-    };
+    timing.record(StorePhase::IdentityAndProbeMiss);
+
+    let scan_id = scan_identity(request, &pre.response);
     let answered =
         run_discovery_answered(request, &scan_id, Some(clock)).map_err(|e| (2, e.to_string()))?;
     let frame_map = match answered.frame {
@@ -290,6 +301,7 @@ fn publish_discovery(
             _ => return Err((2, "discovery frame was not a JSON object".to_owned())),
         },
     };
+    timing.record(StorePhase::DiscoveryFrame);
     let post = compute_with_inventory(&id_req).map_err(|e| (2, e.to_string()))?;
     ensure_inventory_unchanged(
         &pre.inventory.digest,
@@ -297,6 +309,7 @@ fn publish_discovery(
         &post.inventory.digest,
         &post.response.decision_key,
     )?;
+    timing.record(StorePhase::RecheckInputs);
 
     let limitations_recorded = frame_map
         .get("limitations_recorded")
@@ -322,7 +335,10 @@ fn publish_discovery(
         system_id: None,
         system_name: None,
         limitations_recorded,
+        config_path: request.config_path(),
+        system_mode: request.system,
     };
+    timing.record(StorePhase::ProjectStoreRows);
     let receipt = write_base_store(
         &plan,
         BaseStoreInput {
@@ -331,6 +347,7 @@ fn publish_discovery(
         },
     )
     .map_err(|e| (2, e.to_string()))?;
+    timing.record(StorePhase::PublishStore);
     let receipt = built_receipt(
         ArtifactKind::Discovery,
         receipt,
@@ -342,20 +359,14 @@ fn publish_discovery(
     );
     Ok((
         receipt,
-        Some((
-            ArtifactKind::Discovery,
-            abs_cache,
-            pre,
-            plan,
-            full_request.code_index.then_some(tables),
-        )),
+        Some((ArtifactKind::Discovery, abs_cache, pre, plan)),
     ))
 }
 
 fn publish_target(
     request: &ScanRequest,
     cache_dir: &Path,
-) -> Result<StorePublishReceipt, (u8, String)> {
+) -> Result<StorePublishOutput, (u8, String)> {
     let identity = Identity {
         root: &request.root,
         config: request.config_path(),
@@ -375,7 +386,10 @@ fn publish_target(
     };
     let contract = crate::contract_operation::read(&identity, MAX_BYTES);
     if !matches!(contract.outcome, ContractOutcome::Completed) || !contract.issues.is_empty() {
-        return Err((2, "the Core refused the contract result".to_owned()));
+        return Ok(StorePublishOutput::Refused {
+            status: "refused",
+            issues: contract.issues,
+        });
     }
     let Some(rev) = &contract.revision else {
         return Err((2, "the Core contract result has no revision".to_owned()));
@@ -397,7 +411,7 @@ fn publish_target(
     )
     .map_err(|e| (2, e))?
     {
-        return Ok(hit);
+        return Ok(StorePublishOutput::Published(Box::new(hit)));
     }
 
     let doc = serde_json::to_value(&contract).map_err(|e| (2, e.to_string()))?;
@@ -419,6 +433,8 @@ fn publish_target(
         system_id: sys_id.as_deref(),
         system_name: sys_name.as_deref(),
         limitations_recorded: true,
+        config_path: request.config_path(),
+        system_mode: request.system,
     };
     let receipt = write_base_store(
         &plan,
@@ -428,7 +444,7 @@ fn publish_target(
         },
     )
     .map_err(|e| (2, e.to_string()))?;
-    Ok(built_receipt(
+    Ok(StorePublishOutput::Published(Box::new(built_receipt(
         ArtifactKind::Target,
         receipt,
         ev_key,
@@ -436,5 +452,5 @@ fn publish_target(
         None,
         eval_build,
         None,
-    ))
+    ))))
 }

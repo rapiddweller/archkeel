@@ -5,6 +5,7 @@
 
 import hashlib
 import json
+import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from http.client import HTTPConnection
@@ -26,7 +27,7 @@ from archkeel.explorer.verification.finding import Basis, Finding
 
 @pytest.mark.parametrize("conditional", [False, True])
 def test_stale_verdict_keeps_the_recorded_status_and_names_changed_inputs(
-    tmp_path: Path, conditional: bool
+    tmp_path: Path, conditional: bool, native_schema: str
 ) -> None:
     status = "CONDITIONAL_PASS" if conditional else "PASS"
     ids = ["approval-1"] if conditional else []
@@ -40,7 +41,7 @@ def test_stale_verdict_keeps_the_recorded_status_and_names_changed_inputs(
         presentation=presentation,
         rules=(rule,),
     )
-    scan = _synthetic(tmp_path, rows)
+    scan = _synthetic(tmp_path, rows, native_schema=native_schema)
     assert scan.ask("verdict")["freshness"] == "fresh"
     (tmp_path / "scanned.txt").write_text("changed")
 
@@ -64,7 +65,7 @@ def test_stale_verdict_keeps_the_recorded_status_and_names_changed_inputs(
     assert registered["verdict"]() == answer
     verified = registered["verify"]()
     assert verified["exit_code"] != 0
-    assert verified["verdict"] == answer
+    assert verified["verdict"] | {"store_layers": verified["store_layers"]} == answer
 
     stamped: dict[str, object] = {}
 
@@ -85,21 +86,23 @@ def test_stale_verdict_keeps_the_recorded_status_and_names_changed_inputs(
 
 
 @pytest.mark.usefixtures("studio_assets")
-def test_changed_contract_identity_makes_the_verdict_stale(tmp_path: Path) -> None:
+def test_changed_contract_identity_makes_the_verdict_stale(
+    tmp_path: Path, native_schema: str
+) -> None:
     rows = replace(
         _rows(tmp_path),
         status="PASS",
         exit_code=0,
         sources={"scanned.txt": hashlib.sha256(b"scanned").hexdigest()},
     )
-    scan = _synthetic(tmp_path, rows)
+    scan = _synthetic(tmp_path, rows, native_schema=native_schema)
     current = SnapshotIdentity("revision", "changed", "source")
     answer = query(scan.snapshot, tmp_path, "verdict", {}, current=current)
     assert (answer["status"], answer["exit_code"], answer["freshness"]) == ("PASS", 0, "stale")
     assert "run a new scan" in answer["action"]
     verification = query(scan.snapshot, tmp_path, "verify", {}, current=current)
     assert verification["exit_code"] != 0
-    assert verification["verdict"] == answer
+    assert verification["verdict"] | {"store_layers": verification["store_layers"]} == answer
     assert answer["historical"] is True
     assert Scan(tmp_path, scan.snapshot).ask("verify")["exit_code"] != 0
     assert scan.ask("verify")["exit_code"] != 0
@@ -121,16 +124,56 @@ def test_changed_contract_identity_makes_the_verdict_stale(tmp_path: Path) -> No
                 running.result(timeout=3)
 
 
-def _with_verification_frame(scan: Scan, verification: dict[str, object]) -> None:
-    """Attach a published `frame` table with `verification` to a synthetic snapshot."""
-    import sqlite3
-
+def _with_verification_rows(scan: Scan, verification: dict[str, object]) -> None:
+    """Replace the published result fields used by the verification readers."""
+    revision = verification["revision"]
+    counts = verification["counts"]
+    findings = verification["findings"]
+    assert isinstance(revision, dict) and isinstance(counts, dict) and isinstance(findings, list)
+    published = {
+        key: verification[key]
+        for key in (
+            "access_causes",
+            "gaps",
+            "rules",
+            "undecided_accesses",
+            "undecided_evidence_ids",
+        )
+        if key in verification
+    }
     with sqlite3.connect(scan.snapshot) as db:
-        db.execute("CREATE TABLE IF NOT EXISTS frame(document TEXT NOT NULL)")
-        db.execute("DELETE FROM frame")
         db.execute(
-            "INSERT INTO frame VALUES (?)",
-            (json.dumps({"verification": verification, "rule_rationales": {"R1": "Keep clean."}}),),
+            "UPDATE snapshot_meta SET contract_revision=?, built_dirty=?",
+            (revision["contract_revision"], revision["dirty"]),
+        )
+        db.execute(
+            "UPDATE verification_summary SET status=?,scope=?,findings_count=?,gaps_count=?,"
+            "count_pass=?,count_fail=?,count_unknown=?,count_conditional_pass=?,"
+            "declared_rules_count=?,builtin_checks_count=?,evaluated_rules_count=?,"
+            "verdict_view_json=json_set(coalesce(verdict_view_json,'{}'),'$.published',json(?))",
+            (
+                verification["status"],
+                verification["scope"],
+                verification["findings_count"],
+                verification["gaps_count"],
+                counts["PASS"],
+                counts["FAIL"],
+                counts["UNKNOWN"],
+                counts["CONDITIONAL_PASS"],
+                verification.get("declared_rules_count"),
+                verification.get("builtin_checks_count"),
+                verification.get("evaluated_rules_count"),
+                json.dumps(published),
+            ),
+        )
+        db.execute("INSERT OR REPLACE INTO rationale(rule,text) VALUES ('R1','Keep clean.')")
+        db.execute("DELETE FROM violation")
+        db.executemany(
+            "INSERT INTO violation(id,rule,finding_id,status,body_json) VALUES (?,?,?,?,?)",
+            [
+                (f"{i:08d}", row["rule"], row["id"], row["status"], json.dumps(row))
+                for i, row in enumerate(findings)
+            ],
         )
 
 
@@ -165,7 +208,9 @@ def _verification_payload(
 
 
 @pytest.mark.usefixtures("studio_assets")
-def test_studio_verification_panel_marks_a_changed_snapshot_as_history(tmp_path: Path) -> None:
+def test_studio_verification_panel_marks_a_changed_snapshot_as_history(
+    tmp_path: Path, native_schema: str
+) -> None:
     rows = replace(
         _rows(tmp_path),
         status="PASS",
@@ -173,8 +218,8 @@ def test_studio_verification_panel_marks_a_changed_snapshot_as_history(tmp_path:
         sources={"scanned.txt": hashlib.sha256(b"scanned").hexdigest()},
         presentation={"status": "PASS", "label": "PASS", "premise_ids": []},
     )
-    scan = _synthetic(tmp_path, rows)
-    _with_verification_frame(scan, _verification_payload(status="PASS"))
+    scan = _synthetic(tmp_path, rows, native_schema=native_schema)
+    _with_verification_rows(scan, _verification_payload(status="PASS"))
     with _ExplorerServer(scan.snapshot, tmp_path, 0, fingerprint=scan.fingerprint) as server:
         with ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
@@ -211,7 +256,7 @@ def test_studio_verification_panel_marks_a_changed_snapshot_as_history(tmp_path:
                 running.result(timeout=3)
 
 
-def _violations_text(tmp_path: Path, locations: list[dict[str, object]]) -> str:
+def _violations_text(tmp_path: Path, locations: list[dict[str, object]], native_schema: str) -> str:
     finding = Finding("R1", "a.main", "src/a/main.py:3" if locations else None, Basis.PROVEN, ())
     rule = {"rule": "R1", "status": "FAIL", "label": "FAIL", "premise_ids": []}
     presentation = {"status": "FAIL", "label": "FAIL", "premise_ids": []}
@@ -223,8 +268,8 @@ def _violations_text(tmp_path: Path, locations: list[dict[str, object]]) -> str:
         presentation=presentation,
         rules=(rule,),
     )
-    scan = _synthetic(tmp_path, rows)
-    _with_verification_frame(
+    scan = _synthetic(tmp_path, rows, native_schema=native_schema)
+    _with_verification_rows(
         scan,
         _verification_payload(
             status="FAIL",
@@ -265,15 +310,19 @@ def _violations_text(tmp_path: Path, locations: list[dict[str, object]]) -> str:
                 running.result(timeout=3)
 
 
-def test_studio_verification_shows_the_site_of_each_violation(tmp_path: Path) -> None:
+def test_studio_verification_shows_the_site_of_each_violation(
+    tmp_path: Path, native_schema: str
+) -> None:
     text = _violations_text(
-        tmp_path, [{"path": "src/a/main.py", "line": 3, "column": 1, "end_line": 3}]
+        tmp_path, [{"path": "src/a/main.py", "line": 3, "column": 1, "end_line": 3}], native_schema
     )
     assert "a.main" in text and "src/a/main.py:3" in text, text
 
 
-def test_studio_verification_says_when_a_violation_has_no_published_site(tmp_path: Path) -> None:
-    text = _violations_text(tmp_path, [])
+def test_studio_verification_says_when_a_violation_has_no_published_site(
+    tmp_path: Path, native_schema: str
+) -> None:
+    text = _violations_text(tmp_path, [], native_schema)
     assert "a.main" in text and "site not published" in text, text
 
 
@@ -281,6 +330,7 @@ def test_studio_verification_says_when_a_violation_has_no_published_site(tmp_pat
 def test_prominent_summary_bar_shows_authoritative_counts_filters_panel_and_persists_in_design(
     tmp_path: Path,
     release_core: Path,
+    native_schema: str,
 ) -> None:
     """Summary bar is visible without opening More across Explore and Design, shows Core counts
     (not paginated row lengths), filters #verification on click, and marks stale runs historical."""
@@ -337,8 +387,8 @@ def test_prominent_summary_bar_shows_authoritative_counts_filters_panel_and_pers
         sources={"scanned.txt": hashlib.sha256(b"scanned").hexdigest()},
         presentation={"status": "FAIL", "label": "FAIL", "premise_ids": []},
     )
-    scan = _synthetic(tmp_path, rows)
-    _with_verification_frame(scan, payload)
+    scan = _synthetic(tmp_path, rows, native_schema=native_schema)
+    _with_verification_rows(scan, payload)
     with _ExplorerServer(
         scan.snapshot, tmp_path, 0, fingerprint=scan.fingerprint, core=lambda: release_core
     ) as server:

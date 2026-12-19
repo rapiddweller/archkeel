@@ -85,18 +85,23 @@ def _call_facts(
         following = []
         for key in frontier:
             for row in db.execute(
-                "SELECT body FROM relation WHERE kind='call' AND source=? ORDER BY id LIMIT 20",
+                "SELECT r.id, r.source, r.target, r.resolution, r.body, "
+                "EXISTS (SELECT 1 FROM relation_evidence re WHERE re.relation_id=r.id) "
+                "FROM relation r WHERE r.kind='call' AND r.source=? ORDER BY r.id LIMIT 20",
                 (key,),
             ):
-                call = json.loads(row[0])
+                call = json.loads(row[4]) if row[4] else {}
                 calls.append(
                     {
-                        key: call.get(key)
-                        for key in ("id", "source", "target", "expression", "resolution")
+                        "id": row[0],
+                        "source": row[1],
+                        "target": row[2],
+                        "expression": call.get("expression"),
+                        "resolution": row[3],
+                        "has_evidence": bool(row[5]),
                     }
-                    | {"has_evidence": bool(call.get("evidence"))}
                 )
-                target = call.get("target")
+                target = row[2]
                 if isinstance(target, str) and target not in ids:
                     ids.add(target)
                     following.append(target)
@@ -129,16 +134,16 @@ def _facts(
     root: Path, snapshot: Path, element: str, question: str
 ) -> tuple[dict[str, str], list[str], list[dict[str, object]]]:
     with open_snapshot(snapshot) as db:
-        saved_root = db.execute("SELECT root FROM analysis").fetchone()[0]
-        if Path(saved_root) != root.resolve():
+        row = db.execute(
+            "SELECT root, artifact_kind, evidence_key, decision_key "
+            "FROM snapshot_meta WHERE complete=1"
+        ).fetchone()
+        if row is None or Path(str(row[0])) != root.resolve():
             raise ValueError("The snapshot belongs to another repository")
-        if db.execute(
-            "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='contract_revision'"
-        ).fetchone():
+        if row[1] == "target":
             raise ValueError("Stories are not available without collected evidence")
-        identity = db.execute("SELECT source, contract FROM snapshot WHERE complete=1").fetchone()
         nodes, calls = _call_facts(db, _frontier(db, element, question))
-        return {"source_digest": identity[0], "contract_digest": identity[1]}, nodes, calls
+        return {"source_digest": str(row[2]), "contract_digest": str(row[3])}, nodes, calls
 
 
 def _story_spec(

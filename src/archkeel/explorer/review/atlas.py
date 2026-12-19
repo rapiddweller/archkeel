@@ -13,9 +13,15 @@ from typing import NotRequired, TypedDict
 from ..map.elements import LINE_LIMIT
 from ..map.hierarchy import module_hierarchy
 from ..map.nodes import Metric, StructuralKind
-from ..map.relation_publish import RelationKind
 from ..records.locations import Row
-from ..records.rows import ImportResolution, partial_scope, record_key
+from ..records.rows import (
+    ModuleImport,
+    partial_scope,
+    read_component_grants,
+    read_component_imports,
+    read_module_imports,
+    record_key,
+)
 from ..verification.finding import COVERED, UNDECIDED, WINDOWS_ACCEPTED
 
 
@@ -51,12 +57,6 @@ class _Module(TypedDict):
     import_targets: NotRequired[Metric]
 
 
-class _ModuleImport(TypedDict):
-    source: str
-    target: str
-    count: int
-
-
 class _AccessPair(TypedDict):
     source: str
     target: str
@@ -85,14 +85,14 @@ class AtlasReply(_AtlasData):
     total_violations: int | None
     total_gaps: int | None
     total_window_violations: int | None
-    module_imports: list[_ModuleImport] | None
-    overview_imports: list[_ModuleImport] | None
+    module_imports: list[ModuleImport] | None
+    overview_imports: list[ModuleImport] | None
     grants: list[tuple[str, str]]
 
 
 def _overview_imports(
-    db: sqlite3.Connection, modules: list[_Module], imports: list[_ModuleImport]
-) -> list[_ModuleImport]:
+    db: sqlite3.Connection, modules: list[_Module], imports: list[ModuleImport]
+) -> list[ModuleImport]:
     layout, aliases = module_hierarchy(db, StructuralKind.SYSTEM)
     cards = {
         node["id"]: _OverviewCard(id=node["id"], label=node.get("path") or node["name"])
@@ -107,23 +107,8 @@ def _overview_imports(
         source, target = route["source"], route["target"]
         counts[by_module.get(source, source), by_module.get(target, target)] += route["count"]
     return [
-        _ModuleImport(source=source, target=target, count=count)
+        ModuleImport(source=source, target=target, count=count)
         for (source, target), count in sorted(counts.items())
-    ]
-
-
-def _module_imports(db: sqlite3.Connection) -> list[_ModuleImport]:
-    """Count import records with two observed module endpoints."""
-    return [
-        _ModuleImport(source=source, target=target, count=count)
-        for source, target, count in db.execute(
-            """SELECT r.source,r.target,count(*) FROM relation r
-               JOIN element s ON s.id=r.source AND s.kind='module'
-               JOIN element t ON t.id=r.target AND t.kind='module'
-               WHERE r.kind=? AND json_extract(r.body,'$.resolution')=?
-               GROUP BY r.source,r.target ORDER BY r.source,r.target""",
-            (RelationKind.IMPORT_SITE, ImportResolution.LOCAL.value),
-        )
     ]
 
 
@@ -133,8 +118,8 @@ def _currents(db: sqlite3.Connection) -> tuple[list[_Current], list[_AccessPair]
         (record_key("component", src), record_key("component", dst)): (covered, undecided)
         for src, dst, covered, undecided in db.execute(
             """SELECT source_component,target_component,
-                      count(*) FILTER (WHERE json_extract(body,'$.verdict')=?),
-                      count(*) FILTER (WHERE json_extract(body,'$.verdict')=?)
+                      count(*) FILTER (WHERE verdict=?),
+                      count(*) FILTER (WHERE verdict=?)
                FROM access_conformance WHERE source_component!='' AND target_component!=''
                GROUP BY source_component,target_component ORDER BY 1,2""",
             (COVERED, UNDECIDED),
@@ -142,21 +127,9 @@ def _currents(db: sqlite3.Connection) -> tuple[list[_Current], list[_AccessPair]
     }
     currents: list[_Current] = []
     capped = False
-    for source, target, count, cut in db.execute(
-        """SELECT r.source,r.target,sum(json_extract(r.body,'$.count')),
-                  max(json_extract(r.body,'$.count') IS NULL
-                   OR json_extract(r.body,'$.facts_truncated') IS 1
-                   OR json_extract(r.body,'$.evidence_truncated') IS 1
-                   OR json_extract(r.body,'$.origin_facts_complete') IS 0
-                   OR json_extract(r.body,'$.origin_evidence_incomplete') IS 1
-                   OR json_extract(r.body,'$.evidence_total')
-                      > json_array_length(r.body,'$.evidence'))
-           FROM relation r JOIN element s ON r.source=s.id JOIN element t ON r.target=t.id
-           WHERE r.kind=? AND s.kind='component' AND t.kind='component'
-           GROUP BY r.source,r.target ORDER BY r.source,r.target""",
-        (RelationKind.IMPORT,),
-    ):
-        capped |= bool(cut)
+    for route in read_component_imports(db):
+        source, target, count = route.source, route.target, route.count
+        capped |= route.incomplete
         if count:
             covered, undecided = decisions.pop((source, target), (0, 0))
             currents.append(
@@ -192,18 +165,9 @@ class AtlasProjection:
             **deepcopy(self.data),
             line_limit=LINE_LIMIT,
             hidden_test_paths=hidden_test_paths,
-            module_imports=None if self.data["components"] else _module_imports(db),
+            module_imports=None if self.data["components"] else read_module_imports(db),
             overview_imports=None,
-            grants=[
-                (src, dst)
-                for src, dst in db.execute(
-                    """SELECT DISTINCT r.source,r.target FROM relation r
-                   JOIN element s ON s.id=r.source JOIN element t ON t.id=r.target
-                   WHERE r.kind=? AND s.kind='component' AND t.kind='component'
-                   ORDER BY r.source,r.target""",
-                    (RelationKind.REQUIRES,),
-                )
-            ],
+            grants=read_component_grants(db),
             total_violations=totals[0] if totals else None,
             total_gaps=totals[1] if totals else None,
             total_window_violations=self.windows if totals else None,
@@ -220,8 +184,8 @@ def read_atlas(db: sqlite3.Connection, coverage: Row) -> AtlasProjection:
     """Read the measured topology without loading a verification frame."""
     components: dict[str, _Component] = {}
     for key, name, part, layer, interfaces in db.execute(
-        "SELECT id,name,json_extract(body,'$.part'),json_extract(body,'$.layer'),"
-        "json_extract(body,'$.declared_interfaces') FROM element WHERE kind='component' ORDER BY id"
+        "SELECT id,name,part,layer,json_extract(body,'$.declared_interfaces') "
+        "FROM element WHERE kind='component' ORDER BY id"
     ):
         components[key] = _Component(
             id=key,
@@ -235,7 +199,7 @@ def read_atlas(db: sqlite3.Connection, coverage: Row) -> AtlasProjection:
         if interfaces is not None:
             components[key]["declared_interfaces"] = json.loads(interfaces)
     files = db.execute(
-        """SELECT id,parent,json_extract(body,'$.path'),json_extract(body,'$.part'),
+        """SELECT id,parent,path,part,
                   json_extract(body,'$.physical_lines.count'),json_extract(body,'$.import_targets'),
                   json_extract(body,'$.calls_total'),json_extract(body,'$.typing_positions'),
                   json_extract(body,'$.untyped_private_accesses')
@@ -247,8 +211,7 @@ def read_atlas(db: sqlite3.Connection, coverage: Row) -> AtlasProjection:
     gaps: Counter[str] = Counter()
     windows = 0
     for window, at in db.execute(
-        """SELECT 1,json_extract(body,'$.at') FROM violation WHERE rule=?
-           UNION ALL SELECT 0,json_extract(body,'$.at') FROM gap""",
+        "SELECT 1,at FROM violation WHERE rule=? UNION ALL SELECT 0,at FROM gap",
         (WINDOWS_ACCEPTED,),
     ):
         windows += window

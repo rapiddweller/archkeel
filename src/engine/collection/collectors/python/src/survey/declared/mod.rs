@@ -79,7 +79,7 @@ pub(crate) fn records<'m>(
         bound,
         project,
         tests: pytest.and_then(|imports| pytest::ModuleTests::of(module, bound, imports)),
-        code_index: pytest.is_some(),
+        code: pytest.map(|_| found::CodeBodies::default()),
         out: Vec::new(),
         fields: Vec::new(),
         aliases: Vec::new(),
@@ -88,6 +88,7 @@ pub(crate) fn records<'m>(
     let done = writer.run();
     let Writer {
         mut out,
+        code,
         sources,
         fields,
         aliases,
@@ -101,6 +102,7 @@ pub(crate) fn records<'m>(
     Found {
         index: 0,
         records: out,
+        code,
         sources,
         fields,
         aliases,
@@ -115,7 +117,7 @@ struct Writer<'m, 'b> {
     bound: &'b Bound,
     project: &'b Project,
     tests: Option<pytest::ModuleTests<'m>>,
-    code_index: bool,
+    code: Option<found::CodeBodies>,
     out: Vec<Record<SymbolFact>>,
     sources: Vec<Source<'m>>,
     fields: Vec<found::ClassFields<'m>>,
@@ -134,18 +136,18 @@ impl<'m> Writer<'m, '_> {
             let start = statement.range().start();
             match statement {
                 Stmt::FunctionDef(node) if bound.sole(node.name.as_str(), start) => {
-                    self.function(node)?;
+                    self.function(node);
                 }
                 Stmt::FunctionDef(node) if bound.repeated_callable(node.name.as_str()) => {
                     let name = node.name.as_str();
                     let mut header = self.header(name, &module.name, None);
                     header.unique = false;
                     let data = archkeel_facts::data::ValueData::declared(header, None, None);
-                    self.push(
+                    self.out.push(self.scan.record(
                         Def::Function(node),
                         (&module.name, name),
                         SymbolFact::Binding(data),
-                    )?;
+                    ));
                 }
                 Stmt::ClassDef(node) if bound.sole(node.name.as_str(), start) => {
                     let reading = Reading::top(
@@ -200,32 +202,41 @@ impl<'m> Writer<'m, '_> {
         Ok(())
     }
 
-    /// A function of the module body that no decorator can replace.
-    fn function(&mut self, node: &'m StmtFunctionDef) -> Result<(), Unwritable> {
+    fn decorated(&mut self, node: &StmtFunctionDef, owner: Option<(&str, &str)>) {
+        if let Some(code) = &mut self.code {
+            code.decorated(&mut self.scan, node, owner);
+        }
+    }
+
+    /// Keep a decorated body separate from the function that the module binds.
+    fn function(&mut self, node: &'m StmtFunctionDef) {
         let is_test = self
             .tests
             .as_ref()
             .is_some_and(|tests| tests.function(node, None))
-            || (!self.code_index
+            || (self.code.is_none()
                 && node.name.as_str().starts_with("test_")
                 && crate::discover::is_test_source(&self.scan.module.rel));
-        if !node.decorator_list.is_empty() && (!self.code_index || !is_test) {
-            return Ok(());
+        if !node.decorator_list.is_empty() && (self.code.is_none() || !is_test) {
+            self.decorated(node, None);
+            return;
         }
         let holder = &self.scan.module.name;
         let header = self.header(node.name.as_str(), holder, None);
         let fact = self.scan.callable(node, header, None, is_test);
         let qualname = format!("{holder}.{}", node.name.as_str());
-        let id = definition_id(self.scan.module, Def::Function(node), &qualname);
+        let record = self
+            .scan
+            .record(Def::Function(node), (holder, node.name.as_str()), fact);
         self.sources.push(Source {
             node,
             qualname,
-            id,
+            id: record.fact_id().as_str().to_owned(),
             is_method: false,
             annotation_hidden: scope::type_names(node),
             slots: Some(HashSet::new()),
         });
-        self.push(Def::Function(node), (holder, node.name.as_str()), fact)
+        self.out.push(record);
     }
 
     /// The header of a declaration: where it is and how its name reads.
@@ -269,7 +280,7 @@ impl<'m> Writer<'m, '_> {
                     && node.type_params.is_none())
                     || self.project.plain_class(&qualname, stores))
         });
-        let methods = self.methods(node, &bound, (&qualname, &id), test_class, stable_owner)?;
+        let methods = self.methods(node, &bound, (&qualname, &id), test_class, stable_owner);
         let closed = (stable_owner || self.project.enum_owners.contains(&qualname))
             && self
                 .stores
@@ -316,7 +327,10 @@ impl<'m> Writer<'m, '_> {
         ];
         data.attribute_declarations = attributes.declarations;
         data.base_declarations = self.bases(&id, class_kind, &found.bases)?;
-        self.push(Def::Class(node), (holder, name), SymbolFact::Class(data))?;
+        self.out.push(
+            self.scan
+                .record(Def::Class(node), (holder, name), SymbolFact::Class(data)),
+        );
         for (record, _) in methods {
             self.out.push(record);
         }
@@ -385,8 +399,7 @@ impl<'m> Writer<'m, '_> {
         (qualname, id): (&str, &str),
         test_class: bool,
         stable_owner: bool,
-    ) -> Result<Vec<(Record<SymbolFact>, String)>, Unwritable> {
-        let module: &'m Module = self.scan.module;
+    ) -> Vec<(Record<SymbolFact>, String)> {
         let mut found = Vec::new();
         for statement in &node.body {
             let Stmt::FunctionDef(function) = statement else {
@@ -403,6 +416,7 @@ impl<'m> Writer<'m, '_> {
                     .map(|_| MethodKind::Instance)
             };
             let Some(method) = members::method_kind(function, self.binders).or_else(marked) else {
+                self.decorated(function, Some((qualname, id)));
                 continue;
             };
             // The constructor is its own kind: its signature has no return position (AD-550).
@@ -422,12 +436,10 @@ impl<'m> Writer<'m, '_> {
                             .is_some_and(|stores| stores.can_replace_binding(name)),
                 );
             }
-            let record = self.record(Def::Function(function), name, qualname, fact)?;
-            let own = definition_id(
-                module,
-                Def::Function(function),
-                &format!("{qualname}.{name}"),
-            );
+            let record = self
+                .scan
+                .record(Def::Function(function), (qualname, name), fact);
+            let own = record.fact_id().as_str().to_owned();
             self.sources.push(Source {
                 node: function,
                 qualname: format!("{qualname}.{name}"),
@@ -442,41 +454,31 @@ impl<'m> Writer<'m, '_> {
             });
             found.push((record, own));
         }
-        Ok(found)
+        found
     }
+}
 
-    fn push(
+impl Reader<'_, '_> {
+    fn record(
         &mut self,
         def: Def<'_>,
         (holder, name): (&str, &str),
         fact: SymbolFact,
-    ) -> Result<(), Unwritable> {
-        let record = self.record(def, name, holder, fact)?;
-        self.out.push(record);
-        Ok(())
-    }
-
-    fn record(
-        &mut self,
-        def: Def<'_>,
-        name: &str,
-        holder: &str,
-        fact: SymbolFact,
-    ) -> Result<Record<SymbolFact>, Unwritable> {
-        let module = self.scan.module;
+    ) -> Record<SymbolFact> {
+        let module = self.module;
         let qualname = format!("{holder}.{name}");
         let range = def.range(module.text());
-        let evidence = self.scan.evidence(&range);
+        let evidence = self.evidence(&range);
         let mut subjects = vec![qualname.clone(), module.name.clone()];
         subjects.sort();
-        Ok(Record::fact(
+        Record::fact(
             FactId::new(definition_id(module, def, &qualname)),
             Area::RepositoryTopology,
             name.to_owned(),
             subjects,
             vec![EvidenceId::new(evidence)],
             fact,
-        ))
+        )
     }
 }
 

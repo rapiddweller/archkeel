@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use archkeel_contract::policy::ContractTree;
 use archkeel_report::{ContractComponentInfo, TargetStoreContext};
 use archkeel_runner::Identity;
 use archkeel_store::{
@@ -16,10 +17,10 @@ use archkeel_store::{
 use serde::Serialize;
 use serde_json::{Map, Value};
 
-use crate::contract_result::Outcome as ContractOutcome;
-use crate::scan::{ScanRequest, MAX_BYTES};
+use crate::scan::ScanRequest;
 use crate::store_identity::{
-    CheckIdentityRequest, DEFAULT_MAX_CACHE_BYTES, DEFAULT_MAX_GENERATION_BYTES,
+    CheckIdentityRequest, CheckIdentityResponse, DEFAULT_MAX_CACHE_BYTES,
+    DEFAULT_MAX_GENERATION_BYTES,
 };
 
 /// Code-layer receipt attached to `StorePublishReceipt` when `code_index` is enabled.
@@ -64,48 +65,45 @@ pub(super) struct ContractEnrichment {
     pub(super) sys_name: Option<String>,
 }
 
-pub(super) fn load_contract_enrichment(identity: &Identity<'_>) -> ContractEnrichment {
-    let contract = crate::contract_operation::read(identity, MAX_BYTES);
-    if !matches!(contract.outcome, ContractOutcome::Completed) || !contract.issues.is_empty() {
-        return ContractEnrichment {
-            documents: None,
-            components: Vec::new(),
-            revision: None,
-            sys_id: None,
-            sys_name: None,
-        };
-    }
-    let docs = contract
-        .documents
-        .as_ref()
-        .map(|d| d.iter().map(|(k, v)| (k.clone(), v.clone())).collect());
-    let root_name = root_contract_display_name(docs.as_ref());
+pub(super) fn contract_enrichment(tree: &ContractTree, root: &str) -> ContractEnrichment {
+    let docs = tree
+        .documents()
+        .iter()
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    let root_name = root_contract_display_name(Some(&docs))
+        .or_else(|| Path::new(root).file_name()?.to_str().map(str::to_owned));
     let mut sys_id = None;
     let mut sys_name = None;
-    let components = contract
-        .components
-        .iter()
-        .map(|c| {
-            let resolved_name = if c.path.is_empty() {
-                let name = root_name.clone().unwrap_or_else(|| c.name.clone());
-                sys_id = Some(c.id.clone());
+    let components = crate::contract_operation::components(tree)
+        .map(|(item, parent)| {
+            let path = item.path().as_deref().unwrap_or_default();
+            let id = item.id().as_text().to_owned();
+            let name = if path.is_empty() {
+                let name = root_name
+                    .clone()
+                    .unwrap_or_else(|| item.display_name().to_owned());
+                sys_id = Some(id.clone());
                 sys_name = Some(name.clone());
                 name
             } else {
-                c.name.clone()
+                item.display_name().to_owned()
             };
             ContractComponentInfo {
-                id: c.id.clone(),
-                path: c.path.clone(),
-                parent: c.parent.clone(),
-                name: resolved_name,
+                id,
+                path: path.to_owned(),
+                parent: parent.map(str::to_owned),
+                name,
             }
         })
         .collect();
     ContractEnrichment {
-        documents: docs,
+        documents: Some(docs),
         components,
-        revision: contract.revision.map(|r| r.digest),
+        revision: tree
+            .revision()
+            .as_ref()
+            .map(|revision| revision.digest().as_text().to_owned()),
         sys_id,
         sys_name,
     }
@@ -257,6 +255,19 @@ pub(super) fn artifact_kind_word(kind: ArtifactKind) -> &'static str {
     }
 }
 
+pub(super) fn scan_identity<'a>(
+    request: &'a ScanRequest,
+    checked: &'a CheckIdentityResponse,
+) -> Identity<'a> {
+    Identity {
+        root: &request.root,
+        config: request.config_path(),
+        discover_root: request.discover_root,
+        git_head: Some(&checked.git_head),
+        dirty: Some(checked.dirty),
+    }
+}
+
 pub(super) fn identity_request(request: &ScanRequest, discovery: bool) -> CheckIdentityRequest {
     CheckIdentityRequest {
         root: request.root.clone(),
@@ -270,6 +281,7 @@ pub(super) fn identity_request(request: &ScanRequest, discovery: bool) -> CheckI
         expected_evidence_key: None,
         expected_decision_key: None,
         expected_code_key: None,
+        compare_snapshot: None,
     }
 }
 

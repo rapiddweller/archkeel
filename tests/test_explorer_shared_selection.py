@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from studio_dataset import open_scope, open_studio, publish, studio, topology
+from studio_dataset import flat_snapshot, layered_snapshot, open_scope, open_studio, studio
 
 from archkeel.explorer.http import server as core_explorer_http
 
@@ -27,8 +27,10 @@ def _card(name: str) -> str:
     return f"document.querySelector('[data-id=\"component:{name}\"] .ak-wb-card-button')"
 
 
-def test_a_selected_edge_is_one_selection_in_board_and_inspector(tmp_path: Path) -> None:
-    snapshot = publish(tmp_path, topology(["Edge", "Core"], 2, part=False))
+def test_a_selected_edge_is_one_selection_in_board_and_inspector(
+    tmp_path: Path, native_schema: str
+) -> None:
+    snapshot = layered_snapshot(tmp_path, native_schema, ["Edge", "Core"], 2, part=False)
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         page.facet("declared")
@@ -62,8 +64,10 @@ def test_a_selected_edge_is_one_selection_in_board_and_inspector(tmp_path: Path)
         assert page.evaluate(FOCUSED) == 0
 
 
-def test_selecting_another_item_replaces_the_inspector_content(tmp_path: Path) -> None:
-    snapshot = publish(tmp_path, topology([], 2, part=False))
+def test_selecting_another_item_replaces_the_inspector_content(
+    tmp_path: Path, native_schema: str
+) -> None:
+    snapshot = flat_snapshot(tmp_path, native_schema, 2, part=False)
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         page.wait(f"{_card('flat-0')} !== null")
@@ -75,8 +79,8 @@ def test_selecting_another_item_replaces_the_inspector_content(tmp_path: Path) -
         assert not page.evaluate(f"{details}.includes('flat-0')")
 
 
-def test_a_scope_change_clears_the_selection(tmp_path: Path) -> None:
-    snapshot = publish(tmp_path, topology(["Edge", "Core"], 2, part=True))
+def test_a_scope_change_clears_the_selection(tmp_path: Path, native_schema: str) -> None:
+    snapshot = layered_snapshot(tmp_path, native_schema, ["Edge", "Core"], 2, part=True)
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         page.wait("document.querySelector('[data-id=\"part:main\"]') !== null")
@@ -89,9 +93,9 @@ def test_a_scope_change_clears_the_selection(tmp_path: Path) -> None:
 
 
 def test_a_stale_evidence_reply_is_dropped_when_the_selection_changes(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, native_schema: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    snapshot = publish(tmp_path, topology(["Edge", "Core"], 2, part=False))
+    snapshot = layered_snapshot(tmp_path, native_schema, ["Edge", "Core"], 2, part=False)
     real = core_explorer_http.query
     entered = threading.Event()
     release = threading.Event()

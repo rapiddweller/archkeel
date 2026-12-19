@@ -50,8 +50,9 @@ export async function sendEdit(expectedRevision: string, edit: ContractEdit): Pr
 }
 
 // Scan the Contract on disk again, through the one scan path of the server. The old views stay historical until it ends.
-export async function rescanViews(): Promise<void> {
-  const response = await fetch("/api/v1/contract/rescan", { method: "POST" });
+export async function rescanViews(kind: "rescan" | "compiler-facts" = "rescan"): Promise<void> {
+  const route = kind === "compiler-facts" ? "collect-compiler-facts" : "rescan";
+  const response = await fetch(`/api/v1/contract/${route}`, { method: "POST" });
   const value: unknown = await response.json();
   if (response.ok) return;
   throw new Error(isRecord(value) && typeof value.error === "string" ? value.error : `HTTP ${response.status}`);

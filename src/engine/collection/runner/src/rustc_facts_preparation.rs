@@ -4,11 +4,12 @@
 
 //! Prepare compiler facts for a Rust scan.
 
+use crate::cargo_metadata::CargoMetadata;
 use crate::refusal::{refused, Refusal};
 use crate::repository_root::Root;
 use crate::rustc_facts_analysis_cache::{read_index_receipts, VerificationCache};
-use crate::rustc_facts_command::WorkspaceMetadata;
 use crate::{rustc_facts, rustc_facts_cache, rustc_facts_members};
+use archkeel_facts::cargo::CargoMetadataState;
 use archkeel_facts::data::{RuntimeSite, RuntimeSiteKind};
 use archkeel_facts::envelope::{CollectionState, Reply};
 use archkeel_facts::identity::sha256_hex;
@@ -73,8 +74,10 @@ impl Drop for ScanReceipts {
 #[derive(Default)]
 pub(crate) struct RustInputs {
     receipts: Option<ScanReceipts>,
+    blocked: Option<FactsRefusal>,
     members: Option<Result<WorkspaceMembers, String>>,
     single_workspace: bool,
+    pub(crate) cargo_metadata: CargoMetadataState,
 }
 
 /// The one plan of a Rust scan. The contract decides which evidence the scan needs; the operator decides
@@ -84,6 +87,7 @@ pub(crate) struct RustPlan {
     build: bool,
     /// The rules of the contract need compiler facts.
     needed: bool,
+    blocked: Option<FactsRefusal>,
     written: bool,
     navigation: bool,
 }
@@ -94,6 +98,7 @@ impl RustPlan {
         Self {
             build,
             needed: false,
+            blocked: None,
             // Discovery has no contract to request the compiler positions.
             written: build,
             navigation: false,
@@ -111,18 +116,30 @@ impl RustPlan {
         self.navigation = true;
     }
 
-    /// Clear compiler-fact requirements and build permission so Code-layer scans never run `rustc`.
+    /// Keep the missing evidence visible without preparing receipts or running the compiler.
     pub(crate) fn disable_rustc_facts(&mut self) {
         self.build = false;
+        if self.needed {
+            self.blocked = Some(FactsRefusal::new(
+                RefusalCause::OperatorNotAllowed,
+                NOT_ALLOWED,
+            ));
+        }
         self.needed = false;
         self.written = false;
     }
 
-    pub(crate) fn prepare(self, root: &Root, roots: &[String], exclude_tests: bool) -> RustInputs {
+    pub(crate) fn prepare(
+        self,
+        root: &Root,
+        roots: &[String],
+        exclude_tests: bool,
+        metadata: &mut CargoMetadata,
+    ) -> RustInputs {
         let tools = rustc_facts::FactsTools::system();
-        let mut metadata = WorkspaceMetadata::new(&tools.rustup, rustc_facts::channel());
+        let cargo_metadata = metadata.snapshot_for_roots(root, roots);
         let receipts = (self.needed || self.build).then(|| {
-            prepare_compiler_receipts(root, roots, exclude_tests, &self, &tools, &mut metadata)
+            prepare_compiler_receipts(root, roots, exclude_tests, &self, &tools, metadata)
                 .unwrap_or_else(|failure| ScanReceipts {
                     directory: None,
                     receipts: None,
@@ -137,15 +154,17 @@ impl RustPlan {
             roots,
             self.build,
             exclude_tests,
-            &mut metadata,
+            metadata,
         ) {
             Ok((members, single_workspace)) => (Ok(members), single_workspace),
             Err(reason) => (Err(reason), false),
         };
         RustInputs {
             receipts,
+            blocked: self.blocked,
             members: Some(members),
             single_workspace,
+            cargo_metadata,
         }
     }
 }
@@ -196,7 +215,7 @@ impl RustInputs {
             request,
             archkeel_rust_collector::provenance(),
             version,
-            check_receipts,
+            check_receipts.or_else(|| self.blocked.as_ref().map(Err)),
             self.members,
             &verified_analysis,
         )?;
@@ -243,7 +262,7 @@ fn prepare_compiler_receipts(
     exclude_tests: bool,
     plan: &RustPlan,
     tools: &rustc_facts::FactsTools,
-    metadata: &mut WorkspaceMetadata<'_>,
+    metadata: &mut CargoMetadata,
 ) -> Result<ScanReceipts, Refusal> {
     let base = facts_cache()?;
     let directory = rustc_facts_cache::receipt_dir(&base)

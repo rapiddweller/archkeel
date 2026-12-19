@@ -6,6 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use archkeel_store::RelationKind;
 use serde_json::{Map, Value};
 
 use super::location_index::{
@@ -253,12 +254,10 @@ pub(crate) fn build_source_call_rows(
     Ok(rows)
 }
 
-pub(crate) fn build_import_site_rows(topology: &Map<String, Value>) -> Vec<Map<String, Value>> {
-    let locations = topology
-        .get("locations")
-        .and_then(Value::as_object)
-        .cloned()
-        .unwrap_or_default();
+pub(crate) fn build_import_site_rows(
+    topology: &Map<String, Value>,
+    locations: &Map<String, Value>,
+) -> Vec<Map<String, Value>> {
     let mut rows = Vec::new();
     for part_obj in array_objs(topology.get("explorer")) {
         let scope = part_obj.get("part").cloned().unwrap_or(Value::Null);
@@ -279,7 +278,7 @@ pub(crate) fn build_import_site_rows(topology: &Map<String, Value>) -> Vec<Map<S
             );
             row.insert(
                 "evidence".to_owned(),
-                Value::Array(fact_locations(imp, &locations)),
+                Value::Array(fact_locations(imp, locations)),
             );
             rows.push(row);
         }
@@ -293,7 +292,13 @@ fn fact_locations(record: &Map<String, Value>, locations: &Map<String, Value>) -
     };
     ids.iter()
         .filter_map(Value::as_str)
-        .filter_map(|id| locations.get(id).cloned())
+        .filter_map(|id| {
+            let mut loc = locations.get(id)?.clone();
+            if let Some(obj) = loc.as_object_mut() {
+                obj.insert("evidence_id".to_owned(), Value::String(id.to_owned()));
+            }
+            Some(loc)
+        })
         .collect()
 }
 
@@ -362,7 +367,7 @@ pub(crate) fn build_evidence_sites(
 
 pub(crate) fn resolve_display_names(
     is_domain: bool,
-    base_kind: &str,
+    base_kind: RelationKind,
     raw_source: Option<String>,
     raw_target: Option<String>,
     source: Option<&str>,
@@ -372,7 +377,7 @@ pub(crate) fn resolve_display_names(
     if is_domain {
         return (raw_source, raw_target);
     }
-    if base_kind == "call" {
+    if base_kind == RelationKind::Call {
         let sn = source
             .and_then(|s| elem_meta.get(s))
             .map(|(n, _)| n.clone());
@@ -382,4 +387,41 @@ pub(crate) fn resolve_display_names(
         return (sn, tn);
     }
     (raw_source, raw_target)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::base_store::graph_rows::build_elements;
+    use serde_json::json;
+
+    #[test]
+    fn call_name_resolution_does_not_bind_a_target_endpoint() {
+        let call = json!({
+            "id": "SITE-probe", "source_definition_id": "SYM-caller",
+            "expression": "_port_or_default", "status": "resolved",
+            "targets": ["httpx._client._port_or_default"], "evidence_ids": ["EVD-call"],
+            "target_definition_id": null
+        });
+        let mut linked = call.clone();
+        linked["target_definition_id"] = json!("SYM-port");
+        let topology = json!({"explorer": [{"calls": [call, linked]}]});
+        let locations = json!({"EVD-call": {"path": "httpx/_client.py", "line": 90}});
+        let topo = topology.as_object().unwrap();
+        let ctx = build_elements(topo, &mut LocationIndex::new(BTreeMap::new())).unwrap();
+        let rows = build_call_rows(topo, &ctx, locations.as_object().unwrap()).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert!(rows[0]["target"].is_null());
+        assert_eq!(rows[0]["resolution"], "unresolved");
+        assert_eq!(rows[0]["status"], "resolved");
+        assert_eq!(rows[0]["candidates"], call["targets"]);
+        assert_eq!(
+            rows[0]["evidence"],
+            json!([{
+                "path": "httpx/_client.py", "line": 90, "evidence_id": "EVD-call"
+            }])
+        );
+        assert_eq!(rows[1]["target"], "definition:SYM-port");
+        assert_eq!(rows[1]["resolution"], "resolved");
+    }
 }

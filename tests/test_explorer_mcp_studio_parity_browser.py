@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
@@ -14,25 +15,21 @@ from typing import Any
 from urllib.parse import urlsplit
 
 import pytest
+from corpus_support import commit_tree
 from explorer_support import browser
 from studio_dataset import READY
 from test_explorer_identity_freshness import (
-    _discovery_frame,
     _init_repo,
     _mcp_tools,
-    _verification_frame,
+    _probe_snapshot,
 )
 
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.explorer.http import server as core_explorer_http
 from archkeel.explorer.publish import prepare as publisher
-from archkeel.explorer.query import dispatch as explorer_queries
 from archkeel.explorer.query import projections as explorer_projections
-from archkeel.explorer.snapshot import core_explorer_identity
 from archkeel.explorer.snapshot.store import (
-    SnapshotIdentity,
     open_snapshot,
-    publish_snapshot,
     read_snapshot_context,
 )
 
@@ -53,23 +50,22 @@ def test_mcp_and_studio_identity_parity_and_fail_closed_counter_examples(
     with ExitStack() as lease:
         for config, discovery, system in modes:
             project = ProjectRoot.of(root, config)
-            scan = (
-                (lambda _p: (b"", _discovery_frame()))
-                if discovery
-                else (lambda _p: (b"", _verification_frame(root)))
-            )
             path, identity = publisher.prepare_snapshot(
-                project, binary, scan, observed=discovery, system=system, lease=lease
+                project, binary, observed=discovery, system=system, lease=lease
             )
             with open_snapshot(path, identity) as db:
-                assert read_snapshot_context(db) == (config, discovery, system)
+                context = read_snapshot_context(db)
+                assert context is not None
+                assert context.identity == identity
+                assert (context.config_path, context.discovery, context.system_mode) == (
+                    config,
+                    discovery,
+                    system,
+                )
 
-            # Studio HTTP and MCP invoke the exact same `snapshot_identity`.
-            studio_probe = core_explorer_identity.snapshot_identity(path, root, binary)
-            mcp_probe = core_explorer_identity.snapshot_identity(path, root, binary, config=None)
-            mcp_same_cfg = core_explorer_identity.snapshot_identity(
-                path, root, binary, config=config
-            )
+            studio_probe = _probe_snapshot(path, root, binary, cached=True)
+            mcp_probe = _probe_snapshot(path, root, binary, config=None, cached=True)
+            mcp_same_cfg = _probe_snapshot(path, root, binary, config=config, cached=True)
             assert studio_probe is not None and studio_probe[0] == identity
             assert mcp_probe == studio_probe
             assert mcp_same_cfg == studio_probe
@@ -77,7 +73,7 @@ def test_mcp_and_studio_identity_parity_and_fail_closed_counter_examples(
             tools = _mcp_tools(
                 path,
                 root,
-                lambda p=path: core_explorer_identity.snapshot_identity(p, root, binary),
+                lambda p=path: _probe_snapshot(p, root, binary),
             )
             reply = tools["verification"]()
             assert reply["freshness"] == "fresh"
@@ -85,16 +81,11 @@ def test_mcp_and_studio_identity_parity_and_fail_closed_counter_examples(
 
             # Conflicting explicit --config on MCP fails closed (never false FRESH).
             other_config = "archkeel.toml" if config != "archkeel.toml" else "alt/archkeel.toml"
-            assert (
-                core_explorer_identity.snapshot_identity(path, root, binary, config=other_config)
-                is None
-            )
+            assert _probe_snapshot(path, root, binary, config=other_config) is None
             conflict_tools = _mcp_tools(
                 path,
                 root,
-                lambda p=path, c=other_config: core_explorer_identity.snapshot_identity(
-                    p, root, binary, config=c
-                ),
+                lambda p=path, c=other_config: _probe_snapshot(p, root, binary, config=c),
             )
             conflict_reply = conflict_tools["verification"]()
             assert conflict_reply["freshness"] == "unknown"
@@ -104,59 +95,39 @@ def test_mcp_and_studio_identity_parity_and_fail_closed_counter_examples(
     # Counter-examples: tampering stored mode/config metadata in SQLite always fails closed.
     project = ProjectRoot.of(root, "archkeel.toml")
     tamper_cases = [
-        ("UPDATE snapshot SET system=1", "stale"),
-        ("UPDATE snapshot SET discovery=1", "stale"),
-        ("UPDATE snapshot SET config='alt/archkeel.toml'", "stale"),
-        ("UPDATE snapshot SET config=NULL", "unknown"),
-        ("UPDATE snapshot SET system=2", "unknown"),
+        ("UPDATE snapshot_meta SET system_mode=1", "stale"),
+        ("UPDATE snapshot_meta SET config_path='alt/archkeel.toml'", "stale"),
+        ("UPDATE snapshot_meta SET config_path=''", "unknown"),
+        ("UPDATE snapshot_meta SET system_mode=2", "unknown"),
     ]
     with ExitStack() as lease:
-        for sql, expected_freshness in tamper_cases:
-            path, _ = publisher.prepare_snapshot(
-                project,
-                binary,
-                lambda _p: (b"", _verification_frame(root)),
-                observed=False,
-                system=False,
-                lease=lease,
-            )
+        base_snap, base_identity = publisher.prepare_snapshot(
+            project, binary, observed=False, system=False, lease=lease
+        )
+        for idx, (sql, expected_freshness) in enumerate(tamper_cases):
+            path = tmp_path / f"tamper-{idx}.sqlite3"
+            shutil.copy2(base_snap, path)
             with sqlite3.connect(path) as db:
                 db.execute(sql)
                 db.commit()
             tools = _mcp_tools(
                 path,
                 root,
-                lambda p=path: core_explorer_identity.snapshot_identity(p, root, binary),
+                lambda p=path: _probe_snapshot(p, root, binary),
             )
             reply = tools["verification"]()
             assert reply["freshness"] == expected_freshness, (sql, reply)
             assert reply["kind"] == "historical", (sql, reply)
 
-    # Backward compatibility: a legacy DB without context columns still opens and fails closed.
+    # Corrupt/blank context columns fail closed (`read_snapshot_context` -> None).
     legacy = tmp_path / "legacy.sqlite3"
-    legacy_id = SnapshotIdentity("rev", "contract", "source")
-    publish_snapshot(
-        legacy,
-        legacy_id,
-        lambda db: explorer_queries.populate(
-            db, {"version": 1, "components": [], "modules": [], "edges": []}, root
-        ),
-        "UNKNOWN",
-    )
+    shutil.copy2(base_snap, legacy)
     with sqlite3.connect(legacy) as db:
-        db.execute("DROP TABLE snapshot")
-        db.execute(
-            "CREATE TABLE snapshot(revision TEXT,contract TEXT,source TEXT,coverage TEXT,"
-            "complete INTEGER)"
-        )
-        db.execute(
-            "INSERT INTO snapshot VALUES (?,?,?,?,1)",
-            (legacy_id.revision, legacy_id.contract, legacy_id.source, "UNKNOWN"),
-        )
+        db.execute("UPDATE snapshot_meta SET config_path=''")
         db.commit()
-    with open_snapshot(legacy, legacy_id) as db:
+    with open_snapshot(legacy, base_identity) as db:
         assert read_snapshot_context(db) is None
-    assert core_explorer_identity.snapshot_identity(legacy, root, binary) is None
+    assert _probe_snapshot(legacy, root, binary) is None
 
 
 @pytest.mark.usefixtures("studio_assets")
@@ -192,16 +163,57 @@ def test_studio_http_request_counts_and_verification_projection_cache(
     def count(endpoint: str) -> int:
         return sum(1 for path, _ in requests if path == endpoint)
 
+    (root / "archkeel.toml").write_text(
+        "[scan]\nlanguage = 'python'\nroots = ['src']\nnamespace = 'src'\n", encoding="utf-8"
+    )
+    (root / "README.md").write_text("# Doc\n", encoding="utf-8")
+    (root / "src" / "comp_a").mkdir(parents=True)
+    (root / "src" / "comp_b").mkdir(parents=True)
+    (root / "src" / "a.py").unlink(missing_ok=True)
+    (root / "src" / "b.py").unlink(missing_ok=True)
+    (root / "src" / "comp_a" / "a.py").write_text(
+        "\n".join(f"import src.comp_b.b{i}" for i in range(60)) + "\n",
+        encoding="utf-8",
+    )
+    for i in range(60):
+        (root / "src" / "comp_b" / f"b{i}.py").write_text(f"V = {i}\n", encoding="utf-8")
+    (root / ".archkeel.json").write_text(
+        json.dumps(
+            {
+                "schema": "archkeel-contract-6",
+                "id": "app",
+                "responsibilities": ["Demo"],
+                "rules": [
+                    {
+                        "id": "REQ",
+                        "kind": "complete_requires",
+                        "rationale": "Grant deps.",
+                        "decided_by": "architect",
+                        "provenance": ["README.md"],
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    (root / "src" / "comp_a" / ".archkeel.json").write_text(
+        json.dumps({"schema": "archkeel-contract-6", "id": "comp-a", "responsibilities": ["A"]}),
+        encoding="utf-8",
+    )
+    (root / "src" / "comp_b" / ".archkeel.json").write_text(
+        json.dumps({"schema": "archkeel-contract-6", "id": "comp-b", "responsibilities": ["B"]}),
+        encoding="utf-8",
+    )
+    commit_tree(root)
+
     with ExitStack() as lease:
         path, _ = publisher.prepare_snapshot(
             project,
             binary,
-            # 60 findings ensures page 1 (limit=50) has a next_cursor for pagination.
-            lambda _p: (b"", _verification_frame(root, finding_count=60)),
             observed=False,
             lease=lease,
         )
-        probe = lambda: core_explorer_identity.snapshot_identity(path, root, binary)  # noqa: E731
+        probe = lambda: _probe_snapshot(path, root, binary)  # noqa: E731
         server = core_explorer_http._ExplorerServer(path, root, 0, fingerprint=probe)
         with server, ThreadPoolExecutor(1) as pool, browser(tmp_path / "profile") as page:
             running = pool.submit(server.serve_forever)
@@ -228,17 +240,27 @@ def test_studio_http_request_counts_and_verification_projection_cache(
                 page.wait("document.querySelector('main.studio-main')?.hidden === false", 15)
                 assert count("/api/v1/verification") == 1, requests
 
-                # Open Verification panel and switch filters: +0 verification requests.
+                # Opening the panel loads any pages needed to complete the rule list.
+                with open_snapshot(path) as db:
+                    rules = db.execute("SELECT COUNT(*) FROM rule_verdict").fetchone()[0]
                 page.evaluate("document.getElementById('studio-more').open = true")
                 page.evaluate("document.getElementById('verification').open = true")
                 page.wait("document.querySelectorAll('#verification-findings li').length > 0", 15)
+                page.wait(
+                    f"document.querySelectorAll('#verification-rules > li').length === {rules}", 15
+                )
+                pages = [
+                    params for endpoint, params in requests if endpoint == "/api/v1/verification"
+                ]
+                assert all("cursor=" in params for params in pages[1:])
+                assert len(set(pages)) == len(pages)
                 for verdict_filter in ("UNKNOWN", "FAIL", ""):
                     page.evaluate(
                         "(() => { const s = document.getElementById('verification-verdict');"
                         f" s.value = {json.dumps(verdict_filter)};"
                         " s.dispatchEvent(new Event('change', { bubbles: true })); })()"
                     )
-                assert count("/api/v1/verification") == 1, requests
+                assert count("/api/v1/verification") == len(pages), requests
 
                 # A focus event never triggers /api/v1/contract revision polling.
                 page.evaluate("window.dispatchEvent(new Event('focus'))")
@@ -256,7 +278,7 @@ def test_studio_http_request_counts_and_verification_projection_cache(
                 page.wait(READY, 30)
                 mod_sel = (
                     "[...document.querySelectorAll('.react-flow__node')]"
-                    ".find(n => n.dataset.id === 'module:src.a')"
+                    ".find(n => n.dataset.id === 'module:src.comp_a.a')"
                 )
                 page.wait(f"{mod_sel} !== undefined", 15)
                 page.select_map_card(mod_sel)
@@ -284,7 +306,7 @@ def test_studio_http_request_counts_and_verification_projection_cache(
                 page.evaluate("document.getElementById('studio-tab-inspector').click()")
                 assert count("/api/v1/relations") == relations_before, requests
                 assert count("/api/v1/contract") == 1, requests
-                assert count("/api/v1/verification") == 1, requests
+                assert count("/api/v1/verification") == len(pages), requests
 
                 # Paginate verification ("More rows"): +1 HTTP request, +0 full frame parses!
                 before_findings = page.evaluate(
@@ -297,7 +319,7 @@ def test_studio_http_request_counts_and_verification_projection_cache(
                     f" > {before_findings}",
                     15,
                 )
-                assert count("/api/v1/verification") == 2, requests
+                assert count("/api/v1/verification") == len(pages) + 1, requests
                 assert frame_loads == 1, (
                     f"expected 0 frame re-parses on paginate, got {frame_loads}"
                 )

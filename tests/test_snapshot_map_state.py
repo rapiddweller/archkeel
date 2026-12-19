@@ -11,6 +11,7 @@ from threading import Event
 
 import pytest
 
+from archkeel.exchange.store_schema import CURRENT_STORE_FORMAT
 from archkeel.explorer.http import server as http
 from archkeel.explorer.mcp.session import _ActiveSession
 from archkeel.explorer.query import startup as explorer_startup
@@ -36,17 +37,25 @@ def test_rescan_replaces_both_caches_and_refuses_a_stale_page(
     assert after.cache is not before.cache
 
 
-def test_rescan_swaps_snapshot_and_layer_cache_together(tmp_path: Path, monkeypatch) -> None:
+def test_rescan_swaps_snapshot_and_layer_cache_together(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, native_schema: str
+) -> None:
     old, new = tmp_path / "old.sqlite", tmp_path / "new.sqlite"
     state = http._ExplorerState(old, tmp_path)
     state.set_rescan(lambda: (new, ()), ())
     old_db = sqlite3.connect(":memory:")
     new_db = sqlite3.connect(":memory:")
     for db, layers in ((old_db, ["A", "B"]), (new_db, ["B", "A"])):
-        db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
+        db.executescript(native_schema)
         db.execute(
-            "INSERT INTO frame VALUES (?)",
-            (json.dumps({"topology": {"layers": [{"part": "shell", "layers": layers}]}}),),
+            "INSERT INTO snapshot_meta"
+            "(format_version,layer,artifact_kind,evidence_key,root,complete) "
+            "VALUES (?,'base','verification','source',?,1)",
+            (CURRENT_STORE_FORMAT, str(tmp_path.resolve())),
+        )
+        db.execute(
+            "INSERT INTO declared_layers(seq,part,layers_json) VALUES (0,'shell',?)",
+            (json.dumps(layers),),
         )
     assert state.current().maps._layers(old_db)["part:shell"] == ["A", "B"]
     constructing, proceed, reading = Event(), Event(), Event()

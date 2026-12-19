@@ -2,24 +2,23 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Lock facts for bounded library models, not a Cargo resolver. Missing, stale or ambiguous
-//! facts give no proof. A non-registry dependency gives no proof either, and a setting of the
-//! repository that can change a registry crate withholds its proof (`registry_overrides`, AD-774).
+//! Lock facts for bounded library models, built from typed `CargoLockFile` and `CargoOverrides`
+//! supplied by `archkeel-runner` (AD-774, #2914). No TOML parsing happens here.
 
-use crate::manifest::{self, Manifest};
-use crate::registry_overrides::{self as overrides, Cited, Lines, Overrides};
-use crate::source::read_text;
-use crate::toml::{self, Table, Value};
-use archkeel_source::paths::join;
-use archkeel_source::SourceTree;
 use std::collections::{BTreeMap, BTreeSet};
+
+use archkeel_facts::cargo::{CargoCited, CargoLockFile, CargoOverrides, CargoPackage};
+
+use crate::manifest_lines::ident;
+
+const CRATES_IO_SOURCE: &str = "registry+https://github.com/rust-lang/crates.io-index";
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Registry {
     pub direct: BTreeSet<String>,
     packages: BTreeMap<String, Locked>,
     /// The locked packages whose proof a setting of the repository withholds, with the setting.
-    pub withheld: BTreeMap<String, Cited>,
+    pub withheld: BTreeMap<String, CargoCited>,
 }
 
 impl Registry {
@@ -43,10 +42,10 @@ impl Registry {
     }
 
     /// Withhold the proof of each locked package that a setting of `overrides` can change.
-    pub(crate) fn withhold(&mut self, overrides: &Overrides) {
+    pub(crate) fn withhold(&mut self, overrides: &CargoOverrides) {
         let names: Vec<String> = self.packages.keys().cloned().collect();
         for name in names {
-            if let Some(cited) = overrides.of(&name) {
+            if let Some(cited) = overrides.packages.get(&name).or(overrides.all.as_ref()) {
                 self.packages.remove(&name);
                 self.withheld.entry(name).or_insert_with(|| cited.clone());
             }
@@ -60,47 +59,27 @@ pub(crate) struct Locked {
     pub dependencies: BTreeSet<String>,
 }
 
-fn text<'a>(table: &'a Table, key: &str) -> Option<&'a str> {
-    table.get(key)?.text()
-}
-
-fn dependencies(table: &Table) -> BTreeSet<String> {
-    match table.get("dependencies") {
-        Some(Value::Array(values)) => values
-            .iter()
-            .filter_map(Value::text)
-            .filter_map(|s| s.split_whitespace().next())
-            .map(str::to_owned)
-            .collect(),
-        _ => BTreeSet::new(),
-    }
-}
-
-fn packages(tables: &[Value]) -> BTreeMap<String, Locked> {
+fn locked_packages(lock: &CargoLockFile) -> BTreeMap<String, Locked> {
     let mut seen = BTreeSet::new();
     let mut duplicate = BTreeSet::new();
     let mut found = BTreeMap::new();
-    for table in tables.iter().filter_map(Value::table) {
-        let Some(name) = text(table, "name") else {
-            continue;
-        };
-        if !seen.insert(name) {
-            duplicate.insert(name);
+    for entry in &lock.packages {
+        if !seen.insert(entry.name.as_str()) {
+            duplicate.insert(entry.name.as_str());
         }
-        let source = text(table, "source");
-        let checksum = text(table, "checksum").unwrap_or("");
-        if source != Some("registry+https://github.com/rust-lang/crates.io-index")
+        let checksum = entry.checksum.as_deref().unwrap_or("");
+        if entry.source.as_deref() != Some(CRATES_IO_SOURCE)
             || checksum.len() != 64
             || !checksum.bytes().all(|b| b.is_ascii_hexdigit())
         {
             continue;
         }
-        if let Some(version) = text(table, "version") {
+        if !entry.version.is_empty() {
             found.insert(
-                name.to_owned(),
+                entry.name.clone(),
                 Locked {
-                    version: version.to_owned(),
-                    dependencies: dependencies(table),
+                    version: entry.version.clone(),
+                    dependencies: entry.dependencies.iter().cloned().collect(),
                 },
             );
         }
@@ -134,114 +113,54 @@ fn version_matches(requirement: &str, locked: &str) -> bool {
             .is_none_or(|(a, b)| a < b)
 }
 
-fn requirement(value: &Value) -> Option<&str> {
-    match value {
-        Value::Text(version) => Some(version),
-        Value::Table(table)
-            if !table.contains_key("path")
-                && !table.contains_key("git")
-                && !table.contains_key("registry") =>
-        {
-            text(table, "version")
-        }
-        _ => None,
-    }
-}
-
-fn entry<'a>(value: &'a Value, inherited: Option<&'a Value>) -> Option<&'a Value> {
-    let Some(table) = value.table() else {
-        return Some(value);
-    };
-    match table.get("workspace") {
-        Some(Value::Boolean(true))
-            if !["path", "git", "registry", "version", "package"]
-                .iter()
-                .any(|key| table.contains_key(*key)) =>
-        {
-            inherited
-        }
-        Some(_) => None,
-        None => Some(value),
-    }
-}
-
-pub(crate) fn read(
-    source_tree: &mut SourceTree,
-    member: (&str, &Table),
-    workspace: Option<(&str, &Table)>,
-    manifest: &Manifest,
+/// Build the registry proof table for `pkg` from `CargoLockFile` and `CargoOverrides`.
+pub(crate) fn from_cargo(
+    pkg: &CargoPackage,
+    lock: Option<&CargoLockFile>,
+    overrides: &CargoOverrides,
 ) -> Registry {
-    let (root, table) = workspace.unwrap_or(member);
-    let mut local = Overrides::default();
-    for (dir, manifest_table) in [workspace, Some(member)].into_iter().flatten() {
-        let rel = join(dir, "Cargo.toml");
-        let text = read_text(source_tree, &rel).unwrap_or_default();
-        overrides::manifest(manifest_table, &Lines::new(&rel, &text), &mut local);
-    }
-    let lock_path = join(root, "Cargo.lock");
-    if !source_tree.is_file(&lock_path) {
-        return Registry::default();
-    }
-    let lock = read_text(source_tree, &lock_path)
-        .ok()
-        .and_then(|s| toml::parse(&s).ok());
-    if !matches!(
-        lock.as_ref().and_then(|t| t.get("version")),
-        Some(Value::Integer(3 | 4))
-    ) {
-        return Registry::default();
-    }
-    let Some(Value::Array(tables)) = lock.as_ref().and_then(|t| t.get("package")) else {
+    let Some(lock) = lock.filter(|lock| lock.supported_version) else {
         return Registry::default();
     };
-    let parent: Vec<_> = tables
+    let parents: Vec<_> = lock
+        .packages
         .iter()
-        .filter_map(Value::table)
-        .filter(|t| text(t, "name") == Some(&manifest.package) && !t.contains_key("source"))
+        .filter(|entry| entry.name == pkg.name && entry.source.is_none())
         .collect();
-    let [parent] = parent.as_slice() else {
+    let [parent] = parents.as_slice() else {
         return Registry::default();
     };
-    let version = manifest::get(member.1, &["package", "version"]);
-    let inherited_version =
-        manifest::get(table, &["workspace", "package", "version"]).and_then(Value::text);
-    let version = match version {
-        Some(Value::Text(version)) => Some(version.as_str()),
-        Some(Value::Table(value)) if value.get("workspace") == Some(&Value::Boolean(true)) => {
-            inherited_version
-        }
-        _ => None,
-    };
-    if version.is_none() || version != text(parent, "version") {
+    if pkg.version.is_empty() || pkg.version != parent.version {
         return Registry::default();
     }
-    let reachable = dependencies(parent);
-    let packages = packages(tables);
-    let inherited = manifest::workspace_dependencies(table);
+    let reachable: BTreeSet<&str> = parent.dependencies.iter().map(String::as_str).collect();
+    let packages = locked_packages(lock);
     let mut direct = BTreeSet::new();
-    let mut rejected_keys = BTreeSet::new();
-    for (key, value, _) in manifest::dependency_entries(member.1) {
-        let Some(package) = manifest.dependencies.get(&manifest::ident(key)) else {
-            continue;
-        };
-        let proven = entry(value, inherited.get(key))
-            .and_then(requirement)
-            .zip(packages.get(package))
-            .is_some_and(|(requirement, locked)| {
-                reachable.contains(package) && version_matches(requirement, &locked.version)
+    let mut rejected = BTreeSet::new();
+    for dep in &pkg.dependencies {
+        let written = ident(dep.rename.as_deref().unwrap_or(&dep.name));
+        let is_crates_io = dep.path.is_none()
+            && dep.registry.is_none()
+            && dep
+                .source
+                .as_deref()
+                .is_none_or(|source| source == CRATES_IO_SOURCE);
+        let proven = is_crates_io
+            && packages.get(&dep.name).is_some_and(|locked| {
+                reachable.contains(dep.name.as_str()) && version_matches(&dep.req, &locked.version)
             });
         if proven {
-            direct.insert(manifest::ident(key));
+            direct.insert(written);
         } else {
-            rejected_keys.insert(manifest::ident(key));
+            rejected.insert(written);
         }
     }
-    direct.retain(|key| !rejected_keys.contains(key));
+    direct.retain(|key| !rejected.contains(key));
     let mut registry = Registry {
         direct,
         packages,
         withheld: BTreeMap::new(),
     };
-    registry.withhold(&local);
+    registry.withhold(overrides);
     registry
 }

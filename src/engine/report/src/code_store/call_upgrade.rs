@@ -2,194 +2,214 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Code-layer call projection and navigation candidate upgrade helpers.
+//! Project one accepted call site. Only a declaration can be a path endpoint.
 
 use std::collections::BTreeMap;
 
+use archkeel_facts::ids::FactId;
+use archkeel_facts::nullable::Nullable;
+use archkeel_facts::vocab::Status;
+use archkeel_store::RelationResolution;
 use serde_json::{json, Map, Value};
 
 use super::navigation::UpgradedCallLink;
-use crate::base_store::location_index::{opt_text, record_key, text_or};
+use crate::base_store::location_index::record_key;
 use crate::base_store::metrics::{resolve_module_endpoint, BuiltGraphContext};
+use crate::explorer::Call;
 
-const CODE_CALL_FIELDS: &[&str] = &[
-    "id",
-    "source_definition_id",
-    "source_module",
-    "source_file",
-    "target_definition_id",
-    "expression",
-    "reason",
-    "targets",
-    "status",
-    "evidence_ids",
-];
+pub(super) struct NavigationContext<'a> {
+    pub scope: Option<&'a str>,
+    pub base_target: Option<&'a str>,
+    pub links: &'a BTreeMap<String, UpgradedCallLink>,
+    pub graph: &'a BuiltGraphContext,
+    pub locations: &'a Map<String, Value>,
+    pub typescript: bool,
+}
 
-pub(super) fn project_code_call(
-    data: &Map<String, Value>,
-    scope: Option<&str>,
-    is_ts: bool,
-    links: &BTreeMap<String, UpgradedCallLink>,
-    locations: &Map<String, Value>,
-    ctx: &BuiltGraphContext,
-) -> Result<(Map<String, Value>, bool), String> {
-    let mut row = Map::new();
-    for field in CODE_CALL_FIELDS {
-        if let Some(val) = data.get(*field) {
-            row.insert((*field).to_owned(), val.clone());
+#[derive(Debug)]
+pub(super) enum ProjectionError {
+    InvalidIdentity(String),
+    InvalidStatus,
+}
+
+impl std::fmt::Display for ProjectionError {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::InvalidIdentity(reason) => write!(out, "invalid call identity: {reason}"),
+            Self::InvalidStatus => out.write_str("unsupported call status"),
         }
     }
-    let has_target_def = row
-        .get("target_definition_id")
-        .and_then(Value::as_str)
-        .is_some_and(|s| !s.is_empty());
-    let has_source_def = row
-        .get("source_definition_id")
-        .and_then(Value::as_str)
-        .is_some_and(|s| !s.is_empty());
+}
 
-    let mut upgraded = apply_ts_compiler_signature(&mut row, is_ts, has_target_def);
-    if apply_navigation_link(&mut row, links, has_source_def, has_target_def) {
-        upgraded = true;
+pub(super) struct ProjectedCall<'a> {
+    call: &'a Call,
+    link: Option<&'a UpgradedCallLink>,
+    pub source: Option<String>,
+    target: NavigationTarget,
+    pub resolution: RelationResolution,
+}
+
+enum NavigationTarget {
+    Project(String),
+    Unknown,
+    ConflictingProfiles,
+}
+
+impl NavigationContext<'_> {
+    fn definition(&self, id: &FactId) -> Result<Option<String>, ProjectionError> {
+        let key = record_key("definition", id.as_str(), self.scope)
+            .map_err(ProjectionError::InvalidIdentity)?;
+        Ok(self.graph.elem_meta.contains_key(&key).then_some(key))
+    }
+}
+
+pub(super) fn project_code_call<'a>(
+    call: &'a Call,
+    context: &NavigationContext<'a>,
+) -> Result<ProjectedCall<'a>, ProjectionError> {
+    let source = match &call.source_definition_id {
+        Nullable::Value(id) => context.definition(id)?,
+        Nullable::Null | Nullable::Absent => None,
+    };
+    let link = context.links.get(call.id.as_str()).filter(|candidate| {
+        call.target_definition_id.is_none()
+            && candidate
+                .evidence_ids
+                .first()
+                .is_some_and(|first| call.evidence_ids.iter().any(|id| id.as_str() == first))
+    });
+    let target = call
+        .target_definition_id
+        .as_ref()
+        .or_else(|| link.map(|item| &item.target_definition_id))
+        .map(|id| context.definition(id))
+        .transpose()?
+        .flatten();
+    let mut resolution = if target.is_some()
+        && (link.is_some() || (context.typescript && call.status == Status::PartiallyResolved))
+    {
+        RelationResolution::SourceCandidate
+    } else if target.is_none() && call.status == Status::Resolved {
+        RelationResolution::Unresolved
+    } else {
+        RelationResolution::try_from(Status::as_str(call.status))
+            .map_err(|_| ProjectionError::InvalidStatus)?
+    };
+    let target = match target {
+        Some(key) if context.base_target.is_some_and(|base| base != key) => {
+            resolution = RelationResolution::Unknown;
+            NavigationTarget::ConflictingProfiles
+        }
+        Some(key) => NavigationTarget::Project(key),
+        None => NavigationTarget::Unknown,
+    };
+    Ok(ProjectedCall {
+        call,
+        link: link.filter(|_| matches!(target, NavigationTarget::Project(_))),
+        source,
+        target,
+        resolution,
+    })
+}
+
+impl ProjectedCall<'_> {
+    pub(super) fn project_target(&self) -> Option<&str> {
+        match &self.target {
+            NavigationTarget::Project(key) => Some(key),
+            NavigationTarget::Unknown | NavigationTarget::ConflictingProfiles => None,
+        }
     }
 
-    let origin = match opt_text(row.get("source_definition_id")).filter(|s| !s.is_empty()) {
-        Some(def_id) => Some(record_key("definition", &def_id, scope)?),
-        None => resolve_module_endpoint(
-            &text_or(row.get("source_module"), ""),
-            scope,
-            row.get("source_file"),
-            &ctx.module_fact_ids,
-        )?,
-    };
-    let target = opt_text(row.get("target_definition_id"))
-        .filter(|s| !s.is_empty())
-        .map(|def_id| record_key("definition", &def_id, scope))
-        .transpose()?;
-    let status = text_or(row.get("status"), "");
-    let resolution = if target.is_none() && status == "resolved" {
-        "unresolved".to_owned()
-    } else {
-        status
-    };
-    let evidence = fact_locations(&row, locations);
-    row.insert(
-        "fact_id".to_owned(),
-        row.get("id").cloned().unwrap_or(Value::Null),
-    );
-    row.insert(
-        "part".to_owned(),
-        scope.map_or(Value::Null, |s| Value::String(s.to_owned())),
-    );
-    row.insert(
-        "source".to_owned(),
-        origin.map_or(Value::Null, Value::String),
-    );
-    row.insert(
-        "target".to_owned(),
-        target.map_or(Value::Null, Value::String),
-    );
-    row.insert("kind".to_owned(), Value::String("call".to_owned()));
-    row.insert(
-        "candidates".to_owned(),
-        row.get("targets")
-            .cloned()
-            .unwrap_or_else(|| Value::Array(Vec::new())),
-    );
-    row.insert("resolution".to_owned(), Value::String(resolution));
-    row.insert("evidence".to_owned(), Value::Array(evidence));
-    Ok((row, upgraded))
+    /// The relation keeps a module as context when the site has no caller declaration.
+    pub(super) fn relation_source(
+        &self,
+        context: &NavigationContext<'_>,
+    ) -> Result<Option<String>, ProjectionError> {
+        if self.source.is_some() {
+            return Ok(self.source.clone());
+        }
+        resolve_module_endpoint(
+            &self.call.source_module,
+            context.scope,
+            Some(&json!(self.call.source_file)),
+            &context.graph.module_fact_ids,
+        )
+        .map_err(ProjectionError::InvalidIdentity)
+    }
+
+    // Only the existing relation writer needs the serialized body.
+    pub(super) fn relation_body(&self, context: &NavigationContext<'_>) -> Map<String, Value> {
+        let call = self.call;
+        let mut row = Map::new();
+        let ids = self.link.map_or_else(
+            || {
+                call.evidence_ids
+                    .iter()
+                    .map(|id| id.as_str())
+                    .collect::<Vec<_>>()
+            },
+            |link| link.evidence_ids.iter().map(String::as_str).collect(),
+        );
+        let evidence: Vec<_> = ids
+            .iter()
+            .filter_map(|id| context.locations.get(*id))
+            .collect();
+        let status = match self.resolution {
+            RelationResolution::SourceCandidate => "source_candidate",
+            RelationResolution::Unresolved => "unresolved",
+            RelationResolution::Unknown => "unknown",
+            _ => Status::as_str(call.status),
+        };
+        let target = self.project_target().and_then(|_| {
+            self.link
+                .map(|l| &l.target_definition_id)
+                .or(call.target_definition_id.as_ref())
+        });
+        row.insert("id".into(), json!(call.id));
+        row.insert("fact_id".into(), json!(call.id));
+        row.insert("part".into(), json!(context.scope));
+        row.insert("source_module".into(), json!(call.source_module));
+        row.insert("source_file".into(), json!(call.source_file));
+        row.insert("target_definition_id".into(), json!(target));
+        row.insert("expression".into(), json!(call.expression));
+        row.insert("reason".into(), json!(call.reason));
+        row.insert("status".into(), json!(status));
+        row.insert("resolution".into(), json!(status));
+        row.insert("evidence_ids".into(), json!(ids));
+        row.insert("evidence".into(), json!(evidence));
+        row.insert("targets".into(), json!(call.targets));
+        row.insert("candidates".into(), json!(call.targets));
+        if matches!(self.target, NavigationTarget::ConflictingProfiles) {
+            let conflict = "Base and Code identify different declarations for this call.";
+            let reason = match call.reason.as_deref() {
+                Some(original) if !original.is_empty() => format!("{conflict} {original}"),
+                _ => conflict.to_owned(),
+            };
+            row.insert("reason".into(), json!(reason));
+        } else if let Some(link) = self.link {
+            row.insert("binding".into(), json!(link.binding));
+        } else if self.resolution == RelationResolution::SourceCandidate {
+            row.insert("binding".into(), json!({"kind": "compiler_signature"}));
+            if call.reason.as_deref().is_none_or(str::is_empty) {
+                row.insert(
+                    "reason".into(),
+                    json!("The compiler signature does not prove a runtime callee."),
+                );
+            }
+        }
+        row
+    }
 }
 
 pub(super) fn fact_locations(
-    record: &Map<String, Value>,
+    row: &Map<String, Value>,
     locations: &Map<String, Value>,
 ) -> Vec<Value> {
-    let Some(ids) = record.get("evidence_ids").and_then(Value::as_array) else {
-        return Vec::new();
-    };
-    ids.iter()
+    row.get("evidence_ids")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
         .filter_map(Value::as_str)
         .filter_map(|id| locations.get(id).cloned())
         .collect()
-}
-
-fn apply_ts_compiler_signature(
-    row: &mut Map<String, Value>,
-    is_ts: bool,
-    has_target_def: bool,
-) -> bool {
-    if !is_ts
-        || !has_target_def
-        || row.get("status").and_then(Value::as_str) != Some("partially_resolved")
-    {
-        return false;
-    }
-    row.insert(
-        "status".to_owned(),
-        Value::String("source_candidate".to_owned()),
-    );
-    row.insert(
-        "binding".to_owned(),
-        json!({ "kind": "compiler_signature" }),
-    );
-    if row
-        .get("reason")
-        .and_then(Value::as_str)
-        .is_none_or(str::is_empty)
-    {
-        row.insert(
-            "reason".to_owned(),
-            Value::String("The compiler signature does not prove a runtime callee.".to_owned()),
-        );
-    }
-    true
-}
-
-fn apply_navigation_link(
-    row: &mut Map<String, Value>,
-    links: &BTreeMap<String, UpgradedCallLink>,
-    has_source_def: bool,
-    has_target_def: bool,
-) -> bool {
-    if has_target_def || !has_source_def {
-        return false;
-    }
-    let Some(link) = row
-        .get("id")
-        .and_then(Value::as_str)
-        .and_then(|call_id| links.get(call_id))
-    else {
-        return false;
-    };
-    let Some(first_ev) = link.evidence_ids.first().map(String::as_str) else {
-        return false;
-    };
-    let call_has_first = row
-        .get("evidence_ids")
-        .and_then(Value::as_array)
-        .is_some_and(|arr| arr.iter().any(|v| v.as_str() == Some(first_ev)));
-    if !call_has_first {
-        return false;
-    }
-    row.insert(
-        "target_definition_id".to_owned(),
-        Value::String(link.target_definition_id.clone()),
-    );
-    row.insert(
-        "status".to_owned(),
-        Value::String("source_candidate".to_owned()),
-    );
-    row.insert("binding".to_owned(), link.binding.clone());
-    row.insert(
-        "evidence_ids".to_owned(),
-        Value::Array(
-            link.evidence_ids
-                .iter()
-                .cloned()
-                .map(Value::String)
-                .collect(),
-        ),
-    );
-    true
 }

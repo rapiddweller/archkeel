@@ -95,3 +95,75 @@ fn each_unresolved_call_keeps_its_own_cause() {
     assert_eq!(call_of(&calls, "f")["unresolved"], "untyped_callee");
     assert_eq!(call_of(&calls, "Set")["unresolved"], "constructor_mismatch");
 }
+
+#[test]
+fn typed_const_calls_keep_the_implementation_anchor() {
+    let (calls, symbols) = calls_of(&[
+        (
+            "src/a.ts",
+            "export type Invoke = (x: number) => number;
+             export const implementation = (x: number): number => x;
+             export const alias: Invoke = implementation;
+             export const make = (offset: number): Invoke => {
+                 let captured = offset;
+                 captured += 1;
+                 return (x: number) => x + captured;
+             };
+             export const produced: Invoke = make(1);
+             export const choose = (flag: boolean): Invoke =>
+                 flag ? implementation : (x: number) => x - 1;
+             export const ambiguous: Invoke = choose(true);
+             export let mutable: Invoke = implementation;",
+        ),
+        (
+            "src/b.ts",
+            "import { alias, produced, ambiguous, mutable } from './a.js';
+             export function use(): number {
+                 return alias(1) + produced(2) + ambiguous(3) + mutable(4)
+             }",
+        ),
+    ]);
+    let symbol = |prefix: &str| {
+        symbols
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| {
+                row["name"]
+                    .as_str()
+                    .is_some_and(|name| name.starts_with(prefix))
+            })
+            .unwrap()
+    };
+    assert_eq!(
+        call_of(&calls, "alias")["target"],
+        symbol("implementation")["declaration"]
+    );
+    assert_eq!(
+        call_of(&calls, "produced")["target"],
+        symbol("<callback>")["declaration"]
+    );
+    assert!(call_of(&calls, "ambiguous")["target"].is_null());
+    assert!(call_of(&calls, "mutable")["target"].is_null());
+}
+
+#[test]
+fn typed_namespace_properties_do_not_prove_a_callable_value() {
+    let (calls, _) = calls_of(&[
+        (
+            "src/a.ts",
+            "export type Handler = () => number;
+             export const run: Handler = () => 1;",
+        ),
+        (
+            "src/b.ts",
+            "export function use(mod: typeof import('./a.js')) {
+                 const f = mod.run;
+                 return mod.run() + f();
+             }
+             export function invoke() { return use({run: () => 2}) }",
+        ),
+    ]);
+    assert!(call_of(&calls, "mod.run")["target"].is_null());
+    assert!(call_of(&calls, "f")["target"].is_null());
+}

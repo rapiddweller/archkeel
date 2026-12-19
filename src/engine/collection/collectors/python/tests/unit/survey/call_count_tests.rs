@@ -11,7 +11,8 @@ use crate::survey::Survey;
 
 fn isolated(module: &Module) -> FileMeasures {
     let sites = crate::survey::declared::found::Sites::default();
-    let index = sites.index();
+    let code = crate::survey::declared::found::CodeBodies::default();
+    let index = sites.index(&code);
     let empty = std::collections::HashSet::new();
     let context = Context::new(&[], &[], &empty, &empty, &[], &index);
     count(module, &Binders::of(&module.tree), &context)

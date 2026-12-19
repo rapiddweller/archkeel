@@ -2,11 +2,13 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Single-owner Rust computation of `system_map_edge` matching Python `map/views.py` `_SYSTEM_SCOPE`.
+//! Group published relations into system map edges.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use archkeel_store::{BaseTables, ElementRow, RelationRow, SystemMapEdgeRow};
+use archkeel_store::{
+    BaseTables, ElementRow, RelationKind, RelationResolution, RelationRow, SystemMapEdgeRow,
+};
 
 use super::location_index::compact_json;
 use super::metrics::readable;
@@ -35,12 +37,13 @@ pub(crate) fn populate_system_map_edges(tables: &mut BaseTables) -> Result<(), S
         if src_owners.is_none() && tgt_owners.is_none() {
             continue;
         }
-        let status = rel.resolution.as_deref().unwrap_or("");
-        if rel.kind == "import_site" && status != "local" {
+        if rel.kind == RelationKind::ImportSite && rel.resolution != Some(RelationResolution::Local)
+        {
             continue;
         }
         let priority = u8::from(
-            rel.kind == "import" && elem_kinds.get(rel.source.as_str()) == Some(&"component"),
+            rel.kind == RelationKind::Import
+                && elem_kinds.get(rel.source.as_str()) == Some(&"component"),
         );
 
         let src_list: Vec<&str> = src_owners
@@ -67,20 +70,15 @@ pub(crate) fn populate_system_map_edges(tables: &mut BaseTables) -> Result<(), S
         }
     }
 
-    type GroupKey = (String, Option<String>, String, String);
+    type GroupKey = (String, Option<String>, RelationKind, RelationResolution);
     let mut groups: BTreeMap<GroupKey, Vec<Contributor<'_>>> = BTreeMap::new();
     for item in contributors {
-        let resolution = item
-            .rel
-            .resolution
-            .as_deref()
-            .unwrap_or("declared")
-            .to_owned();
+        let resolution = item.rel.resolution.unwrap_or(RelationResolution::Unknown);
         groups
             .entry((
                 item.source.clone(),
                 item.target.clone(),
-                item.rel.kind.clone(),
+                item.rel.kind,
                 resolution,
             ))
             .or_default()
@@ -104,8 +102,8 @@ pub(crate) fn populate_system_map_edges(tables: &mut BaseTables) -> Result<(), S
 struct SystemMapPair {
     source: String,
     target: Option<String>,
-    kind: String,
-    resolution: String,
+    kind: RelationKind,
+    resolution: RelationResolution,
     count: i64,
     aggregate: bool,
     relation_id: String,
@@ -137,8 +135,8 @@ impl SystemMapPair {
 fn build_pair_row(
     source: String,
     target: Option<String>,
-    kind: String,
-    resolution: String,
+    kind: RelationKind,
+    resolution: RelationResolution,
     items: &[Contributor<'_>],
 ) -> Result<(String, SystemMapPair), String> {
     let p0_ev = items
@@ -156,14 +154,18 @@ fn build_pair_row(
         .ok_or_else(|| "system_map_edge group unexpectedly empty".to_owned())?;
 
     let aggregate = items.len() > 1
-        || items
-            .iter()
-            .any(|i| i.projected || matches!(i.rel.kind.as_str(), "source_call" | "import_site"));
+        || items.iter().any(|i| {
+            i.projected
+                || matches!(
+                    i.rel.kind,
+                    RelationKind::SourceCall | RelationKind::ImportSite
+                )
+        });
 
     let sum_p0: i64 = items
         .iter()
         .filter(|i| i.priority == 0)
-        .map(|i| i.rel.count)
+        .map(|i| i.rel.count.unwrap_or(1))
         .sum();
     let has_p0 = items.iter().any(|i| i.priority == 0);
     let count = if has_p0 {
@@ -172,11 +174,11 @@ fn build_pair_row(
         items
             .iter()
             .filter(|i| i.priority == 1)
-            .map(|i| i.rel.count)
+            .map(|i| i.rel.count.unwrap_or(1))
             .sum()
     };
 
-    let origin = Some(edge_origin(&kind).to_owned());
+    let origin = Some(edge_origin(kind).to_owned());
     if aggregate {
         let aggregate_id = compact_json(&(
             "system",
@@ -184,8 +186,8 @@ fn build_pair_row(
             "",
             &source,
             &target,
-            &kind,
-            &resolution,
+            kind.as_str(),
+            resolution.as_str(),
             false,
         ))?;
         let sort_key = evidence.id.clone();
@@ -226,13 +228,14 @@ fn build_pair_row(
     }
 }
 
-fn edge_origin(kind: &str) -> &'static str {
+fn edge_origin(kind: RelationKind) -> &'static str {
     match kind {
-        "requires" | "interface" => "declared",
-        "call" | "source_call" | "import" | "import_site" | "inferred_receiver" => {
-            "observed_static"
-        }
-        _ => "unknown",
+        RelationKind::Requires | RelationKind::Interface => "declared",
+        RelationKind::Call
+        | RelationKind::SourceCall
+        | RelationKind::Import
+        | RelationKind::ImportSite
+        | RelationKind::InferredReceiver => "observed_static",
     }
 }
 

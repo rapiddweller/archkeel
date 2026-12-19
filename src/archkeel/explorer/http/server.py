@@ -60,6 +60,7 @@ class _Post(Enum):
     RETRY = "/api/v1/startup/retry"
     EDIT = "/api/v1/contract/edit"
     RESCAN = "/api/v1/contract/rescan"
+    COMPILER_FACTS = "/api/v1/contract/collect-compiler-facts"
     CHAT = "/api/v1/story-chat"
 
 
@@ -85,13 +86,13 @@ class _ExplorerState(SnapshotSession):
         self.chat_lock = Lock()
 
 
-def run_rescan(state: _ExplorerState) -> str | None:
+def run_rescan(state: _ExplorerState, *, collect_compiler_facts: bool = False) -> str | None:
     """Return the published snapshot ID, or None if a scan is already running."""
     if not state.rescan_lock.acquire(blocking=False):
         return None
     try:
         with state.write_lock:
-            return state.run_rescan().stem
+            return state.run_rescan(collect_compiler_facts=collect_compiler_facts).stem
     finally:
         state.rescan_lock.release()
 
@@ -133,9 +134,12 @@ class _ExplorerServer(ThreadingHTTPServer):
         return self._state.snapshot
 
     def set_rescan(
-        self, publish: Callable[[], tuple[Path, Sequence[Run]]], runs: Sequence[Run]
+        self,
+        publish: Callable[[], tuple[Path, Sequence[Run]]],
+        runs: Sequence[Run],
+        collect: Callable[[], tuple[Path, Sequence[Run]]] | None = None,
     ) -> None:
-        self._state.set_rescan(publish, runs)
+        self._state.set_rescan(publish, runs, collect)
 
 
 def open_server(
@@ -218,14 +222,14 @@ class _Browse(BaseHTTPRequestHandler):
             return
         self._json(200, edit_response(self.server.state, revision, edit))
 
-    def _contract_rescan(self) -> None:
+    def _contract_rescan(self, route: _Post) -> None:
         """Keep the old view until the new snapshot is ready."""
         state = self.server.state
         if not state.can_rescan():
             self._json(409, {"error": "This Studio cannot scan again."})
             return
         try:
-            snapshot = run_rescan(state)
+            snapshot = run_rescan(state, collect_compiler_facts=route is _Post.COMPILER_FACTS)
         except (CoreError, OSError, ValueError, sqlite3.Error) as error:
             self._json(500, {"error": f"The scan failed: {error}"})
         else:
@@ -255,8 +259,8 @@ class _Browse(BaseHTTPRequestHandler):
             self._json(503, blocked)
         elif route is _Post.EDIT:
             self._contract_edit()
-        elif route is _Post.RESCAN:
-            self._contract_rescan()
+        elif route in (_Post.RESCAN, _Post.COMPILER_FACTS):
+            self._contract_rescan(route)
         elif route is _Post.CHAT:
             self._story_chat()
 

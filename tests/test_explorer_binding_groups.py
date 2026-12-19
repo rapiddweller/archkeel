@@ -6,33 +6,26 @@
 from pathlib import Path
 
 import pytest
-from test_explorer_review_drilldown import _pub
+from review_group_fixture import grouped_snapshot
 
 from archkeel.explorer.query.dispatch import query
-from archkeel.explorer.verification.finding import Basis, Finding, VerdictRows
 
 
-def test_binding_groups_do_not_merge_absent_and_empty_bindings(tmp_path: Path) -> None:
-    topology = {"version": 1, "components": [], "modules": [], "edges": []}
-    findings = tuple(
-        Finding(
-            "R",
-            "site",
-            None,
-            Basis.PROVEN,
-            ("a", "b"),
-            canonical={
-                "id": f"V{i}",
-                "source_component": "a",
-                "target_component": "b",
-                "cause": "denied",
-                "observed_binding": binding,
-            },
-        )
+def test_binding_groups_do_not_merge_absent_and_empty_bindings(
+    tmp_path: Path, native_schema: str
+) -> None:
+    rows = [
+        {
+            "rule": "R",
+            "id": f"V{i}",
+            "source_component": "a",
+            "target_component": "b",
+            "cause": "denied",
+            "observed_binding": binding,
+        }
         for i, binding in enumerate(("Model.graph", None, "", "Model.graph", "Model.contract"))
-    )
-    verdict = VerdictRows("FAIL", 1, 1, 0, None, {"R": "R"}, findings, (), {})
-    snap = _pub(tmp_path, "groups.sqlite3", topology, verdict)
+    ]
+    snap = grouped_snapshot(tmp_path, "groups.sqlite3", native_schema, rows)
     args = {"group_by": "pair_binding", "limit": 1}
     with pytest.raises(ValueError, match="snapshot changed"):
         query(snap, tmp_path, "findings", {**args, "snapshot": "previous"})

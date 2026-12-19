@@ -26,7 +26,7 @@ from ..delivery.core_exit import Outcome, envelope, exit_for
 from ..exchange.core_binding import ProjectRoot
 from ..exchange.core_frame import CoreFrame
 from ..exchange.core_json import CoreError
-from ..explorer.snapshot.core_explorer_identity import snapshot_identity
+from ..explorer.publish.current_store import check_store_identity
 from .core_arguments import Options, OutputMode
 
 
@@ -43,7 +43,7 @@ def launch_target(options: Options, mode: OutputMode, project: ProjectRoot, bina
             binary,
             (snapshot, lease),
             path,
-            lambda later, _: prepare_target(project.path, later, binary),
+            lambda later, _, _collect: prepare_target(project.path, later, binary),
         )
 
 
@@ -57,7 +57,9 @@ def launch(
 ) -> int:
     """Open interactive Studio immediately. JSON callers consume the published path."""
 
-    def prepare(lease: ExitStack, startup: SnapshotSession | None) -> tuple[Path, SnapshotIdentity]:
+    def prepare(
+        lease: ExitStack, startup: SnapshotSession | None, collect: bool
+    ) -> tuple[Path, SnapshotIdentity]:
         return prepare_snapshot(
             project,
             binary,
@@ -66,13 +68,14 @@ def launch(
             system=options.system,
             lease=lease,
             startup=startup,
+            collect_compiler_facts=collect,
         )
 
     with ExitStack() as owner, ExitStack() as lease:
         if (reused := reuse_running(options, mode, project, owner)) is not None:
             return reused
         if mode == OutputMode.JSON:
-            path, snapshot = prepare(lease, None)
+            path, snapshot = prepare(lease, None, False)
             return _launch_snapshot(
                 options, mode, project, binary, (snapshot, lease), path, prepare
             )
@@ -86,7 +89,7 @@ def _launch_snapshot(
     binary: Path,
     prepared: tuple[SnapshotIdentity, ExitStack] | None,
     path: Path | None,
-    prepare: Callable[[ExitStack, SnapshotSession | None], tuple[Path, SnapshotIdentity]],
+    prepare: Callable[[ExitStack, SnapshotSession | None, bool], tuple[Path, SnapshotIdentity]],
 ) -> int:
     """Serve the snapshot. `rescan` publishes a new one: the one scan path, run again."""
     shape = _shape(options, project)
@@ -102,17 +105,19 @@ def _launch_snapshot(
             with suppress(BrokenPipeError):
                 print(f"Snapshot: {current}", flush=True)
 
-    def fingerprint_current() -> tuple[SnapshotIdentity, dict[str, str], str | None] | None:
-        return snapshot_identity(
-            server.snapshot, project.path, binary, cached=True, include_checked_at=True
-        )
+    def collect(stack: ExitStack) -> tuple[Path, SnapshotIdentity]:
+        return prepare(stack, None, True)
+
+    def fingerprint_current() -> tuple[SnapshotIdentity, str | None] | None:
+        store = check_store_identity(server.snapshot, project.path, binary, cached=True)
+        return None if store is None else (store.identity(), store.checked_at)
 
     def confirm_snapshot() -> None:
         if options.target:
             return
         # Story creation validates freshness uncached so a recent edit cannot slip through the TTL.
-        probed = snapshot_identity(server.snapshot, project.path, binary)
-        if probed is None or probed[0] != snapshot:
+        probed = check_store_identity(server.snapshot, project.path, binary)
+        if probed is None or probed.identity() != snapshot:
             raise CoreError("the project changed after the Explorer scan; run explore again")
 
     code = exit_for(Outcome.COMPLETED, None)
@@ -131,17 +136,29 @@ def _launch_snapshot(
     ):
         if path is not None and prepared is not None:
             with open_snapshot(path, snapshot):
-                attach_rescan(server, lambda stack: prepare(stack, None), prepared[1], published)
+                attach_rescan(
+                    server,
+                    lambda stack: prepare(stack, None, False),
+                    prepared[1],
+                    published,
+                    None if options.target else collect,
+                )
         url = f"http://127.0.0.1:{server.server_port}/"
         marker = None if token is None else record(project.path, shape, server.server_port, token)
         _announce(options, mode, project, url, path, code, reused=False)
         if path is None:
 
             def initialize(initial: ExitStack) -> None:
-                current, identity = prepare(initial, server.state)
+                current, identity = prepare(initial, server.state, False)
                 with open_snapshot(current, identity):
                     server.state.snapshot = current
-                    attach_rescan(server, lambda stack: prepare(stack, None), initial, published)
+                    attach_rescan(
+                        server,
+                        lambda stack: prepare(stack, None, False),
+                        initial,
+                        published,
+                        None if options.target else collect,
+                    )
                 published(current, identity)
 
             server.state.start(later, initialize, lambda message: print(message, file=sys.stderr))

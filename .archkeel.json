@@ -201,6 +201,15 @@
     },
     {
       "kind": "external_dependency_scope",
+      "id": "EXTERNAL-TOML-EDIT",
+      "rationale": "Only the Cargo override reader needs source positions for patch and replace entries.",
+      "provenance": ["docs/architecture/native.md"],
+      "decided_by": "architect",
+      "dependency": "toml_edit",
+      "allowed_sources": ["native.archkeel_runner.cargo_config.manifest_overrides"]
+    },
+    {
+      "kind": "external_dependency_scope",
       "id": "EXTERNAL-TREE-SITTER",
       "rationale": "Only native-dart owns Tree-sitter runtime parsing of source files.",
       "provenance": ["docs/architecture/native.md"],

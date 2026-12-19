@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 import os
 import shutil
+import sqlite3
 import subprocess
 from pathlib import Path
 
@@ -13,6 +14,8 @@ from core_support import core_binary as core_binary
 from core_support import ensure_target_dir
 from core_support import release_core as release_core
 from filelock import FileLock
+
+from archkeel.exchange.store_schema import CURRENT_STORE_FORMAT
 
 ROOT = Path(__file__).parents[1]
 
@@ -73,6 +76,44 @@ def studio_assets() -> None:
             pytest.fail("The Studio asset build failed. See the compiler output.", pytrace=False)
 
 
+def _store_schema(path: Path) -> str:
+    with sqlite3.connect(path) as db:
+        (version,) = db.execute("PRAGMA user_version").fetchone()
+        assert version == CURRENT_STORE_FORMAT
+        definitions = db.execute(
+            "SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL ORDER BY rowid"
+        )
+        return f"PRAGMA user_version={version};" + ";".join(sql for (sql,) in definitions)
+
+
+@pytest.fixture(scope="session")
+def native_schemas(release_core: Path, tmp_path_factory: pytest.TempPathFactory) -> tuple[str, str]:
+    """Use the exact Base and Code schemas emitted by Rust for synthetic reader tests."""
+    from corpus_support import Case, materialized
+    from shop_system import SHOP_PART, shop_alone
+    from test_explorer_verdict import SHOP, _plants
+
+    from archkeel.exchange.core_binding import ProjectRoot
+    from archkeel.explorer.publish.current_store import current_store
+
+    with materialized(Case("shop", SHOP, files=_plants())) as root:
+        shop_alone(root)
+        store = current_store(
+            ProjectRoot.of(root, SHOP_PART),
+            release_core,
+            discovery=False,
+            code_layer=True,
+            cache=tmp_path_factory.mktemp("native-store-schema"),
+        )
+        assert store.code_path is not None
+        return _store_schema(store.base_path), _store_schema(store.code_path)
+
+
+@pytest.fixture(scope="session")
+def native_schema(native_schemas: tuple[str, str]) -> str:
+    return native_schemas[0]
+
+
 def install_rust_toolchain(cargo: str) -> None:
     """Install the toolchain that native/rust-toolchain.toml pins, under the build lock.
 
@@ -110,7 +151,9 @@ def build_native_copy(
     if cargo is None:
         pytest.skip("cargo is not installed; install Rust to test changes in native/.")
     native = ROOT / "src" / "engine"
-    target = native / "target"
+    target = Path(os.environ.get("CARGO_TARGET_DIR", native / "target"))
+    if not target.is_absolute():
+        target = native / target
     command = [cargo, "build", "--manifest-path", str(native / "Cargo.toml"), "--locked"]
     if example is not None:
         command += ["-p", binary, "--example", example]
@@ -170,7 +213,8 @@ def rust_binary(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return build_native_copy(
         tmp_path_factory,
         "native-rust",
-        binary="archkeel-rust-collector",
+        ("oracle",),
+        binary="archkeel-runner",
         example="rust-facts-oracle",
     )
 

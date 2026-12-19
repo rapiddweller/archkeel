@@ -86,13 +86,12 @@ export function inventoryStatus(row: ReturnType<typeof memberInventory>) {
   return row?.status === "complete" || row?.status === "partial" ? row.status : "UNKNOWN";
 }
 
-// The relation kinds and resolutions that the publisher writes (`native/facts/src/vocab.rs` Status, `explorer.rs`
-// import resolutions, `explorer_queries.py` kinds). `studio-api.ts` refuses any other value.
+// The native store publishes these relation values. The API rejects values outside this vocabulary.
 export type RelationKind =
   "requires" | "interface" | "import" | "import_site" | "call" | "source_call" | "inferred_receiver";
 export type Resolution =
   | "resolved" | "partially_resolved" | "unresolved" | "unknown" | "decided"
-  | "local" | "external" | "builtin" | "candidate" | "declared";
+  | "local" | "external" | "builtin" | "candidate" | "declared" | "source_candidate";
 
 export interface StudioEdge {
   id: string;

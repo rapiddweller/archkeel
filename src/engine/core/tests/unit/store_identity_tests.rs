@@ -154,6 +154,7 @@ fn ident_req(root: &Path, cache_root: Option<&Path>) -> CheckIdentityRequest {
         expected_evidence_key: None,
         expected_decision_key: None,
         expected_code_key: None,
+        compare_snapshot: None,
     }
 }
 
@@ -276,6 +277,8 @@ fn condition_5_amended_commit_reuses_store_and_preserves_live_head_vs_built_at_h
                 system_id: None,
                 system_name: None,
                 limitations_recorded: true,
+                config_path: "archkeel.toml",
+                system_mode: false,
             },
             tables: &BaseTables::default(),
         },
@@ -373,4 +376,33 @@ fn counter_examples_rust_navigation_discovery_mode_and_file_edits() {
     assert_eq!(modified.matches_expected_decision, Some(false));
     assert_eq!(modified.matches_expected_code, Some(false));
     assert!(modified.dirty);
+}
+
+#[test]
+fn store_documents_belong_to_the_checked_contract_even_after_an_edit() {
+    let repo = TempRepo::new("checked-documents");
+    let root = repo.path();
+    git_cmd(root, &["init", "-q"]);
+    write_python_fixture(root, 500, "pkg.b", "Initial rule rationale.", "pkg/*.py");
+    commit(root, "init");
+    let request = ident_req(root, None);
+    let checked = super::compute_with_inventory(&request).unwrap();
+    write_python_fixture(root, 750, "pkg.b", "New limit.", "pkg/*.py");
+    let meta = crate::store_publish_context::contract_enrichment(
+        &checked.contract().unwrap().tree,
+        &checked.inventory.canonical_root,
+    );
+    assert_eq!(meta.revision, checked.response.contract_revision);
+    assert_eq!(
+        meta.documents.unwrap()[".archkeel.json"]["rules"][0]["max"],
+        500
+    );
+    let edited = super::compute_with_inventory(&request).unwrap();
+    assert!(crate::store_publish_context::ensure_inventory_unchanged(
+        &checked.inventory.digest,
+        &checked.response.decision_key,
+        &edited.inventory.digest,
+        &edited.response.decision_key,
+    )
+    .is_err());
 }

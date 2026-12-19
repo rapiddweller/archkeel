@@ -13,20 +13,14 @@ from dataclasses import dataclass
 
 from ..records.filters import number_arg, text_arg
 from ..records.locations import Row
-from ..records.rows import endpoint, partial_scope, record_object, row_iter, strings
+from ..records.rows import record_object
 from . import call_evidence
 from .impact_git import FileChange
 
 _Ranges = tuple[tuple[int, int], ...]
 _MAX_EDGES = 10000
-_MEASURED = "measured"
-_HTTP = "http"
 RESOLVED = "resolved"
-_PARTIAL = "partially_resolved"
-_TYPESCRIPT = "typescript"
 CANDIDATE = "source_candidate"
-_LINKED = "linked"
-_CONSTRUCTED = "constructed"
 _PATH_BUDGET = "path_budget"
 _CONNECTOR = "connector"
 _MAX_PATHS = 1000
@@ -38,155 +32,6 @@ class ChangedLines:
 
     path: str
     ranges: _Ranges
-
-
-def _navigation(part: Row, locations: Row) -> dict[str, Row]:
-    """Keep the linked producer's written paths distinct from resolved calls."""
-    candidates: dict[str, Row] = {}
-    ambiguous: set[str] = set()
-    for row in row_iter(part.get("source_call_candidates")):
-        key = text_arg(row, "call_id")
-        if key in candidates or row.get("trust") != _LINKED:
-            ambiguous.add(key)
-        candidates[key] = row
-    if not candidates:
-        return {}
-    imports = {text_arg(r, "id"): strings(r, "evidence_ids") for r in row_iter(part.get("imports"))}
-    links = {}
-    for key, row in candidates.items():
-        if key in ambiguous:
-            continue
-        binding = record_object(row["binding"])
-        chain = [row]
-        if binding.get("kind") == _CONSTRUCTED:
-            constructor = text_arg(binding, "constructor_id")
-            if constructor in ambiguous or constructor not in candidates:
-                continue
-            origin = candidates[constructor]
-            if origin["declaration_id"] != binding["class_id"]:
-                continue
-            chain.append(origin)
-        ids: list[str] = []
-        missing = False
-        for candidate in chain:
-            ids.extend(
-                (text_arg(candidate, "call_evidence"), text_arg(candidate, "declaration_evidence"))
-            )
-            witness = record_object(candidate["binding"])
-            for field in ("import_id", "export_id"):
-                if field in witness:
-                    receipts = imports.get(text_arg(witness, field))
-                    if not receipts:
-                        missing = True
-                        break
-                    ids.extend(receipts)
-        if not missing and all(
-            i in locations and record_object(locations[i]).get("line") for i in ids
-        ):
-            links[key] = {
-                "target_definition_id": row["declaration_id"],
-                "status": CANDIDATE,
-                "binding": binding,
-                "evidence_ids": list(dict.fromkeys(ids)),
-            }
-    return links
-
-
-def code_projection(topology: Row) -> Row:
-    """Keep the original coverage but store only the facts used by code queries."""
-    parts = []
-    for part in row_iter(topology.get("explorer")):
-        items = []
-        for symbol in row_iter(part.get("symbols")):
-            items.append(
-                {
-                    key: symbol[key]
-                    for key in (
-                        "id",
-                        "kind",
-                        "qualified_name",
-                        "module",
-                        "module_file",
-                        "lexical_parent_id",
-                        "is_test",
-                        "body_end_line",
-                        "evidence_ids",
-                    )
-                    if key in symbol
-                }
-            )
-        links = _navigation(part, record_object(topology.get("locations", {})))
-        typescript = part.get("language") == _TYPESCRIPT
-        calls = []
-        for call in row_iter(part.get("calls")):
-            projected: Row = {
-                key: call[key]
-                for key in (
-                    "id",
-                    "source_definition_id",
-                    "source_module",
-                    "source_file",
-                    "target_definition_id",
-                    "expression",
-                    "reason",
-                    "targets",
-                    "status",
-                    "evidence_ids",
-                )
-                if key in call
-            }
-            if typescript and call.get("target_definition_id") and call["status"] == _PARTIAL:
-                projected.update(status=CANDIDATE, binding={"kind": "compiler_signature"})
-                if not projected.get("reason"):
-                    projected["reason"] = "The compiler signature does not prove a runtime callee."
-            link = links.get(text_arg(call, "id"))
-            if link and not call.get("target_definition_id") and call.get("source_definition_id"):
-                if strings(link, "evidence_ids")[0] in strings(call, "evidence_ids"):
-                    projected.update(link)
-            calls.append(projected)
-        parts.append(
-            {
-                **{k: part.get(k) for k in ("part", "language", "files", "imports")},
-                "symbols": items if part.get("symbols") is not None else None,
-                "calls": calls if part.get("calls") is not None else None,
-            }
-        )
-    return topology | {"explorer": parts}
-
-
-def connector_calls(topology: Row) -> Iterator[Row]:
-    """Project the Core's joined facts without inferring any additional targets."""
-    locations = record_object(topology.get("locations", {}))
-    for row in row_iter(topology.get("connectors")):
-        scope = text_arg(row, "source_part")
-        source = endpoint("definition", row.get("source_definition_id"), scope)
-        target = None
-        sites = [(scope, field, row.get(field)) for field in ("call_evidence", "import_evidence")]
-        if row.get("state") == _MEASURED:
-            entry = record_object(row["target"])
-            part = text_arg(entry, "part")
-            target = endpoint("definition", entry.get("definition_id"), part)
-            sites.append((part, "definition_evidence", entry.get("definition_evidence")))
-            if row["kind"] == _HTTP:
-                sites.append((part, "route_evidence", entry.get("route_evidence")))
-                for cite in strings(entry, "registration_evidence"):
-                    sites.append((part, "registration_evidence", cite))
-        evidence = []
-        for part, role, receipt in sites:
-            if isinstance(receipt, str) and receipt in locations:
-                place = record_object(locations[receipt])
-                if isinstance(place.get("line"), int) and place["line"]:
-                    evidence.append(dict(place, part=part, role=role, evidence_id=receipt))
-        linked = source and target and len(evidence) == len(sites)
-        yield {
-            "id": json.dumps([_CONNECTOR, row["kind"], row["call_evidence"]]),
-            "part": scope,
-            _CONNECTOR: row,
-            "source": source,
-            "target": target if linked else None,
-            "resolution": RESOLVED if linked else "unresolved",
-            "evidence": evidence,
-        }
 
 
 @dataclass(frozen=True)
@@ -202,21 +47,41 @@ class _Declaration:
 def _declarations(db: sqlite3.Connection, files: set[str]) -> Iterator[_Declaration]:
     if not files:
         return
-    for key, raw in db.execute(
-        "SELECT id, body FROM element WHERE json_type(body,'$.declaration_evidence')='array' "
-        "ORDER BY id"
+    for (
+        key,
+        name,
+        part,
+        body_end_line,
+        loc_path,
+        loc_line,
+        loc_end_line,
+        loc_ref,
+        raw,
+    ) in db.execute(
+        f"WITH {call_evidence.ALL_ELEMENTS_CTE} "
+        "SELECT id, name, part, body_end_line, loc_path, loc_line, loc_end_line, loc_ref, body "
+        "FROM all_el WHERE source_loc_id IS NOT NULL "
+        "OR json_type(body,'$.declaration_evidence')='array' ORDER BY id"
     ):
-        body = record_object(json.loads(raw))
-        for place in call_evidence.locations(body, "declaration_evidence"):
+        body = record_object(json.loads(raw)) if raw else {}
+        for place in call_evidence.declaration_locations(
+            loc_path, loc_line, loc_end_line, loc_ref, part, body
+        ):
             path = text_arg(place, "path")
             if path not in files:
                 continue
             start = number_arg(place, "line", 1, 2**31 - 1)
             end = number_arg(place, "end_line", start, 2**31 - 1)
-            if body.get("body_end_line"):
-                end = number_arg(body, "body_end_line", end, 2**31 - 1)
-            part = text_arg(body, "part") if body.get("part") is not None else ""
-            yield _Declaration(key, path, text_arg(body, "name"), part, start, end)
+            if body_end_line:
+                end = number_arg({"body_end_line": body_end_line}, "body_end_line", end, 2**31 - 1)
+            yield _Declaration(
+                str(key),
+                path,
+                str(name),
+                str(part) if part is not None else "",
+                start,
+                end,
+            )
 
 
 def _by_name(
@@ -292,9 +157,9 @@ def _test_candidates(db: sqlite3.Connection, starts: list[str], focused: bool) -
     if not starts or (not focused and len(starts) <= _MAX_PATHS):
         return starts
     candidates = {
-        key
+        str(key)
         for (key,) in db.execute(
-            "SELECT id FROM element WHERE json_extract(body,'$.is_test')=1 LIMIT ?",
+            f"WITH {call_evidence.ALL_ELEMENTS_CTE} SELECT id FROM all_el WHERE is_test=1 LIMIT ?",
             (_MAX_EDGES + 1,),
         )
     }
@@ -302,64 +167,133 @@ def _test_candidates(db: sqlite3.Connection, starts: list[str], focused: bool) -
     pending = deque(sorted(candidates))
     while pending and remaining and len(candidates) <= _MAX_EDGES:
         for target, resolution in db.execute(
-            "SELECT target,json_extract(body,'$.resolution') FROM relation "
-            "WHERE source=? AND kind='call' LIMIT ?",
+            f"WITH {call_evidence.ALL_RELATIONS_CTE} "
+            "SELECT target, resolution FROM all_rel "
+            "WHERE source_key=? AND source IS NOT NULL AND kind='call' LIMIT ?",
             (pending.popleft(), remaining),
         ):
             remaining -= 1
             if target and target not in candidates and resolution in (RESOLVED, CANDIDATE):
-                candidates.add(target)
-                pending.append(target)
+                candidates.add(str(target))
+                pending.append(str(target))
     if focused and remaining and not pending:
         return [key for key in starts if key in candidates]
     return sorted(starts, key=lambda key: key not in candidates)
 
 
 def _steps(db: sqlite3.Connection, symbol: str, inbound: bool) -> Iterator[Row]:
+    # Keep the outbound comparison on the indexed key, before caller normalization.
+    column = "target" if inbound else "source_key"
     statement = (
-        "SELECT body FROM relation WHERE target=? AND kind='call' ORDER BY id"
-        if inbound
-        else "SELECT body FROM relation WHERE source=? AND kind='call' ORDER BY id"
+        f"WITH {call_evidence.ALL_RELATIONS_CTE} "
+        "SELECT id, source, target, kind, part, resolution, fact_id, "
+        "source_name, target_name, body "
+        f"FROM all_rel WHERE {column}=? AND kind='call' ORDER BY id"
     )
-    for (body,) in db.execute(statement, (symbol,)):
-        yield record_object(json.loads(body))
-
-
-def store_inventory(db: sqlite3.Connection) -> None:
-    """Count the published relations once, after all connectors have been inserted."""
-    db.execute(
-        "UPDATE analysis SET coverage=json_set(coverage,'$.inventory',json_object("
-        "'test_definitions',(SELECT count(*) FROM element WHERE json_extract(body,'$.is_test')=1),"
-        "'unlinked_calls',gaps,'source_candidates',candidates)) FROM ("
-        "SELECT count(*) FILTER (WHERE target ISNULL OR state ISNULL OR state NOT IN (?,?)) gaps,"
-        "count(*) FILTER (WHERE target IS NOT NULL AND state=?) candidates FROM "
-        "(SELECT target,json_extract(body,'$.resolution') state FROM relation WHERE kind='call'))",
-        (RESOLVED, CANDIDATE, CANDIDATE),
-    )
+    rows = db.execute(statement, (symbol,)).fetchall()
+    ev_by_rel = call_evidence.code_relation_evidence(db, [str(r[0]) for r in rows])
+    for (
+        rel_id,
+        source,
+        target,
+        kind,
+        part,
+        resolution,
+        fact_id,
+        source_name,
+        target_name,
+        raw,
+    ) in rows:
+        body = record_object(json.loads(raw)) if raw else {}
+        body.update(
+            id=str(rel_id),
+            source=source,
+            kind=str(kind),
+            source_name=source_name,
+            target_name=target_name,
+        )
+        if target is not None:
+            body["target"] = str(target)
+        if part is not None:
+            body["part"] = str(part)
+        if resolution is not None:
+            body["resolution"] = str(resolution)
+        if fact_id is not None:
+            body["fact_id"] = str(fact_id)
+        if ev := ev_by_rel.get(str(rel_id)):
+            body["evidence"] = ev
+        yield body
 
 
 def inventory(db: sqlite3.Connection, gaps: set[str]) -> Row:
-    """State the observed limits even for an empty search or traversal."""
-    if not (raw := db.execute("SELECT coverage FROM analysis").fetchone()[0]):
+    """State the observed limits directly from `code.code_coverage` and `main.coverage_part`."""
+    cov_row = db.execute(
+        "SELECT test_definitions, unlinked_calls, source_candidates, "
+        "statically_resolved_calls, call_coverage_partial "
+        "FROM code.code_coverage LIMIT 1"
+    ).fetchone()
+    if cov_row is None:
         raise ValueError("the snapshot has no observed source")
-    coverage = record_object(json.loads(raw))
-    parts = list(row_iter(coverage.get("parts")))
-    if partial_scope(coverage) or not parts:
+    tests, unlinked, candidates, static_calls, call_partial = cov_row
+    # Base can omit calls that the Code scan requested. Only Code knows their coverage.
+    part_count, missing_calls = db.execute(
+        "WITH inventory AS (SELECT coalesce(part,'') AS scope, count(*) AS files, "
+        "count(calls) AS measured FROM code.code_file WHERE status != 'excluded' "
+        "GROUP BY coalesce(part,'')) "
+        "SELECT count(*), count(*) FILTER (WHERE i.files IS NULL OR i.measured < i.files) "
+        "FROM main.coverage_part p LEFT JOIN inventory i ON i.scope=p.part"
+    ).fetchone()
+    summary = db.execute(
+        "SELECT complete, truncated FROM main.verification_summary LIMIT 1"
+    ).fetchone()
+    shown_gaps: list[Row] = []
+    gap_count = 0
+    remaining_bytes = 2048
+    for gid, gpart, gkind, greason, gev_json in db.execute(
+        "SELECT json_extract(body,'$.id') AS id, part, kind, reason, "
+        "json_group_array(evidence_id) FILTER (WHERE evidence_id IS NOT NULL) "
+        "FROM code.code_file_gap "
+        "GROUP BY part, id, CASE WHEN id IS NULL THEN seq END ORDER BY min(seq)"
+    ):
+        gap_count += 1
+        if remaining_bytes <= 0:
+            continue
+        item: Row = {
+            "id": gid,
+            "part": gpart,
+            "kind": gkind,
+            "reason": greason,
+            "evidence": json.loads(gev_json or "[]"),
+        }
+        size = len(json.dumps(item)) + 2
+        if size <= remaining_bytes:
+            shown_gaps.append(item)
+            remaining_bytes -= size
+    if (
+        not part_count
+        or summary is None
+        or tuple(summary) != (1, 0)
+        or missing_calls
+        or call_partial
+    ):
         gaps.add("incomplete_or_unknown_inventory")
-    if any(record_object(part["facts"]).get("calls") is None for part in parts):
+    if missing_calls:
         gaps.add("missing_call_inventory")
-    if coverage.get("call_coverage_partial"):
+    if call_partial:
         gaps.add("partial_or_unknown_call_coverage")
-    counts = record_object(coverage["inventory"])
-    if counts["unlinked_calls"]:
+    if unlinked:
         gaps.add("unlinked_calls")
-    tests = counts["test_definitions"]
     if not tests:
         gaps.add("no_test_definitions_observed")
     return {
-        **{k: coverage[k] for k in ("collection_gaps", "collection_gaps_total") if k in coverage},
-        **counts,
-        "parts": len(parts),
+        **(
+            {"collection_gaps": shown_gaps, "collection_gaps_total": gap_count} if gap_count else {}
+        ),
+        "test_definitions": int(tests or 0),
+        "unlinked_calls": int(unlinked or 0),
+        "source_candidates": int(candidates or 0),
+        "statically_resolved_calls": static_calls,
+        "parts": part_count,
         "test_coverage": "partial" if tests else "unknown",
     }
 
@@ -412,6 +346,9 @@ def paths(
                         gaps.add(_PATH_BUDGET)
                         break
                     if via and not trail and edge["id"] not in via:
+                        continue
+                    if edge["source"] is None:
+                        gaps.add("missing_caller")
                         continue
                     key = edge.get("source" if inbound else "target")
                     if not isinstance(key, str) or edge.get("resolution") not in (

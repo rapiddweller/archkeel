@@ -43,6 +43,26 @@ impl Drop for TempRoot {
     }
 }
 
+fn sample_code_call() -> RelationRow {
+    RelationRow {
+        id: "relation:call:prod".to_owned(),
+        source: "definition:prod".to_owned(),
+        target: Some("definition:callee".to_owned()),
+        kind: archkeel_store::RelationKind::Call,
+        resolution: Some(archkeel_store::RelationResolution::SourceCandidate),
+        loc_id: Some(2),
+        count: Some(1),
+        evidence_count: 1,
+        body: "{}".to_owned(),
+        part: None,
+        fact_id: None,
+        edge_id: None,
+        origin_incomplete: false,
+        source_name: None,
+        target_name: None,
+    }
+}
+
 fn sample_code_tables() -> CodeTables {
     CodeTables {
         source_file: vec![SourceFileRow {
@@ -97,28 +117,18 @@ fn sample_code_tables() -> CodeTables {
             kind: "function".to_owned(),
             parent: "module:tests.test_a".to_owned(),
             source_loc_id: Some(2),
-            is_test: true,
+            is_test: Some(true),
             body: "{}".to_owned(),
             ..ElementRow::default()
         }],
-        code_relation: vec![RelationRow {
-            id: "relation:call:prod".to_owned(),
-            source: "definition:prod".to_owned(),
-            target: Some("definition:callee".to_owned()),
-            kind: "call".to_owned(),
-            resolution: Some("source_candidate".to_owned()),
-            loc_id: Some(2),
-            count: 1,
-            evidence_count: 1,
-            body: "{}".to_owned(),
-            ..RelationRow::default()
-        }],
+        code_relation: vec![sample_code_call()],
         code_relation_evidence: vec![RelationEvidenceRow {
             relation_id: "relation:call:prod".to_owned(),
             seq: 0,
             loc_id: 2,
             role: Some("call_site".to_owned()),
             part: None,
+            evidence_id: None,
         }],
         code_superseded_relation: vec!["relation:call:prod".to_owned()],
         code_navigation: vec![CodeNavigationRow {
@@ -137,6 +147,7 @@ fn sample_code_tables() -> CodeTables {
             test_definitions: 1,
             unlinked_calls: 0,
             source_candidates: 1,
+            statically_resolved_calls: 2,
             call_coverage_partial: false,
             call_coverage_limitations_json: None,
         }),
@@ -180,6 +191,8 @@ fn write_code_store_persists_all_typed_delta_tables_and_probes_cleanly() {
                 system_id: None,
                 system_name: None,
                 limitations_recorded: true,
+                config_path: "archkeel.toml",
+                system_mode: false,
             },
             tables: &tables,
         },
@@ -207,6 +220,14 @@ fn write_code_store_persists_all_typed_delta_tables_and_probes_cleanly() {
         .expect("query populated code tables");
     assert_eq!(test_defs, 1);
     assert_eq!(candidates, 1);
+    let linked: i64 = conn
+        .query_row(
+            "SELECT statically_resolved_calls FROM code_coverage",
+            [],
+            |r| r.get(0),
+        )
+        .expect("navigation count");
+    assert_eq!(linked, 2);
     assert_eq!(nav_kind, "import");
     assert_eq!(superseded_cnt, 1);
     assert_eq!(body_digest, "b".repeat(64));
@@ -266,6 +287,8 @@ fn write_code_store_precheck_failure_aborts_publication_and_leaves_no_building_f
                 system_id: None,
                 system_name: None,
                 limitations_recorded: true,
+                config_path: "archkeel.toml",
+                system_mode: false,
             },
             tables: &tables,
         },

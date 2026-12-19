@@ -21,7 +21,8 @@ pub(crate) fn populate_window_and_premise_tables(
     populate_window_patterns(doc, &mut tables.window_pattern)?;
     populate_window_inventory(doc, &mut tables.window_inventory)?;
     populate_rule_premises(doc, &mut tables.rule_premise)?;
-    populate_engineering(doc, &mut tables.engineering_observation)?;
+    let locations = doc.get("locations").and_then(Value::as_object);
+    populate_engineering(doc, locations, &mut tables.engineering_observation)?;
     Ok(())
 }
 
@@ -183,6 +184,7 @@ fn populate_rule_premises(
 
 fn populate_engineering(
     doc: &Map<String, Value>,
+    locations: Option<&Map<String, Value>>,
     out: &mut Vec<EngineeringObservationRow>,
 ) -> Result<(), String> {
     let Some(map) = doc.get("engineering").and_then(Value::as_object) else {
@@ -190,6 +192,21 @@ fn populate_engineering(
     };
     for (rule, body) in map {
         let obj = body.as_object();
+        let mut enriched = body.clone();
+        let sites = enriched.get_mut("sites").and_then(Value::as_array_mut);
+        for sobj in sites.into_iter().flatten().filter_map(Value::as_object_mut) {
+            let resolved: Vec<Value> = sobj
+                .get("evidence")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .filter_map(|eid| locations?.get(eid).cloned())
+                .collect();
+            if !resolved.is_empty() {
+                sobj.insert("locations".to_owned(), Value::Array(resolved));
+            }
+        }
         out.push(EngineeringObservationRow {
             id: rule.clone(),
             rule: rule.clone(),
@@ -198,7 +215,7 @@ fn populate_engineering(
                 .and_then(|o| o.get("complete"))
                 .and_then(Value::as_bool)
                 .unwrap_or(false),
-            body_json: compact_json(body)?,
+            body_json: compact_json(&enriched)?,
         });
     }
     Ok(())

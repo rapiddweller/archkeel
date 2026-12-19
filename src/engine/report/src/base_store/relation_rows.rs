@@ -2,12 +2,12 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Relation and relation-evidence projection matching Python `relation_publish.py`.
+//! Relation and relation-evidence projection for the Base store.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_facts::identity::sha256_hex;
-use archkeel_store::{RelationEvidenceRow, RelationRow};
+use archkeel_store::{RelationEvidenceRow, RelationKind, RelationRow};
 use serde_json::{Map, Value};
 
 use super::location_index::{
@@ -28,16 +28,14 @@ pub(crate) enum DomainKind {
 
 type SectionGroup = (
     SectionKind,
-    &'static str,
+    RelationKind,
     Option<DomainKind>,
     Vec<Map<String, Value>>,
 );
 
 struct RelationAcc {
     declarations: BTreeMap<String, usize>,
-    import_targets: BTreeMap<String, BTreeSet<String>>,
-    partial_modules: BTreeSet<String>,
-    complete_parts: BTreeSet<Option<String>>,
+    imports: ImportCoverage,
     relations: Vec<RelationRow>,
     evidence_rows: Vec<RelationEvidenceRow>,
 }
@@ -47,22 +45,20 @@ pub(crate) fn build_relations(
     ctx: &mut BuiltGraphContext,
     index: &mut LocationIndex,
 ) -> Result<(Vec<RelationRow>, Vec<RelationEvidenceRow>), String> {
+    let empty = Map::new();
     let locations = topology
         .get("locations")
         .and_then(Value::as_object)
-        .cloned()
-        .unwrap_or_default();
+        .unwrap_or(&empty);
     let part_ids = collect_part_ids(topology);
     let mut acc = RelationAcc {
         declarations: BTreeMap::new(),
-        import_targets: BTreeMap::new(),
-        partial_modules: BTreeSet::new(),
-        complete_parts: complete_source_parts(topology),
+        imports: ImportCoverage::new(complete_source_parts(topology)),
         relations: Vec::new(),
         evidence_rows: Vec::new(),
     };
 
-    for (section, base_kind, domain, rows) in collect_sections(topology, ctx, &locations)? {
+    for (section, base_kind, domain, rows) in collect_sections(topology, ctx, locations)? {
         for row in rows {
             process_relation_row(
                 section,
@@ -70,7 +66,7 @@ pub(crate) fn build_relations(
                 domain,
                 row,
                 ctx,
-                &locations,
+                locations,
                 part_ids.as_ref(),
                 index,
                 &mut acc,
@@ -78,13 +74,7 @@ pub(crate) fn build_relations(
         }
     }
 
-    update_import_targets(
-        topology,
-        ctx,
-        &acc.import_targets,
-        &acc.partial_modules,
-        &acc.complete_parts,
-    )?;
+    acc.imports.apply(topology, ctx)?;
     Ok((acc.relations, acc.evidence_rows))
 }
 
@@ -96,43 +86,43 @@ fn collect_sections(
     Ok(vec![
         (
             SectionKind::Call,
-            "call",
+            RelationKind::Call,
             None,
             build_call_rows(topology, ctx, locations)?,
         ),
         (
             SectionKind::SourceCall,
-            "source_call",
+            RelationKind::SourceCall,
             Some(DomainKind::Module),
             build_source_call_rows(topology, locations)?,
         ),
         (
             SectionKind::ImportSite,
-            "import_site",
+            RelationKind::ImportSite,
             Some(DomainKind::Module),
-            build_import_site_rows(topology),
+            build_import_site_rows(topology, locations),
         ),
         (
             SectionKind::Interface,
-            "interface",
+            RelationKind::Interface,
             Some(DomainKind::Part),
             cloned_rows(topology.get("interfaces")),
         ),
         (
             SectionKind::ModuleImport,
-            "import",
+            RelationKind::Import,
             Some(DomainKind::Module),
             cloned_rows(topology.get("edges")),
         ),
         (
             SectionKind::ComponentImport,
-            "import",
+            RelationKind::Import,
             Some(DomainKind::Component),
             cloned_rows(topology.get("component_edges")),
         ),
         (
             SectionKind::Requires,
-            "requires",
+            RelationKind::Requires,
             Some(DomainKind::Component),
             cloned_rows(topology.get("requires")),
         ),
@@ -141,11 +131,11 @@ fn collect_sections(
 
 #[expect(
     clippy::too_many_arguments,
-    reason = "internal row emitter preserving relation_publish.py"
+    reason = "project one relation with its endpoints and evidence"
 )]
 fn process_relation_row(
     section: SectionKind,
-    base_kind: &str,
+    base_kind: RelationKind,
     domain: Option<DomainKind>,
     row: Map<String, Value>,
     ctx: &BuiltGraphContext,
@@ -154,17 +144,11 @@ fn process_relation_row(
     index: &mut LocationIndex,
     acc: &mut RelationAcc,
 ) -> Result<(), String> {
-    let relation_kind = if base_kind == "import_site"
-        && row.get("inferred_receiver").and_then(Value::as_bool) == Some(true)
-    {
-        "inferred_receiver"
-    } else {
-        base_kind
-    };
+    let relation_kind = published_kind(base_kind, &row);
     let raw_source = opt_text(row.get("source"));
     let raw_target = opt_text(row.get("target"));
     let part = opt_text(row.get("part"));
-    let resolution = matches!(base_kind, "import" | "import_site")
+    let resolution = matches!(base_kind, RelationKind::Import | RelationKind::ImportSite)
         .then(|| opt_text(row.get("resolution")).filter(|r| is_known_resolution(r)))
         .flatten();
     let (source, target) = resolve_endpoints(
@@ -179,15 +163,13 @@ fn process_relation_row(
         &ctx.module_fact_ids,
     )?;
 
-    if relation_kind == "import_site" {
-        record_import_target_coverage(
-            source.as_deref(),
-            target.as_deref(),
-            resolution.as_deref(),
-            &part,
-            acc,
-        );
-    }
+    acc.imports.record(
+        relation_kind,
+        source.as_deref(),
+        target.as_deref(),
+        resolution.as_deref(),
+        &part,
+    );
 
     let key = compute_relation_key(
         section,
@@ -219,25 +201,69 @@ fn process_relation_row(
     Ok(())
 }
 
-fn record_import_target_coverage(
-    source: Option<&str>,
-    target: Option<&str>,
-    resolution: Option<&str>,
-    part: &Option<String>,
-    acc: &mut RelationAcc,
-) {
-    match (source, target, resolution) {
-        (None, _, _) => {
-            acc.complete_parts.remove(part);
+pub(crate) fn published_kind(base_kind: RelationKind, row: &Map<String, Value>) -> RelationKind {
+    if base_kind == RelationKind::ImportSite
+        && row.get("inferred_receiver").and_then(Value::as_bool) == Some(true)
+    {
+        RelationKind::InferredReceiver
+    } else {
+        base_kind
+    }
+}
+
+pub(crate) struct ImportCoverage {
+    import_targets: BTreeMap<String, BTreeSet<String>>,
+    partial_modules: BTreeSet<String>,
+    complete_parts: BTreeSet<Option<String>>,
+}
+
+impl ImportCoverage {
+    pub(crate) fn new(complete_parts: BTreeSet<Option<String>>) -> Self {
+        Self {
+            complete_parts,
+            import_targets: BTreeMap::new(),
+            partial_modules: BTreeSet::new(),
         }
-        (Some(s), Some(t), Some("local" | "builtin" | "external")) => {
-            acc.import_targets
-                .entry(s.to_owned())
-                .or_default()
-                .insert(t.to_owned());
+    }
+
+    pub(crate) fn apply(
+        &self,
+        topology: &Map<String, Value>,
+        ctx: &mut BuiltGraphContext,
+    ) -> Result<(), String> {
+        update_import_targets(
+            topology,
+            ctx,
+            &self.import_targets,
+            &self.partial_modules,
+            &self.complete_parts,
+        )
+    }
+
+    pub(crate) fn record(
+        &mut self,
+        kind: RelationKind,
+        source: Option<&str>,
+        target: Option<&str>,
+        resolution: Option<&str>,
+        part: &Option<String>,
+    ) {
+        if kind != RelationKind::ImportSite {
+            return;
         }
-        (Some(s), _, _) => {
-            acc.partial_modules.insert(s.to_owned());
+        match (source, target, resolution) {
+            (None, _, _) => {
+                self.complete_parts.remove(part);
+            }
+            (Some(s), Some(t), Some("local" | "builtin" | "external")) => {
+                self.import_targets
+                    .entry(s.to_owned())
+                    .or_default()
+                    .insert(t.to_owned());
+            }
+            (Some(s), _, _) => {
+                self.partial_modules.insert(s.to_owned());
+            }
         }
     }
 }
@@ -287,11 +313,11 @@ pub(crate) fn is_known_resolution(r: &str) -> bool {
 
 #[expect(
     clippy::too_many_arguments,
-    reason = "endpoint mapper matching relation_publish.py"
+    reason = "resolve both endpoints in the same part and domain"
 )]
 pub(crate) fn resolve_endpoints(
     domain: Option<DomainKind>,
-    relation_kind: &str,
+    relation_kind: RelationKind,
     resolution: Option<&str>,
     raw_source: Option<&str>,
     raw_target: Option<&str>,
@@ -316,8 +342,10 @@ pub(crate) fn resolve_endpoints(
             .filter(|s| !s.is_empty())
             .map(|t| record_key("open_module", t, None))
             .transpose()?
-    } else if matches!(relation_kind, "import_site" | "inferred_receiver")
-        && resolution == Some("unknown")
+    } else if matches!(
+        relation_kind,
+        RelationKind::ImportSite | RelationKind::InferredReceiver
+    ) && resolution == Some("unknown")
     {
         None
     } else if dom == DomainKind::Module {
@@ -343,7 +371,7 @@ pub(crate) fn compute_relation_key(
     part: Option<&str>,
     declarations: &mut BTreeMap<String, usize>,
 ) -> Result<String, String> {
-    let mut identity = match section {
+    let identity = match section {
         SectionKind::Requires => {
             let content = canonical_map_json(row);
             let digest = sha256_hex(content.as_bytes());
@@ -357,6 +385,14 @@ pub(crate) fn compute_relation_key(
             format!("[{s}, {t}]")
         }),
     };
+    relation_key(section, identity, part)
+}
+
+pub(crate) fn relation_key(
+    section: SectionKind,
+    mut identity: String,
+    part: Option<&str>,
+) -> Result<String, String> {
     if let Some(p) = part {
         if section.qualifies_part() {
             identity = compact_json(&(p, identity))?;

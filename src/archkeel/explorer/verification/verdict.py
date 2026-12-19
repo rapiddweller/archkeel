@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""Keep the verdict rows of the core frame in a snapshot and answer three bounded questions.
+"""Read verdict rows, findings, gaps, and rules from the immutable Base store.
 
 The rows are a copy of what Eval decided and Report published. Nothing here decides a verdict
 (AD-1084).
@@ -27,15 +27,7 @@ from ..records.locations import Row, source_path
 from ..records.pages import ANSWER_BYTES, OVERSIZED, bounded
 from ..records.rows import frame_summary, has_table
 from ..snapshot.store import SnapshotIdentity
-from .finding import (
-    Basis,
-    VerdictRows,
-    finding_row_body,
-    finding_sort_key,
-    present_finding,
-    store_access_conformance,
-    unknown_row_body,
-)
+from .finding import Basis, present_finding
 from .finding_pages import compact_finding, finding_detail
 from .rule_causes import with_causes
 
@@ -43,24 +35,6 @@ _TEXT_CHARS = 300
 NO_VERDICT = "this snapshot holds no contract verdict; scan again with a contract"
 _NO_PREMISES = "this snapshot does not record premise data; scan again with a contract"
 _STALE = "project inputs changed since this snapshot; run a new scan for a current verdict"
-_SCHEMA = (
-    "CREATE TABLE verdict(status TEXT,exit_code INTEGER,rules_violated INTEGER,unknown INTEGER,"
-    "contract_digest TEXT)",
-    "CREATE TABLE verdict_view(body TEXT)",
-    "CREATE TABLE rationale(rule TEXT PRIMARY KEY,text TEXT)",
-    "CREATE TABLE rule_verdict(id TEXT PRIMARY KEY,body TEXT)",
-    "CREATE TABLE violation(id TEXT PRIMARY KEY,rule TEXT,body TEXT)",
-    "CREATE INDEX violation_rule ON violation(rule,id)",
-    "CREATE TABLE gap(id TEXT PRIMARY KEY,kind TEXT,body TEXT)",
-    "CREATE INDEX gap_kind ON gap(kind,id)",
-    "CREATE TABLE source(path TEXT PRIMARY KEY,digest TEXT)",
-    "CREATE TABLE excluded(path TEXT PRIMARY KEY)",
-    "CREATE TABLE access_conformance(id INTEGER PRIMARY KEY,source_component TEXT,"
-    "target_component TEXT,body TEXT)",
-    # Atlas counts verdicts per pair without decoding every access record on first use.
-    "CREATE INDEX access_conformance_pair ON access_conformance("
-    "source_component,target_component,json_extract(body,'$.verdict'))",
-)
 
 
 class Freshness(StrEnum):
@@ -74,54 +48,6 @@ class Freshness(StrEnum):
 _Db = sqlite3.Connection
 _Current = SnapshotIdentity | None
 _Digests = Mapping[str, str] | None
-
-
-def store_verdict(connection: sqlite3.Connection, rows: VerdictRows | None) -> None:
-    """Create the tables. A scan without a contract verdict leaves them empty."""
-    for statement in _SCHEMA:
-        connection.execute(statement)
-    if rows is None:
-        return
-    connection.execute(
-        "INSERT INTO verdict VALUES (?,?,?,?,?)",
-        (
-            rows.status,
-            rows.exit_code,
-            rows.rules_violated,
-            rows.unknown_rules,
-            rows.contract_digest,
-        ),
-    )
-    if rows.presentation is not None:
-        connection.execute("INSERT INTO verdict_view VALUES (?)", (json.dumps(rows.presentation),))
-    connection.executemany("INSERT INTO rationale VALUES (?,?)", sorted(rows.rationales.items()))
-    connection.executemany(
-        "INSERT INTO rule_verdict VALUES (?,?)", [(r["rule"], json.dumps(r)) for r in rows.rules]
-    )
-    connection.executemany("INSERT INTO source VALUES (?,?)", sorted(rows.sources.items()))
-    connection.executemany(
-        "INSERT INTO excluded VALUES (?)", [(p,) for p in sorted(set(rows.excluded))]
-    )
-    # Preserve Core's `verification.findings` order so `findings()` matches `verification()`.
-    ordered_findings = (
-        rows.findings
-        if all(finding.canonical is not None for finding in rows.findings)
-        else sorted(rows.findings, key=finding_sort_key)
-    )
-    for number, finding in enumerate(ordered_findings):
-        connection.execute(
-            "INSERT INTO violation VALUES (?,?,?)",
-            (f"{number:08d}", finding.rule, json.dumps(finding_row_body(finding))),
-        )
-    ordered_unknowns = sorted(
-        rows.unknowns, key=lambda r: (r.kind, r.subject, r.at or "", r.reason)
-    )
-    for number, unknown in enumerate(ordered_unknowns):
-        connection.execute(
-            "INSERT INTO gap VALUES (?,?,?)",
-            (f"{number:08d}", unknown.kind, json.dumps(unknown_row_body(unknown))),
-        )
-    store_access_conformance(connection, rows.access_conformance)
 
 
 class _UntrustedText(TypedDict):
@@ -139,7 +65,10 @@ def _required_absent(root: Path, name: str) -> bool:
     path = PurePosixPath(name)
     if path.is_absolute() or not path.parts or ".." in path.parts or set(name) & set("\\\0:"):
         return False
-    parent = (root / path.parent).resolve(strict=True)
+    try:
+        parent = (root / path.parent).resolve(strict=True)
+    except OSError:
+        return False
     if not parent.is_relative_to(root.resolve()) or not parent.is_dir():
         return False
     try:
@@ -149,8 +78,9 @@ def _required_absent(root: Path, name: str) -> bool:
         return True
 
 
-def same_input(root: Path, name: str, digest: str | None) -> bool:
-    """Check whether an input file still has the recorded digest."""
+def _same_input(root: Path, name: str, digest: str | None, digests: _Digests) -> bool:
+    if digests is not None and digest is not None:
+        return digests.get(name) == digest
     try:
         if digest is None:
             return _required_absent(root, name)
@@ -160,35 +90,38 @@ def same_input(root: Path, name: str, digest: str | None) -> bool:
         return False
 
 
-def _input_matches(root: Path, name: str, digest: str | None, digests: _Digests) -> bool:
-    if digests is not None and digest is not None:
-        return digests.get(name) == digest
-    return same_input(root, name, digest)
-
-
 def snapshot_freshness(
     db: sqlite3.Connection, root: Path, current: _Current, digests: _Digests = None
 ) -> Row:
-    """Describe the freshness of a stored snapshot."""
-    inputs = (
-        list(db.execute("SELECT path,digest FROM source ORDER BY path"))
-        if has_table(db, "source")
-        else []
-    )
-    saved = (
-        db.execute("SELECT revision,source,contract FROM snapshot").fetchone()
-        if has_table(db, "snapshot")
-        else None
-    )
-    if current is None or saved is None or not all(saved):
+    """Compare the snapshot's `snapshot_meta` keys with the live `check-identity` tuple."""
+    saved = db.execute(
+        "SELECT built_at_head, decision_key, evidence_key FROM snapshot_meta WHERE complete=1"
+    ).fetchone()
+    if current is None or saved is None or not all(saved[1:]):
         return {
             "freshness": Freshness.UNKNOWN,
             "changed_inputs": [],
             "freshness_reason": "The snapshot identity is not available for comparison.",
             "action": "Run a new scan to obtain a current verdict.",
         }
-    changed = [name for name, digest in inputs if not _input_matches(root, name, digest, digests)]
-    if not changed and (current.revision, current.source, current.contract) == tuple(saved):
+    keys_match = (current.contract, current.source) == (str(saved[1]), str(saved[2])) and (
+        not current.revision or current.revision == str(saved[0] or "")
+    )
+    if keys_match and digests is None:
+        return {
+            "freshness": Freshness.FRESH,
+            "changed_inputs": [],
+            "freshness_reason": "The inputs match; snapshot result integrity is not verified.",
+        }
+    inputs = (
+        list(db.execute("SELECT path, digest FROM source ORDER BY path"))
+        if has_table(db, "source")
+        else []
+    )
+    changed = [
+        str(name) for name, digest in inputs if not _same_input(root, str(name), digest, digests)
+    ]
+    if keys_match and not changed:
         return {
             "freshness": Freshness.FRESH,
             "changed_inputs": [],
@@ -213,18 +146,17 @@ def _count(
 
 
 def stored_verdict(db: sqlite3.Connection) -> tuple[str, int, int, int, str | None] | None:
-    """Read the stored verdict when one exists."""
-    # A snapshot of an older format has no table, and an observed scan has no row.
-    if not has_table(db, "verdict"):
-        return None
+    """Read the stored verdict from `verification_summary` and `snapshot_meta`."""
     row = db.execute(
-        "SELECT status,exit_code,rules_violated,unknown,contract_digest FROM verdict"
+        "SELECT v.status, v.exit_code, v.rules_violated, v.unknown_rules, m.contract_digest "
+        "FROM verification_summary v JOIN snapshot_meta m "
+        "ON m.complete=1 AND m.artifact_kind='verification' LIMIT 1"
     ).fetchone()
     return None if row is None else tuple(row)
 
 
 def _scope(db: sqlite3.Connection) -> Row:
-    """State the test-source scope: what the scan left out, none, or that the snapshot is silent."""
+    """State the test-source scope from `excluded`."""
     if not has_table(db, "excluded"):
         return {
             "excluded_sources": None,
@@ -235,7 +167,6 @@ def _scope(db: sqlite3.Connection) -> Row:
         str(row[0])[:_TEXT_CHARS]
         for row in db.execute("SELECT path FROM excluded ORDER BY path LIMIT 25")
     ]
-    # The answer keeps its byte bound (AD-1084): the list gets a quarter of it.
     while shown and len(json.dumps(shown).encode()) > ANSWER_BYTES // 4:
         shown.pop()
     return {
@@ -247,11 +178,13 @@ def _scope(db: sqlite3.Connection) -> Row:
 
 
 def _presentation(db: sqlite3.Connection, status: str) -> Row:
-    if has_table(db, "verdict_view"):
-        row = db.execute("SELECT body FROM verdict_view").fetchone()
-        if row is not None:
-            view: Row = json.loads(row[0])
-            return view | {"status": status}
+    row = db.execute("SELECT verdict_view_json FROM verification_summary LIMIT 1").fetchone()
+    if row is not None and row[0]:
+        view: Row = json.loads(str(row[0]))
+        view.pop("published", None)
+        view.pop("topology_total", None)
+        view.pop("target_holds", None)
+        return view | {"status": status}
     return {"status": status, "label": None, "premise_ids": None, "reason": _NO_PREMISES}
 
 
@@ -329,13 +262,13 @@ def _page(
     limit = number_arg(args, "limit", 25, 100)
     cursor = text_arg(args, "cursor", "")
     fetched = db.execute(
-        f"SELECT id,body FROM {table} WHERE {condition} AND id>? ORDER BY id LIMIT ?",
+        f"SELECT id, body_json FROM {table} WHERE {condition} AND id>? ORDER BY id LIMIT ?",
         (*params, cursor, limit + 1),
     ).fetchall()
     total = _count(db, table, condition, params)
     freshness = snapshot_freshness(db, root, current, digests)
 
-    page = shape([(row_id, json.loads(body)) for row_id, body in fetched[:limit]])
+    page = shape([(str(row_id), json.loads(body)) for row_id, body in fetched[:limit]])
     items = page.pop("items")
     assert isinstance(items, list)
     header = {"snapshot": snapshot, **freshness, **page, "total": total}
@@ -347,7 +280,6 @@ def _page(
         cut = n < len(fetched)
         return {"truncated": cut, "next_cursor": fetched[n - 1][0] if cut and n else None}
 
-    # Count each row and each distinct rationale once. json.dumps escapes non-ASCII.
     size = len(json.dumps(header | {"items": []}))
     rules: set[str] = set()
     shown = 0
@@ -377,10 +309,10 @@ def finding_where(args: Row) -> tuple[str, tuple[str, ...]]:
         condition, params = condition + " AND rule=?", (*params, rule)
     if component := text_arg(args, "component", ""):
         condition += (
-            " AND EXISTS (SELECT 1 FROM json_each(violation.body,'$.components') WHERE value=?)"
+            " AND EXISTS (SELECT 1 FROM json_each(violation.body_json,'$.components') "
+            "WHERE value=?)"
         )
         params = (*params, component)
-    # A missing endpoint in one exact group is SQL NULL. In a search it is a wildcard.
     exact = FindingFilter.MATCH in args
     match = text_arg(args, FindingFilter.MATCH, "")
     if exact and (FindingFilter.GROUP_BY in args or match not in tuple(FindingGroup)):
@@ -388,7 +320,7 @@ def finding_where(args: Row) -> tuple[str, tuple[str, ...]]:
             "invalid match: expected pair_cause or pair_binding on individual findings"
         )
     if match == FindingGroup.PAIR_BINDING:
-        condition += " AND json_extract(violation.body,'$.observed_binding') IS "
+        condition += " AND violation.observed_binding IS "
         if FindingFilter.BINDING in args:
             condition += "?"
             params = (*params, text_arg(args, FindingFilter.BINDING))
@@ -396,15 +328,17 @@ def finding_where(args: Row) -> tuple[str, tuple[str, ...]]:
             condition += "NULL"
     elif FindingFilter.BINDING in args:
         raise ValueError("observed_binding requires match=pair_binding")
-    for key, field in (("consumer", "source_component"), ("provider", "target_component")):
-        column = f"json_extract(violation.body,'$.{field}')"
+    for key, column in (
+        ("consumer", "violation.source_component"),
+        ("provider", "violation.target_component"),
+    ):
         if exact and key not in args:
             condition += f" AND {column} IS NULL"
         elif (value := text_arg(args, key, "")) or exact:
             condition += f" AND {column}=?"
             params = (*params, value)
     if (cause := text_arg(args, "cause", None if exact else "")) or exact:
-        condition += " AND coalesce(json_extract(violation.body,'$.cause'),'')=?"
+        condition += " AND coalesce(violation.cause,'')=?"
         params = (*params, cause)
     return condition, params
 
@@ -416,8 +350,7 @@ def read_findings(
     if detail_row := text_arg(args, "detail_row", ""):
         return finding_detail(db, snap, detail_row, text_arg(args, "detail_cursor", ""))
     where = finding_where(args)
-    if has_table(db, "rule_verdict"):
-        require_rule(db, text_arg(args, "rule", ""))
+    require_rule(db, text_arg(args, "rule", ""))
     require_component(db, text_arg(args, "component", ""))
 
     def shape(items: list[tuple[str, Row]]) -> Row:
@@ -437,10 +370,8 @@ def read_findings(
 
 
 def _scan_premise(db: _Db) -> str | None:
-    """The premise of the scan that made the snapshot; `None` for a snapshot that holds no frame."""
-    if not has_table(db, "frame"):
-        return None
-    stored = db.execute("SELECT json_extract(document,'$.premise') FROM frame").fetchone()
+    """Read the premise of the verification summary."""
+    stored = db.execute("SELECT premise FROM verification_summary LIMIT 1").fetchone()
     return None if stored is None else str(stored[0] or "")
 
 
@@ -451,7 +382,6 @@ def read_unknowns(
     kind = text_arg(args, "kind", "")
     where = ("kind=?", (kind,)) if kind else ("1=1", ())
     stated = _scan_premise(db)
-    # One shape with and without a frame: `frame` says whether an empty text is a stated premise.
     premise = {**untrusted_text(stated or ""), "frame": stated is not None}
 
     def shape(items: list[tuple[str, Row]]) -> Row:
@@ -467,8 +397,6 @@ def read_rules(
     db: _Db, root: Path, args: Row, snap: str, current: _Current, digests: _Digests = None
 ) -> Row:
     """Read the rules from the snapshot."""
-    if not has_table(db, "rule_verdict"):
-        raise ValueError("this snapshot holds no rule rows; scan again with a contract")
     stored = stored_verdict(db)
     if stored is None:
         raise ValueError(NO_VERDICT)

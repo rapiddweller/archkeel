@@ -227,7 +227,7 @@ fn a_bare_annotation_is_a_declaration_but_mangled_names_and_aliases_are_not() {
 }
 
 /// The call and reference sites of a module that needs Python 3.12.
-fn sites_of(text: &str) -> (Vec<Record<CallFact>>, usize) {
+fn sites_of(text: &str) -> found::Sites {
     let module = crate::test_module(text, 12);
     let binders = Binders::of(&module.tree);
     let mut evidence = EvidenceMap::new();
@@ -251,8 +251,14 @@ fn sites_of(text: &str) -> (Vec<Record<CallFact>>, usize) {
         (&[], &none),
         &writes,
     );
-    let sites = site_records((&module, &binders), &found, &context, true, &mut evidence);
-    (sites.calls, sites.references.len())
+    site_records(
+        (&module, &binders),
+        &found.sources,
+        None,
+        &context,
+        true,
+        &mut evidence,
+    )
 }
 
 fn resolved(calls: &[Record<CallFact>]) -> usize {
@@ -268,20 +274,20 @@ fn resolved(calls: &[Record<CallFact>]) -> usize {
 #[test]
 fn a_type_parameter_hides_the_module_symbol_in_its_body_and_its_annotations() {
     let hidden = "def helper():\n    pass\n\n\ndef run[helper]():\n    helper()\n";
-    let (calls, _) = sites_of(hidden);
+    let calls = sites_of(hidden).calls;
     assert_eq!((calls.len(), resolved(&calls)), (1, 0));
     let plain = "def helper():\n    pass\n\n\ndef run():\n    helper()\n";
-    assert_eq!(resolved(&sites_of(plain).0), 1);
+    assert_eq!(resolved(&sites_of(plain).calls), 1);
     let ann = "class U:\n    pass\n\n\ndef build[U]() -> U:\n    pass\n";
-    assert_eq!(sites_of(ann).1, 0);
+    assert_eq!(sites_of(ann).references.len(), 0);
     let free = "class U:\n    pass\n\n\ndef build() -> U:\n    pass\n";
-    assert_eq!(sites_of(free).1, 1);
+    assert_eq!(sites_of(free).references.len(), 1);
 }
 
 #[test]
 fn a_nested_function_without_a_module_target_stays_unresolved() {
     let source = "def run():\n    def helper():\n        pass\n    helper()\n";
-    let calls = sites_of(source).0;
+    let calls = sites_of(source).calls;
     assert!(
         matches!(calls[0].payload(), CallFact::Calls(data) if data.status == Status::Unresolved)
     );
@@ -290,7 +296,7 @@ fn a_nested_function_without_a_module_target_stays_unresolved() {
 #[test]
 fn a_decorated_nested_function_stays_unresolved() {
     let source = "def helper():\n    pass\n\n\ndef replace(_):\n    return helper\n\n\ndef run():\n    @replace\n    def helper():\n        pass\n    helper()\n";
-    let calls = sites_of(source).0;
+    let calls = sites_of(source).calls;
     assert!(
         matches!(calls[0].payload(), CallFact::Calls(data) if data.status == Status::Unresolved)
     );
@@ -299,36 +305,13 @@ fn a_decorated_nested_function_stays_unresolved() {
 #[test]
 fn a_replaced_owner_keeps_the_calls_in_its_written_methods() {
     let source = "def helper(): pass\ndef replace(cls): return int\n@replace\nclass A:\n    def run(self): helper()\n";
-    assert_eq!(resolved(&sites_of(source).0), 1);
+    assert_eq!(resolved(&sites_of(source).calls), 1);
 }
 
 type SiteRows = Vec<(String, Status, Vec<String>)>;
 
 fn collect_module_sites(source: &str) -> (SiteRows, SiteRows) {
-    let module = crate::test_module(source, 12);
-    let binders = Binders::of(&module.tree);
-    let mut evidence = EvidenceMap::new();
-    let mut writes = ClassWrites::default();
-    writes.add(&module.tree);
-    let found = records(
-        &module,
-        &binders,
-        &Bound::of(&module.tree.body),
-        Some((&writes, false)),
-        (&mut evidence, &Project::default(), None),
-    );
-    let none = std::collections::HashSet::new();
-    let context = Context::collect(
-        (
-            std::slice::from_ref(&module),
-            std::slice::from_ref(&binders),
-        ),
-        (std::slice::from_ref(&found), &Project::default()),
-        &crate::survey::imports::Collected::default(),
-        (&[], &none),
-        &writes,
-    );
-    let sites = site_records((&module, &binders), &found, &context, true, &mut evidence);
+    let sites = sites_of(source);
     let calls = sites
         .calls
         .iter()

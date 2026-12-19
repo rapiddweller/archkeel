@@ -3,107 +3,122 @@
 # SPDX-License-Identifier: MIT
 """Hierarchy paging, directory grouping, and layer-group relation decoding."""
 
+import shutil
+import sqlite3
 from pathlib import Path
 
 import pytest
+from studio_dataset import _new_studio_store
 
-from archkeel.explorer.query.dispatch import populate, query
-from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
-from archkeel.explorer.verification.finding import VerdictRows
+from archkeel.explorer.query.dispatch import query
 
 
-def test_map_hierarchy_paging_and_unknown_calls(tmp_path: Path) -> None:
-    for file in ("src/a/main.py", "src/a/sub/util.py", "src/b/other.py"):
-        path = tmp_path / file
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("def f(): pass\n")
-    component = lambda id, name, parent, layer: {  # noqa: E731
-        "id": id,
-        "name": name,
-        "parent": parent,
-        "layer": layer,
-    }
-    symbol = {
-        "id": "function",
-        "kind": "function",
-        "module": "a.main",
-        "qualified_name": "a.main.f",
-        "evidence_ids": [],
-    }
-    call = {
-        "id": "unknown-call",
-        "source_definition_id": "function",
-        "source_module": "a.main",
-        "expression": "dynamic()",
-        "targets": [],
-        "status": "unresolved",
-        "candidates_truncated": False,
-        "evidence_ids": [],
-    }
-    target_symbol = {
-        "id": "target",
-        "kind": "function",
-        "module": "b.other",
-        "qualified_name": "b.other.g",
-        "evidence_ids": [],
-    }
-    resolved = {
-        "id": "call-site",
-        "source_definition_id": "function",
-        "source_module": "a.main",
-        "target_definition_id": "target",
-        "expression": "g()",
-        "targets": ["b.other.g"],
-        "status": "resolved",
-        "candidates_truncated": False,
-        "evidence_ids": [],
-    }
-    topology = {
-        "version": 1,
-        "components": [
-            component("part", "Part", None, None),
-            component("A", "A", "part", "business"),
-            component("B", "B", "part", "business"),
-        ],
-        "modules": [
-            {"name": "a.main", "path": "src/a/main.py", "component": "A"},
-            {"name": "a.util", "path": "src/a/sub/util.py", "component": "A"},
-            {"name": "b.other", "path": "src/b/other.py", "component": "B"},
-        ],
-        "edges": [
-            {
-                "id": "import",
-                "source": "a.main",
-                "target": "b.other",
-                "resolution": "resolved",
-                "count": 3,
-            }
-        ],
-        "component_edges": [
-            {
-                "id": "component-import",
-                "source": "A",
-                "target": "B",
-                "resolution": "resolved",
-                "count": 1,
-            }
-        ],
-        "requires": [{"source": "A", "target": "B"}],
-        "explorer": [
-            {
-                "language": "python",
-                "symbols": [symbol, target_symbol],
-                "calls": [call, resolved, dict(resolved, id="second-call")],
-            }
-        ],
-    }
-    path = tmp_path / "cache" / "sample.sqlite"
-    publish_snapshot(
-        path,
-        SnapshotIdentity("rev", "contract", "source"),
-        lambda db: populate(db, topology, tmp_path),
-        "UNKNOWN",
+def _components(
+    db: sqlite3.Connection, rows: list[tuple[str, str, str, str | None]], part: str | None = None
+) -> None:
+    db.executemany(
+        "INSERT INTO element(id,name,kind,parent,part,layer,body) "
+        "VALUES (?,?,'component',?,?,?,'{}')",
+        [(f"component:{key}", name, parent, part, layer) for key, name, parent, layer in rows],
     )
+
+
+def _modules(
+    db: sqlite3.Connection,
+    rows: list[tuple[str, str, str, str | None]],
+    part: str | None = None,
+) -> None:
+    db.executemany(
+        "INSERT INTO element(id,name,kind,parent,part,path,language,body) "
+        "VALUES (?,?,'module',?,?,?,?,'{}')",
+        [
+            (f"module:{name}", name, f"component:{owner}", part, path, language)
+            for name, path, owner, language in rows
+        ],
+    )
+
+
+def test_map_hierarchy_paging_and_unknown_calls(tmp_path: Path, native_schema: str) -> None:
+    path = tmp_path / "sample.sqlite"
+    with sqlite3.connect(path) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        _components(
+            db,
+            [
+                ("part", "Part", "system", None),
+                ("A", "A", "component:part", "business"),
+                ("B", "B", "component:part", "business"),
+            ],
+        )
+        _modules(
+            db,
+            [
+                ("a.main", "src/a/main.py", "A", "python"),
+                ("a.util", "src/a/sub/util.py", "A", "python"),
+                ("b.other", "src/b/other.py", "B", "python"),
+            ],
+        )
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,'function',?,'{}')",
+            [
+                ("definition:function", "a.main.f", "module:a.main"),
+                ("definition:target", "b.other.g", "module:b.other"),
+            ],
+        )
+        db.executemany(
+            "INSERT INTO relation(id,source,target,kind,resolution,count,body) "
+            "VALUES (?,?,?,?,?,?,?)",
+            [
+                (
+                    "relation:module_import:import",
+                    "module:a.main",
+                    "module:b.other",
+                    "import",
+                    "resolved",
+                    3,
+                    "{}",
+                ),
+                (
+                    "relation:component_import:component-import",
+                    "component:A",
+                    "component:B",
+                    "import",
+                    "resolved",
+                    1,
+                    "{}",
+                ),
+                (
+                    "relation:requires",
+                    "component:A",
+                    "component:B",
+                    "requires",
+                    "declared",
+                    1,
+                    "{}",
+                ),
+                (
+                    "relation:call:unknown-call",
+                    "definition:function",
+                    None,
+                    "call",
+                    "unresolved",
+                    1,
+                    '{"expression":"dynamic()"}',
+                ),
+                *[
+                    (
+                        f"relation:call:{key}",
+                        "definition:function",
+                        "definition:target",
+                        "call",
+                        "resolved",
+                        1,
+                        '{"expression":"g()"}',
+                    )
+                    for key in ("call-site", "second-call")
+                ],
+            ],
+        )
     root = query(path, tmp_path, "map", {"parent": "component:part", "view": "components"})
     assert root["total"] == 2
     assert len([g for g in root["groups"] if g["kind"] == "layer"]) == 1
@@ -193,18 +208,12 @@ def test_map_hierarchy_paging_and_unknown_calls(tmp_path: Path) -> None:
         "definition:target",
         "module:b.other",
     }
-    topology["modules"].extend(
-        {"name": f"a.extra{index}", "path": "src/a/main.py", "component": "A"}
-        for index in range(36)
-    )
-    topology["components"][2]["layer"] = "storage"
-    dense_path = tmp_path / "cache" / "dense.sqlite"
-    publish_snapshot(
-        dense_path,
-        SnapshotIdentity("rev", "contract", "dense"),
-        lambda db: populate(db, topology, tmp_path),
-        "UNKNOWN",
-    )
+    dense_path = tmp_path / "dense.sqlite"
+    shutil.copyfile(path, dense_path)
+    with sqlite3.connect(dense_path) as db:
+        db.execute("UPDATE snapshot_meta SET evidence_key='dense'")
+        db.execute("UPDATE element SET layer='storage' WHERE id='component:B'")
+        _modules(db, [(f"a.extra{i}", "src/a/main.py", "A", None) for i in range(36)])
     first = query(
         dense_path, tmp_path, "map", {"parent": "component:part", "view": "modules", "limit": 1}
     )
@@ -280,23 +289,14 @@ def test_map_hierarchy_paging_and_unknown_calls(tmp_path: Path) -> None:
         )
 
 
-def test_large_flat_hierarchy_has_a_scoped_find_for_every_module(tmp_path: Path) -> None:
-    topology = {
-        "version": 1,
-        "components": [{"id": "one", "name": "Owner", "parent": None}],
-        "modules": [
-            {"name": f"app.m{i:04d}", "path": "src/same.py", "component": "one"}
-            for i in range(8200)
-        ],
-        "edges": [],
-    }
-    path = tmp_path / "cache" / "flat.sqlite"
-    publish_snapshot(
-        path,
-        SnapshotIdentity("rev", "contract", "flat"),
-        lambda db: populate(db, topology, tmp_path),
-        "UNKNOWN",
-    )
+def test_large_flat_hierarchy_has_a_scoped_find_for_every_module(
+    tmp_path: Path, native_schema: str
+) -> None:
+    path = tmp_path / "flat.sqlite"
+    with sqlite3.connect(path) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        _components(db, [("one", "Owner", "system", None)])
+        _modules(db, [(f"app.m{i:04d}", "src/same.py", "one", None) for i in range(8200)])
     system = query(path, tmp_path, "map", {"view": "hierarchy"})
     assert system["module_total"] == 8200 and not system["scope_truncated"]
     assert [(item["id"], item["module_count"]) for item in system["items"]] == [
@@ -318,33 +318,22 @@ def test_large_flat_hierarchy_has_a_scoped_find_for_every_module(tmp_path: Path)
     assert [item["name"] for item in found["items"]] == ["app.m8199"]
 
 
-def test_system_modules_keeps_both_languages_before_leaf_paging(tmp_path: Path) -> None:
+def test_system_modules_keeps_both_languages_before_leaf_paging(
+    tmp_path: Path, native_schema: str
+) -> None:
     parts = [("shell", "python", "py", 40), ("core", "rust", "rs", 2)]
-    topology = {
-        "version": 1,
-        "edges": [],
-        "components": [
-            {"id": owner, "name": owner, "language": lang, "parent": None}
-            for owner, lang, _, _ in parts
-        ],
-        "modules": [
-            {
-                "name": f"{lang}.module{index}",
-                "component": owner,
-                "language": lang,
-                "path": f"{owner}/module{index}.{ext}",
-            }
-            for owner, lang, ext, count in parts
-            for index in range(count)
-        ],
-    }
-    path = tmp_path / "cache" / "mixed.sqlite"
-    publish_snapshot(
-        path,
-        SnapshotIdentity("rev", "contract", "source"),
-        lambda db: populate(db, topology, tmp_path),
-        "UNKNOWN",
-    )
+    path = tmp_path / "mixed.sqlite"
+    with sqlite3.connect(path) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        _components(db, [(owner, owner, "system", None) for owner, _, _, _ in parts])
+        _modules(
+            db,
+            [
+                (f"{lang}.module{i}", f"{owner}/module{i}.{ext}", owner, lang)
+                for owner, lang, ext, count in parts
+                for i in range(count)
+            ],
+        )
     result = query(path, tmp_path, "map", {"parent": "system", "view": "modules"})
     assert {item["id"]: item["module_count"] for item in result["items"]} == {
         "component:shell": 40,
@@ -356,27 +345,21 @@ def test_system_modules_keeps_both_languages_before_leaf_paging(tmp_path: Path) 
 
 
 def test_directory_contents_keeps_files_and_links_across_the_old_range_limit(
-    tmp_path: Path,
+    tmp_path: Path, native_schema: str
 ) -> None:
-    topology = {
-        "version": 1,
-        "components": [{"id": "lib", "name": "Library", "parent": None}],
-        "modules": [
-            {"name": f"lib.io.m{i}", "path": f"lib/io/m{i}.py", "component": "lib"}
-            for i in range(40)
-        ]
-        + [{"name": "lib.other", "path": "lib/other.py", "component": "lib"}],
-        "edges": [
-            {"id": "cross", "source": "lib.io.m0", "target": "lib.io.m39", "resolution": "resolved"}
-        ],
-    }
-    path = tmp_path / "cache" / "directory.sqlite"
-    publish_snapshot(
-        path,
-        SnapshotIdentity("rev", "contract", "source"),
-        lambda db: populate(db, topology, tmp_path),
-        "UNKNOWN",
-    )
+    path = tmp_path / "directory.sqlite"
+    with sqlite3.connect(path) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        _components(db, [("lib", "Library", "system", None)])
+        _modules(
+            db,
+            [(f"lib.io.m{i}", f"lib/io/m{i}.py", "lib", None) for i in range(40)]
+            + [("lib.other", "lib/other.py", "lib", None)],
+        )
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,resolution,body) "
+            "VALUES ('cross','module:lib.io.m0','module:lib.io.m39','import','resolved','{}')"
+        )
     root = query(path, tmp_path, "map", {"parent": "component:lib", "view": "contents"})
     folder = next(item for item in root["items"] if item["path"] == "lib/io")
     files = query(path, tmp_path, "map", {"parent": folder["id"], "view": "contents", "limit": 200})
@@ -386,28 +369,21 @@ def test_directory_contents_keeps_files_and_links_across_the_old_range_limit(
     ]
 
 
-def test_large_branch_uses_existing_directories_before_file_groups(tmp_path: Path) -> None:
-    topology = {
-        "version": 1,
-        "components": [{"id": "owner", "name": "Owner", "parent": None}],
-        "edges": [],
-        "modules": [
-            {
-                "name": f"app.part{directory:02}.file{index}",
-                "path": f"src/part{directory:02}/file{index}.py",
-                "component": "owner",
-            }
-            for directory in range(20)
-            for index in range(2)
-        ],
-    }
-    path = tmp_path / "cache" / "folders.sqlite"
-    publish_snapshot(
-        path,
-        SnapshotIdentity("rev", "contract", "folders"),
-        lambda db: populate(db, topology, tmp_path),
-        "UNKNOWN",
-    )
+def test_large_branch_uses_existing_directories_before_file_groups(
+    tmp_path: Path, native_schema: str
+) -> None:
+    path = tmp_path / "folders.sqlite"
+    with sqlite3.connect(path) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        _components(db, [("owner", "Owner", "system", None)])
+        _modules(
+            db,
+            [
+                (f"app.part{folder:02}.file{i}", f"src/part{folder:02}/file{i}.py", "owner", None)
+                for folder in range(20)
+                for i in range(2)
+            ],
+        )
     result = query(path, tmp_path, "map", {"parent": "component:owner", "view": "hierarchy"})
     assert result["module_total"] == 40
     assert len(result["items"]) == 36
@@ -419,35 +395,31 @@ def test_large_branch_uses_existing_directories_before_file_groups(tmp_path: Pat
 
 
 def test_layer_group_preserves_architectural_parent_and_decodes_relation_names(
-    tmp_path: Path,
+    tmp_path: Path, native_schema: str
 ) -> None:
-    topology = {
-        "version": 1,
-        "components": [
-            {"id": "shop", "name": "Shop", "parent": None},
-            {"id": "cli", "name": "CLI", "parent": "shop", "layer": "Edge"},
-            {"id": "model", "name": "Model", "parent": "shop", "layer": "Core"},
-        ],
-        "modules": [
-            {"name": "shop.my_x2d_cli", "path": "src/my-cli.ts", "component": "cli"},
-            {"name": "shop.my_x2d_model", "path": "src/my-model.ts", "component": "model"},
-        ],
-        "edges": [
-            {
-                "id": "e1",
-                "source": "shop.my_x2d_cli",
-                "target": "shop.my_x2d_model",
-                "resolution": "resolved",
-            }
-        ],
-    }
     path = tmp_path / "layers.sqlite"
-    publish_snapshot(
-        path,
-        SnapshotIdentity("rev", "policy", "source"),
-        lambda db: populate(db, topology, tmp_path),
-        "complete",
-    )
+    with sqlite3.connect(path) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        _components(
+            db,
+            [
+                ("shop", "Shop", "system", None),
+                ("cli", "CLI", "component:shop", "Edge"),
+                ("model", "Model", "component:shop", "Core"),
+            ],
+        )
+        _modules(
+            db,
+            [
+                ("shop.my_x2d_cli", "src/my-cli.ts", "cli", None),
+                ("shop.my_x2d_model", "src/my-model.ts", "model", None),
+            ],
+        )
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,resolution,source_name,target_name,body) "
+            "VALUES ('e1','module:shop.my_x2d_cli','module:shop.my_x2d_model','import',"
+            "'resolved','shop.my_x2d_cli','shop.my_x2d_model','{}')"
+        )
     scene = query(path, tmp_path, "map", {"parent": "component:shop", "view": "components"})
     by_id = {item["id"]: item for item in scene["items"]}
     assert by_id["component:cli"]["parent"] == "component:shop"
@@ -461,37 +433,24 @@ def test_layer_group_preserves_architectural_parent_and_decodes_relation_names(
     assert rels["items"][0]["target_display_name"] == "shop.my-model"
 
 
-def test_unscanned_part_components_have_null_module_count(tmp_path: Path) -> None:
-    topology = {
-        "version": 1,
-        "system_parts": [
-            {"id": "scanned", "title": "Scanned"},
-            {"id": "unscanned", "title": "Unscanned"},
-        ],
-        "components": [
-            {"id": "used", "name": "Used", "part": "scanned", "parent": None},
-            {"id": "empty", "name": "Empty", "part": "scanned", "parent": None},
-            {"id": "skipped", "name": "Skipped", "part": "unscanned", "parent": None},
-        ],
-        "modules": [
-            {
-                "name": "scanned.mod",
-                "path": "scanned/mod.py",
-                "component": "used",
-                "part": "scanned",
-            }
-        ],
-        "edges": [],
-    }
+def test_unscanned_part_components_have_null_module_count(
+    tmp_path: Path, native_schema: str
+) -> None:
     path = tmp_path / "parts.sqlite"
-    publish_snapshot(
-        path,
-        SnapshotIdentity("rev", "policy", "source"),
-        lambda db: populate(
-            db, topology, tmp_path, VerdictRows("PASS", 0, 0, 0, None, {}, (), (), {})
-        ),
-        "complete",
-    )
+    with sqlite3.connect(path) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,'part','system','{}')",
+            [("part:scanned", "Scanned"), ("part:unscanned", "Unscanned")],
+        )
+        _components(
+            db,
+            [("used", "Used", "part:scanned", None), ("empty", "Empty", "part:scanned", None)],
+            "scanned",
+        )
+        _components(db, [("skipped", "Skipped", "part:unscanned", None)], "unscanned")
+        _modules(db, [("scanned.mod", "scanned/mod.py", "used", None)], "scanned")
+        db.execute("INSERT INTO coverage_part(part,language) VALUES ('scanned','python')")
     scanned_scene = query(path, tmp_path, "map", {"parent": "part:scanned"})
     scanned_counts = {item["id"]: item["module_count"] for item in scanned_scene["items"]}
     assert scanned_counts == {"component:used": 1, "component:empty": 0}

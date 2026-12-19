@@ -9,7 +9,7 @@
 //! rendered consistently on all supported Python versions.
 
 use crate::module::builtin_roles::{self, Role};
-use ruff_python_ast::Expr;
+use ruff_python_ast::{Expr, ExprCall};
 use ruff_text_size::Ranged;
 
 use archkeel_facts::data::Declared;
@@ -45,6 +45,13 @@ impl Reader<'_, '_> {
 }
 
 impl Reader<'_, '_> {
+    pub(super) fn call_expression(&self, call: &ExprCall) -> String {
+        self.text(Some(&call.func))
+            .ok()
+            .flatten()
+            .unwrap_or_else(|| "<call>".to_owned())
+    }
+
     /// The text of an optional expression.
     pub(super) fn text(&self, expr: Option<&Expr>) -> Result<Option<String>, Unwritable> {
         expr.map(|expr| plain(expr, &self.shadowed)).transpose()

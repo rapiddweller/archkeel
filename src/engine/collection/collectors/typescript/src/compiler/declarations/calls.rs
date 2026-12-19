@@ -12,7 +12,7 @@ use tsrs_core::P;
 use tsrs_scanner::get_token_pos_of_node;
 
 use super::model::{Call, Citation, Declaration, Unresolved};
-use super::session::{is_const, unalias};
+use super::session::{inline_function, is_const, unalias};
 use crate::compiler::inputs::Result;
 use crate::compiler::location::{Place, place, place_at, text};
 use crate::compiler::project::Project;
@@ -141,7 +141,8 @@ fn target(
         .get_resolved_signature_exported(call)
         .declaration()
         .ok_or(Unresolved::NoSignature)?;
-    let mut declarations = unalias(checker, symbol).declarations();
+    let written_declarations = unalias(checker, symbol).declarations();
+    let mut declarations = written_declarations;
     if let [alias] = declarations
         && alias.kind() == Kind::VariableDeclaration
         && alias.type_node().is_none()
@@ -164,7 +165,13 @@ fn target(
         .iter()
         .any(|&node| declares_signature(node, signature))
     {
-        return Err(Unresolved::SignatureNotInSymbol);
+        if expression.kind() != Kind::Identifier {
+            return Err(Unresolved::SignatureNotInSymbol);
+        }
+        return const_callable(checker, written_declarations)
+            .and_then(|node| anchors.get(&node))
+            .cloned()
+            .ok_or(Unresolved::SignatureNotInSymbol);
     }
     let mut places = declarations
         .iter()
@@ -175,6 +182,74 @@ fn target(
         return Err(Unresolved::AmbiguousTarget);
     }
     Ok(place.clone())
+}
+
+// A callable type can supply the signature without naming the function value.
+fn const_callable(checker: &mut Checker, declarations: &[P<Node>]) -> Option<P<Node>> {
+    let [binding] = declarations else { return None };
+    let initializer = const_initializer(*binding)?;
+    match initializer.kind() {
+        Kind::Identifier => {
+            let declaration = identifier_declaration(checker, initializer)?;
+            inline_function(Some(const_initializer(declaration)?))?;
+            Some(declaration)
+        }
+        Kind::CallExpression if initializer.question_dot_token().is_none() => {
+            let declaration = identifier_declaration(checker, initializer.expression()?)?;
+            let factory =
+                const_initializer(declaration).filter(|node| node.kind() == Kind::ArrowFunction)?;
+            if factory
+                .modifier_flags()
+                .contains(tsrs_ast::ModifierFlags::Async)
+                || checker
+                    .get_resolved_signature_exported(initializer)
+                    .declaration()
+                    != Some(factory)
+            {
+                return None;
+            }
+            returned_function(factory.body()?)
+        }
+        _ => inline_function(Some(initializer)).map(|_| *binding),
+    }
+}
+
+fn const_initializer(binding: P<Node>) -> Option<P<Node>> {
+    if binding.kind() != Kind::VariableDeclaration || !is_const(binding) {
+        return None;
+    }
+    binding.initializer()
+}
+
+fn identifier_declaration(checker: &mut Checker, name: P<Node>) -> Option<P<Node>> {
+    if name.kind() != Kind::Identifier {
+        return None;
+    }
+    let symbol = value_symbol(checker, name).ok()?;
+    let [declaration] = unalias(checker, symbol).declarations() else {
+        return None;
+    };
+    Some(*declaration)
+}
+
+fn returned_function(body: P<Node>) -> Option<P<Node>> {
+    if body.kind() != Kind::Block {
+        return inline_function(Some(body));
+    }
+    let [prefix @ .., ret] = body.statements() else {
+        return None;
+    };
+    if ret.kind() != Kind::ReturnStatement
+        || !prefix.iter().all(|node| {
+            matches!(
+                node.kind(),
+                Kind::VariableStatement | Kind::ExpressionStatement
+            )
+        })
+    {
+        return None;
+    }
+    inline_function(ret.expression())
 }
 
 fn declares_signature(node: P<Node>, signature: P<Node>) -> bool {

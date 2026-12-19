@@ -19,8 +19,8 @@ use ra_ap_intern::Symbol;
 use ra_ap_paths::AbsPathBuf;
 use serde::{Deserialize, Serialize};
 
-use crate::crates::{Crate, Workspace};
 use crate::tree::Module;
+use crate::workspace::{Crate, Workspace};
 
 /// The standard library crates that the graph stitches from `rust-src`, each with its
 /// dependencies. Cargo is not asked: a missing crate leaves its calls unresolved.
@@ -46,7 +46,7 @@ struct PlanCrate {
     package: String,
     /// The crate name under which the other targets of the package see its library.
     own: String,
-    edition: crate::manifest::Edition,
+    edition: archkeel_facts::cargo::CargoEdition,
     features: Vec<String>,
     proc_macro: bool,
     roots: Vec<PlanRoot>,
@@ -139,8 +139,8 @@ fn plan_crate(krate: &Crate, workspace: &Workspace, limitations: &mut Vec<String
     PlanCrate {
         ident: krate.ident.clone(),
         package: manifest.package.clone(),
-        own: crate::manifest::ident(manifest.lib_name.as_deref().unwrap_or(&manifest.package)),
-        edition: manifest.edition,
+        own: crate::workspace::ident(manifest.lib_name.as_deref().unwrap_or(&manifest.package)),
+        edition: manifest.edition.clone(),
         features: manifest.features.iter().cloned().collect(),
         proc_macro: manifest.proc_macro,
         roots: krate
@@ -357,13 +357,13 @@ fn crate_name(name: &str) -> CrateName {
 }
 
 fn edition(krate: &PlanCrate) -> Result<Edition, String> {
-    use crate::manifest::Edition as Rust;
-    match krate.edition {
+    use archkeel_facts::cargo::CargoEdition as Rust;
+    match &krate.edition {
         Rust::Rust2015 => Ok(Edition::Edition2015),
         Rust::Rust2018 => Ok(Edition::Edition2018),
         Rust::Rust2021 => Ok(Edition::Edition2021),
         Rust::Rust2024 => Ok(Edition::Edition2024),
-        Rust::Unknown => Err(format!("Unknown Rust edition for {}", krate.package)),
+        Rust::Unknown(_) => Err(format!("Unknown Rust edition for {}", krate.package)),
     }
 }
 
@@ -383,6 +383,23 @@ fn host_cfg() -> CfgOptions {
     let family = if cfg!(windows) { "windows" } else { "unix" };
     cfg.insert_atom(Symbol::intern(family));
     cfg.insert_atom(Symbol::intern("debug_assertions"));
+    // Missing target capabilities activate fallback definitions in the project.
+    for width in [
+        #[cfg(target_has_atomic = "8")]
+        "8",
+        #[cfg(target_has_atomic = "16")]
+        "16",
+        #[cfg(target_has_atomic = "32")]
+        "32",
+        #[cfg(target_has_atomic = "64")]
+        "64",
+        #[cfg(target_has_atomic = "128")]
+        "128",
+        #[cfg(target_has_atomic = "ptr")]
+        "ptr",
+    ] {
+        cfg.insert_key_value(Symbol::intern("target_has_atomic"), Symbol::intern(width));
+    }
     for (key, value) in [
         ("target_family", family),
         ("target_os", std::env::consts::OS),
