@@ -3,8 +3,8 @@
   "host": "macOS 27.2 arm64",
   "python": "3.11.12",
   "merge": "2ea0dc1beab75a6f183a4cc934139b3868521215",
-  "wheel": "archkeel-5.0.0.dev134+g2ea0dc1be-py3-none-macosx_11_0_arm64.whl",
-  "sha256": "13a10e9ea7b9e7bffe61738b27df81e8cc8727655a6f8f794bbf7a342b46fb1b",
+  "wheel": "archkeel-5.0.0.dev137+gac8836bdc-py3-none-macosx_11_0_arm64.whl",
+  "sha256": "776b8f7feceec0cd206dae79849b9e2c34a5f50894ce28ce1536f57cc3d73191",
   "serena": "2.1.0",
   "cbm": "0.12.1",
   "projects": {
@@ -21,7 +21,8 @@
         "calls": 2739,
         "resolved": 64,
         "source_candidate": 1671,
-        "unlinked": 1004
+        "unlinked": 1004,
+        "statically_resolved_calls": 1735
       },
       "callers": [
         {
@@ -38,7 +39,20 @@
           ],
           "cbm": true
         }
-      ]
+      ],
+      "source_directory": {
+        "path": "httpx/",
+        "calls": 912,
+        "statically_resolved_calls": 411,
+        "reported_reasons": {
+          "receiver has no stable annotation or sole local binding": 182,
+          "intermediate field has no proven type": 79,
+          "annotation has no unique concrete type binding": 31,
+          "module bindings are not stable": 28,
+          "a scoped binding hides the receiver": 24
+        },
+        "unlinked_returned": 501
+      }
     },
     "click": {
       "commit": "656c391b60c93f2cb052967f7e9c66a8d678900d",
@@ -53,7 +67,8 @@
         "calls": 2808,
         "resolved": 98,
         "source_candidate": 1193,
-        "unlinked": 1517
+        "unlinked": 1517,
+        "statically_resolved_calls": 1291
       },
       "callers": [
         {
@@ -157,7 +172,20 @@
           ],
           "cbm": true
         }
-      ]
+      ],
+      "source_directory": {
+        "path": "src/",
+        "calls": 935,
+        "statically_resolved_calls": 464,
+        "reported_reasons": {
+          "receiver has no stable annotation or sole local binding": 127,
+          "named call has no proven result type": 81,
+          "callee is a local binding": 46,
+          "intermediate field has no proven type": 33,
+          "name has no unique indexed function or class": 32
+        },
+        "unlinked_returned": 471
+      }
     },
     "fd": {
       "commit": "d5e53849ce96ee1dd8a9a8daa50942bc820d7811",
@@ -172,7 +200,8 @@
         "calls": 2483,
         "resolved": 0,
         "source_candidate": 765,
-        "unlinked": 1718
+        "unlinked": 1718,
+        "statically_resolved_calls": 765
       },
       "callers": [
         {
@@ -189,7 +218,58 @@
           ],
           "cbm": true
         }
-      ]
+      ],
+      "source_directory": {
+        "path": "src/",
+        "calls": 1481,
+        "statically_resolved_calls": 234,
+        "reported_reasons": {
+          "Method dispatch is outside local function resolution": 648,
+          "The call is in a nested callable or item": 154,
+          "no compiler call evidence": 154,
+          "Macro expansion can contain calls that are not read": 93,
+          "The path does not name one unconditional function in this crate target": 59
+        },
+        "unlinked_returned": 1247
+      },
+      "first_answer_seconds": {
+        "ak": {
+          "cold": [
+            2.1784,
+            1.9308,
+            2.0628
+          ],
+          "warm": [
+            0.7201,
+            0.6742,
+            0.689
+          ]
+        },
+        "serena": {
+          "cold": [
+            1.5295,
+            1.0234,
+            1.0873
+          ],
+          "warm": [
+            0.9415,
+            0.9329,
+            0.9532
+          ]
+        },
+        "cbm": {
+          "cold": [
+            0.8463,
+            0.7463,
+            0.7846
+          ],
+          "warm": [
+            0.1676,
+            0.1704,
+            0.1714
+          ]
+        }
+      }
     },
     "log": {
       "commit": "38d4dd42bac93ebca745e1d5e935205275ae8861",
@@ -204,7 +284,8 @@
         "calls": 1219,
         "resolved": 0,
         "source_candidate": 234,
-        "unlinked": 985
+        "unlinked": 985,
+        "statically_resolved_calls": 234
       },
       "callers": [
         {
@@ -235,7 +316,58 @@
           ],
           "cbm": true
         }
-      ]
+      ],
+      "source_directory": {
+        "path": "src/",
+        "calls": 963,
+        "statically_resolved_calls": 198,
+        "reported_reasons": {
+          "Method dispatch is outside local function resolution": 274,
+          "The call is in a nested callable or item": 169,
+          "no compiler call evidence": 168,
+          "no compiler call evidence; rust-analyzer 0.0.372: definition outside the scanned files": 74,
+          "Macro expansion can contain calls that are not read": 21
+        },
+        "unlinked_returned": 765
+      },
+      "first_answer_seconds": {
+        "ak": {
+          "cold": [
+            3.2239,
+            3.2213,
+            3.1991
+          ],
+          "warm": [
+            0.7078,
+            0.6681,
+            0.6916
+          ]
+        },
+        "serena": {
+          "cold": [
+            1.0949,
+            1.0902,
+            1.0683
+          ],
+          "warm": [
+            1.0806,
+            1.0073,
+            1.0223
+          ]
+        },
+        "cbm": {
+          "cold": [
+            0.7703,
+            0.7862,
+            0.7988
+          ],
+          "warm": [
+            0.1685,
+            0.1642,
+            0.168
+          ]
+        }
+      }
     },
     "immer": {
       "commit": "f7ed8c8f61d4bff2b91ad4876dcd36b4514ed8bc",
@@ -250,7 +382,8 @@
         "calls": 6977,
         "resolved": 0,
         "source_candidate": 822,
-        "unlinked": 6155
+        "unlinked": 6155,
+        "statically_resolved_calls": 822
       },
       "callers": [
         {
@@ -438,7 +571,20 @@
           ],
           "cbm": true
         }
-      ]
+      ],
+      "source_directory": {
+        "path": "src/",
+        "calls": 627,
+        "statically_resolved_calls": 349,
+        "reported_reasons": {
+          "the declaration is not in the index": 183,
+          "the compiler binds the callee to no symbol": 36,
+          "the construct call selects no constructor of the class": 27,
+          "the resolved signature is not declared by the callee symbol": 18,
+          "the callee type is any, unknown or a union": 14
+        },
+        "unlinked_returned": 278
+      }
     },
     "tailwind-merge": {
       "commit": "74c854dd4183a8a112630ad9642ca62b72d43e7f",
@@ -453,7 +599,8 @@
         "calls": 9718,
         "resolved": 0,
         "source_candidate": 1328,
-        "unlinked": 8390
+        "unlinked": 8390,
+        "statically_resolved_calls": 1328
       },
       "callers": [
         {
@@ -484,115 +631,156 @@
           ],
           "cbm": false
         }
-      ]
+      ],
+      "source_directory": {
+        "path": "packages/tailwind-merge/src/",
+        "calls": 439,
+        "statically_resolved_calls": 345,
+        "reported_reasons": {
+          "the declaration is not in the index": 70,
+          "the resolved signature is not declared by the callee symbol": 20,
+          "the construct call selects no constructor of the class": 3,
+          "the compiler binds the callee to no symbol": 1
+        },
+        "unlinked_returned": 94
+      }
     }
   },
   "self_mcp": {
     "query": "locate_core",
     "unit": "seconds",
     "store_bytes": {
-      "base": 156155904,
-      "code": 142704640
+      "base": 156221440,
+      "code": 142737408
     },
     "empty_store": [
       {
         "run": 0,
-        "init": 0.3755,
-        "ready": 9.0423,
-        "first": 21.0731,
-        "after_init": 20.6976,
+        "init": 0.3576,
+        "ready": 8.832,
+        "first": 20.4554,
+        "after_init": 20.0978,
         "warm": [
+          0.0451,
           0.045,
-          0.046,
-          0.046,
-          0.046,
-          0.0457
+          0.044,
+          0.0439,
+          0.0439
         ],
         "hit": "src/archkeel/exchange/core_binary.py",
-        "snapshot": "c79d4025ffdc175ff528138f718a988fa21acec1f32e367ec78dd8a62ca6b3e0"
+        "snapshot": "e5eec21e80473a0c44a4c6d8a313be030d6369559b74eb6cc6e946048d249221"
       },
       {
         "run": 0,
-        "init": 0.4195,
-        "ready": 9.0407,
-        "first": 21.5546,
-        "after_init": 21.1351,
+        "init": 0.3572,
+        "ready": 8.8262,
+        "first": 20.7214,
+        "after_init": 20.3642,
         "warm": [
-          0.047,
-          0.0477,
-          0.0499,
-          0.0485,
-          0.0482
-        ],
-        "hit": "src/archkeel/exchange/core_binary.py",
-        "snapshot": "c79d4025ffdc175ff528138f718a988fa21acec1f32e367ec78dd8a62ca6b3e0"
-      },
-      {
-        "run": 0,
-        "init": 0.4991,
-        "ready": 8.539,
-        "first": 20.9059,
-        "after_init": 20.4068,
-        "warm": [
-          0.0484,
-          0.0462,
-          0.047,
           0.0464,
-          0.0456
+          0.0465,
+          0.048,
+          0.0478,
+          0.0486
         ],
         "hit": "src/archkeel/exchange/core_binary.py",
-        "snapshot": "c79d4025ffdc175ff528138f718a988fa21acec1f32e367ec78dd8a62ca6b3e0"
+        "snapshot": "e5eec21e80473a0c44a4c6d8a313be030d6369559b74eb6cc6e946048d249221"
+      },
+      {
+        "run": 0,
+        "init": 0.3878,
+        "ready": 8.8908,
+        "first": 20.6945,
+        "after_init": 20.3067,
+        "warm": [
+          0.0464,
+          0.0452,
+          0.0448,
+          0.0436,
+          0.0443
+        ],
+        "hit": "src/archkeel/exchange/core_binary.py",
+        "snapshot": "e5eec21e80473a0c44a4c6d8a313be030d6369559b74eb6cc6e946048d249221"
       }
     ],
     "unchanged_restart": [
       {
         "run": 1,
-        "init": 0.3553,
-        "ready": 1.1453,
-        "first": 1.8753,
-        "after_init": 1.52,
+        "init": 0.3655,
+        "ready": 1.1116,
+        "first": 1.8544,
+        "after_init": 1.4889,
         "warm": [
-          0.0459,
-          0.0443,
-          0.0434,
-          0.0436,
-          0.0431
+          0.0483,
+          0.0473,
+          0.0464,
+          0.0466,
+          0.0466
         ],
         "hit": "src/archkeel/exchange/core_binary.py",
-        "snapshot": "c79d4025ffdc175ff528138f718a988fa21acec1f32e367ec78dd8a62ca6b3e0"
+        "snapshot": "e5eec21e80473a0c44a4c6d8a313be030d6369559b74eb6cc6e946048d249221"
       },
       {
         "run": 2,
-        "init": 0.3567,
-        "ready": 1.1058,
-        "first": 1.7844,
-        "after_init": 1.4277,
+        "init": 0.3719,
+        "ready": 1.1699,
+        "first": 1.8532,
+        "after_init": 1.4813,
         "warm": [
-          0.0456,
-          0.0453,
-          0.0449,
-          0.0446,
-          0.0456
+          0.0458,
+          0.0445,
+          0.0442,
+          0.0448,
+          0.0441
         ],
         "hit": "src/archkeel/exchange/core_binary.py",
-        "snapshot": "c79d4025ffdc175ff528138f718a988fa21acec1f32e367ec78dd8a62ca6b3e0"
+        "snapshot": "e5eec21e80473a0c44a4c6d8a313be030d6369559b74eb6cc6e946048d249221"
       },
       {
         "run": 3,
-        "init": 0.3762,
-        "ready": 1.1706,
-        "first": 1.8643,
-        "after_init": 1.4881,
+        "init": 0.3644,
+        "ready": 1.1555,
+        "first": 1.9018,
+        "after_init": 1.5374,
         "warm": [
-          0.0489,
-          0.0483,
-          0.0473,
-          0.0477,
-          0.0471
+          0.0464,
+          0.045,
+          0.0447,
+          0.0463,
+          0.0439
         ],
         "hit": "src/archkeel/exchange/core_binary.py",
-        "snapshot": "c79d4025ffdc175ff528138f718a988fa21acec1f32e367ec78dd8a62ca6b3e0"
+        "snapshot": "e5eec21e80473a0c44a4c6d8a313be030d6369559b74eb6cc6e946048d249221"
       }
     ]
+  },
+  "wheel_commit": "ac8836bdcf1534cfce224d2940a7125242db06bb",
+  "process_sample_seconds": {
+    "fd": {
+      "store_scan": [
+        1.23
+      ],
+      "rust_navigation": [
+        0.662
+      ]
+    },
+    "log": {
+      "store_scan": [
+        2.595
+      ],
+      "rust_navigation": [
+        0.867,
+        0.672
+      ]
+    },
+    "self": {
+      "store_scan": [
+        6.784,
+        10.655
+      ],
+      "rust_navigation": [
+        3.5
+      ]
+    }
   }
 }

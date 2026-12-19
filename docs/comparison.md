@@ -4,63 +4,76 @@ This page compares three local MCP servers. Each server gives a coding agent kno
 It records the method, the versions, the raw numbers and the limits of the measurement.
 Each statement has a measurement on this page or a linked source. An estimate is marked as an estimate.
 
-## Callers from the installed wheel · 19 December 2026
+## Static call navigation · 19 December 2026
 
-The local merge `2ea0dc1be` combines #2936 (`d66bddcb8`) and #2935 (`94e0c5f83`).
-The [measurement data](comparison.json) give the wheel checksum, repository commits and source lines.
-This run covers direct callers only. The older timing and import results below use a different build and sample.
+The installed wheel at `ac8836bdc` adds a navigation count to the local merge of #2936 and #2935.
+The [measurement data](comparison.json) give the wheel checksum, inputs, lines and timings.
+No project build or compiler-facts request ran. The comparison reuses the same Serena and CBM
+caller results on identical input commits. The new count changes no target or verdict.
 
-| Language | Project | Target | Known callers | ArchKeel resolved | ArchKeel incl. candidates | Serena | CBM | ArchKeel sites incl. candidates |
-| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Python | httpx | `Client/_send_handling_auth` | 1 | 0 | 1 | 1 | 1 | 1/1 |
-| Python | click | `_split_opt` | 7 | 4 | 5 | 7 | 6 | 6/8 |
-| Rust | fd | `construct_config` | 1 | 0 | 1 | 1 | 1 | 1/1 |
-| Rust | log | `set_logger_inner` | 2 | 0 | 0 | 2 | 2 | 0/2 |
-| TypeScript | immer | `isDraftable` | 13 | 0 | 13 | 13 | 13 | 14/14 |
-| TypeScript | tailwind-merge | `getGroupRecursive` | 2 | 0 | 2 | 2 | 1 | 2/2 |
-| **Total** | | | **26** | **4** | **22** | **26** | **24** | **24/28** |
+| Language | Project | Target | Known callers | ArchKeel | Serena | CBM | ArchKeel sites |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Python | httpx | `Client/_send_handling_auth` | 1 | 1 | 1 | 1 | 1/1 |
+| Python | click | `_split_opt` | 7 | 5 | 7 | 6 | 6/8 |
+| Rust | fd | `construct_config` | 1 | 1 | 1 | 1 | 1/1 |
+| Rust | log | `set_logger_inner` | 2 | 0 | 2 | 2 | 0/2 |
+| TypeScript | immer | `isDraftable` | 13 | 13 | 13 | 13 | 14/14 |
+| TypeScript | tailwind-merge | `getGroupRecursive` | 2 | 2 | 2 | 1 | 2/2 |
+| **Total** | | | **26** | **22** | **26** | **24** | **24/28** |
 
 Count each named production caller once per target. Group anonymous callbacks with the enclosing named function.
 Include recursion and conditional source. Exclude imports and tests. Match Serena references to the known call lines
 and CBM names to the file and function. CBM gives no call line. This sample measures recall for six targets.
 It cannot establish precision or project-wide recall.
 
-- ArchKeel returned 5 resolved sites and 19 source candidates. It missed Click's nested `normalize` and
-  `Parameter.spec` and both calls to `set_logger_inner` in log. The Rust calls depend on build configuration.
-- Serena returned all 28 lines. CBM returned a file node for Click instead of `normalize` and omitted the recursive call in tailwind-merge.
+- Click misses `core.py:1395` and `:2950`. The Python call visitor skips nested functions
+  and lambdas. These sites are absent even from `code_search(scope="calls")`.
+- In log, the scan records `src/lib.rs:1454` and `:1512`. Both have conditional compilation
+  attributes. The collector leaves the targets open because an attribute can remove the call.
+- Serena found all 28 lines. CBM returned a file node for Click's nested `normalize` and omitted
+  recursion in tailwind-merge. The sample gives no evidence of a general TypeScript deficit.
 
-### All calls recorded by ArchKeel
+### Static targets across the inventory
 
-| Project | Commit | Recorded | Resolved | Source candidates | Unlinked | Linked incl. candidates |
-| --- | --- | ---: | ---: | ---: | ---: | ---: |
-| httpx | `e347fb5e9` | 2739 | 64 | 1671 | 1004 | 63.3% |
-| click | `656c391b6` | 2808 | 98 | 1193 | 1517 | 46.0% |
-| fd | `d5e53849c` | 2483 | 0 | 765 | 1718 | 30.8% |
-| log | `38d4dd42b` | 1219 | 0 | 234 | 985 | 19.2% |
-| immer | `f7ed8c8f6` | 6977 | 0 | 822 | 6155 | 11.8% |
-| tailwind-merge | `74c854dd4` | 9718 | 0 | 1328 | 8390 | 13.7% |
-| **Total** | | 25944 | 162 | 6013 | 19769 | 23.8% |
-
-This table includes tests and all scanned languages. Each inventory has coverage gaps.
-A candidate is a possible target. An unlinked call can refer to external code. Files without a call count
-contribute no observations. Neither reference search nor caller names give the same denominator.
-
-### ArchKeel repository startup from the wheel
-
-| Store at launch | MCP initialized | Ready | First answer from launch | First answer after init | Warm search |
+| Project | Static / recorded | Share | Unlinked | Static / recorded in source directory | Share |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Empty | 0.42 s | 9.04 s | 21.07 s | 20.70 s | 46.4 ms |
-| Unchanged | 0.36 s | 1.15 s | 1.86 s | 1.49 s | 45.6 ms |
+| httpx | 1735/2739 | 63.3% | 1004 | 411/912 | 45.1% |
+| click | 1291/2808 | 46.0% | 1517 | 464/935 | 49.6% |
+| fd | 765/2483 | 30.8% | 1718 | 234/1481 | 15.8% |
+| log | 234/1219 | 19.2% | 985 | 198/963 | 20.6% |
+| immer | 822/6977 | 11.8% | 6155 | 349/627 | 55.7% |
+| tailwind-merge | 1328/9718 | 13.7% | 8390 | 345/439 | 78.6% |
+| **Total** | 6175/25944 | 23.8% | 19769 | 2001/5357 | 37.4% |
 
-Use the same clean checkout of `2ea0dc1be` for all sessions. Run the installed
-`archkeel-mcp --root PATH --system --config src/archkeel/archkeel.toml` from that checkout.
-Poll `session_info` until ready, then run `code_search(text="locate_core")` six times.
-Each column gives a median across three processes or 15 repeat searches. Use a fresh
-`XDG_CACHE_HOME` per empty-store run. Restart three times with the first store unchanged.
-OS caches can be warm. The first search also opens or prepares the Code store.
-The first store pair used 156.2 MB for Base and 142.7 MB for Code.
+The whole inventory includes tests and all scanned languages. The source directory is `httpx/`
+for httpx, `packages/tailwind-merge/src/` for tailwind-merge and `src/` elsewhere. This path filter
+can include inline tests. Missing files and calls outside the inventory have no denominator.
+These shares measure coverage of recorded calls. External targets can remain unlinked.
+Serena references and CBM caller names give no equivalent whole-project denominator.
 
-### What the call labels mean
+### Why calls lack a link
+
+For each source file, read every page of `code_search(scope="calls", text="", file=PATH)`.
+The number of unlinked rows matched the inventory for each source directory. The table shows the
+most frequent reported reason. A reason describes a limit of the scan. It cannot establish that a
+different tool found the target.
+
+| Language | Unlinked in source directories | Leading reason | Calls |
+| --- | ---: | --- | ---: |
+| Python | 972 | receiver has no stable annotation or sole local binding | 309 (31.8%) |
+| Rust | 2012 | Method dispatch is outside local function resolution | 922 (45.8%) |
+| TypeScript | 372 | the declaration is not in the index | 253 (68.0%) |
+
+The Python receiver is the object before the dot in a method call. Rust method dispatch
+also needs the receiver type. TypeScript targets outside the index can include library code.
+These counts exclude the two Click sites that the collector never recorded.
+
+### Static targets and evidence
+
+`coverage.statically_resolved_calls` counts calls with one accepted static declaration.
+Of 6175 such links, 6013 carry `source_candidate` and 162 carry `resolved`.
+The evidence label stays on each call. A static link does not establish runtime dispatch.
+See [AD-4441](architecture/decisions/ad-4441-count-static-targets-separately.md).
 
 - A `resolved` link meets the language collector's rule for a single target. For example,
   Click links `Option.get_help_extra` at `src/click/core.py:4024` to `_split_opt`.
@@ -70,16 +83,53 @@ The first store pair used 156.2 MB for Base and 142.7 MB for Code.
   The report shows a candidate for both Immer's `isDraftable(base)` and the recursive
   call in tailwind-merge at `class-group-utils.ts:108`. A signature alone cannot establish
   which implementation runs in general. See [AD-3627](architecture/decisions/ad-3627-use-compiler-signatures-for-typescript-navigation.md).
-  The zero resolved count reflects this rule. It does not measure navigation accuracy.
+
+### First answer on Rust projects
+
+Seconds from process launch to the target definition, empty index / unchanged restart.
+Each cell gives the medians of three pairs. Use a fresh clone per pair and server,
+restart on the same path and rotate the server order. CBM indexes on the first launch.
+Serena uses rust-analyzer with Cargo checks blocked. OS caches can be warm.
+
+| Project | ArchKeel | Serena | CBM |
+| --- | ---: | ---: | ---: |
+| fd | 2.06 / 0.69 | 1.09 / 0.94 | 0.78 / 0.17 |
+| log | 3.22 / 0.69 | 1.09 / 1.02 | 0.79 / 0.17 |
+
+### ArchKeel repository startup from the wheel
+
+| Store at launch | MCP initialized | Ready | First answer from launch | First answer after init | Warm search |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Empty | 0.36 s | 8.83 s | 20.69 s | 20.31 s | 45.1 ms |
+| Unchanged | 0.37 s | 1.16 s | 1.85 s | 1.49 s | 45.8 ms |
+
+Use the same clean checkout of `ac8836bdc` for all sessions. Run the installed
+`archkeel-mcp --root PATH --system --config src/archkeel/archkeel.toml` from that checkout.
+Poll `session_info` until ready, then run `code_search(text="locate_core")` six times.
+Each column gives a median across three processes or 15 repeat searches. Use a fresh
+`XDG_CACHE_HOME` per empty-store run. Restart three times with the first store unchanged.
+OS caches can be warm. The first search also opens or prepares the Code store.
+The first store pair used 156.2 MB for Base and 142.7 MB for Code.
+
+### Where cold start time goes
+
+In a separate run, sample the installed core processes about every 0.1 s.
+On ArchKeel, the Base scan ran for about 6.8 s before readiness.
+The first code query triggered a second store scan of about 10.7 s.
+This includes 3.5 s in Rust navigation. Do not add these times.
+The same probe saw 1 Rust navigation worker on fd
+(0.7 s) and 2 on log
+(1.5 s combined). The unchanged restarts reused both stores.
+This sample measures process lifetimes. It does not isolate database writes or CPU time.
 
 ### Repeat the wheel run
 
-1. On macOS 27.2 arm64, install `archkeel-5.0.0.dev134+g2ea0dc1be-py3-none-macosx_11_0_arm64.whl` with the `mcp` extra in a fresh Python 3.11.12 environment.
+1. On macOS 27.2 arm64, install `archkeel-5.0.0.dev137+gac8836bdc-py3-none-macosx_11_0_arm64.whl` with the `mcp` extra in a fresh Python 3.11.12 environment.
    Use separate clean checkouts at the commits in the JSON file. Block project builds. Allow Cargo metadata.
 2. Run `archkeel-mcp --root PATH --code`. Use `code_search` with the short target name and select the file and line.
    Request `call_paths` with the returned symbol and snapshot, direction `in` and depth 1.
    Read all pages of `check_index_coverage(scopes=["."])`. Sum file call counts and check unlinked totals
-   against the snapshot. Subtract unlinked calls and source candidates from recorded calls to get resolved calls.
+   against the snapshot. Check that static targets plus unlinked calls equal the recorded total.
 3. In Serena 2.1.0, select the project language server. Run `find_symbol` and `find_referencing_symbols`
    with the target path and name. Convert zero-based lines to one-based lines.
 4. In codebase-memory-mcp 0.12.1, run `index_repository` in full mode, `check_index_coverage`,
