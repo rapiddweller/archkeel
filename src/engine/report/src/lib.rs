@@ -86,6 +86,7 @@ mod construct_replay_tests;
 mod assumed;
 mod base_store;
 mod build_error;
+mod code_store;
 mod edge_links;
 mod engine_frame;
 mod explorer;
@@ -110,14 +111,17 @@ pub use base_store::{
     prepare_discovery_base_store, prepare_target_store, BaseStoreContext, ContractComponentInfo,
     DiscoveryStoreContext, TargetStoreContext,
 };
+pub use code_store::{
+    collect_definition_body_spans, prepare_code_store, CodePartInput, CodeProjectGap,
+    CodeStoreContext, DefinitionBodyTarget,
+};
 
-/// Project a Verification `Ruling` + `EngineFrame` into typed Base-layer SQLite rows.
+/// Project a Verification [`EngineFrame`] into typed Base-layer SQLite rows.
 ///
-/// Keeps `Ruling` internals private inside `archkeel-report` while producing the slimmed Base
-/// schema (`element`, `relation`, `location`, `source_file`, `system_map_edge`, verification,
-/// window, premise, coverage, and gap tables) without writing a raw `frame` table.
+/// Produces the slimmed Base schema (`element`, `relation`, `location`, `source_file`,
+/// `system_map_edge`, verification, window, premise, coverage, and gap tables) from `EngineFrame`
+/// and `BaseStoreContext` without writing a raw `frame` table.
 pub fn prepare_base_store(
-    _ruling: &Ruling,
     frame: &EngineFrame,
     context: &BaseStoreContext,
 ) -> Result<archkeel_store::BaseTables, String> {

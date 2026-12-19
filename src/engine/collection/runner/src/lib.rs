@@ -217,6 +217,11 @@ impl LanguagePrepared {
         self.producer.bind(requirements);
     }
 
+    /// Clear compiler-fact requirements and build permission for Code-layer scans.
+    pub fn disable_rustc_facts(&mut self) {
+        self.producer.disable_rustc_facts();
+    }
+
     /// Forward contract `scan.exclude` paths to the collector producer without changing request schema.
     pub fn set_excluded(&mut self, excluded: Vec<String>) {
         self.producer.set_excluded(excluded);

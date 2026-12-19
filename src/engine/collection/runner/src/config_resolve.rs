@@ -257,9 +257,10 @@ pub(crate) fn code_index_sources(
     }
     let listing = String::from_utf8(listing.stdout)
         .map_err(|_| refused("collector", "a Git source path is not UTF-8"))?;
+    let scope_dir = if part_dir.is_empty() { "." } else { part_dir };
     let sources: Vec<String> = listing
         .split('\0')
-        .filter(|file| archkeel_source::paths::within(part_dir, file))
+        .filter(|file| archkeel_source::paths::within(scope_dir, file))
         .filter(|file| {
             if typescript {
                 archkeel_typescript_collector::is_test_source(file)

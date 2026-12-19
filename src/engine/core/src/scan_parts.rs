@@ -242,6 +242,26 @@ pub(crate) fn parts_evaluated(
     Ok(evaluated)
 }
 
+/// Collect per-part Code-layer scans for `scan --store` with `rustc_facts` disabled so Code-layer
+/// indexing never triggers compiler builds.
+pub(crate) fn parts_code_scans(
+    request: &ScanRequest,
+    identity: &Identity<'_>,
+    clock: Option<&PhaseClock>,
+) -> Result<Vec<(String, Scanned)>, crate::refusal::Error> {
+    let (_, prepared) = prepare_system_parts(request, identity)
+        .map_err(|reason| crate::refusal::Error::Request(format!("system: {reason}")))?;
+    let mut scans = Vec::with_capacity(prepared.len());
+    for (part_id, mut collector) in prepared {
+        collector.disable_rustc_facts();
+        let scanned = collector
+            .collect(clock, true)
+            .map_err(crate::refusal::Error::Refused)?;
+        scans.push((part_id, scanned));
+    }
+    Ok(scans)
+}
+
 /// A further part: its reply, the settings that its trust decided, and the request that the core
 /// derived for it. Reuses the shared `Arc<FileSizeInventory>` without re-measuring file sizes.
 fn extra_part(

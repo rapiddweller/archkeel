@@ -83,7 +83,7 @@ pub(crate) fn build_symbols(
     Ok(())
 }
 
-fn resolve_symbol_owner(
+pub(crate) fn resolve_symbol_owner(
     sym: &Map<String, Value>,
     module_name: &str,
     scope: Option<&str>,
@@ -198,7 +198,7 @@ fn attr_definition_ids(symbols: &[&Map<String, Value>]) -> Vec<String> {
     ids
 }
 
-fn collect_symbol_anchor(
+pub(crate) fn collect_symbol_anchor(
     sym: &Map<String, Value>,
     locations: Option<&Map<String, Value>>,
     index: &mut LocationIndex,

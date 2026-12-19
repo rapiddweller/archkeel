@@ -11,6 +11,8 @@ mod base_graph_write;
 mod base_types;
 mod base_verdict_types;
 mod base_write;
+mod code_types;
+mod code_write;
 mod error;
 mod locks;
 mod schema;
@@ -29,6 +31,10 @@ pub use base_verdict_types::{
     SourceRow, VerificationSummaryRow, VerificationWindowRow, ViolationRow, WindowInventoryRow,
     WindowPatternRow,
 };
+pub use code_types::{
+    BaseDeltaRefs, CodeBodyRow, CodeCoverageRow, CodeFileGapRow, CodeFileRow, CodeNavigationRow,
+    CodeTables,
+};
 pub use error::StoreError;
 pub use locks::lease_path;
 pub use schema::{
@@ -36,7 +42,7 @@ pub use schema::{
     CURRENT_STORE_FORMAT, LEASE_LOCK_PREFIX, LEASE_SLOTS, PUBLISHER_LOCK, STORE_PAGE_SIZE,
     STRIPPED_BODY_FIELDS,
 };
-pub use store_io::{probe_store, write_base_store, write_code_store};
+pub use store_io::{probe_store, read_base_delta_refs, write_base_store, write_code_store};
 pub use types::{
     BaseStoreInput, CodeStoreInput, ProbeOutcome, SnapshotMeta, StoreIdentityCheck, StorePlan,
     StoreReceipt,

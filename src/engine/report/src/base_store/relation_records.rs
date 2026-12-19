@@ -9,10 +9,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Map, Value};
 
 use super::location_index::{
-    array_objs, extract_site_coords, opt_text, record_key, resolve_origin_sites, text_or,
-    EvidenceSite, LocationIndex,
+    array_objs, extract_site_coords, opt_text, record_key, text_or, LocationIndex,
 };
 use super::metrics::{metric_hint, resolve_module_endpoint, BuiltGraphContext};
+use super::origin_sites::{resolve_origin_sites, EvidenceSite};
 
 pub(crate) fn build_call_rows(
     topology: &Map<String, Value>,
@@ -295,29 +295,6 @@ fn fact_locations(record: &Map<String, Value>, locations: &Map<String, Value>) -
         .filter_map(Value::as_str)
         .filter_map(|id| locations.get(id).cloned())
         .collect()
-}
-
-pub(crate) fn build_requires_uses(eff: &Value) -> Value {
-    let mut uses = Vec::new();
-    for entry in array_objs(Some(eff)) {
-        let mut u = Map::new();
-        u.insert(
-            "type".to_owned(),
-            Value::String(text_or(entry.get("type_name"), "")),
-        );
-        u.insert(
-            "members".to_owned(),
-            entry
-                .get("members")
-                .cloned()
-                .unwrap_or_else(|| Value::Array(Vec::new())),
-        );
-        if entry.get("projection") == Some(&Value::Bool(true)) {
-            u.insert("projection".to_owned(), Value::Bool(true));
-        }
-        uses.push(Value::Object(u));
-    }
-    Value::Array(uses)
 }
 
 pub(crate) fn update_import_targets(

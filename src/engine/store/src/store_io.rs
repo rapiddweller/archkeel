@@ -13,6 +13,8 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension, ToSql, Transaction};
 
 use crate::base_types::BaseTables;
 use crate::base_write::write_base_rows;
+use crate::code_types::{BaseDeltaRefs, CodeTables};
+use crate::code_write::write_code_rows;
 use crate::error::StoreError;
 use crate::locks::{
     cache_usage, evict, lease_path, validate_store_plan_dir, SqlLock, EXCL_TIMEOUT_MS,
@@ -123,27 +125,89 @@ pub fn probe_store(
     })
 }
 
+enum StorePayload<'a> {
+    Base(&'a BaseTables),
+    Code(&'a CodeTables),
+}
+
+impl StorePayload<'_> {
+    fn layer(&self) -> LayerKind {
+        match self {
+            Self::Base(_) => LayerKind::Base,
+            Self::Code(_) => LayerKind::Code,
+        }
+    }
+}
+
+/// Read Base-layer `element`, `relation`, `location`, and `source_file` reference keys under lease.
+pub fn read_base_delta_refs(plan: &StorePlan) -> Result<BaseDeltaRefs, StoreError> {
+    validate_store_plan_dir(&plan.cache_root, &plan.repo_hash, &plan.final_path)?;
+    let _guard = SqlLock::acquire(&lease_path(&plan.final_path)?, false, READER_TIMEOUT_MS)?;
+    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let conn = Connection::open_with_flags(&plan.final_path, flags)?;
+    let mut refs = BaseDeltaRefs::default();
+
+    let mut stmt = conn.prepare("SELECT id FROM element")?;
+    let mut rows = stmt.query([])?;
+    while let Some(row) = rows.next()? {
+        refs.element_ids.insert(row.get::<_, String>(0)?);
+    }
+
+    let mut stmt = conn.prepare("SELECT id, resolution FROM relation")?;
+    let mut rows = stmt.query([])?;
+    while let Some(row) = rows.next()? {
+        let id = row.get::<_, String>(0)?;
+        let res = row.get::<_, Option<String>>(1)?;
+        if res.as_deref() == Some("resolved") {
+            refs.resolved_relation_ids.insert(id.clone());
+        }
+        refs.relation_ids.insert(id);
+    }
+
+    let mut stmt = conn.prepare("SELECT ref_id, loc_id FROM location")?;
+    let mut rows = stmt.query([])?;
+    while let Some(row) = rows.next()? {
+        refs.location_refs
+            .insert(row.get::<_, String>(0)?, row.get::<_, i64>(1)?);
+    }
+
+    refs.max_file_id = conn.query_row(
+        "SELECT COALESCE(MAX(file_id), 0) FROM source_file",
+        [],
+        |r| r.get::<_, i64>(0),
+    )?;
+    Ok(refs)
+}
+
 /// Build and atomically publish a Base-layer store (`<decision_key>.sqlite3`).
 pub fn write_base_store(
     plan: &StorePlan,
     input: BaseStoreInput<'_>,
 ) -> Result<StoreReceipt, StoreError> {
-    publish_store(plan, LayerKind::Base, &input.meta, Some(input.tables))
+    publish_store(plan, &input.meta, StorePayload::Base(input.tables), || {
+        Ok(())
+    })
 }
 
 /// Build and atomically publish a Code-layer store (`<evidence_key>--code-<code_key>.sqlite3`).
 pub fn write_code_store(
     plan: &StorePlan,
     input: CodeStoreInput<'_>,
+    precheck: impl FnOnce() -> Result<(), StoreError>,
 ) -> Result<StoreReceipt, StoreError> {
-    publish_store(plan, LayerKind::Code, &input.meta, None)
+    publish_store(
+        plan,
+        &input.meta,
+        StorePayload::Code(input.tables),
+        precheck,
+    )
 }
 
 fn publish_store(
     plan: &StorePlan,
-    layer: LayerKind,
     meta: &SnapshotMeta<'_>,
-    base_tables: Option<&BaseTables>,
+    payload: StorePayload<'_>,
+    precheck: impl FnOnce() -> Result<(), StoreError>,
 ) -> Result<StoreReceipt, StoreError> {
     validate_store_plan_dir(&plan.cache_root, &plan.repo_hash, &plan.final_path)?;
     let budget = plan.max_cache_bytes.min(plan.max_generation_bytes);
@@ -173,7 +237,8 @@ fn publish_store(
         std::process::id()
     ));
     let mut guard = TempBuildGuard(Some(temp.clone()));
-    build_temp_db(&temp, budget, layer, meta, base_tables)?;
+    build_temp_db(&temp, budget, meta, payload)?;
+    precheck()?;
     let _publisher = SqlLock::acquire(&cache_root.join(PUBLISHER_LOCK), true, EXCL_TIMEOUT_MS)?;
     let temp_size = fs::metadata(&temp)?.len();
     // Replacing an existing store frees its bytes atomically, so exclude it from needed.
@@ -214,9 +279,8 @@ fn publish_store(
 fn build_temp_db(
     temp: &Path,
     budget: u64,
-    layer: LayerKind,
     meta: &SnapshotMeta<'_>,
-    base_tables: Option<&BaseTables>,
+    payload: StorePayload<'_>,
 ) -> Result<(), StoreError> {
     let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE;
     let mut conn = Connection::open_with_flags(temp, flags)?;
@@ -226,16 +290,16 @@ fn build_temp_db(
          PRAGMA journal_mode=MEMORY;PRAGMA temp_store=MEMORY;"
     ))?;
     let tx = conn.transaction()?;
-    match layer {
-        LayerKind::Base => {
+    let layer = payload.layer();
+    match payload {
+        StorePayload::Base(tables) => {
             apply_tables(&tx, BASE_TABLES)?;
-            if let Some(tables) = base_tables {
-                write_base_rows(&tx, tables)?;
-            }
+            write_base_rows(&tx, tables)?;
             apply_indexes(&tx, BASE_INDEXES)?;
         }
-        LayerKind::Code => {
+        StorePayload::Code(tables) => {
             apply_tables(&tx, CODE_TABLES)?;
+            write_code_rows(&tx, tables)?;
             apply_indexes(&tx, CODE_INDEXES)?;
         }
     }

@@ -320,3 +320,24 @@ fn the_table_of_the_rust_collector_registers_its_sections_and_binds_the_interfac
         "an interface statement holds exactly with the feature rust-item-routes-v2"
     );
 }
+
+#[test]
+fn disable_rustc_facts_prevents_compiler_fact_builds_after_binding_requirements() {
+    let root = repository();
+    let mut prepared =
+        LanguagePrepared::prepare(&identity(root.to_str().unwrap()), Some(1 << 26), None, true)
+            .expect("prepare rust repo");
+    prepared.include_tests("").expect("include_tests succeeds");
+    prepared.bind_contract(&["interface_boundary".to_owned()]);
+    prepared.disable_rustc_facts();
+
+    let scanned = prepared
+        .collect(None, true)
+        .expect("collect with rustc facts disabled");
+    let facts = scanned.reply.facts();
+    assert_eq!(
+        facts.coverage.scope_states.map(|s| s.windows),
+        Some(CollectionState::NotRequested)
+    );
+    assert!(facts.indirect_calls.is_none());
+}

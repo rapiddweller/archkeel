@@ -111,6 +111,13 @@ impl RustPlan {
         self.navigation = true;
     }
 
+    /// Clear compiler-fact requirements and build permission so Code-layer scans never run `rustc`.
+    pub(crate) fn disable_rustc_facts(&mut self) {
+        self.build = false;
+        self.needed = false;
+        self.written = false;
+    }
+
     pub(crate) fn prepare(self, root: &Root, roots: &[String], exclude_tests: bool) -> RustInputs {
         let tools = rustc_facts::FactsTools::system();
         let mut metadata = WorkspaceMetadata::new(&tools.rustup, rustc_facts::channel());

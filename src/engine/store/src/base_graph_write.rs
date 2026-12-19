@@ -2,10 +2,13 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! SQLite batch writers for Base-layer graph, source location, and system map tables.
+//! SQLite batch writers for Base and Code graph, source location, and system map tables.
 
 use rusqlite::{ToSql, Transaction};
 
+use crate::base_graph_types::{
+    ElementRow, LocationRow, RelationEvidenceRow, RelationRow, SourceFileRow,
+};
 use crate::base_types::BaseTables;
 use crate::error::StoreError;
 
@@ -16,9 +19,15 @@ pub(crate) fn write_graph_rows(
     tables: &BaseTables,
 ) -> Result<(), StoreError> {
     write_target_holds_and_map(tx, tables)?;
-    write_files_and_locations(tx, tables)?;
-    write_elements(tx, tables)?;
-    write_relations_and_evidence(tx, tables)?;
+    write_files_and_locations(tx, &tables.source_file, &tables.location)?;
+    write_elements(tx, "element", &tables.element)?;
+    write_relations_and_evidence(
+        tx,
+        "relation",
+        "relation_evidence",
+        &tables.relation,
+        &tables.relation_evidence,
+    )?;
     Ok(())
 }
 
@@ -70,13 +79,17 @@ fn write_target_holds_and_map(tx: &Transaction<'_>, tables: &BaseTables) -> Resu
     Ok(())
 }
 
-fn write_files_and_locations(tx: &Transaction<'_>, tables: &BaseTables) -> Result<(), StoreError> {
+pub(crate) fn write_files_and_locations(
+    tx: &Transaction<'_>,
+    source_files: &[SourceFileRow],
+    locations: &[LocationRow],
+) -> Result<(), StoreError> {
     // Insert `source_file` before `location` to satisfy `location.file_id` foreign key.
     let mut stmt = tx.prepare(
         "INSERT INTO source_file (file_id, path, digest, status, reason) \
          VALUES (?1, ?2, ?3, ?4, ?5)",
     )?;
-    for row in &tables.source_file {
+    for row in source_files {
         stmt.execute(
             [
                 &row.file_id as &dyn ToSql,
@@ -93,7 +106,7 @@ fn write_files_and_locations(tx: &Transaction<'_>, tables: &BaseTables) -> Resul
         "INSERT INTO location (loc_id, ref_id, file_id, line, end_line, col) \
          VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
     )?;
-    for row in &tables.location {
+    for row in locations {
         stmt.execute(
             [
                 &row.loc_id as &dyn ToSql,
@@ -109,14 +122,31 @@ fn write_files_and_locations(tx: &Transaction<'_>, tables: &BaseTables) -> Resul
     Ok(())
 }
 
-fn write_elements(tx: &Transaction<'_>, tables: &BaseTables) -> Result<(), StoreError> {
-    let mut rows: Vec<_> = tables.element.iter().collect();
+pub(crate) fn write_elements(
+    tx: &Transaction<'_>,
+    table: &'static str,
+    elements: &[ElementRow],
+) -> Result<(), StoreError> {
+    let sql = match table {
+        "element" => {
+            "INSERT INTO element (id, name, kind, parent, part, language, path, fact_id, \
+             source_loc_id, body_end_line, is_test, layer, ownership, body) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)"
+        }
+        "code_element" => {
+            "INSERT INTO code_element (id, name, kind, parent, part, language, path, fact_id, \
+             source_loc_id, body_end_line, is_test, layer, ownership, body) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)"
+        }
+        other => {
+            return Err(StoreError::InvalidInput(format!(
+                "unsupported element table {other}"
+            )))
+        }
+    };
+    let mut rows: Vec<_> = elements.iter().collect();
     rows.sort_by(|a, b| a.id.cmp(&b.id));
-    let mut stmt = tx.prepare(
-        "INSERT INTO element (id, name, kind, parent, part, language, path, fact_id, \
-         source_loc_id, body_end_line, is_test, layer, ownership, body) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
-    )?;
+    let mut stmt = tx.prepare(sql)?;
     for row in rows {
         let is_test = i64::from(row.is_test);
         stmt.execute(
@@ -142,17 +172,48 @@ fn write_elements(tx: &Transaction<'_>, tables: &BaseTables) -> Result<(), Store
     Ok(())
 }
 
-fn write_relations_and_evidence(
+pub(crate) fn write_relations_and_evidence(
     tx: &Transaction<'_>,
-    tables: &BaseTables,
+    rel_table: &'static str,
+    ev_table: &'static str,
+    relations: &[RelationRow],
+    evidence: &[RelationEvidenceRow],
 ) -> Result<(), StoreError> {
-    let mut rel_rows: Vec<_> = tables.relation.iter().collect();
+    let rel_sql = match rel_table {
+        "relation" => {
+            "INSERT INTO relation (id, source, target, kind, part, resolution, fact_id, edge_id, \
+             loc_id, count, evidence_count, origin_incomplete, source_name, target_name, body) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)"
+        }
+        "code_relation" => {
+            "INSERT INTO code_relation (id, source, target, kind, part, resolution, fact_id, edge_id, \
+             loc_id, count, evidence_count, origin_incomplete, source_name, target_name, body) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)"
+        }
+        other => {
+            return Err(StoreError::InvalidInput(format!(
+                "unsupported relation table {other}"
+            )))
+        }
+    };
+    let ev_sql = match ev_table {
+        "relation_evidence" => {
+            "INSERT INTO relation_evidence (relation_id, seq, loc_id, role, part) \
+             VALUES (?1, ?2, ?3, ?4, ?5)"
+        }
+        "code_relation_evidence" => {
+            "INSERT INTO code_relation_evidence (relation_id, seq, loc_id, role, part) \
+             VALUES (?1, ?2, ?3, ?4, ?5)"
+        }
+        other => {
+            return Err(StoreError::InvalidInput(format!(
+                "unsupported relation_evidence table {other}"
+            )))
+        }
+    };
+    let mut rel_rows: Vec<_> = relations.iter().collect();
     rel_rows.sort_by(|a, b| a.id.cmp(&b.id));
-    let mut stmt = tx.prepare(
-        "INSERT INTO relation (id, source, target, kind, part, resolution, fact_id, edge_id, \
-         loc_id, count, evidence_count, origin_incomplete, source_name, target_name, body) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
-    )?;
+    let mut stmt = tx.prepare(rel_sql)?;
     for row in rel_rows {
         let incomp = i64::from(row.origin_incomplete);
         stmt.execute(
@@ -177,12 +238,9 @@ fn write_relations_and_evidence(
         )?;
     }
 
-    let mut ev_rows: Vec<_> = tables.relation_evidence.iter().collect();
+    let mut ev_rows: Vec<_> = evidence.iter().collect();
     ev_rows.sort_by(|a, b| a.relation_id.cmp(&b.relation_id).then(a.seq.cmp(&b.seq)));
-    let mut stmt = tx.prepare(
-        "INSERT INTO relation_evidence (relation_id, seq, loc_id, role, part) \
-         VALUES (?1, ?2, ?3, ?4, ?5)",
-    )?;
+    let mut stmt = tx.prepare(ev_sql)?;
     for row in ev_rows {
         stmt.execute(
             [

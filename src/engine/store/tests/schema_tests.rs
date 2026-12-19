@@ -9,10 +9,11 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use archkeel_store::{
-    probe_store, schema_python_module, write_base_store, write_code_store, ArtifactKind,
-    BaseStoreInput, BaseTables, CodeStoreInput, ElementRow, GapRow, LayerKind, LocationRow,
-    ProbeOutcome, RelationEvidenceRow, RelationRow, SnapshotMeta, SourceFileRow, StoreError,
-    StoreIdentityCheck, StorePlan, SystemMapEdgeRow, VerificationSummaryRow, CURRENT_STORE_FORMAT,
+    probe_store, read_base_delta_refs, schema_python_module, write_base_store, write_code_store,
+    ArtifactKind, BaseStoreInput, BaseTables, CodeStoreInput, CodeTables, ElementRow, GapRow,
+    LayerKind, LocationRow, ProbeOutcome, RelationEvidenceRow, RelationRow, SnapshotMeta,
+    SourceFileRow, StoreError, StoreIdentityCheck, StorePlan, SystemMapEdgeRow,
+    VerificationSummaryRow, CURRENT_STORE_FORMAT,
 };
 use rusqlite::Connection;
 
@@ -107,6 +108,7 @@ fn write_sample_stores(
             tables: &BaseTables::default(),
         },
     )?;
+    let code_tables = CodeTables::default();
     write_code_store(
         &code_plan,
         CodeStoreInput {
@@ -126,7 +128,9 @@ fn write_sample_stores(
                 system_name: None,
                 limitations_recorded: false,
             },
+            tables: &code_tables,
         },
+        || Ok(()),
     )?;
     Ok((base_path, code_path))
 }
@@ -408,4 +412,11 @@ fn write_base_store_persists_typed_rows_and_relational_locations() {
             ..
         }
     ));
+
+    let refs = read_base_delta_refs(&plan).expect("read base delta refs");
+    assert!(refs.element_ids.contains("module:a"));
+    assert!(refs.relation_ids.contains("relation:import:1"));
+    assert!(refs.resolved_relation_ids.is_empty());
+    assert_eq!(refs.location_refs.get("ref-1"), Some(&1));
+    assert_eq!(refs.max_file_id, 1);
 }

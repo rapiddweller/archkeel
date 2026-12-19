@@ -12,11 +12,13 @@ use serde_json::{Map, Value};
 mod coverage_rows;
 mod finding_rows;
 mod graph_rows;
-mod location_index;
-mod metrics;
-mod relation_records;
-mod relation_rows;
-mod symbol_rows;
+pub(crate) mod location_index;
+pub(crate) mod metrics;
+mod origin_sites;
+pub(crate) mod relation_body;
+pub(crate) mod relation_records;
+pub(crate) mod relation_rows;
+pub(crate) mod symbol_rows;
 mod system_map;
 mod target_rows;
 mod verdict_rows;
@@ -48,7 +50,7 @@ pub struct ContractComponentInfo {
     pub name: String,
 }
 
-/// Caller-supplied Verification context passed alongside `&Ruling` and `&EngineFrame` to [`prepare_base_store`].
+/// Caller-supplied Verification context passed alongside `&EngineFrame` to [`prepare_base_store`].
 #[derive(Clone, Debug, Default)]
 pub struct BaseStoreContext {
     /// Assessed file digests (`path -> sha256_hex`) computed by `archkeel-runner`.
@@ -402,7 +404,7 @@ fn register_access_locations(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use location_index::resolve_origin_sites;
+    use origin_sites::resolve_origin_sites;
 
     #[test]
     fn access_locations_preserve_end_line_and_col_before_site_paths() {
