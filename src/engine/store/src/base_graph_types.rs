@@ -138,8 +138,8 @@ pub struct RelationRow {
     pub edge_id: Option<String>,
     /// Optional primary evidence `location.loc_id`.
     pub loc_id: Option<i64>,
-    /// Multiplicity count of underlying occurrences.
-    pub count: i64,
+    /// Multiplicity count of underlying occurrences, if known.
+    pub count: Option<i64>,
     /// Number of linked `relation_evidence` rows.
     pub evidence_count: i64,
     /// Whether origin attribution for this relation is incomplete.

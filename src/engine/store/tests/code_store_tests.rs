@@ -108,7 +108,7 @@ fn sample_code_tables() -> CodeTables {
             kind: "call".to_owned(),
             resolution: Some("source_candidate".to_owned()),
             loc_id: Some(2),
-            count: 1,
+            count: Some(1),
             evidence_count: 1,
             body: "{}".to_owned(),
             ..RelationRow::default()

@@ -492,8 +492,8 @@ def aggregate_relations(
     attach_relation_evidence(db, items)  # type: ignore[arg-type]
     return {
         "items": items[:limit],
-        "total": rows[0][1] or 0,
-        "count": rows[0][2] or 0,
-        "origin_counts": json.loads(rows[0][3]),
+        "total": rows[0][0] or 0,
+        "count": rows[0][1] or 0,
+        "origin_counts": json.loads(rows[0][2]),
         "next_cursor": items[limit - 1]["id"] if len(items) > limit else None,
     }

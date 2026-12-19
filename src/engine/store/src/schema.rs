@@ -108,7 +108,7 @@ const SLIM_ELEMENT_COLS: &str = "id TEXT PRIMARY KEY, name TEXT NOT NULL, kind T
 
 const SLIM_RELATION_COLS: &str = "id TEXT PRIMARY KEY, source TEXT NOT NULL, target TEXT, \
     kind TEXT NOT NULL, part TEXT, resolution TEXT, fact_id TEXT, edge_id TEXT, loc_id INTEGER, \
-    count INTEGER NOT NULL DEFAULT 1, evidence_count INTEGER NOT NULL DEFAULT 0, \
+    count INTEGER DEFAULT 1, evidence_count INTEGER NOT NULL DEFAULT 0, \
     origin_incomplete INTEGER NOT NULL DEFAULT 0, source_name TEXT, target_name TEXT, \
     body TEXT NOT NULL";
 

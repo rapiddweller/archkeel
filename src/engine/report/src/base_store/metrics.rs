@@ -80,7 +80,7 @@ pub(crate) fn push_element(
     {
         body.remove(*field);
     }
-    body.retain(|_, v| !v.is_null());
+    body.retain(|key, value| !value.is_null() || matches!(key.as_str(), "annotation" | "returns"));
 
     let idx = ctx.elements.len();
     ctx.elem_meta
@@ -277,4 +277,46 @@ fn decode_escape(bytes: &[u8], start: usize) -> Option<(char, usize)> {
     let printable = !ch.is_control();
     let ascii_alnum = ch.is_ascii_alphanumeric();
     (printable && !ascii_alnum).then_some((ch, end + 1))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preserves_nullable_signature_fields() {
+        let mut ctx = BuiltGraphContext {
+            elements: Vec::new(),
+            elem_meta: BTreeMap::new(),
+            elem_index_by_id_path: BTreeMap::new(),
+            module_fact_ids: BTreeMap::new(),
+        };
+        for (id, body) in [
+            ("absent", json!({})),
+            (
+                "null",
+                json!({"annotation": null, "returns": null, "other": null}),
+            ),
+            ("value", json!({"annotation": "int", "returns": "str"})),
+        ] {
+            push_element(
+                &mut ctx,
+                id,
+                id,
+                "function",
+                "module",
+                None,
+                body.as_object().unwrap().clone(),
+            )
+            .unwrap();
+        }
+        let bodies: Vec<Value> = ctx
+            .elements
+            .iter()
+            .map(|row| serde_json::from_str(&row.body).unwrap())
+            .collect();
+        assert_eq!(bodies[0], json!({}));
+        assert_eq!(bodies[1], json!({"annotation": null, "returns": null}));
+        assert_eq!(bodies[2], json!({"annotation": "int", "returns": "str"}));
+    }
 }

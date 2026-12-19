@@ -163,7 +163,7 @@ fn build_pair_row(
     let sum_p0: i64 = items
         .iter()
         .filter(|i| i.priority == 0)
-        .map(|i| i.rel.count)
+        .map(|i| i.rel.count.unwrap_or(1))
         .sum();
     let has_p0 = items.iter().any(|i| i.priority == 0);
     let count = if has_p0 {
@@ -172,7 +172,7 @@ fn build_pair_row(
         items
             .iter()
             .filter(|i| i.priority == 1)
-            .map(|i| i.rel.count)
+            .map(|i| i.rel.count.unwrap_or(1))
             .sum()
     };
 

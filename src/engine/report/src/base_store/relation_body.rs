@@ -222,7 +222,7 @@ pub(crate) fn build_relation_with_evidence(
         incomplete,
         strip_source_file,
     )?;
-    let count = row.get("count").and_then(Value::as_i64).unwrap_or(1);
+    let count = relation_count(section, row);
 
     let relation = RelationRow {
         id: key,
@@ -242,4 +242,41 @@ pub(crate) fn build_relation_with_evidence(
         body: body_json,
     };
     Ok((relation, evidence_rows))
+}
+
+fn relation_count(section: SectionKind, row: &Map<String, Value>) -> Option<i64> {
+    let count = row.get("count").and_then(Value::as_i64);
+    if section == SectionKind::ComponentImport {
+        count
+    } else {
+        Some(count.unwrap_or(1))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn component_count_preserves_unknown_and_sites_default_to_one() {
+        for (value, expected) in [
+            (json!({}), None),
+            (json!({"count": null}), None),
+            (json!({"count": 0}), Some(0)),
+            (json!({"count": 4}), Some(4)),
+        ] {
+            assert_eq!(
+                relation_count(SectionKind::ComponentImport, value.as_object().unwrap()),
+                expected
+            );
+        }
+        for section in [
+            SectionKind::Call,
+            SectionKind::ImportSite,
+            SectionKind::ModuleImport,
+        ] {
+            assert_eq!(relation_count(section, &Map::new()), Some(1));
+        }
+    }
 }

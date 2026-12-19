@@ -320,7 +320,7 @@ fn sample_base_tables() -> BaseTables {
             target: Some("module:b".to_owned()),
             kind: "import".to_owned(),
             loc_id: Some(1),
-            count: 1,
+            count: Some(1),
             evidence_count: 1,
             source_name: Some("a".to_owned()),
             target_name: Some("b".to_owned()),
@@ -356,7 +356,8 @@ fn write_base_store_persists_typed_rows_and_relational_locations() {
         max_cache_bytes: 64 * 1024 * 1024,
         max_generation_bytes: 32 * 1024 * 1024,
     };
-    let tables = sample_base_tables();
+    let mut tables = sample_base_tables();
+    tables.relation[0].count = None;
     write_base_store(
         &plan,
         BaseStoreInput {
@@ -400,6 +401,14 @@ fn write_base_store_persists_typed_rows_and_relational_locations() {
     assert_eq!(target_name, "b");
     assert_eq!(path, "src/lib.rs");
     assert_eq!(edge_count, 3);
+    let count: Option<i64> = conn
+        .query_row(
+            "SELECT count FROM relation WHERE id = 'relation:import:1'",
+            [],
+            |row| row.get(0),
+        )
+        .expect("read unknown relation count");
+    assert_eq!(count, None);
 
     let probed = probe_store(
         &plan,

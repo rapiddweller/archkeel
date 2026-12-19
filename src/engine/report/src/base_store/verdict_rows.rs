@@ -242,5 +242,5 @@ fn count_of(counts: Option<&Map<String, Value>>, key: &str) -> i64 {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/base_store/verdict_rows_tests.rs"]
+#[path = "../../tests/unit/base_store/verdict_rows_tests.rs"]
 mod tests;

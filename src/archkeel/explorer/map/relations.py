@@ -163,7 +163,7 @@ def boundary_stubs(
     rows = db.execute(
         "WITH RECURSIVE context(id) AS (SELECT value FROM json_each(?) UNION "
         "SELECT element.parent FROM context JOIN element USING(id)) "
-        f"SELECT {ELEMENT_COLS} FROM context JOIN {ELEMENT_FROM} ON e.id=context.id",
+        f"SELECT {ELEMENT_COLS} FROM {ELEMENT_FROM} JOIN context ON e.id=context.id",
         (json.dumps(sorted(candidates)),),
     )
     nodes = {node["id"]: node for node in (map_node_row(row) for row in rows)}
