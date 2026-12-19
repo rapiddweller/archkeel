@@ -222,6 +222,7 @@ impl Navigation<'_> {
                     && producer == crate::survey::ty_navigation::PRODUCER
                     && self.evidence.contains_key(&candidate.call_evidence)
                     && self.evidence.contains_key(&candidate.declaration_evidence)
+                    && (call.targets.is_empty() || call.targets.contains(&candidate.target))
                     && matches!(
                         target,
                         SymbolFact::Class(_) | SymbolFact::Function(_) | SymbolFact::Method(_)

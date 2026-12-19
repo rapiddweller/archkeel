@@ -234,6 +234,24 @@ fn imported_class_navigation_survives_typed_and_saved_validation() {
     );
 }
 
+fn import_id(
+    facts: &archkeel_facts::envelope::Facts,
+    binding: &str,
+) -> archkeel_facts::ids::FactId {
+    facts
+        .sections
+        .iter()
+        .filter_map(|section| match section {
+            archkeel_facts::Section::Imports(rows) => Some(rows),
+            _ => None,
+        })
+        .flatten()
+        .find(|row| row.payload().data().binding.as_deref() == Some(binding))
+        .unwrap()
+        .fact_id()
+        .clone()
+}
+
 #[test]
 fn a_real_import_id_cannot_be_substituted_for_another_alias_of_the_same_class() {
     let tree = Tree::new(&[
@@ -258,22 +276,33 @@ fn a_real_import_id_cannot_be_substituted_for_another_alias_of_the_same_class() 
         .iter()
         .position(|row| row.expression == "First")
         .unwrap();
-    let import_id = candidates
-        .iter()
-        .find(|row| row.expression == "Second")
-        .and_then(|row| match &row.binding {
-            archkeel_facts::nested::NavigationBinding::Import { import_id } => Some(import_id),
-            _ => None,
-        })
-        .unwrap();
+    assert!(matches!(
+        &candidates[first].binding,
+        archkeel_facts::nested::NavigationBinding::Analyzer { .. }
+    ));
+    assert!(candidates.iter().any(|row| {
+        row.expression == "Second"
+            && matches!(
+                &row.binding,
+                archkeel_facts::nested::NavigationBinding::Analyzer { .. }
+            )
+    }));
+    let import_id = import_id(&original.facts, "Second");
     assert!(crate::run::check(&original.facts).is_ok());
     let mut forged = original.clone();
     forged.facts.source_call_candidates[first].binding =
-        archkeel_facts::nested::NavigationBinding::Import {
-            import_id: import_id.clone(),
-        };
+        archkeel_facts::nested::NavigationBinding::Import { import_id };
     assert_eq!(
         crate::run::check(&forged.facts).err().as_deref(),
+        Some("invalid source navigation binding")
+    );
+    let mut bad_producer = original.clone();
+    bad_producer.facts.source_call_candidates[first].binding =
+        archkeel_facts::nested::NavigationBinding::Analyzer {
+            producer: "untrusted".to_owned(),
+        };
+    assert_eq!(
+        crate::run::check(&bad_producer.facts).err().as_deref(),
         Some("invalid source navigation binding")
     );
     let mut saved = original;
@@ -331,15 +360,20 @@ fn a_qualified_call_cannot_borrow_the_other_import_site() {
         .iter()
         .position(|candidate| candidate.expression == "endpoint.Output")
         .unwrap();
-    let second = original
-        .facts
-        .source_call_candidates
-        .iter()
-        .find(|candidate| candidate.expression == "gateway.Output")
-        .unwrap();
+    let second_import = import_id(&original.facts, "gateway");
+    assert!(original.facts.source_call_candidates.iter().any(|c| {
+        c.expression == "gateway.Output"
+            && matches!(
+                &c.binding,
+                archkeel_facts::nested::NavigationBinding::Analyzer { .. }
+            )
+    }));
     assert!(crate::run::check(&original.facts).is_ok());
     let mut forged = original.clone();
-    forged.facts.source_call_candidates[first].binding = second.binding.clone();
+    forged.facts.source_call_candidates[first].binding =
+        archkeel_facts::nested::NavigationBinding::Import {
+            import_id: second_import,
+        };
     assert_eq!(
         crate::run::check(&forged.facts).err().as_deref(),
         Some("invalid source navigation binding")

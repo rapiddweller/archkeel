@@ -28,7 +28,7 @@ use ty_text_size::TextSize as TyTextSize;
 use super::declared::found::CallIndex;
 use crate::module::{EvidenceMap, Module};
 use crate::requirement::Prepared;
-use checks::{walk_decls, ClassChecks, SpanKey};
+use checks::{ClassChecks, Decls, SpanKey};
 
 /// Pinned `ty` producer identifier (`ty` 1.5.0 / `ruff` `650cd513d4cb`).
 pub(crate) const PRODUCER: &str = "ty 650cd513d4cb3f50c2694b68a895e2a5e86854f1";
@@ -73,24 +73,16 @@ pub(super) fn collect(
     let Some(db) = build_database(prepared, modules) else {
         return (Vec::new(), false);
     };
-    let (mut name_spans, mut class_nodes, mut self_params) =
-        (HashMap::new(), HashMap::new(), HashMap::new());
-    for module in modules {
-        walk_decls(
-            module,
-            &module.tree.body,
-            &mut name_spans,
-            &mut class_nodes,
-            &mut self_params,
-        );
-    }
-    let symbol_index = build_symbol_index(symbols, evidence, &name_spans);
-    let class_checks = ClassChecks::build(symbols, &symbol_index, class_nodes, self_params);
+    let decls = Decls::collect(modules);
+    let symbol_index = build_symbol_index(symbols, evidence, &decls.name_spans);
+    let class_checks =
+        ClassChecks::build(symbols, &symbol_index, decls.class_nodes, decls.self_params);
     let proven = proven_direct_calls(index);
     let ctx = CollectContext {
         db: &db,
         root: SystemPath::new(VIRTUAL_ROOT),
         symbol_index: &symbol_index,
+        decl_spans: &decls.decl_spans,
         class_checks: &class_checks,
         index,
         proven: &proven,
@@ -110,6 +102,7 @@ struct CollectContext<'a> {
     db: &'a ProjectDatabase,
     root: &'a SystemPath,
     symbol_index: &'a HashMap<SpanKey<'a>, &'a Record<SymbolFact>>,
+    decl_spans: &'a HashSet<SpanKey<'a>>,
     class_checks: &'a ClassChecks<'a>,
     index: &'a CallIndex<'a>,
     proven: &'a HashSet<(&'a str, &'a str)>,
@@ -124,6 +117,7 @@ fn collect_module(
         return false;
     };
     let program_file = ctx.db.program_file(file);
+    let mut complete = true;
     for ((start, end), callee, receiver) in call_sites(module) {
         let Some(call_record) = ctx
             .index
@@ -131,6 +125,9 @@ fn collect_module(
             .get(&(module.rel.as_str(), start, end))
             .copied()
         else {
+            if unrecorded_local_target(ctx, file, callee) {
+                complete = false;
+            }
             continue;
         };
         if ctx.index.sites.dead_calls.contains(call_record.fact_id()) {
@@ -144,12 +141,17 @@ fn collect_module(
         let Some(found) = goto_definition(ctx.db, program_file, TyTextSize::new(callee)) else {
             continue;
         };
-        let resolved: Option<Vec<_>> = found
-            .value
-            .into_iter()
-            .map(|t| resolve_target(ctx.db, ctx.root, ctx.symbol_index, &t))
-            .collect();
-        for target_sym in resolved.filter(|r| !r.is_empty()).into_iter().flatten() {
+        let mut resolved = Vec::new();
+        for target in found.value {
+            if let Some(sym) = resolve_target(ctx.db, ctx.root, ctx.symbol_index, &target) {
+                resolved.push(sym);
+            } else if target_span(ctx.db, ctx.root, &target)
+                .is_some_and(|span| ctx.decl_spans.contains(&span))
+            {
+                complete = false;
+            }
+        }
+        for target_sym in resolved {
             if receiver_permits(
                 ctx,
                 file,
@@ -162,7 +164,18 @@ fn collect_module(
             }
         }
     }
-    true
+    complete
+}
+
+fn unrecorded_local_target(ctx: &CollectContext<'_>, file: File, callee: u32) -> bool {
+    let Some(found) = goto_definition(ctx.db, ctx.db.program_file(file), TyTextSize::new(callee))
+    else {
+        return false;
+    };
+    found.value.into_iter().any(|t| {
+        resolve_target(ctx.db, ctx.root, ctx.symbol_index, &t).is_some()
+            || target_span(ctx.db, ctx.root, &t).is_some_and(|span| ctx.decl_spans.contains(&span))
+    })
 }
 
 fn receiver_permits(
