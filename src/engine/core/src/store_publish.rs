@@ -379,7 +379,7 @@ fn publish_target(
     };
     let contract = crate::contract_operation::read(&identity, MAX_BYTES);
     if !matches!(contract.outcome, ContractOutcome::Completed) || !contract.issues.is_empty() {
-        return Err((2, "the Core refused the contract result".to_owned()));
+        return Err((2, "the Core refused the contract tree".to_owned()));
     }
     let Some(rev) = &contract.revision else {
         return Err((2, "the Core contract result has no revision".to_owned()));
