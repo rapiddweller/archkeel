@@ -349,7 +349,7 @@ def test_hook():
             tests = [row for row in result["items"] if row["symbol"]["is_test"]]
             (good,) = tests
             assert good["symbol"]["name"] == "tests.test_logic.test_good"
-            assert good["calls"][0]["binding"]["kind"] == "constructed"
+            assert good["calls"][0]["binding"]["kind"] == "analyzer"
             assert "source_only_paths" in result["gaps"]
             assert result["coverage"]["test_definitions"] == 3
 
