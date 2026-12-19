@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""Publish the six tested wheels of a main push; keep the newest 30 builds (AD-863, AD-4401)."""
+"""Publish the tested wheels of a main push; keep the newest 30 builds (AD-863, AD-4401)."""
 
 import hashlib
 import json
@@ -27,7 +27,7 @@ PREVIOUS = ".old"
 TITLE = "Latest main build (not a release)"
 # These builds stay public: a consumer can pin an exact version until 5.0.0 is on PyPI (#2183).
 KEEP = 30
-WHEEL = re.compile(rf"archkeel-([^-]+)-(?:{'|'.join(map(re.escape, TAGS))})\.whl")
+WHEEL = re.compile(rf"archkeel-([^-]+)-({'|'.join(map(re.escape, TAGS))})\.whl")
 # Only these names are ours. Any other asset of the release stays.
 OWN = re.compile(
     rf"archkeel-[^-]+-({'|'.join(map(re.escape, TAGS))})\.whl(\.staging)?"
@@ -88,26 +88,33 @@ def digest(data: bytes) -> str:
 
 def candidate(sha: str) -> list[Path]:
     wheels = sorted(Path("dist").glob("*.whl"))
-    names = {wheel.name.removesuffix(".whl").split("-", 2)[-1] for wheel in wheels}
-    versions = {wheel.name.split("-")[1] for wheel in wheels}
-    if len(wheels) != 5 or names != TAGS or len(versions) != 1:
-        raise ValueError(f"Expected five wheels of one version: {wheels}")
+    matches = [WHEEL.fullmatch(wheel.name) for wheel in wheels]
+    if not wheels or any(match is None for match in matches):
+        raise ValueError(f"Expected wheels with known platform tags: {wheels}")
+    # B3: main merges build a subset of TAGS; accept any non-empty unique subset of one version.
+    versions = {match[1] for match in matches if match is not None}
+    tags = {match[2] for match in matches if match is not None}
+    if len(versions) != 1 or len(tags) != len(wheels):
+        raise ValueError(f"Expected unique platform wheels of one version: {wheels}")
     (version,) = versions
     # hatch-vcs puts the abbreviated commit after "+g". A wheel of another commit must not pass.
     _, marker, abbreviated = version.partition("+g")
-    if not marker or not sha.startswith(abbreviated):
+    if not marker or not abbreviated or not sha.startswith(abbreviated):
         raise ValueError(f"The wheels of {version} were not built from {sha}")
     for wheel in wheels:
-        with zipfile.ZipFile(wheel) as archive:
-            metadata = [n for n in archive.namelist() if n.endswith(".dist-info/METADATA")]
-            lines = archive.read(metadata[0]).decode().splitlines() if metadata else []
-            if archive.testzip() is not None or f"Version: {version}" not in lines:
-                raise ValueError(f"{wheel.name} is damaged or carries another version")
+        try:
+            with zipfile.ZipFile(wheel) as archive:
+                metadata = [n for n in archive.namelist() if n.endswith(".dist-info/METADATA")]
+                lines = archive.read(metadata[0]).decode().splitlines() if metadata else []
+                if archive.testzip() is not None or f"Version: {version}" not in lines:
+                    raise ValueError(f"{wheel.name} is damaged or carries another version")
+        except zipfile.BadZipFile as exc:
+            raise ValueError(f"{wheel.name} is damaged or carries another version") from exc
     return wheels
 
 
 def assets_of(repo: str, release: dict) -> dict[str, dict]:
-    # Up to KEEP builds of six wheels are public: one page of 100 is not enough (#2183).
+    # Up to KEEP builds of platform wheels are public: one page of 100 is not enough (#2183).
     path = f"repos/{repo}/releases/{release['id']}/assets?per_page=100"
     pages = json.loads(command("gh", "api", "--paginate", "--slurp", path))
     if not isinstance(pages, list) or any(not isinstance(page, list) for page in pages):

@@ -151,14 +151,18 @@ def hub(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Hub:
 
 
 def _publish(
-    hub: Hub, monkeypatch: pytest.MonkeyPatch, number: int, payload: bytes = b"new"
+    hub: Hub,
+    monkeypatch: pytest.MonkeyPatch,
+    number: int,
+    payload: bytes = b"new",
+    tags: set[str] | None = None,
 ) -> None:
     sha = hub.commits[number]
     dist = hub.root / "dist"
     dist.mkdir(exist_ok=True)
     for old in dist.glob("*.whl"):
         old.unlink()
-    for tag in build.TAGS:
+    for tag in build.TAGS if tags is None else tags:
         _wheel(dist, sha, tag, payload + tag.encode())
     monkeypatch.setenv("BUILD_SHA", sha)
     build.main()
@@ -173,12 +177,14 @@ def _build_of(hub: Hub, number: int) -> set[str]:
     return {n for n in hub.names() if n.startswith(f"archkeel-5.0.0.dev{sha[0]}+g{sha[:9]}")}
 
 
-def _assert_clean(hub: Hub, number: int, kept: tuple[int, ...] = (0,)) -> None:
+def _assert_clean(
+    hub: Hub, number: int, kept: tuple[int, ...] = (0,), expected_count: int = 5
+) -> None:
     """`number` is the newest build; `kept` are the older builds that stay public (#2183)."""
     sha = hub.commits[number]
     names = hub.names()
     assert _wheels(hub) == set().union(*(_build_of(hub, n) for n in (number, *kept)))
-    assert len(_build_of(hub, number)) == 5
+    assert len(_build_of(hub, number)) == expected_count
     assert set(names) == {*_wheels(hub), build.SUMS, FOREIGN}
     sums = next(i for i in hub.assets.values() if i["name"] == build.SUMS)
     listed = dict(
@@ -279,20 +285,26 @@ def test_runs_that_finish_out_of_order_never_move_the_build_back(
     _assert_clean(hub, 3, (0,))
 
 
-def test_a_run_without_all_five_wheels_leaves_the_complete_set(
-    hub: Hub, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    "tags",
+    [
+        {"py3-none-manylinux_2_17_x86_64", "py3-none-macosx_11_0_arm64"},
+        {"py3-none-manylinux_2_17_x86_64"},
+        build.TAGS - {"py3-none-macosx_11_0_arm64"},
+    ],
+    ids=["main-two-wheels", "single-wheel", "four-wheels"],
+)
+def test_a_non_empty_subset_of_known_tags_publishes_cleanly(
+    hub: Hub, monkeypatch: pytest.MonkeyPatch, tags: set[str]
 ) -> None:
-    # A failed platform job uploads no wheel, so the publisher gets four.
+    # B3: main merges build two wheels; optional platform wheels may be absent.
     _publish(hub, monkeypatch, 1)
-    before = (hub.names(), hub.body, hub.tag)
-    next((hub.root / "dist").glob("*macosx_11_0_arm64.whl")).unlink()
-    for wheel in (hub.root / "dist").glob("*.whl"):
-        wheel.rename(wheel.with_name(wheel.name.replace(hub.commits[1][:9], hub.commits[2][:9])))
-    monkeypatch.setenv("BUILD_SHA", hub.commits[2])
-    hub.calls.clear()
-    with pytest.raises(ValueError, match="five wheels"):
-        build.main()
-    assert hub.calls == [] and (hub.names(), hub.body, hub.tag) == before
+    first = _build_of(hub, 1)
+    _publish(hub, monkeypatch, 2, tags=tags)
+    _assert_clean(hub, 2, (0, 1), expected_count=len(tags))
+    assert first <= set(hub.names())
+    listed = {line for line in hub.body.splitlines() if line.startswith("- archkeel-")}
+    assert listed == {f"- {name}" for name in _build_of(hub, 2)}
 
 
 @pytest.mark.parametrize("partial", [False, True])
@@ -384,20 +396,50 @@ def test_a_damaged_upload_stops_before_the_first_public_change(
     _assert_clean(hub, 1)
 
 
-@pytest.mark.parametrize("damage", ["missing", "other commit", "other version"])
+@pytest.mark.parametrize(
+    "damage",
+    [
+        "empty",
+        "unknown tag",
+        "pure wheel",
+        "mixed versions",
+        "other commit",
+        "empty commit suffix",
+        "other version",
+        "damaged zip",
+    ],
+)
 def test_a_bad_candidate_is_refused_before_any_call(
     hub: Hub, monkeypatch: pytest.MonkeyPatch, damage: str
 ) -> None:
     sha = hub.commits[1]
     dist = hub.root / "dist"
     dist.mkdir()
-    for tag in sorted(build.TAGS)[: 4 if damage == "missing" else 5]:
-        version = f"5.0.0.dev1+g{'f' * 9}" if damage == "other commit" else None
-        _wheel(dist, sha, tag, b"x", version)
+    if damage == "empty":
+        pass
+    elif damage == "unknown tag":
+        _wheel(dist, sha, "py3-none-manylinux_2_28_x86_64", b"x")
+    elif damage == "pure wheel":
+        _wheel(dist, sha, "py3-none-any", b"x")
+    elif damage == "mixed versions":
+        _wheel(dist, sha, "py3-none-manylinux_2_17_x86_64", b"x", f"5.0.0.dev1+g{sha[:9]}")
+        _wheel(dist, sha, "py3-none-macosx_11_0_arm64", b"x", f"5.0.0.dev2+g{sha[:9]}")
+    else:
+        for tag in sorted(build.TAGS)[:2]:
+            version = (
+                f"5.0.0.dev1+g{'f' * 9}"
+                if damage == "other commit"
+                else "5.0.0.dev1+g"
+                if damage == "empty commit suffix"
+                else None
+            )
+            _wheel(dist, sha, tag, b"x", version)
     if damage == "other version":
         wheel = next(dist.glob("*.whl"))
         with zipfile.ZipFile(wheel, "w") as archive:
             archive.writestr("archkeel-9.dist-info/METADATA", "Version: 9\n")
+    if damage == "damaged zip":
+        next(dist.glob("*.whl")).write_bytes(b"not a zip archive")
     monkeypatch.setenv("BUILD_SHA", sha)
     with pytest.raises(ValueError):
         build.main()

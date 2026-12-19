@@ -222,7 +222,7 @@ def test_native_wheels_allows_macos_x86_64_failure_only_on_non_release_callers()
         "&& inputs.allow_macos_x86_64_failure }}" in wheels
     )
     ci = (ROOT / ".github/workflows/ci.yml").read_text()
-    assert "allow_macos_x86_64_failure: true" in ci
+    assert "main_wheels_only: true" in ci and "allow_macos_x86_64_failure" not in ci
     full = (ROOT / ".github/workflows/full-verification.yml").read_text()
     expr = (
         "github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' "
@@ -483,3 +483,10 @@ def test_native_wheels_timeouts_and_caches_cover_every_platform() -> None:
     )
     areas = _jobs("area-checks.yml")["tests"]
     assert "matrix.area == 'reports'" in areas and "make studio-ui-check" in areas
+    for step in (
+        "- name: Hash the native tree",
+        "- name: Restore the core of main for this native tree",
+        "- name: Restore the Rust build cache of main",
+    ):
+        cond = areas.split(step, 1)[1].split("if: ", 1)[1].split("\n", 1)[0]
+        assert "matrix.area == 'collectors'" in cond, (step, cond)
