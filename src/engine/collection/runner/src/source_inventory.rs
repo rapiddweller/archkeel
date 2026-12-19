@@ -332,7 +332,8 @@ fn build_inventory(
     } else {
         // Cargo metadata reads manifests with the active `cargo` binary, so its version belongs
         // in `evidence_key` (via `inventory.digest`).
-        let cargo_ver = crate::cargo_metadata::cargo_version();
+        let cargo_ver = crate::cargo_metadata::cargo_version()
+            .unwrap_or_else(|why| format!("cargo --version unavailable: {why}"));
         let serialized = serde_json::to_vec(&(&entries, cargo_ver))
             .map_err(|why| refused("collector", format!("cannot encode inventory: {why}")))?;
         sha256_hex(&serialized)

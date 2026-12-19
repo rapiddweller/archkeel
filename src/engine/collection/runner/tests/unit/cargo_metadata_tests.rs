@@ -60,6 +60,41 @@ exit 101
     assert!(!error.next_action.is_empty());
 }
 
+#[cfg(unix)]
+#[test]
+fn failed_version_keeps_workspace_without_claiming_a_version() -> Result<(), &'static str> {
+    let repo = scratch("cargo-version-failure");
+    fs::write(
+        repo.join("Cargo.toml"),
+        "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n",
+    )
+    .unwrap();
+    let bin = repo.join("cargo-stub");
+    let metadata = serde_json::json!({
+        "workspace_root": repo.to_string_lossy(),
+        "workspace_members": ["demo"],
+        "packages": [{"id": "demo", "name": "demo", "manifest_path": repo.join("Cargo.toml")}],
+    });
+    fs::write(&bin, format!("#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then exit 23; fi\ncat <<'JSON'\n{metadata}\nJSON\n")).unwrap();
+    let mut perms = fs::metadata(&bin).unwrap().permissions();
+    perms.set_mode(0o755);
+    fs::set_permissions(&bin, perms).unwrap();
+    let root = Root::of(repo.to_str().unwrap()).unwrap();
+    let mut cargo = CargoMetadata {
+        override_cmd: Some((bin, vec![])),
+        ..Default::default()
+    };
+    let CargoMetadataState::Available(snapshot) =
+        cargo.snapshot_for_roots(&root, &[".".to_owned()])
+    else {
+        return Err("successful metadata must remain available");
+    };
+    assert_eq!(snapshot.cargo_version, None);
+    assert_eq!(snapshot.workspaces.len(), 1);
+    assert_eq!(snapshot.workspaces[0].packages[0].name, "demo");
+    Ok(())
+}
+
 #[test]
 fn missing_cargo_reports_named_cause_and_next_action() {
     let repo = scratch("missing-cargo-repo");

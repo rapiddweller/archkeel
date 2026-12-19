@@ -154,7 +154,7 @@ impl CargoMetadata {
         let lock_files = cargo_config::lock_files(root, &lock_roots);
         let cargo_ver = self.active_cargo_version();
         CargoMetadataState::Available(CargoMetadataSnapshot {
-            cargo_version: Some(cargo_ver),
+            cargo_version: cargo_ver.ok(),
             workspaces,
             unread_configs,
             overrides,
@@ -162,14 +162,10 @@ impl CargoMetadata {
         })
     }
 
-    fn active_cargo_version(&self) -> String {
+    fn active_cargo_version(&self) -> std::io::Result<String> {
         #[cfg(test)]
         if let Some((bin, _)) = &self.override_cmd {
-            return private_temp_dir()
-                .map(|temp| cargo_version_string(bin.as_os_str(), temp.path()))
-                .unwrap_or_else(|_| {
-                    "cargo --version unavailable: private temp dir failed".to_owned()
-                });
+            return cargo_version_string(bin.as_os_str(), private_temp_dir()?.path());
         }
         cargo_version()
     }
@@ -247,26 +243,23 @@ fn cargo_env_key() -> CargoEnvKey {
 
 /// Version reported by `cargo --version` in a process-private empty directory.
 ///
-/// Memoized per `(PATH, RUSTUP_HOME, CARGO_HOME)` so a scan spawns `cargo --version` at most once
-/// while still observing environment overrides in tests.
-pub(crate) fn cargo_version() -> String {
+/// Cache successful measurements per `(PATH, RUSTUP_HOME, CARGO_HOME)`. Retry after failure.
+pub(crate) fn cargo_version() -> std::io::Result<String> {
     static CACHE: std::sync::OnceLock<std::sync::Mutex<BTreeMap<CargoEnvKey, String>>> =
         std::sync::OnceLock::new();
     let key = cargo_env_key();
     let cache = CACHE.get_or_init(Default::default);
     if let Ok(guard) = cache.lock() {
         if let Some(version) = guard.get(&key) {
-            return version.clone();
+            return Ok(version.clone());
         }
     }
-    let Ok(temp) = private_temp_dir() else {
-        return "cargo --version unavailable: private temp dir failed".to_owned();
-    };
-    let version = cargo_version_string(std::ffi::OsStr::new("cargo"), temp.path());
+    let temp = private_temp_dir()?;
+    let version = cargo_version_string(std::ffi::OsStr::new("cargo"), temp.path())?;
     if let Ok(mut guard) = cache.lock() {
         guard.insert(key, version.clone());
     }
-    version
+    Ok(version)
 }
 
 // Keep every `Caused by:` line after the first error line: Cargo places the failing dependency
@@ -294,18 +287,17 @@ fn format_cargo_stderr(stderr: &str) -> String {
     }
 }
 
-fn cargo_version_string(cargo_bin: &std::ffi::OsStr, cwd: &Path) -> String {
-    match sealed_cargo_cmd(cargo_bin, cwd).arg("--version").output() {
-        Ok(out) => {
-            let stdout = String::from_utf8_lossy(&out.stdout);
-            let line = stdout.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
-            if out.status.success() && !line.is_empty() {
-                line.trim().to_owned()
-            } else {
-                format!("cargo --version exited {}", out.status)
-            }
-        }
-        Err(why) => format!("cargo --version unavailable: {why}"),
+fn cargo_version_string(cargo_bin: &std::ffi::OsStr, cwd: &Path) -> std::io::Result<String> {
+    let out = sealed_cargo_cmd(cargo_bin, cwd).arg("--version").output()?;
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let line = stdout.lines().map(str::trim).find(|line| !line.is_empty());
+    match (out.status.success(), line) {
+        (true, Some(version)) => Ok(version.to_owned()),
+        (false, _) => Err(std::io::Error::other(format!(
+            "cargo --version exited {}",
+            out.status
+        ))),
+        (true, None) => Err(std::io::Error::other("cargo --version returned no version")),
     }
 }
 
@@ -358,6 +350,7 @@ fn query_manifest_cmd(
         } else {
             cargo_version_string(cargo_bin, temp.path())
         };
+        let version = version.unwrap_or_else(|why| format!("cargo --version unavailable: {why}"));
         return Err(CargoMetadataError {
             cause: format!(
                 "cargo metadata of {} failed ({version}): {detail}",
