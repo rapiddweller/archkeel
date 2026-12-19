@@ -61,19 +61,10 @@ jobs:
             src/engine/target/release/archkeel-core
             src/engine/target/release/archkeel-core.tree
             src/engine/target/release/archkeel-runner-tests
-          key: core-gate-${{ runner.os }}-${{ steps.native.outputs.hash }}
-
-      - name: Check whether both prebuilt binaries were restored
-        id: prebuilt
-        run: |
-          if [ "${{ steps.core.outputs.cache-hit }}" = "true" ] && [ -x src/engine/target/release/archkeel-runner-tests ]; then
-            echo "hit=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "hit=false" >> "$GITHUB_OUTPUT"
-          fi
+          key: core-gate-v2-${{ runner.os }}-${{ steps.native.outputs.hash }}
 
       - name: Restore the Rust build cache of main
-        if: steps.prebuilt.outputs.hit != 'true'
+        if: steps.core.outputs.cache-hit != 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -96,16 +87,11 @@ jobs:
 
       - name: Build the runner test binary
         id: runner_tests
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: |
-          if [ "${{ steps.prebuilt.outputs.hit }}" = "true" ]; then
-            echo "runner-tests: cached binary is used"
-          else
-            make runner-tests
-          fi
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.core.outputs.cache-hit != 'true' }}
+        run: make runner-tests
 
       - name: Upload the prebuilt core
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.runner_tests.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && (steps.core.outputs.cache-hit == 'true' || steps.runner_tests.outcome == 'success') }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: prebuilt-core-gate
@@ -118,7 +104,7 @@ jobs:
           if-no-files-found: error
 
       - name: Save the Rust build cache
-        if: ${{ !cancelled() && steps.prebuilt.outputs.hit != 'true' }}
+        if: ${{ !cancelled() && steps.core.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -136,7 +122,7 @@ jobs:
             src/engine/target/release/archkeel-core
             src/engine/target/release/archkeel-core.tree
             src/engine/target/release/archkeel-runner-tests
-          key: core-gate-${{ runner.os }}-${{ steps.native.outputs.hash }}
+          key: core-gate-v2-${{ runner.os }}-${{ steps.native.outputs.hash }}
 
   base:
     name: PR base checks

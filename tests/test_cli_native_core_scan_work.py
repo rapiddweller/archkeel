@@ -179,14 +179,13 @@ RUNNER_TESTS = ROOT / "src" / "engine" / "target" / "release" / f"archkeel-runne
 def input_measurement(root: Path, manifest: Path) -> dict:
     manifest.write_text(json.dumps([("at-bound", str(canonical(root)), "archkeel.toml")]))
     env = {**os.environ, "ARCHKEEL_SCAN_INPUT_ROOTS": str(manifest)}
-    has_prebuilt = RUNNER_TESTS.is_file() and os.access(RUNNER_TESTS, os.X_OK)
-    if os.environ.get("ARCHKEEL_REQUIRE_PREBUILT") and not has_prebuilt:
-        pytest.fail(
-            f"{RUNNER_TESTS} is missing or not executable "
-            "(ARCHKEEL_REQUIRE_PREBUILT is set): run `make runner-tests` before the tests; "
-            "refusing to invoke cargo test"
-        )
-    if has_prebuilt:
+    if os.environ.get("ARCHKEEL_REQUIRE_PREBUILT"):
+        if not (RUNNER_TESTS.is_file() and os.access(RUNNER_TESTS, os.X_OK)):
+            pytest.fail(
+                f"{RUNNER_TESTS} is missing or not executable "
+                "(ARCHKEEL_REQUIRE_PREBUILT is set): run `make runner-tests` before the tests; "
+                "refusing to invoke cargo test"
+            )
         done = subprocess.run(
             [str(RUNNER_TESTS), "measure_scan_input_from_public_corpus_roots", "--nocapture"],
             cwd=ROOT / "src" / "engine",
@@ -251,6 +250,35 @@ def test_input_measurement_fails_fast_without_cargo_when_prebuilt_is_required(
     missing.chmod(0o644)
     with pytest.raises(pytest.fail.Exception, match="missing or not executable"):
         input_measurement(root, manifest)
+
+
+def test_input_measurement_runs_cargo_when_prebuilt_is_not_required(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """C1: without ARCHKEEL_REQUIRE_PREBUILT, never silently reuse a possibly stale binary."""
+    present = tmp_path / "archkeel-runner-tests"
+    present.write_text("#!/bin/sh\nexit 0\n")
+    present.chmod(0o755)
+    root = tmp_path / "project"
+    project(root, 1, 0)
+    manifest = tmp_path / "roots.json"
+    monkeypatch.delenv("ARCHKEEL_REQUIRE_PREBUILT", raising=False)
+    monkeypatch.setattr(sys.modules[__name__], "RUNNER_TESTS", present)
+    called: list[list[str]] = []
+
+    def fake_run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        called.append(cmd)
+        return subprocess.CompletedProcess(
+            cmd,
+            0,
+            'SCAN_INPUT {"case":"at-bound","charged":1,"bound":67108864}\n',
+            "",
+        )
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    row = input_measurement(root, manifest)
+    assert row["charged"] == 1
+    assert len(called) == 1 and called[0][:2] == ["cargo", "test"]
 
 
 @pytest.mark.parametrize("language", ["typescript", "rust"])

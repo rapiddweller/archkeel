@@ -159,6 +159,21 @@ def test_make_runner_tests_with_require_prebuilt_fails_fast_without_cargo(tmp_pa
     binary = tmp_path / "src/engine/target/release/archkeel-runner-tests"
     binary.parent.mkdir(parents=True, exist_ok=True)
     binary.write_text("#!/bin/sh\nexit 0\n")
+    binary.chmod(0o644)
+    not_exec = subprocess.run(
+        ["make", "-s", "-f", str(ROOT / "Makefile"), "runner-tests"],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    assert not_exec.returncode != 0
+    assert "missing or not executable" in not_exec.stderr
+    assert "refusing to invoke cargo test" in not_exec.stderr
+    assert not calls.exists()
+
     binary.chmod(0o755)
     present = subprocess.run(
         ["make", "-s", "-f", str(ROOT / "Makefile"), "runner-tests"],

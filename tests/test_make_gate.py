@@ -511,6 +511,8 @@ def test_build_core_runs_once_and_downstream_jobs_download_it() -> None:
         assert "retention-days: 1" in builder
         assert "if-no-files-found: error" in builder
         assert "make runner-tests" in builder
+        assert builder.count("key: core-gate-v2-${{") == 2
+        assert "key: core-gate-${{" not in builder
         for rel in (
             "src/engine/target/CACHEDIR.TAG",
             "src/engine/target/release/archkeel-core",
