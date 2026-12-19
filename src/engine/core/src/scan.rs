@@ -87,12 +87,13 @@ pub(crate) fn decode_store_scan_request(
 }
 
 pub(crate) fn run_verification_evaluated(
+    auth: scan_contracts::AuthoritativeTree,
     request: &ScanRequest,
     identity: &Identity<'_>,
     clock: Option<&PhaseClock>,
 ) -> Result<dual_run::EvaluatedScan, crate::refusal::Error> {
     if request.system {
-        return parts_evaluated(request, identity, clock);
+        return parts_evaluated(auth, request, identity, clock);
     }
     one_evaluated(request, identity, clock)
 }

@@ -29,9 +29,9 @@ use crate::store_identity::{
 };
 use crate::store_publish_code::publish_code_layer;
 use crate::store_publish_context::{
-    built_receipt, check_existing_base, ensure_cache_outside_root, ensure_inventory_unchanged,
-    identity_request, load_contract_enrichment, make_plan, non_empty, resolve_cache_root,
-    target_context_from_json, StorePublishReceipt,
+    built_receipt, check_existing_base, contract_enrichment, ensure_cache_outside_root,
+    ensure_inventory_unchanged, identity_request, make_plan, non_empty, resolve_cache_root,
+    scan_identity, target_context_from_json, StorePublishReceipt,
 };
 
 type CodeStage = (ArtifactKind, PathBuf, ComputedIdentity, StorePlan);
@@ -169,7 +169,7 @@ fn publish_verification(
     );
     let BaseBuildPlan {
         id_req,
-        pre,
+        mut pre,
         abs_cache,
         plan,
     } = match probe_base_stage(full_request, false, ArtifactKind::Verification, cache_dir)? {
@@ -182,14 +182,11 @@ fn publish_verification(
 
     timing.record(StorePhase::IdentityAndProbeMiss);
 
-    let scan_id = Identity {
-        root: &request.root,
-        config: request.config_path(),
-        discover_root: request.discover_root,
-        git_head: Some(&pre.response.git_head),
-        dirty: Some(pre.response.dirty),
-    };
-    let evaluated = run_verification_evaluated(request, &scan_id, Some(clock))
+    let scan_id = scan_identity(request, &pre.response);
+    let auth = pre
+        .verification
+        .ok_or_else(|| (2, "verification needs a contract tree".to_owned()))?;
+    let evaluated = run_verification_evaluated(*auth, request, &scan_id, Some(clock))
         .map_err(|e| (2, e.to_string()))?;
     let (_, engine_frame, _, phases) = evaluated
         .into_ruling_and_frame(Some(clock), true)
@@ -205,7 +202,10 @@ fn publish_verification(
     )?;
     timing.record(StorePhase::RecheckInputs);
 
-    let contract_meta = load_contract_enrichment(&scan_id);
+    // The recheck bound these documents to the decision. A separate read can see a later edit.
+    pre.verification = post.verification;
+    let auth = pre.contract().map_err(|e| (2, e.to_string()))?;
+    let contract_meta = contract_enrichment(&auth.tree, &pre.inventory.canonical_root);
     let sys_id = contract_meta.sys_id;
     let sys_name = contract_meta.sys_name;
     let context = BaseStoreContext {
@@ -291,13 +291,7 @@ fn publish_discovery(
 
     timing.record(StorePhase::IdentityAndProbeMiss);
 
-    let scan_id = Identity {
-        root: &request.root,
-        config: request.config_path(),
-        discover_root: request.discover_root,
-        git_head: Some(&pre.response.git_head),
-        dirty: Some(pre.response.dirty),
-    };
+    let scan_id = scan_identity(request, &pre.response);
     let answered =
         run_discovery_answered(request, &scan_id, Some(clock)).map_err(|e| (2, e.to_string()))?;
     let frame_map = match answered.frame {

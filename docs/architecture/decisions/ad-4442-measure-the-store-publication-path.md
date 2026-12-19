@@ -11,3 +11,10 @@ can include work outside the measured stages. The clock reports wall time and
 cannot measure CPU time or peak memory.
 
 The phase clock tests check the disabled case and the interval boundaries.
+
+For a system scan the identity check and the collector use the same validated
+contract tree. Base takes its documents from the input recheck. Keep the Git
+state check and work limits at collection. A Code scan starts only after all
+parts pass preflight. It can collect two parts at a time. Their intervals can
+overlap. Keep results and refusals in contract order. Each part uses its own
+clock and cannot request compiler facts.

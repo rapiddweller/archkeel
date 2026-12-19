@@ -9,7 +9,7 @@ use std::fs;
 use std::path::Path;
 
 use crate::store_publish_context::{
-    identity_request, make_code_plan, CodeStorePublishReceipt, INPUTS_CHANGED,
+    identity_request, make_code_plan, scan_identity, CodeStorePublishReceipt, INPUTS_CHANGED,
 };
 use archkeel_facts::envelope::Facts;
 use archkeel_report::{
@@ -54,15 +54,9 @@ pub(crate) fn publish_code_layer(
     }
 
     timing.record(StorePhase::ProbeMiss);
-    let scan_id = Identity {
-        root: &request.root,
-        config: request.config_path(),
-        discover_root: request.discover_root,
-        git_head: Some(&pre.response.git_head),
-        dirty: Some(pre.response.dirty),
-    };
+    let scan_id = scan_identity(request, &pre.response);
     let (scans, scoped, project_gaps) =
-        collect_code_scans(request, artifact_kind, &scan_id, clock)?;
+        collect_code_scans(request, artifact_kind, &scan_id, pre, clock)?;
     timing.record(StorePhase::PrepareAndCollect);
     for (part, scan) in &scans {
         timing.part(scoped.then_some(part.as_str()), scan);
@@ -223,6 +217,7 @@ fn collect_code_scans(
     request: &ScanRequest,
     artifact_kind: ArtifactKind,
     scan_id: &Identity<'_>,
+    pre: &ComputedIdentity,
     clock: &PhaseClock,
 ) -> Result<CollectedCodeScans, (u8, String)> {
     if artifact_kind == ArtifactKind::Discovery {
@@ -260,7 +255,8 @@ fn collect_code_scans(
         return Ok((result.scans, result.scoped, gaps));
     }
     if request.system {
-        let scans = crate::scan::parts_code_scans(request, scan_id, Some(clock))
+        let auth = pre.contract().map_err(|e| (2, e.to_string()))?;
+        let scans = crate::scan::parts_code_scans(auth, request, scan_id, Some(clock))
             .map_err(|e| (2, e.to_string()))?;
         return Ok((scans, true, Vec::new()));
     }

@@ -18,6 +18,7 @@ use archkeel_store::{
 use serde::{Deserialize, Serialize};
 
 use crate::refusal::Error;
+use crate::scan_contracts::AuthoritativeTree;
 use policy::{compute_discovery_inputs, compute_verification_inputs, hash_json, PolicyQuery};
 
 pub(crate) const DEFAULT_MAX_CACHE_BYTES: u64 = 2 * (1024 << 20);
@@ -135,13 +136,24 @@ pub(crate) struct ChangedPaths {
 pub(crate) struct ComputedIdentity {
     pub(crate) response: CheckIdentityResponse,
     pub(crate) inventory: SourceInventory,
-    contract_files: BTreeMap<String, String>,
+    pub(crate) verification: Option<Box<AuthoritativeTree>>,
 }
 
 impl ComputedIdentity {
+    pub(crate) fn contract(&self) -> Result<&AuthoritativeTree, Error> {
+        self.verification
+            .as_deref()
+            .ok_or_else(|| Error::contract("verification needs a contract tree"))
+    }
+
     pub(crate) fn verification_inputs(&self) -> BTreeMap<String, String> {
         let mut files = self.inventory.entries.clone();
-        files.extend(self.contract_files.clone());
+        if let Some(contract) = &self.verification {
+            files.extend(crate::scan::contract_files(
+                archkeel_contract::policy::NODE_FILE,
+                &contract.usable,
+            ));
+        }
         files
     }
 }
@@ -180,7 +192,7 @@ pub(crate) fn compute_with_inventory(
         collection_policy,
         contract_revision,
         provenance_digest,
-        contract_files,
+        verification,
     } = identity_inputs(request)?;
     let build_id = build_digest();
     let evidence_key = hash_json(&(
@@ -254,7 +266,7 @@ pub(crate) fn compute_with_inventory(
     Ok(ComputedIdentity {
         response,
         inventory,
-        contract_files,
+        verification,
     })
 }
 

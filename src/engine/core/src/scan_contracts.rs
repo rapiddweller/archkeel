@@ -9,7 +9,7 @@ use std::cell::Cell;
 use std::cell::RefCell;
 
 use archkeel_contract::policy::{
-    assemble_directory_tree, ReadFailure, TreeError, TreeReader, NODE_FILE,
+    assemble_directory_tree, ContractTree, ReadFailure, TreeError, TreeReader, NODE_FILE,
 };
 use archkeel_contract::{Rule, ScanScope};
 use archkeel_facts::data::file_sizes::FileSizeInventory;
@@ -35,6 +35,7 @@ pub(crate) type Preflight = Result<PreparedScan, Refusal>;
 /// One validated contract tree, its verified root bytes, and its discovered parts from a single
 /// guarded directory assembly.
 pub(crate) struct AuthoritativeTree {
+    pub(crate) tree: ContractTree,
     pub(crate) usable: Usable,
     pub(crate) root_bytes: Vec<u8>,
     pub(crate) parts: Vec<Part>,
@@ -131,6 +132,7 @@ pub(crate) fn load_authoritative_tree(
             Vec::new()
         };
         Ok(AuthoritativeTree {
+            tree,
             usable,
             root_bytes,
             parts,

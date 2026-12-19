@@ -43,11 +43,9 @@ pub(crate) fn contract_files(path: &str, tree: &Usable) -> BTreeMap<String, Stri
 fn prepare_system_parts(
     request: &ScanRequest,
     identity: &Identity<'_>,
-) -> Result<(Usable, Vec<(String, LanguagePrepared)>), String> {
-    let directories =
-        ContractFiles::directory(identity, MAX_BYTES).map_err(|refusal| refusal.to_string())?;
-    let (directories, auth) = scan_contracts::load_authoritative_tree(directories, true)
-        .map_err(|error| error.reason().to_owned())?;
+    directories: &archkeel_runner::ContractDirectories,
+    auth: &AuthoritativeTree,
+) -> Result<Vec<(String, LanguagePrepared)>, String> {
     let AuthoritativeTree {
         usable,
         root_bytes,
@@ -61,9 +59,9 @@ fn prepare_system_parts(
         );
     }
     let repo = ContractFiles::prepare_repository(
-        &directories,
+        directories,
         identity,
-        (NODE_FILE.to_owned(), root_bytes),
+        (NODE_FILE.to_owned(), root_bytes.clone()),
     )
     .map_err(|refusal| refusal.to_string())?;
     let mut prepared = Vec::with_capacity(parts.len());
@@ -94,7 +92,7 @@ fn prepare_system_parts(
         if request.navigates_rust() {
             collector.navigate_rust();
         }
-        scan_contracts::bind_part_capabilities(&mut collector, &usable)
+        scan_contracts::bind_part_capabilities(&mut collector, usable)
             .map_err(|error| format!("part {}: {}", part.id, error.reason()))?;
         prepared.push((part.id.clone(), collector));
     }
@@ -103,7 +101,7 @@ fn prepare_system_parts(
             return Err(format!("part {id}: {error}"));
         }
     }
-    Ok((usable, prepared))
+    Ok(prepared)
 }
 
 pub(super) fn parts_run(
@@ -115,10 +113,19 @@ pub(super) fn parts_run(
     // Pass no clock into `prepare_system_parts` so this single outer span covers the guarded
     // contract tree assembly, part discovery, repo survey/Git state, every part's config +
     // capability preflight, and `check_inputs` without overlapping `scanned.prepared`.
-    let (usable, prepared) = match prepare_system_parts(request, identity) {
+    let directories = match ContractFiles::directory(identity, MAX_BYTES) {
+        Ok(directories) => directories,
+        Err(reason) => return stopped(request, &format!("system: {reason}")),
+    };
+    let (directories, auth) = match scan_contracts::load_authoritative_tree(directories, true) {
+        Ok(tree) => tree,
+        Err(error) => return stopped(request, &format!("system: {}", error.reason())),
+    };
+    let prepared = match prepare_system_parts(request, identity, &directories, &auth) {
         Ok(ready) => ready,
         Err(reason) => return stopped(request, &format!("system: {reason}")),
     };
+    let usable = auth.usable;
     let mut prepare_total = PhaseClock::elapsed(clock, preparing);
     let mut producer_prepare_total = Duration::ZERO;
     let mut collect_total = Duration::ZERO;
@@ -183,6 +190,7 @@ pub(super) fn parts_run(
 }
 
 pub(crate) fn parts_evaluated(
+    auth: AuthoritativeTree,
     request: &ScanRequest,
     identity: &Identity<'_>,
     clock: Option<&PhaseClock>,
@@ -192,8 +200,11 @@ pub(crate) fn parts_evaluated(
         StoreLayer::BaseVerification,
     );
     let preparing = clock.map(PhaseClock::now);
-    let (usable, prepared) = prepare_system_parts(request, identity)
+    let directories =
+        ContractFiles::directory(identity, MAX_BYTES).map_err(crate::refusal::Error::Refused)?;
+    let prepared = prepare_system_parts(request, identity, &directories, &auth)
         .map_err(|reason| crate::refusal::Error::Request(format!("system: {reason}")))?;
+    let usable = auth.usable;
     let mut prepare_total = PhaseClock::elapsed(clock, preparing);
     let mut producer_prepare_total = Duration::ZERO;
     let mut collect_total = Duration::ZERO;
@@ -252,21 +263,54 @@ pub(crate) fn parts_evaluated(
 /// Collect per-part Code-layer scans for `scan --store` with `rustc_facts` disabled so Code-layer
 /// indexing never triggers compiler builds.
 pub(crate) fn parts_code_scans(
+    auth: &AuthoritativeTree,
     request: &ScanRequest,
     identity: &Identity<'_>,
     clock: Option<&PhaseClock>,
 ) -> Result<Vec<(String, Scanned)>, crate::refusal::Error> {
-    let (_, prepared) = prepare_system_parts(request, identity)
+    let directories =
+        ContractFiles::directory(identity, MAX_BYTES).map_err(crate::refusal::Error::Refused)?;
+    let prepared = prepare_system_parts(request, identity, &directories, auth)
         .map_err(|reason| crate::refusal::Error::Request(format!("system: {reason}")))?;
+    // Run at most two collectors at a time. Join both before applying errors in contract order.
     let mut scans = Vec::with_capacity(prepared.len());
-    for (part_id, mut collector) in prepared {
-        collector.disable_rustc_facts();
-        let scanned = collector
-            .collect(clock, true)
-            .map_err(crate::refusal::Error::Refused)?;
-        scans.push((part_id, scanned));
+    let mut parts = prepared.into_iter();
+    while let Some(first) = parts.next() {
+        let Some(second) = parts.next() else {
+            scans.push(collect_code_part(first, clock)?);
+            break;
+        };
+        let timed = clock.is_some();
+        std::thread::scope(|scope| {
+            let other = std::thread::Builder::new()
+                .spawn_scoped(scope, move || {
+                    let local = timed.then(PhaseClock::monotonic);
+                    collect_code_part(second, local.as_ref())
+                })
+                .map_err(|why| {
+                    crate::refusal::Error::Request(format!("cannot start Code collector: {why}"))
+                })?;
+            let left = collect_code_part(first, clock);
+            let right = other.join();
+            scans.push(left?);
+            scans.push(right.map_err(|_| {
+                crate::refusal::Error::Request("Code collector panicked".to_owned())
+            })??);
+            Ok::<_, crate::refusal::Error>(())
+        })?;
     }
     Ok(scans)
+}
+
+fn collect_code_part(
+    (part, mut collector): (String, LanguagePrepared),
+    clock: Option<&PhaseClock>,
+) -> Result<(String, Scanned), crate::refusal::Error> {
+    collector.disable_rustc_facts();
+    let scanned = collector
+        .collect(clock, true)
+        .map_err(crate::refusal::Error::Refused)?;
+    Ok((part, scanned))
 }
 
 /// A further part: its reply, the settings that its trust decided, and the request that the core

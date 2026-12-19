@@ -60,7 +60,7 @@ pub(super) struct ComputedInputs<'a> {
     pub collection_policy: CollectionPolicy<'a>,
     pub contract_revision: Option<String>,
     pub provenance_digest: String,
-    pub contract_files: BTreeMap<String, String>,
+    pub verification: Option<Box<AuthoritativeTree>>,
 }
 
 pub(super) fn hash_json<T: Serialize>(value: &T) -> Result<String, Error> {
@@ -136,7 +136,7 @@ pub(super) fn compute_discovery_inputs<'a>(
         collection_policy: policy,
         contract_revision: None,
         provenance_digest: "none".to_owned(),
-        contract_files: BTreeMap::new(),
+        verification: None,
     })
 }
 
@@ -178,19 +178,18 @@ pub(super) fn compute_verification_inputs<'a>(
         }
     }
     let prov_digest = provenance_docs_digest(&directories, &auth.usable, &inventory)?;
-    let contract_files = crate::scan::contract_files(NODE_FILE, &auth.usable);
     let revision = Some(auth.usable.revision.clone());
     let mut node_walk_excluded = auth.usable.node_walk.excluded.clone();
     node_walk_excluded.sort();
     let limit_globs = normalized_limit_globs(&auth.usable);
     let parts = if query.system {
-        resolve_system_policies(&directories, &inventory, auth)?
+        resolve_system_policies(&directories, &inventory, &auth)?
     } else {
         vec![resolve_single_policy(
             identity,
             &directories,
             &inventory,
-            auth,
+            &auth,
             query.config_optional,
         )?]
     };
@@ -210,7 +209,7 @@ pub(super) fn compute_verification_inputs<'a>(
         collection_policy: policy,
         contract_revision: revision,
         provenance_digest: prov_digest,
-        contract_files,
+        verification: Some(Box::new(auth)),
     })
 }
 
@@ -295,7 +294,7 @@ fn compiler_facts_needed(collector: &LanguagePrepared, usable: &Usable) -> Resul
 fn resolve_system_policies(
     directories: &ContractDirectories,
     inventory: &SourceInventory,
-    auth: AuthoritativeTree,
+    auth: &AuthoritativeTree,
 ) -> Result<Vec<NormalizedPartPolicy>, Error> {
     let AuthoritativeTree {
         usable,
@@ -313,13 +312,13 @@ fn resolve_system_policies(
         &inventory.canonical_root,
         &inventory.git_head,
         inventory.dirty,
-        (NODE_FILE.to_owned(), root_bytes),
+        (NODE_FILE.to_owned(), root_bytes.clone()),
     )
     .map_err(Error::Refused)?;
     let mut out = Vec::with_capacity(parts.len());
     for (index, part) in parts.iter().enumerate() {
         let config_source = part.config_path.as_deref().map(|p| (p, false));
-        let declared_scan = part.scan.as_ref().map(scan_contracts_tuple);
+        let declared_scan = part.scan.as_ref().map(scan_tuple);
         let collector = prepare_part_err(LanguagePrepared::prepare_part(
             &repo,
             &part.dir,
@@ -328,7 +327,7 @@ fn resolve_system_policies(
             index == 0,
             None,
         ))?;
-        let needed = compiler_facts_needed(&collector, &usable)?;
+        let needed = compiler_facts_needed(&collector, usable)?;
         out.push(NormalizedPartPolicy {
             part_id: part.id.clone(),
             part_dir: part.dir.clone(),
@@ -344,17 +343,11 @@ fn resolve_system_policies(
     Ok(out)
 }
 
-fn scan_contracts_tuple(
-    scan: &archkeel_contract::ScanScope,
-) -> (&str, &[String], &str, Option<&str>) {
-    scan_tuple(scan)
-}
-
 fn resolve_single_policy(
     identity: &Identity<'_>,
     directories: &ContractDirectories,
     inventory: &SourceInventory,
-    auth: AuthoritativeTree,
+    auth: &AuthoritativeTree,
     config_optional: bool,
 ) -> Result<NormalizedPartPolicy, Error> {
     let config_dir = identity.config.rsplit_once('/').map_or("", |(dir, _)| dir);
