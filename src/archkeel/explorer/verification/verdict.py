@@ -157,6 +157,11 @@ def stored_verdict(db: sqlite3.Connection) -> tuple[str, int, int, int, str | No
 
 def _scope(db: sqlite3.Connection) -> Row:
     """State the test-source scope from `excluded`."""
+    if not has_table(db, "excluded"):
+        return {
+            "excluded_sources": None,
+            "scope": "This snapshot does not record its excluded test sources.",
+        }
     total = _count(db, "excluded")
     shown = [
         str(row[0])[:_TEXT_CHARS]

@@ -197,19 +197,22 @@ def test_located_finding_resolves_multipart_module_element_and_refuses_ambiguous
         assert ambiguous["source_module_element"] is None
 
 
-def test_gap_source_uses_the_index_and_order_preserves_every_row(tmp_path: Path) -> None:
+def test_gap_source_uses_the_index_and_order_preserves_every_row(
+    tmp_path: Path, native_schema: str
+) -> None:
     import sqlite3
 
     from test_explorer_verdict import _rows, _synthetic
-    from test_explorer_verification import _verification_payload, _with_verification_frame
+    from test_explorer_verification import _verification_payload, _with_verification_rows
 
     from archkeel.explorer.records.locations import location_reference
 
-    scan = _synthetic(tmp_path, _rows(tmp_path))
+    scan = _synthetic(tmp_path, _rows(tmp_path), native_schema=native_schema)
     path = "scanned.txt"
     reference = location_reference(path, 1)
     with sqlite3.connect(scan.snapshot) as db:
-        db.execute("INSERT INTO location VALUES (?,?,?,?)", (reference, path, 1, "digest"))
+        db.execute("INSERT INTO source_file(file_id,path,digest) VALUES (1,?,'digest')", (path,))
+        db.execute("INSERT INTO location(ref_id,file_id,line) VALUES (?,1,1)", (reference,))
     gaps = [
         {"id": "no-location"},
         {"id": "mixed", "locations": [{"path": path, "line": 2}, {"path": path, "line": 1}]},
@@ -221,7 +224,7 @@ def test_gap_source_uses_the_index_and_order_preserves_every_row(tmp_path: Path)
         {"id": "empty", "locations": []},
     ]
     payload = _verification_payload(status="UNKNOWN") | {"gaps": gaps, "gaps_count": len(gaps)}
-    _with_verification_frame(scan, payload)
+    _with_verification_rows(scan, payload)
     stored = scan.ask("verification")["verification"]["gaps"]
     assert [row["id"] for row in stored] == [row["id"] for row in gaps]
     ordered = []
@@ -239,11 +242,13 @@ def test_gap_source_uses_the_index_and_order_preserves_every_row(tmp_path: Path)
     assert all("source_references" not in row for row in ordered[1:])
 
 
-def test_shared_diagnostic_keeps_each_import_path_across_pages(tmp_path: Path) -> None:
+def test_shared_diagnostic_keeps_each_import_path_across_pages(
+    tmp_path: Path, native_schema: str
+) -> None:
     from test_explorer_verdict import _rows, _synthetic
-    from test_explorer_verification import _verification_payload, _with_verification_frame
+    from test_explorer_verification import _verification_payload, _with_verification_rows
 
-    scan = _synthetic(tmp_path, _rows(tmp_path))
+    scan = _synthetic(tmp_path, _rows(tmp_path), native_schema=native_schema)
     gaps = [
         {"source": "collection", "kind": kind, "detail": detail, "id": key, "reason": route}
         for key, kind, detail, route in [
@@ -255,7 +260,7 @@ def test_shared_diagnostic_keeps_each_import_path_across_pages(tmp_path: Path) -
             ("f", "resolve", None, "via index"),
         ]
     ]
-    _with_verification_frame(scan, _verification_payload(status="UNKNOWN") | {"gaps": gaps})
+    _with_verification_rows(scan, _verification_payload(status="UNKNOWN") | {"gaps": gaps})
     _, rows = _pages(scan, 1)
     found = rows["gaps"]
     assert [r["reason"] for r in found] == [r["reason"] for r in gaps]
@@ -263,23 +268,25 @@ def test_shared_diagnostic_keeps_each_import_path_across_pages(tmp_path: Path) -
     assert found[0]["diagnostic_total"] == found[2]["diagnostic_total"] == 2
 
 
-def test_byte_budget_probes_do_not_repeat_source_lookups(tmp_path: Path) -> None:
+def test_byte_budget_probes_do_not_repeat_source_lookups(
+    tmp_path: Path, native_schema: str
+) -> None:
     import sqlite3
 
     from test_explorer_verdict import _rows, _synthetic
-    from test_explorer_verification import _verification_payload, _with_verification_frame
+    from test_explorer_verification import _verification_payload, _with_verification_rows
 
     from archkeel.explorer.query.projections import SnapshotProjections
     from archkeel.explorer.records.pages import ANSWER_BYTES
     from archkeel.explorer.verification.results import read_verification
 
-    scan = _synthetic(tmp_path, _rows(tmp_path))
+    scan = _synthetic(tmp_path, _rows(tmp_path), native_schema=native_schema)
     gaps = [
         {"id": str(i), "reason": "x" * (ANSWER_BYTES // 6), "locations": [{"path": "a", "line": i}]}
         for i in range(1, 10)
     ]
     payload = _verification_payload(status="UNKNOWN") | {"gaps": gaps, "gaps_count": len(gaps)}
-    _with_verification_frame(scan, payload)
+    _with_verification_rows(scan, payload)
     statements = []
     with sqlite3.connect(scan.snapshot) as db:
         db.set_trace_callback(statements.append)
@@ -293,25 +300,28 @@ def test_byte_budget_probes_do_not_repeat_source_lookups(tmp_path: Path) -> None
         )
     shown = page["verification"]["gaps"]
     assert 0 < len(shown) < len(gaps) and shown == gaps[: len(shown)]
-    lookups = [sql for sql in statements if "FROM location WHERE" in sql]
+    lookups = [sql for sql in statements if "FROM location l JOIN source_file sf" in sql]
     assert len(lookups) == len(set(lookups)) == len(gaps)
 
 
-def test_access_examples_share_indexed_locations_with_mcp(tmp_path: Path) -> None:
+def test_access_examples_share_indexed_locations_with_mcp(
+    tmp_path: Path, native_schema: str
+) -> None:
     import sqlite3
     from types import SimpleNamespace
 
     from test_explorer_verdict import _rows, _synthetic
-    from test_explorer_verification import _verification_payload, _with_verification_frame
+    from test_explorer_verification import _verification_payload, _with_verification_rows
 
     from archkeel.explorer.mcp import server as explorer_mcp
     from archkeel.explorer.records.locations import location_reference
 
-    scan = _synthetic(tmp_path, _rows(tmp_path))
+    scan = _synthetic(tmp_path, _rows(tmp_path), native_schema=native_schema)
     path = "scanned.txt"
     reference = location_reference(path, 1)
     with sqlite3.connect(scan.snapshot) as db:
-        db.execute("INSERT INTO location VALUES (?,?,?,?)", (reference, path, 1, "digest"))
+        db.execute("INSERT INTO source_file(file_id,path,digest) VALUES (1,?,'digest')", (path,))
+        db.execute("INSERT INTO location(ref_id,file_id,line) VALUES (?,1,1)", (reference,))
     cause = {
         "count": 2,
         "example": {"rule": "REQ", "reason": "missing binding", "evidence": ["E1"]},
@@ -322,7 +332,7 @@ def test_access_examples_share_indexed_locations_with_mcp(tmp_path: Path) -> Non
         "undecided_evidence_ids": 1,
         "access_causes": [cause],
     }
-    _with_verification_frame(scan, payload)
+    _with_verification_rows(scan, payload)
     registered = {}
     server = SimpleNamespace(tool=lambda op: registered.update({op.__name__: op}))
     explorer_mcp._verdict_tools(server, scan.snapshot, tmp_path, scan.fingerprint)

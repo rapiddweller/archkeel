@@ -38,12 +38,14 @@ PANEL = "document.querySelector('#verification-status')?.dataset.status"
 
 
 @pytest.mark.usefixtures("studio_assets")
-def test_diagnostic_filter_keeps_importers_on_later_pages(tmp_path: Path) -> None:
+def test_diagnostic_filter_keeps_importers_on_later_pages(
+    tmp_path: Path, native_schema: str
+) -> None:
     from studio_dataset import open_studio, studio
     from test_explorer_verdict import _rows, _synthetic
-    from test_explorer_verification import _verification_payload, _with_verification_frame
+    from test_explorer_verification import _verification_payload, _with_verification_rows
 
-    scan = _synthetic(tmp_path, _rows(tmp_path))
+    scan = _synthetic(tmp_path, _rows(tmp_path), native_schema=native_schema)
     gaps = [
         {
             "id": f"gap-{i}",
@@ -57,7 +59,7 @@ def test_diagnostic_filter_keeps_importers_on_later_pages(tmp_path: Path) -> Non
         for i in range(101)
     ]
     payload = _verification_payload(status="UNKNOWN") | {"gaps": gaps, "gaps_count": len(gaps)}
-    _with_verification_frame(scan, payload)
+    _with_verification_rows(scan, payload)
     with studio(tmp_path, scan.snapshot) as (page, url):
         open_studio(page, url)
         page.evaluate("document.getElementById('studio-more').open = true")
