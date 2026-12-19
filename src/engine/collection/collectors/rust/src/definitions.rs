@@ -137,6 +137,7 @@ pub(crate) struct Calls {
     pub(crate) functions: BTreeSet<(Vec<String>, String)>,
     pub(crate) sites: Vec<Call>,
     pub(crate) closures: Vec<Closure>,
+    pub(crate) trait_bodies: Vec<TraitBody>,
 }
 
 #[derive(Debug)]
@@ -144,4 +145,14 @@ pub(crate) struct Closure {
     pub parent: (String, Site),
     pub anchor: (String, Site),
     pub is_async: bool,
+}
+
+/// An implementation body can own calls without declaring another trait member.
+#[derive(Debug)]
+pub(crate) struct TraitBody {
+    pub(crate) scope: Vec<String>,
+    pub(crate) name: String,
+    pub(crate) label: String,
+    pub(crate) site: Site,
+    pub(crate) is_async: bool,
 }

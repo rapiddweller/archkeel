@@ -112,6 +112,7 @@ pub(crate) struct Builder {
     pub(crate) calls: Vec<Record<archkeel_facts::CallFact>>,
     pub(crate) imports: Vec<Record<ImportFact>>,
     pub(crate) symbols: Vec<Record<SymbolFact>>,
+    pub(crate) body_callers: BTreeSet<FactId>,
     pub(crate) targets: Vec<Target>,
     pub(crate) seen: BTreeSet<ImportKey>,
     /// The manifests of the crates: each is a module that holds the declared dependencies.

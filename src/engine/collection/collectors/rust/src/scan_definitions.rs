@@ -275,6 +275,39 @@ pub(super) fn define_macro(walker: &mut Walker<'_>, item: &syn::ItemMacro) {
     walker.out.definitions.push(found);
 }
 
+pub(super) fn trait_bodies(
+    item: &ItemImpl,
+    scope: &[String],
+    lines: &[&str],
+    filter: crate::attrs::Scope<'_>,
+    bodies: &mut Vec<crate::definitions::TraitBody>,
+) {
+    let Some((path, _)) = &item.trait_ else {
+        return;
+    };
+    let label = match (item.self_ty.span().source_text(), path.span().source_text()) {
+        (Some(ty), Some(trait_path)) => format!("<{ty} as {trait_path}>"),
+        _ => "<trait impl>".to_owned(),
+    };
+    for member in &item.items {
+        let syn::ImplItem::Fn(method) = member else {
+            continue;
+        };
+        if filter.excludes(&method.attrs) {
+            continue;
+        }
+        let mut site = crate::site::Site::preview(lines, method.sig.ident.span());
+        site.end_line = i64::try_from(method.block.span().end().line).unwrap_or(i64::MAX);
+        bodies.push(crate::definitions::TraitBody {
+            scope: scope.to_vec(),
+            name: plain(&method.sig.ident),
+            label: label.clone(),
+            site,
+            is_async: method.sig.asyncness.is_some(),
+        });
+    }
+}
+
 /// Enter an `impl`. An inherent one defines members; `impl Trait for T` defines none.
 pub(super) fn enter_impl(walker: &mut Walker<'_>, item: &ItemImpl) -> Holder {
     let holder = if item.trait_.is_some() {

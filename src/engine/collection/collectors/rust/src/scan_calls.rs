@@ -70,6 +70,15 @@ impl Reader<'_, '_> {
                 body.visit_item_fn(function);
             }
             Item::Impl(_) | Item::Trait(_) if self.filter.code_index => {
+                if let Item::Impl(block) = item {
+                    super::define::trait_bodies(
+                        block,
+                        &self.scope,
+                        self.lines,
+                        self.filter,
+                        &mut self.out.trait_bodies,
+                    );
+                }
                 visit::visit_item(&mut body, item);
             }
             _ => body.visit_item(item),
