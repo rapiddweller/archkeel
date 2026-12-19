@@ -4,6 +4,7 @@
 """Explorer snapshots, integrity and source scope."""
 
 import json
+import shutil
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
@@ -15,6 +16,7 @@ from core_support import HONEST, case_root, run
 from corpus_support import Case, materialized
 from shop_system import SHOP_PART, shop_alone
 from test_explorer_identity import _store
+from test_explorer_identity_freshness import _init_repo
 from test_explorer_verdict import ENTITIES, SHOP, _honest_with_test_file, _plants, _validate, _view
 
 from archkeel.cli import core_only
@@ -31,6 +33,28 @@ from archkeel.explorer.snapshot.store import (
 )
 
 CONFIG = "archkeel.toml"  # the config of the honest corpus project
+
+
+def test_copied_snapshot_freshness_is_independent_of_the_default_cache(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "empty"))
+    root, binary = _init_repo(tmp_path)
+    original = current_store.current_store(
+        ProjectRoot.of(root, None), binary, discovery=False, cache=tmp_path / "stores"
+    )
+    copy = shutil.copyfile(original.base_path, tmp_path / "copy.sqlite3")
+    before = current_store.check_store_identity(copy, root, binary)
+    (root / "src/a.py").write_text("value = 42\n")
+    after = current_store.check_store_identity(copy, root, binary)
+
+    assert before is not None and before.identity() == original.identity()
+    assert after is not None and after.identity().source != original.identity().source
+    assert (before.state, after.state) == (
+        current_store.StoreState.FRESH,
+        current_store.StoreState.STALE,
+    )
+    assert current_store.check_store_identity(tmp_path / "absent.sqlite3", root, binary) is None
 
 
 @pytest.mark.usefixtures("studio_assets")

@@ -445,7 +445,7 @@ def check_store_identity(
         project = ProjectRoot.of(root, context.config_path)
         core = binary or locate_core()
         cache_root = _cache_root(root)
-        entry, base_state, _ = _call_check_identity(
+        entry, _, _ = _call_check_identity(
             project,
             core,
             discovery=context.discovery,
@@ -460,7 +460,7 @@ def check_store_identity(
             and context.identity.contract != entry.decision_key
             and _build_allowed()
         ):
-            enabled, enabled_state, _ = _call_check_identity(
+            enabled, _, _ = _call_check_identity(
                 project,
                 core,
                 discovery=False,
@@ -471,11 +471,9 @@ def check_store_identity(
                 allow_build=True,
             )
             if context.identity.contract == enabled.decision_key:
-                entry, base_state = enabled, enabled_state
-        if base_state is StoreState.FRESH and context.identity != SnapshotIdentity(
-            entry.git_head, entry.decision_key, entry.evidence_key
-        ):
-            base_state = StoreState.STALE
+                entry = enabled
+        # The supplied snapshot can be a copy outside the probed cache.
+        live = SnapshotIdentity(entry.git_head, entry.decision_key, entry.evidence_key)
         return CurrentStore(
             base_path=snapshot,
             _changes=entry.changes,
@@ -486,7 +484,7 @@ def check_store_identity(
             git_head=entry.git_head,
             dirty=entry.dirty,
             checked_at=entry.checked_at,
-            state=base_state,
+            state=StoreState.FRESH if context.identity == live else StoreState.STALE,
             config_path=context.config_path,
             system_mode=context.system_mode,
             discovery=context.discovery,
