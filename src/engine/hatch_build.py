@@ -22,6 +22,7 @@ import tomllib
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 Checksums = dict[tuple[str, str], str]
 
@@ -320,13 +321,35 @@ def _component(
         raise ValueError(f"The crate {name} {crate_version} has no license.")
     # cargo still accepts the old form `MIT/Apache-2.0`; SPDX writes it with OR.
     licenses = [{"expression": re.sub(r"\s*/\s*", " OR ", license)}]
-    if package["source"] is None:
+    source = package["source"]
+    if source is None:
         return {
             "type": kind,
             "bom-ref": name,
             "name": name,
             "version": version,
             "licenses": licenses,
+        }
+    if isinstance(source, str) and source.startswith("git+"):
+        # AD-4408: git crates have no Cargo.lock checksum; carry the git commit SHA as identity,
+        # version metadata, and SHA-1 hash instead of skipping or inventing a SHA-256 checksum.
+        repo, sep, commit = source.removeprefix("git+").partition("#")
+        if not sep or not re.fullmatch(r"[0-9a-f]{40}", commit):
+            raise ValueError(f"The git crate {name} {crate_version} has no commit SHA.")
+        repo_url = repo.split("?", 1)[0]
+        if repo_url.startswith("file://"):
+            raise ValueError(f"The git crate {name} {crate_version} uses a local file URL.")
+        vcs = quote(f"git+{repo_url}@{commit}", safe=":/")
+        purl = f"pkg:cargo/{name}@{crate_version}?vcs_url={vcs}"
+        return {
+            "type": kind,
+            "bom-ref": purl,
+            "name": name,
+            "version": f"{crate_version}+git.{commit}",
+            "purl": purl,
+            "licenses": licenses,
+            "hashes": [{"alg": "SHA-1", "content": commit}],
+            "externalReferences": [{"type": "vcs", "url": f"{repo_url}@{commit}"}],
         }
     checksum = checksums.get((name, crate_version))
     if checksum is None:

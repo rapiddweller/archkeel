@@ -1,0 +1,66 @@
+# AD-4408: Acquire Python navigation evidence with ty
+
+**Status.** Accepted. Implements the Python decision in
+[AD-4407](ad-4407-evaluate-resolvers-for-code-navigation.md). Category A: Explorer needs the
+declaration behind a written use. No binding rule requests a stronger proof.
+
+## Boundary and inputs
+
+Only the Python collector imports `ty`, isolated in `survey::ty_navigation`. Keep the adapter
+private. Use the existing `prepared.navigation` flag independently of verification. Do not run a
+Python environment, language server, project command or package installer. The only published result
+is the typed `FACTS` reply (`SourceCallCandidate` with `NavigationBinding::Analyzer`).
+
+Pin `astral-sh/ty` release **`1.5.0`** (commit `0942e1bcb2317ba81e6d109671fc8c5b3927ecea`), whose
+`ruff` submodule commit is **`650cd513d4cb3f50c2694b68a895e2a5e86854f1`**. Pin
+`https://github.com/astral-sh/ruff?rev=650cd513d4cb3f50c2694b68a895e2a5e86854f1` in
+`src/engine/Cargo.toml` and `src/engine/Cargo.lock` for `ty_ide`, `ty_project`, `ruff_db`
+(`default-features = false`) and `ty_text_size` (alias for `ruff_text_size`). Link into
+`archkeel-core`. No executable or SDK accompanies the platform wheels.
+
+Build `InMemorySystem` + `MemoryFileSystem` + `ProjectDatabase` from the collector's decoded files,
+fixed virtual root (`/repo`), derived import roots and target Python version (`3.11`–`3.14`). Do
+not read host settings, environment packages or files outside the request.
+
+Match call sites to `CallFact` records by exact `(rel, start, end)` byte span (not start byte or
+`(rel, line, column)` alone) so chained calls such as `f(x).m()`, `f(x)()` and `(f(x))()` never
+collide. Match `ty_ide::goto_definition` target `focus_range()` against exact declaration name
+`(rel, name_start, name_end)` byte spans so callable parameters on a `def` signature line never
+resolve to the enclosing function. Skip receiver attribute calls whose receiver class (from
+`ty_ide::goto_type_definition`) mutates that attribute or defines runtime lookup hooks
+(`__new__`, `__getattribute__`, `__getattr__`, `__setattr__`, `__class__`, `__init_subclass__`).
+
+## Evidence and authority
+
+Preserve all existing call, reference, import, symbol and lexical navigation facts. `ty_navigation`
+appends `NavigationBinding::Analyzer { producer: "ty 650cd513d4cb3f50c2694b68a895e2a5e86854f1" }`
+candidates only for call IDs not already covered by lexical navigation. `claims::check` accepts that
+producer witness with `NavigationTrust::Linked`; `archkeel-admission` validates structure and resets
+trust to `Unverified` on wire decode. `Model` and `Eval` never read `source_call_candidates`.
+
+## Dependency policy, SBOM and AD-1097 refinement
+
+1. **Contract (`.archkeel.json`):** `EXTERNAL-RUFF-DB`, `EXTERNAL-TY-IDE` and `EXTERNAL-TY-PROJECT`
+   (`decided_by: "architect"`) restrict those three crates to
+   `native.archkeel_python_collector.survey.ty_navigation`. The Cargo alias `ty_text_size` resolves
+   to package `ruff_text_size`, so the existing `EXTERNAL-RUFF-TEXT-SIZE` rule covers both versions
+   (`0.0.21` and the pinned git version `0.0.24`).
+2. **Dependency policy (`src/engine/deny.toml`):** `allow-git = ["https://github.com/astral-sh/ruff"]`,
+   `mio` allowed only via `wrappers = ["notify"]` (pulled without its `net` feature), the 10
+   smallest transitive license exceptions, 17 pinned duplicate-version skips (`0.0.21` vs `0.0.24`
+   Ruff crates, `salsa` `0.28.7` vs `0.29.0`, `toml`/`winnow`/`char_str`/`get-size*`), and
+   `ruff_python_{parser,ast,trivia}` wrapper lists expanded for `ty` internals.
+3. **CycloneDX SBOM (`src/engine/hatch_build.py`):** Git crates have no `Cargo.lock` SHA-256
+   checksum. Emit the git commit SHA in component `bom-ref`/`purl` (`vcs_url`), `version`
+   (`+<git>.<sha>`), `hashes` (`SHA-1`) and `externalReferences` (`vcs`).
+4. **AD-1097 remote-pinned-git refinement (`src/engine/collection/runner/src/outside_reach.rs`):**
+   In the resolved `cargo metadata` graph (`by_graph`), a package pinned to a remote
+   `git+https://...#<40-hex>` commit whose canonical manifest directory is strictly outside
+   `workspace_root` and every scanned member directory, and whose package name matches no workspace
+   member (`!git_copy`), is treated as registry-equivalent immutable external source (`local = false`),
+   even when it contains a `proc-macro`, `custom-build` or feature `cfg`. `walk()` still traverses its
+   dependency graph so any downstream `path`, `git+file://`, unpinned `git+` or member-named edge
+   still holds the member. Unresolved fallback (`by_direct_facts`) keeps all `git+` dependencies as
+   outside edges because the transitive graph is unknown.
+5. **Windows deferral (`#2911`):** Because `astral-sh/ruff` snapshot paths exceed Windows `MAX_PATH`,
+   Windows wheels and `windows-native` / `windows-cache` CI jobs are removed until 5.0 is stable.

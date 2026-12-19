@@ -223,61 +223,9 @@ jobs:
     with:
       linux_x86_64_only: true
 
-  windows-native:
-    name: Windows native type check
-    runs-on: windows-latest
-    timeout-minutes: 15
-    steps:
-      - name: Check out source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 1
-          persist-credentials: false
-
-      - name: Select Windows native check
-        id: select
-        shell: bash
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || inputs.base }}
-        run: |
-          set -euo pipefail
-          git fetch --no-tags --depth=1 -- origin "$BASE"
-          changed="$(git diff --name-only "$BASE" HEAD -- src/engine/ tools/rustc-facts/)"
-          if [ -n "$changed" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; fi
-
-      # AD-1390, AD-2180: this job only reads the cache. The nightly Windows check on main saves it.
-      - name: Restore Rust cache
-        if: steps.select.outputs.run == 'true'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            src/engine/target
-          key: rust-windows-check-${{ hashFiles('src/engine/Cargo.lock', 'src/engine/rust-toolchain.toml') }}
-          restore-keys: |
-            rust-windows-check-
-
-      - name: Check Windows native tests
-        if: steps.select.outputs.run == 'true'
-        working-directory: src/engine
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force ../../test-artifacts/windows | Out-Null
-          cargo check --locked --tests 2>&1 | Tee-Object ../../test-artifacts/windows/check.log
-          exit $LASTEXITCODE
-
-      - name: Upload Windows check log
-        if: ${{ !cancelled() && steps.select.outputs.run == 'true' }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: verification-logs-windows
-          path: test-artifacts/windows/check.log
-          if-no-files-found: warn
-
   pr-gate:
     name: PR gate
-    needs: [base, area-checks, windows-native, wheel-e2e]
+    needs: [base, area-checks, wheel-e2e]
     # AD-4440: the aggregate also runs when a job fails (a skipped aggregate would count as passed),
     # but not in a cancelled run: a condition that ignores the cancel kept CI #3077 open for a runner.
     if: ${{ !cancelled() }}

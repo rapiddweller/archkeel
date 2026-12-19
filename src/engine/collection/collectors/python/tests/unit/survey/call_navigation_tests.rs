@@ -165,7 +165,16 @@ class View:
 ",
     )]);
     let found = survey_of(&tree, &["src"], "pkg", true);
-    let rows = found.source_call_candidates;
+    let rows: Vec<_> = found
+        .source_call_candidates
+        .into_iter()
+        .filter(|c| {
+            !matches!(
+                c.binding,
+                archkeel_facts::nested::NavigationBinding::Analyzer { .. }
+            )
+        })
+        .collect();
     assert_eq!(rows.len(), 1);
     assert_eq!(
         (&*rows[0].expression, &*rows[0].target),

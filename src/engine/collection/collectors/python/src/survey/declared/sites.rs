@@ -63,9 +63,7 @@ pub(crate) fn site_records(
         shadowed: Reader::shadowed(binders),
         writes: None,
     };
-    let (mut calls, mut references, mut dead_sites) = (Vec::new(), Vec::new(), HashSet::new());
-    let mut direct = Vec::new();
-    let mut launches = Vec::new();
+    let mut sites = Sites::default();
     let stable = stable_namespace && !binders.accesses_namespace;
     // At module scope keep local members and uncertain accesses through module bindings. The inventory counts
     // other top-level calls. A module has no enclosing function or hidden module imports.
@@ -102,7 +100,9 @@ pub(crate) fn site_records(
             .map(|s| scope::stored(s.node, &reader, &params))
             .unwrap_or_default();
         for (call, dead) in &uses.calls {
-            launches.extend(observe_launch(&reading, &mut reader, (call, *dead), stable));
+            sites
+                .launches
+                .extend(observe_launch(&reading, &mut reader, (call, *dead), stable));
             let target = match &*call.func {
                 Expr::Attribute(attr) if !dead => {
                     match reading.resolve_member(attr, stable, Access::Call) {
@@ -115,20 +115,22 @@ pub(crate) fn site_records(
                 _ => None,
             };
             let record = call_record(&mut reader, &reading, (call, *dead), &stored, target);
-            if *dead {
-                dead_sites.extend(record.evidence_ids.iter().map(|id| id.as_str().to_owned()));
-            } else if let (true, Expr::Name(name)) = (stable, call.func.as_ref()) {
-                direct.extend(reading.direct_call(name.id.as_str(), record.fact_id()));
+            if let (false, true, Expr::Name(name)) = (*dead, stable, call.func.as_ref()) {
+                sites
+                    .direct
+                    .extend(reading.direct_call(name.id.as_str(), record.fact_id()));
             }
-            calls.push(record);
+            sites.record_call(&module.rel, call, record, *dead);
         }
         if source.is_some() {
             for (name, _) in uses.names.iter().filter(|(_, dead)| !dead) {
-                references.extend(reference(&mut reader, &reading, name));
+                sites
+                    .references
+                    .extend(reference(&mut reader, &reading, name));
             }
         }
         for (attr, _) in attr_uses.attributes.iter().filter(|(_, dead)| !dead) {
-            references.extend(build_attribute_reference(
+            sites.references.extend(build_attribute_reference(
                 &mut reader,
                 &reading,
                 attr,
@@ -137,16 +139,12 @@ pub(crate) fn site_records(
             ));
         }
         if let Some(source) = source {
-            references.extend(annotations(&mut reader, &reading, source));
+            sites
+                .references
+                .extend(annotations(&mut reader, &reading, source));
         }
     }
-    Sites {
-        calls,
-        references,
-        dead: dead_sites,
-        direct,
-        launches,
-    }
+    sites
 }
 
 fn build_attribute_reference(

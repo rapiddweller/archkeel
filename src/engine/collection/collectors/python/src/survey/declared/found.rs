@@ -7,8 +7,12 @@
 use std::collections::{HashMap, HashSet};
 
 use archkeel_facts::envelope::{DirectCall, ProcessLaunch};
+use archkeel_facts::ids::FactId;
 use archkeel_facts::{CallFact, FactData, Record, ReferenceFact, SymbolFact};
 use ruff_python_ast::{Expr, StmtFunctionDef};
+
+use ruff_python_ast::ExprCall;
+use ruff_text_size::Ranged;
 
 /// A function or method with a record: the scope of its sites (AD-520).
 pub(crate) struct Source<'m> {
@@ -61,6 +65,8 @@ pub(super) fn top_level(record: &Record<SymbolFact>) -> bool {
 #[derive(Default)]
 pub(in crate::survey) struct Sites {
     pub calls: Vec<Record<CallFact>>,
+    pub call_spans: Vec<(String, usize, usize)>,
+    pub dead_calls: HashSet<FactId>,
     pub references: Vec<Record<ReferenceFact>>,
     pub dead: HashSet<String>,
     pub direct: Vec<DirectCall>,
@@ -70,11 +76,34 @@ pub(in crate::survey) struct Sites {
 pub(in crate::survey) struct CallIndex<'a> {
     pub(in crate::survey) sites: &'a Sites,
     pub(in crate::survey) by_evidence: HashMap<&'a str, &'a Record<CallFact>>,
+    pub(in crate::survey) by_span: HashMap<(&'a str, usize, usize), &'a Record<CallFact>>,
 }
 
 impl Sites {
+    pub(in crate::survey) fn record_call(
+        &mut self,
+        rel: &str,
+        call: &ExprCall,
+        record: Record<CallFact>,
+        dead: bool,
+    ) {
+        if dead {
+            self.dead
+                .extend(record.evidence_ids.iter().map(|id| id.as_str().to_owned()));
+            self.dead_calls.insert(record.fact_id().clone());
+        }
+        self.call_spans.push((
+            rel.to_owned(),
+            call.start().to_usize(),
+            call.end().to_usize(),
+        ));
+        self.calls.push(record);
+    }
+
     pub(in crate::survey) fn extend(&mut self, more: Self) {
         self.calls.extend(more.calls);
+        self.call_spans.extend(more.call_spans);
+        self.dead_calls.extend(more.dead_calls);
         self.references.extend(more.references);
         self.dead.extend(more.dead);
         self.direct.extend(more.direct);
@@ -87,9 +116,16 @@ impl Sites {
             .iter()
             .filter_map(|call| call.evidence_ids.first().map(|id| (id.as_str(), call)))
             .collect();
+        let by_span = self
+            .call_spans
+            .iter()
+            .zip(&self.calls)
+            .map(|((rel, start, end), call)| ((rel.as_str(), *start, *end), call))
+            .collect();
         CallIndex {
             sites: self,
             by_evidence,
+            by_span,
         }
     }
 }

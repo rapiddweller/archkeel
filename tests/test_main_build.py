@@ -178,7 +178,7 @@ def _assert_clean(hub: Hub, number: int, kept: tuple[int, ...] = (0,)) -> None:
     sha = hub.commits[number]
     names = hub.names()
     assert _wheels(hub) == set().union(*(_build_of(hub, n) for n in (number, *kept)))
-    assert len(_build_of(hub, number)) == 6
+    assert len(_build_of(hub, number)) == 5
     assert set(names) == {*_wheels(hub), build.SUMS, FOREIGN}
     sums = next(i for i in hub.assets.values() if i["name"] == build.SUMS)
     listed = dict(
@@ -279,18 +279,18 @@ def test_runs_that_finish_out_of_order_never_move_the_build_back(
     _assert_clean(hub, 3, (0,))
 
 
-def test_a_run_without_all_six_wheels_leaves_the_complete_set(
+def test_a_run_without_all_five_wheels_leaves_the_complete_set(
     hub: Hub, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # A failed platform job uploads no wheel, so the publisher gets five.
+    # A failed platform job uploads no wheel, so the publisher gets four.
     _publish(hub, monkeypatch, 1)
     before = (hub.names(), hub.body, hub.tag)
-    next((hub.root / "dist").glob("*win_amd64.whl")).unlink()
+    next((hub.root / "dist").glob("*macosx_11_0_arm64.whl")).unlink()
     for wheel in (hub.root / "dist").glob("*.whl"):
         wheel.rename(wheel.with_name(wheel.name.replace(hub.commits[1][:9], hub.commits[2][:9])))
     monkeypatch.setenv("BUILD_SHA", hub.commits[2])
     hub.calls.clear()
-    with pytest.raises(ValueError, match="six wheels"):
+    with pytest.raises(ValueError, match="five wheels"):
         build.main()
     assert hub.calls == [] and (hub.names(), hub.body, hub.tag) == before
 
@@ -316,7 +316,7 @@ def test_a_failure_at_any_step_keeps_a_usable_set_and_a_rerun_recovers(
         names = hub.names()
         new = {n for n in names if f"+g{hub.commits[2][:9]}" in n and n.endswith(".whl")}
         # The old set stays whole until the new set is public and checked.
-        assert old <= set(names) or len(new) == 6
+        assert old <= set(names) or len(new) == 5
         assert build.SUMS in names or build.SUMS + build.PREVIOUS in names
         assert {
             t for t in build.TAGS for n in _wheels(hub) if n.endswith(f"-{t}.whl")
@@ -391,7 +391,7 @@ def test_a_bad_candidate_is_refused_before_any_call(
     sha = hub.commits[1]
     dist = hub.root / "dist"
     dist.mkdir()
-    for tag in sorted(build.TAGS)[: 5 if damage == "missing" else 6]:
+    for tag in sorted(build.TAGS)[: 4 if damage == "missing" else 5]:
         version = f"5.0.0.dev1+g{'f' * 9}" if damage == "other commit" else None
         _wheel(dist, sha, tag, b"x", version)
     if damage == "other version":

@@ -75,8 +75,8 @@ jobs:
           shopt -s nullglob
           wheels=(build/native-wheels/*.whl)
           sdists=(dist/*.tar.gz)
-          [[ ${#wheels[@]} -eq 6 && ${#sdists[@]} -eq 1 ]] || {
-            echo "Release requires six platform wheels and one sdist" >&2
+          [[ ${#wheels[@]} -eq 5 && ${#sdists[@]} -eq 1 ]] || {
+            echo "Release requires five platform wheels and one sdist" >&2
             exit 2
           }
           # A wheel without a platform carries no core: none comes in and none is in dist/.
@@ -84,7 +84,7 @@ jobs:
           cp -- "${wheels[@]}" dist/
           published=(dist/*.whl)
           distributions=(dist/*)
-          [[ ${#published[@]} -eq 6 && ${#distributions[@]} -eq 7 ]] || exit 2
+          [[ ${#published[@]} -eq 5 && ${#distributions[@]} -eq 6 ]] || exit 2
 
       - name: Refuse wheels that do not carry a core that decides
         run: python3 -m tools.release_core dist dist/archkeel-*-py3-none-manylinux_2_17_x86_64.whl

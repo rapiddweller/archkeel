@@ -76,6 +76,11 @@ ra_ap_intern = "=0.0.372"
 ra_ap_paths = "=0.0.372"
 ra_ap_syntax = "=0.0.372"
 triomphe = "0.1.14"
+# AD-4408: ty 1.5.0 (astral-sh/ty commit 0942e1bcb2317ba81e6d109671fc8c5b3927ecea) uses ruff rev 650cd513d4cb3f50c2694b68a895e2a5e86854f1 for in-process Python call navigation.
+ty_ide = { git = "https://github.com/astral-sh/ruff", rev = "650cd513d4cb3f50c2694b68a895e2a5e86854f1" }
+ty_project = { git = "https://github.com/astral-sh/ruff", rev = "650cd513d4cb3f50c2694b68a895e2a5e86854f1" }
+ruff_db = { git = "https://github.com/astral-sh/ruff", rev = "650cd513d4cb3f50c2694b68a895e2a5e86854f1", default-features = false }
+ty_text_size = { package = "ruff_text_size", git = "https://github.com/astral-sh/ruff", rev = "650cd513d4cb3f50c2694b68a895e2a5e86854f1" }
 # AD-334: `pyproject.toml` as `tomllib` reads it (TOML 1.0); an invalid file is `metadata_invalid`.
 toml = { version = "=0.8.23", default-features = false, features = ["parse"] }
 

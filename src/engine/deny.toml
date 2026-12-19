@@ -154,6 +154,47 @@ allow = ["Unicode-3.0"]
 crate = "rustc_apfloat@=0.2.3"
 allow = ["Apache-2.0 WITH LLVM-exception"]
 
+# AD-4408: smallest license exceptions for transitive dependencies of ty 1.5.0 (ruff rev 650cd513d4cb3f50c2694b68a895e2a5e86854f1).
+[[licenses.exceptions]]
+crate = "colored@=3.1.1" # transitive UI coloring crate pulled by ruff_db/ty_project; permissive MPL-2.0
+allow = ["MPL-2.0"]
+
+[[licenses.exceptions]]
+crate = "inotify@=0.11.5" # Linux file-watching backend of notify (pulled by ty_project); permissive ISC
+allow = ["ISC"]
+
+[[licenses.exceptions]]
+crate = "inotify-sys@=0.1.8" # FFI bindings for inotify (pulled by notify/ty_project); permissive ISC
+allow = ["ISC"]
+
+[[licenses.exceptions]]
+crate = "matchit@=0.9.2" # glob/path matching crate pulled by ty_project; MIT AND BSD-3-Clause
+allow = ["BSD-3-Clause"]
+
+[[licenses.exceptions]]
+crate = "notify@=8.2.2" # file-watching crate required unconditionally by ty_project; CC0-1.0
+allow = ["CC0-1.0"]
+
+[[licenses.exceptions]]
+crate = "option-ext@=0.2.0" # transitive helper of directories/etcetera pulled by ty_project; MPL-2.0
+allow = ["MPL-2.0"]
+
+[[licenses.exceptions]]
+crate = "version-ranges@=0.1.3" # Python version specifier ranges used by ty_python_semantic; MPL-2.0
+allow = ["MPL-2.0"]
+
+[[licenses.exceptions]]
+crate = "zstd@=0.14.5" # compression crate pulled by ty_vendored typeshed archive; BSD-3-Clause
+allow = ["BSD-3-Clause"]
+
+[[licenses.exceptions]]
+crate = "zstd-safe@=8.4.0" # safe wrapper for zstd-sys pulled by zstd/ty_vendored; BSD-3-Clause
+allow = ["BSD-3-Clause"]
+
+[[licenses.exceptions]]
+crate = "zstd-sys@=2.2.0+zstd.1.6.0" # C zstd bindings pulled by zstd/ty_vendored; BSD-3-Clause AND BSD-2-Clause
+allow = ["BSD-3-Clause", "BSD-2-Clause"]
+
 [bans]
 multiple-versions = "deny"
 wildcards = "deny"
@@ -168,7 +209,7 @@ deny = [
     { crate = "curl-sys", reason = "network: the collector reads local files only" },
     { crate = "isahc", reason = "network: the collector reads local files only" },
     { crate = "socket2", reason = "network: the collector reads local files only" },
-    { crate = "mio", reason = "network: the collector reads local files only" },
+    { crate = "mio", wrappers = ["notify"], reason = "AD-4408: ty_project requires notify unconditionally, which pulls mio without its net feature" },
     { crate = "tokio", reason = "network and async runtime: the collector is synchronous" },
     { crate = "async-std", reason = "network and async runtime: the collector is synchronous" },
     { crate = "smol", reason = "network and async runtime: the collector is synchronous" },
@@ -189,9 +230,9 @@ deny = [
     { crate = "saphyr", wrappers = ["archkeel-dart-collector"], reason = "only the Dart collector parses pubspec YAML" },
     # AD-334: the Python parser and its tree. Only the Python collector uses them; the parser uses
     # the tree, and the helper crates of ruff use neither.
-    { crate = "ruff_python_parser", wrappers = ["archkeel-python-collector"], reason = "only a collector crate parses source" },
-    { crate = "ruff_python_ast", wrappers = ["archkeel-python-collector", "ruff_python_parser"], reason = "only a collector crate parses source" },
-    { crate = "ruff_python_trivia", wrappers = ["ruff_python_ast", "ruff_python_parser"], reason = "a part of the Python parser, not for a crate of the workspace" },
+    { crate = "ruff_python_parser", wrappers = ["archkeel-python-collector", "ruff_db", "ruff_python_codegen", "ty_ide", "ty_python_core", "ty_python_semantic"], reason = "only a collector crate parses source (expanded for ty 1.5.0 internals)" },
+    { crate = "ruff_python_ast", wrappers = ["archkeel-python-collector", "ruff_python_parser", "ruff_db", "ruff_python_codegen", "ruff_python_edits", "ruff_python_importer", "ruff_python_literal", "ruff_ranged_value", "ty_combine", "ty_ide", "ty_module_resolver", "ty_project", "ty_python_core", "ty_python_semantic", "ty_site_packages"], reason = "only a collector crate parses source (expanded for ty 1.5.0 internals)" },
+    { crate = "ruff_python_trivia", wrappers = ["ruff_python_ast", "ruff_python_parser", "ruff_db", "ruff_macros", "ruff_python_importer", "ty_ide", "ty_python_semantic", "ty_site_packages"], reason = "a part of the Python parser, not for a crate of the workspace (expanded for ty 1.5.0 internals)" },
     # AD-3245: only archkeel-store opens and writes persistent SQLite stores via bundled SQLite.
     { crate = "rusqlite", wrappers = ["archkeel-store"], reason = "only archkeel-store opens and writes SQLite stores" },
     { crate = "libsqlite3-sys", wrappers = ["rusqlite"], reason = "only rusqlite links bundled SQLite" },
@@ -213,11 +254,29 @@ skip = [
     { crate = "parking_lot_core@0.9.12", reason = "dashmap of rust-analyzer needs it" },
     { crate = "rustc-hash@1.1.0", reason = "rowan of rust-analyzer needs it" },
     { crate = "synstructure@0.13.2", reason = "a proc macro of ra-ap-rustc_type_ir needs it; it runs in the compiler only" },
+    # AD-4408: 17 duplicate versions required by pinned ty 1.5.0 (ruff rev 650cd513d4cb3f50c2694b68a895e2a5e86854f1).
+    { crate = "char_str@0.0.4", reason = "AD-4408: older char_str pulled alongside ty 1.5.0" },
+    { crate = "get-size-derive2@0.11.1", reason = "AD-4408: older get-size-derive2 pulled alongside ty 1.5.0" },
+    { crate = "get-size2@0.11.1", reason = "AD-4408: older get-size2 pulled alongside ty 1.5.0" },
+    { crate = "ruff_python_ast@0.0.21", reason = "AD-4408: collector parser pins 0.0.21 while ty 1.5.0 uses 0.0.24" },
+    { crate = "ruff_python_parser@0.0.21", reason = "AD-4408: collector parser pins 0.0.21 while ty 1.5.0 uses 0.0.24" },
+    { crate = "ruff_python_trivia@0.0.21", reason = "AD-4408: collector parser pins 0.0.21 while ty 1.5.0 uses 0.0.24" },
+    { crate = "ruff_source_file@0.0.21", reason = "AD-4408: collector parser pins 0.0.21 while ty 1.5.0 uses 0.0.24" },
+    { crate = "ruff_text_size@0.0.21", reason = "AD-4408: collector parser pins 0.0.21 while ty 1.5.0 uses 0.0.24" },
+    { crate = "ruff_unicode_names2@0.0.21", reason = "AD-4408: collector parser pins 0.0.21 while ty 1.5.0 uses 0.0.24" },
+    { crate = "ruff_unicode_names2_generator@0.0.21", reason = "AD-4408: collector parser pins 0.0.21 while ty 1.5.0 uses 0.0.24" },
+    { crate = "salsa@0.28.7", reason = "AD-4408: ra_ap uses salsa 0.28.7 while ty 1.5.0 uses 0.29.0" },
+    { crate = "salsa-macro-rules@0.28.7", reason = "AD-4408: ra_ap uses salsa-macro-rules 0.28.7 while ty 1.5.0 uses 0.29.0" },
+    { crate = "salsa-macros@0.28.7", reason = "AD-4408: ra_ap uses salsa-macros 0.28.7 while ty 1.5.0 uses 0.29.0" },
+    { crate = "serde_spanned@0.6.9", reason = "AD-4408: older serde_spanned pulled alongside toml 0.8.23" },
+    { crate = "toml@0.8.23", reason = "AD-4408: workspace pins toml 0.8.23 while ty 1.5.0 pulls toml 1.2.3" },
+    { crate = "toml_datetime@0.6.11", reason = "AD-4408: older toml_datetime pulled alongside toml 0.8.23" },
+    { crate = "winnow@0.7.15", reason = "AD-4408: older winnow pulled alongside winnow 1.0.5 in ty 1.5.0" },
 ]
 
 [sources]
-# crates.io only: no other registry and no Git dependency.
+# crates.io plus the single pinned astral-sh/ruff git repository for ty 1.5.0 (AD-4408).
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
-allow-git = []
+allow-git = ["https://github.com/astral-sh/ruff"]

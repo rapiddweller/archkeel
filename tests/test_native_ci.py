@@ -48,9 +48,9 @@ def test_a_release_adds_every_platform_wheel_of_full(tmp_path: Path) -> None:
     assert len(list((tmp_path / "dist").glob("*.tar.gz"))) == 1
 
 
-@pytest.mark.parametrize("wheels,sdists", [(n, 1) for n in range(8)] + [(6, 0), (6, 2)])
+@pytest.mark.parametrize("wheels,sdists", [(n, 1) for n in range(7)] + [(5, 0), (5, 2)])
 @pytest.mark.parametrize("pure", ["", "dist", "build/native-wheels"])
-def test_release_requires_exactly_six_platform_wheels_and_one_sdist(
+def test_release_requires_exactly_five_platform_wheels_and_one_sdist(
     tmp_path: Path, wheels: int, sdists: int, pure: str
 ) -> None:
     """A wheel without a platform carries no core (AD-436): it stops the step where it is."""
@@ -71,9 +71,9 @@ def test_release_requires_exactly_six_platform_wheels_and_one_sdist(
         capture_output=True,
         text=True,
     )
-    assert (result.returncode == 0) is (wheels == 6 and sdists == 1 and not pure)
+    assert (result.returncode == 0) is (wheels == 5 and sdists == 1 and not pure)
     if result.returncode == 0:
-        assert len(list((tmp_path / "dist").glob("*.whl"))) == 6
+        assert len(list((tmp_path / "dist").glob("*.whl"))) == 5
 
 
 def test_release_wheel_staging_does_not_dirty_the_checkout(tmp_path: Path) -> None:

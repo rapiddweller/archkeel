@@ -285,6 +285,53 @@ def test_an_sbom_without_license_or_checksum_is_a_clear_error(change: str, messa
         hook.cyclonedx(metadata, lock, VERSION)
 
 
+def test_the_sbom_carries_git_commit_identity_for_git_crates() -> None:
+    commit = "650cd513d4cb3f50c2694b68a895e2a5e86854f1"
+    git_source = f"git+https://github.com/astral-sh/ruff?rev={commit}#{commit}"
+    ty_ide = {
+        "id": f"{git_source} (ty_ide@0.0.0)",
+        "name": "ty_ide",
+        "version": "0.0.0",
+        "license": "MIT",
+        "source": git_source,
+    }
+    metadata = _metadata(
+        _crate(hook.BINARY, "0.0.0", "MIT", None),
+        ty_ide,
+        edges={hook.BINARY: [("ty_ide", None)]},
+    )
+    sbom = hook.cyclonedx(metadata, {}, "5.0.0")
+    expected_purl = (
+        f"pkg:cargo/ty_ide@0.0.0?vcs_url=git%2Bhttps://github.com/astral-sh/ruff%40{commit}"
+    )
+    assert sbom["components"] == [
+        {
+            "type": "library",
+            "bom-ref": expected_purl,
+            "name": "ty_ide",
+            "version": f"0.0.0+git.{commit}",
+            "purl": expected_purl,
+            "licenses": [{"expression": "MIT"}],
+            "hashes": [{"alg": "SHA-1", "content": commit}],
+            "externalReferences": [
+                {"type": "vcs", "url": f"https://github.com/astral-sh/ruff@{commit}"}
+            ],
+        }
+    ]
+    assert sbom["dependencies"] == [
+        {"ref": hook.BINARY, "dependsOn": [expected_purl]},
+        {"ref": expected_purl, "dependsOn": []},
+    ]
+    bad_git = {**ty_ide, "source": "git+https://github.com/astral-sh/ruff"}
+    bad_meta = _metadata(
+        _crate(hook.BINARY, "0.0.0", "MIT", None),
+        bad_git,
+        edges={hook.BINARY: [("ty_ide", None)]},
+    )
+    with pytest.raises(ValueError, match="ty_ide 0.0.0 has no commit SHA"):
+        hook.cyclonedx(bad_meta, {}, VERSION)
+
+
 def _tool(name: str) -> str:
     found = shutil.which(name)
     # A Rust toolchain is required only for changes in native/; CI always has one.

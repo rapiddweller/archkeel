@@ -64,24 +64,23 @@ fn consistent_members(meta: &Value, full: &Value, ids: &BTreeSet<&str>) -> bool 
         return false;
     }
     ids.iter().all(|id| {
-        let package = |value| {
-            let mut matching = array(value, "packages").filter(|p| text(p, "id") == Some(id));
-            let first = matching.next()?;
-            matching.next().is_none().then_some(first)
+        let pkg = |v| {
+            let mut m = array(v, "packages").filter(|p| text(p, "id") == Some(id));
+            m.next().filter(|_| m.next().is_none())
         };
-        let (Some(before), Some(after)) = (package(meta), package(full)) else {
+        let Some((b, a)) = pkg(meta).zip(pkg(full)) else {
             return false;
         };
-        ["name", "manifest_path"].iter().all(|key| {
-            text(before, key)
-                .is_some_and(|value| !value.is_empty() && text(after, key) == Some(value))
-        })
+        ["name", "manifest_path"]
+            .iter()
+            .all(|k| text(b, k).is_some_and(|v| !v.is_empty() && text(a, k) == Some(v)))
     })
 }
 
 fn real_dir(path: &str) -> Option<String> {
-    let canonical = std::fs::canonicalize(path).ok()?;
-    Some(canonical.to_string_lossy().replace('\\', "/"))
+    std::fs::canonicalize(path)
+        .ok()
+        .map(|c| c.to_string_lossy().replace('\\', "/"))
 }
 
 fn text<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
@@ -111,8 +110,23 @@ struct Pkg {
     declared: Vec<(String, bool)>,
 }
 
-fn packages(full: &Value, cx: &Cx) -> BTreeMap<String, Pkg> {
-    let names = cx.names;
+fn inside(file: &str, dir: &str) -> bool {
+    file == dir || file.starts_with(&format!("{dir}/"))
+}
+
+/// Whether `source` is a remote HTTPS Git dependency pinned to an exact 40-hex commit SHA.
+fn is_remote_pinned_git(source: &str) -> bool {
+    source
+        .strip_prefix("git+https://")
+        .and_then(|s| s.rsplit_once('#'))
+        .is_some_and(|(u, r)| {
+            !u.is_empty()
+                && r.len() == 40
+                && r.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        })
+}
+
+fn packages(full: &Value, root_dir: Option<&str>, cx: &Cx) -> BTreeMap<String, Pkg> {
     let mut found = BTreeMap::new();
     for package in array(full, "packages") {
         let Some(id) = text(package, "id") else {
@@ -120,37 +134,46 @@ fn packages(full: &Value, cx: &Cx) -> BTreeMap<String, Pkg> {
         };
         let dir =
             text(package, "manifest_path").and_then(|m| real_dir(Path::new(m).parent()?.to_str()?));
-        let kinds = array(package, "targets")
-            .flat_map(|t| array(t, "kind"))
-            .filter_map(Value::as_str);
         let features = package.get("features").and_then(Value::as_object);
         let runs_code = features.is_some_and(|f| !f.is_empty())
-            || kinds
-                .into_iter()
+            || array(package, "targets")
+                .flat_map(|t| array(t, "kind"))
+                .filter_map(Value::as_str)
                 .any(|k| k == "proc-macro" || k == "custom-build");
         let declared = array(package, "dependencies")
             .filter(|d| !cx.production || text(d, "kind") != Some("dev"))
             .filter_map(|d| {
                 Some((
                     text(d, "name")?.to_owned(),
-                    text(d, "path").is_some_and(|path| !path.is_empty()),
+                    text(d, "path").is_some_and(|p| !p.is_empty()),
                 ))
             })
             .collect();
-        let source = text(package, "source");
-        let named = text(package, "name").is_some_and(|n| names.contains(n));
+        let (source, name) = (text(package, "source"), text(package, "name"));
+        let named = name.is_some_and(|n| cx.names.contains(n));
         let git_copy = named && source.is_some_and(|s| s.starts_with("git+"));
-        // A path package and a git package are code that the scan does not read and that can include a member file.
-        let local = source.is_none_or(|s| s.starts_with("git+"));
-        let pkg = Pkg {
-            name: text(package, "name").map(str::to_owned),
-            dir,
-            local,
-            runs_code,
-            git_copy,
-            declared,
-        };
-        found.insert(id.to_owned(), pkg);
+        // AD-4408 / AD-1097: remote HTTPS Git pins outside the workspace act like registry deps,
+        // while `walk()` still inspects their dependency graph for downstream local/member edges.
+        let remote_pinned_git = !named
+            && name.is_some_and(|n| !n.is_empty())
+            && source.is_some_and(is_remote_pinned_git)
+            && root_dir.zip(dir.as_deref()).is_some_and(|(r, d)| {
+                !inside(d, r)
+                    && !inside(r, d)
+                    && !cx.dirs.keys().any(|m| inside(d, m) || inside(m, d))
+            });
+        let local = source.is_none_or(|s| s.starts_with("git+") && !remote_pinned_git);
+        found.insert(
+            id.to_owned(),
+            Pkg {
+                name: name.map(str::to_owned),
+                dir,
+                local,
+                runs_code,
+                git_copy,
+                declared,
+            },
+        );
     }
     found
 }
@@ -164,16 +187,18 @@ fn production_edge(dep: &Value) -> bool {
 }
 
 fn edges(full: &Value, production: bool) -> BTreeMap<&str, Vec<&str>> {
-    let nodes = full.pointer("/resolve/nodes").and_then(Value::as_array);
-    let mut found = BTreeMap::new();
-    for node in nodes.into_iter().flatten() {
-        let deps = array(node, "deps")
-            .filter(|d| !production || production_edge(d))
-            .filter_map(|d| text(d, "pkg"))
-            .collect();
-        found.insert(text(node, "id").unwrap_or_default(), deps);
-    }
-    found
+    full.pointer("/resolve/nodes")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .map(|node| {
+            let deps = array(node, "deps")
+                .filter(|d| !production || production_edge(d))
+                .filter_map(|d| text(d, "pkg"))
+                .collect();
+            (text(node, "id").unwrap_or_default(), deps)
+        })
+        .collect()
 }
 
 /// Every reachable Cargo node and dependency must have an unambiguous resolved identity.
@@ -182,51 +207,38 @@ fn reachable_complete<'a>(
     full: &'a Value,
     pkgs: &BTreeMap<String, Pkg>,
     production: bool,
-) -> bool {
-    let Some(nodes) = full.pointer("/resolve/nodes").and_then(Value::as_array) else {
-        return false;
-    };
-    let mut seen = BTreeSet::new();
-    let mut pending = vec![member];
+) -> Option<()> {
+    let nodes = full.pointer("/resolve/nodes")?.as_array()?;
+    let (mut seen, mut pending) = (BTreeSet::new(), vec![member]);
     while let Some(id) = pending.pop() {
         if !seen.insert(id) {
             continue;
         }
         let mut matching = nodes.iter().filter(|node| text(node, "id") == Some(id));
-        let Some(node) = matching.next() else {
-            return false;
-        };
-        if matching.next().is_some() {
-            return false;
-        }
-        let Some(deps) = node.get("deps").and_then(Value::as_array) else {
-            return false;
-        };
+        let node = matching.next().filter(|_| matching.next().is_none())?;
+        let deps = node.get("deps")?.as_array()?;
         for dep in deps.iter().filter(|d| !production || production_edge(d)) {
-            let Some(dep_id) = text(dep, "pkg") else {
-                return false;
-            };
-            if !pkgs
-                .get(dep_id)
-                .and_then(|pkg| pkg.name.as_deref())
-                .is_some_and(|name| !name.is_empty())
-            {
-                return false;
-            }
+            let dep_id = text(dep, "pkg")?;
+            pkgs.get(dep_id)?
+                .name
+                .as_deref()
+                .filter(|n| !n.is_empty())?;
             pending.push(dep_id);
         }
     }
-    true
+    Some(())
 }
 
 /// The graph analysis (point 1 and 2 above).
 fn by_graph(full: &Value, root: &Path, cx: &Cx) -> BTreeSet<String> {
-    let pkgs = packages(full, cx);
+    let root_dir = root.to_str().and_then(real_dir);
+    let pkgs = packages(full, root_dir.as_deref(), cx);
     let graph = edges(full, cx.production);
     // A workspace member that no scan root holds is code outside the scan: it is no member here.
     let scanned = |id: &&str| {
-        let dir = pkgs.get(*id).and_then(|p| p.dir.as_ref());
-        dir.is_some_and(|d| cx.dirs.contains_key(d))
+        pkgs.get(*id)
+            .and_then(|p| p.dir.as_ref())
+            .is_some_and(|d| cx.dirs.contains_key(d))
     };
     let members: BTreeSet<&str> = array(full, "workspace_members")
         .filter_map(Value::as_str)
@@ -239,8 +251,9 @@ fn by_graph(full: &Value, root: &Path, cx: &Cx) -> BTreeSet<String> {
             continue;
         };
         let (route, local) = walk(member, &members, &graph, &pkgs);
-        let complete = reachable_complete(member, full, &pkgs, cx.production);
+        let complete = reachable_complete(member, full, &pkgs, cx.production).is_some();
         // The resolved identity must prove that every matching dependency is a scanned member.
+        let deps = graph.get(member);
         let patched = pkgs[member].declared.iter().any(|(name, path)| {
             if *path || !cx.names.contains(name) {
                 return false;
@@ -249,31 +262,29 @@ fn by_graph(full: &Value, root: &Path, cx: &Cx) -> BTreeSet<String> {
                 || pkgs[member]
                     .declared
                     .iter()
-                    .filter(|(other, _)| other == name)
+                    .filter(|(o, _)| o == name)
                     .count()
                     != 1
-                || graph
-                    .get(member)
-                    .is_none_or(|deps| deps.iter().any(|id| !pkgs.contains_key(*id)))
             {
                 return true;
             }
-            let matches: Vec<_> = graph
-                .get(member)
-                .into_iter()
-                .flatten()
-                .filter(|id| {
-                    pkgs.get(**id).and_then(|pkg| pkg.name.as_deref()) == Some(name.as_str())
-                })
-                .collect();
-            matches.is_empty() || matches.iter().any(|id| !members.contains(**id))
+            let Some(deps) = deps else {
+                return true;
+            };
+            if deps.iter().any(|id| !pkgs.contains_key(*id)) {
+                return true;
+            }
+            let mut matches = deps
+                .iter()
+                .filter(|id| pkgs.get(**id).and_then(|p| p.name.as_deref()) == Some(name.as_str()));
+            matches.next().is_none_or(|first| {
+                !members.contains(*first) || matches.any(|id| !members.contains(*id))
+            })
         });
         if !complete || route || patched {
-            held.insert(dir.clone());
+            held.insert(dir);
         }
         outside.insert(member, local);
-        // The packages of `local` are decided below, together.
-        let _ = dir;
     }
     let local: BTreeSet<&str> = outside.values().flatten().copied().collect();
     let proven = proven_harmless(&local, &pkgs, root, cx);
@@ -296,7 +307,7 @@ fn walk<'a>(
 ) -> (bool, BTreeSet<&'a str>) {
     let (mut route, mut local) = (false, BTreeSet::new());
     let mut seen = BTreeSet::from([member]);
-    let mut stack: Vec<(&str, bool)> = graph
+    let mut stack: Vec<_> = graph
         .get(member)
         .into_iter()
         .flatten()
@@ -348,11 +359,10 @@ fn proven_harmless<'a>(
         .iter()
         .copied()
         .filter(|id| {
-            let read = |out: &Option<String>| {
+            outputs.iter().all(|out| {
                 out.as_ref()
                     .is_some_and(|o| reads_only_itself(id, o, pkgs, root, cx))
-            };
-            outputs.iter().all(read)
+            })
         })
         .collect();
     let _ = std::fs::remove_dir_all(&target);
@@ -370,7 +380,6 @@ fn reads_only_itself(
     let Some(own) = pkgs.get(id).and_then(|p| p.dir.as_deref()) else {
         return false;
     };
-    let inside = |file: &str, dir: &str| file == dir || file.starts_with(&format!("{dir}/"));
     let mut seen = false;
     for line in output
         .lines()
@@ -397,11 +406,10 @@ fn reads_only_itself(
 /// the one configuration that was built, so a crate with configuration-dependent code is not proven by it: a hit only
 /// holds, it never passes.
 fn has_cfg(file: &Path) -> bool {
-    let large = std::fs::metadata(file).is_ok_and(|m| m.len() > (4 << 20));
-    large
+    std::fs::metadata(file).is_ok_and(|m| m.len() > (4 << 20))
         || std::fs::read_to_string(file)
             .ok()
-            .is_none_or(|text| text.contains("cfg"))
+            .is_none_or(|t| t.contains("cfg"))
 }
 
 /// The files that the dep-info of one compiler artifact lists, as paths from the workspace root.
@@ -424,16 +432,15 @@ fn dep_info(artifact: &Value, root: &Path) -> Vec<PathBuf> {
 /// The files that a rustc dep-info lists: the prerequisites of each rule (the text after the colon), whatever their
 /// name. The outputs on the left of the colon are no inputs.
 fn listed_files(body: &str) -> impl Iterator<Item = String> + '_ {
-    let rules = body.lines().filter(|l| !l.starts_with('#'));
-    let prerequisites = rules.filter_map(|l| l.split_once(':').map(|(_, right)| right));
-    prerequisites.flat_map(|right| {
-        let escaped = right.replace("\\ ", "\u{1}");
-        let tokens: Vec<String> = escaped
-            .split_whitespace()
-            .map(|t| t.replace('\u{1}', " "))
-            .collect();
-        tokens
-    })
+    body.lines()
+        .filter(|l| !l.starts_with('#'))
+        .filter_map(|l| l.split_once(':').map(|(_, right)| right))
+        .flat_map(|r| {
+            r.replace("\\ ", "\u{1}")
+                .split_whitespace()
+                .map(|t| t.replace('\u{1}', " "))
+                .collect::<Vec<_>>()
+        })
 }
 
 /// The direct facts of `cargo metadata --no-deps` (point 3): each dependency that leads outside the members holds the
@@ -442,20 +449,18 @@ fn listed_files(body: &str) -> impl Iterator<Item = String> + '_ {
 fn by_direct_facts(meta: &Value, ids: &BTreeSet<&str>, cx: &Cx) -> BTreeSet<String> {
     let patched = patch_text(meta);
     let mut found = BTreeSet::new();
-    for package in array(meta, "packages") {
-        let id = text(package, "id").unwrap_or_default();
+    for package in
+        array(meta, "packages").filter(|p| ids.contains(text(p, "id").unwrap_or_default()))
+    {
         let dir =
             text(package, "manifest_path").and_then(|m| real_dir(Path::new(m).parent()?.to_str()?));
-        let (true, Some(dir)) = (ids.contains(id), dir) else {
-            continue;
-        };
-        if !cx.dirs.contains_key(&dir) {
-            continue;
-        }
-        if array(package, "dependencies").any(|d| {
+        let outside = |d: &Value| {
             (!cx.production || text(d, "kind") != Some("dev"))
                 && leads_outside(d, patched.as_deref(), cx)
-        }) {
+        };
+        if let Some(dir) =
+            dir.filter(|d| cx.dirs.contains_key(d) && array(package, "dependencies").any(outside))
+        {
             found.insert(dir);
         }
     }
@@ -467,26 +472,22 @@ fn leads_outside(dependency: &Value, patched: Option<&str>, cx: &Cx) -> bool {
     if let Some(path) = text(dependency, "path") {
         return real_dir(path).is_none_or(|dir| !cx.dirs.contains_key(&dir));
     }
-    // A backslash can write a name in an escape, so the text cannot rule a patch out.
+    // A backslash can write a name in an escape, so the text cannot rule a patch out; a git dep stays opaque.
     let named = |t: &str| t.contains('\\') || name.is_some_and(|n| t.contains(n));
-    // A git dependency is code that the scan does not read, whatever its name.
-    let git = text(dependency, "source").is_some_and(|s| s.starts_with("git+"));
-    git || (text(dependency, "source").is_some() && patched.is_some_and(named))
+    text(dependency, "source").is_some_and(|s| s.starts_with("git+") || patched.is_some_and(named))
 }
 
 /// The text of the manifests and configs that can hold a `[patch]` or `[replace]`: the workspace manifest and each
 /// `.cargo/config(.toml)` from the workspace root upwards. `None` when none of them can.
 fn patch_text(meta: &Value) -> Option<String> {
     let root = Path::new(text(meta, "workspace_root")?);
-    let mut files = vec![root.join("Cargo.toml")];
-    for dir in root.ancestors() {
-        files.extend([dir.join(".cargo/config.toml"), dir.join(".cargo/config")]);
-    }
-    let all: String = files
-        .iter()
+    let configs = root
+        .ancestors()
+        .flat_map(|d| [d.join(".cargo/config.toml"), d.join(".cargo/config")]);
+    let all: String = std::iter::once(root.join("Cargo.toml"))
+        .chain(configs)
         .filter_map(|f| std::fs::read_to_string(f).ok())
         .collect();
-    // A backslash can write the table name in an escape (`patch`), so such a text is kept too.
     ["patch", "replace", "\\"]
         .iter()
         .any(|k| all.contains(k))

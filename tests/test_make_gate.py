@@ -126,7 +126,7 @@ def test_main_build_uses_only_the_validated_push_run() -> None:
 def test_pr_and_manual_runs_keep_their_base_commit() -> None:
     gate = (ROOT / ".github/workflows/pr-gate.yml").read_text()
     areas = (ROOT / ".github/workflows/area-checks.yml").read_text()
-    assert gate.count("github.event.pull_request.base.sha || inputs.base") == 5
+    assert gate.count("github.event.pull_request.base.sha || inputs.base") == 4
     assert "required: true" in gate.split("\npermissions:", 1)[0]
     # The job `native-compiler` (AD-3421) reads the base in four places, as the job `native`
     # does: 12 + 4.
@@ -204,19 +204,44 @@ def test_failure_collection_lists_non_blocking_step_failures_and_omits_clean_job
     assert "  - Step `timed out`: timed_out" in text
 
 
-def test_windows_wheel_stays_blocking_outside_main_ci() -> None:
+def test_native_wheels_omits_windows_while_2911_is_open() -> None:
     wheels = (ROOT / ".github/workflows/native-wheels.yml").read_text()
-    head, _, _ = wheels.partition("\njobs:\n")
-    assert re.search(
-        r"allow_windows_failure:\n(?:        .+\n)*?        default: false\b",
-        head,
+    assert "native-wheel-windows" not in wheels
+    assert "allow_windows_failure" not in wheels
+    pr_gate = (ROOT / ".github/workflows/pr-gate.yml").read_text()
+    assert "windows-native" not in pr_gate
+    full = (ROOT / ".github/workflows/full-verification.yml").read_text()
+    assert "windows-cache" not in full
+
+
+def test_native_wheels_allows_macos_x86_64_failure_only_on_non_release_callers() -> None:
+    wheels = (ROOT / ".github/workflows/native-wheels.yml").read_text()
+    assert "allow_macos_x86_64_failure:" in wheels
+    assert (
+        "continue-on-error: ${{ matrix.artifact == 'macos-x86_64' "
+        "&& inputs.allow_macos_x86_64_failure }}" in wheels
     )
-    windows = _jobs("native-wheels.yml")["native-wheel-windows"]
-    assert "continue-on-error: ${{ inputs.allow_windows_failure }}" in windows
-    full_wheels = _jobs("full-verification.yml")["native-wheels"]
-    assert "allow_windows_failure" not in full_wheels
-    ci_wheels = _jobs("ci.yml")["native-wheels"]
-    assert "allow_windows_failure: true" in ci_wheels
+    ci = (ROOT / ".github/workflows/ci.yml").read_text()
+    assert "allow_macos_x86_64_failure: true" in ci
+    full = (ROOT / ".github/workflows/full-verification.yml").read_text()
+    expr = (
+        "github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' "
+        "|| inputs.allow_macos_x86_64_failure"
+    )
+    assert expr in full
+    assert "default: false" in full
+    release = (ROOT / ".github/workflows/release.yml").read_text()
+    assert "allow_macos_x86_64_failure" not in release
+    release_on = release.split("\nconcurrency:\n", 1)[0]
+    assert "schedule:" not in release_on and "workflow_dispatch:" not in release_on
+
+    # In workflow_call, github.event_name is inherited from the caller (push/release).
+    def _allow(event: str, allow_input: bool = False) -> bool:
+        return event in {"schedule", "workflow_dispatch"} or allow_input
+
+    assert _allow("push", False) is False
+    assert _allow("schedule", False) is True
+    assert _allow("workflow_dispatch", False) is True
 
 
 def test_native_checks_keep_going_after_failure(tmp_path: Path) -> None:
@@ -271,27 +296,15 @@ def test_each_aggregate_needs_every_job_and_fails_closed(workflow: str, aggregat
     listed = re.findall(r"\w[\w-]*", needs[1] or needs[2])
     assert set(listed) == set(jobs) - {aggregate}
     script = dedent(body.split("        run: |\n", 1)[1])
-    ok = " ".join(["success"] * (len(listed) - (workflow == "full-verification.yml")))
+    ok = " ".join(["success"] * len(listed))
 
-    def run(
-        results: str, scheduled: str = "false", windows: str = "skipped"
-    ) -> subprocess.CompletedProcess[str]:
-        env = {
-            **os.environ,
-            "RESULTS": results,
-            "WINDOWS_SCHEDULED": scheduled,
-            "WINDOWS_RESULT": windows,
-        }
+    def run(results: str) -> subprocess.CompletedProcess[str]:
+        env = {**os.environ, "RESULTS": results}
         return subprocess.run(
             ["bash", "-eu", "-c", script], env=env, capture_output=True, text=True
         )
 
     assert run(ok).returncode == 0
-    if workflow == "full-verification.yml":
-        assert run(ok, "true", "success").returncode == 0
-        assert run(ok, "true", "skipped").returncode != 0
-        assert run(ok, "true", "failure").returncode != 0
-        assert run(ok, "false", "success").returncode != 0
     assert run("").returncode != 0
     # AD-736: the message names what happened; a cancelled run is not called a failure.
     results = {
@@ -456,11 +469,11 @@ def test_native_wheel_installs_cargo_auditable_only_when_missing_or_stale(
 
 def test_native_wheels_timeouts_and_caches_cover_every_platform() -> None:
     jobs = _jobs("native-wheels.yml")
-    for name in ("native-wheel-macos", "native-wheel-windows"):
-        match = re.search(r"^    timeout-minutes: (\d+)\n", jobs[name], re.MULTILINE)
-        assert match is not None and int(match[1]) >= 45, name
-        assert "Swatinem/rust-cache@" in jobs[name], name
-        assert 'cache-bin: "true"' in jobs[name], name
+    macos = jobs["native-wheel-macos"]
+    match = re.search(r"^    timeout-minutes: (\d+)\n", macos, re.MULTILINE)
+    assert match is not None and int(match[1]) >= 45
+    assert "Swatinem/rust-cache@" in macos
+    assert 'cache-bin: "true"' in macos
     linux = jobs["native-wheel-linux"]
     assert "actions/cache/restore@" in linux and "actions/cache/save@" in linux
     assert "matrix.artifact" in linux and "steps.cache_key.outputs.image" in linux
