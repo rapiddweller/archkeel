@@ -87,7 +87,7 @@ jobs:
       - name: Check generated Studio modules and bundle
         if: ${{ !inputs.full_suite && !inputs.run_studio_check }}
         run: |
-          npm ci --prefix src/studio --ignore-scripts --no-audit --no-fund
+          make studio-ui-install
           uv run --locked python tools/studio_ui.py --check
 
       - name: Build compiler facts driver
@@ -211,6 +211,10 @@ jobs:
       - name: Build Studio assets
         if: matrix.area == 'CLI and core' || matrix.area == 'native collectors' || matrix.area == 'reports'
         run: make studio-ui-generate
+
+      - name: Check Studio types and generated modules
+        if: ${{ !inputs.full_suite && matrix.area == 'reports' }}
+        run: make studio-ui-check
 
       - name: Run area tests
         env:

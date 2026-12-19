@@ -167,6 +167,10 @@ jobs:
     name: Publish the latest main build
     needs: [wheels]
     if: github.ref == 'refs/heads/main'
+    # Serialize publications across main.yml and main-build.yml without cancelling an active promotion.
+    concurrency:
+      group: main-build-publish-${{ github.ref }}
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

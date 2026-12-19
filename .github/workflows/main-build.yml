@@ -56,7 +56,7 @@ jobs:
     needs: validate
     # Serialize publications without cancelling an active promotion.
     concurrency:
-      group: main-build-publish-refs/heads/main
+      group: main-build-publish-${{ github.ref }}
       cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 30

@@ -79,13 +79,13 @@ def test_every_concurrency_group_follows_the_standard() -> None:
             assert top is None
             assert own == {
                 "validate": None,
-                "publish": ("main-build-publish-refs/heads/main", "false"),
+                "publish": ("main-build-publish-${{ github.ref }}", "false"),
             }
         elif re.search(
             r"^  (push|pull_request|merge_group|workflow_dispatch|schedule):", head, re.MULTILINE
         ):
             assert top is not None, path.name
-            assert not any(own.values()), path.name
+            assert all(v is None for j, v in own.items() if not j.startswith("publish")), path.name
             group, cancel = top
             # Without the ref, runs of other branches replace each other (main runs 50051319383,
             # 50057809027 and 50059448234). Without the event, a dispatch cancels a push run.
@@ -109,7 +109,8 @@ def test_every_concurrency_group_follows_the_standard() -> None:
             if not job.startswith("publish"):
                 continue
             # A publication never cancels: no group of its own and no workflow group cancels it.
-            assert own[job] is None or own[job][1] == "false", (path.name, job)
+            pub = own[job]
+            assert pub is None or (pub[1] == "false" and "github.ref" in pub[0]), (path.name, job)
             assert "always()" not in body and "cancelled()" not in body, (path.name, job)
             if top is None or top[1] == "false":
                 continue
