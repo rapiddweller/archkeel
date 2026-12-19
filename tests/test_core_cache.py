@@ -36,15 +36,23 @@ def _fake_cargo(tmp_path: Path, succeed: bool = True) -> dict[str, str]:
 
 
 def _make_core(
-    tmp_path: Path, env: dict[str, str], tree: str | None, source: str = "cache"
+    tmp_path: Path,
+    env: dict[str, str],
+    tree: str | None,
+    source: str = "cache",
+    require_prebuilt: str | None = None,
 ) -> subprocess.CompletedProcess:
     (tmp_path / "src" / "engine").mkdir(parents=True, exist_ok=True)
     env = {
-        k: v for k, v in env.items() if k not in ("ARCHKEEL_NATIVE_TREE", "ARCHKEEL_CORE_SOURCE")
+        k: v
+        for k, v in env.items()
+        if k not in ("ARCHKEEL_NATIVE_TREE", "ARCHKEEL_CORE_SOURCE", "ARCHKEEL_REQUIRE_PREBUILT")
     }
     env["ARCHKEEL_CORE_SOURCE"] = source
     if tree is not None:
         env["ARCHKEEL_NATIVE_TREE"] = tree
+    if require_prebuilt is not None:
+        env["ARCHKEEL_REQUIRE_PREBUILT"] = require_prebuilt
     return subprocess.run(
         ["make", "-s", "-f", str(ROOT / "Makefile"), "core"],
         cwd=tmp_path,
@@ -79,6 +87,91 @@ def test_make_core_reuses_a_core_only_with_the_stamp_of_its_tree(tmp_path: Path)
     failing = _fake_cargo(tmp_path, succeed=False)
     assert _make_core(tmp_path, failing, "tree-c").returncode != 0
     assert not stamp.exists()
+
+
+def test_make_core_with_require_prebuilt_fails_fast_without_cargo(tmp_path: Path) -> None:
+    """C1: with ARCHKEEL_REQUIRE_PREBUILT=1, `make core` never invokes cargo build."""
+    env = _fake_cargo(tmp_path)
+    calls = tmp_path / "cargo.log"
+    release_dir = tmp_path / "src/engine/target/release"
+    binary = release_dir / "archkeel-core"
+    stamp = release_dir / "archkeel-core.tree"
+
+    missing = _make_core(tmp_path, env, "tree-a", require_prebuilt="1")
+    assert missing.returncode != 0
+    assert "missing or not executable" in missing.stderr
+    assert "refusing to invoke cargo build" in missing.stderr
+    assert not calls.exists()
+
+    release_dir.mkdir(parents=True, exist_ok=True)
+    binary.write_text('#!/bin/sh\ntest "$1" = --check-build-tree || exit 1\n')
+    binary.chmod(0o644)
+    stamp.write_text("tree-a\n")
+    not_exec = _make_core(tmp_path, env, "tree-a", require_prebuilt="1")
+    assert not_exec.returncode != 0
+    assert "missing or not executable" in not_exec.stderr
+    assert not calls.exists()
+
+    binary.chmod(0o755)
+    stamp.write_text("tree-other\n")
+    stale_stamp = _make_core(tmp_path, env, "tree-a", require_prebuilt="1")
+    assert stale_stamp.returncode != 0
+    assert "stamp" in stale_stamp.stderr and "tree-a" in stale_stamp.stderr
+    assert "refusing to invoke cargo build" in stale_stamp.stderr
+    assert not calls.exists()
+
+    stamp.write_text("tree-a\n")
+    binary.write_text("#!/bin/sh\nexit 1\n")
+    binary.chmod(0o755)
+    bad_tree = _make_core(tmp_path, env, "tree-a", require_prebuilt="1")
+    assert bad_tree.returncode != 0
+    assert "failed build-tree check" in bad_tree.stderr
+    assert "refusing to invoke cargo build" in bad_tree.stderr
+    assert not calls.exists()
+
+    binary.write_text('#!/bin/sh\ntest "$1" = --check-build-tree || exit 1\n')
+    binary.chmod(0o755)
+    ok = _make_core(tmp_path, env, "tree-a", source="build", require_prebuilt="1")
+    assert ok.returncode == 0, ok.stderr
+    assert "is used" in ok.stdout
+    assert not calls.exists()
+
+
+def test_make_runner_tests_with_require_prebuilt_fails_fast_without_cargo(tmp_path: Path) -> None:
+    """C1: with ARCHKEEL_REQUIRE_PREBUILT=1, `make runner-tests` never invokes cargo test."""
+    env = _fake_cargo(tmp_path)
+    calls = tmp_path / "cargo.log"
+    env["ARCHKEEL_REQUIRE_PREBUILT"] = "1"
+    missing = subprocess.run(
+        ["make", "-s", "-f", str(ROOT / "Makefile"), "runner-tests"],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    assert missing.returncode != 0
+    assert "missing or not executable" in missing.stderr
+    assert "refusing to invoke cargo test" in missing.stderr
+    assert not calls.exists()
+
+    binary = tmp_path / "src/engine/target/release/archkeel-runner-tests"
+    binary.parent.mkdir(parents=True, exist_ok=True)
+    binary.write_text("#!/bin/sh\nexit 0\n")
+    binary.chmod(0o755)
+    present = subprocess.run(
+        ["make", "-s", "-f", str(ROOT / "Makefile"), "runner-tests"],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    assert present.returncode == 0, present.stderr
+    assert "is used" in present.stdout
+    assert not calls.exists()
 
 
 def test_a_matching_cache_stamp_does_not_hide_a_stale_core(tmp_path: Path) -> None:
@@ -221,7 +314,8 @@ def test_make_core_defaults_to_gate_profile_and_allows_release_override(
     env = {
         k: v
         for k, v in os.environ.items()
-        if not k.startswith("CARGO_PROFILE_RELEASE_") and k != "ARCHKEEL_CORE_PROFILE"
+        if not k.startswith("CARGO_PROFILE_RELEASE_")
+        and k not in ("ARCHKEEL_CORE_PROFILE", "ARCHKEEL_REQUIRE_PREBUILT")
     }
     env["PATH"] = f"{bin_dir}:{env['PATH']}"
     env["MAKEFLAGS"] = ""

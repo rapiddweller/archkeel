@@ -12,7 +12,7 @@ export CARGO_TERM_PROGRESS_WHEN := never
 export CARGO_TERM_QUIET := true
 endif
 
-.PHONY: native-test-compiler type-reach-setup gate full-test ci ci-check ci-core-check ci-pr-check ci-pr-static decision-index fast-test pr-native-lint pr-gate pr-gate-report pr-precheck pr-selected-test ci-artifacts-clean check test typescript-compiler-check lint typecheck flutter-demo-check compass-pinned-build plugin plugin-release build sdist smoke release-check studio-ui-install studio-typecheck studio-ui-generate studio-ui-check studio-ui-assets core core-run native-check native-test native-fmt native-driver-fmt native-clippy native-clippy-min native-clippy-features native-deny self-check self-check-run native-report rustc-facts-e2e rustc-facts-clippy native-tools cargo-deny-install cargo-auditable-install native-wheel report-gallery
+.PHONY: native-test-compiler type-reach-setup gate full-test ci ci-check ci-core-check ci-pr-check ci-pr-static decision-index fast-test pr-native-lint pr-gate pr-gate-report pr-precheck pr-selected-test ci-artifacts-clean check test typescript-compiler-check lint typecheck flutter-demo-check compass-pinned-build plugin plugin-release build sdist smoke release-check studio-ui-install studio-typecheck studio-ui-generate studio-ui-check studio-ui-assets core core-run runner-tests native-check native-test native-fmt native-driver-fmt native-clippy native-clippy-min native-clippy-features native-deny self-check self-check-run native-report rustc-facts-e2e rustc-facts-clippy native-tools cargo-deny-install cargo-auditable-install native-wheel report-gallery
 
 # These stages consume the previous stage's success, even with make -j.
 .NOTPARALLEL: gate full-test release-check ci ci-check ci-core-check ci-pr-check ci-pr-static pr-gate schemas
@@ -96,7 +96,7 @@ decision-index:
 FAST_TEST = ARCHKEEL_REQUIRE_PREBUILT=1 $(UV) run --locked python -m pytest -n 4 --dist=loadgroup --max-worker-restart=0 \
 	-q --tb=short -rfEs --durations=10 --junitxml=test-artifacts/pytest/fast.xml
 
-fast-test: core
+fast-test: core runner-tests
 	$(FAST_TEST) -m 'not native_wheel and not slow' $(if $(AREA),--area="$(AREA)",)
 
 
@@ -247,6 +247,8 @@ CORE_PROFILE_ENV := $(if $(filter gate,$(ARCHKEEL_CORE_PROFILE)),CARGO_PROFILE_R
 # AD-732, AD-736: with ARCHKEEL_CORE_SOURCE=cache (CI restored the core from its cache) and
 # ARCHKEEL_NATIVE_TREE (the hash of the native tree) the core is reused only when the stamp next to the
 # binary names that tree. The core must also carry the checkout's digest.
+# With ARCHKEEL_REQUIRE_PREBUILT set (CI jobs that download the prebuilt core artifact), a missing,
+# non-executable, mismatched-stamp, or stale binary fails immediately and never invokes cargo build.
 # A cache miss builds, checks and then stamps the binary. Retry once if Cargo reused a stale build.
 # A shared machine can bound heavy builds: when ARCHKEEL_HEAVY_LOCK names a command (for example a slot lock),
 # `core` and `self-check` each take a slot for their own work. The child sees the lock variable empty.
@@ -260,7 +262,18 @@ core-run:
 	@core=src/engine/target/release/archkeel-core$(if $(filter Windows_NT,$(OS)),.exe); \
 	stamp=src/engine/target/release/archkeel-core.tree; tree="$$ARCHKEEL_NATIVE_TREE"; \
 	build_core() { (cd src/engine && $(CORE_PROFILE_ENV) cargo build --locked --release -p archkeel-core); }; \
-	if [ "$$ARCHKEEL_CORE_SOURCE" = cache ] && [ -n "$$tree" ] && [ -x "$$core" ] && [ "$$(cat "$$stamp" 2>/dev/null)" = "$$tree" ] && "$$core" --check-build-tree src/engine; then \
+	if [ -n "$$ARCHKEEL_REQUIRE_PREBUILT" ]; then \
+		if [ ! -x "$$core" ]; then \
+			echo "core: prebuilt core is missing or not executable at $$core (ARCHKEEL_REQUIRE_PREBUILT=$$ARCHKEEL_REQUIRE_PREBUILT); refusing to invoke cargo build" >&2; exit 1; \
+		fi; \
+		if [ -n "$$tree" ] && [ "$$(cat "$$stamp" 2>/dev/null)" != "$$tree" ]; then \
+			echo "core: prebuilt core stamp at $$stamp does not match native tree $$tree (ARCHKEEL_REQUIRE_PREBUILT=$$ARCHKEEL_REQUIRE_PREBUILT); refusing to invoke cargo build" >&2; exit 1; \
+		fi; \
+		if ! "$$core" --check-build-tree src/engine; then \
+			echo "core: prebuilt core at $$core failed build-tree check (ARCHKEEL_REQUIRE_PREBUILT=$$ARCHKEEL_REQUIRE_PREBUILT); refusing to invoke cargo build" >&2; exit 1; \
+		fi; \
+		echo "core: the release core$${tree:+ of tree $$tree} is used (AD-732)"; \
+	elif [ "$$ARCHKEEL_CORE_SOURCE" = cache ] && [ -n "$$tree" ] && [ -x "$$core" ] && [ "$$(cat "$$stamp" 2>/dev/null)" = "$$tree" ] && "$$core" --check-build-tree src/engine; then \
 		echo "core: the release core of tree $$tree is used (AD-732)"; \
 	else \
 		rm -f "$$stamp" && build_core || exit $$?; \
@@ -268,6 +281,21 @@ core-run:
 			ARCHKEEL_REFRESH_BUILD_TREE=1 build_core && "$$core" --check-build-tree src/engine || exit $$?; \
 		fi; \
 		[ -z "$$tree" ] || echo "$$tree" > "$$stamp"; \
+	fi
+
+# C1: build the archkeel-runner unit-test binary alongside the gate core so `area-checks`
+# runs `measure_scan_input_from_public_corpus_roots` without invoking `cargo test` inside pytest.
+runner-tests:
+	@out=src/engine/target/release/archkeel-runner-tests$(if $(filter Windows_NT,$(OS)),.exe); \
+	if [ -n "$$ARCHKEEL_REQUIRE_PREBUILT" ]; then \
+		if [ ! -x "$$out" ]; then \
+			echo "runner-tests: prebuilt binary is missing or not executable at $$out (ARCHKEEL_REQUIRE_PREBUILT=$$ARCHKEEL_REQUIRE_PREBUILT); refusing to invoke cargo test" >&2; exit 1; \
+		fi; \
+		echo "runner-tests: the prebuilt runner test binary is used"; \
+	else \
+		exe="$$(cd src/engine && $(CORE_PROFILE_ENV) cargo test --locked --release --no-run -p archkeel-runner --lib --message-format=json \
+			| python3 -c 'import json, sys; exes = [m["executable"] for line in sys.stdin if (m := json.loads(line)).get("reason") == "compiler-artifact" and m.get("target", {}).get("name") == "archkeel_runner" and "lib" in m.get("target", {}).get("kind", []) and m.get("profile", {}).get("test") and m.get("executable")]; assert len(exes) == 1, exes; print(exes[0])')" || exit $$?; \
+		mkdir -p "$$(dirname "$$out")" && cp "$$exe" "$$out" && chmod +x "$$out"; \
 	fi
 
 # AD-1130: `src/engine/archkeel.toml` asks for compiler type reach, which runs cargo and the build scripts of the

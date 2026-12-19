@@ -483,10 +483,54 @@ def test_native_wheels_timeouts_and_caches_cover_every_platform() -> None:
     )
     areas = _jobs("area-checks.yml")["tests"]
     assert "matrix.area == 'reports'" in areas and "make studio-ui-check" in areas
-    for step in (
-        "- name: Hash the native tree",
-        "- name: Restore the core of main for this native tree",
-        "- name: Restore the Rust build cache of main",
+    download = areas.split("- name: Download the prebuilt core", 1)[1].split("\n      - name: ", 1)[
+        0
+    ]
+    assert "actions/download-artifact@" in download
+    assert "name: ${{ inputs.core_artifact }}" in download
+    assert "path: src/engine/target" in download
+    assert "if: steps.select.outputs.selected == 'run'" in download
+    assert (
+        "chmod +x src/engine/target/release/archkeel-core "
+        "src/engine/target/release/archkeel-runner-tests" in areas
+    )
+    assert 'ARCHKEEL_REQUIRE_PREBUILT: "1"' in areas
+    assert "Restore the core of main" not in areas
+    assert "Restore the Rust build cache" not in areas
+
+
+def test_build_core_runs_once_and_downstream_jobs_download_it() -> None:
+    """C1: pr-gate.yml and ci.yml build archkeel-core once and share it as an artifact."""
+    for workflow, consumer, wheel_job, aggregate in (
+        ("pr-gate.yml", "base", "wheel-e2e", "pr-gate"),
+        ("ci.yml", "lint", "native-wheels", "check"),
     ):
-        cond = areas.split(step, 1)[1].split("if: ", 1)[1].split("\n", 1)[0]
-        assert "matrix.area == 'collectors'" in cond, (step, cond)
+        jobs = _jobs(workflow)
+        builder = jobs["build-core"]
+        assert "name: prebuilt-core-gate" in builder
+        assert "retention-days: 1" in builder
+        assert "if-no-files-found: error" in builder
+        assert "make runner-tests" in builder
+        for rel in (
+            "src/engine/target/CACHEDIR.TAG",
+            "src/engine/target/release/archkeel-core",
+            "src/engine/target/release/archkeel-core.tree",
+            "src/engine/target/release/archkeel-runner-tests",
+        ):
+            assert rel in builder, (workflow, rel)
+        assert "needs: [build-core]" in jobs[consumer]
+        assert "needs: [build-core]" in jobs["area-checks"]
+        assert "needs:" not in jobs[wheel_job]
+        assert f"needs: [build-core, {consumer}, area-checks, {wheel_job}]" in jobs[aggregate]
+        assert "actions/download-artifact@" in jobs[consumer]
+        assert "path: src/engine/target" in jobs[consumer]
+        assert (
+            "chmod +x src/engine/target/release/archkeel-core "
+            "src/engine/target/release/archkeel-runner-tests" in jobs[consumer]
+        )
+        assert 'ARCHKEEL_REQUIRE_PREBUILT: "1"' in jobs[consumer]
+        assert "actions/cache/restore@" in jobs[consumer]
+        assert "core-gate-" not in jobs[consumer]
+        assert "rust-gate-" not in jobs[consumer]
+        assert "core_artifact: ${{ needs.build-core.outputs.core_artifact }}" in jobs["area-checks"]
+        assert "native_tree: ${{ needs.build-core.outputs.native_tree }}" in jobs["area-checks"]

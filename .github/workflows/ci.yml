@@ -21,8 +21,119 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # C1: build the gate-profile core once per run and share it as an artifact so no downstream job rebuilds it.
+  build-core:
+    name: Build core
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      native_tree: ${{ steps.native.outputs.hash }}
+      core_artifact: prebuilt-core-gate
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      # The hash is taken right after the checkout, before any build writes into src/engine/.
+      - name: Hash the native tree
+        id: native
+        run: echo "hash=${{ hashFiles('src/engine/**', '!src/engine/target/**', 'tools/rustc-facts/**', '!tools/rustc-facts/target/**', 'data/archkeel-source-suffixes.txt', 'data/archkeel-python-tests.txt', '!**/__pycache__/**') }}" >> "$GITHUB_OUTPUT"
+
+      - name: Install the pinned Rust toolchain
+        working-directory: src/engine
+        run: rustup toolchain install
+
+      # AD-674: reuse the cached core when the native tree is unchanged; otherwise restore main's target cache and build once.
+      - name: Restore the core of main for this native tree
+        id: core
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            src/engine/target/CACHEDIR.TAG
+            src/engine/target/release/archkeel-core
+            src/engine/target/release/archkeel-core.tree
+            src/engine/target/release/archkeel-runner-tests
+          key: core-gate-${{ runner.os }}-${{ steps.native.outputs.hash }}
+
+      - name: Check whether both prebuilt binaries were restored
+        id: prebuilt
+        run: |
+          if [ "${{ steps.core.outputs.cache-hit }}" = "true" ] && [ -x src/engine/target/release/archkeel-runner-tests ]; then
+            echo "hit=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "hit=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Restore the Rust build cache of main
+        if: steps.prebuilt.outputs.hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src/engine/target
+          key: rust-gate-main-${{ runner.os }}-${{ hashFiles('src/engine/Cargo.lock', 'src/engine/rust-toolchain.toml') }}-${{ github.sha }}
+          restore-keys: |
+            rust-gate-main-${{ runner.os }}-${{ hashFiles('src/engine/Cargo.lock', 'src/engine/rust-toolchain.toml') }}-
+
+      # AD-732: the core is built in its own step and saved only after it succeeded.
+      - name: Build the core
+        id: build
+        env:
+          ARCHKEEL_NATIVE_TREE: ${{ steps.native.outputs.hash }}
+          ARCHKEEL_CORE_SOURCE: ${{ steps.core.outputs.cache-hit == 'true' && 'cache' || 'build' }}
+        run: make core
+
+      - name: Build the runner test binary
+        id: runner_tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          if [ "${{ steps.prebuilt.outputs.hit }}" = "true" ]; then
+            echo "runner-tests: cached binary is used"
+          else
+            make runner-tests
+          fi
+
+      - name: Upload the prebuilt core
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.runner_tests.outcome == 'success' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: prebuilt-core-gate
+          path: |
+            src/engine/target/CACHEDIR.TAG
+            src/engine/target/release/archkeel-core
+            src/engine/target/release/archkeel-core.tree
+            src/engine/target/release/archkeel-runner-tests
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Save the Rust build cache
+        if: ${{ !cancelled() && steps.prebuilt.outputs.hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src/engine/target
+          key: rust-gate-main-${{ runner.os }}-${{ hashFiles('src/engine/Cargo.lock', 'src/engine/rust-toolchain.toml') }}-${{ github.sha }}
+
+      # AD-674: a PR gate whose src/engine/ tree is the same downloads this core and builds nothing.
+      - name: Save the core for this native tree
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.runner_tests.outcome == 'success' && steps.core.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            src/engine/target/CACHEDIR.TAG
+            src/engine/target/release/archkeel-core
+            src/engine/target/release/archkeel-core.tree
+            src/engine/target/release/archkeel-runner-tests
+          key: core-gate-${{ runner.os }}-${{ steps.native.outputs.hash }}
+
   lint:
     name: Lint, types and architecture
+    needs: [build-core]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -33,11 +144,6 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-
-      # The hash is taken right after the checkout, before any build writes into src/engine/.
-      - name: Hash the native tree
-        id: native
-        run: echo "hash=${{ hashFiles('src/engine/**', '!src/engine/target/**', 'tools/rustc-facts/**', '!tools/rustc-facts/target/**', 'data/archkeel-source-suffixes.txt', 'data/archkeel-python-tests.txt', '!**/__pycache__/**') }}" >> "$GITHUB_OUTPUT"
 
       - name: Install Node
         uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
@@ -61,16 +167,14 @@ jobs:
       - name: Install the pinned Rust toolchain once, before any parallel step
         run: make type-reach-setup
 
-      - name: Restore the Rust build cache of main
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Download the prebuilt core
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            src/engine/target
-          key: rust-gate-main-${{ runner.os }}-${{ hashFiles('src/engine/Cargo.lock', 'src/engine/rust-toolchain.toml') }}-${{ github.sha }}
-          restore-keys: |
-            rust-gate-main-${{ runner.os }}-${{ hashFiles('src/engine/Cargo.lock', 'src/engine/rust-toolchain.toml') }}-
+          name: ${{ needs.build-core.outputs.core_artifact }}
+          path: src/engine/target
+
+      - name: Make the prebuilt core executable
+        run: chmod +x src/engine/target/release/archkeel-core src/engine/target/release/archkeel-runner-tests
 
       # AD-2130: the dependency cache stays warm when the driver source changes.
       - name: Restore the compiler facts work of main
@@ -83,13 +187,6 @@ jobs:
             rustc-facts-main-${{ runner.os }}-deps-
             rustc-facts-main-${{ runner.os }}-
 
-      # AD-732: the core is built in its own step and saved only after it succeeded.
-      - name: Build the core
-        id: build
-        env:
-          ARCHKEEL_NATIVE_TREE: ${{ steps.native.outputs.hash }}
-        run: make core
-
       - name: Check architecture, format, lint and Python types
         if: ${{ !cancelled() }}
         run: |
@@ -98,19 +195,17 @@ jobs:
           make -k ci-pr-static 2>&1 | tee test-artifacts/verification/static.log
 
       - name: Build the compiler facts driver
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: make rustc-facts-driver
 
       - name: Install locked Studio dependencies for self-check
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: npm ci --prefix src/studio --ignore-scripts --no-audit --no-fund
 
       - id: selfcheck
         name: Check the system with the core, each part once (AD-1064, AD-1380)
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         env:
-          ARCHKEEL_NATIVE_TREE: ${{ steps.native.outputs.hash }}
+          ARCHKEEL_NATIVE_TREE: ${{ needs.build-core.outputs.native_tree }}
           ARCHKEEL_CORE_SOURCE: cache
+          ARCHKEEL_REQUIRE_PREBUILT: "1"
           NATIVE_SELFCHECK_TIMINGS: ${{ runner.temp }}/native-selfcheck-timings.json
         run: make self-check
 
@@ -169,29 +264,12 @@ jobs:
           path: ~/.cache/archkeel/rustc-facts
           key: ${{ steps.facts.outputs.cache-primary-key }}
 
-      - name: Save the Rust build cache
-        if: ${{ !cancelled() }}
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            src/engine/target
-          key: rust-gate-main-${{ runner.os }}-${{ hashFiles('src/engine/Cargo.lock', 'src/engine/rust-toolchain.toml') }}-${{ github.sha }}
-
-      # AD-674: a PR gate whose src/engine/ tree is the same downloads this core and builds nothing.
-      - name: Save the core for this native tree
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            src/engine/target/CACHEDIR.TAG
-            src/engine/target/release/archkeel-core
-            src/engine/target/release/archkeel-core.tree
-          key: core-gate-${{ runner.os }}-${{ steps.native.outputs.hash }}
-
   area-checks:
+    needs: [build-core]
     uses: ./.github/workflows/area-checks.yml
+    with:
+      native_tree: ${{ needs.build-core.outputs.native_tree }}
+      core_artifact: ${{ needs.build-core.outputs.core_artifact }}
 
   # AD-317, AD-436, B3: build, install and run manylinux x86_64 and macOS arm64 on main merges.
   # Nightly Full verification and release.yml build all five non-Windows wheels (#2911, #2923).
@@ -202,7 +280,7 @@ jobs:
 
   check:
     name: All checks passed
-    needs: [lint, area-checks, native-wheels]
+    needs: [build-core, lint, area-checks, native-wheels]
     # AD-4440: the aggregate also runs when a job fails (a skipped aggregate would count as passed),
     # but not in a cancelled run: a condition that ignores the cancel kept CI #3077 open for a runner.
     if: ${{ !cancelled() }}

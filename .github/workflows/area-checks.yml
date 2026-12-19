@@ -6,6 +6,12 @@ on:
       base:
         type: string
         default: ""
+      native_tree:
+        type: string
+        default: ""
+      core_artifact:
+        type: string
+        default: "prebuilt-core-gate"
 
 permissions:
   contents: read
@@ -98,34 +104,18 @@ jobs:
         working-directory: src/engine
         run: rustup toolchain install
 
-      - name: Hash the native tree
-        id: native_tree
-        if: steps.select.outputs.selected == 'run' && (matrix.area == 'CLI and core' || matrix.area == 'core scans' || matrix.area == 'reports' || matrix.area == 'collectors' || matrix.area == 'native collectors' || matrix.area == 'native collector evidence' || matrix.area == 'native impl oracle')
-        run: echo "hash=${{ hashFiles('src/engine/**', '!src/engine/target/**', 'tools/rustc-facts/**', '!tools/rustc-facts/target/**', 'data/archkeel-source-suffixes.txt', 'data/archkeel-python-tests.txt', '!**/__pycache__/**') }}" >> "$GITHUB_OUTPUT"
-
-      - name: Restore the core of main for this native tree
-        id: core
-        if: steps.select.outputs.selected == 'run' && (matrix.area == 'CLI and core' || matrix.area == 'core scans' || matrix.area == 'reports' || matrix.area == 'collectors' || matrix.area == 'native collectors' || matrix.area == 'native collector evidence' || matrix.area == 'native impl oracle')
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # C1: download the prebuilt gate core from build-core instead of restoring caches or building here.
+      # All selected areas run `make fast-test`, which depends on `core`.
+      - name: Download the prebuilt core
+        if: steps.select.outputs.selected == 'run'
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          path: |
-            src/engine/target/CACHEDIR.TAG
-            src/engine/target/release/archkeel-core
-            src/engine/target/release/archkeel-core.tree
-          key: core-gate-${{ runner.os }}-${{ steps.native_tree.outputs.hash }}
+          name: ${{ inputs.core_artifact }}
+          path: src/engine/target
 
-      - name: Restore the Rust build cache of main
-        if: steps.select.outputs.selected == 'run' && (matrix.area == 'CLI and core' || matrix.area == 'core scans' || matrix.area == 'reports' || matrix.area == 'collectors' || matrix.area == 'native collectors' || matrix.area == 'native collector evidence' || matrix.area == 'native impl oracle') && steps.core.outputs.cache-hit != 'true'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            src/engine/target
-          key: rust-gate-pr-${{ runner.os }}-${{ hashFiles('src/engine/Cargo.lock', 'src/engine/rust-toolchain.toml') }}-${{ github.sha }}
-          restore-keys: |
-            rust-gate-main-${{ runner.os }}-${{ hashFiles('src/engine/Cargo.lock', 'src/engine/rust-toolchain.toml') }}-
-            rust-gate-pr-${{ runner.os }}-${{ hashFiles('src/engine/Cargo.lock', 'src/engine/rust-toolchain.toml') }}-
+      - name: Make the prebuilt core executable
+        if: steps.select.outputs.selected == 'run'
+        run: chmod +x src/engine/target/release/archkeel-core src/engine/target/release/archkeel-runner-tests
 
       # AD-1047: these tests read compiler facts and need rustc-dev and llvm-tools.
       - name: Install the compiler type-reach components
@@ -177,8 +167,9 @@ jobs:
         if: steps.select.outputs.selected == 'run'
         env:
           AREA: ${{ matrix.area }}
-          ARCHKEEL_NATIVE_TREE: ${{ steps.native_tree.outputs.hash }}
-          ARCHKEEL_CORE_SOURCE: ${{ steps.core.outputs.cache-hit == 'true' && 'cache' || 'build' }}
+          ARCHKEEL_NATIVE_TREE: ${{ inputs.native_tree }}
+          ARCHKEEL_CORE_SOURCE: cache
+          ARCHKEEL_REQUIRE_PREBUILT: "1"
         run: make fast-test AREA="$AREA"
 
       - name: Name the first failing test in the job summary
