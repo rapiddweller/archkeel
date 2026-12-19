@@ -22,6 +22,7 @@ def test_story_output_does_not_invalidate_its_source(tmp_path: Path, release_cor
     repo.mkdir()
     source = repo / "example.py"
     source.write_text("answer = 42\n")
+    (repo / "archkeel.toml").write_text("[scan]\nlanguage='python'\nroots=['.']\nnamespace=''\n")
     commit_tree(repo)
     project = ProjectRoot.top(repo)
     cache_root = tmp_path / "cache"

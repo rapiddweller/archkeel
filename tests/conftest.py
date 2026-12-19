@@ -151,7 +151,9 @@ def build_native_copy(
     if cargo is None:
         pytest.skip("cargo is not installed; install Rust to test changes in native/.")
     native = ROOT / "src" / "engine"
-    target = native / "target"
+    target = Path(os.environ.get("CARGO_TARGET_DIR", native / "target"))
+    if not target.is_absolute():
+        target = native / target
     command = [cargo, "build", "--manifest-path", str(native / "Cargo.toml"), "--locked"]
     if example is not None:
         command += ["-p", binary, "--example", example]

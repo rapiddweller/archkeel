@@ -23,6 +23,7 @@ from archkeel.explorer.http.server import _ROUTES, _ExplorerServer
 from archkeel.explorer.publish import prepare as publisher
 from archkeel.explorer.publish.current_store import check_store_identity, publish_rust_store
 from archkeel.explorer.query.dispatch import query
+from archkeel.explorer.snapshot.core_explorer_identity import unpack_fingerprint
 from archkeel.explorer.snapshot.store import SnapshotIdentity
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -181,7 +182,7 @@ def test_allowed_operation_returns_covered_with_declaration_and_source_evidence(
         req(["api.allowed_op"]),
     )
     snap, fp = scan_repo(root, tmp_path / "cache", core_bin, monkeypatch)
-    current, digests = fp() or (None, None)
+    current, digests = unpack_fingerprint(fp)
     review = query(
         snap,
         root,
@@ -221,7 +222,7 @@ def test_allowed_grant_plus_uncovered_member_shows_both_and_preserves_eval_findi
         req(["api.allowed_op"]),
     )
     snap, fp = scan_repo(root, tmp_path / "cache", core_bin, monkeypatch)
-    current, digests = fp() or (None, None)
+    current, digests = unpack_fingerprint(fp)
     review = query(
         snap,
         root,
@@ -293,7 +294,7 @@ def test_planned_operation_and_indirect_migration_candidate_without_invented_equ
         },
     )
     snap, fp = scan_repo(root, tmp_path / "cache", core_bin, monkeypatch)
-    current, digests = fp() or (None, None)
+    current, digests = unpack_fingerprint(fp)
     review = query(
         snap,
         root,
@@ -325,7 +326,7 @@ def test_unresolved_reference_returns_undecided_with_known_targets_and_unresolve
         req(["api.allowed_op"]),
     )
     snap, fp = scan_repo(root, tmp_path / "cache", core_bin, monkeypatch)
-    current, digests = fp() or (None, None)
+    current, digests = unpack_fingerprint(fp)
     review = query(
         snap,
         root,
@@ -442,7 +443,7 @@ def test_target_mode_without_source_scan_discloses_missing_verification_evidence
     (root / "provider" / ".archkeel.json").write_text(json.dumps(prov), encoding="utf-8")
     consumer = req(["api.fetch", "access"]) if inherited else req(["api.fetch"], uses=uses)
     (root / "consumer" / ".archkeel.json").write_text(json.dumps(consumer), encoding="utf-8")
-    expected_rev = read_tree(root.resolve(), core_bin)["revision"]
+    expected_rev = read_tree(root.resolve(), core_bin)["architecture_revision"]
     snap, _, _ = publish_rust_store(
         root.resolve(),
         core_bin,
