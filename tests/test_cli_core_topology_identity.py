@@ -5,15 +5,17 @@
 
 from __future__ import annotations
 
+import json
+import sqlite3
 from pathlib import Path
 
 import pytest
-from store_fixture import populate, publish_snapshot
 
 from archkeel.exchange.core_json import CoreError
 from archkeel.exchange.core_topology import LIMITS, frame_topology
+from archkeel.exchange.store_schema import CURRENT_STORE_FORMAT
 from archkeel.explorer.query.dispatch import query
-from archkeel.explorer.snapshot.store import SnapshotIdentity
+from archkeel.explorer.records.locations import location_reference
 
 
 def _edge(edge_id: str, count: int) -> dict[str, object]:
@@ -171,7 +173,9 @@ def test_legacy_system_edges_keep_unqualified_identity() -> None:
     assert topology.component_edges[0].part is None
 
 
-def test_system_module_homonyms_keep_part_specific_relations(tmp_path: Path) -> None:
+def test_system_module_homonyms_keep_part_specific_relations(
+    tmp_path: Path, native_schema: str
+) -> None:
     frame = _system_frame([])
     topology_row = frame["topology"]
     assert isinstance(topology_row, dict)
@@ -231,38 +235,80 @@ def test_system_module_homonyms_keep_part_specific_relations(tmp_path: Path) -> 
         }
         for part in ("one", "two")
     ]
-    snapshot = tmp_path / "system.sqlite"
-    publish_snapshot(
-        snapshot,
-        SnapshotIdentity("rev", "contract", "tree"),
-        lambda db: populate(
-            db, dict(topology_row, system_part_ids=["one", "two"], explorer=sites), tmp_path
-        ),
-        "complete",
-    )
-    result = query(snapshot, tmp_path, "search", {"text": "app"})
+    root = tmp_path
+    snapshot = root / "system.sqlite"
+    with sqlite3.connect(snapshot) as db:
+        db.executescript(native_schema)
+        db.execute(
+            "INSERT INTO snapshot_meta(format_version,layer,artifact_kind,evidence_key,"
+            "decision_key,root,complete) VALUES (?,'base','verification','tree','contract',?,1)",
+            (CURRENT_STORE_FORMAT, str(root.resolve())),
+        )
+        for index, module in enumerate(modules, 1):
+            part, name, path = module["part"], module["name"], module["path"]
+            key = f'module@["{part}","{name}"]'
+            db.execute("INSERT INTO source_file(file_id,path) VALUES (?,?)", (index, path))
+            db.execute(
+                "INSERT INTO location VALUES (?,?,?,?,?,?)",
+                (index, location_reference(path, 1), index, 1, None, None),
+            )
+            db.execute(
+                "INSERT INTO element(id,name,kind,parent,part,language,path,fact_id,"
+                "source_loc_id,ownership,body) "
+                "VALUES (?,?,'module','system',?,?,?,?,?,'unowned',?)",
+                (key, name, part, "python", path, module["fact_id"], index, json.dumps(module)),
+            )
+        for index, part in enumerate(("one", "two")):
+            source, target = f'module@["{part}","app"]', f'module@["{part}","service"]'
+            edge_id = f'relation:module_import:["{part}","EDGE-1"]'
+            site_id = f'relation:import_site:["{part}","SITE-same"]'
+            loc = 1 + 2 * index
+            db.execute(
+                "INSERT INTO relation(id,source,target,kind,part,resolution,edge_id,loc_id,"
+                "evidence_count,body) "
+                "VALUES (?,?,?,'import',?,'resolved','EDGE-1',?,1,?)",
+                (
+                    edge_id,
+                    source,
+                    target,
+                    part,
+                    loc,
+                    json.dumps({"edge_id": "EDGE-1", "part": part}),
+                ),
+            )
+            db.execute(
+                "INSERT INTO relation_evidence VALUES (?,?,?,?,?,?)",
+                (edge_id, 0, loc, None, part, f"LOC-{part}-app"),
+            )
+            site = sites[index]["imports"][0]
+            db.execute(
+                "INSERT INTO relation(id,source,target,kind,part,resolution,fact_id,body) "
+                "VALUES (?,?,?,'import_site',?,'local','SITE-same',?)",
+                (site_id, source, target if part == "one" else None, part, json.dumps(site)),
+            )
+    result = query(snapshot, root, "search", {"text": "app"})
     items = {item["part"]: item for item in result["items"]}
     assert set(items) == {"one", "two"}
-    targets = query(snapshot, tmp_path, "search", {"text": "service"})["items"]
+    targets = query(snapshot, root, "search", {"text": "service"})["items"]
     for part, item in items.items():
         assert item["fact_id"] == f"FILE-{part}-app"
-        relations = query(
-            snapshot, tmp_path, "relations", {"element": item["id"], "kind": "import"}
-        )["items"]
+        relations = query(snapshot, root, "relations", {"element": item["id"], "kind": "import"})[
+            "items"
+        ]
         assert [(row["part"], row["edge_id"]) for row in relations] == [(part, "EDGE-1")]
         target = next(row["id"] for row in targets if row["part"] == part)
         assert relations[0]["target"] == target
         imports = query(
-            snapshot, tmp_path, "relations", {"element": item["id"], "kind": "import_site"}
+            snapshot, root, "relations", {"element": item["id"], "kind": "import_site"}
         )["items"]
         assert [(row["part"], row["fact_id"], row["target"]) for row in imports] == [
             (part, "SITE-same", target if part == "one" else None)
         ]
-        evidence = query(snapshot, tmp_path, "evidence", {"relation": relations[0]["id"]})
+        evidence = query(snapshot, root, "evidence", {"relation": relations[0]["id"]})
         assert [(row["part"], row["evidence_id"], row["path"]) for row in evidence["items"]] == [
             (part, f"LOC-{part}-app", f"{part}/app.py")
         ]
-    bare = query(snapshot, tmp_path, "relations", {"element": "module:app"})
+    bare = query(snapshot, root, "relations", {"element": "module:app"})
     assert bare["element_status"] == "unknown"
     assert bare["items"] == []
 

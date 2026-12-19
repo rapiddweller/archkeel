@@ -16,7 +16,6 @@ from typing import Any
 
 import pytest
 from corpus_support import commit_tree
-from store_fixture import apply_frame_overrides, init_base_schema
 from test_explorer_mcp_workflow import _make_live_repo
 
 from archkeel.cli import core_explorer
@@ -460,22 +459,26 @@ def test_explicit_compiler_permission_changes_decision_key(
 
 def test_verification_projection_cache_key_includes_device_and_inode(
     tmp_path: Path,
+    release_core: Path,
 ) -> None:
     """Replacing a snapshot file with a different inode invalidates the projection cache."""
     import os
+    import shutil
     import sqlite3
 
     from archkeel.explorer.query.projections import ProjectionCache
 
-    def make_db(target: Path, status: str) -> None:
-        with sqlite3.connect(target) as db:
-            init_base_schema(db)
-            apply_frame_overrides(db, {"verification": {"status": status}, "rule_rationales": {}})
-
+    root = tmp_path / "repo"
+    _make_live_repo(root, violated=False)
+    store = current_store.current_store(
+        ProjectRoot.of(root, None), release_core, discovery=False, cache=tmp_path / "cache"
+    )
     first = tmp_path / "snap.sqlite3"
     second = tmp_path / "snap-replacement.sqlite3"
-    make_db(first, "PASS")
-    make_db(second, "FAIL")
+    for target, status in ((first, "PASS"), (second, "FAIL")):
+        shutil.copyfile(store.base_path, target)
+        with sqlite3.connect(target) as db:
+            db.execute("UPDATE verification_summary SET status=?", (status,))
     # Force identical mtime_ns (and same byte length: PASS vs FAIL are both 4 chars) to prove
     # (st_dev, st_ino) distinguishes replaced files.
     st1 = first.stat()
