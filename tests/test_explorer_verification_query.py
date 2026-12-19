@@ -153,10 +153,12 @@ def test_a_snapshot_without_a_current_identity_is_never_called_current(
     assert reply["kind"] == "historical"
 
 
-def test_a_frame_without_the_key_gives_no_verdict(tmp_path: Path) -> None:
-    from studio_dataset import publish, topology
+def test_discovery_has_no_verdict(tmp_path: Path, native_schema: str) -> None:
+    from studio_dataset import layered_snapshot
 
-    snapshot = publish(tmp_path, topology(["Edge", "Core"], 2, part=False), verified=False)
+    snapshot = layered_snapshot(
+        tmp_path, native_schema, ["Edge", "Core"], 2, part=False, verified=False
+    )
     reply = query(snapshot, tmp_path, "verification", {}, current=SnapshotIdentity("a", "b", "c"))
     assert reply["kind"] == "discovery" and reply["verification"] is None
 

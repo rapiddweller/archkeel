@@ -11,11 +11,10 @@ from studio_dataset import (
     as_artifact,
     as_target,
     flat_snapshot,
+    layered_snapshot,
     open_scope,
     open_studio,
-    publish,
     studio,
-    topology,
 )
 
 from archkeel.explorer.http import server as core_explorer_http
@@ -27,11 +26,14 @@ FACETS = "[...document.querySelectorAll('#map-facets option')].map(option => opt
 
 
 def test_target_shows_its_revision_and_no_source_checks(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, native_schema: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    data = topology(["Edge", "Core"], 2, part=False, planned=False)
-    data["components"][0].update(is_planned=True, planned=["edge-0:serve"])
-    snapshot = publish(tmp_path, data)
+    import sqlite3
+
+    snapshot = layered_snapshot(tmp_path, native_schema, ["Edge", "Core"], 2, part=False)
+    with sqlite3.connect(snapshot) as db:
+        db.execute("""UPDATE element SET body=json_set(body, '$.is_planned',json('true'),
+                    '$.planned',json_array('edge-0:serve')) WHERE id='component:edge-0'""")
     monkeypatch.setattr(core_explorer_http, "query", as_target(REVISION))
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
@@ -90,9 +92,9 @@ def test_target_mode_and_views_give_the_reason_for_refusal(
 
 
 def test_target_never_prints_a_zero_for_a_count_that_was_not_measured(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, native_schema: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    snapshot = publish(tmp_path, topology(["Edge", "Core"], 2, part=False))
+    snapshot = layered_snapshot(tmp_path, native_schema, ["Edge", "Core"], 2, part=False)
     monkeypatch.setattr(core_explorer_http, "query", as_target(REVISION))
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
@@ -107,11 +109,9 @@ def test_target_never_prints_a_zero_for_a_count_that_was_not_measured(
 
 
 def test_an_empty_target_says_that_no_component_is_declared(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, native_schema: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    empty = topology([], 0, part=False)
-    empty["components"] = []
-    snapshot = publish(tmp_path, empty)
+    snapshot = flat_snapshot(tmp_path, native_schema, 0, part=False)
     monkeypatch.setattr(core_explorer_http, "query", as_target(REVISION))
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
@@ -152,8 +152,10 @@ def test_discovery_offers_no_declared_facet_and_no_verdict_link(
         )
 
 
-def test_search_opens_a_scope_and_details_toggle_changes_visibility(tmp_path: Path) -> None:
-    snapshot = publish(tmp_path, topology(["Edge", "Core"], 2))
+def test_search_opens_a_scope_and_details_toggle_changes_visibility(
+    tmp_path: Path, native_schema: str
+) -> None:
+    snapshot = layered_snapshot(tmp_path, native_schema, ["Edge", "Core"], 2)
     with studio(tmp_path, snapshot, width=700) as (page, url):
         open_studio(page, url)
         page.evaluate(
@@ -189,9 +191,9 @@ def test_search_opens_a_scope_and_details_toggle_changes_visibility(tmp_path: Pa
 
 @pytest.mark.parametrize("artifact", [None, "verification"])
 def test_a_snapshot_without_an_artifact_is_a_verification(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, artifact: str | None
+    tmp_path: Path, native_schema: str, monkeypatch: pytest.MonkeyPatch, artifact: str | None
 ) -> None:
-    snapshot = publish(tmp_path, topology(["Edge", "Core"], 2))
+    snapshot = layered_snapshot(tmp_path, native_schema, ["Edge", "Core"], 2)
     monkeypatch.setattr(core_explorer_http, "query", as_artifact(artifact))
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
@@ -204,8 +206,8 @@ def test_a_snapshot_without_an_artifact_is_a_verification(
         assert page.evaluate("document.querySelector('#map-facets select').value") == "declared"
 
 
-def test_artifact_client_rejects_invalid_replies(tmp_path: Path) -> None:
-    snapshot = publish(tmp_path, topology(["Edge", "Core"], 2))
+def test_artifact_client_rejects_invalid_replies(tmp_path: Path, native_schema: str) -> None:
+    snapshot = layered_snapshot(tmp_path, native_schema, ["Edge", "Core"], 2)
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         result = page.evaluate("""(async () => {
@@ -244,8 +246,8 @@ def test_artifact_client_rejects_invalid_replies(tmp_path: Path) -> None:
         ]
 
 
-def test_evidence_client_checks_identity_and_pagination(tmp_path: Path) -> None:
-    snapshot = publish(tmp_path, topology(["Edge", "Core"], 2))
+def test_evidence_client_checks_identity_and_pagination(tmp_path: Path, native_schema: str) -> None:
+    snapshot = layered_snapshot(tmp_path, native_schema, ["Edge", "Core"], 2)
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         result = page.evaluate("""(async () => {
@@ -273,8 +275,8 @@ def test_evidence_client_checks_identity_and_pagination(tmp_path: Path) -> None:
         assert result[1:] == ["invalid"] * 8
 
 
-def test_relations_client_checks_request_and_page(tmp_path: Path) -> None:
-    snapshot = publish(tmp_path, topology(["Edge", "Core"], 2))
+def test_relations_client_checks_request_and_page(tmp_path: Path, native_schema: str) -> None:
+    snapshot = layered_snapshot(tmp_path, native_schema, ["Edge", "Core"], 2)
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         result = page.evaluate("""(async () => {

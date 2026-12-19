@@ -174,7 +174,7 @@ def test_call_step_uses_the_collectors_evidence(tmp_path: Path, native_schema: s
                 json.dumps(
                     {
                         "expression": "f",
-                    "status": "resolved",
+                        "status": "resolved",
                         "source_module": "m",
                         "candidates": ["m.f"],
                         "provenance": "observed",

@@ -13,7 +13,6 @@ from pathlib import Path
 from typing import Any
 
 from explorer_support import Browser, browser
-from store_fixture import apply_frame_overrides, populate, publish_snapshot
 
 from archkeel.exchange.native_scan import SCAN_PROTOCOL
 from archkeel.exchange.store_schema import CURRENT_STORE_FORMAT
@@ -22,71 +21,10 @@ from archkeel.explorer.http.server import _ExplorerServer
 from archkeel.explorer.publish.current_store import publish_rust_store
 from archkeel.explorer.records.locations import location_reference
 from archkeel.explorer.records.rows import record_key
-from archkeel.explorer.snapshot.store import SnapshotIdentity
-from archkeel.explorer.verification.finding import VerdictRows
 
 Row = dict[str, Any]
 VERDICT_OPERATIONS = ("verdict", "verify", "findings", "unknowns", "windows", "rules")
 READY = "document.querySelector('#architecture-notice')?.dataset.scopeState === 'complete'"
-
-
-def topology(
-    layers: list[str],
-    per_layer: int,
-    *,
-    part: bool = True,
-    requires: bool = True,
-    planned: bool = False,
-) -> Row:
-    """Components in layers; each one requires the first component of the layer below."""
-    names = [f"{layer.lower()}-{n}" for layer in (layers or ["flat"]) for n in range(per_layer)]
-    rows = [
-        {
-            "id": name,
-            "name": name,
-            "part": "main" if part else None,
-            "parent": None,
-            "layer": layers[index // per_layer] if layers else None,
-            "is_planned": planned,
-            "planned": [f"{name}:serve"] if planned else [],
-            "public": [f"{name}:open"] if index % 3 == 0 else [],
-        }
-        for index, name in enumerate(names)
-    ]
-    edges = [
-        {"source": names[index], "target": names[index - per_layer], "through": []}
-        for index in range(per_layer, len(names))
-        if requires and layers
-    ]
-    return {
-        "version": 1,
-        "system_parts": [{"id": "main", "title": "main"}] if part else [],
-        "layers": [{"part": "main", "layers": layers}] if layers and part else [],
-        "components": rows,
-        "requires": edges,
-        "interfaces": [],
-        "modules": [],
-        "edges": [],
-    }
-
-
-def publish(folder: Path, data: Row, name: str = "snapshot", *, verified: bool = True) -> Path:
-    """A snapshot with a stored verdict is a Verification; without one it is a Discovery."""
-    path = folder / f"{name}.sqlite"
-    verdict = VerdictRows("PASS", 0, 0, 0, "digest", {}, (), (), {}) if verified else None
-
-    def build(db: sqlite3.Connection) -> None:
-        populate(db, data, folder, verdict)
-        apply_frame_overrides(db, {"topology": data})
-
-    publish_snapshot(
-        path,
-        SnapshotIdentity("rev", "contract", "tree"),
-        build,
-        "UNKNOWN",
-        discovery=not verified,
-    )
-    return path
 
 
 def as_target(revision: str) -> Callable[..., Row]:
@@ -116,9 +54,12 @@ def as_artifact(kind: str | None) -> Callable[..., Row]:
     def reply(path: Path, root: Path, operation: str, args: Row, **options: Any) -> Row:
         result = real(path, root, operation, args, **options)
         if operation == "overview":
-            result.pop("artifact", None)
-            if kind:
-                result["artifact"] = {"kind": kind}
+            if kind is None:
+                # The pre-artifact overview had exactly four fields.
+                return {
+                    key: result[key] for key in ("snapshot", "coverage", "items", "next_cursor")
+                }
+            result["artifact"] = {"kind": kind}
         return result
 
     return reply
@@ -320,6 +261,21 @@ def flat_snapshot(
     root: Path, native_schema: str, size: int, *, part: bool = True, verified: bool = True
 ) -> Path:
     """An isolated Studio snapshot for tests of navigation and selection."""
+    return layered_snapshot(root, native_schema, [], size, part=part, verified=verified)
+
+
+def layered_snapshot(
+    root: Path,
+    native_schema: str,
+    layers: list[str],
+    per_layer: int,
+    *,
+    part: bool = True,
+    requires: bool = True,
+    planned: bool = False,
+    verified: bool = True,
+) -> Path:
+    """A fixed grid of components, with one dependency per adjacent pair in a column."""
     path = root / "snapshot.sqlite"
     parent = "part:main" if part else "system"
     with sqlite3.connect(path) as db:
@@ -330,27 +286,50 @@ def flat_snapshot(
                 "VALUES ('part:main','main','part','system',?)",
                 ('{"title":"main","languages":[],"language_unknown":true}',),
             )
-        db.executemany(
-            "INSERT INTO element(id,name,kind,parent,part,body) VALUES (?,?,'component',?,?,?)",
-            [
+            if layers:
+                db.execute(
+                    "INSERT INTO declared_layers(seq,part,layers_json,body_json) "
+                    "VALUES (0,'main',?,?)",
+                    (json.dumps(layers), json.dumps({"part": "main", "layers": layers})),
+                )
+        for i in range(len(layers or ["flat"]) * per_layer):
+            layer = layers[i // per_layer] if layers else None
+            name = f"{(layer or 'flat').lower()}-{i}"
+            key = "component:" + name
+            db.execute(
+                "INSERT INTO element(id,name,kind,parent,part,layer,body) "
+                "VALUES (?,?,'component',?,?,?,?)",
                 (
-                    f"component:flat-{i}",
-                    f"flat-{i}",
+                    key,
+                    name,
                     parent,
                     "main" if part else None,
+                    layer,
                     json.dumps(
                         {
-                            "is_planned": False,
-                            "planned": [],
+                            "is_planned": planned,
+                            "planned": [f"{name}:serve"] if planned else [],
                             "languages": [],
                             "language_unknown": True,
-                            "public": [f"flat-{i}:open"] if i % 3 == 0 else [],
+                            "public": [f"{name}:open"] if i % 3 == 0 else [],
                         }
                     ),
+                ),
+            )
+            if requires and i >= per_layer:
+                target = f"component:{layers[i // per_layer - 1].lower()}-{i - per_layer}"
+                db.execute(
+                    "INSERT INTO relation(id,source,target,kind,resolution,body) "
+                    "VALUES (?,?,?,'requires','declared',?)",
+                    (f"req-{i}", key, target, '{"origin":"declared","through":[]}'),
                 )
-                for i in range(size)
-            ],
-        )
+                if not part:
+                    db.execute(
+                        "INSERT INTO system_map_edge(seq,source,target,kind,resolution,"
+                        "count,aggregate,relation_id,aggregate_id) "
+                        "VALUES (?,?,?,'requires','declared',1,0,?,'')",
+                        (i, key, target, f"req-{i}"),
+                    )
     return path
 
 

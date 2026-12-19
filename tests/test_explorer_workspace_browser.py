@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from studio_dataset import READY, flat_snapshot, open_story, open_studio, publish, studio, topology
+from studio_dataset import READY, _new_studio_store, flat_snapshot, open_story, open_studio, studio
 
 from archkeel.explorer.http import server as core_explorer_http
 
@@ -65,11 +65,11 @@ def test_the_theme_is_never_written_to_the_document(tmp_path: Path, native_schem
 
 @pytest.mark.parametrize(("complete", "truncated"), [(False, False), (True, True), (True, False)])
 def test_verification_warns_when_coverage_is_incomplete(
-    tmp_path: Path, complete: bool, truncated: bool
+    tmp_path: Path, complete: bool, truncated: bool, native_schema: str
 ) -> None:
-    data = topology([], 2, part=False)
-    data.update(complete=complete, truncated=truncated)
-    snapshot = publish(tmp_path, data)
+    snapshot = flat_snapshot(tmp_path, native_schema, 2, part=False)
+    with sqlite3.connect(snapshot) as db:
+        db.execute("UPDATE verification_summary SET complete=?,truncated=?", (complete, truncated))
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         assert page.evaluate("document.getElementById('overview').textContent") == (
@@ -126,13 +126,16 @@ def test_story_releases_its_controls_on_return_to_architecture(
         page.wait("document.querySelector('.story-library button')?.checkVisibility()")
 
 
-def test_late_map_reply_does_not_replace_a_newer_scope(tmp_path: Path) -> None:
-    data = topology([], 2, part=False)
-    data["modules"] = [
-        {"name": f"module_{index}", "component": f"flat-{index}", "path": f"module_{index}.py"}
-        for index in range(2)
-    ]
-    snapshot = publish(tmp_path, data)
+def test_late_map_reply_does_not_replace_a_newer_scope(tmp_path: Path, native_schema: str) -> None:
+    snapshot = flat_snapshot(tmp_path, native_schema, 2, part=False)
+    with sqlite3.connect(snapshot) as db:
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,path,body) VALUES (?,?,'module',?,?,'{}')",
+            [
+                (f"module:module_{i}", f"module_{i}", f"component:flat-{i}", f"module_{i}.py")
+                for i in range(2)
+            ],
+        )
     with studio(tmp_path, snapshot) as (page, url):
         page.send(
             "Page.addScriptToEvaluateOnNewDocument",
@@ -200,16 +203,25 @@ def test_map_http_failure_shows_retry_and_recovers(tmp_path: Path, native_schema
         assert page.evaluate(retry + " === null")
 
 
-def test_the_architecture_tree_follows_the_keyboard_model(tmp_path: Path) -> None:
+def test_the_architecture_tree_follows_the_keyboard_model(
+    tmp_path: Path, native_schema: str
+) -> None:
     """Arrow keys move and fold, Home and End jump, Enter opens the scope."""
-    data = topology([], 2, part=False)
-    data["components"] = [
-        {"id": "a", "name": "a", "parent": None},
-        {"id": "b", "name": "b", "parent": "a"},
-        {"id": "c", "name": "c", "parent": "a"},
-        {"id": "d", "name": "d", "parent": None},
-    ]
-    snapshot = publish(tmp_path, data)
+    snapshot = tmp_path / "snapshot.sqlite"
+    with sqlite3.connect(snapshot) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,'component',?,'{}')",
+            [
+                (f"component:{name}", name, parent)
+                for name, parent in (
+                    ("a", "system"),
+                    ("b", "component:a"),
+                    ("c", "component:a"),
+                    ("d", "system"),
+                )
+            ],
+        )
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         item = '[role=treeitem][data-component-id="component:%s"]'

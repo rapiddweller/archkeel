@@ -3,7 +3,9 @@
 # SPDX-License-Identifier: MIT
 """Use the published hierarchy to draw compound scopes and named ports."""
 
+import json
 import os
+import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -11,12 +13,12 @@ import pytest
 from explorer_support import browser
 from studio_dataset import (
     READY,
+    _new_studio_store,
     assert_scope_shows_reply_for,
+    layered_snapshot,
     open_scope,
     open_studio,
-    publish,
     record_map_replies,
-    topology,
 )
 
 from archkeel.explorer.http.server import _ExplorerServer
@@ -40,33 +42,62 @@ pytestmark = pytest.mark.usefixtures("studio_assets")
     ids=["absent", "named-unranked", "ranked-two", "ranked-five"],
 )
 def test_compound_diagram_follows_published_layers(
-    tmp_path: Path, declared: list[str], labels: list[str] | None
+    tmp_path: Path, declared: list[str], labels: list[str] | None, native_schema: str
 ) -> None:
     """Draw a published layer name as a group. Invent no group for an absent layer and no rank."""
     published = labels or declared
     names = ["Bell", "Latch", "Handle", "Door", "Hinge"][: max(2, len(published))]
-    topology = {
-        "version": 1,
-        "system_parts": [{"id": name, "title": name} for name in ("annex", "tower")],
-        "layers": [{"part": "annex", "layers": declared}] if declared else [],
-        "components": [
-            {
-                "id": name,
-                "name": name,
-                "part": "annex",
-                "parent": None,
-                "layer": published[i] if published else None,
-                "public": ["Door:open"] if i == 0 else [],
-            }
-            for i, name in enumerate(names)
-        ],
-        "requires": [{"source": names[1], "target": "Bell", "through": ["Door:open"]}],
-        "interfaces": [{"id": "courier", "title": "Courier", "source": "tower", "target": "annex"}],
-        "modules": [],
-        "edges": [],
-    }
-
-    snapshot = publish(tmp_path, topology, "compound")
+    snapshot = tmp_path / "compound.sqlite"
+    with sqlite3.connect(snapshot) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,'part','system',?)",
+            [(f"part:{name}", name, json.dumps({"title": name})) for name in ("annex", "tower")],
+        )
+        if declared:
+            db.execute(
+                "INSERT INTO declared_layers(seq,part,layers_json,body_json) "
+                "VALUES (0,'annex',?,?)",
+                (json.dumps(declared), json.dumps({"part": "annex", "layers": declared})),
+            )
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,part,layer,body) "
+            "VALUES (?,?,'component','part:annex','annex',?,?)",
+            [
+                (
+                    f"component:{name}",
+                    name,
+                    published[i] if published else None,
+                    json.dumps({"public": ["Door:open"] if i == 0 else []}),
+                )
+                for i, name in enumerate(names)
+            ],
+        )
+        db.executemany(
+            "INSERT INTO relation(id,source,target,kind,resolution,body) "
+            "VALUES (?,?,?,?,'declared',?)",
+            [
+                (
+                    "courier",
+                    "part:tower",
+                    "part:annex",
+                    "interface",
+                    '{"id":"courier","title":"Courier"}',
+                ),
+                (
+                    "requires",
+                    f"component:{names[1]}",
+                    "component:Bell",
+                    "requires",
+                    '{"through":["Door:open"]}',
+                ),
+            ],
+        )
+        db.execute(
+            "INSERT INTO system_map_edge(seq,source,target,kind,resolution,count,"
+            "aggregate,relation_id,aggregate_id) "
+            "VALUES (0,'part:tower','part:annex','interface','declared',1,0,'courier','')"
+        )
     with _ExplorerServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)
         try:
@@ -158,7 +189,7 @@ def test_compound_diagram_follows_published_layers(
             running.result(timeout=5)
 
 
-def test_all_reference_scopes_fit_at_1440_by_900(tmp_path: Path) -> None:
+def test_all_reference_scopes_fit_at_1440_by_900(tmp_path: Path, native_schema: str) -> None:
     """Every scope shows from its start. A real snapshot can replace the generated one.
 
     Set ARCHKEEL_STUDIO_REFERENCE_SNAPSHOT for it. Without it the test builds a three-layer system
@@ -168,7 +199,7 @@ def test_all_reference_scopes_fit_at_1440_by_900(tmp_path: Path) -> None:
     snapshot = (
         Path(reference)
         if reference is not None
-        else publish(tmp_path, topology(["Top", "Mid", "Low"], 12), "generated")
+        else layered_snapshot(tmp_path, native_schema, ["Top", "Mid", "Low"], 12)
     )
     with open_snapshot(snapshot) as db:
         root = Path(db.execute("SELECT root FROM snapshot_meta WHERE complete=1").fetchone()[0])

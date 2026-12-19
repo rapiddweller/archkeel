@@ -6,18 +6,19 @@
 import asyncio
 import hashlib
 import json
+import sqlite3
 from pathlib import Path
 
 import pytest
-from studio_dataset import flat_snapshot, publish, topology
+from review_group_fixture import grouped_snapshot
+from review_measurement_fixture import measured_snapshot
+from studio_dataset import _new_studio_store, flat_snapshot
 from test_explorer_atlas import atlas_snapshot
-from test_explorer_map_metrics import _inventory
-from test_explorer_review_drilldown import _finding, _pub
 
 from archkeel.explorer.mcp.server import _query_tools, _story_tools, _verdict_tools
 from archkeel.explorer.mcp.session import _ActiveSession
 from archkeel.explorer.query.dispatch import query
-from archkeel.explorer.verification.finding import Basis, Finding, VerdictRows
+from archkeel.explorer.records.locations import location_reference
 
 fastmcp = pytest.importorskip("fastmcp")
 
@@ -47,8 +48,10 @@ def test_review_pages_match_studio_and_reject_another_snapshot(
     asyncio.run(drive())
 
 
-def test_discovery_can_read_a_question_without_claiming_findings(tmp_path: Path) -> None:
-    path = publish(tmp_path, _inventory(100, 30, 0), verified=False)
+def test_discovery_can_read_a_question_without_claiming_findings(
+    tmp_path: Path, native_schema: str
+) -> None:
+    path = measured_snapshot(tmp_path, native_schema, measured=True)
     server = fastmcp.FastMCP("review")
     _verdict_tools(server, path, tmp_path)
 
@@ -83,24 +86,32 @@ def test_discovery_can_read_a_question_without_claiming_findings(tmp_path: Path)
     asyncio.run(drive())
 
 
-def test_agent_can_follow_filtered_findings_to_checked_source(tmp_path: Path) -> None:
+def test_agent_can_follow_filtered_findings_to_checked_source(
+    tmp_path: Path, native_schema: str
+) -> None:
     source = tmp_path / "reader.py"
     source.write_text("value = 1\n")
-    evidence = {"locations": [{"path": source.name, "line": 1}]}
-    finding = Finding("R", "site", "reader.py:1", Basis.PROVEN, (), canonical=evidence)
-    verdict = VerdictRows(
-        "FAIL",
-        1,
-        1,
-        0,
-        "digest",
-        {},
-        (finding,),
-        (),
-        {source.name: hashlib.sha256(source.read_bytes()).hexdigest()},
-        rules=({"rule": "R", "kind": "signature_conformity", "status": "FAIL"},),
-    )
-    path = _pub(tmp_path, "verified.sqlite", topology([], 1, part=False), verdict)
+    path = tmp_path / "verified.sqlite"
+    with sqlite3.connect(path) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        db.execute("UPDATE verification_summary SET status='FAIL',exit_code=1")
+        db.execute(
+            "INSERT INTO rule_verdict(id,kind,status,body_json) VALUES ('R',"
+            "'signature_conformity','FAIL','{}')"
+        )
+        body = {"source": "site", "locations": [{"path": source.name, "line": 1}]}
+        db.execute(
+            "INSERT INTO violation(id,rule,status,body_json) VALUES ('0','R','FAIL',?)",
+            (json.dumps(body),),
+        )
+        db.execute(
+            "INSERT INTO source_file(file_id,path,digest) VALUES (1,?,?)",
+            (source.name, hashlib.sha256(source.read_bytes()).hexdigest()),
+        )
+        db.execute(
+            "INSERT INTO location(loc_id,ref_id,file_id,line) VALUES (1,?,1,1)",
+            (location_reference(source.name, 1),),
+        )
     server = fastmcp.FastMCP("review")
     _verdict_tools(server, path, tmp_path)
     _query_tools(server, path, tmp_path)
@@ -119,15 +130,15 @@ def test_agent_can_follow_filtered_findings_to_checked_source(tmp_path: Path) ->
     asyncio.run(drive())
 
 
-def test_mcp_exact_group_distinguishes_null_empty_and_named_endpoints(tmp_path: Path) -> None:
-    unknown = Finding("R", "unknown", None, Basis.PROVEN, (), canonical={"id": "null", "cause": ""})
-    rows = (unknown, _finding("R", "known", "a", "b", ""), _finding("R", "empty", "", "", ""))
-    path = _pub(
-        tmp_path,
-        "groups.sqlite3",
-        topology([], 0, part=False),
-        VerdictRows("FAIL", 1, 1, 0, None, {"R": "R"}, rows, (), {}),
-    )
+def test_mcp_exact_group_distinguishes_null_empty_and_named_endpoints(
+    tmp_path: Path, native_schema: str
+) -> None:
+    rows = [
+        {"rule": "R", "id": "null", "cause": ""},
+        {"rule": "R", "id": "known", "source_component": "a", "target_component": "b", "cause": ""},
+        {"rule": "R", "id": "empty", "source_component": "", "target_component": "", "cause": ""},
+    ]
+    path = grouped_snapshot(tmp_path, "groups.sqlite3", native_schema, rows)
     server = fastmcp.FastMCP("review")
     _verdict_tools(server, path, tmp_path)
 
@@ -170,10 +181,10 @@ def test_review_handoffs_refuse_an_obsolete_snapshot(tmp_path: Path, native_sche
     asyncio.run(drive())
 
 
-def test_unowned_discovery_cannot_measure_component_interfaces(tmp_path: Path) -> None:
-    data = topology([], 0, part=False)
-    data["modules"] = [{"name": "m", "path": "src/m.py", "component": None}]
-    path = publish(tmp_path, data, verified=False)
+def test_unowned_discovery_cannot_measure_component_interfaces(
+    tmp_path: Path, native_schema: str
+) -> None:
+    path = measured_snapshot(tmp_path, native_schema, measured=False, owned=False, path="src/m.py")
     server = fastmcp.FastMCP("review")
     _verdict_tools(server, path, tmp_path)
 

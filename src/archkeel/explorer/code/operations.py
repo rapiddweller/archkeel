@@ -175,7 +175,7 @@ class _CodeTools:
                     clauses = [
                         "id GLOB 'definition[:@]*'",
                         "(source_loc_id IS NOT NULL OR "
-                        "json_type(body,'$.declaration_evidence')='array')"
+                        "json_type(body,'$.declaration_evidence')='array')",
                     ]
                     params: list[object] = []
                     if text:
