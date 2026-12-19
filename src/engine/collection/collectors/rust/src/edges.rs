@@ -14,15 +14,15 @@ use archkeel_facts::ids::{FactId, ModuleName, PackageName};
 use archkeel_facts::{ImportFact, Record};
 
 use crate::builder::{import_record, Builder, Form, Origin};
-use crate::crates::{Crate, Root, Workspace};
 use crate::derive_imports::Local;
 use crate::modules::{Index, Outcome};
 use crate::names::{self, glob_of, published, with_name, ImportName};
-use crate::registry_overrides::Cited;
 use crate::resolve::{classify, linked, Found, Named};
 use crate::scan::{Reference, Via};
 use crate::site::Site;
 use crate::tree::Module;
+use crate::workspace::{Crate, Root, Workspace};
+use archkeel_facts::cargo::CargoCited as Cited;
 
 impl Builder {
     pub(crate) fn module(

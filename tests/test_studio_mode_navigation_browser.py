@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import sqlite3
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -17,13 +18,11 @@ from threading import Thread
 import pytest
 from corpus_support import commit_tree
 from explorer_support import Browser, browser
-from studio_dataset import READY
+from studio_dataset import READY, _new_studio_store
 from test_explorer_verdict import _plants, _scan
 
 from archkeel.explorer.http.server import _ExplorerServer
-from archkeel.explorer.query.dispatch import populate
-from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
-from archkeel.explorer.verification.finding import Basis, Finding, VerdictRows, finding_row_body
+from archkeel.explorer.verification.finding import Basis, Finding, finding_row_body
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
 
@@ -349,8 +348,6 @@ def test_mode_navigation_breadcrumbs_empty_states_and_layer_cards_in_chrome(
 def test_verification_drawer_preserves_whiteboard_height_with_1050_findings(
     release_core: Path, tmp_path: Path
 ) -> None:
-    import sqlite3
-
     with _scan(release_core, tmp_path / "cache", _plants()) as scan:
         with sqlite3.connect(scan.snapshot) as db:
             rows = [
@@ -372,12 +369,15 @@ def test_verification_drawer_preserves_whiteboard_height_with_1050_findings(
                 )
                 for i in range(1050)
             ]
-            db.executemany("INSERT INTO violation VALUES (?,?,?)", rows)
-            doc = json.loads(db.execute("SELECT document FROM frame").fetchone()[0])
-            doc["verification"]["findings_count"] = len(rows)
-            doc["verification"]["status"] = "FAIL"
-            db.execute("UPDATE frame SET document = ?", (json.dumps(doc),))
-            db.execute("UPDATE verdict SET status = 'FAIL', rules_violated = 1")
+            db.executemany(
+                "INSERT INTO violation(id,rule,status,at,body_json) "
+                "VALUES (?,?,'FAIL','shop/order.py:1',?)",
+                rows,
+            )
+            db.execute(
+                "UPDATE verification_summary SET status='FAIL',rules_violated=1,"
+                "findings_count=(SELECT count(*) FROM violation)"
+            )
             db.commit()
 
         server = _ExplorerServer(scan.snapshot, scan.root, 0, fingerprint=scan.fingerprint)
@@ -423,43 +423,35 @@ def test_verification_drawer_preserves_whiteboard_height_with_1050_findings(
 
 
 def test_system_mode_unwrapped_root_breadcrumb_after_design_switch(
-    release_core: Path, tmp_path: Path
+    release_core: Path, tmp_path: Path, native_schema: str
 ) -> None:
     root = tmp_path / "sysproj"
     _write_system_project(root)
-    topology = {
-        "version": 1,
-        "system_parts": [
-            {"id": "native", "title": "native"},
-            {"id": "shell", "title": "shell"},
-        ],
-        "components": [
-            {"id": "native", "name": "native", "parent": None},
-            {"id": "core_a", "name": "core_a", "parent": "native"},
-            {"id": "shell", "name": "shell", "parent": None},
-        ],
-        "modules": [
-            {
-                "name": "demo.native.core_a.api",
-                "path": "demo/native/core_a/api.py",
-                "component": "core_a",
-            },
-            {"name": "demo.shell.cmd", "path": "demo/shell/cmd.py", "component": "shell"},
-        ],
-        "edges": [],
-    }
     snap = tmp_path / "sys.sqlite3"
-    publish_snapshot(
-        snap,
-        SnapshotIdentity("rev", "policy", "source"),
-        lambda db: populate(
-            db,
-            topology,
-            root,
-            VerdictRows("PASS", 0, 0, 0, "sys", {}, (), (), {}, (), ()),
-        ),
-        "complete",
-    )
+    with sqlite3.connect(snap) as db:
+        _new_studio_store(db, native_schema, root, verified=True)
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,?,?,'{}')",
+            [
+                ("part:native", "native", "part", "system"),
+                ("part:shell", "shell", "part", "system"),
+                ("component:native", "native", "component", "system"),
+                ("component:core_a", "core_a", "component", "component:native"),
+                ("component:shell", "shell", "component", "system"),
+            ],
+        )
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,path,body) VALUES (?,?,'module',?,?,'{}')",
+            [
+                (
+                    "module:demo.native.core_a.api",
+                    "demo.native.core_a.api",
+                    "component:core_a",
+                    "demo/native/core_a/api.py",
+                ),
+                ("module:demo.shell.cmd", "demo.shell.cmd", "component:shell", "demo/shell/cmd.py"),
+            ],
+        )
     with (
         _ExplorerServer(snap, root, 0, core=lambda: release_core) as server,
         ThreadPoolExecutor() as pool,

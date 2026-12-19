@@ -10,10 +10,11 @@ use archkeel_store::{
     BaseTables, CollectionGapRow, CoveragePartRow, RustIndirectCallRow, SourceRow,
     TopologyTargetHoldRow,
 };
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 
-use super::location_index::{compact_json, is_sha256_hex, opt_text, text_or};
+use super::location_index::{compact_json, extract_site_coords, opt_text, text_or, LocationIndex};
 use super::window_rows::populate_window_and_premise_tables;
+use crate::topology::TargetHolds;
 
 pub(crate) fn populate_windows_and_engineering(
     doc: &Map<String, Value>,
@@ -23,68 +24,22 @@ pub(crate) fn populate_windows_and_engineering(
     populate_rust_indirect_calls(doc, &mut tables.rust_indirect_call)?;
     populate_collection_gaps(doc, &mut tables.collection_gap)?;
     populate_coverage_parts(doc, &mut tables.coverage_part)?;
-    populate_topology_target_holds(doc, &mut tables.topology_target_hold)?;
     Ok(())
 }
 
 pub(crate) fn populate_sources_and_excluded(
     doc: &Map<String, Value>,
     file_digests: &BTreeMap<String, String>,
-    extra_site_digests: &BTreeMap<String, String>,
-    config_path: &str,
     tables: &mut BaseTables,
 ) {
-    let has_approvals = doc
-        .get("premises")
-        .and_then(Value::as_object)
-        .and_then(|p| p.get("rules").and_then(Value::as_object).or(Some(p)))
-        .is_some_and(|rules| {
-            rules.values().any(|arr| {
-                arr.as_array().is_some_and(|items| {
-                    items
-                        .iter()
-                        .any(|item| item.get("approval").is_some_and(|a| !a.is_null()))
-                })
-            })
-        });
-    let mut keys = BTreeSet::new();
-    let contract_files = doc
-        .get("self_test")
-        .and_then(|s| s.get("collect"))
-        .and_then(|c| c.get("contract_files"))
-        .and_then(Value::as_object);
-    if has_approvals {
-        keys.extend(file_digests.keys().cloned());
-    } else {
-        keys.extend(
-            doc.get("topology")
-                .and_then(|t| t.get("modules"))
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .filter_map(|m| m.get("path")?.as_str().map(str::to_owned)),
-        );
-        if let Some(cf) = contract_files {
-            keys.extend(cf.keys().cloned());
-        }
-        if !config_path.is_empty() {
-            keys.insert(config_path.to_owned());
-        }
-    }
-    for path in keys {
-        if let Some(digest) = file_digests
-            .get(&path)
-            .map(String::as_str)
-            .or_else(|| extra_site_digests.get(&path).map(String::as_str))
-            .or_else(|| contract_files.and_then(|cf| cf.get(&path)?.as_str()))
-            .filter(|d| is_sha256_hex(d))
-        {
-            tables.source.push(SourceRow {
-                path,
-                digest: Some(digest.to_owned()),
-            });
-        }
-    }
+    // A later comparison needs the exact inventory, including files outside the scan roots.
+    tables.source = file_digests
+        .iter()
+        .map(|(path, digest)| SourceRow {
+            path: path.clone(),
+            digest: Some(digest.clone()),
+        })
+        .collect();
 
     let mut excluded = BTreeSet::new();
     if let Some(arr) = doc.get("excluded_sources").and_then(Value::as_array) {
@@ -187,9 +142,21 @@ pub(crate) fn populate_coverage_parts(
             exp_by_part.insert(p, item);
         }
     }
-    let mut parts: BTreeSet<String> = BTreeSet::new();
-    parts.extend(cov_by_part.keys().cloned());
-    parts.extend(exp_by_part.keys().cloned());
+    let mut parts: Vec<String> = Vec::new();
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+    if let Some(arr) = doc.get("explorer").and_then(Value::as_array) {
+        for item in arr.iter().filter_map(Value::as_object) {
+            let p = opt_text(item.get("part")).unwrap_or_default();
+            if seen.insert(p.clone()) {
+                parts.push(p);
+            }
+        }
+    }
+    for p in cov_by_part.keys() {
+        if seen.insert(p.clone()) {
+            parts.push(p.clone());
+        }
+    }
 
     for part in parts {
         let cov = cov_by_part.get(&part).copied();
@@ -320,47 +287,61 @@ fn compute_explorer_counts(exp: Option<&Map<String, Value>>) -> ExplorerCounts {
     )
 }
 
-fn populate_topology_target_holds(
+pub(super) fn take_target_holds(
+    topology: &mut Map<String, Value>,
+) -> serde_json::Result<Option<TargetHolds>> {
+    topology
+        .remove("target_holds")
+        .map(serde_json::from_value)
+        .transpose()
+}
+
+pub(super) fn populate_topology_target_holds(
     doc: &Map<String, Value>,
-    out: &mut Vec<TopologyTargetHoldRow>,
+    holds: &TargetHolds,
+    tables: &mut BaseTables,
+    index: &mut LocationIndex,
 ) -> Result<(), String> {
-    let Some(items) = doc
-        .get("topology")
-        .and_then(|t| t.get("target_holds"))
-        .and_then(|th| th.get("items"))
+    let parts: BTreeSet<_> = doc
+        .get("coverage")
         .and_then(Value::as_array)
-    else {
-        return Ok(());
-    };
-    for (idx, item) in items.iter().enumerate() {
-        let Some(obj) = item.as_object() else {
-            continue;
-        };
-        let evidence = obj
-            .get("evidence")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
-        let total = obj
-            .get("evidence_total")
-            .and_then(Value::as_i64)
-            .unwrap_or(evidence.len() as i64);
-        let truncated = obj
-            .get("evidence_truncated")
-            .and_then(Value::as_i64)
-            .or_else(|| {
-                obj.get("evidence_truncated")
-                    .and_then(Value::as_bool)
-                    .map(i64::from)
-            })
-            .unwrap_or(0);
-        out.push(TopologyTargetHoldRow {
-            seq: i64::try_from(idx).unwrap_or(i64::MAX),
-            fact_id: text_or(obj.get("fact_id"), ""),
-            source: text_or(obj.get("source"), ""),
-            part: opt_text(obj.get("part")),
-            evidence_total: total,
-            evidence_truncated: truncated,
+        .into_iter()
+        .flatten()
+        .filter_map(|row| row.get("part").and_then(Value::as_str))
+        .filter(|part| !part.trim().is_empty())
+        .collect();
+    let locations = doc.get("locations").and_then(Value::as_object);
+    // Locations are keyed only by ID. One conflicting or unqualified occurrence rules out a link.
+    let mut owners = BTreeMap::new();
+    for reference in holds.items.iter().flat_map(|hold| &hold.evidence) {
+        let part = reference.part.as_deref();
+        let owner = owners.entry(reference.id.as_str()).or_insert(part);
+        if *owner != part {
+            *owner = None;
+        }
+    }
+    for (seq, hold) in holds.items.iter().enumerate() {
+        let owner = hold.part.as_deref().filter(|part| parts.contains(part));
+        let mut evidence = Vec::with_capacity(hold.evidence.len());
+        for reference in &hold.evidence {
+            let id = reference.id.as_str();
+            let site = owner
+                .filter(|part| owners.get(id).copied().flatten() == Some(*part))
+                .and_then(|_| extract_site_coords(locations?.get(id)));
+            let location = site.map(|(path, line, end_line, column)| {
+                index.register_location(&path, line, end_line, column);
+                json!({"path": path, "line": line})
+            });
+            evidence.push(json!({"id": id, "part": reference.part, "location": location}));
+        }
+        tables.topology_target_hold.push(TopologyTargetHoldRow {
+            seq: i64::try_from(seq).map_err(|error| error.to_string())?,
+            fact_id: hold.fact_id.clone(),
+            source: hold.source.clone(),
+            part: hold.part.clone(),
+            evidence_total: i64::try_from(hold.evidence_total)
+                .map_err(|error| error.to_string())?,
+            evidence_truncated: i64::from(hold.evidence_truncated),
             evidence_json: compact_json(&evidence)?,
         });
     }

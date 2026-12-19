@@ -8,6 +8,21 @@ and [AD-1130](ad-1130-the-operator-allows-the-build-of-a-scanned-repository.md) 
 Amended by [AD-4406](ad-4406-measure-deeply-govern-structurally-prove-selectively.md): the operator permission
 and the requested analysis decide the acquisition of compiler evidence, not the contract rule kinds.
 
+## Studio and MCP amendment, 19 December 2026
+
+The owner approved one explicit operation, `collect_compiler_facts()`, for a live
+verification project. Studio sends `POST /api/v1/contract/collect-compiler-facts`.
+MCP exposes the same operation as a tool. Neither takes a build parameter.
+
+Startup, Discovery, Code indexing and ordinary rescans do not start a compiler
+for the project. This replaces point 4 below for Studio and MCP. A rule can
+require compiler evidence. Missing evidence keeps the affected decision UNKNOWN.
+
+The explicit operation uses the same publisher, leases and rescan lock.
+The operator's build restrictions still apply (AD-1130). The request cannot
+grant permission to run Cargo. A failed publication keeps the previous view.
+An identity check may reuse an approved snapshot without running the compiler.
+
 ## Context
 
 A Rust scan had two ways to ask for compiler facts:

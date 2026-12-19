@@ -4,13 +4,13 @@
 """Review prompts navigate to evidence without manufacturing a Discovery verdict."""
 
 import json
+import sqlite3
 from pathlib import Path
 
 import pytest
 from core_support import ROOT
 from explorer_support import Browser
-from studio_dataset import open_studio, publish, studio, topology
-from test_explorer_map_metrics import _inventory
+from studio_dataset import flat_snapshot, open_studio, studio
 from test_explorer_storyboard_browser import _empty_project
 from test_explorer_verdict import Scan
 from test_explorer_verdict import broken as broken
@@ -153,8 +153,24 @@ def test_a_repeated_destination_keeps_each_continuation(tmp_path: Path, monkeypa
 
 
 @pytest.mark.usefixtures("studio_assets")
-def test_coupling_opens_the_module_outside_the_current_scope(tmp_path: Path) -> None:
-    snapshot = publish(tmp_path, _inventory(100, 30, 0), verified=False)
+def test_coupling_opens_the_module_outside_the_current_scope(
+    tmp_path: Path, native_schema: str
+) -> None:
+    snapshot = flat_snapshot(tmp_path, native_schema, 0, part=False, verified=False)
+    with sqlite3.connect(snapshot) as db:
+        db.execute(
+            "INSERT INTO element(id,name,kind,parent,body) "
+            "VALUES ('component:io','IO','component','system','{}')"
+        )
+        db.execute(
+            "INSERT INTO element(id,name,kind,parent,path,body) "
+            "VALUES ('module:reader','reader','module','component:io','reader.py',?)",
+            (
+                json.dumps(
+                    {"import_targets": {"count": 30, "level": "critical", "lower_bound": False}}
+                ),
+            ),
+        )
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         page.evaluate("document.getElementById('engineering-review').click()")
@@ -167,13 +183,17 @@ def test_coupling_opens_the_module_outside_the_current_scope(tmp_path: Path) -> 
 
 
 @pytest.mark.usefixtures("studio_assets")
-def test_discovery_surface_opens_the_selected_unowned_module(tmp_path: Path) -> None:
-    data = topology([], 0, part=False)
-    data["modules"] = [
-        {"name": name, "path": f"src/{name}/main.py", "component": None}
-        for name in ("alpha", "beta")
-    ]
-    with studio(tmp_path, publish(tmp_path, data, verified=False)) as (page, url):
+def test_discovery_surface_opens_the_selected_unowned_module(
+    tmp_path: Path, native_schema: str
+) -> None:
+    snapshot = flat_snapshot(tmp_path, native_schema, 0, part=False, verified=False)
+    with sqlite3.connect(snapshot) as db:
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,path,body) "
+            "VALUES (?,?,'module','system',?,'{}')",
+            [(f"module:{name}", name, f"src/{name}/main.py") for name in ("alpha", "beta")],
+        )
+    with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         page.evaluate("document.getElementById('engineering-review').click()")
         page.evaluate("document.querySelector('[data-hotspot-view=surface]').click()")
@@ -189,9 +209,10 @@ def test_discovery_surface_opens_the_selected_unowned_module(tmp_path: Path) -> 
 
 
 @pytest.mark.usefixtures("studio_assets")
-def test_questions_link_to_observed_interfaces_in_discovery(tmp_path: Path) -> None:
-    data = topology([], 2, part=False)
-    snapshot = publish(tmp_path, data, verified=False)
+def test_questions_link_to_observed_interfaces_in_discovery(
+    tmp_path: Path, native_schema: str
+) -> None:
+    snapshot = flat_snapshot(tmp_path, native_schema, 2, part=False, verified=False)
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         page.evaluate("document.getElementById('engineering-review').click()")
@@ -226,8 +247,10 @@ def test_questions_link_to_observed_interfaces_in_discovery(tmp_path: Path) -> N
 
 
 @pytest.mark.usefixtures("studio_assets")
-def test_observations_page_without_verdicts_and_open_published_source(tmp_path: Path) -> None:
-    snapshot = publish(tmp_path, topology([], 2, part=False), verified=False)
+def test_observations_page_without_verdicts_and_open_published_source(
+    tmp_path: Path, native_schema: str
+) -> None:
+    snapshot = flat_snapshot(tmp_path, native_schema, 2, part=False, verified=False)
     with studio(tmp_path, snapshot) as (page, url):
         page.send(
             "Page.addScriptToEvaluateOnNewDocument",
@@ -373,10 +396,12 @@ def test_review_finds_checks_beyond_the_first_verification_page(broken: Scan) ->
 
 
 @pytest.mark.usefixtures("studio_assets")
-def test_hotspot_handoff_preserves_the_snapshot_and_dependency_direction(tmp_path: Path) -> None:
+def test_hotspot_handoff_preserves_the_snapshot_and_dependency_direction(
+    tmp_path: Path, native_schema: str
+) -> None:
     from test_explorer_atlas import atlas_snapshot
 
-    snapshot = atlas_snapshot(tmp_path)
+    snapshot = atlas_snapshot(tmp_path, native_schema)
     with studio(tmp_path, snapshot) as (page, url):
         page.send(
             "Page.addScriptToEvaluateOnNewDocument",

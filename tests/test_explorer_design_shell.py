@@ -3,10 +3,11 @@
 # SPDX-License-Identifier: MIT
 """Check Studio's read-only design projection and contract export."""
 
+import sqlite3
 from pathlib import Path
 
 import pytest
-from studio_dataset import READY, as_target, open_studio, publish, studio, topology
+from studio_dataset import READY, _new_studio_store, as_target, open_studio, studio
 
 from archkeel.explorer.http import server as core_explorer_http
 
@@ -14,15 +15,19 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_target_tree_keyboard_and_tabs_keep_the_newest_scope(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, native_schema: str
 ) -> None:
-    data = topology([], 0, part=False)
-    data["components"] = [
-        {"id": "core", "parent": None, "name": "core", "public": []},
-        {"id": "model", "parent": "core", "name": "model", "public": ["read"]},
-        {"id": "leaf", "parent": "model", "name": "leaf", "public": []},
-    ]
-    snapshot = publish(tmp_path, data)
+    snapshot = tmp_path / "snapshot.sqlite"
+    with sqlite3.connect(snapshot) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,'component',?,?)",
+            [
+                ("component:core", "core", "system", '{"public":[]}'),
+                ("component:model", "model", "component:core", '{"public":["read"]}'),
+                ("component:leaf", "leaf", "component:model", '{"public":[]}'),
+            ],
+        )
     monkeypatch.setattr(core_explorer_http, "query", as_target("12345678"))
     with studio(tmp_path, snapshot) as (page, url):
         page.send(

@@ -63,6 +63,15 @@ pub enum ProbeOutcome {
     },
 }
 
+/// Changes to the repository input inventory since the Base snapshot was published.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ChangedInputs {
+    /// Lexicographically first changed repository-relative path.
+    pub first_path: String,
+    /// Number of unique changed paths, including additions and deletions.
+    pub count: usize,
+}
+
 /// Receipt returned after an atomic store publication succeeds.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct StoreReceipt {
@@ -107,6 +116,10 @@ pub struct SnapshotMeta<'a> {
     pub system_name: Option<&'a str>,
     /// Whether all producers recorded limitations (`AD-4421`).
     pub limitations_recorded: bool,
+    /// Relative config file path requested for this snapshot (`#2913`).
+    pub config_path: &'a str,
+    /// Whether system-wide scanning mode was requested for this snapshot (`#2913`).
+    pub system_mode: bool,
 }
 
 /// Typed input payload for [`crate::write_base_store`].

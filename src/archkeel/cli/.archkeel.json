@@ -92,8 +92,10 @@
       "component": "shell-publish",
       "rationale": "Prepare the requested snapshot with the shared publisher; architect approved shell components, December 2026.",
       "decided_by": "agent",
-      "through": ["prepare.prepare_snapshot", "prepare.prepare_target"],
-      "types": ["TargetRefused"]
+      "through": ["prepare.check_store_identity", "prepare.prepare_snapshot", "prepare.prepare_target"],
+      "types": ["TargetRefused"],
+      "uses": [{"type": "CurrentStore", "members": ["identity", "changed_inputs"]},
+        {"type": "ChangedInputs", "members": ["first_path", "count"]}]
     },
     {
       "component": "shell-query",
@@ -106,21 +108,18 @@
       "component": "shell-records",
       "rationale": "Read the artifact kind and import resolution for initialization; architect approved shell components, December 2026.",
       "decided_by": "agent",
-      "through": ["index.import_resolution", "index.read_artifact", "selection.matches_test_path"],
-      "uses": [{"type": "ArtifactKind", "members": ["TARGET"]}, {"type": "ImportResolution", "members": ["BUILTIN", "EXTERNAL", "LOCAL"]}]
+      "through": ["index.read_discovery_facts", "index.read_artifact", "selection.matches_test_path"],
+      "uses": [
+        {"type": "ImportSite", "members": ["source","target","resolution","specifier","symbol","route_complete","last_hop","evidence"]},
+        {"type": "DiscoveryFacts", "members": ["components","modules","functions","imports","missing_digest"]},
+        {"type": "ArtifactKind", "members": ["TARGET"]}, {"type": "ImportResolution", "members": ["BUILTIN", "EXTERNAL", "LOCAL"]}]
     },
     {
       "component": "shell-snapshot",
       "rationale": "Use immutable snapshot identity and lifetime operations; architect approved shell components, December 2026.",
       "decided_by": "agent",
-      "through": ["identity.snapshot_identity", "snapshots.attach_rescan", "snapshots.open_snapshot"],
-      "uses": [{"type": "SnapshotIdentity", "members": ["contract", "revision", "source"]}]
-    },
-    {
-      "component": "shell-git",
-      "rationale": "architect approved shell components, December 2026",
-      "decided_by": "agent",
-      "through": ["repository.tracked_and_unignored", "repository.tracked_at"]
+      "through": ["snapshots.attach_rescan", "snapshots.open_snapshot", "snapshots.read_snapshot_context"],
+      "uses": [{"type": "SnapshotContext", "members": ["identity"]}, {"type": "SnapshotIdentity", "members": ["contract", "revision", "source"]}]
     },
     {
       "component": "shell-delivery",

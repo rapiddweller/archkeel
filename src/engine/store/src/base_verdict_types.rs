@@ -158,6 +158,23 @@ pub struct GapRow {
     pub body_json: String,
 }
 
+/// Resolved source location row in `gap_location`.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct GapLocationRow {
+    /// Gap identifier matching `gap.id`.
+    pub gap_id: String,
+    /// Zero-based sequence index within `gap_id`.
+    pub seq: i64,
+    /// Repository-relative file path.
+    pub path: String,
+    /// 1-based start line number.
+    pub line: i64,
+    /// Optional 1-based end line number.
+    pub end_line: Option<i64>,
+    /// Optional 1-based column number.
+    pub col: Option<i64>,
+}
+
 /// Row in `limitation`.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct LimitationRow {

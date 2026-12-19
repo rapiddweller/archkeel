@@ -67,6 +67,7 @@ impl Candidates {
     }
 }
 
+#[derive(Default)]
 struct Selection {
     candidates: Vec<Candidates>,
     gaps: BTreeMap<(String, i64, i64), Gap>,
@@ -164,8 +165,13 @@ impl Builder {
             .iter_mut()
             .flat_map(|facts| std::mem::take(&mut facts.compiler_calls))
             .collect();
-        let endpoints = self.definition_anchors();
-        let Selection { candidates, gaps } = select(&calls, &endpoints);
+        // Navigation-only bodies confer no authority on either end of a compiler witness.
+        let Selection { candidates, gaps } = if calls.is_empty() {
+            Selection::default()
+        } else {
+            select(&calls, &self.definition_anchors())
+        };
+        let callers = self.caller_anchors();
         let mut covered: BTreeSet<SiteKey<'_>> = BTreeSet::new();
         for found in &candidates {
             let at = &found.call.site;
@@ -188,11 +194,11 @@ impl Builder {
                 let cause = gap(&call.site)
                     .or_else(|| call.callee.as_ref().and_then(gap))
                     .unwrap_or(Gap::NoEvidence);
-                let caller = written_caller(module, call, &endpoints);
+                let caller = written_caller(module, call, &callers);
                 written.push((module, call, cause, caller));
             }
         }
-        drop(endpoints);
+        drop(callers);
         for found in &candidates {
             self.compiler_call(found);
         }
@@ -204,8 +210,19 @@ impl Builder {
     }
 
     pub(crate) fn definition_anchors(&self) -> BTreeMap<Anchor<'_>, Option<Endpoint>> {
+        self.anchors(false)
+    }
+
+    fn caller_anchors(&self) -> BTreeMap<Anchor<'_>, Option<Endpoint>> {
+        self.anchors(true)
+    }
+
+    fn anchors(&self, callers: bool) -> BTreeMap<Anchor<'_>, Option<Endpoint>> {
         let mut endpoints = BTreeMap::new();
         for row in &self.symbols {
+            if !callers && self.body_callers.contains(row.fact_id()) {
+                continue;
+            }
             let (SymbolFact::Function(data) | SymbolFact::Method(data)) = row.payload() else {
                 continue;
             };

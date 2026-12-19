@@ -47,32 +47,18 @@ except RuntimeError as error:
     print('EXCEPTION released', flush=True)
 """
 
-_COMPETE = r"""
+_EXCLUSIVE = r"""
 import sqlite3, sys
 from pathlib import Path
-from archkeel.explorer.snapshot.store import SnapshotIdentity, cache_path, publish_snapshot
-path = Path(sys.argv[1])
-cache = path.parent.parent
-cap = sum(p.stat().st_size for p in cache.rglob('*') if p.is_file())
-identity = SnapshotIdentity('other', 'other', 'other')
-other = cache_path(cache, Path(sys.argv[2]), identity)
-def build(db):
-    db.execute('CREATE TABLE control(value TEXT)')
-try:
-    publish_snapshot(other, identity, build, 'complete', max_bytes=cap)
-except (ValueError, sqlite3.OperationalError):
-    assert path.is_file() and not other.exists()
-    print('COMPETITOR FAILS CLOSED')
-else:
-    raise AssertionError('competitor unexpectedly published')
-"""
-
-_EXCLUSIVE = r"""
-import sys
-from pathlib import Path
 from archkeel.explorer.snapshot.store import _lease, _lock
-with _lock(_lease(Path(sys.argv[1])), exclusive=True, timeout=1):
-    print('LEASE RELEASED')
+path = Path(sys.argv[1])
+try:
+    with _lock(_lease(path), exclusive=True):
+        print('LEASE RELEASED')
+except sqlite3.OperationalError as error:
+    assert error.sqlite_errorcode == sqlite3.SQLITE_BUSY
+    assert path.is_file()
+    print('LEASE HELD')
 """
 
 
@@ -98,14 +84,14 @@ def test_process_holds_lease_until_launch_finishes(
             assert ready.startswith("READY "), ready
             path = Path(ready.removeprefix("READY "))
             rival = subprocess.run(
-                [sys.executable, "-c", _COMPETE, str(path), str(tmp_path / "other")],
+                [sys.executable, "-c", _EXCLUSIVE, str(path)],
                 text=True,
                 capture_output=True,
                 timeout=20,
                 env=env,
             )
             assert rival.returncode == 0, rival.stderr
-            assert "COMPETITOR FAILS CLOSED" in rival.stdout
+            assert "LEASE HELD" in rival.stdout
             process.stdin.write("continue\n")
             process.stdin.flush()
             output, error = process.communicate(timeout=30)

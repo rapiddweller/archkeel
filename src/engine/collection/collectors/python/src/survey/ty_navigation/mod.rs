@@ -25,7 +25,7 @@ use ty_ide::{goto_definition, goto_type_definition};
 use ty_project::{ProjectDatabase, ProjectMetadata, SemanticDb};
 use ty_text_size::TextSize as TyTextSize;
 
-use super::declared::found::CallIndex;
+use super::declared::found::{CallIndex, NavigationSite};
 use crate::module::{EvidenceMap, Module};
 use crate::requirement::Prepared;
 use checks::{ClassChecks, Decls, SpanKey};
@@ -119,7 +119,7 @@ fn collect_module(
     let program_file = ctx.db.program_file(file);
     let mut complete = true;
     for ((start, end), callee, receiver) in call_sites(module) {
-        let Some(call_record) = ctx
+        let Some(site) = ctx
             .index
             .by_span
             .get(&(module.rel.as_str(), start, end))
@@ -130,9 +130,9 @@ fn collect_module(
             }
             continue;
         };
-        if ctx.index.sites.dead_calls.contains(call_record.fact_id()) {
+        let NavigationSite::Live(call_record) = site else {
             continue;
-        }
+        };
         let (CallFact::Calls(call_data), Some(call_ev)) =
             (call_record.payload(), call_record.evidence_ids.first())
         else {

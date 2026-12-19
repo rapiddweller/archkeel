@@ -22,6 +22,7 @@ fn ours(value: &mut Value) {
 
 #[test]
 fn a_linked_rust_inventory_is_complete_coverage() -> Result<(), &'static str> {
+    let _path = super::with_path();
     let root = super::attribute_repository("saved-rust-inventory");
     let identity = archkeel_runner::Identity {
         root: root.to_str().unwrap(),

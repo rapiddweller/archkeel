@@ -8,6 +8,7 @@ import os
 import re
 import select
 import shutil
+import sqlite3
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -17,11 +18,10 @@ import pytest
 from core_support import ROOT
 from corpus_support import commit_tree
 from explorer_support import browser
-from studio_dataset import open_story
+from studio_dataset import _new_studio_store, open_story
 
 from archkeel.explorer.http import server as core_explorer_http
-from archkeel.explorer.query.dispatch import populate, query
-from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
+from archkeel.explorer.query.dispatch import query
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
 
@@ -141,7 +141,7 @@ def test_contract_free_first_view_on_pinned_project(tmp_path: Path, release_core
 
 @pytest.mark.parametrize(("components", "steps"), [(1, 1), (16, 12)])
 def test_studio_canvas_fills_the_workspace_in_both_modes(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, components: int, steps: int
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, components: int, steps: int, native_schema: str
 ) -> None:
     story = {
         "id": "example",
@@ -168,25 +168,25 @@ def test_studio_canvas_fills_the_workspace_in_both_modes(
         return response
 
     monkeypatch.setattr(core_explorer_http, "query", counted_query)
-    topology = {
-        "version": 1,
-        "components": [
-            {"id": f"group{i}", "name": f"Group {i}", "parent": None} for i in range(components)
-        ],
-        "modules": [
-            {"name": f"package{i}.start", "component": f"group{i}", "path": f"package{i}.py"}
-            for i in range(components)
-        ],
-        "edges": [],
-        "component_edges": [],
-    }
     snapshot = tmp_path / "snapshot.sqlite"
-    publish_snapshot(
-        snapshot,
-        SnapshotIdentity("revision", "contract", "source"),
-        lambda db: populate(db, topology, tmp_path),
-        "UNKNOWN",
-    )
+    with sqlite3.connect(snapshot) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,'component','system','{}')",
+            [(f"component:group{i}", f"Group {i}") for i in range(components)],
+        )
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,path,body) VALUES (?,?,'module',?,?,'{}')",
+            [
+                (
+                    f"module:package{i}.start",
+                    f"package{i}.start",
+                    f"component:group{i}",
+                    f"package{i}.py",
+                )
+                for i in range(components)
+            ],
+        )
     with core_explorer_http._ExplorerServer(snapshot, tmp_path, 0) as server:
         with ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)

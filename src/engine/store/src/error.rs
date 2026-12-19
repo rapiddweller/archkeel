@@ -6,7 +6,7 @@
 
 use std::{fmt, io};
 
-/// Failure returned by [`crate::probe_store`], [`crate::write_base_store`], or [`crate::write_code_store`].
+/// Failure returned by persistent Store operations.
 #[derive(Debug)]
 pub enum StoreError {
     /// Filesystem I/O failure.

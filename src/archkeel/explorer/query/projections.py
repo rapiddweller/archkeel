@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""Keep bounded, lazy projections for immutable Explorer snapshots within one session."""
+"""Keep bounded, lazy projections for immutable Base snapshots within one session."""
 
 from __future__ import annotations
 
@@ -16,7 +16,12 @@ from threading import Lock
 
 from ..records.locations import Row
 from ..review.engineering import EngineeringPages
-from ..verification.projection import VerificationProjection, read_target_holds
+from ..verification.projection import (
+    VerificationProjection,
+    read_access_rows,
+    read_gaps,
+    read_target_holds,
+)
 
 
 def _link_diagnostics(gaps: object) -> None:
@@ -40,21 +45,202 @@ def _link_diagnostics(gaps: object) -> None:
                 gap["diagnostic_total"] = len(members)
 
 
+def read_coverage(db: sqlite3.Connection) -> Row | None:
+    """Build the snapshot `coverage` summary directly from typed Base tables."""
+    meta = db.execute("SELECT artifact_kind FROM snapshot_meta WHERE complete=1").fetchone()
+    if meta is not None and meta[0] == "target":
+        return None
+    is_discovery = meta is not None and meta[0] == "discovery"
+    summary = db.execute(
+        "SELECT complete, truncated, total, status, observed_only, "
+        "json_extract(verdict_view_json, '$.topology_total') FROM verification_summary LIMIT 1"
+    ).fetchone()
+    parts = db.execute(
+        "SELECT json_object("
+        "'part', nullif(part, ''), "
+        "'language', language, "
+        "'facts', json_object('calls', calls_count, 'imports', imports_count, "
+        "'symbols', symbols_count), "
+        "'files_indexed', files_indexed, "
+        "'files_with_calls', files_with_calls, "
+        "'files_with_symbols', files_with_symbols, "
+        "'entry_points', CASE WHEN entry_points_json IS NOT NULL "
+        "THEN json(entry_points_json) END), "
+        "state_source_calls, source_call_limitations_json "
+        "FROM coverage_part ORDER BY rowid"
+    ).fetchall()
+    gap_rows = db.execute("SELECT kind, reason FROM collection_gap ORDER BY seq").fetchall()
+    ext_pkgs = [
+        str(r[0])
+        for r in db.execute(
+            "SELECT DISTINCT target_name FROM relation "
+            "WHERE kind='import_site' AND resolution='external' "
+            "AND json_extract(body, '$.evidence_class')='FACT' "
+            "AND coalesce(json_extract(body, '$.inferred_receiver'), 0)=0 "
+            "AND target_name IS NOT NULL "
+            "ORDER BY 1"
+        )
+    ]
+    states_list: list[Row] = []
+    source_call_lims: list[object] = []
+    call_partial = False
+    for raw_entry, st_calls, lims_json in parts:
+        if st_calls != "complete":
+            call_partial = True
+        parsed_pair = json.loads(f"[{raw_entry},{lims_json or 'null'}]")
+        if isinstance(parsed_pair[1], list):
+            source_call_lims.extend(parsed_pair[1])
+        states_list.append(parsed_pair[0])
+    observed_only = is_discovery if summary is None else bool(summary[4])
+    gaps: list[str] | None = None
+    if gap_rows:
+        if is_discovery:
+            reasons = [
+                reason
+                for kind in ("project_gap", "collection_gap")
+                for category, reason in gap_rows
+                if category == kind and isinstance(reason, str)
+            ]
+            if reasons:
+                gaps = [reason[:300] for reason in reasons[:5]]
+                if len(reasons) > 5:
+                    gaps.append(f"{len(reasons) - 5} more project or collection gaps")
+        else:
+            cov_gaps = sum(1 for k, _ in gap_rows if k != "source_resolution_gap")
+            if cov_gaps:
+                gaps = [f"incomplete scope: the collector reports {cov_gaps} coverage gaps"]
+    topo_total: object = int(summary[2]) if summary and summary[2] is not None else None
+    if topo_total is None and summary and summary[5] is not None:
+        topo_total = json.loads(str(summary[5])) if isinstance(summary[5], str) else summary[5]
+    coverage: Row = {
+        "complete": (bool(summary[0]) if summary[0] is not None else None) if summary else None,
+        "truncated": (bool(summary[1]) if summary[1] is not None else None) if summary else None,
+        "total": topo_total,
+        "gaps": gaps,
+        "verdict": (
+            str(summary[3]) if summary and not is_discovery and summary[3] is not None else None
+        ),
+        "observed_only": observed_only,
+        "parts": states_list,
+        "external_imports": {"packages": ext_pkgs[:12], "total": len(ext_pkgs)},
+    }
+    if observed_only and call_partial:
+        coverage["call_coverage_partial"] = True
+    if source_call_lims:
+        coverage["call_coverage_limitations"] = source_call_lims
+    return coverage
+
+
 def _load_verification_projection(db: sqlite3.Connection) -> VerificationProjection:
-    """Read the authoritative `verification` and `rule_rationales` sections of the stored frame."""
-    row = db.execute("SELECT document FROM frame").fetchone()
-    document = json.loads(row[0]) if row is not None else {}
-    if not isinstance(document, dict):
+    """Read authoritative verification sections directly from typed Base tables."""
+    summary = db.execute(
+        "SELECT v.kind, v.mode, v.status, v.scope, v.premise, v.declared_rules_count, "
+        "v.builtin_checks_count, v.evaluated_rules_count, v.findings_count, v.gaps_count, "
+        "v.count_pass, v.count_fail, v.count_unknown, v.count_conditional_pass, "
+        "v.missing_packages_json, v.verdict_view_json "
+        "FROM verification_summary v JOIN snapshot_meta m "
+        "ON m.complete=1 AND m.artifact_kind='verification' LIMIT 1"
+    ).fetchone()
+    if summary is None:
         return VerificationProjection(None, None, None)
-    published = document.get("verification")
-    if isinstance(published, dict):
-        _link_diagnostics(published.get("gaps"))
-    stated = document.get("rule_rationales")
-    return VerificationProjection(
-        published if isinstance(published, dict) else None,
-        stated if isinstance(stated, dict) else None,
-        read_target_holds(document),
+    (
+        kind,
+        mode,
+        status,
+        scope,
+        premise,
+        declared_rules,
+        builtin_checks,
+        evaluated_rules,
+        findings_count,
+        gaps_count,
+        c_pass,
+        c_fail,
+        c_unknown,
+        c_cp,
+        missing_pkgs_json,
+        verdict_view_json,
+    ) = summary
+    meta = db.execute(
+        "SELECT contract_revision, built_at_head, built_dirty FROM snapshot_meta WHERE complete=1"
+    ).fetchone()
+    revision: Row = {
+        "contract_revision": str(meta[0]) if meta and meta[0] is not None else None,
+        "dirty": (bool(meta[2]) if meta[2] is not None else None) if meta else None,
+        "git_head": str(meta[1]) if meta and meta[1] is not None else None,
+    }
+    rules, raw_findings, windows, unknowns, premises, extra_blobs = (
+        [json.loads(b) for (b,) in rows if b]
+        for rows in (
+            db.execute("SELECT body_json FROM rule_verdict ORDER BY id"),
+            db.execute("SELECT body_json FROM violation ORDER BY id"),
+            db.execute("SELECT body_json FROM verification_window ORDER BY rule, id"),
+            db.execute("SELECT body_json FROM gap WHERE kind='rule_unknown' ORDER BY id"),
+            db.execute("SELECT body_json FROM rule_premise ORDER BY seq"),
+            [(verdict_view_json,), (missing_pkgs_json,)],
+        )
     )
+    findings = [
+        {k: v for k, v in f.items() if k not in ("basis", "subject", "components", "at")}
+        for f in raw_findings
+        if isinstance(f, dict)
+    ]
+    view_obj = extra_blobs[0] if verdict_view_json and extra_blobs else {}
+    saved_pub = view_obj.get("published") if isinstance(view_obj, dict) else None
+    extra_pub: Row = dict(saved_pub) if isinstance(saved_pub, dict) else {}
+    gaps = extra_pub.pop("gaps", None)
+    if not isinstance(gaps, list):
+        gaps = read_gaps(db)
+    _link_diagnostics(gaps)
+    pub_rules = extra_pub.pop("rules", None)
+    pub_unknown = extra_pub.pop("unknown", None)
+    pub_windows = extra_pub.pop("windows", None)
+    access_items = [{k: v for k, v in a.items() if k != "locations"} for a in read_access_rows(db)]
+    excluded = [str(r[0]) for r in db.execute("SELECT path FROM excluded ORDER BY path")]
+    cov_parts = [
+        {"part": p or None, "states": {"source": s, "source_calls": c, "windows": w}}
+        for p, s, w, c in db.execute(
+            "SELECT part, state_source, state_windows, state_source_calls "
+            "FROM coverage_part ORDER BY rowid"
+        )
+    ]
+    published: Row = {
+        **extra_pub,
+        "kind": str(kind),
+        "mode": str(mode),
+        "status": str(status),
+        "scope": scope,
+        "assumption": premise,
+        "revision": revision,
+        "counts": {
+            "PASS": int(c_pass or 0),
+            "FAIL": int(c_fail or 0),
+            "UNKNOWN": int(c_unknown or 0),
+            "CONDITIONAL_PASS": int(c_cp or 0),
+        },
+        "rules": pub_rules if isinstance(pub_rules, list) else rules,
+        "findings": findings,
+        "findings_count": int(findings_count or 0),
+        "gaps": gaps,
+        "gaps_count": int(gaps_count or 0),
+        "unknown": pub_unknown if isinstance(pub_unknown, list) else unknowns,
+        "premises": premises,
+        "windows": pub_windows if isinstance(pub_windows, list) else windows,
+        "excluded_sources": excluded,
+        "access_conformance": {"items": access_items},
+        "coverage": extra_pub.get("coverage", cov_parts),
+        "missing_packages": extra_blobs[-1] if missing_pkgs_json else None,
+    }
+    if declared_rules is not None:
+        published["declared_rules_count"] = int(declared_rules)
+    if builtin_checks is not None:
+        published["builtin_checks_count"] = int(builtin_checks)
+    if evaluated_rules is not None:
+        published["evaluated_rules_count"] = int(evaluated_rules)
+    stated: Row = {
+        str(rule): str(text) for rule, text in db.execute("SELECT rule, text FROM rationale")
+    }
+    return VerificationProjection(published, stated or None, read_target_holds(db))
 
 
 @dataclass(slots=True)

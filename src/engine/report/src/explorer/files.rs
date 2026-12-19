@@ -17,7 +17,7 @@ use serde::Serialize;
 pub struct ObservedFile {
     id: FactId,
     module: String,
-    path: String,
+    pub(crate) path: String,
     evidence_id: EvidenceId,
     #[serde(skip_serializing_if = "Option::is_none")]
     physical_lines: Option<u64>,
@@ -37,7 +37,7 @@ impl From<&FileFact> for ObservedFile {
 
 #[derive(Serialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-pub(super) enum FileReference {
+pub(crate) enum FileReference {
     Observed { id: FactId },
     NotObserved,
     Ambiguous,

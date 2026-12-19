@@ -20,7 +20,6 @@ from archkeel.cli.init_discovery import NODE, SIDECAR, create_contract, skeleton
 from archkeel.exchange import core_contract
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.exchange.core_json import CoreError
-from archkeel.explorer.publish import target as core_target
 
 GIT = ["git", "-c", "user.email=t@example.invalid", "-c", "user.name=Test"]
 
@@ -145,9 +144,11 @@ def test_python_src_layout_explore_and_from_snapshot(
     assert sorted(doc["files"]) == sorted(
         ["archkeel.toml", NODE, f"src/shop/cli/{NODE}", f"src/shop/lib/{NODE}"]
     )
-    result = core_target.read_contract(repo.resolve(), release_core)
-    assert result.requires == () and result.holds == ()
-    assert {c["id"] for c in result.components} == {"shop", "cli", "lib"}
+    tree = core_contract.read_tree(repo.resolve(), release_core)
+    documents = tree["documents"]
+    assert isinstance(documents, dict) and tree["issues"] == []
+    assert {doc["id"] for doc in documents.values()} == {"shop", "cli", "lib"}
+    assert all(not doc.get("requires") and not doc.get("holds") for doc in documents.values())
 
     _commit(repo)
     snap = _explore_snapshot(repo, release_core, tmp_path, monkeypatch)
@@ -310,8 +311,9 @@ def test_python_setuptools_find_and_namespace_layouts(
     assert "import_roots_ambiguous" not in config
     _assert_draft_only(repo, expected_ids)
     # Core reads the drafted contract without errors.
-    read_back = core_target.read_contract(repo.resolve(), release_core)
-    assert {c["id"] for c in read_back.components} == expected_ids
+    read_back = core_contract.read_tree(repo.resolve(), release_core)["documents"]
+    assert isinstance(read_back, dict)
+    assert {c["id"] for c in read_back.values()} == expected_ids
 
 
 def test_python_existing_scan_config_drafts_into_out(

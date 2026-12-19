@@ -6,9 +6,11 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 from pathlib import Path
 
 import pytest
+from studio_dataset import _new_studio_store
 
 from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.review.budget import fit_review_answer
@@ -119,36 +121,30 @@ def test_continuation_does_not_add_interface_operation_status() -> None:
     assert "interface_operation_status" not in answer
 
 
-def _review_snapshot(tmp_path: Path) -> Path:
-    import sqlite3
-
-    from archkeel.explorer.query.dispatch import populate
-    from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
-
+def _review_snapshot(tmp_path: Path, native_schema: str) -> Path:
     modules = [f"app.provider.module_{i}_" + "x" * 140 for i in range(80)]
-    topology = {
-        "version": 1,
-        "components": [
-            {"id": "consumer", "name": "consumer", "parent": None},
-            {"id": "provider", "name": "provider", "parent": None, "public": modules},
-        ],
-        "modules": [
-            {"name": "app.consumer", "path": "consumer.py", "component": "consumer"},
-            {"name": "app.provider", "path": "provider.py", "component": "provider"},
-        ],
-        "edges": [],
-    }
-
-    def populate_snapshot(db: sqlite3.Connection) -> None:
-        populate(db, topology, tmp_path)
+    snap = tmp_path / "review.sqlite3"
+    with sqlite3.connect(snap) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        for name in ("consumer", "provider"):
+            db.execute(
+                "INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,'component','system',?)",
+                (
+                    "component:" + name,
+                    name,
+                    json.dumps({"public": modules if name == "provider" else []}),
+                ),
+            )
+            db.execute(
+                "INSERT INTO element(id,name,kind,parent,path,body) VALUES (?,?,'module',?,?,'{}')",
+                ("module:app." + name, "app." + name, "component:" + name, name + ".py"),
+            )
         db.executemany(
-            "INSERT INTO relation VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO relation(id,source,target,kind,resolution,body) "
+            "VALUES (?,'module:app.consumer','module:app.provider','call','resolved',?)",
             [
                 (
                     f"access-{i:03}",
-                    "module:app.consumer",
-                    "module:app.provider",
-                    "call",
                     json.dumps(
                         {
                             "source_module": "app.consumer",
@@ -161,18 +157,13 @@ def _review_snapshot(tmp_path: Path) -> Path:
                 for i in range(255)
             ],
         )
-
-    snap = tmp_path / "review.sqlite3"
-    publish_snapshot(
-        snap, SnapshotIdentity("a" * 40, "b" * 64, "c" * 64), populate_snapshot, "complete"
-    )
     return snap
 
 
-def test_definition_filter_continues_to_the_next_page(tmp_path: Path) -> None:
+def test_definition_filter_continues_to_the_next_page(tmp_path: Path, native_schema: str) -> None:
     from test_explorer_identity_freshness import _mcp_tools
 
-    snap = _review_snapshot(tmp_path)
+    snap = _review_snapshot(tmp_path, native_schema)
     args = {"consumer": "consumer", "provider": "provider", "definition": "definition:x"}
     first = query(snap, tmp_path, "relationship_review", args | {"compact": True})
     follow = first["drilldown"]["observed_accesses"]["args"]
@@ -183,8 +174,8 @@ def test_definition_filter_continues_to_the_next_page(tmp_path: Path) -> None:
     assert mcp["observed_accesses"] == second["observed_accesses"]
 
 
-def test_query_pages_255_accesses_with_provider_modules(tmp_path: Path) -> None:
-    snap = _review_snapshot(tmp_path)
+def test_query_pages_255_accesses_with_provider_modules(tmp_path: Path, native_schema: str) -> None:
+    snap = _review_snapshot(tmp_path, native_schema)
     cursor = ""
     pages = []
     while True:
@@ -218,72 +209,27 @@ def test_query_pages_255_accesses_with_provider_modules(tmp_path: Path) -> None:
 
 
 def test_verification_paginates_large_access_conformance_within_16kib_budget(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, native_schema: str
 ) -> None:
-    """R1 Must-Fix #1: nested `access_conformance.items` pages cleanly under 16 KiB."""
-    from archkeel.explorer.query.dispatch import populate
-    from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
-    from archkeel.explorer.verification.finding import VerdictRows
-    from tests.verification_literals import result as verif_result
-
-    rows_data = [
-        {
-            "rule": "REQUIRES",
-            "verdict": "covered",
-            "fact_id": f"IMP-{i:04d}",
-            "evidence": [f"EVD-{i:04d}"],
-            "source_component": "consumer",
-            "target_component": "provider",
-            "observed_binding": f"app.provider.api:op_{i}",
-            "contract_declaration": "component:consumer#requires.provider",
-            "granted_operation": f"api.op_{i}",
-            "reason": None,
-        }
-        for i in range(150)
-    ]
-    verif = verif_result(
-        "PASS",
-        {"PASS": 1},
-        access_conformance={"items": rows_data},
-    )
-    frame_doc = {
-        "protocol": "archkeel-core-frame-2",
-        "mode": "verification",
-        "status": "PASS",
-        "verification": verif,
-        "rule_rationales": {"REQUIRES": "Only granted ops."},
-        "coverage": [{"snapshot": {"git_head": "0" * 40, "dirty": False}}],
-    }
     snap = tmp_path / "verif_ac_large.sqlite3"
-    vrows = VerdictRows(
-        status="PASS",
-        exit_code=0,
-        rules_violated=0,
-        unknown_rules=0,
-        contract_digest="a" * 64,
-        rationales={"REQUIRES": "Only granted ops."},
-        findings=(),
-        unknowns=(),
-        sources={},
-        rules=({"rule": "REQUIRES", "status": "PASS", "label": "PASS", "premise_ids": []},),
-        presentation={"status": "PASS", "label": "PASS", "premise_ids": []},
-        access_conformance=tuple(rows_data),
-    )
-
-    def _init(db: object) -> None:
-        import sqlite3
-
-        assert isinstance(db, sqlite3.Connection)
-        populate(
-            db,
-            {"version": 1, "components": [], "modules": [], "edges": []},
-            tmp_path,
-            verdict=vrows,
+    with sqlite3.connect(snap) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        db.executemany(
+            "INSERT INTO access_conformance(id,rule,source_component,target_component,verdict,"
+            "fact_id,observed_binding,contract_declaration,granted_operation,evidence_json) "
+            "VALUES (?,'REQUIRES','consumer','provider','covered',?,?,"
+            "'component:consumer#requires.provider',?,?)",
+            [
+                (
+                    i,
+                    f"IMP-{i:04d}",
+                    f"app.provider.api:op_{i}",
+                    f"api.op_{i}",
+                    json.dumps([f"EVD-{i:04d}"]),
+                )
+                for i in range(150)
+            ],
         )
-        db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
-        db.execute("INSERT INTO frame VALUES (?)", (json.dumps(frame_doc),))
-
-    publish_snapshot(snap, SnapshotIdentity("0" * 40, "a" * 64, "b" * 64), _init, "complete")
     collected: list[str] = []
     cursor: str | None = None
     while True:

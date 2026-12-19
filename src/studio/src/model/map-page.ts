@@ -269,7 +269,7 @@ export interface MapCoverage {
     entry_points?: {
       entries: {
         kind: string;
-        basis: "declared" | "observed";
+        basis: "declared" | "observed" | "cargo_target";
         name: string;
         target: string | null;
         evidence: {

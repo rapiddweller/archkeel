@@ -42,6 +42,14 @@ twice has no one result. PR #1166 found both on TypeScript; they are rules here 
    `static_constant`; `X: TypeAlias = <name>` with `TypeAlias` from one plain `typing` import
    writes a `type_alias` with the alias text (4.0.1 admits these two; any other value: none).
 
+**Navigation in nested bodies.** In the Code index, each nested function or lambda inside a
+recorded function or method has its own source identity and a link to its lexical parent.
+The lambda name includes its line and byte column. Decorators and default arguments run in
+the enclosing scope. If a decorator can replace a function, its written body can still own
+calls. This includes property getters. The body supplies no binding or member proof.
+Its calls stay unresolved for verification. Only `ty` can link them for navigation (AD-4408).
+Keep these bodies outside import resolution and file measures. The Base scan stays unchanged.
+
 **Dead sites.** A call under a constant-false test (`False`, `0`, `None`, `""`, `TYPE_CHECKING`; `if`, `elif`, `while`) or after a `return`, `raise`, `continue` or `break` of its block is an unresolved site with a named reason, and a read there is no reference: Python never runs it. 4.0.1 meets the edge, so a met-edge PASS and a closed-scope FAIL both become UNKNOWN (`closed-dead-if-false`). A documented limit never hides a false PASS, also one that 4.0.1 has. Type parameters (PEP 695) hide like parameters; a name `__x` in a method is mangled and no symbol; a class that a write or an escape can change is not `constructible` (rule 5).
 
 **Open sites from issue #1207.** CPython confirms that `call-comprehension`,

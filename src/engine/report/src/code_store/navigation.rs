@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_facts::envelope::SourceCallCandidate;
 use archkeel_facts::identity::{stable_id, Part};
+use archkeel_facts::ids::FactId;
 use archkeel_facts::nested::{NavigationBinding, NavigationTrust};
 use archkeel_store::{CodeFileGapRow, CodeNavigationRow};
 use serde_json::{json, Map, Value};
@@ -18,8 +19,8 @@ use crate::base_store::location_index::{compact_json, extract_site_coords};
 
 #[derive(Clone)]
 pub(crate) struct UpgradedCallLink {
-    pub(crate) target_definition_id: String,
-    pub(crate) binding: Value,
+    pub(crate) target_definition_id: FactId,
+    pub(crate) binding: NavigationBinding,
     pub(crate) evidence_ids: Vec<String>,
 }
 
@@ -74,6 +75,7 @@ pub(crate) fn collect_locations(code_parts: &[CodePartInput<'_>]) -> Map<String,
             locations.insert(
                 ev.id.as_str().to_owned(),
                 json!({
+                    "evidence_id": ev.id,
                     "path": ev.file,
                     "line": ev.line.max(0),
                     "end_line": ev.end_line,
@@ -114,17 +116,13 @@ fn resolve_part_navigation(
         }
     }
 
-    let scope = part
-        .part_id
-        .map(str::to_owned)
-        .or_else(|| part.explorer.part.clone());
+    let scope = part.scope().map(str::to_owned);
     let mut links = BTreeMap::new();
 
     for (key, row) in &candidates {
         let link = (!ambiguous.contains(key))
             .then(|| build_verified_link(row, &candidates, &ambiguous, &imports, locations))
-            .flatten()
-            .transpose()?;
+            .flatten();
 
         let (binding_kind, constructor_id, class_id, import_id, export_id) =
             binding_columns(&row.binding);
@@ -175,7 +173,7 @@ fn build_verified_link(
     ambiguous: &BTreeSet<String>,
     imports: &BTreeMap<&str, Vec<&str>>,
     locations: &Map<String, Value>,
-) -> Option<Result<UpgradedCallLink, String>> {
+) -> Option<UpgradedCallLink> {
     let mut chain = vec![row.clone()];
     if let NavigationBinding::Constructed {
         constructor_id,
@@ -219,15 +217,11 @@ fn build_verified_link(
         return None;
     }
 
-    Some(
-        serde_json::to_value(&row.binding)
-            .map_err(|e| e.to_string())
-            .map(|binding| UpgradedCallLink {
-                target_definition_id: row.declaration_id.as_str().to_owned(),
-                binding,
-                evidence_ids: ids,
-            }),
-    )
+    Some(UpgradedCallLink {
+        target_definition_id: row.declaration_id.clone(),
+        binding: row.binding.clone(),
+        evidence_ids: ids,
+    })
 }
 
 fn binding_import_fields(binding: &NavigationBinding) -> Vec<&str> {
@@ -301,10 +295,7 @@ fn collect_file_gaps(
     let mut gapped = BTreeSet::new();
 
     for part in code_parts {
-        let scope = part
-            .part_id
-            .map(str::to_owned)
-            .or_else(|| part.explorer.part.clone());
+        let scope = part.scope().map(str::to_owned);
         if let Some(facts) = part.facts {
             for gap in &facts.coverage.gaps {
                 push_fact_gap_rows(gap, &scope, locations, &mut rows, &mut gapped)?;

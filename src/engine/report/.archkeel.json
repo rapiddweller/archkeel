@@ -615,7 +615,7 @@
     },
     {
       "component": "native-store",
-      "rationale": "report projects verified, discovery, target, and Code-layer delta models into BaseTables and CodeTables DTOs for archkeel-store (#2913, Owner pre-approval (19 December 2026)).",
+      "rationale": "report projects verified, discovery, target, and Code-layer delta models into BaseTables and CodeTables DTOs for archkeel-store. Only aggregate edge IDs need the stable spellings from RelationKind and RelationResolution (#2913, Owner pre-approval (19 December 2026, 05:20 CET)).",
       "decided_by": "architect",
       "through": [],
       "types": [
@@ -625,6 +625,7 @@
         "DeclaredDocumentRow",
         "DeclaredLayersRow",
         "EngineeringObservationRow",
+        "GapLocationRow",
         "GapRow",
         "IndexedJsonRow",
         "LimitationRow",
@@ -657,6 +658,7 @@
             "rule_hold",
             "violation",
             "gap",
+            "gap_location",
             "limitation",
             "access_conformance",
             "verification_window",
@@ -701,12 +703,12 @@
           ]
         },
         {
-          "type": "BaseDeltaRefs",
+          "type": "BaseIndex",
           "members": [
             "element_ids",
             "relation_ids",
-            "resolved_relation_ids",
-            "location_refs",
+            "resolved_targets_by_relation",
+            "location_ids_by_ref",
             "max_file_id"
           ]
         },
@@ -728,11 +730,19 @@
         },
         {
           "type": "CodeCoverageRow",
-          "members": ["test_definitions", "unlinked_calls", "source_candidates", "call_coverage_partial", "call_coverage_limitations_json"]
+          "members": ["test_definitions", "unlinked_calls", "source_candidates", "statically_resolved_calls", "call_coverage_partial", "call_coverage_limitations_json"]
         },
         {
           "type": "ElementRow",
           "members": ["id", "name", "kind", "parent", "part", "language", "path", "source_loc_id", "body_end_line", "is_test", "body"]
+        },
+        {
+          "type": "RelationKind",
+          "members": ["as_str"]
+        },
+        {
+          "type": "RelationResolution",
+          "members": ["as_str"]
         },
         {
           "type": "RelationRow",

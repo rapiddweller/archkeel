@@ -189,7 +189,7 @@ impl Builder {
             .filter_map(|((def, place), id)| {
                 Some((def, place.as_ref()?.qualified.as_str(), id.as_deref()?))
             });
-        self.closure_symbols(module, parents);
+        self.callable_bodies(module, parents);
         let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
         for found in places.iter().flatten() {
             *counts.entry(found.qualified.as_str()).or_default() += 1;

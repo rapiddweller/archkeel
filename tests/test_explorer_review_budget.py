@@ -17,6 +17,7 @@ from archkeel.explorer.review.budget import (
     fit_review_answer,
     match_indexed_findings,
 )
+from archkeel.explorer.snapshot.core_explorer_identity import unpack_fingerprint
 
 
 @pytest.fixture(scope="session")
@@ -44,7 +45,7 @@ def test_relationship_review_large_scope_fits_budget_and_preserves_unfiltered_co
 
     make_repo(root, cons_src, prov_src, prov, cons)
     snap, fp = scan_repo(root, tmp_path / "cache", release_core, monkeypatch)
-    current, digests = fp() or (None, None)
+    current, digests = unpack_fingerprint(fp)
 
     reply = query(
         snap,
@@ -291,7 +292,7 @@ def test_granted_import_and_unresolved_member_keep_their_own_sites(
         cons,
     )
     snap, fp = scan_repo(root, tmp_path / "cache", release_core, monkeypatch)
-    current, digests = fp() or (None, None)
+    current, digests = unpack_fingerprint(fp)
     verification = query(snap, root, "verification", {}, current=current, digests=digests)[
         "verification"
     ]
@@ -368,7 +369,7 @@ def test_complete_grant_uses_is_covered_via_eval_conformance_and_gap_breakdown(
         cons,
     )
     snap, fp = scan_repo(root, tmp_path / "cache", release_core, monkeypatch)
-    current, digests = fp() or (None, None)
+    current, digests = unpack_fingerprint(fp)
     review = query(
         snap,
         root,

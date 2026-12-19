@@ -37,7 +37,10 @@ AD-4407 measured 0 of 404 sampled Rust call lines without a build, and 404 with 
    collector already read: the scanned files, each target of each member, the editions, the
    workspace path dependencies, all declared features and `cfg(test)`. The host target sets the
    other `cfg` values. `core`, `alloc` and `std` come from `rust-src` of the pinned toolchain.
-   The runner finds that directory with `rustup`.
+   The runner finds that directory with `rustup`. The collector build records Cargo's
+   `CARGO_CFG_TARGET_HAS_ATOMIC`. Navigation uses these widths to select atomic or fallback
+   implementations. A fixed list could enable an unsupported width. The analyzer coverage
+   test compares pointer and 128-bit calls with the build target.
 4. **Trust class.** The result is a `SourceCallCandidate` (AD-2491) with the new binding
    `analyzer { producer: "rust-analyzer 0.0.372" }` and `trust: linked`. Admission sets `trust` to
    `unverified` for a decoded reply. The analyzer never sets `compiler_target`, `written_target`
@@ -155,6 +158,10 @@ links the `cfg(test)` variant of `now()`, because its graph enables `cfg(test)`.
 
 ## Tests
 
+- Use the atomic widths of the ArchKeel binary target for `target_has_atomic`.
+  Without the pointer flag, navigation can select an inactive local fallback
+  for `AtomicUsize::new`. The collector test checks the selected declaration
+  without running a compiler on the project.
 - `collection/collectors/rust/tests/unit/analyzer_tests.rs`: links across crates and modules,
   a `dyn` call to the trait declaration, no candidate without selection, each outcome reason,
   definition and call evidence, two runs give the same candidates, and the pin of the producer.
@@ -186,7 +193,8 @@ symbol of a code index or `source_call_limitations`.
 
 ### Behavior changes
 
-1. **Effective Rust edition (#2896).** `manifest::read` resolves `Edition` (`2015`, `2018`,
+1. **Effective Rust edition (#2896), superseded by [AD-4445](ad-4445-select-nested-cargo-manifests-from-git.md).**
+   `manifest::read` resolved `Edition` (`2015`, `2018`,
    `2021`, `2024`, `Unknown`) once. An omitted `package.edition` selects `2015`. Only
    `edition.workspace = true` inherits `workspace.package.edition`. Unsupported or missing
    inherited years emit a manifest problem (`Unknown`), stop `modules/walk.rs` with `Unknown`, and

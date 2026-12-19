@@ -60,9 +60,10 @@ fn resolve_discovery_configs(
         }
         _ => false,
     };
+    let mut cargo = crate::cargo_metadata::CargoMetadata::new();
     let mut failures = Vec::new();
     let configs = if automatic {
-        project_detect::discovery_projects(&root, &mut failures)?
+        project_detect::discovery_projects(&root, &mut cargo, &mut failures)?
             .into_iter()
             .map(|(dir, manifest, scan)| {
                 let config = config_resolve::resolve_without_toml(&root, &dir, Some(&scan), false)?;

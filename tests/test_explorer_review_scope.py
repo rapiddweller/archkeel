@@ -52,10 +52,12 @@ def test_review_checks_each_selector_before_reporting_empty(snapshot: Path, tmp_
     assert empty["counts"]["underlying_sites"] == 0
     assert empty["observed_accesses"] == [] and empty["contract_grants"] == []
     with sqlite3.connect(snapshot) as db:
-        coverage = json.loads(db.execute("SELECT coverage FROM analysis").fetchone()[0])
-        assert empty["coverage"]["complete"] is coverage["complete"]
-        assert empty["coverage"]["truncated"] is coverage["truncated"]
-        db.execute("""UPDATE analysis SET coverage='{"complete":false,"truncated":true}'""")
+        complete, truncated = db.execute(
+            "SELECT complete,truncated FROM verification_summary"
+        ).fetchone()
+        assert empty["coverage"]["complete"] is (None if complete is None else bool(complete))
+        assert empty["coverage"]["truncated"] is (None if truncated is None else bool(truncated))
+        db.execute("UPDATE verification_summary SET complete=0,truncated=1")
     partial = query(
         snapshot, tmp_path, "relationship_review", {"consumer": "provider", "provider": "consumer"}
     )
@@ -191,7 +193,9 @@ def test_verdict_page_shapes_each_finding_once_and_keeps_only_shown_rationales(
 
     with sqlite3.connect(snapshot) as db:
         # Each finding fits on its own. The two rows and their rule texts exceed the page.
-        db.execute("UPDATE violation SET body=json_set(body,'$.rationale',?)", ("é" * 900,))
+        db.execute(
+            "UPDATE violation SET body_json=json_set(body_json,'$.rationale',?)", ("é" * 900,)
+        )
         db.execute("UPDATE rationale SET text=?", ("𐍈" * 300,))
     seen = []
     original = explorer_verdict.present_finding
@@ -221,20 +225,26 @@ def test_review_does_not_drop_late_coverage_gaps_before_classification(
         # Only the last row cites the granted site. Earlier gaps concern the same module.
         db.execute("DELETE FROM gap")
         evidence = db.execute(
-            """SELECT json_extract(body,'$.evidence_ids[0]') FROM relation
-               WHERE kind='import_site' AND json_extract(body,'$.symbol')='allowed'"""
+            "SELECT re.evidence_id FROM relation r "
+            "JOIN relation_evidence re ON re.relation_id=r.id "
+            "WHERE r.kind='import_site' AND json_extract(r.body,'$.symbol')='allowed' "
+            "ORDER BY re.seq LIMIT 1"
         ).fetchone()[0]
+        assert evidence
+        reason = "Incomplete evidence." * 12
+        subject = "app.consumer.use"
         db.executemany(
-            "INSERT INTO gap VALUES (?,?,?)",
+            "INSERT INTO gap(id,kind,subject,reason,body_json) VALUES (?,'example',?,?,?)",
             [
                 (
                     f"{i:08d}",
-                    "example",
+                    subject,
+                    reason,
                     json.dumps(
                         {
-                            "subjects": ["app.consumer.use"],
+                            "subjects": [subject],
                             "evidence_ids": [evidence] if i == 100 else [],
-                            "reason": "Incomplete evidence." * 12,
+                            "reason": reason,
                         }
                     ),
                 )
@@ -256,7 +266,9 @@ def test_compact_names_the_remaining_evidence_when_no_fact_matches(
     snapshot: Path, tmp_path: Path
 ) -> None:
     with sqlite3.connect(snapshot) as db:
-        db.execute("""UPDATE violation SET body=json_set(body,'$.fact_ids',json_array('other'))""")
+        db.execute(
+            "UPDATE violation SET body_json=json_set(body_json,'$.fact_ids',json_array('other'))"
+        )
     pair = {"consumer": "consumer", "provider": "provider"}
     page = query(snapshot, tmp_path, "relationship_review", pair | {"compact": True})
     assert page["finding_count"] == 2 and page["matched_finding_count"] == 0
@@ -265,13 +277,13 @@ def test_compact_names_the_remaining_evidence_when_no_fact_matches(
     assert page["drilldown"]["findings"]["operation"] == "findings"
 
 
-def test_unknowns_query_does_not_decode_the_whole_frame(
+def test_unknowns_query_does_not_decode_the_verification_view(
     snapshot: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     with sqlite3.connect(snapshot) as db:
         db.execute(
-            "UPDATE frame SET document=json_set(document,'$.premise','Scope A','$.unused',?)",
-            ("x" * 150_000,),
+            "UPDATE verification_summary SET premise='Scope A',verdict_view_json=?",
+            (json.dumps({"published": {"unused": "x" * 150_000}}),),
         )
     decode = json.loads
 

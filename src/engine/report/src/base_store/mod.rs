@@ -10,6 +10,7 @@ use archkeel_store::{AccessConformanceRow, BaseTables};
 use serde_json::{Map, Value};
 
 mod coverage_rows;
+mod finding_owners;
 mod finding_rows;
 mod graph_rows;
 pub(crate) mod location_index;
@@ -22,6 +23,7 @@ pub(crate) mod symbol_rows;
 mod system_map;
 mod target_rows;
 mod verdict_rows;
+mod verdict_views;
 mod window_rows;
 
 pub use target_rows::TargetStoreContext;
@@ -55,8 +57,6 @@ pub struct ContractComponentInfo {
 pub struct BaseStoreContext {
     /// Assessed file digests (`path -> sha256_hex`) computed by `archkeel-runner`.
     pub file_digests: BTreeMap<String, String>,
-    /// Contract configuration path (`archkeel.toml`) included in assessed sources.
-    pub config_path: String,
     /// Contract documents keyed by contract node path (if resolved).
     pub contract_documents: Option<Map<String, Value>>,
     /// Contract component hierarchy for topology enrichment (`enrich_topology_from_contract`).
@@ -75,33 +75,57 @@ pub struct DiscoveryStoreContext {
 }
 
 pub(crate) fn build_verification_tables(
-    raw_doc: &Map<String, Value>,
+    doc: &Map<String, Value>,
     context: &BaseStoreContext,
 ) -> Result<BaseTables, String> {
-    let mut doc = raw_doc.clone();
-    let mut topology = build_verification_topology(&doc, context)?;
+    let mut topology = build_verification_topology(doc, context)?;
+    let holds = coverage_rows::take_target_holds(&mut topology).map_err(|e| e.to_string())?;
     let mut tables = BaseTables::default();
     let mut extra_site_digests: BTreeMap<String, String> = BTreeMap::new();
     let mut site_paths: Vec<(String, i64)> = Vec::new();
 
-    doc.insert("topology".to_owned(), Value::Object(topology.clone()));
-    populate_verdict_and_findings(&doc, &mut tables, &mut extra_site_digests, &mut site_paths)?;
-    populate_windows_and_engineering(&doc, &mut tables)?;
-    populate_sources_and_excluded(
-        &doc,
-        &context.file_digests,
-        &extra_site_digests,
-        &context.config_path,
+    populate_verdict_and_findings(
+        doc,
+        &topology,
+        holds.as_ref(),
         &mut tables,
-    );
+        &mut extra_site_digests,
+        &mut site_paths,
+    )?;
+    populate_windows_and_engineering(doc, &mut tables)?;
+    if let Some(layers) = topology.get("layers").and_then(Value::as_array) {
+        for (seq, layer) in layers.iter().enumerate() {
+            let part = layer.get("part").and_then(Value::as_str).map(str::to_owned);
+            let arr = layer
+                .get("layers")
+                .cloned()
+                .unwrap_or(Value::Array(Vec::new()));
+            tables
+                .declared_layers
+                .push(archkeel_store::DeclaredLayersRow {
+                    seq: i64::try_from(seq).unwrap_or(i64::MAX),
+                    part,
+                    layers_json: location_index::compact_json(&arr)?,
+                    body_json: Some(location_index::compact_json(layer)?),
+                });
+        }
+    }
+    populate_sources_and_excluded(doc, &context.file_digests, &mut tables);
 
     let mut index = LocationIndex::new(context.file_digests.clone());
     for (p, d) in &extra_site_digests {
         index.record_assessed_digest(p, d);
     }
+    if let Some(holds) = holds {
+        coverage_rows::populate_topology_target_holds(doc, &holds, &mut tables, &mut index)?;
+    }
     if let Some(locs) = doc.get("locations").and_then(Value::as_object) {
         register_access_locations(&tables.access_conformance, locs, &mut index);
+        if let Some(windows) = doc.get("windows").and_then(Value::as_object) {
+            index.register_window_evidence(windows, locs);
+        }
     }
+    register_verification_cause_locations(doc, &mut index);
     for (path, line) in site_paths {
         index.register_location(&path, line, None, None);
     }
@@ -375,6 +399,28 @@ fn enrich_component_row(
             == row.get("part").and_then(Value::as_str);
     if same_part {
         row.insert("parent".to_owned(), Value::String(parent.clone()));
+    }
+}
+
+fn register_verification_cause_locations(doc: &Map<String, Value>, index: &mut LocationIndex) {
+    let Some(verif) = doc.get("verification").and_then(Value::as_object) else {
+        return;
+    };
+    let items = ["access_causes", "gaps"]
+        .into_iter()
+        .filter_map(|key| verif.get(key)?.as_array())
+        .flatten();
+    for item in items {
+        for loc in item
+            .get("locations")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            if let Some((path, line, end_line, col)) = extract_site_coords(Some(loc)) {
+                index.register_location(&path, line, end_line, col);
+            }
+        }
     }
 }
 

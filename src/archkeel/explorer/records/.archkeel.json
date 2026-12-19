@@ -37,6 +37,7 @@
         {"name": "indexed_location_reference", "binding": "archkeel.explorer.records.locations:indexed_location_reference"},
         {"name": "location_reference", "binding": "archkeel.explorer.records.locations:location_reference"},
         {"name": "relation_evidence", "binding": "archkeel.explorer.records.locations:relation_evidence"},
+        {"name": "relation_evidence_items", "binding": "archkeel.explorer.records.locations:relation_evidence_items"},
         {"name": "source_excerpt", "binding": "archkeel.explorer.records.locations:source_excerpt"},
         {"name": "source_path", "binding": "archkeel.explorer.records.locations:source_path"},
         {"name": "origin_locations", "binding": "archkeel.explorer.records.origin:origin_locations"},
@@ -49,13 +50,15 @@
     {
       "id": "index",
       "operations": [
-        {"name": "call_records", "binding": "archkeel.explorer.records.rows:call_records"},
+        {"name": "read_module_imports", "binding": "archkeel.explorer.records.rows:read_module_imports"},
+        {"name": "read_component_imports", "binding": "archkeel.explorer.records.rows:read_component_imports"},
+        {"name": "read_component_grants", "binding": "archkeel.explorer.records.rows:read_component_grants"},
+        {"name": "read_discovery_facts", "binding": "archkeel.explorer.records.rows:read_discovery_facts"},
         {"name": "containing_module", "binding": "archkeel.explorer.records.rows:containing_module"},
         {"name": "declared_docs", "binding": "archkeel.explorer.records.rows:declared_docs"},
         {"name": "endpoint", "binding": "archkeel.explorer.records.rows:endpoint"},
         {"name": "frame_summary", "binding": "archkeel.explorer.records.rows:frame_summary"},
         {"name": "has_table", "binding": "archkeel.explorer.records.rows:has_table"},
-        {"name": "import_records", "binding": "archkeel.explorer.records.rows:import_records"},
         {"name": "import_resolution", "binding": "archkeel.explorer.records.rows:import_resolution"},
         {"name": "row_iter", "binding": "archkeel.explorer.records.rows:row_iter"},
         {"name": "module_endpoint", "binding": "archkeel.explorer.records.rows:module_endpoint"},
@@ -64,9 +67,6 @@
         {"name": "record_key", "binding": "archkeel.explorer.records.rows:record_key"},
         {"name": "record_object", "binding": "archkeel.explorer.records.rows:record_object"},
         {"name": "snapshot_identity", "binding": "archkeel.explorer.records.rows:snapshot_identity"},
-        {"name": "source_call_records", "binding": "archkeel.explorer.records.rows:source_call_records"},
-        {"name": "store_coverage", "binding": "archkeel.explorer.records.coverage:store_coverage"},
-        {"name": "store_target_metadata", "binding": "archkeel.explorer.records.rows:store_target_metadata"},
         {"name": "story_step", "binding": "archkeel.explorer.records.rows:story_step"},
         {"name": "strings", "binding": "archkeel.explorer.records.rows:strings"},
         {"name": "target_overview", "binding": "archkeel.explorer.records.rows:target_overview"},
@@ -75,6 +75,54 @@
     }
   ],
   "types": [
+    {
+      "kind": "record",
+      "name": "ModuleImport",
+      "binding": "archkeel.explorer.records.rows:ModuleImport",
+      "fields": [
+        {"name": "source", "type": "text"},
+        {"name": "target", "type": "text"},
+        {"name": "count", "type": "integer"}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "ComponentImport",
+      "binding": "archkeel.explorer.records.rows:ComponentImport",
+      "fields": [
+        {"name": "source", "type": "text"},
+        {"name": "target", "type": "text"},
+        {"name": "count", "type": {"optional": "integer"}},
+        {"name": "incomplete", "type": "bool"}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "ImportSite",
+      "binding": "archkeel.explorer.records.rows:ImportSite",
+      "fields": [
+        {"name": "source", "type": "text"},
+        {"name": "target", "type": {"optional":"text"}},
+        {"name": "resolution", "type": {"optional":"ImportResolution"}},
+        {"name": "specifier", "type": "text"},
+        {"name": "symbol", "type": {"optional":"text"}},
+        {"name": "route_complete", "type": "bool"},
+        {"name": "last_hop", "type": {"optional":"text"}},
+        {"name": "evidence", "type": {"list":"text"}}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "DiscoveryFacts",
+      "binding": "archkeel.explorer.records.rows:DiscoveryFacts",
+      "fields": [
+        {"name": "components", "type": {"list":"text"}},
+        {"name": "modules", "type": {"map":["text",{"optional":"text"}]}},
+        {"name": "functions", "type": {"map":["text",{"map":["text","text"]}]}},
+        {"name": "imports", "type": {"list":"ImportSite"}},
+        {"name": "missing_digest", "type": {"optional":"text"}}
+      ]
+    },
     {
       "kind": "enumeration",
       "name": "ArtifactKind",
@@ -119,7 +167,8 @@
       "component": "shell-exchange",
       "rationale": "Read the test path conventions shipped with Core; architect approved shell components, December 2026.",
       "decided_by": "agent",
-      "through": ["frame.schema_file"]
+      "through": ["frame.schema_file"],
+      "uses": [{"type": "RelationKind", "members": ["IMPORT", "IMPORT_SITE", "REQUIRES"]}]
     }
   ]
 }

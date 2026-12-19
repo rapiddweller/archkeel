@@ -38,8 +38,13 @@ pub(super) fn repository() -> crate::repository::tests::Scratch {
 }
 
 pub(super) fn public_reply(request: &[u8]) -> archkeel_admission::Ingested {
-    let request: Request = serde_json::from_slice(request).unwrap();
+    let mut request: Request = serde_json::from_slice(request).unwrap();
     request.validate().unwrap();
+    if let Resolver::Rust(ref mut settings) = request.resolver {
+        let root = crate::repository::Root::of(&request.source.root).unwrap();
+        let mut cargo = crate::cargo_metadata::CargoMetadata::new();
+        settings.cargo_metadata = cargo.snapshot_for_roots(&root, &request.scope.roots, &[]);
+    }
     let request = request.rust().unwrap();
     let bytes = run::isolated(move || {
         archkeel_rust_collector::encoded_reply(
@@ -322,6 +327,41 @@ fn the_table_of_the_rust_collector_registers_its_sections_and_binds_the_interfac
 }
 
 #[test]
+fn ignored_rust_inputs_only_enter_the_reply_through_a_module() {
+    let root = repository();
+    fs::write(root.join(".gitignore"), "scratch/\n").unwrap();
+    let collect = || {
+        let mut prepared = LanguagePrepared::prepare(
+            &identity(root.to_str().unwrap()),
+            Some(1 << 26),
+            None,
+            false,
+        )
+        .unwrap();
+        prepared.disable_rustc_facts();
+        let scanned = prepared.collect(None, false).unwrap();
+        scanned.reply.reply().clone()
+    };
+    let before = collect();
+    fs::create_dir_all(root.join("scratch/src")).unwrap();
+    fs::write(root.join("scratch/Cargo.toml"), "[package\n").unwrap();
+    fs::write(root.join("scratch/src/lib.rs"), "pub fn visible() {}").unwrap();
+    assert_eq!(before, collect());
+    fs::write(
+        root.join("src/lib.rs"),
+        "#[path = \"../scratch/src/lib.rs\"] pub mod generated;",
+    )
+    .unwrap();
+    let after = collect();
+    assert!(after
+        .facts
+        .coverage
+        .selected_files
+        .iter()
+        .any(|file| file == "scratch/src/lib.rs"));
+}
+
+#[test]
 fn disable_rustc_facts_prevents_compiler_fact_builds_after_binding_requirements() {
     let root = repository();
     let mut prepared =
@@ -339,5 +379,10 @@ fn disable_rustc_facts_prevents_compiler_fact_builds_after_binding_requirements(
         facts.coverage.scope_states.map(|s| s.windows),
         Some(CollectionState::NotRequested)
     );
+    assert!(facts
+        .coverage
+        .gaps
+        .iter()
+        .any(|gap| gap.subjects.iter().any(|s| s == "rust_type_reach")));
     assert!(facts.indirect_calls.is_none());
 }

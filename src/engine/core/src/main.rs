@@ -31,6 +31,7 @@ mod github_window_reviews;
 mod hygiene;
 mod ingest;
 mod part;
+mod phase_timings;
 mod provenance;
 mod refusal;
 mod report;

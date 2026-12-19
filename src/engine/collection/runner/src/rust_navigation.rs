@@ -6,11 +6,9 @@
 //! serve the worker process that runs the analyzer (AD-4412).
 
 use std::io::{Read, Write};
-use std::path::Path;
 
 use archkeel_facts::request::{Resolver, RustAnalyzer};
 
-use crate::rustc_facts::{channel, output_of, FactsTools};
 use crate::LanguagePrepared;
 
 /// The argument that starts the core as the rust-analyzer worker.
@@ -23,7 +21,7 @@ impl LanguagePrepared {
         if let Resolver::Rust(settings) = &mut self.request.request.resolver {
             if settings.code_index {
                 settings.analyzer = Some(RustAnalyzer {
-                    library: library(&FactsTools::system()),
+                    library: crate::rust_navigation_available(),
                     worker: Some(worker_command()),
                 });
             }
@@ -60,13 +58,4 @@ pub fn rust_navigation_worker(
         .lock()
         .write_all(&answers)
         .map_err(|why| format!("cannot write the answers: {why}"))
-}
-
-/// The `library` directory of `rust-src` of the pinned toolchain. `None` leaves a named gap.
-fn library(tools: &FactsTools) -> Option<String> {
-    let sysroot = output_of(tools, &["run", channel()?, "rustc", "--print", "sysroot"]).ok()??;
-    let path = Path::new(sysroot.trim()).join("lib/rustlib/src/rust/library");
-    path.join("std/src/lib.rs")
-        .is_file()
-        .then(|| path.to_string_lossy().into_owned())
 }
