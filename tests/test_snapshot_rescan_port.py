@@ -29,7 +29,10 @@ class Server:
         self.runs: Sequence[Run] = ()
 
     def set_rescan(
-        self, publish: Callable[[], tuple[Path, Sequence[Run]]], initial_runs: Sequence[Run]
+        self,
+        publish: Callable[[], tuple[Path, Sequence[Run]]],
+        initial_runs: Sequence[Run],
+        collect: Callable[[], tuple[Path, Sequence[Run]]] | None = None,
     ) -> None:
         self.publish = publish
         self.runs = initial_runs
@@ -175,10 +178,15 @@ def test_one_rust_store_scan_publishes_base_metadata_and_system_edges(
     requests: list[tuple[str, tuple[str, ...]]] = []
     real_exchange = publisher.exchange
 
-    def observed_exchange(binary, kind, request, *, arguments, max_output_bytes):
+    def observed_exchange(binary, kind, request, *, arguments, max_output_bytes, suppress_build):
         requests.append((kind, arguments))
         return real_exchange(
-            binary, kind, request, arguments=arguments, max_output_bytes=max_output_bytes
+            binary,
+            kind,
+            request,
+            arguments=arguments,
+            max_output_bytes=max_output_bytes,
+            suppress_build=suppress_build,
         )
 
     monkeypatch.setattr(publisher, "exchange", observed_exchange)

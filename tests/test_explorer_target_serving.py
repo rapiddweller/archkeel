@@ -21,9 +21,8 @@ from archkeel.explorer.query.dispatch import query
 
 def test_mcp_starts_from_target_without_snapshot(
     tmp_path: Path,
-    core_binary_path: Path | None = None,
-    monkeypatch=None,
-    release_core: Path = Path(),
+    monkeypatch: pytest.MonkeyPatch,
+    release_core: Path,
 ) -> None:
     root = tmp_path / "empty"
     root.mkdir()
@@ -85,7 +84,7 @@ def test_target_command_serves_without_git_or_scan(
         def __exit__(self, *args):
             return None
 
-        def set_rescan(self, rescan, runs):
+        def set_rescan(self, rescan, runs, collect=None):
             assert len(runs) == 1
             self.rescan = rescan
             self.runs = runs
@@ -194,8 +193,8 @@ def test_studio_dot_discovers_sources_and_only_serves_target_on_request(
             args, release_core, tmp_path, monkeypatch, capsys
         )
         assert code == 2 and not observed, doc
-        assert doc["refusal"]["kind"] == "core_error"
-        assert "Git work tree with a commit" in doc["refusal"]["message"]
+        assert doc["refusal"]["kind"] == "core_error", doc
+        assert "Git work tree with a commit" in doc["refusal"]["message"], doc
 
     code, doc, _, observed = _run_explore_once(
         ["studio", ".", "--target"], release_core, tmp_path, monkeypatch, capsys
@@ -218,12 +217,20 @@ def test_studio_dot_discovers_sources_and_only_serves_target_on_request(
 def test_studio_target_refuses_an_invalid_contract_tree(
     tmp_path: Path, release_core: Path, monkeypatch, capsys
 ) -> None:
-    monkeypatch.chdir(tmp_path)
-    (tmp_path / ".archkeel.json").write_text('{"schema":"archkeel-contract-6"}', encoding="utf-8")
+    root = tmp_path / "project"
+    root.mkdir()
+    monkeypatch.chdir(root)
+    (root / ".archkeel.json").write_text('{"schema":"archkeel-contract-6"}', encoding="utf-8")
     code, doc, _, observed = _run_explore_once(
         ["studio", ".", "--target"], release_core, tmp_path, monkeypatch, capsys
     )
     assert code == 2 and not observed, doc
-    assert doc["issues"][0]["kind"] == "invalid_node"
-    assert doc["issues"][0]["path"] == ".archkeel.json"
+    assert doc.get("issues"), doc
+    issue = doc["issues"][0]
+    assert issue["kind"] == "invalid_node"
+    assert issue["path"] == ".archkeel.json"
+    assert core_only.run(["studio", ".", "--target", "--no-open", "--port", "0", "--text"]) == 2
+    text = capsys.readouterr().out
+    assert f"invalid_node: .archkeel.json: {issue['message']}" in text
+    assert "fix the contract issues above" in text
     assert not list((tmp_path / "cache").rglob("*.sqlite3"))

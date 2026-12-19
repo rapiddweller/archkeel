@@ -139,9 +139,13 @@ def _cache_root(root: Path) -> Path:
 
 
 def _cache_key(
-    project: ProjectRoot, binary: Path, discovery: bool, system: bool, cache_root: Path
+    project: ProjectRoot,
+    binary: Path,
+    discovery: bool,
+    system: bool,
+    cache_root: Path,
+    allow_build: bool,
 ) -> _CacheKey:
-    allow_build = _build_allowed()
     return (
         project.path.resolve(),
         project.config,
@@ -162,8 +166,9 @@ def _call_check_identity(
     cache_root: Path,
     cached: bool,
     compare_snapshot: Path | None = None,
+    allow_build: bool = False,
 ) -> tuple[_CachedCheck, StoreState, StoreState]:
-    key = _cache_key(project, binary, discovery, system, cache_root)
+    key = _cache_key(project, binary, discovery, system, cache_root, allow_build)
     if cached and compare_snapshot is None:
         now = _monotonic()
         with _CACHE_LOCK:
@@ -187,6 +192,7 @@ def _call_check_identity(
         "check-identity",
         json.dumps(req).encode(),
         max_output_bytes=_STORE_RESPONSE_BYTES,
+        suppress_build=not allow_build,
     )
     if code != 0:
         raise CoreError(f"archkeel-core check-identity failed ({code})")
@@ -241,6 +247,7 @@ def publish_rust_store(
     cache: Path | None = None,
     lease: ExitStack | None = None,
     startup: SnapshotSession | None = None,
+    allow_build: bool = False,
 ) -> tuple[Path, Path | None, SnapshotIdentity]:
     """Run `archkeel-core scan --store` and return `(base_path, code_path, identity)`."""
     store_cache = cache or _cache_root(root)
@@ -253,6 +260,7 @@ def publish_rust_store(
         json.dumps(request).encode(),
         arguments=("--store", str(store_cache)),
         max_output_bytes=_STORE_RESPONSE_BYTES,
+        suppress_build=not allow_build,
     )
     if code != 0:
         raise CoreError(f"archkeel-core scan --store failed ({code})")
@@ -304,12 +312,24 @@ def current_store(
     cached: bool = False,
     lease: ExitStack | None = None,
     startup: SnapshotSession | None = None,
+    collect_compiler_facts: bool = False,
 ) -> CurrentStore:
     """Check tree identity via `check-identity` (2 s TTL) and build via `scan --store` if stale."""
+    if collect_compiler_facts:
+        if discovery or code_layer:
+            raise CoreError("Compiler facts require a Verification Base scan.")
+        if not _build_allowed():
+            raise CoreError("Compiler facts require operator approval via ARCHKEEL_ALLOW_BUILD=1.")
     core = binary or locate_core()
     store_cache = cache or _cache_root(project.path)
     entry, base_state, code_state = _call_check_identity(
-        project, core, discovery=discovery, system=system, cache_root=store_cache, cached=cached
+        project,
+        core,
+        discovery=discovery,
+        system=system,
+        cache_root=store_cache,
+        cached=cached,
+        allow_build=collect_compiler_facts,
     )
     base_path = store_cache / entry.repo_hash / f"{entry.decision_key}.sqlite3"
     code_path = (
@@ -341,11 +361,20 @@ def current_store(
         if not (project.path / project.config).exists():
             request["config_optional"] = True
         base_path, code_path, published = publish_rust_store(
-            project.path, core, request, cache=store_cache, lease=lease, startup=startup
+            project.path,
+            core,
+            request,
+            cache=store_cache,
+            lease=lease,
+            startup=startup,
+            allow_build=collect_compiler_facts,
         )
         # Publication changes the probed layers. Only the core can confirm the new state.
         with _CACHE_LOCK:
-            _CACHE.pop(_cache_key(project, core, discovery, system, store_cache), None)
+            _CACHE.pop(
+                _cache_key(project, core, discovery, system, store_cache, collect_compiler_facts),
+                None,
+            )
         if published != SnapshotIdentity(entry.git_head, entry.decision_key, entry.evidence_key):
             raise CoreError("tree changed during store publication")
     elif lease is not None:
@@ -397,6 +426,24 @@ def check_store_identity(
             cached=cached,
             compare_snapshot=snapshot if describe_changes else None,
         )
+        if (
+            not context.discovery
+            and context.identity.source == entry.evidence_key
+            and context.identity.contract != entry.decision_key
+            and _build_allowed()
+        ):
+            enabled, enabled_state, _ = _call_check_identity(
+                project,
+                core,
+                discovery=False,
+                system=context.system_mode,
+                cache_root=cache_root,
+                cached=cached,
+                compare_snapshot=snapshot if describe_changes else None,
+                allow_build=True,
+            )
+            if context.identity.contract == enabled.decision_key:
+                entry, base_state = enabled, enabled_state
         if base_state is StoreState.FRESH and context.identity != SnapshotIdentity(
             entry.git_head, entry.decision_key, entry.evidence_key
         ):

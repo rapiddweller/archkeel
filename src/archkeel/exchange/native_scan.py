@@ -63,12 +63,14 @@ def exchange(
     arguments: tuple[str, ...] = (),
     output: BinaryIO | None = None,
     max_output_bytes: int | None = None,
+    suppress_build: bool = False,
 ) -> tuple[bytes, int]:
     """Run the core with one encoded request and a time limit, and give its standard output and exit
     code. Exit 2 (no frame) is a `CoreError`. A caller that wants the standard error of a run that
     gave a frame (the timings of #659) passes a list; the bytes are appended to it.
     A stream destination keeps large worker output outside the shell heap. Progress is not shown
-    here: the caller wraps the call in `scan_progress`, so the line names the scanned root."""
+    here: the caller wraps the call in `scan_progress`, so the line names the scanned root.
+    A caller can block builds for this child. It cannot grant build permission."""
     if max_output_bytes is not None and (max_output_bytes < 1 or output is not None):
         raise ValueError("the output byte limit requires a positive size and a captured response")
     stop = _CANCEL.get()
@@ -81,6 +83,7 @@ def exchange(
             stdout=subprocess.PIPE if output is None else output,
             stderr=subprocess.PIPE,
             start_new_session=sys.platform != "win32",
+            env={**os.environ, "ARCHKEEL_ALLOW_BUILD": "0"} if suppress_build else None,
         )
     except OSError as error:
         raise CoreError(f"the core could not execute: {error}") from error

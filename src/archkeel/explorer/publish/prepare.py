@@ -43,6 +43,7 @@ def prepare_snapshot(
     system: bool = False,
     lease: ExitStack | None = None,
     startup: SnapshotSession | None = None,
+    collect_compiler_facts: bool = False,
 ) -> tuple[Path, SnapshotIdentity]:
     """Publish or reuse a Rust Base (and optional Code) snapshot via `current_store`."""
     store = current_store(
@@ -55,6 +56,7 @@ def prepare_snapshot(
         cached=False,
         lease=lease,
         startup=startup,
+        collect_compiler_facts=collect_compiler_facts,
     )
     if code_cache is not None and store.code_path is not None:
         return store.code_path, store.identity()

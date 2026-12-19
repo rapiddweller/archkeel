@@ -439,10 +439,9 @@ def test_empty_commit_git_head_change_makes_snapshot_stale_and_historical(
         assert verification["kind"] == "historical"
 
 
-def test_allow_build_env_switch_changes_snapshot_identity_and_freshness(
+def test_explicit_compiler_permission_changes_decision_key(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Toggling ARCHKEEL_ALLOW_BUILD changes SnapshotIdentity.contract and marks snapshot stale."""
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     monkeypatch.delenv("ARCHKEEL_ALLOW_BUILD", raising=False)
     root, binary = _init_repo(tmp_path)
@@ -453,7 +452,13 @@ def test_allow_build_env_switch_changes_snapshot_identity_and_freshness(
     )
     monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
     e_with, _, _ = current_store._call_check_identity(
-        project, binary, discovery=False, system=False, cache_root=cache_root, cached=False
+        project,
+        binary,
+        discovery=False,
+        system=False,
+        cache_root=cache_root,
+        cached=False,
+        allow_build=True,
     )
     assert e_with.decision_key != e_without.decision_key
     assert e_with.git_head == e_without.git_head

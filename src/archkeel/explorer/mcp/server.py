@@ -30,15 +30,14 @@ from .contract import contract_handlers
 from .diagnostics import missing_extra_recovery, session_diagnostics
 from .limitations import limitations_tool
 from .session import (
-    _freshness_reason,
     _live_session,
     _Mode,
     _pinned_session,
-    _rescan_call,
     _Session,
     _session_of,
     _target_session,
     read_session_page,
+    rescan_tools,
 )
 
 if TYPE_CHECKING:
@@ -307,13 +306,11 @@ def _verdict_tools(
             imports_only=imports_only,
         )
 
-    def rescan() -> Row:
-        return _rescan_call(active, root, fingerprint)
-
-    rescan.__doc__ = _freshness_reason(active.mode, active.has_rescan_recipe())[1]
     readings = (verdict, verify, findings, unknowns, windows, rules, proposals, verification)
-    for operation in (*readings, engineering_review, relationship_review, rescan):
+    for operation in (*readings, engineering_review, relationship_review):
         server.tool(operation)
+    for tool in rescan_tools(active, root, fingerprint):
+        server.tool(tool)
     limitations_tool(server.tool, page)
     if active.mode in (_Mode.LIVE_PART, _Mode.LIVE_SYSTEM) and active.has_rescan_recipe():
         server.tool(active.comparison)
