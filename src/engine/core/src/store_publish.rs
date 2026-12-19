@@ -180,7 +180,7 @@ fn publish_verification(
     };
     let evaluated = run_verification_evaluated(request, &scan_id, Some(clock))
         .map_err(|e| (2, e.to_string()))?;
-    let (ruling, engine_frame, _, _) = evaluated
+    let (_, engine_frame, _, _) = evaluated
         .into_ruling_and_frame(Some(clock), true)
         .map_err(|e| (2, e))?;
     let post = compute_with_inventory(&id_req).map_err(|e| (2, e.to_string()))?;
@@ -201,7 +201,7 @@ fn publish_verification(
         contract_components: contract_meta.components,
         contract_revision: contract_meta.revision,
     };
-    let tables = prepare_base_store(&ruling, &engine_frame, &context).map_err(|e| (2, e))?;
+    let tables = prepare_base_store(&engine_frame, &context).map_err(|e| (2, e))?;
     let exit_code = tables.verification_summary.as_ref().map(|v| v.exit_code);
     let frame_doc = engine_frame.into_document();
     let contract_digest = frame_doc

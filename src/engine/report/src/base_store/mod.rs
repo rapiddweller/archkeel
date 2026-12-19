@@ -50,7 +50,7 @@ pub struct ContractComponentInfo {
     pub name: String,
 }
 
-/// Caller-supplied Verification context passed alongside `&Ruling` and `&EngineFrame` to [`prepare_base_store`].
+/// Caller-supplied Verification context passed alongside `&EngineFrame` to [`prepare_base_store`].
 #[derive(Clone, Debug, Default)]
 pub struct BaseStoreContext {
     /// Assessed file digests (`path -> sha256_hex`) computed by `archkeel-runner`.
