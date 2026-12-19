@@ -4,22 +4,24 @@
 
 use std::ffi::OsStr;
 use std::fs;
-#[cfg(unix)]
-use std::os::unix::fs::PermissionsExt;
 
 use super::*;
 use crate::repository::tests::scratch;
 
+// A child forked by another test can hold a new executable open for writing on Linux.
+#[cfg(unix)]
+fn cargo_stub(script: &str) -> (PathBuf, Vec<String>) {
+    (
+        "/bin/sh".into(),
+        vec!["-c".into(), script.into(), "cargo".into()],
+    )
+}
+
 #[cfg(unix)]
 #[test]
 fn failing_cargo_reports_cargo_version_and_first_stderr_line() {
-    let dir = scratch("old-cargo-stub");
-    let bin = dir.join("bin");
-    fs::create_dir_all(&bin).unwrap();
-    let stub = bin.join("cargo");
-    fs::write(
-        &stub,
-        r#"#!/bin/sh
+    let (bin, args) = cargo_stub(
+        r#"
 if [ "$1" = "--version" ]; then
     echo "cargo 1.70.0 (test-stub)"
     exit 0
@@ -28,11 +30,7 @@ echo "error: failed to parse manifest at /tmp/x/Cargo.toml: feature edition2024 
 echo "second stderr line" >&2
 exit 101
 "#,
-    )
-    .unwrap();
-    let mut perms = fs::metadata(&stub).unwrap().permissions();
-    perms.set_mode(0o755);
-    fs::set_permissions(&stub, perms).unwrap();
+    );
 
     let repo = scratch("old-cargo-repo");
     fs::write(
@@ -41,7 +39,7 @@ exit 101
     )
     .unwrap();
     let manifest = repo.join("Cargo.toml").canonicalize().unwrap();
-    let error = query_manifest_with(stub.as_os_str(), &manifest, Some(&repo))
+    let error = query_manifest_cmd(bin.as_os_str(), &args, &manifest, Some(&repo))
         .err()
         .expect("old cargo stub must fail");
     assert!(
@@ -69,19 +67,17 @@ fn failed_version_keeps_workspace_without_claiming_a_version() -> Result<(), &'s
         "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n",
     )
     .unwrap();
-    let bin = repo.join("cargo-stub");
     let metadata = serde_json::json!({
         "workspace_root": repo.to_string_lossy(),
         "workspace_members": ["demo"],
         "packages": [{"id": "demo", "name": "demo", "manifest_path": repo.join("Cargo.toml")}],
     });
-    fs::write(&bin, format!("#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then exit 23; fi\ncat <<'JSON'\n{metadata}\nJSON\n")).unwrap();
-    let mut perms = fs::metadata(&bin).unwrap().permissions();
-    perms.set_mode(0o755);
-    fs::set_permissions(&bin, perms).unwrap();
+    let stub = cargo_stub(&format!(
+        "if [ \"$1\" = \"--version\" ]; then exit 23; fi\ncat <<'JSON'\n{metadata}\nJSON\n"
+    ));
     let root = Root::of(repo.to_str().unwrap()).unwrap();
     let mut cargo = CargoMetadata {
-        override_cmd: Some((bin, vec![])),
+        override_cmd: Some(stub),
         ..Default::default()
     };
     let CargoMetadataState::Available(snapshot) =
@@ -104,8 +100,9 @@ fn missing_cargo_reports_named_cause_and_next_action() {
     )
     .unwrap();
     let manifest = repo.join("Cargo.toml").canonicalize().unwrap();
-    let error = query_manifest_with(
+    let error = query_manifest_cmd(
         OsStr::new("/nonexistent-archkeel-cargo-binary"),
+        &[],
         &manifest,
         Some(&repo),
     )
@@ -126,14 +123,7 @@ fn query_manifest_runs_in_process_private_empty_dir() {
 #[cfg(unix)]
 #[test]
 fn valid_json_missing_required_keys_is_unavailable() {
-    let dir = scratch("empty-json-cargo-stub");
-    let bin = dir.join("bin");
-    fs::create_dir_all(&bin).unwrap();
-    let stub = bin.join("cargo");
-    fs::write(&stub, "#!/bin/sh\necho '{}'\n").unwrap();
-    let mut perms = fs::metadata(&stub).unwrap().permissions();
-    perms.set_mode(0o755);
-    fs::set_permissions(&stub, perms).unwrap();
+    let (bin, args) = cargo_stub("echo '{}'");
 
     let repo = scratch("empty-json-cargo-repo");
     fs::write(
@@ -142,7 +132,7 @@ fn valid_json_missing_required_keys_is_unavailable() {
     )
     .unwrap();
     let manifest = repo.join("Cargo.toml").canonicalize().unwrap();
-    let error = query_manifest_with(stub.as_os_str(), &manifest, Some(&repo))
+    let error = query_manifest_cmd(bin.as_os_str(), &args, &manifest, Some(&repo))
         .err()
         .expect("empty JSON object must fail");
     assert!(

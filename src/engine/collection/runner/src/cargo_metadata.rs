@@ -232,8 +232,8 @@ impl CargoMetadata {
 
     fn active_cargo_version(&self) -> std::io::Result<String> {
         #[cfg(test)]
-        if let Some((bin, _)) = &self.override_cmd {
-            return cargo_version_string(bin.as_os_str(), private_temp_dir()?.path());
+        if let Some((bin, args)) = &self.override_cmd {
+            return cargo_version_string(bin.as_os_str(), args, private_temp_dir()?.path());
         }
         cargo_version()
     }
@@ -323,7 +323,7 @@ pub(crate) fn cargo_version() -> std::io::Result<String> {
         }
     }
     let temp = private_temp_dir()?;
-    let version = cargo_version_string(std::ffi::OsStr::new("cargo"), temp.path())?;
+    let version = cargo_version_string(std::ffi::OsStr::new("cargo"), &[], temp.path())?;
     if let Ok(mut guard) = cache.lock() {
         guard.insert(key, version.clone());
     }
@@ -355,8 +355,15 @@ fn format_cargo_stderr(stderr: &str) -> String {
     }
 }
 
-fn cargo_version_string(cargo_bin: &std::ffi::OsStr, cwd: &Path) -> std::io::Result<String> {
-    let out = sealed_cargo_cmd(cargo_bin, cwd).arg("--version").output()?;
+fn cargo_version_string(
+    cargo_bin: &std::ffi::OsStr,
+    prefix_args: &[String],
+    cwd: &Path,
+) -> std::io::Result<String> {
+    let out = sealed_cargo_cmd(cargo_bin, cwd)
+        .args(prefix_args)
+        .arg("--version")
+        .output()?;
     let stdout = String::from_utf8_lossy(&out.stdout);
     let line = stdout.lines().map(str::trim).find(|line| !line.is_empty());
     match (out.status.success(), line) {
@@ -367,15 +374,6 @@ fn cargo_version_string(cargo_bin: &std::ffi::OsStr, cwd: &Path) -> std::io::Res
         ))),
         (true, None) => Err(std::io::Error::other("cargo --version returned no version")),
     }
-}
-
-#[cfg(test)]
-fn query_manifest_with(
-    cargo_bin: &std::ffi::OsStr,
-    manifest: &Path,
-    repo_root: Option<&Path>,
-) -> Result<CachedMetadata, CargoMetadataError> {
-    query_manifest_cmd(cargo_bin, &[], manifest, repo_root)
 }
 
 fn query_manifest_cmd(
@@ -416,7 +414,7 @@ fn query_manifest_cmd(
         let version = if cargo_bin == std::ffi::OsStr::new("cargo") && prefix_args.is_empty() {
             cargo_version()
         } else {
-            cargo_version_string(cargo_bin, temp.path())
+            cargo_version_string(cargo_bin, prefix_args, temp.path())
         };
         let version = version.unwrap_or_else(|why| format!("cargo --version unavailable: {why}"));
         return Err(CargoMetadataError {
