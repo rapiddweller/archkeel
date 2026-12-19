@@ -2424,5 +2424,1968 @@
       "conditional": 2,
       "scope": "Earlier fd and log methods. External labels come from the reference, not the current store."
     }
+  },
+  "performance_update": {
+    "date": "2026-12-19",
+    "host": "macOS 27.2 arm64",
+    "python": "3.11.12",
+    "candidate": "132e0c1042a460c2e990a2a7af174b25640d923a",
+    "wheel": "archkeel-5.0.0.dev153+g132e0c104-py3-none-macosx_11_0_arm64.whl",
+    "sha256": "744b47a3ce3e554af9180ec3428fab572cbe81b103678674a694e57e1a134fca",
+    "baseline": "aace4390d26182da8a43a5f53c0c8ddbefb7dc38",
+    "baseline_wheel": "archkeel-5.0.0.dev146+gaace4390d-py3-none-macosx_11_0_arm64.whl",
+    "baseline_sha256": "18646905985e6c87684cfc5801aabcbf4a229540aad6a803c6185ef0bf13f9d9",
+    "method": {
+      "pairs": 5,
+      "order": "AB BA AB BA AB",
+      "controls": "Same-day Serena and CBM measurements from the earlier series on this host. Same project commits and symbol queries.",
+      "cold": "Fresh checkout and empty store. Start the installed MCP server. Time from process launch to first definition response.",
+      "restart": "New process with the same project and store. Measure through the first matching definition.",
+      "warm": "Median of five requests per process. Report the median of the five cold process medians.",
+      "ready": "session_info scan_state ready, if available. Poll interval 50 ms.",
+      "rss": "macOS RUSAGE_CHILDREN maximum resident set size in bytes, not a simultaneous sum.",
+      "time_unit": "seconds",
+      "bytes": "Base and Code SQLite sizes. Exclude Studio state and external tool caches.",
+      "missing": "null means unavailable or not comparable",
+      "scope": "Six projects in code mode. ArchKeel in system mode with src/archkeel/archkeel.toml. Serena uses Python for locate_core. Guard denies Cargo builds.",
+      "commands": {
+        "candidate": "archkeel-mcp --root <checkout> --code",
+        "archkeel": "archkeel-mcp --root <checkout> --system --config src/archkeel/archkeel.toml",
+        "serena": "serena start-mcp-server --project <checkout> --context agent --agent-interface tools --enable-web-dashboard false",
+        "cbm": "codebase-memory-mcp",
+        "calls": "ArchKeel code_search and call_paths depth=1, Serena find_symbol and find_referencing_symbols, CBM full index_repository on cold start then search_graph and trace_path inbound at depth 1. Repeat the symbol search five times before callers."
+      }
+    },
+    "projects": {
+      "httpx": {
+        "commit": "e347fb5e93b91f7cf63a575f595f33db8d90fe20",
+        "target": [
+          "Client/_send_handling_auth",
+          "httpx/_client.py",
+          930
+        ],
+        "direct_paths": 1762,
+        "stored_calls": 2895,
+        "baseline": {
+          "cold": {
+            "init_seconds": 0.3455,
+            "ready_seconds": null,
+            "first_answer_seconds": 1.3177999999999999,
+            "warm_query_seconds": 0.00423,
+            "peak_rss_bytes": 203112448,
+            "store_bytes": 10862592,
+            "base_bytes": 3915776,
+            "valid": 5
+          },
+          "restart": {
+            "init_seconds": 0.34295,
+            "ready_seconds": null,
+            "first_answer_seconds": 0.5968,
+            "warm_query_seconds": 0.00417,
+            "peak_rss_bytes": 110886912,
+            "store_bytes": 10862592,
+            "base_bytes": 3915776,
+            "valid": 5
+          },
+          "sample": {
+            "unit": "line",
+            "found": 1,
+            "reference": 1,
+            "extra_lines": [],
+            "caller_found": 1,
+            "caller_reference": 1
+          },
+          "inventory": {
+            "statically_resolved_calls": 1735,
+            "source_candidates": 1671,
+            "unlinked_calls": 1004,
+            "collection_gaps_total": 398,
+            "external_calls": null,
+            "traversable_calls": null,
+            "calls": 2739,
+            "by_file_calls": 2739,
+            "files_and_parts": 126,
+            "pages": 11,
+            "with_counts": 60,
+            "unlinked_by_file": 1004,
+            "without_file_count": 0,
+            "unlinked_without_file": 0
+          },
+          "version": "5.0.0.dev146+gaace4390d",
+          "stable": true
+        },
+        "candidate": {
+          "cold": {
+            "init_seconds": 0.349,
+            "ready_seconds": null,
+            "first_answer_seconds": 1.3182,
+            "warm_query_seconds": 0.00434,
+            "peak_rss_bytes": 174686208,
+            "store_bytes": 11206656,
+            "base_bytes": 3915776,
+            "valid": 5
+          },
+          "restart": {
+            "init_seconds": 0.33962,
+            "ready_seconds": null,
+            "first_answer_seconds": 0.5917,
+            "warm_query_seconds": 0.00422,
+            "peak_rss_bytes": 111017984,
+            "store_bytes": 11206656,
+            "base_bytes": 3915776,
+            "valid": 5
+          },
+          "sample": {
+            "unit": "line",
+            "found": 1,
+            "reference": 1,
+            "extra_lines": [],
+            "caller_found": 1,
+            "caller_reference": 1
+          },
+          "inventory": {
+            "statically_resolved_calls": 1762,
+            "source_candidates": 1698,
+            "unlinked_calls": 1133,
+            "collection_gaps_total": 398,
+            "external_calls": null,
+            "traversable_calls": null,
+            "calls": 2895,
+            "by_file_calls": 2895,
+            "files_and_parts": 126,
+            "pages": 11,
+            "with_counts": 60,
+            "unlinked_by_file": 1133,
+            "without_file_count": 0,
+            "unlinked_without_file": 0
+          },
+          "version": "5.0.0.dev153+g132e0c104",
+          "stable": true
+        },
+        "serena": {
+          "cold": {
+            "init_seconds": 0.62752,
+            "ready_seconds": null,
+            "first_answer_seconds": 2.1024000000000003,
+            "warm_query_seconds": 0.10679000000000001,
+            "peak_rss_bytes": 229851136,
+            "store_bytes": null,
+            "base_bytes": null,
+            "valid": 5
+          },
+          "restart": {
+            "init_seconds": 0.53464,
+            "ready_seconds": null,
+            "first_answer_seconds": 0.8144,
+            "warm_query_seconds": 0.10586,
+            "peak_rss_bytes": 230932480,
+            "store_bytes": null,
+            "base_bytes": null,
+            "valid": 5
+          },
+          "sample": {
+            "unit": "line",
+            "found": 1,
+            "reference": 1,
+            "caller_found": 1,
+            "caller_reference": 1
+          },
+          "inventory": {},
+          "version": "2.1.0",
+          "stable": true
+        },
+        "cbm": {
+          "cold": {
+            "init_seconds": 0.13627,
+            "ready_seconds": null,
+            "first_answer_seconds": 0.685,
+            "warm_query_seconds": 0.01275,
+            "peak_rss_bytes": 6782976,
+            "store_bytes": null,
+            "base_bytes": null,
+            "valid": 5
+          },
+          "restart": {
+            "init_seconds": 0.13988,
+            "ready_seconds": null,
+            "first_answer_seconds": 0.1662,
+            "warm_query_seconds": 0.013439999999999999,
+            "peak_rss_bytes": 6782976,
+            "store_bytes": null,
+            "base_bytes": null,
+            "valid": 5
+          },
+          "sample": {
+            "unit": "caller",
+            "found": 1,
+            "reference": 1
+          },
+          "inventory": {},
+          "version": "0.12.1",
+          "stable": true
+        },
+        "definition_checks": {
+          "baseline": {
+            "valid": 60,
+            "ranks": {
+              "1": 60
+            }
+          },
+          "candidate": {
+            "valid": 60,
+            "ranks": {
+              "1": 60
+            }
+          },
+          "serena": {
+            "valid": 60,
+            "ranks": {
+              "1": 60
+            }
+          },
+          "cbm": {
+            "valid": 60,
+            "ranks": {
+              "1": 60
+            }
+          }
+        }
+      },
+      "click": {
+        "commit": "656c391b60c93f2cb052967f7e9c66a8d678900d",
+        "target": [
+          "_split_opt",
+          "src/click/_base_utils.py",
+          7
+        ],
+        "direct_paths": 2133,
+        "stored_calls": 4582,
+        "baseline": {
+          "cold": {
+            "init_seconds": 0.34901,
+            "ready_seconds": null,
+            "first_answer_seconds": 1.6449,
+            "warm_query_seconds": 0.00551,
+            "peak_rss_bytes": 250118144,
+            "store_bytes": 12632064,
+            "base_bytes": 4456448,
+            "valid": 5
+          },
+          "restart": {
+            "init_seconds": 0.34006000000000003,
+            "ready_seconds": null,
+            "first_answer_seconds": 0.5927,
+            "warm_query_seconds": 0.005719999999999999,
+            "peak_rss_bytes": 112214016,
+            "store_bytes": 12632064,
+            "base_bytes": 4456448,
+            "valid": 5
+          },
+          "sample": {
+            "unit": "line",
+            "found": 6,
+            "reference": 8,
+            "extra_lines": [
+              [
+                "tests/test_options.py",
+                129
+              ]
+            ],
+            "caller_found": 5,
+            "caller_reference": 7
+          },
+          "inventory": {
+            "statically_resolved_calls": 1315,
+            "source_candidates": 1217,
+            "unlinked_calls": 1493,
+            "collection_gaps_total": 726,
+            "external_calls": null,
+            "traversable_calls": null,
+            "calls": 2808,
+            "by_file_calls": 2808,
+            "files_and_parts": 180,
+            "pages": 15,
+            "with_counts": 81,
+            "unlinked_by_file": 1493,
+            "without_file_count": 0,
+            "unlinked_without_file": 0
+          },
+          "version": "5.0.0.dev146+gaace4390d",
+          "stable": true
+        },
+        "candidate": {
+          "cold": {
+            "init_seconds": 0.34525,
+            "ready_seconds": null,
+            "first_answer_seconds": 1.6456,
+            "warm_query_seconds": 0.0058200000000000005,
+            "peak_rss_bytes": 236126208,
+            "store_bytes": 16285696,
+            "base_bytes": 4456448,
+            "valid": 5
+          },
+          "restart": {
+            "init_seconds": 0.33918,
+            "ready_seconds": null,
+            "first_answer_seconds": 0.5939,
+            "warm_query_seconds": 0.00605,
+            "peak_rss_bytes": 112852992,
+            "store_bytes": 16285696,
+            "base_bytes": 4456448,
+            "valid": 5
+          },
+          "sample": {
+            "unit": "line",
+            "found": 8,
+            "reference": 8,
+            "extra_lines": [
+              [
+                "tests/test_options.py",
+                129
+              ]
+            ],
+            "caller_found": 7,
+            "caller_reference": 7
+          },
+          "inventory": {
+            "statically_resolved_calls": 2157,
+            "source_candidates": 2059,
+            "unlinked_calls": 2425,
+            "collection_gaps_total": 726,
+            "external_calls": null,
+            "traversable_calls": null,
+            "calls": 4582,
+            "by_file_calls": 4582,
+            "files_and_parts": 180,
+            "pages": 15,
+            "with_counts": 81,
+            "unlinked_by_file": 2425,
+            "without_file_count": 0,
+            "unlinked_without_file": 0
+          },
+          "version": "5.0.0.dev153+g132e0c104",
+          "stable": true
+        },
+        "serena": {
+          "cold": {
+            "init_seconds": 0.65365,
+            "ready_seconds": null,
+            "first_answer_seconds": 1.9356,
+            "warm_query_seconds": 0.10492,
+            "peak_rss_bytes": 186515456,
+            "store_bytes": null,
+            "base_bytes": null,
+            "valid": 5
+          },
+          "restart": {
+            "init_seconds": 0.52165,
+            "ready_seconds": null,
+            "first_answer_seconds": 0.792,
+            "warm_query_seconds": 0.10482999999999999,
+            "peak_rss_bytes": 256131072,
+            "store_bytes": null,
+            "base_bytes": null,
+            "valid": 5
+          },
+          "sample": {
+            "unit": "line",
+            "found": 8,
+            "reference": 8,
+            "caller_found": 7,
+            "caller_reference": 7
+          },
+          "inventory": {},
+          "version": "2.1.0",
+          "stable": true
+        },
+        "cbm": {
+          "cold": {
+            "init_seconds": 0.136,
+            "ready_seconds": null,
+            "first_answer_seconds": 0.7898,
+            "warm_query_seconds": 0.013800000000000002,
+            "peak_rss_bytes": 6782976,
+            "store_bytes": null,
+            "base_bytes": null,
+            "valid": 5
+          },
+          "restart": {
+            "init_seconds": 0.13557,
+            "ready_seconds": null,
+            "first_answer_seconds": 0.16140000000000002,
+            "warm_query_seconds": 0.0135,
+            "peak_rss_bytes": 6766592,
+            "store_bytes": null,
+            "base_bytes": null,
+            "valid": 5
+          },
+          "sample": {
+            "unit": "caller",
+            "found": 6,
+            "reference": 7
+          },
+          "inventory": {},
+          "version": "0.12.1",
+          "stable": true
+        },
+        "definition_checks": {
+          "baseline": {
+            "valid": 60,
+            "ranks": {
+              "1": 60
+            }
+          },
+          "candidate": {
+            "valid": 60,
+            "ranks": {
+              "1": 60
+            }
+          },
+          "serena": {
+            "valid": 60,
+            "ranks": {
+              "1": 60
+            }
+          },
+          "cbm": {
+            "valid": 60,
+            "ranks": {
+              "1": 60
+            }
+          }
+        }
+      },
+      "fd": {
+        "commit": "d5e53849ce96ee1dd8a9a8daa50942bc820d7811",
+        "target": [
+          "construct_config",
+          "src/main.rs",
+          252
+        ],
+        "direct_paths": 780,
+        "stored_calls": 2483,
+        "baseline": {
+          "cold": {
+            "init_seconds": 0.33923000000000003,
+            "ready_seconds": null,
+            "first_answer_seconds": 1.9512,
+            "warm_query_seconds": 0.00418,
+            "peak_rss_bytes": 327696384,
+            "store_bytes": 7897088,
+            "base_bytes": 4472832,
+            "valid": 5
+          },
+          "restart": {
+            "init_seconds": 0.33738,
+            "ready_seconds": null,
+            "first_answer_seconds": 0.7001000000000001,
+            "warm_query_seconds": 0.00429,
+            "peak_rss_bytes": 109805568,
+            "store_bytes": 7897088,
+            "base_bytes": 4472832,
+            "valid": 5
+          },
+          "sample": {
+            "unit": "line",
+            "found": 1,
+            "reference": 1,
+            "extra_lines": [],
+            "caller_found": 1,
+            "caller_reference": 1
+          },
+          "inventory": {
+            "statically_resolved_calls": 780,
+            "source_candidates": 780,
+            "unlinked_calls": 1703,
+            "collection_gaps_total": 388,
+            "external_calls": null,
+            "traversable_calls": null,
+            "calls": 2483,
+            "by_file_calls": 2483,
+            "files_and_parts": 62,
+            "pages": 7,
+            "with_counts": 26,
+            "unlinked_by_file": 1703,
+            "without_file_count": 0,
+            "unlinked_without_file": 0
+          },
+          "version": "5.0.0.dev146+gaace4390d",
+          "stable": true
+        },
+        "candidate": {
+          "cold": {
+            "init_seconds": 0.33701,
+            "ready_seconds": null,
+            "first_answer_seconds": 1.9538,
+            "warm_query_seconds": 0.00431,
+            "peak_rss_bytes": 326664192,
+            "store_bytes": 7897088,
+            "base_bytes": 4472832,
+            "valid": 5
+          },
+          "restart": {
+            "init_seconds": 0.34329000000000004,
+            "ready_seconds": null,
+            "first_answer_seconds": 0.7065,
+            "warm_query_seconds": 0.00426,
+            "peak_rss_bytes": 109821952,
+            "store_bytes": 7897088,
+            "base_bytes": 4472832,
+            "valid": 5
+          },
+          "sample": {
+            "unit": "line",
+            "found": 1,
+            "reference": 1,
+            "extra_lines": [],
+            "caller_found": 1,
+            "caller_reference": 1
+          },
+          "inventory": {
+            "statically_resolved_calls": 780,
+            "source_candidates": 780,
+            "unlinked_calls": 1703,
+            "collection_gaps_total": 388,
+            "external_calls": null,
+            "traversable_calls": null,
+            "calls": 2483,
+            "by_file_calls": 2483,
+            "files_and_parts": 62,
+            "pages": 7,
+            "with_counts": 26,
+            "unlinked_by_file": 1703,
+            "without_file_count": 0,
+            "unlinked_without_file": 0
+          },
+          "version": "5.0.0.dev153+g132e0c104",
+          "stable": true
+        },
+        "serena": {
+          "cold": {
+            "init_seconds": 0.70766,
+            "ready_seconds": null,
+            "first_answer_seconds": 1.2445,
+            "warm_query_seconds": 0.10525,
+            "peak_rss_bytes": 1263566848,
+            "store_bytes": null,
+            "base_bytes": null,
+            "valid": 5
+          },
+          "restart": {
+            "init_seconds": 0.5132899999999999,
+            "ready_seconds": null,
+            "first_answer_seconds": 1.0058,
+            "warm_query_seconds": 0.10439,
+            "peak_rss_bytes": 1264369664,
+            "store_bytes": null,
+            "base_bytes": null,
+            "valid": 5
+          },
+          "sample": {
+            "unit": "line",
+            "found": 1,
+            "reference": 1,
+            "caller_found": 1,
+            "caller_reference": 1
+          },
+          "inventory": {},
+          "version": "2.1.0",
+          "stable": true
+        },
+        "cbm": {
+          "cold": {
+            "init_seconds": 0.13668,
+            "ready_seconds": null,
+            "first_answer_seconds": 0.7997000000000001,
+            "warm_query_seconds": 0.01272,
+            "peak_rss_bytes": 6782976,
+            "store_bytes": null,
+            "base_bytes": null,
+            "valid": 5
+          },
+          "restart": {
+            "init_seconds": 0.13708,
+            "ready_seconds": null,
+            "first_answer_seconds": 0.1631,
+            "warm_query_seconds": 0.01265,
+            "peak_rss_bytes": 6782976,
+            "store_bytes": null,
+            "base_bytes": null,
+            "valid": 5
+          },
+          "sample": {
+            "unit": "caller",
+            "found": 1,
+            "reference": 1
+          },
+          "inventory": {},
+          "version": "0.12.1",
+          "stable": true
+        },
+        "definition_checks": {
+          "baseline": {
+            "valid": 60,
+            "ranks": {
+              "1": 60
+            }
+          },
+          "candidate": {
+            "valid": 60,
+            "ranks": {
+              "1": 60
+            }
+          },
+          "serena": {
+            "valid": 60,
+            "ranks": {
+              "1": 60
+            }
+          },
+          "cbm": {
+            "valid": 60,
+            "ranks": {
+              "1": 60
+            }
+          }
+        },
+        "checked_methods": {
+          "reviewed": 12,
+          "previously_linked": 8,
+          "recovered": 2,
+          "open": 2,
+          "checked_targets": 10,
+          "wrong_targets": 0,
+          "direct": 10
+        }
+      },
+      "log": {
+        "commit": "38d4dd42bac93ebca745e1d5e935205275ae8861",
+        "target": [
+          "set_logger_inner",
+          "src/lib.rs",
+          1516
+        ],
+        "direct_paths": 340,
+        "stored_calls": 1219,
+        "baseline": {
+          "cold": {
+            "init_seconds": 0.33758,
+            "ready_seconds": null,
+            "first_answer_seconds": 3.1967,
+            "warm_query_seconds": 0.006030000000000001,
+            "peak_rss_bytes": 345210880,
+            "store_bytes": 5472256,
+            "base_bytes": 2883584,
+            "valid": 5
+          },
+          "restart": {
+            "init_seconds": 0.34070999999999996,
+            "ready_seconds": null,
+            "first_answer_seconds": 0.7,
+            "warm_query_seconds": 0.00611,
+            "peak_rss_bytes": 110018560,
+            "store_bytes": 5472256,
+            "base_bytes": 2883584,
+            "valid": 5
+          },
+          "sample": {
+            "unit": "line",
+            "found": 2,
+            "reference": 2,
+            "extra_lines": [],
+            "caller_found": 2,
+            "caller_reference": 2
+          },
+          "inventory": {
+            "statically_resolved_calls": 340,
+            "source_candidates": 340,
+            "unlinked_calls": 879,
+            "collection_gaps_total": 991,
+            "external_calls": null,
+            "traversable_calls": null,
+            "calls": 1219,
+            "by_file_calls": 1219,
+            "files_and_parts": 27,
+            "pages": 5,
+            "with_counts": 16,
+            "unlinked_by_file": 879,
+            "without_file_count": 0,
+            "unlinked_without_file": 0
+          },
+          "version": "5.0.0.dev146+gaace4390d",
+          "stable": true
+        },
+        "candidate": {
+          "cold": {
+            "init_seconds": 0.34436,
+            "ready_seconds": null,
+            "first_answer_seconds": 3.1873,
+            "warm_query_seconds": 0.00613,
+            "peak_rss_bytes": 344981504,
+            "store_bytes": 5472256,
+            "base_bytes": 2883584,
+            "valid": 5
+          },
+          "restart": {
+            "init_seconds": 0.34111,
+            "ready_seconds": null,
+            "first_answer_seconds": 0.6986,
+            "warm_query_seconds": 0.00618,
+            "peak_rss_bytes": 109985792,
+            "store_bytes": 5472256,
+            "base_bytes": 2883584,
+            "valid": 5
+          },
+          "sample": {
+            "unit": "line",
+            "found": 2,
+            "reference": 2,
+            "extra_lines": [],
+            "caller_found": 2,
+            "caller_reference": 2
+          },
+          "inventory": {
+            "statically_resolved_calls": 340,
+            "source_candidates": 340,
+            "unlinked_calls": 879,
+            "collection_gaps_total": 991,
+            "external_calls": null,
+            "traversable_calls": null,
+            "calls": 1219,
+            "by_file_calls": 1219,
+            "files_and_parts": 27,
+            "pages": 5,
+            "with_counts": 16,
+            "unlinked_by_file": 879,
+            "without_file_count": 0,
+            "unlinked_without_file": 0
+          },
+          "version": "5.0.0.dev153+g132e0c104",
+          "stable": true
+        },
+        "serena": {
+          "cold": {
+            "init_seconds": 0.64436,
+            "ready_seconds": null,
+            "first_answer_seconds": 3.3859,
+            "warm_query_seconds": 0.10484,
+            "peak_rss_bytes": 949190656,
+            "store_bytes": null,
+            "base_bytes": null,
+            "valid": 5
+          },
+          "restart": {
+            "init_seconds": 0.52112,
+            "ready_seconds": null,
+            "first_answer_seconds": 1.0949,
+            "warm_query_seconds": 0.10468000000000001,
+            "peak_rss_bytes": 953188352,
+            "store_bytes": null,
+            "base_bytes": null,
+            "valid": 5
+          },
+          "sample": {
+            "unit": "line",
+            "found": 2,
+            "reference": 2,
+            "caller_found": 2,
+            "caller_reference": 2
+          },
+          "inventory": {},
+          "version": "2.1.0",
+          "stable": true
+        },
+        "cbm": {
+          "cold": {
+            "init_seconds": 0.13818,
+            "ready_seconds": null,
+            "first_answer_seconds": 0.7992999999999999,
+            "warm_query_seconds": 0.013630000000000001,
+            "peak_rss_bytes": 6766592,
+            "store_bytes": null,
+            "base_bytes": null,
+            "valid": 5
+          },
+          "restart": {
+            "init_seconds": 0.13675,
+            "ready_seconds": null,
+            "first_answer_seconds": 0.1638,
+            "warm_query_seconds": 0.01316,
+            "peak_rss_bytes": 6782976,
+            "store_bytes": null,
+            "base_bytes": null,
+            "valid": 5
+          },
+          "sample": {
+            "unit": "caller",
+            "found": 2,
+            "reference": 2
+          },
+          "inventory": {},
+          "version": "0.12.1",
+          "stable": true
+        },
+        "definition_checks": {
+          "baseline": {
+            "valid": 60,
+            "ranks": {
+              "1": 60
+            }
+          },
+          "candidate": {
+            "valid": 60,
+            "ranks": {
+              "1": 60
+            }
+          },
+          "serena": {
+            "valid": 60,
+            "ranks": {
+              "1": 60
+            }
+          },
+          "cbm": {
+            "valid": 60,
+            "ranks": {
+              "1": 60
+            }
+          }
+        },
+        "checked_methods": {
+          "reviewed": 96,
+          "previously_linked": 74,
+          "recovered": 4,
+          "open": 18,
+          "checked_targets": 78,
+          "wrong_targets": 0,
+          "direct": 78
+        }
+      },
+      "immer": {
+        "commit": "f7ed8c8f61d4bff2b91ad4876dcd36b4514ed8bc",
+        "target": [
+          "isDraftable",
+          "src/utils/common.ts",
+          46
+        ],
+        "direct_paths": 1033,
+        "stored_calls": 6977,
+        "baseline": {
+          "cold": {
+            "init_seconds": 0.34476,
+            "ready_seconds": null,
+            "first_answer_seconds": 1.1670999999999998,
+            "warm_query_seconds": 0.00677,
+            "peak_rss_bytes": 237322240,
+            "store_bytes": 13942784,
+            "base_bytes": 2326528,
+            "valid": 5
+          },
+          "restart": {
+            "init_seconds": 0.34006000000000003,
+            "ready_seconds": null,
+            "first_answer_seconds": 0.5963999999999999,
+            "warm_query_seconds": 0.00683,
+            "peak_rss_bytes": 112934912,
+            "store_bytes": 13942784,
+            "base_bytes": 2326528,
+            "valid": 5
+          },
+          "sample": {
+            "unit": "line",
+            "found": 14,
+            "reference": 14,
+            "extra_lines": [
+              [
+                "__tests__/isDraftable.js",
+                6
+              ]
+            ],
+            "caller_found": 13,
+            "caller_reference": 13
+          },
+          "inventory": {
+            "statically_resolved_calls": 822,
+            "source_candidates": 822,
+            "unlinked_calls": 6155,
+            "collection_gaps_total": 603,
+            "external_calls": null,
+            "traversable_calls": null,
+            "calls": 6977,
+            "by_file_calls": 6977,
+            "files_and_parts": 175,
+            "pages": 12,
+            "with_counts": 47,
+            "unlinked_by_file": 6155,
+            "without_file_count": 0,
+            "unlinked_without_file": 0
+          },
+          "version": "5.0.0.dev146+gaace4390d",
+          "stable": true
+        },
+        "candidate": {
+          "cold": {
+            "init_seconds": 0.34282999999999997,
+            "ready_seconds": null,
+            "first_answer_seconds": 1.1619000000000002,
+            "warm_query_seconds": 0.00679,
+            "peak_rss_bytes": 193576960,
+            "store_bytes": 14024704,
+            "base_bytes": 2326528,
+            "valid": 5
+          },
+          "restart": {
+            "init_seconds": 0.34904,
+            "ready_seconds": null,
+            "first_answer_seconds": 0.6053,
+            "warm_query_seconds": 0.00684,
+            "peak_rss_bytes": 112852992,
+            "store_bytes": 14024704,
+            "base_bytes": 2326528,
+            "valid": 5
+          },
+          "sample": {
+            "unit": "line",
+            "found": 14,
+            "reference": 14,
+            "extra_lines": [
+              [
+                "__tests__/isDraftable.js",
+                6
+              ]
+            ],
+            "caller_found": 13,
+            "caller_reference": 13
+          },
+          "inventory": {
+            "statically_resolved_calls": 1033,
+            "source_candidates": 1033,
+            "unlinked_calls": 5944,
+            "collection_gaps_total": 603,
+            "external_calls": null,
+            "traversable_calls": null,
+            "calls": 6977,
+            "by_file_calls": 6977,
+            "files_and_parts": 175,
+            "pages": 12,
+            "with_counts": 47,
+            "unlinked_by_file": 5944,
+            "without_file_count": 0,
+            "unlinked_without_file": 0
+          },
+          "version": "5.0.0.dev153+g132e0c104",
+          "stable": true
+        },
+        "serena": {
+          "cold": {
+            "init_seconds": 0.65985,
+            "ready_seconds": null,
+            "first_answer_seconds": 1.007,
+            "warm_query_seconds": 0.10436,
+            "peak_rss_bytes": 113573888,
+            "store_bytes": null,
+            "base_bytes": null,
+            "valid": 5
+          },
+          "restart": {
+            "init_seconds": 0.52311,
+            "ready_seconds": null,
+            "first_answer_seconds": 0.6746,
+            "warm_query_seconds": 0.10553,
+            "peak_rss_bytes": 114294784,
+            "store_bytes": null,
+            "base_bytes": null,
+            "valid": 5
+          },
+          "sample": {
+            "unit": "line",
+            "found": 14,
+            "reference": 14,
+            "caller_found": 13,
+            "caller_reference": 13
+          },
+          "inventory": {},
+          "version": "2.1.0",
+          "stable": true
+        },
+        "cbm": {
+          "cold": {
+            "init_seconds": 0.1377,
+            "ready_seconds": null,
+            "first_answer_seconds": 0.7645,
+            "warm_query_seconds": 0.01251,
+            "peak_rss_bytes": 6782976,
+            "store_bytes": null,
+            "base_bytes": null,
+            "valid": 5
+          },
+          "restart": {
+            "init_seconds": 0.13721,
+            "ready_seconds": null,
+            "first_answer_seconds": 0.16440000000000002,
+            "warm_query_seconds": 0.01259,
+            "peak_rss_bytes": 6782976,
+            "store_bytes": null,
+            "base_bytes": null,
+            "valid": 5
+          },
+          "sample": {
+            "unit": "caller",
+            "found": 13,
+            "reference": 13
+          },
+          "inventory": {},
+          "version": "0.12.1",
+          "stable": true
+        },
+        "definition_checks": {
+          "baseline": {
+            "valid": 60,
+            "ranks": {
+              "3": 60
+            }
+          },
+          "candidate": {
+            "valid": 60,
+            "ranks": {
+              "3": 60
+            }
+          },
+          "serena": {
+            "valid": 60,
+            "ranks": {
+              "1": 60
+            }
+          },
+          "cbm": {
+            "valid": 60,
+            "ranks": {
+              "1": 60
+            }
+          }
+        }
+      },
+      "tailwind-merge": {
+        "commit": "74c854dd4183a8a112630ad9642ca62b72d43e7f",
+        "target": [
+          "getGroupRecursive",
+          "packages/tailwind-merge/src/lib/class-group-utils.ts",
+          94
+        ],
+        "direct_paths": 2012,
+        "stored_calls": 9718,
+        "baseline": {
+          "cold": {
+            "init_seconds": 0.34062,
+            "ready_seconds": null,
+            "first_answer_seconds": 1.8482,
+            "warm_query_seconds": 0.00658,
+            "peak_rss_bytes": 468877312,
+            "store_bytes": 24133632,
+            "base_bytes": 8945664,
+            "valid": 5
+          },
+          "restart": {
+            "init_seconds": 0.3411,
+            "ready_seconds": null,
+            "first_answer_seconds": 0.6508999999999999,
+            "warm_query_seconds": 0.00608,
+            "peak_rss_bytes": 112410624,
+            "store_bytes": 24133632,
+            "base_bytes": 8945664,
+            "valid": 5
+          },
+          "sample": {
+            "unit": "line",
+            "found": 2,
+            "reference": 2,
+            "extra_lines": [],
+            "caller_found": 2,
+            "caller_reference": 2
+          },
+          "inventory": {
+            "statically_resolved_calls": 1328,
+            "source_candidates": 1328,
+            "unlinked_calls": 8390,
+            "collection_gaps_total": 311,
+            "external_calls": null,
+            "traversable_calls": null,
+            "calls": 9718,
+            "by_file_calls": 9718,
+            "files_and_parts": 372,
+            "pages": 21,
+            "with_counts": 157,
+            "unlinked_by_file": 8390,
+            "without_file_count": 0,
+            "unlinked_without_file": 0
+          },
+          "version": "5.0.0.dev146+gaace4390d",
+          "stable": true
+        },
+        "candidate": {
+          "cold": {
+            "init_seconds": 0.33841000000000004,
+            "ready_seconds": null,
+            "first_answer_seconds": 1.7782,
+            "warm_query_seconds": 0.0061200000000000004,
+            "peak_rss_bytes": 445775872,
+            "store_bytes": 24592384,
+            "base_bytes": 8945664,
+            "valid": 5
+          },
+          "restart": {
+            "init_seconds": 0.34906,
+            "ready_seconds": null,
+            "first_answer_seconds": 0.6043,
+            "warm_query_seconds": 0.00598,
+            "peak_rss_bytes": 112640000,
+            "store_bytes": 24592384,
+            "base_bytes": 8945664,
+            "valid": 5
+          },
+          "sample": {
+            "unit": "line",
+            "found": 2,
+            "reference": 2,
+            "extra_lines": [],
+            "caller_found": 2,
+            "caller_reference": 2
+          },
+          "inventory": {
+            "statically_resolved_calls": 2012,
+            "source_candidates": 2012,
+            "unlinked_calls": 7706,
+            "collection_gaps_total": 311,
+            "external_calls": null,
+            "traversable_calls": null,
+            "calls": 9718,
+            "by_file_calls": 9718,
+            "files_and_parts": 372,
+            "pages": 21,
+            "with_counts": 157,
+            "unlinked_by_file": 7706,
+            "without_file_count": 0,
+            "unlinked_without_file": 0
+          },
+          "version": "5.0.0.dev153+g132e0c104",
+          "stable": true
+        },
+        "serena": {
+          "cold": {
+            "init_seconds": 0.6377999999999999,
+            "ready_seconds": null,
+            "first_answer_seconds": 0.99,
+            "warm_query_seconds": 0.10613,
+            "peak_rss_bytes": 112082944,
+            "store_bytes": null,
+            "base_bytes": null,
+            "valid": 5
+          },
+          "restart": {
+            "init_seconds": 0.5377000000000001,
+            "ready_seconds": null,
+            "first_answer_seconds": 0.6935,
+            "warm_query_seconds": 0.10501,
+            "peak_rss_bytes": 112115712,
+            "store_bytes": null,
+            "base_bytes": null,
+            "valid": 5
+          },
+          "sample": {
+            "unit": "line",
+            "found": 2,
+            "reference": 2,
+            "caller_found": 2,
+            "caller_reference": 2
+          },
+          "inventory": {},
+          "version": "2.1.0",
+          "stable": true
+        },
+        "cbm": {
+          "cold": {
+            "init_seconds": 0.13999,
+            "ready_seconds": null,
+            "first_answer_seconds": 0.7104,
+            "warm_query_seconds": 0.01286,
+            "peak_rss_bytes": 6782976,
+            "store_bytes": null,
+            "base_bytes": null,
+            "valid": 5
+          },
+          "restart": {
+            "init_seconds": 0.13679,
+            "ready_seconds": null,
+            "first_answer_seconds": 0.1635,
+            "warm_query_seconds": 0.01245,
+            "peak_rss_bytes": 6782976,
+            "store_bytes": null,
+            "base_bytes": null,
+            "valid": 5
+          },
+          "sample": {
+            "unit": "caller",
+            "found": 1,
+            "reference": 2
+          },
+          "inventory": {},
+          "version": "0.12.1",
+          "stable": true
+        },
+        "definition_checks": {
+          "baseline": {
+            "valid": 60,
+            "ranks": {
+              "1": 60
+            }
+          },
+          "candidate": {
+            "valid": 60,
+            "ranks": {
+              "1": 60
+            }
+          },
+          "serena": {
+            "valid": 60,
+            "ranks": {
+              "1": 60
+            }
+          },
+          "cbm": {
+            "valid": 60,
+            "ranks": {
+              "1": 60
+            }
+          }
+        }
+      },
+      "archkeel": {
+        "commit": "ac8836bdcf1534cfce224d2940a7125242db06bb",
+        "target": [
+          "locate_core",
+          "src/archkeel/exchange/core_binary.py",
+          78
+        ],
+        "direct_paths": 26029,
+        "stored_calls": 118387,
+        "baseline": {
+          "cold": {
+            "init_seconds": 0.36001,
+            "ready_seconds": 8.932540000000001,
+            "first_answer_seconds": 20.292900000000003,
+            "warm_query_seconds": 0.044899999999999995,
+            "peak_rss_bytes": 5790973952,
+            "store_bytes": 305348608,
+            "base_bytes": 156221440,
+            "valid": 5
+          },
+          "restart": {
+            "init_seconds": 0.35758999999999996,
+            "ready_seconds": 1.15128,
+            "first_answer_seconds": 1.8831,
+            "warm_query_seconds": 0.04519,
+            "peak_rss_bytes": 134184960,
+            "store_bytes": 305348608,
+            "base_bytes": 156221440,
+            "valid": 5
+          },
+          "sample": {
+            "unit": "line",
+            "found": 16,
+            "reference": 17,
+            "extra_lines": [],
+            "caller_found": 16,
+            "caller_reference": 17
+          },
+          "inventory": {
+            "statically_resolved_calls": 26641,
+            "source_candidates": 24812,
+            "unlinked_calls": 91197,
+            "collection_gaps_total": 6497,
+            "external_calls": null,
+            "traversable_calls": null,
+            "calls": 117838,
+            "by_file_calls": 117838,
+            "files_and_parts": 4700,
+            "pages": 217,
+            "with_counts": 1419,
+            "unlinked_by_file": 91197,
+            "without_file_count": 0,
+            "unlinked_without_file": 0
+          },
+          "version": "5.0.0.dev146+gaace4390d",
+          "stable": true
+        },
+        "candidate": {
+          "cold": {
+            "init_seconds": 0.35504,
+            "ready_seconds": 7.82654,
+            "first_answer_seconds": 17.8971,
+            "warm_query_seconds": 0.04461,
+            "peak_rss_bytes": 3607937024,
+            "store_bytes": 306610176,
+            "base_bytes": 156221440,
+            "valid": 5
+          },
+          "restart": {
+            "init_seconds": 0.3538,
+            "ready_seconds": 1.03726,
+            "first_answer_seconds": 1.6681,
+            "warm_query_seconds": 0.045649999999999996,
+            "peak_rss_bytes": 134021120,
+            "store_bytes": 306610176,
+            "base_bytes": 156221440,
+            "valid": 5
+          },
+          "sample": {
+            "unit": "line",
+            "found": 17,
+            "reference": 17,
+            "extra_lines": [],
+            "caller_found": 17,
+            "caller_reference": 17
+          },
+          "inventory": {
+            "statically_resolved_calls": 26861,
+            "source_candidates": 25032,
+            "unlinked_calls": 91526,
+            "collection_gaps_total": 6497,
+            "external_calls": null,
+            "traversable_calls": null,
+            "calls": 118387,
+            "by_file_calls": 118387,
+            "files_and_parts": 4700,
+            "pages": 217,
+            "with_counts": 1419,
+            "unlinked_by_file": 91526,
+            "without_file_count": 0,
+            "unlinked_without_file": 0
+          },
+          "version": "5.0.0.dev153+g132e0c104",
+          "stable": true
+        },
+        "serena": {
+          "cold": {
+            "init_seconds": 0.67873,
+            "ready_seconds": null,
+            "first_answer_seconds": 2.1187,
+            "warm_query_seconds": 0.10504999999999999,
+            "peak_rss_bytes": 318586880,
+            "store_bytes": null,
+            "base_bytes": null,
+            "valid": 5
+          },
+          "restart": {
+            "init_seconds": 0.52146,
+            "ready_seconds": null,
+            "first_answer_seconds": 0.9183,
+            "warm_query_seconds": 0.10376,
+            "peak_rss_bytes": 317095936,
+            "store_bytes": null,
+            "base_bytes": null,
+            "valid": 5
+          },
+          "sample": {
+            "unit": "line",
+            "found": 17,
+            "reference": 17,
+            "caller_found": 17,
+            "caller_reference": 17
+          },
+          "inventory": {},
+          "version": "2.1.0",
+          "stable": true
+        },
+        "cbm": {
+          "cold": {
+            "init_seconds": 0.13636,
+            "ready_seconds": null,
+            "first_answer_seconds": 3.9926999999999997,
+            "warm_query_seconds": 0.01289,
+            "peak_rss_bytes": 6782976,
+            "store_bytes": null,
+            "base_bytes": null,
+            "valid": 5
+          },
+          "restart": {
+            "init_seconds": 0.13663,
+            "ready_seconds": null,
+            "first_answer_seconds": 0.16390000000000002,
+            "warm_query_seconds": 0.01292,
+            "peak_rss_bytes": 6782976,
+            "store_bytes": null,
+            "base_bytes": null,
+            "valid": 5
+          },
+          "sample": {
+            "unit": "caller",
+            "found": 16,
+            "reference": 17
+          },
+          "inventory": {},
+          "version": "0.12.1",
+          "stable": true
+        },
+        "definition_checks": {
+          "baseline": {
+            "valid": 60,
+            "ranks": {
+              "1": 60
+            }
+          },
+          "candidate": {
+            "valid": 60,
+            "ranks": {
+              "1": 60
+            }
+          },
+          "serena": {
+            "valid": 60,
+            "ranks": {
+              "1": 60
+            }
+          },
+          "cbm": {
+            "valid": 60,
+            "ranks": {
+              "1": 60
+            }
+          }
+        },
+        "reference": [
+          {
+            "file": "src/archkeel/cli/contract.py",
+            "caller": "run",
+            "lines": [
+              49
+            ]
+          },
+          {
+            "file": "src/archkeel/cli/core_only.py",
+            "caller": "_decide",
+            "lines": [
+              223
+            ]
+          },
+          {
+            "file": "src/archkeel/cli/core_only.py",
+            "caller": "_explore",
+            "lines": [
+              278
+            ]
+          },
+          {
+            "file": "src/archkeel/cli/core_only.py",
+            "caller": "_launch_target_mode",
+            "lines": [
+              246
+            ]
+          },
+          {
+            "file": "src/archkeel/cli/init_discovery.py",
+            "caller": "create_contract",
+            "lines": [
+              394
+            ]
+          },
+          {
+            "file": "src/archkeel/exchange/core_catalog.py",
+            "caller": "catalog_output",
+            "lines": [
+              15
+            ]
+          },
+          {
+            "file": "src/archkeel/explorer/mcp/contract.py",
+            "caller": "contract_handlers.contract_edit",
+            "lines": [
+              64
+            ]
+          },
+          {
+            "file": "src/archkeel/explorer/mcp/diagnostics.py",
+            "caller": "_core_identity",
+            "lines": [
+              186
+            ]
+          },
+          {
+            "file": "src/archkeel/explorer/mcp/server.py",
+            "caller": "main",
+            "lines": [
+              480
+            ]
+          },
+          {
+            "file": "src/archkeel/explorer/mcp/session.py",
+            "caller": "_target_session",
+            "lines": [
+              364
+            ]
+          },
+          {
+            "file": "src/archkeel/explorer/mcp/session.py",
+            "caller": "_live_session",
+            "lines": [
+              410
+            ]
+          },
+          {
+            "file": "src/archkeel/explorer/mcp/session.py",
+            "caller": "_contract_revision_call",
+            "lines": [
+              295
+            ]
+          },
+          {
+            "file": "src/archkeel/explorer/mcp/session.py",
+            "caller": "_contract_read_call",
+            "lines": [
+              313
+            ]
+          },
+          {
+            "file": "src/archkeel/explorer/publish/current_store.py",
+            "caller": "current_store",
+            "lines": [
+              345
+            ]
+          },
+          {
+            "file": "src/archkeel/explorer/publish/current_store.py",
+            "caller": "check_store_identity",
+            "lines": [
+              445
+            ]
+          },
+          {
+            "file": "src/archkeel/explorer/publish/prepare.py",
+            "caller": "prepare_target",
+            "lines": [
+              70
+            ]
+          },
+          {
+            "file": "src/archkeel/explorer/review/identity.py",
+            "caller": "_live_contract",
+            "lines": [
+              41
+            ]
+          }
+        ]
+      }
+    },
+    "studio_diagnostic": [
+      {
+        "phase": "cold",
+        "url_seconds": 0.293,
+        "shell_seconds": 7.363,
+        "scope_complete_seconds": 7.435,
+        "card_seconds": 7.519,
+        "selection_confirmed_seconds": 7.841,
+        "observation_end_seconds": 9.846,
+        "children_requests": {
+          "finished": 101,
+          "distinct_urls": 101,
+          "success": 101
+        },
+        "exit": 0
+      },
+      {
+        "phase": "restart",
+        "url_seconds": 0.091,
+        "shell_seconds": 0.448,
+        "scope_complete_seconds": 0.452,
+        "card_seconds": 0.545,
+        "selection_confirmed_seconds": 0.874,
+        "observation_end_seconds": 2.878,
+        "children_requests": {
+          "finished": 101,
+          "distinct_urls": 101,
+          "success": 101
+        },
+        "exit": 0
+      }
+    ],
+    "idle_diagnostic": [
+      {
+        "pause_s": 0,
+        "latency_ms": 47.956,
+        "new_identity_check": false
+      },
+      {
+        "pause_s": 2.2,
+        "latency_ms": 345.399,
+        "new_identity_check": true
+      },
+      {
+        "pause_s": 0,
+        "latency_ms": 46.075,
+        "new_identity_check": false
+      },
+      {
+        "pause_s": 2.2,
+        "latency_ms": 355.157,
+        "new_identity_check": true
+      },
+      {
+        "pause_s": 0,
+        "latency_ms": 50.816,
+        "new_identity_check": false
+      },
+      {
+        "pause_s": 2.2,
+        "latency_ms": 330.618,
+        "new_identity_check": true
+      },
+      {
+        "pause_s": 0,
+        "latency_ms": 44.748,
+        "new_identity_check": false
+      },
+      {
+        "pause_s": 2.2,
+        "latency_ms": 366.529,
+        "new_identity_check": true
+      },
+      {
+        "pause_s": 0,
+        "latency_ms": 45.275,
+        "new_identity_check": false
+      },
+      {
+        "pause_s": 2.2,
+        "latency_ms": 362.973,
+        "new_identity_check": true
+      }
+    ],
+    "identity_ms": {
+      "fresh": {
+        "baseline": [
+          578.749,
+          286.897,
+          302.939,
+          298.209,
+          298.326
+        ],
+        "candidate": [
+          253.152,
+          251.38,
+          246.517,
+          252.247,
+          246.109
+        ]
+      },
+      "established": {
+        "baseline": [
+          125.644,
+          130.358,
+          127.759,
+          121.781,
+          123.617
+        ],
+        "candidate": [
+          112.533,
+          111.869,
+          105.816,
+          105.68,
+          106.518
+        ]
+      }
+    },
+    "serena": "2.1.0",
+    "cbm": "0.12.1",
+    "dart_control": {
+      "G-dart": {
+        "sites": [
+          [
+            "lib/data/http_order_repository.dart",
+            27,
+            "_order"
+          ],
+          [
+            "lib/data/http_order_repository.dart",
+            18,
+            "createClient"
+          ],
+          [
+            "lib/data/http_order_repository.dart",
+            26,
+            "jsonDecode"
+          ],
+          [
+            "lib/data/http_order_repository.dart",
+            25,
+            "_client.get"
+          ],
+          [
+            "lib/presentation/order_page_state.dart",
+            13,
+            "widget.repository.ordersOf"
+          ]
+        ],
+        "coverage": {
+          "unlinked_calls": 34,
+          "statically_resolved_calls": 0,
+          "source_candidates": 0
+        }
+      },
+      "I-flutter-shop": {
+        "sites": [
+          [
+            "lib/presentation/orders/orders_view_model.dart",
+            10,
+            "load"
+          ],
+          [
+            "lib/presentation/orders/orders_view_model.dart",
+            27,
+            "_repository.loadAll"
+          ],
+          [
+            "lib/presentation/orders/orders_view_model.dart",
+            28,
+            "_receiveOrders"
+          ],
+          [
+            "lib/presentation/orders/orders_view_model.dart",
+            44,
+            "notifyListeners"
+          ],
+          [
+            "lib/presentation/orders/orders_view_model.dart",
+            55,
+            "super.dispose"
+          ]
+        ],
+        "coverage": {
+          "unlinked_calls": 246,
+          "statically_resolved_calls": 0,
+          "source_candidates": 0
+        }
+      }
+    },
+    "identity_trace": {
+      "source": "Separate instrumented copy of c1207de6c. Five runs. Median of cumulative milestones in ms from the local timer of each operation. Nested and concurrent intervals overlap.",
+      "runner": {
+        "git_status": 241.241,
+        "prehash": 242.792,
+        "hash": 298.459
+      },
+      "policy": {
+        "tree": 78.271,
+        "inventory_join": 322.563,
+        "policies": 323.418
+      },
+      "core": {
+        "computed": 323.433,
+        "keys": 323.495,
+        "probe": 323.549,
+        "wall": 332.629
+      }
+    },
+    "store_phases": {
+      "baseline": {
+        "base": {
+          "identity_and_probe_miss": 0.294582291,
+          "verification_frame": 4.424592084,
+          "recheck_inputs": 0.26078375,
+          "project_store_rows": 1.760185875,
+          "publish_store": 0.421302375
+        },
+        "code": {
+          "identity_and_probe_hit": 0.274061833,
+          "probe_miss": 7.209e-06,
+          "prepare_and_collect": 7.736863583,
+          "project_explorer": 0.049687042,
+          "body_digests": 0.73421725,
+          "read_base_index": 0.032420583,
+          "project_store_rows": 1.445880292,
+          "publish_store_with_input_recheck": 0.685945458
+        }
+      },
+      "candidate": {
+        "base": {
+          "identity_and_probe_miss": 0.247809042,
+          "verification_frame": 4.425500375,
+          "recheck_inputs": 0.234444208,
+          "project_store_rows": 1.051148625,
+          "publish_store": 0.411466459
+        },
+        "code": {
+          "identity_and_probe_hit": 0.2422,
+          "probe_miss": 5.667e-06,
+          "prepare_and_collect": 6.331809458,
+          "project_explorer": 0.054081042,
+          "body_digests": 0.729550708,
+          "read_base_index": 0.030913458,
+          "project_store_rows": 1.239149834,
+          "publish_store_with_input_recheck": 0.645917958
+        }
+      },
+      "method": "One diagnostic run per wheel. Wall seconds for the native phases. The Code collection phase includes navigation. Part times can overlap."
+    },
+    "idle_baseline": [
+      {
+        "pause_s": 0,
+        "latency_ms": 46.717,
+        "new_identity_check": false
+      },
+      {
+        "pause_s": 2.2,
+        "latency_ms": 411.09,
+        "new_identity_check": true
+      },
+      {
+        "pause_s": 0,
+        "latency_ms": 46.003,
+        "new_identity_check": false
+      },
+      {
+        "pause_s": 2.2,
+        "latency_ms": 420.629,
+        "new_identity_check": true
+      },
+      {
+        "pause_s": 0,
+        "latency_ms": 45.719,
+        "new_identity_check": false
+      },
+      {
+        "pause_s": 2.2,
+        "latency_ms": 421.487,
+        "new_identity_check": true
+      },
+      {
+        "pause_s": 0,
+        "latency_ms": 45.052,
+        "new_identity_check": false
+      },
+      {
+        "pause_s": 2.2,
+        "latency_ms": 395.959,
+        "new_identity_check": true
+      },
+      {
+        "pause_s": 0,
+        "latency_ms": 44.934,
+        "new_identity_check": false
+      },
+      {
+        "pause_s": 2.2,
+        "latency_ms": 411.177,
+        "new_identity_check": true
+      }
+    ],
+    "git_ms": {
+      "fresh": {
+        "files": [
+          28.282,
+          22.655,
+          22.379,
+          22.321,
+          22.354
+        ],
+        "status": [
+          205.835,
+          186.232,
+          188.365,
+          186.957,
+          194.61
+        ],
+        "same_second": 4971,
+        "tracked": 4971
+      },
+      "established": {
+        "files": [
+          26.275,
+          23.645,
+          23.506,
+          23.574,
+          23.96
+        ],
+        "status": [
+          28.16,
+          27.52,
+          28.198,
+          28.377,
+          28.26
+        ],
+        "same_second": 0,
+        "tracked": 4971
+      }
+    },
+    "git_index_control": {
+      "index": {
+        "index_time_ns": 1797705432981659893,
+        "sha256": "69ed5e0b14d858d779a78c2f47e2f99cb57eff629f5558f89025f41373b18efd",
+        "milliseconds": [
+          228.671,
+          206.429,
+          203.119,
+          205.015,
+          204.492
+        ]
+      },
+      "copy": {
+        "index_time_ns": 1797706738792625879,
+        "sha256": "69ed5e0b14d858d779a78c2f47e2f99cb57eff629f5558f89025f41373b18efd",
+        "milliseconds": [
+          30.708,
+          29.175,
+          30.152,
+          29.193,
+          29.878
+        ]
+      }
+    },
+    "git_index_method": "Five alternating git status pairs in one checkout. Use the same command with GIT_INDEX_FILE set to the original index or a later copy. Both index files have identical contents.",
+    "identity_method": "Five alternating pairs run the installed core with check-identity for the same clean ArchKeel checkout. A separate local clone uses git update-index --refresh --force-write-index after 1.1 seconds to isolate index age. Empty cache directory for both wheels.",
+    "overlap": {
+      "base": 976,
+      "layers": [
+        {
+          "language": null,
+          "files": 3281,
+          "common_paths": 0,
+          "equal_digest": 0,
+          "definitions": null,
+          "calls": null
+        },
+        {
+          "language": "python",
+          "files": 127,
+          "common_paths": 127,
+          "equal_digest": 127,
+          "definitions": 1551,
+          "calls": 5221
+        },
+        {
+          "language": "rust",
+          "files": 1174,
+          "common_paths": 731,
+          "equal_digest": 731,
+          "definitions": 20242,
+          "calls": 106254
+        },
+        {
+          "language": "typescript",
+          "files": 118,
+          "common_paths": 118,
+          "equal_digest": 118,
+          "definitions": 9063,
+          "calls": 6912
+        }
+      ]
+    },
+    "verified_calls": {
+      "cohort": 922,
+      "standard_library": 631,
+      "dependency": 167,
+      "project": 108,
+      "generated_or_indirect": 14,
+      "conditional": 2,
+      "scope": "Earlier fd and log methods. External labels come from the reference, not the current store."
+    }
   }
 }

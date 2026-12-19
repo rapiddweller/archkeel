@@ -7,21 +7,21 @@ Each statement has a measurement on this page or a linked source. An estimate is
 ## Navigation and direct paths · 19 December 2026
 
 Installed wheels on macOS arm64 on the local merge of #2935 and #2936.
-Compare `ac8836bdc` with `aace4390d`. The [data](comparison.json) under
-`navigation_update` give the commands, checksums, project commits, tool versions and sample sizes.
-The earlier tables below retain the original results.
+Compare `aace4390d` with `132e0c104`. The [data](comparison.json) under
+`performance_update` give the commands, checksums, project commits, tool versions and sample sizes.
+Each table below identifies the version that supplied its results.
 
 ### Project targets and caller sample
 
-| Project | Sites | Targets before | Targets now | Share | Direct paths | Unlinked | ArchKeel callers | Serena callers | CBM callers |
+| Project | Sites before / now | Targets before | Targets now | Share | Direct paths | Unlinked | ArchKeel callers | Serena callers | CBM callers |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| httpx | 2739 | 1735 | 1735 | 63.3% | 1735 | 1004 | 1/1 | 1/1 | 1/1 |
-| click | 2808 | 1291 | 1315 | 46.8% | 1291 | 1493 | 5/7 | 7/7 | 6/7 |
-| fd | 2483 | 765 | 780 | 31.4% | 780 | 1703 | 1/1 | 1/1 | 1/1 |
-| log | 1219 | 234 | 340 | 27.9% | 340 | 879 | 2/2 | 2/2 | 2/2 |
-| immer | 6977 | 822 | 822 | 11.8% | 822 | 6155 | 13/13 | 13/13 | 13/13 |
-| tailwind-merge | 9718 | 1328 | 1328 | 13.7% | 1328 | 8390 | 2/2 | 2/2 | 1/2 |
-| archkeel | 117838 | 25253 | 26641 | 22.6% | 25809 | 91197 | 16/17 | 17/17 | 16/17 |
+| httpx | 2739 / 2895 | 1735 | 1762 | 60.9% | 1762 | 1133 | 1/1 | 1/1 | 1/1 |
+| click | 2808 / 4582 | 1315 | 2157 | 47.1% | 2133 | 2425 | 7/7 | 7/7 | 6/7 |
+| fd | 2483 / 2483 | 780 | 780 | 31.4% | 780 | 1703 | 1/1 | 1/1 | 1/1 |
+| log | 1219 / 1219 | 340 | 340 | 27.9% | 340 | 879 | 2/2 | 2/2 | 2/2 |
+| immer | 6977 / 6977 | 822 | 1033 | 14.8% | 1033 | 5944 | 13/13 | 13/13 | 13/13 |
+| tailwind-merge | 9718 / 9718 | 1328 | 2012 | 20.7% | 2012 | 7706 | 2/2 | 2/2 | 1/2 |
+| archkeel | 117838 / 118387 | 26641 | 26861 | 22.7% | 26029 | 91526 | 17/17 | 17/17 | 16/17 |
 
 Count recorded call sites once. A unique project target counts without a caller.
 Direct paths count distinct relations returned by the Source path reader at depth one.
@@ -37,8 +37,8 @@ CBM reports names. Serena reports references. Match those references to known ca
 In fd and log, all 82 previously linked method sites now have direct paths. Six more match
 the reference. None of the 88 checked targets points to a different declaration. The other
 20 of 108 internal method calls stay open. This selected sample cannot establish precision.
-The host atomic settings remove seven incorrect local fallback links and recover both calls
-to `set_logger_inner`. This corrects the earlier explanation for those two sites.
+Python now records more sites in nested bodies. TypeScript follows immutable function
+values with a single implementation. A property type alone leaves the call open.
 
 ### Startup from installed tools
 
@@ -48,21 +48,21 @@ The last columns give the candidate Base and Code total and the largest child RS
 
 | Project | Earlier wheel | Current wheel | Serena | CBM | Base + Code MB | RSS MB |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| httpx | 1.32 / 0.60 / 4.5 | 1.32 / 0.59 / 4.5 | 2.10 / 0.81 / 106.8 | 0.69 / 0.17 / 12.8 | 10.9 | 203.2 |
-| click | 1.67 / 0.59 / 5.6 | 1.64 / 0.60 / 5.9 | 1.94 / 0.79 / 104.9 | 0.79 / 0.16 / 13.8 | 12.6 | 250.8 |
-| fd | 2.02 / 0.71 / 4.2 | 2.01 / 0.72 / 4.2 | 1.24 / 1.01 / 105.2 | 0.80 / 0.16 / 12.7 | 7.9 | 327.6 |
-| log | 3.26 / 0.71 / 6.3 | 3.26 / 0.71 / 6.1 | 3.39 / 1.09 / 104.8 | 0.80 / 0.16 / 13.6 | 5.5 | 345.2 |
-| immer | 1.22 / 0.60 / 6.8 | 1.19 / 0.60 / 6.8 | 1.01 / 0.67 / 104.4 | 0.76 / 0.16 / 12.5 | 13.9 | 237.8 |
-| tailwind-merge | 1.86 / 0.68 / 6.3 | 1.88 / 0.66 / 6.1 | 0.99 / 0.69 / 106.1 | 0.71 / 0.16 / 12.9 | 24.1 | 469.5 |
-| archkeel | 19.75 / 1.46 / 45.2 | 20.25 / 1.94 / 46.5 | 2.12 / 0.92 / 105.0 | 3.99 / 0.16 / 12.9 | 305.3 | 5812.8 |
+| httpx | 1.32 / 0.60 / 4.2 | 1.32 / 0.59 / 4.3 | 2.10 / 0.81 / 106.8 | 0.69 / 0.17 / 12.8 | 11.2 | 174.7 |
+| click | 1.64 / 0.59 / 5.5 | 1.65 / 0.59 / 5.8 | 1.94 / 0.79 / 104.9 | 0.79 / 0.16 / 13.8 | 16.3 | 236.1 |
+| fd | 1.95 / 0.70 / 4.2 | 1.95 / 0.71 / 4.3 | 1.24 / 1.01 / 105.2 | 0.80 / 0.16 / 12.7 | 7.9 | 326.7 |
+| log | 3.20 / 0.70 / 6.0 | 3.19 / 0.70 / 6.1 | 3.39 / 1.09 / 104.8 | 0.80 / 0.16 / 13.6 | 5.5 | 345.0 |
+| immer | 1.17 / 0.60 / 6.8 | 1.16 / 0.61 / 6.8 | 1.01 / 0.67 / 104.4 | 0.76 / 0.16 / 12.5 | 14.0 | 193.6 |
+| tailwind-merge | 1.85 / 0.65 / 6.6 | 1.78 / 0.60 / 6.1 | 0.99 / 0.69 / 106.1 | 0.71 / 0.16 / 12.9 | 24.6 | 445.8 |
+| archkeel | 20.29 / 1.88 / 44.9 | 17.90 / 1.67 / 44.6 | 2.12 / 0.92 / 105.0 | 3.99 / 0.16 / 12.9 | 306.6 | 3607.9 |
 
-Use five alternating pairs on one host. Use a fresh clone for each cold start.
+Run five alternating wheel pairs on one host. Use a fresh clone for each cold start.
 Keep the earlier same-day Serena and CBM runs on the same project commits.
 Restart on that store. Repeat the same query five times. Report medians. Exclude installation,
 wheel builds and cloning. The Cargo guard refuses build requests. No compiler facts were requested.
 All timed replies included the target. For Immer, ArchKeel returned its definition third,
 after two test results. Serena used the target file. CBM used a name filter.
-Startup includes initialization. The tools do different work before the first answer.
+The tools do different work before the first answer. See `identity_trace` and `store_phases` for timing boundaries.
 
 ## Static call navigation · 19 December 2026
 
