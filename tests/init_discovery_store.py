@@ -74,7 +74,10 @@ def _repo(root: Path, crates: tuple[str, ...] = ("core", "eval", "orphan")) -> P
     members = ", ".join(f'"{name}"' for name in crates)
     (root / "native/Cargo.toml").write_text(f"[workspace]\nmembers = [{members}]\n")
     for name in crates:
-        (root / "native" / name / "src").mkdir(parents=True)
+        source = root / "native" / name / "src"
+        source.mkdir(parents=True)
+        # Cargo requires a target even for the crate with no attributed modules.
+        (source / "lib.rs").touch()
         (root / "native" / name / "Cargo.toml").write_text(
             f'[package]\nname = "archkeel-{name}"\nversion = "0.0.0"\nedition = "2021"\n'
         )
@@ -113,7 +116,10 @@ def _snapshot(
         )
         for name, (_, owner) in MODULES.items():
             if owner:
-                db.execute("UPDATE element SET parent=? WHERE name=?", (owner, name))
+                changed = db.execute(
+                    "UPDATE element SET parent=? WHERE kind='module' AND name=?", (owner, name)
+                )
+                assert changed.rowcount == 1, name
         for symbol in symbols:
             db.execute(
                 "INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,?,?,?)",
