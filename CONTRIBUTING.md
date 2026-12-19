@@ -24,7 +24,8 @@ uv sync --locked
 
 `.python-version` pins 3.11.12: CI runs the gate on it. Full also runs the shell tests on 3.12.
 The Rust core decides each run (AD-432), so you need a Rust toolchain: `src/engine/rust-toolchain.toml`
-pins it. Run `make core` to build `archkeel-core`. Without the core binary, `archkeel validate`
+pins it. Run `make core` to build `archkeel-core` (it uses the fast `gate` profile by default; pass
+`ARCHKEEL_CORE_PROFILE=release` for the full release profile). Without the core binary, `archkeel validate`
 refuses with exit 2. The tests build their own core; without `cargo` they are skipped locally.
 Browser checks and Mermaid rendering require Node.js 22 and npm.
 Run `make typescript-compiler-check` for the native collector and strict UML project.

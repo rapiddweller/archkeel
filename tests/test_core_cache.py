@@ -182,3 +182,60 @@ def test_the_prebuilt_fixture_accepts_the_core_alone(
     monkeypatch.setenv("ARCHKEEL_REQUIRE_PREBUILT", "1")
     binary = Path(shutil.copy2(release_core, tmp_path))
     assert prebuilt_core(binary) == binary
+
+
+@pytest.mark.parametrize(
+    ("profile_arg", "profile_env", "expected"),
+    [
+        (None, None, "false,16,1"),
+        ("gate", None, "false,16,1"),
+        ("release", None, ",,"),
+        (None, "release", ",,"),
+    ],
+)
+def test_make_core_defaults_to_gate_profile_and_allows_release_override(
+    tmp_path: Path,
+    profile_arg: str | None,
+    profile_env: str | None,
+    expected: str,
+) -> None:
+    """`make core` defaults to `gate`; explicit `release` keeps the Cargo release profile."""
+    (tmp_path / "src" / "engine").mkdir(parents=True)
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    cargo = bin_dir / "cargo"
+    profile_log = tmp_path / "profile.log"
+    cargo.write_text(
+        "#!/bin/sh\n"
+        f'printf "%s,%s,%s\\n" "${{CARGO_PROFILE_RELEASE_LTO:-}}" '
+        f'"${{CARGO_PROFILE_RELEASE_CODEGEN_UNITS:-}}" '
+        f'"${{CARGO_PROFILE_RELEASE_OPT_LEVEL:-}}" > "{profile_log}"\n'
+        "mkdir -p target/release\n"
+        "cat > target/release/archkeel-core <<'CHECK'\n"
+        "#!/bin/sh\n"
+        'test "$1" = --check-build-tree || exit 1\n'
+        "CHECK\n"
+        "chmod +x target/release/archkeel-core\n"
+    )
+    cargo.chmod(0o755)
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if not k.startswith("CARGO_PROFILE_RELEASE_") and k != "ARCHKEEL_CORE_PROFILE"
+    }
+    env["PATH"] = f"{bin_dir}:{env['PATH']}"
+    env["MAKEFLAGS"] = ""
+    if profile_env is not None:
+        env["ARCHKEEL_CORE_PROFILE"] = profile_env
+    cmd = ["make", "-s", "-f", str(ROOT / "Makefile"), "core"]
+    if profile_arg is not None:
+        cmd.append(f"ARCHKEEL_CORE_PROFILE={profile_arg}")
+    done = subprocess.run(cmd, cwd=tmp_path, env=env, capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr
+    assert profile_log.read_text().strip() == expected
+
+
+def test_full_verification_keeps_release_profile_explicitly() -> None:
+    text = (ROOT / ".github/workflows/full-verification.yml").read_text(encoding="utf-8")
+    head = text.split("\njobs:\n", 1)[0]
+    assert "ARCHKEEL_CORE_PROFILE: release" in head

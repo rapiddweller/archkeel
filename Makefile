@@ -237,8 +237,10 @@ native-test-compiler:
 	cd src/engine && ARCHKEEL_ALLOW_BUILD=1 cargo test --locked --no-fail-fast -p archkeel-runner
 	cd src/engine && ARCHKEEL_ALLOW_BUILD=1 cargo test --locked --no-fail-fast -p archkeel-core
 
-# AD-754: the gate builds the core with a fast profile: no LTO, 16 codegen units, opt-level 1. The verdicts do not depend
-# on it; the shipped wheel, the nightly run and a build without ARCHKEEL_CORE_PROFILE keep the release profile.
+# AD-754: `make core` builds the core with the fast `gate` profile by default: no LTO, 16 codegen units,
+# opt-level 1. The verdicts do not depend on it. Pass ARCHKEEL_CORE_PROFILE=release for the full release
+# profile; `make native-wheel` and the nightly run keep the release profile.
+ARCHKEEL_CORE_PROFILE ?= gate
 CORE_PROFILE_ENV := $(if $(filter gate,$(ARCHKEEL_CORE_PROFILE)),CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 CARGO_PROFILE_RELEASE_OPT_LEVEL=1,)
 
 # AD-432: the core is the only decision path. `archkeel` finds this release build of the checkout.
