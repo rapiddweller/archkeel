@@ -184,6 +184,7 @@ pub(crate) fn from_cargo(
         .map(|lock| (lock.dir.as_str(), lock))
         .collect();
     let mut seen_dirs = BTreeSet::new();
+    let mut digested = BTreeSet::new();
     for ws in &snapshot.workspaces {
         let member_ids: BTreeSet<&str> = ws.workspace_members.iter().map(String::as_str).collect();
         let ws_lock = ws
@@ -205,6 +206,7 @@ pub(crate) fn from_cargo(
             let (manifest, mut problems) = build_manifest(pkg, &manifest_rel);
             found.problems.append(&mut problems);
             let registry = crate::registry::from_cargo(pkg, ws_lock, &snapshot.overrides);
+            digest_withheld(source, &registry, &mut digested);
             found.add(pkg, dir, manifest, registry, &text, files, namespace);
         }
     }
@@ -450,6 +452,19 @@ impl Crate {
     }
 }
 
+/// Digest cited override files so Admission accepts Evidence records referencing them.
+fn digest_withheld(
+    source: &mut SourceTree,
+    registry: &crate::registry::Registry,
+    digested: &mut BTreeSet<String>,
+) {
+    for cited in registry.withheld.values() {
+        if cited.line > 0 && digested.insert(cited.rel.clone()) && source.is_file(&cited.rel) {
+            let _ = read_text(source, &cited.rel);
+        }
+    }
+}
+
 /// Package names and workspace root directories indexed by repo-relative dir from `cargo metadata`.
 pub(crate) fn cargo_index(cargo: &CargoMetadataState) -> (BTreeMap<&str, String>, BTreeSet<&str>) {
     let mut names = BTreeMap::new();
@@ -465,7 +480,16 @@ pub(crate) fn cargo_index(cargo: &CargoMetadataState) -> (BTreeMap<&str, String>
             if let Some(dir) = pkg.dir.as_deref() {
                 names.entry(dir).or_insert_with(|| pkg.name.clone());
             }
+            record_dep_dirs(pkg, &mut names);
         }
     }
     (names, dirs)
+}
+
+fn record_dep_dirs<'a>(pkg: &'a CargoPackage, names: &mut BTreeMap<&'a str, String>) {
+    for dep in &pkg.dependencies {
+        if let Some(dir) = dep.dir.as_deref() {
+            names.entry(dir).or_insert_with(|| dep.name.clone());
+        }
+    }
 }

@@ -468,6 +468,22 @@ fn finish_prepared(
     }
 }
 
+/// Populate `cargo_metadata` via the single manifest reader and encode a Rust collector reply
+/// for the `rust-facts-oracle` test example (never compiled in default/release builds).
+#[cfg(feature = "oracle")]
+#[doc(hidden)]
+pub fn oracle_encoded_reply(
+    request: &mut archkeel_facts::request::RustRequest,
+    version: archkeel_facts::protocol::Version,
+) -> Result<Vec<u8>, String> {
+    if let Ok(repo_root) = repository::Root::of(&request.source.root) {
+        let mut cargo = cargo_metadata::CargoMetadata::new();
+        request.resolver.cargo_metadata =
+            cargo.snapshot_for_roots(&repo_root, &request.scope.roots);
+    }
+    archkeel_rust_collector::encoded_reply(request, archkeel_rust_collector::provenance(), version)
+}
+
 #[cfg(test)]
 #[path = "../tests/unit/lib_tests.rs"]
 mod tests;

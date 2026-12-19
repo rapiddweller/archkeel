@@ -12,13 +12,21 @@ license.workspace = true
 publish.workspace = true
 
 [package.metadata.archkeel]
-test-features = ["test-prep-count", "test-phase-clock"]
+test-features = ["test-prep-count", "test-phase-clock", "oracle", "dump"]
 
 [features]
 # Test-only execution counters for `archkeel-core` tests (never enabled in default/release builds).
 test-prep-count = []
 # Deterministic phase times for Runner and Core tests.
 test-phase-clock = []
+# Test-only helper for the `rust-facts-oracle` example (never enabled in default/release builds).
+oracle = []
+# Test-only passthrough for the `rust-facts-oracle` example (never enabled in release builds).
+dump = ["oracle", "archkeel-rust-collector/dump"]
+
+[[example]]
+name = "rust-facts-oracle"
+required-features = ["oracle"]
 
 # AD-406: this crate selects a linked collector. It reads
 # the configuration of the repository, derives the collection request, runs the collector
@@ -43,6 +51,7 @@ rustix = { version = "1.1.6", features = ["fs"] }
 
 [dev-dependencies]
 archkeel-source = { workspace = true, features = ["test-tree"] }
+archkeel-wire.workspace = true
 flate2.workspace = true
 
 [lints]

@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Feed raw Rust facts to the external test oracles (AD-335).
+//! Feed raw Rust facts to the external test oracles using the single manifest reader (AD-335, #2914).
 
 #![forbid(unsafe_code)]
 
@@ -10,7 +10,7 @@ use std::io::{Read, Write};
 use std::process::ExitCode;
 
 use archkeel_facts::protocol::reply_version;
-use archkeel_rust_collector::{encoded_reply, provenance};
+use archkeel_runner::oracle_encoded_reply;
 use archkeel_wire::request::decode_rust;
 
 /// The stack of the scan thread. The system gives address space, not memory, until it is used.
@@ -21,18 +21,13 @@ fn run() -> Result<Vec<u8>, String> {
     std::io::stdin()
         .read_to_end(&mut payload)
         .map_err(|error| format!("cannot read the request: {error}"))?;
-    let request = decode_rust(&payload)?;
+    let mut request = decode_rust(&payload)?;
+    let version = reply_version(request.protocol_version);
     // The walk over a tree of `syn` uses one frame for each level. A big stack and the limit of
     // `nesting.rs` together mean that no file ends the whole scan.
     let worker = std::thread::Builder::new()
         .stack_size(STACK_BYTES)
-        .spawn(move || {
-            encoded_reply(
-                &request,
-                provenance(),
-                reply_version(request.protocol_version),
-            )
-        })
+        .spawn(move || oracle_encoded_reply(&mut request, version))
         .map_err(|error| format!("cannot start the scan: {error}"))?;
     worker
         .join()

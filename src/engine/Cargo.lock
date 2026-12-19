@@ -197,6 +197,7 @@ dependencies = [
  "archkeel-source",
  "archkeel-text",
  "archkeel-typescript-collector",
+ "archkeel-wire",
  "flate2",
  "rustix",
  "serde",

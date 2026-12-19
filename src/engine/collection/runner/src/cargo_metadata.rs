@@ -126,11 +126,13 @@ impl CargoMetadata {
             } else {
                 real_root.join(trimmed)
             };
-            let manifest = nearest_manifest(&real_root, &base).and_then(|m| m.canonicalize().ok());
-            if let Some(canon) = manifest {
+            if let Some(canon) =
+                nearest_manifest(&real_root, &base).and_then(|m| m.canonicalize().ok())
+            {
                 manifests.insert(canon);
+            } else {
+                collect_nested_manifests(&base, &mut manifests);
             }
-            collect_nested_manifests(&base, &mut manifests);
         }
         if manifests.is_empty() {
             return CargoMetadataState::Available(CargoMetadataSnapshot::default());
@@ -142,10 +144,7 @@ impl CargoMetadata {
             let cached = match self.read(manifest, Some(&real_root)) {
                 Ok(cached) => cached,
                 Err(error) => {
-                    return CargoMetadataState::Unavailable {
-                        cause: error.cause.clone(),
-                        next_action: error.next_action.clone(),
-                    };
+                    return unavailable_with_configs(root, &real_root, scan_roots, error);
                 }
             };
             if !seen_roots.insert(cached.workspace.root_dir.clone()) {
@@ -365,6 +364,50 @@ fn collect_nested_manifests(dir: &Path, out: &mut BTreeSet<PathBuf>) {
             }
         }
     }
+}
+
+fn unavailable_with_configs(
+    root: &Root,
+    real_root: &Path,
+    scan_roots: &[String],
+    error: &CargoMetadataError,
+) -> CargoMetadataState {
+    let mut cause = error.cause.clone();
+    for problem in unread_configs_under_roots(root, real_root, scan_roots) {
+        cause.push_str("; ");
+        cause.push_str(&problem.reason);
+    }
+    CargoMetadataState::Unavailable {
+        cause,
+        next_action: error.next_action.clone(),
+    }
+}
+
+/// Collect unparseable `.cargo/config(.toml)` files under `scan_roots` without parsing `Cargo.toml`.
+fn unread_configs_under_roots(
+    root: &Root,
+    real_root: &Path,
+    scan_roots: &[String],
+) -> Vec<archkeel_facts::cargo::CargoProblem> {
+    let mut manifests = BTreeSet::new();
+    for scan_root in scan_roots {
+        let trimmed = scan_root.trim_end_matches('/');
+        let base = if trimmed.is_empty() || trimmed == "." {
+            real_root.to_owned()
+        } else {
+            real_root.join(trimmed)
+        };
+        collect_nested_manifests(&base, &mut manifests);
+    }
+    let rels: Vec<String> = manifests
+        .into_iter()
+        .filter_map(|path| {
+            path.strip_prefix(real_root)
+                .ok()
+                .map(|rel| rel.to_string_lossy().replace('\\', "/"))
+        })
+        .collect();
+    cargo_config::unread_configs(root, &rels)
 }
 
 #[cfg(test)]

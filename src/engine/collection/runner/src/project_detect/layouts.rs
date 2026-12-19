@@ -83,6 +83,11 @@ pub(super) fn detect_rust(
     let canon_manifest = manifest_abs
         .canonicalize()
         .map_err(|error| Refusal::project(format!("invalid {manifest}: {error}")))?;
+    let meta = std::fs::metadata(&canon_manifest)
+        .map_err(|error| Refusal::project(format!("invalid {manifest}: {error}")))?;
+    if meta.len() > crate::repository::MAX_CONFIG_BYTES {
+        return Err(refused("config", format!("{manifest} is too large")));
+    }
     let cached = cargo
         .read(&canon_manifest, Some(root_path))
         .map_err(|error| Refusal::project(error.display()))?;

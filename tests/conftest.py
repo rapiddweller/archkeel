@@ -170,7 +170,8 @@ def rust_binary(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return build_native_copy(
         tmp_path_factory,
         "native-rust",
-        binary="archkeel-rust-collector",
+        ("oracle",),
+        binary="archkeel-runner",
         example="rust-facts-oracle",
     )
 
