@@ -17,7 +17,7 @@ use serde::Serialize;
 pub struct ObservedFile {
     id: FactId,
     module: String,
-    path: String,
+    pub(crate) path: String,
     evidence_id: EvidenceId,
     #[serde(skip_serializing_if = "Option::is_none")]
     physical_lines: Option<u64>,

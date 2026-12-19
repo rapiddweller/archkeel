@@ -37,6 +37,12 @@ pub struct CodePartInput<'a> {
     pub project_gap: Option<&'a CodeProjectGap>,
 }
 
+impl CodePartInput<'_> {
+    pub(super) fn scope(&self) -> Option<&str> {
+        self.part_id.or(self.explorer.part.as_deref())
+    }
+}
+
 /// Shared cross-part inputs for projecting a Code-layer store delta.
 #[derive(Clone, Copy, Debug)]
 pub struct CodeStoreContext<'a> {

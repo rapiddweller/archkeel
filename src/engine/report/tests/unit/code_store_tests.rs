@@ -152,6 +152,48 @@ fn assert_files_gaps_and_coverage(tables: &crate::code_store::CodeTables) {
     assert_eq!(cov.source_candidates, 1);
     assert_eq!(cov.statically_resolved_calls, 3);
     assert_eq!(cov.unlinked_calls, 0);
+    let main = tables
+        .code_file
+        .iter()
+        .find(|f| f.path == "src/main.ts")
+        .unwrap();
+    assert_eq!(main.calls, Some(2));
+    assert_eq!(main.unlinked_calls, Some(0));
+    assert_eq!(
+        tables.code_file.iter().filter_map(|f| f.calls).sum::<i64>(),
+        3
+    );
+}
+
+#[test]
+fn file_counts_distinguish_an_empty_call_inventory_from_an_absent_one() {
+    let (facts, mut explorer) = build_code_delta_fixture();
+    explorer.source_call_candidates.clear();
+    for (calls, expected) in [(Some(Vec::new()), Some(0)), (None, None)] {
+        explorer.calls = calls;
+        let tables = prepare_code_store(
+            &[CodePartInput {
+                part_id: None,
+                explorer: &explorer,
+                facts: Some(&facts),
+                project_gap: None,
+            }],
+            &CodeStoreContext {
+                file_digests: &BTreeMap::new(),
+                body_digests: &BTreeMap::new(),
+                base_index: &BaseIndex::default(),
+                project_gaps: &[],
+            },
+        )
+        .unwrap();
+        let main = tables
+            .code_file
+            .iter()
+            .find(|f| f.path == "src/main.ts")
+            .unwrap();
+        assert_eq!(main.calls, expected);
+        assert_eq!(main.unlinked_calls, expected);
+    }
 }
 
 #[test]

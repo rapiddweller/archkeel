@@ -34,7 +34,7 @@ pub struct ExplorerPart {
     pub(crate) files: Vec<ObservedFile>,
     #[serde(skip_serializing_if = "Option::is_none")]
     measures: Option<Vec<FileMeasures>>,
-    symbols: Option<Vec<Symbol>>,
+    pub(crate) symbols: Option<Vec<Symbol>>,
     pub(crate) calls: Option<Vec<Call>>,
     pub(crate) imports: Option<Vec<Import>>,
     /// The entry points that manifests and files prove; null when the language has no reader.
@@ -51,13 +51,13 @@ impl ExplorerPart {
 }
 
 #[derive(Serialize, JsonSchema)]
-struct Symbol {
-    id: FactId,
+pub(crate) struct Symbol {
+    pub(crate) id: FactId,
     kind: String,
-    evidence_ids: Vec<EvidenceId>,
-    module: Option<String>,
+    pub(crate) evidence_ids: Vec<EvidenceId>,
+    pub(crate) module: Option<String>,
     module_file: Option<FileReference>,
-    qualified_name: Option<String>,
+    pub(crate) qualified_name: Option<String>,
     lexical_parent_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(with = "VisibilityDetail")]
@@ -74,7 +74,7 @@ struct Symbol {
     #[serde(skip_serializing_if = "Option::is_none")]
     is_test: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    body_end_line: Option<i64>,
+    pub(crate) body_end_line: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     parameters: Option<Vec<Parameter>>,
     #[serde(skip_serializing_if = "Option::is_none")]

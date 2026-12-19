@@ -89,10 +89,7 @@ fn project_calls_delta(
     state: &mut CodeRelationState<'_>,
 ) -> Result<(), String> {
     for (part, links) in parts.iter().zip(links_by_part) {
-        let scope = part
-            .part_id
-            .map(str::to_owned)
-            .or_else(|| part.explorer.part.clone());
+        let scope = part.scope().map(str::to_owned);
         for call in part.explorer.calls.iter().flatten() {
             let navigation = NavigationContext {
                 scope: scope.as_deref(),

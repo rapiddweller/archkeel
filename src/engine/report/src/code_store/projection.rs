@@ -10,7 +10,7 @@ use archkeel_store::{CodeBodyRow, CodeTables};
 use serde_json::{Map, Value};
 
 use super::files::{build_code_coverage, build_code_files};
-use super::navigation::{build_navigation_and_gaps, collect_locations};
+use super::navigation::build_navigation_and_gaps;
 use super::relations::project_code_relations;
 use super::types::{CodePartInput, CodeStoreContext, DefinitionBodyTarget, PartInventoryCounts};
 use crate::base_store::location_index::{
@@ -37,62 +37,39 @@ pub(crate) fn collect_spans(
     code_parts: &[CodePartInput<'_>],
     file_digests: &BTreeMap<String, String>,
 ) -> Result<Vec<DefinitionBodyTarget>, String> {
-    let locations = collect_locations(code_parts);
     let mut targets = Vec::new();
     for part in code_parts {
-        let val = serde_json::to_value(part.explorer).map_err(|e| e.to_string())?;
-        let Some(exp) = val.as_object() else {
-            continue;
-        };
-        let scope = part
-            .part_id
-            .map(str::to_owned)
-            .or_else(|| opt_text(exp.get("part")));
-        for sym in array_objs(exp.get("symbols")) {
-            let Some(_) = sym.get("qualified_name").and_then(Value::as_str) else {
+        let Some(facts) = part.facts else { continue };
+        let locations: BTreeMap<_, _> = facts.evidence.iter().map(|ev| (&ev.id, ev)).collect();
+        for sym in part.explorer.symbols.iter().flatten() {
+            if sym.qualified_name.is_none() || sym.module.as_deref().is_none_or(str::is_empty) {
                 continue;
-            };
-            let Some(_) = sym
-                .get("module")
-                .and_then(Value::as_str)
-                .filter(|s| !s.is_empty())
+            }
+            let mut sites = sym
+                .evidence_ids
+                .iter()
+                .filter_map(|id| locations.get(id))
+                .filter(|ev| ev.line > 0);
+            let Some(site) = sites.next() else { continue };
+            if sites.next().is_some()
+                || !file_digests
+                    .get(&site.file)
+                    .is_some_and(|d| is_sha256_hex(d))
+            {
+                continue;
+            }
+            let end = site
+                .line
+                .max(site.end_line)
+                .max(sym.body_end_line.unwrap_or(site.line));
+            let (Ok(start_line), Ok(end_line)) = (usize::try_from(site.line), usize::try_from(end))
             else {
                 continue;
             };
-            let Some(ev_ids) = sym.get("evidence_ids").and_then(Value::as_array) else {
-                continue;
-            };
-            let valid: Vec<_> = ev_ids
-                .iter()
-                .filter_map(Value::as_str)
-                .filter_map(|eid| extract_site_coords(locations.get(eid)))
-                .collect();
-            if valid.len() != 1 {
-                continue;
-            }
-            let (path, start, end_opt, _) = &valid[0];
-            if !file_digests.get(path).is_some_and(|d| is_sha256_hex(d)) {
-                continue;
-            }
-            let Ok(start_line) = usize::try_from(*start) else {
-                continue;
-            };
-            let mut end = end_opt.filter(|&e| e >= 1).unwrap_or(*start).max(*start);
-            if let Some(bel) = sym
-                .get("body_end_line")
-                .and_then(Value::as_i64)
-                .filter(|&b| b > 0)
-            {
-                end = end.max(bel);
-            }
-            let Ok(end_line) = usize::try_from(end) else {
-                continue;
-            };
-            let sym_id = text_or(sym.get("id"), "");
-            let id = record_key("definition", &sym_id, scope.as_deref())?;
+            let id = record_key("definition", sym.id.as_str(), part.scope())?;
             targets.push(DefinitionBodyTarget {
                 id,
-                path: path.clone(),
+                path: site.file.clone(),
                 start_line,
                 end_line,
             });
@@ -159,7 +136,7 @@ pub(crate) fn build_code_tables(
     )?;
 
     let (source_file, location) = index.into_rows();
-    let code_file = build_code_files(code_parts, &exp_maps, &counts, &nav.gapped_paths, context);
+    let code_file = build_code_files(code_parts, &counts, &nav.gapped_paths, context);
     let code_body = context
         .body_digests
         .iter()

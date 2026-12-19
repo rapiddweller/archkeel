@@ -116,10 +116,7 @@ fn resolve_part_navigation(
         }
     }
 
-    let scope = part
-        .part_id
-        .map(str::to_owned)
-        .or_else(|| part.explorer.part.clone());
+    let scope = part.scope().map(str::to_owned);
     let mut links = BTreeMap::new();
 
     for (key, row) in &candidates {
@@ -298,10 +295,7 @@ fn collect_file_gaps(
     let mut gapped = BTreeSet::new();
 
     for part in code_parts {
-        let scope = part
-            .part_id
-            .map(str::to_owned)
-            .or_else(|| part.explorer.part.clone());
+        let scope = part.scope().map(str::to_owned);
         if let Some(facts) = part.facts {
             for gap in &facts.coverage.gaps {
                 push_fact_gap_rows(gap, &scope, locations, &mut rows, &mut gapped)?;

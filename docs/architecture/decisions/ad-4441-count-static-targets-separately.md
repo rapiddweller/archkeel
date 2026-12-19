@@ -25,6 +25,11 @@ locate a site but cannot act as the calling function. Return a null caller
 and report `missing_caller` on an incomplete path. Keep a second call on
 the same line if its fact ID differs.
 
+Read file coverage from the typed inventory. An empty call list means zero
+observed calls. An absent list means the count is unknown. The reduced
+topology omits calls and cannot answer this question. Read the body spans
+from each part's symbols and evidence before computing digests.
+
 The Rust collector records private implementation bodies as callers under
 [AD-351](ad-351-the-rust-collector-reports-definitions-and-never-invents-one.md).
 They cannot supply either endpoint of a compiler witness. A trait method
