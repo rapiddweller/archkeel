@@ -14,14 +14,6 @@
   "layer": "maps",
   "provides": [
     {
-      "id": "index",
-      "operations": [
-        {"name": "store_elements", "binding": "archkeel.explorer.map.elements:store_elements"},
-        {"name": "store_symbols", "binding": "archkeel.explorer.map.elements:store_symbols"},
-        {"name": "store_relations", "binding": "archkeel.explorer.map.relation_publish:store_relations"}
-      ]
-    },
-    {
       "id": "boundary",
       "operations": [
         {"name": "collect_grants", "binding": "archkeel.explorer.map.relations:collect_grants"},
@@ -62,7 +54,7 @@
     {
       "kind": "enumeration",
       "name": "RelationKind",
-      "binding": "archkeel.explorer.map.relation_publish:RelationKind",
+      "binding": "archkeel.explorer.map.nodes:RelationKind",
       "values": ["CALL", "SOURCE_CALL", "IMPORT_SITE", "INFERRED_RECEIVER", "INTERFACE", "IMPORT", "REQUIRES"]
     },
     {
@@ -84,15 +76,11 @@
         "evidence.definition_evidence",
         "evidence.origin_locations",
         "evidence.owned_elements",
-        "index.call_records",
-        "index.endpoint",
-        "index.import_records",
+        "evidence.relation_evidence_items",
         "index.import_resolution",
-        "index.module_endpoint",
         "index.record_key",
         "index.record_object",
         "index.row_iter",
-        "index.source_call_records",
         "index.strings",
         "index.unmeasured_nodes",
         "selection.hide_test_paths",
@@ -105,12 +93,6 @@
         {"type": "Row", "members": []}
       ],
       "constants": ["OPEN_MODULE"]
-    },
-    {
-      "component": "shell-source",
-      "rationale": "Publish the original connector calls; architect approved shell components, December 2026.",
-      "decided_by": "agent",
-      "through": ["index.connector_calls"]
     },
     {
       "component": "shell-verification",

@@ -15,17 +15,11 @@
   ],
   "requires": [
     {
-      "component": "shell-exchange",
-      "rationale": "Use the checked Core protocol, project identity and shell process operations; architect approved shell components, December 2026.",
-      "decided_by": "agent",
-      "through": ["scan.explorer_scan"],
-      "types": ["CoreFrame", "ProjectRoot", "ScanOptions"]
-    },
-    {
       "component": "shell-publish",
-      "rationale": "Build a separate test-inclusive code index; architect approved shell components, December 2026.",
+      "rationale": "Build and check the Rust Base + Code store via shell-publish (D2); architect approved shell components, December 2026.",
       "decided_by": "agent",
-      "through": ["prepare.prepare_snapshot"]
+      "through": ["prepare.check_store_identity", "prepare.current_store"],
+      "types": ["CurrentStore"]
     },
     {
       "component": "shell-query",
@@ -45,7 +39,7 @@
       "component": "shell-snapshot",
       "rationale": "Use immutable snapshot identity and lifetime operations; architect approved shell components, December 2026.",
       "decided_by": "agent",
-      "through": ["identity.build_allowed", "identity.current_identity", "snapshots.open_snapshot"],
+      "through": ["identity.build_allowed", "snapshots.open_code_store"],
       "uses": [{"type": "SnapshotIdentity", "members": ["contract", "source"]}],
       "constants": ["CARGO_LOCK", "CARGO_MANIFEST", "CONNECTORS"]
     },
