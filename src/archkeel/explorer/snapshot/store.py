@@ -15,7 +15,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 _FORMAT = 24
-_READABLE_FORMATS = frozenset({18, 19, 20, 21, 22, 23, _FORMAT})
+_SLIM_FORMAT = 25  # Matches exchange.store_schema.CURRENT_STORE_FORMAT (PR 7 deletes legacy).
+_READABLE_FORMATS = frozenset({18, 19, 20, 21, 22, 23, _FORMAT, _SLIM_FORMAT})
 _PAGE = 4096
 # Keep a leased generation usable during a full-size refresh.
 _GENERATION_BYTES = 1024**3
@@ -144,6 +145,35 @@ def open_snapshot(
             version = connection.execute("PRAGMA user_version").fetchone()[0]
             if version not in _READABLE_FORMATS:
                 raise ValueError("unsupported Explorer snapshot format")
+            has_meta = (
+                connection.execute(
+                    "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='snapshot_meta'"
+                ).fetchone()
+                is not None
+            )
+            if has_meta:
+                if version != _SLIM_FORMAT:
+                    raise ValueError("unsupported Explorer snapshot format")
+                meta = connection.execute(
+                    "SELECT format_version, layer, evidence_key, decision_key, "
+                    "contract_revision, built_at_head, complete FROM snapshot_meta WHERE complete=1"
+                ).fetchone()
+                if meta is None or meta["format_version"] != _SLIM_FORMAT:
+                    raise ValueError("incomplete Explorer snapshot")
+                if meta["layer"] != "base":
+                    raise ValueError("unsupported Explorer snapshot layer")
+                named = _SNAPSHOT.fullmatch(path.stem)
+                if named is not None and named.group(1) != meta["decision_key"]:
+                    raise ValueError("Explorer snapshot identity mismatch")
+                actual = SnapshotIdentity(
+                    str(meta["built_at_head"] or ""),
+                    str(meta["contract_revision"] or meta["decision_key"]),
+                    str(meta["evidence_key"]),
+                )
+                if identity is not None and identity != actual:
+                    raise ValueError("Explorer snapshot identity mismatch")
+                yield connection
+                return
             row = connection.execute(
                 "SELECT revision, contract, source, coverage FROM snapshot WHERE complete=1"
             ).fetchone()
@@ -160,6 +190,10 @@ def open_snapshot(
 
 def read_snapshot_context(db: sqlite3.Connection) -> tuple[str, bool, bool] | None:
     """Read the persisted (config, discovery, system) scan context, or None if absent or invalid."""
+    if not db.execute(
+        "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='snapshot'"
+    ).fetchone():
+        return None
     columns = {row[1] for row in db.execute("PRAGMA table_info(snapshot)")}
     if not {"config", "discovery", "system"} <= columns:
         return None
@@ -185,7 +219,46 @@ def read_system_map(db: sqlite3.Connection) -> list[str] | None:
         "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='system_map_edge'"
     ).fetchone():
         return None
-    return [body for (body,) in db.execute("SELECT body FROM system_map_edge ORDER BY rowid")]
+    cols = {row[1] for row in db.execute("PRAGMA table_info(system_map_edge)")}
+    if "body" in cols:
+        return [body for (body,) in db.execute("SELECT body FROM system_map_edge ORDER BY rowid")]
+    rows = db.execute(
+        "SELECT source, target, kind, resolution, count, aggregate, relation_id, "
+        "aggregate_id, origin, source_name, target_name FROM system_map_edge ORDER BY seq"
+    ).fetchall()
+    encoded: list[str] = []
+    for (
+        source,
+        target,
+        kind,
+        resolution,
+        count,
+        aggregate,
+        relation_id,
+        aggregate_id,
+        origin,
+        source_name,
+        target_name,
+    ) in rows:
+        edge: dict[str, object] = {
+            "id": relation_id,
+            "source": source,
+            "target": target,
+            "kind": kind,
+            "resolution": resolution,
+            "count": count,
+            "aggregate": bool(aggregate),
+            "relation_id": relation_id,
+            "aggregate_id": aggregate_id,
+        }
+        if origin is not None:
+            edge["origin"] = origin
+        if source_name is not None:
+            edge["source_name"] = source_name
+        if target_name is not None:
+            edge["target_name"] = target_name
+        encoded.append(json.dumps(edge))
+    return encoded
 
 
 def _usage(root: Path) -> int:

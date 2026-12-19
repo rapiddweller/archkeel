@@ -11,12 +11,14 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from rust_legacy_publish_helper import project_gaps as _project_gaps
+from rust_legacy_publish_helper import publish_legacy as _publish_legacy
+
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.exchange.core_frame import CoreFrame
 from archkeel.exchange.core_json import as_object
 from archkeel.exchange.scan import ScanOptions, explorer_scan
 from archkeel.exchange.store_schema import CURRENT_STORE_FORMAT, STRIPPED_BODY_FIELDS
-from archkeel.explorer.publish.prepare import _project_gaps, _publish
 from archkeel.explorer.publish.target import publish_target, read_contract
 from archkeel.explorer.query.dispatch import populate, system_map_edges
 from archkeel.explorer.snapshot.core_explorer_identity import fingerprint
@@ -47,16 +49,16 @@ def _run_py_verification(
 ) -> Path:
     snapshot, digests = fingerprint(project, binary, discovery=False, system=system)
     options = ScanOptions(config_given=True, system=system, explorer=True, topology=True)
-    raw_bytes, frame_obj = explorer_scan(options, project, binary, code_index=False)
+    _, frame_obj = explorer_scan(options, project, binary, code_index=False)
     assert isinstance(frame_obj, CoreFrame)
     py_db = tmp_path / "py_verif.sqlite3"
-    _publish(
+    _publish_legacy(
         py_db,
         project,
         binary,
         snapshot,
         digests,
-        lambda _proj: (raw_bytes, frame_obj),
+        frame_obj,
         observed=False,
         code_index=False,
         system=system,

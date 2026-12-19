@@ -41,6 +41,54 @@ def read_limitations(
     cursor = text_arg(args, "cursor", "")
     after = _after(cursor, _scope(snap, cause))
     header = {"snapshot": snap, **snapshot_freshness(db, root, current, digests)}
+    if has_table(db, "snapshot_meta"):
+        meta = db.execute(
+            "SELECT limitations_recorded FROM snapshot_meta WHERE complete=1"
+        ).fetchone()
+        recorded = meta is not None and meta[0] == 1
+        where = "AND cause=?" if cause else ""
+        params: tuple[object, ...] = (cause,) if cause else ()
+        total = db.execute(f"SELECT count(*) FROM limitation WHERE 1=1 {where}", params).fetchone()[
+            0
+        ]
+        fetched = db.execute(
+            "SELECT seq, producer, cause, producer_version, reason, code, file, line, col, "
+            f"evidence_ids_json FROM limitation WHERE seq>? {where} ORDER BY seq LIMIT ?",
+            (after, *params, limit + 1),
+        ).fetchall()
+        items: list[Row] = []
+        last = -1
+        size = len(json.dumps(header))
+        for seq, producer, lim_cause, prod_ver, reason, code, file, line, col, raw_ev in fetched[
+            :limit
+        ]:
+            item: Row = {
+                "index": seq,
+                "producer": producer,
+                "cause": lim_cause,
+                "producer_version": prod_ver,
+                "reason": untrusted_text(str(reason)),
+                "code": code,
+                "file": file,
+                "line": line,
+                "column": col,
+                "evidence_ids": json.loads(raw_ev) if raw_ev else [],
+            }
+            size += len(json.dumps(item)) + 2
+            if items and size > ANSWER_BYTES - 400:
+                break
+            items.append(item)
+            last = seq
+        more = len(items) < len(fetched)
+        return bounded(
+            header
+            | {"frame": True, "recorded": recorded, "total": total, "shown": len(items)}
+            | {"absence_proven": recorded and total == 0, "items": items}
+            | {
+                "truncated": more,
+                "next_cursor": _cursor(last, snap, cause) if more else None,
+            }
+        )
     if not has_table(db, "frame"):
         return bounded(
             header
@@ -58,22 +106,22 @@ def read_limitations(
         "ORDER BY entry.key LIMIT ?",
         (after, *params, limit + 1),
     ).fetchall()
-    items: list[Row] = []
+    page_items: list[Row] = []
     last = -1
     size = len(json.dumps(header))
     for key, body in fetched[:limit]:
         item = _item(key, json.loads(body))
         size += len(json.dumps(item)) + 2
         # One row is always delivered, so a cursor always advances. A row is bounded by design.
-        if items and size > ANSWER_BYTES - 400:
+        if page_items and size > ANSWER_BYTES - 400:
             break
-        items.append(item)
+        page_items.append(item)
         last = key
-    more = len(items) < len(fetched)
+    more = len(page_items) < len(fetched)
     return bounded(
         header
-        | {"frame": True, "recorded": recorded, "total": total, "shown": len(items)}
-        | {"absence_proven": recorded and total == 0, "items": items}
+        | {"frame": True, "recorded": recorded, "total": total, "shown": len(page_items)}
+        | {"absence_proven": recorded and total == 0, "items": page_items}
         | {
             "truncated": more,
             "next_cursor": _cursor(last, snap, cause) if more else None,

@@ -16,11 +16,16 @@ from ..records.source_paths import discovery_test_path
 
 def hide_test_paths(db: sqlite3.Connection) -> int:
     """Scope one read connection before grouping, counting or paging its evidence."""
+    slim = (
+        db.execute(
+            "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='snapshot_meta'"
+        ).fetchone()
+        is not None
+    )
+    path_expr = "path" if slim else "json_extract(body,'$.path')"
     hidden = [
         key
-        for key, path in db.execute(
-            "SELECT id,json_extract(body,'$.path') FROM main.element WHERE kind='module'"
-        )
+        for key, path in db.execute(f"SELECT id,{path_expr} FROM main.element WHERE kind='module'")
         if path and discovery_test_path(PurePosixPath(path))
     ]
     if not hidden:

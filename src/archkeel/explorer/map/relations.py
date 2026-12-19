@@ -17,8 +17,19 @@ from ..records.rows import OPEN_MODULE, ImportResolution, import_resolution
 from ..verification.finding import dict_list, str_list
 from .hierarchy import directory_chain, range_scope, scope_id
 from .layers import layer_of
-from .nodes import MapLayout, MapNode, StructuralKind, map_node
+from .nodes import (
+    MapLayout,
+    MapNode,
+    StructuralKind,
+)
 from .relation_publish import RelationKind
+from .slim import (
+    boundary_grant_counts,
+    fetch_component_grants_raw,
+    is_slim,
+    load_context_nodes,
+    read_map_node,
+)
 
 
 def _display_names(node: MapNode) -> None:
@@ -47,14 +58,13 @@ def _scope_chain(db: sqlite3.Connection, parent: str) -> list[MapNode]:
     chain = []
     seen = set()
     while key and key not in seen:
-        row = db.execute("SELECT body FROM element WHERE id=?", (key,)).fetchone()
-        if row is None:
+        found = read_map_node(db, key)
+        if found is None:
             break
-        node = map_node(row[0])
-        _display_names(node)
-        chain.append(node)
+        _display_names(found)
+        chain.append(found)
         seen.add(key)
-        key = node["parent"]
+        key = found["parent"]
     return chain[::-1] + dir_nodes
 
 
@@ -151,13 +161,7 @@ def boundary_stubs(
     candidates = endpoints - inside
     if not candidates:
         return []
-    rows = db.execute(
-        "WITH RECURSIVE context(id) AS (SELECT value FROM json_each(?) UNION "
-        "SELECT element.parent FROM context JOIN element USING(id)) "
-        "SELECT body FROM context JOIN element USING(id)",
-        (json.dumps(sorted(candidates)),),
-    )
-    nodes = {node["id"]: node for node in (map_node(body) for (body,) in rows)}
+    nodes = load_context_nodes(db, candidates)
     for node in list(nodes.values()):
         if node["kind"] is not StructuralKind.COMPONENT:
             continue
@@ -291,20 +295,22 @@ def collect_grants(
     scope_only: bool,
 ) -> list[Row]:
     """Read scoped `requires` grants with operations, type bindings, and member uses."""
+    slim = is_slim(db)
+    src_col = "source_name" if slim else "json_extract(body,'$.source_name')"
+    dst_col = "target_name" if slim else "json_extract(body,'$.target_name')"
     extra, params = scope_clauses(
         consumer,
         provider,
         component,
         direction,
         scope_only,
-        "json_extract(body,'$.source_name')",
-        "json_extract(body,'$.target_name')",
-        "(json_extract(body,'$.source_name')=? OR json_extract(body,'$.target_name')=?)",
+        src_col,
+        dst_col,
+        f"({src_col}=? OR {dst_col}=?)",
     )
     where = " AND ".join(["kind='requires'", *extra])
     grants: list[Row] = []
-    for (raw,) in db.execute(f"SELECT body FROM relation WHERE {where} ORDER BY id", params):
-        body: Row = json.loads(raw)
+    for body in fetch_component_grants_raw(db, where, params):
         src, dst = str(body.get("source_name") or ""), str(body.get("target_name") or "")
         declared = (
             next(
@@ -448,16 +454,8 @@ def component_boundary(
     if not component:
         return None
     seeds = comp_ids_by_name.get(component, [])
-    in_g = db.execute(
-        "SELECT count(*) FROM relation WHERE kind='requires' "
-        "AND json_extract(body,'$.target_name')=?",
-        (component,),
-    ).fetchone()[0]
-    out_g = db.execute(
-        "SELECT count(*) FROM relation WHERE kind='requires' "
-        "AND json_extract(body,'$.source_name')=?",
-        (component,),
-    ).fetchone()[0]
+    res_col = "resolution" if is_slim(db) else "json_extract(body,'$.resolution')"
+    in_g, out_g = boundary_grant_counts(db, component)
     if not has_scan or not seeds:
         return {
             "component": component,
@@ -471,14 +469,14 @@ def component_boundary(
     owned_json = json.dumps(sorted(owned))
     site_where = "kind IN ('import_site','inferred_receiver','call','source_call')"
     rows = db.execute(
-        f"SELECT source,target,json_extract(body,'$.resolution') FROM relation WHERE {site_where} "
+        f"SELECT source,target,{res_col} FROM relation WHERE {site_where} "
         "AND (source IN (SELECT value FROM json_each(?)) "
         "OR target IN (SELECT value FROM json_each(?)))",
         (owned_json, owned_json),
     ).fetchall()
     if not rows:
         rows = db.execute(
-            "SELECT source,target,json_extract(body,'$.resolution') FROM relation "
+            f"SELECT source,target,{res_col} FROM relation "
             "WHERE kind='import' AND source LIKE 'module:%' "
             "AND (source IN (SELECT value FROM json_each(?)) "
             "OR target IN (SELECT value FROM json_each(?)))",

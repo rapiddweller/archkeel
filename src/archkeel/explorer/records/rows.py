@@ -13,6 +13,7 @@ from typing import NotRequired, TypedDict
 
 from .filters import text_arg
 from .locations import Row
+from .slim import is_slim_db, slim_frame_summary, slim_snapshot_identity, slim_story_step
 
 OPEN_MODULE = "open_module"
 _RESOLVED = "resolved"
@@ -88,14 +89,22 @@ def store_target_metadata(
 
 def target_overview(db: sqlite3.Connection, args: Row, result: Row) -> None:
     """Add the target overview to a query result."""
+    slim = has_table(db, "snapshot_meta")
+    layer_col = "body_json" if slim else "body"
     result["layers"] = [
-        json.loads(row[0]) for row in db.execute("SELECT body FROM declared_layers")
+        json.loads(row[0]) for row in db.execute(f"SELECT {layer_col} FROM declared_layers")
     ]
-    rules, declarations = db.execute("SELECT rules,declarations FROM contract_revision").fetchone()
+    rev_sql = (
+        "SELECT rules_json,declarations_json FROM contract_revision"
+        if slim
+        else "SELECT rules,declarations FROM contract_revision"
+    )
+    rules, declarations = db.execute(rev_sql).fetchone()
     result.update(declared_rules=json.loads(rules), declarations=json.loads(declarations))
     if has_table(db, "declared_document"):
+        doc_col = "body_json" if slim else "body"
         document = db.execute(
-            "SELECT declared_document.path, declared_document.body "
+            f"SELECT declared_document.path, declared_document.{doc_col} "
             "FROM element JOIN declared_document ON declared_document.path="
             "json_extract(element.body,'$.contract_path') WHERE element.id=?",
             (text_arg(args, "parent", "system"),),
@@ -106,6 +115,15 @@ def target_overview(db: sqlite3.Connection, args: Row, result: Row) -> None:
 
 def read_artifact(connection: sqlite3.Connection) -> _Artifact:
     """Identify the kind of stored snapshot."""
+    if has_table(connection, "snapshot_meta"):
+        meta = connection.execute(
+            "SELECT artifact_kind, contract_revision FROM snapshot_meta WHERE complete=1"
+        ).fetchone()
+        if meta is not None and meta[0] == ArtifactKind.TARGET.value:
+            return {"kind": ArtifactKind.TARGET, "contract_revision": str(meta[1] or "")}
+        if meta is not None and meta[0] == ArtifactKind.VERIFICATION.value:
+            return {"kind": ArtifactKind.VERIFICATION}
+        return {"kind": ArtifactKind.DISCOVERY}
     if has_table(connection, "contract_revision"):
         digest = connection.execute("SELECT digest FROM contract_revision").fetchone()[0]
         return {"kind": ArtifactKind.TARGET, "contract_revision": digest}
@@ -116,6 +134,20 @@ def read_artifact(connection: sqlite3.Connection) -> _Artifact:
 
 def _system_identity(connection: sqlite3.Connection) -> tuple[str | None, str | None]:
     """Read authoritative system id and name from the root contract, never the folder name."""
+    if is_slim_db(connection):
+        meta = connection.execute(
+            "SELECT system_id, system_name FROM snapshot_meta WHERE complete=1"
+        ).fetchone()
+        if meta is not None and (meta[0] or meta[1]):
+            return meta[0], meta[1]
+        row = connection.execute(
+            "SELECT id,name FROM element WHERE parent='system' AND kind='component' "
+            "AND path='' ORDER BY id LIMIT 1"
+        ).fetchone()
+        if row is not None:
+            cid = str(row[0]).removeprefix("component:")
+            return cid, str(row[1]) if isinstance(row[1], str) and row[1] else cid
+        return None, None
     row = connection.execute(
         "SELECT id,name,body FROM element WHERE parent='system' AND kind='component' "
         "AND json_extract(body,'$.path')='' ORDER BY id LIMIT 1"
@@ -158,6 +190,8 @@ def _extract_frame_revision(document: Mapping[str, object]) -> tuple[str | None,
 
 def frame_summary(connection: sqlite3.Connection) -> tuple[str | None, str | None, int | None]:
     """Read the revision, Git head and published gap count without loading the findings."""
+    if is_slim_db(connection):
+        return slim_frame_summary(connection)
     if not has_table(connection, "frame"):
         return None, None, None
     # Keep the verification object even without a revision: only Discovery can use coverage.
@@ -196,6 +230,8 @@ def snapshot_identity(connection: sqlite3.Connection, artifact: _Artifact) -> Ro
             "contract_revision": artifact["contract_revision"],
             **system_fields,
         }
+    if is_slim_db(connection):
+        return slim_snapshot_identity(connection, system_fields)
     frame = has_table(connection, "frame")
     document = (
         json.loads(connection.execute("SELECT document FROM frame").fetchone()[0]) if frame else {}
@@ -232,6 +268,8 @@ def unmeasured_nodes(rows: list[Row]) -> None:
 
 def story_step(db: sqlite3.Connection, args: Row) -> Row:
     """Read the recorded call for a story step."""
+    if is_slim_db(db):
+        return slim_story_step(db, text_arg(args, "id"))
     row = db.execute(
         "SELECT body FROM relation WHERE id=? AND kind='call'", (text_arg(args, "id"),)
     ).fetchone()
@@ -280,8 +318,9 @@ def module_endpoint(db: sqlite3.Connection, name: object, part: object, file: ob
     row = record_object(file)
     if row.get("kind") != "observed":
         return None
+    fact_expr = "fact_id" if has_table(db, "snapshot_meta") else "json_extract(body,'$.fact_id')"
     if not db.execute(
-        "SELECT 1 FROM element WHERE id=? AND json_extract(body,'$.fact_id')=?",
+        f"SELECT 1 FROM element WHERE id=? AND {fact_expr}=?",
         (key, text_arg(row, "id")),
     ).fetchone():
         return None
@@ -422,8 +461,9 @@ def declared_docs(db: sqlite3.Connection) -> dict[str, Row]:
     """Load persisted Target contract documents keyed by component ID when present."""
     if not has_table(db, "declared_document"):
         return {}
+    col = "body_json" if has_table(db, "snapshot_meta") else "body"
     docs: dict[str, Row] = {}
-    for _, raw in db.execute("SELECT path,body FROM declared_document"):
+    for _, raw in db.execute(f"SELECT path,{col} FROM declared_document"):
         doc = json.loads(raw)
         if isinstance(doc, dict) and isinstance(cid := doc.get("id"), str):
             docs[cid] = doc

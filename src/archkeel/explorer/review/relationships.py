@@ -41,6 +41,7 @@ from .sites import (
     _interface_evidence,
     _written_accesses,
 )
+from .slim import is_slim, load_scoped_violations, rule_statuses
 
 _CANDIDATE_SITE_KEYS = ("relation_id", "binding", "symbol", "condition", "evidence_id", "locations")
 
@@ -156,19 +157,19 @@ def _enforcement_scope(
         for key in dict.fromkeys(focus)
         if (doc := docs.get(key)) is not None
     ]
-    statuses = (
-        dict(db.execute("SELECT id,json_extract(body,'$.status') FROM rule_verdict"))
-        if has_table(db, "rule_verdict")
-        else {}
-    )
+    statuses = rule_statuses(db)
     selectors: list[Row] = []
     for doc in docs.values():
         rules = doc.get("rules")
         if not isinstance(rules, list):
             continue
         for rule in rules:
-            if isinstance(rule, dict) and rule.get("kind") == "forbidden_dependency":
-                selectors.append({**rule, "status": statuses.get(rule.get("id"))})
+            if (
+                isinstance(rule, dict)
+                and rule.get("kind") == "forbidden_dependency"
+                and isinstance(rid := rule.get("id"), str)
+            ):
+                selectors.append({**rule, "status": statuses.get(rid)})
     return {
         "design_intent": intent,
         "dependency_rules": selectors,
@@ -208,23 +209,23 @@ def _scoped_findings(
     """Query indexed `violation` rows matching the requested review scope."""
     if not has_table(db, "violation"):
         return []
+    slim = is_slim(db)
+    vcol = "body_json" if slim else "body"
     clauses, params = scope_clauses(
         selection.consumer,
         selection.provider,
         selection.component,
         selection.direction,
         selection.scope_only,
-        "json_extract(body,'$.source_component')",
-        "json_extract(body,'$.target_component')",
-        "EXISTS (SELECT 1 FROM json_each(body,'$.components') WHERE value=?)",
+        "source_component" if slim else "json_extract(body,'$.source_component')",
+        "target_component" if slim else "json_extract(body,'$.target_component')",
+        f"EXISTS (SELECT 1 FROM json_each({vcol},'$.components') WHERE value=?)",
     )
-    where = " AND ".join(clauses) if clauses else "1=1"
-    rows = db.execute(f"SELECT body FROM violation WHERE {where} ORDER BY id", params).fetchall()
+    rows = load_scoped_violations(db, clauses, params)
     if selection.compact:
-        # Site locations already have the snapshot source references.
-        return [json.loads(raw) for (raw,) in rows]
+        return [json.loads(raw) for raw in rows]
     element_cache: dict[tuple[str, str], str | None] = {}
-    return [present_finding(db, json.loads(raw), cache=element_cache) for (raw,) in rows]
+    return [present_finding(db, json.loads(raw), cache=element_cache) for raw in rows]
 
 
 def _compact_access(site: Row) -> Row:

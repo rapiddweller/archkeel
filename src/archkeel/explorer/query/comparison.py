@@ -55,7 +55,9 @@ def _streams(coverage: object) -> dict[str | None, Row] | None:
 
 def _published(path: Path, cache: ProjectionCache) -> _Published | str:
     with open_snapshot(path) as db:
-        if read_artifact(db)["kind"] != ArtifactKind.VERIFICATION or not has_table(db, "frame"):
+        if read_artifact(db)["kind"] != ArtifactKind.VERIFICATION or not (
+            has_table(db, "frame") or has_table(db, "snapshot_meta")
+        ):
             return "This snapshot has no verification frame."
         result = cache.for_snapshot(path).verification(db).published
     if not result or result.get("mode") != ArtifactKind.VERIFICATION:

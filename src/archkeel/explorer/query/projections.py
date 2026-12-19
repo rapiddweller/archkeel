@@ -40,8 +40,112 @@ def _link_diagnostics(gaps: object) -> None:
                 gap["diagnostic_total"] = len(members)
 
 
+def _load_slim_verification_projection(db: sqlite3.Connection) -> VerificationProjection:
+    """Reconstruct `VerificationProjection` from typed Rust Base tables."""
+    summary_row = db.execute(
+        "SELECT kind, mode, status, scope, scope_holds, declared_rules_count, "
+        "builtin_checks_count, evaluated_rules_count, findings_count, gaps_count, "
+        "count_pass, count_fail, count_unknown, count_conditional_pass, "
+        "observed_only, missing_packages_json "
+        "FROM verification_summary LIMIT 1"
+    ).fetchone()
+    meta_row = db.execute(
+        "SELECT contract_revision, built_at_head FROM snapshot_meta WHERE complete=1"
+    ).fetchone()
+    stated = {
+        rule: text for rule, text in db.execute("SELECT rule, text FROM rationale ORDER BY rule")
+    } or None
+    holds = read_target_holds(db)
+    if summary_row is None:
+        return VerificationProjection(None, stated, holds)
+    (
+        kind,
+        mode,
+        status,
+        scope,
+        scope_holds,
+        decl_cnt,
+        builtin_cnt,
+        eval_cnt,
+        findings_cnt,
+        gaps_cnt,
+        c_pass,
+        c_fail,
+        c_unk,
+        c_cp,
+        _obs_only,
+        missing_pkgs_json,
+    ) = summary_row
+    rules = [
+        {"id": rid, **json.loads(raw)}
+        for rid, raw in db.execute("SELECT id, body_json FROM rule_verdict ORDER BY id")
+    ]
+    findings = [
+        json.loads(raw) for (raw,) in db.execute("SELECT body_json FROM violation ORDER BY id")
+    ]
+    gaps = []
+    for gid, raw in db.execute(
+        "SELECT id, body_json FROM gap WHERE kind!='rule_unknown' ORDER BY id"
+    ):
+        body: Row = json.loads(raw)
+        # Rust stores Core's gap id under fact_id while gap.id is the row sequence.
+        fact_id = body.get("fact_id")
+        gap_id = fact_id if isinstance(fact_id, str) and fact_id else gid
+        gaps.append({"id": gap_id, **body})
+    _link_diagnostics(gaps)
+    access_items = [
+        json.loads(raw)
+        for (raw,) in db.execute("SELECT evidence_json FROM access_conformance ORDER BY id")
+    ]
+    windows = [
+        {"open": not approved, **json.loads(raw), "rule": rule, "id": wid}
+        for rule, wid, approved, raw in db.execute(
+            "SELECT rule, id, approved, body_json FROM verification_window ORDER BY rule, id"
+        )
+    ]
+    premises = [
+        json.loads(raw)
+        for (raw,) in db.execute("SELECT body_json FROM rule_premise ORDER BY rule, seq")
+    ]
+    published: Row = {
+        "kind": kind,
+        "mode": mode,
+        "status": status,
+        "scope": scope,
+        "scope_holds": None if scope_holds is None else bool(scope_holds),
+        "declared_rules_count": decl_cnt,
+        "builtin_checks_count": builtin_cnt,
+        "evaluated_rules_count": eval_cnt,
+        "findings_count": findings_cnt,
+        "gaps_count": gaps_cnt,
+        "counts": {
+            "PASS": c_pass,
+            "FAIL": c_fail,
+            "UNKNOWN": c_unk,
+            "CONDITIONAL_PASS": c_cp,
+        },
+        "revision": {
+            "contract_revision": meta_row[0] if meta_row else None,
+            "git_head": meta_row[1] if meta_row else None,
+        },
+        "rules": rules,
+        "findings": findings,
+        "gaps": gaps,
+        "windows": windows,
+        "premises": premises,
+        "access_conformance": {"items": access_items} if access_items else None,
+    }
+    if missing_pkgs_json:
+        published["missing_packages"] = json.loads(missing_pkgs_json)
+    return VerificationProjection(published, stated, holds)
+
+
 def _load_verification_projection(db: sqlite3.Connection) -> VerificationProjection:
     """Read the authoritative `verification` and `rule_rationales` sections of the stored frame."""
+    if db.execute(
+        "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='snapshot_meta'"
+    ).fetchone():
+        return _load_slim_verification_projection(db)
     row = db.execute("SELECT document FROM frame").fetchone()
     document = json.loads(row[0]) if row is not None else {}
     if not isinstance(document, dict):

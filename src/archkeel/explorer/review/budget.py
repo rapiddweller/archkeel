@@ -17,6 +17,7 @@ from ..records.pages import ANSWER_BYTES, bounded
 from ..records.rows import has_table
 from ..verification.finding import COVERED, UNDECIDED, str_list
 from .sites import WRITTEN_ACCESS
+from .slim import load_access_conformance_rows
 
 
 class _Bucket(Enum):
@@ -335,8 +336,7 @@ def load_access_conformance(
             unresolved += " AND source_component=?"
             params.append(consumer)
         where = f"({where}) OR ({unresolved})"
-    rows = db.execute(f"SELECT body FROM access_conformance WHERE {where}", params)
-    return [json.loads(raw) for (raw,) in rows]
+    return load_access_conformance_rows(db, where, params)
 
 
 def build_access_conformance_index(rows: list[Row]) -> AccessConformanceIndex:

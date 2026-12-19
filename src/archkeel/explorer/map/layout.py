@@ -21,6 +21,7 @@ from .nodes import (
     map_node,
     structural_kind,
 )
+from .slim import SLIM_ELEMENT_COLS, element_bodies_json, is_slim
 
 
 def map_layout(
@@ -51,48 +52,55 @@ def map_layout(
         raise ValueError("unknown map parent")
     module_total, overview = None, False
     params: tuple[object, ...] = (parent,)
+    slim = is_slim(db)
+    layer_expr = "layer" if slim else "json_extract(body,'$.layer')"
+    ecols = SLIM_ELEMENT_COLS if slim else "id,body"
     if view is MapView.MODULES and (scope is None or scope_kind is StructuralKind.COMPONENT):
         base = (
             "WITH RECURSIVE scope(id) AS (SELECT ? UNION SELECT element.id FROM element "
             "JOIN scope ON element.parent=scope.id WHERE element.kind='component') "
-            "SELECT id,body FROM element WHERE kind='module' AND parent IN (SELECT id FROM scope)"
+            f"SELECT {ecols} FROM element WHERE kind='module' AND parent IN (SELECT id FROM scope)"
         )
         module_total = db.execute("SELECT count(*) FROM (" + base + ")", params).fetchone()[0]
         if (parent == "system" or module_total > 36) and db.execute(
             "SELECT 1 FROM element WHERE parent=? AND kind='component' LIMIT 1", params
         ).fetchone():
-            base = "SELECT id,body FROM element WHERE parent=? AND kind IN ('component','module')"
+            base = f"SELECT {ecols} FROM element WHERE parent=? AND kind IN ('component','module')"
             overview = True
     elif layer_scope:
         _, owner, layer = scope_id(db, parent)
-        base = (
-            "SELECT id,body FROM element WHERE parent=? AND kind='component' "
-            "AND json_extract(body,'$.layer')=?"
-        )
+        base = f"SELECT {ecols} FROM element WHERE parent=? AND kind='component' AND {layer_expr}=?"
         params = (owner, layer)
     else:
         if parent == "system":
             # Progressive disclosure: when architecture parts or components exist at system scope,
             # show only top-level containers rather than leaking unassigned leaf modules.
             if has_parts:
-                base = "SELECT id,body FROM element WHERE parent=? AND kind IN ('part','component')"
+                base = (
+                    f"SELECT {ecols} FROM element WHERE parent=? AND kind IN ('part','component')"
+                )
             elif db.execute(
                 "SELECT 1 FROM element WHERE parent='system' AND kind='component' LIMIT 1"
             ).fetchone():
-                base = "SELECT id,body FROM element WHERE parent=? AND kind='component'"
+                base = f"SELECT {ecols} FROM element WHERE parent=? AND kind='component'"
             else:
-                base = "SELECT id,body FROM element WHERE parent=? AND kind='module'"
+                base = f"SELECT {ecols} FROM element WHERE parent=? AND kind='module'"
         elif scope is not None and scope_kind is StructuralKind.PART:
-            base = "SELECT id,body FROM element WHERE parent=? AND kind='component'"
+            base = f"SELECT {ecols} FROM element WHERE parent=? AND kind='component'"
         elif view is not MapView.CONTENTS and (
             scope is None or scope_kind is StructuralKind.COMPONENT
         ):
-            base = "SELECT id,body FROM element WHERE parent=? AND kind='component'"
+            base = f"SELECT {ecols} FROM element WHERE parent=? AND kind='component'"
             if not db.execute(base + " LIMIT 1", params).fetchone():
-                base = "SELECT id,body FROM element WHERE parent=? AND kind='module'"
+                base = f"SELECT {ecols} FROM element WHERE parent=? AND kind='module'"
         else:
-            base = "SELECT id,body FROM element WHERE parent=?"
-    items = [map_node(row[1]) for row in db.execute(base + " ORDER BY id", params)]
+            base = f"SELECT {ecols} FROM element WHERE parent=?"
+    raw_items = db.execute(base + " ORDER BY id", params).fetchall()
+    items = (
+        [map_node(b) for b in element_bodies_json(db, raw_items)]
+        if slim
+        else [map_node(row[1]) for row in raw_items]
+    )
     aliases: list[tuple[str, str]] = []
     if layer_scope:
         order = scope_order(db, owner, orders)
@@ -125,8 +133,9 @@ def _dense_multi_package_component(db: sqlite3.Connection, parent: str) -> bool:
         "SELECT 1 FROM element WHERE parent=? AND kind='component' LIMIT 1", (parent,)
     ).fetchone():
         return False
+    path_expr = "path" if is_slim(db) else "json_extract(body,'$.path')"
     rows = db.execute(
-        "SELECT json_extract(body,'$.path') FROM element WHERE parent=? AND kind='module'",
+        f"SELECT {path_expr} FROM element WHERE parent=? AND kind='module'",
         (parent,),
     ).fetchall()
     if len(rows) <= 20:

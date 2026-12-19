@@ -107,14 +107,15 @@ def _sites(finding: Row) -> dict[str, int | None]:
 def _files(
     db: sqlite3.Connection, rule: str, component: str, kinds: Mapping[str, str], question: str
 ) -> tuple[list[_File], int]:
-    condition, params = finding_where({"component": component, "rule": rule})
+    vcol = "body_json" if has_table(db, "snapshot_meta") else "body"
+    condition, params = finding_where({"component": component, "rule": rule}, body_col=vcol)
     if question:
         condition += " AND rule IN (SELECT value FROM json_each(?))"
         params = (*params, json.dumps(list(kinds)))
     files: dict[str, _File] = {}
     unlocated = 0
     for name, body in db.execute(
-        f"SELECT rule,body FROM violation WHERE {condition} ORDER BY id", params
+        f"SELECT rule,{vcol} FROM violation WHERE {condition} ORDER BY id", params
     ):
         row = json.loads(body)
         paths = _sites(row)
@@ -199,9 +200,13 @@ def _checks(
     kinds: dict[str, str] = {}
     counts: Counter[str] = Counter()
     if has_table(db, "rule_verdict"):
-        for key, kind, status in db.execute(
-            "SELECT id,json_extract(body,'$.kind'),json_extract(body,'$.status') FROM rule_verdict"
-        ):
+        rv_sql = (
+            "SELECT id,kind,status FROM rule_verdict"
+            if has_table(db, "snapshot_meta")
+            else "SELECT id,json_extract(body,'$.kind'),json_extract(body,'$.status') "
+            "FROM rule_verdict"
+        )
+        for key, kind, status in db.execute(rv_sql):
             if (rule and key != rule) or (question and kind not in allowed):
                 continue
             kinds[key] = kind
@@ -353,7 +358,12 @@ def read_engineering_review(
         return unavailable | {"reason": ranking}
     total = len(ranking.items)
     # Pinned clients can open a replacement under the same file name.
-    identity = tuple(db.execute("SELECT revision,source,contract FROM snapshot").fetchone())
+    identity_sql = (
+        "SELECT built_at_head, evidence_key, contract_revision FROM snapshot_meta WHERE complete=1"
+        if has_table(db, "snapshot_meta")
+        else "SELECT revision,source,contract FROM snapshot"
+    )
+    identity = tuple(db.execute(identity_sql).fetchone())
     scope = cursor_scope(snapshot, "engineering_review", identity, *selection)
     start = parse_cursor(cursor, scope, total, "engineering review")
     # Keep mutable replies and source lookups confined to this page.

@@ -40,6 +40,13 @@ from .relations import (
     boundary_stubs,
     classify_edges,
 )
+from .slim import (
+    aggregate_relation_rows,
+    is_slim,
+    load_scanned_parts,
+    projected_edge_rows,
+    relation_exprs,
+)
 
 _SITE_WEIGHT = (
     "coalesce(sum(weight) FILTER (WHERE priority=0),sum(weight) FILTER (WHERE priority=1))"
@@ -117,10 +124,12 @@ def _map_edge(body: str) -> _MapEdge:
 
 def map_search(db: sqlite3.Connection, text: str, parent: str) -> tuple[str, list[str]]:
     """Find map elements within the selected scope."""
+    slim = is_slim(db)
+    path_expr = "path" if slim else "json_extract(body,'$.path')"
+    lang_expr = "language" if slim else "json_extract(body,'$.language')"
     match = (
         "(instr(lower(name),lower(?))>0 OR (kind='module' AND "
-        "(instr(lower(json_extract(body,'$.path')),lower(?))>0 OR "
-        "lower(json_extract(body,'$.language'))=lower(?))))"
+        f"(instr(lower({path_expr}),lower(?))>0 OR lower({lang_expr})=lower(?))))"
     )
     params = [text, text, text]
     if not parent:
@@ -129,14 +138,16 @@ def map_search(db: sqlite3.Connection, text: str, parent: str) -> tuple[str, lis
     return f"{scope} AND {match}", [*args, *params]
 
 
-_TWIN_CTES = (
-    "mods(id,name,path,parent) AS MATERIALIZED ("
-    "SELECT id,coalesce(json_extract(body,'$.name'),id),"
-    "coalesce(json_extract(body,'$.path'),''),parent FROM element WHERE kind='module'"
-    "), twin_map(src_id,twin_id) AS MATERIALIZED ("
-    "SELECT s.id,t.id FROM mods s JOIN mods t "
-    "ON t.parent='system' AND t.id!=s.id AND t.name=s.name AND t.path=s.path)"
-)
+def _twin_ctes(slim: bool) -> str:
+    name_expr = "name" if slim else "coalesce(json_extract(body,'$.name'),id)"
+    path_expr = "coalesce(path,'')" if slim else "coalesce(json_extract(body,'$.path'),'')"
+    return (
+        f"mods(id,name,path,parent) AS MATERIALIZED ("
+        f"SELECT id,{name_expr},{path_expr},parent FROM element WHERE kind='module'"
+        "), twin_map(src_id,twin_id) AS MATERIALIZED ("
+        "SELECT s.id,t.id FROM mods s JOIN mods t "
+        "ON t.parent='system' AND t.id!=s.id AND t.name=s.name AND t.path=s.path)"
+    )
 
 
 @contextmanager
@@ -146,13 +157,14 @@ def _projection(
     # A more specific card owns its subtree, even when an ancestor also has a card.
     # Bridge `module:` owners to `module@` twins created per Explorer part so calls roll up.
     # Index owners in temp storage so endpoint joins never scan without automatic indexing.
+    slim, part_expr, res_expr, cnt_expr = relation_exprs(db)
     db.execute("DROP TABLE IF EXISTS temp._map_owners")
     db.execute("CREATE TEMP TABLE _map_owners(visible TEXT,id TEXT)")
     try:
         db.execute(
             "WITH RECURSIVE seeds(visible,id) AS MATERIALIZED ("
             "SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]') FROM json_each(?)), "
-            + _TWIN_CTES
+            + _twin_ctes(slim)
             + ", descendants(visible,id) AS (SELECT visible,id FROM seeds UNION "
             "SELECT descendants.visible,element.id FROM descendants "
             "JOIN element ON element.parent=descendants.id "
@@ -172,9 +184,9 @@ def _projection(
             "), sites AS MATERIALIZED ("
             "SELECT relation.id,coalesce(a.visible,relation.source) AS source,"
             "coalesce(b.visible,relation.target) AS target,relation.kind AS origin_kind,"
-            "s.kind AS source_kind,json_extract(relation.body,'$.part') AS part,"
-            "json_extract(relation.body,'$.resolution') AS status,"
-            "coalesce(json_extract(relation.body,'$.count'),1) AS weight,"
+            f"s.kind AS source_kind,{part_expr} AS part,"
+            f"{res_expr} AS status,"
+            f"{cnt_expr} AS weight,"
             "relation.source IS NOT coalesce(a.visible,relation.source) "
             "OR relation.target IS NOT coalesce(b.visible,relation.target) AS projected,"
             "CASE WHEN relation.kind='import' AND s.kind='component' THEN 1 ELSE 0 END AS priority "
@@ -198,21 +210,12 @@ def _projected(
     focus: str = "",
     hide_tests: bool = False,
 ) -> list[_MapEdge]:
+    slim = is_slim(db)
     where = " WHERE (source=? OR target=?) AND source IS NOT target" if focus else ""
     with _projection(db, parent, visible, aliases) as sql:
-        rows = db.execute(
-            sql + ",pairs AS (SELECT source,target,kind,resolution,"
-            "count(*)>1 OR max(projected OR origin_kind IN ('source_call','import_site')) "
-            "AS aggregate," + _SITE_WEIGHT + " AS count,"
-            "coalesce(min(id) FILTER (WHERE priority=0),min(id) FILTER (WHERE priority=1)) "
-            "AS evidence FROM contributors" + where + " GROUP BY source,target,kind,resolution) "
-            "SELECT pairs.*,CASE WHEN NOT aggregate THEN relation.body END,"
-            "json_extract(relation.body,'$.target_name') FROM pairs "
-            "JOIN relation ON relation.id=pairs.evidence ORDER BY pairs.evidence",
-            (focus, focus) if focus else (),
-        ).fetchall()
+        projected = projected_edge_rows(db, sql, _SITE_WEIGHT, where, focus, slim=slim)
     result: list[_MapEdge] = []
-    for source, target, kind, resolution, _, count, evidence, body, target_name in rows:
+    for source, target, kind, resolution, _, count, evidence, body, target_name in projected:
         if body is not None:
             result.append(_map_edge(body))
         else:
@@ -247,7 +250,7 @@ def call_scope(db: sqlite3.Connection, element: str) -> tuple[str, list[str]]:
         seed = "SELECT id FROM element WHERE " + where
     return (
         "source IN (WITH RECURSIVE "
-        + _TWIN_CTES
+        + _twin_ctes(is_slim(db))
         + ", owners(id) AS ("
         + seed
         + " UNION SELECT element.id FROM element JOIN owners ON element.parent=owners.id"
@@ -290,33 +293,19 @@ def _count_modules(db: sqlite3.Connection, items: list[MapNode]) -> None:
         )
     )
     # Only components in scanned parts have a measured 0 count; unscanned parts stay None.
-    scanned_parts: set[str] = set()
-    if db.execute("SELECT 1 FROM sqlite_schema WHERE name='frame'").fetchone():
-        scanned_parts.update(
-            row[0]
-            for row in db.execute(
-                "SELECT DISTINCT json_extract(value,'$.part') FROM frame, "
-                "json_each(document,'$.coverage') WHERE json_extract(value,'$.part') IS NOT NULL"
-            )
-            if isinstance(row[0], str)
-        )
-    scanned_parts.update(
-        row[0]
-        for row in db.execute(
-            "SELECT DISTINCT json_extract(body,'$.part') FROM element "
-            "WHERE kind='module' AND json_extract(body,'$.part') IS NOT NULL"
-        )
-        if isinstance(row[0], str)
-    )
+    slim = is_slim(db)
+    scanned_parts = load_scanned_parts(db)
+    epart = "part" if slim else "json_extract(body,'$.part')"
+    epart_e = "element.part" if slim else "json_extract(element.body,'$.part')"
     owner_parts: dict[str, str] = {}
     if scanned_parts:
         for owner, part in db.execute(
             "WITH RECURSIVE ancestors(owner,id,parent,kind,part) AS ("
-            f"SELECT id,id,parent,kind,json_extract(body,'$.part') FROM element "
+            f"SELECT id,id,parent,kind,{epart} FROM element "
             f"WHERE id IN ({marks}) "
             "UNION "
             "SELECT ancestors.owner,element.id,element.parent,element.kind,"
-            "json_extract(element.body,'$.part') FROM ancestors JOIN element "
+            f"{epart_e} FROM ancestors JOIN element "
             "ON element.id=ancestors.parent WHERE ancestors.kind!='part') "
             "SELECT owner,coalesce(part, CASE WHEN kind='part' THEN substr(id,6) END) "
             "FROM ancestors WHERE part IS NOT NULL OR kind='part'",
@@ -472,25 +461,14 @@ def aggregate_relations(
     if focus and focus not in {source, target}:
         raise ValueError("invalid aggregate")
     with _projection(db, parent, visible, aliases) as sql:
-        rows = db.execute(
-            sql + ",chosen AS MATERIALIZED (SELECT * FROM contributors "
-            "WHERE source=? AND target IS ? AND kind=? AND resolution=?), "
-            "origins AS (SELECT part,origin_kind,source_kind,priority,"
-            "count(*) AS total,sum(weight) AS weight "
-            "FROM chosen GROUP BY part,origin_kind,source_kind,priority), "
-            "stats AS (SELECT sum(total) AS total," + _SITE_WEIGHT + " AS count,"
-            "json_group_array(json_object('part',part,'kind',origin_kind,"
-            "'source_kind',source_kind,'total',total,'count',weight)) AS origins FROM origins), "
-            "page AS (SELECT id FROM chosen WHERE id>? ORDER BY id LIMIT ?) "
-            "SELECT relation.body,stats.total,stats.count,stats.origins FROM stats "
-            "LEFT JOIN page ON true LEFT JOIN relation ON relation.id=page.id ORDER BY page.id",
-            (source, target, kind, resolution, cursor, limit + 1),
-        ).fetchall()
-    items = [_map_edge(row[0]) for row in rows if row[0] is not None]
+        bodies, total, count, origins_json = aggregate_relation_rows(
+            db, sql, _SITE_WEIGHT, source, target, kind, resolution, cursor, limit
+        )
+    items = [_map_edge(body) for body in bodies]
     return {
         "items": items[:limit],
-        "total": rows[0][1] or 0,
-        "count": rows[0][2] or 0,
-        "origin_counts": json.loads(rows[0][3]),
+        "total": total,
+        "count": count,
+        "origin_counts": json.loads(origins_json),
         "next_cursor": items[limit - 1]["id"] if len(items) > limit else None,
     }

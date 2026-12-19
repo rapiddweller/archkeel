@@ -17,6 +17,7 @@ from ..map.relation_publish import RelationKind
 from ..records.locations import Row
 from ..records.rows import ImportResolution, partial_scope, record_key
 from ..verification.finding import COVERED, UNDECIDED, WINDOWS_ACCEPTED
+from .slim import is_slim
 
 
 class _Component(TypedDict):
@@ -114,13 +115,14 @@ def _overview_imports(
 
 def _module_imports(db: sqlite3.Connection) -> list[_ModuleImport]:
     """Count import records with two observed module endpoints."""
+    res_expr = "r.resolution" if is_slim(db) else "json_extract(r.body,'$.resolution')"
     return [
         _ModuleImport(source=source, target=target, count=count)
         for source, target, count in db.execute(
-            """SELECT r.source,r.target,count(*) FROM relation r
+            f"""SELECT r.source,r.target,count(*) FROM relation r
                JOIN element s ON s.id=r.source AND s.kind='module'
                JOIN element t ON t.id=r.target AND t.kind='module'
-               WHERE r.kind=? AND json_extract(r.body,'$.resolution')=?
+               WHERE r.kind=? AND {res_expr}=?
                GROUP BY r.source,r.target ORDER BY r.source,r.target""",
             (RelationKind.IMPORT_SITE, ImportResolution.LOCAL.value),
         )
@@ -129,12 +131,14 @@ def _module_imports(db: sqlite3.Connection) -> list[_ModuleImport]:
 
 def _currents(db: sqlite3.Connection) -> tuple[list[_Current], list[_AccessPair], bool]:
     # Access decisions count sites. They need not sum to the number of imports.
+    slim = is_slim(db)
+    verdict_expr = "verdict" if slim else "json_extract(body,'$.verdict')"
     decisions = {
         (record_key("component", src), record_key("component", dst)): (covered, undecided)
         for src, dst, covered, undecided in db.execute(
-            """SELECT source_component,target_component,
-                      count(*) FILTER (WHERE json_extract(body,'$.verdict')=?),
-                      count(*) FILTER (WHERE json_extract(body,'$.verdict')=?)
+            f"""SELECT source_component,target_component,
+                      count(*) FILTER (WHERE {verdict_expr}=?),
+                      count(*) FILTER (WHERE {verdict_expr}=?)
                FROM access_conformance WHERE source_component!='' AND target_component!=''
                GROUP BY source_component,target_component ORDER BY 1,2""",
             (COVERED, UNDECIDED),
@@ -142,15 +146,21 @@ def _currents(db: sqlite3.Connection) -> tuple[list[_Current], list[_AccessPair]
     }
     currents: list[_Current] = []
     capped = False
+    cnt_expr = "r.count" if slim else "json_extract(r.body,'$.count')"
+    incomp_expr = (
+        "r.origin_incomplete IS 1"
+        if slim
+        else "json_extract(r.body,'$.origin_evidence_incomplete') IS 1"
+    )
+    ev_len_expr = "r.evidence_count" if slim else "json_array_length(r.body,'$.evidence')"
     for source, target, count, cut in db.execute(
-        """SELECT r.source,r.target,sum(json_extract(r.body,'$.count')),
-                  max(json_extract(r.body,'$.count') IS NULL
+        f"""SELECT r.source,r.target,sum({cnt_expr}),
+                  max({cnt_expr} IS NULL
                    OR json_extract(r.body,'$.facts_truncated') IS 1
                    OR json_extract(r.body,'$.evidence_truncated') IS 1
                    OR json_extract(r.body,'$.origin_facts_complete') IS 0
-                   OR json_extract(r.body,'$.origin_evidence_incomplete') IS 1
-                   OR json_extract(r.body,'$.evidence_total')
-                      > json_array_length(r.body,'$.evidence'))
+                   OR {incomp_expr}
+                   OR json_extract(r.body,'$.evidence_total') > {ev_len_expr})
            FROM relation r JOIN element s ON r.source=s.id JOIN element t ON r.target=t.id
            WHERE r.kind=? AND s.kind='component' AND t.kind='component'
            GROUP BY r.source,r.target ORDER BY r.source,r.target""",
@@ -218,9 +228,14 @@ class AtlasProjection:
 
 def read_atlas(db: sqlite3.Connection, coverage: Row) -> AtlasProjection:
     """Read the measured topology without loading a verification frame."""
+    slim = is_slim(db)
+    epart = "part" if slim else "json_extract(body,'$.part')"
+    elayer = "layer" if slim else "json_extract(body,'$.layer')"
+    epath = "path" if slim else "json_extract(body,'$.path')"
+    v_at = "at" if slim else "json_extract(body,'$.at')"
     components: dict[str, _Component] = {}
     for key, name, part, layer, interfaces in db.execute(
-        "SELECT id,name,json_extract(body,'$.part'),json_extract(body,'$.layer'),"
+        f"SELECT id,name,{epart},{elayer},"
         "json_extract(body,'$.declared_interfaces') FROM element WHERE kind='component' ORDER BY id"
     ):
         components[key] = _Component(
@@ -235,7 +250,7 @@ def read_atlas(db: sqlite3.Connection, coverage: Row) -> AtlasProjection:
         if interfaces is not None:
             components[key]["declared_interfaces"] = json.loads(interfaces)
     files = db.execute(
-        """SELECT id,parent,json_extract(body,'$.path'),json_extract(body,'$.part'),
+        f"""SELECT id,parent,{epath},{epart},
                   json_extract(body,'$.physical_lines.count'),json_extract(body,'$.import_targets'),
                   json_extract(body,'$.calls_total'),json_extract(body,'$.typing_positions'),
                   json_extract(body,'$.untyped_private_accesses')
@@ -247,8 +262,8 @@ def read_atlas(db: sqlite3.Connection, coverage: Row) -> AtlasProjection:
     gaps: Counter[str] = Counter()
     windows = 0
     for window, at in db.execute(
-        """SELECT 1,json_extract(body,'$.at') FROM violation WHERE rule=?
-           UNION ALL SELECT 0,json_extract(body,'$.at') FROM gap""",
+        f"""SELECT 1,{v_at} FROM violation WHERE rule=?
+           UNION ALL SELECT 0,{v_at} FROM gap""",
         (WINDOWS_ACCEPTED,),
     ):
         windows += window
