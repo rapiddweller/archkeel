@@ -83,10 +83,6 @@ enum Context {
     Bracket(usize),
 }
 
-#[cfg(feature = "dump")]
-pub(crate) fn stack_bound(text: &str, lines: &Lines, minor: PyMinor) -> usize {
-    scan(text, lines, minor).stack
-}
 /// Scan `text` for the minor version `minor` of Python 3.
 pub(crate) fn scan(text: &str, lines: &Lines, minor: PyMinor) -> Scan {
     let mut work = super::work::Work::new();

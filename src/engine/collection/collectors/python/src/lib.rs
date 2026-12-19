@@ -11,8 +11,6 @@
 #![forbid(unsafe_code)]
 #![deny(unreachable_pub)]
 
-#[cfg(feature = "dump")]
-pub mod dump;
 mod reply;
 
 mod declare;
@@ -43,11 +41,7 @@ use crate::reply::Build;
 pub(crate) use crate::requirement::Prepared;
 
 /// Test features read planted inputs. The composition refuses a build with one.
-pub const TEST_FEATURES: &[&str] = if cfg!(feature = "dump") {
-    &["dump"]
-} else {
-    &[]
-};
+pub const TEST_FEATURES: &[&str] = &[];
 
 /// The version and the code digest of this build (`archkeel-build-support`).
 const BUILD: Build<'static> = Build {
