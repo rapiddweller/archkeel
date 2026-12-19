@@ -4,6 +4,66 @@ This page compares three local MCP servers. Each server gives a coding agent kno
 It records the method, the versions, the raw numbers and the limits of the measurement.
 Each statement has a measurement on this page or a linked source. An estimate is marked as an estimate.
 
+## Navigation and direct paths · 19 December 2026
+
+Installed wheels on macOS arm64 on the local merge of #2935 and #2936.
+Compare `ac8836bdc` with `aace4390d`. The [data](comparison.json) under
+`navigation_update` give the commands, checksums, project commits, tool versions and sample sizes.
+The earlier tables below retain the original results.
+
+### Project targets and caller sample
+
+| Project | Sites | Targets before | Targets now | Share | Direct paths | Unlinked | ArchKeel callers | Serena callers | CBM callers |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| httpx | 2739 | 1735 | 1735 | 63.3% | 1735 | 1004 | 1/1 | 1/1 | 1/1 |
+| click | 2808 | 1291 | 1315 | 46.8% | 1291 | 1493 | 5/7 | 7/7 | 6/7 |
+| fd | 2483 | 765 | 780 | 31.4% | 780 | 1703 | 1/1 | 1/1 | 1/1 |
+| log | 1219 | 234 | 340 | 27.9% | 340 | 879 | 2/2 | 2/2 | 2/2 |
+| immer | 6977 | 822 | 822 | 11.8% | 822 | 6155 | 13/13 | 13/13 | 13/13 |
+| tailwind-merge | 9718 | 1328 | 1328 | 13.7% | 1328 | 8390 | 2/2 | 2/2 | 1/2 |
+| archkeel | 117838 | 25253 | 26641 | 22.6% | 25809 | 91197 | 16/17 | 17/17 | 16/17 |
+
+Count recorded call sites once. A unique project target counts without a caller.
+Direct paths count distinct relations returned by the Source path reader at depth one.
+Both declarations and the call site need evidence. The count is a separate measurement.
+Unlinked includes external and unknown targets. The wheel cannot split them reliably.
+The Rust reference identified 631 standard library calls and 167 dependency calls among
+922 previously open methods. These are sample counts. A missing definition alone proves neither.
+Collection gaps remain separate. No equivalent project denominator exists for Serena or CBM.
+
+The last three columns use the same named callers per target. The six target definitions
+appear below. ArchKeel adds the 17 production callers of `locate_core` in `src/archkeel`.
+CBM reports names. Serena reports references. Match those references to known call lines.
+In fd and log, all 82 previously linked method sites now have direct paths. Six more match
+the reference. None of the 88 checked targets points to a different declaration. The other
+20 of 108 internal method calls stay open. This selected sample cannot establish precision.
+The host atomic settings remove seven incorrect local fallback links and recover both calls
+to `set_logger_inner`. This corrects the earlier explanation for those two sites.
+
+### Startup from installed tools
+
+Each timing cell gives seconds from launch through the first definition with an empty store,
+seconds through the first definition after restart and warm search latency in milliseconds.
+The last columns give the candidate Base and Code total and the largest child RSS in decimal MB.
+
+| Project | Earlier wheel | Current wheel | Serena | CBM | Base + Code MB | RSS MB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| httpx | 1.32 / 0.60 / 4.5 | 1.32 / 0.59 / 4.5 | 2.10 / 0.81 / 106.8 | 0.69 / 0.17 / 12.8 | 10.9 | 203.2 |
+| click | 1.67 / 0.59 / 5.6 | 1.64 / 0.60 / 5.9 | 1.94 / 0.79 / 104.9 | 0.79 / 0.16 / 13.8 | 12.6 | 250.8 |
+| fd | 2.02 / 0.71 / 4.2 | 2.01 / 0.72 / 4.2 | 1.24 / 1.01 / 105.2 | 0.80 / 0.16 / 12.7 | 7.9 | 327.6 |
+| log | 3.26 / 0.71 / 6.3 | 3.26 / 0.71 / 6.1 | 3.39 / 1.09 / 104.8 | 0.80 / 0.16 / 13.6 | 5.5 | 345.2 |
+| immer | 1.22 / 0.60 / 6.8 | 1.19 / 0.60 / 6.8 | 1.01 / 0.67 / 104.4 | 0.76 / 0.16 / 12.5 | 13.9 | 237.8 |
+| tailwind-merge | 1.86 / 0.68 / 6.3 | 1.88 / 0.66 / 6.1 | 0.99 / 0.69 / 106.1 | 0.71 / 0.16 / 12.9 | 24.1 | 469.5 |
+| archkeel | 19.75 / 1.46 / 45.2 | 20.25 / 1.94 / 46.5 | 2.12 / 0.92 / 105.0 | 3.99 / 0.16 / 12.9 | 305.3 | 5812.8 |
+
+Use five alternating pairs on one host. Use a fresh clone for each cold start.
+Keep the earlier same-day Serena and CBM runs on the same project commits.
+Restart on that store. Repeat the same query five times. Report medians. Exclude installation,
+wheel builds and cloning. The Cargo guard refuses build requests. No compiler facts were requested.
+All timed replies included the target. For Immer, ArchKeel returned its definition third,
+after two test results. Serena used the target file. CBM used a name filter.
+Startup includes initialization. The tools do different work before the first answer.
+
 ## Static call navigation · 19 December 2026
 
 The installed wheel at `ac8836bdc` adds a navigation count to the local merge of #2936 and #2935.
