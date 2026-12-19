@@ -46,37 +46,68 @@ pub(super) fn parse(rel: &str, text: &str) -> Result<CargoOverrides, CargoProble
     let mut found = CargoOverrides::default();
     patches(rel, text, doc.get("patch"), &mut found);
     if let Some(replace) = doc.get("replace") {
-        if let Some(entries) = replace.as_table_like() {
-            for (spec, value) in entries.iter() {
-                let span = entries
-                    .get_key_value(spec)
-                    .and_then(|(key, _)| key.span())
-                    .or_else(|| value.span());
-                let tail = spec.rsplit_once('#').map_or(spec, |(_, tail)| tail);
-                let name = tail.split([':', '@']).next().unwrap_or("");
-                if name.is_empty()
-                    || name.starts_with(|c: char| c.is_ascii_digit())
-                    || !name
-                        .chars()
-                        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
-                {
-                    found
-                        .all
-                        .get_or_insert_with(|| cite(rel, text, span, "An invalid Cargo replace"));
-                } else {
-                    found
-                        .packages
-                        .entry(name.to_owned())
-                        .or_insert_with(|| cite(rel, text, span, "A replace"));
-                }
-            }
-        } else {
-            found
-                .all
-                .get_or_insert_with(|| cite(rel, text, replace.span(), "An invalid Cargo replace"));
-        }
+        entries(rel, text, replace, &mut found, Override::Replace);
     }
     Ok(found)
+}
+
+enum Override {
+    Patch,
+    Replace,
+}
+
+fn replacement(spec: &str) -> Option<&str> {
+    let tail = spec.rsplit_once('#').map_or(spec, |(_, tail)| tail);
+    let name = tail.split([':', '@']).next()?;
+    (!name.is_empty()
+        && !name.starts_with(|c: char| c.is_ascii_digit())
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+    .then_some(name)
+}
+
+fn entries(rel: &str, text: &str, table: &Item, found: &mut CargoOverrides, kind: Override) {
+    let (what, invalid) = match kind {
+        Override::Patch => ("A patch", "An invalid Cargo patch"),
+        Override::Replace => ("A replace", "An invalid Cargo replace"),
+    };
+    let Some(entries) = table.as_table_like() else {
+        found
+            .all
+            .get_or_insert_with(|| cite(rel, text, table.span(), invalid));
+        return;
+    };
+    for (key, value) in entries.iter() {
+        let span = entries
+            .get_key_value(key)
+            .and_then(|(key, _)| key.span())
+            .or_else(|| value.span());
+        let name = match kind {
+            Override::Replace => replacement(key),
+            Override::Patch => value
+                .as_table_like()
+                .and_then(|entry| match entry.get("package") {
+                    None => Some(key),
+                    Some(name) => name.as_str().filter(|s| !s.is_empty()),
+                }),
+        };
+        if let Some(name) = name {
+            found
+                .packages
+                .entry(name.to_owned())
+                .or_insert_with(|| cite(rel, text, span, what));
+        } else {
+            let reason = if matches!(kind, Override::Patch) && value.as_table_like().is_some() {
+                "An invalid Cargo patch rename"
+            } else {
+                invalid
+            };
+            found
+                .all
+                .get_or_insert_with(|| cite(rel, text, span, reason));
+        }
+    }
 }
 
 pub(super) fn patches(rel: &str, text: &str, patch: Option<&Item>, found: &mut CargoOverrides) {
@@ -88,39 +119,6 @@ pub(super) fn patches(rel: &str, text: &str, patch: Option<&Item>, found: &mut C
         return;
     };
     for (_, registry) in registries.iter() {
-        let Some(entries) = registry.as_table_like() else {
-            found
-                .all
-                .get_or_insert_with(|| cite(rel, text, registry.span(), "An invalid Cargo patch"));
-            continue;
-        };
-        for (key, value) in entries.iter() {
-            let span = entries
-                .get_key_value(key)
-                .and_then(|(key, _)| key.span())
-                .or_else(|| value.span());
-            let Some(entry) = value.as_table_like() else {
-                found
-                    .all
-                    .get_or_insert_with(|| cite(rel, text, span, "An invalid Cargo patch"));
-                continue;
-            };
-            let name = match entry.get("package") {
-                None => key,
-                Some(name) => match name.as_str() {
-                    Some(name) if !name.is_empty() => name,
-                    _ => {
-                        found.all.get_or_insert_with(|| {
-                            cite(rel, text, span, "An invalid Cargo patch rename")
-                        });
-                        continue;
-                    }
-                },
-            };
-            found
-                .packages
-                .entry(name.to_owned())
-                .or_insert_with(|| cite(rel, text, span, "A patch"));
-        }
+        entries(rel, text, registry, found, Override::Patch);
     }
 }

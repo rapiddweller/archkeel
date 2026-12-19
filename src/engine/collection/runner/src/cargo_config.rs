@@ -66,12 +66,13 @@ pub(crate) fn ancestor_configs(
     for dir in dirs {
         for name in CONFIGS {
             let rel = join(&dir, name);
-            if root.is_file(&rel) {
-                if let Err(problem) = read_config(root, &rel, &mut found) {
-                    problems.push(problem);
-                }
-                seen.insert(rel);
+            if !root.is_file(&rel) {
+                continue;
             }
+            if let Err(problem) = read_config(root, &rel, &mut found) {
+                problems.push(problem);
+            }
+            seen.insert(rel);
         }
     }
     (found, problems, seen)

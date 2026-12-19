@@ -297,6 +297,14 @@ fn unlisted_cargo_toml_in_files_emits_a_named_gap() {
     };
     let provenance = Provenance::native(Profile::Rust, ("1", "d"), ("1.88.0", "1.88"));
     let facts = crate::collect::collect(&request, provenance, None, Some(Ok(empty_members)), &[]);
+    assert!(facts
+        .selected_files
+        .iter()
+        .any(|path| path == "crates/ghost/src/lib.rs"));
+    assert!(!facts
+        .written_sites
+        .as_ref()
+        .is_some_and(|sites| sites.complete));
     assert!(
         facts
             .gaps
@@ -342,7 +350,7 @@ fn cargo_version_is_preserved_in_reply_provenance() {
 }
 
 #[test]
-fn target_outside_repository_keeps_written_sites_incomplete() {
+fn target_outside_repository_keeps_written_sites_incomplete() -> Result<(), &'static str> {
     use archkeel_facts::cargo::CargoMetadataState;
     let tree = Tree::new(&[
         (
@@ -353,7 +361,7 @@ fn target_outside_repository_keeps_written_sites_incomplete() {
     ]);
     let mut cargo = crate::test_cargo::state_for(&tree.path(), &[".".to_owned()]);
     let CargoMetadataState::Available(snapshot) = &mut cargo else {
-        panic!("expected Cargo metadata")
+        return Err("expected Cargo metadata");
     };
     snapshot.workspaces[0].packages[0].targets[0].rel_path = None;
     let request = RustRequest {
@@ -379,4 +387,5 @@ fn target_outside_repository_keeps_written_sites_incomplete() {
     assert!(result.gaps.iter().any(|gap| gap
         .title
         .contains("target that cannot be mapped to the repository")));
+    Ok(())
 }
