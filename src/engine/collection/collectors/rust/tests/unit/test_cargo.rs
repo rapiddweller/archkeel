@@ -146,6 +146,7 @@ fn parse_workspace(meta: &Value, real_root: &Path) -> CargoWorkspace {
     let root_dir = text(meta, "workspace_root")
         .map(|s| s.replace('\\', "/"))
         .unwrap_or_default();
+    let rel_dir = rel_to_root(Path::new(&root_dir), real_root);
     let workspace_members = meta
         .get("workspace_members")
         .and_then(Value::as_array)
@@ -163,6 +164,7 @@ fn parse_workspace(meta: &Value, real_root: &Path) -> CargoWorkspace {
         .collect();
     CargoWorkspace {
         root_dir,
+        rel_dir,
         workspace_members,
         packages,
     }
@@ -421,6 +423,7 @@ pub(crate) fn duplicate_package_state(ambiguous: bool) -> CargoMetadataState {
     CargoMetadataState::Available(CargoMetadataSnapshot {
         workspaces: vec![CargoWorkspace {
             root_dir: "/crates".to_owned(),
+            rel_dir: Some("crates".to_owned()),
             workspace_members: vec!["base".to_owned(), "app".to_owned(), "two".to_owned()],
             packages: vec![
                 pkg("base", "base-crate", CargoTargetKind::Lib, "lib.rs"),

@@ -10,6 +10,8 @@
 
 use std::collections::BTreeMap;
 
+use serde::{Deserialize, Serialize};
+
 /// The three states of Cargo metadata attached to a Rust collection request.
 ///
 /// `NotProvided` is the default so a caller that omits Cargo metadata gets `UNKNOWN`,
@@ -48,6 +50,8 @@ pub struct CargoMetadataSnapshot {
 pub struct CargoWorkspace {
     /// Canonical workspace root path with `/` separators.
     pub root_dir: String,
+    /// Repository-relative workspace root directory (`""` for root), when inside the scan root.
+    pub rel_dir: Option<String>,
     /// Package IDs listed in `workspace_members`.
     pub workspace_members: Vec<String>,
     /// Packages reported by `cargo metadata`.
@@ -80,7 +84,7 @@ pub struct CargoPackage {
 }
 
 /// Rust edition reported by `cargo metadata`.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CargoEdition {
     /// Edition 2015.
     Rust2015,

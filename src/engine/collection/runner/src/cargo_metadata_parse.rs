@@ -23,6 +23,7 @@ pub(super) fn rel_to_root(path: &Path, real_root: &Path) -> Option<String> {
 }
 
 pub(super) fn relativize_workspace(workspace: &mut CargoWorkspace, real_root: &Path) {
+    workspace.rel_dir = rel_to_root(Path::new(&workspace.root_dir), real_root);
     for pkg in &mut workspace.packages {
         let manifest_path = Path::new(&pkg.manifest_path);
         pkg.dir = manifest_path
@@ -44,30 +45,45 @@ fn text(value: &Value, key: &str) -> Option<String> {
     value.get(key).and_then(Value::as_str).map(str::to_owned)
 }
 
-pub(super) fn parse_workspace(meta: &Value, repo_root: Option<&Path>) -> CargoWorkspace {
-    let root_dir = text(meta, "workspace_root")
-        .map(|s| s.replace('\\', "/"))
-        .unwrap_or_default();
-    let workspace_members = meta
+pub(super) fn parse_workspace(
+    meta: &Value,
+    repo_root: Option<&Path>,
+) -> Result<CargoWorkspace, String> {
+    let root_dir = meta
+        .get("workspace_root")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "missing or invalid `workspace_root` in cargo metadata JSON".to_owned())?
+        .replace('\\', "/");
+    let raw_members = meta
         .get("workspace_members")
         .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-        .map(str::to_owned)
-        .collect();
-    let packages = meta
+        .ok_or_else(|| {
+            "missing or invalid `workspace_members` in cargo metadata JSON".to_owned()
+        })?;
+    let mut workspace_members = Vec::with_capacity(raw_members.len());
+    for item in raw_members {
+        let id = item
+            .as_str()
+            .ok_or_else(|| "non-string entry in `workspace_members`".to_owned())?;
+        workspace_members.push(id.to_owned());
+    }
+    let raw_packages = meta
         .get("packages")
         .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|pkg| parse_package(pkg, repo_root))
-        .collect();
-    CargoWorkspace {
+        .ok_or_else(|| "missing or invalid `packages` in cargo metadata JSON".to_owned())?;
+    let mut packages = Vec::with_capacity(raw_packages.len());
+    for pkg in raw_packages {
+        let parsed = parse_package(pkg, repo_root)
+            .ok_or_else(|| "invalid package entry in `packages`".to_owned())?;
+        packages.push(parsed);
+    }
+    let rel_dir = repo_root.and_then(|root| rel_to_root(Path::new(&root_dir), root));
+    Ok(CargoWorkspace {
         root_dir,
+        rel_dir,
         workspace_members,
         packages,
-    }
+    })
 }
 
 fn parse_package(pkg: &Value, repo_root: Option<&Path>) -> Option<CargoPackage> {

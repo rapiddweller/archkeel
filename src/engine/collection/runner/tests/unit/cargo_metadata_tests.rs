@@ -88,6 +88,35 @@ fn query_manifest_runs_in_process_private_empty_dir() {
     assert_eq!(fs::read_dir(temp.path()).unwrap().count(), 0);
 }
 
+#[cfg(unix)]
+#[test]
+fn valid_json_missing_required_keys_is_unavailable() {
+    let dir = scratch("empty-json-cargo-stub");
+    let bin = dir.join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    let stub = bin.join("cargo");
+    fs::write(&stub, "#!/bin/sh\necho '{}'\n").unwrap();
+    let mut perms = fs::metadata(&stub).unwrap().permissions();
+    perms.set_mode(0o755);
+    fs::set_permissions(&stub, perms).unwrap();
+
+    let repo = scratch("empty-json-cargo-repo");
+    fs::write(
+        repo.join("Cargo.toml"),
+        "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n",
+    )
+    .unwrap();
+    let manifest = repo.join("Cargo.toml").canonicalize().unwrap();
+    let error = query_manifest_with(stub.as_os_str(), &manifest, Some(&repo))
+        .err()
+        .expect("empty JSON object must fail");
+    assert!(
+        error.cause.contains("incomplete JSON") && error.cause.contains("workspace_root"),
+        "unexpected cause: {}",
+        error.cause
+    );
+}
+
 #[test]
 fn malformed_manifest_reports_cargo_version_and_stderr() {
     let repo = scratch("malformed-cargo-manifest");

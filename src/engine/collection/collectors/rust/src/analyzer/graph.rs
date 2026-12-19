@@ -46,7 +46,7 @@ struct PlanCrate {
     package: String,
     /// The crate name under which the other targets of the package see its library.
     own: String,
-    edition: crate::workspace::Edition,
+    edition: archkeel_facts::cargo::CargoEdition,
     features: Vec<String>,
     proc_macro: bool,
     roots: Vec<PlanRoot>,
@@ -140,7 +140,7 @@ fn plan_crate(krate: &Crate, workspace: &Workspace, limitations: &mut Vec<String
         ident: krate.ident.clone(),
         package: manifest.package.clone(),
         own: crate::workspace::ident(manifest.lib_name.as_deref().unwrap_or(&manifest.package)),
-        edition: manifest.edition,
+        edition: manifest.edition.clone(),
         features: manifest.features.iter().cloned().collect(),
         proc_macro: manifest.proc_macro,
         roots: krate
@@ -357,13 +357,13 @@ fn crate_name(name: &str) -> CrateName {
 }
 
 fn edition(krate: &PlanCrate) -> Result<Edition, String> {
-    use crate::workspace::Edition as Rust;
-    match krate.edition {
+    use archkeel_facts::cargo::CargoEdition as Rust;
+    match &krate.edition {
         Rust::Rust2015 => Ok(Edition::Edition2015),
         Rust::Rust2018 => Ok(Edition::Edition2018),
         Rust::Rust2021 => Ok(Edition::Edition2021),
         Rust::Rust2024 => Ok(Edition::Edition2024),
-        Rust::Unknown => Err(format!("Unknown Rust edition for {}", krate.package)),
+        Rust::Unknown(_) => Err(format!("Unknown Rust edition for {}", krate.package)),
     }
 }
 

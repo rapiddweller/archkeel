@@ -187,3 +187,123 @@ fn an_excluded_test_target_leaves_no_gap_and_no_module() {
     assert!(facts.gaps.is_empty(), "{:?}", facts.gaps);
     assert_eq!(modules_of(&facts), ["ns.a.cargo_toml", "ns.a"]);
 }
+
+#[test]
+fn suffix_collision_between_workspace_roots_does_not_share_a_lock_file() {
+    use archkeel_facts::cargo::{
+        CargoEdition, CargoLockFile, CargoLockPackage, CargoMetadataSnapshot, CargoMetadataState,
+        CargoPackage, CargoTarget, CargoTargetKind, CargoWorkspace,
+    };
+    let tree = Tree::new(&[
+        (
+            "crates/a/Cargo.toml",
+            "[package]\nname = \"a\"\nversion = \"0.1.0\"\n",
+        ),
+        ("crates/a/src/lib.rs", "pub fn f() {}\n"),
+    ]);
+    let mut source = archkeel_source::SourceTree::new(&tree.path());
+    let state = CargoMetadataState::Available(CargoMetadataSnapshot {
+        workspaces: vec![CargoWorkspace {
+            root_dir: "/repo/other_crates/a".to_owned(),
+            rel_dir: Some("other_crates/a".to_owned()),
+            workspace_members: vec!["a".to_owned()],
+            packages: vec![CargoPackage {
+                id: "a".to_owned(),
+                name: "a".to_owned(),
+                version: "0.1.0".to_owned(),
+                edition: CargoEdition::Rust2021,
+                manifest_path: "/repo/crates/a/Cargo.toml".to_owned(),
+                dir: Some("crates/a".to_owned()),
+                targets: vec![CargoTarget {
+                    name: "a".to_owned(),
+                    kinds: vec![CargoTargetKind::Lib],
+                    proc_macro: false,
+                    src_path: "/repo/crates/a/src/lib.rs".to_owned(),
+                    rel_path: Some("crates/a/src/lib.rs".to_owned()),
+                }],
+                ..CargoPackage::default()
+            }],
+        }],
+        lock_files: vec![CargoLockFile {
+            dir: "crates/a".to_owned(),
+            supported_version: true,
+            packages: vec![CargoLockPackage {
+                name: "a".to_owned(),
+                version: "0.1.0".to_owned(),
+                source: None,
+                checksum: None,
+                dependencies: vec!["serde".to_owned()],
+            }],
+        }],
+        ..CargoMetadataSnapshot::default()
+    });
+    let files = vec![
+        "crates/a/Cargo.toml".to_owned(),
+        "crates/a/src/lib.rs".to_owned(),
+    ];
+    let ws = crate::workspace::from_cargo(&state, &mut source, &files, "ns");
+    assert_eq!(ws.crates.len(), 1);
+    assert!(!ws.crates[0].registry.has_packages());
+}
+
+#[test]
+fn unlisted_cargo_toml_in_files_emits_a_named_gap() {
+    let tree = Tree::new(&[
+        (
+            "crates/Cargo.toml",
+            "[package]\nname = \"a\"\nversion = \"0.1.0\"\n",
+        ),
+        ("crates/src/lib.rs", "pub fn f() {}\n"),
+        (
+            "crates/ghost/Cargo.toml",
+            "[package]\nname = \"ghost\"\nversion = \"0.1.0\"\n",
+        ),
+        ("crates/ghost/src/lib.rs", "pub fn g() {}\n"),
+    ]);
+    let mut state = crate::test_cargo::state_for(&tree.path(), &["crates".to_owned()]);
+    if let archkeel_facts::cargo::CargoMetadataState::Available(snapshot) = &mut state {
+        snapshot
+            .workspaces
+            .retain(|ws| ws.rel_dir.as_deref() != Some("crates/ghost"));
+        for ws in &mut snapshot.workspaces {
+            ws.packages.retain(|pkg| pkg.name != "ghost");
+            ws.workspace_members.retain(|id| !id.contains("ghost"));
+        }
+    }
+    let empty_members = WorkspaceMembers {
+        roots: vec!["crates".to_owned()],
+        dirs: BTreeSet::from(["crates".to_owned()]),
+        names: BTreeSet::from(["a".to_owned()]),
+        held: BTreeSet::new(),
+        test_features: BTreeMap::new(),
+        test_targets: BTreeMap::new(),
+    };
+    let request = RustRequest {
+        protocol_version: Version::V17,
+        source: SourceInput {
+            root: tree.path(),
+            git_head: "a".repeat(40),
+            dirty: Dirty::Known(false),
+        },
+        scope: Scope {
+            roots: vec!["crates".to_owned()],
+            namespace: "ns".to_owned(),
+            exclude_test_sources: Some(false),
+        },
+        resolver: RustSettings {
+            cargo_metadata: state,
+            ..RustSettings::default()
+        },
+    };
+    let provenance = Provenance::native(Profile::Rust, ("1", "d"), ("1.88.0", "1.88"));
+    let facts = crate::collect::collect(&request, provenance, None, Some(Ok(empty_members)), &[]);
+    assert!(
+        facts
+            .gaps
+            .iter()
+            .any(|g| g.title.contains("crates/ghost/Cargo.toml")
+                && g.title.contains("Cargo metadata did not describe it")),
+        "expected gap for unlisted Cargo.toml, got: {:?}",
+        facts.gaps.iter().map(|g| &g.title).collect::<Vec<_>>()
+    );
+}

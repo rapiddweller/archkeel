@@ -67,8 +67,8 @@ pub(crate) fn standalone_project_roots(
     directories: Option<&ContractDirectories>,
 ) -> Result<Option<Vec<String>>, String> {
     let Some(directories) = directories else {
-        // In-memory `TreeReader` contract tests do not have a filesystem directory.
-        // Fail closed if a Rust manifest appears without one; never parse Cargo.toml directly.
+        // Callers without a `ContractDirectories` handle (in-memory `TreeReader` contract tests)
+        // must check for `Cargo.toml` themselves and fail closed; `core/src/part.rs` does so.
         return Ok(None);
     };
     let mut cargo = CargoMetadata::new();

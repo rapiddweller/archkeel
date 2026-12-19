@@ -48,16 +48,6 @@ pub(crate) struct Declared {
     pub kind: Kind,
 }
 
-/// Rust edition carried by the collector model.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub(crate) enum Edition {
-    Rust2015,
-    Rust2018,
-    Rust2021,
-    Rust2024,
-    Unknown,
-}
-
 /// Where one `path` dependency leads.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Destination {
@@ -83,7 +73,7 @@ pub(crate) struct Manifest {
     pub features: BTreeSet<String>,
     /// Only Cargo evidence can identify which features the production scan can omit.
     pub declares_test_features: bool,
-    pub edition: Edition,
+    pub edition: CargoEdition,
     pub proc_macro: bool,
 }
 
@@ -97,7 +87,7 @@ impl Manifest {
     pub(crate) fn has_extern_prelude(&self) -> bool {
         matches!(
             self.edition,
-            Edition::Rust2018 | Edition::Rust2021 | Edition::Rust2024
+            CargoEdition::Rust2018 | CargoEdition::Rust2021 | CargoEdition::Rust2024
         )
     }
 }
@@ -196,7 +186,10 @@ pub(crate) fn from_cargo(
     let mut seen_dirs = BTreeSet::new();
     for ws in &snapshot.workspaces {
         let member_ids: BTreeSet<&str> = ws.workspace_members.iter().map(String::as_str).collect();
-        let ws_lock = ws_lock_dir(&ws.root_dir, &locks_by_dir);
+        let ws_lock = ws
+            .rel_dir
+            .as_deref()
+            .and_then(|dir| locks_by_dir.get(dir).copied());
         for pkg in &ws.packages {
             if !member_ids.contains(pkg.id.as_str()) {
                 continue;
@@ -228,36 +221,15 @@ pub(crate) fn from_cargo(
     found
 }
 
-fn ws_lock_dir<'a>(
-    root_dir: &str,
-    locks: &BTreeMap<&str, &'a CargoLockFile>,
-) -> Option<&'a CargoLockFile> {
-    if let Some(lock) = locks.get("") {
-        if root_dir.is_empty() || root_dir.ends_with('/') || locks.len() == 1 {
-            return Some(lock);
-        }
-    }
-    locks
-        .iter()
-        .find(|(dir, _)| !dir.is_empty() && root_dir.ends_with(*dir))
-        .map(|(_, lock)| *lock)
-}
-
 fn build_manifest(pkg: &CargoPackage, manifest_rel: &str) -> (Manifest, Vec<Problem>) {
     let mut problems = Vec::new();
-    let edition = match &pkg.edition {
-        CargoEdition::Rust2015 => Edition::Rust2015,
-        CargoEdition::Rust2018 => Edition::Rust2018,
-        CargoEdition::Rust2021 => Edition::Rust2021,
-        CargoEdition::Rust2024 => Edition::Rust2024,
-        CargoEdition::Unknown(year) => {
-            problems.push(Problem {
-                reason: format!("Unsupported Rust edition: {year} in {}", pkg.name),
-                file: manifest_rel.to_owned(),
-            });
-            Edition::Unknown
-        }
-    };
+    if let CargoEdition::Unknown(year) = &pkg.edition {
+        problems.push(Problem {
+            reason: format!("Unsupported Rust edition: {year} in {}", pkg.name),
+            file: manifest_rel.to_owned(),
+        });
+    }
+    let edition = pkg.edition.clone();
     let lib_target = pkg.targets.iter().find(|t| is_lib_target(&t.kinds));
     let lib_name = lib_target
         .filter(|t| t.name != pkg.name && t.name != ident(&pkg.name))
@@ -476,4 +448,24 @@ impl Crate {
     pub(crate) fn contains(&self, rel: &str) -> bool {
         within(&self.dir, rel)
     }
+}
+
+/// Package names and workspace root directories indexed by repo-relative dir from `cargo metadata`.
+pub(crate) fn cargo_index(cargo: &CargoMetadataState) -> (BTreeMap<&str, String>, BTreeSet<&str>) {
+    let mut names = BTreeMap::new();
+    let mut dirs = BTreeSet::new();
+    let CargoMetadataState::Available(snapshot) = cargo else {
+        return (names, dirs);
+    };
+    for ws in &snapshot.workspaces {
+        if let Some(dir) = ws.rel_dir.as_deref() {
+            dirs.insert(dir);
+        }
+        for pkg in &ws.packages {
+            if let Some(dir) = pkg.dir.as_deref() {
+                names.entry(dir).or_insert_with(|| pkg.name.clone());
+            }
+        }
+    }
+    (names, dirs)
 }
