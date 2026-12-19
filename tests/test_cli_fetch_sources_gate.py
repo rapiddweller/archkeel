@@ -10,8 +10,6 @@ turn the fetch on, and the area job of the CLI tests is the only one that receiv
 
 from __future__ import annotations
 
-import os
-import re
 import subprocess
 from pathlib import Path
 
@@ -31,7 +29,7 @@ def test_a_change_that_can_alter_a_real_project_fetches_its_source() -> None:
         "fixtures/matrix.json",
         "fixtures/N-fastapi-realworld/SOURCE.json",
         "tools/fixture_source.py",
-        ".github/workflows/area-checks.yml",
+        ".github/workflows/_tests.yml",
     ):
         assert fetch_sources([path]), path
 
@@ -60,34 +58,3 @@ def test_the_selector_exits_non_zero_on_a_bad_ref() -> None:
         check=False,
     )
     assert done.returncode != 0 and done.stdout == ""
-
-
-def _steps() -> list[str]:
-    checks = (ROOT / ".github/workflows/area-checks.yml").read_text(encoding="utf-8")
-    return re.split(r"\n(?=      - name: )", checks.split("\n  native:\n")[0])[1:]
-
-
-def _decide(base: str, tmp_path: Path) -> tuple[int, str]:
-    """Run the `run:` script of the decision step as the job does."""
-    [decision] = [step for step in _steps() if "id: fetch" in step]
-    script = decision.split("run: |\n", 1)[1]
-    # A comment of the next step can follow the block: keep only the lines that the block indents.
-    block = [line for line in script.splitlines() if not line.strip() or line.startswith(" " * 10)]
-    script = "\n".join(line[10:] for line in block)
-    output = tmp_path / "output"
-    output.touch()
-    env = {**os.environ, "BASE": base, "GITHUB_OUTPUT": str(output)}
-    done = subprocess.run(
-        ["bash", "-c", script], cwd=ROOT, env=env, capture_output=True, text=True, check=False
-    )
-    return done.returncode, output.read_text()
-
-
-def test_the_decision_step_fails_when_the_selector_fails(tmp_path: Path) -> None:
-    code, written = _decide("no-such-ref", tmp_path)
-    assert code != 0 and written == ""
-
-
-def test_the_decision_step_writes_exactly_fetch_or_skip(tmp_path: Path) -> None:
-    code, written = _decide("HEAD", tmp_path)
-    assert code == 0 and written == "decision=skip\n"

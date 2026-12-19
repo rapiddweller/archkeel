@@ -82,7 +82,7 @@ AREAS: dict[str, tuple[str, ...]] = {
         "test_fetch_history.py",
         "test_make_gate.py",
         "test_make_gate_build_core.py",
-        "test_make_gate_draft.py",
+        "test_make_gate.py",
         "test_oracle_guard.py",
         "test_main_build.py",
         "test_make_self_check.py",
@@ -93,7 +93,6 @@ AREAS: dict[str, tuple[str, ...]] = {
         "test_ci_budget.py",
         "test_ci_failure_summary.py",
         "test_phase_timings.py",
-        "test_ci_daily.py",
         "test_native_ci.py",
         "test_native_report.py",
         "test_native_standard_library.py",
@@ -204,9 +203,9 @@ TOUCHES: tuple[tuple[str, tuple[str, ...] | str], ...] = (
     ("tools/select_areas.py", ALL),
     ("tools/rustc-facts/*", ALL),
     ("tools/*", ("self-check and CI", "reports")),
-    (".github/workflows/area-checks.yml", ALL),
-    (".github/workflows/ci.yml", ALL),
-    (".github/workflows/pr-gate.yml", ALL),
+    (".github/workflows/_tests.yml", ALL),
+    (".github/workflows/check.yml", ALL),
+    (".github/workflows/main.yml", ALL),
     ("tests/*_support.py", ALL),
     ("tests/*_plants.py", ALL),
     ("tests/*", ("self-check and CI",)),
@@ -346,9 +345,9 @@ GATE_FILES = frozenset(
         "tests/areas.py",
         "tools/areas.py",
         "tools/select_areas.py",
-        ".github/workflows/area-checks.yml",
-        ".github/workflows/ci.yml",
-        ".github/workflows/pr-gate.yml",
+        ".github/workflows/_tests.yml",
+        ".github/workflows/check.yml",
+        ".github/workflows/main.yml",
     }
 )
 
@@ -368,7 +367,7 @@ FETCH_FILES = frozenset(
         "tools/fixture_source.py",
         "tools/fixture_tree.py",
         "tests/test_cli_fixture_matrix.py",
-        ".github/workflows/area-checks.yml",
+        ".github/workflows/_tests.yml",
     }
 )
 

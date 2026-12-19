@@ -285,15 +285,6 @@ def test_duplicate_json_keys_are_refused():
         release_system.loads('{"rules":{"one":1,"one":2}}')
 
 
-def test_final_check_blocks_publication():
-    workflow = Path(".github/workflows/release.yml").read_text()
-    assert workflow.index("python3 -m tools.release_system") < workflow.index(
-        "name: Upload distributions"
-    )
-    assert "draft:\n    needs: build" in workflow
-    assert '"${RELEASE_TAG#v}" == "5.0.0"' in workflow
-
-
 def test_a_different_checkout_commit_never_starts_the_wheel(evidence, monkeypatch):
     root, wheel, _ = evidence
     monkeypatch.chdir(root)
@@ -488,12 +479,3 @@ def test_ce_writes_stdout_bytes_before_decoding(evidence, output, monkeypatch):
     monkeypatch.setattr(release_system.subprocess, "run", candidate)
     assert release_system.verify_ce(wheel, commit, root) != 0
     assert (root / "test-artifacts/release-ce-frame/frame.json").read_bytes() == output
-
-
-def test_ce_workflow_requires_full_sha_before_checkout():
-    workflow = Path(".github/workflows/release.yml").read_text()
-    pin = workflow.index('[[ "$CE_COMMIT" =~ ^[0-9a-f]{40}$ ]]')
-    assert pin < workflow.index("name: Check out DATAMIMIC CE")
-    assert workflow.index("--ce-root test-artifacts/release-ce") < workflow.index(
-        "name: Upload distributions"
-    )

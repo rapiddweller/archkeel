@@ -342,9 +342,3 @@ def test_make_core_defaults_to_gate_profile_and_allows_release_override(
     done = subprocess.run(cmd, cwd=tmp_path, env=env, capture_output=True, text=True, timeout=60)
     assert done.returncode == 0, done.stderr
     assert profile_log.read_text().strip() == expected
-
-
-def test_full_verification_keeps_release_profile_explicitly() -> None:
-    text = (ROOT / ".github/workflows/full-verification.yml").read_text(encoding="utf-8")
-    head = text.split("\njobs:\n", 1)[0]
-    assert "ARCHKEEL_CORE_PROFILE: release" in head

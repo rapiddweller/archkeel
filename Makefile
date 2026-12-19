@@ -351,7 +351,7 @@ cargo-auditable-install:
 	fi
 
 LINT_PATHS := src tests tools/package_plugin.py \
-	tools/publish_release.py tools/ci_budget.py tools/ci_daily.py tools/phase_timings.py tools/pr_report.py tools/self_check_gate.py tools/self_check_summary.py tools/file_size.py tools/release_core.py tools/release_system.py tools/release_inputs.py tools/fixture_tree.py tools/fixture_source.py tools/compass_build.py tools/studio_ui.py \
+	tools/publish_release.py tools/ci_budget.py tools/phase_timings.py tools/pr_report.py tools/self_check_gate.py tools/self_check_summary.py tools/file_size.py tools/release_core.py tools/release_system.py tools/release_inputs.py tools/fixture_tree.py tools/fixture_source.py tools/compass_build.py tools/studio_ui.py \
  src/engine/hatch_build.py
 
 lint:
@@ -362,7 +362,7 @@ lint:
 HATCHLING_VERSION := 1.33.0
 
 typecheck:
-	@status=0; $(UV) run --locked --extra mcp mypy src/archkeel tools/publish_release.py tools/ci_budget.py tools/ci_daily.py tools/phase_timings.py tools/self_check_gate.py tools/self_check_summary.py tools/file_size.py tools/release_core.py tools/release_system.py tools/compass_build.py || status=1; \
+	@status=0; $(UV) run --locked --extra mcp mypy src/archkeel tools/publish_release.py tools/ci_budget.py tools/phase_timings.py tools/self_check_gate.py tools/self_check_summary.py tools/file_size.py tools/release_core.py tools/release_system.py tools/compass_build.py || status=1; \
 	$(UV) run --locked --with hatchling==$(HATCHLING_VERSION) mypy --strict src/engine/hatch_build.py || status=1; exit $$status
 
 flutter-demo-check:

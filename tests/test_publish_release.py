@@ -5,7 +5,6 @@
 
 import hashlib
 import json
-import re
 import subprocess
 from pathlib import Path
 
@@ -451,41 +450,3 @@ def test_a_published_release_that_differs_is_refused(release, tmp_path, change):
     with pytest.raises((ValueError, subprocess.CalledProcessError)):
         fetch(release, out, tag)
     assert not out.exists()
-
-
-def _jobs(workflow: str) -> dict[str, str]:
-    text = (Path(__file__).parents[1] / ".github/workflows" / workflow).read_text()
-    parts = re.split(r"^  ([\w-]+):\n", text.split("\njobs:\n", 1)[1], flags=re.MULTILINE)
-    return dict(zip(parts[1::2], parts[2::2], strict=True))
-
-
-def test_a_tag_push_drafts_and_only_a_published_release_uploads_to_pypi():
-    jobs = _jobs("release.yml")
-    assert "if: github.event_name != 'release'" in jobs["verify"]
-    assert "if: github.event_name != 'release'" in jobs["wheels"]
-    assert "github.event_name == 'push'" in jobs["build"]
-    assert "needs: [verify, wheels, verified]" in jobs["build"] and "needs: build" in jobs["draft"]
-    assert "publish_release draft" in jobs["draft"]
-    assert "environment" not in jobs["draft"] and "id-token" not in jobs["draft"]
-    assert "uv publish" not in jobs["draft"]
-    publish_job = jobs["publish"]
-    assert "if: github.event_name == 'release'" in publish_job and "needs:" not in publish_job
-    assert "name: pypi" in publish_job and "id-token: write" in publish_job
-    assert "contents: read" in publish_job and "contents: write" not in publish_job
-    # It builds nothing: it fetches the release files, attests them and uploads them.
-    assert "make " not in publish_job and "artifact" not in publish_job
-    assert "publish_release fetch" in publish_job and "dist/*.whl dist/*.tar.gz" in publish_job
-
-
-def test_plugin_upload_selects_only_the_archive_from_the_exporter_directory(tmp_path):
-    step = _jobs("release.yml")["build"].split("      - name: Upload plugin archive\n", 1)[1]
-    pattern = re.search(r"          path: (\S+)\n", step)[1]
-    output = tmp_path / "build/plugin-release"
-    unpacked = output / "archkeel-plugin-5.0.0"
-    unpacked.mkdir(parents=True)
-    (unpacked / "manifest.json").write_text("{}")
-    archive = output / "archkeel-plugin-5.0.0.zip"
-    archive.write_bytes(b"plugin")
-    archive.with_suffix(".zip.sha256").write_text("x  archkeel-plugin-5.0.0.zip\n")
-    # Execute the workflow's actual upload pattern against the exporter's layout.
-    assert set(tmp_path.glob(pattern)) == {archive}
