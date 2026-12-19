@@ -169,14 +169,13 @@ def _load_verification_projection(db: sqlite3.Connection) -> VerificationProject
         "dirty": (bool(meta[2]) if meta[2] is not None else None) if meta else None,
         "git_head": str(meta[1]) if meta and meta[1] is not None else None,
     }
-    rules, raw_findings, windows, unknowns, premises, extra_blobs = (
+    rules, raw_findings, windows, unknowns, extra_blobs = (
         [json.loads(b) for (b,) in rows if b]
         for rows in (
             db.execute("SELECT body_json FROM rule_verdict ORDER BY id"),
             db.execute("SELECT body_json FROM violation ORDER BY id"),
             db.execute("SELECT body_json FROM verification_window ORDER BY rule, id"),
             db.execute("SELECT body_json FROM gap WHERE kind='rule_unknown' ORDER BY id"),
-            db.execute("SELECT body_json FROM rule_premise ORDER BY seq"),
             [(verdict_view_json,), (missing_pkgs_json,)],
         )
     )
@@ -224,7 +223,6 @@ def _load_verification_projection(db: sqlite3.Connection) -> VerificationProject
         "gaps": gaps,
         "gaps_count": int(gaps_count or 0),
         "unknown": pub_unknown if isinstance(pub_unknown, list) else unknowns,
-        "premises": premises,
         "windows": pub_windows if isinstance(pub_windows, list) else windows,
         "excluded_sources": excluded,
         "access_conformance": {"items": access_items},

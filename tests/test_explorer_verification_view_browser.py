@@ -319,38 +319,37 @@ def test_a_clean_run_lists_every_passed_rule_with_its_rationale(
 def test_a_rule_under_a_premise_shows_its_premise_beside_the_verdict(
     release_core: Path, tmp_path: Path
 ) -> None:
-    """No fixture carries the human evidence of an approval, so the premise is written into the
-    stored frame of a real clean scan: the panel is tested on the published words, not on a core."""
+    """Keep the review evidence separate from the compact premise that Studio displays."""
     with _explore_scan(
         release_core, tmp_path / "cache", _clean_project(tmp_path / "p")
     ) as base_scan:
         editable = tmp_path / "premise-copy.sqlite3"
         shutil.copy2(base_scan.snapshot, editable)
         connection = sqlite3.connect(editable)
-        premise_row = {
-            "rule": "REQUIRES",
-            "kind": "window_approval",
-            "subject": "app.a:run",
+        premise = {"kind": "approved_window", "subject": "app.a:run"}
+        approval = {
             "premise_id": "P-REVIEWED",
             "decided_by": "architect",
             "authored_by": "agent",
             "approved_by": "Reviewer",
         }
+        premise_row = {"rule": "REQUIRES", **premise, **approval}
+        evidence = premise | {"approval": approval | {"pattern_id": "PATTERN-1"}}
         connection.execute(
-            "INSERT INTO rule_premise VALUES ('REQUIRES', 0, 'P-REVIEWED', 'window_approval', ?)",
-            (json.dumps(premise_row),),
+            "INSERT INTO rule_premise VALUES ('REQUIRES', 0, ?, ?, ?)",
+            (approval["premise_id"], premise["kind"], json.dumps(evidence)),
         )
         view_raw = connection.execute(
             "SELECT verdict_view_json FROM verification_summary"
         ).fetchone()[0]
         view = json.loads(view_raw)
-        if isinstance(pub := view.get("published"), dict) and isinstance(
-            rules := pub.get("rules"), list
-        ):
-            pub["rules"] = [
-                row | ({"status": "CONDITIONAL_PASS"} if row.get("id") == "REQUIRES" else {})
-                for row in rules
-            ]
+        pub = view["published"]
+        pub["premises"] = [premise_row]
+        pub["applied_premises"] = 1
+        pub["rules"] = [
+            row | ({"status": "CONDITIONAL_PASS"} if row["id"] == "REQUIRES" else {})
+            for row in pub["rules"]
+        ]
         connection.execute(
             "UPDATE verification_summary SET verdict_view_json=?", (json.dumps(view),)
         )
@@ -361,8 +360,12 @@ def test_a_rule_under_a_premise_shows_its_premise_beside_the_verdict(
         connection.commit()
         connection.close()
         scan = Scan(base_scan.root, editable, base_scan.fingerprint, base_scan.rescan)
+        assert scan.ask("verification")["verification"]["premises"] == [premise_row]
+        basis = scan.ask("engineering_review", view="contract", rule="REQUIRES")
+        (link,) = [row for row in basis["items"] if row["kind"] == "premise"]
+        assert (link["premise"], link["declaration"]) == ("P-REVIEWED", "PATTERN-1")
         shown = {row["id"]: row for row in _open_rules(scan, tmp_path)}
     assert shown["REQUIRES"]["verdict"] == "CONDITIONAL_PASS"
     assert shown["ASSIGNMENT"]["verdict"] == "PASS" and not shown["ASSIGNMENT"]["premises"]
-    [premise] = shown["REQUIRES"]["premises"]
-    assert "P-REVIEWED" in premise and "app.a:run" in premise and "approved by Reviewer" in premise
+    [text] = shown["REQUIRES"]["premises"]
+    assert "P-REVIEWED" in text and "app.a:run" in text and "approved by Reviewer" in text

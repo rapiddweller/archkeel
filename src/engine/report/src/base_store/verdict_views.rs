@@ -32,12 +32,8 @@ impl<'a> RuleViewContext<'a> {
     }
 }
 
-fn rule_premises_map(doc: &Map<String, Value>) -> Option<&Map<String, Value>> {
-    let premises = doc.get("premises")?.as_object()?;
-    premises
-        .get("rules")
-        .and_then(Value::as_object)
-        .or(Some(premises))
+pub(super) fn rule_premises_map(doc: &Map<String, Value>) -> Option<&Map<String, Value>> {
+    doc.get("premises")?.as_object()
 }
 
 fn collect_premise_labels(
@@ -80,6 +76,7 @@ pub(super) fn build_verdict_view(
             "gap_breakdown",
             "gap_groups",
             "gaps",
+            "premises",
             "related_crossings",
             "rules",
             "shared_window_gap_ids",

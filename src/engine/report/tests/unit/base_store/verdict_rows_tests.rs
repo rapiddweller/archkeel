@@ -8,6 +8,89 @@ use super::*;
 use crate::base_store::{build_verification_tables, BaseStoreContext, ContractComponentInfo};
 
 #[test]
+fn base_keeps_review_evidence_separate_from_published_premises() {
+    use archkeel_contract::DecidedBy;
+    use archkeel_eval::{Conformity, RulePremise, RunScope, WindowDecision};
+
+    use crate::assumed::{Premise, Premises};
+    use crate::rule_publication::RulePublication;
+    use crate::verification::{Run, Verification};
+
+    let approved = |pattern: &str| {
+        Premise::of(&RulePremise::Approved(WindowDecision {
+            premise_id: "P1".into(),
+            pattern_id: pattern.into(),
+            decided_by: DecidedBy::Architect,
+            authored_by: DecidedBy::Agent,
+            approved_by: "reviewer".into(),
+        }))
+    };
+    let external = Premise::of(&RulePremise::ExternalUser {
+        symbol: "app.api:serve".into(),
+        digest: "b".repeat(64),
+        revision: "a".repeat(40),
+        approved_by: "reviewer".into(),
+    });
+    let rows = BTreeMap::from([
+        ("R1".into(), vec![approved("A"), approved("B")]),
+        (
+            "R2".into(),
+            vec![external, Premise::of(&RulePremise::ExactSource("m".into()))],
+        ),
+    ]);
+    let publication = RulePublication {
+        rules: rows
+            .keys()
+            .map(|id: &String| {
+                (
+                    id.clone(),
+                    ("architecture".into(), Conformity::ConditionalPass),
+                )
+            })
+            .collect(),
+        premises: Premises::of(rows, None, BTreeMap::new(), BTreeMap::new()),
+        ..RulePublication::default()
+    };
+    let run = Run {
+        status: Conformity::ConditionalPass,
+        scope: &RunScope::Complete,
+        publication: &publication,
+        assumption: None,
+        excluded_sources: &[],
+    };
+    let parts = Map::from_iter([
+        ("mode".into(), json!("verification")),
+        ("topology".into(), json!({"components": [], "edges": []})),
+    ]);
+    let verification = Verification::of(&run, &parts).unwrap();
+    let frame = crate::engine_frame::write(
+        serde_json::to_value(&publication),
+        Ok(json!({})),
+        &parts,
+        verification,
+    )
+    .unwrap();
+    let tables = crate::prepare_base_store(&frame, &BaseStoreContext::default()).unwrap();
+    let doc = frame.into_document();
+    assert_eq!(tables.rule_premise.len(), 4);
+    for (index, row) in tables.rule_premise.iter().enumerate() {
+        let body: Value = serde_json::from_str(&row.body_json).unwrap();
+        let seq = usize::try_from(row.seq).unwrap();
+        assert_eq!(body, doc["premises"][&row.rule][seq]);
+        let flat = &doc["verification"]["premises"][index];
+        assert_eq!(row.rule, flat["rule"]);
+        assert_eq!(row.premise_id.as_deref(), flat["premise_id"].as_str());
+        assert_eq!(row.kind.as_deref(), flat["kind"].as_str());
+    }
+    let summary = tables.verification_summary.unwrap();
+    let view: Value = serde_json::from_str(&summary.verdict_view_json.unwrap()).unwrap();
+    assert_eq!(
+        view["published"]["premises"],
+        doc["verification"]["premises"]
+    );
+}
+
+#[test]
 fn target_holds_link_only_unambiguous_part_qualified_evidence() {
     let doc = json!({
         "verification": {"status": "UNKNOWN", "findings": []},
@@ -121,10 +204,10 @@ fn approved_premises_and_declared_reach_populate_verdict_views_and_rule_rows() {
     let doc: Map<String, Value> = serde_json::from_value(json!({
         "status": "CONDITIONAL_PASS",
         "rules": { "R1": ["architecture", "CONDITIONAL_PASS"], "R2": ["architecture", "FAIL"] },
-        "premises": { "rules": { "R1": [
+        "premises": { "R1": [
             { "kind": "approved_window", "subject": "P1", "approval": { "premise_id": "P1", "decided_by": "architect" } },
             { "kind": "exact_source", "subject": "mod.allow" }
-        ] } },
+        ] },
         "fail_from_declared_reach": { "R2": ["D-1"] },
         "verification": { "counts": { "PASS": 0, "FAIL": 1, "UNKNOWN": 0, "CONDITIONAL_PASS": 1 }, "findings": [], "unknown": [] }
     }))
