@@ -20,6 +20,7 @@ use super::window_rows::populate_access_conformance;
 
 pub(crate) fn populate_verdict_and_findings(
     doc: &Map<String, Value>,
+    topology: &Map<String, Value>,
     tables: &mut BaseTables,
     extra_site_digests: &mut BTreeMap<String, String>,
     site_paths: &mut Vec<(String, i64)>,
@@ -28,7 +29,6 @@ pub(crate) fn populate_verdict_and_findings(
         return Err("the core frame has no canonical verification".to_owned());
     };
     let locations = doc.get("locations").and_then(Value::as_object);
-    let topology = doc.get("topology").and_then(Value::as_object);
 
     tables.verification_summary = Some(build_verification_summary(doc, verif, topology)?);
     populate_rationales(doc, &mut tables.rationale);
@@ -92,7 +92,7 @@ pub(crate) fn populate_limitations(
 fn build_verification_summary(
     doc: &Map<String, Value>,
     verif: &Map<String, Value>,
-    topology: Option<&Map<String, Value>>,
+    topology: &Map<String, Value>,
 ) -> Result<VerificationSummaryRow, String> {
     let status = text_or(verif.get("status").or_else(|| doc.get("status")), "UNKNOWN");
     let counts = verif.get("counts").and_then(Value::as_object);
@@ -141,15 +141,9 @@ fn build_verification_summary(
         count_fail,
         count_unknown,
         count_conditional_pass: count_cp,
-        complete: topology
-            .and_then(|t| t.get("complete"))
-            .and_then(Value::as_bool),
-        truncated: topology
-            .and_then(|t| t.get("truncated"))
-            .and_then(Value::as_bool),
-        total: topology
-            .and_then(|t| t.get("total"))
-            .and_then(Value::as_i64),
+        complete: topology.get("complete").and_then(Value::as_bool),
+        truncated: topology.get("truncated").and_then(Value::as_bool),
+        total: topology.get("total").and_then(Value::as_i64),
         observed_only: Some(false),
         missing_packages_json: missing_pkgs,
         verdict_view_json: Some(compact_json(&view)?),

@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Map, Value};
 
 pub(super) fn ownership_maps(
-    topology: Option<&Map<String, Value>>,
+    topology: &Map<String, Value>,
 ) -> (
     BTreeSet<String>,
     BTreeMap<String, String>,
@@ -18,10 +18,7 @@ pub(super) fn ownership_maps(
     let mut comp_ids = BTreeSet::new();
     let mut mod_owner = BTreeMap::new();
     let mut path_owner = BTreeMap::new();
-    let Some(topo) = topology else {
-        return (comp_ids, mod_owner, path_owner);
-    };
-    for id in topo
+    for id in topology
         .get("components")
         .and_then(Value::as_array)
         .into_iter()
@@ -30,7 +27,7 @@ pub(super) fn ownership_maps(
     {
         comp_ids.insert(id.to_owned());
     }
-    for m in topo
+    for m in topology
         .get("modules")
         .and_then(Value::as_array)
         .into_iter()

@@ -75,18 +75,22 @@ pub struct DiscoveryStoreContext {
 }
 
 pub(crate) fn build_verification_tables(
-    raw_doc: &Map<String, Value>,
+    doc: &Map<String, Value>,
     context: &BaseStoreContext,
 ) -> Result<BaseTables, String> {
-    let mut doc = raw_doc.clone();
-    let mut topology = build_verification_topology(&doc, context)?;
+    let mut topology = build_verification_topology(doc, context)?;
     let mut tables = BaseTables::default();
     let mut extra_site_digests: BTreeMap<String, String> = BTreeMap::new();
     let mut site_paths: Vec<(String, i64)> = Vec::new();
 
-    doc.insert("topology".to_owned(), Value::Object(topology.clone()));
-    populate_verdict_and_findings(&doc, &mut tables, &mut extra_site_digests, &mut site_paths)?;
-    populate_windows_and_engineering(&doc, &mut tables)?;
+    populate_verdict_and_findings(
+        doc,
+        &topology,
+        &mut tables,
+        &mut extra_site_digests,
+        &mut site_paths,
+    )?;
+    populate_windows_and_engineering(doc, &mut tables)?;
     if let Some(layers) = topology.get("layers").and_then(Value::as_array) {
         for (seq, layer) in layers.iter().enumerate() {
             let part = layer.get("part").and_then(Value::as_str).map(str::to_owned);
@@ -104,7 +108,7 @@ pub(crate) fn build_verification_tables(
                 });
         }
     }
-    populate_sources_and_excluded(&doc, &context.file_digests, &mut tables);
+    populate_sources_and_excluded(doc, &context.file_digests, &mut tables);
 
     let mut index = LocationIndex::new(context.file_digests.clone());
     for (p, d) in &extra_site_digests {
@@ -116,7 +120,7 @@ pub(crate) fn build_verification_tables(
             index.register_window_evidence(windows, locs);
         }
     }
-    register_verification_cause_locations(&doc, &mut index);
+    register_verification_cause_locations(doc, &mut index);
     for (path, line) in site_paths {
         index.register_location(&path, line, None, None);
     }

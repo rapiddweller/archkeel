@@ -44,8 +44,7 @@ struct CodeRelationState<'a> {
 )]
 pub(crate) fn project_code_relations(
     code_parts: &[CodePartInput<'_>],
-    exp_maps: &[Map<String, Value>],
-    topo_stub: &Map<String, Value>,
+    topology: &Map<String, Value>,
     locations: &Map<String, Value>,
     links_by_part: &[BTreeMap<String, UpgradedCallLink>],
     context: &CodeStoreContext<'_>,
@@ -53,9 +52,9 @@ pub(crate) fn project_code_relations(
     ctx: &mut BuiltGraphContext,
     counts: &mut PartInventoryCounts,
 ) -> Result<ProjectedCodeRelations, String> {
-    let ids: BTreeSet<String> = exp_maps
+    let ids: BTreeSet<String> = code_parts
         .iter()
-        .filter_map(|p| opt_text(p.get("part")))
+        .filter_map(|part| part.scope().map(str::to_owned))
         .collect();
     let mut state = CodeRelationState {
         part_ids: (!ids.is_empty()).then_some(ids),
@@ -72,9 +71,9 @@ pub(crate) fn project_code_relations(
     };
 
     project_calls_delta(code_parts, links_by_part, &mut state)?;
-    project_source_calls_delta(topo_stub, &mut state)?;
-    let imports = project_imports_delta(code_parts, exp_maps, &mut state)?;
-    imports.apply(topo_stub, state.ctx)?;
+    project_source_calls_delta(topology, &mut state)?;
+    let imports = project_imports_delta(code_parts, topology, &mut state)?;
+    imports.apply(topology, state.ctx)?;
 
     Ok((
         state.relations,
@@ -186,10 +185,10 @@ fn record_call_counts(
 }
 
 fn project_source_calls_delta(
-    topo_stub: &Map<String, Value>,
+    topology: &Map<String, Value>,
     state: &mut CodeRelationState<'_>,
 ) -> Result<(), String> {
-    for row in build_source_call_rows(topo_stub, state.locations)? {
+    for row in build_source_call_rows(topology, state.locations)? {
         let raw_source = opt_text(row.get("source"));
         let raw_target = opt_text(row.get("target"));
         let part = opt_text(row.get("part"));
@@ -242,7 +241,7 @@ fn project_source_calls_delta(
 
 fn project_imports_delta(
     code_parts: &[CodePartInput<'_>],
-    exp_maps: &[Map<String, Value>],
+    topology: &Map<String, Value>,
     state: &mut CodeRelationState<'_>,
 ) -> Result<ImportCoverage, String> {
     let mut complete_parts = BTreeSet::new();
@@ -257,7 +256,7 @@ fn project_imports_delta(
     }
     let mut imports = ImportCoverage::new(complete_parts);
 
-    for part_obj in exp_maps {
+    for part_obj in array_objs(topology.get("explorer")) {
         let scope = opt_text(part_obj.get("part"));
         for imp in array_objs(part_obj.get("imports")) {
             let row = build_import_row(imp, scope.as_ref(), state.locations);

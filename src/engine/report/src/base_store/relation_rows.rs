@@ -45,11 +45,11 @@ pub(crate) fn build_relations(
     ctx: &mut BuiltGraphContext,
     index: &mut LocationIndex,
 ) -> Result<(Vec<RelationRow>, Vec<RelationEvidenceRow>), String> {
+    let empty = Map::new();
     let locations = topology
         .get("locations")
         .and_then(Value::as_object)
-        .cloned()
-        .unwrap_or_default();
+        .unwrap_or(&empty);
     let part_ids = collect_part_ids(topology);
     let mut acc = RelationAcc {
         declarations: BTreeMap::new(),
@@ -58,7 +58,7 @@ pub(crate) fn build_relations(
         evidence_rows: Vec::new(),
     };
 
-    for (section, base_kind, domain, rows) in collect_sections(topology, ctx, &locations)? {
+    for (section, base_kind, domain, rows) in collect_sections(topology, ctx, locations)? {
         for row in rows {
             process_relation_row(
                 section,
@@ -66,7 +66,7 @@ pub(crate) fn build_relations(
                 domain,
                 row,
                 ctx,
-                &locations,
+                locations,
                 part_ids.as_ref(),
                 index,
                 &mut acc,
@@ -100,7 +100,7 @@ fn collect_sections(
             SectionKind::ImportSite,
             RelationKind::ImportSite,
             Some(DomainKind::Module),
-            build_import_site_rows(topology),
+            build_import_site_rows(topology, locations),
         ),
         (
             SectionKind::Interface,

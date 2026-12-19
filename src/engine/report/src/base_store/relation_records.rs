@@ -254,12 +254,10 @@ pub(crate) fn build_source_call_rows(
     Ok(rows)
 }
 
-pub(crate) fn build_import_site_rows(topology: &Map<String, Value>) -> Vec<Map<String, Value>> {
-    let locations = topology
-        .get("locations")
-        .and_then(Value::as_object)
-        .cloned()
-        .unwrap_or_default();
+pub(crate) fn build_import_site_rows(
+    topology: &Map<String, Value>,
+    locations: &Map<String, Value>,
+) -> Vec<Map<String, Value>> {
     let mut rows = Vec::new();
     for part_obj in array_objs(topology.get("explorer")) {
         let scope = part_obj.get("part").cloned().unwrap_or(Value::Null);
@@ -280,7 +278,7 @@ pub(crate) fn build_import_site_rows(topology: &Map<String, Value>) -> Vec<Map<S
             );
             row.insert(
                 "evidence".to_owned(),
-                Value::Array(fact_locations(imp, &locations)),
+                Value::Array(fact_locations(imp, locations)),
             );
             rows.push(row);
         }

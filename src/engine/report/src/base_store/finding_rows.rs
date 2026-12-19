@@ -15,7 +15,7 @@ use super::location_index::{compact_json, opt_text, python_spaced_json_len, text
 pub(crate) fn populate_violations(
     doc: &Map<String, Value>,
     verif: &Map<String, Value>,
-    topology: Option<&Map<String, Value>>,
+    topology: &Map<String, Value>,
     rule_kinds: &BTreeMap<String, String>,
     out: &mut Vec<ViolationRow>,
     extra_site_digests: &mut BTreeMap<String, String>,

@@ -33,7 +33,7 @@ pub struct ExplorerPart {
     pub(crate) language: &'static str,
     pub(crate) files: Vec<ObservedFile>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    measures: Option<Vec<FileMeasures>>,
+    pub(crate) measures: Option<Vec<FileMeasures>>,
     pub(crate) symbols: Option<Vec<Symbol>>,
     pub(crate) calls: Option<Vec<Call>>,
     pub(crate) imports: Option<Vec<Import>>,
