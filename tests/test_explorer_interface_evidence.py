@@ -8,7 +8,6 @@ import sqlite3
 from pathlib import Path
 
 import pytest
-from store_fixture import insert_test_location
 from test_explorer_identity_freshness import _mcp_tools
 from test_explorer_planned_evidence import db as db
 from test_explorer_planned_evidence import definition
@@ -56,7 +55,11 @@ def test_definition_and_source_are_independent(db):
     assert rows[0]["source_evidence"] == "unknown" and rows[0]["source_reference"] is None
     assert rows[1]["definition_id"] is None and rows[1]["definition_evidence"] == "unknown"
     assert rows[2]["binding"] is None and rows[2]["definition_evidence"] == "unknown"
-    loc_id, _ = insert_test_location(db, "pkg/mod.py", 1, digest="a" * 64, ref_id="ref-1")
+    db.execute(
+        "INSERT INTO source_file(file_id,path,digest) VALUES (1,'pkg/mod.py',?)", ("a" * 64,)
+    )
+    db.execute("INSERT INTO location(loc_id,ref_id,file_id,line) VALUES (1,'ref-1',1,1)")
+    loc_id = 1
     db.execute("UPDATE element SET source_loc_id=? WHERE id='definition:DEF-1'", (loc_id,))
     assert evidence("api.run")[0]["source_reference"] == "ref-1"
     assert evidence("api.run")[0]["source_evidence"] == "reference_published"

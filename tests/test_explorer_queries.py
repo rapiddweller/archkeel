@@ -3,14 +3,17 @@
 # SPDX-License-Identifier: MIT
 """Explorer navigation and source evidence refer to the same scan."""
 
+import hashlib
+import json
 import sqlite3
 from pathlib import Path
 
 import pytest
-from store_fixture import populate, publish_snapshot
+from studio_dataset import _new_studio_store
 
 from archkeel.exchange.store_schema import CURRENT_STORE_FORMAT
 from archkeel.explorer.query.dispatch import query
+from archkeel.explorer.records.locations import location_reference
 from archkeel.explorer.snapshot.store import SnapshotIdentity, cache_path
 from archkeel.explorer.stories.library import _call_evidence
 
@@ -55,34 +58,40 @@ def test_containing_module_follows_recorded_parents_without_truncation(
         query(path, tmp_path.parent, "containing_module", {"parent": "0"})
 
 
-def test_bounded_navigation_and_stale_evidence(tmp_path: Path) -> None:
+def _source_anchor(db: sqlite3.Connection, path: Path, key: int, line: int) -> None:
+    db.execute(
+        "INSERT INTO source_file(file_id,path,digest) VALUES (?,?,?)",
+        (key, path.name, hashlib.sha256(path.read_bytes()).hexdigest()),
+    )
+    db.execute(
+        "INSERT INTO location(loc_id,ref_id,file_id,line) VALUES (?,?,?,?)",
+        (key, location_reference(path.name, line), key, line),
+    )
+
+
+def test_bounded_navigation_and_stale_evidence(tmp_path: Path, native_schema: str) -> None:
     """A second page is stable and editing the source invalidates its proof."""
     source = tmp_path / "a.py"
     source.write_text("import b\n")
-    topology = {
-        "version": 1,
-        "complete": False,
-        "truncated": True,
-        "gaps": [],
-        "components": [],
-        "modules": [{"name": name, "component": None, "path": "a.py"} for name in ("a", "b")],
-        "edges": [
-            {
-                "id": "edge",
-                "source": "a",
-                "target": "b",
-                "resolution": "resolved",
-                "evidence": [{"path": "a.py", "line": 1}],
-            }
-        ],
-    }
-
-    def write(db: sqlite3.Connection) -> None:
-        populate(db, topology, tmp_path)
-
-    identity = SnapshotIdentity("rev", "contract", "tree")
-    path = tmp_path / "cache" / "sample.sqlite"
-    publish_snapshot(path, identity, write, "partial")
+    path = tmp_path / "sample.sqlite"
+    with sqlite3.connect(path) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        db.execute("UPDATE verification_summary SET complete=0,truncated=1")
+        _source_anchor(db, source, 1, 1)
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,path,body) "
+            "VALUES (?,?,'module','system','a.py','{}')",
+            [(f"module:{name}", name) for name in ("a", "b")],
+        )
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,resolution,loc_id,evidence_count,body) "
+            "VALUES ('relation:module_import:edge','module:a','module:b','import',"
+            "'resolved',1,1,'{}')"
+        )
+        db.execute(
+            "INSERT INTO relation_evidence(relation_id,seq,loc_id) "
+            "VALUES ('relation:module_import:edge',0,1)"
+        )
     page = query(path, tmp_path, "children", {"limit": 1})
     assert page["coverage"]["truncated"] and page["items"][0]["id"] == "module:a"
     assert (
@@ -113,81 +122,75 @@ def test_bounded_navigation_and_stale_evidence(tmp_path: Path) -> None:
         query(path, tmp_path, "source", {"reference": ref})
 
 
-def test_snapshot_keeps_measured_imports_without_guessing_connections(tmp_path: Path) -> None:
+def test_snapshot_keeps_measured_imports_without_guessing_connections(
+    tmp_path: Path, native_schema: str
+) -> None:
     (tmp_path / "server.py").write_text(
         'import subprocess\nsubprocess.run(["worker"])\n@app.get("/users")\ndef users(): pass\n'
     )
     (tmp_path / "client.ts").write_text('axios.get("/users");\n')
-    topology = {
-        "version": 1,
-        "components": [],
-        "modules": [
-            {"name": "server", "component": None, "path": "server.py"},
-            {"name": "client", "component": None, "path": "client.ts"},
-        ],
-        "edges": [{"id": "edge", "source": "client", "target": "server", "resolution": "resolved"}],
-    }
     path = tmp_path / "snapshot.sqlite"
-    publish_snapshot(
-        path,
-        SnapshotIdentity("rev", "contract", "tree"),
-        lambda db: populate(db, topology, tmp_path),
-        "complete",
-    )
+    with sqlite3.connect(path) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,path,body) "
+            "VALUES (?,?,'module','system',?,'{}')",
+            [("module:server", "server", "server.py"), ("module:client", "client", "client.ts")],
+        )
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,resolution,body) "
+            "VALUES ('edge','module:client','module:server','import','resolved','{}')"
+        )
     relations = query(path, tmp_path, "relations", {"element": "module:client"})["items"]
     assert [(row["kind"], row["target"]) for row in relations] == [("import", "module:server")]
     relations = query(path, tmp_path, "relations", {"element": "module:server", "direction": "out"})
     assert relations["items"] == []
 
 
-def test_call_step_uses_the_collectors_evidence(tmp_path: Path) -> None:
+def test_call_step_uses_the_collectors_evidence(tmp_path: Path, native_schema: str) -> None:
     """A candidate never becomes a resolved story handoff."""
     (tmp_path / "f.ts").write_text("f()\n")
-    symbol = {
-        "id": "sym",
-        "kind": "function",
-        "module": "m",
-        "qualified_name": "m.f",
-        "evidence_ids": ["here"],
-    }
-    call = {
-        "id": "call",
-        "source_definition_id": "sym",
-        "expression": "f",
-        "source_module": "m",
-        "targets": ["m.f"],
-        "status": "resolved",
-        "provenance": "observed",
-        "evidence_class": "FACT",
-        "source_file": {"kind": "ambiguous"},
-        "binding_import_id": None,
-        "candidate_count": 7,
-        "candidates_truncated": True,
-        "evidence_ids": ["here"],
-    }
-    topology = {
-        "version": 1,
-        "components": [],
-        "modules": [],
-        "edges": [],
-        "locations": {"here": {"path": "f.ts", "line": 1}},
-        "explorer": [
-            {
-                "part": None,
-                "language": "typescript",
-                "files": [{"module": "m", "path": "f.ts"}, {"module": "n", "path": "n.ts"}],
-                "symbols": [symbol],
-                "calls": [call],
-            }
-        ],
-    }
-    path = tmp_path / "cache" / "sample.sqlite"
-    publish_snapshot(
-        path,
-        SnapshotIdentity("r", "c", "s"),
-        lambda db: populate(db, topology, tmp_path),
-        "partial",
-    )
+    path = tmp_path / "sample.sqlite"
+    with sqlite3.connect(path) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        _source_anchor(db, tmp_path / "f.ts", 1, 1)
+        db.execute(
+            "INSERT INTO coverage_part(part,language,symbols_count,calls_count,"
+            "files_indexed,files_with_symbols,files_with_calls) VALUES ('','typescript',1,1,2,1,1)"
+        )
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,path,body) "
+            "VALUES (?,?,'module','system',?,'{}')",
+            [("module:m", "m", "f.ts"), ("module:n", "n", "n.ts")],
+        )
+        db.execute(
+            "INSERT INTO element(id,name,kind,parent,source_loc_id,fact_id,body) "
+            "VALUES ('definition:sym','m.f','function','module:m',1,'sym','{}')"
+        )
+        db.execute(
+            "INSERT INTO relation(id,source,kind,resolution,fact_id,loc_id,evidence_count,body) "
+            "VALUES ('relation:call:call','definition:sym','call','unresolved','call',1,1,?)",
+            (
+                json.dumps(
+                    {
+                        "expression": "f",
+                    "status": "resolved",
+                        "source_module": "m",
+                        "candidates": ["m.f"],
+                        "provenance": "observed",
+                        "evidence_class": "FACT",
+                        "source_file": {"kind": "ambiguous"},
+                        "binding_import_id": None,
+                        "candidate_count": 7,
+                        "candidates_truncated": True,
+                    }
+                ),
+            ),
+        )
+        db.execute(
+            "INSERT INTO relation_evidence(relation_id,seq,loc_id,evidence_id) "
+            "VALUES ('relation:call:call',0,1,'here')"
+        )
     result = query(path, tmp_path, "story", {"id": "relation:call:call"})
     assert result["coverage"]["parts"][0] == {
         "part": None,
@@ -214,41 +217,45 @@ def test_call_step_uses_the_collectors_evidence(tmp_path: Path) -> None:
         assert _call_evidence(db, tmp_path, path, "definition:sym", "definition:sym") == ([], [])
 
 
-def test_overview_lists_only_proved_external_import_packages(tmp_path: Path) -> None:
+def test_overview_lists_only_proved_external_import_packages(
+    tmp_path: Path, native_schema: str
+) -> None:
     packages = [f"package-{index:02}" for index in range(14)]
     rows = [
-        {
-            "id": f"import-{index}",
-            "source_module": "m",
-            "target_module": package,
-            "resolution": "external",
-            "evidence_class": "FACT",
-            "evidence_ids": [],
-        }
-        for index, package in enumerate([*reversed(packages), packages[0]])
+        (f"import-{i}", package, "import_site", "external", "FACT")
+        for i, package in enumerate([*reversed(packages), packages[0]])
     ]
-    for name, fields in (
-        ("local", {"resolution": "local"}),
-        ("builtin", {"resolution": "builtin"}),
-        ("unresolved", {"resolution": "unresolved"}),
-        ("unknown", {"evidence_class": "UNKNOWN"}),
-        ("receiver", {"inferred_receiver": True}),
-    ):
-        rows.append(dict(rows[0], id=name, target_module=name, **fields))
-    topology = {
-        "version": 1,
-        "components": [],
-        "modules": [],
-        "edges": [],
-        "explorer": [{"language": "typescript", "imports": rows}],
-    }
-    path = tmp_path / "cache" / "sample.sqlite"
-    publish_snapshot(
-        path,
-        SnapshotIdentity("r", "c", "s"),
-        lambda db: populate(db, topology, tmp_path),
-        "partial",
+    rows.extend(
+        [
+            ("local", "local", "import_site", "local", "FACT"),
+            ("builtin", "builtin", "import_site", "builtin", "FACT"),
+            ("unresolved", "unresolved", "import_site", "unresolved", "FACT"),
+            ("unknown", "unknown", "import_site", "external", "UNKNOWN"),
+            ("receiver", "receiver", "inferred_receiver", "external", "FACT"),
+        ]
     )
+    path = tmp_path / "sample.sqlite"
+    with sqlite3.connect(path) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        db.execute(
+            "INSERT INTO coverage_part(part,language,imports_count) VALUES ('','typescript',?)",
+            (len(rows),),
+        )
+        db.executemany(
+            "INSERT INTO relation(id,source,target_name,kind,resolution,fact_id,body) "
+            "VALUES (?,'module:m',?,?,?,?,?)",
+            [
+                (
+                    key,
+                    pkg,
+                    kind,
+                    status,
+                    key,
+                    json.dumps({"target_module": pkg, "evidence_class": evidence}),
+                )
+                for key, pkg, kind, status, evidence in rows
+            ],
+        )
     coverage = query(path, tmp_path, "overview", {})["coverage"]
     assert coverage["external_imports"] == {"packages": packages[:12], "total": 14}
     assert coverage["parts"][0]["files_indexed"] is None
@@ -261,29 +268,28 @@ def test_overview_lists_only_proved_external_import_packages(tmp_path: Path) -> 
     [({"kind": "import", "import_id": "import-1"}, "linked"), ({"kind": "module"}, "unverified")],
 )
 def test_source_candidate_links_both_sites_without_becoming_a_story_call(
-    tmp_path: Path, binding: dict[str, str], trust: str
+    tmp_path: Path, binding: dict[str, str], trust: str, native_schema: str
 ) -> None:
     (tmp_path / "entry.py").write_text("from model import build\nbuild()\n")
     (tmp_path / "model.py").write_text("def build(): pass\n")
-    parts = [{"name": m, "component": None, "path": m + ".py"} for m in ("entry", "model")]
-    topology = {
-        "version": 1,
-        "truncated": True,
-        "components": [],
-        "modules": parts,
-        "edges": [],
-        "locations": {
-            "site": {"path": "entry.py", "line": 2},
-            "decl": {"path": "model.py", "line": 1},
-        },
-        "explorer": [
-            {
-                "language": "python",
-                "source_call_candidates": [
+    path = tmp_path / "sample.sqlite"
+    with sqlite3.connect(path) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        db.execute("UPDATE verification_summary SET truncated=1")
+        _source_anchor(db, tmp_path / "entry.py", 1, 2)
+        _source_anchor(db, tmp_path / "model.py", 2, 1)
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,path,body) "
+            "VALUES (?,?,'module','system',?,'{}')",
+            [(f"module:{name}", name, f"{name}.py") for name in ("entry", "model")],
+        )
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,resolution,loc_id,evidence_count,body) "
+            "VALUES ('candidate','module:entry','module:model','source_call','candidate',1,2,?)",
+            (
+                json.dumps(
                     {
-                        "source_module": "entry",
-                        "target_module": "model",
-                        "target": "model.build",
+                        "declaration": "model.build",
                         "expression": "build",
                         "call_evidence": "site",
                         "declaration_evidence": "decl",
@@ -292,17 +298,14 @@ def test_source_candidate_links_both_sites_without_becoming_a_story_call(
                         "binding": binding,
                         "trust": trust,
                     }
-                ],
-            }
-        ],
-    }
-    path = tmp_path / "cache" / "sample.sqlite"
-    publish_snapshot(
-        path,
-        SnapshotIdentity("rev", "contract", "tree"),
-        lambda db: populate(db, topology, tmp_path),
-        "partial",
-    )
+                ),
+            ),
+        )
+        db.executemany(
+            "INSERT INTO relation_evidence(relation_id,seq,loc_id,role,evidence_id) "
+            "VALUES ('candidate',?,?,?,?)",
+            [(0, 1, "call_site", "site"), (1, 2, "declaration", "decl")],
+        )
     (edge,) = query(path, tmp_path, "map", {"view": "modules"})["edges"]
     assert (edge["source"], edge["target"], edge["kind"], edge["resolution"]) == (
         "module:entry",
@@ -341,51 +344,71 @@ def test_source_candidate_links_both_sites_without_becoming_a_story_call(
     assert query(path, tmp_path, "story", {"id": site["id"]})["status"] == "UNKNOWN"
 
 
-def test_snapshot_ids_separate_elements_and_relations_with_the_same_names(tmp_path: Path) -> None:
+def test_snapshot_ids_separate_elements_and_relations_with_the_same_names(
+    tmp_path: Path, native_schema: str
+) -> None:
     (tmp_path / "app.py").write_text("def work(): pass\n")
-    identity = SnapshotIdentity("rev", "contract", "tree")
     path = tmp_path / "snapshot.sqlite"
-    local_edge = {"id": "same", "source": "app", "target": "system", "resolution": "resolved"}
-    topology = {
-        "version": 1,
-        "components": [
-            {"id": "app", "name": "app", "parent": None},
-            {"id": "system", "name": "system", "parent": "app"},
-        ],
-        "modules": [
-            {"name": "app", "component": "app", "path": "app.py"},
-            {"name": "system", "component": "system", "path": "system.py"},
-        ],
-        "edges": [local_edge, dict(local_edge, id="external", resolution="external")],
-        "component_edges": [local_edge],
-        "explorer": [
-            {
-                "symbols": [
-                    {
-                        "id": "app",
-                        "kind": "function",
-                        "module": "app",
-                        "qualified_name": "app.work",
-                        "evidence_ids": [],
-                    }
-                ],
-                "calls": [
-                    {
-                        "id": "same",
-                        "source_module": "app",
-                        "source_definition_id": "app",
-                        "target_definition_id": "app",
-                        "expression": "work",
-                        "targets": ["app.work"],
-                        "status": "resolved",
-                        "candidates_truncated": False,
-                        "evidence_ids": [],
-                    }
-                ],
-            }
-        ],
-    }
-    publish_snapshot(path, identity, lambda db: populate(db, topology, tmp_path), "complete")
+    with sqlite3.connect(path) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        _source_anchor(db, tmp_path / "app.py", 1, 1)
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,path,source_loc_id,body) "
+            "VALUES (?,?,?,?,?,?,'{}')",
+            [
+                ("component:app", "app", "component", "system", None, None),
+                ("component:system", "system", "component", "component:app", None, None),
+                ("module:app", "app", "module", "component:app", "app.py", 1),
+                ("module:system", "system", "module", "component:system", "system.py", None),
+                ("definition:app", "app.work", "function", "module:app", None, None),
+            ],
+        )
+        db.execute(
+            "UPDATE element SET body=? WHERE id='module:app'",
+            ('{"component":"component:app"}',),
+        )
+        db.executemany(
+            "INSERT INTO relation(id,source,target,kind,resolution,edge_id,target_name,body) "
+            "VALUES (?,?,?,?,?,'same',?,?)",
+            [
+                (
+                    "relation:component_import:same",
+                    "component:app",
+                    "component:system",
+                    "import",
+                    "resolved",
+                    "system",
+                    "{}",
+                ),
+                (
+                    "relation:module_import:same",
+                    "module:app",
+                    "module:system",
+                    "import",
+                    "resolved",
+                    "system",
+                    "{}",
+                ),
+                (
+                    "relation:module_import:external",
+                    "module:app",
+                    None,
+                    "import",
+                    "external",
+                    "system",
+                    "{}",
+                ),
+                (
+                    "relation:call:same",
+                    "definition:app",
+                    "definition:app",
+                    "call",
+                    "resolved",
+                    "app.work",
+                    '{"candidates":["app.work"],"source_owner":"module:app","expression":"work"}',
+                ),
+            ],
+        )
 
     def read(operation: str, **args: object) -> dict[str, object]:
         return query(path, tmp_path, operation, args)

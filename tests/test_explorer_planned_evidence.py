@@ -7,7 +7,6 @@ import json
 import sqlite3
 
 import pytest
-from store_fixture import init_base_schema, insert_test_element, insert_test_relation
 from test_explorer_review_query import make_repo, provider_ops, req, resolve_core_bin, scan_repo
 
 from archkeel.explorer.map.relations import _has_observed_impl
@@ -26,18 +25,17 @@ def studio_assets():
 
 
 @pytest.fixture
-def db():
+def db(native_schema):
     with sqlite3.connect(":memory:") as connection:
-        init_base_schema(connection)
-        insert_test_element(
-            connection,
-            "module:pkg.mod",
-            "pkg.mod",
-            "module",
-            "component:provider",
-            {"fact_id": "FILE-1"},
+        connection.executescript(native_schema)
+        connection.execute(
+            "INSERT INTO element(id,name,kind,parent,fact_id,body)"
+            " VALUES ('module:pkg.mod','pkg.mod','module','component:provider','FILE-1','{}')"
         )
-        insert_test_element(connection, "component:provider", "provider", "component", "system")
+        connection.execute(
+            "INSERT INTO element(id,name,kind,parent,body)"
+            " VALUES ('component:provider','provider','component','system','{}')"
+        )
         yield connection
 
 
@@ -49,7 +47,11 @@ def definition(db, *, id="DEF-1", module_file=None):
         "module_file": module_file,
         "part": None,
     }
-    insert_test_element(db, f"definition:{id}", "pkg.mod.run", "function", "module:pkg.mod", body)
+    db.execute(
+        "INSERT INTO element(id,name,kind,parent,fact_id,body)"
+        " VALUES (?,'pkg.mod.run','function','module:pkg.mod',?,?)",
+        (f"definition:{id}", id, json.dumps(body)),
+    )
 
 
 def test_unique_definition_needs_file_identity(db):
@@ -60,7 +62,10 @@ def test_unique_definition_needs_file_identity(db):
 @pytest.mark.parametrize("kind", ["import_site", "inferred_receiver"])
 def test_reference_is_not_a_definition(db, kind):
     body = json.dumps({"target_module": "pkg.mod", "symbol": "run"})
-    insert_test_relation(db, "rel-1", "a", "b", kind, body)
+    db.execute(
+        "INSERT INTO relation(id,source,target,kind,body) VALUES ('rel-1','a','b',?,?)",
+        (kind, body),
+    )
     assert _has_observed_impl(db, "pkg.mod:run", "component:provider") is not True
 
 
@@ -192,7 +197,10 @@ def test_real_reexport_without_definition_binding_stays_planned(tmp_path, core_b
 
 def test_nested_component_does_not_inherit_owner(db):
     definition(db, module_file={"kind": "observed", "id": "FILE-1"})
-    insert_test_element(db, "component:other", "other", "component", "component:provider")
+    db.execute(
+        "INSERT INTO element(id,name,kind,parent,body)"
+        " VALUES ('component:other','other','component','component:provider','{}')"
+    )
     db.execute("UPDATE element SET parent='component:other' WHERE id='module:pkg.mod'")
     assert _has_observed_impl(db, "pkg.mod:run", "component:provider") is None
 
@@ -203,10 +211,18 @@ def test_other_part_definition_does_not_close_provider_plan(db):
     module = 'module@["second","pkg.mod"]'
     key = 'definition@["second","DEF-2"]'
     file = {"kind": "observed", "id": "FILE-2"}
-    insert_test_element(db, "part:second", "second", "part", "system")
-    insert_test_element(db, "component:other", "other", "component", "part:second")
-    insert_test_element(
-        db, module, "pkg.mod", "module", "component:other", {"fact_id": "FILE-2", "part": "second"}
+    db.execute(
+        "INSERT INTO element(id,name,kind,parent,body)"
+        " VALUES ('part:second','second','part','system','{}')"
+    )
+    db.execute(
+        "INSERT INTO element(id,name,kind,parent,body)"
+        " VALUES ('component:other','other','component','part:second','{}')"
+    )
+    db.execute(
+        "INSERT INTO element(id,name,kind,parent,part,fact_id,body)"
+        " VALUES (?,'pkg.mod','module','component:other','second','FILE-2','{}')",
+        (module,),
     )
     body = {
         "id": key,
@@ -215,7 +231,11 @@ def test_other_part_definition_does_not_close_provider_plan(db):
         "module_file": file,
         "part": "second",
     }
-    insert_test_element(db, key, "pkg.mod.run", "function", module, body)
+    db.execute(
+        "INSERT INTO element(id,name,kind,parent,part,fact_id,body)"
+        " VALUES (?,'pkg.mod.run','function',?,'second','DEF-2',?)",
+        (key, module, json.dumps(body)),
+    )
     components = {"component:provider": {"name": "provider", "planned_public": ["pkg.mod:run"]}}
     planned = collect_planned(db, components, {}, [], "", "provider", "", None, True)
     assert len(planned) == 1
