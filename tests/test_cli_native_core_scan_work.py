@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from core_support import HONEST, ROOT, case_root, ensure_target_dir, run
+from core_support import HONEST, ROOT, SUFFIX, case_root, ensure_target_dir, run
 from filelock import FileLock
 
 from archkeel.cli import core_only
@@ -173,34 +173,51 @@ def test_release_scans_refuse_without_a_verdict_under_the_rss_bound(
     assert peak is None or peak < bound
 
 
+RUNNER_TESTS = ROOT / "src" / "engine" / "target" / "release" / f"archkeel-runner-tests{SUFFIX}"
+
+
 def input_measurement(root: Path, manifest: Path) -> dict:
     manifest.write_text(json.dumps([("at-bound", str(canonical(root)), "archkeel.toml")]))
-    ensure_target_dir(ROOT / "src" / "engine")
-    # The build lock of all workers: cargo must not build in the shared target at the same time.
-    with FileLock(str(ROOT / "src/engine/target/.pytest-native-build.lock")):
+    env = {**os.environ, "ARCHKEEL_SCAN_INPUT_ROOTS": str(manifest)}
+    if os.environ.get("ARCHKEEL_REQUIRE_PREBUILT"):
+        if not (RUNNER_TESTS.is_file() and os.access(RUNNER_TESTS, os.X_OK)):
+            pytest.fail(
+                f"{RUNNER_TESTS} is missing or not executable "
+                "(ARCHKEEL_REQUIRE_PREBUILT is set): run `make runner-tests` before the tests; "
+                "refusing to invoke cargo test"
+            )
         done = subprocess.run(
-            [
-                "cargo",
-                "test",
-                "--locked",
-                "-p",
-                "archkeel-runner",
-                "--lib",
-                "measure_scan_input_from_public_corpus_roots",
-                "--",
-                "--nocapture",
-            ],
+            [str(RUNNER_TESTS), "measure_scan_input_from_public_corpus_roots", "--nocapture"],
             cwd=ROOT / "src" / "engine",
-            env={
-                **os.environ,
-                "CARGO_TARGET_DIR": str(ROOT / "src/engine/target/shell"),
-                "ARCHKEEL_SCAN_INPUT_ROOTS": str(manifest),
-            },
+            env=env,
             capture_output=True,
             text=True,
             timeout=180,
             check=False,
         )
+    else:
+        ensure_target_dir(ROOT / "src" / "engine")
+        # The build lock of all workers: cargo must not build in the shared target at the same time.
+        with FileLock(str(ROOT / "src/engine/target/.pytest-native-build.lock")):
+            done = subprocess.run(
+                [
+                    "cargo",
+                    "test",
+                    "--locked",
+                    "-p",
+                    "archkeel-runner",
+                    "--lib",
+                    "measure_scan_input_from_public_corpus_roots",
+                    "--",
+                    "--nocapture",
+                ],
+                cwd=ROOT / "src" / "engine",
+                env={**env, "CARGO_TARGET_DIR": str(ROOT / "src/engine/target/shell")},
+                capture_output=True,
+                text=True,
+                timeout=180,
+                check=False,
+            )
     assert done.returncode == 0, done.stdout + done.stderr
     [row] = [
         json.loads(line.removeprefix("SCAN_INPUT "))
@@ -209,6 +226,59 @@ def input_measurement(root: Path, manifest: Path) -> dict:
     ]
     assert row["bound"] == 64 << 20
     return row
+
+
+def test_input_measurement_fails_fast_without_cargo_when_prebuilt_is_required(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """C1: with ARCHKEEL_REQUIRE_PREBUILT=1, a missing runner test binary never invokes cargo."""
+    missing = tmp_path / "archkeel-runner-tests"
+    root = tmp_path / "project"
+    project(root, 1, 0)
+    manifest = tmp_path / "roots.json"
+    monkeypatch.setenv("ARCHKEEL_REQUIRE_PREBUILT", "1")
+    monkeypatch.setattr(sys.modules[__name__], "RUNNER_TESTS", missing)
+
+    def forbidden(*args: object, **kwargs: object) -> subprocess.CompletedProcess[str]:
+        raise AssertionError(f"subprocess.run must not be called: {args}")
+
+    monkeypatch.setattr(subprocess, "run", forbidden)
+    with pytest.raises(pytest.fail.Exception, match="refusing to invoke cargo test"):
+        input_measurement(root, manifest)
+
+    missing.write_text("#!/bin/sh\nexit 0\n")
+    missing.chmod(0o644)
+    with pytest.raises(pytest.fail.Exception, match="missing or not executable"):
+        input_measurement(root, manifest)
+
+
+def test_input_measurement_runs_cargo_when_prebuilt_is_not_required(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """C1: without ARCHKEEL_REQUIRE_PREBUILT, never silently reuse a possibly stale binary."""
+    present = tmp_path / "archkeel-runner-tests"
+    present.write_text("#!/bin/sh\nexit 0\n")
+    present.chmod(0o755)
+    root = tmp_path / "project"
+    project(root, 1, 0)
+    manifest = tmp_path / "roots.json"
+    monkeypatch.delenv("ARCHKEEL_REQUIRE_PREBUILT", raising=False)
+    monkeypatch.setattr(sys.modules[__name__], "RUNNER_TESTS", present)
+    called: list[list[str]] = []
+
+    def fake_run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        called.append(cmd)
+        return subprocess.CompletedProcess(
+            cmd,
+            0,
+            'SCAN_INPUT {"case":"at-bound","charged":1,"bound":67108864}\n',
+            "",
+        )
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    row = input_measurement(root, manifest)
+    assert row["charged"] == 1
+    assert len(called) == 1 and called[0][:2] == ["cargo", "test"]
 
 
 @pytest.mark.parametrize("language", ["typescript", "rust"])

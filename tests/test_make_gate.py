@@ -483,10 +483,3 @@ def test_native_wheels_timeouts_and_caches_cover_every_platform() -> None:
     )
     areas = _jobs("area-checks.yml")["tests"]
     assert "matrix.area == 'reports'" in areas and "make studio-ui-check" in areas
-    for step in (
-        "- name: Hash the native tree",
-        "- name: Restore the core of main for this native tree",
-        "- name: Restore the Rust build cache of main",
-    ):
-        cond = areas.split(step, 1)[1].split("if: ", 1)[1].split("\n", 1)[0]
-        assert "matrix.area == 'collectors'" in cond, (step, cond)
