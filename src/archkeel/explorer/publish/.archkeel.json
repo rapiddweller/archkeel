@@ -67,7 +67,7 @@
         "snapshots.read_snapshot_context",
         "snapshots.snapshot_lease"
       ],
-      "types": ["SnapshotIdentity", "SnapshotContext"],
+      "types": ["SnapshotIdentity"],
       "uses": [
         {"type": "SnapshotContext", "members": ["config_path", "discovery", "system_mode", "identity", "code_key"]}
       ]

@@ -45,8 +45,6 @@ def prepare_snapshot(
     startup: SnapshotSession | None = None,
 ) -> tuple[Path, SnapshotIdentity]:
     """Publish or reuse a Rust Base (and optional Code) snapshot via `current_store`."""
-    # Route interactive Studio and rescan through `current_store` so the TTL freshness cache
-    # reflects the newly published snapshot immediately without an extra subprocess check.
     store = current_store(
         project,
         binary,

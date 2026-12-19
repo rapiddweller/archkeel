@@ -312,12 +312,14 @@ def current_store(
             request["system"] = True
         if not (project.path / project.config).exists():
             request["config_optional"] = True
-        base_path, code_path, _ = publish_rust_store(
+        base_path, code_path, published = publish_rust_store(
             project.path, core, request, cache=store_cache, lease=lease, startup=startup
         )
         # Publication changes the probed layers. Only the core can confirm the new state.
         with _CACHE_LOCK:
             _CACHE.pop(_cache_key(project, core, discovery, system, store_cache), None)
+        if published != SnapshotIdentity(entry.git_head, entry.decision_key, entry.evidence_key):
+            raise CoreError("tree changed during store publication")
     elif lease is not None:
         lease.enter_context(snapshot_lease(base_path))
         if code_path is not None:

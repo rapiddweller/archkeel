@@ -11,19 +11,20 @@ from pathlib import Path
 from threading import Thread
 
 import pytest
+from corpus_support import commit_tree
 from explorer_authoring import Editor
 from explorer_support import browser
+from store_fixture import populate, publish_snapshot
 from studio_dataset import READY
 
+from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.exchange.core_contract import apply_edit, read_tree
 from archkeel.exchange.native_scan import SCAN_PROTOCOL
 from archkeel.explorer.http import server as core_explorer_http
-from archkeel.explorer.publish.current_store import publish_rust_store
+from archkeel.explorer.publish.current_store import current_store, publish_rust_store
 from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.records.rows import ContractRevision
-from archkeel.explorer.snapshot.store import SnapshotIdentity
-from archkeel.explorer.verification.finding import VerdictRows
-from store_fixture import populate, publish_snapshot
+from archkeel.explorer.snapshot.store import SnapshotIdentity, open_snapshot
 
 
 def _make_contract_tree(root: Path) -> None:
@@ -179,6 +180,18 @@ def test_discovery_without_components_still_displays_modules_at_system_scope(
     assert {item["id"] for item in scene["items"]} == {"module:app.main", "module:app.db"}
 
 
+def _verify(root: Path, binary: Path) -> Path:
+    (root / "archkeel.toml").write_text(
+        "[scan]\nlanguage = 'python'\nroots = ['.']\nnamespace = 'app'\n"
+    )
+    (root / "core/run.py").write_text("def run(): pass\n")
+    (root / "web/app.py").write_text("value = 1\n")
+    commit_tree(root)
+    return current_store(
+        ProjectRoot.of(root, None), binary, discovery=False, cache=root.parent / "cache"
+    ).base_path
+
+
 def test_verification_enrichment_restores_contract_hierarchy_and_root_name(
     tmp_path: Path, core_binary: Path
 ) -> None:
@@ -196,30 +209,22 @@ def test_verification_enrichment_restores_contract_hierarchy_and_root_name(
         ),
         encoding="utf-8",
     )
-    topology: dict[str, object] = {
-        "version": 1,
-        "components": [
-            {"id": "my-system", "name": "ak-cut", "parent": None},
-            {"id": "core", "name": "core", "parent": None},
-            {"id": "core-sub", "name": "core-sub", "parent": None},
-            {"id": "web", "name": "web", "parent": None},
-        ],
-        "modules": [],
-        "edges": [],
-        "requires": [],
+    snapshot = _verify(worktree, core_binary)
+    identity = query(snapshot, worktree, "overview", {})["identity"]
+    assert identity["system_id"] == identity["system_name"] == "my-system"
+    revision = read_tree(worktree, core_binary)["architecture_revision"]
+    assert revision and identity["contract_revision"] == revision
+    child = worktree / "core/sub/.archkeel.json"
+    child.write_text(child.read_text().replace("core-sub", "changed"))
+    assert read_tree(worktree, core_binary)["architecture_revision"] != revision
+    assert query(snapshot, worktree, "overview", {})["identity"] == identity
+    with open_snapshot(snapshot) as db:
+        parents = dict(db.execute("SELECT id, parent FROM element WHERE kind = 'component'"))
+    assert parents == {
+        "component:core": "system",
+        "component:web": "system",
+        "component:core-sub": "component:core",
     }
-    topology["contract_revision"] = "a" * 64
-    before = json.dumps(topology)
-    core_target.enrich_topology_from_contract(topology, worktree, core_binary)
-    assert json.dumps(topology) == before
-    topology["contract_revision"] = core_target.read_contract(worktree, core_binary).revision.digest
-    core_target.enrich_topology_from_contract(topology, worktree, core_binary)
-    assert topology["system_identity"] == {"id": "my-system", "name": "my-system"}
-    by_id = {row["id"]: row for row in topology["components"]}  # type: ignore[union-attr]
-    assert set(by_id) == {"core", "core-sub", "web"}
-    assert by_id["core"]["parent"] is None
-    assert by_id["web"]["parent"] is None
-    assert by_id["core-sub"]["parent"] == "core"
 
 
 def test_requires_preserves_granted_operations_and_type_bindings_in_relations_query(
@@ -270,15 +275,7 @@ def test_contract_revision_endpoint_detects_external_edits_without_rescan(
     worktree = tmp_path / "repo"
     worktree.mkdir()
     _make_contract_tree(worktree)
-    snapshot = tmp_path / "verified.sqlite3"
-    publish_snapshot(
-        snapshot,
-        SnapshotIdentity("rev", "policy", "tree"),
-        lambda db: populate(
-            db, {"version": 1, "components": [], "modules": [], "edges": []}, worktree
-        ),
-        "complete",
-    )
+    snapshot = _verify(worktree, core_binary)
     server = core_explorer_http._ExplorerServer(snapshot, worktree, 0, core=lambda: core_binary)
     thread = Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -320,30 +317,7 @@ def test_browser_design_in_verification_visual_authoring_revision_sync_and_theme
     worktree = tmp_path / "ak-cut"
     worktree.mkdir()
     _make_contract_tree(worktree)
-    topology: dict[str, object] = {
-        "version": 1,
-        "components": [
-            {"id": "my-system", "name": "ak-cut", "parent": None},
-            {"id": "core", "name": "core", "parent": None},
-            {"id": "web", "name": "web", "parent": None},
-        ],
-        "modules": [
-            {"name": "core.run", "component": "core", "path": "core/run.py"},
-            {"name": "web.app", "component": "web", "path": "web/app.py"},
-        ],
-        "edges": [],
-        "requires": [],
-    }
-    topology["contract_revision"] = core_target.read_contract(worktree, core_binary).revision.digest
-    core_target.enrich_topology_from_contract(topology, worktree, core_binary)
-    snapshot = tmp_path / "verified.sqlite3"
-    verdict = VerdictRows("PASS", 0, 0, 0, "c" * 64, {}, (), (), {})
-    publish_snapshot(
-        snapshot,
-        SnapshotIdentity("rev", "policy", "tree"),
-        lambda db: populate(db, topology, worktree, verdict),
-        "complete",
-    )
+    snapshot = _verify(worktree, core_binary)
     rescan_calls = 0
 
     def forbid_rescan() -> tuple[Path, list[object]]:

@@ -269,3 +269,23 @@ def test_cached_probe_preserves_missing_layers_and_cache_root(tmp_path: Path) ->
     assert probe(cache, True) == (fresh, missing)
     assert probe(cache, True) == (fresh, missing)
     assert probe(tmp_path / "empty", True) == (missing, missing)
+
+
+def test_publication_refuses_a_source_edit_after_the_probe(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from test_explorer_identity_freshness import _init_repo
+
+    from archkeel.exchange.core_json import CoreError
+    from archkeel.explorer.publish import current_store as publisher
+
+    root, binary = _init_repo(tmp_path)
+    project = ProjectRoot.of(root, None)
+    cache = tmp_path / "cache"
+    monkeypatch.setattr(publisher, "_monotonic", lambda: 1.0)
+    publisher._call_check_identity(
+        project, binary, discovery=False, system=False, cache_root=cache, cached=False
+    )
+    (root / "src/a.py").write_text("value = 42\n")
+    with pytest.raises(CoreError, match="tree changed during store publication"):
+        publisher.current_store(project, binary, discovery=False, cache=cache, cached=True)
