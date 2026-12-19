@@ -486,5 +486,113 @@
         }
       ]
     }
+  },
+  "self_mcp": {
+    "query": "locate_core",
+    "unit": "seconds",
+    "store_bytes": {
+      "base": 156155904,
+      "code": 142704640
+    },
+    "empty_store": [
+      {
+        "run": 0,
+        "init": 0.3755,
+        "ready": 9.0423,
+        "first": 21.0731,
+        "after_init": 20.6976,
+        "warm": [
+          0.045,
+          0.046,
+          0.046,
+          0.046,
+          0.0457
+        ],
+        "hit": "src/archkeel/exchange/core_binary.py",
+        "snapshot": "c79d4025ffdc175ff528138f718a988fa21acec1f32e367ec78dd8a62ca6b3e0"
+      },
+      {
+        "run": 0,
+        "init": 0.4195,
+        "ready": 9.0407,
+        "first": 21.5546,
+        "after_init": 21.1351,
+        "warm": [
+          0.047,
+          0.0477,
+          0.0499,
+          0.0485,
+          0.0482
+        ],
+        "hit": "src/archkeel/exchange/core_binary.py",
+        "snapshot": "c79d4025ffdc175ff528138f718a988fa21acec1f32e367ec78dd8a62ca6b3e0"
+      },
+      {
+        "run": 0,
+        "init": 0.4991,
+        "ready": 8.539,
+        "first": 20.9059,
+        "after_init": 20.4068,
+        "warm": [
+          0.0484,
+          0.0462,
+          0.047,
+          0.0464,
+          0.0456
+        ],
+        "hit": "src/archkeel/exchange/core_binary.py",
+        "snapshot": "c79d4025ffdc175ff528138f718a988fa21acec1f32e367ec78dd8a62ca6b3e0"
+      }
+    ],
+    "unchanged_restart": [
+      {
+        "run": 1,
+        "init": 0.3553,
+        "ready": 1.1453,
+        "first": 1.8753,
+        "after_init": 1.52,
+        "warm": [
+          0.0459,
+          0.0443,
+          0.0434,
+          0.0436,
+          0.0431
+        ],
+        "hit": "src/archkeel/exchange/core_binary.py",
+        "snapshot": "c79d4025ffdc175ff528138f718a988fa21acec1f32e367ec78dd8a62ca6b3e0"
+      },
+      {
+        "run": 2,
+        "init": 0.3567,
+        "ready": 1.1058,
+        "first": 1.7844,
+        "after_init": 1.4277,
+        "warm": [
+          0.0456,
+          0.0453,
+          0.0449,
+          0.0446,
+          0.0456
+        ],
+        "hit": "src/archkeel/exchange/core_binary.py",
+        "snapshot": "c79d4025ffdc175ff528138f718a988fa21acec1f32e367ec78dd8a62ca6b3e0"
+      },
+      {
+        "run": 3,
+        "init": 0.3762,
+        "ready": 1.1706,
+        "first": 1.8643,
+        "after_init": 1.4881,
+        "warm": [
+          0.0489,
+          0.0483,
+          0.0473,
+          0.0477,
+          0.0471
+        ],
+        "hit": "src/archkeel/exchange/core_binary.py",
+        "snapshot": "c79d4025ffdc175ff528138f718a988fa21acec1f32e367ec78dd8a62ca6b3e0"
+      }
+    ]
   }
 }

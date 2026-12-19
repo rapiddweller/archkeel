@@ -45,6 +45,33 @@ This table includes tests and all scanned languages. Each inventory has coverage
 A candidate is a possible target. An unlinked call can refer to external code. Files without a call count
 contribute no observations. Neither reference search nor caller names give the same denominator.
 
+### ArchKeel repository startup from the wheel
+
+| Store at launch | MCP initialized | Ready | First answer from launch | First answer after init | Warm search |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Empty | 0.42 s | 9.04 s | 21.07 s | 20.70 s | 46.4 ms |
+| Unchanged | 0.36 s | 1.15 s | 1.86 s | 1.49 s | 45.6 ms |
+
+Use the same clean checkout of `2ea0dc1be` for all sessions. Run the installed
+`archkeel-mcp --root PATH --system --config src/archkeel/archkeel.toml` from that checkout.
+Poll `session_info` until ready, then run `code_search(text="locate_core")` six times.
+Each column gives a median across three processes or 15 repeat searches. Use a fresh
+`XDG_CACHE_HOME` per empty-store run. Restart three times with the first store unchanged.
+OS caches can be warm. The first search also opens or prepares the Code store.
+The first store pair used 156.2 MB for Base and 142.7 MB for Code.
+
+### What the call labels mean
+
+- A `resolved` link meets the language collector's rule for a single target. For example,
+  Click links `Option.get_help_extra` at `src/click/core.py:4024` to `_split_opt`.
+- A `source_candidate` is a navigation link. In fd, rust-analyzer links `construct_config(opts)`
+  at `src/main.rs:112` to line 252. This run requested no rustc call evidence.
+- The TypeScript collector marks even a known signature target as partially resolved.
+  The report shows a candidate for both Immer's `isDraftable(base)` and the recursive
+  call in tailwind-merge at `class-group-utils.ts:108`. A signature alone cannot establish
+  which implementation runs in general. See [AD-3627](architecture/decisions/ad-3627-use-compiler-signatures-for-typescript-navigation.md).
+  The zero resolved count reflects this rule. It does not measure navigation accuracy.
+
 ### Repeat the wheel run
 
 1. On macOS 27.2 arm64, install `archkeel-5.0.0.dev134+g2ea0dc1be-py3-none-macosx_11_0_arm64.whl` with the `mcp` extra in a fresh Python 3.11.12 environment.
@@ -64,8 +91,7 @@ The earlier baseline (`51df86f73`, 18 December 2026) measures five repositories 
 ArchKeel found 25 of 36 selected production call sites and all 39 first-party imports.
 Serena returned all 36 sites. CBM returned 35 caller names and 37 of 39 modules. Only ArchKeel answered Q5.
 ArchKeel had the lowest warm medians on Q1–Q4 across all five inputs (1.2–14.4 ms).
-On the large ArchKeel repository (`Self`), a cold session still builds fresh snapshots (~32 s).
-Persistent-store work for `< 2 s` restarts on Lane J is still in progress.
+On the large ArchKeel repository (`Self`), this version built fresh snapshots each session (~32 s).
 
 | What the agent gets | ArchKeel | codebase-memory-mcp (CBM) | Serena |
 | --- | --- | --- | --- |
@@ -81,13 +107,13 @@ Persistent-store work for `< 2 s` restarts on Lane J is still in progress.
 | Callers found, five inputs (truth: 36) | 25 | 35 caller names | 36 |
 | Warm query latency, median, HTTPX | 1.2–3.3 ms | 13.4–16.6 ms | 109.9–125.3 ms |
 | Warm query latency, median, ArchKeel repository | 1.8–14.4 ms (370.1 ms for the contract question) | 15.8–44.8 ms | 109.6–257.7 ms |
-| Time to the first answer, ArchKeel repository | 31.8 s after init (32.2 s from launch) | 4.0 s after init (4.4 s from launch) | 2.5 s after init (3.0 s from launch) |
+| First answer on `51df86f73`, ArchKeel repository | 31.8 s after init (32.2 s from launch) | 4.0 s after init (4.4 s from launch) | 2.5 s after init (3.0 s from launch) |
 | Languages | Rust, TypeScript, Python, Dart | 165, from its [README](https://github.com/DeusData/codebase-memory-mcp) | Over 40 through language servers, from its [README](https://github.com/oraios/serena) |
 | License | MIT | MIT | GPL-3.0-or-later |
 
-ArchKeel is fastest on warm Q1–Q4 queries after `#2906` cached session freshness for 2 s and `#2917`
-indexed declaration lines in `code_search`. It is still slowest on cold start for `Self`, because each
-new session builds fresh snapshots. It is the only server that answers "may this module use that one?"
+At `51df86f73`, ArchKeel was fastest on warm Q1–Q4 queries after `#2906` cached session freshness for 2 s and `#2917`
+indexed declaration lines in `code_search`. It was slowest on cold start for `Self` because each
+new session built fresh snapshots. It is the only server that answers "may this module use that one?"
 and turns missing evidence into `UNKNOWN`. Serena finds the most complete reference lists because it
 asks a language server.
 
