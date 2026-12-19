@@ -58,7 +58,14 @@ def compact_finding(row: Row, row_id: str) -> Row:
 
 def finding_detail(db: sqlite3.Connection, snapshot: str, row_id: str, cursor: str) -> Row:
     """Return one part of the JSON encoding of the complete projected finding."""
-    stored = db.execute("SELECT body FROM violation WHERE id=?", (row_id,)).fetchone()
+    is_slim = (
+        db.execute(
+            "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='snapshot_meta'"
+        ).fetchone()
+        is not None
+    )
+    col = "body_json" if is_slim else "body"
+    stored = db.execute(f"SELECT {col} FROM violation WHERE id=?", (row_id,)).fetchone()
     if stored is None:
         raise ValueError("unknown finding detail row")
     text = json.dumps(present_finding(db, json.loads(stored[0])))

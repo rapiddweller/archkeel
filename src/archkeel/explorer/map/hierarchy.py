@@ -18,6 +18,7 @@ from .nodes import (
     map_node,
     structural_kind,
 )
+from .slim import SLIM_ELEMENT_COLS, element_body_json, is_slim, read_map_node
 
 
 def hierarchy_groups(
@@ -30,12 +31,9 @@ def hierarchy_groups(
         key = pending.pop()
         if key == parent or key in groups:
             continue
-        row = db.execute(
-            "SELECT body FROM element WHERE id=? AND kind='component'", (key,)
-        ).fetchone()
-        if row is None:
+        group = read_map_node(db, key)
+        if group is None or group["kind"] is not StructuralKind.COMPONENT:
             continue
-        group = map_node(row[0])
         groups[key] = group
         pending.append(group["parent"])
     owners: dict[str, list[tuple[MapNode, PurePosixPath]]] = {}
@@ -257,23 +255,25 @@ def scope_id(db: sqlite3.Connection, parent: str) -> tuple[StructuralKind, str, 
     return kind, owner, name
 
 
-def _scope_query(kind: StructuralKind, owner: str, name: str) -> tuple[str, tuple[str, ...]]:
+def _scope_query(
+    kind: StructuralKind, owner: str, name: str, *, slim: bool = False
+) -> tuple[str, tuple[str, ...]]:
+    ecols = SLIM_ELEMENT_COLS if slim else "id,kind,body"
+    path_expr = "path" if slim else "json_extract(body,'$.path')"
+    layer_expr = "layer" if slim else "json_extract(body,'$.layer')"
     if kind is StructuralKind.DIRECTORY:
         path = PurePosixPath(name)
         if not name or path.is_absolute() or ".." in path.parts:
             raise ValueError("unknown map parent")
         prefix = path.as_posix().rstrip("/") + "/"
         return (
-            "SELECT id,kind,body FROM element WHERE parent=? AND kind='module' "
-            "AND substr(json_extract(body,'$.path'),1,length(?))=?",
+            f"SELECT {ecols} FROM element WHERE parent=? AND kind='module' "
+            f"AND substr({path_expr},1,length(?))=?",
             (owner, prefix, prefix),
         )
     params: tuple[str, ...]
     if kind is StructuralKind.LAYER:
-        seed = (
-            "SELECT id FROM element WHERE parent=? AND kind='component' "
-            "AND json_extract(body,'$.layer')=?"
-        )
+        seed = f"SELECT id FROM element WHERE parent=? AND kind='component' AND {layer_expr}=?"
         params = (owner, name)
     else:
         seed = "SELECT ?"
@@ -281,7 +281,7 @@ def _scope_query(kind: StructuralKind, owner: str, name: str) -> tuple[str, tupl
     return (
         "WITH RECURSIVE scope(id) AS (" + seed + " UNION SELECT element.id FROM element "
         "JOIN scope ON element.parent=scope.id WHERE element.kind IN ('part','component')) "
-        "SELECT id,kind,body FROM element WHERE kind IN ('module','component') AND id!=? "
+        f"SELECT {ecols} FROM element WHERE kind IN ('module','component') AND id!=? "
         "AND (id IN (SELECT id FROM scope) OR parent IN (SELECT id FROM scope))",
         (*params, owner),
     )
@@ -343,8 +343,9 @@ def _module_count(item: MapNode) -> int:
 
 def directory_chain(db: sqlite3.Connection, owner: str, folder: str) -> list[MapNode]:
     """Return ordered directory breadcrumb nodes from `owner`'s common package root to `folder`."""
+    path_expr = "path" if is_slim(db) else "json_extract(body,'$.path')"
     rows = db.execute(
-        "SELECT json_extract(body,'$.path') FROM element WHERE parent=? AND kind='module'", (owner,)
+        f"SELECT {path_expr} FROM element WHERE parent=? AND kind='module'", (owner,)
     ).fetchall()
     paths = [PurePosixPath(r[0]).parent for r in rows if isinstance(r[0], str)]
     common = list(paths[0].parts) if paths else []
@@ -383,11 +384,15 @@ def module_hierarchy(
     narrowed = range_scope(parent)
     root = narrowed[0] if narrowed else parent
     kind, owner, name = scope_id(db, root)
-    base, params = _scope_query(kind, owner, name)
-    scoped = [
-        map_node(row[0])
-        for row in db.execute("SELECT body FROM (" + base + ") ORDER BY id", params)
-    ]
+    slim = is_slim(db)
+    base, params = _scope_query(kind, owner, name, slim=slim)
+    if slim:
+        sql = f"SELECT {SLIM_ELEMENT_COLS} FROM ({base}) ORDER BY id"
+        scoped = [map_node(element_body_json(db, r)) for r in db.execute(sql, params)]
+    else:
+        scoped = [
+            map_node(r[0]) for r in db.execute(f"SELECT body FROM ({base}) ORDER BY id", params)
+        ]
     if kind is not StructuralKind.COMPONENT and not scoped:
         raise ValueError("unknown map parent")
     parents = {item["parent"] for item in scoped}

@@ -20,6 +20,7 @@ from ..records.rows import (
     site_locations,
 )
 from ..verification.finding import dict_list, str_list
+from .slim import hydrate_slim_site_relation, is_slim
 
 
 class _InterfaceEvidence(TypedDict):
@@ -96,14 +97,16 @@ def _interface_evidence(
                 if definition_id and definition not in (definition_id, None):
                     continue
                 # A reference without snapshot source bytes cannot be opened reliably.
-                if (
-                    source
-                    and not db.execute(
-                        "SELECT 1 FROM location WHERE id=? AND digest IS NOT NULL AND digest != ''",
-                        (source,),
-                    ).fetchone()
-                ):
-                    source = None
+                if source:
+                    loc_sql = (
+                        "SELECT 1 FROM location l JOIN source_file sf ON sf.file_id=l.file_id "
+                        "WHERE l.ref_id=? AND sf.digest IS NOT NULL AND sf.digest != ''"
+                        if is_slim(db)
+                        else "SELECT 1 FROM location WHERE id=? AND digest IS NOT NULL "
+                        "AND digest != ''"
+                    )
+                    if not db.execute(loc_sql, (source,)).fetchone():
+                        source = None
                 result.append(
                     {
                         "provider": component_id,
@@ -174,8 +177,26 @@ def _site_rows(
     direction: Direction | None,
     scope_only: bool,
 ) -> list[tuple[str, str | None, str | None, str, str]]:
+    slim = is_slim(db)
     ep_clauses, ep_qp = _endpoint_clauses(c_owned, p_owned, k_owned, direction, scope_only, True)
     where = " AND ".join([f"kind IN ({','.join('?' * len(_SITE_KINDS))})", *ep_clauses])
+    if slim:
+        rcols = (
+            "id,source,target,kind,part,resolution,fact_id,edge_id,count,evidence_count,"
+            "origin_incomplete,source_name,target_name,body"
+        )
+        raw_rows = db.execute(
+            f"SELECT {rcols} FROM relation WHERE {where} ORDER BY id",
+            [*_SITE_KINDS, *ep_qp],
+        ).fetchall()
+        if raw_rows:
+            return [hydrate_slim_site_relation(db, r) for r in raw_rows]
+        imp_ep, imp_qp = _endpoint_clauses(c_owned, p_owned, k_owned, direction, scope_only, False)
+        imp_where = " AND ".join(["kind='import'", "source LIKE 'module:%'", *imp_ep])
+        raw_imp = db.execute(
+            f"SELECT {rcols} FROM relation WHERE {imp_where} ORDER BY id", imp_qp
+        ).fetchall()
+        return [hydrate_slim_site_relation(db, r) for r in raw_imp]
     rows = db.execute(
         f"SELECT id,source,target,kind,body FROM relation WHERE {where} ORDER BY id",
         [*_SITE_KINDS, *ep_qp],
@@ -242,10 +263,12 @@ def _collect_sites(
     direction: Direction | None,
     scope_only: bool,
 ) -> ReviewSites:
+    slim = is_slim(db)
+    epath = "path" if slim else "json_extract(body,'$.path')"
+    epart = "part" if slim else "json_extract(body,'$.part')"
+    elang = "language" if slim else "json_extract(body,'$.language')"
     mod_rows = db.execute(
-        "SELECT id,name,parent,json_extract(body,'$.path'),json_extract(body,'$.part'),"
-        "json_extract(body,'$.language') "
-        "FROM element WHERE kind='module'"
+        f"SELECT id,name,parent,{epath},{epart},{elang} FROM element WHERE kind='module'"
     ).fetchall()
     module_paths = {str(mid): path for mid, _, _, path, _, _ in mod_rows}
     module_ids = set(module_paths)
@@ -404,12 +427,12 @@ def _written_accesses(
     findings: list[Row],
 ) -> tuple[list[Row], list[Row]]:
     """Keep Eval sites without a topology relation, including field references."""
-    rules = {
-        rule
-        for (rule,) in db.execute(
-            "SELECT id FROM rule_verdict WHERE json_extract(body,'$.kind')='complete_requires'"
-        )
-    }
+    rv_sql = (
+        "SELECT id FROM rule_verdict WHERE kind='complete_requires'"
+        if is_slim(db)
+        else "SELECT id FROM rule_verdict WHERE json_extract(body,'$.kind')='complete_requires'"
+    )
+    rules = {rule for (rule,) in db.execute(rv_sql)}
     imports: list[Row] = []
     remaining: list[Row] = []
     for site in observed.accesses:

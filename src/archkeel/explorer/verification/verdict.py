@@ -38,6 +38,13 @@ from .finding import (
 )
 from .finding_pages import compact_finding, finding_detail
 from .rule_causes import with_causes
+from .slim import (
+    body_column,
+    is_slim,
+    slim_presentation,
+    slim_saved_identity,
+    slim_stored_verdict,
+)
 
 _TEXT_CHARS = 300
 NO_VERDICT = "this snapshot holds no contract verdict; scan again with a contract"
@@ -175,11 +182,7 @@ def snapshot_freshness(
         if has_table(db, "source")
         else []
     )
-    saved = (
-        db.execute("SELECT revision,source,contract FROM snapshot").fetchone()
-        if has_table(db, "snapshot")
-        else None
-    )
+    saved = slim_saved_identity(db)
     if current is None or saved is None or not all(saved):
         return {
             "freshness": Freshness.UNKNOWN,
@@ -214,6 +217,8 @@ def _count(
 
 def stored_verdict(db: sqlite3.Connection) -> tuple[str, int, int, int, str | None] | None:
     """Read the stored verdict when one exists."""
+    if is_slim(db):
+        return slim_stored_verdict(db)
     # A snapshot of an older format has no table, and an observed scan has no row.
     if not has_table(db, "verdict"):
         return None
@@ -247,11 +252,13 @@ def _scope(db: sqlite3.Connection) -> Row:
 
 
 def _presentation(db: sqlite3.Connection, status: str) -> Row:
+    if is_slim(db):
+        return slim_presentation(db, status, _NO_PREMISES)
     if has_table(db, "verdict_view"):
         row = db.execute("SELECT body FROM verdict_view").fetchone()
         if row is not None:
             view: Row = json.loads(row[0])
-            return view | {"status": status}
+            return {**view, "status": status}
     return {"status": status, "label": None, "premise_ids": None, "reason": _NO_PREMISES}
 
 
@@ -328,8 +335,9 @@ def _page(
     condition, params = where
     limit = number_arg(args, "limit", 25, 100)
     cursor = text_arg(args, "cursor", "")
+    col = body_column(db, table)
     fetched = db.execute(
-        f"SELECT id,body FROM {table} WHERE {condition} AND id>? ORDER BY id LIMIT ?",
+        f"SELECT id,{col} FROM {table} WHERE {condition} AND id>? ORDER BY id LIMIT ?",
         (*params, cursor, limit + 1),
     ).fetchall()
     total = _count(db, table, condition, params)
@@ -370,14 +378,15 @@ def _page(
     return bounded(header | {"items": items[:shown]} | continuation(shown))
 
 
-def finding_where(args: Row) -> tuple[str, tuple[str, ...]]:
+def finding_where(args: Row, *, body_col: str = "body") -> tuple[str, tuple[str, ...]]:
     """Build SQL WHERE clause and bound params for canonical finding filters."""
     condition, params = "1=1", tuple[str, ...]()
     if rule := text_arg(args, "rule", ""):
         condition, params = condition + " AND rule=?", (*params, rule)
     if component := text_arg(args, "component", ""):
         condition += (
-            " AND EXISTS (SELECT 1 FROM json_each(violation.body,'$.components') WHERE value=?)"
+            f" AND EXISTS (SELECT 1 FROM json_each(violation.{body_col},'$.components') "
+            "WHERE value=?)"
         )
         params = (*params, component)
     # A missing endpoint in one exact group is SQL NULL. In a search it is a wildcard.
@@ -388,7 +397,7 @@ def finding_where(args: Row) -> tuple[str, tuple[str, ...]]:
             "invalid match: expected pair_cause or pair_binding on individual findings"
         )
     if match == FindingGroup.PAIR_BINDING:
-        condition += " AND json_extract(violation.body,'$.observed_binding') IS "
+        condition += f" AND json_extract(violation.{body_col},'$.observed_binding') IS "
         if FindingFilter.BINDING in args:
             condition += "?"
             params = (*params, text_arg(args, FindingFilter.BINDING))
@@ -397,14 +406,14 @@ def finding_where(args: Row) -> tuple[str, tuple[str, ...]]:
     elif FindingFilter.BINDING in args:
         raise ValueError("observed_binding requires match=pair_binding")
     for key, field in (("consumer", "source_component"), ("provider", "target_component")):
-        column = f"json_extract(violation.body,'$.{field}')"
+        column = f"json_extract(violation.{body_col},'$.{field}')"
         if exact and key not in args:
             condition += f" AND {column} IS NULL"
         elif (value := text_arg(args, key, "")) or exact:
             condition += f" AND {column}=?"
             params = (*params, value)
     if (cause := text_arg(args, "cause", None if exact else "")) or exact:
-        condition += " AND coalesce(json_extract(violation.body,'$.cause'),'')=?"
+        condition += f" AND coalesce(json_extract(violation.{body_col},'$.cause'),'')=?"
         params = (*params, cause)
     return condition, params
 
@@ -415,7 +424,7 @@ def read_findings(
     """Read a page of findings from the snapshot."""
     if detail_row := text_arg(args, "detail_row", ""):
         return finding_detail(db, snap, detail_row, text_arg(args, "detail_cursor", ""))
-    where = finding_where(args)
+    where = finding_where(args, body_col=body_column(db, "violation"))
     if has_table(db, "rule_verdict"):
         require_rule(db, text_arg(args, "rule", ""))
     require_component(db, text_arg(args, "component", ""))
@@ -438,6 +447,9 @@ def read_findings(
 
 def _scan_premise(db: _Db) -> str | None:
     """The premise of the scan that made the snapshot; `None` for a snapshot that holds no frame."""
+    if is_slim(db):
+        row = db.execute("SELECT premise FROM verification_summary LIMIT 1").fetchone()
+        return None if row is None else str(row[0] or "")
     if not has_table(db, "frame"):
         return None
     stored = db.execute("SELECT json_extract(document,'$.premise') FROM frame").fetchone()

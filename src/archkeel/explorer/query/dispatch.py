@@ -70,6 +70,14 @@ from ..verification.verdict import (
 )
 from .projections import ProjectionCache, SnapshotProjections
 from .proposals import proposals
+from .slim import (
+    apply_target_declarations,
+    attach_store_layers,
+    fetch_page_rows,
+    format_relation_display_names,
+    open_analysis_context,
+    read_cursor_identity,
+)
 
 _SCHEMA = (
     "CREATE TABLE element(id TEXT PRIMARY KEY,name TEXT,kind TEXT,parent TEXT,body TEXT)",
@@ -246,9 +254,40 @@ def query(
     if "snapshot" in args and text_arg(args, "snapshot") != path.stem:
         raise ValueError("snapshot changed; refresh the evidence")
     with open_snapshot(path) as db:
-        saved_root, coverage = db.execute("SELECT root,coverage FROM analysis").fetchone()
-        if Path(saved_root) != root.resolve():
-            raise ValueError("snapshot belongs to another repository")
+        slim, coverage = open_analysis_context(db, root)
+        out = _dispatch(
+            db,
+            path,
+            root,
+            operation,
+            args,
+            coverage,
+            slim=slim,
+            current=current,
+            digests=digests,
+            fingerprint=fingerprint,
+            map_pages=map_pages,
+            verification_cache=verification_cache,
+        )
+        return attach_store_layers(out, slim=slim)
+
+
+def _dispatch(
+    db: sqlite3.Connection,
+    path: Path,
+    root: Path,
+    operation: str,
+    args: Row,
+    coverage: str | None,
+    *,
+    slim: bool,
+    current: SnapshotIdentity | None,
+    digests: Mapping[str, str] | None,
+    fingerprint: Callable[[], FingerprintResult] | None,
+    map_pages: MapScopePages | None,
+    verification_cache: ProjectionCache | None,
+) -> Row:
+    if True:
         artifact = read_artifact(db)
         is_target = artifact["kind"] is ArtifactKind.TARGET
         try:
@@ -299,7 +338,7 @@ def query(
                 "snapshot": path.stem,
                 **projections.engineering.atlas(
                     db,
-                    json.loads(coverage),
+                    json.loads(coverage) if coverage else {},
                     projections.verification(db).published
                     if artifact["kind"] is ArtifactKind.VERIFICATION
                     else None,
@@ -342,8 +381,10 @@ def query(
             return dict(proposals(db, root, path.stem, current))
         result = {"snapshot": path.stem, "coverage": json.loads(coverage) if coverage else None}
         if op is _Operation.OVERVIEW:
-            result["artifact"] = artifact
-            result["identity"] = projections.identity(lambda: snapshot_identity(db, artifact))
+            result.update(
+                artifact=artifact,
+                identity=projections.identity(lambda: snapshot_identity(db, artifact)),
+            )
             if is_target:
                 target_overview(db, args, result)
         if op is _Operation.CONTAINING_MODULE:
@@ -371,25 +412,8 @@ def query(
                 measured=not is_target,
                 hide_tests=hide_tests,
             )
-            if (
-                is_target
-                and db.execute(
-                    "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='declared_uml'"
-                ).fetchone()
-            ):
-                # AD-3419: `declared_uml` is omittable only, so a contract with no UML omits it.
-                uml = json.loads(db.execute("SELECT body FROM declared_uml").fetchone()[0])
-                if uml is not None:
-                    scene["declared_uml"] = uml
-            if (
-                is_target
-                and db.execute(
-                    "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='declared_hold'"
-                ).fetchone()
-            ):
-                scene["declared_hold"] = [
-                    json.loads(body) for (body,) in db.execute("SELECT body FROM declared_hold")
-                ]
+            if is_target:
+                apply_target_declarations(db, scene, slim=slim)
             return result | scene
         if op is _Operation.SOURCE:
             return {**result, **source_excerpt(db, root, args)}
@@ -416,75 +440,52 @@ def query(
             else:
                 where, params = map_search(db, text_arg(args, "text"), text_arg(args, "parent", ""))
         elif op is _Operation.RELATIONS:
-            direction = text_arg(args, "direction", "both")
             elem = text_arg(args, "element")
             element_status = read_element_status(db, elem)
             result["element_status"] = element_status.value
             if args.get("scope") == "unlinked_calls":
-                where, params = (
+                scope_w, params = (
                     call_scope(db, elem) if element_status is ElementStatus.KNOWN else ("0", [])
                 )
-                where = "kind='call' AND target IS NULL AND " + where
+                where = "kind='call' AND target IS NULL AND " + scope_w
             else:
                 try:
-                    selected_direction = Direction(direction)
+                    sel = Direction(text_arg(args, "direction", "both"))
                 except ValueError:
                     raise ValueError("invalid direction") from None
-                if selected_direction is Direction.BOTH:
-                    where, params = "(source=? OR target=?)", [elem, elem]
-                else:
-                    where = "target=?" if selected_direction is Direction.INBOUND else "source=?"
-                    params = [elem]
+                where, params = (
+                    ("(source=? OR target=?)", [elem, elem])
+                    if sel is Direction.BOTH
+                    else ("target=?" if sel is Direction.INBOUND else "source=?", [elem])
+                )
             if "kind" in args:
-                where += " AND kind=?"
-                params.append(text_arg(args, "kind"))
+                where, params = where + " AND kind=?", [*params, text_arg(args, "kind")]
         else:
             raise ValueError("unknown operation")
         table = "relation" if op is _Operation.RELATIONS else "element"
         limit = number_arg(args, "limit", 50, 200)
         cursor = text_arg(args, "cursor", "")
         prefix = ""
+        search_term: str | None = None
         if op is _Operation.SEARCH and "id" not in args:
-            term = text_arg(args, "text")
-            identity = tuple(db.execute("SELECT revision,source,contract FROM snapshot").fetchone())
+            search_term = text_arg(args, "text")
+            identity = read_cursor_identity(db, slim=slim)
             prefix = (
-                cursor_scope(path.stem, op.value, identity, term, args.get("parent"), hide_tests)
+                cursor_scope(
+                    path.stem, op.value, identity, search_term, args.get("parent"), hide_tests
+                )
                 + ":"
             )
             if cursor:
                 if not cursor.startswith(prefix) or cursor == prefix:
                     raise ValueError("stale or invalid search cursor")
                 cursor = cursor[len(prefix) :]
-            # Include the anchor to distinguish a missing row from the end of the result.
-            rows = db.execute(
-                "WITH ranked AS NOT MATERIALIZED ("
-                "SELECT id,body,CASE WHEN name=? OR json_extract(body,'$.display_name')=? "
-                "THEN 0 WHEN lower(name)=lower(?) OR "
-                "lower(json_extract(body,'$.display_name'))=lower(?) THEN 1 ELSE 2 END "
-                "AS priority FROM element WHERE "
-                f"{where}) SELECT id,body FROM ranked "
-                "WHERE ?='' OR (priority,id) >= ((SELECT priority FROM ranked WHERE id=?),?) "
-                "ORDER BY priority,id LIMIT ?",
-                (term, term, term, term, *params, cursor, cursor, cursor, limit + 1 + bool(cursor)),
-            ).fetchall()
-            if cursor:
-                if not rows or rows[0][0] != cursor:
-                    raise ValueError("stale or invalid search cursor")
-                rows = rows[1:]
-        else:
-            rows = db.execute(
-                f"SELECT id,body FROM {table} WHERE {where} AND id>? ORDER BY id LIMIT ?",
-                (*params, cursor, limit + 1),
-            ).fetchall()
-        items = [json.loads(r[1]) for r in rows[:limit]]
+        items, row_ids = fetch_page_rows(
+            db, table, where, params, cursor, limit, slim=slim, search_term=search_term
+        )
+        rows = [(rid,) for rid in row_ids]
         if op is _Operation.RELATIONS:
-            for item in items:
-                for key, display_key in (
-                    ("source_name", "source_display_name"),
-                    ("target_name", "target_display_name"),
-                ):
-                    if isinstance(text := item.get(key), str):
-                        item[display_key] = readable(text)
+            format_relation_display_names(items, readable)
         else:
             decorate_elements(db, items)
             if is_target:

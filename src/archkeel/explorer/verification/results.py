@@ -30,6 +30,7 @@ from .projection import (
     result_slots,
     target_row,
 )
+from .slim import body_column, is_slim, load_window_document
 from .verdict import (
     NO_VERDICT,
     Freshness,
@@ -242,17 +243,20 @@ def read_windows(
     draft = args.get("draft_own_state") is True
     if draft:
         require_window_cursor(cursor)
-    stored = db.execute(
-        """SELECT (SELECT json_group_object(key,value) FROM json_each(document)
-                   WHERE key='windows' OR CASE WHEN ? THEN key='window_inventory'
-                   ELSE key IN ('rules','rule_windows','locations','collection_gaps',
-                                'coverage','premises','rust_indirect_calls') END)
-           FROM frame WHERE json_type(document)='object'""",
-        (draft,),
-    ).fetchone()
-    if stored is None:
-        raise ValueError("missing window frame")
-    document = record_object(json.loads(stored[0]))
+    if is_slim(db):
+        document = load_window_document(db, draft=draft)
+    else:
+        stored = db.execute(
+            """SELECT (SELECT json_group_object(key,value) FROM json_each(document)
+                       WHERE key='windows' OR CASE WHEN ? THEN key='window_inventory'
+                       ELSE key IN ('rules','rule_windows','locations','collection_gaps',
+                                    'coverage','premises','rust_indirect_calls') END)
+               FROM frame WHERE json_type(document)='object'""",
+            (draft,),
+        ).fetchone()
+        if stored is None:
+            raise ValueError("missing window frame")
+        document = record_object(json.loads(stored[0]))
     freshness = snapshot_freshness(db, root, current, digests)
     if draft:
         render, remaining = class_page(document, component, cursor, result | freshness)
@@ -327,8 +331,9 @@ def grouped_findings(
     except ValueError:
         raise ValueError("invalid group_by: expected pair_cause or pair_binding") from None
     by_binding = group_by is FindingGroup.PAIR_BINDING
-    binding = "json_extract(body,'$.observed_binding')" if by_binding else "NULL"
-    condition, params = finding_where(args)
+    bcol = body_column(db, "violation")
+    binding = f"json_extract({bcol},'$.observed_binding')" if by_binding else "NULL"
+    condition, params = finding_where(args, body_col=bcol)
     limit, cursor = number_arg(args, "limit", 25, 100), text_arg(args, "cursor", "")
     scope = cursor_scope(
         snap,
@@ -340,10 +345,10 @@ def grouped_findings(
         group_by,
     )
     groups = db.execute(
-        "WITH sites AS (SELECT id,json_extract(body,'$.id') AS finding,"
-        "json_extract(body,'$.source_component') AS consumer,"
-        "json_extract(body,'$.target_component') AS provider,"
-        "coalesce(json_extract(body,'$.cause'),'') AS cause,"
+        f"WITH sites AS (SELECT id,json_extract({bcol},'$.id') AS finding,"
+        f"json_extract({bcol},'$.source_component') AS consumer,"
+        f"json_extract({bcol},'$.target_component') AS provider,"
+        f"coalesce(json_extract({bcol},'$.cause'),'') AS cause,"
         f"{binding} AS observed,rule FROM violation WHERE {condition}),"
         "ranked AS (SELECT *,row_number() OVER (PARTITION BY consumer,provider,cause,observed "
         "ORDER BY id) AS position FROM sites) "
@@ -408,28 +413,29 @@ def scoped_gaps(
     """Query indexed `gap` rows matching scoped sites, modules, or components."""
     if not has_table(db, "gap"):
         return []
+    bcol = body_column(db, "gap")
     clauses, params = list[str](), list[str]()
     if site_ev_ids:
         clauses.append(
-            "EXISTS (SELECT 1 FROM json_each(body,'$.evidence_ids') "
+            f"EXISTS (SELECT 1 FROM json_each({bcol},'$.evidence_ids') "
             "WHERE value IN (SELECT value FROM json_each(?)))"
         )
         params.append(json.dumps(sorted(site_ev_ids)))
     if owned_modules:
         clauses.append(
-            "EXISTS (SELECT 1 FROM json_each(body,'$.subjects') "
+            f"EXISTS (SELECT 1 FROM json_each({bcol},'$.subjects') "
             "WHERE value IN (SELECT value FROM json_each(?)))"
         )
         params.append(json.dumps(sorted(owned_modules)))
     if not clauses:
         for name in (component, consumer):
             if name:
-                clauses.append("json_extract(body,'$.subject') LIKE ?")
+                clauses.append(f"json_extract({bcol},'$.subject') LIKE ?")
                 params.append(f"%{name}%")
     if not clauses and not (component or consumer):
         clauses.append("1=1")
     if not clauses:
         return []
     # Every matching gap can affect a site. Limit the reply only after classification.
-    rows = db.execute(f"SELECT id,body FROM gap WHERE {' OR '.join(clauses)} ORDER BY id", params)
+    rows = db.execute(f"SELECT id,{bcol} FROM gap WHERE {' OR '.join(clauses)} ORDER BY id", params)
     return [json.loads(raw) | {"gap_row_id": str(gid)} for gid, raw in rows]

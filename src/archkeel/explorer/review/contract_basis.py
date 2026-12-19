@@ -17,6 +17,7 @@ from ..records.rows import ArtifactKind, has_table, record_object, row_iter, str
 from ..snapshot.store import SnapshotIdentity
 from ..verification.finding import with_source_references
 from .identity import review_identity
+from .slim import is_slim, load_slim_contract_frame
 
 _SYMBOL_PREMISES = frozenset({"exact_source", "external_user"})
 # Rule-wide rows belong to no component. A component filter keeps them: they prove that the rule
@@ -213,14 +214,16 @@ def _windows(frame: Row, owners: dict[str, str]) -> Iterator[Row]:
 
 def _finding_ids(db: sqlite3.Connection, rule: str, declaration: str, scope: set[str]) -> list[str]:
     # Read locations only for the requested page.
+    slim = is_slim(db)
+    vcol = "body_json" if slim else "body"
     components = [key for key in scope if key.startswith("component:")]
     rows = db.execute(
-        """SELECT id FROM violation
-           WHERE json_extract(body,'$.contract_declaration') IS NOT NULL
+        f"""SELECT id FROM violation
+           WHERE json_extract({vcol},'$.contract_declaration') IS NOT NULL
              AND (:rule='' OR rule=:rule)
-             AND (:key='' OR json_extract(body,'$.contract_declaration')=:key)
+             AND (:key='' OR json_extract({vcol},'$.contract_declaration')=:key)
              AND (:all_components OR EXISTS (
-                 SELECT 1 FROM json_each(violation.body,'$.components')
+                 SELECT 1 FROM json_each(violation.{vcol},'$.components')
                  WHERE 'component:' || value IN (SELECT value FROM json_each(:scope))))
            ORDER BY id""",
         {
@@ -234,9 +237,10 @@ def _finding_ids(db: sqlite3.Connection, rule: str, declaration: str, scope: set
 
 
 def _finding_links(db: sqlite3.Connection, ids: list[str]) -> Iterator[Row]:
+    vcol = "body_json" if is_slim(db) else "body"
     for rule, key, source, target, cause, places, subject in db.execute(
-        """SELECT rule,body->>'contract_declaration',body->>'source_component',
-                  body->>'target',body->>'cause',body->'locations',body->>'id'
+        f"""SELECT rule,{vcol}->>'contract_declaration',{vcol}->>'source_component',
+                  {vcol}->>'target',{vcol}->>'cause',{vcol}->'locations',{vcol}->>'id'
            FROM violation WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id""",
         (json.dumps(ids),),
     ):
@@ -275,8 +279,11 @@ def contract_basis(
     require_component(db, component)
     limit = number_arg(args, "limit", 8, 25)
     identity, docs = review_identity(db, root, snapshot, kind, current, digests, selected=True)
+    slim = is_slim(db)
     frame: Row = {}
-    if kind is ArtifactKind.VERIFICATION and has_table(db, "frame"):
+    if kind is ArtifactKind.VERIFICATION and slim:
+        frame = load_slim_contract_frame(db, all_links=not engineering_only)
+    elif kind is ArtifactKind.VERIFICATION and has_table(db, "frame"):
         row = db.execute(
             """SELECT json_object('premises',document->'premises',
                'engineering',document->'engineering',
@@ -299,10 +306,11 @@ def contract_basis(
             frame = json.loads(row[0])
     if (hold := frame.get("engineering_unavailable")) is not None:
         identity["engineering_unavailable"] = hold
+    epath = "path" if slim else "json_extract(body,'$.path')"
     owners = {
         path: parent.removeprefix("component:")
         for path, parent in db.execute(
-            """SELECT json_extract(body,'$.path') AS path,parent FROM element
+            f"""SELECT {epath} AS path,parent FROM element
                WHERE kind='module' GROUP BY path HAVING count(DISTINCT parent)=1"""
         )
         if parent.startswith("component:")
@@ -324,11 +332,18 @@ def contract_basis(
         )
         if kind is ArtifactKind.VERIFICATION:
             ids = _finding_ids(db, rule, declaration, scope)
-            for source, key, check in db.execute(
-                """SELECT DISTINCT source_component,json_extract(body,'$.contract_declaration'),
+            ac_sql = (
+                """SELECT DISTINCT source_component, contract_declaration, rule
+                   FROM access_conformance WHERE contract_declaration IS NOT NULL
+                   ORDER BY 1,2,3"""
+                if slim
+                else """SELECT DISTINCT source_component,
+                          json_extract(body,'$.contract_declaration'),
                           json_extract(body,'$.rule') FROM access_conformance
-                   WHERE json_extract(body,'$.contract_declaration') IS NOT NULL ORDER BY 1,2,3"""
-            ):
+                   WHERE json_extract(body,'$.contract_declaration') IS NOT NULL
+                   ORDER BY 1,2,3"""
+            )
+            for source, key, check in db.execute(ac_sql):
                 links.append(
                     {"kind": "access", "component": source, "declaration": key, "rule": check}
                 )

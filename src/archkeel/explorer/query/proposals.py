@@ -209,8 +209,19 @@ def proposals(
         return _empty(
             stem, "refused", "invalid", "the sidecar is nested or large beyond the reader"
         )
-    row = db.execute("SELECT revision,contract,source FROM snapshot").fetchone()
-    served = SnapshotIdentity(row["revision"], row["contract"], row["source"]) if row else None
+    if db.execute(
+        "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='snapshot_meta'"
+    ).fetchone():
+        row = db.execute(
+            "SELECT built_at_head, contract_revision, decision_key, evidence_key "
+            "FROM snapshot_meta WHERE complete=1"
+        ).fetchone()
+        served = (
+            SnapshotIdentity(str(row[0] or ""), str(row[1] or row[2]), str(row[3])) if row else None
+        )
+    else:
+        row = db.execute("SELECT revision,contract,source FROM snapshot").fetchone()
+        served = SnapshotIdentity(row["revision"], row["contract"], row["source"]) if row else None
     if served != recorded:
         detail = "the sidecar was measured on another identity than this snapshot"
         return _empty(stem, "refused", "identity_mismatch", detail, recorded)

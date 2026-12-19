@@ -5,12 +5,20 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from typing import Any, NamedTuple, cast
 
+from ...exchange.core_evidence import Location
 from ...exchange.core_json import as_object
-from ...exchange.core_topology import TargetHold, TargetHolds, frame_topology
+from ...exchange.core_topology import (
+    TargetEvidence,
+    TargetHold,
+    TargetHolds,
+    frame_topology,
+)
 from ..records.locations import Row, indexed_location_reference
+from ..records.rows import has_table
 
 
 class VerificationProjection(NamedTuple):
@@ -21,13 +29,59 @@ class VerificationProjection(NamedTuple):
     holds: TargetHolds | None
 
 
-def read_target_holds(document: Row) -> TargetHolds | None:
-    """Use the frame reader to qualify each native hold and its evidence."""
+def read_target_holds(document: Row | sqlite3.Connection) -> TargetHolds | None:
+    """Read target holds from a slim DB connection or legacy frame document."""
+    if isinstance(document, sqlite3.Connection):
+        return read_target_holds_from_db(document)
     raw = document.get("topology")
     if not isinstance(raw, dict) or raw.get("target_holds") is None:
         return None
     topology = frame_topology(document, as_object(document.get("rules", {}), "rules"))
     return topology.target_holds if topology else None
+
+
+def read_target_holds_from_db(db: sqlite3.Connection) -> TargetHolds | None:
+    """Read typed `topology_target_hold` rows directly without decoding a frame blob."""
+    if not has_table(db, "topology_target_hold"):
+        return None
+    rows = db.execute(
+        "SELECT fact_id, source, part, evidence_total, evidence_truncated, evidence_json "
+        "FROM topology_target_hold ORDER BY seq"
+    ).fetchall()
+    if not rows:
+        return None
+    items: list[TargetHold] = []
+    for fact_id, source, part, total, truncated, raw_ev in rows:
+        ev_items: list[TargetEvidence] = []
+        for entry in json.loads(raw_ev):
+            if not isinstance(entry, dict):
+                continue
+            loc_raw = entry.get("location")
+            loc = (
+                Location(str(loc_raw["path"]), int(loc_raw["line"]))
+                if isinstance(loc_raw, dict)
+                and isinstance(loc_raw.get("path"), str)
+                and type(loc_raw.get("line")) is int
+                else None
+            )
+            ev_items.append(
+                TargetEvidence(
+                    str(entry.get("id") or ""),
+                    entry.get("part") if isinstance(entry.get("part"), str) else None,
+                    loc,
+                )
+            )
+        items.append(
+            TargetHold(
+                str(fact_id),
+                str(source),
+                part if isinstance(part, str) else None,
+                tuple(ev_items),
+                int(total),
+                bool(truncated),
+            )
+        )
+    return TargetHolds(tuple(items), len(items), False)
 
 
 def target_row(db: sqlite3.Connection, hold: TargetHold) -> Row:

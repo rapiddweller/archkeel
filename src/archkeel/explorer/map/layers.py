@@ -16,7 +16,36 @@ def layer_orders(db: sqlite3.Connection) -> dict[str, list[str]]:
     A Verification stores them in the frame topology, for a part or for the system.
     A scope with two different orders has none: Studio never invents a rank.
     """
-    if db.execute(
+    has_meta = (
+        db.execute(
+            "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='snapshot_meta'"
+        ).fetchone()
+        is not None
+    )
+    if has_meta:
+        artifact_row = db.execute(
+            "SELECT artifact_kind FROM snapshot_meta WHERE complete=1"
+        ).fetchone()
+        if artifact_row is not None and artifact_row[0] == "target":
+            roots = db.execute(
+                "SELECT id FROM element WHERE kind='component' AND parent='system'"
+            ).fetchall()
+            if len(roots) != 1:
+                return {}
+            rows = db.execute(
+                "SELECT ?, declared_layers.seq, layer.value FROM declared_layers, "
+                "json_each(declared_layers.layers_json) AS layer "
+                "ORDER BY declared_layers.seq, layer.key",
+                (roots[0][0],),
+            )
+        else:
+            rows = db.execute(
+                "SELECT coalesce('part:' || declared_layers.part, 'system'), "
+                "declared_layers.seq, layer.value FROM declared_layers, "
+                "json_each(declared_layers.layers_json) AS layer "
+                "ORDER BY declared_layers.seq, layer.key"
+            )
+    elif db.execute(
         "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='declared_layers'"
     ).fetchone():
         roots = db.execute(

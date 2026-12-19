@@ -68,6 +68,20 @@ class ReviewRevision(NamedTuple):
     @classmethod
     def read(cls, db: sqlite3.Connection) -> ReviewRevision:
         """Keep missing fields unknown without loading the findings."""
+        if has_table(db, "snapshot_meta"):
+            meta = db.execute(
+                "SELECT contract_revision, built_at_head FROM snapshot_meta WHERE complete=1"
+            ).fetchone()
+            mode_row = (
+                db.execute("SELECT mode FROM verification_summary LIMIT 1").fetchone()
+                if has_table(db, "verification_summary")
+                else None
+            )
+            return cls(
+                meta[0] if meta and isinstance(meta[0], str) else None,
+                meta[1] if meta and isinstance(meta[1], str) else None,
+                mode_row[0] if mode_row and isinstance(mode_row[0], str) else None,
+            )
         if has_table(db, "frame") and (
             row := db.execute(
                 "SELECT json_extract(document,'$.verification.revision.contract_revision'),"
@@ -92,9 +106,14 @@ def review_identity(
 ) -> tuple[Row, dict[str, Row]]:
     """Use only the contract saved in the snapshot or its exact verified revision."""
     freshness = snapshot_freshness(db, root, current, digests)
-    snap_row = db.execute(
-        "SELECT revision,contract,source FROM snapshot WHERE complete=1"
-    ).fetchone()
+    snap_row = (
+        db.execute(
+            "SELECT built_at_head, contract_revision, evidence_key "
+            "FROM snapshot_meta WHERE complete=1"
+        ).fetchone()
+        if has_table(db, "snapshot_meta")
+        else db.execute("SELECT revision,contract,source FROM snapshot WHERE complete=1").fetchone()
+    )
     frame_rev, frame_head, frame_mode = revision or ReviewRevision.read(db)
     verified = kind == ArtifactKind.VERIFICATION
     evaluated_rev = frame_rev if verified else None

@@ -17,8 +17,36 @@ def component_catalog(
     by_id: dict[str, str] = {}
     by_name: dict[str, list[str]] = {}
     bodies: dict[str, Row] = {}
+    slim = (
+        db.execute(
+            "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='snapshot_meta'"
+        ).fetchone()
+        is not None
+    )
+    if slim:
+        rows = db.execute(
+            "SELECT id,name,parent,part,language,path,layer,ownership,body "
+            "FROM element WHERE kind='component'"
+        )
+        for cid, name, parent, part, lang, path, layer, ownership, raw in rows:
+            body: Row = json.loads(raw)
+            body.update(id=cid, name=name, kind="component", parent=parent)
+            for col, key in (
+                (part, "part"),
+                (lang, "language"),
+                (path, "path"),
+                (layer, "layer"),
+                (ownership, "ownership"),
+            ):
+                if col is not None:
+                    body[key] = col
+            cid_s, name_s = str(cid), str(name)
+            by_id[cid_s], bodies[cid_s] = name_s, body
+            by_name.setdefault(name_s, []).append(cid_s)
+            by_name.setdefault(cid_s, []).append(cid_s)
+        return by_id, by_name, bodies
     for cid, name, raw in db.execute("SELECT id,name,body FROM element WHERE kind='component'"):
-        body: Row = json.loads(raw)
+        body = json.loads(raw)
         cid_s, name_s = str(cid), str(name)
         by_id[cid_s], bodies[cid_s] = name_s, body
         by_name.setdefault(name_s, []).append(cid_s)
