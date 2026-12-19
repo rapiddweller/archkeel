@@ -102,7 +102,11 @@ pub fn snapshot_digests(
     });
     let git_head = head_res
         .map_err(|_| refused("git head", "git head check panicked"))?
-        .map_err(|why| refused("git head", why))?;
+        .map_err(|reason| Refusal {
+            kind: crate::refusal::RefusalKind::GitHeadUnavailable,
+            part: "git head",
+            reason,
+        })?;
     let dirty = dirty_res
         .map_err(|_| refused("dirty", "git status check panicked"))?
         .map_err(|why| refused("dirty", why))?;

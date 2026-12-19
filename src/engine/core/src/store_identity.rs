@@ -114,7 +114,14 @@ pub(crate) struct CheckIdentityResponse {
 pub(crate) fn answer(input: &[u8]) -> Result<CheckIdentityResponse, String> {
     let request: CheckIdentityRequest =
         serde_json::from_slice(input).map_err(|err| format!("invalid identity request: {err}"))?;
-    compute(&request).map_err(|err| err.to_string())
+    compute(&request).map_err(|err| match err {
+        Error::Refused(failure)
+            if failure.kind == archkeel_runner::RefusalKind::GitHeadUnavailable =>
+        {
+            "the Explorer needs a Git work tree with a commit".to_owned()
+        }
+        other => other.to_string(),
+    })
 }
 
 /// Fields of a nonempty change summary on the check-identity wire.

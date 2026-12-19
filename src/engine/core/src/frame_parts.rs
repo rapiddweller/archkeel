@@ -310,9 +310,10 @@ impl From<archkeel_runner::RefusalKind> for StopKind {
         use archkeel_runner::RefusalKind;
         match kind {
             RefusalKind::ParseWork => Self::ParseWorkLimit,
-            RefusalKind::Project | RefusalKind::Unsupported | RefusalKind::Contract => {
-                Self::Unsupported
-            }
+            RefusalKind::Project
+            | RefusalKind::Unsupported
+            | RefusalKind::Contract
+            | RefusalKind::GitHeadUnavailable => Self::Unsupported,
         }
     }
 }

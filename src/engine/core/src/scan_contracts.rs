@@ -325,7 +325,9 @@ fn try_merge_contract_scan(
 
 pub(crate) fn map_input_refusal(refusal: Refusal) -> Result<Preflight, Error> {
     match refusal.kind {
-        RefusalKind::Contract | RefusalKind::ParseWork => Err(Error::Refused(refusal)),
+        RefusalKind::Contract | RefusalKind::ParseWork | RefusalKind::GitHeadUnavailable => {
+            Err(Error::Refused(refusal))
+        }
         RefusalKind::Project | RefusalKind::Unsupported => Ok(Err(refusal)),
     }
 }
