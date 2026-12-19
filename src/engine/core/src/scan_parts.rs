@@ -10,6 +10,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::phase_timings::{StoreLayer, StoreTiming};
+
 use archkeel_contract::policy::NODE_FILE;
 use archkeel_facts::data::file_sizes::FileSizeInventory;
 use archkeel_runner::{
@@ -185,6 +187,10 @@ pub(crate) fn parts_evaluated(
     identity: &Identity<'_>,
     clock: Option<&PhaseClock>,
 ) -> Result<crate::dual_run::EvaluatedScan, crate::refusal::Error> {
+    let timing = StoreTiming::new(
+        clock.filter(|_| request.timings),
+        StoreLayer::BaseVerification,
+    );
     let preparing = clock.map(PhaseClock::now);
     let (usable, prepared) = prepare_system_parts(request, identity)
         .map_err(|reason| crate::refusal::Error::Request(format!("system: {reason}")))?;
@@ -197,6 +203,7 @@ pub(crate) fn parts_evaluated(
         let scanned = collector
             .collect(clock, request.explorer)
             .map_err(crate::refusal::Error::Refused)?;
+        timing.part(Some(&part_id), &scanned);
         prepare_total += scanned.prepared;
         producer_prepare_total += scanned.producer_prepared;
         collect_total += scanned.collected;

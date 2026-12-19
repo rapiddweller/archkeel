@@ -318,9 +318,7 @@ impl From<archkeel_runner::RefusalKind> for StopKind {
     }
 }
 
-#[path = "phase_timings.rs"]
-mod phase_timings;
-pub(crate) use phase_timings::Phases;
+pub(crate) use crate::phase_timings::Phases;
 
 #[cfg(test)]
 #[path = "../tests/unit/phases_tests.rs"]

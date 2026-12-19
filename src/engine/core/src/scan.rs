@@ -13,6 +13,8 @@
 
 use std::time::Duration;
 
+use crate::phase_timings::{StoreLayer, StoreTiming};
+
 #[cfg(test)]
 use serde_json::Value;
 
@@ -100,7 +102,7 @@ pub(crate) fn run_discovery_answered(
     identity: &Identity<'_>,
     clock: Option<&PhaseClock>,
 ) -> Result<Answered, crate::refusal::Error> {
-    discover(request, identity, clock)
+    discover(request, identity, clock, request.timings)
 }
 
 /// Read declared architecture or run collection as specified by the scan request.
@@ -176,7 +178,7 @@ fn of_request(
     clock: Option<&PhaseClock>,
 ) -> Result<Answered, crate::refusal::Error> {
     if matches!(mode, dual_run::RunMode::Discovery) && !(request.system && request.code_index) {
-        return discover(request, identity, clock);
+        return discover(request, identity, clock, false);
     }
     if request.system {
         return parts_run(request, identity, clock);
@@ -188,6 +190,7 @@ fn discover(
     request: &ScanRequest,
     identity: &Identity<'_>,
     clock: Option<&PhaseClock>,
+    store_timings: bool,
 ) -> Result<Answered, crate::refusal::Error> {
     let mut prepared = archkeel_runner::LanguagePrepared::prepare_discovery(
         identity,
@@ -210,6 +213,12 @@ fn discover(
     let result = prepared
         .collect(clock, request.explorer || request.code_index)
         .map_err(crate::refusal::Error::Refused)?;
+    if store_timings {
+        let timing = StoreTiming::new(clock, StoreLayer::BaseDiscovery);
+        for (part, scan) in &result.scans {
+            timing.part(result.scoped.then_some(part.as_str()), scan);
+        }
+    }
     dual_run::discovered(&result.scans, result.scoped, result.failures).map_err(Into::into)
 }
 

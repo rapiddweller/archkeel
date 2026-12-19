@@ -25,6 +25,7 @@ use archkeel_store::{
     ProbeOutcome, SnapshotMeta, StoreError, StoreIdentityCheck, StorePlan,
 };
 
+use crate::phase_timings::{StoreLayer, StorePhase, StoreTiming};
 use crate::scan::{ScanRequest, MAX_BYTES};
 use crate::store_identity::{compute_with_inventory, ComputedIdentity};
 
@@ -40,6 +41,7 @@ pub(crate) fn publish_code_layer(
     base_plan: &StorePlan,
     clock: &PhaseClock,
 ) -> Result<CodeStorePublishReceipt, (u8, String)> {
+    let mut timing = StoreTiming::new(request.timings.then_some(clock), StoreLayer::Code);
     let (plan, final_path) = make_code_plan(
         abs_cache,
         &pre.response.repo_hash,
@@ -47,9 +49,11 @@ pub(crate) fn publish_code_layer(
         &pre.response.code_key,
     );
     if let Some(hit) = probe_existing_code(&plan, &final_path, pre)? {
+        timing.record(StorePhase::ProbeHit);
         return Ok(hit);
     }
 
+    timing.record(StorePhase::ProbeMiss);
     let scan_id = Identity {
         root: &request.root,
         config: request.config_path(),
@@ -59,7 +63,12 @@ pub(crate) fn publish_code_layer(
     };
     let (scans, scoped, project_gaps) =
         collect_code_scans(request, artifact_kind, &scan_id, clock)?;
+    timing.record(StorePhase::PrepareAndCollect);
+    for (part, scan) in &scans {
+        timing.part(scoped.then_some(part.as_str()), scan);
+    }
     let projected = project_explorer_parts(&scans, scoped)?;
+    timing.record(StorePhase::ProjectExplorer);
     let part_inputs: Vec<CodePartInput<'_>> = projected
         .iter()
         .map(|(part_id, facts, explorer)| CodePartInput {
@@ -70,7 +79,9 @@ pub(crate) fn publish_code_layer(
         })
         .collect();
     let body_digests = compute_body_digests(request, &part_inputs, &pre.inventory.entries)?;
+    timing.record(StorePhase::BodyDigests);
     let base_index = read_base_index(base_plan).map_err(|e| (2, e.to_string()))?;
+    timing.record(StorePhase::ReadBaseIndex);
     let ctx = CodeStoreContext {
         file_digests: &pre.inventory.entries,
         body_digests: &body_digests,
@@ -84,14 +95,17 @@ pub(crate) fn publish_code_layer(
             .iter()
             .all(|(_, s)| s.reply.facts().limitations.is_some());
 
-    write_code_artifact(
+    timing.record(StorePhase::ProjectStoreRows);
+    let result = write_code_artifact(
         request,
         artifact_kind,
         pre,
         &plan,
         &code_tables,
         limitations_recorded,
-    )
+    );
+    timing.record(StorePhase::PublishStoreWithInputRecheck);
+    result
 }
 
 fn probe_existing_code(
