@@ -398,11 +398,5 @@ fn store_documents_belong_to_the_checked_contract_even_after_an_edit() {
         500
     );
     let edited = super::compute_with_inventory(&request).unwrap();
-    assert!(crate::store_publish_context::ensure_inventory_unchanged(
-        &checked.inventory.digest,
-        &checked.response.decision_key,
-        &edited.inventory.digest,
-        &edited.response.decision_key,
-    )
-    .is_err());
+    assert!(crate::store_publish_context::ensure_inventory_unchanged(&checked, &edited,).is_err());
 }

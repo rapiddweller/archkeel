@@ -196,7 +196,7 @@ def test_edit_delete_contract_and_branch_counter_examples(
         assert ".archkeel.json" in stale_contract["changed_inputs"]
         assert tools["rescan"]()["outcome"] == "completed"
 
-        # 4. Switch Git branch -> stale after 2s and code index rebuilds.
+        # 4. Switch Git branch. Only verification needs a new revision.
         snap_before_branch = tools["code_search"]("VALUE")["snapshot"]
         subprocess.run(["git", "checkout", "-b", "feature/other"], cwd=root, check=True)
         subprocess.run(
@@ -216,6 +216,11 @@ def test_edit_delete_contract_and_branch_counter_examples(
         )
         advance(2.1)
         assert tools["verdict"]()["freshness"] == "stale"
+        assert tools["code_search"]("VALUE")["snapshot"] == snap_before_branch
+        refreshed = tools["rescan"]()
+        assert refreshed["outcome"] == "completed"
+        assert tools["verdict"]()["freshness"] == "fresh"
+        assert tools["verification"]()["kind"] == "current"
         assert tools["code_search"]("VALUE")["snapshot"] == snap_before_branch
 
 

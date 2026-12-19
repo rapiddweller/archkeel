@@ -25,13 +25,14 @@ use crate::scan::{
     ScanMode, ScanRequest, MAX_BYTES,
 };
 use crate::store_identity::{
-    compute_target_keys, compute_with_inventory, CheckIdentityRequest, ComputedIdentity,
+    compute_target_keys, compute_with_inventory, probe_base, BaseUse, CheckIdentityRequest,
+    ComputedIdentity,
 };
 use crate::store_publish_code::publish_code_layer;
 use crate::store_publish_context::{
-    built_receipt, check_existing_base, contract_enrichment, ensure_cache_outside_root,
-    ensure_inventory_unchanged, identity_request, make_plan, non_empty, resolve_cache_root,
-    scan_identity, target_context_from_json, StorePublishReceipt,
+    base_receipt, built_receipt, contract_enrichment, ensure_cache_outside_root,
+    ensure_inventory_unchanged, identity_request, non_empty, resolve_cache_root, scan_identity,
+    target_context_from_json, StorePublishReceipt,
 };
 
 type CodeStage = (ArtifactKind, PathBuf, ComputedIdentity, StorePlan);
@@ -127,23 +128,32 @@ fn probe_base_stage(
     let pre = compute_with_inventory(&id_req).map_err(|e| (2, e.to_string()))?;
     let abs_cache =
         ensure_cache_outside_root(cache_dir, &pre.response.canonical_root).map_err(|e| (2, e))?;
-    let (plan, final_path) = make_plan(
+    let identity = &pre.response;
+    let usage = if discovery || full_request.code_index {
+        BaseUse::Content
+    } else {
+        BaseUse::VerifyRevision(&identity.git_head)
+    };
+    let base = probe_base(
         &abs_cache,
-        &pre.response.repo_hash,
-        &pre.response.decision_key,
-    );
-    if let Some(hit) = check_existing_base(
-        &plan,
-        &final_path,
-        &pre.response.canonical_root,
-        kind,
-        &pre.response.evidence_key,
-        &pre.response.decision_key,
-        Some(&pre.response.compiler_evidence_key),
-        &pre.response.eval_build,
+        &identity.repo_hash,
+        &identity.canonical_root,
+        &identity.evidence_key,
+        &identity.decision_key,
+        &identity.eval_build,
+        usage,
     )
-    .map_err(|e| (2, e))?
-    {
+    .map_err(|e| (2, e.to_string()))?;
+    let hit = base_receipt(
+        &base,
+        kind,
+        &identity.evidence_key,
+        &identity.decision_key,
+        Some(&identity.compiler_evidence_key),
+        &identity.eval_build,
+    );
+    let plan = base.plan;
+    if let Some(hit) = hit {
         return Ok(BaseProbe::Hit(
             Box::new(hit),
             Box::new((kind, abs_cache, pre, plan)),
@@ -185,6 +195,7 @@ fn publish_verification(
     let scan_id = scan_identity(request, &pre.response);
     let auth = pre
         .verification
+        .take()
         .ok_or_else(|| (2, "verification needs a contract tree".to_owned()))?;
     let evaluated = run_verification_evaluated(*auth, request, &scan_id, Some(clock))
         .map_err(|e| (2, e.to_string()))?;
@@ -194,12 +205,7 @@ fn publish_verification(
     timing.record(StorePhase::VerificationFrame);
     timing.evaluation(&phases);
     let post = compute_with_inventory(&id_req).map_err(|e| (2, e.to_string()))?;
-    ensure_inventory_unchanged(
-        &pre.inventory.digest,
-        &pre.response.decision_key,
-        &post.inventory.digest,
-        &post.response.decision_key,
-    )?;
+    ensure_inventory_unchanged(&pre, &post)?;
     timing.record(StorePhase::RecheckInputs);
 
     // The recheck bound these documents to the decision. A separate read can see a later edit.
@@ -303,12 +309,7 @@ fn publish_discovery(
     };
     timing.record(StorePhase::DiscoveryFrame);
     let post = compute_with_inventory(&id_req).map_err(|e| (2, e.to_string()))?;
-    ensure_inventory_unchanged(
-        &pre.inventory.digest,
-        &pre.response.decision_key,
-        &post.inventory.digest,
-        &post.response.decision_key,
-    )?;
+    ensure_inventory_unchanged(&pre, &post)?;
     timing.record(StorePhase::RecheckInputs);
 
     let limitations_recorded = frame_map
@@ -398,22 +399,28 @@ fn publish_target(
     let abs_cache = ensure_cache_outside_root(cache_dir, &canonical_root).map_err(|e| (2, e))?;
     let (ev_key, dec_key, eval_build) =
         compute_target_keys(&rev.digest).map_err(|e| (2, e.to_string()))?;
-    let (plan, final_path) = make_plan(&abs_cache, &repo_hash, &dec_key);
-    if let Some(hit) = check_existing_base(
-        &plan,
-        &final_path,
+    let base = probe_base(
+        &abs_cache,
+        &repo_hash,
         &canonical_root,
+        &ev_key,
+        &dec_key,
+        &eval_build,
+        BaseUse::Content,
+    )
+    .map_err(|e| (2, e.to_string()))?;
+    if let Some(hit) = base_receipt(
+        &base,
         ArtifactKind::Target,
         &ev_key,
         &dec_key,
         None,
         &eval_build,
-    )
-    .map_err(|e| (2, e))?
-    {
+    ) {
         return Ok(StorePublishOutput::Published(Box::new(hit)));
     }
 
+    let plan = base.plan;
     let doc = serde_json::to_value(&contract).map_err(|e| (2, e.to_string()))?;
     let (target_ctx, sys_id, sys_name) =
         target_context_from_json(&canonical_root, rev.digest.clone(), &rev.files, &doc);

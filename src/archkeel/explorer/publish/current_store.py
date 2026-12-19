@@ -111,7 +111,9 @@ class _CachedCheck:
     evidence_key: str
     decision_key: str
     code_key: str
-    repo_hash: str
+    base_path: Path
+    code_path: Path
+    built_at_head: str | None
     git_head: str
     dirty: bool
     changes: ChangedInputs | None
@@ -157,6 +159,12 @@ def _cache_key(
     )
 
 
+def _probe_state(status: str) -> StoreState:
+    if status == "hit":
+        return StoreState.FRESH
+    return StoreState.MISSING if status == "missing" else StoreState.STALE
+
+
 def _call_check_identity(
     project: ProjectRoot,
     binary: Path,
@@ -198,20 +206,11 @@ def _call_check_identity(
         raise CoreError(f"archkeel-core check-identity failed ({code})")
     data = as_object(json.loads(stdout.decode()), "check-identity response")
     checked_at = _utc_iso()
-    base_probe = data.get("base_store")
-    code_probe = data.get("code_store")
-    base_status = base_probe.get("status") if isinstance(base_probe, dict) else "missing"
-    code_status = code_probe.get("status") if isinstance(code_probe, dict) else "missing"
-    base_state = (
-        StoreState.FRESH
-        if base_status == "hit"
-        else (StoreState.MISSING if base_status == "missing" else StoreState.STALE)
-    )
-    code_state = (
-        StoreState.FRESH
-        if code_status == "hit"
-        else (StoreState.MISSING if code_status == "missing" else StoreState.STALE)
-    )
+    base_probe = as_object(data["base_store"], "Base probe")
+    code_probe = as_object(data["code_store"], "Code probe")
+    base_state = _probe_state(as_text(base_probe["status"], "Base status"))
+    code_state = _probe_state(as_text(code_probe["status"], "Code status"))
+    built = base_probe.get("built_at_head")
     changes = None
     if data.get("changed_inputs") is not None:
         summary = as_object(data["changed_inputs"], "changed_inputs")
@@ -229,7 +228,9 @@ def _call_check_identity(
         evidence_key=as_text(data["evidence_key"], "evidence_key"),
         decision_key=as_text(data["decision_key"], "decision_key"),
         code_key=as_text(data["code_key"], "code_key"),
-        repo_hash=as_text(data["repo_hash"], "repo_hash"),
+        base_path=Path(as_text(base_probe["path"], "Base path")),
+        code_path=Path(as_text(code_probe["path"], "Code path")),
+        built_at_head=as_text(built, "built_at_head") if built is not None else None,
         git_head=as_text(data["git_head"], "git_head"),
         dirty=bool(data["dirty"]),
     )
@@ -335,6 +336,7 @@ def current_store(
     lease: ExitStack | None = None,
     startup: SnapshotSession | None = None,
     collect_compiler_facts: bool = False,
+    verify_revision: bool = False,
 ) -> CurrentStore:
     """Check tree identity via `check-identity` (2 s TTL) and build via `scan --store` if stale."""
     if collect_compiler_facts:
@@ -353,12 +355,10 @@ def current_store(
         cached=cached,
         allow_build=collect_compiler_facts,
     )
-    base_path = store_cache / entry.repo_hash / f"{entry.decision_key}.sqlite3"
-    code_path = (
-        store_cache / entry.repo_hash / f"{entry.evidence_key}--code-{entry.code_key}.sqlite3"
-        if code_layer
-        else None
-    )
+    base_path = entry.base_path
+    code_path = entry.code_path if code_layer else None
+    if verify_revision and entry.built_at_head != entry.git_head:
+        base_state = StoreState.STALE
     need_build = (
         base_state is not StoreState.FRESH
         or not base_path.is_file()
@@ -405,7 +405,8 @@ def current_store(
         published = _snapshot_identity(base_path)
     # A content cache hit can still carry the HEAD of an earlier evaluation.
     if (published.contract, published.source) != (entry.decision_key, entry.evidence_key) or (
-        base_state is not StoreState.FRESH and published.revision != entry.git_head
+        (verify_revision or base_state is not StoreState.FRESH)
+        and published.revision != entry.git_head
     ):
         raise CoreError("tree changed during store publication")
     return CurrentStore(
@@ -417,7 +418,7 @@ def current_store(
         git_head=published.revision,
         dirty=entry.dirty,
         checked_at=entry.checked_at,
-        state=StoreState.FRESH,
+        state=StoreState.FRESH if published.revision == entry.git_head else StoreState.STALE,
         config_path=project.config,
         system_mode=system,
         discovery=discovery,

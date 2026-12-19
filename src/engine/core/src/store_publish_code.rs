@@ -8,8 +8,9 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
+use crate::store_identity::make_code_plan;
 use crate::store_publish_context::{
-    identity_request, make_code_plan, scan_identity, CodeStorePublishReceipt, INPUTS_CHANGED,
+    identity_request, scan_identity, CodeStorePublishReceipt, INPUTS_CHANGED,
 };
 use archkeel_facts::envelope::Facts;
 use archkeel_report::{

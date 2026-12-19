@@ -226,7 +226,7 @@ pub(crate) fn compute_with_inventory(
         Some(cache_root) => probe_layers(
             Path::new(cache_root),
             &repo_hash,
-            &inventory.canonical_root,
+            &inventory,
             &evidence_key,
             &decision_key,
             &code_key,
@@ -322,65 +322,139 @@ fn window_reviews_env_digest() -> String {
         .unwrap_or_else(|_| "none".to_owned())
 }
 
-fn probe_layers(
+pub(super) fn make_code_plan(
+    cache_root: &Path,
+    repo_hash: &str,
+    evidence_key: &str,
+    code_key: &str,
+) -> (StorePlan, PathBuf) {
+    make_layer_plan(
+        cache_root,
+        repo_hash,
+        &format!("{evidence_key}--code-{code_key}.sqlite3"),
+    )
+}
+
+fn make_layer_plan(cache_root: &Path, repo_hash: &str, filename: &str) -> (StorePlan, PathBuf) {
+    let final_path = cache_root.join(repo_hash).join(filename);
+    let plan = StorePlan {
+        cache_root: cache_root.to_path_buf(),
+        repo_hash: repo_hash.to_owned(),
+        final_path: final_path.clone(),
+        max_cache_bytes: DEFAULT_MAX_CACHE_BYTES,
+        max_generation_bytes: DEFAULT_MAX_GENERATION_BYTES,
+    };
+    (plan, final_path)
+}
+
+pub(crate) struct CheckedBase {
+    pub(crate) plan: StorePlan,
+    pub(crate) path: PathBuf,
+    pub(crate) outcome: ProbeOutcome,
+}
+
+pub(crate) enum BaseUse<'a> {
+    Content,
+    Inspect(&'a str),
+    VerifyRevision(&'a str),
+}
+
+pub(crate) fn probe_base(
     cache_root: &Path,
     repo_hash: &str,
     canonical_root: &str,
     evidence_key: &str,
     decision_key: &str,
+    eval_build: &str,
+    usage: BaseUse<'_>,
+) -> Result<CheckedBase, Error> {
+    let check = StoreIdentityCheck {
+        canonical_root,
+        layer: LayerKind::Base,
+        evidence_key,
+        secondary_key: decision_key,
+        eval_build: Some(eval_build),
+    };
+    let probe = |name: &str| -> Result<CheckedBase, Error> {
+        let (plan, path) = make_layer_plan(cache_root, repo_hash, name);
+        let outcome = probe_store(&plan, &check)
+            .map_err(|err| Error::Request(format!("store probe failed: {err}")))?;
+        Ok(CheckedBase {
+            plan,
+            path,
+            outcome,
+        })
+    };
+    let primary = probe(&format!("{decision_key}.sqlite3"))?;
+    let head = match usage {
+        BaseUse::Content => return Ok(primary),
+        // Code references keep the content handle while a reader leases it.
+        BaseUse::Inspect(_) if matches!(primary.outcome, ProbeOutcome::Hit { .. }) => {
+            return Ok(primary)
+        }
+        BaseUse::Inspect(head) | BaseUse::VerifyRevision(head) => head,
+    };
+    if matches!(&primary.outcome, ProbeOutcome::Hit { built_at_head, .. }
+        if built_at_head.as_deref() == Some(head))
+    {
+        return Ok(primary);
+    }
+    // A previous evaluation can still be leased. The suffix selects a slot, never proof.
+    let suffix = sha256_hex(head.as_bytes());
+    let revision = probe(&format!("{decision_key}-{:.32}.sqlite3", suffix))?;
+    match &revision.outcome {
+        ProbeOutcome::Hit { built_at_head, .. } if built_at_head.as_deref() != Some(head) => Err(
+            Error::Request("verification store revision mismatch".to_owned()),
+        ),
+        ProbeOutcome::Hit { .. } => Ok(revision),
+        _ if matches!(usage, BaseUse::VerifyRevision(_))
+            && matches!(primary.outcome, ProbeOutcome::Hit { .. }) =>
+        {
+            Ok(revision)
+        }
+        _ => Ok(primary),
+    }
+}
+
+fn probe_layers(
+    cache_root: &Path,
+    repo_hash: &str,
+    inventory: &SourceInventory,
+    evidence_key: &str,
+    decision_key: &str,
     code_key: &str,
     eval_build: &str,
 ) -> Result<(Option<StoreProbeReport>, Option<StoreProbeReport>), Error> {
-    let base_path = cache_root
-        .join(repo_hash)
-        .join(format!("{decision_key}.sqlite3"));
-    let code_path = cache_root
-        .join(repo_hash)
-        .join(format!("{evidence_key}--code-{code_key}.sqlite3"));
-    let base = probe_one(
+    let base = probe_base(
         cache_root,
         repo_hash,
-        &base_path,
-        &StoreIdentityCheck {
-            canonical_root,
-            layer: LayerKind::Base,
-            evidence_key,
-            secondary_key: decision_key,
-            eval_build: Some(eval_build),
-        },
+        &inventory.canonical_root,
+        evidence_key,
+        decision_key,
+        eval_build,
+        BaseUse::Inspect(&inventory.git_head),
     )?;
-    let code = probe_one(
-        cache_root,
-        repo_hash,
-        &code_path,
+    let (plan, path) = make_code_plan(cache_root, repo_hash, evidence_key, code_key);
+    let code = probe_store(
+        &plan,
         &StoreIdentityCheck {
-            canonical_root,
+            canonical_root: &inventory.canonical_root,
             layer: LayerKind::Code,
             evidence_key,
             secondary_key: code_key,
             eval_build: None,
         },
-    )?;
-    Ok((Some(base), Some(code)))
+    )
+    .map_err(|err| Error::Request(format!("store probe failed: {err}")))?;
+    Ok((
+        Some(probe_report(&base.path, base.outcome)),
+        Some(probe_report(&path, code)),
+    ))
 }
 
-fn probe_one(
-    cache_root: &Path,
-    repo_hash: &str,
-    final_path: &Path,
-    expected: &StoreIdentityCheck<'_>,
-) -> Result<StoreProbeReport, Error> {
-    let plan = StorePlan {
-        cache_root: cache_root.to_path_buf(),
-        repo_hash: repo_hash.to_owned(),
-        final_path: final_path.to_path_buf(),
-        max_cache_bytes: DEFAULT_MAX_CACHE_BYTES,
-        max_generation_bytes: DEFAULT_MAX_GENERATION_BYTES,
-    };
-    let outcome = probe_store(&plan, expected)
-        .map_err(|err| Error::Request(format!("store probe failed: {err}")))?;
+fn probe_report(final_path: &Path, outcome: ProbeOutcome) -> StoreProbeReport {
     let path = final_path.to_string_lossy().into_owned();
-    Ok(match outcome {
+    match outcome {
         ProbeOutcome::Hit {
             user_version,
             built_at_head,
@@ -410,7 +484,7 @@ fn probe_one(
             built_dirty: None,
             reason: Some(reason),
         },
-    })
+    }
 }
 
 #[cfg(test)]

@@ -57,6 +57,7 @@ def prepare_snapshot(
         lease=lease,
         startup=startup,
         collect_compiler_facts=collect_compiler_facts,
+        verify_revision=not observed and code_cache is None,
     )
     if code_cache is not None and store.code_path is not None:
         return store.code_path, store.identity()

@@ -281,6 +281,53 @@ def test_content_cache_reuses_the_snapshot_identity_after_an_empty_commit(
                 pass
 
 
+def test_verification_refresh_keeps_the_leased_snapshot_and_reuses_the_revision(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from test_explorer_identity_freshness import _init_repo
+
+    from archkeel.explorer.publish.prepare import prepare_snapshot
+
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    root, binary = _init_repo(tmp_path)
+    project = ProjectRoot.of(root, None)
+    with ExitStack() as lease:
+        old, before = prepare_snapshot(project, binary, observed=False, lease=lease)
+        head = _commit_unchanged_tree(root)
+        new, after = prepare_snapshot(project, binary, observed=False, lease=lease)
+        assert old != new
+        assert after == SnapshotIdentity(head, before.contract, before.source)
+        with open_snapshot(old, before), open_snapshot(new, after):
+            assert query(old, root, "verdict", {}, current=after)["freshness"] == "stale"
+            assert query(new, root, "verdict", {}, current=after)["freshness"] == "fresh"
+        assert prepare_snapshot(project, binary, observed=False) == (new, after)
+
+
+def test_system_rescan_before_the_next_search_preserves_code_handles(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from archkeel.explorer.code.operations import open_code_tools
+    from archkeel.explorer.publish.prepare import prepare_snapshot
+    from archkeel.git.repository import prepare_disposable_git
+
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    root = tmp_path / "repo"
+    shutil.copytree(Path(__file__).resolve().parents[1] / "fixtures/U-mixed", root)
+    prepare_disposable_git(root)
+    project = ProjectRoot.of(root, None)
+    with ExitStack() as lease:
+        api = open_code_tools(project, release_core, True, None, lease)
+        answer = api.code_search("p.x.run")
+        (hit,) = answer["items"]
+        head = _commit_unchanged_tree(root)
+        _, verified = prepare_snapshot(
+            project, release_core, observed=False, system=True, lease=lease
+        )
+        assert verified.revision == head
+        assert api.code_source(answer["snapshot"], hit["reference"])["path"] == hit["path"]
+        assert api.code_search("p.x.run")["snapshot"] == answer["snapshot"]
+
+
 def _commit_unchanged_tree(root: Path) -> str:
     import subprocess
 
