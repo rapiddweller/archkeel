@@ -22,8 +22,9 @@ from ..records.filters import (
     require_rule,
     text_arg,
 )
+from ..records.locations import Row
 from ..records.pages import ANSWER_BYTES, OVERSIZED, bounded
-from ..records.rows import Row, frame_summary
+from ..records.rows import frame_summary
 from ..snapshot.store import SnapshotIdentity
 from .finding import Basis, present_finding
 from .finding_pages import compact_finding, finding_detail
@@ -249,9 +250,7 @@ def finding_where(args: Row) -> tuple[str, tuple[str, ...]]:
     if rule := text_arg(args, "rule", ""):
         condition, params = condition + " AND rule=?", (*params, rule)
     if component := text_arg(args, "component", ""):
-        condition += (
-            " AND EXISTS (SELECT 1 FROM json_each(violation.body_json,'$.components') WHERE value=?)"
-        )
+        condition += " AND EXISTS (SELECT 1 FROM json_each(violation.body_json,'$.components') WHERE value=?)"
         params = (*params, component)
     exact = FindingFilter.MATCH in args
     match = text_arg(args, FindingFilter.MATCH, "")
@@ -268,7 +267,10 @@ def finding_where(args: Row) -> tuple[str, tuple[str, ...]]:
             condition += "NULL"
     elif FindingFilter.BINDING in args:
         raise ValueError("observed_binding requires match=pair_binding")
-    for key, column in (("consumer", "violation.source_component"), ("provider", "violation.target_component")):
+    for key, column in (
+        ("consumer", "violation.source_component"),
+        ("provider", "violation.target_component"),
+    ):
         if exact and key not in args:
             condition += f" AND {column} IS NULL"
         elif (value := text_arg(args, key, "")) or exact:

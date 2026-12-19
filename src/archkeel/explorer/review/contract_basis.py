@@ -63,8 +63,17 @@ def _engineering_links(
                 }
         for observation in row_iter(inventory["sites"]):
             locs = list(row_iter(observation.get("locations")))
-            first = locs[0] if locs else next(
-                (locations[e] for e in strings(observation, "evidence") if e in locations), {}
+            first: object = (
+                locs[0]
+                if locs
+                else next(
+                    (
+                        record_object(locations[e])
+                        for e in strings(observation, "evidence")
+                        if e in locations
+                    ),
+                    {},
+                )
             )
             path = text_arg(record_object(first), "path", "")
             if "max" in observation:
@@ -256,7 +265,9 @@ def _finding_links(db: sqlite3.Connection, ids: list[str]) -> Iterator[Row]:
 
 
 def _load_basis_tables(db: sqlite3.Connection, *, all_links: bool) -> Row:
-    summary = db.execute("SELECT engineering_unavailable FROM verification_summary LIMIT 1").fetchone()
+    summary = db.execute(
+        "SELECT engineering_unavailable FROM verification_summary LIMIT 1"
+    ).fetchone()
     eng_unavail = json.loads(summary[0]) if summary and summary[0] else None
     engineering = {
         str(rule): json.loads(body_json)

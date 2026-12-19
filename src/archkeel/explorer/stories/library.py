@@ -115,8 +115,7 @@ def _folder(root: Path, *, create: bool) -> Iterator[int | Path | None]:
 
 def _identity(db: sqlite3.Connection, root: Path) -> tuple[StorySnapshot, dict[str, object]]:
     row = db.execute(
-        "SELECT root, artifact_kind, evidence_key, decision_key "
-        "FROM snapshot_meta WHERE complete=1"
+        "SELECT root, artifact_kind, evidence_key, decision_key FROM snapshot_meta WHERE complete=1"
     ).fetchone()
     if row is None or Path(str(row[0])) != root.resolve():
         raise ValueError("snapshot belongs to another repository")

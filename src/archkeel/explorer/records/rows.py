@@ -8,7 +8,6 @@ import sqlite3
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from enum import Enum, StrEnum
-from pathlib import Path
 from typing import NotRequired, TypedDict
 
 from .filters import text_arg
@@ -59,6 +58,29 @@ class ContractRevision:
 
     digest: str
     files: Mapping[str, str]
+
+
+def partial_scope(coverage: Mapping[str, object]) -> bool:
+    """Require explicit evidence of complete, untruncated scope."""
+    return coverage.get(COMPLETE) is not True or coverage.get("truncated") is not False
+
+
+def site_locations(raw: object) -> list[Row]:
+    """Normalize persisted location dicts to `{path, line, column?, reference?}`."""
+    if not isinstance(raw, list):
+        return []
+    return [
+        {
+            "path": loc["path"],
+            "line": loc["line"],
+            "column": loc.get("column"),
+            **({"reference": loc["reference"]} if isinstance(loc.get("reference"), str) else {}),
+        }
+        for loc in raw
+        if isinstance(loc, dict)
+        and isinstance(loc.get("path"), str)
+        and type(loc.get("line")) is int
+    ]
 
 
 def has_table(db: sqlite3.Connection, name: str) -> bool:

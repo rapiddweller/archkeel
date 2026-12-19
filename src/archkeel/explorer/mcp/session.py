@@ -15,12 +15,12 @@ from pathlib import Path
 from threading import Lock
 from typing import Protocol
 
+from ..publish.current_store import check_store_identity
 from ..query.dispatch import query
 from ..query.projections import ProjectionCache
 from ..query.startup import Generation, SnapshotSession
 from ..records.locations import Row
 from ..records.rows import ArtifactKind
-from ..publish.current_store import check_store_identity
 from ..snapshot.core_explorer_identity import (
     FingerprintResult,
     unpack_fingerprint,

@@ -318,7 +318,15 @@ def _collect_sites(
             body.setdefault("target_name", target_name)
         if ev := ev_by_rel.get(str(rid)):
             body.setdefault("evidence", ev)
-        bodies.append((str(rid), src if isinstance(src, str) else None, dst if isinstance(dst, str) else None, str(rkind), body))
+        bodies.append(
+            (
+                str(rid),
+                src if isinstance(src, str) else None,
+                dst if isinstance(dst, str) else None,
+                str(rkind),
+                body,
+            )
+        )
     def_mods = _definition_modules(
         db,
         {
@@ -419,10 +427,7 @@ def _written_accesses(
 ) -> tuple[list[Row], list[Row]]:
     """Keep Eval sites without a topology relation, including field references."""
     rules = {
-        rule
-        for (rule,) in db.execute(
-            "SELECT id FROM rule_verdict WHERE kind='complete_requires'"
-        )
+        rule for (rule,) in db.execute("SELECT id FROM rule_verdict WHERE kind='complete_requires'")
     }
     imports: list[Row] = []
     remaining: list[Row] = []

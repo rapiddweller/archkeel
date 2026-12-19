@@ -15,10 +15,10 @@ from tempfile import TemporaryDirectory
 from typing import Literal, overload
 
 from ...exchange.core_binding import ProjectRoot
+from ..publish.current_store import check_store_identity, current_store
 from ..records.filters import text_arg
 from ..records.locations import Row
 from ..records.rows import record_object, row_iter
-from ..publish.current_store import check_store_identity, current_store
 from ..snapshot.core_explorer_identity import CONNECTORS
 from ..snapshot.store import SnapshotIdentity, open_code_store
 from ..source.call_evidence import ALL_RELATIONS_CTE
@@ -171,7 +171,11 @@ class _CodeAnalysis:
         previous = self._comparison.get(side)
         if previous is not None:
             old_mode, old_revision, base_path, code_path = previous
-            if (old_mode, old_revision) == (mode, revision) and base_path.is_file() and code_path.is_file():
+            if (
+                (old_mode, old_revision) == (mode, revision)
+                and base_path.is_file()
+                and code_path.is_file()
+            ):
                 with open_code_store(base_path, code_path) as db:
                     saved = _snapshot(db)
                 now = check_store_identity(base_path, project.path, self.binary)
@@ -341,14 +345,19 @@ class _CodeAnalysis:
                 )
                 checked_at = pair.checked_at
             if mode in (_SNAPSHOT, _REPOSITORY):
-                a, b = (lease.enter_context(open_code_store(bp, cp)) for bp, cp in (left_pair, right_pair))
+                a, b = (
+                    lease.enter_context(open_code_store(bp, cp))
+                    for bp, cp in (left_pair, right_pair)
+                )
             else:
                 a, b = pair.before.db, pair.after.db
             result = compare(a, b, kinds, paths)
             if mode == _REPOSITORY:
                 peer_now = check_store_identity(left, project.path, self.binary)
                 worktree_now, checked_at = self._identity()
-                if (peer_now is None or peer_now.identity() != peer_id) or worktree_now != _snapshot(b):
+                if (
+                    peer_now is None or peer_now.identity() != peer_id
+                ) or worktree_now != _snapshot(b):
                     raise ValueError("worktree changed during the comparison")
             checked = {"freshness_checked_at": checked_at} if checked_at is not None else {}
             return (

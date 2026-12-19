@@ -92,8 +92,7 @@ pub(crate) fn build_verification_tables(
             let part = layer
                 .get("part")
                 .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_owned();
+                .map(str::to_owned);
             let arr = layer.get("layers").cloned().unwrap_or(Value::Array(Vec::new()));
             tables.declared_layers.push(archkeel_store::DeclaredLayersRow {
                 seq: i64::try_from(seq).unwrap_or(i64::MAX),

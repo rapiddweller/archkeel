@@ -47,7 +47,17 @@ class _Declaration:
 def _declarations(db: sqlite3.Connection, files: set[str]) -> Iterator[_Declaration]:
     if not files:
         return
-    for key, name, part, body_end_line, loc_path, loc_line, loc_end_line, loc_ref, raw in db.execute(
+    for (
+        key,
+        name,
+        part,
+        body_end_line,
+        loc_path,
+        loc_line,
+        loc_end_line,
+        loc_ref,
+        raw,
+    ) in db.execute(
         f"WITH {call_evidence.ALL_ELEMENTS_CTE} "
         "SELECT id, name, part, body_end_line, loc_path, loc_line, loc_end_line, loc_ref, body "
         "FROM all_el WHERE source_loc_id IS NOT NULL "
@@ -149,8 +159,7 @@ def _test_candidates(db: sqlite3.Connection, starts: list[str], focused: bool) -
     candidates = {
         str(key)
         for (key,) in db.execute(
-            f"WITH {call_evidence.ALL_ELEMENTS_CTE} "
-            "SELECT id FROM all_el WHERE is_test=1 LIMIT ?",
+            f"WITH {call_evidence.ALL_ELEMENTS_CTE} SELECT id FROM all_el WHERE is_test=1 LIMIT ?",
             (_MAX_EDGES + 1,),
         )
     }
@@ -261,12 +270,9 @@ def inventory(db: sqlite3.Connection, gaps: set[str]) -> Row:
         "collection_gaps_total": gap_count,
         "call_coverage_partial": bool(call_partial),
         "call_coverage_limitations": json.loads(lims_json or "[]"),
-        "inventory": {
-            "test_definitions": int(tests or 0),
-            "unlinked_calls": int(unlinked or 0),
-            "source_candidates": int(candidates or 0),
-        },
-        **counts,
+        "test_definitions": int(tests or 0),
+        "unlinked_calls": int(unlinked or 0),
+        "source_candidates": int(candidates or 0),
         "parts": len(parts),
         "test_coverage": "partial" if tests else "unknown",
     }

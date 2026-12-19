@@ -16,9 +16,7 @@ def layer_orders(db: sqlite3.Connection) -> dict[str, list[str]]:
     A Verification stores them per part (or `system` when empty).
     A scope with two different orders has none: Studio never invents a rank.
     """
-    artifact_row = db.execute(
-        "SELECT artifact_kind FROM snapshot_meta WHERE complete=1"
-    ).fetchone()
+    artifact_row = db.execute("SELECT artifact_kind FROM snapshot_meta WHERE complete=1").fetchone()
     if artifact_row is not None and artifact_row[0] == "target":
         roots = db.execute(
             "SELECT id FROM element WHERE kind='component' AND parent='system'"

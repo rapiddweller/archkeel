@@ -272,9 +272,7 @@ def _scope_query(kind: StructuralKind, owner: str, name: str) -> tuple[str, tupl
         )
     params: tuple[str, ...]
     if kind is StructuralKind.LAYER:
-        seed = (
-            "SELECT id FROM element WHERE parent=? AND kind='component' AND layer=?"
-        )
+        seed = "SELECT id FROM element WHERE parent=? AND kind='component' AND layer=?"
         params = (owner, name)
     else:
         seed = "SELECT ?"

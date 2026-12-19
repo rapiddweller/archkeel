@@ -5,7 +5,6 @@
 
 import shutil
 import stat
-from collections.abc import Mapping
 from contextlib import ExitStack
 from pathlib import Path
 

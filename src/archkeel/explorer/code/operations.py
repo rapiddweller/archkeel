@@ -20,7 +20,7 @@ from ..records.locations import Row
 from ..records.pages import ANSWER_BYTES
 from ..records.rows import row_iter
 from ..snapshot.store import open_code_store
-from ..source.call_evidence import ALL_ELEMENTS_CTE, ALL_RELATIONS_CTE, ALL_REL_EVIDENCE_CTE
+from ..source.call_evidence import ALL_ELEMENTS_CTE, ALL_REL_EVIDENCE_CTE, ALL_RELATIONS_CTE
 from ..source.call_paths import inventory, paths
 from ..source.files import check_index_coverage, search_code
 from ..source.impact_git import ImpactMode

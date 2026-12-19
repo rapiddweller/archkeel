@@ -57,7 +57,9 @@ def read_coverage(db: sqlite3.Connection) -> Row | None:
         "source_call_limitations_json, inputs_count, gap_ids_json "
         "FROM coverage_part ORDER BY part"
     ).fetchall()
-    gap_rows = db.execute("SELECT kind, reason, body_json FROM collection_gap ORDER BY seq").fetchall()
+    gap_rows = db.execute(
+        "SELECT kind, reason, body_json FROM collection_gap ORDER BY seq"
+    ).fetchall()
     if not parts and not gap_rows:
         return {}
     states_list: list[Row] = []
@@ -99,7 +101,10 @@ def read_coverage(db: sqlite3.Connection) -> Row | None:
                 "windows": st_windows,
                 "source_calls": st_calls,
             },
-            "snapshot": {"git_head": built_head, "dirty": bool(built_dirty) if built_dirty is not None else None},
+            "snapshot": {
+                "git_head": built_head,
+                "dirty": bool(built_dirty) if built_dirty is not None else None,
+            },
             "counts": {
                 "files_indexed": files_indexed,
                 "files_with_symbols": files_sym,
@@ -125,12 +130,8 @@ def read_coverage(db: sqlite3.Connection) -> Row | None:
     if source_call_lims:
         coverage["source_call_limitations"] = source_call_lims
     if meta is not None and meta[0] == "discovery" and gap_rows:
-        project_reasons = [
-            str(r)[:300] for k, r, _ in gap_rows if k == "project_gap" and r
-        ]
-        other_reasons = [
-            str(r)[:300] for k, r, _ in gap_rows if k != "project_gap" and r
-        ]
+        project_reasons = [str(r)[:300] for k, r, _ in gap_rows if k == "project_gap" and r]
+        other_reasons = [str(r)[:300] for k, r, _ in gap_rows if k != "project_gap" and r]
         ordered = [*project_reasons, *other_reasons]
         shown = ordered[:5]
         if len(ordered) > 5:
@@ -225,7 +226,7 @@ def _load_verification_projection(db: sqlite3.Connection) -> VerificationProject
         published["evaluated_rules_count"] = int(evaluated_rules)
     if missing_pkgs_json:
         published["missing_packages"] = json.loads(missing_pkgs_json)
-    stated = {
+    stated: Row = {
         str(rule): str(text) for rule, text in db.execute("SELECT rule, text FROM rationale")
     }
     return VerificationProjection(published, stated or None, read_target_holds(db))

@@ -50,7 +50,9 @@ def read_limitations(
     recorded = meta[0] == 1
     where = "AND cause=?" if cause else ""
     params = (cause,) if cause else ()
-    total = int(db.execute(f"SELECT count(*) FROM limitation WHERE 1=1 {where}", params).fetchone()[0])
+    total = int(
+        db.execute(f"SELECT count(*) FROM limitation WHERE 1=1 {where}", params).fetchone()[0]
+    )
     fetched = db.execute(
         "SELECT seq,producer,cause,producer_version,reason,code,file,line,col,evidence_ids_json "
         f"FROM limitation WHERE seq>? {where} ORDER BY seq LIMIT ?",

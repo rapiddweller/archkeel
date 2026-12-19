@@ -366,9 +366,7 @@ def _paged_records(
                 "SELECT built_at_head, evidence_key, decision_key FROM snapshot_meta WHERE complete=1"
             ).fetchone()
         )
-        prefix = (
-            cursor_scope(stem, op.value, identity, term, args.get("parent"), hide_tests) + ":"
-        )
+        prefix = cursor_scope(stem, op.value, identity, term, args.get("parent"), hide_tests) + ":"
         if cursor:
             if not cursor.startswith(prefix) or cursor == prefix:
                 raise ValueError("stale or invalid search cursor")
@@ -416,7 +414,7 @@ def _paged_records(
         nodes = [map_node_row(row) for row in rows[:limit]]
         decorate_elements(db, nodes)
         if is_target:
-            unmeasured_nodes(nodes)
+            unmeasured_nodes(nodes)  # type: ignore[arg-type]
         items = nodes  # type: ignore[assignment]
     shown = len(items)
     while shown > 1 and len(json.dumps(items[:shown]).encode()) > ANSWER_BYTES:

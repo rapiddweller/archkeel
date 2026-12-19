@@ -276,12 +276,11 @@ def map_edge_row(row: tuple[object, ...], normalize_kind: object = None) -> dict
     if count is not None:
         value["count"] = int(count) if isinstance(count, int) else count
     if evidence_count is not None:
-        value["evidence_total"] = int(evidence_count) if isinstance(evidence_count, int) else evidence_count
+        value["evidence_total"] = (
+            int(evidence_count) if isinstance(evidence_count, int) else evidence_count
+        )
     if isinstance(source_name, str):
         value["source_name"] = readable(source_name)
     if isinstance(target_name, str):
         value["target_name"] = readable(target_name)
     return value
-
-
-

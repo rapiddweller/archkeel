@@ -17,7 +17,15 @@ from ..records.rows import OPEN_MODULE, ImportResolution, import_resolution
 from ..verification.finding import dict_list, str_list
 from .hierarchy import directory_chain, range_scope, scope_id
 from .layers import layer_of
-from .nodes import ELEMENT_COLS, ELEMENT_FROM, MapLayout, MapNode, RelationKind, StructuralKind, map_node_row
+from .nodes import (
+    ELEMENT_COLS,
+    ELEMENT_FROM,
+    MapLayout,
+    MapNode,
+    RelationKind,
+    StructuralKind,
+    map_node_row,
+)
 
 
 def _display_names(node: MapNode) -> None:
@@ -249,8 +257,14 @@ _PLANNED_NOTE = "No sufficient definition evidence; absence of observation is no
 
 
 def scope_clauses(
-    consumer: str, provider: str, component: str, direction: Direction | None, scope_only: bool,
-    src_expr: str, dst_expr: str, comp_expr: str,
+    consumer: str,
+    provider: str,
+    component: str,
+    direction: Direction | None,
+    scope_only: bool,
+    src_expr: str,
+    dst_expr: str,
+    comp_expr: str,
 ) -> tuple[list[str], list[str]]:
     """Build SQL filter clauses for consumer/provider/component/direction/scope_only."""
     clauses, params = list[str](), list[str]()

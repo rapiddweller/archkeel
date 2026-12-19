@@ -117,7 +117,7 @@ def graph_schema() -> Row:
     }
 
 
-def _nodes(label: Label) -> str:
+def _nodes(label: Label | None) -> str:
     # Materialize synthetic identities so SQLite can index both sides of HAS_GAP.
     if label == Label.FILE:
         props = ",".join(
@@ -125,7 +125,11 @@ def _nodes(label: Label) -> str:
             for k, col in (
                 (
                     k,
-                    "source_state" if k == "source" else "source_calls_state" if k == "source_calls" else k,
+                    "source_state"
+                    if k == "source"
+                    else "source_calls_state"
+                    if k == "source_calls"
+                    else k,
                 )
                 for k in _FILES
             )
@@ -180,7 +184,7 @@ def _edges(kind: Relationship, from_file: bool) -> str:
             owner = (
                 "json_array('file',json_extract(body,'$.part')," + _NODE["path"].format(t="") + ")"
             )
-        src = _nodes(Label.NONE)
+        src = _nodes(None)
         return (
             f"SELECT '{kind}:'||id id,{owner} source,id target,'{kind}' kind,"
             "json_object('evidence',json_extract(body,'$.declaration_evidence')) body "

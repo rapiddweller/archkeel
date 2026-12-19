@@ -22,6 +22,7 @@ import io
 import json
 import secrets
 import sys
+import hashlib
 from collections import Counter
 from collections.abc import Mapping
 from contextlib import redirect_stdout
@@ -33,8 +34,32 @@ from archkeel.delivery.core_exit import ACCEPTED_STATUSES, STATUS_EXIT
 from archkeel.exchange.core_binary import locate_core
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.exchange.core_frame import CoreError, Status
-from archkeel.explorer.snapshot.core_explorer_identity import fingerprint
-from archkeel.explorer.verification.verdict import same_input
+from archkeel.exchange.native_scan import exchange
+
+
+def _tree_identity(project: ProjectRoot, binary: Path) -> tuple[str, str, str]:
+    payload = {
+        "root": str(project.path.resolve()),
+        "config": project.config,
+        "config_optional": False,
+        "discover_root": project.discover,
+        "system": True,
+        "discovery": False,
+        "cache_root": str(project.path.resolve() / ".archkeel"),
+    }
+    stdout, code = exchange(str(binary), "check-identity", json.dumps(payload).encode())
+    if code != 0:
+        raise CoreError(f"archkeel-core check-identity failed ({code})")
+    data = json.loads(stdout.decode())
+    return (str(data["git_head"]), str(data["decision_key"]), str(data["evidence_key"]))
+
+
+def _same_input(root: Path, name: str, digest: str) -> bool:
+    try:
+        with (root / name).open("rb") as stream:
+            return hashlib.file_digest(stream, "sha256").hexdigest() == digest
+    except OSError:
+        return False
 
 SHOWN = 10
 NODE = ".archkeel.json"
@@ -223,7 +248,7 @@ def current_inputs(
                     if digests[key] != digest:
                         return False
                     continue
-            if not same_input(source_root, name, digest):
+            if not _same_input(source_root, name, digest):
                 return False
     return True
 
@@ -267,8 +292,8 @@ def main(argv: list[str]) -> int:
             output = argv[1]
             project = ProjectRoot.of(Path.cwd(), SELF_CONFIG)
             binary = locate_core()
-            # One full-repo fingerprint before and after checks Git state, binary, and every file.
-            before = fingerprint(project, binary, system=True)[0]
+            # One check-identity before and after checks Git state, binary, and every file.
+            before = _tree_identity(project, binary)
             command = [
                 "report",
                 "--json",
@@ -288,7 +313,8 @@ def main(argv: list[str]) -> int:
             stream = io.StringIO()
             with redirect_stdout(stream):
                 code = run(command)
-            after, after_digests = fingerprint(project, binary, system=True)
+            after = _tree_identity(project, binary)
+            after_digests = None
             stdout_text = stream.getvalue()
             matched = _matched_envelope(stdout_text, output)
             if matched is not None:

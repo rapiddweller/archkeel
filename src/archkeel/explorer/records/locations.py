@@ -122,9 +122,7 @@ class Direction(Enum):
     OUTBOUND = "out"
 
 
-def relation_evidence_items(
-    db: sqlite3.Connection, rel_ids: list[str]
-) -> dict[str, list[Row]]:
+def relation_evidence_items(db: sqlite3.Connection, rel_ids: list[str]) -> dict[str, list[Row]]:
     """Read ordered `relation_evidence` rows with coordinates and `EVD-*` ids in batches."""
     out: dict[str, list[Row]] = {}
     for start in range(0, len(rel_ids), 900):

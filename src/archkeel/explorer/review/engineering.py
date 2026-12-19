@@ -27,7 +27,7 @@ from ..records.filters import (
 )
 from ..records.locations import Row, indexed_location_reference
 from ..records.pages import bounded, cursor_scope, fit_page, parse_cursor
-from ..records.rows import ArtifactKind, has_table
+from ..records.rows import ArtifactKind
 from ..snapshot.store import SnapshotIdentity
 from ..verification.finding import dict_list
 from ..verification.verdict import finding_where, snapshot_freshness

@@ -14,7 +14,6 @@ from .hierarchy import (
 from .layers import layer_cards, scope_order
 from .nodes import (
     ELEMENT_COLS,
-    ELEMENT_FROM,
     MapLayout,
     MapNode,
     MapView,

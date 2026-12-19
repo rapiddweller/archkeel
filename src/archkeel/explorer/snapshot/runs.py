@@ -11,12 +11,12 @@ calculates a revision.
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from contextlib import ExitStack, nullcontext
+from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
-from .store import SnapshotIdentity, _replacing
+from .store import SnapshotIdentity
 
 KEPT = 2  # the before and after workflow needs the current run and the one before it
 
@@ -67,17 +67,10 @@ def attach_rescan(
     def publish_again() -> tuple[Path, tuple[Run, ...]]:
         lease = ExitStack()
         try:
-            oldest = history[0]
-            rotation = (
-                _replacing(oldest.path, oldest.lease)
-                if len(history) == KEPT and oldest.lease and oldest.path != history[-1].path
-                else nullcontext()
-            )
-            with rotation:
-                path, identity = rescan(lease)
-                run = Run(path, path.stat().st_mtime, lease)
-                if on_published is not None:
-                    on_published(path, identity)
+            path, identity = rescan(lease)
+            run = Run(path, path.stat().st_mtime, lease)
+            if on_published is not None:
+                on_published(path, identity)
         except BaseException:
             lease.close()
             raise

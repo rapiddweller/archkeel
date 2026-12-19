@@ -5,14 +5,11 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import sqlite3
 from collections import defaultdict
-from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
-from pathlib import Path
 
 from ..records.locations import Row
 from .call_evidence import (
@@ -73,7 +70,21 @@ def _graph(db: sqlite3.Connection) -> _Graph:
     nodes: dict[_Identity, list[Row]] = defaultdict(list)
     edges: dict[tuple[_Identity, str, _Identity], list[Row]] = defaultdict(list)
     unlocated = 0
-    for key, kind, name, part, language, path, is_test, loc_path, loc_line, loc_end, loc_ref, raw, digest in db.execute(
+    for (
+        key,
+        kind,
+        name,
+        part,
+        language,
+        path,
+        is_test,
+        loc_path,
+        loc_line,
+        loc_end,
+        loc_ref,
+        raw,
+        digest,
+    ) in db.execute(
         f"WITH {ALL_ELEMENTS_CTE} "
         "SELECT e.id, e.kind, e.name, e.part, e.language, e.path, e.is_test, "
         "e.loc_path, e.loc_line, e.loc_end_line, e.loc_ref, e.body, b.digest "
@@ -134,8 +145,7 @@ def _graph(db: sqlite3.Connection) -> _Graph:
     gaps = {
         (part or "", path or "", kind or "", reason or ""): count
         for part, path, kind, reason, count in db.execute(
-            "SELECT part, path, kind, reason, count(*) "
-            "FROM code.code_file_gap GROUP BY 1,2,3,4"
+            "SELECT part, path, kind, reason, count(*) FROM code.code_file_gap GROUP BY 1,2,3,4"
         )
     }
     incomplete = {(part, path) for part, path, _, _ in gaps}

@@ -9,8 +9,8 @@ import json
 import sqlite3
 from typing import Any, NamedTuple, cast
 
+from ...exchange.core_evidence import Location
 from ...exchange.core_topology import TargetEvidence, TargetHold, TargetHolds
-from ...exchange.core_types import SourceLocation
 from ..records.locations import Row, indexed_location_reference
 
 
@@ -44,14 +44,9 @@ def read_target_holds(db: sqlite3.Connection) -> TargetHolds | None:
                 continue
             raw_loc = entry.get("location")
             loc = (
-                SourceLocation(
+                Location(
                     path=str(raw_loc["path"]),
                     line=int(raw_loc["line"]),
-                    column=(
-                        int(raw_loc["column"])
-                        if isinstance(raw_loc.get("column"), int)
-                        else None
-                    ),
                 )
                 if isinstance(raw_loc, dict)
                 and isinstance(raw_loc.get("path"), str)
@@ -76,8 +71,10 @@ def read_target_holds(db: sqlite3.Connection) -> TargetHolds | None:
             )
         )
     resolved_total = int(total) if total is not None else len(items)
-    resolved_truncated = bool(truncated) if truncated is not None else (
-        complete == 0 if complete is not None else False
+    resolved_truncated = (
+        bool(truncated)
+        if truncated is not None
+        else (complete == 0 if complete is not None else False)
     )
     return TargetHolds(
         items=tuple(items),
@@ -176,9 +173,7 @@ def read_access_rows(
         f"FROM access_conformance WHERE {where} ORDER BY id",
         params,
     )
-    return [
-        dict(zip(keys, r[:-1], strict=True), evidence=json.loads(r[-1] or "[]")) for r in rows
-    ]
+    return [dict(zip(keys, r[:-1], strict=True), evidence=json.loads(r[-1] or "[]")) for r in rows]
 
 
 def read_windows_map(db: sqlite3.Connection) -> dict[str, list[Row]]:

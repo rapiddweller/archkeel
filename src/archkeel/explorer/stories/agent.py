@@ -85,23 +85,23 @@ def _call_facts(
         following = []
         for key in frontier:
             for row in db.execute(
-            "SELECT r.id, r.source, r.target, r.resolution, r.body, "
-            "EXISTS (SELECT 1 FROM relation_evidence re WHERE re.relation_id=r.id) "
-            "FROM relation r WHERE r.kind='call' AND r.source=? ORDER BY r.id LIMIT 20",
-            (key,),
-        ):
-            call = json.loads(row[4]) if row[4] else {}
-            calls.append(
-                {
-                    "id": row[0],
-                    "source": row[1],
-                    "target": row[2],
-                    "expression": call.get("expression"),
-                    "resolution": row[3],
-                    "has_evidence": bool(row[5]),
-                }
-            )
-            target = row[2]
+                "SELECT r.id, r.source, r.target, r.resolution, r.body, "
+                "EXISTS (SELECT 1 FROM relation_evidence re WHERE re.relation_id=r.id) "
+                "FROM relation r WHERE r.kind='call' AND r.source=? ORDER BY r.id LIMIT 20",
+                (key,),
+            ):
+                call = json.loads(row[4]) if row[4] else {}
+                calls.append(
+                    {
+                        "id": row[0],
+                        "source": row[1],
+                        "target": row[2],
+                        "expression": call.get("expression"),
+                        "resolution": row[3],
+                        "has_evidence": bool(row[5]),
+                    }
+                )
+                target = row[2]
                 if isinstance(target, str) and target not in ids:
                     ids.add(target)
                     following.append(target)

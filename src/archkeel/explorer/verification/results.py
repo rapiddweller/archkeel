@@ -21,7 +21,7 @@ from ..records.filters import (
 )
 from ..records.locations import Row
 from ..records.pages import ANSWER_BYTES, bounded, cursor_scope, fit_page, parse_cursor
-from ..records.rows import record_object, row_iter
+from ..records.rows import record_object
 from ..snapshot.store import SnapshotIdentity
 from .finding import located_finding, with_source_references
 from .projection import (
@@ -43,7 +43,7 @@ from .verdict import (
     stored_verdict,
     untrusted_text,
 )
-from .window_guidance import PAGE_GUIDANCE, class_page, guided, window_location_ids
+from .window_guidance import PAGE_GUIDANCE, class_page, guided
 
 _BIG_ROW = ANSWER_BYTES // 4
 

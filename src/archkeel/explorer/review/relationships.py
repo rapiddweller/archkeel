@@ -215,7 +215,9 @@ def _scoped_findings(
         "EXISTS (SELECT 1 FROM json_each(body_json,'$.components') WHERE value=?)",
     )
     where = " AND ".join(clauses) if clauses else "1=1"
-    rows = db.execute(f"SELECT body_json FROM violation WHERE {where} ORDER BY id", params).fetchall()
+    rows = db.execute(
+        f"SELECT body_json FROM violation WHERE {where} ORDER BY id", params
+    ).fetchall()
     if selection.compact:
         # Site locations already have the snapshot source references.
         return [json.loads(raw) for (raw,) in rows]

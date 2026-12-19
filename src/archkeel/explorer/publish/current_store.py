@@ -269,7 +269,8 @@ def publish_rust_store(
         startup.phase = ScanPhase.PUBLISH
     receipt = as_object(json.loads(stdout.decode()), "store publish receipt")
     base_path = Path(as_text(receipt["store_path"], "store_path"))
-    code_raw = receipt.get("code_store_path")
+    code_entry = receipt.get("code_store")
+    code_raw = code_entry.get("store_path") if isinstance(code_entry, dict) else None
     code_path = Path(code_raw) if isinstance(code_raw, str) and code_raw else None
     if lease is not None:
         lease.enter_context(snapshot_lease(base_path))
