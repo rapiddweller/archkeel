@@ -50,6 +50,10 @@ jobs:
           echo "sha=$(jq -r .head_sha "$run")" >> "$GITHUB_OUTPUT"
           echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
 
+      - name: Failure footer
+        if: failure()
+        run: "printf 'FAIL: main-build validate\\nReproduce: gh run view <run_id>\\n'"
+
   publish:
     name: Publish the latest main build
     needs: validate
@@ -88,3 +92,7 @@ jobs:
         run: |
           git merge-base --is-ancestor "$BUILD_SHA" HEAD
           python3 tools/publish_main_build.py
+
+      - name: Failure footer
+        if: failure()
+        run: "printf 'FAIL: main-build publish\\nReproduce: python3 tools/publish_main_build.py\\n'"
