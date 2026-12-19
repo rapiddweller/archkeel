@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The module name of a Dart source, as `ir.facts.dart_module_name` spells it.
+//! The module name of a Dart source.
 
 /// The dotted name of `path`, relative to its source root: `.dart` is removed from the last
 /// segment, and `.` and `-` become `_`. `None` when a segment is not an identifier. Two paths can

@@ -17,7 +17,7 @@ use archkeel_facts::vocab::ClassKind;
 const EXCERPT_CHARS: usize = 400;
 const EXCERPT_BYTES: usize = EXCERPT_CHARS * 4 + 4;
 
-/// The bytes of one source and the start of each line, as `_Source` holds them.
+/// The bytes of one source and the start of each line.
 pub(crate) struct Source<'a> {
     pub(crate) data: &'a [u8],
     starts: Vec<usize>,
@@ -56,7 +56,7 @@ impl<'a> Source<'a> {
         }
     }
 
-    /// `len(prefix.encode("utf-16-le")) // 2` for the prefix of the line before `start`. In
+    /// The UTF-16 code-unit column of `start` after `line_start`. In
     /// valid UTF-8 the column continues from the last column of the same line when `start` is
     /// not before it, so a long line with many sites is read once (AD-376).
     fn column(&self, line_start: usize, start: usize) -> usize {
@@ -78,7 +78,7 @@ impl<'a> Source<'a> {
         column
     }
 
-    /// `bytes[start:end].decode("utf-8", "replace")`.
+    /// Lossily decode the UTF-8 slice `start..end`.
     pub(crate) fn decode(&self, start: usize, end: usize) -> String {
         let end = end.min(self.data.len());
         self.data
@@ -87,17 +87,17 @@ impl<'a> Source<'a> {
             .unwrap_or_default()
     }
 
-    /// `_Source.text`.
+    /// The source text of `node`.
     pub(crate) fn text(&self, node: Node<'_>) -> String {
         self.decode(node.start_byte(), node.end_byte())
     }
 
-    /// `_Source.span`.
+    /// The source span of `node`.
     pub(crate) fn span(&self, node: Node<'_>) -> Span {
         self.span_bytes(node.start_byte(), node.end_byte())
     }
 
-    /// `_span_bytes`: the lines, the UTF-16 column and the excerpt of a byte range.
+    /// The lines, the UTF-16 column and the excerpt of a byte range.
     pub(crate) fn span_bytes(&self, start: usize, end: usize) -> Span {
         let line = self.line(start);
         let line_start = self
@@ -117,13 +117,13 @@ impl<'a> Source<'a> {
         }
     }
 
-    /// `bisect_right(starts, offset)`: the line of a byte, from 1.
+    /// The 1-based line number of `offset`.
     fn line(&self, offset: usize) -> usize {
         self.starts.partition_point(|start| *start <= offset)
     }
 }
 
-/// `_walk`: the node and each node below it, in document order, without recursion.
+/// The node and each node below it, in document order, without recursion.
 pub(crate) struct Walk<'t> {
     cursor: TreeCursor<'t>,
     /// The depth of the cursor below the first node.
@@ -176,7 +176,7 @@ fn first_chars(text: &str, count: usize) -> &str {
     }
 }
 
-/// `node.named_children`.
+/// The named children of `node`.
 pub(crate) fn named_children(node: Node<'_>) -> Vec<Node<'_>> {
     node.named_children(&mut node.walk()).collect()
 }
@@ -193,18 +193,18 @@ pub(crate) fn has_named_child_kind(node: Node<'_>, kind: &str) -> bool {
         .any(|child| child.kind() == kind)
 }
 
-/// `_named`: the child of the field `kind`, else the first named child of that kind.
+/// The child of the field `kind`, else the first named child of that kind.
 pub(crate) fn named<'t>(node: Node<'t>, kind: &str) -> Option<Node<'t>> {
     node.child_by_field_name(kind)
         .or_else(|| first_named_of(node, &[kind]))
 }
 
-/// `_named` on an optional node.
+/// The named child `kind` on an optional node.
 pub(crate) fn named_in<'t>(node: Option<Node<'t>>, kind: &str) -> Option<Node<'t>> {
     node.and_then(|node| named(node, kind))
 }
 
-/// `_named_all`: the named children of one kind.
+/// The named children of one kind.
 pub(crate) fn named_all<'t>(node: Option<Node<'t>>, kind: &str) -> Vec<Node<'t>> {
     node.map(|node| {
         node.named_children(&mut node.walk())
@@ -225,13 +225,13 @@ pub(crate) fn first_in_walk<'t>(node: Node<'t>, kinds: &[&str]) -> Option<Node<'
     walk(node).find(|item| kinds.contains(&item.kind()))
 }
 
-/// `_first_identifier`.
+/// The first identifier text below `node`.
 pub(crate) fn first_identifier(node: Option<Node<'_>>, source: &Source<'_>) -> Option<String> {
     let found = first_in_walk(node?, &["identifier", "type_identifier"])?;
     Some(source.text(found))
 }
 
-/// `_text_children`: the identifiers below a node, joined with dots.
+/// The identifiers below `node`, joined with dots.
 pub(crate) fn text_children(node: Node<'_>, source: &Source<'_>) -> String {
     walk(node)
         .filter(|item| item.kind() == "identifier")

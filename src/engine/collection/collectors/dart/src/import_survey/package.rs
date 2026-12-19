@@ -82,7 +82,7 @@ pub(crate) fn package_gaps(
 }
 
 /// The gaps of the keys of the root `pubspec.yaml` and its package map (AD-800). Bytes that are
-/// not UTF-8 already give the SDK gap of the discovery. A document that the survey does not read
+/// not UTF-8 already stop discovery in `read_pubspec`. A document that the survey does not read
 /// key by key keeps the whole-scope gaps of its words.
 fn pubspec_gaps(
     raw: &[u8],

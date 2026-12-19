@@ -12,8 +12,8 @@ use crate::directives::directives;
 use crate::syntax::{CallSite, Concern, ConcernKind, Declaration, Directive, Span, Syntax};
 use crate::tree::{self, walk, Source};
 
-/// The deepest node that the parse reads. Python stops the whole scan with `RecursionError`
-/// near a depth of 987; native gives a syntax concern and so a gap for the file (AD-369).
+/// The deepest node that the parse reads; deeper nesting gives a syntax concern and a gap for
+/// the file (AD-369).
 pub(crate) const MAX_DEPTH: usize = 900;
 
 const INCOMPLETE: &str = "Tree-sitter could not parse this Dart syntax completely.";
@@ -21,8 +21,6 @@ const INCOMPLETE: &str = "Tree-sitter could not parse this Dart syntax completel
 /// One Tree-sitter parser with the Dart grammar, used for each source of a run.
 pub(crate) struct DartParser {
     parser: Parser,
-    /// The share of the work limit that the sites of the last source used, in thousandths.
-    pub(crate) work_permille: u64,
     /// Read the written call sites too (AD-2883).
     pub(crate) call_sites: bool,
 }
@@ -35,7 +33,6 @@ impl DartParser {
             .map_err(|error| format!("cannot load the Dart grammar: {error}"))?;
         Ok(Self {
             parser,
-            work_permille: 0,
             call_sites: true,
         })
     }
@@ -43,7 +40,6 @@ impl DartParser {
     /// Parse directives, supported declarations, runtime-operation sites and call sites once.
     pub(crate) fn directives(&mut self, content: &[u8]) -> Parsed {
         let source = Source::new(content);
-        self.work_permille = 0;
         match self.front(content, &source) {
             Ok(front) => {
                 let root = front.tree.root_node();
