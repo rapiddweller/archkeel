@@ -217,7 +217,7 @@ impl LanguagePrepared {
         self.producer.bind(requirements);
     }
 
-    /// Clear compiler-fact requirements and build permission for Code-layer scans.
+    /// Disable builds for Code scans. Retain gaps for required compiler facts.
     pub fn disable_rustc_facts(&mut self) {
         self.producer.disable_rustc_facts();
     }

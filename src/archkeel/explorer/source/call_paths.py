@@ -234,10 +234,10 @@ def inventory(db: sqlite3.Connection, gaps: set[str]) -> Row:
     gap_count = 0
     remaining_bytes = 2048
     for gid, gpart, gkind, greason, gev_json in db.execute(
-        f"WITH {call_evidence.ALL_GAPS_CTE} "
-        "SELECT id, part, kind, reason, "
+        "SELECT json_extract(body,'$.id') AS id, part, kind, reason, "
         "json_group_array(evidence_id) FILTER (WHERE evidence_id IS NOT NULL) "
-        "FROM all_gaps GROUP BY part, id, CASE WHEN id IS NULL THEN seq END ORDER BY min(seq)"
+        "FROM code.code_file_gap "
+        "GROUP BY part, id, CASE WHEN id IS NULL THEN seq END ORDER BY min(seq)"
     ):
         gap_count += 1
         if remaining_bytes <= 0:

@@ -17,7 +17,7 @@ from pathlib import Path, PureWindowsPath
 from ..records.filters import number_arg, text_arg
 from ..records.locations import Row, source_path
 from ..verification.finding import is_sha256_text
-from .call_evidence import ALL_ELEMENTS_CTE, ALL_GAPS_CTE
+from .call_evidence import ALL_ELEMENTS_CTE
 from .impact_git import open_regular
 
 _SEARCH_BYTES = 4 << 20
@@ -97,7 +97,7 @@ def check_index_coverage(
     if missing:
         items.sort(key=lambda i: str(i["path"]))
     unattributed = db.execute(
-        f"WITH {ALL_GAPS_CTE} SELECT count(*) FROM all_gaps WHERE path IS NULL"
+        "SELECT count(*) FROM code.code_file_gap WHERE path IS NULL"
     ).fetchone()[0]
     return {"items": items, "unlocated_gaps": unattributed, "truncated": False}
 

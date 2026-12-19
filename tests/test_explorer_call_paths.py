@@ -324,12 +324,12 @@ def test_call_inventory_uses_code_measurements_per_part(native_schemas):
     db.close()
 
 
-def test_code_coverage_retains_each_unlocated_base_gap_once(native_schemas):
+def test_code_coverage_counts_only_the_code_scan_gaps(native_schemas):
     db = _gap_snapshot(native_schemas, 4)
     db.executemany(
         "INSERT INTO collection_gap(seq,id,part,kind,reason,evidence_json) "
         "VALUES (?,?,'shell','collection_gap',?,'[]')",
-        [(1, "a", "compiler unavailable"), (2, "b", "shared")],
+        [(1, "a", "production proof unavailable"), (2, "b", "shared")],
     )
     db.execute(
         "INSERT INTO code.code_file_gap(seq,part,kind,reason,body) "
@@ -337,6 +337,6 @@ def test_code_coverage_retains_each_unlocated_base_gap_once(native_schemas):
         (json.dumps({"id": "b"}),),
     )
     answer = inventory(db, set())
-    assert answer["collection_gaps_total"] == 2
-    assert {gap["id"] for gap in answer["collection_gaps"]} == {"a", "b"}
+    assert answer["collection_gaps_total"] == 1
+    assert {gap["id"] for gap in answer["collection_gaps"]} == {"b"}
     db.close()

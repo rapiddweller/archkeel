@@ -73,6 +73,7 @@ impl Drop for ScanReceipts {
 #[derive(Default)]
 pub(crate) struct RustInputs {
     receipts: Option<ScanReceipts>,
+    blocked: Option<FactsRefusal>,
     members: Option<Result<WorkspaceMembers, String>>,
     single_workspace: bool,
 }
@@ -84,6 +85,7 @@ pub(crate) struct RustPlan {
     build: bool,
     /// The rules of the contract need compiler facts.
     needed: bool,
+    blocked: Option<FactsRefusal>,
     written: bool,
     navigation: bool,
 }
@@ -94,6 +96,7 @@ impl RustPlan {
         Self {
             build,
             needed: false,
+            blocked: None,
             // Discovery has no contract to request the compiler positions.
             written: build,
             navigation: false,
@@ -111,9 +114,15 @@ impl RustPlan {
         self.navigation = true;
     }
 
-    /// Clear compiler-fact requirements and build permission so Code-layer scans never run `rustc`.
+    /// Keep the missing evidence visible without preparing receipts or running the compiler.
     pub(crate) fn disable_rustc_facts(&mut self) {
         self.build = false;
+        if self.needed {
+            self.blocked = Some(FactsRefusal::new(
+                RefusalCause::OperatorNotAllowed,
+                NOT_ALLOWED,
+            ));
+        }
         self.needed = false;
         self.written = false;
     }
@@ -144,6 +153,7 @@ impl RustPlan {
         };
         RustInputs {
             receipts,
+            blocked: self.blocked,
             members: Some(members),
             single_workspace,
         }
@@ -196,7 +206,7 @@ impl RustInputs {
             request,
             archkeel_rust_collector::provenance(),
             version,
-            check_receipts,
+            check_receipts.or_else(|| self.blocked.as_ref().map(Err)),
             self.members,
             &verified_analysis,
         )?;

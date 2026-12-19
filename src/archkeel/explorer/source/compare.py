@@ -14,7 +14,6 @@ from enum import StrEnum
 from ..records.locations import Row
 from .call_evidence import (
     ALL_ELEMENTS_CTE,
-    ALL_GAPS_CTE,
     ALL_RELATIONS_CTE,
     code_relation_evidence,
     declaration_locations,
@@ -146,8 +145,7 @@ def _graph(db: sqlite3.Connection) -> _Graph:
     gaps = {
         (part or "", path or "", kind or "", reason or ""): count
         for part, path, kind, reason, count in db.execute(
-            f"WITH {ALL_GAPS_CTE} "
-            "SELECT part, path, kind, reason, count(*) FROM all_gaps GROUP BY 1,2,3,4"
+            "SELECT part, path, kind, reason, count(*) FROM code.code_file_gap GROUP BY 1,2,3,4"
         )
     }
     incomplete = {(part, path) for part, path, _, _ in gaps}

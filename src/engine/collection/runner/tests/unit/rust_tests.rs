@@ -339,5 +339,10 @@ fn disable_rustc_facts_prevents_compiler_fact_builds_after_binding_requirements(
         facts.coverage.scope_states.map(|s| s.windows),
         Some(CollectionState::NotRequested)
     );
+    assert!(facts
+        .coverage
+        .gaps
+        .iter()
+        .any(|gap| gap.subjects.iter().any(|s| s == "rust_type_reach")));
     assert!(facts.indirect_calls.is_none());
 }
