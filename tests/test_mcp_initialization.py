@@ -4,15 +4,17 @@
 """MCP startup must answer before the first live snapshot exists."""
 
 import asyncio
+import json
 import shlex
 import sqlite3
+import subprocess
 import sys
 from pathlib import Path
 from threading import Event
 
 import pytest
 from mcp_recording import record_server
-from mcp_support import make_repo
+from mcp_support import make_repo, refused_target
 
 from archkeel.exchange import core_binary
 from archkeel.exchange.core_binary import INSTALL_COMMAND, pip_install_command
@@ -205,6 +207,23 @@ def test_pinned_snapshot_is_immediately_readable(
         db.execute("DELETE FROM snapshot_meta")
     with pytest.raises(ValueError, match="incomplete Explorer snapshot"):
         explorer_mcp.main()
+
+
+def test_target_refusal_reports_the_exact_core_issues_on_stderr(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pytest.importorskip("fastmcp")
+    root, refusal = refused_target(tmp_path, release_core, monkeypatch)
+    result = subprocess.run(
+        [sys.executable, "-m", "archkeel.explorer.mcp", "--root", str(root), "--target"],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    assert result.returncode == 2
+    assert not result.stdout
+    assert json.loads(result.stderr)["issues"] == list(refusal.issues)
 
 
 def test_a_missing_mcp_extra_names_the_running_interpreter_before_the_uv_tool(
