@@ -14,7 +14,7 @@ use archkeel_facts::identity::sha256_hex;
 use archkeel_store::{
     lease_path, probe_store, write_base_store, ArtifactKind, BaseStoreInput, BaseTables, LayerKind,
     ProbeOutcome, SnapshotMeta, StoreError, StoreIdentityCheck, StorePlan, StoreReceipt,
-    BUILDING_PREFIX, CURRENT_STORE_FORMAT,
+    BUILDING_PREFIX, CURRENT_STORE_FORMAT, STORE_PAGE_SIZE,
 };
 use rusqlite::Connection;
 
@@ -212,7 +212,7 @@ fn failed_build_and_crash_cleanup_leave_zero_building_files() {
     let dec = "6".repeat(64);
     let mut plan = plan_for(tmp.path(), &repo_hash, &format!("{dec}.sqlite3"), 16 << 20);
     // One SQLite page cannot fit all DDL tables, forcing mid-build failure after temp creation.
-    plan.max_generation_bytes = 4096;
+    plan.max_generation_bytes = STORE_PAGE_SIZE;
     let repo_dir = plan.final_path.parent().expect("repo dir");
     fs::create_dir_all(repo_dir).expect("mkdir");
     let stale = repo_dir.join(format!("{BUILDING_PREFIX}99999-1.sqlite3"));
@@ -370,8 +370,8 @@ fn eviction_returns_budget_exhausted_when_all_existing_stores_are_leased() {
 
     let plan_b = StorePlan {
         final_path: tmp.path().join(&repo_hash).join(format!("{key_b}.sqlite3")),
-        max_cache_bytes: receipt_a.bytes + 4096,
-        max_generation_bytes: receipt_a.bytes + 4096,
+        max_cache_bytes: receipt_a.bytes + STORE_PAGE_SIZE,
+        max_generation_bytes: receipt_a.bytes + STORE_PAGE_SIZE,
         ..plan_a.clone()
     };
     let err = write_empty_base(&plan_b, &ev, Some(&key_b))
@@ -422,10 +422,10 @@ fn overwriting_existing_store_does_not_double_count_against_cache_budget() {
     let initial_plan = plan_for(tmp.path(), &repo_hash, &format!("{dec}.sqlite3"), 16 << 20);
     let first = write_empty_base(&initial_plan, &ev_old, Some(&dec)).expect("write initial store");
 
-    // Tight budget permits one store (`first.bytes + 4096`) but not two copies (`2 * first.bytes`).
+    // Tight budget permits one store (`first.bytes + STORE_PAGE_SIZE`) but not two copies (`2 * first.bytes`).
     let tight_plan = StorePlan {
-        max_cache_bytes: first.bytes + 4096,
-        max_generation_bytes: first.bytes + 4096,
+        max_cache_bytes: first.bytes + STORE_PAGE_SIZE,
+        max_generation_bytes: first.bytes + STORE_PAGE_SIZE,
         ..initial_plan
     };
     let second = write_empty_base(&tight_plan, &ev_new, Some(&dec))

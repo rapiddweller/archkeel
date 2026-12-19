@@ -76,11 +76,22 @@ pub(crate) fn push_element(
 
     for field in STRIPPED_BODY_FIELDS
         .iter()
-        .chain(["name", "parent", "qualified_name", "evidence_ids"].iter())
+        .chain(["name", "parent", "qualified_name", "part", "language"].iter())
     {
         body.remove(*field);
     }
-    body.retain(|key, value| !value.is_null() || matches!(key.as_str(), "annotation" | "returns"));
+    body.retain(|key, value| {
+        !value.is_null()
+            || matches!(
+                key.as_str(),
+                "annotation"
+                    | "returns"
+                    | "method_kind"
+                    | "accessor_kind"
+                    | "property_operation"
+                    | "layer"
+            )
+    });
 
     let idx = ctx.elements.len();
     ctx.elem_meta

@@ -61,7 +61,8 @@ pub(crate) fn build_symbols(
             if let Some(p) = &scope {
                 body.insert("part".to_owned(), Value::String(p.clone()));
             }
-            if declaration_evidence.len() > 1 {
+            // Locations share a row per line. Each declaration keeps its own span.
+            if !declaration_evidence.is_empty() {
                 body.insert(
                     "declaration_evidence".to_owned(),
                     Value::Array(declaration_evidence),
@@ -267,7 +268,8 @@ mod tests {
         assert_eq!(ctx.elements.len(), 2);
         let b0: Value = serde_json::from_str(&ctx.elements[0].body).expect("b0");
         let b1: Value = serde_json::from_str(&ctx.elements[1].body).expect("b1");
-        assert!(b0.get("declaration_evidence").is_none());
+        assert_eq!(b0["declaration_evidence"][0]["evidence_id"], "E1");
+        assert_eq!(b0["evidence_ids"][0], "E1");
         assert_eq!(b1["declaration_evidence"].as_array().map(Vec::len), Some(2));
     }
 }

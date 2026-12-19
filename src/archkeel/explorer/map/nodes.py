@@ -220,6 +220,8 @@ def map_node_row(row: tuple[object, ...]) -> MapNode:
     ):
         if col is not None:
             value[key] = str(col)
+    if str(el_id).startswith(("definition:", "definition@")):
+        value["qualified_name"] = str(name)
     if raw_kind == "module" and part is None:
         value.setdefault("part", None)
     if not _is_map_node(value):
