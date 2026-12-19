@@ -420,7 +420,7 @@ def _populate_coverage_and_gaps(db: sqlite3.Connection, doc: Mapping[str, Any]) 
             else (counts.get("inputs") if type(counts.get("inputs")) is int else (counts.get("files") if type(counts.get("files")) is int else None))
         )
         db.execute(
-            "INSERT OR REPLACE INTO coverage_part VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT OR REPLACE INTO coverage_part VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (
                 p,
                 (_opt_str(exp.get("language")) if isinstance(exp, Mapping) else None)

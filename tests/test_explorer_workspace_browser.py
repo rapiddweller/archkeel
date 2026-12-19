@@ -3,11 +3,12 @@
 # SPDX-License-Identifier: MIT
 """Check Studio workspace state across requests and view changes."""
 
+import sqlite3
 from pathlib import Path
 from typing import Any
 
 import pytest
-from studio_dataset import READY, open_story, open_studio, publish, studio, topology
+from studio_dataset import READY, flat_snapshot, open_story, open_studio, publish, studio, topology
 
 from archkeel.explorer.http import server as core_explorer_http
 
@@ -23,8 +24,8 @@ BACKGROUND = "getComputedStyle(document.querySelector('.studio-shell')).backgrou
 PANEL = "getComputedStyle(document.querySelector('#architecture-tree')).backgroundColor"
 
 
-def test_theme_toggle_keeps_the_selection(tmp_path: Path) -> None:
-    snapshot = publish(tmp_path, topology([], 2, part=False))
+def test_theme_toggle_keeps_the_selection(tmp_path: Path, native_schema: str) -> None:
+    snapshot = flat_snapshot(tmp_path, native_schema, 2, part=False)
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         card = "document.querySelector('[data-id=\"component:flat-0\"] .ak-wb-card-button')"
@@ -49,8 +50,8 @@ def test_theme_toggle_keeps_the_selection(tmp_path: Path) -> None:
         assert (page.evaluate(BACKGROUND), page.evaluate(PANEL)) == colors
 
 
-def test_the_theme_is_never_written_to_the_document(tmp_path: Path) -> None:
-    snapshot = publish(tmp_path, topology([], 2, part=False))
+def test_the_theme_is_never_written_to_the_document(tmp_path: Path, native_schema: str) -> None:
+    snapshot = flat_snapshot(tmp_path, native_schema, 2, part=False)
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         html = "document.documentElement.getAttribute('data-theme')"
@@ -88,9 +89,9 @@ def test_verification_warns_when_coverage_is_incomplete(
 
 
 def test_story_releases_its_controls_on_return_to_architecture(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, native_schema: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    snapshot = publish(tmp_path, topology([], 2, part=False))
+    snapshot = flat_snapshot(tmp_path, native_schema, 2, part=False)
     story = {
         "id": "example",
         "title": "Example",
@@ -171,8 +172,8 @@ def test_late_map_reply_does_not_replace_a_newer_scope(tmp_path: Path) -> None:
         assert page.evaluate("document.querySelector('[data-id=\"module:module_0\"]') === null")
 
 
-def test_map_http_failure_shows_retry_and_recovers(tmp_path: Path) -> None:
-    snapshot = publish(tmp_path, topology([], 2, part=False))
+def test_map_http_failure_shows_retry_and_recovers(tmp_path: Path, native_schema: str) -> None:
+    snapshot = flat_snapshot(tmp_path, native_schema, 2, part=False)
     with studio(tmp_path, snapshot) as (page, url):
         page.send(
             "Page.addScriptToEvaluateOnNewDocument",
@@ -270,30 +271,40 @@ def _with_identity(monkeypatch: pytest.MonkeyPatch, identity: dict[str, Any]) ->
     monkeypatch.setattr(core_explorer_http, "query", reply)
 
 
-def _header(tmp_path: Path) -> str:
-    snapshot = publish(tmp_path, topology([], 2, part=False))
+def _header(tmp_path: Path, native_schema: str) -> str:
+    snapshot = flat_snapshot(tmp_path, native_schema, 2, part=False)
+    with sqlite3.connect(snapshot) as db:
+        db.execute("UPDATE snapshot_meta SET contract_digest=NULL")
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         return str(page.evaluate(PROVENANCE))
 
 
-def test_the_header_says_when_the_overview_publishes_no_identity(tmp_path: Path) -> None:
-    assert _header(tmp_path) == "source commit not published · contract digest not published"
+def test_the_header_says_when_the_overview_publishes_no_identity(
+    tmp_path: Path, native_schema: str
+) -> None:
+    assert (
+        _header(tmp_path, native_schema)
+        == "source commit not published · contract digest not published"
+    )
 
 
 def test_the_header_says_when_the_identity_states_nothing(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, native_schema: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # The parts disagree, or the frame states no value: the Data owner publishes null.
     _with_identity(
         monkeypatch,
         _identity(parts=[{"part": "a", "git_head": None, "dirty": None, "source_digest": None}]),
     )
-    assert _header(tmp_path) == "source commit not published · contract digest not published"
+    assert (
+        _header(tmp_path, native_schema)
+        == "source commit not published · contract digest not published"
+    )
 
 
 def test_the_header_shows_the_identity_that_the_overview_publishes(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, native_schema: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     head = "0123456789abcdef0123456789abcdef01234567"
     part = {"part": "core", "git_head": head, "dirty": True, "source_digest": "f" * 64}
@@ -301,14 +312,19 @@ def test_the_header_shows_the_identity_that_the_overview_publishes(
         monkeypatch,
         _identity(git_head=head, dirty=True, parts=[part], contract_digest="sha256:" + "ab12" * 16),
     )
-    assert _header(tmp_path) == "source commit 01234567 (dirty) · contract digest ab12ab12"
+    assert (
+        _header(tmp_path, native_schema)
+        == "source commit 01234567 (dirty) · contract digest ab12ab12"
+    )
 
 
 def test_a_clean_source_shows_no_dirty_mark(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, native_schema: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _with_identity(monkeypatch, _identity(git_head="a" * 40, dirty=False))
-    assert _header(tmp_path) == "source commit aaaaaaaa · contract digest not published"
+    assert (
+        _header(tmp_path, native_schema) == "source commit aaaaaaaa · contract digest not published"
+    )
 
 
 @pytest.mark.parametrize(
@@ -316,9 +332,9 @@ def test_a_clean_source_shows_no_dirty_mark(
     [("tree-toggle", "architecture-tree", 96), ("inspector-toggle", "selection-details", -96)],
 )
 def test_drawer_resizes_at_its_inside_edge_and_resets(
-    tmp_path: Path, toggle: str, panel: str, delta: int
+    tmp_path: Path, native_schema: str, toggle: str, panel: str, delta: int
 ) -> None:
-    snapshot = publish(tmp_path, topology([], 2, part=False))
+    snapshot = flat_snapshot(tmp_path, native_schema, 2, part=False)
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         show = f"document.getElementById('{toggle}').click()"

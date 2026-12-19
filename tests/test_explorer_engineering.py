@@ -136,8 +136,8 @@ def test_review_shrinks_pages_without_losing_or_repeating_a_row(tmp_path: Path) 
     assert seen == paths
 
 
-def test_review_preserves_direction_and_partial_scope(tmp_path: Path) -> None:
-    snap = atlas_snapshot(tmp_path, 4)
+def test_review_preserves_direction_and_partial_scope(tmp_path: Path, native_schema: str) -> None:
+    snap = atlas_snapshot(tmp_path, native_schema, 4)
     page = _review(snap, view="dependencies")
     assert page["partial_scope"] and page["capped_evidence"]
     assert [row["count"] for row in page["items"]] == [5, 4, 3]
@@ -214,9 +214,9 @@ def test_no_located_findings_does_not_decide_a_question(tmp_path: Path, status: 
 
 
 def test_pages_reuse_rankings_and_atlas_but_never_reply_data(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, native_schema: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    path = atlas_snapshot(tmp_path, size=6)
+    path = atlas_snapshot(tmp_path, native_schema, size=6)
     cache = ProjectionCache()
     expected_first = _review(path, limit=1)
     read_atlas = Mock(wraps=explorer_engineering.read_atlas)

@@ -8,12 +8,13 @@ import sqlite3
 from pathlib import Path
 
 import pytest
+from store_fixture import init_base_schema, populate, publish_snapshot
 
-from archkeel.explorer.query.dispatch import populate, query
+from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.records.filters import require_component, require_rule, require_window_cursor
 from archkeel.explorer.records.pages import ANSWER_BYTES, fit_page
 from archkeel.explorer.records.rows import has_table
-from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
+from archkeel.explorer.snapshot.store import SnapshotIdentity
 from archkeel.explorer.verification.rule_causes import with_causes
 from archkeel.explorer.verification.window_guidance import PAGE_GUIDANCE, guided
 
@@ -141,15 +142,18 @@ def test_window_guidance_explains_a_rejected_approval_without_a_draft() -> None:
     assert "independent human review" in existing["meaning"]
 
 
-def test_rule_cause_is_named_from_the_frame() -> None:
+def test_rule_cause_is_read_from_the_published_verdict() -> None:
     db = sqlite3.connect(":memory:")
+    init_base_schema(db)
     assert with_causes(db, [{"rule": "R"}]) == [{"rule": "R"}]
-    frame = {
-        "explained": {"R": "incomplete scope: 46 imports"},
-        "rule_holds": {"R": [{"k": n} for n in range(7)]},
-    }
-    db.execute("CREATE TABLE frame(document TEXT)")
-    db.execute("INSERT INTO frame VALUES (?)", (json.dumps(frame),))
+    db.execute(
+        "INSERT INTO rule_verdict(id,kind,status,why_undecided,body_json) VALUES (?,?,?,?,?)",
+        ("R", "REQUIRES", "UNKNOWN", "incomplete scope: 46 imports", "{}"),
+    )
+    db.executemany(
+        "INSERT INTO rule_hold VALUES (?,?,?,?,?,?)",
+        [("R", seq, "other", None, "[]", 0) for seq in range(7)],
+    )
     [shown, plain] = with_causes(db, [{"rule": "R"}, {"rule": "PASS-RULE"}])
     assert shown["why_undecided"] == "incomplete scope: 46 imports"
     assert len(shown["holds"]) == 5 and shown["holds_total"] == 7
@@ -191,9 +195,11 @@ def test_a_stale_approval_leaves_the_window_open_and_says_why() -> None:
 def test_a_hold_with_many_gap_ids_stays_bounded_and_reports_the_total() -> None:
     db = sqlite3.connect(":memory:")
     ids = [f"UNKNOWN-{n:016x}" for n in range(300)]
-    frame = {"explained": {}, "rule_holds": {"R": [{"kind": "k", "reason": "r", "gap_ids": ids}]}}
-    db.execute("CREATE TABLE frame(document TEXT)")
-    db.execute("INSERT INTO frame VALUES (?)", (json.dumps(frame),))
+    init_base_schema(db)
+    db.execute(
+        "INSERT INTO rule_hold VALUES (?,?,?,?,?,?)",
+        ("R", 0, "k", "r", json.dumps(ids), len(ids)),
+    )
     [item] = with_causes(db, [{"rule": "R"}])
     [hold] = item["holds"]
     assert hold["gap_ids"] == ids[:5]

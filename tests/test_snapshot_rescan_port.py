@@ -3,17 +3,23 @@
 # SPDX-License-Identifier: MIT
 """The snapshot port retains rescan identity and lease failure behavior."""
 
-import json
-from collections.abc import Callable, Sequence
+import sqlite3
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import ExitStack
 from pathlib import Path
 
 import pytest
+from corpus_support import Case, materialized
+from shop_system import SHOP_PART, shop_alone
+from test_explorer_verdict import ENTITIES, SHOP, _plants
 
+from archkeel.exchange.core_binding import ProjectRoot
+from archkeel.exchange.native_scan import SCAN_PROTOCOL
+from archkeel.exchange.store_schema import LEASE_SLOTS
+from archkeel.explorer.publish import current_store as publisher
 from archkeel.explorer.snapshot import store
 from archkeel.explorer.snapshot.runs import Run, attach_rescan
 from archkeel.explorer.snapshot.store import SnapshotIdentity
-from store_fixture import publish_snapshot
 
 
 class Server:
@@ -29,58 +35,102 @@ class Server:
         self.runs = initial_runs
 
 
-def test_three_rescans_share_two_generations_with_readers_and_failures(tmp_path: Path) -> None:
-    paths: list[Path] = []
-    identities: list[SnapshotIdentity] = []
-    for i in range(100):
-        identity = SnapshotIdentity(str(i), "c", "s")
-        path = store.cache_path(tmp_path, tmp_path, identity)
-        if store._lease(path) not in {store._lease(p) for p in paths}:
-            paths.append(path)
-            identities.append(identity)
-        if len(paths) == 4:
-            break
-    cap = 2 * 65536
-    reject = False
+@pytest.fixture
+def shop_project() -> Iterator[Path]:
+    with materialized(Case("shop", SHOP, files=_plants())) as root:
+        yield shop_alone(root).resolve()
+
+
+def _snapshots(root: Path, cache: Path, core: Path) -> list[tuple[Path, SnapshotIdentity]]:
+    project = ProjectRoot.of(root, SHOP_PART)
+    changed = root / ENTITIES
+    original = changed.read_text(encoding="utf-8")
+    snapshots: list[tuple[Path, SnapshotIdentity]] = []
+    slots: set[Path] = set()
+    seen: set[Path] = set()
+    for generation in range(LEASE_SLOTS):
+        changed.write_text(original + f"\nRESCAN_GENERATION = {generation}\n", encoding="utf-8")
+        published = publisher.current_store(project, core, discovery=False, cache=cache)
+        assert published.base_path not in seen
+        seen.add(published.base_path)
+        slot = store._lease(published.base_path)
+        if slot not in slots:
+            snapshots.append((published.base_path, published.identity()))
+            slots.add(slot)
+        if len(snapshots) == 4:
+            return snapshots
+    raise AssertionError("four native snapshots need separate lease slots")
+
+
+def _assert_leased(path: Path) -> None:
+    with pytest.raises(sqlite3.OperationalError, match="locked"):
+        with store._lock(store._lease(path), exclusive=True):
+            pytest.fail("the snapshot lease allowed eviction")
+
+
+def test_three_rescans_lease_only_two_generations_and_keep_history_on_failure(
+    tmp_path: Path, shop_project: Path, release_core: Path
+) -> None:
+    snapshots = _snapshots(shop_project, tmp_path / "cache", release_core)
+    paths = [path for path, _ in snapshots]
+    reject = fail = False
+    index = 0
 
     def scan(lease: ExitStack) -> tuple[Path, SnapshotIdentity]:
-        path, identity = paths[index], identities[index]
+        if fail:
+            raise OSError("publication failed")
+        path, identity = snapshots[index]
         lease.enter_context(store.snapshot_lease(path))
-        publish_snapshot(path, identity, lambda _: None, "complete", max_bytes=cap)
         return path, identity
 
-    def notify(path: Path, _: SnapshotIdentity) -> None:
-        assert path == paths[index]
+    def notify(path: Path, identity: SnapshotIdentity) -> None:
+        assert (path, identity) == snapshots[index]
         if reject:
             raise ValueError("notification failed")
 
-    with ExitStack() as owner:
-        index = 0
+    with ExitStack() as owner, ExitStack() as reader:
         server = Server(scan(owner)[0])
         attach_rescan(server, scan, owner, notify)
         assert server.publish is not None
         for index in range(1, 4):
             if index == 2:
-                with store.open_snapshot(paths[0]) as reader:
-                    with pytest.raises(ValueError, match="budget exhausted"):
-                        server.publish()
-                    assert (
-                        reader.execute("SELECT built_at_head FROM snapshot_meta").fetchone()[0]
-                        == "0"
-                    )
+                historical = reader.enter_context(store.open_snapshot(*snapshots[0]))
+                fail = True
+                with pytest.raises(OSError, match="publication failed"):
+                    server.publish()
+                fail = False
                 reject = True
                 with pytest.raises(ValueError, match="notification failed"):
                     server.publish()
                 reject = False
                 assert server.snapshot == paths[1]
-                assert paths[0].exists() and paths[1].exists() and not paths[2].exists()
+                assert [run.path for run in server.runs] == paths[:2]
+                for path in paths[:2]:
+                    _assert_leased(path)
+                with store._lock(store._lease(paths[2]), exclusive=True):
+                    assert paths[2].is_file()
+
             server.snapshot, server.runs = server.publish()
-            kept = paths[index - 1 : index + 1]
-            assert [run.path for run in server.runs] == kept
-            assert set(tmp_path.glob("*/*.sqlite3")) == set(kept)
-            for path in kept:
-                with store.open_snapshot(path, identities[paths.index(path)]):
+            retained = snapshots[index - 1 : index + 1]
+            assert server.snapshot == paths[index]
+            assert [run.path for run in server.runs] == [path for path, _ in retained]
+            for path, identity in retained:
+                _assert_leased(path)
+                with store.open_snapshot(path, identity):
                     pass
+            if index == 2:
+                _assert_leased(paths[0])
+                assert (
+                    historical.execute("SELECT evidence_key FROM snapshot_meta").fetchone()[0]
+                    == snapshots[0][1].source
+                )
+                reader.close()
+            if index > 1:
+                with store._lock(store._lease(paths[index - 2]), exclusive=True):
+                    pass
+    for path in paths:
+        with store._lock(store._lease(path), exclusive=True):
+            pass
 
 
 @pytest.mark.parametrize("failure", ["scan", "callback"])
@@ -119,43 +169,45 @@ def test_failed_publication_closes_new_lease_without_advancing_history(
     assert closed == ["closed"]
 
 
-def test_full_cache_publishes_system_edges_in_one_build(tmp_path: Path) -> None:
-    import sqlite3
+def test_one_rust_store_scan_publishes_base_metadata_and_system_edges(
+    tmp_path: Path, shop_project: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    requests: list[tuple[str, tuple[str, ...]]] = []
+    real_exchange = publisher.exchange
 
-    calls: list[str] = []
+    def observed_exchange(binary, kind, request, *, arguments, max_output_bytes):
+        requests.append((kind, arguments))
+        return real_exchange(
+            binary, kind, request, arguments=arguments, max_output_bytes=max_output_bytes
+        )
 
-    edge_row = {
-        "id": "edge-1",
-        "relation_id": "edge-1",
-        "source": "component:a",
-        "target": "component:b",
-        "kind": "requires",
-        "resolution": "declared",
-        "count": 1,
-        "aggregate": False,
-    }
-
-    def populate(db: sqlite3.Connection) -> None:
-        calls.append("populate")
-        db.execute("CREATE TABLE control(value TEXT)")
-        db.execute("INSERT INTO control VALUES (?)", (json.dumps(edge_row),))
-
-    def edges(db: sqlite3.Connection) -> list[str]:
-        calls.append("edges")
-        return [db.execute("SELECT value FROM control").fetchone()[0]]
-
-    old = SnapshotIdentity("old", "c", "s")
-    first = store.cache_path(tmp_path, tmp_path / "one", old)
-    publish_snapshot(first, old, populate, "complete", system_edges=edges)
-    cap = first.stat().st_size
-    calls.clear()
-    identity = SnapshotIdentity("new", "c", "s")
-    path = store.cache_path(tmp_path, tmp_path / "two", identity)
-    publish_snapshot(path, identity, populate, "complete", max_bytes=cap, system_edges=edges)
-    assert not first.exists()
-    assert calls == ["populate", "edges"]
+    monkeypatch.setattr(publisher, "exchange", observed_exchange)
+    cache = tmp_path / "cache"
+    path, code, identity = publisher.publish_rust_store(
+        shop_project,
+        release_core,
+        {
+            "protocol": SCAN_PROTOCOL,
+            "mode": "verification",
+            "root": str(shop_project),
+            "config": SHOP_PART,
+            "explorer": True,
+            "topology": True,
+        },
+        cache=cache,
+    )
+    assert requests == [("scan", ("--store", str(cache)))]
+    assert code is None
     with store.open_snapshot(path, identity) as db:
-        assert store.read_system_map(db) == [edge_row]
+        edges = store.read_system_map(db)
+        assert edges is not None
+        requires = [edge for edge in edges if edge["kind"] == "requires"]
+        assert requires
+        assert all(
+            db.execute("SELECT kind FROM relation WHERE id=?", (edge["relation_id"],)).fetchone()[0]
+            == "requires"
+            for edge in requires
+        )
 
 
 @pytest.mark.parametrize("failure", ["missing", "unreadable"])

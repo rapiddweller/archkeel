@@ -14,6 +14,7 @@ from http.client import HTTPConnection
 from pathlib import Path
 
 import pytest
+from test_explorer_identity import _store
 from test_explorer_verdict import _plants, _scan
 
 from archkeel.exchange import scan as scan_request
@@ -22,14 +23,9 @@ from archkeel.explorer.http.server import _ExplorerServer
 from archkeel.explorer.mcp import server as explorer_mcp
 from archkeel.explorer.publish import prepare as publisher
 from archkeel.explorer.query.dispatch import query
-from archkeel.explorer.snapshot.store import SnapshotIdentity
 from archkeel.explorer.verification.finding import (
     CANONICAL_FINDING_FIELDS,
-    Basis,
-    Finding,
-    VerdictRows,
 )
-from store_fixture import apply_frame_overrides, populate, publish_snapshot
 
 ELEMENT_LINK_FIELDS = ("source_element", "target_element", "source_module_element")
 ALL_CANONICAL_FIELDS = (*CANONICAL_FINDING_FIELDS, *ELEMENT_LINK_FIELDS)
@@ -148,6 +144,7 @@ def test_findings_and_verification_expose_identical_canonical_fields_on_real_sca
 
 def test_additive_fields_preserved_and_missing_contract_declaration_stays_none(
     tmp_path: Path,
+    native_schema: str,
 ) -> None:
     """Additive `observed_binding` and `contract_declaration` pass through without fabrication."""
     declared = {
@@ -196,69 +193,25 @@ def test_additive_fields_preserved_and_missing_contract_declaration_stays_none(
         "members": None,
         "path": [],
     }
-    topology = {
-        "version": 1,
-        "components": [{"id": "billing", "name": "billing", "parent": None, "modules": []}],
-        "modules": [],
-        "edges": [],
-    }
-    verdict_rows = VerdictRows(
-        status="FAIL",
-        exit_code=1,
-        rules_violated=1,
-        unknown_rules=0,
-        contract_digest=None,
-        rationales={"SIGS": "Match declared signatures."},
-        findings=(
-            Finding(
-                "SIGS",
-                "billing.billing-api.charge -> parameter amount: declared integer, measured str",
-                "src/app/billing/api.py:4",
-                Basis.PROVEN,
-                (),  # deliberately empty: `_store` still indexes `target_component="billing"`.
-                None,
-                with_additive,
-            ),
-            Finding(
-                "SIGS",
-                "billing.billing-api.refund -> returns: declared integer, measured str",
-                "src/app/billing/api.py:9",
-                Basis.PROVEN,
-                (),
-                None,
-                without_additive,
-            ),
-        ),
-        unknowns=(),
-        sources={},
-    )
-    frame = {
-        "verification": {
-            "kind": "current",
-            "mode": "verification",
-            "status": "FAIL",
-            "scope": "complete",
-            "revision": {"git_head": None, "dirty": False, "contract_revision": "a" * 64},
-            "counts": {"PASS": 0, "CONDITIONAL_PASS": 0, "UNKNOWN": 0, "FAIL": 1},
-            "findings_count": 2,
-            "gaps_count": 0,
-            "findings": [with_additive, without_additive],
-            "gaps": [],
-            "unknown": [],
-            "premises": [],
-            "rules": [
-                {"id": "SIGS", "kind": "signature_conformity", "status": "FAIL", "rationale": None}
-            ],
-        },
-        "rule_rationales": {"SIGS": "Match declared signatures."},
-    }
     snap = tmp_path / "canonical.sqlite3"
-
-    def build(db: sqlite3.Connection) -> None:
-        populate(db, topology, tmp_path, verdict_rows)
-        apply_frame_overrides(db, frame)
-
-    publish_snapshot(snap, SnapshotIdentity("rev", "contract", "src"), build, "complete")
+    with sqlite3.connect(snap) as db:
+        _store(db, native_schema, kind="verification", root=tmp_path)
+        db.execute(
+            "INSERT INTO verification_summary(kind,mode,status,exit_code,rules_violated,"
+            "unknown_rules,findings_count,gaps_count,count_pass,count_fail,count_unknown,"
+            "count_conditional_pass) VALUES ('current','verification','FAIL',1,1,0,2,0,0,1,0,0)"
+        )
+        db.execute(
+            "INSERT INTO element(id,name,kind,parent,body) "
+            "VALUES ('component:billing','billing','component','system','{}')"
+        )
+        for row in (with_additive, without_additive):
+            row["components"] = ["billing"]
+            db.execute(
+                "INSERT INTO violation(id,rule,status,target_component,body_json) "
+                "VALUES (?, ?, 'FAIL', 'billing', ?)",
+                (row["id"], row["rule"], json.dumps(row)),
+            )
 
     # `component="billing"` matches when `target_component == "billing"` even without source.
     billing = query(snap, tmp_path, "findings", {"component": "billing"})
@@ -358,17 +311,18 @@ def test_real_signature_unknowns_never_empty_and_fail_matches_component_filter(
     assert sig_finding["locations"][0]["line"] == 1
 
 
-def test_limit_error_reports_expected_range_and_mcp_docstrings_state_caps(tmp_path: Path) -> None:
+def test_limit_error_reports_expected_range_and_mcp_docstrings_state_caps(
+    tmp_path: Path, native_schema: str
+) -> None:
     """Out-of-range limits state `expected 1..<max>` and MCP docstrings document the cap."""
-    topology = {"version": 1, "components": [], "modules": [], "edges": []}
-    verdict = VerdictRows("PASS", 0, 0, 0, None, {}, (), (), {})
     snap = tmp_path / "limits.sqlite3"
-    publish_snapshot(
-        snap,
-        SnapshotIdentity("rev", "contract", "src"),
-        lambda db: populate(db, topology, tmp_path, verdict),
-        "complete",
-    )
+    with sqlite3.connect(snap) as db:
+        _store(db, native_schema, kind="verification", root=tmp_path)
+        db.execute(
+            "INSERT INTO verification_summary(kind,mode,status,exit_code,rules_violated,"
+            "unknown_rules,findings_count,gaps_count,count_pass,count_fail,count_unknown,"
+            "count_conditional_pass) VALUES ('current','verification','PASS',0,0,0,0,0,0,0,0,0)"
+        )
     for op in ("findings", "unknowns"):
         for bad in (0, 101):
             with pytest.raises(ValueError, match=r"invalid limit: expected 1\.\.100"):
@@ -388,17 +342,10 @@ def test_limit_error_reports_expected_range_and_mcp_docstrings_state_caps(tmp_pa
     assert "1..200" in (registered["verification"].__doc__ or "")
 
 
-def test_canonical_findings_ignore_frame_details_and_derive_cycle_owners(tmp_path: Path) -> None:
+def test_canonical_findings_ignore_frame_details_and_derive_cycle_owners(
+    tmp_path: Path, native_schema: str
+) -> None:
     """Cycle findings match every participant component in `findings(component=...)`."""
-    topology = {
-        "version": 1,
-        "components": [{"id": c, "name": c, "parent": None} for c in ("a", "b", "c")],
-        "modules": [
-            {"name": "pkg.a", "path": "src/pkg/a.py", "component": "a", "ownership": "owned", "language": "python"},
-            {"name": "pkg.b", "path": "src/pkg/b.py", "component": "b", "ownership": "owned", "language": "python"},
-        ],
-        "edges": [],
-    }
     comp_row: dict[str, object] = {
         "id": "VIO-comp-cycle",
         "rule": "COMPONENT-NO-CYCLES",
@@ -422,35 +369,38 @@ def test_canonical_findings_ignore_frame_details_and_derive_cycle_owners(tmp_pat
             {"from": "pkg.b", "to": "pkg.a", "locations": [{"path": "src/pkg/b.py", "line": 4}]},
         ],
     }
-    rows = VerdictRows(
-        "FAIL",
-        1,
-        2,
-        0,
-        None,
-        {},
-        (
-            Finding("COMPONENT-NO-CYCLES", "a -> b -> a", None, Basis.PROVEN, ("a", "b", "c"), None, comp_row),
-            Finding("MODULE-NO-CYCLES", "pkg.a -> pkg.b -> pkg.a", "src/pkg/a.py:3", Basis.PROVEN, ("a", "b"), None, mod_row),
-        ),
-        (),
-        {},
-    )
     snap = tmp_path / "cycle-owners.sqlite3"
-    publish_snapshot(
-        snap,
-        SnapshotIdentity("rev", "contract", "src"),
-        lambda db: populate(db, topology, tmp_path, rows),
-        "complete",
-    )
+    with sqlite3.connect(snap) as db:
+        _store(db, native_schema, kind="verification", root=tmp_path)
+        db.execute(
+            "INSERT INTO verification_summary(kind,mode,status,exit_code,rules_violated,"
+            "unknown_rules,findings_count,gaps_count,count_pass,count_fail,count_unknown,"
+            "count_conditional_pass) VALUES ('current','verification','FAIL',1,2,0,2,0,0,2,0,0)"
+        )
+        for owner in ("a", "b", "c"):
+            db.execute(
+                "INSERT INTO element(id,name,kind,parent,body) "
+                "VALUES (?, ?, 'component', 'system', '{}')",
+                ("component:" + owner, owner),
+            )
+        for row, components in ((comp_row, ["a", "b", "c"]), (mod_row, ["a", "b"])):
+            row["components"] = components
+            db.execute(
+                "INSERT INTO violation(id,rule,status,body_json) VALUES (?,?,'FAIL',?)",
+                (row["id"], row["rule"], json.dumps(row)),
+            )
     for owner in ("a", "b"):
-        ids = {row["id"] for row in query(snap, tmp_path, "findings", {"component": owner})["items"]}
+        ids = {
+            row["id"] for row in query(snap, tmp_path, "findings", {"component": owner})["items"]
+        }
         assert ids == {"VIO-comp-cycle", "VIO-mod-cycle"}
     c_ids = {row["id"] for row in query(snap, tmp_path, "findings", {"component": "c"})["items"]}
     assert c_ids == {"VIO-comp-cycle"}
 
 
-def test_findings_preserves_core_canonical_order_within_same_rule(tmp_path: Path) -> None:
+def test_findings_preserves_core_canonical_order_within_same_rule(
+    tmp_path: Path, native_schema: str
+) -> None:
     """`findings()` preserves Core's canonical finding order rather than re-sorting by source."""
 
     def entry(fid: str, src: str, path: str, line: int) -> dict[str, object]:
@@ -468,29 +418,19 @@ def test_findings_preserves_core_canonical_order_within_same_rule(tmp_path: Path
 
     first = entry("VIO-001", "pkg.z", "src/pkg/z.py", 90)
     second = entry("VIO-002", "pkg.a", "src/pkg/a.py", 5)
-    rows = VerdictRows(
-        "FAIL",
-        1,
-        1,
-        0,
-        None,
-        {},
-        (
-            Finding("DUP-RULE", "pkg.z", "src/pkg/z.py:90", Basis.PROVEN, ("comp",), None, first),
-            Finding("DUP-RULE", "pkg.a", "src/pkg/a.py:5", Basis.PROVEN, ("comp",), None, second),
-        ),
-        (),
-        {},
-    )
-    frame = {"verification": {"findings": [first, second], "revision": {"contract_revision": "r"}}}
     snap = tmp_path / "order.sqlite3"
-    topology = {"version": 1, "components": [], "modules": [], "edges": []}
-
-    def build(db: sqlite3.Connection) -> None:
-        populate(db, topology, tmp_path, rows)
-        apply_frame_overrides(db, frame)
-
-    publish_snapshot(snap, SnapshotIdentity("rev", "contract", "src"), build, "complete")
+    with sqlite3.connect(snap) as db:
+        _store(db, native_schema, kind="verification", root=tmp_path, revision="r")
+        db.execute(
+            "INSERT INTO verification_summary(kind,mode,status,exit_code,rules_violated,"
+            "unknown_rules,findings_count,gaps_count,count_pass,count_fail,count_unknown,"
+            "count_conditional_pass) VALUES ('current','verification','FAIL',1,1,0,2,0,0,1,0,0)"
+        )
+        for row in (first, second):
+            db.execute(
+                "INSERT INTO violation(id,rule,status,body_json) VALUES (?,?,'FAIL',?)",
+                (row["id"], row["rule"], json.dumps(row)),
+            )
     finding_ids = [row["id"] for row in query(snap, tmp_path, "findings", {"limit": 10})["items"]]
     verif_ids = [
         row["id"]

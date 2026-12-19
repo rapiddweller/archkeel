@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 from core_support import HONEST, case_root
 from corpus_support import Case, materialized
+from test_explorer_identity import _store
 from test_explorer_verdict import ENTITIES, Scan, _scan
 from test_explorer_verdict import broken as broken
 
@@ -24,8 +25,6 @@ from archkeel.explorer.mcp import server as explorer_mcp
 from archkeel.explorer.publish import prepare as publisher
 from archkeel.explorer.publish.current_store import check_store_identity
 from archkeel.explorer.query.dispatch import query
-from archkeel.explorer.snapshot.store import SnapshotIdentity
-from store_fixture import insert_test_location, publish_snapshot
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
 
@@ -35,20 +34,23 @@ pytestmark = pytest.mark.usefixtures("studio_assets")
     [b"!\n", b"\r\r\n", b"\r" * (65536 - 4096) + b"\n"],
     ids=["ordinary", "content-cr", "split-crlf"],
 )
-def test_source_marks_only_lines_with_omitted_bytes(tmp_path: Path, tail: bytes) -> None:
+def test_source_marks_only_lines_with_omitted_bytes(
+    tmp_path: Path, tail: bytes, native_schema: str
+) -> None:
     exact = b"a" * 4096
     split = "b" * 4093
     source = tmp_path / "source.py"
     content = exact + b"\r\n" + exact + tail + b"keep\r\r\n" + (split + "😀").encode()
     source.write_bytes(content)
 
-    def write(db: sqlite3.Connection) -> None:
-        insert_test_location(
-            db, "source.py", 2, hashlib.sha256(content).hexdigest(), ref_id="ref"
-        )
-
     path = tmp_path / "snapshot.sqlite"
-    publish_snapshot(path, SnapshotIdentity("rev", "contract", "tree"), write, "UNKNOWN")
+    with sqlite3.connect(path) as db:
+        _store(db, native_schema, root=tmp_path)
+        db.execute(
+            "INSERT INTO source_file(file_id,path,digest) VALUES (1,?,?)",
+            ("source.py", hashlib.sha256(content).hexdigest()),
+        )
+        db.execute("INSERT INTO location(loc_id,ref_id,file_id,line) VALUES (1,'ref',1,2)")
     answer = query(path, tmp_path, "source", {"reference": "ref", "start": 1, "limit": 4})
     assert (answer["start"], answer["line"]) == (1, 2)
     assert answer["truncated_lines"] == [2, 4]
@@ -270,7 +272,9 @@ def test_real_parse_gap_keeps_subjects_and_detail_in_mcp_and_http(
         with sqlite3.connect(scan.snapshot) as db:
             gaps = [
                 json.loads(r[0])
-                for r in db.execute("SELECT body_json FROM collection_gap WHERE body_json IS NOT NULL")
+                for r in db.execute(
+                    "SELECT body_json FROM collection_gap WHERE body_json IS NOT NULL"
+                )
             ]
         gap = next(row for row in gaps if row.get("detail"))
         answer = query(scan.snapshot, scan.root, "unknowns", {"kind": gap["kind"]})

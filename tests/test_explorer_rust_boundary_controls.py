@@ -16,10 +16,10 @@ from typing import Any
 
 import pytest
 from explorer_support import browser
+from store_fixture import populate, publish_snapshot
 from studio_dataset import READY
 
 from archkeel.explorer.http.server import _ExplorerServer
-from store_fixture import populate, publish_snapshot
 from archkeel.explorer.snapshot.store import SnapshotIdentity
 
 pytestmark = pytest.mark.usefixtures("studio_assets")

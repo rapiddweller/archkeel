@@ -4,16 +4,19 @@
 """Verify the union of complete map pages and their underlying evidence."""
 
 import json
+import shutil
 import sqlite3
 from contextlib import closing
 from pathlib import Path
 
 import pytest
+from store_fixture import populate, publish_snapshot
 
+from archkeel.exchange.store_schema import CURRENT_STORE_FORMAT
 from archkeel.explorer.map.nodes import StructuralKind
-from archkeel.explorer.query.dispatch import populate, query, system_map_edges
+from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.records.locations import Row
-from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
+from archkeel.explorer.snapshot.store import SnapshotIdentity
 
 
 def _sample_symbols(path: Path, root: Path, filename: str) -> list[Row]:
@@ -299,31 +302,15 @@ def test_overlapping_imports_keep_separate_counts_and_evidence(tmp_path: Path) -
     }
     identity = SnapshotIdentity("rev", "contract", "tree")
     path = tmp_path / (identity.key() + ".sqlite3")
-    historic = tmp_path / (identity.key(18) + ".sqlite3")
+    extended = tmp_path / "extended.sqlite"
 
-    def build(db: sqlite3.Connection) -> None:
-        populate(db, topology, tmp_path)
-
-    def project_in_transaction(db: sqlite3.Connection):
-        assert db.in_transaction
-        return system_map_edges(db)
-
-    publish_snapshot(
-        path,
-        identity,
-        build,
-        "UNKNOWN",
-        system_edges=project_in_transaction,
-    )
-    legacy = tmp_path / "historic.sqlite"
-    publish_snapshot(legacy, identity, build, "UNKNOWN")
-    with closing(sqlite3.connect(legacy)) as db:
-        db.execute("PRAGMA user_version=18")
+    publish_snapshot(path, identity, lambda db: populate(db, topology, tmp_path), "UNKNOWN")
+    shutil.copyfile(path, extended)
+    with closing(sqlite3.connect(extended)) as db:
         db.execute("CREATE TABLE unrelated_extension(body TEXT)")
-    legacy.rename(historic)
 
     published_pages = []
-    for snapshot in (path, historic):
+    for snapshot in (path, extended):
         cursor = ""
         pages = []
         while True:
@@ -350,27 +337,34 @@ def test_overlapping_imports_keep_separate_counts_and_evidence(tmp_path: Path) -
     assert query(path, tmp_path, "evidence", {"relation": site["id"]})["items"][0]["path"] == "a.rs"
 
 
-def test_part_layers_follow_frame_order_and_open_direct_components(tmp_path: Path) -> None:
-    topology = {
-        "version": 1,
-        "system_parts": [{"id": "core", "title": "Core"}],
-        "components": [
-            {"id": key, "name": key, "parent": None, "part": "core", "layer": layer}
-            for key, layer in (("A", "model"), ("B", "eval"))
-        ],
-        "layers": [{"part": "core", "layers": ["foundation", "model", "eval"]}],
-        "modules": [],
-        "edges": [],
-        "requires": [{"source": "A", "target": "B", "resolution": "declared"}],
-    }
-
-    def build(db: sqlite3.Connection) -> None:
-        populate(db, topology, tmp_path)
-        db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
-        db.execute("INSERT INTO frame VALUES (?)", (json.dumps({"topology": topology}),))
-
+def test_part_layers_follow_declared_order_and_open_direct_components(
+    tmp_path: Path, native_schema: str
+) -> None:
     path = tmp_path / "layers.sqlite"
-    publish_snapshot(path, SnapshotIdentity("rev", "contract", "tree"), build, "UNKNOWN")
+    with sqlite3.connect(path) as db:
+        db.executescript(native_schema)
+        db.execute(
+            "INSERT INTO snapshot_meta"
+            "(format_version,layer,artifact_kind,evidence_key,decision_key,root,complete) "
+            "VALUES (?,'base','verification','tree','contract',?,1)",
+            (CURRENT_STORE_FORMAT, str(tmp_path.resolve())),
+        )
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,part,layer,body) VALUES (?,?,?,?,?,?,'{}')",
+            [
+                ("part:core", "Core", "part", "system", "core", None),
+                ("component:A", "A", "component", "part:core", "core", "model"),
+                ("component:B", "B", "component", "part:core", "core", "eval"),
+            ],
+        )
+        db.execute(
+            "INSERT INTO declared_layers(seq,part,layers_json) VALUES (0,'core',?)",
+            (json.dumps(["foundation", "model", "eval"]),),
+        )
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,resolution,body) "
+            "VALUES ('requires','component:A','component:B','requires','declared','{}')"
+        )
     layers = query(path, tmp_path, "map", {"parent": "part:core", "view": "hierarchy"})["items"]
     assert [(item["kind"], item["name"], item["layer_rank"]) for item in layers] == [
         ("layer", "foundation", 0),

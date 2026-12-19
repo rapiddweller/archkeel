@@ -19,6 +19,7 @@ from typing import Any, get_type_hints
 
 import jsonschema
 import pytest
+from store_fixture import populate, publish_snapshot
 
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.explorer.http import server as core_explorer_http
@@ -33,7 +34,6 @@ from archkeel.explorer.query.proposals import (
     ProposedOperation,
 )
 from archkeel.explorer.snapshot.store import SnapshotIdentity, open_snapshot
-from store_fixture import populate, publish_snapshot
 
 SCHEMA = json.loads(
     (Path(__file__).parents[1] / "schema" / "studio-proposals.schema.json").read_text("utf-8")

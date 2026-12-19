@@ -11,9 +11,9 @@ from pathlib import Path
 
 import pytest
 from mcp_support import PYTHON_LOGIC, client_for, python_project
+from store_fixture import populate
 
 from archkeel.explorer.code.graph import graph_schema, query_graph
-from store_fixture import populate
 from archkeel.explorer.source.compare import compare
 
 pytest.importorskip("antlr4_cypher")

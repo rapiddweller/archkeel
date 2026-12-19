@@ -215,7 +215,12 @@ def relation_evidence(db: sqlite3.Connection, args: Row) -> Row:
     offset = int(cursor or "0")
     limit = number_arg(args, "limit", 200, 200)
     total = len(items)
-    evidence_total = max(total, int(ev_cnt) if ev_cnt is not None else total)
+    published_total = body.get("evidence_total")
+    evidence_total = max(
+        total,
+        int(ev_cnt) if ev_cnt is not None else total,
+        published_total if type(published_total) is int else total,
+    )
     page = items[offset : offset + limit]
     return {
         "items": page,

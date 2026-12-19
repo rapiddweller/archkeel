@@ -118,7 +118,9 @@ def snapshot_freshness(
         if has_table(db, "source")
         else []
     )
-    changed = [str(name) for name, digest in inputs if not _same_input(root, str(name), digest, digests)]
+    changed = [
+        str(name) for name, digest in inputs if not _same_input(root, str(name), digest, digests)
+    ]
     if keys_match and not changed:
         return {
             "freshness": Freshness.FRESH,

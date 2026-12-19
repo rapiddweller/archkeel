@@ -6,10 +6,10 @@
 from pathlib import Path
 
 import pytest
+from store_fixture import populate, publish_snapshot
 
 from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.snapshot.store import SnapshotIdentity
-from store_fixture import populate, publish_snapshot
 
 
 @pytest.mark.parametrize(

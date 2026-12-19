@@ -18,6 +18,7 @@ from typing import Any
 
 import pytest
 from mcp_support import wait_for_snapshot
+from store_fixture import apply_frame_overrides, populate, publish_snapshot
 
 from archkeel.exchange import core_binary
 from archkeel.explorer.mcp import server as explorer_mcp
@@ -25,7 +26,6 @@ from archkeel.explorer.mcp.session import _ActiveSession
 from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.records.pages import ANSWER_BYTES
 from archkeel.explorer.snapshot.store import SnapshotIdentity
-from store_fixture import apply_frame_overrides, populate, publish_snapshot
 
 
 class _ToolRegistry:

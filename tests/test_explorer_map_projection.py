@@ -6,10 +6,11 @@
 import sqlite3
 from pathlib import Path
 
+from store_fixture import populate, publish_snapshot
+
 from archkeel.explorer.map.views import _projected, _projection, aggregate_relations
 from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.snapshot.store import SnapshotIdentity
-from store_fixture import populate, publish_snapshot
 
 
 def test_projection_uses_temp_owner_index_without_automatic_index(tmp_path: Path) -> None:

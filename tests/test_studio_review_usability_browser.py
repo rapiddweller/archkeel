@@ -7,18 +7,20 @@ from __future__ import annotations
 
 import json
 import re
+import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
 from explorer_support import browser
-from studio_dataset import READY, open_studio, publish, studio, topology
+from studio_dataset import READY, flat_snapshot, open_studio, studio
 from test_explorer_review_query import node, scan_repo
 from test_studio_review_comparison_browser import write_review_repo
 
 from archkeel.exchange.native_scan import SCAN_PROTOCOL
 from archkeel.explorer.http.server import _ExplorerServer
 from archkeel.explorer.publish.current_store import publish_rust_store
+from archkeel.explorer.records.locations import location_reference
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
 
@@ -147,67 +149,61 @@ def test_studio_io_boundary_packages_neighbors_and_component_inspector(
 
 
 def test_studio_partial_call_list_and_target_missing_verification_disclosure(
-    tmp_path: Path, release_core: Path
+    tmp_path: Path, release_core: Path, native_schema: str
 ) -> None:
     # Part 1: Partially resolved call list separates known targets from unresolved sites.
-    topo = {
-        "version": 1,
-        "system_parts": [],
-        "layers": [],
-        "components": [
-            {"id": "caller", "name": "caller", "parent": None, "layer": None},
-            {"id": "callee", "name": "callee", "parent": None, "layer": None},
-        ],
-        "requires": [],
-        "interfaces": [],
-        "modules": [
-            {
-                "id": "module:app.caller",
-                "name": "app.caller",
-                "component": "caller",
-                "path": "src/caller.py",
-            },
-            {
-                "id": "module:app.callee",
-                "name": "app.callee",
-                "component": "callee",
-                "path": "src/callee.py",
-            },
-        ],
-        "edges": [],
-        "explorer": [
-            {
-                "part": None,
-                "language": "python",
-                "files": [],
-                "symbols": [
+    snap = flat_snapshot(tmp_path, native_schema, 0, part=False)
+    with sqlite3.connect(snap) as db:
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,'component','system','{}')",
+            [(f"component:{name}", name) for name in ("caller", "callee")],
+        )
+        db.executemany(
+            "INSERT INTO source_file(file_id,path) VALUES (?,?)",
+            [(1, "src/caller.py"), (2, "src/callee.py")],
+        )
+        db.executemany(
+            "INSERT INTO location(loc_id,ref_id,file_id,line) VALUES (?,?,?,?)",
+            [
+                (loc, location_reference(file, line), file_id, line)
+                for loc, file, file_id, line in (
+                    (1, "src/caller.py", 1, 1),
+                    (2, "src/callee.py", 2, 1),
+                    (3, "src/caller.py", 1, 4),
+                )
+            ],
+        )
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,path,source_loc_id,body) "
+            "VALUES (?,?,'module',?,?,?,'{}')",
+            [
+                (f"module:app.{name}", f"app.{name}", f"component:{name}", f"src/{name}.py", loc)
+                for name, loc in (("caller", 1), ("callee", 2))
+            ],
+        )
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,resolution,fact_id,loc_id,count,"
+            "evidence_count,source_name,body) "
+            "VALUES ('relation:call:CALL-partial','module:app.caller','definition:callee_fn',"
+            "'call','partially_resolved','CALL-partial',3,3,1,'app.caller',?)",
+            (
+                json.dumps(
                     {
-                        "id": "callee_fn",
-                        "name": "app.callee.fn",
-                        "kind": "function",
-                        "module": "app.callee",
-                        "visibility": "public",
-                    }
-                ],
-                "calls": [
-                    {
-                        "id": "CALL-partial",
                         "source_module": "app.caller",
                         "target_definition_id": "callee_fn",
                         "targets": ["app.callee.fn"],
+                        "candidates": ["app.callee.fn"],
                         "expression": "fn()",
                         "status": "partially_resolved",
-                        "count": 3,
                         "candidate_count": 2,
-                        "evidence_ids": ["EVD-1"],
                     }
-                ],
-                "imports": [],
-            }
-        ],
-        "locations": {"EVD-1": {"path": "src/caller.py", "line": 4}},
-    }
-    snap = publish(tmp_path, topo)
+                ),
+            ),
+        )
+        db.execute(
+            "INSERT INTO relation_evidence(relation_id,seq,loc_id,evidence_id) "
+            "VALUES ('relation:call:CALL-partial',0,3,'EVD-1')"
+        )
     with studio(tmp_path, snap) as (page, url):
         open_studio(page, url)
         caller_btn = '[data-id="component:caller"] .ak-wb-card-button'
@@ -306,8 +302,10 @@ def test_studio_partial_call_list_and_target_missing_verification_disclosure(
             running.result(timeout=5)
 
 
-def test_studio_import_bundle_keeps_original_counts_and_pages_each_kind(tmp_path: Path) -> None:
-    snapshot = publish(tmp_path, topology([], 2, part=False, requires=False))
+def test_studio_import_bundle_keeps_original_counts_and_pages_each_kind(
+    tmp_path: Path, native_schema: str
+) -> None:
+    snapshot = flat_snapshot(tmp_path, native_schema, 2, part=False)
     with studio(tmp_path, snapshot) as (page, url):
         page.send(
             "Page.addScriptToEvaluateOnNewDocument",

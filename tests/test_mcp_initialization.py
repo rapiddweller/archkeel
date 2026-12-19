@@ -12,6 +12,7 @@ from threading import Event
 import pytest
 from mcp_recording import record_server
 from mcp_support import make_repo
+from store_fixture import populate, publish_snapshot
 
 from archkeel.exchange import core_binary
 from archkeel.exchange.core_binary import INSTALL_COMMAND, pip_install_command
@@ -19,7 +20,6 @@ from archkeel.explorer.mcp import server as explorer_mcp
 from archkeel.explorer.mcp import session as explorer_mcp_session
 from archkeel.explorer.mcp.diagnostics import diagnostic_entry
 from archkeel.explorer.publish import prepare as publisher
-from store_fixture import populate, publish_snapshot
 from archkeel.explorer.query.projections import ProjectionCache
 from archkeel.explorer.snapshot.store import SnapshotIdentity
 

@@ -14,6 +14,7 @@ from queue import Empty, Queue
 import pytest
 from explorer_support import browser
 from shop_system import SHOP_PART
+from store_fixture import publish_snapshot
 from test_explorer_verdict import _plants, _scan
 
 from archkeel.cli import core_explorer
@@ -23,13 +24,7 @@ from archkeel.exchange import scan as scan_request
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.explorer.http.server import _ExplorerServer
 from archkeel.explorer.publish import prepare as publisher
-from archkeel.explorer.snapshot.store import (
-    SnapshotIdentity,
-    _lease,
-    _lock,
-    cache_path,
-    publish_snapshot,
-)
+from archkeel.explorer.snapshot.store import SnapshotIdentity, _lease, _lock, cache_path
 
 
 @pytest.mark.usefixtures("studio_assets")

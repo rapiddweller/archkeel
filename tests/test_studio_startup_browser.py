@@ -72,7 +72,7 @@ def test_studio_reports_published_paths(
 
 @pytest.mark.usefixtures("studio_assets")
 def test_shutdown_cancels_the_live_core(tmp_path: Path, monkeypatch, capsys) -> None:
-    root, binary = _init_repo(tmp_path)
+    root, _ = _init_repo(tmp_path)
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     child = _core(tmp_path, "time.sleep(15)")
     running = Event()

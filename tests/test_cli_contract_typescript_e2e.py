@@ -150,9 +150,7 @@ def _signature_provider_node(module: str, *, include_ctor: bool = False) -> dict
 
 def _publish_snapshot(root: Path, core: Path, cache: Path) -> tuple[Path, ProjectRoot]:
     project_root = ProjectRoot.of(root, None)
-    path, _ = publisher.prepare_snapshot(
-        project_root, core, observed=False, code_cache=None
-    )
+    path, _ = publisher.prepare_snapshot(project_root, core, observed=False, code_cache=None)
     return path, project_root
 
 

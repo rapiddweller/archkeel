@@ -8,76 +8,123 @@ import sqlite3
 from pathlib import Path
 
 import pytest
-from studio_dataset import publish, topology
+from store_fixture import populate, publish_snapshot
+from studio_dataset import flat_snapshot, publish, topology
 
-from archkeel.explorer.query.dispatch import populate, query
+from archkeel.exchange.store_schema import CURRENT_STORE_FORMAT
+from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.query.projections import ProjectionCache
-from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
-from archkeel.explorer.verification.finding import Basis, Finding, Unknown, VerdictRows
+from archkeel.explorer.records.locations import location_reference
+from archkeel.explorer.snapshot.store import SnapshotIdentity
+from archkeel.explorer.verification.finding import Basis, Finding, VerdictRows
 
 
-def atlas_snapshot(root: Path, size: int = 2) -> Path:
-    data = topology([], size, part=False)
-    modules = [
-        {"name": f"m{i}", "path": f"src/m{i}.py", "component": f"flat-{i % size}"}
-        for i in range(size * size)
-    ]
-    lines = {row["path"]: 10 + (i * 73) % 540 for i, row in enumerate(modules) if i}
-    data.update(
-        complete=False,
-        truncated=True,
-        modules=modules,
-        file_sizes={"python": {"lines": lines, "unreadable": []}},
-        component_edges=[
-            {
-                "id": f"route-{i}",
-                "source": f"flat-{i}",
-                "target": f"flat-{i // 3}",
-                "resolution": "resolved",
-                "count": i + 2,
-                "evidence_total": i + 2,
-                "facts_truncated": True,
-            }
-            for i in range(1, size)
-        ],
-    )
-    verdict = VerdictRows(
-        "FAIL",
-        1,
-        1,
-        0,
-        "digest",
-        {},
-        tuple(
-            Finding("WINDOWS-ACCEPTED", "site", f"src/m{i}.py:7", Basis.PROVEN, ())
-            for i in range(1, len(modules), 11)
-        ),
-        (
-            Unknown("coverage", "missing", "No evidence", "src/m2.py:3"),
-            # An undecided rule is stored beside the gaps. The core does not count it as a gap.
-            Unknown("rule_unknown", "RULE", "rule undecided", None),
-        ),
-        {},
-        access_conformance=tuple(
-            {"source_component": "flat-1", "target_component": "flat-0", "verdict": status}
-            for status in ("covered", "undecided")
-        ),
-    )
-
-    def build(db: sqlite3.Connection) -> None:
-        populate(db, data, root, verdict)
-        db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
-        published = {"findings_count": 1, "gaps_count": 1}
-        frame = {"topology": data, "verification": published}
-        db.execute("INSERT INTO frame VALUES (?)", (json.dumps(frame),))
-
+def atlas_snapshot(root: Path, native_schema: str, size: int = 2) -> Path:
     path = root / "atlas.sqlite"
-    publish_snapshot(path, SnapshotIdentity("rev", "contract", "tree"), build, "FAIL")
+    with sqlite3.connect(path) as db:
+        db.executescript(native_schema)
+        db.execute(
+            "INSERT INTO snapshot_meta"
+            "(format_version,layer,artifact_kind,evidence_key,decision_key,root,complete) "
+            "VALUES (?,'base','verification','tree','contract',?,1)",
+            (CURRENT_STORE_FORMAT, str(root.resolve())),
+        )
+        db.execute(
+            "INSERT INTO verification_summary"
+            "(kind,mode,status,exit_code,scope,rules_violated,unknown_rules,findings_count,gaps_count,"
+            "count_fail,count_pass,count_conditional_pass,count_unknown,complete,truncated) "
+            "VALUES ('current','verification','FAIL',1,'incomplete',1,1,1,1,1,0,0,1,0,1)"
+        )
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,'component','system','{}')",
+            [(f"component:flat-{i}", f"flat-{i}") for i in range(size)],
+        )
+        module_paths = [f"src/m{i}.py" for i in range(size * size)]
+        db.executemany(
+            "INSERT INTO source_file(file_id,path) VALUES (?,?)",
+            enumerate(module_paths, 1),
+        )
+        db.executemany(
+            "INSERT INTO location(loc_id,ref_id,file_id,line) VALUES (?,?,?,1)",
+            [(i, location_reference(file, 1), i) for i, file in enumerate(module_paths, 1)],
+        )
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,path,source_loc_id,body) "
+            "VALUES (?,?,'module',?,?,?,?)",
+            [
+                (
+                    f"module:m{i}",
+                    f"m{i}",
+                    f"component:flat-{i % size}",
+                    file,
+                    i + 1,
+                    json.dumps(
+                        {
+                            "physical_lines": {
+                                "count": 10 + (i * 73) % 540,
+                                "level": "unknown",
+                                "lower_bound": False,
+                            },
+                        }
+                    )
+                    if i
+                    else "{}",
+                )
+                for i, file in enumerate(module_paths)
+            ],
+        )
+        db.executemany(
+            "INSERT INTO relation(id,source,target,kind,resolution,count,body) "
+            "VALUES (?,?,?,'import','resolved',?,?)",
+            [
+                (
+                    f"route-{i}",
+                    f"component:flat-{i}",
+                    f"component:flat-{i // 3}",
+                    i + 2,
+                    json.dumps({"evidence_total": i + 2, "facts_truncated": True}),
+                )
+                for i in range(1, size)
+            ],
+        )
+        db.executemany(
+            "INSERT INTO violation(id,rule,status,at,body_json) "
+            "VALUES (?,'WINDOWS-ACCEPTED','FAIL',?,?)",
+            [
+                (
+                    f"{i:08d}",
+                    f"src/m{i}.py:7",
+                    json.dumps(
+                        {
+                            "id": f"site-{i}",
+                            "rule": "WINDOWS-ACCEPTED",
+                            "subject": "site",
+                            "status": "FAIL",
+                            "at": f"src/m{i}.py:7",
+                        }
+                    ),
+                )
+                for i in range(1, size * size, 11)
+            ],
+        )
+        db.executemany(
+            "INSERT INTO gap(id,kind,subject,reason,at,body_json) VALUES (?,?,?,?,?,'{}')",
+            [
+                ("coverage", "coverage", "missing", "No evidence", "src/m2.py:3"),
+                ("undecided", "rule_unknown", "RULE", "rule undecided", None),
+            ],
+        )
+        db.executemany(
+            "INSERT INTO access_conformance"
+            "(id,rule,source_component,target_component,verdict,evidence_json) "
+            "VALUES (?,'REQUIRES','flat-1','flat-0',?,'[]')",
+            [(1, "covered"), (2, "undecided")],
+        )
     return path
 
 
-def test_atlas_projection(tmp_path: Path) -> None:
-    result = query(atlas_snapshot(tmp_path), tmp_path, "atlas", {})
+def test_atlas_projection(tmp_path: Path, native_schema: str) -> None:
+    result = query(atlas_snapshot(tmp_path, native_schema), tmp_path, "atlas", {})
     assert result["partial_scope"] and result["capped_evidence"]
     assert (
         result["total_violations"] == result["total_window_violations"] == result["total_gaps"] == 1
@@ -110,14 +157,16 @@ def test_atlas_keeps_declared_layers(tmp_path: Path) -> None:
     assert [c["layer"] for c in query(path, tmp_path, "atlas", {})["components"]] == ["core", "ui"]
 
 
-def test_empty_discovery(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_empty_discovery(
+    tmp_path: Path, native_schema: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
     def reject_frame_read(*args: object) -> None:
         pytest.fail("Discovery has no verification frame to decode")
 
     monkeypatch.setattr(
         "archkeel.explorer.query.projections._load_verification_projection", reject_frame_read
     )
-    path = publish(tmp_path, topology([], 0), verified=False)
+    path = flat_snapshot(tmp_path, native_schema, 0, verified=False)
     result = query(path, tmp_path, "atlas", {})
     assert result["partial_scope"]
     assert result["modules"] == result["components"] == result["currents"] == []
@@ -292,23 +341,34 @@ def test_atlas_keeps_orphan_without_assigning_its_lines(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(("count", "complete"), [(None, True), (3, False)])
-def test_atlas_reports_capped_route(tmp_path: Path, count: int | None, complete: bool) -> None:
-    data = topology([], 2, part=False)
-    data.update(
-        complete=True,
-        truncated=False,
-        component_edges=[
-            {
-                "id": "route",
-                "source": "flat-1",
-                "target": "flat-0",
-                "resolution": "resolved",
-                "count": count,
-                "origin_facts_complete": complete,
-            }
-        ],
-    )
-    result = query(publish(tmp_path, data), tmp_path, "atlas", {})
+def test_atlas_reports_capped_route(
+    tmp_path: Path, native_schema: str, count: int | None, complete: bool
+) -> None:
+    path = tmp_path / "atlas.sqlite"
+    with sqlite3.connect(path) as db:
+        db.executescript(native_schema)
+        db.execute(
+            "INSERT INTO snapshot_meta"
+            "(format_version,layer,artifact_kind,evidence_key,decision_key,root,complete) "
+            "VALUES (?,'base','verification','tree','contract',?,1)",
+            (CURRENT_STORE_FORMAT, str(tmp_path.resolve())),
+        )
+        db.execute(
+            "INSERT INTO verification_summary"
+            "(kind,mode,status,exit_code,scope,rules_violated,unknown_rules,findings_count,gaps_count,"
+            "count_fail,count_pass,count_conditional_pass,count_unknown,complete,truncated) "
+            "VALUES ('current','verification','PASS',0,'complete',0,0,0,0,0,1,0,0,1,0)"
+        )
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,'component','system','{}')",
+            [("component:flat-0", "flat-0"), ("component:flat-1", "flat-1")],
+        )
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,resolution,count,body) "
+            "VALUES ('route','component:flat-1','component:flat-0','import','resolved',?,?)",
+            (count, json.dumps({"origin_facts_complete": complete})),
+        )
+    result = query(path, tmp_path, "atlas", {})
     assert result["capped_evidence"] and not result["partial_scope"]
     assert [r["count"] for r in result["currents"]] == ([] if count is None else [count])
 

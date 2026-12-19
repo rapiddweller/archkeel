@@ -10,6 +10,7 @@ import pytest
 from studio_dataset import (
     as_artifact,
     as_target,
+    flat_snapshot,
     open_scope,
     open_studio,
     publish,
@@ -64,9 +65,9 @@ def test_target_shows_its_revision_and_no_source_checks(
 
 
 def test_target_mode_and_views_give_the_reason_for_refusal(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, native_schema: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    snapshot = publish(tmp_path, topology([], 2, part=False))
+    snapshot = flat_snapshot(tmp_path, native_schema, 2, part=False)
     monkeypatch.setattr(core_explorer_http, "query", as_target(REVISION))
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
@@ -123,9 +124,9 @@ def test_an_empty_target_says_that_no_component_is_declared(
 
 
 def test_discovery_offers_no_declared_facet_and_no_verdict_link(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, native_schema: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    snapshot = publish(tmp_path, topology([], 4, requires=False), verified=False)
+    snapshot = flat_snapshot(tmp_path, native_schema, 4, verified=False)
     monkeypatch.setattr(core_explorer_http, "query", as_artifact("discovery"))
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)

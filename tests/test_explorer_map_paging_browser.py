@@ -8,10 +8,10 @@ from pathlib import Path
 
 import pytest
 from explorer_support import browser
+from store_fixture import populate, publish_snapshot
 
 from archkeel.explorer.http.server import _ExplorerServer
 from archkeel.explorer.map import views as explorer_map
-from store_fixture import populate, publish_snapshot
 from archkeel.explorer.snapshot.store import SnapshotIdentity
 
 pytestmark = pytest.mark.usefixtures("studio_assets")

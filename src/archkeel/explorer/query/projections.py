@@ -113,9 +113,7 @@ def read_coverage(db: sqlite3.Connection) -> Row | None:
         "total": topo_total,
         "gaps": gaps,
         "verdict": (
-            str(summary[3])
-            if summary and not is_discovery and summary[3] is not None
-            else None
+            str(summary[3]) if summary and not is_discovery and summary[3] is not None else None
         ),
         "observed_only": observed_only,
         "parts": states_list,
@@ -192,9 +190,7 @@ def _load_verification_projection(db: sqlite3.Connection) -> VerificationProject
     pub_rules = extra_pub.pop("rules", None)
     pub_unknown = extra_pub.pop("unknown", None)
     pub_windows = extra_pub.pop("windows", None)
-    access_items = [
-        {k: v for k, v in a.items() if k != "locations"} for a in read_access_rows(db)
-    ]
+    access_items = [{k: v for k, v in a.items() if k != "locations"} for a in read_access_rows(db)]
     excluded = [str(r[0]) for r in db.execute("SELECT path FROM excluded ORDER BY path")]
     cov_parts = [
         {"part": p or None, "states": {"source": s, "source_calls": c, "windows": w}}

@@ -8,6 +8,8 @@ import sqlite3
 from pathlib import Path
 
 import pytest
+from store_fixture import populate, publish_snapshot
+
 from archkeel.exchange.native_scan import SCAN_PROTOCOL
 from archkeel.explorer.publish import current_store
 from archkeel.explorer.query.dispatch import query
@@ -16,7 +18,6 @@ from archkeel.explorer.snapshot.store import SnapshotIdentity, open_snapshot
 from archkeel.explorer.stories import agent as explorer_agent
 from archkeel.explorer.stories.library import list_stories
 from archkeel.explorer.verification.finding import VerdictRows
-from store_fixture import populate, publish_snapshot
 
 
 def test_target_queries_keep_declarations_without_verification(tmp_path: Path) -> None:
@@ -69,8 +70,7 @@ def test_target_queries_keep_declarations_without_verification(tmp_path: Path) -
         for empty_tbl in ("verification_summary", "violation", "gap"):
             assert db.execute(f"SELECT count(*) FROM {empty_tbl}").fetchone()[0] == 0
         assert (
-            db.execute("SELECT digest, files_json FROM contract_revision").fetchone()[0]
-            == "digest"
+            db.execute("SELECT digest, files_json FROM contract_revision").fetchone()[0] == "digest"
         )
     for operation in ("verdict", "verify", "findings", "unknowns", "windows", "rules"):
         assert query(path, tmp_path, operation, {}) == {
@@ -93,9 +93,7 @@ def test_scanned_artifacts_keep_measured_counts(tmp_path: Path, verified: bool) 
     publish_snapshot(
         path,
         SnapshotIdentity("rev", "policy", "source"),
-        lambda db: populate(
-            db, topology | {"observed_only": not verified}, tmp_path, verdict
-        ),
+        lambda db: populate(db, topology | {"observed_only": not verified}, tmp_path, verdict),
         "complete",
         discovery=not verified,
     )
@@ -121,9 +119,7 @@ def test_contract_exchange_and_projection_do_not_scan(
         "provides": [
             {
                 "id": "api",
-                "operations": [
-                    {"name": "open", "binding": "shop:open", "lifecycle": "planned"}
-                ],
+                "operations": [{"name": "open", "binding": "shop:open", "lifecycle": "planned"}],
             }
         ],
         "requires": [
@@ -198,9 +194,7 @@ def test_contract_exchange_and_projection_do_not_scan(
     assert len(overview["artifact"]["contract_revision"]) == 64
     assert overview["layers"] == [{"rule": "layers", "layers": ["api", "domain"]}]
     with open_snapshot(path) as db:
-        assert json.loads(
-            db.execute("SELECT files_json FROM contract_revision").fetchone()[0]
-        ) == {
+        assert json.loads(db.execute("SELECT files_json FROM contract_revision").fetchone()[0]) == {
             ".archkeel.json": root_sha,
             "cart/.archkeel.json": cart_sha,
         }

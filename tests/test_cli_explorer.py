@@ -66,7 +66,9 @@ def test_explorer_does_not_draft_a_contract(
     monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path.parent / "cache"))
     assert core_only.run(["explore", "--root", str(tmp_path), "--json"]) == 2
-    assert "Git work tree with a commit" in capsys.readouterr().out
+    refusal = json.loads(capsys.readouterr().out)["refusal"]
+    assert refusal["kind"] == "collection_refused"
+    assert "no Git repository" in refusal["message"]
     assert not list(tmp_path.iterdir())
 
 
@@ -76,7 +78,9 @@ def test_fingerprint_uses_the_selected_project_directory(
     root = tmp_path / "nested" / "project"
     stories = root / ".archkeel" / "stories"
     stories.mkdir(parents=True)
-    (root / "archkeel.toml").write_text("[scan]\nlanguage = 'python'\n", encoding="utf-8")
+    (root / "archkeel.toml").write_text(
+        "[scan]\nlanguage = 'python'\nroots = ['.']\nnamespace = ''\n", encoding="utf-8"
+    )
     source = root / "app.py"
     source.write_text("value = 1\n")
     outside = tmp_path / "outside.txt"
@@ -110,7 +114,9 @@ def test_explore_asks_the_core_for_no_report_page_and_serves_none(
     """The standalone HTML report is gone: the scan request names the Explorer, never a page."""
     root = tmp_path / "project"
     root.mkdir()
-    (root / "archkeel.toml").write_text("[scan]\nlanguage = 'python'\n", encoding="utf-8")
+    (root / "archkeel.toml").write_text(
+        "[scan]\nlanguage = 'python'\nroots = ['.']\nnamespace = ''\n", encoding="utf-8"
+    )
     (root / ".archkeel.json").write_text(
         json.dumps({"schema": "archkeel-contract-6", "id": "p", "responsibilities": ["App"]}),
         encoding="utf-8",
@@ -253,7 +259,12 @@ def test_studio_system_flag_parsing_and_snapshot_isolation(
 
     repo = tmp_path / "repo"
     repo.mkdir()
-    (repo / "archkeel.toml").write_text("[scan]\nlanguage = 'python'\n", encoding="utf-8")
+    (repo / "archkeel.toml").write_text(
+        "[scan]\nlanguage = 'python'\nroots = ['.']\nnamespace = ''\n", encoding="utf-8"
+    )
+    (repo / ".archkeel.json").write_text(
+        json.dumps({"schema": "archkeel-contract-6", "id": "p", "responsibilities": ["App"]})
+    )
     commit_tree(repo)
     project = ProjectRoot.of(repo, "archkeel.toml")
     cache_root = tmp_path / "cache"

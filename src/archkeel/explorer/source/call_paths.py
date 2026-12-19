@@ -290,9 +290,7 @@ def inventory(db: sqlite3.Connection, gaps: set[str]) -> Row:
         gaps.add("no_test_definitions_observed")
     return {
         **(
-            {"collection_gaps": shown_gaps, "collection_gaps_total": gap_count}
-            if gap_count
-            else {}
+            {"collection_gaps": shown_gaps, "collection_gaps_total": gap_count} if gap_count else {}
         ),
         "test_definitions": int(tests or 0),
         "unlinked_calls": int(unlinked or 0),

@@ -19,6 +19,8 @@ from core_support import run
 from corpus_support import REPOSITORY, Case, materialized
 from mcp_recording import record_server
 from shop_system import SHOP_PART, shop_alone
+from store_fixture import populate, publish_snapshot
+from test_explorer_identity import _store
 
 from archkeel.cli import core_explorer, core_only
 from archkeel.cli.core_arguments import OutputMode, parse
@@ -29,7 +31,6 @@ from archkeel.explorer.publish.current_store import check_store_identity
 from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.snapshot.store import SnapshotIdentity, cache_path
 from archkeel.explorer.verification.finding import Basis, Finding, Unknown, VerdictRows
-from store_fixture import populate, publish_snapshot
 
 SHOP = "fixtures/F-architecture"
 ENTITIES = "shop/model/entities.py"
@@ -69,7 +70,6 @@ class Scan:
     root: Path
     snapshot: Path
     fingerprint: Callable[[], SnapshotIdentity | None] | None = None
-    # Publish a new snapshot of the saved tree (the scan path of `archkeel explore`, run again).
     rescan: Callable[[ExitStack], tuple[Path, SnapshotIdentity]] | None = None
 
     def ask(self, operation: str, **arguments: object) -> dict[str, object]:
@@ -91,9 +91,13 @@ def _scan(core: Path, cache: Path, files: dict[str, str]) -> Iterator[Scan]:
         patch.setattr(core_explorer, "launch", lambda *args: launched.append(args) or 0)
         options = parse(["explore", "--config", SHOP_PART, "--root", str(root), "--no-open"])
         core_only._explore(options, OutputMode.TEXT)
-        options, _, project, binary, scan, verified = launched[0]
+        _, _, project, binary, scan, verified = launched[0]
         path, _ = publisher.prepare_snapshot(project, binary, scan, observed=not verified)
-        probe = lambda: s.identity() if (s := check_store_identity(path, root.resolve(), binary)) else None  # noqa: E731
+
+        def probe() -> SnapshotIdentity | None:
+            checked = check_store_identity(path, root.resolve(), binary)
+            return checked.identity() if checked else None
+
         yield Scan(root.resolve(), path, probe)
 
 
@@ -435,8 +439,11 @@ def test_violations_equal_the_validate_json_of_ci(  # item 8
         assert scan.ask("findings", limit=100)["total"] == verdict["violations"]
 
 
-def test_a_scan_without_a_verdict_says_so(tmp_path: Path) -> None:
-    scan = _synthetic(tmp_path, None)
+def test_a_scan_without_a_verdict_says_so(tmp_path: Path, native_schema: str) -> None:
+    path = tmp_path / "discovery.sqlite"
+    with sqlite3.connect(path) as db:
+        _store(db, native_schema, root=tmp_path)
+    scan = Scan(tmp_path, path)
     answer = scan.ask("verdict")
     assert (answer["status"], answer["basis"]) == (None, "unknown")
     for operation in ("findings", "unknowns"):
@@ -444,15 +451,10 @@ def test_a_scan_without_a_verdict_says_so(tmp_path: Path) -> None:
             scan.ask(operation)
 
 
-def test_a_snapshot_of_an_older_format_has_no_verdict(tmp_path: Path) -> None:
-    identity = SnapshotIdentity("revision", "contract", "source")
-    path = cache_path(tmp_path / "cache", tmp_path, identity)
-
-    def build(db: sqlite3.Connection) -> None:
-        populate(db, {"version": 1, "components": [], "modules": [], "edges": []}, tmp_path)
-        db.execute("DELETE FROM verification_summary")
-
-    publish_snapshot(path, identity, build, "UNKNOWN", discovery=True)
+def test_a_snapshot_of_an_older_format_has_no_verdict(tmp_path: Path, native_schema: str) -> None:
+    path = tmp_path / "snapshot.sqlite"
+    with sqlite3.connect(path) as db:
+        _store(db, native_schema, root=tmp_path)
     assert query(path, tmp_path, "verdict", {})["status"] is None
 
 
@@ -472,7 +474,7 @@ def _view(core: Path, cache: Path, root: Path) -> Scan:
         patch.setattr(core_explorer, "launch", lambda *args: launched.append(args) or 0)
         options = parse(["explore", "--root", str(root), "--no-open"])
         core_only._explore(options, OutputMode.TEXT)
-        options, _, project, binary, scan, verified = launched[0]
+        _, _, project, binary, scan, verified = launched[0]
         path, _ = publisher.prepare_snapshot(project, binary, scan, observed=not verified)
     return Scan(root.resolve(), path)
 
@@ -494,4 +496,5 @@ def _honest_with_test_file(root: Path, scope: str = "") -> None:
 def test_the_excluded_paths_keep_the_answer_bound(tmp_path: Path) -> None:
     paths = tuple(f"src/{n}/" + "目录/" * 90 + "test_file.py" for n in range(25))
     answer = _synthetic(tmp_path, replace(_rows(tmp_path), excluded=paths)).ask("verdict")
-    assert len(json.dumps(answer, ensure_ascii=False).encode()) < 16 * 1024 and answer["excluded_sources"] == 25 and answer["excluded_paths_cut"] is True
+    assert len(json.dumps(answer, ensure_ascii=False).encode()) < 16 * 1024
+    assert answer["excluded_sources"] == len(paths) and answer["excluded_paths_cut"] is True

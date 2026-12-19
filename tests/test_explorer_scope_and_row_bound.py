@@ -9,13 +9,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from store_fixture import populate, publish_snapshot
 from test_explorer_verdict import _rows, _synthetic
 
 from archkeel.explorer.code import operations
 from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.records.pages import ANSWER_BYTES
 from archkeel.explorer.snapshot.store import SnapshotIdentity, cache_path
-from store_fixture import populate, publish_snapshot
 
 
 def test_the_scope_names_some_excluded_test_sources(tmp_path: Path) -> None:

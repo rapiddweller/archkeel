@@ -15,6 +15,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from store_fixture import (
+    apply_frame_overrides,
+    insert_test_element,
+    insert_test_relation,
+    populate,
+    publish_snapshot,
+)
 from test_explorer_review_query import (
     create_dummy_assets,
     make_repo,
@@ -32,13 +39,6 @@ from archkeel.explorer.records.pages import ANSWER_BYTES
 from archkeel.explorer.review.budget import project_conformance_site
 from archkeel.explorer.snapshot.store import SnapshotIdentity
 from archkeel.explorer.verification.finding import Basis, Finding, VerdictRows
-from store_fixture import (
-    apply_frame_overrides,
-    insert_test_element,
-    insert_test_relation,
-    populate,
-    publish_snapshot,
-)
 
 
 @pytest.fixture(scope="session")
@@ -249,7 +249,10 @@ def test_scoped_review_benchmark_skips_full_repo_findings_and_frame_parse(
     publish_snapshot(
         snap,
         SnapshotIdentity("a" * 40, "c", "s"),
-        lambda db: (populate(db, topology, tmp_path, verdict), apply_frame_overrides(db, huge_frame)),
+        lambda db: (
+            populate(db, topology, tmp_path, verdict),
+            apply_frame_overrides(db, huge_frame),
+        ),
         "complete",
     )
     real_loads = json.loads
@@ -421,8 +424,12 @@ def test_planned_grant_import_fallback_boundary_budget_new_contract_and_definiti
     }
 
     def _seed_call(db: Any, reason: str | None = None) -> None:
-        insert_test_element(db, "definition:Item", "app.provider.api.Item", "class", "module:app.provider.api")
-        insert_test_element(db, "definition:secret", "app.provider.api.Item.secret", "attribute", "definition:Item")
+        insert_test_element(
+            db, "definition:Item", "app.provider.api.Item", "class", "module:app.provider.api"
+        )
+        insert_test_element(
+            db, "definition:secret", "app.provider.api.Item.secret", "attribute", "definition:Item"
+        )
         body = {
             "source_module": "app.c",
             "target_owner": "definition:Item",
@@ -452,7 +459,7 @@ def test_planned_grant_import_fallback_boundary_budget_new_contract_and_definiti
         provider_ops(("allowed_op", None)),
         req(["api.allowed_op"]),
     )
-    s_new, fp_new = scan_repo(repo, tmp_path / "cache_new", core_bin, monkeypatch)
+    s_new, _ = scan_repo(repo, tmp_path / "cache_new", core_bin, monkeypatch)
     base_rev = query(s_new, repo, "relationship_review", pair)["evaluated_contract_revision"]
     extra_dir = repo / "src/app/extra"
     extra_dir.mkdir(parents=True)

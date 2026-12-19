@@ -17,9 +17,7 @@ from archkeel.explorer.publish.current_store import _call_check_identity
 from archkeel.explorer.snapshot.store import SnapshotIdentity
 
 
-def test_story_output_does_not_invalidate_its_source(
-    tmp_path: Path, release_core: Path
-) -> None:
+def test_story_output_does_not_invalidate_its_source(tmp_path: Path, release_core: Path) -> None:
     repo = tmp_path / "repo"
     repo.mkdir()
     source = repo / "example.py"

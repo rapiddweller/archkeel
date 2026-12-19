@@ -10,12 +10,12 @@ from pathlib import Path
 
 import jsonschema
 import pytest
+from store_fixture import populate, publish_snapshot
 
 from archkeel.explorer.map.nodes import MapNode, StructuralKind
 from archkeel.explorer.map.relations import ScopedEdge
 from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.snapshot.store import SnapshotIdentity
-from store_fixture import populate, publish_snapshot
 
 SCHEMA = json.loads(
     (Path(__file__).parents[1] / "schema" / "studio-map-page.schema.json").read_text("utf-8")

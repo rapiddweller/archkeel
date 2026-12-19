@@ -7,9 +7,9 @@ import asyncio
 import json
 import os
 import shutil
+import sqlite3
 import subprocess
 import sys
-import sqlite3
 from contextlib import ExitStack
 from pathlib import Path
 from queue import Queue

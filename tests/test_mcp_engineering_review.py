@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 
 import pytest
-from studio_dataset import publish, topology
+from studio_dataset import flat_snapshot, publish, topology
 from test_explorer_atlas import atlas_snapshot
 from test_explorer_map_metrics import _inventory
 from test_explorer_review_drilldown import _finding, _pub
@@ -22,8 +22,10 @@ from archkeel.explorer.verification.finding import Basis, Finding, VerdictRows
 fastmcp = pytest.importorskip("fastmcp")
 
 
-def test_review_pages_match_studio_and_reject_another_snapshot(tmp_path: Path) -> None:
-    path = atlas_snapshot(tmp_path, size=4)
+def test_review_pages_match_studio_and_reject_another_snapshot(
+    tmp_path: Path, native_schema: str
+) -> None:
+    path = atlas_snapshot(tmp_path, native_schema, size=4)
     server = fastmcp.FastMCP("review")
     _verdict_tools(server, path, tmp_path)
 
@@ -145,8 +147,8 @@ def test_mcp_exact_group_distinguishes_null_empty_and_named_endpoints(tmp_path: 
     asyncio.run(drive())
 
 
-def test_review_handoffs_refuse_an_obsolete_snapshot(tmp_path: Path) -> None:
-    session = _ActiveSession(atlas_snapshot(tmp_path))
+def test_review_handoffs_refuse_an_obsolete_snapshot(tmp_path: Path, native_schema: str) -> None:
+    session = _ActiveSession(atlas_snapshot(tmp_path, native_schema))
     server = fastmcp.FastMCP("review")
     _verdict_tools(server, session, tmp_path)
     _story_tools(server, session, tmp_path)
@@ -154,7 +156,7 @@ def test_review_handoffs_refuse_an_obsolete_snapshot(tmp_path: Path) -> None:
     async def drive() -> None:
         async with fastmcp.Client(server) as client:
             snapshot = session.snapshot.stem
-            session.snapshot = publish(tmp_path, topology([], 2, part=False), verified=False)
+            session.snapshot = flat_snapshot(tmp_path, native_schema, 2, part=False, verified=False)
             for name, args in (
                 ("relationship_review", {"consumer": "flat-1", "provider": "flat-0"}),
                 ("story_read", {"id": "stale"}),

@@ -427,7 +427,7 @@ def build_relations(
                 body["edge_id"] = edge_id
             if incomplete:
                 body["origin_evidence_incomplete"] = True
-            for k in STRIPPED_BODY_FIELDS | _RELATION_EXTRA_STRIP:
+            for k in (*STRIPPED_BODY_FIELDS, *_RELATION_EXTRA_STRIP):
                 body.pop(k, None)
             first_path = refs[0]["path"] if refs else None
             sf = row.get("source_file")

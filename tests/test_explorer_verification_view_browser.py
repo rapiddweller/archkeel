@@ -262,9 +262,11 @@ def _explore_scan(core: Path, cache: Path, root: Path) -> Iterator[Scan]:
         yield Scan(
             root.resolve(),
             path,
-            lambda: None
-            if (s := check_store_identity(path, root.resolve(), binary)) is None
-            else s.identity(),
+            lambda: (
+                None
+                if (s := check_store_identity(path, root.resolve(), binary)) is None
+                else s.identity()
+            ),
             lambda later: publisher.prepare_snapshot(
                 found, binary, scan, observed=not verified, lease=later
             ),
@@ -317,7 +319,9 @@ def test_a_rule_under_a_premise_shows_its_premise_beside_the_verdict(
 ) -> None:
     """No fixture carries the human evidence of an approval, so the premise is written into the
     stored frame of a real clean scan: the panel is tested on the published words, not on a core."""
-    with _explore_scan(release_core, tmp_path / "cache", _clean_project(tmp_path / "p")) as base_scan:
+    with _explore_scan(
+        release_core, tmp_path / "cache", _clean_project(tmp_path / "p")
+    ) as base_scan:
         editable = tmp_path / "premise-copy.sqlite3"
         shutil.copy2(base_scan.snapshot, editable)
         connection = sqlite3.connect(editable)
@@ -338,7 +342,9 @@ def test_a_rule_under_a_premise_shows_its_premise_beside_the_verdict(
             "SELECT verdict_view_json FROM verification_summary"
         ).fetchone()[0]
         view = json.loads(view_raw)
-        if isinstance(pub := view.get("published"), dict) and isinstance(rules := pub.get("rules"), list):
+        if isinstance(pub := view.get("published"), dict) and isinstance(
+            rules := pub.get("rules"), list
+        ):
             pub["rules"] = [
                 row | ({"status": "CONDITIONAL_PASS"} if row.get("id") == "REQUIRES" else {})
                 for row in rules

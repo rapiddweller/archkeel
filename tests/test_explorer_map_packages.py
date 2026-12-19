@@ -8,10 +8,10 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from store_fixture import populate, publish_snapshot
 
 from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.snapshot.store import SnapshotIdentity
-from store_fixture import populate, publish_snapshot
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
 

@@ -78,8 +78,10 @@ def test_discovery_opens_at_system_and_finds_a_language(tmp_path: Path, with_gap
         page.wait(f"{overview} !== null")
 
 
-def test_discovery_draws_directory_imports_and_keeps_internal_evidence(tmp_path: Path) -> None:
-    snapshot = two_folder_snapshot(tmp_path)
+def test_discovery_draws_directory_imports_and_keeps_internal_evidence(
+    tmp_path: Path, native_schema: str
+) -> None:
+    snapshot = two_folder_snapshot(tmp_path, native_schema)
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         overview = "document.querySelector('.ak-discovery')"

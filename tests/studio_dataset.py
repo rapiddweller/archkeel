@@ -13,14 +13,17 @@ from pathlib import Path
 from typing import Any
 
 from explorer_support import Browser, browser
+from store_fixture import apply_frame_overrides, populate, publish_snapshot
 
 from archkeel.exchange.native_scan import SCAN_PROTOCOL
+from archkeel.exchange.store_schema import CURRENT_STORE_FORMAT
 from archkeel.explorer.http import server as core_explorer_http
 from archkeel.explorer.http.server import _ExplorerServer
 from archkeel.explorer.publish.current_store import publish_rust_store
+from archkeel.explorer.records.locations import location_reference
+from archkeel.explorer.records.rows import record_key
 from archkeel.explorer.snapshot.store import SnapshotIdentity
 from archkeel.explorer.verification.finding import VerdictRows
-from store_fixture import apply_frame_overrides, populate, publish_snapshot
 
 Row = dict[str, Any]
 VERDICT_OPERATIONS = ("verdict", "verify", "findings", "unknowns", "windows", "rules")
@@ -295,64 +298,200 @@ def publish_target_tree(folder: Path, documents: dict[str, Row], core_binary: Pa
     return base_path
 
 
-def two_folder_snapshot(tmp_path: Path) -> Path:
-    part = "service"
-    return publish(
-        tmp_path,
-        {
-            "version": 1,
-            "observed_only": True,
-            "complete": True,
-            "truncated": False,
-            "coverage": [{"part": part, "states": {"source_calls": "partial"}}],
-            "components": [],
-            "modules": [],
-            "edges": [],
-            "explorer": [
-                {
-                    "part": part,
-                    "language": "python",
-                    "files": [
-                        {"module": f"{part}.m{i}", "path": f"{'api' if i < 8 else 'db'}/m{i}.py"}
-                        for i in range(204)
-                    ]
-                    + [{"module": "entry", "path": "main.py"}],
-                    "imports": [
-                        {
-                            "id": f"{part}-import-{i}",
-                            "source_module": f"{part}.m{i}",
-                            "target_module": f"{part}.m9",
-                            "resolution": "local",
-                            "evidence_class": "FACT",
-                            "evidence_ids": [],
-                        }
-                        for i in range(5, 9)
-                    ],
-                    "symbols": [
-                        {
-                            "id": f"{part}-fn-{i}",
-                            "kind": "function",
-                            "module": f"{part}.m{i}",
-                            "qualified_name": f"{part}.m{i}.run",
-                            "evidence_ids": [],
-                        }
-                        for i in (6, 7)
-                    ],
-                    "calls": [
-                        {
-                            "id": f"{part}-call",
-                            "source_definition_id": f"{part}-fn-6",
-                            "source_module": f"{part}.m6",
-                            "target_definition_id": f"{part}-fn-7",
-                            "expression": "run()",
-                            "targets": [f"{part}.m7.run"],
-                            "status": "resolved",
-                            "candidates_truncated": False,
-                            "evidence_ids": [],
-                        }
-                    ],
-                }
-            ],
-        },
-        verified=False,
+def _new_studio_store(db: sqlite3.Connection, schema: str, root: Path, *, verified: bool) -> None:
+    db.executescript(schema)
+    kind = "verification" if verified else "discovery"
+    db.execute(
+        "INSERT INTO snapshot_meta (format_version,layer,artifact_kind,evidence_key,"
+        "decision_key,root,built_at_head,config_path,system_mode,contract_digest,complete) "
+        "VALUES (?,'base',?,'tree','contract',?,'rev','archkeel.toml',0,?,1)",
+        (CURRENT_STORE_FORMAT, kind, str(root.resolve()), "digest" if verified else None),
     )
+    db.execute(
+        "INSERT INTO verification_summary"
+        "(kind,mode,status,exit_code,rules_violated,unknown_rules,findings_count,gaps_count,"
+        "count_fail,count_pass,count_conditional_pass,count_unknown,observed_only) "
+        "VALUES ('current',?,?,?,0,0,0,0,0,0,0,0,?)",
+        (kind, "PASS" if verified else "UNKNOWN", 0 if verified else 3, int(not verified)),
+    )
+
+
+def flat_snapshot(
+    root: Path, native_schema: str, size: int, *, part: bool = True, verified: bool = True
+) -> Path:
+    """An isolated Studio snapshot for tests of navigation and selection."""
+    path = root / "snapshot.sqlite"
+    parent = "part:main" if part else "system"
+    with sqlite3.connect(path) as db:
+        _new_studio_store(db, native_schema, root, verified=verified)
+        if part:
+            db.execute(
+                "INSERT INTO element(id,name,kind,parent,body) "
+                "VALUES ('part:main','main','part','system',?)",
+                ('{"title":"main","languages":[],"language_unknown":true}',),
+            )
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,part,body) VALUES (?,?,'component',?,?,?)",
+            [
+                (
+                    f"component:flat-{i}",
+                    f"flat-{i}",
+                    parent,
+                    "main" if part else None,
+                    json.dumps(
+                        {
+                            "is_planned": False,
+                            "planned": [],
+                            "languages": [],
+                            "language_unknown": True,
+                            "public": [f"flat-{i}:open"] if i % 3 == 0 else [],
+                        }
+                    ),
+                )
+                for i in range(size)
+            ],
+        )
+    return path
+
+
+def two_folder_snapshot(tmp_path: Path, native_schema: str) -> Path:
+    """Seed the map's 205 observed modules, four imports and one call."""
+    part = "service"
+    path = tmp_path / "snapshot.sqlite"
+    names = [f"service.m{i}" for i in range(204)] + ["entry"]
+    paths = [f"{'api' if i < 8 else 'db'}/m{i}.py" for i in range(204)] + ["main.py"]
+    module_ids = [record_key("module", name, part) for name in names]
+    definition_ids = [record_key("definition", f"service-fn-{i}", part) for i in (6, 7)]
+    imports = [
+        (f'relation:import_site:["service","service-import-{i}"]', i, 9) for i in range(5, 9)
+    ]
+    call_id = 'relation:call:["service","service-call"]'
+    with sqlite3.connect(path) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=False)
+        db.execute("UPDATE verification_summary SET complete=1,truncated=0")
+        db.execute(
+            "INSERT INTO coverage_part(part,language,state_source_calls,files_indexed,"
+            "files_with_symbols,files_with_calls,symbols_count,calls_count,imports_count) "
+            "VALUES ('service','python','partial',205,2,1,2,1,4)"
+        )
+        db.executemany("INSERT INTO source_file(file_id,path) VALUES (?,?)", enumerate(paths, 1))
+        db.executemany(
+            "INSERT INTO location(loc_id,ref_id,file_id,line) VALUES (?,?,?,1)",
+            [(i, location_reference(file, 1), i) for i, file in enumerate(paths, 1)],
+        )
+        db.executemany(
+            "INSERT INTO element"
+            "(id,name,kind,parent,part,language,path,source_loc_id,ownership,body) "
+            "VALUES (?,?,'module','system','service','python',?,?,'unknown',?)",
+            [
+                (
+                    key,
+                    name,
+                    file,
+                    i + 1,
+                    json.dumps(
+                        {
+                            "import_targets": {
+                                "count": int(5 <= i <= 8),
+                                "level": "unknown",
+                                "lower_bound": True,
+                            }
+                        }
+                    ),
+                )
+                for i, (key, name, file) in enumerate(zip(module_ids, names, paths, strict=True))
+            ],
+        )
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,part,language,fact_id,body) "
+            "VALUES (?,?,'function',?,'service','python',?,?)",
+            [
+                (
+                    key,
+                    f"{names[i]}.run",
+                    module_ids[i],
+                    f"service-fn-{i}",
+                    json.dumps({"module": names[i]}),
+                )
+                for i, key in zip((6, 7), definition_ids, strict=True)
+            ],
+        )
+        db.executemany(
+            "INSERT INTO relation"
+            "(id,source,target,kind,part,resolution,fact_id,source_name,target_name,body) "
+            "VALUES (?,?,?,'import_site','service','local',?,?,?,?)",
+            [
+                (
+                    key,
+                    module_ids[src],
+                    module_ids[dst],
+                    f"service-import-{src}",
+                    names[src],
+                    names[dst],
+                    json.dumps(
+                        {
+                            "source_module": names[src],
+                            "target_module": names[dst],
+                            "evidence_class": "FACT",
+                        }
+                    ),
+                )
+                for key, src, dst in imports
+            ],
+        )
+        db.execute(
+            "INSERT INTO relation"
+            "(id,source,target,kind,part,resolution,fact_id,source_name,target_name,body) "
+            "VALUES (?,?,?,'call','service','resolved','service-call',"
+            "'service.m6.run','service.m7.run',?)",
+            (
+                call_id,
+                *definition_ids,
+                json.dumps(
+                    {
+                        "source_module": "service.m6",
+                        "target_definition_id": "service-fn-7",
+                        "expression": "run()",
+                        "targets": ["service.m7.run"],
+                        "status": "resolved",
+                        "candidates_truncated": False,
+                        "candidates": ["service.m7.run"],
+                    }
+                ),
+            ),
+        )
+        roots = [(call_id, 6, 7, "call", "resolved", "service.m7.run")] + [
+            (key, src, dst, "import_site", "local", names[dst]) for key, src, dst in imports
+        ]
+        db.executemany(
+            "INSERT INTO system_map_edge"
+            "(seq,source,target,kind,resolution,count,aggregate,relation_id,aggregate_id,origin,"
+            "target_name) "
+            "VALUES (?,?,?,?,?,1,1,?,?,'observed_static',?)",
+            [
+                (
+                    seq,
+                    module_ids[src],
+                    module_ids[dst],
+                    kind,
+                    resolution,
+                    key,
+                    json.dumps(
+                        [
+                            "system",
+                            "components",
+                            "",
+                            module_ids[src],
+                            module_ids[dst],
+                            kind,
+                            resolution,
+                            False,
+                        ],
+                        separators=(",", ":"),
+                    ),
+                    target_name,
+                )
+                for seq, (key, src, dst, kind, resolution, target_name) in enumerate(roots)
+            ],
+        )
+    return path

@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""The shell publishes Target stores from Core `contract_v2` and refuses malformed or invalid responses."""
+"""The shell publishes Core Target stores and refuses invalid responses."""
 
 import json
 import sys

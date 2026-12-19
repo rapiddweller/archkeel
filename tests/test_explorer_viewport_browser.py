@@ -17,12 +17,12 @@ import pytest
 from core_support import ROOT
 from corpus_support import commit_tree
 from explorer_support import browser
+from store_fixture import populate, publish_snapshot
 from studio_dataset import open_story
 
 from archkeel.explorer.http import server as core_explorer_http
 from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.snapshot.store import SnapshotIdentity
-from store_fixture import populate, publish_snapshot
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
 

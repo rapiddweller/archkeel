@@ -20,7 +20,10 @@ from archkeel.explorer.query.dispatch import query
 
 
 def test_mcp_starts_from_target_without_snapshot(
-    tmp_path: Path, core_binary_path: Path | None = None, monkeypatch=None, release_core: Path = Path()
+    tmp_path: Path,
+    core_binary_path: Path | None = None,
+    monkeypatch=None,
+    release_core: Path = Path(),
 ) -> None:
     root = tmp_path / "empty"
     root.mkdir()

@@ -8,12 +8,12 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from store_fixture import populate, publish_snapshot
 
 from archkeel.exchange.core_json import CoreError
 from archkeel.exchange.core_topology import LIMITS, frame_topology
 from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.snapshot.store import SnapshotIdentity
-from store_fixture import populate, publish_snapshot
 
 
 def _edge(edge_id: str, count: int) -> dict[str, object]:

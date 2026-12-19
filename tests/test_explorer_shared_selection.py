@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from studio_dataset import open_scope, open_studio, publish, studio, topology
+from studio_dataset import flat_snapshot, open_scope, open_studio, publish, studio, topology
 
 from archkeel.explorer.http import server as core_explorer_http
 
@@ -62,8 +62,10 @@ def test_a_selected_edge_is_one_selection_in_board_and_inspector(tmp_path: Path)
         assert page.evaluate(FOCUSED) == 0
 
 
-def test_selecting_another_item_replaces_the_inspector_content(tmp_path: Path) -> None:
-    snapshot = publish(tmp_path, topology([], 2, part=False))
+def test_selecting_another_item_replaces_the_inspector_content(
+    tmp_path: Path, native_schema: str
+) -> None:
+    snapshot = flat_snapshot(tmp_path, native_schema, 2, part=False)
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         page.wait(f"{_card('flat-0')} !== null")

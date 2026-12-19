@@ -14,6 +14,8 @@ import pytest
 from core_support import HONEST, case_root, run
 from corpus_support import Case, materialized
 from shop_system import SHOP_PART, shop_alone
+from store_fixture import publish_snapshot
+from test_explorer_identity import _store
 from test_explorer_verdict import ENTITIES, SHOP, _honest_with_test_file, _plants, _validate, _view
 
 from archkeel.cli import core_only
@@ -28,7 +30,6 @@ from archkeel.explorer.snapshot.store import (
     cache_path,
     open_snapshot,
 )
-from store_fixture import init_base_schema, publish_snapshot
 
 CONFIG = "archkeel.toml"  # the config of the honest corpus project
 
@@ -40,8 +41,6 @@ def test_mutated_snapshot_never_verifies_and_explore_scans_again(
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
     with materialized(Case("shop", SHOP, files=_plants())) as root:
         project = ProjectRoot.of(shop_alone(root), SHOP_PART)
-        scans = []
-
         path, identity = publisher.prepare_snapshot(project, release_core, observed=False)
         checked = current_store.check_store_identity(path, root, release_core)
         assert checked is not None
@@ -260,15 +259,11 @@ def test_a_non_test_shadow_remains_selected_when_test_sources_are_excluded(
 
 def test_explorer_verdict_projection_refuses_snapshots_without_verification(
     tmp_path: Path,
+    native_schema: str,
 ) -> None:
     snap = tmp_path / "no-verif.sqlite3"
-    publish_snapshot(
-        snap,
-        SnapshotIdentity("rev", "contract", "source"),
-        init_base_schema,
-        "complete",
-        discovery=True,
-    )
+    with sqlite3.connect(snap) as db:
+        _store(db, native_schema, root=tmp_path)
     assert query(snap, tmp_path, "verdict", {})["status"] is None
     for op in ("findings", "unknowns", "rules"):
         with pytest.raises(ValueError, match="no contract verdict"):

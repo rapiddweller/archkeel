@@ -5,11 +5,9 @@
 
 import asyncio
 import json
-from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack
 from pathlib import Path
-from unittest.mock import patch
 
 import pytest
 from mcp_support import PYTHON_LOGIC, client_for, python_project, wait_for_snapshot

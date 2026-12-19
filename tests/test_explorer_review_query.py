@@ -101,9 +101,11 @@ def scan_repo(
     snap, _ = publisher.prepare_snapshot(project, core, observed=False)
     return (
         snap,
-        lambda: None
-        if (s := check_store_identity(snap, root, core)) is None
-        else (s.identity(), s.checked_at),
+        lambda: (
+            None
+            if (s := check_store_identity(snap, root, core)) is None
+            else (s.identity(), s.checked_at)
+        ),
     )
 
 

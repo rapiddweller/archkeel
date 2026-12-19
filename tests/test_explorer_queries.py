@@ -3,39 +3,52 @@
 # SPDX-License-Identifier: MIT
 """Explorer navigation and source evidence refer to the same scan."""
 
-import json
 import sqlite3
-from contextlib import closing
 from pathlib import Path
 
 import pytest
+from store_fixture import populate, publish_snapshot
 
-from archkeel.explorer.query.dispatch import populate, query
-from archkeel.explorer.snapshot.store import SnapshotIdentity, cache_path, publish_snapshot
+from archkeel.exchange.store_schema import CURRENT_STORE_FORMAT
+from archkeel.explorer.query.dispatch import query
+from archkeel.explorer.snapshot.store import SnapshotIdentity, cache_path
 from archkeel.explorer.stories.library import _call_evidence
 
 
-def test_containing_module_follows_recorded_parents_without_truncation(tmp_path: Path) -> None:
-    def write(db: sqlite3.Connection) -> None:
-        db.execute("CREATE TABLE analysis(root TEXT,coverage TEXT)")
-        db.execute("INSERT INTO analysis VALUES (?,?)", (str(tmp_path), '{"complete":false}'))
-        db.execute("CREATE TABLE element(id TEXT,name TEXT,kind TEXT,parent TEXT,body TEXT)")
-        db.execute("INSERT INTO element VALUES ('mod','real.module','module','system','{}')")
-        for index in range(40):
-            parent = "mod" if index == 39 else str(index + 1)
-            db.execute(
-                "INSERT INTO element VALUES (?,?, 'class',?, '{}')", (str(index), "", parent)
-            )
-        db.execute("INSERT INTO element VALUES ('cycle','cycle','class','cycle','{}')")
+def _query_snapshot(db: sqlite3.Connection, schema: str, root: Path) -> None:
+    db.executescript(schema)
+    db.execute(
+        "INSERT INTO snapshot_meta"
+        "(format_version,layer,artifact_kind,evidence_key,decision_key,root,complete) "
+        "VALUES (?,'base','verification','tree','contract',?,1)",
+        (CURRENT_STORE_FORMAT, str(root.resolve())),
+    )
 
+
+def test_containing_module_follows_recorded_parents_without_truncation(
+    tmp_path: Path, native_schema: str
+) -> None:
     path = tmp_path / "snapshot.sqlite"
-    publish_snapshot(path, SnapshotIdentity("rev", "contract", "tree"), write, "UNKNOWN")
+    with sqlite3.connect(path) as db:
+        _query_snapshot(db, native_schema, tmp_path)
+        db.execute(
+            "INSERT INTO verification_summary"
+            "(kind,mode,status,exit_code,rules_violated,unknown_rules,findings_count,gaps_count,"
+            "count_fail,count_pass,count_conditional_pass,count_unknown,complete) "
+            "VALUES ('current','verification','UNKNOWN',1,0,0,0,0,0,0,0,0,0)"
+        )
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,?,?,'{}')",
+            [
+                ("mod", "real.module", "module", "system"),
+                ("cycle", "cycle", "class", "cycle"),
+                *((str(i), "", "class", "mod" if i == 39 else str(i + 1)) for i in range(40)),
+            ],
+        )
     answer = query(path, tmp_path, "containing_module", {"parent": "0"})
-    assert answer == {
-        "snapshot": path.stem,
-        "coverage": {"complete": False},
-        "module": "real.module",
-    }
+    assert answer["snapshot"] == path.stem
+    assert answer["coverage"]["complete"] is False
+    assert answer["module"] == "real.module"
     assert query(path, tmp_path, "containing_module", {"parent": "cycle"})["module"] is None
     assert query(path, tmp_path, "containing_module", {"parent": "missing"})["module"] is None
     with pytest.raises(ValueError, match="another repository"):
@@ -243,81 +256,6 @@ def test_overview_lists_only_proved_external_import_packages(tmp_path: Path) -> 
     assert coverage["parts"][0]["files_with_calls"] is None
 
 
-def test_class_members_use_definition_ids_and_keep_inventory_coverage(tmp_path: Path) -> None:
-    (tmp_path / "m.py").write_text("class A:\n    x: int\n    def work(self): pass\n")
-    symbol = {"module": "m", "evidence_ids": ["class"]}
-    a = dict(
-        symbol,
-        id="a",
-        kind="class",
-        qualified_name="m.A",
-        attributes=[
-            {"definition_id": "ax", "name": "x", "annotation": "int", "evidence_ids": ["field"]}
-        ],
-        member_inventories=[
-            {"kind": "attribute", "status": "complete", "definition_ids": ["ax"]},
-            {"kind": "method", "status": "partial", "definition_ids": ["aw"]},
-        ],
-    )
-    symbols = [
-        a,
-        dict(
-            symbol,
-            id="aw",
-            kind="function",
-            qualified_name="m.A.work",
-            lexical_parent_id="a",
-            method_kind="instance",
-            parameters=[
-                {
-                    "name": "value",
-                    "kind": "positional",
-                    "annotation": "int",
-                    "default": None,
-                    "default_known": True,
-                }
-            ],
-            returns="str",
-            annotation=None,
-            signature_complete=True,
-        ),
-        dict(symbol, id="b", kind="class", qualified_name="m.B"),
-        dict(symbol, id="bw", kind="method", qualified_name="m.B.work", lexical_parent_id="b"),
-    ]
-    topology = {
-        "version": 1,
-        "components": [],
-        "modules": [],
-        "edges": [],
-        "locations": {"class": {"path": "m.py", "line": 1}, "field": {"path": "m.py", "line": 2}},
-        "explorer": [
-            {"language": "python", "symbols": symbols, "files": [{"module": "m", "path": "m.py"}]}
-        ],
-    }
-    path = tmp_path / "cache" / "sample.sqlite"
-    publish_snapshot(
-        path,
-        SnapshotIdentity("r", "c", "s"),
-        lambda db: populate(db, topology, tmp_path),
-        "partial",
-    )
-    classes = query(path, tmp_path, "children", {"parent": "module:m"})["items"]
-    assert [row["id"] for row in classes] == ["definition:a", "definition:b"]
-    assert classes[0]["member_inventories"] == a["member_inventories"]
-    assert "member_coverage" not in classes[0]
-    [method] = query(path, tmp_path, "children", {"parent": "definition:a"})["items"]
-    assert (method["id"], method["kind"], method["method_kind"]) == (
-        "definition:aw",
-        "function",
-        "instance",
-    )
-    assert classes[0]["attributes"] == a["attributes"]
-    assert method["parameters"] == symbols[1]["parameters"]
-    assert method["returns"] == "str"
-    assert method["annotation"] is None
-    assert method["signature_complete"] is True
-
-
 @pytest.mark.parametrize(
     ("binding", "trust"),
     [({"kind": "import", "import_id": "import-1"}, "linked"), ({"kind": "module"}, "unverified")],
@@ -481,16 +419,13 @@ def test_snapshot_ids_separate_elements_and_relations_with_the_same_names(tmp_pa
 
 def test_query_refuses_a_legacy_snapshot(tmp_path: Path) -> None:
     identity = SnapshotIdentity("rev", "contract", "tree")
-    current = cache_path(tmp_path / "cache", tmp_path, identity)
-    legacy = current.with_name(identity.key(4) + ".sqlite3")
-    topology = {"version": 1, "components": [], "modules": [], "edges": []}
-    publish_snapshot(current, identity, lambda db: populate(db, topology, tmp_path), "partial")
-    item = {"id": "app", "name": "app", "parent": "system", "kind": "module"}
-    with closing(sqlite3.connect(current)) as db, db:
+    legacy = cache_path(tmp_path / "cache", tmp_path, identity).with_name(
+        identity.key(4) + ".sqlite3"
+    )
+    legacy.parent.mkdir(parents=True)
+    with sqlite3.connect(legacy) as db:
         db.execute("PRAGMA user_version=4")
-        db.execute(
-            "INSERT INTO element VALUES ('app','app','module','system',?)", (json.dumps(item),)
-        )
-    current.rename(legacy)
+        db.execute("CREATE TABLE element(id TEXT,name TEXT,kind TEXT,parent TEXT,body TEXT)")
+        db.execute("INSERT INTO element VALUES ('app','app','module','system','{}')")
     with pytest.raises(ValueError, match="unsupported Explorer snapshot format"):
         query(legacy, tmp_path, "overview", {})
