@@ -75,6 +75,7 @@ pub(super) fn build_verdict_view(doc: &Map<String, Value>, status: &str) -> Valu
             "gap_breakdown",
             "gap_groups",
             "gaps",
+            "related_crossings",
             "rules",
             "shared_window_gap_ids",
             "undecided_accesses",
@@ -274,4 +275,25 @@ fn read_window_links(
         }
     }
     links
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preserves_published_related_crossings() {
+        let crossing = json!({
+            "consumer": "a", "provider": "b", "binding": "b.f",
+            "rules": ["R1", "R2"], "finding_ids": ["F1", "F2"]
+        });
+        let doc = json!({"verification": {"related_crossings": [crossing.clone()]}});
+        let view = build_verdict_view(doc.as_object().unwrap(), "FAIL");
+        assert_eq!(view["published"]["related_crossings"], json!([crossing]));
+        let absent = build_verdict_view(&Map::new(), "FAIL");
+        assert!(absent.get("published").is_none());
+        let empty = json!({"verification": {"related_crossings": []}});
+        let view = build_verdict_view(empty.as_object().unwrap(), "FAIL");
+        assert_eq!(view["published"]["related_crossings"], json!([]));
+    }
 }
