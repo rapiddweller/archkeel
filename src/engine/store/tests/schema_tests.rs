@@ -385,6 +385,14 @@ fn write_base_store_persists_typed_rows_and_relational_locations() {
     .expect("write populated base store");
 
     let conn = Connection::open(&base_path).expect("open base store");
+    let is_test: Option<bool> = conn
+        .query_row(
+            "SELECT is_test FROM element WHERE id = 'module:a'",
+            [],
+            |row| row.get(0),
+        )
+        .expect("read test classification");
+    assert_eq!(is_test, None);
     let (status, target_name, path, edge_count): (String, String, String, i64) = conn
         .query_row(
             "SELECT vs.status, r.target_name, sf.path, sme.count \

@@ -193,7 +193,7 @@
         { "name": "fact_id", "type": { "optional": "text" } },
         { "name": "source_loc_id", "type": { "optional": "integer" } },
         { "name": "body_end_line", "type": { "optional": "integer" } },
-        { "name": "is_test", "type": "bool" },
+        { "name": "is_test", "type": { "optional": "bool" } },
         { "name": "layer", "type": { "optional": "text" } },
         { "name": "ownership", "type": { "optional": "text" } },
         { "name": "body", "type": "text" }

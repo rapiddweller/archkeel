@@ -108,7 +108,7 @@ pub struct ElementRow {
     /// Optional 1-based body end line.
     pub body_end_line: Option<i64>,
     /// Whether this element represents test code.
-    pub is_test: bool,
+    pub is_test: Option<bool>,
     /// Optional assigned contract layer name.
     pub layer: Option<String>,
     /// Optional component ownership descriptor.

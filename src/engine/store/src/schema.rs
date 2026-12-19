@@ -7,7 +7,7 @@
 use std::fmt::Write as _;
 
 /// Current persistent SQLite store format stored in `PRAGMA user_version`.
-pub const CURRENT_STORE_FORMAT: u32 = 26;
+pub const CURRENT_STORE_FORMAT: u32 = 27;
 /// SQLite page size for newly built persistent stores.
 pub const STORE_PAGE_SIZE: u64 = 16_384;
 /// Lock file name serializing cold builds inside one repository cache directory.
@@ -103,7 +103,7 @@ const LOCATION_COLS: &str = "loc_id INTEGER PRIMARY KEY, ref_id TEXT NOT NULL, \
 
 const SLIM_ELEMENT_COLS: &str = "id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL, \
     parent TEXT NOT NULL, part TEXT, language TEXT, path TEXT, fact_id TEXT, \
-    source_loc_id INTEGER, body_end_line INTEGER, is_test INTEGER NOT NULL DEFAULT 0, \
+    source_loc_id INTEGER, body_end_line INTEGER, is_test INTEGER, \
     layer TEXT, ownership TEXT, body TEXT NOT NULL";
 
 const SLIM_RELATION_COLS: &str = "id TEXT PRIMARY KEY, source TEXT NOT NULL, target TEXT, \

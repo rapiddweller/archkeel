@@ -97,7 +97,7 @@ fn sample_code_tables() -> CodeTables {
             kind: "function".to_owned(),
             parent: "module:tests.test_a".to_owned(),
             source_loc_id: Some(2),
-            is_test: true,
+            is_test: Some(true),
             body: "{}".to_owned(),
             ..ElementRow::default()
         }],

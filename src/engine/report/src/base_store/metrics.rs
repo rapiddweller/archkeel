@@ -67,10 +67,7 @@ pub(crate) fn push_element(
     let path = opt_text(body.get("path"));
     let fact_id = opt_text(body.get("fact_id"));
     let body_end_line = body.get("body_end_line").and_then(Value::as_i64);
-    let is_test = body
-        .get("is_test")
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
+    let is_test = body.get("is_test").and_then(Value::as_bool);
     let layer = opt_text(body.get("layer"));
     let ownership = opt_text(body.get("ownership"));
 
