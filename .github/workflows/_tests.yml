@@ -1,0 +1,492 @@
+# AD-4402, AD-4440, AD-754, AD-1062, AD-1380: reusable test, lint, and self-check jobs for check and release workflows.
+name: Reusable tests
+
+on:
+  workflow_call:
+    inputs:
+      profile: { type: string, default: "gate" }
+      full_suite: { type: boolean, default: false }
+      has_core: { type: boolean, default: false }
+      native_tree: { type: string, default: "" }
+      run_base: { type: boolean, default: false }
+      run_lint: { type: boolean, default: false }
+      run_studio_check: { type: boolean, default: false }
+      run_areas: { type: boolean, default: false }
+      areas: { type: string, default: '["self-check and CI"]' }
+      run_changed_tests: { type: boolean, default: false }
+      test_files: { type: string, default: "[]" }
+      fetch_sources: { type: boolean, default: false }
+      run_rust_checks: { type: boolean, default: false }
+      run_rust_compiler_tests: { type: boolean, default: false }
+      run_workflow_lint: { type: boolean, default: false }
+      run_shell_compat: { type: boolean, default: false }
+
+permissions:
+  contents: read
+
+env:
+  ARCHKEEL_CORE_PROFILE: ${{ inputs.profile }}
+
+jobs:
+  base:
+    name: Base checks
+    if: inputs.run_base
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Full suite runs sdist/hatch-vcs and needs tags; fast checks only need HEAD.
+          fetch-depth: ${{ fromJSON('{"false":1,"true":0}')[format('{0}', inputs.full_suite)] }}
+          persist-credentials: false
+
+      - name: Set up toolchain
+        uses: ./.github/actions/setup
+        with: { node: "true", dart: "true", python-set: "gate", python-extra: "mcp", rust: "true", rust-compiler: "true" }
+
+      - name: Download prebuilt core
+        if: inputs.has_core
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with: { name: prebuilt-core-gate, path: src/engine/target }
+
+      - name: Make prebuilt core executable
+        if: inputs.has_core
+        run: chmod +x src/engine/target/release/archkeel-core src/engine/target/release/archkeel-runner-tests
+
+      # Reuse cached dependency artifacts for the compiler-facts driver so self-check avoids cold Cargo compiles.
+      - name: Restore compiler facts cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/archkeel/rustc-facts
+          key: rustc-facts-main-${{ runner.os }}-deps-${{ hashFiles('src/engine/Cargo.lock', 'src/engine/rust-toolchain.toml', 'tools/rustc-facts/Cargo.lock', 'tools/rustc-facts/rust-toolchain.toml') }}
+          restore-keys: |
+            rustc-facts-main-${{ runner.os }}-deps-
+            rustc-facts-main-${{ runner.os }}-
+
+      - name: Run full core and self-check suite
+        if: inputs.full_suite
+        env:
+          NATIVE_SELFCHECK_TIMINGS: ${{ runner.temp }}/native-selfcheck-timings.json
+        run: |
+          make studio-ui-generate
+          make ci-core-check self-check SKIP_TESTS=1
+
+      - name: Check Python format, lint, and types
+        if: ${{ !inputs.full_suite && inputs.run_lint }}
+        run: |
+          set -o pipefail
+          mkdir -p test-artifacts/verification
+          make -k ci-pr-static 2>&1 | tee test-artifacts/verification/static.log
+
+      - name: Check Studio types and generated modules
+        if: ${{ !inputs.full_suite && inputs.run_studio_check }}
+        run: make studio-ui-check
+
+      # Verify schema-to-TypeScript generated files and Studio bundle integrity even when Studio source is untouched.
+      - name: Check generated Studio modules and bundle
+        if: ${{ !inputs.full_suite && !inputs.run_studio_check }}
+        run: |
+          npm ci --prefix src/studio --ignore-scripts --no-audit --no-fund
+          uv run --locked python tools/studio_ui.py --check
+
+      - name: Build compiler facts driver
+        if: ${{ !inputs.full_suite && inputs.has_core }}
+        run: make rustc-facts-driver
+
+      - name: Check generated rule catalog and run self-check
+        if: ${{ !inputs.full_suite }}
+        env:
+          HAS_CORE: ${{ inputs.has_core }}
+          NATIVE_TREE: ${{ inputs.native_tree }}
+          NATIVE_SELFCHECK_TIMINGS: ${{ runner.temp }}/native-selfcheck-timings.json
+        run: |
+          if [ "$HAS_CORE" = "true" ]; then
+            export ARCHKEEL_NATIVE_TREE="$NATIVE_TREE" ARCHKEEL_CORE_SOURCE=cache ARCHKEEL_REQUIRE_PREBUILT=1
+          fi
+          uv run --locked python tools/rule_catalog.py
+          make self-check
+
+      - name: Upload self-check frame
+        if: ${{ !cancelled() && hashFiles('test-artifacts/validation-system/result.json') != '' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: selfcheck-frame
+          path: test-artifacts/validation-system/result.json
+          retention-days: 14
+
+      - name: Record native self-check phase timings
+        if: ${{ !cancelled() }}
+        run: |
+          {
+            echo '### Native self-check phase timings'
+            if [ -f "$RUNNER_TEMP/native-selfcheck-timings.json" ]; then
+              echo '```json' && cat "$RUNNER_TEMP/native-selfcheck-timings.json" && echo '```'
+            else
+              echo 'No timing file was produced.'
+            fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload verification logs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: verification-logs-base
+          path: |
+            test-artifacts/selfcheck/*.log
+            test-artifacts/verification/*.log
+          if-no-files-found: warn
+
+      - name: Failure footer
+        if: failure()
+        run: "printf 'FAIL: base\\nReproduce: make ci-pr-static && make self-check\\n'"
+
+  areas:
+    name: "Tests: ${{ matrix.area }}"
+    if: inputs.run_areas
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        area: ${{ fromJSON(inputs.areas) }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: ${{ fromJSON('{"false":1,"true":0}')[format('{0}', inputs.full_suite)] }}
+          persist-credentials: false
+
+      - name: Compute area flags
+        id: flags
+        env: { AREA: "${{ matrix.area }}", FULL: "${{ inputs.full_suite }}" }
+        run: |
+          set -euo pipefail
+          extra=""; rust_compiler="false"
+          case "$AREA" in
+            "CLI and core"|"reports") extra="mcp"; rust_compiler="true" ;;
+            "core scans"|"collectors"|"native collector evidence") rust_compiler="true" ;;
+          esac
+          if [ "$FULL" = "true" ]; then
+            python_set="all"; junit="test-artifacts/pytest/results.xml"; target="full-test"; prefix="full"
+          else
+            python_set="gate"; junit="test-artifacts/pytest/fast.xml"; target="fast-test"; prefix="fast"
+          fi
+          printf 'extra=%s\nrust_compiler=%s\npython_set=%s\njunit=%s\ntarget=%s\nprefix=%s\n' \
+            "$extra" "$rust_compiler" "$python_set" "$junit" "$target" "$prefix" >> "$GITHUB_OUTPUT"
+
+      - name: Set up toolchain
+        uses: ./.github/actions/setup
+        with:
+          node: "true"
+          dart: "true"
+          python-set: ${{ steps.flags.outputs.python_set }}
+          python-extra: ${{ steps.flags.outputs.extra }}
+          rust: "true"
+          rust-compiler: ${{ steps.flags.outputs.rust_compiler }}
+
+      - name: Download prebuilt core
+        if: inputs.has_core
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with: { name: prebuilt-core-gate, path: src/engine/target }
+
+      - name: Make prebuilt core executable
+        if: inputs.has_core
+        run: chmod +x src/engine/target/release/archkeel-core src/engine/target/release/archkeel-runner-tests
+
+      # Cache external real-project fixture checkouts across runs when fixture sources are enabled.
+      - name: Restore or save pinned fixture sources
+        if: inputs.fetch_sources && matrix.area == 'CLI and core'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: test-artifacts/source-cache
+          key: fixture-sources-${{ hashFiles('fixtures/*/SOURCE.json') }}
+
+      - name: Enable fixture source fetching
+        if: inputs.fetch_sources && matrix.area == 'CLI and core'
+        run: |
+          echo "ARCHKEEL_FETCH_SOURCES=1" >> "$GITHUB_ENV"
+          echo "ARCHKEEL_SOURCE_CACHE=$GITHUB_WORKSPACE/test-artifacts/source-cache" >> "$GITHUB_ENV"
+
+      - name: Build Studio assets
+        if: matrix.area == 'CLI and core' || matrix.area == 'native collectors' || matrix.area == 'reports'
+        run: make studio-ui-generate
+
+      - name: Run area tests
+        env:
+          AREA: ${{ matrix.area }}
+          TARGET: ${{ steps.flags.outputs.target }}
+          HAS_CORE: ${{ inputs.has_core }}
+          NATIVE_TREE: ${{ inputs.native_tree }}
+        run: |
+          if [ "$HAS_CORE" = "true" ]; then
+            export ARCHKEEL_NATIVE_TREE="$NATIVE_TREE" ARCHKEEL_CORE_SOURCE=cache ARCHKEEL_REQUIRE_PREBUILT=1
+          fi
+          make "$TARGET" AREA="$AREA"
+
+      - name: Summarize first failing test
+        if: failure()
+        env:
+          AREA: ${{ matrix.area }}
+          JUNIT: ${{ steps.flags.outputs.junit }}
+          TARGET: ${{ steps.flags.outputs.target }}
+          PREFIX: ${{ steps.flags.outputs.prefix }}
+        run: >-
+          python3 tools/ci_failure_summary.py --job "$AREA" --junit "$JUNIT"
+          --reproduce "make $TARGET AREA=\"$AREA\"" --artifact "pytest-results-$PREFIX-$AREA" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload JUnit results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: pytest-results-${{ steps.flags.outputs.prefix }}-${{ matrix.area }}
+          path: ${{ steps.flags.outputs.junit }}
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Upload phase timings
+        if: ${{ !cancelled() && inputs.full_suite }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: phase-timings-${{ matrix.area }}
+          path: test-artifacts/phase-timings/
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Failure footer
+        if: failure()
+        env: { AREA: "${{ matrix.area }}", TARGET: "${{ steps.flags.outputs.target }}" }
+        run: "printf 'FAIL: areas %s\\nReproduce: make %s AREA=\"%s\"\\n' \"$AREA\" \"$TARGET\" \"$AREA\""
+
+  changed-tests:
+    name: Changed tests
+    if: inputs.run_changed_tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 1, persist-credentials: false }
+
+      - name: Set up toolchain
+        uses: ./.github/actions/setup
+        with: { node: "true", dart: "true", python-set: "gate", python-extra: "mcp", rust: "true" }
+
+      - name: Download prebuilt core
+        if: inputs.has_core
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with: { name: prebuilt-core-gate, path: src/engine/target }
+
+      - name: Make prebuilt core executable
+        if: inputs.has_core
+        run: chmod +x src/engine/target/release/archkeel-core src/engine/target/release/archkeel-runner-tests
+
+      - name: Restore or save pinned fixture sources
+        if: inputs.fetch_sources
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: test-artifacts/source-cache
+          key: fixture-sources-${{ hashFiles('fixtures/*/SOURCE.json') }}
+
+      - name: Enable fixture source fetching
+        if: inputs.fetch_sources
+        run: |
+          echo "ARCHKEEL_FETCH_SOURCES=1" >> "$GITHUB_ENV"
+          echo "ARCHKEEL_SOURCE_CACHE=$GITHUB_WORKSPACE/test-artifacts/source-cache" >> "$GITHUB_ENV"
+
+      # Validate untrusted test_files input in Python without shell expansion and pass -- before pytest targets.
+      - name: Validate and run changed test files
+        env:
+          TEST_FILES: ${{ inputs.test_files }}
+          HAS_CORE: ${{ inputs.has_core }}
+          NATIVE_TREE: ${{ inputs.native_tree }}
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess
+          from pathlib import Path
+          from tools.areas import area_of
+
+          raw = os.environ.get("TEST_FILES", "")
+          files = json.loads(raw) if raw else []
+          if not isinstance(files, list) or not files:
+              raise SystemExit("changed-tests requires a non-empty JSON list of test files")
+          validated: list[str] = []
+          areas: set[str] = set()
+          for item in files:
+              if not isinstance(item, str) or not item:
+                  raise SystemExit(f"invalid test file entry: {item!r}")
+              path = Path(item)
+              if path.is_absolute() or ".." in path.parts:
+                  raise SystemExit(f"unsafe test file path: {item!r}")
+              if not item.startswith("tests/") or not item.endswith(".py") or not path.is_file():
+                  raise SystemExit(f"missing or non-test path: {item!r}")
+              validated.append(item)
+              if owner := area_of(path.name):
+                  areas.add(owner)
+          if areas & {"CLI and core", "reports", "core scans", "collectors", "native collector evidence"}:
+              subprocess.run(["make", "type-reach-setup"], check=True)
+          if areas & {"CLI and core", "native collectors", "reports"}:
+              subprocess.run(["make", "studio-ui-generate"], check=True)
+          env = dict(os.environ)
+          if env.get("HAS_CORE") == "true":
+              env["ARCHKEEL_NATIVE_TREE"] = env.get("NATIVE_TREE", "")
+              env["ARCHKEEL_CORE_SOURCE"] = "cache"
+              env["ARCHKEEL_REQUIRE_PREBUILT"] = "1"
+          cmd = [
+              "uv", "run", "--locked", "--extra", "mcp", "python", "-m", "pytest",
+              "-n", "4", "--dist=loadgroup", "--max-worker-restart=0", "-q", "--tb=short", "-rfEs",
+              "--junitxml=test-artifacts/pytest/changed.xml", "-m", "not native_wheel and not slow",
+              "--", *validated,
+          ]
+          raise SystemExit(subprocess.run(cmd, env=env, check=False).returncode)
+          PY
+
+      - name: Upload JUnit results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: pytest-results-changed
+          path: test-artifacts/pytest/changed.xml
+          if-no-files-found: warn
+          retention-days: 7
+
+  rust-checks:
+    name: "Native: Rust checks and dependency policy"
+    if: inputs.run_rust_checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 1, persist-credentials: false }
+
+      - name: Set up toolchain
+        uses: ./.github/actions/setup
+        with: { python: "false", uv-sync: "false", rust: "true", cargo-deny: "true" }
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src/engine -> target
+          key: rust-checks-v1
+          cache-workspace-crates: "false"
+
+      - name: Run native checks
+        run: |
+          set -o pipefail
+          mkdir -p test-artifacts/native
+          make native-check 2>&1 | tee test-artifacts/native/check.log
+
+      - name: Upload native check log
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: verification-logs-native
+          path: test-artifacts/native/check.log
+          if-no-files-found: warn
+
+      - name: Failure footer
+        if: failure()
+        run: "printf 'FAIL: rust-checks\\nReproduce: make native-check\\n'"
+
+  rust-compiler-tests:
+    name: "Native: Rust tests with compiler facts"
+    if: inputs.run_rust_compiler_tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 1, persist-credentials: false }
+
+      - name: Set up toolchain
+        uses: ./.github/actions/setup
+        with: { python: "false", uv-sync: "false", rust: "true", rust-compiler: "true" }
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src/engine -> target
+          key: rust-compiler-tests-v1
+          cache-workspace-crates: "false"
+
+      - name: Run native tests with compiler facts
+        run: |
+          set -o pipefail
+          mkdir -p test-artifacts/native
+          make native-test-compiler 2>&1 | tee test-artifacts/native/compiler-tests.log
+
+      - name: Upload compiler test log
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: verification-logs-native-compiler
+          path: test-artifacts/native/compiler-tests.log
+          if-no-files-found: warn
+
+      - name: Failure footer
+        if: failure()
+        run: "printf 'FAIL: rust-compiler-tests\\nReproduce: make native-test-compiler\\n'"
+
+  workflow-lint:
+    name: Workflow syntax check
+    if: inputs.run_workflow_lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 1, persist-credentials: false }
+
+      - name: Set up toolchain
+        uses: ./.github/actions/setup
+        with: { python: "false", uv-sync: "false", actionlint: "true" }
+
+      - name: Check workflow files with actionlint
+        run: actionlint .github/workflows/*.yml
+
+  shell-compat:
+    name: "Linux: shell and package on Python 3.12"
+    if: inputs.run_shell_compat
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false }
+
+      - name: Set up toolchain
+        id: setup
+        uses: ./.github/actions/setup
+        with: { node: "true", python-set: "all", uv-sync: "false", rust: "true", rust-compiler: "true" }
+
+      - name: Install locked package on Python 3.12
+        env: { PY312: "${{ steps.setup.outputs.python-312 }}" }
+        run: uv sync --locked --python "$PY312"
+
+      - name: Verify shell on Python 3.12
+        shell: bash
+        env: { UV_PYTHON: "${{ steps.setup.outputs.python-312 }}" }
+        run: make shell-compat TEST_WORKERS=4 SHELL=bash
+
+      - name: Build Studio assets
+        run: make studio-ui-generate
+
+      - name: Verify package build and installed CLI on Python 3.12
+        shell: bash
+        env: { UV_PYTHON: "${{ steps.setup.outputs.python-312 }}" }
+        run: make sdist smoke SHELL=bash
+
+      - name: Verify installed CLI on Python 3.13
+        shell: bash
+        env: { UV_PYTHON: "${{ steps.setup.outputs.python-313 }}" }
+        run: make smoke SHELL=bash
+
+      - name: Verify installed CLI on Python 3.14
+        shell: bash
+        env: { UV_PYTHON: "${{ steps.setup.outputs.python-314 }}" }
+        run: make smoke SHELL=bash
+
+      - name: Failure footer
+        if: failure()
+        run: "printf 'FAIL: shell-compat\\nReproduce: make shell-compat && make sdist smoke\\n'"

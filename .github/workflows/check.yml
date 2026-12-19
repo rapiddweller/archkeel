@@ -1,0 +1,354 @@
+# AD-341, AD-674, AD-732, AD-754, AD-2240, AD-4402, AD-4420, AD-4440: selective PR check and full Merge Queue gate.
+name: Check
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  merge_group:
+    branches: [main]
+    types: [checks_requested]
+  workflow_dispatch:
+    inputs:
+      base:
+        description: "Full base commit SHA for the selected branch"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  ARCHKEEL_CORE_PROFILE: gate
+
+# Isolate PR runs by PR number and merge queue entries by their unique merge_group github.ref.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    name: Plan checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      need_core: ${{ steps.plan.outputs.need_core }}
+      run_base: ${{ steps.plan.outputs.run_base }}
+      run_lint: ${{ steps.plan.outputs.run_lint }}
+      run_studio_check: ${{ steps.plan.outputs.run_studio_check }}
+      run_areas: ${{ steps.plan.outputs.run_areas }}
+      areas: ${{ steps.plan.outputs.areas }}
+      run_changed_tests: ${{ steps.plan.outputs.run_changed_tests }}
+      test_files: ${{ steps.plan.outputs.test_files }}
+      run_rust_checks: ${{ steps.plan.outputs.run_rust_checks }}
+      run_rust_compiler_tests: ${{ steps.plan.outputs.run_rust_compiler_tests }}
+      run_workflow_lint: ${{ steps.plan.outputs.run_workflow_lint }}
+      run_wheel_e2e: ${{ steps.plan.outputs.run_wheel_e2e }}
+      fetch_sources: ${{ steps.plan.outputs.fetch_sources }}
+      run_draft_gate: ${{ steps.plan.outputs.run_draft_gate }}
+      run_pr_gate: ${{ steps.plan.outputs.run_pr_gate }}
+      run_static: ${{ steps.plan.outputs.run_static }}
+      run_tests: ${{ steps.plan.outputs.run_tests }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      # Deepen commit history only when diffing a PR or manual dispatch against a base commit.
+      - name: Compute check execution plan
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          INPUT_BASE: ${{ inputs.base }}
+          PR_DRAFT: ${{ github.event.pull_request.draft }}
+        run: |
+          set -euo pipefail
+          base="${PR_BASE:-${INPUT_BASE:-}}"
+          draft="${PR_DRAFT:-false}"
+          if [ "$EVENT" != "merge_group" ]; then
+            python3 tools/fetch_history.py "$base"
+          fi
+          plan_json="$(python3 -m tools.select_areas --plan "$base" --event "$EVENT" --draft "$draft")"
+          echo "$plan_json"
+          PLAN_JSON="$plan_json" python3 - <<'PY'
+          import json
+          import os
+
+          plan = json.loads(os.environ["PLAN_JSON"])
+          run_static = bool(
+              plan["run_rust_checks"] or plan["run_rust_compiler_tests"] or plan["run_workflow_lint"]
+          )
+          run_tests = bool(plan["run_base"] or plan["run_areas"] or plan["run_changed_tests"])
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              for key, value in sorted(plan.items()):
+                  if key == "areas" and not value:
+                      rendered = '["none"]'
+                  elif isinstance(value, str):
+                      rendered = value
+                  else:
+                      rendered = json.dumps(value)
+                  out.write(f"{key}={rendered}\n")
+              out.write(f"run_static={json.dumps(run_static)}\n")
+              out.write(f"run_tests={json.dumps(run_tests)}\n")
+          PY
+
+  build:
+    name: Build core
+    needs: [plan]
+    if: ${{ needs.plan.outputs.need_core == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      native_tree: ${{ steps.native.outputs.hash }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      # Hash the native tree before any step writes into src/engine/.
+      - name: Hash native tree
+        id: native
+        run: echo "hash=${{ hashFiles('src/engine/**', '!src/engine/target/**', 'tools/rustc-facts/**', '!tools/rustc-facts/target/**', 'data/archkeel-source-suffixes.txt', 'data/archkeel-python-tests.txt', '!**/__pycache__/**') }}" >> "$GITHUB_OUTPUT"
+
+      # Probe the exact native-tree binary cache before installing rustup so non-Rust PRs skip toolchain setup.
+      - name: Restore cached core for native tree
+        id: core
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            src/engine/target/CACHEDIR.TAG
+            src/engine/target/release/archkeel-core
+            src/engine/target/release/archkeel-core.tree
+            src/engine/target/release/archkeel-runner-tests
+          key: core-gate-v2-${{ runner.os }}-${{ steps.native.outputs.hash }}
+
+      - name: Verify restored core
+        id: ready
+        env:
+          CACHE_HIT: ${{ steps.core.outputs.cache-hit }}
+          TREE: ${{ steps.native.outputs.hash }}
+        run: |
+          core="src/engine/target/release/archkeel-core"
+          runner="src/engine/target/release/archkeel-runner-tests"
+          stamp="src/engine/target/release/archkeel-core.tree"
+          if [ "$CACHE_HIT" = "true" ] && [ -x "$core" ] && [ -x "$runner" ] && [ "$(cat "$stamp" 2>/dev/null)" = "$TREE" ] && "$core" --check-build-tree src/engine; then
+            echo "hit=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "hit=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up toolchain
+        if: steps.ready.outputs.hit != 'true'
+        uses: ./.github/actions/setup
+        with: { python: "false", uv-sync: "false", rust: "true" }
+
+      - name: Restore Rust dependency cache
+        id: deps
+        if: steps.ready.outputs.hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src/engine/target
+          key: rust-deps-v1-${{ runner.os }}-${{ hashFiles('src/engine/Cargo.lock', 'src/engine/rust-toolchain.toml') }}
+          restore-keys: |
+            rust-deps-v1-${{ runner.os }}-
+
+      - name: Build core and runner test binary
+        id: compile
+        if: steps.ready.outputs.hit != 'true'
+        env:
+          ARCHKEEL_NATIVE_TREE: ${{ steps.native.outputs.hash }}
+        run: |
+          make core
+          make runner-tests
+
+      - name: Upload prebuilt core
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: prebuilt-core-gate
+          path: |
+            src/engine/target/CACHEDIR.TAG
+            src/engine/target/release/archkeel-core
+            src/engine/target/release/archkeel-core.tree
+            src/engine/target/release/archkeel-runner-tests
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Save Rust dependency cache
+        if: ${{ !cancelled() && steps.ready.outputs.hit != 'true' && steps.deps.outputs.cache-hit != 'true' && steps.compile.outcome == 'success' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src/engine/target
+          key: rust-deps-v1-${{ runner.os }}-${{ hashFiles('src/engine/Cargo.lock', 'src/engine/rust-toolchain.toml') }}
+
+      - name: Save core for native tree
+        if: ${{ !cancelled() && steps.ready.outputs.hit != 'true' && steps.compile.outcome == 'success' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            src/engine/target/CACHEDIR.TAG
+            src/engine/target/release/archkeel-core
+            src/engine/target/release/archkeel-core.tree
+            src/engine/target/release/archkeel-runner-tests
+          key: core-gate-v2-${{ runner.os }}-${{ steps.native.outputs.hash }}
+
+      - name: Failure footer
+        if: failure()
+        run: "printf 'FAIL: check build\\nReproduce: make core runner-tests\\n'"
+
+  # Run checks that do not consume prebuilt-core-gate immediately after plan without waiting for build.
+  static:
+    needs: [plan]
+    if: ${{ needs.plan.outputs.run_static == 'true' }}
+    uses: ./.github/workflows/_tests.yml
+    with:
+      run_rust_checks: ${{ needs.plan.outputs.run_rust_checks == 'true' }}
+      run_rust_compiler_tests: ${{ needs.plan.outputs.run_rust_compiler_tests == 'true' }}
+      run_workflow_lint: ${{ needs.plan.outputs.run_workflow_lint == 'true' }}
+
+  tests:
+    needs: [plan, build]
+    if: ${{ needs.plan.outputs.run_tests == 'true' }}
+    uses: ./.github/workflows/_tests.yml
+    with:
+      has_core: true
+      native_tree: ${{ needs.build.outputs.native_tree }}
+      run_base: ${{ needs.plan.outputs.run_base == 'true' }}
+      run_lint: ${{ needs.plan.outputs.run_lint == 'true' }}
+      run_studio_check: ${{ needs.plan.outputs.run_studio_check == 'true' }}
+      run_areas: ${{ needs.plan.outputs.run_areas == 'true' }}
+      areas: ${{ needs.plan.outputs.areas }}
+      run_changed_tests: ${{ needs.plan.outputs.run_changed_tests == 'true' }}
+      test_files: ${{ needs.plan.outputs.test_files }}
+      fetch_sources: ${{ needs.plan.outputs.fetch_sources == 'true' }}
+
+  wheels:
+    needs: [plan]
+    if: ${{ needs.plan.outputs.run_wheel_e2e == 'true' }}
+    uses: ./.github/workflows/_wheels.yml
+    with:
+      scope: pr
+
+  draft-checks:
+    name: Draft checks
+    needs: [plan, build, static, tests]
+    if: ${{ !cancelled() && needs.plan.outputs.run_draft_gate == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Collect failures
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/ci_failure_collection.py >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Require planned draft fast checks
+        if: ${{ !cancelled() }}
+        env:
+          PLAN_RESULT: ${{ needs.plan.result }}
+          EXP_BUILD: ${{ needs.plan.outputs.need_core }}
+          RES_BUILD: ${{ needs.build.result }}
+          EXP_STATIC: ${{ needs.plan.outputs.run_static }}
+          RES_STATIC: ${{ needs.static.result }}
+          EXP_TESTS: ${{ needs.plan.outputs.run_tests }}
+          RES_TESTS: ${{ needs.tests.result }}
+        run: |
+          set -euo pipefail
+          [[ "$PLAN_RESULT" == "success" ]] || { echo "Plan job did not succeed: $PLAN_RESULT" >&2; exit 1; }
+          for item in "build:$EXP_BUILD:$RES_BUILD" "static:$EXP_STATIC:$RES_STATIC" "tests:$EXP_TESTS:$RES_TESTS"; do
+            IFS=: read -r job expected result <<< "$item"
+            if [[ "$expected" == "true" ]]; then
+              [[ "$result" == "success" ]] || { echo "Planned draft job '$job' did not succeed: $result" >&2; exit 1; }
+            elif [[ "$expected" == "false" ]]; then
+              [[ "$result" == "skipped" ]] || { echo "Unplanned draft job '$job' had unexpected status: $result" >&2; exit 1; }
+            else
+              echo "Missing plan flag for '$job': '$expected'" >&2
+              exit 1
+            fi
+          done
+
+  gate:
+    name: PR gate
+    needs: [plan, build, static, tests, wheels]
+    if: ${{ !cancelled() && needs.plan.outputs.run_draft_gate != 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Report job durations
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" --jq '.jobs[]' | python3 tools/ci_budget.py --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Collect failures
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/ci_failure_collection.py >> "$GITHUB_STEP_SUMMARY"
+
+      # Fail closed on failure, cancel, missing plan flags, or any job skipped when the plan expected it to run.
+      - name: Require all planned checks
+        if: ${{ !cancelled() }}
+        env:
+          PLAN_RESULT: ${{ needs.plan.result }}
+          EXP_PR_GATE: ${{ needs.plan.outputs.run_pr_gate }}
+          EXP_BUILD: ${{ needs.plan.outputs.need_core }}
+          RES_BUILD: ${{ needs.build.result }}
+          EXP_STATIC: ${{ needs.plan.outputs.run_static }}
+          RES_STATIC: ${{ needs.static.result }}
+          EXP_TESTS: ${{ needs.plan.outputs.run_tests }}
+          RES_TESTS: ${{ needs.tests.result }}
+          EXP_WHEELS: ${{ needs.plan.outputs.run_wheel_e2e }}
+          RES_WHEELS: ${{ needs.wheels.result }}
+        run: |
+          set -euo pipefail
+          [[ "$PLAN_RESULT" == "success" ]] || { echo "Plan job did not succeed: $PLAN_RESULT" >&2; exit 1; }
+          [[ "$EXP_PR_GATE" == "true" ]] || { echo "Missing or false run_pr_gate flag: '$EXP_PR_GATE'" >&2; exit 1; }
+          for item in \
+            "build:$EXP_BUILD:$RES_BUILD" \
+            "static:$EXP_STATIC:$RES_STATIC" \
+            "tests:$EXP_TESTS:$RES_TESTS" \
+            "wheels:$EXP_WHEELS:$RES_WHEELS"; do
+            IFS=: read -r job expected result <<< "$item"
+            if [[ "$expected" == "true" ]]; then
+              case "$result" in
+                success) ;;
+                cancelled) echo "Planned job '$job' was cancelled" >&2; exit 1 ;;
+                skipped) echo "Planned job '$job' was skipped unexpectedly" >&2; exit 1 ;;
+                *) echo "Planned job '$job' failed: $result" >&2; exit 1 ;;
+              esac
+            elif [[ "$expected" == "false" ]]; then
+              [[ "$result" == "skipped" ]] || { echo "Unplanned job '$job' had unexpected status: $result" >&2; exit 1; }
+            else
+              echo "Missing plan flag for '$job': '$expected'" >&2
+              exit 1
+            fi
+          done
