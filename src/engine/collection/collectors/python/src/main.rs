@@ -19,23 +19,7 @@ use archkeel_wire::request::decode_python;
 /// token scan bounds that depth before the parse (`stack::MAX_STACK`).
 const STACK_BYTES: usize = 256 * 1024 * 1024;
 
-#[cfg(feature = "dump")]
-fn dump_flags(arguments: &[String]) -> Option<Result<(), String>> {
-    let [_, flag, minor, root] = arguments else {
-        return None;
-    };
-    if flag != "--dump" {
-        return None;
-    }
-    let (minor, root) = (minor.clone(), root.clone());
-    Some(on_big_stack(move || collector::dump::run(&minor, &root)))
-}
-
 fn run() -> Result<(), String> {
-    #[cfg(feature = "dump")]
-    if let Some(done) = dump_flags(&std::env::args().collect::<Vec<_>>()) {
-        return done;
-    }
     let mut payload = Vec::new();
     std::io::stdin()
         .read_to_end(&mut payload)

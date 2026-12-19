@@ -17,7 +17,7 @@ use crate::inputs::PYPROJECT;
 
 /// A request whose target is selected (AD-753): the interpreter is not an `Option` that a reader
 /// must unwrap, and the source of the target travels with it. `Prepared::of` is the one place
-/// that selects the target for a collection, a dump and the check that it did not change.
+/// that selects the target for a collection and the check that it did not change.
 pub(crate) struct Prepared {
     pub request: PythonRequest,
     pub manifest: String,

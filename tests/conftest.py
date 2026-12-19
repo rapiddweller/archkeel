@@ -156,14 +156,6 @@ def native_binary(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 @pytest.fixture(scope="session")
-def python_dump_binary(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """The native Python collector with the test-only `dump` feature (AD-334)."""
-    return build_native_copy(
-        tmp_path_factory, "native-dump-python", ("dump",), binary="archkeel-python-collector"
-    )
-
-
-@pytest.fixture(scope="session")
 def harness_core(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """The debug core with the test feature `harness`: the `check` and `dual-run` request kinds,
     which a release binary does not have (#1095)."""
@@ -225,7 +217,6 @@ DEBUG_BUILD_FIXTURES = frozenset(
         "built",
         "core_binary",
         "native_binary",
-        "python_dump_binary",
         "harness_core",
         "rust_binary",
     }
