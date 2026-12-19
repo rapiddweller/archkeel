@@ -44,6 +44,7 @@ fn survey(
         resolver: RustSettings {
             code_index: index,
             analyzer: None,
+            cargo_metadata: crate::test_cargo::state_for(&tree.path(), &["crates".to_owned()]),
         },
     };
     let members = WorkspaceMembers {
@@ -143,4 +144,46 @@ fn a_file_name_alone_is_no_test_scope() {
     ] {
         assert!(!in_test_directory(rel), "{rel}");
     }
+}
+
+const TEST_CRATE: [(&str, &str); 5] = [
+    (
+        "crates/Cargo.toml",
+        "[package]\nname = \"a\"\n[dependencies]\nserde_json = \"1\"\n",
+    ),
+    ("crates/src/lib.rs", "pub fn f() {}"),
+    (
+        "crates/tests/it/main.rs",
+        "mod helper;\nuse serde_json::Value;",
+    ),
+    ("crates/tests/it/helper.rs", "use serde_json::Map;"),
+    ("crates/benches/b.rs", "use serde_json::Number;"),
+];
+
+fn modules_of(facts: &crate::reply::Collected) -> Vec<&str> {
+    facts.head.files.iter().map(|f| f.module.as_str()).collect()
+}
+
+#[test]
+fn an_integration_test_target_is_a_crate_root_with_its_modules_and_edges() {
+    let facts = crate::collect::tests::run(&TEST_CRATE, false);
+    assert!(facts.gaps.is_empty(), "{:?}", facts.gaps);
+    let modules = modules_of(&facts);
+    for expected in ["ns.a.test_it", "ns.a.test_it.helper", "ns.a.bench_b"] {
+        assert!(modules.contains(&expected), "{expected} in {modules:?}");
+    }
+    let sources: BTreeSet<&str> = facts
+        .imports
+        .iter()
+        .map(|record| record.payload().data().source_module.as_str())
+        .collect();
+    assert!(sources.contains("ns.a.test_it.helper"), "{sources:?}");
+    assert!(sources.contains("ns.a.bench_b"), "{sources:?}");
+}
+
+#[test]
+fn an_excluded_test_target_leaves_no_gap_and_no_module() {
+    let facts = crate::collect::tests::run(&TEST_CRATE, true);
+    assert!(facts.gaps.is_empty(), "{:?}", facts.gaps);
+    assert_eq!(modules_of(&facts), ["ns.a.cargo_toml", "ns.a"]);
 }

@@ -15,15 +15,12 @@ use archkeel_facts::request::RustRequest;
 use archkeel_source::SourceTree;
 
 use crate::builder::Builder;
-use crate::crates::{discover, unproven_members, Workspace, WorkspaceMembers};
-use crate::manifest::ident;
 use crate::modules::index;
-use crate::registry::Registry;
 use crate::reply::Collected;
-use crate::source::{read_text, walk as list_files};
+use crate::source::walk as list_files;
 use crate::test_scope::NO_PRODUCTION_SOURCE;
-use crate::toml;
 use crate::tree::{walk_sources, Module, Walked};
+use crate::workspace::{from_cargo, ident, Workspace, WorkspaceMembers};
 use archkeel_facts::type_reach::{CompilerReceipts, FactsRefusal};
 use archkeel_facts::Record;
 use archkeel_source::paths::{dirname, join, within};
@@ -71,18 +68,8 @@ pub(crate) fn collect_with(
             crate::test_scope::include_code_manifests(&mut listed, members);
         }
     }
-    let (files, foreign, mut test_features) =
-        workspace_files(listed.clone(), &mut source, &mut builder, members);
-    let overrides = crate::registry_overrides::configs(&mut source);
-    let mut workspace = discover(&mut source, &files, &request.scope.namespace);
-    for krate in &mut workspace.crates {
-        Registry::withhold(&mut krate.registry, &overrides);
-    }
-    // AD-774: a proof that rests on the identity in `Cargo.lock` is stated with the verdict.
-    builder.lock_premise = workspace
-        .crates
-        .iter()
-        .any(|krate| krate.registry.has_packages());
+    let (files, foreign, mut test_features, workspace) =
+        prepare_workspace(request, &listed, &mut source, &mut builder, members);
     let (mut walked, announced) = walk_with_evidence(
         request,
         &mut source,
@@ -162,6 +149,37 @@ pub(crate) fn collect_with(
     collected.host_target = host_target.filter(|_| written_sites.complete);
     collected.written_sites = Some(written_sites);
     collected
+}
+
+fn prepare_workspace(
+    request: &RustRequest,
+    listed: &[String],
+    source: &mut SourceTree,
+    builder: &mut Builder,
+    members: Option<Result<WorkspaceMembers, String>>,
+) -> (
+    Vec<String>,
+    Foreign,
+    BTreeMap<String, BTreeSet<String>>,
+    Workspace,
+) {
+    let (files, foreign, test_features) = workspace_files(
+        listed.to_vec(),
+        &request.resolver.cargo_metadata,
+        builder,
+        members,
+    );
+    let workspace = from_cargo(
+        &request.resolver.cargo_metadata,
+        source,
+        &files,
+        &request.scope.namespace,
+    );
+    builder.lock_premise = workspace
+        .crates
+        .iter()
+        .any(|krate| krate.registry.has_packages());
+    (files, foreign, test_features, workspace)
 }
 
 fn walk_with_evidence(
@@ -360,7 +378,7 @@ fn hold_foreign_edges(
 /// stays in the list and adds a gap.
 fn workspace_files(
     files: Vec<String>,
-    source: &mut SourceTree,
+    cargo: &archkeel_facts::cargo::CargoMetadataState,
     builder: &mut Builder,
     members: Option<Result<WorkspaceMembers, String>>,
 ) -> (Vec<String>, Foreign, BTreeMap<String, BTreeSet<String>>) {
@@ -374,18 +392,16 @@ fn workspace_files(
     } = match members {
         None => return (files, Foreign::none(), BTreeMap::new()),
         Some(Err(why)) => {
-            // Without `cargo metadata` the manifests prove a membership only for the plain layouts.
-            let dirs = package_dirs(&files, source);
-            let unproven =
-                unproven_members(source, &dirs.iter().map(String::as_str).collect::<Vec<_>>());
-            if !unproven.is_empty() {
-                let reason = format!("The Cargo workspace members are unavailable: {why}. The manifests do not prove that {} is a member: every crate below the scan roots is read as workspace code.", unproven.join(", "));
-                builder.gap(&reason, None, "");
-            }
+            // Zero TOML fallback (#2914): missing cargo metadata keeps membership unknown.
+            let reason = format!(
+                "The Cargo workspace members are unavailable: {why}. Every crate below the scan roots is read as workspace code."
+            );
+            builder.gap(&reason, None, "");
             return (files, Foreign::none(), BTreeMap::new());
         }
         Some(Ok(listed)) => listed,
     };
+    let pkg_names = package_names_from_cargo(cargo);
     let mut foreign: BTreeMap<&str, String> = BTreeMap::new();
     // The member names come from Cargo: a path that the scan lists differently (a symlinked scan root) cannot hide one.
     let mut member_names: BTreeSet<String> = names.iter().map(|n| ident(n)).collect();
@@ -394,24 +410,19 @@ fn workspace_files(
         .iter()
         .filter(|f| *f == "Cargo.toml" || f.ends_with("/Cargo.toml"))
     {
-        let Some(name) = package_name(source, file) else {
+        let dir = dirname(file);
+        let Some(name) = pkg_names.get(dir) else {
             continue;
         };
-        let dir = dirname(file);
-        if name.is_empty() {
-            // The manifest cannot be read: `discover` names the reason, and the crate stays in the scan.
-            kept.insert(dir);
-            continue;
-        }
         if !roots.iter().any(|root| within(root, dir)) {
             let reason = format!("Whether the crate {file} is a workspace member is not decided: its scan root has no Cargo.toml");
             builder.gap(&reason, None, "");
             kept.insert(dir);
         } else if dirs.contains(dir) {
-            member_names.insert(ident(&name));
+            member_names.insert(ident(name));
             kept.insert(dir);
         } else {
-            foreign.insert(dir, name);
+            foreign.insert(dir, name.clone());
         }
     }
     // A dependency is read by its normalized package name, so a foreign crate with the name of a member would be
@@ -463,30 +474,20 @@ fn inside_member(dir: &str, kept: &BTreeSet<&str>) -> bool {
     false
 }
 
-/// The package name of a manifest. `None` for a virtual workspace manifest, which is no crate. A manifest that
-/// cannot be read counts as a crate with no name: the discovery of the crates says why it cannot be read.
-fn package_name(source: &mut SourceTree, file: &str) -> Option<String> {
-    let table = read_text(source, file)
-        .ok()
-        .and_then(|text| toml::parse(&text).ok());
-    let Some(table) = table else {
-        return Some(String::new());
+/// Package names indexed by repository-relative manifest directory, sourced exclusively from `cargo metadata`.
+fn package_names_from_cargo(
+    cargo: &archkeel_facts::cargo::CargoMetadataState,
+) -> BTreeMap<&str, String> {
+    let mut names = BTreeMap::new();
+    let archkeel_facts::cargo::CargoMetadataState::Available(snapshot) = cargo else {
+        return names;
     };
-    let package: &toml::Value = table.get("package")?;
-    let fields: &toml::Table = package.table()?;
-    let name: &toml::Value = fields.get("name")?;
-    Some(name.text()?.to_owned())
-}
-
-/// The directory of each package manifest in `files`.
-fn package_dirs(files: &[String], source: &mut SourceTree) -> Vec<String> {
-    let manifests = files
-        .iter()
-        .filter(|f| *f == "Cargo.toml" || f.ends_with("/Cargo.toml"));
-    manifests
-        .filter(|file| package_name(source, file).is_some())
-        .map(|file| dirname(file).to_owned())
-        .collect()
+    for pkg in snapshot.workspaces.iter().flat_map(|ws| &ws.packages) {
+        if let Some(dir) = pkg.dir.as_deref() {
+            names.entry(dir).or_insert_with(|| pkg.name.clone());
+        }
+    }
+    names
 }
 
 #[cfg(test)]

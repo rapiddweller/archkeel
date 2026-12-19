@@ -9,13 +9,13 @@ use crate::attrs::{
     kinds,
     model::{Known, Proof, Usage, KNOWN},
 };
-use crate::crates::{Crate, Workspace};
 use crate::definitions::Form;
 use crate::derive_imports::Local;
 use crate::modules::{Index, Outcome};
-use crate::registry_overrides::Cited;
 use crate::scan::{Concern, Reference, Via};
 use crate::tree::Module;
+use crate::workspace::{Crate, Workspace};
+use archkeel_facts::cargo::CargoCited as Cited;
 use std::collections::BTreeSet;
 
 impl Module {

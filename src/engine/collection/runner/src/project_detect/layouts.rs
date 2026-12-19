@@ -69,29 +69,34 @@ fn sanitize_identifier(raw: &str) -> String {
 
 pub(super) fn detect_rust(
     fs: &impl ProjectFiles,
+    cargo: &mut crate::cargo_metadata::CargoMetadata,
+    root_path: Option<&std::path::Path>,
     base_dir: &str,
     manifest: &str,
 ) -> Result<Option<DetectedProject>, Refusal> {
-    let Some(bytes) = fs.read_file(manifest)? else {
-        return Ok(None);
+    let Some(root_path) = root_path else {
+        return Err(Refusal::project(format!(
+            "cannot read {manifest}: cargo metadata requires a filesystem directory"
+        )));
     };
-    let text = std::str::from_utf8(&bytes)
-        .map_err(|_| Refusal::project(format!("invalid {manifest}: not UTF-8")))?;
-    let table: toml::Table = text
-        .parse()
+    let manifest_abs = root_path.join(manifest);
+    let canon_manifest = manifest_abs
+        .canonicalize()
         .map_err(|error| Refusal::project(format!("invalid {manifest}: {error}")))?;
-    let namespace = table
-        .get("package")
-        .and_then(toml::Value::as_table)
-        .and_then(|pkg| pkg.get("name"))
-        .and_then(toml::Value::as_str)
-        .map(sanitize_identifier)
-        .or_else(|| {
-            table
-                .contains_key("workspace")
-                .then(|| fallback_namespace(fs.root_name(), base_dir))
-        });
-    let Some(namespace) = namespace else {
+    let cached = cargo
+        .read(&canon_manifest, Some(root_path))
+        .map_err(|error| Refusal::project(error.display()))?;
+    let canon_str = canon_manifest.to_string_lossy().replace('\\', "/");
+    let pkg = cached
+        .workspace
+        .packages
+        .iter()
+        .find(|pkg| pkg.manifest_path == canon_str);
+    let namespace = if let Some(pkg) = pkg {
+        sanitize_identifier(&pkg.name)
+    } else if !cached.workspace.root_dir.is_empty() {
+        fallback_namespace(fs.root_name(), base_dir)
+    } else {
         return Ok(None);
     };
     let root = dir_or_dot(base_dir);

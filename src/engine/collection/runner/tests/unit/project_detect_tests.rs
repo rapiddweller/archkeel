@@ -39,17 +39,23 @@ fn discovery_only_probes_git_visible_manifests() {
     fs::write(dir.join("app/setup.py"), "").unwrap();
     fs::write(dir.join("app/pyproject.toml"), "[").unwrap();
     let root = Root::of(dir.to_str().unwrap()).unwrap();
+    let mut cargo = CargoMetadata::new();
     let mut failures = Vec::new();
-    let projects = discovery_projects(&root, &mut failures).unwrap();
+    let projects = discovery_projects(&root, &mut cargo, &mut failures).unwrap();
     assert_eq!(
         projects.iter().map(|p| p.1.as_str()).collect::<Vec<_>>(),
         ["app/setup.py"]
     );
     assert!(failures.is_empty());
-    assert_eq!(detect_single_language(&root, ".").unwrap().language, "rust");
+    assert_eq!(
+        detect_single_language(&root, &mut cargo, ".")
+            .unwrap()
+            .language,
+        "rust"
+    );
 
     fs::write(dir.join(".gitignore"), "pyproject.toml\n").unwrap();
-    let projects = discovery_projects(&root, &mut failures).unwrap();
+    let projects = discovery_projects(&root, &mut cargo, &mut failures).unwrap();
     assert_eq!(
         projects.iter().map(|p| p.1.as_str()).collect::<Vec<_>>(),
         ["Cargo.toml", "app/setup.py"]
@@ -57,7 +63,7 @@ fn discovery_only_probes_git_visible_manifests() {
     assert!(failures.is_empty());
 
     fs::write(dir.join(".gitignore"), "").unwrap();
-    let projects = discovery_projects(&root, &mut failures).unwrap();
+    let projects = discovery_projects(&root, &mut cargo, &mut failures).unwrap();
     assert_eq!(projects.len(), 1);
     assert_eq!(projects[0].1, "Cargo.toml");
     assert_eq!(failures.len(), 1);

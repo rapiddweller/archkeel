@@ -94,7 +94,7 @@ case "$1" in
         case "$2" in
           build) need --offline --locked; [ {build} -ne 0 ] && exit {build}
             mkdir -p "$CARGO_TARGET_DIR/release"; : > "$CARGO_TARGET_DIR/release/archkeel-rustc-facts"; exit 0 ;;
-          metadata) need --offline --locked; [ {metadata} -ne 0 ] && exit {metadata}
+          metadata) need --offline; [ {metadata} -ne 0 ] && exit {metadata}
             while [ $# -gt 0 ]; do [ "$1" = "--manifest-path" ] && manifest="$2"; shift; done
             printf '{{"packages":[{{"id":"t 0.0.0","name":"t","manifest_path":"%s","features":{{{features}}},"targets":[{{"kind":["lib"],"name":"t"}}]}},{{"id":"d 0.0.0","name":"d","manifest_path":"/elsewhere/Cargo.toml","features":{{}},"targets":[]}}],"workspace_members":["t 0.0.0"]}}\n' "$manifest"
             exit 0 ;;

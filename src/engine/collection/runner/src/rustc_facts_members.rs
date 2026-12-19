@@ -4,8 +4,9 @@
 
 //! The workspace members and the configurations of the matrix (AD-1047).
 
+use crate::cargo_metadata::CargoMetadata;
 use crate::outside_reach::dependents;
-use crate::rustc_facts_command::{resolve_metadata, WorkspaceMetadata};
+use crate::rustc_facts_command::resolve_metadata;
 use archkeel_facts::type_reach::{matrix, Config, Unavailable, MAX_FEATURES};
 use archkeel_rust_collector::WorkspaceMembers;
 use serde_json::Value;
@@ -310,7 +311,7 @@ pub(crate) fn for_scan(
     scan_roots: &[String],
     build: bool,
     production: bool,
-    metadata: &mut WorkspaceMetadata<'_>,
+    metadata: &mut CargoMetadata,
 ) -> Result<(WorkspaceMembers, bool), String> {
     let real = repository
         .canonicalize()
@@ -336,21 +337,18 @@ pub(crate) fn for_scan(
         let (all, outside) = match by_manifest.entry(manifest.clone()) {
             std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
             std::collections::btree_map::Entry::Vacant(slot) => {
-                // Parse `cargo metadata` once per unique manifest and share across `members` and `outside_of`.
-                let answer = metadata.read(&manifest)?;
-                let meta: Value = serde_json::from_slice(answer).map_err(|_| {
-                    format!(
-                        "cargo metadata of {} names no workspace member",
-                        manifest.display()
-                    )
-                })?;
-                let all = members_from_value(&meta, &real, production).map_err(|_| {
+                // Read and parse `cargo metadata` once per unique manifest and share across `members` and `outside_of`.
+                let cached = metadata
+                    .read(&manifest, Some(&real))
+                    .map_err(|error| error.display())?;
+                let meta = &cached.value;
+                let all = members_from_value(meta, &real, production).map_err(|_| {
                     format!(
                         "cargo metadata of {} does not establish workspace membership and feature scope",
                         manifest.display()
                     )
                 })?;
-                let outside = outside_of(&meta, &all, &scanned, build, production);
+                let outside = outside_of(meta, &all, &scanned, build, production);
                 slot.insert((all, outside))
             }
         };
