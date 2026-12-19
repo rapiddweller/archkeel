@@ -2,11 +2,13 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Single authoritative Cargo manifest reader (`cargo metadata --no-deps`) (#2914).
+//! Single authoritative Cargo metadata reader (`cargo metadata`) (#2914).
 //!
-//! Runs `cargo metadata --no-deps --offline --format-version 1` once per unique canonical
-//! `Cargo.toml` inside a process-private empty temporary directory, with no build scripts,
-//! no network access, and no TOML fallback.
+//! Owns every `cargo metadata` invocation in the repository:
+//! - `--no-deps --offline --format-version 1` memoized per canonical `Cargo.toml` in a
+//!   process-private empty temp dir (zero build scripts, zero network, zero TOML fallback).
+//! - `resolve_metadata(root)` for the full `--all-features --locked` resolve graph used by
+//!   `rustc_facts_members::outside_of`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::ErrorKind;
@@ -16,21 +18,21 @@ use std::process::Command;
 #[path = "cargo_metadata_parse.rs"]
 mod parse;
 
-use archkeel_facts::cargo::{CargoMetadataSnapshot, CargoMetadataState, CargoWorkspace};
+use archkeel_facts::cargo::{
+    CargoCited, CargoMetadataSnapshot, CargoMetadataState, CargoWorkspace,
+};
+use parse::{slash, RawWorkspace};
+use serde::Deserialize;
 use serde_json::Value;
 
 use crate::cargo_config;
 use crate::repository::Root;
-use parse::{parse_workspace, relativize_workspace};
 
-/// The variables that a sealed Cargo command can inherit without changing its compiler settings.
+/// Environment variables inherited by sealed Cargo commands.
 pub(crate) const KEPT_ENV: [&str; 4] = ["PATH", "HOME", "RUSTUP_HOME", "CARGO_HOME"];
-
-/// Next action shown when `cargo` cannot be executed or rejects a manifest.
 const INSTALL_CARGO_ACTION: &str =
     "Install a Rust toolchain providing `cargo` on PATH (for example via rustup) and re-run the scan.";
 
-/// Cached error from running `cargo metadata`.
 #[derive(Clone, Debug)]
 pub(crate) struct CargoMetadataError {
     pub(crate) cause: String,
@@ -43,17 +45,12 @@ impl CargoMetadataError {
     }
 }
 
-/// One memoized `cargo metadata --no-deps` answer for a canonical `Cargo.toml`.
 pub(crate) struct CachedMetadata {
-    pub(crate) raw: Vec<u8>,
     pub(crate) value: Value,
     pub(crate) workspace: CargoWorkspace,
 }
 
 /// Memoized reader for `cargo metadata --no-deps --offline --format-version 1`.
-///
-/// One instance is shared across project detection, workspace membership, Rust collection,
-/// and entry-point extraction so each unique canonical manifest is queried at most once.
 #[derive(Default)]
 pub(crate) struct CargoMetadata {
     #[cfg(test)]
@@ -66,7 +63,7 @@ impl CargoMetadata {
         Self::default()
     }
 
-    /// Test-only helper for `rustc_facts::FactsTools::produce`, which intercepts cargo via a stub `rustup`.
+    /// Test-only helper for `rustc_facts::FactsTools::produce`, which stubs cargo via `rustup`.
     #[cfg(test)]
     pub(crate) fn for_rustup(rustup: &Path, channel: Option<&str>) -> Self {
         let prefix = channel
@@ -78,7 +75,7 @@ impl CargoMetadata {
         }
     }
 
-    /// Read and cache metadata for the canonical manifest `manifest`, scoped relative to `repo_root`.
+    /// Read and cache metadata for canonical `manifest`, relativized against `repo_root`.
     pub(crate) fn read(
         &mut self,
         manifest: &Path,
@@ -96,16 +93,9 @@ impl CargoMetadata {
                 if let Some((bin, args)) = override_cmd {
                     return query_manifest_cmd(bin.as_os_str(), &args, &key, repo_root);
                 }
-                query_manifest(&key, repo_root)
+                query_manifest_cmd(std::ffi::OsStr::new("cargo"), &[], &key, repo_root)
             })
             .as_ref()
-    }
-
-    /// Read only the raw JSON bytes (for `rustc_facts` compatibility inside `runner`).
-    pub(crate) fn read_bytes(&mut self, manifest: &Path) -> Result<&[u8], String> {
-        self.read(manifest, None)
-            .map(|cached| cached.raw.as_slice())
-            .map_err(CargoMetadataError::display)
     }
 
     /// Build the typed [`CargoMetadataState`] attached to `RustSettings` for `scan_roots`.
@@ -118,68 +108,46 @@ impl CargoMetadata {
             .path()
             .canonicalize()
             .unwrap_or_else(|_| root.path().to_owned());
-        let mut manifests = BTreeSet::new();
-        for scan_root in scan_roots {
-            let trimmed = scan_root.trim_end_matches('/');
-            let base = if trimmed.is_empty() || trimmed == "." {
-                real_root.clone()
-            } else {
-                real_root.join(trimmed)
-            };
-            if let Some(canon) =
-                nearest_manifest(&real_root, &base).and_then(|m| m.canonicalize().ok())
-            {
-                manifests.insert(canon);
-            } else {
-                collect_nested_manifests(&base, &mut manifests);
-            }
-        }
+        let manifests = root_manifests(&real_root, scan_roots);
         if manifests.is_empty() {
             return CargoMetadataState::Available(CargoMetadataSnapshot::default());
         }
-        let mut workspaces = Vec::new();
-        let mut seen_roots = BTreeSet::new();
-        let mut member_manifest_rels = BTreeSet::new();
+        let (mut workspaces, mut seen_roots, mut manifest_rels) =
+            (Vec::new(), BTreeSet::new(), BTreeSet::new());
         for manifest in &manifests {
             let cached = match self.read(manifest, Some(&real_root)) {
                 Ok(cached) => cached,
-                Err(error) => {
-                    return unavailable_with_configs(root, &real_root, scan_roots, error);
-                }
+                Err(error) => return unavailable_with_configs(root, &real_root, scan_roots, error),
             };
             if !seen_roots.insert(cached.workspace.root_dir.clone()) {
                 continue;
             }
-            let mut workspace = cached.workspace.clone();
-            relativize_workspace(&mut workspace, &real_root);
-            if let Some(root_rel) = workspace.rel_dir.as_deref() {
-                member_manifest_rels.insert(join_rel(root_rel, "Cargo.toml"));
+            let ws = cached.workspace.clone();
+            if let Some(rel) = ws.rel_dir.as_deref() {
+                manifest_rels.insert(join_rel(rel, "Cargo.toml"));
             }
-            member_manifest_rels.extend(
-                workspace
-                    .packages
+            manifest_rels.extend(
+                ws.packages
                     .iter()
-                    .filter_map(|pkg| pkg.dir.as_deref())
-                    .map(|dir| join_rel(dir, "Cargo.toml")),
+                    .filter_map(|p| p.dir.as_deref())
+                    .map(|d| join_rel(d, "Cargo.toml")),
             );
-            workspaces.push(workspace);
+            workspaces.push(ws);
         }
-        let manifest_list: Vec<String> = member_manifest_rels.into_iter().collect();
+        let manifest_list: Vec<String> = manifest_rels.into_iter().collect();
         let unread_configs = cargo_config::unread_configs(root, &manifest_list);
         let mut overrides = cargo_config::overrides(root, &manifest_list);
         for ws in &workspaces {
             if ws.rel_dir.is_none() {
-                overrides
-                    .all
-                    .get_or_insert_with(|| archkeel_facts::cargo::CargoCited {
-                        rel: join_rel(&ws.root_dir, "Cargo.toml"),
-                        line: 1,
-                        excerpt: String::new(),
-                        what: "A workspace manifest outside the scan root".to_owned(),
-                    });
+                overrides.all.get_or_insert_with(|| CargoCited {
+                    rel: join_rel(&ws.root_dir, "Cargo.toml"),
+                    line: 1,
+                    excerpt: String::new(),
+                    what: "A workspace manifest outside the scan root".to_owned(),
+                });
             }
         }
-        let lock_roots: BTreeSet<String> = workspaces
+        let lock_roots = workspaces
             .iter()
             .filter_map(|ws| ws.rel_dir.clone())
             .collect();
@@ -191,6 +159,46 @@ impl CargoMetadata {
             lock_files,
         })
     }
+}
+
+/// Full resolve graph (`--offline --locked --all-features`) from the workspace root; owns the sole
+/// non-`--no-deps` `cargo metadata` invocation in the repository.
+pub(crate) fn resolve_metadata(root: &Path) -> Option<Value> {
+    let configs: String = root
+        .ancestors()
+        .flat_map(|d| [d.join(".cargo/config.toml"), d.join(".cargo/config")])
+        .filter_map(|f| std::fs::read_to_string(f).ok())
+        .collect();
+    if configs.contains("env") || configs.contains('\\') {
+        return None;
+    }
+    let mut cmd = sealed_cargo_cmd(std::ffi::OsStr::new("cargo"), root);
+    cmd.args(["metadata", "--offline", "--locked"])
+        .args(["--config", "build.rustc-wrapper=\"\""])
+        .args(["--config", "build.rustc=\"rustc\""])
+        .args(["--config", "build.rustc-workspace-wrapper=\"\""])
+        .args(["--format-version", "1", "--all-features"]);
+    if let Some(name) = active_toolchain() {
+        cmd.env("RUSTUP_TOOLCHAIN", name);
+    }
+    let out = cmd.output().ok()?;
+    out.status.success().then_some(())?;
+    serde_json::from_slice(&out.stdout).ok()
+}
+
+pub(crate) fn active_toolchain() -> Option<String> {
+    let dir = private_temp_dir().ok()?;
+    let out = Command::new("rustup")
+        .args(["show", "active-toolchain"])
+        .current_dir(dir.path())
+        .output()
+        .ok()?;
+    let name = String::from_utf8_lossy(&out.stdout)
+        .split_whitespace()
+        .next()
+        .unwrap_or("")
+        .to_owned();
+    (!name.is_empty()).then_some(name)
 }
 
 /// Create a process-private empty working directory removed automatically on drop.
@@ -233,13 +241,6 @@ fn query_manifest_with(
     query_manifest_cmd(cargo_bin, &[], manifest, repo_root)
 }
 
-fn query_manifest(
-    manifest: &Path,
-    repo_root: Option<&Path>,
-) -> Result<CachedMetadata, CargoMetadataError> {
-    query_manifest_cmd(std::ffi::OsStr::new("cargo"), &[], manifest, repo_root)
-}
-
 fn query_manifest_cmd(
     cargo_bin: &std::ffi::OsStr,
     prefix_args: &[String],
@@ -264,22 +265,19 @@ fn query_manifest_cmd(
         .arg("--manifest-path")
         .arg(manifest)
         .output()
-        .map_err(|why| {
-            let detail = if why.kind() == ErrorKind::NotFound {
+        .map_err(|why| CargoMetadataError {
+            cause: if why.kind() == ErrorKind::NotFound {
                 "cargo executable was not found on PATH".to_owned()
             } else {
                 format!("cargo metadata did not start: {why}")
-            };
-            CargoMetadataError {
-                cause: detail,
-                next_action: INSTALL_CARGO_ACTION.to_owned(),
-            }
+            },
+            next_action: INSTALL_CARGO_ACTION.to_owned(),
         })?;
     if !out.status.success() {
         let stderr = String::from_utf8_lossy(&out.stderr);
         let first = stderr
             .lines()
-            .find(|line| !line.trim().is_empty())
+            .find(|l| !l.trim().is_empty())
             .unwrap_or("no error output")
             .trim();
         let version = cargo_version_string(cargo_bin, temp.path());
@@ -299,7 +297,7 @@ fn query_manifest_cmd(
         ),
         next_action: INSTALL_CARGO_ACTION.to_owned(),
     })?;
-    let workspace = parse_workspace(&value, repo_root).map_err(|why| CargoMetadataError {
+    let raw_ws = RawWorkspace::deserialize(&value).map_err(|why| CargoMetadataError {
         cause: format!(
             "cargo metadata of {} returned incomplete JSON: {why}",
             manifest.display()
@@ -307,10 +305,57 @@ fn query_manifest_cmd(
         next_action: INSTALL_CARGO_ACTION.to_owned(),
     })?;
     Ok(CachedMetadata {
-        raw: out.stdout,
         value,
-        workspace,
+        workspace: raw_ws.into_workspace(repo_root),
     })
+}
+
+fn root_manifests(real_root: &Path, scan_roots: &[String]) -> BTreeSet<PathBuf> {
+    let mut manifests = BTreeSet::new();
+    for scan_root in scan_roots {
+        let base = scan_base(real_root, scan_root);
+        if let Some(canon) = nearest_manifest(real_root, &base).and_then(|m| m.canonicalize().ok())
+        {
+            manifests.insert(canon);
+        } else {
+            collect_nested_manifests(&base, &mut manifests);
+        }
+    }
+    manifests
+}
+
+fn scan_base(real_root: &Path, scan_root: &str) -> PathBuf {
+    let trimmed = scan_root.trim_end_matches('/');
+    if trimmed.is_empty() || trimmed == "." {
+        real_root.to_owned()
+    } else {
+        real_root.join(trimmed)
+    }
+}
+
+fn unavailable_with_configs(
+    root: &Root,
+    real_root: &Path,
+    scan_roots: &[String],
+    error: &CargoMetadataError,
+) -> CargoMetadataState {
+    let mut manifests = BTreeSet::new();
+    for scan_root in scan_roots {
+        collect_nested_manifests(&scan_base(real_root, scan_root), &mut manifests);
+    }
+    let rels: Vec<String> = manifests
+        .into_iter()
+        .filter_map(|p| p.strip_prefix(real_root).ok().map(slash))
+        .collect();
+    let mut cause = error.cause.clone();
+    for problem in cargo_config::unread_configs(root, &rels) {
+        cause.push_str("; ");
+        cause.push_str(&problem.reason);
+    }
+    CargoMetadataState::Unavailable {
+        cause,
+        next_action: error.next_action.clone(),
+    }
 }
 
 fn join_rel(dir: &str, name: &str) -> String {
@@ -321,7 +366,6 @@ fn join_rel(dir: &str, name: &str) -> String {
     }
 }
 
-/// Find the nearest `Cargo.toml` at or above `start`, stopping at `repo_root`.
 fn nearest_manifest(repo_root: &Path, start: &Path) -> Option<PathBuf> {
     let mut dir = if start.is_file() {
         start.parent()?.to_owned()
@@ -339,75 +383,26 @@ fn nearest_manifest(repo_root: &Path, start: &Path) -> Option<PathBuf> {
     }
 }
 
-/// Collect `Cargo.toml` files below `dir`, skipping build output and VCS directories.
 fn collect_nested_manifests(dir: &Path, out: &mut BTreeSet<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
     for entry in entries.flatten() {
-        let path = entry.path();
-        let Ok(file_type) = entry.file_type() else {
-            continue;
-        };
-        if file_type.is_dir() {
+        let Ok(ft) = entry.file_type() else { continue };
+        if ft.is_dir() {
             let name = entry.file_name();
-            let name = name.to_string_lossy();
             if !matches!(
-                name.as_ref(),
+                name.to_string_lossy().as_ref(),
                 ".git" | "target" | "node_modules" | ".venv" | "venv" | "dist"
             ) {
-                collect_nested_manifests(&path, out);
+                collect_nested_manifests(&entry.path(), out);
             }
-        } else if file_type.is_file() && entry.file_name() == "Cargo.toml" {
-            if let Ok(canon) = path.canonicalize() {
+        } else if ft.is_file() && entry.file_name() == "Cargo.toml" {
+            if let Ok(canon) = entry.path().canonicalize() {
                 out.insert(canon);
             }
         }
     }
-}
-
-fn unavailable_with_configs(
-    root: &Root,
-    real_root: &Path,
-    scan_roots: &[String],
-    error: &CargoMetadataError,
-) -> CargoMetadataState {
-    let mut cause = error.cause.clone();
-    for problem in unread_configs_under_roots(root, real_root, scan_roots) {
-        cause.push_str("; ");
-        cause.push_str(&problem.reason);
-    }
-    CargoMetadataState::Unavailable {
-        cause,
-        next_action: error.next_action.clone(),
-    }
-}
-
-/// Collect unparseable `.cargo/config(.toml)` files under `scan_roots` without parsing `Cargo.toml`.
-fn unread_configs_under_roots(
-    root: &Root,
-    real_root: &Path,
-    scan_roots: &[String],
-) -> Vec<archkeel_facts::cargo::CargoProblem> {
-    let mut manifests = BTreeSet::new();
-    for scan_root in scan_roots {
-        let trimmed = scan_root.trim_end_matches('/');
-        let base = if trimmed.is_empty() || trimmed == "." {
-            real_root.to_owned()
-        } else {
-            real_root.join(trimmed)
-        };
-        collect_nested_manifests(&base, &mut manifests);
-    }
-    let rels: Vec<String> = manifests
-        .into_iter()
-        .filter_map(|path| {
-            path.strip_prefix(real_root)
-                .ok()
-                .map(|rel| rel.to_string_lossy().replace('\\', "/"))
-        })
-        .collect();
-    cargo_config::unread_configs(root, &rels)
 }
 
 #[cfg(test)]

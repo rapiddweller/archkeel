@@ -419,10 +419,10 @@ pub(super) fn produce_for_scan(
     let lock = std::fs::read(manifest.with_file_name("Cargo.lock"))
         .map_err(|_| Unavailable::CargoCheckFailed(Config::Default))?;
     let lock_sha256 = sha256_hex(&lock);
-    let answer = metadata
-        .read_bytes(manifest)
+    let cached = metadata
+        .read(manifest, Some(scan_root))
         .map_err(|_| Unavailable::MetadataFailed)?;
-    let members = members(answer, scan_root, excludes_tests)?;
+    let members = members(&cached.workspace, &cached.value, scan_root, excludes_tests)?;
     // Bind cached units and crate IDs to the current lock and member set.
     let identity = sha256_hex(format!("{lock_sha256}\n{:?}", members.roots).as_bytes());
     cache::prepare_work(&work, &identity).map_err(Unavailable::Cache)?;

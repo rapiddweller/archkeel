@@ -16,13 +16,9 @@ use archkeel_facts::cargo::{
 use archkeel_source::paths::{join, normpath};
 use archkeel_source::SourceTree;
 
-#[path = "workspace_targets.rs"]
-mod targets;
-
 use crate::manifest_lines::LineIndex;
 pub(crate) use crate::manifest_lines::{ident, Kind};
 use crate::source::read_text;
-use targets::{is_default_main, is_lib_target, secondary, target_word};
 
 /// Workspace membership from Cargo, relative to the repository (AD-1097).
 pub struct WorkspaceMembers {
@@ -40,7 +36,7 @@ pub struct WorkspaceMembers {
     pub test_targets: BTreeMap<String, BTreeSet<String>>,
 }
 
-/// One dependency of one package: the key as written, the package it stands for and its kind.
+/// One dependency of one package: written key, target package, and kind.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Declared {
     pub key: String,
@@ -48,30 +44,21 @@ pub(crate) struct Declared {
     pub kind: Kind,
 }
 
-/// Where one `path` dependency leads.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Destination {
-    /// A directory of the source tree; the root is `""`.
     Dir(String),
-    /// Two dependency entries give the same key different destinations.
     Ambiguous,
 }
 
 #[derive(Clone, Debug)]
 pub(crate) struct Manifest {
     pub package: String,
-    /// The library target name when it differs from the package name.
     pub lib_name: Option<String>,
-    /// The name that source writes, and the package it stands for.
     pub dependencies: BTreeMap<String, String>,
-    /// Each declared dependency, in Cargo order.
     pub declared: Vec<Declared>,
-    /// Keys that only a registry or git entry names.
     pub remote: BTreeSet<String>,
-    /// Destination of each `path` dependency by its written key (as source writes it).
     pub paths: BTreeMap<String, Destination>,
     pub features: BTreeSet<String>,
-    /// Only Cargo evidence can identify which features the production scan can omit.
     pub declares_test_features: bool,
     pub edition: CargoEdition,
     pub proc_macro: bool,
@@ -85,43 +72,35 @@ impl Manifest {
     }
 
     pub(crate) fn has_extern_prelude(&self) -> bool {
-        matches!(
+        !matches!(
             self.edition,
-            CargoEdition::Rust2018 | CargoEdition::Rust2021 | CargoEdition::Rust2024
+            CargoEdition::Rust2015 | CargoEdition::Unknown(_)
         )
     }
 }
 
-/// A place that the scan cannot read: the file (or none) and the reason.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Problem {
     pub reason: String,
     pub file: String,
 }
 
-/// The file that starts one module tree of a crate.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Root {
     pub module: String,
     pub rel: String,
-    /// A `tests/`, `benches/` or `examples/` target: Cargo builds it for tests only.
     pub test: bool,
-    /// An executable needs its source root to disambiguate its compiler crate name.
     pub binary: bool,
 }
 
 pub(crate) struct Crate {
     pub ident: String,
-    /// The directory of the manifest, relative to the source tree.
     pub dir: String,
     pub manifest: Manifest,
-    /// Raw text of `Cargo.toml` for evidence excerpts and line lookup only (never parsed as TOML).
     pub text: String,
     pub lines: LineIndex,
     pub roots: Vec<Root>,
-    /// The module and file that other crates reach: the library, else the main binary.
     pub primary: Option<Root>,
-    /// The crate has a library target, so its primary root publishes names to other crates.
     pub library: bool,
     pub registry: crate::registry::Registry,
 }
@@ -129,9 +108,7 @@ pub(crate) struct Crate {
 pub(crate) struct Workspace {
     pub crates: Vec<Crate>,
     pub problems: Vec<Problem>,
-    /// Missing or unavailable Cargo metadata prevents complete written-site coverage (AD-2260 rule 12).
     pub unlisted_root: bool,
-    /// The primary root of each crate by name; the first crate of a name wins.
     primaries: BTreeMap<String, Option<Root>>,
 }
 
@@ -207,7 +184,7 @@ pub(crate) fn from_cargo(
             found.problems.append(&mut problems);
             let registry = crate::registry::from_cargo(pkg, ws_lock, &snapshot.overrides);
             digest_withheld(source, &registry, &mut digested);
-            found.add(pkg, dir, manifest, registry, &text, files, namespace);
+            found.add_crate((pkg, dir, manifest, registry, &text), files, namespace);
         }
     }
     found
@@ -248,28 +225,31 @@ fn build_manifest(pkg: &CargoPackage, manifest_rel: &str) -> (Manifest, Vec<Prob
             CargoDependencyKind::Dev => Kind::Dev,
             CargoDependencyKind::Build => Kind::Build,
         };
-        let written_raw = dep.rename.as_deref().unwrap_or(&dep.name);
-        let key = ident(written_raw);
-        let package = ident(&dep.name);
-        let destination = dep.dir.as_deref().map(|d| {
-            let norm = normpath(d);
-            Destination::Dir(if norm == "." { String::new() } else { norm })
+        let written = dep.rename.as_deref().unwrap_or(&dep.name);
+        let (key, package) = (ident(written), ident(&dep.name));
+        let dest = dep.dir.as_deref().map(|d| {
+            let n = normpath(d);
+            Destination::Dir(if n == "." { String::new() } else { n })
         });
         if dep.path.is_some() {
             local.insert(key.clone());
         } else {
             remote.insert(key.clone());
         }
-        if let Some(previous) = dependencies.insert(key.clone(), package.clone()) {
-            if previous != package || paths.get(&key) != destination.as_ref() {
+        match dependencies.insert(key.clone(), package.clone()) {
+            Some(prev) if prev != package || paths.get(&key) != dest.as_ref() => {
                 local.insert(key.clone());
                 paths.insert(key, Destination::Ambiguous);
             }
-        } else if let Some(found) = destination {
-            paths.insert(key, found);
+            None => {
+                if let Some(d) = dest {
+                    paths.insert(key, d);
+                }
+            }
+            _ => {}
         }
         declared.push(Declared {
-            key: written_raw.to_owned(),
+            key: written.to_owned(),
             package,
             kind,
         });
@@ -325,43 +305,42 @@ impl Workspace {
             .and_then(|index| self.crates[index].primary.as_ref()))
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "internal assembly helper matching previous add() shape"
-    )]
-    fn add(
+    fn add_crate(
         &mut self,
-        pkg: &CargoPackage,
-        dir: &str,
-        manifest: Manifest,
-        registry: crate::registry::Registry,
-        text: &str,
+        (pkg, dir, manifest, registry, text): (
+            &CargoPackage,
+            &str,
+            Manifest,
+            crate::registry::Registry,
+            &str,
+        ),
         files: &[String],
         namespace: &str,
     ) {
+        let manifest_rel = join(dir, "Cargo.toml");
         if let Some(name) = &manifest.lib_name {
+            let reason = format!(
+                "The library name {name} differs from the package name {}: a path to it is not read",
+                manifest.package
+            );
             self.problems.push(Problem {
-                reason: format!(
-                    "The library name {name} differs from the package name {}: a path to it is not read",
-                    manifest.package
-                ),
-                file: join(dir, "Cargo.toml"),
+                reason,
+                file: manifest_rel.clone(),
             });
         }
         let package = ident(&manifest.package);
-        let mut targets = Vec::new();
-        let mut seen = BTreeSet::new();
+        let (mut targets, mut seen) = (Vec::new(), BTreeSet::new());
         for target in &pkg.targets {
             let Some(rel) = target.rel_path.as_deref() else {
                 continue;
             };
             if !files.iter().any(|f| f == rel) {
                 self.unlisted_root = true;
+                let reason =
+                    format!("The manifest names a source file that the scan did not list: {rel}");
                 self.problems.push(Problem {
-                    reason: format!(
-                        "The manifest names a source file that the scan did not list: {rel}"
-                    ),
-                    file: join(dir, "Cargo.toml"),
+                    reason,
+                    file: manifest_rel.clone(),
                 });
                 continue;
             }
@@ -372,29 +351,22 @@ impl Workspace {
         targets.sort_by_key(|(_, rel)| (!within(dir, rel), rel.clone()));
         let has_lib = targets.iter().any(|(t, _)| is_lib_target(&t.kinds));
         let main_bin = (!has_lib).then(|| {
-            let bin = |(t, _): &&(&archkeel_facts::cargo::CargoTarget, String)| {
-                t.kinds.contains(&CargoTargetKind::Bin)
-            };
-            targets
+            let bins: Vec<_> = targets
                 .iter()
-                .filter(bin)
+                .filter(|(t, _)| t.kinds.contains(&CargoTargetKind::Bin))
+                .collect();
+            bins.iter()
                 .position(|(t, _)| t.name == manifest.package)
                 .or_else(|| {
-                    targets
-                        .iter()
-                        .filter(bin)
-                        .position(|(_, rel)| is_default_main(dir, rel))
+                    bins.iter()
+                        .position(|(_, rel)| rel == &join(dir, "src/main.rs"))
                 })
         });
-        let mut roots = Vec::new();
-        let mut primary = None;
-        let mut bins = 0;
+        let (mut roots, mut primary, mut bin_i) = (Vec::new(), None, 0);
         for (target, rel) in targets {
             let (word, test, binary) = target_word(&target.kinds);
-            let is_bin = word == "bin";
-            let is_lib = word == "lib";
-            let main = is_lib || (is_bin && main_bin == Some(Some(bins)));
-            bins += usize::from(is_bin);
+            let main = word == "lib" || (word == "bin" && main_bin == Some(Some(bin_i)));
+            bin_i += usize::from(word == "bin");
             let name = if main {
                 package.clone()
             } else {
@@ -411,7 +383,7 @@ impl Workspace {
             }
             roots.push(root);
         }
-        self.crates.push(Crate {
+        let krate = Crate {
             ident: package,
             dir: dir.to_owned(),
             manifest,
@@ -421,7 +393,8 @@ impl Workspace {
             primary,
             library: has_lib,
             registry,
-        });
+        };
+        self.crates.push(krate);
     }
 
     fn duplicates(&mut self) {
@@ -436,23 +409,53 @@ impl Workspace {
     }
 }
 
+fn is_lib_target(kinds: &[CargoTargetKind]) -> bool {
+    kinds
+        .iter()
+        .any(|k| matches!(k, CargoTargetKind::Lib | CargoTargetKind::ProcMacro))
+}
+
+fn target_word(kinds: &[CargoTargetKind]) -> (&'static str, bool, bool) {
+    if is_lib_target(kinds) {
+        return ("lib", false, false);
+    }
+    const MAP: [(CargoTargetKind, (&str, bool, bool)); 5] = [
+        (CargoTargetKind::Bin, ("bin", false, true)),
+        (CargoTargetKind::CustomBuild, ("build", false, true)),
+        (CargoTargetKind::Test, ("test", true, false)),
+        (CargoTargetKind::Example, ("example", true, false)),
+        (CargoTargetKind::Bench, ("bench", true, false)),
+    ];
+    MAP.into_iter()
+        .find(|(k, _)| kinds.contains(k))
+        .map_or(("other", false, false), |(_, v)| v)
+}
+
+fn secondary(pkg: &str, word: &str, target: &str) -> String {
+    if word == "build" {
+        return format!("{pkg}.build_script");
+    }
+    let name: String = target
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .collect();
+    format!("{pkg}.{word}_{name}")
+}
+
 fn within(dir: &str, rel: &str) -> bool {
     archkeel_source::paths::within(if dir.is_empty() { "." } else { dir }, rel)
 }
 
 impl Crate {
-    /// Whether a root file is in the directory of this crate.
     pub(crate) fn holds(&self, root: &Root) -> bool {
         self.contains(&root.rel)
     }
 
-    /// Whether a file is in the directory of this crate.
     pub(crate) fn contains(&self, rel: &str) -> bool {
         within(&self.dir, rel)
     }
 }
 
-/// Digest cited override files so Admission accepts Evidence records referencing them.
 fn digest_withheld(
     source: &mut SourceTree,
     registry: &crate::registry::Registry,
@@ -465,10 +468,8 @@ fn digest_withheld(
     }
 }
 
-/// Package names and workspace root directories indexed by repo-relative dir from `cargo metadata`.
 pub(crate) fn cargo_index(cargo: &CargoMetadataState) -> (BTreeMap<&str, String>, BTreeSet<&str>) {
-    let mut names = BTreeMap::new();
-    let mut dirs = BTreeSet::new();
+    let (mut names, mut dirs) = (BTreeMap::new(), BTreeSet::new());
     let CargoMetadataState::Available(snapshot) = cargo else {
         return (names, dirs);
     };

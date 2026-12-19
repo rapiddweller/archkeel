@@ -4,7 +4,6 @@
 
 //! Sealed Cargo commands and the workspace metadata answers of one scan.
 
-use serde_json::Value;
 use std::path::Path;
 use std::process::Command;
 
@@ -46,56 +45,10 @@ fn sealed_cargo(subcommand: &str, cwd: &Path) -> Command {
             cmd.env(name, value);
         }
     }
-    let active = crate::cargo_metadata::private_temp_dir()
-        .ok()
-        .and_then(|dir| {
-            Command::new("rustup")
-                .args(["show", "active-toolchain"])
-                .current_dir(dir.path())
-                .output()
-                .ok()
-        });
-    let toolchain = active.map(|o| {
-        String::from_utf8_lossy(&o.stdout)
-            .split_whitespace()
-            .next()
-            .unwrap_or("")
-            .to_owned()
-    });
-    if let Some(name) = toolchain.filter(|n| !n.is_empty()) {
+    if let Some(name) = crate::cargo_metadata::active_toolchain() {
         cmd.env("RUSTUP_TOOLCHAIN", name);
     }
     cmd
-}
-
-/// The text of each `.cargo/config(.toml)` from `root` upwards.
-fn config_texts(root: &Path) -> String {
-    let files = root
-        .ancestors()
-        .flat_map(|d| [d.join(".cargo/config.toml"), d.join(".cargo/config")]);
-    files
-        .filter_map(|f| std::fs::read_to_string(f).ok())
-        .collect()
-}
-
-/// `cargo metadata` with the resolve graph, from the workspace root. It runs no build script. `--locked` keeps Cargo from
-/// writing a `Cargo.lock` into the scanned repository: without a lock file this gives `None`.
-pub(super) fn resolve_metadata(root: &Path) -> Option<Value> {
-    // A config with an `[env]` table can set `PATH`, `RUSTUP_HOME` or a library path for the `rustc` that Cargo starts
-    // to probe the host: no flag turns that table off. Such a repository is not resolved here (the fallback holds).
-    // A backslash can write the key in an escape (`\u0065nv`), so such a config is not trusted either.
-    let configs = config_texts(root);
-    if configs.contains("env") || configs.contains('\\') {
-        return None;
-    }
-    let mut cmd = sealed_cargo("metadata", root);
-    // All features: an optional dependency that a feature enables is a possible edge.
-    let out = cmd
-        .args(["--format-version", "1", "--all-features"])
-        .output()
-        .ok()?;
-    out.status.success().then_some(())?;
-    serde_json::from_slice(&out.stdout).ok()
 }
 
 /// `cargo check --message-format=json` of the packages with these ids, into `target`. It runs the build scripts and
