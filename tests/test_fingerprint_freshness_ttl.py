@@ -369,6 +369,8 @@ def test_code_comparison_returns_explicit_checked_at_without_leaking_to_mr_or_sn
         assert "freshness_checked_at" not in mr_cmp
         mr_impact = code.change_impact(mode="mr", target="HEAD", head="HEAD")
         assert "freshness_checked_at" not in mr_impact
+    with pytest.raises(ValueError, match="unknown or expired code snapshot"):
+        code.index._bound(snap_id)
 
 
 def test_ambiguous_snapshot_handle_is_refused(

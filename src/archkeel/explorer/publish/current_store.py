@@ -294,11 +294,15 @@ def publish_rust_store(
         lease.enter_context(snapshot_lease(base_path))
         if code_path is not None:
             lease.enter_context(snapshot_lease(code_path))
-    with open_snapshot(base_path) as db:
+    return base_path, code_path, _snapshot_identity(base_path)
+
+
+def _snapshot_identity(path: Path) -> SnapshotIdentity:
+    with open_snapshot(path) as db:
         context = read_snapshot_context(db)
     if context is None:
         raise CoreError("incomplete Rust store snapshot")
-    return base_path, code_path, context.identity
+    return context.identity
 
 
 def probe_identity(
@@ -393,19 +397,24 @@ def current_store(
                 _cache_key(project, core, discovery, system, store_cache, collect_compiler_facts),
                 None,
             )
-        if published != SnapshotIdentity(entry.git_head, entry.decision_key, entry.evidence_key):
-            raise CoreError("tree changed during store publication")
-    elif lease is not None:
-        lease.enter_context(snapshot_lease(base_path))
-        if code_path is not None:
-            lease.enter_context(snapshot_lease(code_path))
+    else:
+        if lease is not None:
+            lease.enter_context(snapshot_lease(base_path))
+            if code_path is not None:
+                lease.enter_context(snapshot_lease(code_path))
+        published = _snapshot_identity(base_path)
+    # A content cache hit can still carry the HEAD of an earlier evaluation.
+    if (published.contract, published.source) != (entry.decision_key, entry.evidence_key) or (
+        base_state is not StoreState.FRESH and published.revision != entry.git_head
+    ):
+        raise CoreError("tree changed during store publication")
     return CurrentStore(
         base_path=base_path,
         code_path=code_path,
         evidence_key=entry.evidence_key,
         decision_key=entry.decision_key,
         code_key=entry.code_key if code_layer else None,
-        git_head=entry.git_head,
+        git_head=published.revision,
         dirty=entry.dirty,
         checked_at=entry.checked_at,
         state=StoreState.FRESH,

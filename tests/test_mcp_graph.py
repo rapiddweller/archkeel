@@ -264,7 +264,7 @@ def test_file_graph_and_run_identity_over_stdio(tmp_path: Path, release_core: Pa
     root = tmp_path / "live"
     logic = python_project(root)
     peer = tmp_path / "copy"
-    python_project(peer)
+    peer_logic = python_project(peer)
 
     async def drive() -> None:
         async with client_for(
@@ -284,7 +284,22 @@ def test_file_graph_and_run_identity_over_stdio(tmp_path: Path, release_core: Pa
             assert files["missing.txt"]["status"] == "missing"
             assert files["tests/test_logic.py"]["tests"] == 3
             original = coverage["snapshot"]
-            assert (await tool("compare_graphs", mode="repository"))["items"] == []
+            peer_same = await tool("compare_graphs", mode="repository")
+            assert peer_same["items"] == [] and peer_same["base"] != original
+            assert (
+                await tool(
+                    "compare_graphs", mode="snapshot", base=peer_same["base"], target=original
+                )
+            )["items"] == []
+            peer_logic.write_text(PYTHON_LOGIC.replace("return 1", "return 3"))
+            peer_delta = await tool("compare_graphs", mode="repository")
+            peer_saved = await tool(
+                "compare_graphs",
+                mode="snapshot",
+                base=peer_delta["base"],
+                target=peer_delta["target"],
+            )
+            assert peer_saved["items"] == peer_delta["items"]
             found = await tool("search_code", pattern="return 1")
             assert [(r["path"], r["line"]) for r in found["items"]] == [("src/app/logic.py", 2)]
             static = await tool(
@@ -311,9 +326,12 @@ def test_file_graph_and_run_identity_over_stdio(tmp_path: Path, release_core: Pa
             assert submitted["items"] == []
             assert submitted["target_revision"] == revision
             saved = await tool(
-                "compare_graphs", mode="snapshot", base=original, target=delta["target"]
+                "compare_graphs", mode="snapshot", base=delta["base"], target=delta["target"]
             )
             assert saved["items"] == delta["items"]
+            assert (
+                await tool("compare_graphs", mode="snapshot", base=original, target=delta["target"])
+            )["items"] == delta["items"]
             assert (
                 await client.call_tool(
                     "compare_graphs",

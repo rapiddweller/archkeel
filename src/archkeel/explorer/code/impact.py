@@ -147,6 +147,7 @@ class _CodeAnalysis:
     def close(self) -> None:
         """Release the active code index with the MCP connection."""
         self._lease.close()
+        self._issued.clear()
 
     def _identity(self, *, cached: bool = False) -> tuple[SnapshotIdentity, str | None]:
         identity, checked = probe_identity(
@@ -202,18 +203,22 @@ class _CodeAnalysis:
             if self._active[0] == current_id:
                 pair = (self._active[1], self._active[2])
                 return (*pair, checked_at) if include_checked_at else pair
+        else:
+            current_id = identity if identity is not None else self._identity()[0]
+        before = current_id
         with ExitStack() as lease:
             base_path, code_path, built = prepare_code_index(
-                self.project, self.binary, lease, cache=self._cache, system=self.system
+                self.project, self.binary, lease, cache=None, system=self.system, cached=True
             )
-            if identity is not None and identity != built:
-                raise ValueError("sources changed while preparing the code index")
             current_id, checked_at = self._identity()
-            if current_id != built:
+            if before != current_id or (built.contract, built.source) != (
+                current_id.contract,
+                current_id.source,
+            ):
                 raise ValueError("sources changed while publishing the code index")
             previous = self._lease
             self._lease = lease.pop_all()
-            self._active = built, base_path, code_path
+            self._active = current_id, base_path, code_path
             self._issue(base_path, code_path)
             previous.close()
             if include_checked_at:
@@ -283,9 +288,16 @@ class _CodeAnalysis:
             )
             if start is not None and start != self._identity()[0]:
                 raise ValueError("worktree changed during the comparison")
+            for _, _, base_path, code_path in comparisons:
+                self._issue(base_path, code_path, self._handle(base_path, code_path))
 
-    def _issue(self, base_path: Path, code_path: Path) -> None:
-        handle = base_path.stem
+    def _handle(self, base_path: Path, code_path: Path) -> str:
+        if self._active is not None and (base_path, code_path) == self._active[1:]:
+            return base_path.stem
+        return f"{base_path.parent.name}:{base_path.stem}"
+
+    def _issue(self, base_path: Path, code_path: Path, handle: str | None = None) -> None:
+        handle = handle or base_path.stem
         pair = base_path, code_path
         if handle not in self._issued:
             self._issued[handle] = pair
@@ -313,19 +325,21 @@ class _CodeAnalysis:
             checked_at: str | None = None
             if mode == _SNAPSHOT:
                 left_pair, right_pair = self._bound(base), self._bound(target)
-                left, right = left_pair[0], right_pair[0]
             elif mode == _REPOSITORY:
                 if peer is None or base or target:
                     raise ValueError(
                         "repository comparison requires --compare-root and no revisions"
                     )
                 project = ProjectRoot.of(peer, None)
+                peer_before, _ = probe_identity(
+                    project, self.binary, system=self.system, cached=False
+                )
                 l_base, l_code, peer_id = prepare_code_index(
                     project, self.binary, lease, cache=self._cache, system=self.system
                 )
                 left_pair = (l_base, l_code)
-                right_pair = self.current()
-                left, right = left_pair[0], right_pair[0]
+                worktree_before, _ = self._identity()
+                right_pair = self.current(worktree_before)
             else:
                 args: tuple[str | None, str | None, str | None]
                 if mode == ImpactMode.MR:
@@ -339,7 +353,6 @@ class _CodeAnalysis:
                 else:
                     raise ValueError("invalid graph comparison mode or revisions")
                 pair = lease.enter_context(self._pair(mode, *args))
-                left, right = pair.before.path, pair.after.path
                 metadata = pair.metadata
                 metadata.update(
                     base_revision=pair.before.revision, target_revision=pair.after.revision
@@ -354,18 +367,37 @@ class _CodeAnalysis:
                 a, b = pair.before.db, pair.after.db
             result = compare(a, b, kinds, paths)
             if mode == _REPOSITORY:
-                peer_now = check_store_identity(left, project.path, self.binary)
+                peer_now, _ = probe_identity(project, self.binary, system=self.system, cached=False)
                 worktree_now, checked_at = self._identity()
                 if (
-                    peer_now is None or peer_now.identity() != peer_id
-                ) or worktree_now != _snapshot(b):
+                    peer_before != peer_now
+                    or worktree_before != worktree_now
+                    or (peer_id.contract, peer_id.source) != (peer_now.contract, peer_now.source)
+                ):
                     raise ValueError("worktree changed during the comparison")
+                self._issue(*left_pair, self._handle(*left_pair))
             checked = {"freshness_checked_at": checked_at} if checked_at is not None else {}
             return (
                 result
                 | metadata
                 | checked
-                | {"mode": mode, "base": left.stem, "target": right.stem}
+                | {
+                    "mode": mode,
+                    "base": base
+                    if mode == _SNAPSHOT
+                    else (
+                        self._handle(*left_pair)
+                        if mode == _REPOSITORY
+                        else self._handle(pair.before.path, pair.before.code_path)
+                    ),
+                    "target": target
+                    if mode == _SNAPSHOT
+                    else (
+                        self._handle(*right_pair)
+                        if mode == _REPOSITORY
+                        else self._handle(pair.after.path, pair.after.code_path)
+                    ),
+                }
             )
 
     def impact(
@@ -419,7 +451,7 @@ class _CodeAnalysis:
                 sides[side] = {
                     "revision": revision,
                     "source_digest": identity.source,
-                    "snapshot": path.stem,
+                    "snapshot": self._handle(path, entry.code_path),
                     "code_source_available": self._active is not None and path == self._active[1],
                     "coverage": result["coverage"],
                     "gaps": result["gaps"],

@@ -70,7 +70,7 @@ def test_real_target_http(tmp_path: Path, release_core: Path, command: str, name
         assert result["outcome"] == "completed", result
         url = result["url"]
         overview = _response(url, "overview")
-        expected_rev = read_tree(root, release_core)["revision"]
+        expected_rev = read_tree(root, release_core)["architecture_revision"]
         assert overview["artifact"] == {
             "kind": "target",
             "contract_revision": expected_rev,
@@ -109,7 +109,9 @@ def test_real_target_http(tmp_path: Path, release_core: Path, command: str, name
                 for edge in scene["edges"]
             )
             relations = _response(url, "relations", element=parent["id"])["items"]
-            assert any(row["decided_by"] == "architect" for row in relations)
+            outgoing = {row["target"]: row for row in relations if row["source"] == parent["id"]}
+            assert outgoing["component:model"]["decided_by"] == "architect"
+            assert "decided_by" not in outgoing["component:store"]
         else:
             assert all(child["is_planned"] and child["planned"] for child in children)
             assert scene["groups"] == []
@@ -179,7 +181,7 @@ def test_real_revision_and_request_log(tmp_path: Path, release_core: Path, monke
     monkeypatch.setattr(current_store, "exchange", logged)
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     with ExitStack() as lease:
-        first_rev = read_tree(root, release_core)["revision"]
+        first_rev = read_tree(root, release_core)["architecture_revision"]
         first_path, _ = publisher.prepare_target(root, lease, release_core)
         assert query(first_path, root, "overview", {})["artifact"]["contract_revision"] == first_rev
         with open_snapshot(first_path) as db:
@@ -193,7 +195,7 @@ def test_real_revision_and_request_log(tmp_path: Path, release_core: Path, monke
         node = json.loads(file.read_text())
         node["responsibilities"].append("Name the order.")
         file.write_text(json.dumps(node))
-        second_rev = read_tree(root, release_core)["revision"]
+        second_rev = read_tree(root, release_core)["architecture_revision"]
         second_path, _ = publisher.prepare_target(root, lease, release_core)
         assert (
             query(second_path, root, "overview", {})["artifact"]["contract_revision"] == second_rev
@@ -226,7 +228,7 @@ def test_owner_target_publishes_the_scoped_node(
     tmp_path: Path, release_core: Path, with_nodes: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = _copy(tmp_path, "archkeel-target")
-    expected_rev = read_tree(root, release_core)["revision"]
+    expected_rev = read_tree(root, release_core)["architecture_revision"]
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     with ExitStack() as lease:
         published, _ = publisher.prepare_target(root, lease, release_core)

@@ -47,7 +47,13 @@ def stage_local_lock(diff: ImpactSnapshot) -> bool:
 
 
 def prepare_code_index(
-    project: ProjectRoot, binary: Path, lease: ExitStack, *, cache: Path, system: bool = False
+    project: ProjectRoot,
+    binary: Path,
+    lease: ExitStack,
+    *,
+    cache: Path | None,
+    system: bool = False,
+    cached: bool = False,
 ) -> tuple[Path, Path, SnapshotIdentity]:
     """Collect and publish the Rust Base + Code store via `shell-publish`."""
     store = current_store(
@@ -57,6 +63,7 @@ def prepare_code_index(
         system=system,
         code_layer=True,
         cache=cache,
+        cached=cached,
         lease=lease,
     )
     if store.code_path is None:

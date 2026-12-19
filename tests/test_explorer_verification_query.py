@@ -164,7 +164,7 @@ def test_discovery_has_no_verdict(tmp_path: Path, native_schema: str) -> None:
 
 
 def test_located_finding_resolves_multipart_module_element_and_refuses_ambiguous(
-    tmp_path: Path,
+    native_schema: str,
 ) -> None:
     """Multi-part system snapshots store modules as module@["<part>","<name>"]."""
     import sqlite3
@@ -172,9 +172,9 @@ def test_located_finding_resolves_multipart_module_element_and_refuses_ambiguous
     from archkeel.explorer.verification.finding import located_finding
 
     with sqlite3.connect(":memory:") as db:
-        db.execute("CREATE TABLE element(id TEXT PRIMARY KEY, name TEXT, kind TEXT)")
+        db.executescript(native_schema)
         db.executemany(
-            "INSERT INTO element VALUES (?,?,?)",
+            "INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,?,'system','{}')",
             [
                 ('module@["shell","archkeel.cli"]', "archkeel.cli", "module"),
                 ('component@["shell","cli"]', "cli", "component"),

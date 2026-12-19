@@ -18,7 +18,7 @@ from archkeel.exchange.store_schema import CURRENT_STORE_FORMAT
 from archkeel.explorer.publish.current_store import TargetRefused, current_store
 from archkeel.explorer.publish.prepare import prepare_target
 from archkeel.explorer.query.dispatch import query
-from archkeel.explorer.snapshot.store import open_code_store, open_snapshot
+from archkeel.explorer.snapshot.store import SnapshotIdentity, open_code_store, open_snapshot
 
 
 def test_target_refused_preserves_exact_main_message(tmp_path: Path) -> None:
@@ -263,3 +263,188 @@ def test_publication_refuses_a_source_edit_after_the_probe(
     (root / "src/a.py").write_text("value = 42\n")
     with pytest.raises(CoreError, match="tree changed during store publication"):
         publisher.current_store(project, binary, discovery=False, cache=cache, cached=True)
+
+
+@pytest.mark.parametrize("code_layer", [False, True])
+def test_content_cache_reuses_the_snapshot_identity_after_an_empty_commit(
+    tmp_path: Path, code_layer: bool
+) -> None:
+    from test_explorer_identity_freshness import _init_repo
+
+    root, binary = _init_repo(tmp_path)
+    project = ProjectRoot.of(root, None)
+    cache = tmp_path / "cache"
+    original = current_store(project, binary, discovery=False, cache=cache)
+    live_head = _commit_unchanged_tree(root)
+    assert live_head != original.identity().revision
+
+    with ExitStack() as lease:
+        next_store = current_store(
+            project, binary, discovery=False, cache=cache, code_layer=code_layer, lease=lease
+        )
+        assert next_store.base_path == original.base_path
+        assert next_store.identity() == original.identity()
+        if code_layer:
+            assert next_store.code_path is not None
+            with open_code_store(next_store.base_path, next_store.code_path, next_store.identity()):
+                pass
+        else:
+            assert next_store.code_path is None
+            with open_snapshot(next_store.base_path, next_store.identity()):
+                pass
+
+
+def _commit_unchanged_tree(root: Path) -> str:
+    import subprocess
+
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.email=test@example.com",
+            "-c",
+            "user.name=Test",
+            "commit",
+            "--allow-empty",
+            "-qm",
+            "empty commit",
+        ],
+        cwd=root,
+        check=True,
+    )
+    return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
+
+
+@pytest.mark.parametrize("with_identity", [False, True])
+def test_code_analysis_reuses_artifact_after_an_empty_commit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, with_identity: bool
+) -> None:
+    from test_explorer_identity_freshness import _init_repo
+
+    from archkeel.explorer.code import impact
+
+    root, binary = _init_repo(tmp_path)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "identity-cache"))
+    analysis = impact._CodeAnalysis(
+        ProjectRoot.of(root, None), binary, False, None, tmp_path / "cache"
+    )
+    with ExitStack() as lease:
+        lease.callback(analysis.close)
+        original = analysis.current()
+        with open_code_store(*original) as db:
+            stored_head = db.execute("SELECT built_at_head FROM main.snapshot_meta").fetchone()[0]
+        live_head = _commit_unchanged_tree(root)
+        assert live_head != stored_head
+        identity, _ = analysis._identity()
+        assert identity.revision == live_head
+        reopened = analysis.current(identity if with_identity else None)
+        assert reopened == original
+        with open_code_store(*reopened) as db:
+            assert (
+                db.execute("SELECT built_at_head FROM main.snapshot_meta").fetchone()[0]
+                == stored_head
+            )
+
+        def unexpected_prepare(*args: object, **kwargs: object) -> None:
+            pytest.fail("the active Code store already matches the live identity")
+
+        monkeypatch.setattr(impact, "prepare_code_index", unexpected_prepare)
+        assert analysis.current(identity) == reopened
+
+
+def test_code_analysis_refuses_a_head_change_during_preparation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from test_explorer_identity_freshness import _init_repo
+
+    from archkeel.explorer.code import impact
+
+    root, binary = _init_repo(tmp_path)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "identity-cache"))
+    analysis = impact._CodeAnalysis(
+        ProjectRoot.of(root, None), binary, False, None, tmp_path / "cache"
+    )
+    prepare = impact.prepare_code_index
+
+    def change_after_preparation(
+        project: ProjectRoot,
+        binary: Path,
+        lease: ExitStack,
+        *,
+        cache: Path | None,
+        system: bool = False,
+        cached: bool = False,
+    ) -> tuple[Path, Path, SnapshotIdentity]:
+        built = prepare(project, binary, lease, cache=cache, system=system, cached=cached)
+        assert _commit_unchanged_tree(root) != built[2].revision
+        return built
+
+    monkeypatch.setattr(impact, "prepare_code_index", change_after_preparation)
+    with ExitStack() as lease:
+        lease.callback(analysis.close)
+        with pytest.raises(ValueError, match="sources changed while publishing the code index"):
+            analysis.current()
+
+
+def test_repository_comparison_reuses_both_artifacts_after_empty_commits(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from test_explorer_identity_freshness import _init_repo
+
+    from archkeel.explorer.code.impact import _CodeAnalysis
+
+    root, binary = _init_repo(tmp_path / "worktree")
+    peer, _ = _init_repo(tmp_path / "peer")
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "identity-cache"))
+    analysis = _CodeAnalysis(ProjectRoot.of(root, None), binary, False, None, tmp_path / "cache")
+    with ExitStack() as lease:
+        lease.callback(analysis.close)
+        old = analysis.compare_graphs("repository", "", "", [], [], peer)
+        old_base, old_target = old["base"], old["target"]
+        assert isinstance(old_base, str) and isinstance(old_target, str)
+        with open_code_store(*analysis._bound(old_base)) as db:
+            peer_stored_head = db.execute(
+                "SELECT built_at_head FROM main.snapshot_meta"
+            ).fetchone()[0]
+        with open_code_store(*analysis._bound(old_target)) as db:
+            root_stored_head = db.execute(
+                "SELECT built_at_head FROM main.snapshot_meta"
+            ).fetchone()[0]
+        assert _commit_unchanged_tree(peer) != peer_stored_head
+        assert _commit_unchanged_tree(root) != root_stored_head
+
+        new = analysis.compare_graphs("repository", "", "", [], [], peer)
+        assert new.pop("freshness_checked_at")
+        assert old.pop("freshness_checked_at")
+        assert new == old
+
+
+@pytest.mark.parametrize("changed_peer", [False, True])
+def test_repository_comparison_refuses_a_head_change_during_comparison(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, changed_peer: bool
+) -> None:
+    from test_explorer_identity_freshness import _init_repo
+
+    from archkeel.explorer.code import impact
+    from archkeel.explorer.records.locations import Row
+
+    root, binary = _init_repo(tmp_path / "worktree")
+    peer, _ = _init_repo(tmp_path / "peer")
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "identity-cache"))
+    analysis = impact._CodeAnalysis(
+        ProjectRoot.of(root, None), binary, False, None, tmp_path / "cache"
+    )
+    compare = impact.compare
+
+    def change_during_comparison(
+        before: sqlite3.Connection, after: sqlite3.Connection, kinds: list[str], paths: list[str]
+    ) -> Row:
+        result = compare(before, after, kinds, paths)
+        _commit_unchanged_tree(peer if changed_peer else root)
+        return result
+
+    monkeypatch.setattr(impact, "compare", change_during_comparison)
+    with ExitStack() as lease:
+        lease.callback(analysis.close)
+        with pytest.raises(ValueError, match="worktree changed during the comparison"):
+            analysis.compare_graphs("repository", "", "", [], [], peer)
