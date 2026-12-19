@@ -7,7 +7,7 @@
 from enum import StrEnum
 from typing import Final
 
-CURRENT_STORE_FORMAT: Final[int] = 27
+CURRENT_STORE_FORMAT: Final[int] = 28
 STORE_PAGE_SIZE: Final[int] = 16384
 BUILDER_LOCK: Final[str] = ".builder"
 PUBLISHER_LOCK: Final[str] = ".publisher"

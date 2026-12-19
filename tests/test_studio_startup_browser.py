@@ -24,6 +24,7 @@ from archkeel.exchange.core_frame import CoreError
 from archkeel.explorer.http.server import _ExplorerServer
 from archkeel.explorer.publish import current_store
 from archkeel.explorer.query.dispatch import query
+from archkeel.explorer.snapshot.store import SnapshotIdentity
 
 
 @pytest.mark.parametrize("mode", [OutputMode.TEXT, OutputMode.JSON])
@@ -111,7 +112,7 @@ def test_studio_shows_the_first_scan_before_publication(
     collect, publish = Event(), Event()
     serve = _ExplorerServer.serve_forever
     real_exchange = current_store.exchange
-    real_read_meta = current_store._read_store_meta
+    snapshot_identity = current_store._snapshot_identity
 
     def serving(server):
         servers.put(server)
@@ -126,13 +127,13 @@ def test_studio_shows_the_first_scan_before_publication(
                 raise CoreError("Cannot read project files")
         return real_exchange(binary_path, command, payload, **kwargs)
 
-    def gated_meta(store_path: Path):
+    def gated_identity(store_path: Path) -> SnapshotIdentity:
         assert publish.wait(30)
-        return real_read_meta(store_path)
+        return snapshot_identity(store_path)
 
     monkeypatch.setattr(_ExplorerServer, "serve_forever", serving)
     monkeypatch.setattr(current_store, "exchange", gated_exchange)
-    monkeypatch.setattr(current_store, "_read_store_meta", gated_meta)
+    monkeypatch.setattr(current_store, "_snapshot_identity", gated_identity)
     with ThreadPoolExecutor() as pool:
         running = pool.submit(
             core_explorer.launch,

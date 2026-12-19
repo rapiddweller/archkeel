@@ -7,7 +7,7 @@
 use std::fmt::Write as _;
 
 /// Current persistent SQLite store format stored in `PRAGMA user_version`.
-pub const CURRENT_STORE_FORMAT: u32 = 27;
+pub const CURRENT_STORE_FORMAT: u32 = 28;
 /// SQLite page size for newly built persistent stores.
 pub const STORE_PAGE_SIZE: u64 = 16_384;
 /// Lock file name serializing cold builds inside one repository cache directory.

@@ -143,7 +143,12 @@ def test_published_windows_keep_rejection_origin_and_evidence(
         assert window["rejected_approvals"][0]["reason"] == "human_authorization_missing"
         assert window["origin"]["id"] == window["id"]
         assert window["component"]["component_id"] == "service"
-        assert window["evidence"][0] in answer["locations"]
+        assert answer["locations"][window["evidence"][0]] == {
+            "path": "src/app/service/model.py",
+            "line": 4,
+            "end_line": 4,
+            "column": 4,
+        }
         assert answer["scoped_coverage"][0]["gap_ids"] == [window["id"]]
         chk1 = check_store_identity(path, root, release_core)
         assert chk1 is not None

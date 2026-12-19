@@ -112,6 +112,9 @@ pub(crate) fn build_verification_tables(
     }
     if let Some(locs) = doc.get("locations").and_then(Value::as_object) {
         register_access_locations(&tables.access_conformance, locs, &mut index);
+        if let Some(windows) = doc.get("windows").and_then(Value::as_object) {
+            index.register_window_evidence(windows, locs);
+        }
     }
     register_verification_cause_locations(&doc, &mut index);
     for (path, line) in site_paths {
