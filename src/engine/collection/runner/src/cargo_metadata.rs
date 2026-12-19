@@ -135,7 +135,7 @@ impl CargoMetadata {
             workspaces.push(ws);
         }
         let manifest_list: Vec<String> = manifest_rels.into_iter().collect();
-        let mut unread_configs = cargo_config::unread_configs(root, &manifest_list);
+        let mut unread_configs = Vec::new();
         let mut overrides = cargo_config::overrides(root, &manifest_list, &mut unread_configs);
         for ws in &workspaces {
             if ws.rel_dir.is_none() {
@@ -391,7 +391,12 @@ fn root_manifests(real_root: &Path, scan_roots: &[String]) -> BTreeSet<PathBuf> 
     let mut manifests = BTreeSet::new();
     for scan_root in scan_roots {
         let base = scan_base(real_root, scan_root);
-        if let Some(canon) = nearest_manifest(real_root, &base).and_then(|m| m.canonicalize().ok())
+        let start = if base.is_file() {
+            base.parent().unwrap_or(&base)
+        } else {
+            &base
+        };
+        if let Some(canon) = nearest_manifest(real_root, start).and_then(|m| m.canonicalize().ok())
         {
             manifests.insert(canon);
         } else {
@@ -425,7 +430,7 @@ fn unavailable_with_configs(
         .filter_map(|p| p.strip_prefix(real_root).ok().map(slash))
         .collect();
     let mut cause = error.cause.clone();
-    for problem in cargo_config::unread_configs(root, &rels) {
+    for problem in cargo_config::ancestor_configs(root, &rels).1 {
         cause.push_str("; ");
         cause.push_str(&problem.reason);
     }
@@ -443,12 +448,8 @@ fn join_rel(dir: &str, name: &str) -> String {
     }
 }
 
-fn nearest_manifest(repo_root: &Path, start: &Path) -> Option<PathBuf> {
-    let mut dir = if start.is_file() {
-        start.parent()?.to_owned()
-    } else {
-        start.to_owned()
-    };
+pub(crate) fn nearest_manifest(repo_root: &Path, start: &Path) -> Option<PathBuf> {
+    let mut dir = start.to_owned();
     loop {
         let manifest = dir.join("Cargo.toml");
         if manifest.is_file() {

@@ -161,3 +161,23 @@ Caused by:
     );
     assert_eq!(format_cargo_stderr("  \n\t\n"), "no error output");
 }
+
+#[test]
+fn nearest_manifest_stops_at_repository_and_finds_nested_manifest() {
+    let root = scratch("nearest-manifest");
+    let nested = root.join("member/src");
+    fs::create_dir_all(&nested).unwrap();
+    fs::write(root.join("Cargo.toml"), "").unwrap();
+    assert_eq!(
+        nearest_manifest(&root, &nested),
+        Some(root.join("Cargo.toml"))
+    );
+    fs::write(root.join("member/Cargo.toml"), "").unwrap();
+    assert_eq!(
+        nearest_manifest(&root, &nested),
+        Some(root.join("member/Cargo.toml"))
+    );
+    fs::remove_file(root.join("member/Cargo.toml")).unwrap();
+    fs::remove_file(root.join("Cargo.toml")).unwrap();
+    assert_eq!(nearest_manifest(&root, &nested), None);
+}

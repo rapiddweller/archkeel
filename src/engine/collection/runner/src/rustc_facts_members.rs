@@ -4,7 +4,7 @@
 
 //! The workspace members and the configurations of the matrix (AD-1047).
 
-use crate::cargo_metadata::{resolve_metadata, CargoMetadata};
+use crate::cargo_metadata::{nearest_manifest, resolve_metadata, CargoMetadata};
 use crate::outside_reach::dependents;
 use archkeel_facts::cargo::{CargoTargetKind, CargoWorkspace};
 use archkeel_facts::type_reach::{matrix, Config, Unavailable, MAX_FEATURES};
@@ -313,7 +313,7 @@ pub(crate) fn for_scan(
         .map(|r| r.to_string_lossy().replace('\\', "/"))
         .collect();
     for root in scan_roots {
-        let Some(manifest) = nearest_manifest(&real, root) else {
+        let Some(manifest) = nearest_manifest(&real, &real.join(root)) else {
             continue;
         };
         let manifest = manifest
@@ -393,21 +393,6 @@ pub(crate) fn for_scan(
         },
         single_workspace,
     ))
-}
-
-/// The `Cargo.toml` in the scan root, else in the nearest directory above it, up to the repository root. A
-/// workspace often sits above the scan root, and `cargo metadata` of any of its members lists them all.
-fn nearest_manifest(repository: &Path, root: &str) -> Option<PathBuf> {
-    let mut dir = repository.join(root);
-    loop {
-        let manifest = dir.join("Cargo.toml");
-        if manifest.is_file() {
-            return Some(manifest);
-        }
-        if dir == repository || !dir.pop() {
-            return None;
-        }
-    }
 }
 
 /// The member directories below the real path of a scan root, under the path of the root.

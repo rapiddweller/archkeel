@@ -17,7 +17,6 @@ pub(crate) use lock::lock_files;
 
 use archkeel_facts::cargo::{CargoCited, CargoOverrides, CargoProblem};
 use archkeel_source::paths::join;
-use toml::Table;
 
 use crate::repository::Root;
 
@@ -50,8 +49,11 @@ fn hidden(dir: &str, why: &str) -> CargoCited {
     )
 }
 
-/// Find unparseable `.cargo/config.toml` or `.cargo/config` files at or above `manifests`.
-pub(crate) fn unread_configs(root: &Root, manifests: &[String]) -> Vec<CargoProblem> {
+/// Read Cargo configuration files at or above the manifests once.
+pub(crate) fn ancestor_configs(
+    root: &Root,
+    manifests: &[String],
+) -> (CargoOverrides, Vec<CargoProblem>, BTreeSet<String>) {
     let mut dirs = BTreeSet::new();
     for file in manifests {
         let mut at = dirname(file).to_owned();
@@ -59,30 +61,20 @@ pub(crate) fn unread_configs(root: &Root, manifests: &[String]) -> Vec<CargoProb
             at = dirname(&at).to_owned();
         }
     }
-    let mut found = Vec::new();
+    let (mut found, mut problems, mut seen) =
+        (CargoOverrides::default(), Vec::new(), BTreeSet::new());
     for dir in dirs {
         for name in CONFIGS {
             let rel = join(&dir, name);
-            if !root.is_file(&rel) {
-                continue;
-            }
-            let parsed = root
-                .read(&rel, MAX_CONFIG_BYTES)
-                .ok()
-                .flatten()
-                .ok_or_else(|| format!("Cannot read {rel}"))
-                .and_then(|(_, b)| {
-                    String::from_utf8(b).map_err(|_| format!("Cannot read {rel}: not UTF-8"))
-                })
-                .and_then(|t| {
-                    toml::from_str::<Table>(&t).map_err(|e| format!("Cannot read {rel}: {e}"))
-                });
-            if let Err(reason) = parsed {
-                found.push(CargoProblem { file: rel, reason });
+            if root.is_file(&rel) {
+                if let Err(problem) = read_config(root, &rel, &mut found) {
+                    problems.push(problem);
+                }
+                seen.insert(rel);
             }
         }
     }
-    found
+    (found, problems, seen)
 }
 
 /// Collect repository `.cargo/config(.toml)` and manifest `[patch]`/`[replace]` overrides (AD-774).
@@ -91,8 +83,9 @@ pub(crate) fn overrides(
     manifests: &[String],
     problems: &mut Vec<CargoProblem>,
 ) -> CargoOverrides {
-    let mut found = CargoOverrides::default();
-    walk_configs(root, &mut found);
+    let (mut found, ancestor_problems, seen) = ancestor_configs(root, manifests);
+    problems.extend(ancestor_problems);
+    walk_configs(root, &mut found, &seen);
     for rel in manifests {
         let parsed = root
             .read(rel, MAX_CONFIG_BYTES)
@@ -132,7 +125,7 @@ pub(crate) fn overrides(
     found
 }
 
-fn walk_configs(root: &Root, found: &mut CargoOverrides) {
+fn walk_configs(root: &Root, found: &mut CargoOverrides, seen: &BTreeSet<String>) {
     let (mut pending, mut remaining) = (vec![(String::new(), 0_usize)], MAX_ENTRIES);
     while let Some((dir, depth)) = pending.pop() {
         if depth > MAX_DEPTH || remaining == 0 {
@@ -160,7 +153,7 @@ fn walk_configs(root: &Root, found: &mut CargoOverrides) {
         remaining -= entries.len();
         let is_cargo_dir = dir.rsplit_once('/').map_or(dir.as_str(), |(_, n)| n) == ".cargo";
         for entry in entries {
-            if let Some(sub) = inspect_entry(root, &dir, is_cargo_dir, entry, found) {
+            if let Some(sub) = inspect_entry(root, &dir, is_cargo_dir, entry, found, seen) {
                 pending.push((sub, depth + 1));
             }
         }
@@ -173,6 +166,7 @@ fn inspect_entry(
     is_cargo_dir: bool,
     entry: std::fs::DirEntry,
     found: &mut CargoOverrides,
+    seen: &BTreeSet<String>,
 ) -> Option<String> {
     let name = entry.file_name().to_string_lossy().into_owned();
     let rel = join(dir, &name);
@@ -180,8 +174,8 @@ fn inspect_entry(
         found.all.get_or_insert(hidden(&rel, "cannot be inspected"));
         return None;
     };
-    if is_cargo_dir && CONFIG_NAMES.contains(&name.as_str()) {
-        read_config(root, &rel, found);
+    if is_cargo_dir && CONFIG_NAMES.contains(&name.as_str()) && !seen.contains(&rel) {
+        let _ = read_config(root, &rel, found);
     }
     if kind.is_symlink() && name == ".cargo" {
         found.all.get_or_insert(hidden(&rel, "is a link"));
@@ -210,30 +204,30 @@ fn covered_link(root: &Root, path: &std::path::Path) -> bool {
         .is_some_and(|rel| !rel.split('/').any(|n| SKIPPED.contains(&n)))
 }
 
-fn read_config(root: &Root, rel: &str, found: &mut CargoOverrides) {
-    let text = root
+fn read_config(root: &Root, rel: &str, found: &mut CargoOverrides) -> Result<(), CargoProblem> {
+    let parsed = root
         .read(rel, MAX_CONFIG_BYTES)
         .ok()
         .flatten()
-        .and_then(|(_, bytes)| String::from_utf8(bytes).ok());
-    let Some(text) = text else {
+        .ok_or_else(|| format!("Cannot read {rel}"))
+        .and_then(|(_, bytes)| {
+            String::from_utf8(bytes).map_err(|_| format!("Cannot read {rel}: not UTF-8"))
+        });
+    let mut failure = |reason| {
         found.all.get_or_insert(cited(
             rel,
             0,
             "",
             "A Cargo configuration that the scan cannot read",
         ));
-        return;
+        CargoProblem {
+            file: rel.to_owned(),
+            reason,
+        }
     };
-    let Ok(doc) = manifest_overrides::document(rel, &text) else {
-        found.all.get_or_insert(cited(
-            rel,
-            0,
-            "",
-            "A Cargo configuration that the scan cannot read",
-        ));
-        return;
-    };
+    let text = parsed.map_err(&mut failure)?;
+    let doc = manifest_overrides::document(rel, &text)
+        .map_err(|problem| failure(format!("Cannot read {rel}: {}", problem.reason)))?;
     if let Some(source) = doc.get("source").and_then(|v| v.get("crates-io")) {
         found.all.get_or_insert_with(|| {
             manifest_overrides::cite(rel, &text, source.span(), "A replacement of crates.io")
@@ -248,6 +242,7 @@ fn read_config(root: &Root, rel: &str, found: &mut CargoOverrides) {
         });
     }
     manifest_overrides::patches(rel, &text, doc.get("patch"), found);
+    Ok(())
 }
 
 #[cfg(test)]

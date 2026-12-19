@@ -15,7 +15,7 @@ fn unread_cargo_config_is_reported() {
     fs::create_dir_all(dir.join("crates/app/.cargo")).unwrap();
     fs::write(dir.join("crates/app/.cargo/config.toml"), "[source\n").unwrap();
     let root = Root::of(dir.to_str().unwrap()).unwrap();
-    let problems = unread_configs(&root, &["crates/app/Cargo.toml".to_owned()]);
+    let problems = ancestor_configs(&root, &["crates/app/Cargo.toml".to_owned()]).1;
     assert_eq!(problems.len(), 1);
     assert_eq!(problems[0].file, "crates/app/.cargo/config.toml");
     assert!(problems[0].reason.contains("Cannot read"));
@@ -246,4 +246,20 @@ alias = { package = "to\u006bio", path = "../y" }
     let literal = "[package]\ndescription = '''\n[patch]\n'''\n";
     let found = manifest_overrides::parse("Cargo.toml", literal).unwrap();
     assert!(found.all.is_none() && found.packages.is_empty());
+}
+
+#[test]
+fn invalid_ancestor_config_is_a_gap_and_unrelated_config_only_withholds() {
+    let dir = scratch("cargo-config-scopes");
+    fs::create_dir_all(dir.join("app/.cargo")).unwrap();
+    fs::create_dir_all(dir.join("other/.cargo")).unwrap();
+    fs::write(dir.join("app/.cargo/config.toml"), "[source\n").unwrap();
+    fs::write(dir.join("other/.cargo/config.toml"), "[patch\n").unwrap();
+    let root = Root::of(dir.to_str().unwrap()).unwrap();
+    let mut problems = Vec::new();
+    let found = overrides(&root, &["app/Cargo.toml".to_owned()], &mut problems);
+    assert!(found.all.is_some());
+    assert_eq!(problems.len(), 2);
+    assert_eq!(problems[0].file, "app/.cargo/config.toml");
+    assert_eq!(problems[1].file, "app/Cargo.toml");
 }
