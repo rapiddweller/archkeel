@@ -4386,6 +4386,115 @@
       "generated_or_indirect": 14,
       "conditional": 2,
       "scope": "Earlier fd and log methods. External labels come from the reference, not the current store."
+    },
+    "verification_benchmark": {
+      "method": "Five alternating pairs of installed wheels on the same host, date and commits as performance_update. Seconds unless bytes. Separate CLI calls, with fresh caches. MCP timing starts at process launch. Poll session_info every 50 ms. Warm calls use the median of five repeated replies after a first call, then the median of the five runs. Verify identical items. No project builds.",
+      "archkeel": "Run archkeel validate --summary --system --config src/archkeel/archkeel.toml. Reuse the system sessions and store sizes from projects.archkeel for cold, warm code_search and restart. In a separate process use the same stores and system flags for findings().",
+      "httpx": "In a fresh checkout run archkeel init and append python = \"3.13\" to [scan] in archkeel.toml. Run archkeel validate --summary. Start archkeel-mcp --root . with an empty cache. Run code_search(text=\"_send_handling_auth\") and findings() after readiness. Repeat on the same store. Measure the verification Base at readiness and all Explorer SQLite files after code_search. The main comparison uses --code without a contract.",
+      "projects": {
+        "archkeel": {
+          "baseline": {
+            "validate_seconds": [
+              5.122256,
+              5.185032,
+              5.199853,
+              4.920168,
+              5.164576
+            ],
+            "validate_exit": 1,
+            "warm_findings_seconds": [
+              0.006928,
+              0.006467,
+              0.006971,
+              0.006416,
+              0.007069
+            ],
+            "findings_returned": 1,
+            "verdict": "FAIL"
+          },
+          "candidate": {
+            "validate_seconds": [
+              5.178882,
+              5.16064,
+              5.169465,
+              4.884751,
+              5.184404
+            ],
+            "validate_exit": 1,
+            "warm_findings_seconds": [
+              0.006844,
+              0.006765,
+              0.006653,
+              0.006965,
+              0.006809
+            ],
+            "findings_returned": 1,
+            "verdict": "FAIL"
+          }
+        },
+        "httpx": {
+          "baseline": {
+            "validate_seconds": [
+              0.249834,
+              0.247835,
+              0.246607,
+              0.243918,
+              0.242929
+            ],
+            "validate_exit": 3,
+            "warm_findings_seconds": [
+              0.002376,
+              0.00228,
+              0.00245,
+              0.002408,
+              0.002301
+            ],
+            "findings_returned": 0,
+            "cold": {
+              "ready_seconds": 1.0254918340069707,
+              "first_answer_seconds": 1.8522062499832828,
+              "warm_query_seconds": 0.004280082997865975,
+              "base_bytes": 4718592,
+              "store_bytes": 15581184,
+              "files": 3
+            },
+            "restart": {
+              "first_answer_seconds": 0.8142121249984484
+            },
+            "verdict": "UNKNOWN"
+          },
+          "candidate": {
+            "validate_seconds": [
+              0.245414,
+              0.246324,
+              0.254236,
+              0.247884,
+              0.240703
+            ],
+            "validate_exit": 3,
+            "warm_findings_seconds": [
+              0.002302,
+              0.002643,
+              0.002458,
+              0.00246,
+              0.002363
+            ],
+            "findings_returned": 0,
+            "cold": {
+              "ready_seconds": 1.0344693749793805,
+              "first_answer_seconds": 1.8727165829914156,
+              "warm_query_seconds": 0.004521374998148531,
+              "base_bytes": 4718592,
+              "store_bytes": 15925248,
+              "files": 3
+            },
+            "restart": {
+              "first_answer_seconds": 0.8143551670073066
+            },
+            "verdict": "UNKNOWN"
+          }
+        }
+      }
     }
   }
 }
