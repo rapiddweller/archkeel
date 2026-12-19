@@ -36,7 +36,8 @@ def indexed_location_reference(db: sqlite3.Connection, path: str, line: int) -> 
     return (
         key
         if db.execute(
-            "SELECT 1 FROM location WHERE id=? AND path=? AND line=? AND digest IS NOT NULL",
+            "SELECT 1 FROM location l JOIN source_file sf ON sf.file_id=l.file_id "
+            "WHERE l.ref_id=? AND sf.path=? AND l.line=? AND sf.digest IS NOT NULL",
             (key, path, line),
         ).fetchone()
         is not None
@@ -58,7 +59,9 @@ def source_path(root: Path, name: str) -> Path:
 def source_excerpt(db: sqlite3.Connection, root: Path, args: Row) -> _SourceExcerpt:
     """Read the bounded excerpt for a snapshot reference."""
     row = db.execute(
-        "SELECT path,line,digest FROM location WHERE id=?", (text_arg(args, "reference"),)
+        "SELECT sf.path, l.line, sf.digest FROM location l "
+        "JOIN source_file sf ON sf.file_id=l.file_id WHERE l.ref_id=?",
+        (text_arg(args, "reference"),),
     ).fetchone()
     if row is None:
         raise ValueError("unknown source reference")
@@ -119,47 +122,99 @@ class Direction(Enum):
     OUTBOUND = "out"
 
 
+def relation_evidence_items(
+    db: sqlite3.Connection, rel_ids: list[str]
+) -> dict[str, list[Row]]:
+    """Read ordered `relation_evidence` rows with coordinates and `EVD-*` ids in batches."""
+    out: dict[str, list[Row]] = {}
+    for start in range(0, len(rel_ids), 900):
+        chunk = rel_ids[start : start + 900]
+        marks = ",".join("?" * len(chunk))
+        for rid, p, line, el, col, ref, role, epart, eid in db.execute(
+            "SELECT re.relation_id, sf.path, l.line, l.end_line, l.col, l.ref_id, "
+            "re.role, re.part, re.evidence_id "
+            "FROM relation_evidence re "
+            "JOIN location l ON l.loc_id=re.loc_id "
+            "JOIN source_file sf ON sf.file_id=l.file_id "
+            f"WHERE re.relation_id IN ({marks}) ORDER BY re.relation_id, re.seq",
+            chunk,
+        ):
+            site: Row = {"path": p, "line": line, "reference": ref}
+            if el is not None:
+                site["end_line"] = el
+            if col is not None:
+                site["column"] = col
+            if role is not None:
+                site["role"] = role
+            if epart is not None:
+                site["part"] = epart
+            if eid is not None:
+                site["evidence_id"] = eid
+            out.setdefault(str(rid), []).append(site)
+    return out
+
+
 def relation_evidence(db: sqlite3.Connection, args: Row) -> Row:
     """Read one page of evidence for the selected relation."""
+    rel_id = text_arg(args, "relation")
     row = db.execute(
-        "SELECT body FROM relation WHERE id=?", (text_arg(args, "relation"),)
+        "SELECT id, source, target, kind, part, resolution, fact_id, edge_id, count, "
+        "evidence_count, origin_incomplete, source_name, target_name, body "
+        "FROM relation WHERE id=?",
+        (rel_id,),
     ).fetchone()
     if not row:
         raise ValueError("unknown relation")
-    body = json.loads(row[0])
-    items = body["evidence"]
+    (rid, src, tgt, kind, part, res, fid, eid, cnt, ev_cnt, incomp, sname, tname, raw) = row
+    body: Row = json.loads(raw)
+    body.update(id=rid, source=src, target=tgt, kind=kind, resolution=res, count=cnt)
+    for col, key in (
+        (part, "part"),
+        (fid, "fact_id"),
+        (eid, "edge_id"),
+        (sname, "source_name"),
+        (tname, "target_name"),
+    ):
+        if col is not None:
+            body[key] = col
+    if incomp:
+        body["origin_evidence_incomplete"] = True
+    items = relation_evidence_items(db, [str(rid)]).get(str(rid), [])
     if (
         "origin_facts" not in body
         and "origin_facts_complete" not in body
-        and body["kind"] == "import"
+        and kind == "import"
+        and body.get("facts")
     ):
-        rows = db.execute(
-            "SELECT relation.body FROM relation JOIN json_each(?) fact "
-            "ON json_extract(relation.body,'$.fact_id')=json_extract(fact.value,'$.id') "
-            "AND json_extract(relation.body,'$.part') IS json_extract(fact.value,'$.part') "
-            "WHERE relation.kind='import_site' "
-            "AND json_extract(relation.body,'$.resolution')='local' "
-            "AND json_extract(relation.body,'$.evidence_class')='FACT'",
-            (json.dumps(body.get("facts", [])),),
-        )
-        known = {item["reference"]: item for item in items}
-        for row in rows:
-            for item in json.loads(row[0])["evidence"]:
-                known.setdefault(item["reference"], item)
-        items = sorted(known.values(), key=lambda item: (item["path"], item["line"]))
+        matched_ids = [
+            str(r[0])
+            for r in db.execute(
+                "SELECT relation.id FROM relation JOIN json_each(?) fact "
+                "ON relation.fact_id=json_extract(fact.value,'$.id') "
+                "AND relation.part IS json_extract(fact.value,'$.part') "
+                "WHERE relation.kind='import_site' AND relation.resolution='local' "
+                "AND json_extract(relation.body,'$.evidence_class')='FACT'",
+                (json.dumps(body["facts"]),),
+            )
+        ]
+        known = {str(item["reference"]): item for item in items}
+        for site_list in relation_evidence_items(db, matched_ids).values():
+            for item in site_list:
+                known.setdefault(str(item["reference"]), item)
+        items = sorted(known.values(), key=lambda item: (str(item["path"]), int(str(item["line"]))))
     cursor = text_arg(args, "cursor", "")
     if cursor and not (cursor.isascii() and cursor.isdecimal()):
         raise ValueError("invalid evidence cursor")
     offset = int(cursor or "0")
     limit = number_arg(args, "limit", 200, 200)
     total = len(items)
-    evidence_total = max(total, body.get("evidence_total", total))
+    evidence_total = max(total, int(ev_cnt) if ev_cnt is not None else total)
+    page = items[offset : offset + limit]
     return {
-        "items": items[offset : offset + limit],
-        "relation": dict(body, evidence=items[offset : offset + limit]),
+        "items": page,
+        "relation": dict(body, evidence=page),
         "total": total,
         "evidence_total": evidence_total,
-        "evidence_truncated": evidence_total > total
-        or body.get("origin_evidence_incomplete", False),
+        "evidence_truncated": evidence_total > total or bool(incomp),
         "next_cursor": str(offset + limit) if offset + limit < total else None,
     }

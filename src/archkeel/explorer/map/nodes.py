@@ -4,9 +4,13 @@
 """Define the map node records and read one from a snapshot."""
 
 import json
+import sqlite3
 from collections.abc import Mapping
 from enum import StrEnum
 from typing import Literal, NotRequired, TypedDict, TypeGuard
+
+from ...delivery.words import readable
+from ..records.locations import relation_evidence_items
 
 
 class _PublicName(TypedDict):
@@ -171,6 +175,93 @@ def _is_map_node(value: object) -> TypeGuard[MapNode]:
             )
         )
     )
+
+
+ELEMENT_COLS = (
+    "e.id, e.name, e.kind, e.parent, e.part, e.language, e.path, e.layer, l.ref_id, e.body"
+)
+ELEMENT_FROM = "element e LEFT JOIN location l ON l.loc_id=e.source_loc_id"
+RELATION_COLS = (
+    "r.id, r.source, r.target, r.kind, r.part, r.resolution, r.fact_id, r.edge_id, "
+    "r.count, r.evidence_count, r.source_name, r.target_name, r.body"
+)
+
+
+def map_node_row(row: tuple[object, ...]) -> MapNode:
+    """Build a map node directly from typed `element` columns and remaining `body`."""
+    el_id, name, raw_kind, parent, part, language, path, layer, source_ref, raw_body = row
+    value: dict[str, object] = json.loads(str(raw_body)) if raw_body else {}
+    value.update(id=str(el_id), name=str(name), kind=str(raw_kind), parent=str(parent))
+    for key, col in (
+        ("part", part),
+        ("language", language),
+        ("path", path),
+        ("layer", layer),
+        ("source", source_ref),
+    ):
+        if col is not None:
+            value[key] = str(col)
+    if not _is_map_node(value):
+        raise ValueError("invalid map node in snapshot")
+    if (kind := structural_kind(value["kind"])) is not None:
+        value["kind"] = kind
+    return value
+
+
+def attach_relation_evidence(db: sqlite3.Connection, edges: list[dict[str, object]]) -> None:
+    """Hydrate `evidence` on edge dicts with one batched `relation_evidence` query."""
+    ids = [str(edge["id"]) for edge in edges if isinstance(edge.get("id"), str)]
+    if not ids:
+        return
+    by_rel = relation_evidence_items(db, ids)
+    for edge in edges:
+        rel_id = edge.get("id")
+        if isinstance(rel_id, str) and (items := by_rel.get(rel_id)):
+            edge["evidence"] = items
+
+
+def map_edge_row(row: tuple[object, ...], normalize_kind: object = None) -> dict[str, object]:
+    """Build a map edge dict directly from typed `relation` columns and remaining `body`."""
+    (
+        rel_id,
+        source,
+        target,
+        raw_kind,
+        part,
+        resolution,
+        fact_id,
+        edge_id,
+        count,
+        evidence_count,
+        source_name,
+        target_name,
+        raw_body,
+    ) = row
+    value: dict[str, object] = json.loads(str(raw_body)) if raw_body else {}
+    kind = str(raw_kind)
+    value.update(
+        id=str(rel_id),
+        source=str(source),
+        target=str(target) if target is not None else None,
+        kind=normalize_kind(kind) if callable(normalize_kind) else kind,
+        resolution=str(resolution or ""),
+    )
+    for key, col in (
+        ("part", part),
+        ("fact_id", fact_id),
+        ("edge_id", edge_id),
+    ):
+        if col is not None:
+            value[key] = str(col)
+    if count is not None:
+        value["count"] = int(count) if isinstance(count, int) else count
+    if evidence_count is not None:
+        value["evidence_total"] = int(evidence_count) if isinstance(evidence_count, int) else evidence_count
+    if isinstance(source_name, str):
+        value["source_name"] = readable(source_name)
+    if isinstance(target_name, str):
+        value["target_name"] = readable(target_name)
+    return value
 
 
 def map_node(body: str) -> MapNode:

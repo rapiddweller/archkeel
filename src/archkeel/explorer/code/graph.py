@@ -120,28 +120,58 @@ def graph_schema() -> Row:
 def _nodes(label: Label) -> str:
     # Materialize synthetic identities so SQLite can index both sides of HAS_GAP.
     if label == Label.FILE:
-        props = ",".join(f"'{k}',{k}" for k in _FILES)
+        props = ",".join(
+            f"'{k}',{col}"
+            for k, col in (
+                (
+                    k,
+                    "source_state" if k == "source" else "source_calls_state" if k == "source_calls" else k,
+                )
+                for k in _FILES
+            )
+        )
         return (
             "(WITH files AS MATERIALIZED (SELECT json_array('file',part,path) id,"
-            f"'file' kind,path name,json_object({props}) body FROM code_file) SELECT * FROM files)"
+            f"'file' kind,path name,json_object({props}) body FROM code.code_file) SELECT * FROM files)"
         )
     if label == Label.GAP:
         return (
-            "(WITH gaps AS MATERIALIZED (SELECT json_array('gap',part,path,rowid) id,"
-            "json_extract(body,'$.kind') kind,json_set(body,'$.part',part,'$.path',path) body "
-            "FROM code_file_gap) SELECT * FROM gaps)"
+            "(WITH gaps AS MATERIALIZED (SELECT json_array('gap',part,path,seq) id,"
+            "kind,json_set(body,'$.part',part,'$.path',path) body "
+            "FROM code.code_file_gap) SELECT * FROM gaps)"
         )
+    base_elements = (
+        "(SELECT e.id, e.name, e.kind, e.parent, "
+        "json_set(coalesce(e.body,'{}'),'$.part',e.part,'$.path',e.path,'$.is_test',e.is_test,"
+        "'$.body_end_line',e.body_end_line,'$.source',l.ref_id,"
+        "'$.declaration_evidence',CASE WHEN json_type(e.body,'$.declaration_evidence')='array' "
+        "THEN json(e.body)->'declaration_evidence' "
+        "WHEN l.ref_id IS NOT NULL THEN json_array(json_object('path',sf.path,'line',l.line,"
+        "'end_line',l.end_line,'column',l.col,'reference',l.ref_id)) END) body "
+        "FROM main.element e LEFT JOIN main.location l ON l.loc_id=e.source_loc_id "
+        "LEFT JOIN main.source_file sf ON sf.file_id=l.file_id "
+        "UNION ALL "
+        "SELECT e.id, e.name, e.kind, e.parent, "
+        "json_set(coalesce(e.body,'{}'),'$.part',e.part,'$.path',e.path,'$.is_test',e.is_test,"
+        "'$.body_end_line',e.body_end_line,'$.source',l.ref_id,"
+        "'$.declaration_evidence',CASE WHEN json_type(e.body,'$.declaration_evidence')='array' "
+        "THEN json(e.body)->'declaration_evidence' "
+        "WHEN l.ref_id IS NOT NULL THEN json_array(json_object('path',sf.path,'line',l.line,"
+        "'end_line',l.end_line,'column',l.col,'reference',l.ref_id)) END) body "
+        "FROM code.code_element e LEFT JOIN code.location l ON l.loc_id=e.source_loc_id "
+        "LEFT JOIN code.source_file sf ON sf.file_id=l.file_id)"
+    )
     if not label:
-        return "element"
-    return f"(SELECT * FROM element WHERE {_LABELS[label]})"
+        return base_elements
+    return f"(SELECT * FROM {base_elements} WHERE {_LABELS[label]})"
 
 
 def _edges(kind: Relationship, from_file: bool) -> str:
     if kind == Relationship.HAS_GAP:
         return (
-            "SELECT 'gap:'||rowid id,json_array('file',part,path) source,"
-            "json_array('gap',part,path,rowid) target,'has_gap' kind, "
-            "json_object('evidence',json_array(json(body))) body FROM code_file_gap"
+            "SELECT 'gap:'||seq id,json_array('file',part,path) source,"
+            "json_array('gap',part,path,seq) target,'has_gap' kind, "
+            "json_object('evidence',json_array(json(body))) body FROM code.code_file_gap"
         )
     if kind in {Relationship.CONTAINS, Relationship.DEFINES}:
         condition = _DEFINITION if kind == Relationship.DEFINES else "parent IS NOT NULL"
@@ -150,13 +180,22 @@ def _edges(kind: Relationship, from_file: bool) -> str:
             owner = (
                 "json_array('file',json_extract(body,'$.part')," + _NODE["path"].format(t="") + ")"
             )
+        src = _nodes(Label.NONE)
         return (
             f"SELECT '{kind}:'||id id,{owner} source,id target,'{kind}' kind,"
             "json_object('evidence',json_extract(body,'$.declaration_evidence')) body "
-            f"FROM element WHERE {condition}"
+            f"FROM {src} WHERE {condition}"
         )
     condition = _STATIC[kind] if kind else "kind IN ('call','import_site')"
-    return "SELECT id,source,target,kind,body FROM relation WHERE " + condition
+    all_rels = (
+        "(SELECT r.id,r.source,r.target,r.kind,json_set(coalesce(r.body,'{}'),'$.resolution',r.resolution,"
+        "'$.part',r.part,'$.fact_id',r.fact_id) body FROM main.relation r "
+        "WHERE NOT EXISTS (SELECT 1 FROM code.code_superseded_relation s WHERE s.id=r.id) "
+        "UNION ALL "
+        "SELECT r.id,r.source,r.target,r.kind,json_set(coalesce(r.body,'{}'),'$.resolution',r.resolution,"
+        "'$.part',r.part,'$.fact_id',r.fact_id) body FROM code.code_relation r)"
+    )
+    return f"SELECT id,source,target,kind,body FROM {all_rels} WHERE {condition}"
 
 
 @dataclass

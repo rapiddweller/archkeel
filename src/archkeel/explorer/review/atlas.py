@@ -120,7 +120,7 @@ def _module_imports(db: sqlite3.Connection) -> list[_ModuleImport]:
             """SELECT r.source,r.target,count(*) FROM relation r
                JOIN element s ON s.id=r.source AND s.kind='module'
                JOIN element t ON t.id=r.target AND t.kind='module'
-               WHERE r.kind=? AND json_extract(r.body,'$.resolution')=?
+               WHERE r.kind=? AND r.resolution=?
                GROUP BY r.source,r.target ORDER BY r.source,r.target""",
             (RelationKind.IMPORT_SITE, ImportResolution.LOCAL.value),
         )
@@ -133,8 +133,8 @@ def _currents(db: sqlite3.Connection) -> tuple[list[_Current], list[_AccessPair]
         (record_key("component", src), record_key("component", dst)): (covered, undecided)
         for src, dst, covered, undecided in db.execute(
             """SELECT source_component,target_component,
-                      count(*) FILTER (WHERE json_extract(body,'$.verdict')=?),
-                      count(*) FILTER (WHERE json_extract(body,'$.verdict')=?)
+                      count(*) FILTER (WHERE verdict=?),
+                      count(*) FILTER (WHERE verdict=?)
                FROM access_conformance WHERE source_component!='' AND target_component!=''
                GROUP BY source_component,target_component ORDER BY 1,2""",
             (COVERED, UNDECIDED),
@@ -143,14 +143,13 @@ def _currents(db: sqlite3.Connection) -> tuple[list[_Current], list[_AccessPair]
     currents: list[_Current] = []
     capped = False
     for source, target, count, cut in db.execute(
-        """SELECT r.source,r.target,sum(json_extract(r.body,'$.count')),
-                  max(json_extract(r.body,'$.count') IS NULL
+        """SELECT r.source,r.target,sum(r.count),
+                  max(r.count IS NULL
                    OR json_extract(r.body,'$.facts_truncated') IS 1
                    OR json_extract(r.body,'$.evidence_truncated') IS 1
                    OR json_extract(r.body,'$.origin_facts_complete') IS 0
-                   OR json_extract(r.body,'$.origin_evidence_incomplete') IS 1
-                   OR json_extract(r.body,'$.evidence_total')
-                      > json_array_length(r.body,'$.evidence'))
+                   OR r.origin_incomplete IS 1
+                   OR json_extract(r.body,'$.evidence_total') > coalesce(r.evidence_count, 0))
            FROM relation r JOIN element s ON r.source=s.id JOIN element t ON r.target=t.id
            WHERE r.kind=? AND s.kind='component' AND t.kind='component'
            GROUP BY r.source,r.target ORDER BY r.source,r.target""",
@@ -220,8 +219,8 @@ def read_atlas(db: sqlite3.Connection, coverage: Row) -> AtlasProjection:
     """Read the measured topology without loading a verification frame."""
     components: dict[str, _Component] = {}
     for key, name, part, layer, interfaces in db.execute(
-        "SELECT id,name,json_extract(body,'$.part'),json_extract(body,'$.layer'),"
-        "json_extract(body,'$.declared_interfaces') FROM element WHERE kind='component' ORDER BY id"
+        "SELECT id,name,part,layer,json_extract(body,'$.declared_interfaces') "
+        "FROM element WHERE kind='component' ORDER BY id"
     ):
         components[key] = _Component(
             id=key,
@@ -235,7 +234,7 @@ def read_atlas(db: sqlite3.Connection, coverage: Row) -> AtlasProjection:
         if interfaces is not None:
             components[key]["declared_interfaces"] = json.loads(interfaces)
     files = db.execute(
-        """SELECT id,parent,json_extract(body,'$.path'),json_extract(body,'$.part'),
+        """SELECT id,parent,path,part,
                   json_extract(body,'$.physical_lines.count'),json_extract(body,'$.import_targets'),
                   json_extract(body,'$.calls_total'),json_extract(body,'$.typing_positions'),
                   json_extract(body,'$.untyped_private_accesses')
@@ -247,8 +246,7 @@ def read_atlas(db: sqlite3.Connection, coverage: Row) -> AtlasProjection:
     gaps: Counter[str] = Counter()
     windows = 0
     for window, at in db.execute(
-        """SELECT 1,json_extract(body,'$.at') FROM violation WHERE rule=?
-           UNION ALL SELECT 0,json_extract(body,'$.at') FROM gap""",
+        "SELECT 1,at FROM violation WHERE rule=? UNION ALL SELECT 0,at FROM gap",
         (WINDOWS_ACCEPTED,),
     ):
         windows += window

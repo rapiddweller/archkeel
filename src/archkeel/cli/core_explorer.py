@@ -26,7 +26,7 @@ from ..delivery.core_exit import Outcome, envelope, exit_for
 from ..exchange.core_binding import ProjectRoot
 from ..exchange.core_frame import CoreFrame
 from ..exchange.core_json import CoreError
-from ..explorer.snapshot.core_explorer_identity import snapshot_identity
+from ..explorer.publish.current_store import check_store_identity
 from .core_arguments import Options, OutputMode
 
 
@@ -103,16 +103,15 @@ def _launch_snapshot(
                 print(f"Snapshot: {current}", flush=True)
 
     def fingerprint_current() -> tuple[SnapshotIdentity, dict[str, str], str | None] | None:
-        return snapshot_identity(
-            server.snapshot, project.path, binary, cached=True, include_checked_at=True
-        )
+        store = check_store_identity(server.snapshot, project.path, binary, cached=True)
+        return None if store is None else (store.identity(), {}, store.checked_at)
 
     def confirm_snapshot() -> None:
         if options.target:
             return
         # Story creation validates freshness uncached so a recent edit cannot slip through the TTL.
-        probed = snapshot_identity(server.snapshot, project.path, binary)
-        if probed is None or probed[0] != snapshot:
+        probed = check_store_identity(server.snapshot, project.path, binary)
+        if probed is None or probed.identity() != snapshot:
             raise CoreError("the project changed after the Explorer scan; run explore again")
 
     code = exit_for(Outcome.COMPLETED, None)

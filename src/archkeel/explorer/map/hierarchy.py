@@ -11,11 +11,13 @@ from pathlib import PurePosixPath
 
 from .layers import layer_groups
 from .nodes import (
+    ELEMENT_COLS,
+    ELEMENT_FROM,
     MapLayout,
     MapNode,
     MapView,
     StructuralKind,
-    map_node,
+    map_node_row,
     structural_kind,
 )
 
@@ -31,11 +33,11 @@ def hierarchy_groups(
         if key == parent or key in groups:
             continue
         row = db.execute(
-            "SELECT body FROM element WHERE id=? AND kind='component'", (key,)
+            f"SELECT {ELEMENT_COLS} FROM {ELEMENT_FROM} WHERE e.id=? AND e.kind='component'", (key,)
         ).fetchone()
         if row is None:
             continue
-        group = map_node(row[0])
+        group = map_node_row(row)
         groups[key] = group
         pending.append(group["parent"])
     owners: dict[str, list[tuple[MapNode, PurePosixPath]]] = {}
@@ -264,15 +266,14 @@ def _scope_query(kind: StructuralKind, owner: str, name: str) -> tuple[str, tupl
             raise ValueError("unknown map parent")
         prefix = path.as_posix().rstrip("/") + "/"
         return (
-            "SELECT id,kind,body FROM element WHERE parent=? AND kind='module' "
-            "AND substr(json_extract(body,'$.path'),1,length(?))=?",
+            "SELECT id,kind FROM element WHERE parent=? AND kind='module' "
+            "AND substr(path,1,length(?))=?",
             (owner, prefix, prefix),
         )
     params: tuple[str, ...]
     if kind is StructuralKind.LAYER:
         seed = (
-            "SELECT id FROM element WHERE parent=? AND kind='component' "
-            "AND json_extract(body,'$.layer')=?"
+            "SELECT id FROM element WHERE parent=? AND kind='component' AND layer=?"
         )
         params = (owner, name)
     else:
@@ -281,7 +282,7 @@ def _scope_query(kind: StructuralKind, owner: str, name: str) -> tuple[str, tupl
     return (
         "WITH RECURSIVE scope(id) AS (" + seed + " UNION SELECT element.id FROM element "
         "JOIN scope ON element.parent=scope.id WHERE element.kind IN ('part','component')) "
-        "SELECT id,kind,body FROM element WHERE kind IN ('module','component') AND id!=? "
+        "SELECT id,kind FROM element WHERE kind IN ('module','component') AND id!=? "
         "AND (id IN (SELECT id FROM scope) OR parent IN (SELECT id FROM scope))",
         (*params, owner),
     )
@@ -344,7 +345,7 @@ def _module_count(item: MapNode) -> int:
 def directory_chain(db: sqlite3.Connection, owner: str, folder: str) -> list[MapNode]:
     """Return ordered directory breadcrumb nodes from `owner`'s common package root to `folder`."""
     rows = db.execute(
-        "SELECT json_extract(body,'$.path') FROM element WHERE parent=? AND kind='module'", (owner,)
+        "SELECT path FROM element WHERE parent=? AND kind='module'", (owner,)
     ).fetchall()
     paths = [PurePosixPath(r[0]).parent for r in rows if isinstance(r[0], str)]
     common = list(paths[0].parts) if paths else []
@@ -385,8 +386,12 @@ def module_hierarchy(
     kind, owner, name = scope_id(db, root)
     base, params = _scope_query(kind, owner, name)
     scoped = [
-        map_node(row[0])
-        for row in db.execute("SELECT body FROM (" + base + ") ORDER BY id", params)
+        map_node_row(row)
+        for row in db.execute(
+            f"SELECT {ELEMENT_COLS} FROM ({base}) s JOIN element e ON e.id=s.id "
+            "LEFT JOIN location l ON l.loc_id=e.source_loc_id ORDER BY e.id",
+            params,
+        )
     ]
     if kind is not StructuralKind.COMPONENT and not scoped:
         raise ValueError("unknown map parent")

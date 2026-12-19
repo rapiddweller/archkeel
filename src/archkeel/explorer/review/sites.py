@@ -13,7 +13,7 @@ from itertools import chain
 from typing import Literal, NamedTuple, TypedDict
 
 from ..records.definitions import definition_evidence
-from ..records.locations import Direction, Row, indexed_location_reference
+from ..records.locations import Direction, Row, indexed_location_reference, relation_evidence_items
 from ..records.ownership import element_owners, owned_elements
 from ..records.rows import (
     record_key,
@@ -99,7 +99,8 @@ def _interface_evidence(
                 if (
                     source
                     and not db.execute(
-                        "SELECT 1 FROM location WHERE id=? AND digest IS NOT NULL AND digest != ''",
+                        "SELECT 1 FROM location l JOIN source_file sf ON sf.file_id=l.file_id "
+                        "WHERE l.ref_id=? AND sf.digest IS NOT NULL AND sf.digest != ''",
                         (source,),
                     ).fetchone()
                 ):
@@ -173,11 +174,12 @@ def _site_rows(
     k_owned: set[str],
     direction: Direction | None,
     scope_only: bool,
-) -> list[tuple[str, str | None, str | None, str, str]]:
+) -> list[tuple[object, ...]]:
     ep_clauses, ep_qp = _endpoint_clauses(c_owned, p_owned, k_owned, direction, scope_only, True)
     where = " AND ".join([f"kind IN ({','.join('?' * len(_SITE_KINDS))})", *ep_clauses])
+    cols = "id,source,target,kind,resolution,fact_id,source_name,target_name,body"
     rows = db.execute(
-        f"SELECT id,source,target,kind,body FROM relation WHERE {where} ORDER BY id",
+        f"SELECT {cols} FROM relation WHERE {where} ORDER BY id",
         [*_SITE_KINDS, *ep_qp],
     ).fetchall()
     if rows:
@@ -185,7 +187,7 @@ def _site_rows(
     imp_ep, imp_qp = _endpoint_clauses(c_owned, p_owned, k_owned, direction, scope_only, False)
     imp_where = " AND ".join(["kind='import'", "source LIKE 'module:%'", *imp_ep])
     return db.execute(
-        f"SELECT id,source,target,kind,body FROM relation WHERE {imp_where} ORDER BY id", imp_qp
+        f"SELECT {cols} FROM relation WHERE {imp_where} ORDER BY id", imp_qp
     ).fetchall()
 
 
@@ -243,9 +245,7 @@ def _collect_sites(
     scope_only: bool,
 ) -> ReviewSites:
     mod_rows = db.execute(
-        "SELECT id,name,parent,json_extract(body,'$.path'),json_extract(body,'$.part'),"
-        "json_extract(body,'$.language') "
-        "FROM element WHERE kind='module'"
+        "SELECT id,name,parent,path,part,language FROM element WHERE kind='module'"
     ).fetchall()
     module_paths = {str(mid): path for mid, _, _, path, _, _ in mod_rows}
     module_ids = set(module_paths)
@@ -279,7 +279,7 @@ def _collect_sites(
     if (consumer and not c_owned) or (provider and not p_owned) or (component and not k_owned):
         return ReviewSites([], set(), None)
     rows = _site_rows(db, c_owned, p_owned, k_owned, direction, scope_only)
-    elem_ids = {ep for _, s, t, _, _ in rows for ep in (s, t) if isinstance(ep, str)} | {
+    elem_ids = {ep for row in rows for ep in (row[1], row[2]) if isinstance(ep, str)} | {
         str(row[0]) for row in mod_rows
     }
     owners = module_owners
@@ -304,7 +304,21 @@ def _collect_sites(
         if len(found) == 1 and (owner := next(iter(found))) is not None
     }
     mod_names = sorted(name_owners, key=len, reverse=True)
-    bodies = [(rid, src, dst, rkind, json.loads(raw)) for rid, src, dst, rkind, raw in rows]
+    ev_by_rel = relation_evidence_items(db, [str(row[0]) for row in rows])
+    bodies: list[tuple[str, str | None, str | None, str, Row]] = []
+    for rid, src, dst, rkind, res, fact_id, source_name, target_name, raw in rows:
+        body: Row = json.loads(str(raw)) if raw else {}
+        if res is not None:
+            body.setdefault("resolution", res)
+        if fact_id is not None:
+            body.setdefault("fact_id", fact_id)
+        if source_name is not None:
+            body.setdefault("source_name", source_name)
+        if target_name is not None:
+            body.setdefault("target_name", target_name)
+        if ev := ev_by_rel.get(str(rid)):
+            body.setdefault("evidence", ev)
+        bodies.append((str(rid), src if isinstance(src, str) else None, dst if isinstance(dst, str) else None, str(rkind), body))
     def_mods = _definition_modules(
         db,
         {
@@ -407,7 +421,7 @@ def _written_accesses(
     rules = {
         rule
         for (rule,) in db.execute(
-            "SELECT id FROM rule_verdict WHERE json_extract(body,'$.kind')='complete_requires'"
+            "SELECT id FROM rule_verdict WHERE kind='complete_requires'"
         )
     }
     imports: list[Row] = []

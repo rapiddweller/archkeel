@@ -10,14 +10,11 @@ from contextlib import ExitStack
 from pathlib import Path
 
 from ...exchange.core_binding import ProjectRoot
-from ...exchange.core_frame import CoreFrame
-from ...exchange.scan import ScanOptions, explorer_scan
-from ..publish.prepare import prepare_snapshot
+from ..publish.current_store import current_store
 from ..snapshot.core_explorer_identity import (
     CARGO_LOCK,
     CARGO_MANIFEST,
     build_allowed,
-    current_identity,
 )
 from ..snapshot.store import SnapshotIdentity
 from ..source.impact_git import ImpactSnapshot, open_regular
@@ -52,20 +49,17 @@ def stage_local_lock(diff: ImpactSnapshot) -> bool:
 
 def prepare_code_index(
     project: ProjectRoot, binary: Path, lease: ExitStack, *, cache: Path, system: bool = False
-) -> tuple[Path, SnapshotIdentity]:
-    """Collect and publish the source index using the Explorer snapshot lifecycle."""
-    options = ScanOptions(
-        config_given=(project.path / project.config).is_file(),
+) -> tuple[Path, Path, SnapshotIdentity]:
+    """Collect and publish the Rust Base + Code store via `shell-publish`."""
+    store = current_store(
+        project,
+        binary,
         discovery=True,
         system=system,
+        code_layer=True,
+        cache=cache,
+        lease=lease,
     )
-
-    def scan(target: ProjectRoot) -> tuple[bytes, CoreFrame | Mapping[str, object]]:
-        return explorer_scan(options, target, binary, code_index=True)
-
-    path, built = prepare_snapshot(
-        project, binary, scan, observed=True, system=system, lease=lease, code_cache=cache
-    )
-    if current_identity(project, binary, discovery=True, system=system) != built:
-        raise ValueError("sources changed while preparing the code index")
-    return path, built
+    if store.code_path is None:
+        raise ValueError("Rust Code store was not created for the code index")
+    return store.base_path, store.code_path, store.identity()

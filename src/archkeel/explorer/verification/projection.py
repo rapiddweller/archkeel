@@ -5,35 +5,90 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from typing import Any, NamedTuple, cast
 
-from ...exchange.core_json import as_object
-from ...exchange.core_topology import TargetHold, TargetHolds, frame_topology
+from ...exchange.core_topology import TargetEvidence, TargetHold, TargetHolds
+from ...exchange.core_types import SourceLocation
 from ..records.locations import Row, indexed_location_reference
 
 
 class VerificationProjection(NamedTuple):
-    """Keep the published result, rule reasons and target holds from one frame together."""
+    """Keep the published result, rule reasons and target holds from one snapshot together."""
 
     published: Row | None
     rationales: Row | None
     holds: TargetHolds | None
 
 
-def read_target_holds(document: Row) -> TargetHolds | None:
-    """Use the frame reader to qualify each native hold and its evidence."""
-    raw = document.get("topology")
-    if not isinstance(raw, dict) or raw.get("target_holds") is None:
+def read_target_holds(db: sqlite3.Connection) -> TargetHolds | None:
+    """Read topology target holds from `topology_target_hold` and `verification_summary`."""
+    summary = db.execute(
+        "SELECT complete, truncated, total FROM verification_summary LIMIT 1"
+    ).fetchone()
+    if summary is None:
         return None
-    topology = frame_topology(document, as_object(document.get("rules", {}), "rules"))
-    return topology.target_holds if topology else None
+    complete, truncated, total = summary
+    rows = db.execute(
+        "SELECT fact_id, source, part, evidence_total, evidence_truncated, evidence_json "
+        "FROM topology_target_hold ORDER BY seq"
+    ).fetchall()
+    if not rows and total is None and truncated is None:
+        return None
+    items: list[TargetHold] = []
+    for fact_id, source, part, ev_total, ev_truncated, ev_json in rows:
+        evidence: list[TargetEvidence] = []
+        for entry in json.loads(ev_json or "[]"):
+            if not isinstance(entry, dict):
+                continue
+            raw_loc = entry.get("location")
+            loc = (
+                SourceLocation(
+                    path=str(raw_loc["path"]),
+                    line=int(raw_loc["line"]),
+                    column=(
+                        int(raw_loc["column"])
+                        if isinstance(raw_loc.get("column"), int)
+                        else None
+                    ),
+                )
+                if isinstance(raw_loc, dict)
+                and isinstance(raw_loc.get("path"), str)
+                and isinstance(raw_loc.get("line"), int)
+                else None
+            )
+            evidence.append(
+                TargetEvidence(
+                    id=str(entry.get("id") or ""),
+                    part=(str(entry["part"]) if isinstance(entry.get("part"), str) else None),
+                    location=loc,
+                )
+            )
+        items.append(
+            TargetHold(
+                fact_id=str(fact_id),
+                source=str(source),
+                part=str(part) if isinstance(part, str) else None,
+                evidence=tuple(evidence),
+                evidence_total=int(ev_total),
+                evidence_truncated=bool(ev_truncated),
+            )
+        )
+    resolved_total = int(total) if total is not None else len(items)
+    resolved_truncated = bool(truncated) if truncated is not None else (
+        complete == 0 if complete is not None else False
+    )
+    return TargetHolds(
+        items=tuple(items),
+        total=resolved_total,
+        truncated=resolved_truncated,
+    )
 
 
 def target_row(db: sqlite3.Connection, hold: TargetHold) -> Row:
     """Expose a source link only when that location has a snapshot digest."""
     evidence = []
-    has_locations = db.execute("SELECT 1 FROM sqlite_schema WHERE name='location'").fetchone()
     for item in hold.evidence:
         place = item.location
         site = None
@@ -41,9 +96,7 @@ def target_row(db: sqlite3.Connection, hold: TargetHold) -> Row:
             site = {
                 "path": place.path,
                 "line": place.line,
-                "reference": indexed_location_reference(db, place.path, place.line)
-                if has_locations
-                else None,
+                "reference": indexed_location_reference(db, place.path, place.line),
             }
         evidence.append({"id": item.id, "part": item.part, "location": site})
     return {
@@ -72,6 +125,61 @@ def result_slots(published: Row) -> list[tuple[str, str | None]]:
         if isinstance(nested := published.get(name), dict) and isinstance(nested.get(member), list)
     ]
     return found
+
+
+def read_rule_windows(db: sqlite3.Connection) -> dict[str, Row]:
+    """Read `rule_window` rows keyed by rule id."""
+    found: dict[str, Row] = {}
+    for rule, ids_json, body_json in db.execute(
+        "SELECT rule, ids_json, body_json FROM rule_window ORDER BY rule"
+    ):
+        body = json.loads(body_json) if body_json else {}
+        if not isinstance(body, dict):
+            body = {}
+        body.setdefault("ids", json.loads(ids_json or "[]"))
+        found[str(rule)] = body
+    return found
+
+
+def read_gap_locations(db: sqlite3.Connection) -> dict[str, list[Row]]:
+    """Read resolved locations from `gap_location` keyed by gap row id."""
+    found: dict[str, list[Row]] = {}
+    for gid, path, line, end_line, col in db.execute(
+        "SELECT gap_id, path, line, end_line, col FROM gap_location ORDER BY gap_id, seq"
+    ):
+        loc: Row = {"path": str(path), "line": int(line)}
+        if end_line is not None:
+            loc["end_line"] = int(end_line)
+        if col is not None:
+            loc["column"] = int(col)
+        found.setdefault(str(gid), []).append(loc)
+    return found
+
+
+def read_gaps(db: sqlite3.Connection) -> list[Row]:
+    """Read non-rule `gap` rows with their Core `fact_id` and `gap_location` coordinates."""
+    gap_locs = read_gap_locations(db)
+    gaps: list[Row] = []
+    for gid, kind, rule, subject, reason, at, part, body_json in db.execute(
+        "SELECT id, kind, rule, subject, reason, at, part, body_json "
+        "FROM gap WHERE kind!='rule_unknown' ORDER BY id"
+    ):
+        body = json.loads(body_json) if body_json else {}
+        entry: Row = body if isinstance(body, dict) else {}
+        entry["id"] = entry.get("fact_id") or str(gid)
+        entry.setdefault("kind", str(kind))
+        entry.setdefault("subject", str(subject))
+        entry.setdefault("reason", str(reason))
+        if rule is not None:
+            entry.setdefault("rule", str(rule))
+        if at is not None:
+            entry.setdefault("at", str(at))
+        if part is not None:
+            entry.setdefault("part", str(part))
+        if locs := gap_locs.get(str(gid)):
+            entry["locations"] = locs
+        gaps.append(entry)
+    return gaps
 
 
 def result_rows(published: Row, slot: tuple[str, str | None]) -> list[Any]:

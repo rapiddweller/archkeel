@@ -156,11 +156,7 @@ def _enforcement_scope(
         for key in dict.fromkeys(focus)
         if (doc := docs.get(key)) is not None
     ]
-    statuses = (
-        dict(db.execute("SELECT id,json_extract(body,'$.status') FROM rule_verdict"))
-        if has_table(db, "rule_verdict")
-        else {}
-    )
+    statuses = dict(db.execute("SELECT id,status FROM rule_verdict"))
     selectors: list[Row] = []
     for doc in docs.values():
         rules = doc.get("rules")
@@ -214,12 +210,12 @@ def _scoped_findings(
         selection.component,
         selection.direction,
         selection.scope_only,
-        "json_extract(body,'$.source_component')",
-        "json_extract(body,'$.target_component')",
-        "EXISTS (SELECT 1 FROM json_each(body,'$.components') WHERE value=?)",
+        "source_component",
+        "target_component",
+        "EXISTS (SELECT 1 FROM json_each(body_json,'$.components') WHERE value=?)",
     )
     where = " AND ".join(clauses) if clauses else "1=1"
-    rows = db.execute(f"SELECT body FROM violation WHERE {where} ORDER BY id", params).fetchall()
+    rows = db.execute(f"SELECT body_json FROM violation WHERE {where} ORDER BY id", params).fetchall()
     if selection.compact:
         # Site locations already have the snapshot source references.
         return [json.loads(raw) for (raw,) in rows]

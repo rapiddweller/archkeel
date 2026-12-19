@@ -208,21 +208,11 @@ def _body(text: str) -> dict[str, object]:
     return _object(json.loads(text))
 
 
-def _places(body: dict[str, object]) -> tuple[str, ...]:
-    evidence = body.get("evidence")
-    found = []
-    for item in evidence if isinstance(evidence, list) else []:
-        place = _object(item)
-        if isinstance(place.get("path"), str) and isinstance(place.get("line"), int):
-            found.append(f"{place['path']}:{place['line']}")
-    return tuple(found)
-
-
 def _stale(db: sqlite3.Connection, repo: Path, paths: set[str], head: object) -> None:
     """Refuse a snapshot that no longer matches the tree: a source file changed or was added."""
     rows = [
         (row["path"], row["digest"])
-        for row in db.execute("SELECT DISTINCT path,digest FROM location WHERE digest IS NOT NULL")
+        for row in db.execute("SELECT path, digest FROM source_file WHERE digest IS NOT NULL")
     ]
     missing = paths - {name for name, _ in rows}
     if missing:
@@ -271,11 +261,12 @@ def derive(snapshot: Path, repo: Path) -> Derived:
             if read_artifact(db)["kind"] is ArtifactKind.TARGET:
                 raise SnapshotRefused("a target snapshot holds no source facts")
             row = db.execute(
-                "SELECT revision,contract,source FROM snapshot WHERE complete=1"
+                "SELECT built_at_head, decision_key, evidence_key "
+                "FROM snapshot_meta WHERE complete=1"
             ).fetchone()
             if row is None:
                 raise SnapshotRefused("the snapshot is not complete")
-            identity = SnapshotIdentity(row["revision"], row["contract"], row["source"])
+            identity = SnapshotIdentity(str(row[0] or ""), str(row[1]), str(row[2]))
             measured = query(snapshot, repo, "overview", {}).get("identity")
             result = _derive(db, repo, _object(measured).get("git_head"))
     except (ValueError, sqlite3.Error) as error:
@@ -307,8 +298,8 @@ def _derive(db: sqlite3.Connection, repo: Path, head: object) -> Derived:
             "skeleton as the contract, run `archkeel explore`, and use that snapshot"
         )
     modules = {
-        str(row["name"]): (names.get(str(row["parent"])), str(_body(row["body"]).get("path")))
-        for row in db.execute("SELECT name,parent,body FROM element WHERE kind='module'")
+        str(row["name"]): (names.get(str(row["parent"])), str(row["path"]))
+        for row in db.execute("SELECT name,parent,path FROM element WHERE kind='module'")
     }
     _stale(db, repo, {path for _, path in modules.values()}, head)
     components = sorted(names.values())
@@ -327,9 +318,18 @@ def _derive(db: sqlite3.Connection, repo: Path, head: object) -> Derived:
             functions[str(row["name"])] = (owner, f"{module}:{body.get('display_name')}")
     edges: dict[tuple[str, str], set[str]] = defaultdict(set)
     consumers: dict[tuple[str, str], set[str]] = defaultdict(set)
-    for row in db.execute("SELECT body FROM relation WHERE kind='import_site'"):
+    places_by_rel: dict[str, list[str]] = defaultdict(list)
+    for rel_id, path, line in db.execute(
+        "SELECT re.relation_id, sf.path, l.line FROM relation_evidence re "
+        "JOIN relation r ON r.id=re.relation_id "
+        "JOIN location l ON l.loc_id=re.loc_id "
+        "JOIN source_file sf ON sf.file_id=l.file_id "
+        "WHERE r.kind='import_site' ORDER BY re.relation_id, re.seq"
+    ):
+        places_by_rel[str(rel_id)].append(f"{path}:{line}")
+    for row in db.execute("SELECT id, resolution, body FROM relation WHERE kind='import_site'"):
         body = _body(row["body"])
-        resolution = import_resolution(body.get("resolution"))
+        resolution = import_resolution(row["resolution"])
         if resolution in {ImportResolution.EXTERNAL, ImportResolution.BUILTIN}:
             continue
         source, target = str(body.get("source_module")), str(body.get("target_module"))
@@ -345,7 +345,7 @@ def _derive(db: sqlite3.Connection, repo: Path, head: object) -> Derived:
             continue
         if provider == consumer:
             continue
-        edges[(consumer, provider)].update(_places(body))
+        edges[(consumer, provider)].update(places_by_rel.get(str(row["id"]), ()))
         symbol, chain = body.get("symbol"), body.get("reexport_chain")
         if not isinstance(symbol, str):
             continue

@@ -20,9 +20,9 @@ from ..query.projections import ProjectionCache
 from ..query.startup import Generation, SnapshotSession
 from ..records.locations import Row
 from ..records.rows import ArtifactKind
+from ..publish.current_store import check_store_identity
 from ..snapshot.core_explorer_identity import (
     FingerprintResult,
-    snapshot_identity,
     unpack_fingerprint,
 )
 from ..snapshot.runs import attach_rescan
@@ -356,15 +356,14 @@ def _pinned_session(
 
     def pinned_fingerprint() -> FingerprintResult:
         nonlocal checked_once
-        result = snapshot_identity(
+        store = check_store_identity(
             active.current().path,
             root,
             config=config,
             cached=checked_once,
-            include_checked_at=True,
         )
         checked_once = True
-        return result
+        return None if store is None else (store.identity(), {}, store.checked_at)
 
     return active, pinned_fingerprint
 
@@ -417,13 +416,13 @@ def _live_session(
         initialize(lease)
 
     def fingerprint() -> FingerprintResult:
-        return snapshot_identity(
+        store = check_store_identity(
             active.current().path,
             project.path,
             binary,
             config=config,
             cached=True,
-            include_checked_at=True,
         )
+        return None if store is None else (store.identity(), {}, store.checked_at)
 
     return active, project.path, fingerprint

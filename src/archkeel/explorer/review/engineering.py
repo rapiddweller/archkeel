@@ -114,7 +114,7 @@ def _files(
     files: dict[str, _File] = {}
     unlocated = 0
     for name, body in db.execute(
-        f"SELECT rule,body FROM violation WHERE {condition} ORDER BY id", params
+        f"SELECT rule,body_json FROM violation WHERE {condition} ORDER BY id", params
     ):
         row = json.loads(body)
         paths = _sites(row)
@@ -198,15 +198,12 @@ def _checks(
     allowed = question_kinds(question) if question else ()
     kinds: dict[str, str] = {}
     counts: Counter[str] = Counter()
-    if has_table(db, "rule_verdict"):
-        for key, kind, status in db.execute(
-            "SELECT id,json_extract(body,'$.kind'),json_extract(body,'$.status') FROM rule_verdict"
-        ):
-            if (rule and key != rule) or (question and kind not in allowed):
-                continue
-            kinds[key] = kind
-            if status:
-                counts[status] += 1
+    for key, kind, status in db.execute("SELECT id,kind,status FROM rule_verdict"):
+        if (rule and key != rule) or (question and kind not in allowed):
+            continue
+        kinds[key] = kind
+        if status:
+            counts[status] += 1
     return kinds, dict(counts)
 
 
@@ -353,7 +350,11 @@ def read_engineering_review(
         return unavailable | {"reason": ranking}
     total = len(ranking.items)
     # Pinned clients can open a replacement under the same file name.
-    identity = tuple(db.execute("SELECT revision,source,contract FROM snapshot").fetchone())
+    identity = tuple(
+        db.execute(
+            "SELECT built_at_head,evidence_key,decision_key FROM snapshot_meta WHERE complete=1"
+        ).fetchone()
+    )
     scope = cursor_scope(snapshot, "engineering_review", identity, *selection)
     start = parse_cursor(cursor, scope, total, "engineering review")
     # Keep mutable replies and source lookups confined to this page.

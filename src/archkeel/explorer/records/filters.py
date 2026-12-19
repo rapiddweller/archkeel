@@ -18,10 +18,10 @@ def hide_test_paths(db: sqlite3.Connection) -> int:
     """Scope one read connection before grouping, counting or paging its evidence."""
     hidden = [
         key
-        for key, path in db.execute(
-            "SELECT id,json_extract(body,'$.path') FROM main.element WHERE kind='module'"
+        for key, path, is_test in db.execute(
+            "SELECT id, path, is_test FROM main.element WHERE kind='module'"
         )
-        if path and discovery_test_path(PurePosixPath(path))
+        if is_test or (path and discovery_test_path(PurePosixPath(path)))
     ]
     if not hidden:
         return 0

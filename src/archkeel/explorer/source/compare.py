@@ -15,8 +15,13 @@ from enum import StrEnum
 from pathlib import Path
 
 from ..records.locations import Row
-from .call_paths import _declarations, inventory
-from .files import read_snapshot_bytes
+from .call_evidence import (
+    ALL_ELEMENTS_CTE,
+    ALL_RELATIONS_CTE,
+    code_relation_evidence,
+    declaration_locations,
+)
+from .call_paths import inventory
 
 _MODULE = "module"
 
@@ -25,36 +30,6 @@ class _ChangeKind(StrEnum):
     NODE = "node"
     EDGE = "edge"
     GAP = "gap"
-
-
-def store_definition_digests(
-    db: sqlite3.Connection, root: Path, digests: Mapping[str, str]
-) -> None:
-    """Preserve body identity after a staged Git tree is released, without storing text."""
-    db.execute("CREATE TABLE code_body(id TEXT PRIMARY KEY, digest TEXT)")
-    ranges: dict[str, list[tuple[str, int, int]]] = defaultdict(list)
-    for symbol in _declarations(db, set(digests)):
-        ranges[symbol.path].append((symbol.key, symbol.start, symbol.end))
-    # A multi-location declaration cannot be identified by one of its spans.
-    multiple = {
-        key
-        for (key,) in db.execute(
-            "SELECT id FROM element WHERE json_array_length(body,'$.declaration_evidence')>1"
-        )
-    }
-    for path, spans in ranges.items():
-        spans = [span for span in spans if span[0] not in multiple]
-        if not spans:
-            continue
-        data = read_snapshot_bytes(root, path, digests[path])
-        if data is None:
-            continue
-        lines = data.split(b"\n")
-        for key, start, end in spans:
-            if not 1 <= start <= end <= len(lines):
-                raise ValueError("definition outside measured source")
-            value = hashlib.sha256(b"\n".join(lines[start - 1 : end])).hexdigest()
-            db.execute("INSERT INTO code_body VALUES(?,?)", (key, value))
 
 
 @dataclass(frozen=True, order=True)
@@ -98,40 +73,58 @@ def _graph(db: sqlite3.Connection) -> _Graph:
     nodes: dict[_Identity, list[Row]] = defaultdict(list)
     edges: dict[tuple[_Identity, str, _Identity], list[Row]] = defaultdict(list)
     unlocated = 0
-    for key, kind, name, raw, digest in db.execute(
-        "SELECT e.id,e.kind,e.name,e.body,b.digest FROM element e LEFT JOIN code_body b "
-        "ON b.id=e.id WHERE e.id GLOB 'definition[:@]*' OR e.kind='module' ORDER BY e.id"
+    for key, kind, name, part, language, path, is_test, loc_path, loc_line, loc_end, loc_ref, raw, digest in db.execute(
+        f"WITH {ALL_ELEMENTS_CTE} "
+        "SELECT e.id, e.kind, e.name, e.part, e.language, e.path, e.is_test, "
+        "e.loc_path, e.loc_line, e.loc_end_line, e.loc_ref, e.body, b.digest "
+        "FROM all_el e LEFT JOIN code.code_body b ON b.id=e.id "
+        "WHERE e.id GLOB 'definition[:@]*' OR e.kind='module' ORDER BY e.id"
     ):
-        body = json.loads(raw)
-        places = body.get("declaration_evidence") if kind != _MODULE else [body]
+        body = json.loads(raw) if raw else {}
+        if kind != _MODULE:
+            places = declaration_locations(loc_path, loc_line, loc_end, loc_ref, part, body)
+        else:
+            places = [{"path": path, "line": loc_line}] if path else []
         if not places or len(places) != 1 or not places[0].get("path"):
             unlocated += 1
             continue
         place = places[0]
         identity = _Identity(
-            kind, body.get("part") or "", place["path"], name, body.get("language") or ""
+            str(kind), str(part or ""), str(place["path"]), str(name), str(language or "")
         )
-        ids[key] = identity
+        ids[str(key)] = identity
         nodes[identity].append(
-            {"id": key, "line": place.get("line"), "digest": digest, "is_test": body.get("is_test")}
+            {
+                "id": str(key),
+                "line": place.get("line"),
+                "digest": digest,
+                "is_test": bool(is_test) if is_test is not None else body.get("is_test"),
+            }
         )
     open_sources: set[_Identity] = set()
     unbound = 0
-    for source, target, kind, raw in db.execute(
-        "SELECT source,target,kind,body FROM relation WHERE kind IN ('call','import_site')"
-    ):
+    rel_rows = db.execute(
+        f"WITH {ALL_RELATIONS_CTE} "
+        "SELECT id, source, target, kind, resolution, body FROM all_rel "
+        "WHERE kind IN ('call','import_site')"
+    ).fetchall()
+    ev_by_rel = code_relation_evidence(
+        db,
+        [str(rel_id) for rel_id, src, dst, _, _, _ in rel_rows if src in ids and dst in ids],
+    )
+    for rel_id, source, target, kind, resolution, raw in rel_rows:
         if source not in ids or target not in ids:
             unbound += 1
             if source in ids:
                 open_sources.add(ids[source])
             continue
-        data = json.loads(raw)
+        data = json.loads(raw) if raw else {}
         connector = data.get("connector", {})
         relation = connector.get("kind", kind)
-        site = (data.get("evidence") or [{}])[0]
+        site = (ev_by_rel.get(str(rel_id)) or [{}])[0]
         edges[ids[source], relation, ids[target]].append(
             {
-                "resolution": data.get("resolution"),
+                "resolution": resolution,
                 "binding": data.get("binding", connector.get("binding")),
                 "symbol": data.get("symbol"),
                 "reference": site.get("reference"),
@@ -141,15 +134,15 @@ def _graph(db: sqlite3.Connection) -> _Graph:
     gaps = {
         (part or "", path or "", kind or "", reason or ""): count
         for part, path, kind, reason, count in db.execute(
-            "SELECT part,path,json_extract(body,'$.kind'),json_extract(body,'$.reason'),count(*) "
-            "FROM code_file_gap GROUP BY 1,2,3,4"
+            "SELECT part, path, kind, reason, count(*) "
+            "FROM code.code_file_gap GROUP BY 1,2,3,4"
         )
     }
     incomplete = {(part, path) for part, path, _, _ in gaps}
     incomplete.update(
         (part or "", path)
         for part, path in db.execute(
-            "SELECT part,path FROM code_file WHERE status IN ('unknown','missing','unsupported')"
+            "SELECT part, path FROM code.code_file WHERE status IN ('unknown','missing','unsupported')"
         )
     )
     return _Graph(nodes, edges, gaps, unbound, open_sources, incomplete, unlocated)

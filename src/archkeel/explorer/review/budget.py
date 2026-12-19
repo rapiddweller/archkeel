@@ -335,8 +335,27 @@ def load_access_conformance(
             unresolved += " AND source_component=?"
             params.append(consumer)
         where = f"({where}) OR ({unresolved})"
-    rows = db.execute(f"SELECT body FROM access_conformance WHERE {where}", params)
-    return [json.loads(raw) for (raw,) in rows]
+    rows = db.execute(
+        "SELECT rule, source_component, target_component, verdict, fact_id, "
+        "observed_binding, contract_declaration, granted_operation, reason, evidence_json "
+        f"FROM access_conformance WHERE {where}",
+        params,
+    )
+    return [
+        {
+            "rule": rule,
+            "source_component": src,
+            "target_component": dst,
+            "verdict": verdict,
+            "fact_id": fact_id,
+            "observed_binding": binding,
+            "contract_declaration": declaration,
+            "granted_operation": granted_op,
+            "reason": reason,
+            "evidence": json.loads(ev_json or "[]"),
+        }
+        for rule, src, dst, verdict, fact_id, binding, declaration, granted_op, reason, ev_json in rows
+    ]
 
 
 def build_access_conformance_index(rows: list[Row]) -> AccessConformanceIndex:

@@ -13,12 +13,14 @@ from .hierarchy import (
 )
 from .layers import layer_cards, scope_order
 from .nodes import (
+    ELEMENT_COLS,
+    ELEMENT_FROM,
     MapLayout,
     MapNode,
     MapView,
     StructuralKind,
     display_group,
-    map_node,
+    map_node_row,
     structural_kind,
 )
 
@@ -55,44 +57,46 @@ def map_layout(
         base = (
             "WITH RECURSIVE scope(id) AS (SELECT ? UNION SELECT element.id FROM element "
             "JOIN scope ON element.parent=scope.id WHERE element.kind='component') "
-            "SELECT id,body FROM element WHERE kind='module' AND parent IN (SELECT id FROM scope)"
+            "SELECT id FROM element WHERE kind='module' AND parent IN (SELECT id FROM scope)"
         )
         module_total = db.execute("SELECT count(*) FROM (" + base + ")", params).fetchone()[0]
         if (parent == "system" or module_total > 36) and db.execute(
             "SELECT 1 FROM element WHERE parent=? AND kind='component' LIMIT 1", params
         ).fetchone():
-            base = "SELECT id,body FROM element WHERE parent=? AND kind IN ('component','module')"
+            base = "SELECT id FROM element WHERE parent=? AND kind IN ('component','module')"
             overview = True
     elif layer_scope:
         _, owner, layer = scope_id(db, parent)
-        base = (
-            "SELECT id,body FROM element WHERE parent=? AND kind='component' "
-            "AND json_extract(body,'$.layer')=?"
-        )
+        base = "SELECT id FROM element WHERE parent=? AND kind='component' AND layer=?"
         params = (owner, layer)
     else:
         if parent == "system":
-            # Progressive disclosure: when architecture parts or components exist at system scope,
-            # show only top-level containers rather than leaking unassigned leaf modules.
             if has_parts:
-                base = "SELECT id,body FROM element WHERE parent=? AND kind IN ('part','component')"
+                base = "SELECT id FROM element WHERE parent=? AND kind IN ('part','component')"
             elif db.execute(
                 "SELECT 1 FROM element WHERE parent='system' AND kind='component' LIMIT 1"
             ).fetchone():
-                base = "SELECT id,body FROM element WHERE parent=? AND kind='component'"
+                base = "SELECT id FROM element WHERE parent=? AND kind='component'"
             else:
-                base = "SELECT id,body FROM element WHERE parent=? AND kind='module'"
+                base = "SELECT id FROM element WHERE parent=? AND kind='module'"
         elif scope is not None and scope_kind is StructuralKind.PART:
-            base = "SELECT id,body FROM element WHERE parent=? AND kind='component'"
+            base = "SELECT id FROM element WHERE parent=? AND kind='component'"
         elif view is not MapView.CONTENTS and (
             scope is None or scope_kind is StructuralKind.COMPONENT
         ):
-            base = "SELECT id,body FROM element WHERE parent=? AND kind='component'"
+            base = "SELECT id FROM element WHERE parent=? AND kind='component'"
             if not db.execute(base + " LIMIT 1", params).fetchone():
-                base = "SELECT id,body FROM element WHERE parent=? AND kind='module'"
+                base = "SELECT id FROM element WHERE parent=? AND kind='module'"
         else:
-            base = "SELECT id,body FROM element WHERE parent=?"
-    items = [map_node(row[1]) for row in db.execute(base + " ORDER BY id", params)]
+            base = "SELECT id FROM element WHERE parent=?"
+    items = [
+        map_node_row(row)
+        for row in db.execute(
+            f"SELECT {ELEMENT_COLS} FROM ({base}) s JOIN element e ON e.id=s.id "
+            "LEFT JOIN location l ON l.loc_id=e.source_loc_id ORDER BY e.id",
+            params,
+        )
+    ]
     aliases: list[tuple[str, str]] = []
     if layer_scope:
         order = scope_order(db, owner, orders)
@@ -126,7 +130,7 @@ def _dense_multi_package_component(db: sqlite3.Connection, parent: str) -> bool:
     ).fetchone():
         return False
     rows = db.execute(
-        "SELECT json_extract(body,'$.path') FROM element WHERE parent=? AND kind='module'",
+        "SELECT path FROM element WHERE parent=? AND kind='module'",
         (parent,),
     ).fetchall()
     if len(rows) <= 20:
