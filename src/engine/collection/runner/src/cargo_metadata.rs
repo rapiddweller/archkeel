@@ -115,6 +115,12 @@ impl CargoMetadata {
         let (mut workspaces, mut seen_roots, mut manifest_rels) =
             (Vec::new(), BTreeSet::new(), BTreeSet::new());
         for manifest in &manifests {
+            if manifest
+                .strip_prefix(&real_root)
+                .is_ok_and(|rel| manifest_rels.contains(&slash(rel)))
+            {
+                continue;
+            }
             let cached = match self.read(manifest, Some(&real_root)) {
                 Ok(cached) => cached,
                 Err(error) => return unavailable_with_configs(root, &real_root, scan_roots, error),
@@ -392,9 +398,8 @@ fn root_manifests(real_root: &Path, scan_roots: &[String]) -> BTreeSet<PathBuf> 
         if let Some(canon) = nearest_manifest(real_root, start).and_then(|m| m.canonicalize().ok())
         {
             manifests.insert(canon);
-        } else {
-            collect_nested_manifests(&base, &mut manifests);
         }
+        collect_nested_manifests(&base, &mut manifests);
     }
     manifests
 }

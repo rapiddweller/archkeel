@@ -216,3 +216,45 @@ fn nearest_manifest_stops_at_repository_and_finds_nested_manifest() {
     fs::remove_file(root.join("Cargo.toml")).unwrap();
     assert_eq!(nearest_manifest(&root, &nested), None);
 }
+
+#[test]
+fn scan_root_with_manifest_also_discovers_nested_workspaces() -> Result<(), &'static str> {
+    let repo = scratch("nested-cargo-workspaces");
+    fs::write(
+        repo.join("Cargo.toml"),
+        "[workspace]\nmembers = ['member']\nexclude = ['independent']\n",
+    )
+    .unwrap();
+    for name in ["member", "independent"] {
+        let dir = repo.join(name);
+        fs::create_dir_all(dir.join("src")).unwrap();
+        fs::write(dir.join("src/lib.rs"), "").unwrap();
+        let workspace = if name == "independent" {
+            "[workspace]"
+        } else {
+            ""
+        };
+        fs::write(
+            dir.join("Cargo.toml"),
+            format!("[package]\nname='{name}'\nversion='0.1.0'\n{workspace}\n"),
+        )
+        .unwrap();
+    }
+    let root = Root::of(repo.to_str().unwrap()).unwrap();
+    let mut cargo = CargoMetadata::new();
+    let CargoMetadataState::Available(snapshot) =
+        cargo.snapshot_for_roots(&root, &[".".to_owned()])
+    else {
+        return Err("both workspaces must be available");
+    };
+    assert_eq!(snapshot.workspaces.len(), 2);
+    let names: BTreeSet<_> = snapshot
+        .workspaces
+        .iter()
+        .flat_map(|workspace| &workspace.packages)
+        .map(|p| p.name.as_str())
+        .collect();
+    assert_eq!(names, BTreeSet::from(["independent", "member"]));
+    assert_eq!(cargo.answers.len(), 2, "do not query a known member again");
+    Ok(())
+}
