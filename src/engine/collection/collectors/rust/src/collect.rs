@@ -58,10 +58,7 @@ pub(crate) fn collect_with(
     mut members: Option<Result<WorkspaceMembers, String>>,
     announce: impl FnOnce(&mut SourceTree, &[String]) -> Announced,
 ) -> Collected {
-    let mut provenance = provenance;
-    if let CargoMetadataState::Available(snapshot) = &request.resolver.cargo_metadata {
-        provenance.runtime.target_description = snapshot.cargo_version.clone();
-    }
+    let provenance = provenance.with_cargo_metadata(&request.resolver.cargo_metadata);
     let Listed {
         mut source,
         mut builder,

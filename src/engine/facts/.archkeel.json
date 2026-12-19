@@ -5202,6 +5202,7 @@
       "kind": "record",
       "name": "Provenance",
       "binding": "native.archkeel_facts.envelope:Provenance",
+      "methods": [{"name": "with_cargo_metadata"}],
       "projection": ["Adapter", "Profile", "Runtime"]
     },
     {
