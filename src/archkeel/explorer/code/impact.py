@@ -141,6 +141,7 @@ class _CodeAnalysis:
         self._cache = cache
         self._comparison: dict[str, tuple[str, str, Path, Path]] = {}
         self._active: tuple[SnapshotIdentity, Path, Path] | None = None
+        self._issued: dict[str, tuple[Path, Path] | None] = {}
         self._lease = ExitStack()
 
     def close(self) -> None:
@@ -216,6 +217,7 @@ class _CodeAnalysis:
             previous = self._lease
             self._lease = lease.pop_all()
             self._active = built, base_path, code_path
+            self._issue(base_path, code_path)
             previous.close()
             if include_checked_at:
                 _, checked_at = self._identity(cached=True)
@@ -286,16 +288,19 @@ class _CodeAnalysis:
             if start is not None and start != self._identity()[0]:
                 raise ValueError("worktree changed during the comparison")
 
+    def _issue(self, base_path: Path, code_path: Path) -> None:
+        handle = base_path.stem
+        pair = base_path, code_path
+        if handle not in self._issued:
+            self._issued[handle] = pair
+        elif self._issued[handle] != pair:
+            self._issued[handle] = None
+
     def _bound(self, handle: str) -> tuple[Path, Path]:
-        # Only snapshots issued in this connection, never a path supplied by a client.
-        for candidate in self._cache.glob("*/*.sqlite3"):
-            if "--code-" in candidate.name:
-                continue
-            if candidate.stem == handle:
-                code_matches = sorted(candidate.parent.glob("*--code-*.sqlite3"))
-                if code_matches:
-                    return candidate, code_matches[0]
-        raise ValueError("unknown or expired code snapshot")
+        pair = self._issued.get(handle)
+        if pair is None or not all(path.is_file() for path in pair):
+            raise ValueError("unknown or expired code snapshot")
+        return pair
 
     def compare_graphs(
         self,

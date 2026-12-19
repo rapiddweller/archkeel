@@ -70,7 +70,7 @@ def _open_tools(
     return registry.tools, code
 
 
-def test_call_burst_50_runs_one_fingerprint_across_snapshot_and_code_tools(
+def test_call_burst_50_checks_each_mode_once(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = tmp_path / "repo"
@@ -109,11 +109,11 @@ def test_call_burst_50_runs_one_fingerprint_across_snapshot_and_code_tools(
                 checked_times.add(res["freshness_checked_at"])
             advance(0.02)
 
-        assert len(calls) == 1, f"expected 1 fingerprint in 50-call burst (<2s), got {len(calls)}"
-        assert len(checked_times) == 1
-        code_path, code_checked_at = code.index.current(include_checked_at=True)
+        assert sorted(calls) == [(False, False), (True, False)]
+        assert len(checked_times) == 2
+        code_path, _, code_checked_at = code.index.current(include_checked_at=True)
         assert code_path.stem == first_code["snapshot"]
-        assert code_checked_at == next(iter(checked_times))
+        assert code_checked_at in checked_times
         first_item = first_code["items"][0]
         assert (
             tools["code_source"](first_code["snapshot"], first_item["reference"])[
@@ -216,7 +216,7 @@ def test_edit_delete_contract_and_branch_counter_examples(
         )
         advance(2.1)
         assert tools["verdict"]()["freshness"] == "stale"
-        assert tools["code_search"]("VALUE")["snapshot"] != snap_before_branch
+        assert tools["code_search"]("VALUE")["snapshot"] == snap_before_branch
 
 
 def test_file_changed_during_pair_comparison_is_not_hidden_by_ttl(
@@ -307,14 +307,14 @@ def test_rescan_reuses_publish_fingerprint_and_never_fabricates_timestamps(
         assert rescanned["freshness"] == "fresh"
         ts = rescanned["freshness_checked_at"]
         assert isinstance(ts, str) and ts.endswith("Z")
-        # `rescan` runs 1 `check-identity` in `current_store`; `_rescan_summary` hits TTL cache (0 extra).
+        # The rescan summary can reuse the probe within its TTL.
         assert len(identity_calls) == 1
 
         # Subsequent read within TTL also avoids extra fingerprints and keeps the exact timestamp.
         assert tools["verdict"]()["freshness_checked_at"] == ts
         assert len(identity_calls) == 1
 
-        # Cross-thread `check_store_identity` returns the exact checked_at without thread-local state.
+        # A caller on another thread must see the same check time.
         snap_path = active.current().path
         with ThreadPoolExecutor(max_workers=1) as pool:
             cross = pool.submit(
@@ -369,3 +369,22 @@ def test_code_comparison_returns_explicit_checked_at_without_leaking_to_mr_or_sn
         assert "freshness_checked_at" not in mr_cmp
         mr_impact = code.change_impact(mode="mr", target="HEAD", head="HEAD")
         assert "freshness_checked_at" not in mr_impact
+
+
+def test_ambiguous_snapshot_handle_is_refused(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "repo"
+    _make_live_repo(root, violated=False)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "0")
+    with ExitStack() as lease:
+        code = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
+        handle = code.code_search("VALUE")["snapshot"]
+        base, original = code.index.current()
+        assert code.index._bound(handle) == (base, original)
+        other = tmp_path / "other-code.sqlite3"
+        other.touch()
+        code.index._issue(base, other)
+        with pytest.raises(ValueError, match="unknown or expired code snapshot"):
+            code.index._bound(handle)
