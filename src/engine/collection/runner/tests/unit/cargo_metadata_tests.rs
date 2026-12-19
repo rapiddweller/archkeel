@@ -85,7 +85,7 @@ fn failed_version_keeps_workspace_without_claiming_a_version() -> Result<(), &'s
         ..Default::default()
     };
     let CargoMetadataState::Available(snapshot) =
-        cargo.snapshot_for_roots(&root, &[".".to_owned()])
+        cargo.snapshot_for_roots(&root, &[".".to_owned()], &[])
     else {
         return Err("successful metadata must remain available");
     };
@@ -158,7 +158,7 @@ fn malformed_manifest_reports_cargo_version_and_stderr() {
     fs::write(repo.join("Cargo.toml"), "[package\n").unwrap();
     let root = Root::of(repo.to_str().unwrap()).unwrap();
     let mut cargo = CargoMetadata::new();
-    let state = cargo.snapshot_for_roots(&root, &[".".to_owned()]);
+    let state = cargo.snapshot_for_roots(&root, &[".".to_owned()], &[]);
     assert!(
         matches!(state, CargoMetadataState::Unavailable { .. }),
         "expected Unavailable for malformed manifest, got {state:?}"
@@ -218,6 +218,38 @@ fn nearest_manifest_stops_at_repository_and_finds_nested_manifest() {
 }
 
 #[test]
+fn ignored_manifest_cannot_disable_a_project_but_an_admitted_error_must() -> Result<(), &'static str>
+{
+    let repo = scratch("cargo-inventory");
+    fs::write(repo.join("Cargo.toml"), "[workspace]\n").unwrap();
+    fs::write(repo.join(".gitignore"), "scratch/\n").unwrap();
+    crate::tests::commit(&repo);
+    fs::create_dir(repo.join("scratch")).unwrap();
+    fs::write(repo.join("scratch/Cargo.toml"), "[package\n").unwrap();
+    let root = Root::of(repo.to_str().unwrap()).unwrap();
+    let roots = [".".to_owned()];
+    let mut cargo = CargoMetadata::new();
+    let CargoMetadataState::Available(snapshot) = cargo.snapshot_for_roots(&root, &roots, &[])
+    else {
+        return Err("ignored manifest disabled the project");
+    };
+    assert_eq!(snapshot.workspaces.len(), 1);
+    assert_eq!(cargo.answers.len(), 1);
+
+    fs::write(repo.join(".gitignore"), "").unwrap();
+    let excluded = ["scratch".to_owned()];
+    assert_eq!(
+        CargoMetadata::new().snapshot_for_roots(&root, &roots, &excluded),
+        CargoMetadataState::Available(snapshot)
+    );
+    assert!(matches!(
+        CargoMetadata::new().snapshot_for_roots(&root, &roots, &[]),
+        CargoMetadataState::Unavailable { cause, .. } if cause.contains("scratch")
+    ));
+    Ok(())
+}
+
+#[test]
 fn scan_root_with_manifest_also_discovers_nested_workspaces() -> Result<(), &'static str> {
     let repo = scratch("nested-cargo-workspaces");
     fs::write(
@@ -240,10 +272,11 @@ fn scan_root_with_manifest_also_discovers_nested_workspaces() -> Result<(), &'st
         )
         .unwrap();
     }
+    crate::tests::commit(&repo);
     let root = Root::of(repo.to_str().unwrap()).unwrap();
     let mut cargo = CargoMetadata::new();
     let CargoMetadataState::Available(snapshot) =
-        cargo.snapshot_for_roots(&root, &[".".to_owned()])
+        cargo.snapshot_for_roots(&root, &[".".to_owned()], &[])
     else {
         return Err("both workspaces must be available");
     };

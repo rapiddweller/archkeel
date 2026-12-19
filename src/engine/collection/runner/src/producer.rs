@@ -107,7 +107,7 @@ impl Plan {
         Ready {
             rust: self
                 .rust
-                .map(|plan| plan.prepare(root, &config.roots, config.exclude_test_sources, cargo)),
+                .map(|plan| plan.prepare(root, config, &self.excluded, cargo)),
             typescript: self.typescript,
             excluded: self.excluded,
             manifest: self.manifest,

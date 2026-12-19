@@ -30,7 +30,7 @@ fn code(root: &Path, receipts: Option<&CompilerReceipts>, metadata: &mut CargoMe
     let (members, _) =
         crate::rustc_facts_members::for_scan(root, &roots, true, false, metadata).unwrap();
     let repo_root = crate::repository::Root::of(root.to_str().unwrap()).unwrap();
-    let cargo_metadata = metadata.snapshot_for_roots(&repo_root, &roots);
+    let cargo_metadata = metadata.snapshot_for_roots(&repo_root, &roots, &[]);
     let request = RustRequest {
         protocol_version: Version::V17,
         source: SourceInput {

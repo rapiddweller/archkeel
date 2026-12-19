@@ -160,7 +160,8 @@ pub(crate) fn collect(profile: Profile, request: &[u8]) -> Result<Ingested, Refu
     if let archkeel_facts::request::Resolver::Rust(ref mut settings) = request.resolver {
         if let Ok(repo_root) = crate::repository::Root::of(&request.source.root) {
             let mut cargo = crate::cargo_metadata::CargoMetadata::new();
-            settings.cargo_metadata = cargo.snapshot_for_roots(&repo_root, &request.scope.roots);
+            settings.cargo_metadata =
+                cargo.snapshot_for_roots(&repo_root, &request.scope.roots, &[]);
         }
     }
     let root = request.source.root.clone();
@@ -237,7 +238,8 @@ pub(crate) fn reply_of(profile: Profile, request: &[u8]) -> Result<Reply, String
     if let archkeel_facts::request::Resolver::Rust(ref mut settings) = request.resolver {
         if let Ok(repo_root) = crate::repository::Root::of(&request.source.root) {
             let mut cargo = crate::cargo_metadata::CargoMetadata::new();
-            settings.cargo_metadata = cargo.snapshot_for_roots(&repo_root, &request.scope.roots);
+            settings.cargo_metadata =
+                cargo.snapshot_for_roots(&repo_root, &request.scope.roots, &[]);
         }
     }
     isolated(move || crate::producer::Ready::default().raw(profile, request, false))

@@ -36,7 +36,7 @@ fn names(found: &EntryPoints) -> Vec<(EntryKind, EntryBasis, &str)> {
 
 fn read_rust(root: &Root, files: &[(&str, &str)]) -> EntryPoints {
     let mut cargo = CargoMetadata::new();
-    let state = cargo.snapshot_for_roots(root, &[".".to_owned()]);
+    let state = cargo.snapshot_for_roots(root, &[".".to_owned()], &[]);
     read(root, None, Profile::Rust, files, Some(&state)).unwrap()
 }
 

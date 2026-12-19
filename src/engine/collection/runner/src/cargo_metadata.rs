@@ -103,12 +103,21 @@ impl CargoMetadata {
         &mut self,
         root: &Root,
         scan_roots: &[String],
+        excluded: &[String],
     ) -> CargoMetadataState {
         let real_root = root
             .path()
             .canonicalize()
             .unwrap_or_else(|_| root.path().to_owned());
-        let manifests = root_manifests(&real_root, scan_roots);
+        let manifests = match root_manifests(&real_root, scan_roots, excluded) {
+            Ok(manifests) => manifests,
+            Err(error) => {
+                return CargoMetadataState::Unavailable {
+                    cause: error.reason,
+                    next_action: "Check the Git file inventory and re-run the scan.".to_owned(),
+                }
+            }
+        };
         if manifests.is_empty() {
             return CargoMetadataState::Available(CargoMetadataSnapshot::default());
         }
@@ -123,7 +132,7 @@ impl CargoMetadata {
             }
             let cached = match self.read(manifest, Some(&real_root)) {
                 Ok(cached) => cached,
-                Err(error) => return unavailable_with_configs(root, &real_root, scan_roots, error),
+                Err(error) => return unavailable_with_configs(root, &real_root, &manifests, error),
             };
             if !seen_roots.insert(cached.workspace.root_dir.clone()) {
                 continue;
@@ -386,45 +395,51 @@ fn query_manifest_cmd(
     })
 }
 
-fn root_manifests(real_root: &Path, scan_roots: &[String]) -> BTreeSet<PathBuf> {
+fn root_manifests(
+    real_root: &Path,
+    scan_roots: &[String],
+    excluded: &[String],
+) -> Result<BTreeSet<PathBuf>, crate::refusal::Refusal> {
     let mut manifests = BTreeSet::new();
-    for scan_root in scan_roots {
-        let base = scan_base(real_root, scan_root);
-        let start = if base.is_file() {
-            base.parent().unwrap_or(&base)
-        } else {
-            &base
-        };
-        if let Some(canon) = nearest_manifest(real_root, start).and_then(|m| m.canonicalize().ok())
-        {
-            manifests.insert(canon);
+    let roots: Vec<_> = scan_roots.iter().map(|r| real_root.join(r)).collect();
+    for base in &roots {
+        if let Some(path) = nearest_manifest(real_root, base).and_then(|m| m.canonicalize().ok()) {
+            manifests.insert(path);
         }
-        collect_nested_manifests(&base, &mut manifests);
     }
-    manifests
-}
-
-fn scan_base(real_root: &Path, scan_root: &str) -> PathBuf {
-    let trimmed = scan_root.trim_end_matches('/');
-    if trimmed.is_empty() || trimmed == "." {
-        real_root.to_owned()
-    } else {
-        real_root.join(trimmed)
+    // A standalone collector oracle can receive an unpacked snapshot without Git.
+    #[cfg(any(test, feature = "oracle"))]
+    if crate::git::root(real_root).is_err() {
+        for base in &roots {
+            collect_nested_manifests(base, &mut manifests);
+        }
+        return Ok(manifests);
     }
+    for path in crate::git::project_manifests(real_root, &["**/Cargo.toml".to_owned()])? {
+        let rel = Path::new(&path);
+        if excluded.iter().any(|dir| rel.starts_with(dir)) {
+            continue;
+        }
+        let file = real_root.join(rel);
+        let in_scope = roots.iter().any(|base| {
+            file.strip_prefix(base)
+                .is_ok_and(|suffix| !suffix.iter().any(ignored_directory))
+        });
+        if in_scope && file.is_file() && file.canonicalize().is_ok_and(|real| real == file) {
+            manifests.insert(file);
+        }
+    }
+    Ok(manifests)
 }
 
 fn unavailable_with_configs(
     root: &Root,
     real_root: &Path,
-    scan_roots: &[String],
+    manifests: &BTreeSet<PathBuf>,
     error: &CargoMetadataError,
 ) -> CargoMetadataState {
-    let mut manifests = BTreeSet::new();
-    for scan_root in scan_roots {
-        collect_nested_manifests(&scan_base(real_root, scan_root), &mut manifests);
-    }
     let rels: Vec<String> = manifests
-        .into_iter()
+        .iter()
         .filter_map(|p| p.strip_prefix(real_root).ok().map(slash))
         .collect();
     let mut cause = error.cause.clone();
@@ -447,36 +462,31 @@ fn join_rel(dir: &str, name: &str) -> String {
 }
 
 pub(crate) fn nearest_manifest(repo_root: &Path, start: &Path) -> Option<PathBuf> {
-    let mut dir = start.to_owned();
-    loop {
-        let manifest = dir.join("Cargo.toml");
-        if manifest.is_file() {
-            return Some(manifest);
-        }
-        if dir == repo_root || !dir.pop() {
-            return None;
-        }
-    }
+    start
+        .ancestors()
+        .take_while(|dir| dir.starts_with(repo_root))
+        .map(|dir| dir.join("Cargo.toml"))
+        .find(|path| path.is_file())
 }
 
+fn ignored_directory(name: &std::ffi::OsStr) -> bool {
+    matches!(
+        name.to_str(),
+        Some(".git" | "target" | "node_modules" | ".venv" | "venv" | "dist")
+    )
+}
+
+#[cfg(any(test, feature = "oracle"))]
 fn collect_nested_manifests(dir: &Path, out: &mut BTreeSet<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
     for entry in entries.flatten() {
         let Ok(ft) = entry.file_type() else { continue };
-        if ft.is_dir() {
-            let name = entry.file_name();
-            if !matches!(
-                name.to_string_lossy().as_ref(),
-                ".git" | "target" | "node_modules" | ".venv" | "venv" | "dist"
-            ) {
-                collect_nested_manifests(&entry.path(), out);
-            }
+        if ft.is_dir() && !ignored_directory(&entry.file_name()) {
+            collect_nested_manifests(&entry.path(), out);
         } else if ft.is_file() && entry.file_name() == "Cargo.toml" {
-            if let Ok(canon) = entry.path().canonicalize() {
-                out.insert(canon);
-            }
+            out.insert(entry.path());
         }
     }
 }

@@ -154,7 +154,7 @@ fn virtual_workspace_root_patch_is_scanned_by_snapshot_for_roots() {
     fs::write(dir.join("app/src/lib.rs"), "").unwrap();
     let root = Root::of(dir.to_str().unwrap()).unwrap();
     let mut cargo = CargoMetadata::new();
-    let state = cargo.snapshot_for_roots(&root, &["app".to_owned()]);
+    let state = cargo.snapshot_for_roots(&root, &["app".to_owned()], &[]);
     assert!(
         matches!(
             state,

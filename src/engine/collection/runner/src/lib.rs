@@ -479,7 +479,7 @@ pub fn oracle_encoded_reply(
     if let Ok(repo_root) = repository::Root::of(&request.source.root) {
         let mut cargo = cargo_metadata::CargoMetadata::new();
         request.resolver.cargo_metadata =
-            cargo.snapshot_for_roots(&repo_root, &request.scope.roots);
+            cargo.snapshot_for_roots(&repo_root, &request.scope.roots, &[]);
     }
     archkeel_rust_collector::encoded_reply(request, archkeel_rust_collector::provenance(), version)
 }

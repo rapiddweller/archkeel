@@ -190,7 +190,8 @@ symbol of a code index or `source_call_limitations`.
 
 ### Behavior changes
 
-1. **Effective Rust edition (#2896).** `manifest::read` resolves `Edition` (`2015`, `2018`,
+1. **Effective Rust edition (#2896), superseded by [AD-4445](ad-4445-select-nested-cargo-manifests-from-git.md).**
+   `manifest::read` resolved `Edition` (`2015`, `2018`,
    `2021`, `2024`, `Unknown`) once. An omitted `package.edition` selects `2015`. Only
    `edition.workspace = true` inherits `workspace.package.edition`. Unsupported or missing
    inherited years emit a manifest problem (`Unknown`), stop `modules/walk.rs` with `Unknown`, and

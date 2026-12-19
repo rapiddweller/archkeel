@@ -259,15 +259,9 @@ pub(super) fn discovery_projects(
         .flat_map(|d| d.manifests)
         .map(|name| format!("**/{name}"))
         .collect();
-    let listing = crate::git::files(root.path(), &paths, &[])
-        .map_err(|why| refused("config", format!("cannot list project manifests: {why}")))?;
-    if !listing.status.success() || !listing.stderr.is_empty() {
-        return Err(refused("config", "cannot list project manifests with Git"));
-    }
-    let names = std::str::from_utf8(&listing.stdout)
-        .map_err(|_| refused("config", "a project manifest path is not UTF-8"))?;
+    let names = crate::git::project_manifests(root.path(), &paths)?;
     let mut dirs: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-    for path in names.split_terminator('\0') {
+    for path in names.iter().map(String::as_str) {
         let (dir, manifest) = path.rsplit_once('/').unwrap_or((".", path));
         if !dir
             .split('/')

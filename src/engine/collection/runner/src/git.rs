@@ -7,7 +7,7 @@
 //! Read `HEAD` and its ref directly, also for a linked work tree. A ref that no file proves is an
 //! error. For the dirty state and the file inventory, call the fixed Git executable without `PATH`.
 
-use crate::refusal::{Refusal, RefusalKind};
+use crate::refusal::{refused, Refusal, RefusalKind};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -128,6 +128,18 @@ pub(crate) fn files(
         .args(include.iter().map(|path| format!(":(glob){path}")))
         .args(exclude.iter().map(|path| format!(":(exclude,glob){path}")))
         .output()
+}
+
+/// The same tracked and unignored manifest paths for discovery and collection.
+pub(crate) fn project_manifests(root: &Path, paths: &[String]) -> Result<Vec<String>, Refusal> {
+    let listing = files(root, paths, &[])
+        .map_err(|why| refused("config", format!("cannot list project manifests: {why}")))?;
+    if !listing.status.success() || !listing.stderr.is_empty() {
+        return Err(refused("config", "cannot list project manifests with Git"));
+    }
+    let names = std::str::from_utf8(&listing.stdout)
+        .map_err(|_| refused("config", "a project manifest path is not UTF-8"))?;
+    Ok(names.split_terminator('\0').map(str::to_owned).collect())
 }
 
 /// The commit id of `HEAD` of the repository that holds `root`.

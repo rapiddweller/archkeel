@@ -43,7 +43,7 @@ pub(super) fn public_reply(request: &[u8]) -> archkeel_admission::Ingested {
     if let Resolver::Rust(ref mut settings) = request.resolver {
         let root = crate::repository::Root::of(&request.source.root).unwrap();
         let mut cargo = crate::cargo_metadata::CargoMetadata::new();
-        settings.cargo_metadata = cargo.snapshot_for_roots(&root, &request.scope.roots);
+        settings.cargo_metadata = cargo.snapshot_for_roots(&root, &request.scope.roots, &[]);
     }
     let request = request.rust().unwrap();
     let bytes = run::isolated(move || {

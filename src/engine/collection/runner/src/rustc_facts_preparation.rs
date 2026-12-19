@@ -132,12 +132,14 @@ impl RustPlan {
     pub(crate) fn prepare(
         self,
         root: &Root,
-        roots: &[String],
-        exclude_tests: bool,
+        config: &crate::config::Config,
+        excluded: &[String],
         metadata: &mut CargoMetadata,
     ) -> RustInputs {
+        let roots = &config.roots;
+        let exclude_tests = config.exclude_test_sources;
         let tools = rustc_facts::FactsTools::system();
-        let cargo_metadata = metadata.snapshot_for_roots(root, roots);
+        let cargo_metadata = metadata.snapshot_for_roots(root, roots, excluded);
         let receipts = (self.needed || self.build).then(|| {
             prepare_compiler_receipts(root, roots, exclude_tests, &self, &tools, metadata)
                 .unwrap_or_else(|failure| ScanReceipts {
