@@ -10,8 +10,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_facts::cargo::{
-    CargoDependencyKind, CargoEdition, CargoLockFile, CargoMetadataState, CargoPackage,
-    CargoTargetKind,
+    CargoEdition, CargoLockFile, CargoMetadataState, CargoPackage, CargoTargetKind,
 };
 use archkeel_source::paths::{join, normpath};
 use archkeel_source::SourceTree;
@@ -220,11 +219,6 @@ fn build_manifest(pkg: &CargoPackage, manifest_rel: &str) -> (Manifest, Vec<Prob
     let mut remote = BTreeSet::new();
     let mut paths = BTreeMap::new();
     for dep in &pkg.dependencies {
-        let kind = match dep.kind {
-            CargoDependencyKind::Normal => Kind::Normal,
-            CargoDependencyKind::Dev => Kind::Dev,
-            CargoDependencyKind::Build => Kind::Build,
-        };
         let written = dep.rename.as_deref().unwrap_or(&dep.name);
         let (key, package) = (ident(written), ident(&dep.name));
         let dest = dep.dir.as_deref().map(|d| {
@@ -251,7 +245,7 @@ fn build_manifest(pkg: &CargoPackage, manifest_rel: &str) -> (Manifest, Vec<Prob
         declared.push(Declared {
             key: written.to_owned(),
             package,
-            kind,
+            kind: dep.kind,
         });
     }
     let mut features: BTreeSet<String> = pkg.features.iter().cloned().collect();

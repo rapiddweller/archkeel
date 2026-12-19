@@ -56,7 +56,11 @@ impl Builder {
             let (line, excerpt) = krate.lines.find(dependency.kind, &dependency.key);
             let reference = Reference {
                 root: dependency.package.clone(),
-                path: format!("{}: {}", dependency.kind.section(), dependency.key),
+                path: format!(
+                    "{}: {}",
+                    crate::manifest_lines::section(dependency.kind),
+                    dependency.key
+                ),
                 site: Site {
                     line,
                     end_line: line,

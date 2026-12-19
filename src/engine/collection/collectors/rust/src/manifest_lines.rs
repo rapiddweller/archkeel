@@ -7,22 +7,13 @@
 
 use std::collections::BTreeMap;
 
-/// Which build of the crate a dependency belongs to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum Kind {
-    Normal,
-    Dev,
-    Build,
-}
+pub(crate) use archkeel_facts::cargo::CargoDependencyKind as Kind;
 
-impl Kind {
-    /// The name of the section as Cargo writes it.
-    pub(crate) fn section(self) -> &'static str {
-        match self {
-            Kind::Normal => "dependencies",
-            Kind::Dev => "dev-dependencies",
-            Kind::Build => "build-dependencies",
-        }
+pub(crate) fn section(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Normal => "dependencies",
+        Kind::Dev => "dev-dependencies",
+        Kind::Build => "build-dependencies",
     }
 }
 
