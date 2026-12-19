@@ -57,6 +57,7 @@ document of 1.0.0 to 1.2.0 with this kind is invalid, as for `planned` (#854).
 
 
 **Code-index amendment.** A written trait implementation method body has a source-anchored,
-private caller identity for navigation. Nested closures retain that body as their lexical parent.
+private caller identity for navigation. This also applies to an implementation inside a function.
+Nested closures retain that body as their lexical parent.
 These identities do not declare trait members, enter the Base inventory, or resolve call targets.
 Compiler evidence keeps its existing authority and ambiguous anchors remain unlinked.

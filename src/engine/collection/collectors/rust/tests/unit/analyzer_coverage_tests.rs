@@ -143,6 +143,10 @@ impl<T> Work for A<T> { fn run(&self) { helper(); let outer = || { let inner = |
 impl Work for B { fn run(&self) { helper(); } }
 trait Other { fn run(&self); }
 impl<T> Other for A<T> { fn run(&self) { helper(); } }
+fn visit() {
+    struct Inner;
+    impl Work for Inner { fn run(&self) { helper(); } }
+}
 "#;
     let files = [
         (
@@ -196,6 +200,7 @@ impl<T> Other for A<T> { fn run(&self) { helper(); } }
             (5, "<A<T> as Work>", 2),
             (6, "<B as Work>", 0),
             (8, "<A<T> as Other>", 0),
+            (11, "<Inner as Work>", 0),
         ]
     );
     let base = crate::collect::tests::run(&files, false);

@@ -70,15 +70,6 @@ impl Reader<'_, '_> {
                 body.visit_item_fn(function);
             }
             Item::Impl(_) | Item::Trait(_) if self.filter.code_index => {
-                if let Item::Impl(block) = item {
-                    super::define::trait_bodies(
-                        block,
-                        &self.scope,
-                        self.lines,
-                        self.filter,
-                        &mut self.out.trait_bodies,
-                    );
-                }
                 visit::visit_item(&mut body, item);
             }
             _ => body.visit_item(item),
@@ -124,9 +115,18 @@ impl Reader<'_, '_> {
 
     fn emit(
         &mut self,
-        body: &Body<'_>,
+        body: &Body<'_, '_>,
         inherent: Option<(&str, &syn::ImplItemFn, SelfKind, &syn::ItemImpl)>,
     ) {
+        for block in &body.trait_impls {
+            super::define::trait_bodies(
+                block,
+                &self.scope,
+                self.lines,
+                self.filter,
+                &mut self.out.trait_bodies,
+            );
+        }
         for (parent, span, is_async) in &body.closures {
             self.out.closures.push(Closure {
                 parent: parent.anchor(self.lines),
@@ -265,8 +265,9 @@ impl Written {
 }
 
 #[derive(Default)]
-struct Body<'a> {
+struct Body<'a, 'ast> {
     caller: Option<Caller>,
+    trait_impls: Vec<&'ast syn::ItemImpl>,
     closures: Vec<(Caller, Span, bool)>,
     sites: Vec<Written>,
     names: BTreeSet<String>,
@@ -277,7 +278,7 @@ struct Body<'a> {
     filter: Scope<'a>,
 }
 
-impl Body<'_> {
+impl Body<'_, '_> {
     fn excludes(&mut self, attrs: &[syn::Attribute]) -> bool {
         let excluded = self.filter.excludes(attrs);
         // A direct-call witness must replay from source alone, without Cargo's feature proof.
@@ -324,7 +325,7 @@ impl Body<'_> {
     }
 }
 
-impl<'ast> Visit<'ast> for Body<'_> {
+impl<'ast> Visit<'ast> for Body<'_, 'ast> {
     scoped_nodes!(excludes);
 
     fn visit_foreign_item(&mut self, item: &'ast syn::ForeignItem) {
@@ -333,11 +334,21 @@ impl<'ast> Visit<'ast> for Body<'_> {
         }
     }
 
+    fn visit_item_impl(&mut self, item: &'ast syn::ItemImpl) {
+        if self.filter.code_index && item.trait_.is_some() {
+            self.trait_impls.push(item);
+        }
+        visit::visit_item_impl(self, item);
+    }
+
     fn visit_impl_item(&mut self, item: &'ast ImplItem) {
         if !self.excludes(crate::attrs::impl_item_attributes(item)) {
             let enclosing = self.caller.take();
             if let ImplItem::Fn(method) = item {
-                self.caller = (self.filter.code_index && !self.deferred)
+                // A local impl owns its calls. The deferred flag still limits verification.
+                self.caller = self
+                    .filter
+                    .code_index
                     .then(|| Caller::Named(method.sig.ident.clone()));
             }
             visit::visit_impl_item(self, item);
