@@ -4,7 +4,7 @@ name: PR gate
 on:
   pull_request:
     branches: [main, "release/5.0", "ci/**"]
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
     inputs:
       base:
@@ -257,11 +257,15 @@ jobs:
       base: ${{ github.event.pull_request.base.sha || inputs.base }}
       native_tree: ${{ needs.build-core.outputs.native_tree }}
       core_artifact: ${{ needs.build-core.outputs.core_artifact }}
+      # C3: draft PRs run only the native check job inside area-checks; ready_for_review runs all.
+      draft_fast_only: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == true }}
 
   # AD-4420: the installed-wheel acceptance (CLI, Studio, MCP, browser) on the manylinux x86_64
   # wheel that this run builds from the commit under test, on Ubuntu with Chrome. GitHub often
   # assigned no macOS arm64 runner. macOS and the other platforms run in the main build (ci.yml).
   wheel-e2e:
+    # C3: draft PRs run only fast checks; ready PRs and workflow_dispatch run wheel-e2e.
+    if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft == true) }}
     uses: ./.github/workflows/native-wheels.yml
     with:
       linux_x86_64_only: true
@@ -293,8 +297,21 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
+          BUILD_CORE_RESULT: ${{ needs.build-core.result }}
+          BASE_RESULT: ${{ needs.base.result }}
+          AREA_CHECKS_RESULT: ${{ needs.area-checks.result }}
+          DRAFT_FAST_ONLY: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == true }}
         run: |
           set -euo pipefail
+          if [[ "${DRAFT_FAST_ONLY:-false}" == "true" ]]; then
+            for name_result in "build-core:${BUILD_CORE_RESULT:-}" "base:${BASE_RESULT:-}" "area-checks:${AREA_CHECKS_RESULT:-}"; do
+              name="${name_result%%:*}"
+              result="${name_result#*:}"
+              [[ "$result" == success ]] || { echo "A draft fast check did not succeed ($name): $result" >&2; exit 1; }
+            done
+            echo "Draft PR ran fast checks only (build-core, PR base checks, Native: Rust checks). Mark ready for review to run the full PR gate." >&2
+            exit 1
+          fi
           for result in $RESULTS; do
             [[ "$result" == success ]] || { echo "A check did not succeed: $result" >&2; exit 1; }
           done

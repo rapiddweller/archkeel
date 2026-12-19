@@ -12,6 +12,10 @@ on:
       core_artifact:
         type: string
         default: "prebuilt-core-gate"
+      draft_fast_only:
+        description: "Run only native Rust checks and dependency policy for draft pull requests"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -24,6 +28,8 @@ env:
 jobs:
   tests:
     name: "Tests: ${{ matrix.area }}"
+    # C3: draft PRs skip the 8 area test jobs; native keeps running below.
+    if: ${{ !inputs.draft_fast_only }}
     strategy:
       fail-fast: false
       matrix:
@@ -258,6 +264,8 @@ jobs:
 
   native-compiler:
     name: "Native: Rust tests with compiler facts"
+    # C3: draft PRs skip compiler-facts tests; ready_for_review and main run them.
+    if: ${{ !inputs.draft_fast_only }}
     runs-on: ubuntu-24.04
     # AD-3421: its own budget. The tests run the compiler facts of the core and the Rust collector on a cold runner.
     timeout-minutes: 30
