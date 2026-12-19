@@ -54,14 +54,6 @@ fn read_file(reader: &impl TreeReader, path: &str) -> Result<Option<Vec<u8>>, St
     }
 }
 
-fn read_child_dirs(reader: &impl TreeReader, dir: &str) -> Result<Vec<String>, String> {
-    match reader.child_dirs(dir) {
-        Ok(children) => Ok(children),
-        Err(ReadFailure::Escape) => Ok(Vec::new()),
-        Err(failure) => Err(format!("{dir} cannot be read: {failure:?}")),
-    }
-}
-
 fn file_exists(reader: &impl TreeReader, path: &str) -> Result<bool, String> {
     Ok(read_file(reader, path)?.is_some())
 }
@@ -77,15 +69,24 @@ fn scan_covers_dir(scan: &ScanScope, dir: &str) -> bool {
 /// `archkeel-runner` so Core never hardcodes languages or duplicates manifest rules (OD-4).
 fn standalone_project_roots(
     reader: &impl TreeReader,
+    directories: Option<&archkeel_runner::ContractDirectories>,
     dir: &str,
     id: &str,
 ) -> Result<Option<Vec<String>>, String> {
-    archkeel_runner::LanguagePrepared::standalone_project_roots(
-        dir,
-        id,
-        |path| read_file(reader, path),
-        |path| read_child_dirs(reader, path),
-    )
+    if directories.is_none() {
+        let cargo = if dir.is_empty() {
+            "Cargo.toml".to_owned()
+        } else {
+            format!("{dir}/Cargo.toml")
+        };
+        if file_exists(reader, &cargo)? {
+            return Err(format!(
+                "cannot read {cargo}: cargo metadata requires a filesystem directory"
+            ));
+        }
+        return Ok(None);
+    }
+    archkeel_runner::LanguagePrepared::standalone_project_roots(dir, id, directories)
 }
 
 fn normalize_rel(path: &str) -> &str {
@@ -156,7 +157,11 @@ fn resolve_root_standalone(
 ///
 /// # Errors
 /// A configuration or manifest that cannot be read, or an ambiguous multi-language part directory.
-pub(crate) fn parts_of(tree: &ContractTree, reader: &impl TreeReader) -> Result<Vec<Part>, String> {
+pub(crate) fn parts_of(
+    tree: &ContractTree,
+    reader: &impl TreeReader,
+    directories: Option<&archkeel_runner::ContractDirectories>,
+) -> Result<Vec<Part>, String> {
     #[cfg(test)]
     PART_DISCOVERIES.with(|count| count.set(count.get() + 1));
 
@@ -206,7 +211,8 @@ pub(crate) fn parts_of(tree: &ContractTree, reader: &impl TreeReader) -> Result<
                 .as_ref()
                 .is_some_and(|scope| scan_covers_dir(scope, dir));
         if !covered_by_ancestor
-            && standalone_project_roots(reader, dir, component.id().as_text())?.is_some()
+            && standalone_project_roots(reader, directories, dir, component.id().as_text())?
+                .is_some()
         {
             parts.push(Part {
                 id: component.id().as_text().to_owned(),
@@ -218,7 +224,8 @@ pub(crate) fn parts_of(tree: &ContractTree, reader: &impl TreeReader) -> Result<
     }
     if !root_has_toml && root_scan.is_none() {
         if let Some(root) = root_component {
-            if let Some(detected_roots) = standalone_project_roots(reader, "", root.id().as_text())?
+            if let Some(detected_roots) =
+                standalone_project_roots(reader, directories, "", root.id().as_text())?
             {
                 resolve_root_standalone(root.id().as_text(), &detected_roots, &mut parts)?;
             }

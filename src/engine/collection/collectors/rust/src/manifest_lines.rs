@@ -7,7 +7,29 @@
 
 use std::collections::BTreeMap;
 
-use crate::manifest::{Kind, DEPENDENCY_SECTIONS};
+pub(crate) use archkeel_facts::cargo::CargoDependencyKind as Kind;
+
+pub(crate) fn section(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Normal => "dependencies",
+        Kind::Dev => "dev-dependencies",
+        Kind::Build => "build-dependencies",
+    }
+}
+
+/// The sections that declare a dependency (including legacy underscore forms for line lookup).
+pub(crate) const DEPENDENCY_SECTIONS: [(&str, Kind); 5] = [
+    ("dependencies", Kind::Normal),
+    ("dev-dependencies", Kind::Dev),
+    ("dev_dependencies", Kind::Dev),
+    ("build-dependencies", Kind::Build),
+    ("build_dependencies", Kind::Build),
+];
+
+/// The name of a crate as source writes it: `-` becomes `_`.
+pub(crate) fn ident(name: &str) -> String {
+    name.replace('-', "_")
+}
 
 /// A line number (from 1) and the trimmed text of the line.
 type Cited = (i64, String);

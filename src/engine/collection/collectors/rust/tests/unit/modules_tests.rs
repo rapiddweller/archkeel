@@ -6,7 +6,6 @@
 // path as written in one module and says which module it names.
 
 use super::*;
-use crate::crates::discover;
 use crate::source::walk as list_files;
 use crate::tree::walk;
 use archkeel_source::test_tree::Tree;
@@ -25,8 +24,9 @@ fn outcome(files: &[(&str, &str)], module: &str, path: &str) -> Outcome {
 fn outcome_in(all: &[(&str, &str)], module: &str, path: &str) -> Outcome {
     let root = Tree::new(all);
     let mut source = SourceTree::new(&root.path());
-    let listed = list_files(&mut source, "").0;
-    let workspace = discover(&mut source, &listed, "ns");
+    let listed = list_files(&mut source, "", None).0;
+    let root_path = root.path();
+    let workspace = crate::test_cargo::discover(&root_path, &mut source, &listed, "ns");
     let walked = walk(&mut source, &workspace, false);
     let found = index(&workspace, &walked.modules);
     let module = walked.modules.iter().find(|m| m.module == module).unwrap();

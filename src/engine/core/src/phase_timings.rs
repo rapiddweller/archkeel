@@ -4,7 +4,12 @@
 
 //! Report scan phase times on the timing channel.
 
+use std::io::{self, Write};
 use std::time::Duration;
+
+use archkeel_runner::{PhaseClock, Scanned};
+use serde::Serialize;
+use serde_json::{json, Value};
 
 // The wall-clock seconds of the phases of one scan (#659, AD-878): `prepare` (configuration, Git
 // state, survey, inside contracts, provenance documents and compiler preparation), `collect` (the linked collector),
@@ -110,5 +115,149 @@ impl Phases {
     /// The timings line of a scan that was refused in whole or in a part: no seconds.
     pub(crate) fn refused_line() -> String {
         format!("{{\"protocol\":\"{PROTOCOL}\",\"refused\":true}}")
+    }
+}
+
+const STORE_PROTOCOL: &str = "archkeel-core-store-timings-1";
+
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum StoreLayer {
+    BaseVerification,
+    BaseDiscovery,
+    Code,
+}
+
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum StorePhase {
+    IdentityAndProbeHit,
+    IdentityAndProbeMiss,
+    VerificationFrame,
+    VerificationBreakdown,
+    DiscoveryFrame,
+    RecheckInputs,
+    ProjectStoreRows,
+    PublishStore,
+    ProbeHit,
+    ProbeMiss,
+    PrepareAndCollect,
+    PartCollection,
+    ProjectExplorer,
+    BodyDigests,
+    ReadBaseIndex,
+    PublishStoreWithInputRecheck,
+}
+
+#[derive(Serialize)]
+struct StoreWallSample {
+    protocol: &'static str,
+    layer: StoreLayer,
+    phase: StorePhase,
+    wall_seconds: f64,
+}
+
+/// Write opt-in store timing diagnostics to stderr. Keep the receipt on stdout.
+pub(crate) struct StoreTiming<'a> {
+    clock: Option<&'a PhaseClock>,
+    started: Option<Duration>,
+    layer: StoreLayer,
+}
+
+impl<'a> StoreTiming<'a> {
+    pub(crate) fn new(clock: Option<&'a PhaseClock>, layer: StoreLayer) -> Self {
+        Self {
+            clock,
+            started: clock.map(PhaseClock::now),
+            layer,
+        }
+    }
+
+    fn sample(&mut self, phase: StorePhase) -> Option<StoreWallSample> {
+        let clock = self.clock?;
+        let started = self.started?;
+        let finished = clock.now();
+        self.started = Some(finished);
+        Some(StoreWallSample {
+            protocol: STORE_PROTOCOL,
+            layer: self.layer,
+            phase,
+            wall_seconds: finished.saturating_sub(started).as_secs_f64(),
+        })
+    }
+
+    pub(crate) fn record(&mut self, phase: StorePhase) {
+        if let Some(sample) = self.sample(phase) {
+            emit(json!(sample));
+        }
+    }
+
+    pub(crate) fn part(&self, part: Option<&str>, scanned: &Scanned) {
+        if self.clock.is_some() {
+            emit(json!({
+                "protocol": STORE_PROTOCOL,
+                "layer": self.layer,
+                "phase": StorePhase::PartCollection,
+                "part": part,
+                "prepare_seconds": scanned.prepared.as_secs_f64(),
+                "producer_prepare_seconds": scanned.producer_prepared.as_secs_f64(),
+                "collect_seconds": scanned.collected.as_secs_f64(),
+                "validate_seconds": scanned.validated.as_secs_f64(),
+            }));
+        }
+    }
+
+    pub(crate) fn evaluation(&self, phases: &Phases) {
+        if self.clock.is_some() {
+            let (repository, producer) = phases.prepare_breakdown();
+            emit(json!({
+                "protocol": STORE_PROTOCOL,
+                "layer": self.layer,
+                "phase": StorePhase::VerificationBreakdown,
+                "repository_prepare_seconds": repository.as_secs_f64(),
+                "producer_prepare_seconds": producer.as_secs_f64(),
+                "collect_seconds": phases.collect.as_secs_f64(),
+                "validate_seconds": phases.validate.as_secs_f64(),
+                "evaluate_seconds": phases.evaluate.as_secs_f64(),
+                "join_seconds": phases.join.as_secs_f64(),
+                "render_seconds": phases.render.as_secs_f64(),
+            }));
+        }
+    }
+}
+
+fn emit(diagnostic: Value) {
+    // Diagnostic output must never change the outcome of publication.
+    let _ = writeln!(io::stderr().lock(), "{diagnostic}");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn disabled_store_timing_has_no_sample() {
+        let mut timing = StoreTiming::new(None, StoreLayer::Code);
+        assert!(timing.sample(StorePhase::ProbeHit).is_none());
+    }
+
+    #[test]
+    fn store_timing_samples_are_named_disjoint_intervals() {
+        let clock = PhaseClock::stepping();
+        let mut timing = StoreTiming::new(Some(&clock), StoreLayer::BaseVerification);
+        clock.now();
+        let first = json!(timing.sample(StorePhase::IdentityAndProbeMiss).unwrap());
+        assert_eq!(
+            first,
+            json!({
+                "protocol": "archkeel-core-store-timings-1",
+                "layer": "base_verification",
+                "phase": "identity_and_probe_miss",
+                "wall_seconds": 0.002,
+            })
+        );
+        let second = json!(timing.sample(StorePhase::VerificationFrame).unwrap());
+        assert_eq!(second["phase"], "verification_frame");
+        assert_eq!(second["wall_seconds"], 0.001);
     }
 }

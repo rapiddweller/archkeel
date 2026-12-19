@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from ..records.locations import Row
-from ..records.rows import ArtifactKind, declared_docs, has_table
+from ..records.rows import ArtifactKind, declared_docs
 from ..snapshot.store import SnapshotIdentity
 from ..verification.finding import is_sha256_text
 from ..verification.verdict import Freshness, snapshot_freshness
@@ -68,13 +68,12 @@ class ReviewRevision(NamedTuple):
     @classmethod
     def read(cls, db: sqlite3.Connection) -> ReviewRevision:
         """Keep missing fields unknown without loading the findings."""
-        if has_table(db, "frame") and (
-            row := db.execute(
-                "SELECT json_extract(document,'$.verification.revision.contract_revision'),"
-                "json_extract(document,'$.verification.revision.git_head'),"
-                "json_extract(document,'$.verification.mode') FROM frame"
-            ).fetchone()
-        ):
+        row = db.execute(
+            "SELECT m.contract_revision, m.built_at_head, v.mode "
+            "FROM snapshot_meta m LEFT JOIN verification_summary v ON 1=1 "
+            "WHERE m.complete=1 LIMIT 1"
+        ).fetchone()
+        if row:
             return cls(*(v if isinstance(v, str) else None for v in row))
         return cls(None, None, None)
 
@@ -93,7 +92,7 @@ def review_identity(
     """Use only the contract saved in the snapshot or its exact verified revision."""
     freshness = snapshot_freshness(db, root, current, digests)
     snap_row = db.execute(
-        "SELECT revision,contract,source FROM snapshot WHERE complete=1"
+        "SELECT built_at_head, decision_key, evidence_key FROM snapshot_meta WHERE complete=1"
     ).fetchone()
     frame_rev, frame_head, frame_mode = revision or ReviewRevision.read(db)
     verified = kind == ArtifactKind.VERIFICATION

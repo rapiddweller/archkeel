@@ -8,13 +8,11 @@ import sqlite3
 from pathlib import Path
 
 import pytest
-from studio_dataset import topology
-from test_explorer_review_drilldown import _pub
+from test_explorer_identity import _store
 
 from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.records.locations import location_reference
 from archkeel.explorer.records.pages import ANSWER_BYTES
-from archkeel.explorer.verification.finding import VerdictRows
 
 
 @pytest.fixture(scope="session")
@@ -22,27 +20,27 @@ def studio_assets() -> None:
     return
 
 
-def test_oversized_hold_does_not_block_later_rows(tmp_path: Path) -> None:
+def test_oversized_hold_does_not_block_later_rows(tmp_path: Path, native_schema: str) -> None:
     rationale = "Limit file size. " * 1100
     holds = [{"kind": "other", "reason": str(i), "gap_ids": []} for i in range(101)]
     holds.insert(50, {"kind": "other", "reason": "x" * 17000, "gap_ids": ["large"]})
     holds.insert(51, {"kind": "other", "reason": "many", "gap_ids": [f"G{i}" for i in range(800)]})
 
-    def store(db: sqlite3.Connection) -> None:
-        db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
-        frame = {
-            "rule_rationales": {"R": rationale},
-            "engineering": {"R": {"complete": False, "holds": holds, "sites": []}},
-        }
-        db.execute("INSERT INTO frame VALUES (?)", (json.dumps(frame),))
-
-    snap = _pub(
-        tmp_path,
-        "large.sqlite",
-        topology([], 3, part=False),
-        VerdictRows("UNKNOWN", 1, 0, 0, "d", {}, (), (), {}),
-        store,
-    )
+    snap = tmp_path / "large.sqlite"
+    with sqlite3.connect(snap) as db:
+        _store(db, native_schema, kind="verification", root=tmp_path)
+        db.execute(
+            "INSERT INTO verification_summary(kind,mode,status,exit_code,rules_violated,"
+            ""
+            ""
+            "unknown_rules,findings_count,gaps_count,count_pass,count_fail,count_unknown,count_conditional_pass)"
+            " VALUES ('current','verification','UNKNOWN',3,0,1,0,0,0,0,1,0)"
+        )
+        db.execute("INSERT INTO rationale(rule,text) VALUES ('R',?)", (rationale,))
+        db.execute(
+            "INSERT INTO engineering_observation(id,rule,complete,body_json) VALUES ('e','R',0,?)",
+            (json.dumps({"complete": False, "holds": holds, "sites": []}),),
+        )
     args = {"view": "contract", "section": "engineering", "rule": "R", "limit": 25}
     cursor = ""
     rows = []
@@ -91,25 +89,26 @@ def test_oversized_hold_does_not_block_later_rows(tmp_path: Path) -> None:
         )
 
 
-def test_missing_inventory_stays_visible_under_a_rule_filter(tmp_path: Path) -> None:
+def test_missing_inventory_stays_visible_under_a_rule_filter(
+    tmp_path: Path, native_schema: str
+) -> None:
     hold = {
         "kind": "reply_refused",
         "reason": "missing input: no valid collector reply",
         "gap_ids": [],
     }
 
-    def store(db: sqlite3.Connection) -> None:
-        db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
-        frame = {"engineering_unavailable": hold, "verification": {"rules": [], "gaps": []}}
-        db.execute("INSERT INTO frame VALUES (?)", (json.dumps(frame),))
-
-    snap = _pub(
-        tmp_path,
-        "missing.sqlite",
-        topology([], 3, part=False),
-        VerdictRows("UNKNOWN", 1, 0, 0, "d", {}, (), (), {}),
-        store,
-    )
+    snap = tmp_path / "missing.sqlite"
+    with sqlite3.connect(snap) as db:
+        _store(db, native_schema, kind="verification", root=tmp_path)
+        db.execute(
+            "INSERT INTO verification_summary(kind,mode,status,exit_code,rules_violated,"
+            ""
+            ""
+            "unknown_rules,findings_count,gaps_count,count_pass,count_fail,count_unknown,count_conditional_pass,engineering_unavailable)"
+            " VALUES ('current','verification','UNKNOWN',3,0,1,0,0,0,0,1,0,?)",
+            (json.dumps(hold),),
+        )
     args = {"view": "contract", "section": "engineering", "rule": "PYTHON-DEFAULT/app/getattr"}
     page = query(snap, tmp_path, "engineering_review", args)
     assert page["engineering_unavailable"] == hold
@@ -118,46 +117,67 @@ def test_missing_inventory_stays_visible_under_a_rule_filter(tmp_path: Path) -> 
 
 def test_engineering_pages_keep_coverage_sites_and_sources_apart_from_decisions(
     tmp_path: Path,
+    native_schema: str,
 ) -> None:
-    data = topology([], 3, part=False)
-    data["modules"] = [{"name": "m", "path": "m.py", "component": "flat-1"}]
     reference = location_reference("m.py", 1)
 
-    def store(db: sqlite3.Connection) -> None:
-        db.execute("UPDATE location SET digest=? WHERE id=?", ("digest", reference))
-        db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
-        frame = {
-            "verification": {"rules": [{"id": "R", "status": "FAIL"}]},
-            "rule_rationales": {"getattr": "Avoid dynamic access.", "R": "Unrelated."},
-            "engineering": {
-                "getattr": {
-                    "complete": False,
-                    "holds": [{"kind": "other", "reason": "missing input", "gap_ids": ["G"]}],
-                    "sites": [{"fact_ids": ["F"], "evidence": ["E"], "source": "m"}],
-                },
-                "hasattr": {
-                    "complete": True,
-                    "holds": [],
-                    "sites": [],
-                    "files": {
-                        "selected": 3,
-                        "read": 3,
-                        "by_component": {"flat-1": 2},
-                        "unattributed": 1,
-                    },
+    snap = tmp_path / "engineering.sqlite"
+    with sqlite3.connect(snap) as db:
+        _store(db, native_schema, kind="verification", root=tmp_path)
+        db.execute(
+            "INSERT INTO verification_summary(kind,mode,status,exit_code,rules_violated,"
+            ""
+            "unknown_rules,findings_count,gaps_count,count_pass,count_fail,count_unknown,count_conditional_pass)"
+            " VALUES ('current','verification','FAIL',1,1,0,0,0,0,1,0,0)"
+        )
+        for name in ("flat-0", "flat-1", "flat-2"):
+            db.execute(
+                "INSERT INTO element(id,name,kind,parent,body)"
+                " VALUES (?,?,'component','system','{}')",
+                ("component:" + name, name),
+            )
+        db.execute(
+            "INSERT INTO element(id,name,kind,parent,path,body)"
+            " VALUES ('module:m','m','module','component:flat-1','m.py','{}')"
+        )
+        db.execute("INSERT INTO source_file(file_id,path,digest) VALUES (1,'m.py',?)", ("a" * 64,))
+        db.execute(
+            "INSERT INTO location(loc_id,ref_id,file_id,line) VALUES (1,?,1,1)", (reference,)
+        )
+        db.executemany(
+            "INSERT INTO rationale(rule,text) VALUES (?,?)",
+            [("getattr", "Avoid dynamic access."), ("R", "Unrelated.")],
+        )
+        observations = {
+            "getattr": {
+                "complete": False,
+                "holds": [{"kind": "other", "reason": "missing input", "gap_ids": ["G"]}],
+                "sites": [
+                    {
+                        "fact_ids": ["F"],
+                        "evidence": ["E"],
+                        "source": "m",
+                        "locations": [{"path": "m.py", "line": 1}],
+                    }
+                ],
+            },
+            "hasattr": {
+                "complete": True,
+                "holds": [],
+                "sites": [],
+                "files": {
+                    "selected": 3,
+                    "read": 3,
+                    "by_component": {"flat-1": 2},
+                    "unattributed": 1,
                 },
             },
-            "locations": {"E": {"path": "m.py", "line": 1}},
         }
-        db.execute("INSERT INTO frame VALUES (?)", (json.dumps(frame),))
-
-    snap = _pub(
-        tmp_path,
-        "engineering.sqlite",
-        data,
-        VerdictRows("FAIL", 1, 0, 0, "d", {}, (), (), {}),
-        store,
-    )
+        for rule, body in observations.items():
+            db.execute(
+                "INSERT INTO engineering_observation(id,rule,complete,body_json) VALUES (?,?,?,?)",
+                (rule, rule, int(body["complete"]), json.dumps(body)),
+            )
 
     def read(**args):
         return query(snap, tmp_path, "engineering_review", {"view": "contract", **args})
@@ -207,10 +227,7 @@ def test_engineering_pages_keep_coverage_sites_and_sources_apart_from_decisions(
         read(rule="getattr", cursor=first["next_cursor"])
 
 
-def test_basis_and_impact_keep_distinct_links_and_scope(tmp_path: Path) -> None:
-    data = topology([], 3, part=False)
-    data["modules"] = [{"name": "m", "path": "m.py", "component": "flat-1"}]
-    data["components"][1]["parent"] = "flat-0"
+def test_basis_and_impact_keep_distinct_links_and_scope(tmp_path: Path, native_schema: str) -> None:
     decision = {"pattern_id": "D", "premise_id": "P"}
     frame = {
         "premises": {
@@ -249,8 +266,10 @@ def test_basis_and_impact_keep_distinct_links_and_scope(tmp_path: Path) -> None:
     }
 
     def store(db: sqlite3.Connection) -> None:
+        db.execute("INSERT INTO source_file(file_id,path,digest) VALUES (1,'m.py',?)", ("a" * 64,))
         db.execute(
-            "UPDATE location SET digest=? WHERE id=?", ("digest", location_reference("m.py", 1))
+            "INSERT INTO location(loc_id,ref_id,file_id,line) VALUES (1,?,1,1)",
+            (location_reference("m.py", 1),),
         )
         entries = [
             ("flat-1", "types.Row"),
@@ -267,19 +286,79 @@ def test_basis_and_impact_keep_distinct_links_and_scope(tmp_path: Path) -> None:
                 "target": f"field {index}",
                 "locations": [{"path": "m.py", "line": index + 1}],
             }
-            db.execute("INSERT INTO violation VALUES (?, 'S', ?)", (str(index), json.dumps(body)))
-        db.execute(
-            "INSERT INTO element VALUES ('definition:f','m.read','function','module:m','{}')"
+            db.execute(
+                "INSERT INTO violation(id,rule,finding_id,status,source_component,target,"
+                "contract_declaration,body_json) "
+                "VALUES (?, 'S', ?, 'FAIL', ?, ?, ?, ?)",
+                (str(index), body["id"], source, body["target"], key, json.dumps(body)),
+            )
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,'function','module:m','{}')",
+            [("definition:f", "m.read"), ("definition:g", "app.api:serve")],
         )
+        for rule in frame["verification"]["rules"]:
+            db.execute(
+                "INSERT INTO rule_verdict(id,kind,status,body_json) VALUES (?,'',?,?)",
+                (rule["id"], rule["status"], json.dumps(rule)),
+            )
+        window = frame["rule_windows"]["R"]
         db.execute(
-            "INSERT INTO element VALUES ('definition:g','app.api:serve','function','module:m','{}')"
+            "INSERT INTO rule_window(rule,ids_json,body_json) VALUES ('R',?,?)",
+            (json.dumps(window["ids"]), json.dumps(window)),
         )
-        db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
-        db.execute("INSERT INTO frame VALUES (?)", (json.dumps(frame),))
+        for seq, premise in enumerate(frame["premises"]["R"]):
+            db.execute(
+                "INSERT INTO rule_premise VALUES (?,?,?,?,?)",
+                ("R", seq, premise.get("subject"), premise.get("kind"), json.dumps(premise)),
+            )
+        hold = frame["rule_holds"]["S"][0]
+        db.execute(
+            "INSERT INTO rule_hold VALUES (?,?,?,?,?,?)",
+            ("S", 0, hold["kind"], hold["reason"], json.dumps(hold["gap_ids"]), 3),
+        )
+        for window in frame["verification"]["windows"]:
+            db.execute(
+                "INSERT INTO verification_window VALUES (?,?,?,?,?,?,?,?,?)",
+                (
+                    "S",
+                    window["id"],
+                    "",
+                    None,
+                    None,
+                    "m.py",
+                    2,
+                    int(window["approval"] is not None),
+                    json.dumps(window),
+                ),
+            )
+        gap = frame["verification"]["gaps"][0]
+        db.execute(
+            "INSERT INTO gap VALUES (?,?,?,?,?,?,?,?)",
+            ("G", "unknown", None, "", gap["reason"], None, None, json.dumps(gap)),
+        )
+        db.execute("INSERT INTO gap_location VALUES (?,?,?,?,?,?)", ("G", 0, "m.py", 2, None, None))
 
-    path = _pub(
-        tmp_path, "scope.sqlite", data, VerdictRows("FAIL", 1, 0, 0, "d", {}, (), (), {}), store
-    )
+    path = tmp_path / "scope.sqlite"
+    with sqlite3.connect(path) as db:
+        _store(db, native_schema, kind="verification", root=tmp_path)
+        db.execute(
+            "INSERT INTO verification_summary(kind,mode,status,exit_code,rules_violated,"
+            "unknown_rules,findings_count,gaps_count,count_pass,count_fail,count_unknown,count_conditional_pass)"
+            " VALUES ('current','verification','FAIL',1,1,0,4,1,0,1,0,0)"
+        )
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,'component',?,'{}')",
+            [
+                ("component:flat-0", "flat-0", "system"),
+                ("component:flat-1", "flat-1", "component:flat-0"),
+                ("component:flat-2", "flat-2", "system"),
+            ],
+        )
+        db.execute(
+            "INSERT INTO element(id,name,kind,parent,path,body)"
+            " VALUES ('module:m','m','module','component:flat-1','m.py','{}')"
+        )
+        store(db)
 
     def read(**args):
         return query(path, tmp_path, "engineering_review", {"view": "contract", **args})
@@ -330,3 +409,40 @@ def test_basis_and_impact_keep_distinct_links_and_scope(tmp_path: Path) -> None:
     assert first["truncated"] and first["untrusted"]
     with pytest.raises(ValueError, match="cursor"):
         read(rule="S", cursor=first["next_cursor"])
+
+
+def test_window_patterns_keep_counts_by_rule(tmp_path: Path, native_schema: str) -> None:
+    path = tmp_path / "patterns.sqlite"
+    with sqlite3.connect(path) as db:
+        _store(db, native_schema, kind="verification", root=tmp_path)
+        db.executemany(
+            "INSERT INTO window_pattern(rule,seq,pattern_id,body_json) VALUES (?,0,'site',?)",
+            [
+                (rule, json.dumps({"accepted": {"count": count}, "expected": 3}))
+                for rule, count in [("A", 1), ("B", 2)]
+            ],
+        )
+    answer = query(
+        path, tmp_path, "engineering_review", {"view": "contract", "declaration": "site"}
+    )
+    assert {(item["rule"], item["accepted"], item["expected"]) for item in answer["items"]} == {
+        ("A", 1, 3),
+        ("B", 2, 3),
+    }
+
+
+def test_ambiguous_gap_does_not_claim_a_reason() -> None:
+    from archkeel.explorer.review.contract_basis import _links
+
+    frame = {
+        "rule_holds": {"S": [{"kind": "other", "reason": "missing", "gap_ids": ["ambiguous"]}]},
+        "verification": {
+            "gaps": [
+                {"id": "ambiguous", "reason": "one"},
+                {"id": "ambiguous", "reason": "two"},
+            ]
+        },
+    }
+    with sqlite3.connect(":memory:") as db:
+        holds = [item for item in _links(db, frame, {}, {}) if item["kind"] == "hold"]
+    assert holds == [{"kind": "hold", "rule": "S", "gap": "ambiguous", "reason": "missing"}]

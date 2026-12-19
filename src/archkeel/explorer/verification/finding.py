@@ -437,21 +437,3 @@ def str_list(value: object) -> list[str]:
 def dict_list(value: object) -> list[Row]:
     """Select the records from a list."""
     return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
-
-
-def store_access_conformance(
-    connection: sqlite3.Connection, rows: tuple[Mapping[str, object], ...]
-) -> None:
-    """Persist Core's per-access conformance records in SQLite."""
-    connection.executemany(
-        "INSERT INTO access_conformance VALUES (?,?,?,?)",
-        [
-            (
-                i,
-                str(r.get("source_component") or ""),
-                str(r.get("target_component") or ""),
-                json.dumps(r),
-            )
-            for i, r in enumerate(rows)
-        ],
-    )

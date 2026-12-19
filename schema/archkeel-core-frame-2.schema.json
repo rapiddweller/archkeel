@@ -4185,6 +4185,11 @@
           "type": "string",
           "const": "observed",
           "description": "A file at a fixed path that the language tooling runs."
+        },
+        {
+          "type": "string",
+          "const": "cargo_target",
+          "description": "A Cargo target reported by `cargo metadata`."
         }
       ],
       "description": "Whether the project states the entry point or the file layout shows it."

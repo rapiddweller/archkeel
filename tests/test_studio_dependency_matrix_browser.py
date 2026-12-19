@@ -3,41 +3,62 @@
 # SPDX-License-Identifier: MIT
 """Follow a directed import into the relationship inspector on the Studio server."""
 
-import json
 import sqlite3
 from pathlib import Path
 
 import pytest
-from studio_dataset import open_studio, publish, studio, topology
+from studio_dataset import _new_studio_store, flat_snapshot, open_studio, studio
 from test_explorer_atlas import atlas_snapshot
-from test_explorer_review_drilldown import _pub
 from test_explorer_verdict import Scan
 from test_explorer_verdict import broken as broken
 
-from archkeel.explorer.verification.finding import VerdictRows
+
+def _layered_pair(root: Path, schema: str) -> Path:
+    path = root / "matrix.sqlite"
+    with sqlite3.connect(path) as db:
+        _new_studio_store(db, schema, root, verified=True)
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,layer,body) "
+            "VALUES (?,?,'component','system',?,'{}')",
+            [
+                (f"component:{name.lower()}-0", f"{name.lower()}-0", name)
+                for name in ("Client", "Service")
+            ],
+        )
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,resolution,body) "
+            "VALUES ('grant','component:service-0','component:client-0','requires','declared','{}')"
+        )
+    return path
+
+
+def _imports(root: Path, schema: str, counts: list[tuple[int, int]]) -> Path:
+    path = flat_snapshot(root, schema, 25, part=False, verified=False)
+    with sqlite3.connect(path) as db:
+        db.executemany(
+            "INSERT INTO relation(id,source,target,kind,resolution,count,body) "
+            "VALUES (?,?,'component:flat-0','import','resolved',?,'{}')",
+            [(f"i{source}", f"component:flat-{source}", count) for source, count in counts],
+        )
+    return path
 
 
 @pytest.mark.usefixtures("studio_assets")
-def test_matrix_keeps_an_undecided_grant_without_imports(tmp_path: Path) -> None:
-    data = topology(["Client", "Service"], 1, part=False)
-    access = {
-        "source_component": "service-0",
-        "target_component": "client-0",
-        "verdict": "undecided",
-    }
-    verdict = VerdictRows(
-        "UNKNOWN", 0, 0, 1, "digest", {}, (), (), {}, access_conformance=(access,)
-    )
-
-    def frame(db: sqlite3.Connection) -> None:
-        db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
-        published = {"findings_count": 0, "gaps_count": 1}
+def test_matrix_keeps_an_undecided_grant_without_imports(
+    tmp_path: Path, native_schema: str
+) -> None:
+    path = _layered_pair(tmp_path, native_schema)
+    with sqlite3.connect(path) as db:
         db.execute(
-            "INSERT INTO frame VALUES (?)",
-            (json.dumps({"topology": data, "verification": published}),),
+            "UPDATE verification_summary SET status='UNKNOWN',exit_code=3,"
+            "unknown_rules=1,gaps_count=1"
         )
-
-    with studio(tmp_path, _pub(tmp_path, "access.sqlite", data, verdict, frame)) as (page, url):
+        db.execute(
+            "INSERT INTO access_conformance"
+            "(id,rule,source_component,target_component,verdict,evidence_json) "
+            "VALUES (1,'REQUIRES','service-0','client-0','undecided','[]')"
+        )
+    with studio(tmp_path, path) as (page, url):
         open_studio(page, url)
         page.evaluate("document.getElementById('engineering-review').click()")
         page.evaluate("document.querySelector('[data-review-tab=Dependencies]').click()")
@@ -49,9 +70,10 @@ def test_matrix_keeps_an_undecided_grant_without_imports(tmp_path: Path) -> None
 
 
 @pytest.mark.usefixtures("studio_assets")
-def test_matrix_opens_a_declared_pair_without_an_import_count(tmp_path: Path) -> None:
-    data = topology(["Client", "Service"], 1, part=False)
-    with studio(tmp_path, publish(tmp_path, data)) as (page, url):
+def test_matrix_opens_a_declared_pair_without_an_import_count(
+    tmp_path: Path, native_schema: str
+) -> None:
+    with studio(tmp_path, _layered_pair(tmp_path, native_schema)) as (page, url):
         open_studio(page, url)
         page.evaluate("document.getElementById('engineering-review').click()")
         page.evaluate("document.querySelector('[data-review-tab=Dependencies]').click()")
@@ -70,8 +92,10 @@ def test_matrix_opens_a_declared_pair_without_an_import_count(tmp_path: Path) ->
 
 
 @pytest.mark.usefixtures("studio_assets")
-def test_matrix_keeps_direction_units_and_incomplete_scope(tmp_path: Path) -> None:
-    with studio(tmp_path, atlas_snapshot(tmp_path)) as (page, url):
+def test_matrix_keeps_direction_units_and_incomplete_scope(
+    tmp_path: Path, native_schema: str
+) -> None:
+    with studio(tmp_path, atlas_snapshot(tmp_path, native_schema)) as (page, url):
         open_studio(page, url)
         page.evaluate("document.getElementById('engineering-review').click()")
         page.evaluate("document.querySelector('[data-review-tab=Dependencies]').click()")
@@ -89,13 +113,9 @@ def test_matrix_keeps_direction_units_and_incomplete_scope(tmp_path: Path) -> No
 
 @pytest.mark.usefixtures("studio_assets")
 def test_matrix_filters_consumers_and_opens_the_directed_pair_without_verification(
-    tmp_path: Path,
+    tmp_path: Path, native_schema: str
 ) -> None:
-    data = topology([], 25, part=False)
-    data["component_edges"] = [
-        {"id": "i", "source": "flat-1", "target": "flat-0", "resolution": "resolved", "count": 2}
-    ]
-    with studio(tmp_path, publish(tmp_path, data, verified=False)) as (page, url):
+    with studio(tmp_path, _imports(tmp_path, native_schema, [(1, 2)])) as (page, url):
         open_studio(page, url)
         page.evaluate("document.getElementById('engineering-review').click()")
         page.evaluate("document.querySelector('[data-review-tab=Dependencies]').click()")
@@ -127,29 +147,27 @@ def test_matrix_filters_consumers_and_opens_the_directed_pair_without_verificati
 
 
 @pytest.mark.usefixtures("studio_assets")
-def test_discovery_matrix_opens_visible_module_pairs(tmp_path: Path) -> None:
-    data = topology([], 0, part=False)
-    data["explorer"] = [
-        {
-            "language": "python",
-            "files": [
-                {"module": "a", "path": "app/a.py"},
-                {"module": "b", "path": "lib/b.py"},
-                {"module": "t", "path": "tests/t.py"},
+def test_discovery_matrix_opens_visible_module_pairs(tmp_path: Path, native_schema: str) -> None:
+    path = flat_snapshot(tmp_path, native_schema, 0, part=False, verified=False)
+    with sqlite3.connect(path) as db:
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,path,language,is_test,body) "
+            "VALUES (?,?,'module','system',?,'python',?,'{}')",
+            [
+                (f"module:{name}", name, file, is_test)
+                for name, file, is_test in (
+                    ("a", "app/a.py", 0),
+                    ("b", "lib/b.py", 0),
+                    ("t", "tests/t.py", 1),
+                )
             ],
-            "imports": [
-                {
-                    "id": source,
-                    "source_module": source,
-                    "target_module": "b",
-                    "resolution": "local",
-                    "evidence_ids": [],
-                }
-                for source in ("a", "t")
-            ],
-        }
-    ]
-    with studio(tmp_path, publish(tmp_path, data, verified=False)) as (page, url):
+        )
+        db.executemany(
+            "INSERT INTO relation(id,source,target,kind,resolution,fact_id,body) "
+            "VALUES (?,?,'module:b','import_site','local',?,'{}')",
+            [(f"import:{src}", f"module:{src}", src) for src in ("a", "t")],
+        )
+    with studio(tmp_path, path) as (page, url):
         open_studio(page, url)
         page.evaluate("document.getElementById('engineering-review').click()")
         page.evaluate("document.querySelector('[data-review-tab=Dependencies]').click()")
@@ -164,10 +182,16 @@ def test_discovery_matrix_opens_visible_module_pairs(tmp_path: Path) -> None:
 
 
 @pytest.mark.usefixtures("studio_assets")
-def test_matrix_explains_discovery_without_owned_modules(tmp_path: Path) -> None:
-    data = topology([], 0, part=False)
-    data["modules"] = [{"name": "m", "path": "src/m.py", "component": None}]
-    with studio(tmp_path, publish(tmp_path, data, verified=False)) as (page, url):
+def test_matrix_explains_discovery_without_owned_modules(
+    tmp_path: Path, native_schema: str
+) -> None:
+    path = flat_snapshot(tmp_path, native_schema, 0, part=False, verified=False)
+    with sqlite3.connect(path) as db:
+        db.execute(
+            "INSERT INTO element(id,name,kind,parent,path,body) "
+            "VALUES ('module:m','m','module','system','src/m.py','{}')"
+        )
+    with studio(tmp_path, path) as (page, url):
         open_studio(page, url)
         page.evaluate("document.getElementById('engineering-review').click()")
         page.evaluate("document.querySelector('[data-review-tab=Dependencies]').click()")
@@ -195,22 +219,13 @@ def test_matrix_keeps_the_published_cycle_direction_and_evidence(broken: Scan) -
 
 
 @pytest.mark.usefixtures("studio_assets")
-def test_matrix_scales_imports_without_internal_counts(tmp_path: Path) -> None:
-    data = topology([], 25, part=False)
-    data["component_edges"] = [
-        {
-            "id": f"i{source}",
-            "source": f"flat-{source}",
-            "target": "flat-0",
-            "resolution": "resolved",
-            "count": count,
-        }
-        for source, count in enumerate([859, 49, 1])
-    ]
-    with studio(tmp_path, publish(tmp_path, data, verified=False), width=390, height=844) as (
-        page,
-        url,
-    ):
+def test_matrix_scales_imports_without_internal_counts(tmp_path: Path, native_schema: str) -> None:
+    with studio(
+        tmp_path,
+        _imports(tmp_path, native_schema, [(0, 859), (1, 49), (2, 1)]),
+        width=390,
+        height=844,
+    ) as (page, url):
         open_studio(page, url)
         page.evaluate("document.getElementById('engineering-review').click()")
         page.evaluate("document.querySelector('[data-review-tab=Dependencies]').click()")

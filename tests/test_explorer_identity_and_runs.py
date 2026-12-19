@@ -3,13 +3,11 @@
 # SPDX-License-Identifier: MIT
 """A snapshot without the revision that it evaluated is never current, and Studio keeps two runs.
 
-Real Core and a real snapshot. Not claimed: the field names of the frame (the Data owner owns them;
-Studio reads `revision.contract_revision` of the verification result).
+The native store holds the evaluated revision. A contract digest cannot supply a missing revision.
 """
 
 from __future__ import annotations
 
-import json
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
@@ -25,19 +23,14 @@ from archkeel.explorer.snapshot.runs import KEPT, attach_rescan
 
 
 def _without_identity(snapshot: Path, old_name: bool = False) -> None:
-    """Make the snapshot an older one: the frame does not name the revision that it evaluated.
-
-    With `old_name` the frame carries the old field `contract_digest` instead: that is no
-    identity."""
-    connection = sqlite3.connect(snapshot)
-    document = json.loads(connection.execute("SELECT document FROM frame").fetchone()[0])
-    revision = document["verification"]["revision"]
-    named = revision.pop("contract_revision")
-    if old_name:
-        revision["contract_digest"] = named
-    connection.execute("UPDATE frame SET document = ?", (json.dumps(document),))
-    connection.commit()
-    connection.close()
+    """Keep the other identity fields and remove the evaluated contract revision."""
+    with sqlite3.connect(snapshot) as connection:
+        connection.execute(
+            "UPDATE snapshot_meta SET "
+            "contract_digest = CASE WHEN ? THEN contract_revision ELSE NULL END, "
+            "contract_revision = NULL",
+            (old_name,),
+        )
 
 
 @pytest.mark.parametrize("old_name", [False, True], ids=["no revision", "old field name"])
@@ -53,7 +46,7 @@ def test_a_snapshot_without_the_revision_is_historical_and_makes_none_up(
         verdict = scan.ask("verdict")
         overview = scan.ask("overview")
     assert old["kind"] == "historical" and old["identity_known"] is False
-    assert "contract_revision" not in old["verification"]["revision"]
+    assert old["verification"]["revision"]["contract_revision"] is None
     assert verdict["kind"] == "historical" and verdict["contract_revision"] is None
     assert overview["identity"]["contract_revision"] is None
 
@@ -97,7 +90,7 @@ def test_the_server_keeps_the_last_two_runs_and_frees_the_older_ones(tmp_path: P
             self.runs: list[object] = []
             self.rescan = None
 
-        def set_rescan(self, publish, initial_runs) -> None:
+        def set_rescan(self, publish, initial_runs, collect=None) -> None:
             self.runs = list(initial_runs)
 
             def swap() -> str:

@@ -16,6 +16,8 @@ pub enum EntryBasis {
     Declared,
     /// A file at a fixed path that the language tooling runs.
     Observed,
+    /// A Cargo target reported by `cargo metadata`.
+    CargoTarget,
 }
 
 /// The form of an entry point.

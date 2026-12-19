@@ -15,6 +15,7 @@ from pathlib import Path
 from threading import Lock
 from typing import Protocol
 
+from ..publish.current_store import check_store_identity
 from ..query.dispatch import query
 from ..query.projections import ProjectionCache
 from ..query.startup import Generation, SnapshotSession
@@ -22,7 +23,6 @@ from ..records.locations import Row
 from ..records.rows import ArtifactKind
 from ..snapshot.core_explorer_identity import (
     FingerprintResult,
-    snapshot_identity,
     unpack_fingerprint,
 )
 from ..snapshot.runs import attach_rescan
@@ -70,7 +70,7 @@ class _Session(Protocol):
 
     def has_rescan_recipe(self) -> bool: ...
 
-    def run_rescan(self) -> Path: ...
+    def run_rescan(self, *, collect_compiler_facts: bool = False) -> Path: ...
 
 
 def read_session_page(
@@ -196,10 +196,30 @@ def _rescan_summary(
     }
 
 
+def rescan_tools(
+    active: _Session, root: Path, fingerprint: Callable[[], FingerprintResult] | None
+) -> tuple[Callable[[], Row], ...]:
+    """Only live verification sessions can request compiler evidence."""
+
+    def rescan() -> Row:
+        return _rescan_call(active, root, fingerprint)
+
+    def collect_compiler_facts() -> Row:
+        """Request compiler facts for this project. Cargo can run build scripts."""
+        return _rescan_call(active, root, fingerprint, collect_compiler_facts=True)
+
+    rescan.__doc__ = _freshness_reason(active.mode, active.has_rescan_recipe())[1]
+    if active.mode in (_Mode.LIVE_PART, _Mode.LIVE_SYSTEM) and active.has_rescan_recipe():
+        return rescan, collect_compiler_facts
+    return (rescan,)
+
+
 def _rescan_call(
     active: _Session,
     root: Path,
     fingerprint: Callable[[], FingerprintResult] | None,
+    *,
+    collect_compiler_facts: bool = False,
 ) -> Row:
     if not active.has_rescan_recipe():
         return {
@@ -215,20 +235,23 @@ def _rescan_call(
             "message": "A rescan is already running.",
         }
     try:
-        return _publish_rescan(active, root, fingerprint)
+        return _publish_rescan(active, root, fingerprint, collect_compiler_facts)
     finally:
         active.rescan_lock.release()
 
 
 def _publish_rescan(
-    active: _Session, root: Path, fingerprint: Callable[[], FingerprintResult] | None
+    active: _Session,
+    root: Path,
+    fingerprint: Callable[[], FingerprintResult] | None,
+    collect_compiler_facts: bool,
 ) -> Row:
     previous = active.current().path
     try:
         from ...exchange.core_json import CoreError, CoreRefused
-        from ..publish.target import TargetRefused
+        from ..publish.current_store import TargetRefused
 
-        new_path = active.run_rescan()
+        new_path = active.run_rescan(collect_compiler_facts=collect_compiler_facts)
         cache = active.current().cache
         try:
             return _rescan_summary(previous, new_path, root, fingerprint, cache)
@@ -356,15 +379,14 @@ def _pinned_session(
 
     def pinned_fingerprint() -> FingerprintResult:
         nonlocal checked_once
-        result = snapshot_identity(
+        store = check_store_identity(
             active.current().path,
             root,
             config=config,
             cached=checked_once,
-            include_checked_at=True,
         )
         checked_once = True
-        return result
+        return None if store is None else (store.identity(), store.checked_at)
 
     return active, pinned_fingerprint
 
@@ -408,7 +430,14 @@ def _live_session(
             path, _ = prepare(lease=initial, startup=active)
             query(path, project.path, "overview", {"limit": 1})
             active.snapshot = path
-            attach_rescan(active, lambda later: prepare(lease=later), initial)
+            attach_rescan(
+                active,
+                lambda later: prepare(lease=later),
+                initial,
+                collect=None
+                if discovery
+                else lambda later: prepare(lease=later, collect_compiler_facts=True),
+            )
             snapshots.enter_context(initial.pop_all())
 
     if background:
@@ -417,13 +446,13 @@ def _live_session(
         initialize(lease)
 
     def fingerprint() -> FingerprintResult:
-        return snapshot_identity(
+        store = check_store_identity(
             active.current().path,
             project.path,
             binary,
             config=config,
             cached=True,
-            include_checked_at=True,
         )
+        return None if store is None else (store.identity(), store.checked_at)
 
     return active, project.path, fingerprint

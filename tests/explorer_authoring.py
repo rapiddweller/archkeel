@@ -17,7 +17,9 @@ from explorer_support import Browser, browser
 from studio_dataset import READY
 
 from archkeel.explorer.http.server import _ExplorerServer
+from archkeel.explorer.publish.current_store import check_store_identity
 from archkeel.explorer.snapshot.runs import attach_rescan
+from archkeel.explorer.snapshot.store import SnapshotIdentity
 
 SET = (
     "((id, value) => { const e = document.getElementById(id);"
@@ -93,13 +95,19 @@ def studio_editor(
     gate: threading.Event | None = None,
     after_scan: threading.Event | None = None,
     scanned: threading.Event | None = None,
+    collect: Callable[[ExitStack], tuple[Path, SnapshotIdentity]] | None = None,
 ) -> Iterator[Editor]:
     """Serve the snapshot with the one Writer, open Studio and the Edit tab."""
+
+    def fingerprint() -> SnapshotIdentity | None:
+        store = check_store_identity(server.snapshot, scan.root, core)
+        return None if store is None else store.identity()
+
     server = _ExplorerServer(
         scan.snapshot,
         scan.root,
         0,
-        fingerprint=scan.fingerprint,
+        fingerprint=fingerprint if collect is not None else scan.fingerprint,
         core=core_of or (lambda: core),
     )
     later = ExitStack()
@@ -117,7 +125,7 @@ def studio_editor(
         return done
 
     if scan.rescan:
-        attach_rescan(server, held, later)
+        attach_rescan(server, held, later, collect=collect)
     with later, server, ThreadPoolExecutor() as pool, browser(profile) as page:
         running = pool.submit(server.serve_forever)
         try:

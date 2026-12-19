@@ -23,12 +23,15 @@ from urllib.request import urlopen
 
 import pytest
 from mcp_recording import record_server
+from shop_system import SHOP_PART
+from test_explorer_identity import _store
 from test_explorer_verdict import Scan, _scan
 
+from archkeel.exchange.core_binding import ProjectRoot
+from archkeel.exchange.scan import ScanOptions, exchange_scan
 from archkeel.explorer.http import server as core_explorer_http
 from archkeel.explorer.mcp import server as explorer_mcp
 from archkeel.explorer.query import dispatch as explorer_queries
-from archkeel.explorer.query.dispatch import populate
 from archkeel.explorer.records.pages import ANSWER_BYTES
 from archkeel.explorer.snapshot import store
 from archkeel.explorer.snapshot.runs import Run
@@ -93,9 +96,15 @@ def large(release_core: Path, tmp_path_factory: pytest.TempPathFactory) -> Itera
         yield scan
 
 
-def _published(scan: Scan) -> dict:
-    row = sqlite3.connect(scan.snapshot).execute("SELECT document FROM frame").fetchone()
-    return json.loads(row[0])["verification"]
+@pytest.fixture(scope="module")
+def published(large: Scan, release_core: Path) -> dict:
+    _, frame = exchange_scan(
+        ScanOptions(topology=True, explorer=True),
+        ProjectRoot.of(large.root, SHOP_PART),
+        release_core,
+        [],
+    )
+    return dict(frame.document["verification"])
 
 
 ADDED = {"source_element", "target_element", "source_module_element", "source_references"}
@@ -138,26 +147,26 @@ def _same(rows: dict[str, list], published: dict) -> None:
         assert read == value, name
 
 
-def test_the_published_result_is_large(large: Scan) -> None:
-    published = _published(large)
+def test_the_published_result_is_large(published: dict) -> None:
     assert len(published["findings"]) > 1000
     assert len(published["windows"]) >= MODULES and len(published["rules"]) >= 30
     assert max(len(json.dumps(row)) for row in published["findings"]) > ANSWER_BYTES
     assert len(json.dumps(published).encode()) > 50 * ANSWER_BYTES
 
 
-def test_every_list_is_fully_readable_by_query_within_the_limit(large: Scan) -> None:
+def test_every_list_is_fully_readable_by_query_within_the_limit(
+    large: Scan, published: dict
+) -> None:
     rows, biggest = _read_all(
         lambda cursor, limit: large.ask("verification", cursor=cursor, limit=limit)
     )
     assert biggest <= ANSWER_BYTES
-    _same(rows, _published(large))
+    _same(rows, published)
 
 
 def test_every_list_is_fully_readable_over_http_and_the_mcp_tool(
-    large: Scan, tmp_path: Path
+    large: Scan, tmp_path: Path, published: dict
 ) -> None:
-    published = _published(large)
     with core_explorer_http._ExplorerServer(large.snapshot, large.root, 0) as server:
         with ThreadPoolExecutor() as pool:
             running = pool.submit(server.serve_forever)
@@ -192,10 +201,10 @@ def test_every_list_is_fully_readable_over_http_and_the_mcp_tool(
     _same(tool_rows, published)
 
 
-def test_the_element_lookup_by_kind_and_name_has_an_index(tmp_path: Path) -> None:
+def test_the_element_lookup_by_kind_and_name_has_an_index(native_schema: str) -> None:
     """Each located finding looks up its module by name; a table scan for each makes a page slow."""
     db = sqlite3.connect(":memory:")
-    populate(db, {"version": 1, "components": [], "modules": [], "edges": []}, tmp_path)
+    _store(db, native_schema)
     indexed = [
         [column[2] for column in db.execute(f"PRAGMA index_info({index[1]})")]
         for index in db.execute("PRAGMA index_list(element)")

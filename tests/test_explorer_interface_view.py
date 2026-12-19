@@ -11,9 +11,9 @@ import pytest
 from explorer_support import Browser
 from studio_dataset import READY, as_target, open_studio, studio
 
+from archkeel.exchange.native_scan import SCAN_PROTOCOL
 from archkeel.explorer.http import server as core_explorer_http
-from archkeel.explorer.publish import target as core_target
-from archkeel.explorer.snapshot.store import SnapshotIdentity
+from archkeel.explorer.publish.current_store import publish_rust_store
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
 
@@ -25,10 +25,16 @@ SETTLED = f"{READY} && document.querySelectorAll('[data-component-id]').length >
 
 def _publish(tmp_path: Path, release_core: Path) -> Path:
     root = Path(shutil.copytree(FIXTURE, tmp_path / "archkeel-target"))
-    contract = core_target.read_contract(root, release_core)
-    snapshot = tmp_path / "target.sqlite"
-    core_target.publish_target(snapshot, root, SnapshotIdentity("rev", "policy", "tree"), contract)
-    return snapshot
+    request: dict[str, object] = {
+        "protocol": SCAN_PROTOCOL,
+        "mode": "contract_v2",
+        "root": str(root.resolve()),
+        "config": "archkeel.toml",
+    }
+    base_path, _, _ = publish_rust_store(
+        root.resolve(), release_core, request, cache=tmp_path / "cache"
+    )
+    return base_path
 
 
 def _select(page: Browser, component: str) -> None:

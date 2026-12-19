@@ -11,6 +11,7 @@ ids of the map and the findings to be equal; the pairs are tested in `tests/ts/v
 from __future__ import annotations
 
 import json
+import shutil
 import sqlite3
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -31,18 +32,20 @@ from archkeel.exchange.core_frame import CoreError
 from archkeel.exchange.core_json import CoreRefused
 from archkeel.explorer.http.server import _ExplorerServer
 from archkeel.explorer.publish import prepare as publisher
-from archkeel.explorer.snapshot.core_explorer_identity import current_identity
+from archkeel.explorer.publish.current_store import check_store_identity
 
 PANEL = "document.querySelector('#verification-status')?.dataset.status"
 
 
 @pytest.mark.usefixtures("studio_assets")
-def test_diagnostic_filter_keeps_importers_on_later_pages(tmp_path: Path) -> None:
+def test_diagnostic_filter_keeps_importers_on_later_pages(
+    tmp_path: Path, native_schema: str
+) -> None:
     from studio_dataset import open_studio, studio
     from test_explorer_verdict import _rows, _synthetic
-    from test_explorer_verification import _verification_payload, _with_verification_frame
+    from test_explorer_verification import _verification_payload, _with_verification_rows
 
-    scan = _synthetic(tmp_path, _rows(tmp_path))
+    scan = _synthetic(tmp_path, _rows(tmp_path), native_schema=native_schema)
     gaps = [
         {
             "id": f"gap-{i}",
@@ -56,7 +59,7 @@ def test_diagnostic_filter_keeps_importers_on_later_pages(tmp_path: Path) -> Non
         for i in range(101)
     ]
     payload = _verification_payload(status="UNKNOWN") | {"gaps": gaps, "gaps_count": len(gaps)}
-    _with_verification_frame(scan, payload)
+    _with_verification_rows(scan, payload)
     with studio(tmp_path, scan.snapshot) as (page, url):
         open_studio(page, url)
         page.evaluate("document.getElementById('studio-more').open = true")
@@ -261,7 +264,11 @@ def _explore_scan(core: Path, cache: Path, root: Path) -> Iterator[Scan]:
         yield Scan(
             root.resolve(),
             path,
-            lambda: current_identity(found, binary),
+            lambda: (
+                None
+                if (s := check_store_identity(path, root.resolve(), binary)) is None
+                else s.identity()
+            ),
             lambda later: publisher.prepare_snapshot(
                 found, binary, scan, observed=not verified, lease=later
             ),
@@ -312,32 +319,53 @@ def test_a_clean_run_lists_every_passed_rule_with_its_rationale(
 def test_a_rule_under_a_premise_shows_its_premise_beside_the_verdict(
     release_core: Path, tmp_path: Path
 ) -> None:
-    """No fixture carries the human evidence of an approval, so the premise is written into the
-    stored frame of a real clean scan: the panel is tested on the published words, not on a core."""
-    with _explore_scan(release_core, tmp_path / "cache", _clean_project(tmp_path / "p")) as scan:
-        connection = sqlite3.connect(scan.snapshot)
-        document = json.loads(connection.execute("SELECT document FROM frame").fetchone()[0])
-        published = document["verification"]
-        published["premises"] = [
-            {
-                "rule": "REQUIRES",
-                "kind": "window_approval",
-                "subject": "app.a:run",
-                "premise_id": "P-REVIEWED",
-                "decided_by": "architect",
-                "authored_by": "agent",
-                "approved_by": "Reviewer",
-            }
-        ]
-        published["rules"] = [
+    """Keep the review evidence separate from the compact premise that Studio displays."""
+    with _explore_scan(
+        release_core, tmp_path / "cache", _clean_project(tmp_path / "p")
+    ) as base_scan:
+        editable = tmp_path / "premise-copy.sqlite3"
+        shutil.copy2(base_scan.snapshot, editable)
+        connection = sqlite3.connect(editable)
+        premise = {"kind": "approved_window", "subject": "app.a:run"}
+        approval = {
+            "premise_id": "P-REVIEWED",
+            "decided_by": "architect",
+            "authored_by": "agent",
+            "approved_by": "Reviewer",
+        }
+        premise_row = {"rule": "REQUIRES", **premise, **approval}
+        evidence = premise | {"approval": approval | {"pattern_id": "PATTERN-1"}}
+        connection.execute(
+            "INSERT INTO rule_premise VALUES ('REQUIRES', 0, ?, ?, ?)",
+            (approval["premise_id"], premise["kind"], json.dumps(evidence)),
+        )
+        view_raw = connection.execute(
+            "SELECT verdict_view_json FROM verification_summary"
+        ).fetchone()[0]
+        view = json.loads(view_raw)
+        pub = view["published"]
+        pub["premises"] = [premise_row]
+        pub["applied_premises"] = 1
+        pub["rules"] = [
             row | ({"status": "CONDITIONAL_PASS"} if row["id"] == "REQUIRES" else {})
-            for row in published["rules"]
+            for row in pub["rules"]
         ]
-        connection.execute("UPDATE frame SET document = ?", (json.dumps(document),))
+        connection.execute(
+            "UPDATE verification_summary SET verdict_view_json=?", (json.dumps(view),)
+        )
+        connection.execute(
+            "UPDATE rule_verdict SET status='CONDITIONAL_PASS', "
+            "body_json=json_set(body_json, '$.status', 'CONDITIONAL_PASS') WHERE id='REQUIRES'"
+        )
         connection.commit()
         connection.close()
+        scan = Scan(base_scan.root, editable, base_scan.fingerprint, base_scan.rescan)
+        assert scan.ask("verification")["verification"]["premises"] == [premise_row]
+        basis = scan.ask("engineering_review", view="contract", rule="REQUIRES")
+        (link,) = [row for row in basis["items"] if row["kind"] == "premise"]
+        assert (link["premise"], link["declaration"]) == ("P-REVIEWED", "PATTERN-1")
         shown = {row["id"]: row for row in _open_rules(scan, tmp_path)}
     assert shown["REQUIRES"]["verdict"] == "CONDITIONAL_PASS"
     assert shown["ASSIGNMENT"]["verdict"] == "PASS" and not shown["ASSIGNMENT"]["premises"]
-    [premise] = shown["REQUIRES"]["premises"]
-    assert "P-REVIEWED" in premise and "app.a:run" in premise and "approved by Reviewer" in premise
+    [text] = shown["REQUIRES"]["premises"]
+    assert "P-REVIEWED" in text and "app.a:run" in text and "approved by Reviewer" in text

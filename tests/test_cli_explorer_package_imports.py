@@ -109,7 +109,7 @@ def test_follow_package_import_from_map_to_source(
     for _ in range(2):
         assert core_only.run(["explore", str(repo), "--discovery", "--no-open", "--json"]) == 0
     assert len(snapshots) == 2
-    assert snapshots[0][0] != snapshots[1][0]
+    assert snapshots[0][0] == snapshots[1][0]
     assert snapshots[0][1:] == snapshots[1][1:]
     assert (repo / "archkeel.toml").read_text() == config
     assert not (repo / "architecture-contract.json").exists()

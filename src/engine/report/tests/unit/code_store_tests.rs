@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use archkeel_store::{BaseDeltaRefs, STRIPPED_BODY_FIELDS};
+use archkeel_store::{BaseIndex, STRIPPED_BODY_FIELDS};
 use serde_json::{Map, Value};
 
 use super::*;
@@ -14,6 +14,35 @@ mod code_store_fixture;
 use code_store_fixture::{
     build_code_delta_fixture, build_code_delta_fixture_with_inferred_receiver,
 };
+
+fn part<'a>(
+    facts: &'a archkeel_facts::envelope::Facts,
+    explorer: &'a crate::explorer::ExplorerPart,
+) -> CodePartInput<'a> {
+    CodePartInput {
+        part_id: None,
+        explorer,
+        facts: Some(facts),
+        project_gap: None,
+    }
+}
+
+#[test]
+fn a_second_site_without_a_line_does_not_make_a_body_unique() {
+    let (mut facts, mut explorer) = build_code_delta_fixture();
+    let second = &mut facts.evidence[0];
+    second.line = 0;
+    second.end_line = 0;
+    let symbol = &mut explorer.symbols.as_mut().unwrap()[0];
+    assert_eq!(symbol.id.as_str(), "TSDEF-1111111111111111");
+    symbol.evidence_ids.push(second.id.clone());
+    let spans = collect_definition_body_spans(
+        &[part(&facts, &explorer)],
+        &BTreeMap::from([("src/main.ts".to_owned(), "a".repeat(64))]),
+    )
+    .unwrap();
+    assert!(spans.is_empty());
+}
 
 #[test]
 fn collect_definition_body_spans_uses_body_end_line_and_skips_non_hex() {
@@ -25,16 +54,8 @@ fn collect_definition_body_spans_uses_body_end_line_and_skips_non_hex() {
     digests.insert("tests/main.test.ts".to_owned(), hex_b);
     digests.insert("src/dep.ts".to_owned(), "missing".to_owned());
 
-    let spans = collect_definition_body_spans(
-        &[CodePartInput {
-            part_id: None,
-            explorer: &explorer,
-            facts: Some(&facts),
-            project_gap: None,
-        }],
-        &digests,
-    )
-    .expect("collect spans");
+    let spans =
+        collect_definition_body_spans(&[part(&facts, &explorer)], &digests).expect("collect spans");
 
     assert_eq!(spans.len(), 2);
     let prod = spans
@@ -76,7 +97,10 @@ fn assert_delta_elements_and_relations(tables: &crate::code_store::CodeTables) {
 
     // TypeScript navigation upgrade promotes `partially_resolved` -> `source_candidate`.
     let upgraded = rel_by_id["relation:call:TSCALL-1111111111111111"];
-    assert_eq!(upgraded.resolution.as_deref(), Some("source_candidate"));
+    assert_eq!(
+        upgraded.resolution,
+        Some(archkeel_store::RelationResolution::SourceCandidate)
+    );
     assert_eq!(
         upgraded.target.as_deref(),
         Some("definition:TSDEF-2222222222222222")
@@ -88,10 +112,7 @@ fn assert_delta_elements_and_relations(tables: &crate::code_store::CodeTables) {
     assert!(!tables.code_navigation.is_empty());
 }
 
-fn assert_body_stripping_and_fks(
-    tables: &crate::code_store::CodeTables,
-    base_delta: &BaseDeltaRefs,
-) {
+fn assert_body_stripping_and_fks(tables: &crate::code_store::CodeTables, base_index: &BaseIndex) {
     for el in &tables.code_element {
         let obj: Map<String, Value> = serde_json::from_str(&el.body).expect("elem body json");
         for &stripped in STRIPPED_BODY_FIELDS {
@@ -107,7 +128,7 @@ fn assert_body_stripping_and_fks(
 
     let file_ids: BTreeSet<i64> = tables.source_file.iter().map(|f| f.file_id).collect();
     for f in &tables.source_file {
-        assert!(f.file_id > base_delta.max_file_id);
+        assert!(f.file_id > base_index.max_file_id);
     }
     for loc in &tables.location {
         assert!(loc.loc_id > 1);
@@ -150,7 +171,45 @@ fn assert_files_gaps_and_coverage(tables: &crate::code_store::CodeTables) {
     let cov = tables.code_coverage.as_ref().expect("code_coverage row");
     assert_eq!(cov.test_definitions, 1);
     assert_eq!(cov.source_candidates, 1);
+    assert_eq!(cov.statically_resolved_calls, 3);
     assert_eq!(cov.unlinked_calls, 0);
+    let main = tables
+        .code_file
+        .iter()
+        .find(|f| f.path == "src/main.ts")
+        .unwrap();
+    assert_eq!(main.calls, Some(2));
+    assert_eq!(main.unlinked_calls, Some(0));
+    assert_eq!(
+        tables.code_file.iter().filter_map(|f| f.calls).sum::<i64>(),
+        3
+    );
+}
+
+#[test]
+fn file_counts_distinguish_an_empty_call_inventory_from_an_absent_one() {
+    let (facts, mut explorer) = build_code_delta_fixture();
+    explorer.source_call_candidates.clear();
+    for (calls, expected) in [(Some(Vec::new()), Some(0)), (None, None)] {
+        explorer.calls = calls;
+        let tables = prepare_code_store(
+            &[part(&facts, &explorer)],
+            &CodeStoreContext {
+                file_digests: &BTreeMap::new(),
+                body_digests: &BTreeMap::new(),
+                base_index: &BaseIndex::default(),
+                project_gaps: &[],
+            },
+        )
+        .unwrap();
+        let main = tables
+            .code_file
+            .iter()
+            .find(|f| f.path == "src/main.ts")
+            .unwrap();
+        assert_eq!(main.calls, expected);
+        assert_eq!(main.unlinked_calls, expected);
+    }
 }
 
 #[test]
@@ -174,7 +233,7 @@ fn prepare_code_store_enforces_three_delta_classes_and_disjoint_fks() {
         "e".repeat(64),
     );
 
-    let base_delta = BaseDeltaRefs {
+    let base_index = BaseIndex {
         element_ids: BTreeSet::from([
             "module:app.main".to_owned(),
             "module:app.dep".to_owned(),
@@ -186,15 +245,18 @@ fn prepare_code_store_enforces_three_delta_classes_and_disjoint_fks() {
             "relation:call:TSCALL-2222222222222222".to_owned(),
             "relation:import_site:IMP-1111111111111111".to_owned(),
         ]),
-        resolved_relation_ids: BTreeSet::from(["relation:call:TSCALL-2222222222222222".to_owned()]),
-        location_refs: BTreeMap::from([("EVD-4444444444444444".to_owned(), 1)]),
+        resolved_targets_by_relation: BTreeMap::from([(
+            "relation:call:TSCALL-2222222222222222".to_owned(),
+            "definition:TSDEF-2222222222222222".to_owned(),
+        )]),
+        location_ids_by_ref: BTreeMap::from([("EVD-4444444444444444".to_owned(), 1)]),
         max_file_id: 2,
     };
 
     let ctx = CodeStoreContext {
         file_digests: &file_digests,
         body_digests: &body_digests,
-        base_delta: &base_delta,
+        base_index: &base_index,
         project_gaps: &[CodeProjectGap {
             part: Some("extra".to_owned()),
             id: "GAP_PROJ".to_owned(),
@@ -202,20 +264,117 @@ fn prepare_code_store_enforces_three_delta_classes_and_disjoint_fks() {
             reason: "unreadable manifest".to_owned(),
         }],
     };
-    let tables = prepare_code_store(
-        &[CodePartInput {
-            part_id: None,
-            explorer: &explorer,
-            facts: Some(&facts),
-            project_gap: None,
-        }],
-        &ctx,
-    )
-    .expect("prepare_code_store");
+    let tables = prepare_code_store(&[part(&facts, &explorer)], &ctx).expect("prepare_code_store");
 
     assert_delta_elements_and_relations(&tables);
-    assert_body_stripping_and_fks(&tables, &base_delta);
+    assert_body_stripping_and_fks(&tables, &base_index);
     assert_files_gaps_and_coverage(&tables);
+}
+
+#[test]
+fn navigation_target_survives_without_a_caller_definition() {
+    let (mut facts, _) = build_code_delta_fixture();
+    for section in &mut facts.sections {
+        if let archkeel_facts::Section::Calls(rows) = section {
+            if let archkeel_facts::CallFact::Calls(call) = &mut rows[0].data {
+                call.source_definition_id = archkeel_facts::nullable::Nullable::Absent;
+            }
+        }
+    }
+    let explorer = crate::explorer::explorer_parts(Some((&facts, true)), true, None, None)
+        .pop()
+        .unwrap();
+    let key = "relation:call:TSCALL-1111111111111111";
+    let base_index = BaseIndex {
+        relation_ids: BTreeSet::from([key.to_owned()]),
+        ..BaseIndex::default()
+    };
+    let tables = prepare_code_store(
+        &[part(&facts, &explorer)],
+        &CodeStoreContext {
+            file_digests: &BTreeMap::new(),
+            body_digests: &BTreeMap::new(),
+            base_index: &base_index,
+            project_gaps: &[],
+        },
+    )
+    .expect("project callerless site");
+    let coverage = tables.code_coverage.unwrap();
+    assert_eq!(coverage.statically_resolved_calls, 3);
+    assert_eq!(coverage.source_candidates, 1);
+    assert_eq!(tables.code_superseded_relation, [key]);
+    let call = tables.code_relation.iter().find(|r| r.id == key).unwrap();
+    assert_eq!(call.source, "module:app.main");
+    assert_eq!(
+        call.target.as_deref(),
+        Some("definition:TSDEF-2222222222222222")
+    );
+}
+
+#[test]
+fn missing_candidate_declaration_keeps_only_the_written_call_evidence() {
+    check_open_call(None, "TSDEF-ffffffffffffffff");
+}
+
+#[test]
+fn a_production_target_does_not_replace_missing_or_conflicting_code_evidence() {
+    let base = Some("definition:TSDEF-1111111111111111");
+    check_open_call(base, "TSDEF-ffffffffffffffff");
+    check_open_call(base, "TSDEF-2222222222222222");
+}
+
+fn check_open_call(base: Option<&str>, candidate: &str) {
+    let key = "relation:call:TSCALL-1111111111111111";
+    let mut index = BaseIndex::default();
+    if let Some(target) = base {
+        index.relation_ids.insert(key.into());
+        index
+            .resolved_targets_by_relation
+            .insert(key.into(), target.into());
+    }
+    let (facts, mut explorer) = build_code_delta_fixture();
+    explorer.source_call_candidates[0].declaration_id = archkeel_facts::ids::FactId::new(candidate);
+    let tables = prepare_code_store(
+        &[part(&facts, &explorer)],
+        &CodeStoreContext {
+            file_digests: &BTreeMap::new(),
+            body_digests: &BTreeMap::new(),
+            base_index: &index,
+            project_gaps: &[],
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        tables.code_superseded_relation.contains(&key.to_owned()),
+        base.is_some()
+    );
+    let call = tables.code_relation.iter().find(|r| r.id == key).unwrap();
+    assert!(call.target.is_none());
+    let body: Value = serde_json::from_str(&call.body).unwrap();
+    assert!(body["target_definition_id"].is_null());
+    assert!(body.get("binding").is_none());
+    if candidate == "TSDEF-2222222222222222" {
+        assert!(body["reason"]
+            .as_str()
+            .unwrap()
+            .starts_with("Base and Code identify different declarations"));
+        assert_eq!(
+            call.resolution,
+            Some(archkeel_store::RelationResolution::Unknown)
+        );
+    }
+    assert!(tables
+        .code_navigation
+        .iter()
+        .any(|r| r.call_id == "TSCALL-1111111111111111" && r.declaration_id == candidate));
+    assert_eq!(tables.code_coverage.unwrap().statically_resolved_calls, 2);
+    let evidence: Vec<_> = tables
+        .code_relation_evidence
+        .iter()
+        .filter(|row| row.relation_id == key)
+        .map(|row| row.evidence_id.as_deref())
+        .collect();
+    assert_eq!(evidence, [Some("EVD-7777777777777777")]);
 }
 
 #[test]
@@ -228,7 +387,7 @@ fn colliding_call_id_across_parts_stays_ambiguous_and_is_not_upgraded() {
     let ctx = CodeStoreContext {
         file_digests: &BTreeMap::new(),
         body_digests: &BTreeMap::new(),
-        base_delta: &BaseDeltaRefs::default(),
+        base_index: &BaseIndex::default(),
         project_gaps: &[],
     };
     let tables = prepare_code_store(
@@ -256,6 +415,7 @@ fn colliding_call_id_across_parts_stays_ambiguous_and_is_not_upgraded() {
         .find(|n| n.call_id == "TSCALL-1111111111111111")
         .expect("colliding navigation row");
     assert_eq!(nav.trust, "ambiguous");
+    assert_eq!(tables.code_coverage.as_ref().unwrap().unlinked_calls, 2);
 
     let call_rels: Vec<_> = tables
         .code_relation
@@ -264,7 +424,10 @@ fn colliding_call_id_across_parts_stays_ambiguous_and_is_not_upgraded() {
         .collect();
     assert_eq!(call_rels.len(), 2);
     for rel in call_rels {
-        assert_eq!(rel.resolution.as_deref(), Some("partially_resolved"));
+        assert_eq!(
+            rel.resolution,
+            Some(archkeel_store::RelationResolution::PartiallyResolved)
+        );
         assert_eq!(rel.target, None);
     }
 }
@@ -273,11 +436,11 @@ fn colliding_call_id_across_parts_stays_ambiguous_and_is_not_upgraded() {
 fn inferred_receiver_does_not_inflate_import_targets_or_partial_bounds() {
     let (base_facts, base_explorer) = build_code_delta_fixture();
     let (rx_facts, rx_explorer) = build_code_delta_fixture_with_inferred_receiver();
-    let empty_base = BaseDeltaRefs::default();
+    let empty_base = BaseIndex::default();
     let ctx = CodeStoreContext {
         file_digests: &BTreeMap::new(),
         body_digests: &BTreeMap::new(),
-        base_delta: &empty_base,
+        base_index: &empty_base,
         project_gaps: &[],
     };
 
@@ -305,7 +468,7 @@ fn inferred_receiver_does_not_inflate_import_targets_or_partial_bounds() {
     assert!(rx_tables
         .code_relation
         .iter()
-        .any(|r| r.kind == "inferred_receiver"
+        .any(|r| r.kind == archkeel_store::RelationKind::InferredReceiver
             && r.fact_id.as_deref() == Some("IMP-3333333333333333")));
 
     let import_targets_of = |tables: &crate::code_store::CodeTables| -> Value {

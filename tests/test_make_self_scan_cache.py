@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from self_check_support import fake_live_gate
+from self_check_support import fake_live_gate, write_gate_project
 from timeout_support import run_bounded
 
 ROOT = Path(__file__).parents[1]
@@ -89,18 +89,7 @@ def repo(tmp_path: Path) -> Path:
         "esac\n"
     )
     uv.chmod(0o755)
-    for name in ("tools/self_check_gate.py", "tools/self_scan_cache.py", "tools/system_parts.py"):
-        (root / name).parent.mkdir(parents=True, exist_ok=True)
-        (root / name).write_bytes((ROOT / name).read_bytes())
-    for name, text in {
-        ".gitignore": "__pycache__/\ntest-artifacts/\n",
-        "src/engine/lib.rs": "// one\n",
-        "src/engine/archkeel.toml": "[scan]\n",
-        ".archkeel.json": '{"id": "archkeel"}',
-        "src/engine/.archkeel.json": '{"id": "core"}',
-    }.items():
-        (root / name).parent.mkdir(parents=True, exist_ok=True)
-        (root / name).write_text(text)
+    write_gate_project(root)
     for step in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "base"]):
         subprocess.run(["git", *step], cwd=root, env=environment(), check=True, capture_output=True)
     return root
@@ -122,7 +111,7 @@ def make(
         env["ARCHKEEL_SELFSCAN_CACHE"] = str(cache)
     return run_bounded(
         ["make", "-f", str(ROOT / "Makefile"), "-o", "core", "self-check"]
-        + [f"UV={repo.parent / 'uv'}"],
+        + [f"UV={repo.parent / 'uv'}", "ARCHKEEL_ALLOW_BUILD=0"],
         cwd=repo,
         env=env,
         capture_output=True,

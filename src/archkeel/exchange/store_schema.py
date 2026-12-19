@@ -7,8 +7,8 @@
 from enum import StrEnum
 from typing import Final
 
-CURRENT_STORE_FORMAT: Final[int] = 25
-STORE_PAGE_SIZE: Final[int] = 4096
+CURRENT_STORE_FORMAT: Final[int] = 32
+STORE_PAGE_SIZE: Final[int] = 16384
 BUILDER_LOCK: Final[str] = ".builder"
 PUBLISHER_LOCK: Final[str] = ".publisher"
 LEASE_LOCK_PREFIX: Final[str] = ".lease-"
@@ -25,6 +25,34 @@ STRIPPED_BODY_FIELDS: Final[tuple[str, ...]] = (
     "coordinates",
     "digests",
 )
+
+
+class RelationKind(StrEnum):
+    """Values published by the Rust store."""
+
+    REQUIRES = "requires"
+    INTERFACE = "interface"
+    IMPORT = "import"
+    IMPORT_SITE = "import_site"
+    CALL = "call"
+    SOURCE_CALL = "source_call"
+    INFERRED_RECEIVER = "inferred_receiver"
+
+
+class RelationResolution(StrEnum):
+    """Values published by the Rust store."""
+
+    RESOLVED = "resolved"
+    PARTIALLY_RESOLVED = "partially_resolved"
+    UNRESOLVED = "unresolved"
+    UNKNOWN = "unknown"
+    DECIDED = "decided"
+    LOCAL = "local"
+    EXTERNAL = "external"
+    BUILTIN = "builtin"
+    CANDIDATE = "candidate"
+    DECLARED = "declared"
+    SOURCE_CANDIDATE = "source_candidate"
 
 
 class LayerKind(StrEnum):
@@ -60,6 +88,8 @@ BASE_TABLES: Final[dict[str, tuple[str, ...]]] = {
         "system_id",
         "system_name",
         "limitations_recorded",
+        "config_path",
+        "system_mode",
         "complete",
     ),
     "verification_summary": (
@@ -117,6 +147,7 @@ BASE_TABLES: Final[dict[str, tuple[str, ...]]] = {
         "body_json",
     ),
     "gap": ("id", "kind", "rule", "subject", "reason", "at", "part", "body_json"),
+    "gap_location": ("gap_id", "seq", "path", "line", "end_line", "col"),
     "limitation": (
         "seq",
         "producer",
@@ -246,7 +277,7 @@ BASE_TABLES: Final[dict[str, tuple[str, ...]]] = {
         "target_name",
         "body",
     ),
-    "relation_evidence": ("relation_id", "seq", "loc_id", "role", "part"),
+    "relation_evidence": ("relation_id", "seq", "loc_id", "role", "part", "evidence_id"),
 }
 
 CODE_TABLES: Final[dict[str, tuple[str, ...]]] = {
@@ -267,6 +298,8 @@ CODE_TABLES: Final[dict[str, tuple[str, ...]]] = {
         "system_id",
         "system_name",
         "limitations_recorded",
+        "config_path",
+        "system_mode",
         "complete",
     ),
     "source_file": ("file_id", "path", "digest", "status", "reason"),
@@ -332,7 +365,7 @@ CODE_TABLES: Final[dict[str, tuple[str, ...]]] = {
         "target_name",
         "body",
     ),
-    "code_relation_evidence": ("relation_id", "seq", "loc_id", "role", "part"),
+    "code_relation_evidence": ("relation_id", "seq", "loc_id", "role", "part", "evidence_id"),
     "code_superseded_relation": ("id",),
     "code_navigation": (
         "call_id",
@@ -351,6 +384,7 @@ CODE_TABLES: Final[dict[str, tuple[str, ...]]] = {
         "test_definitions",
         "unlinked_calls",
         "source_candidates",
+        "statically_resolved_calls",
         "call_coverage_partial",
         "call_coverage_limitations_json",
     ),

@@ -8,18 +8,16 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use archkeel_contract::policy::ContractTree;
 use archkeel_report::{ContractComponentInfo, TargetStoreContext};
 use archkeel_runner::Identity;
-use archkeel_store::{
-    probe_store, ArtifactKind, LayerKind, ProbeOutcome, StoreIdentityCheck, StorePlan, StoreReceipt,
-};
+use archkeel_store::{ArtifactKind, ProbeOutcome, StoreReceipt};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
-use crate::contract_result::Outcome as ContractOutcome;
-use crate::scan::{ScanRequest, MAX_BYTES};
+use crate::scan::ScanRequest;
 use crate::store_identity::{
-    CheckIdentityRequest, DEFAULT_MAX_CACHE_BYTES, DEFAULT_MAX_GENERATION_BYTES,
+    CheckIdentityRequest, CheckIdentityResponse, CheckedBase, ComputedIdentity,
 };
 
 /// Code-layer receipt attached to `StorePublishReceipt` when `code_index` is enabled.
@@ -64,48 +62,45 @@ pub(super) struct ContractEnrichment {
     pub(super) sys_name: Option<String>,
 }
 
-pub(super) fn load_contract_enrichment(identity: &Identity<'_>) -> ContractEnrichment {
-    let contract = crate::contract_operation::read(identity, MAX_BYTES);
-    if !matches!(contract.outcome, ContractOutcome::Completed) || !contract.issues.is_empty() {
-        return ContractEnrichment {
-            documents: None,
-            components: Vec::new(),
-            revision: None,
-            sys_id: None,
-            sys_name: None,
-        };
-    }
-    let docs = contract
-        .documents
-        .as_ref()
-        .map(|d| d.iter().map(|(k, v)| (k.clone(), v.clone())).collect());
-    let root_name = root_contract_display_name(docs.as_ref());
+pub(super) fn contract_enrichment(tree: &ContractTree, root: &str) -> ContractEnrichment {
+    let docs = tree
+        .documents()
+        .iter()
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    let root_name = root_contract_display_name(Some(&docs))
+        .or_else(|| Path::new(root).file_name()?.to_str().map(str::to_owned));
     let mut sys_id = None;
     let mut sys_name = None;
-    let components = contract
-        .components
-        .iter()
-        .map(|c| {
-            let resolved_name = if c.path.is_empty() {
-                let name = root_name.clone().unwrap_or_else(|| c.name.clone());
-                sys_id = Some(c.id.clone());
+    let components = crate::contract_operation::components(tree)
+        .map(|(item, parent)| {
+            let path = item.path().as_deref().unwrap_or_default();
+            let id = item.id().as_text().to_owned();
+            let name = if path.is_empty() {
+                let name = root_name
+                    .clone()
+                    .unwrap_or_else(|| item.display_name().to_owned());
+                sys_id = Some(id.clone());
                 sys_name = Some(name.clone());
                 name
             } else {
-                c.name.clone()
+                item.display_name().to_owned()
             };
             ContractComponentInfo {
-                id: c.id.clone(),
-                path: c.path.clone(),
-                parent: c.parent.clone(),
-                name: resolved_name,
+                id,
+                path: path.to_owned(),
+                parent: parent.map(str::to_owned),
+                name,
             }
         })
         .collect();
     ContractEnrichment {
-        documents: docs,
+        documents: Some(docs),
         components,
-        revision: contract.revision.map(|r| r.digest),
+        revision: tree
+            .revision()
+            .as_ref()
+            .map(|revision| revision.digest().as_text().to_owned()),
         sys_id,
         sys_name,
     }
@@ -216,44 +211,24 @@ pub(super) fn ensure_cache_outside_root(
     Ok(abs_cache)
 }
 
-pub(super) fn make_plan(
-    cache_root: &Path,
-    repo_hash: &str,
-    decision_key: &str,
-) -> (StorePlan, PathBuf) {
-    make_layer_plan(cache_root, repo_hash, &format!("{decision_key}.sqlite3"))
-}
-
-pub(super) fn make_code_plan(
-    cache_root: &Path,
-    repo_hash: &str,
-    evidence_key: &str,
-    code_key: &str,
-) -> (StorePlan, PathBuf) {
-    make_layer_plan(
-        cache_root,
-        repo_hash,
-        &format!("{evidence_key}--code-{code_key}.sqlite3"),
-    )
-}
-
-fn make_layer_plan(cache_root: &Path, repo_hash: &str, filename: &str) -> (StorePlan, PathBuf) {
-    let final_path = cache_root.join(repo_hash).join(filename);
-    let plan = StorePlan {
-        cache_root: cache_root.to_path_buf(),
-        repo_hash: repo_hash.to_owned(),
-        final_path: final_path.clone(),
-        max_cache_bytes: DEFAULT_MAX_CACHE_BYTES,
-        max_generation_bytes: DEFAULT_MAX_GENERATION_BYTES,
-    };
-    (plan, final_path)
-}
-
 pub(super) fn artifact_kind_word(kind: ArtifactKind) -> &'static str {
     match kind {
         ArtifactKind::Verification => "verification",
         ArtifactKind::Discovery => "discovery",
         ArtifactKind::Target => "target",
+    }
+}
+
+pub(super) fn scan_identity<'a>(
+    request: &'a ScanRequest,
+    checked: &'a CheckIdentityResponse,
+) -> Identity<'a> {
+    Identity {
+        root: &request.root,
+        config: request.config_path(),
+        discover_root: request.discover_root,
+        git_head: Some(&checked.git_head),
+        dirty: Some(checked.dirty),
     }
 }
 
@@ -270,40 +245,28 @@ pub(super) fn identity_request(request: &ScanRequest, discovery: bool) -> CheckI
         expected_evidence_key: None,
         expected_decision_key: None,
         expected_code_key: None,
+        compare_snapshot: None,
     }
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "store identity check carries precomputed decision metadata"
-)]
-pub(super) fn check_existing_base(
-    plan: &StorePlan,
-    final_path: &Path,
-    canonical_root: &str,
+pub(super) fn base_receipt(
+    base: &CheckedBase,
     artifact_kind: ArtifactKind,
     evidence_key: &str,
     decision_key: &str,
     compiler_evidence_key: Option<&str>,
     eval_build: &str,
-) -> Result<Option<StorePublishReceipt>, String> {
-    let check = StoreIdentityCheck {
-        canonical_root,
-        layer: LayerKind::Base,
-        evidence_key,
-        secondary_key: decision_key,
-        eval_build: Some(eval_build),
-    };
-    match probe_store(plan, &check).map_err(|e| e.to_string())? {
+) -> Option<StorePublishReceipt> {
+    match &base.outcome {
         ProbeOutcome::Hit {
             user_version,
             exit_code,
             ..
         } => {
-            let bytes = fs::metadata(final_path).map(|m| m.len()).unwrap_or(0);
-            Ok(Some(StorePublishReceipt {
+            let bytes = fs::metadata(&base.path).map(|m| m.len()).unwrap_or(0);
+            Some(StorePublishReceipt {
                 status: "hit",
-                store_path: final_path.display().to_string(),
+                store_path: base.path.display().to_string(),
                 artifact_kind: artifact_kind_word(artifact_kind),
                 evidence_key: evidence_key.to_owned(),
                 decision_key: decision_key.to_owned(),
@@ -311,12 +274,12 @@ pub(super) fn check_existing_base(
                 eval_build: eval_build.to_owned(),
                 bytes,
                 reclaimed_bytes: 0,
-                user_version,
-                exit_code,
+                user_version: *user_version,
+                exit_code: *exit_code,
                 code_store: None,
-            }))
+            })
         }
-        ProbeOutcome::Missing | ProbeOutcome::Incompatible { .. } => Ok(None),
+        ProbeOutcome::Missing | ProbeOutcome::Incompatible { .. } => None,
     }
 }
 
@@ -350,12 +313,13 @@ pub(super) fn non_empty(s: &str) -> Option<&str> {
 }
 
 pub(super) fn ensure_inventory_unchanged(
-    pre_inv: &str,
-    pre_dec: &str,
-    post_inv: &str,
-    post_dec: &str,
+    pre: &ComputedIdentity,
+    post: &ComputedIdentity,
 ) -> Result<(), (u8, String)> {
-    if post_inv != pre_inv || post_dec != pre_dec {
+    if post.inventory.digest != pre.inventory.digest
+        || post.response.decision_key != pre.response.decision_key
+        || post.response.git_head != pre.response.git_head
+    {
         return Err((2, INPUTS_CHANGED.to_owned()));
     }
     Ok(())

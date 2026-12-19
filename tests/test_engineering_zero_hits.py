@@ -13,6 +13,7 @@ from test_explorer_review_query import scan_repo
 from test_scoped_file_limits import configure
 
 from archkeel.explorer.query.dispatch import query
+from archkeel.explorer.snapshot.core_explorer_identity import unpack_fingerprint
 
 
 def test_frame_publishes_the_file_denominator_before_the_warning_filter(release_core: Path) -> None:
@@ -45,7 +46,7 @@ def test_component_filter_keeps_coverage_and_rationale(
     with case_root(HONEST) as root:
         configure(root)
         snap, identity = scan_repo(root, tmp_path / "cache", release_core, monkeypatch)
-        current, digests = identity()
+        current, digests = unpack_fingerprint(identity)
 
         def rows(component: str) -> dict:
             args = {"view": "contract", "section": "engineering", "rule": "SIZE-WARN"}
@@ -86,7 +87,7 @@ def test_unowned_file_keeps_the_component_count_unproven(
         assert (files["selected"], files["read"], files["unattributed"]) == (3, 3, 1)
         assert "1 without one owner" in command(release_core, root, "--text").stdout
         snap, identity = scan_repo(root, tmp_path / "cache", release_core, monkeypatch)
-        current, digests = identity()
+        current, digests = unpack_fingerprint(identity)
         args = {"view": "contract", "section": "engineering", "rule": "SIZE-WARN", "component": "a"}
         items = query(snap, root, "engineering_review", args, current=current, digests=digests)[
             "items"

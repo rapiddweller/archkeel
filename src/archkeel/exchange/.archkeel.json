@@ -78,6 +78,12 @@
   ],
   "types": [
     {
+      "kind": "enumeration",
+      "name": "RelationKind",
+      "binding": "archkeel.exchange.store_schema:RelationKind",
+      "values": ["CALL", "SOURCE_CALL", "IMPORT_SITE", "INFERRED_RECEIVER", "INTERFACE", "IMPORT", "REQUIRES"]
+    },
+    {
       "kind": "record",
       "name": "CollectionGap",
       "binding": "archkeel.exchange.core_evidence:CollectionGap",
@@ -239,6 +245,7 @@
   "constants": [
     {"name": "AUTHORIZATION", "type": "text", "binding": "archkeel.exchange.core_contract:AUTHORIZATION"},
     {"name": "CONTRACT_FILE", "type": "text", "binding": "archkeel.exchange.core_binding:CONTRACT_FILE"},
+    {"name": "CURRENT_STORE_FORMAT", "type": "integer", "binding": "archkeel.exchange.store_schema:CURRENT_STORE_FORMAT"},
     {"name": "INSTALL_COMMAND", "type": "text", "binding": "archkeel.exchange.core_binary:INSTALL_COMMAND"},
     {"name": "INITIAL_REVISION", "type": "text", "binding": "archkeel.exchange.core_contract:INITIAL_REVISION"},
     {"name": "MAX_EDIT_BYTES", "type": "integer", "binding": "archkeel.exchange.core_contract:MAX_EDIT_BYTES"},

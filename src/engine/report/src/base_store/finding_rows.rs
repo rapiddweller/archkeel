@@ -4,17 +4,18 @@
 
 //! Projection of canonical findings (`violation`) and undecided items (`gap`) for Base stores.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
-use archkeel_store::{GapRow, ViolationRow};
+use archkeel_store::{GapLocationRow, GapRow, ViolationRow};
 use serde_json::{Map, Value};
 
+use super::finding_owners::{finding_components, ownership_maps};
 use super::location_index::{compact_json, opt_text, python_spaced_json_len, text_or};
 
 pub(crate) fn populate_violations(
     doc: &Map<String, Value>,
     verif: &Map<String, Value>,
-    topology: Option<&Map<String, Value>>,
+    topology: &Map<String, Value>,
     rule_kinds: &BTreeMap<String, String>,
     out: &mut Vec<ViolationRow>,
     extra_site_digests: &mut BTreeMap<String, String>,
@@ -101,6 +102,7 @@ pub(crate) fn populate_gaps(
     verif: &Map<String, Value>,
     locations: Option<&Map<String, Value>>,
     out: &mut Vec<GapRow>,
+    out_locs: &mut Vec<GapLocationRow>,
 ) -> Result<(), String> {
     let mut rows: Vec<(String, String, String, String, Value)> = Vec::new();
     if let Some(gaps) = doc.get("gaps").and_then(Value::as_array) {
@@ -126,8 +128,34 @@ pub(crate) fn populate_gaps(
     });
     for (number, (kind, subject, at, reason, body)) in rows.into_iter().enumerate() {
         let obj = body.as_object();
+        let gap_id = format!("{number:08}");
+        let evidence = body
+            .get("evidence_ids")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str);
+        for (seq, ev_id) in evidence.enumerate() {
+            let Some(loc) = locations.and_then(|all| all.get(ev_id)) else {
+                continue;
+            };
+            let (Some(path), Some(line)) = (
+                loc.get("path").and_then(Value::as_str),
+                loc.get("line").and_then(Value::as_i64),
+            ) else {
+                continue;
+            };
+            out_locs.push(GapLocationRow {
+                gap_id: gap_id.clone(),
+                seq: i64::try_from(seq).unwrap_or(i64::MAX),
+                path: path.to_owned(),
+                line,
+                end_line: loc.get("end_line").and_then(Value::as_i64),
+                col: loc.get("column").and_then(Value::as_i64),
+            });
+        }
         out.push(GapRow {
-            id: format!("{number:08}"),
+            id: gap_id,
             kind,
             rule: obj.and_then(|o| opt_text(o.get("rule"))),
             subject,
@@ -298,48 +326,6 @@ fn bound_holds(holds: Vec<Value>, budget: usize) -> (Vec<Value>, usize, bool) {
     (kept, total, truncated)
 }
 
-fn ownership_maps(
-    topology: Option<&Map<String, Value>>,
-) -> (
-    BTreeSet<String>,
-    BTreeMap<String, String>,
-    BTreeMap<String, String>,
-) {
-    let mut comp_ids = BTreeSet::new();
-    let mut mod_owner = BTreeMap::new();
-    let mut path_owner = BTreeMap::new();
-    let Some(topo) = topology else {
-        return (comp_ids, mod_owner, path_owner);
-    };
-    for id in topo
-        .get("components")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|c| c.get("id")?.as_str())
-    {
-        comp_ids.insert(id.to_owned());
-    }
-    for m in topo
-        .get("modules")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_object)
-    {
-        let Some(comp) = m.get("component").and_then(Value::as_str) else {
-            continue;
-        };
-        if let Some(name) = m.get("name").and_then(Value::as_str) {
-            mod_owner.insert(name.to_owned(), comp.to_owned());
-        }
-        if let Some(path) = m.get("path").and_then(Value::as_str) {
-            path_owner.insert(path.to_owned(), comp.to_owned());
-        }
-    }
-    (comp_ids, mod_owner, path_owner)
-}
-
 fn canonical_finding(entry: &Map<String, Value>) -> Map<String, Value> {
     let mut norm = Map::new();
     norm.insert("id".to_owned(), Value::Null);
@@ -390,103 +376,5 @@ fn finding_basis(origin: Option<&Value>) -> &'static str {
         Some("observed" | "static" | "measured") => "proven",
         Some("declared") => "declared",
         _ => "unknown",
-    }
-}
-
-fn owner_of(
-    val: Option<&Value>,
-    comp_ids: &BTreeSet<String>,
-    mod_owner: &BTreeMap<String, String>,
-    path_owner: &BTreeMap<String, String>,
-) -> Option<String> {
-    let name = val.and_then(Value::as_str).filter(|s| !s.is_empty())?;
-    if comp_ids.contains(name) {
-        return Some(name.to_owned());
-    }
-    mod_owner
-        .get(name)
-        .or_else(|| path_owner.get(name))
-        .cloned()
-}
-
-fn finding_components(
-    c: &Map<String, Value>,
-    comp_ids: &BTreeSet<String>,
-    mod_owner: &BTreeMap<String, String>,
-    path_owner: &BTreeMap<String, String>,
-) -> Vec<String> {
-    let mut found = BTreeSet::new();
-    for key in ["source_component", "target_component", "component"] {
-        if let Some(v) = c.get(key).and_then(Value::as_str).filter(|s| !s.is_empty()) {
-            found.insert(v.to_owned());
-        }
-    }
-    collect_path_components(c, comp_ids, mod_owner, path_owner, &mut found);
-    for m in c
-        .get("members")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-    {
-        if let Some(o) = owner_of(Some(m), comp_ids, mod_owner, path_owner) {
-            found.insert(o);
-        }
-    }
-    if c.get("source_component").is_none_or(Value::is_null) {
-        if let Some(o) = owner_of(c.get("source"), comp_ids, mod_owner, path_owner) {
-            found.insert(o);
-        }
-        if c.get("target_component").is_none_or(Value::is_null) {
-            add_location_owners(c.get("locations"), path_owner, &mut found);
-        }
-    }
-    found.into_iter().collect()
-}
-
-fn collect_path_components(
-    c: &Map<String, Value>,
-    comp_ids: &BTreeSet<String>,
-    mod_owner: &BTreeMap<String, String>,
-    path_owner: &BTreeMap<String, String>,
-    found: &mut BTreeSet<String>,
-) {
-    let steps = c
-        .get("path")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten();
-    for step in steps.filter_map(Value::as_object) {
-        for k in ["source_component", "target_component"] {
-            if let Some(v) = step
-                .get(k)
-                .and_then(Value::as_str)
-                .filter(|s| !s.is_empty())
-            {
-                found.insert(v.to_owned());
-            }
-        }
-        for k in ["from", "to", "source", "target"] {
-            if let Some(o) = owner_of(step.get(k), comp_ids, mod_owner, path_owner) {
-                found.insert(o);
-            }
-        }
-        add_location_owners(step.get("locations"), path_owner, found);
-    }
-}
-
-fn add_location_owners(
-    locations: Option<&Value>,
-    path_owner: &BTreeMap<String, String>,
-    found: &mut BTreeSet<String>,
-) {
-    for p in locations
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|l| l.get("path")?.as_str())
-    {
-        if let Some(o) = path_owner.get(p) {
-            found.insert(o.clone());
-        }
     }
 }

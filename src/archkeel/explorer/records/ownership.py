@@ -17,8 +17,20 @@ def component_catalog(
     by_id: dict[str, str] = {}
     by_name: dict[str, list[str]] = {}
     bodies: dict[str, Row] = {}
-    for cid, name, raw in db.execute("SELECT id,name,body FROM element WHERE kind='component'"):
+    for cid, name, part, path, layer, ownership, raw in db.execute(
+        "SELECT id, name, part, path, layer, ownership, body FROM element WHERE kind='component'"
+    ):
         body: Row = json.loads(raw)
+        body["id"] = cid
+        body["name"] = name
+        if part is not None:
+            body["part"] = part
+        if path is not None:
+            body["path"] = path
+        if layer is not None:
+            body["layer"] = layer
+        if ownership is not None:
+            body["ownership"] = ownership
         cid_s, name_s = str(cid), str(name)
         by_id[cid_s], bodies[cid_s] = name_s, body
         by_name.setdefault(name_s, []).append(cid_s)

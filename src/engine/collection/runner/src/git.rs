@@ -7,6 +7,7 @@
 //! Read `HEAD` and its ref directly, also for a linked work tree. A ref that no file proves is an
 //! error. For the dirty state and the file inventory, call the fixed Git executable without `PATH`.
 
+use crate::refusal::{refused, Refusal, RefusalKind};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -129,11 +130,32 @@ pub(crate) fn files(
         .output()
 }
 
+/// The same tracked and unignored project paths for discovery and collection.
+pub(crate) fn project_files(root: &Path, paths: &[String]) -> Result<Vec<String>, Refusal> {
+    let listing = files(root, paths, &[])
+        .map_err(|why| refused("config", format!("cannot list project files: {why}")))?;
+    if !listing.status.success() || !listing.stderr.is_empty() {
+        return Err(refused("config", "cannot list project files with Git"));
+    }
+    let names = std::str::from_utf8(&listing.stdout)
+        .map_err(|_| refused("config", "a project file path is not UTF-8"))?;
+    Ok(names.split_terminator('\0').map(str::to_owned).collect())
+}
+
 /// The commit id of `HEAD` of the repository that holds `root`.
-pub(crate) fn head(root: &Path) -> Result<String, String> {
+pub(crate) fn head(root: &Path) -> Result<String, Refusal> {
     #[cfg(feature = "test-prep-count")]
     crate::prep_counter::bump(&HEAD_COUNT);
-    let git = git_directory(root)?;
+    git_directory(root)
+        .and_then(read_head)
+        .map_err(|reason| Refusal {
+            kind: RefusalKind::GitHeadUnavailable,
+            part: "git head",
+            reason,
+        })
+}
+
+fn read_head(git: PathBuf) -> Result<String, String> {
     let common = match small(&git.join("commondir")) {
         Some(text) => git.join(text.trim()),
         None => git.clone(),

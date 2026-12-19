@@ -4,12 +4,13 @@
 
 //! Code-layer persistent SQLite publication via `archkeel-core scan --store`.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
+use crate::store_identity::make_code_plan;
 use crate::store_publish_context::{
-    identity_request, make_code_plan, CodeStorePublishReceipt, INPUTS_CHANGED,
+    identity_request, scan_identity, CodeStorePublishReceipt, INPUTS_CHANGED,
 };
 use archkeel_facts::envelope::Facts;
 use archkeel_report::{
@@ -21,11 +22,11 @@ use archkeel_runner::{
     PrepareError, Scanned,
 };
 use archkeel_store::{
-    probe_store, read_base_delta_refs, write_code_store, ArtifactKind, BaseDeltaRefs, BaseTables,
-    CodeStoreInput, LayerKind, ProbeOutcome, SnapshotMeta, StoreError, StoreIdentityCheck,
-    StorePlan,
+    probe_store, read_base_index, write_code_store, ArtifactKind, CodeStoreInput, LayerKind,
+    ProbeOutcome, SnapshotMeta, StoreError, StoreIdentityCheck, StorePlan,
 };
 
+use crate::phase_timings::{StoreLayer, StorePhase, StoreTiming};
 use crate::scan::{ScanRequest, MAX_BYTES};
 use crate::store_identity::{compute_with_inventory, ComputedIdentity};
 
@@ -39,9 +40,9 @@ pub(crate) fn publish_code_layer(
     abs_cache: &Path,
     pre: &ComputedIdentity,
     base_plan: &StorePlan,
-    built_base: Option<&BaseTables>,
     clock: &PhaseClock,
 ) -> Result<CodeStorePublishReceipt, (u8, String)> {
+    let mut timing = StoreTiming::new(request.timings.then_some(clock), StoreLayer::Code);
     let (plan, final_path) = make_code_plan(
         abs_cache,
         &pre.response.repo_hash,
@@ -49,19 +50,20 @@ pub(crate) fn publish_code_layer(
         &pre.response.code_key,
     );
     if let Some(hit) = probe_existing_code(&plan, &final_path, pre)? {
+        timing.record(StorePhase::ProbeHit);
         return Ok(hit);
     }
 
-    let scan_id = Identity {
-        root: &request.root,
-        config: request.config_path(),
-        discover_root: request.discover_root,
-        git_head: Some(&pre.response.git_head),
-        dirty: Some(pre.response.dirty),
-    };
+    timing.record(StorePhase::ProbeMiss);
+    let scan_id = scan_identity(request, &pre.response);
     let (scans, scoped, project_gaps) =
-        collect_code_scans(request, artifact_kind, &scan_id, clock)?;
+        collect_code_scans(request, artifact_kind, &scan_id, pre, clock)?;
+    timing.record(StorePhase::PrepareAndCollect);
+    for (part, scan) in &scans {
+        timing.part(scoped.then_some(part.as_str()), scan);
+    }
     let projected = project_explorer_parts(&scans, scoped)?;
+    timing.record(StorePhase::ProjectExplorer);
     let part_inputs: Vec<CodePartInput<'_>> = projected
         .iter()
         .map(|(part_id, facts, explorer)| CodePartInput {
@@ -72,14 +74,13 @@ pub(crate) fn publish_code_layer(
         })
         .collect();
     let body_digests = compute_body_digests(request, &part_inputs, &pre.inventory.entries)?;
-    let base_delta = match built_base {
-        Some(tables) => delta_refs_from_base_tables(tables),
-        None => read_base_delta_refs(base_plan).map_err(|e| (2, e.to_string()))?,
-    };
+    timing.record(StorePhase::BodyDigests);
+    let base_index = read_base_index(base_plan).map_err(|e| (2, e.to_string()))?;
+    timing.record(StorePhase::ReadBaseIndex);
     let ctx = CodeStoreContext {
         file_digests: &pre.inventory.entries,
         body_digests: &body_digests,
-        base_delta: &base_delta,
+        base_index: &base_index,
         project_gaps: &project_gaps,
     };
     let code_tables = prepare_code_store(&part_inputs, &ctx).map_err(|e| (2, e))?;
@@ -89,14 +90,17 @@ pub(crate) fn publish_code_layer(
             .iter()
             .all(|(_, s)| s.reply.facts().limitations.is_some());
 
-    write_code_artifact(
+    timing.record(StorePhase::ProjectStoreRows);
+    let result = write_code_artifact(
         request,
         artifact_kind,
         pre,
         &plan,
         &code_tables,
         limitations_recorded,
-    )
+    );
+    timing.record(StorePhase::PublishStoreWithInputRecheck);
+    result
 }
 
 fn probe_existing_code(
@@ -175,6 +179,8 @@ fn write_code_artifact(
         system_id: None,
         system_name: None,
         limitations_recorded,
+        config_path: request.config_path(),
+        system_mode: request.system,
     };
     let id_req = identity_request(request, artifact_kind == ArtifactKind::Discovery);
     let receipt = write_code_store(
@@ -212,6 +218,7 @@ fn collect_code_scans(
     request: &ScanRequest,
     artifact_kind: ArtifactKind,
     scan_id: &Identity<'_>,
+    pre: &ComputedIdentity,
     clock: &PhaseClock,
 ) -> Result<CollectedCodeScans, (u8, String)> {
     if artifact_kind == ArtifactKind::Discovery {
@@ -249,7 +256,8 @@ fn collect_code_scans(
         return Ok((result.scans, result.scoped, gaps));
     }
     if request.system {
-        let scans = crate::scan::parts_code_scans(request, scan_id, Some(clock))
+        let auth = pre.contract().map_err(|e| (2, e.to_string()))?;
+        let scans = crate::scan::parts_code_scans(auth, request, scan_id, Some(clock))
             .map_err(|e| (2, e.to_string()))?;
         return Ok((scans, true, Vec::new()));
     }
@@ -310,34 +318,4 @@ fn project_explorer_parts(
         out.push((part_id, reply.facts(), exp));
     }
     Ok(out)
-}
-
-fn delta_refs_from_base_tables(tables: &BaseTables) -> BaseDeltaRefs {
-    let element_ids: BTreeSet<String> = tables.element.iter().map(|e| e.id.clone()).collect();
-    let mut relation_ids = BTreeSet::new();
-    let mut resolved_relation_ids = BTreeSet::new();
-    for rel in &tables.relation {
-        if rel.resolution.as_deref() == Some("resolved") {
-            resolved_relation_ids.insert(rel.id.clone());
-        }
-        relation_ids.insert(rel.id.clone());
-    }
-    let location_refs: BTreeMap<String, i64> = tables
-        .location
-        .iter()
-        .map(|l| (l.ref_id.clone(), l.loc_id))
-        .collect();
-    let max_file_id = tables
-        .source_file
-        .iter()
-        .map(|f| f.file_id)
-        .max()
-        .unwrap_or(0);
-    BaseDeltaRefs {
-        element_ids,
-        relation_ids,
-        resolved_relation_ids,
-        location_refs,
-        max_file_id,
-    }
 }

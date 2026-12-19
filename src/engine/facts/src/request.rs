@@ -12,6 +12,11 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Deserializer, Serialize};
 
+pub use crate::cargo::{
+    CargoCited, CargoDependency, CargoDependencyKind, CargoEdition, CargoLockFile,
+    CargoLockPackage, CargoMetadataSnapshot, CargoMetadataState, CargoOverrides, CargoPackage,
+    CargoProblem, CargoTarget, CargoTargetKind, CargoWorkspace,
+};
 use crate::envelope::source::Dirty;
 pub use crate::envelope::source::SourceKind;
 use crate::identity::{inside, is_identifier};
@@ -152,6 +157,10 @@ pub struct RustSettings {
     /// The core selected rust-analyzer navigation for a code index (AD-4412).
     #[serde(skip)]
     pub analyzer: Option<RustAnalyzer>,
+    /// Typed Cargo metadata prepared by `archkeel-runner` (#2914).
+    /// Defaults to `NotProvided`, which yields `UNKNOWN` in the Rust collector.
+    #[serde(skip)]
+    pub cargo_metadata: CargoMetadataState,
 }
 
 /// The in-process inputs of the rust-analyzer navigation producer.

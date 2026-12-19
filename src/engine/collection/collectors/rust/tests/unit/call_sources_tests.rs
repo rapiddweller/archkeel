@@ -161,3 +161,23 @@ fn every_gap_has_its_own_reason() {
         .into();
     assert_eq!(reasons.len(), 3);
 }
+
+#[test]
+fn caller_only_body_cannot_support_either_end_of_a_compiler_witness() {
+    let caller = definition(1, "caller");
+    let body = definition(20, "body");
+    let definitions = scanned(&[(&caller, Some(endpoint("caller", 10)))]);
+    let mut from_body = call(&caller, at(21, 4));
+    from_body.source = body.clone();
+    let calls = BTreeSet::from([call(&body, at(2, 4)), from_body]);
+    let found = select(&calls, &definitions);
+    assert!(found.candidates.is_empty());
+    assert_eq!(
+        found.gaps.get(&(FILE.to_owned(), 2, 4)),
+        Some(&Gap::UnscannedTarget)
+    );
+    assert_eq!(
+        found.gaps.get(&(FILE.to_owned(), 21, 4)),
+        Some(&Gap::UnlinkableSpan)
+    );
+}

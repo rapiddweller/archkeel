@@ -15,8 +15,9 @@ use super::declared;
 use edge_rows::{add, finish, observed_target, Edge, Location, Resolution, MAX_EVIDENCE};
 #[cfg(test)]
 use edge_rows::{Bucket, Key};
+pub(crate) use system_join::TargetHolds;
 pub use system_join::Topology;
-use system_join::{Component, Counts, Module, TargetHold, TargetHolds};
+use system_join::{Component, Counts, Module, TargetHold};
 use target_holds::{add_unresolved, component_edges, raw_ids, target_hold};
 
 #[path = "edge_rows.rs"]

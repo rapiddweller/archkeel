@@ -8,11 +8,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from test_explorer_mcp_workflow import _make_live_repo
 
+from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.explorer.mcp.server import _query_tools
 from archkeel.explorer.mcp.session import _ActiveSession
-from archkeel.explorer.query.dispatch import populate
-from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
+from archkeel.explorer.publish.current_store import current_store
 
 
 class _Registry:
@@ -23,36 +24,24 @@ class _Registry:
         self.tools[fn.__name__] = fn
 
 
-def test_source_snapshot_refuses_evidence_from_a_previous_scan(tmp_path: Path) -> None:
-    source = tmp_path / "sample.py"
-    topology = {
-        "version": 1,
-        "components": [],
-        "modules": [{"name": "sample", "component": None, "path": "sample.py"}],
-        "edges": [],
-    }
-    old, new = tmp_path / "old.sqlite", tmp_path / "new.sqlite"
+def test_source_snapshot_refuses_evidence_from_a_previous_scan(
+    tmp_path: Path, release_core: Path
+) -> None:
+    root = tmp_path / "repo"
+    _make_live_repo(root, violated=False)
+    source = root / "src/app/a/__init__.py"
     source.write_text("old = 1\n", encoding="utf-8")
-    publish_snapshot(
-        old,
-        SnapshotIdentity("one", "contract", "one"),
-        lambda db: populate(db, topology, tmp_path),
-        "complete",
-    )
+    project = ProjectRoot.of(root, None)
+    old = current_store(project, release_core, discovery=False, cache=tmp_path / "cache").base_path
     session = _ActiveSession(old)
     registry = _Registry()
-    _query_tools(registry, session, tmp_path)
-    evidence = registry.tools["children"]()
+    _query_tools(registry, session, root)
+    evidence = registry.tools["search"](text="old")
     reference = evidence["items"][0]["source"]
     old_source = registry.tools["source"](reference, snapshot=evidence["snapshot"])
     assert old_source["lines"] == ["old = 1"]
     source.write_text("new = 2\n", encoding="utf-8")
-    publish_snapshot(
-        new,
-        SnapshotIdentity("two", "contract", "two"),
-        lambda db: populate(db, topology, tmp_path),
-        "complete",
-    )
+    new = current_store(project, release_core, discovery=False, cache=tmp_path / "cache").base_path
     session.snapshot = new
     with pytest.raises(ValueError, match="snapshot changed"):
         registry.tools["source"](reference, snapshot=evidence["snapshot"])
@@ -64,7 +53,7 @@ def test_source_snapshot_refuses_evidence_from_a_previous_scan(tmp_path: Path) -
         from fastmcp.exceptions import ToolError
 
         server = FastMCP("snapshot-test")
-        _query_tools(server, session, tmp_path)
+        _query_tools(server, session, root)
         async with Client(server) as client:
             with pytest.raises(ToolError, match="snapshot changed"):
                 await client.call_tool("source", {"reference": reference, "snapshot": old.stem})

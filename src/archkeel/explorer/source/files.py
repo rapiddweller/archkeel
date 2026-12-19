@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""Project file coverage and search the texts of a live code snapshot."""
+"""Project file coverage and search the texts of a live Base + Code store."""
 
 from __future__ import annotations
 
@@ -11,153 +11,19 @@ import os
 import sqlite3
 import time
 from collections import Counter
-from collections.abc import Mapping
 from fnmatch import fnmatchcase
 from pathlib import Path, PureWindowsPath
-from threading import Lock
 
 from ..records.filters import number_arg, text_arg
 from ..records.locations import Row, source_path
-from ..records.rows import COMPLETE, record_object, row_iter, strings
-from ..snapshot.core_explorer_identity import Stamp, settled, stamp
 from ..verification.finding import is_sha256_text
-from .call_paths import CANDIDATE, RESOLVED
+from .call_evidence import ALL_ELEMENTS_CTE
 from .impact_git import open_regular
 
-# Limit transient text and result memory independently of the snapshot's total input size.
 _SEARCH_BYTES = 4 << 20
-# Bytes that matched their scan digest while their stamp was settled (#2652). A changed, replaced
-# or renamed file has a new stamp, so it is read and checked again.
-_VERIFIED: dict[Path, tuple[Stamp, str, bytes]] = {}
-_VERIFIED_BYTES = 0
-_VERIFIED_LOCK = Lock()
-_VERIFIED_LIMIT = 128 << 20
 _MAX_HITS = 10_000
-_SELECTED = "selected_files"
-_SOURCE_STATES = frozenset({"source", "source_calls"})
 _MISSING = "missing"
-_UNSUPPORTED = "unsupported"
 _UNSAFE_CHARS = frozenset("\0\\")
-
-
-def store_files(
-    db: sqlite3.Connection, topology: Row, file_digests: Mapping[str, str] | None
-) -> None:
-    """Keep the original inventory and count only facts in the published code graph."""
-    digests = file_digests or {}
-    db.execute(
-        "CREATE TABLE code_file(path TEXT,part TEXT,language TEXT,digest TEXT,status TEXT,"
-        "reason TEXT,source TEXT,source_calls TEXT,definitions INTEGER,tests INTEGER,"
-        "imports INTEGER,calls INTEGER,unlinked_calls INTEGER)"
-    )
-    db.execute("CREATE TABLE code_file_gap(path TEXT,part TEXT,body TEXT)")
-    db.execute("CREATE INDEX file_gaps ON code_file_gap(path,part)")
-    locations = record_object(topology.get("locations", {}))
-    gapped: set[tuple[object, object]] = set()
-    for gap in row_iter(topology.get("collection_gaps")):
-        evidence = strings(gap, "evidence")
-        for key in evidence or (None,):
-            site = record_object(locations[key]) if key in locations else {}
-            gapped.add((gap.get("part"), site.get("path")))
-            detail = gap | site | {"evidence": key}
-            db.execute(
-                "INSERT INTO code_file_gap VALUES (?,?,?)",
-                (site.get("path"), gap.get("part"), json.dumps(detail)),
-            )
-    definitions = {
-        (part, path): (symbols, tests)
-        for part, path, symbols, tests in db.execute(
-            "SELECT json_extract(body,'$.part'),"
-            "json_extract(body,'$.declaration_evidence[0].path'),"
-            "count(*),count(*) FILTER(WHERE json_extract(body,'$.is_test')=1) "
-            "FROM element WHERE json_type(body,'$.declaration_evidence')='array' GROUP BY 1,2"
-        )
-    }
-    relations = {
-        (part, path): (imports, calls, unlinked)
-        for part, path, imports, calls, unlinked in db.execute(
-            "SELECT json_extract(body,'$.part'),json_extract(body,'$.evidence[0].path'),"
-            "count(*) FILTER(WHERE kind='import_site'),count(*) FILTER(WHERE kind='call'),"
-            "count(*) FILTER(WHERE kind='call' AND (target IS NULL OR "
-            "coalesce(json_extract(body,'$.resolution'),'') NOT IN (?,?))) "
-            "FROM relation WHERE kind IN ('call','import_site') GROUP BY 1,2",
-            (RESOLVED, CANDIDATE),
-        )
-    }
-    coverage = {c.get("part"): c for c in row_iter(topology.get("coverage"))}
-    remaining = set(digests)
-    for inventory in row_iter(topology.get("explorer")):
-        part = inventory.get("part")
-        report = coverage.get(part, {})
-        states = record_object(report["states"]) if report.get("states") is not None else {}
-        observed = {text_arg(f, "path") for f in row_iter(inventory.get("files"))}
-        selected = set(strings(report, _SELECTED)) if _SELECTED in report else set()
-        for path in observed | selected:
-            remaining.discard(path)
-            symbols, tests = definitions.get((part, path), (0, 0))
-            imports, calls, unlinked = relations.get((part, path), (0, 0, 0))
-            status, reason = "indexed", None
-            digest = digests.get(path)
-            if digest == _MISSING:
-                status, reason = _MISSING, "absent_at_scan"
-            elif states.get("source") == _UNSUPPORTED:
-                status, reason = _UNSUPPORTED, "unsupported_source"
-            elif path not in observed:
-                status, reason = "unknown", "no_file_observation"
-            elif not is_sha256_text(digest):
-                status, reason = "unknown", "no_snapshot_digest"
-            elif (part, path) in gapped:
-                status, reason = "partial", "collection_gap"
-            elif unlinked:
-                status, reason = "partial", "unlinked_calls"
-            elif any(inventory.get(k) is None for k in ("symbols", "imports", "calls")):
-                status, reason = "unknown", "incomplete_inventory"
-            elif not _SOURCE_STATES.issubset(states):
-                status, reason = "unknown", "missing_part_coverage"
-            elif any(states[k] != COMPLETE for k in _SOURCE_STATES):
-                status, reason = "partial", "part_coverage_incomplete"
-            db.execute(
-                "INSERT INTO code_file VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                (
-                    path,
-                    part,
-                    inventory.get("language"),
-                    digest if is_sha256_text(digest) else None,
-                    status,
-                    reason,
-                    states.get("source"),
-                    states.get("source_calls"),
-                    symbols if inventory.get("symbols") is not None else None,
-                    tests if inventory.get("symbols") is not None else None,
-                    imports if inventory.get("imports") is not None else None,
-                    calls if inventory.get("calls") is not None else None,
-                    unlinked if inventory.get("calls") is not None else None,
-                ),
-            )
-    selection_known = bool(coverage) and all(_SELECTED in c for c in coverage.values())
-    for path in remaining:
-        digest = digests[path]
-        if digest == _MISSING:
-            status, reason = _MISSING, "absent_at_scan"
-        elif not is_sha256_text(digest):
-            status, reason = "excluded", "not_regular"
-        elif selection_known:
-            status, reason = "excluded", "not_selected"
-        else:
-            status, reason = "unknown", "no_file_observation"
-        db.execute(
-            "INSERT INTO code_file(path,digest,status,reason) VALUES (?,?,?,?)",
-            (path, digest if is_sha256_text(digest) else None, status, reason),
-        )
-    db.execute("CREATE INDEX code_files_by_path ON code_file(path,part)")
-    # Covering partial index for code_search without scanning all JSON element bodies.
-    db.execute(
-        "CREATE INDEX element_decl ON element("
-        "json_extract(body,'$.declaration_evidence[0].path'),"
-        "json_extract(body,'$.declaration_evidence[0].line'),id,lower(name),"
-        "json_extract(body,'$.is_test')) "
-        "WHERE json_type(body,'$.declaration_evidence')='array'"
-    )
 
 
 def _paths(names: list[str]) -> set[str]:
@@ -176,15 +42,21 @@ def _paths(names: list[str]) -> set[str]:
 def check_index_coverage(
     db: sqlite3.Connection, root: Path, paths: list[str], scopes: list[str]
 ) -> Row:
-    """Show file observations and preserve unresolved evidence even for empty modules."""
+    """Show file observations from `code.code_file` and `code.code_file_gap`."""
     wanted = _paths(paths)
     prefixes = tuple("" if p == os.curdir else p + "/" for p in _paths(scopes))
     items: list[Row] = []
-    cursor = db.execute("SELECT * FROM code_file ORDER BY path,part")
+    cursor = db.execute(
+        "SELECT path, part, language, digest, status, reason, "
+        "source_state AS source, source_calls_state AS source_calls, "
+        "definitions, tests, imports, calls, unlinked_calls "
+        "FROM code.code_file ORDER BY path, part"
+    )
     keys = [field[0] for field in cursor.description]
     missing = wanted.copy()
     by_file = db.execute(
-        "SELECT path,part,body FROM code_file_gap WHERE path IS NOT NULL ORDER BY path,part,rowid"
+        "SELECT path, part, body FROM code.code_file_gap "
+        "WHERE path IS NOT NULL ORDER BY path, part, seq"
     )
     gap = next(by_file, None)
     for values in cursor:
@@ -224,23 +96,26 @@ def check_index_coverage(
         )
     if missing:
         items.sort(key=lambda i: str(i["path"]))
-    unattributed = db.execute("SELECT count(*) FROM code_file_gap WHERE path IS NULL").fetchone()[0]
+    unattributed = db.execute(
+        "SELECT count(*) FROM code.code_file_gap WHERE path IS NULL"
+    ).fetchone()[0]
     return {"items": items, "unlocated_gaps": unattributed, "truncated": False}
 
 
 def _symbols(db: sqlite3.Connection, items: list[Row]) -> None:
-    # Query declaration ranges once, only for files with hits. Prefer the innermost scope.
+    """Attach the innermost declaration range for each search hit from Base + Code."""
     names = {text_arg(item, "path") for item in items}
     if not names:
         return
     rows = db.execute(
-        "SELECT json_extract(body,'$.declaration_evidence[0].path') AS path,"
-        "json_extract(body,'$.declaration_evidence[0].line') AS first,"
-        "coalesce(json_extract(body,'$.body_end_line'),"
-        "json_extract(body,'$.declaration_evidence[0].end_line')) AS last,"
-        "coalesce(json_extract(body,'$.declaration_evidence[0].column'),1) AS col,"
-        "id,name FROM element WHERE path IN (SELECT value FROM json_each(?)) "
-        "AND first IS NOT NULL AND last IS NOT NULL ORDER BY path,first,col,last DESC,id",
+        f"WITH {ALL_ELEMENTS_CTE} "
+        "SELECT loc_path AS path, loc_line AS first, "
+        "coalesce(body_end_line,json_extract(body,'$.declaration_evidence[0].end_line'),"
+        "loc_end_line) AS last, "
+        "coalesce(json_extract(body,'$.declaration_evidence[0].column'),loc_col,1) AS col,id,name "
+        "FROM all_el WHERE loc_path IN (SELECT value FROM json_each(?)) "
+        "AND loc_line IS NOT NULL AND last IS NOT NULL "
+        "ORDER BY loc_path, first, col, last DESC, id",
         (json.dumps(sorted(names)),),
     )
     active: list[sqlite3.Row] = []
@@ -259,37 +134,18 @@ def _symbols(db: sqlite3.Connection, items: list[Row]) -> None:
 
 
 def read_snapshot_bytes(root: Path, path: str, digest: str | None) -> bytes | None:
-    """Read an admitted regular file. Missing receipts and oversized inputs prove no content."""
+    """Read an admitted regular file verified against its recorded SHA-256 digest."""
     if not is_sha256_text(digest):
         return None
     file = source_path(root, path)
     info = file.lstat()
     if info.st_size > _SEARCH_BYTES:
         return None
-    mark = stamp(info)
-    with _VERIFIED_LOCK:
-        hit = _VERIFIED.get(file)
-    if hit and hit[0] == mark and hit[1] == digest:
-        return hit[2]
     with open_regular(file, info) as stream:
         data = stream.read(_SEARCH_BYTES + 1)
     if hashlib.sha256(data).hexdigest() != digest:
         raise ValueError("source changed since scan")
-    if settled(info):
-        _remember(file, (mark, digest, data))
     return data
-
-
-def _remember(file: Path, entry: tuple[Stamp, str, bytes]) -> None:
-    """Keep verified bytes for the next search of this session, within a fixed memory budget."""
-    global _VERIFIED_BYTES
-    with _VERIFIED_LOCK:
-        if _VERIFIED_BYTES + len(entry[2]) > _VERIFIED_LIMIT:
-            _VERIFIED.clear()
-            _VERIFIED_BYTES = 0
-        old = _VERIFIED.get(file)
-        _VERIFIED_BYTES += len(entry[2]) - (len(old[2]) if old else 0)
-        _VERIFIED[file] = entry
 
 
 def search_code(
@@ -333,8 +189,8 @@ def search_code(
     truncated = False
     deadline = time.monotonic() + 10
     for path, digest, status in db.execute(
-        "SELECT path,digest,CASE WHEN min(status)=max(status) THEN min(status) ELSE 'mixed' END "
-        "FROM code_file GROUP BY path,digest ORDER BY path"
+        "SELECT path, digest, CASE WHEN min(status)=max(status) THEN min(status) ELSE 'mixed' END "
+        "FROM code.code_file GROUP BY path, digest ORDER BY path"
     ):
         if time.monotonic() > deadline:
             raise ValueError("text search exceeded its time budget")

@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use archkeel_facts::envelope::Facts;
-use archkeel_store::BaseDeltaRefs;
+use archkeel_store::BaseIndex;
 
 use crate::explorer::ExplorerPart;
 
@@ -37,6 +37,12 @@ pub struct CodePartInput<'a> {
     pub project_gap: Option<&'a CodeProjectGap>,
 }
 
+impl CodePartInput<'_> {
+    pub(super) fn scope(&self) -> Option<&str> {
+        self.part_id.or(self.explorer.part.as_deref())
+    }
+}
+
 /// Shared cross-part inputs for projecting a Code-layer store delta.
 #[derive(Clone, Copy, Debug)]
 pub struct CodeStoreContext<'a> {
@@ -45,7 +51,7 @@ pub struct CodeStoreContext<'a> {
     /// SHA-256 hex digests of single-location definition bodies keyed by element ID.
     pub body_digests: &'a BTreeMap<String, String>,
     /// Existing Base-layer IDs and highest `file_id` used to isolate Code-layer deltas and FKs.
-    pub base_delta: &'a BaseDeltaRefs,
+    pub base_index: &'a BaseIndex,
     /// Additional standalone project-level failures when Discovery skipped an uncollected part.
     pub project_gaps: &'a [CodeProjectGap],
 }
@@ -70,4 +76,5 @@ pub(crate) struct PartInventoryCounts {
     pub(crate) test_definitions: i64,
     pub(crate) unlinked_calls: i64,
     pub(crate) source_candidates: i64,
+    pub(crate) statically_resolved_calls: i64,
 }

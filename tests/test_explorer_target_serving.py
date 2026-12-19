@@ -13,38 +13,29 @@ from test_cli_optional_toml_explore import _commit, _run_explore_once
 
 from archkeel.cli import core_explorer, core_only
 from archkeel.exchange import core_binary
+from archkeel.exchange.native_scan import SCAN_PROTOCOL
 from archkeel.explorer.mcp import server as explorer_mcp
-from archkeel.explorer.publish import prepare
-from archkeel.explorer.publish import target as core_target
+from archkeel.explorer.publish import current_store, prepare
 from archkeel.explorer.query.dispatch import query
-from archkeel.explorer.snapshot.store import SnapshotIdentity
 
 
-def test_mcp_starts_from_target_without_snapshot(tmp_path: Path, monkeypatch) -> None:
+def test_mcp_starts_from_target_without_snapshot(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    release_core: Path,
+) -> None:
     root = tmp_path / "empty"
     root.mkdir()
-    binary = tmp_path / "core"
-    binary.write_bytes(b"core")
+    (root / ".archkeel.json").write_text(
+        json.dumps({"schema": "archkeel-contract-6", "id": "empty", "responsibilities": ["Empty"]}),
+        encoding="utf-8",
+    )
     requests = []
-    response = {
-        "schema_version": "archkeel-core-contract-2",
-        "outcome": "completed",
-        "contract_schema": None,
-        "contract": None,
-        "revision": {"digest": "a" * 64, "files": {}},
-        "git_head": None,
-        "dirty": None,
-        "issues": [],
-        "components": [],
-        "requires": [],
-        "layers": [],
-        "rules": [],
-        "declarations": None,
-    }
+    real_exchange = current_store.exchange
 
-    def exchange(_binary, command, payload, **kwargs):
+    def spy_exchange(binary, command, payload, **kwargs):
         requests.append((command, json.loads(payload)))
-        return json.dumps(response).encode(), 0
+        return real_exchange(binary, command, payload, **kwargs)
 
     def during_run() -> None:
         assert registered["overview"]()["artifact"]["kind"] == "target"
@@ -54,47 +45,36 @@ def test_mcp_starts_from_target_without_snapshot(tmp_path: Path, monkeypatch) ->
     seen = {}
     registered = record_server(monkeypatch, seen=seen, during_run=during_run)
     monkeypatch.setattr(sys, "argv", ["archkeel-mcp", "--target", "--root", str(root)])
-    monkeypatch.setattr(prepare, "locate_core", lambda: binary)
-    monkeypatch.setattr(core_target, "confirm", lambda _: None)
-    monkeypatch.setattr(core_target, "exchange", exchange)
+    monkeypatch.setattr(prepare, "locate_core", lambda: release_core)
+    monkeypatch.setattr(current_store, "exchange", spy_exchange)
     explorer_mcp.main()
     assert seen["version"] == core_binary.installed_version()
     assert [request["mode"] for _, request in requests] == ["contract_v2"]
 
 
 @pytest.mark.parametrize("command", ["studio", "explore"])
-def test_target_command_serves_without_git_or_scan(tmp_path: Path, monkeypatch, capsys, command):
+def test_target_command_serves_without_git_or_scan(
+    tmp_path: Path, monkeypatch, capsys, command, release_core: Path
+):
     root = tmp_path / "empty"
     root.mkdir()
-    binary = tmp_path / "core"
-    binary.write_bytes(b"core")
+    (root / ".archkeel.json").write_text(
+        json.dumps({"schema": "archkeel-contract-6", "id": "empty", "responsibilities": ["Empty"]}),
+        encoding="utf-8",
+    )
     requests = []
-    response = {
-        "schema_version": "archkeel-core-contract-2",
-        "outcome": "completed",
-        "contract_schema": None,
-        "contract": None,
-        "revision": {"digest": "a" * 64, "files": {}},
-        "git_head": None,
-        "dirty": None,
-        "issues": [],
-        "components": [],
-        "requires": [],
-        "layers": [],
-        "rules": [],
-        "declarations": None,
-    }
+    real_exchange = current_store.exchange
 
-    def exchange(_binary, kind, payload, **kwargs):
+    def spy_exchange(binary, kind, payload, **kwargs):
         requests.append((kind, json.loads(payload)))
-        return json.dumps(response).encode(), 0
+        return real_exchange(binary, kind, payload, **kwargs)
 
     class Server:
         server_port = 1234
 
         def __init__(self, path, served_root, port, confirm, fingerprint, core, assets_dir, token):
             assert served_root == root
-            assert fingerprint is None and core() == binary
+            assert fingerprint is None and core() == release_core
             self.snapshot = path  # the launch reads it to record the first run
             assert query(path, root, "overview", {})["artifact"]["kind"] == "target"
 
@@ -104,7 +84,7 @@ def test_target_command_serves_without_git_or_scan(tmp_path: Path, monkeypatch, 
         def __exit__(self, *args):
             return None
 
-        def set_rescan(self, rescan, runs):
+        def set_rescan(self, rescan, runs, collect=None):
             assert len(runs) == 1
             self.rescan = rescan
             self.runs = runs
@@ -113,9 +93,8 @@ def test_target_command_serves_without_git_or_scan(tmp_path: Path, monkeypatch, 
             pass
 
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    monkeypatch.setattr(core_only, "locate_core", lambda: binary)
-    monkeypatch.setattr(core_target, "confirm", lambda _: None)
-    monkeypatch.setattr(core_target, "exchange", exchange)
+    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
+    monkeypatch.setattr(current_store, "exchange", spy_exchange)
     monkeypatch.setattr(core_explorer, "open_server", Server)
     assert core_only.run([command, "--target", "--root", str(root), "--json", "--no-open"]) == 0
     result = json.loads(capsys.readouterr().out)
@@ -169,11 +148,23 @@ def test_target_keeps_the_marker_6_documents_and_holds_through_shared_query(
     (tmp_path / ".archkeel.json").write_text(json.dumps(root), encoding="utf-8")
     (tmp_path / "api").mkdir()
     (tmp_path / "api" / ".archkeel.json").write_text(json.dumps(api), encoding="utf-8")
-    result = core_target.read_contract(tmp_path.resolve(), core_binary)
-    assert result.contract_schema == "archkeel-contract-6"
-    assert result.documents == {".archkeel.json": root, "api/.archkeel.json": api}
-    path = tmp_path / "target.sqlite"
-    core_target.publish_target(path, tmp_path, SnapshotIdentity("rev", "policy", "source"), result)
+    path, _, _ = current_store.publish_rust_store(
+        tmp_path.resolve(),
+        core_binary,
+        {
+            "protocol": SCAN_PROTOCOL,
+            "mode": "contract_v2",
+            "root": str(tmp_path.resolve()),
+            "config": "archkeel.toml",
+        },
+        cache=tmp_path.parent / f"target-cache-{tmp_path.name}",
+    )
+    with current_store.open_snapshot(path) as db:
+        docs = {
+            r[0]: json.loads(r[1])
+            for r in db.execute("SELECT path, body_json FROM declared_document")
+        }
+    assert docs == {".archkeel.json": root, "api/.archkeel.json": api}
     scene = query(path, tmp_path, "map", {})
     overview = query(path, tmp_path, "overview", {"parent": "component:api"})
     assert overview["contract_document"] == api
@@ -202,8 +193,8 @@ def test_studio_dot_discovers_sources_and_only_serves_target_on_request(
             args, release_core, tmp_path, monkeypatch, capsys
         )
         assert code == 2 and not observed, doc
-        assert doc["refusal"]["kind"] == "core_error"
-        assert "Git work tree with a commit" in doc["refusal"]["message"]
+        assert doc["refusal"]["kind"] == "core_error", doc
+        assert "Git work tree with a commit" in doc["refusal"]["message"], doc
 
     code, doc, _, observed = _run_explore_once(
         ["studio", ".", "--target"], release_core, tmp_path, monkeypatch, capsys
@@ -226,12 +217,20 @@ def test_studio_dot_discovers_sources_and_only_serves_target_on_request(
 def test_studio_target_refuses_an_invalid_contract_tree(
     tmp_path: Path, release_core: Path, monkeypatch, capsys
 ) -> None:
-    monkeypatch.chdir(tmp_path)
-    (tmp_path / ".archkeel.json").write_text('{"schema":"archkeel-contract-6"}', encoding="utf-8")
+    root = tmp_path / "project"
+    root.mkdir()
+    monkeypatch.chdir(root)
+    (root / ".archkeel.json").write_text('{"schema":"archkeel-contract-6"}', encoding="utf-8")
     code, doc, _, observed = _run_explore_once(
         ["studio", ".", "--target"], release_core, tmp_path, monkeypatch, capsys
     )
     assert code == 2 and not observed, doc
-    assert doc["issues"][0]["kind"] == "invalid_node"
-    assert doc["issues"][0]["path"] == ".archkeel.json"
+    assert doc.get("issues"), doc
+    issue = doc["issues"][0]
+    assert issue["kind"] == "invalid_node"
+    assert issue["path"] == ".archkeel.json"
+    assert core_only.run(["studio", ".", "--target", "--no-open", "--port", "0", "--text"]) == 2
+    text = capsys.readouterr().out
+    assert f"invalid_node: .archkeel.json: {issue['message']}" in text
+    assert "fix the contract issues above" in text
     assert not list((tmp_path / "cache").rglob("*.sqlite3"))

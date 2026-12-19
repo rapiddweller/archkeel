@@ -25,28 +25,28 @@ def definition_evidence(db: sqlite3.Connection, binding: str, component: str) ->
     if not separator or not module or not symbol or ":" in symbol or "*" in binding:
         return DefinitionEvidence(None, None, None)
     rows = db.execute(
-        "SELECT id,kind,body FROM element WHERE name=? AND id GLOB 'definition[:@]*' LIMIT 2",
+        "SELECT e.id, e.kind, e.fact_id, e.part, l.ref_id, e.body "
+        "FROM element e LEFT JOIN location l ON l.loc_id=e.source_loc_id "
+        "WHERE e.name=? AND e.id GLOB 'definition[:@]*' LIMIT 2",
         (f"{module}.{symbol}",),
     ).fetchall()
     if len(rows) != 1:
         return DefinitionEvidence(False if not rows else None, None, None)
-    key, kind, raw = rows[0]
+    key, kind, fact, part, source_ref, raw = rows[0]
     body = json.loads(raw) if kind in ("function", "method", "binding") else {}
-    fact, part, file = body.get("fact_id"), body.get("part"), body.get("module_file")
+    file = body.get("module_file")
     if not isinstance(fact, str) or not fact or type(part) not in (str, type(None)) or part == "":
         return DefinitionEvidence(None, None, None)
     if not isinstance(file, dict) or file.get("kind") != "observed":
         return DefinitionEvidence(None, None, None)
     if not isinstance(file.get("id"), str) or not file["id"]:
         return DefinitionEvidence(None, None, None)
-    expected = key, module, record_key("definition", fact, part)
-    if (body.get("id"), body.get("module"), key) != expected:
+    if (body.get("module"), key) != (module, record_key("definition", fact, part)):
         return DefinitionEvidence(None, None, None)
     owner = module_endpoint(db, module, part, file)
     if not owner or not element_owners(db, {owner}, {component: component}):
         return DefinitionEvidence(None, None, None)
-    reference = body.get("source")
-    source = reference if isinstance(reference, str) and reference else None
+    source = source_ref if isinstance(source_ref, str) and source_ref else None
     # A binding can locate a declaration without establishing a callable definition.
     if kind == "binding":
         return DefinitionEvidence(None, None, source)

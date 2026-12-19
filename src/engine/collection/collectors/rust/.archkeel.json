@@ -20,7 +20,7 @@
     },
     {
       "component": "native-facts",
-      "rationale": "rust builds or reads typed evidence with the shared kernel: inventory_written, matrix, native_provenance, package_of, sha256_hex, stable_id, test_features. The architect added only OperationAnchor.of, RuntimeSite.exact and RuntimeSiteKind.RustDispatch for generic callback evidence. Read identifier text for import routes and call sites. Complete import routes and signatures before admission. AD-4412: candidate-links, Facts.source_call_candidates and Record.data, so that the analyzer module writes rust-analyzer navigation candidates. The architect confirmed this in the review of AD-4412, 17 December 2026. AD-4412 worker isolation: Facts.coverage, so that a failed analyzer is a limitation of the navigation. The architect confirmed this in the review of AD-4412, 17 December 2026.",
+      "rationale": "rust builds or reads typed evidence with the shared kernel: inventory_written, matrix, native_provenance, package_of, sha256_hex, stable_id, test_features. The architect added only OperationAnchor.of, RuntimeSite.exact and RuntimeSiteKind.RustDispatch for generic callback evidence. Read identifier text for import routes and call sites. Complete import routes and signatures before admission. AD-4412: candidate-links, Facts.source_call_candidates and Record.data, so that the analyzer module writes rust-analyzer navigation candidates. The architect confirmed this in the review of AD-4412, 17 December 2026. AD-4412 worker isolation: Facts.coverage, so that a failed analyzer is a limitation of the navigation. The architect confirmed this in the review of AD-4412, 17 December 2026. Facts records the observed Cargo version through Provenance.with_cargo_metadata (architect approval, 19 December 2026).",
       "through": [
         "identifiers",
         "public.inventory_written",
@@ -56,8 +56,12 @@
         "candidate-links"
       ],
       "decided_by": "architect",
-      "types": ["CommonData", "FactsRefusal", "IntoSection", "RustRequest", "AnalysisCapabilities", "DartRequest", "Kind", "Part", "Provenance", "PythonRequest", "TypeScriptRequest"],
+      "types": ["CommonData", "FactsRefusal", "IntoSection", "RustRequest", "AnalysisCapabilities", "DartRequest", "Kind", "Part", "PythonRequest", "TypeScriptRequest"],
       "uses": [
+        {
+          "type": "Provenance",
+          "members": ["with_cargo_metadata"]
+        },
         {
           "type": "Binding",
           "members": ["original_identity", "reexport_definition"]
