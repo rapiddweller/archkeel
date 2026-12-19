@@ -326,6 +326,7 @@
         { "name": "test_definitions", "type": "integer" },
         { "name": "unlinked_calls", "type": "integer" },
         { "name": "source_candidates", "type": "integer" },
+        { "name": "statically_resolved_calls", "type": "integer" },
         { "name": "call_coverage_partial", "type": "bool" },
         { "name": "call_coverage_limitations_json", "type": { "optional": "text" } }
       ]

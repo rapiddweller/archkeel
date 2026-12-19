@@ -70,4 +70,5 @@ pub(crate) struct PartInventoryCounts {
     pub(crate) test_definitions: i64,
     pub(crate) unlinked_calls: i64,
     pub(crate) source_candidates: i64,
+    pub(crate) statically_resolved_calls: i64,
 }

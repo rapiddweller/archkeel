@@ -7,7 +7,7 @@
 from enum import StrEnum
 from typing import Final
 
-CURRENT_STORE_FORMAT: Final[int] = 28
+CURRENT_STORE_FORMAT: Final[int] = 29
 STORE_PAGE_SIZE: Final[int] = 16384
 BUILDER_LOCK: Final[str] = ".builder"
 PUBLISHER_LOCK: Final[str] = ".publisher"
@@ -384,6 +384,7 @@ CODE_TABLES: Final[dict[str, tuple[str, ...]]] = {
         "test_definitions",
         "unlinked_calls",
         "source_candidates",
+        "statically_resolved_calls",
         "call_coverage_partial",
         "call_coverage_limitations_json",
     ),

@@ -150,6 +150,7 @@ fn assert_files_gaps_and_coverage(tables: &crate::code_store::CodeTables) {
     let cov = tables.code_coverage.as_ref().expect("code_coverage row");
     assert_eq!(cov.test_definitions, 1);
     assert_eq!(cov.source_candidates, 1);
+    assert_eq!(cov.statically_resolved_calls, 3);
     assert_eq!(cov.unlinked_calls, 0);
 }
 
@@ -256,6 +257,7 @@ fn colliding_call_id_across_parts_stays_ambiguous_and_is_not_upgraded() {
         .find(|n| n.call_id == "TSCALL-1111111111111111")
         .expect("colliding navigation row");
     assert_eq!(nav.trust, "ambiguous");
+    assert_eq!(tables.code_coverage.as_ref().unwrap().unlinked_calls, 2);
 
     let call_rels: Vec<_> = tables
         .code_relation

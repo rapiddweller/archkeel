@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_facts::envelope::CollectionState;
-use archkeel_store::{RelationEvidenceRow, RelationKind, RelationRow};
+use archkeel_store::{RelationEvidenceRow, RelationKind, RelationResolution, RelationRow};
 use serde_json::{Map, Value};
 
 use super::call_upgrade::{fact_locations, project_code_call};
@@ -103,7 +103,11 @@ fn project_calls_delta(
             )?;
             let source = opt_text(row.get("source"));
             let target = opt_text(row.get("target"));
-            let res = opt_text(row.get("resolution"));
+            let res = opt_text(row.get("resolution"))
+                .as_deref()
+                .map(RelationResolution::try_from)
+                .transpose()
+                .map_err(|error| error.to_string())?;
             let key = compute_relation_key(
                 SectionKind::Call,
                 &row,
@@ -113,7 +117,7 @@ fn project_calls_delta(
                 &mut state.declarations,
             )?;
 
-            record_call_counts(&row, scope.as_ref(), &target, &res, state.counts);
+            record_call_counts(&row, scope.as_ref(), target.is_some(), res, state.counts);
 
             let in_base = state.context.base_index.relation_ids.contains(&key);
             let emit = !in_base
@@ -156,17 +160,22 @@ fn project_calls_delta(
 fn record_call_counts(
     row: &Map<String, Value>,
     scope: Option<&String>,
-    target: &Option<String>,
-    res: &Option<String>,
+    has_target: bool,
+    resolution: Option<RelationResolution>,
     counts: &mut PartInventoryCounts,
 ) {
-    let linked =
-        target.is_some() && matches!(res.as_deref(), Some("resolved" | "source_candidate"));
-    if !linked {
+    // Navigation needs one declaration. Keep the evidence class for verification separate.
+    let linked = has_target
+        && matches!(
+            resolution,
+            Some(RelationResolution::Resolved | RelationResolution::SourceCandidate)
+        );
+    if linked {
+        counts.statically_resolved_calls += 1;
+        counts.source_candidates +=
+            i64::from(resolution == Some(RelationResolution::SourceCandidate));
+    } else {
         counts.unlinked_calls += 1;
-    }
-    if target.is_some() && res.as_deref() == Some("source_candidate") {
-        counts.source_candidates += 1;
     }
     let Some(ev_path) = first_row_evidence_path(row) else {
         return;
@@ -364,4 +373,27 @@ fn first_row_evidence_path(row: &Map<String, Value>) -> Option<String> {
         .get("path")?
         .as_str()
         .map(str::to_owned)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{record_call_counts, Map, PartInventoryCounts, RelationResolution};
+
+    #[test]
+    fn navigation_counts_require_one_target_but_no_file_position() {
+        let mut counts = PartInventoryCounts::default();
+        for (target, status) in [
+            (true, RelationResolution::Resolved),
+            (true, RelationResolution::SourceCandidate),
+            (false, RelationResolution::Resolved),
+            (false, RelationResolution::SourceCandidate),
+            (true, RelationResolution::PartiallyResolved),
+        ] {
+            record_call_counts(&Map::new(), None, target, Some(status), &mut counts);
+        }
+        assert_eq!(counts.statically_resolved_calls, 2);
+        assert_eq!(counts.source_candidates, 1);
+        assert_eq!(counts.unlinked_calls, 3);
+        assert!(counts.relations.is_empty());
+    }
 }

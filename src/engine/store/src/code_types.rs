@@ -109,6 +109,8 @@ pub struct CodeCoverageRow {
     pub unlinked_calls: i64,
     /// Count of `call` relations upgraded or marked `source_candidate` with a target.
     pub source_candidates: i64,
+    /// Calls with one static navigation target, including verified source links.
+    pub statically_resolved_calls: i64,
     /// True when any part's `source_calls` state is not `complete`.
     pub call_coverage_partial: bool,
     /// Optional compact JSON array of `source_call_limitations` strings.

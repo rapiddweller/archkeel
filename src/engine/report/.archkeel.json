@@ -730,7 +730,7 @@
         },
         {
           "type": "CodeCoverageRow",
-          "members": ["test_definitions", "unlinked_calls", "source_candidates", "call_coverage_partial", "call_coverage_limitations_json"]
+          "members": ["test_definitions", "unlinked_calls", "source_candidates", "statically_resolved_calls", "call_coverage_partial", "call_coverage_limitations_json"]
         },
         {
           "type": "ElementRow",

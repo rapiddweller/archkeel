@@ -275,6 +275,7 @@ def test_compiler_binding_requires_current_configuration(
         for text in ("x.run", "local", "make"):
             lookup = api.code_search(text, scope="calls")
             assert lookup["coverage"]["source_candidates"] == 3
+            assert lookup["coverage"]["statically_resolved_calls"] == 3
             assert lookup["coverage"]["unlinked_calls"] == 0
             (site,) = lookup["items"]
             assert site["resolution"] == "source_candidate", site

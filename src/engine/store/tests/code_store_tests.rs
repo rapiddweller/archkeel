@@ -147,6 +147,7 @@ fn sample_code_tables() -> CodeTables {
             test_definitions: 1,
             unlinked_calls: 0,
             source_candidates: 1,
+            statically_resolved_calls: 2,
             call_coverage_partial: false,
             call_coverage_limitations_json: None,
         }),
@@ -219,6 +220,14 @@ fn write_code_store_persists_all_typed_delta_tables_and_probes_cleanly() {
         .expect("query populated code tables");
     assert_eq!(test_defs, 1);
     assert_eq!(candidates, 1);
+    let linked: i64 = conn
+        .query_row(
+            "SELECT statically_resolved_calls FROM code_coverage",
+            [],
+            |r| r.get(0),
+        )
+        .expect("navigation count");
+    assert_eq!(linked, 2);
     assert_eq!(nav_kind, "import");
     assert_eq!(superseded_cnt, 1);
     assert_eq!(body_digest, "b".repeat(64));

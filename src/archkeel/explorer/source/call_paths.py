@@ -228,12 +228,12 @@ def inventory(db: sqlite3.Connection, gaps: set[str]) -> Row:
     """State the observed limits directly from `code.code_coverage` and `main.coverage_part`."""
     cov_row = db.execute(
         "SELECT test_definitions, unlinked_calls, source_candidates, "
-        "call_coverage_partial "
+        "statically_resolved_calls, call_coverage_partial "
         "FROM code.code_coverage LIMIT 1"
     ).fetchone()
     if cov_row is None:
         raise ValueError("the snapshot has no observed source")
-    tests, unlinked, candidates, call_partial = cov_row
+    tests, unlinked, candidates, static_calls, call_partial = cov_row
     # Base can omit calls that the Code scan requested. Only Code knows their coverage.
     part_count, missing_calls = db.execute(
         "WITH inventory AS (SELECT coalesce(part,'') AS scope, count(*) AS files, "
@@ -291,6 +291,7 @@ def inventory(db: sqlite3.Connection, gaps: set[str]) -> Row:
         "test_definitions": int(tests or 0),
         "unlinked_calls": int(unlinked or 0),
         "source_candidates": int(candidates or 0),
+        "statically_resolved_calls": static_calls,
         "parts": part_count,
         "test_coverage": "partial" if tests else "unknown",
     }

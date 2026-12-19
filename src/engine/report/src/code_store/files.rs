@@ -162,6 +162,7 @@ pub(crate) fn build_code_coverage(
         test_definitions: counts.test_definitions,
         unlinked_calls: counts.unlinked_calls,
         source_candidates: counts.source_candidates,
+        statically_resolved_calls: counts.statically_resolved_calls,
         call_coverage_partial: partial,
         call_coverage_limitations_json: limitations_json,
     })

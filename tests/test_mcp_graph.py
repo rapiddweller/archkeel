@@ -42,7 +42,7 @@ def graph(
             code.executescript(native_schemas[1])
             db.execute("ATTACH ':memory:' AS code")
             db.deserialize(code.serialize(), name="code")
-        db.execute("INSERT INTO code.code_coverage VALUES (1,1,1,0,1,NULL)")
+        db.execute("INSERT INTO code.code_coverage VALUES (1,1,1,0,0,1,NULL)")
         db.execute("INSERT INTO coverage_part(part,language) VALUES ('demo','typescript')")
         db.execute("INSERT INTO source_file(file_id,path,digest) VALUES (1,'lib.ts',?)", (digest,))
         for index, _name in enumerate(names, 1):

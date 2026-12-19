@@ -153,7 +153,8 @@ def _call_db(schemas):
         db.deserialize(code.serialize(), name="code")
     db.execute(
         "INSERT INTO code.code_coverage"
-        "(singleton,test_definitions,unlinked_calls,source_candidates) VALUES (1,1,0,0)"
+        "(singleton,test_definitions,unlinked_calls,source_candidates,statically_resolved_calls) "
+        "VALUES (1,1,0,0,0)"
     )
     return db
 
