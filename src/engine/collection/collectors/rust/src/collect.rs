@@ -10,6 +10,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::type_reach::Announced;
+use archkeel_facts::cargo::CargoMetadataState;
 use archkeel_facts::envelope::Provenance;
 use archkeel_facts::request::RustRequest;
 use archkeel_source::SourceTree;
@@ -20,7 +21,7 @@ use crate::reply::Collected;
 use crate::source::walk as list_files;
 use crate::test_scope::NO_PRODUCTION_SOURCE;
 use crate::tree::{walk_sources, Module, Walked};
-use crate::workspace::{from_cargo, ident, Workspace, WorkspaceMembers};
+use crate::workspace::{cargo_index, from_cargo, ident, Workspace, WorkspaceMembers};
 use archkeel_facts::type_reach::{CompilerReceipts, FactsRefusal};
 use archkeel_facts::Record;
 use archkeel_source::paths::{dirname, join, within};
@@ -378,7 +379,7 @@ fn hold_foreign_edges(
 /// stays in the list and adds a gap.
 fn workspace_files(
     files: Vec<String>,
-    cargo: &archkeel_facts::cargo::CargoMetadataState,
+    cargo: &CargoMetadataState,
     builder: &mut Builder,
     members: Option<Result<WorkspaceMembers, String>>,
 ) -> (Vec<String>, Foreign, BTreeMap<String, BTreeSet<String>>) {
@@ -401,7 +402,7 @@ fn workspace_files(
         }
         Some(Ok(listed)) => listed,
     };
-    let pkg_names = package_names_from_cargo(cargo);
+    let (pkg_names, workspace_dirs) = cargo_index(cargo);
     let mut foreign: BTreeMap<&str, String> = BTreeMap::new();
     // The member names come from Cargo: a path that the scan lists differently (a symlinked scan root) cannot hide one.
     let mut member_names: BTreeSet<String> = names.iter().map(|n| ident(n)).collect();
@@ -412,6 +413,13 @@ fn workspace_files(
     {
         let dir = dirname(file);
         let Some(name) = pkg_names.get(dir) else {
+            if !workspace_dirs.contains(dir) {
+                let reason = format!(
+                    "Whether the crate {file} is a workspace member is not decided: Cargo metadata did not describe it"
+                );
+                builder.gap(&reason, None, "");
+                kept.insert(dir);
+            }
             continue;
         };
         if !roots.iter().any(|root| within(root, dir)) {
@@ -472,22 +480,6 @@ fn inside_member(dir: &str, kept: &BTreeSet<&str>) -> bool {
         }
     }
     false
-}
-
-/// Package names indexed by repository-relative manifest directory, sourced exclusively from `cargo metadata`.
-fn package_names_from_cargo(
-    cargo: &archkeel_facts::cargo::CargoMetadataState,
-) -> BTreeMap<&str, String> {
-    let mut names = BTreeMap::new();
-    let archkeel_facts::cargo::CargoMetadataState::Available(snapshot) = cargo else {
-        return names;
-    };
-    for pkg in snapshot.workspaces.iter().flat_map(|ws| &ws.packages) {
-        if let Some(dir) = pkg.dir.as_deref() {
-            names.entry(dir).or_insert_with(|| pkg.name.clone());
-        }
-    }
-    names
 }
 
 #[cfg(test)]

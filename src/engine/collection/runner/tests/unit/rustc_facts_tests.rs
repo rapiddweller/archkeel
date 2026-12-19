@@ -96,7 +96,7 @@ case "$1" in
             mkdir -p "$CARGO_TARGET_DIR/release"; : > "$CARGO_TARGET_DIR/release/archkeel-rustc-facts"; exit 0 ;;
           metadata) need --offline; [ {metadata} -ne 0 ] && exit {metadata}
             while [ $# -gt 0 ]; do [ "$1" = "--manifest-path" ] && manifest="$2"; shift; done
-            printf '{{"packages":[{{"id":"t 0.0.0","name":"t","manifest_path":"%s","features":{{{features}}},"targets":[{{"kind":["lib"],"name":"t"}}]}},{{"id":"d 0.0.0","name":"d","manifest_path":"/elsewhere/Cargo.toml","features":{{}},"targets":[]}}],"workspace_members":["t 0.0.0"]}}\n' "$manifest"
+            printf '{{"workspace_root":"%s","packages":[{{"id":"t 0.0.0","name":"t","manifest_path":"%s","features":{{{features}}},"targets":[{{"kind":["lib"],"name":"t"}}]}},{{"id":"d 0.0.0","name":"d","manifest_path":"/elsewhere/Cargo.toml","features":{{}},"targets":[]}}],"workspace_members":["t 0.0.0"]}}\n' "$(dirname "$manifest")" "$manifest"
             exit 0 ;;
           clean) need --offline --locked --workspace --target-dir
             while [ $# -gt 0 ]; do [ "$1" = "--target-dir" ] && target="$2"; shift; done

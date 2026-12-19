@@ -37,7 +37,10 @@ impl Index<'_> {
         };
         // Edition 2015: a `use` path and a `::` path start at the crate root, so a first name
         // that is a module of the root names that module (and a crate name is no module).
-        if frame.krate.manifest.edition == crate::workspace::Edition::Unknown {
+        if matches!(
+            frame.krate.manifest.edition,
+            archkeel_facts::cargo::CargoEdition::Unknown(_)
+        ) {
             return Outcome::Unknown("The Rust edition is unknown".to_owned());
         }
         let rooted = !frame.krate.manifest.has_extern_prelude() && (absolute || !globs);

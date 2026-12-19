@@ -21,7 +21,7 @@ use serde_json::Value;
 
 use crate::cargo_config;
 use crate::repository::Root;
-use parse::{parse_workspace, rel_to_root, relativize_workspace};
+use parse::{parse_workspace, relativize_workspace};
 
 /// The variables that a sealed Cargo command can inherit without changing its compiler settings.
 pub(crate) const KEPT_ENV: [&str; 4] = ["PATH", "HOME", "RUSTUP_HOME", "CARGO_HOME"];
@@ -66,6 +66,7 @@ impl CargoMetadata {
         Self::default()
     }
 
+    /// Test-only helper for `rustc_facts::FactsTools::produce`, which intercepts cargo via a stub `rustup`.
     #[cfg(test)]
     pub(crate) fn for_rustup(rustup: &Path, channel: Option<&str>) -> Self {
         let prefix = channel
@@ -147,25 +148,41 @@ impl CargoMetadata {
                     };
                 }
             };
-            if seen_roots.insert(cached.workspace.root_dir.clone()) {
-                let mut workspace = cached.workspace.clone();
-                relativize_workspace(&mut workspace, &real_root);
-                member_manifest_rels.extend(
-                    workspace
-                        .packages
-                        .iter()
-                        .filter_map(|pkg| pkg.dir.as_deref())
-                        .map(|dir| join_rel(dir, "Cargo.toml")),
-                );
-                workspaces.push(workspace);
+            if !seen_roots.insert(cached.workspace.root_dir.clone()) {
+                continue;
             }
+            let mut workspace = cached.workspace.clone();
+            relativize_workspace(&mut workspace, &real_root);
+            if let Some(root_rel) = workspace.rel_dir.as_deref() {
+                member_manifest_rels.insert(join_rel(root_rel, "Cargo.toml"));
+            }
+            member_manifest_rels.extend(
+                workspace
+                    .packages
+                    .iter()
+                    .filter_map(|pkg| pkg.dir.as_deref())
+                    .map(|dir| join_rel(dir, "Cargo.toml")),
+            );
+            workspaces.push(workspace);
         }
         let manifest_list: Vec<String> = member_manifest_rels.into_iter().collect();
         let unread_configs = cargo_config::unread_configs(root, &manifest_list);
-        let overrides = cargo_config::overrides(root, &manifest_list);
+        let mut overrides = cargo_config::overrides(root, &manifest_list);
+        for ws in &workspaces {
+            if ws.rel_dir.is_none() {
+                overrides
+                    .all
+                    .get_or_insert_with(|| archkeel_facts::cargo::CargoCited {
+                        rel: join_rel(&ws.root_dir, "Cargo.toml"),
+                        line: 1,
+                        excerpt: String::new(),
+                        what: "A workspace manifest outside the scan root".to_owned(),
+                    });
+            }
+        }
         let lock_roots: BTreeSet<String> = workspaces
             .iter()
-            .filter_map(|ws| rel_to_root(Path::new(&ws.root_dir), &real_root))
+            .filter_map(|ws| ws.rel_dir.clone())
             .collect();
         let lock_files = cargo_config::lock_files(root, &lock_roots);
         CargoMetadataState::Available(CargoMetadataSnapshot {
@@ -283,7 +300,13 @@ fn query_manifest_cmd(
         ),
         next_action: INSTALL_CARGO_ACTION.to_owned(),
     })?;
-    let workspace = parse_workspace(&value, repo_root);
+    let workspace = parse_workspace(&value, repo_root).map_err(|why| CargoMetadataError {
+        cause: format!(
+            "cargo metadata of {} returned incomplete JSON: {why}",
+            manifest.display()
+        ),
+        next_action: INSTALL_CARGO_ACTION.to_owned(),
+    })?;
     Ok(CachedMetadata {
         raw: out.stdout,
         value,

@@ -24,7 +24,7 @@ fn krate() -> Crate {
         remote: BTreeSet::from(["registry_dep".to_owned()]),
         features: BTreeSet::new(),
         declares_test_features: false,
-        edition: crate::workspace::Edition::Rust2021,
+        edition: archkeel_facts::cargo::CargoEdition::Rust2021,
         proc_macro: false,
     };
     Crate {
