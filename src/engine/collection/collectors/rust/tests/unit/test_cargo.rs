@@ -84,6 +84,7 @@ pub(crate) fn state_for(root: &str, scope_roots: &[String]) -> CargoMetadataStat
     let overrides = read_overrides(&real_root, &manifest_rels);
     let lock_files = read_locks(&real_root, &lock_dirs);
     CargoMetadataState::Available(CargoMetadataSnapshot {
+        cargo_version: None,
         workspaces,
         unread_configs,
         overrides,

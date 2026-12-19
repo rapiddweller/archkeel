@@ -35,6 +35,8 @@ pub enum CargoMetadataState {
 /// Complete Cargo inputs prepared by `archkeel-runner` for one Rust scan.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CargoMetadataSnapshot {
+    /// Version reported by `cargo --version` for the metadata query, when Cargo was invoked.
+    pub cargo_version: Option<String>,
     /// Workspaces returned by `cargo metadata --no-deps --offline --format-version 1`.
     pub workspaces: Vec<CargoWorkspace>,
     /// Unparseable `.cargo/config.toml` or `.cargo/config` files above scanned manifests.

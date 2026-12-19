@@ -140,3 +140,24 @@ fn malformed_manifest_reports_cargo_version_and_stderr() {
         assert!(!next_action.is_empty());
     }
 }
+
+#[test]
+fn format_cargo_stderr_keeps_first_line_and_caused_by_lines() {
+    let stderr = "\
+error: failed to parse manifest at `/repo/crates/app/Cargo.toml`
+
+Caused by:
+  error inheriting `base-crate` from workspace root manifest's `workspace.dependencies.base-crate`
+
+Caused by:
+  `workspace.dependencies` was not defined
+";
+    let formatted = format_cargo_stderr(stderr);
+    assert!(formatted.starts_with("error: failed to parse manifest"));
+    assert!(formatted.contains("base-crate"), "{formatted}");
+    assert!(
+        formatted.contains("`workspace.dependencies` was not defined"),
+        "{formatted}"
+    );
+    assert_eq!(format_cargo_stderr("  \n\t\n"), "no error output");
+}

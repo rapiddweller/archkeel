@@ -408,9 +408,10 @@ def test_cargo_refusal_reaches_code_tools(
 ) -> None:
     root = tmp_path / "repo"
     (root / "src").mkdir(parents=True)
-    (root / "src/lib.rs").write_text("pub fn entry() {}")
+    (root / "src/lib.rs").write_text("pub fn entry() {}\n")
     (root / "Cargo.toml").write_text(
-        '[package]\nname="app"\nversion="0.1.0"\nedition="2024"\n[dev_dependencies]\n'
+        '[package]\nname="app"\nversion="0.1.0"\nedition="2024"\n'
+        '[dev-dependencies]\nno-such-crate = "99.0.0"\n'
     )
     prepare_disposable_git(root)
     monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
@@ -423,6 +424,32 @@ def test_cargo_refusal_reaches_code_tools(
         assert gap["id"] and "cargo check failed" in gap["reason"] and "part" in gap
         traced = api.call_paths(item["id"], found["snapshot"])
         assert traced["coverage"]["collection_gaps"] == [gap]
+
+
+def test_cargo_metadata_refusal_gives_unknown_gap_not_scan_refusal(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "repo"
+    (root / "src").mkdir(parents=True)
+    (root / "src/lib.rs").write_text("pub fn entry() {}\n")
+    (root / "Cargo.toml").write_text(
+        '[package]\nname="app"\nversion="0.1.0"\nedition="2024"\n[dev_dependencies]\n'
+    )
+    (root / "archkeel.toml").write_text('[scan]\nlanguage="rust"\nnamespace="app"\nroots=["."]\n')
+    prepare_disposable_git(root)
+    monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
+    use_worker_facts_cache(tmp_path, monkeypatch)
+    with ExitStack() as lease:
+        api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
+        found = api.code_search("entry")
+        gaps = found["coverage"]["collection_gaps"]
+        assert gaps, found
+        assert any(
+            "cargo " in g["reason"]
+            and "failed to parse manifest" in g["reason"]
+            and "dev_dependencies" in g["reason"]
+            for g in gaps
+        ), gaps
 
 
 def test_code_index_hashes_inputs_at_publication_and_reuse(

@@ -55,6 +55,7 @@ pub(crate) struct CachedMetadata {
 pub(crate) struct CargoMetadata {
     #[cfg(test)]
     override_cmd: Option<(PathBuf, Vec<String>)>,
+    cargo_version: Option<String>,
     answers: BTreeMap<PathBuf, Result<CachedMetadata, CargoMetadataError>>,
 }
 
@@ -71,6 +72,7 @@ impl CargoMetadata {
             .unwrap_or_default();
         Self {
             override_cmd: channel.map(|_| (rustup.to_owned(), prefix)),
+            cargo_version: None,
             answers: BTreeMap::new(),
         }
     }
@@ -152,7 +154,9 @@ impl CargoMetadata {
             .filter_map(|ws| ws.rel_dir.clone())
             .collect();
         let lock_files = cargo_config::lock_files(root, &lock_roots);
+        let cargo_version = self.cargo_version.get_or_insert_with(cargo_version).clone();
         CargoMetadataState::Available(CargoMetadataSnapshot {
+            cargo_version: Some(cargo_version),
             workspaces,
             unread_configs,
             overrides,
@@ -217,6 +221,39 @@ fn sealed_cargo_cmd(cargo_bin: &std::ffi::OsStr, cwd: &Path) -> Command {
     cmd
 }
 
+/// Version reported by `cargo --version` in a process-private empty directory.
+pub(crate) fn cargo_version() -> String {
+    let Ok(temp) = private_temp_dir() else {
+        return "cargo --version unavailable: private temp dir failed".to_owned();
+    };
+    cargo_version_string(std::ffi::OsStr::new("cargo"), temp.path())
+}
+
+// Keep every `Caused by:` line after the first error line: Cargo places the failing dependency
+// name (e.g. `base-crate`) in an intermediate cause and the root reason in the innermost cause.
+fn format_cargo_stderr(stderr: &str) -> String {
+    let mut lines = stderr.lines().map(str::trim).filter(|l| !l.is_empty());
+    let Some(first) = lines.next() else {
+        return "no error output".to_owned();
+    };
+    let mut causes = Vec::new();
+    while let Some(line) = lines.next() {
+        if let Some(rest) = line.strip_prefix("Caused by:") {
+            let rest = rest.trim();
+            if !rest.is_empty() {
+                causes.push(rest);
+            } else if let Some(detail) = lines.next() {
+                causes.push(detail);
+            }
+        }
+    }
+    if causes.is_empty() {
+        first.to_owned()
+    } else {
+        format!("{first}; caused by: {}", causes.join("; "))
+    }
+}
+
 fn cargo_version_string(cargo_bin: &std::ffi::OsStr, cwd: &Path) -> String {
     match sealed_cargo_cmd(cargo_bin, cwd).arg("--version").output() {
         Ok(out) => {
@@ -275,15 +312,11 @@ fn query_manifest_cmd(
         })?;
     if !out.status.success() {
         let stderr = String::from_utf8_lossy(&out.stderr);
-        let first = stderr
-            .lines()
-            .find(|l| !l.trim().is_empty())
-            .unwrap_or("no error output")
-            .trim();
+        let detail = format_cargo_stderr(&stderr);
         let version = cargo_version_string(cargo_bin, temp.path());
         return Err(CargoMetadataError {
             cause: format!(
-                "cargo metadata of {} failed ({version}): {first}",
+                "cargo metadata of {} failed ({version}): {detail}",
                 manifest.display()
             ),
             next_action: "Upgrade cargo or fix the reported Cargo.toml error and re-run."
