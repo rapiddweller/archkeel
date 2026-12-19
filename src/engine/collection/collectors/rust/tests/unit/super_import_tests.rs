@@ -21,7 +21,7 @@ fn resolve_path(files: &[(&str, &str)], module: &str, path: &str) -> Outcome {
     all.extend_from_slice(files);
     let root = archkeel_source::test_tree::Tree::new(&all);
     let mut source = archkeel_source::SourceTree::new(&root.path());
-    let listed = list_files(&mut source, "").0;
+    let listed = list_files(&mut source, "", None).0;
     let root_path = root.path();
     let workspace = crate::test_cargo::discover(&root_path, &mut source, &listed, "ns");
     let walked = walk(&mut source, &workspace, false);

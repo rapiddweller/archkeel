@@ -37,7 +37,7 @@ fn test_features_belong_to_one_member_and_never_own_a_production_file() {
         ("two/src/cases.rs", ""),
     ]);
     let mut source = SourceTree::new(&root.path());
-    let listed = list_files(&mut source, "").0;
+    let listed = list_files(&mut source, "", None).0;
     let root_path = root.path();
     let workspace = crate::test_cargo::discover(&root_path, &mut source, &listed, "ns");
     let features = BTreeMap::from([("one".to_owned(), BTreeSet::from(["probe".to_owned()]))]);
@@ -70,7 +70,7 @@ fn an_unproved_declaration_keeps_the_source_and_reports_the_member_manifest() {
         ("one/src/probe.rs", "use external::Real;"),
     ]);
     let mut source = SourceTree::new(&root.path());
-    let listed = list_files(&mut source, "").0;
+    let listed = list_files(&mut source, "", None).0;
     let root_path = root.path();
     let workspace = crate::test_cargo::discover(&root_path, &mut source, &listed, "ns");
     let other = BTreeMap::from([("app".to_owned(), BTreeSet::from(["probe".to_owned()]))]);
@@ -107,7 +107,7 @@ fn walked(files: &[(&str, &str)]) -> Walked {
     all.extend_from_slice(files);
     let root = Tree::new(&all);
     let mut source = SourceTree::new(&root.path());
-    let listed = list_files(&mut source, "").0;
+    let listed = list_files(&mut source, "", None).0;
     let root_path = root.path();
     let workspace = crate::test_cargo::discover(&root_path, &mut source, &listed, "ns");
     walk(&mut source, &workspace, false)
@@ -251,7 +251,7 @@ fn a_build_script_that_two_crates_name_is_walked_once_and_is_a_problem_of_both()
         ("b/build.rs", "use sha2::Digest;"),
     ]);
     let mut source = SourceTree::new(&root.path());
-    let listed = list_files(&mut source, "").0;
+    let listed = list_files(&mut source, "", None).0;
     let root_path = root.path();
     let workspace = crate::test_cargo::discover(&root_path, &mut source, &listed, "ns");
     let found = walk(&mut source, &workspace, false);
@@ -287,7 +287,7 @@ fn a_path_attribute_that_leaves_the_crate_is_a_problem_of_both_files() {
         ("base/src/lib.rs", ""),
     ]);
     let mut source = SourceTree::new(&root.path());
-    let listed = list_files(&mut source, "").0;
+    let listed = list_files(&mut source, "", None).0;
     let root_path = root.path();
     let workspace = crate::test_cargo::discover(&root_path, &mut source, &listed, "ns");
     let found = walk(&mut source, &workspace, false);
@@ -350,7 +350,7 @@ fn a_test_module_is_claimed_and_not_a_module_when_the_request_excludes_tests() {
         ("src/foo_tests.rs", ""),
     ]);
     let mut source = SourceTree::new(&root.path());
-    let listed = list_files(&mut source, "").0;
+    let listed = list_files(&mut source, "", None).0;
     let root_path = root.path();
     let workspace = crate::test_cargo::discover(&root_path, &mut source, &listed, "ns");
     let found = walk(&mut source, &workspace, true);
@@ -374,7 +374,7 @@ const TEST_TARGET_INTO_SRC: [(&str, &str); 3] = [
 fn a_test_target_that_the_request_leaves_out_is_no_second_owner_of_a_production_file() {
     let root = Tree::new(&TEST_TARGET_INTO_SRC);
     let mut source = SourceTree::new(&root.path());
-    let listed = list_files(&mut source, "").0;
+    let listed = list_files(&mut source, "", None).0;
     let root_path = root.path();
     let workspace = crate::test_cargo::discover(&root_path, &mut source, &listed, "ns");
     let found = walk(&mut source, &workspace, true);

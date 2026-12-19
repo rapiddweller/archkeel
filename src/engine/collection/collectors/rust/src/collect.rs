@@ -299,11 +299,15 @@ fn list(request: &RustRequest) -> Listed {
     );
     let mut scope = Vec::new();
     let mut files = Vec::new();
+    let inputs = match &request.resolver.cargo_metadata {
+        CargoMetadataState::Available(snapshot) => snapshot.discovery_files.as_ref(),
+        CargoMetadataState::NotProvided | CargoMetadataState::Unavailable { .. } => None,
+    };
     for root in &request.scope.roots {
         let root = root.trim_end_matches('/');
         if source.is_dir(root) {
             scope.push(format!("{root}/**"));
-            let (listed, deep) = list_files(&mut source, root);
+            let (listed, deep) = list_files(&mut source, root, inputs);
             files.extend(listed);
             for directory in deep {
                 let reason = format!("Directory is deeper than the walk reads, so its files are not scanned: {directory}");
@@ -312,11 +316,6 @@ fn list(request: &RustRequest) -> Listed {
         } else {
             scope.push(root.to_owned());
             builder.gap(&format!("Scan root is not a directory: {root}"), None, "");
-        }
-    }
-    if let CargoMetadataState::Available(snapshot) = &request.resolver.cargo_metadata {
-        if let Some(inputs) = &snapshot.discovery_files {
-            files.retain(|file| inputs.contains(file));
         }
     }
     files.sort();

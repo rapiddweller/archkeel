@@ -327,9 +327,9 @@ fn the_table_of_the_rust_collector_registers_its_sections_and_binds_the_interfac
 }
 
 #[test]
-fn ignored_rust_inputs_only_enter_the_reply_through_a_module() {
+fn ignored_rust_inputs_cannot_hide_a_target_or_create_a_gap() {
     let root = repository();
-    fs::write(root.join(".gitignore"), "scratch/\n").unwrap();
+    fs::write(root.join(".gitignore"), "alias\nscratch/\n").unwrap();
     let collect = || {
         let mut prepared = LanguagePrepared::prepare(
             &identity(root.to_str().unwrap()),
@@ -343,9 +343,16 @@ fn ignored_rust_inputs_only_enter_the_reply_through_a_module() {
         scanned.reply.reply().clone()
     };
     let before = collect();
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink("src", root.join("alias")).unwrap();
+        assert_eq!(before, collect(), "ignored alias must not hide src/lib.rs");
+    }
     fs::create_dir_all(root.join("scratch/src")).unwrap();
     fs::write(root.join("scratch/Cargo.toml"), "[package\n").unwrap();
     fs::write(root.join("scratch/src/lib.rs"), "pub fn visible() {}").unwrap();
+    let deep = vec!["d"; 130].join("/");
+    fs::create_dir_all(root.join("scratch").join(deep)).unwrap();
     assert_eq!(before, collect());
     fs::write(
         root.join("src/lib.rs"),

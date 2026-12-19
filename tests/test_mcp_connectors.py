@@ -58,6 +58,7 @@ def _callers(
         project = ProjectRoot.of(root, _PYTHON + "archkeel.toml")
         tools = open_code_tools(project, core, True, None, lease)
         seeds = tools.code_search(endpoint)
+        assert seeds["truncated"] is False
         assert seeds["next_cursor"] is None
         assert len(seeds["items"]) == seeds["total_returned_by_scan"]
         (seed,) = [
@@ -68,7 +69,8 @@ def _callers(
         traced = tools.call_paths(seed["id"], seeds["snapshot"])
         assert traced["next_cursor"] is None
         assert len(traced["items"]) == traced["total_returned_by_scan"]
-        assert {"depth_limit", "path_budget", "missing_path_evidence"}.isdisjoint(traced["gaps"])
+        incomplete = {"depth_limit", "path_budget", "missing_path_evidence", "missing_caller"}
+        assert incomplete.isdisjoint(traced["gaps"])
         start, *callers = traced["items"]
         assert start["role"] == "seed" and start["symbol"]["id"] == seed["id"]
         return callers
