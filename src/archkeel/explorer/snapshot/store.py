@@ -200,8 +200,10 @@ def read_system_map(db: sqlite3.Connection) -> list[dict[str, object]] | None:
     ).fetchone():
         return None
     rows = db.execute(
-        "SELECT source, target, kind, resolution, count, aggregate, relation_id, "
-        "aggregate_id, origin, source_name, target_name FROM system_map_edge ORDER BY seq"
+        "SELECT e.source,e.target,e.kind,e.resolution,e.count,e.aggregate,e.relation_id,"
+        "e.aggregate_id,e.origin,e.source_name,e.target_name,json_extract(r.body,'$.title') "
+        "FROM system_map_edge e LEFT JOIN relation r "
+        "ON e.aggregate=0 AND e.relation_id=r.id ORDER BY e.seq"
     ).fetchall()
     edges: list[dict[str, object]] = []
     for (
@@ -216,6 +218,7 @@ def read_system_map(db: sqlite3.Connection) -> list[dict[str, object]] | None:
         origin,
         source_name,
         target_name,
+        title,
     ) in rows:
         edge: dict[str, object] = {
             "id": relation_id,
@@ -235,5 +238,7 @@ def read_system_map(db: sqlite3.Connection) -> list[dict[str, object]] | None:
             edge["source_name"] = source_name
         if target_name is not None:
             edge["target_name"] = target_name
+        if title is not None:
+            edge["title"] = title
         edges.append(edge)
     return edges

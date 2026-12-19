@@ -171,7 +171,7 @@ def test_all_reference_scopes_fit_at_1440_by_900(tmp_path: Path) -> None:
         else publish(tmp_path, topology(["Top", "Mid", "Low"], 12), "generated")
     )
     with open_snapshot(snapshot) as db:
-        root = Path(db.execute("SELECT root FROM analysis").fetchone()[0])
+        root = Path(db.execute("SELECT root FROM snapshot_meta WHERE complete=1").fetchone()[0])
         elements = {
             key
             for (key,) in db.execute(

@@ -5,14 +5,14 @@
 
 import json
 import shutil
+import sqlite3
 from pathlib import Path
 from typing import Any
 
 from discovery_support import discover
-from store_fixture import populate, publish_snapshot
 
+from archkeel.exchange.store_schema import CURRENT_STORE_FORMAT
 from archkeel.explorer.query.dispatch import query
-from archkeel.explorer.snapshot.store import SnapshotIdentity
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 PYTHON = '[scan]\nlanguage = "python"\nroots = ["src"]\nnamespace = "app"\n'
@@ -117,6 +117,7 @@ def test_package_json_bin_and_main_are_declared(tmp_path: Path, built: Path) -> 
 
 def test_the_snapshot_passes_the_entry_points_on_and_keeps_unknown_unknown(
     tmp_path: Path,
+    native_schema: str,
 ) -> None:
     """The shell adds no entry point: a part without the key stays null, not an empty list."""
     entry = {
@@ -126,26 +127,21 @@ def test_the_snapshot_passes_the_entry_points_on_and_keeps_unknown_unknown(
         "target": "pkg:main",
         "evidence": {"path": "pyproject.toml", "key": "project.scripts.tool"},
     }
-    topology: dict[str, Any] = {
-        "version": 1,
-        "complete": True,
-        "truncated": False,
-        "gaps": [],
-        "components": [],
-        "modules": [],
-        "edges": [],
-        "explorer": [
-            {"language": "python", "files": [], "entry_points": {"entries": [entry], "unread": []}},
-            {"language": "dart", "files": [], "entry_points": None},
-        ],
-    }
-    path = tmp_path / "cache" / "sample.sqlite"
-    publish_snapshot(
-        path,
-        SnapshotIdentity("r", "c", "s"),
-        lambda db: populate(db, topology, tmp_path),
-        "partial",
-    )
+    path = tmp_path / "sample.sqlite"
+    with sqlite3.connect(path) as db:
+        db.executescript(native_schema)
+        db.execute(
+            "INSERT INTO snapshot_meta(format_version,layer,artifact_kind,evidence_key,"
+            "decision_key,root,complete) VALUES (?,'base','discovery','e','d',?,1)",
+            (CURRENT_STORE_FORMAT, str(tmp_path.resolve())),
+        )
+        db.executemany(
+            "INSERT INTO coverage_part(part,language,entry_points_json) VALUES (?,?,?)",
+            [
+                ("cli", "python", json.dumps({"entries": [entry], "unread": []})),
+                ("mobile", "dart", None),
+            ],
+        )
     overview: Any = query(path, tmp_path, "overview", {})
     parts = overview["coverage"]["parts"]
     assert parts[0]["entry_points"] == {"entries": [entry], "unread": []}

@@ -8,6 +8,7 @@ import sqlite3
 from pathlib import Path
 
 import pytest
+from store_fixture import apply_frame_overrides, insert_test_element
 from studio_dataset import topology
 from test_explorer_review_drilldown import _pub
 
@@ -29,12 +30,11 @@ def test_oversized_hold_does_not_block_later_rows(tmp_path: Path) -> None:
     holds.insert(51, {"kind": "other", "reason": "many", "gap_ids": [f"G{i}" for i in range(800)]})
 
     def store(db: sqlite3.Connection) -> None:
-        db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
         frame = {
             "rule_rationales": {"R": rationale},
             "engineering": {"R": {"complete": False, "holds": holds, "sites": []}},
         }
-        db.execute("INSERT INTO frame VALUES (?)", (json.dumps(frame),))
+        apply_frame_overrides(db, frame)
 
     snap = _pub(
         tmp_path,
@@ -99,9 +99,8 @@ def test_missing_inventory_stays_visible_under_a_rule_filter(tmp_path: Path) -> 
     }
 
     def store(db: sqlite3.Connection) -> None:
-        db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
         frame = {"engineering_unavailable": hold, "verification": {"rules": [], "gaps": []}}
-        db.execute("INSERT INTO frame VALUES (?)", (json.dumps(frame),))
+        apply_frame_overrides(db, frame)
 
     snap = _pub(
         tmp_path,
@@ -124,8 +123,7 @@ def test_engineering_pages_keep_coverage_sites_and_sources_apart_from_decisions(
     reference = location_reference("m.py", 1)
 
     def store(db: sqlite3.Connection) -> None:
-        db.execute("UPDATE location SET digest=? WHERE id=?", ("digest", reference))
-        db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
+        db.execute("UPDATE source_file SET digest=? WHERE path=?", ("digest", "m.py"))
         frame = {
             "verification": {"rules": [{"id": "R", "status": "FAIL"}]},
             "rule_rationales": {"getattr": "Avoid dynamic access.", "R": "Unrelated."},
@@ -149,7 +147,7 @@ def test_engineering_pages_keep_coverage_sites_and_sources_apart_from_decisions(
             },
             "locations": {"E": {"path": "m.py", "line": 1}},
         }
-        db.execute("INSERT INTO frame VALUES (?)", (json.dumps(frame),))
+        apply_frame_overrides(db, frame)
 
     snap = _pub(
         tmp_path,
@@ -249,9 +247,7 @@ def test_basis_and_impact_keep_distinct_links_and_scope(tmp_path: Path) -> None:
     }
 
     def store(db: sqlite3.Connection) -> None:
-        db.execute(
-            "UPDATE location SET digest=? WHERE id=?", ("digest", location_reference("m.py", 1))
-        )
+        db.execute("UPDATE source_file SET digest=? WHERE path=?", ("digest", "m.py"))
         entries = [
             ("flat-1", "types.Row"),
             ("flat-1", "types.Row"),
@@ -267,15 +263,46 @@ def test_basis_and_impact_keep_distinct_links_and_scope(tmp_path: Path) -> None:
                 "target": f"field {index}",
                 "locations": [{"path": "m.py", "line": index + 1}],
             }
-            db.execute("INSERT INTO violation VALUES (?, 'S', ?)", (str(index), json.dumps(body)))
+            db.execute(
+                "INSERT INTO violation(id,rule,finding_id,status,source_component,target,"
+                "contract_declaration,body_json) "
+                "VALUES (?, 'S', ?, 'FAIL', ?, ?, ?, ?)",
+                (str(index), body["id"], source, body["target"], key, json.dumps(body)),
+            )
+        insert_test_element(db, "definition:f", "m.read", "function", "module:m")
+        insert_test_element(db, "definition:g", "app.api:serve", "function", "module:m")
+        apply_frame_overrides(db, frame)
+        for seq, premise in enumerate(frame["premises"]["R"]):
+            db.execute(
+                "INSERT INTO rule_premise VALUES (?,?,?,?,?)",
+                ("R", seq, premise.get("subject"), premise.get("kind"), json.dumps(premise)),
+            )
+        hold = frame["rule_holds"]["S"][0]
         db.execute(
-            "INSERT INTO element VALUES ('definition:f','m.read','function','module:m','{}')"
+            "INSERT INTO rule_hold VALUES (?,?,?,?,?,?)",
+            ("S", 0, hold["kind"], hold["reason"], json.dumps(hold["gap_ids"]), 3),
         )
+        for window in frame["verification"]["windows"]:
+            db.execute(
+                "INSERT INTO verification_window VALUES (?,?,?,?,?,?,?,?,?)",
+                (
+                    "S",
+                    window["id"],
+                    "",
+                    None,
+                    None,
+                    "m.py",
+                    2,
+                    int(window["approval"] is not None),
+                    json.dumps(window),
+                ),
+            )
+        gap = frame["verification"]["gaps"][0]
         db.execute(
-            "INSERT INTO element VALUES ('definition:g','app.api:serve','function','module:m','{}')"
+            "INSERT INTO gap VALUES (?,?,?,?,?,?,?,?)",
+            ("G", "unknown", None, "", gap["reason"], None, None, json.dumps(gap)),
         )
-        db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
-        db.execute("INSERT INTO frame VALUES (?)", (json.dumps(frame),))
+        db.execute("INSERT INTO gap_location VALUES (?,?,?,?,?,?)", ("G", 0, "m.py", 2, None, None))
 
     path = _pub(
         tmp_path, "scope.sqlite", data, VerdictRows("FAIL", 1, 0, 0, "d", {}, (), (), {}), store
@@ -330,3 +357,20 @@ def test_basis_and_impact_keep_distinct_links_and_scope(tmp_path: Path) -> None:
     assert first["truncated"] and first["untrusted"]
     with pytest.raises(ValueError, match="cursor"):
         read(rule="S", cursor=first["next_cursor"])
+
+
+def test_ambiguous_gap_does_not_claim_a_reason() -> None:
+    from archkeel.explorer.review.contract_basis import _links
+
+    frame = {
+        "rule_holds": {"S": [{"kind": "other", "reason": "missing", "gap_ids": ["ambiguous"]}]},
+        "verification": {
+            "gaps": [
+                {"id": "ambiguous", "reason": "one"},
+                {"id": "ambiguous", "reason": "two"},
+            ]
+        },
+    }
+    with sqlite3.connect(":memory:") as db:
+        holds = [item for item in _links(db, frame, {}, {}) if item["kind"] == "hold"]
+    assert holds == [{"kind": "hold", "rule": "S", "gap": "ambiguous", "reason": "missing"}]
