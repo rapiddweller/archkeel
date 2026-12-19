@@ -1,6 +1,6 @@
 name: Publish main build
 
-# AD-4440: publish the six wheels of a successful CI run of a push to main. CI cancels its older runs
+# AD-4440: publish the tested wheels of a successful CI run of a push to main. CI cancels its older runs
 # completely; this workflow is a separate run, so no newer CI run can cancel a started publication.
 on:
   workflow_run:
@@ -79,7 +79,7 @@ jobs:
           merge-multiple: true
           path: dist/
 
-      # The publisher checks that the six wheels carry the version of this commit.
+      # The publisher checks that every downloaded wheel carries the version of this commit.
       - name: Publish the tested wheels
         env:
           GH_TOKEN: ${{ github.token }}

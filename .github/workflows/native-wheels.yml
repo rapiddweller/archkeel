@@ -4,9 +4,15 @@ on:
   workflow_call:
     inputs:
       # AD-4420: the PR gate builds only the manylinux x86_64 wheel and runs the installed-wheel
-      # acceptance on it. The main build runs the five non-Windows wheels (#2911).
+      # acceptance on it.
       linux_x86_64_only:
         description: "Build only the manylinux x86_64 wheel and run the installed-wheel acceptance"
+        type: boolean
+        default: false
+      # Owner directive B3: main merges build only manylinux x86_64 and macOS arm64.
+      # Nightly Full verification and release.yml leave both selection inputs false for all five wheels (#2911).
+      main_wheels_only:
+        description: "Build only the manylinux x86_64 and macOS arm64 wheels"
         type: boolean
         default: false
       # #2923: macos-15-intel is non-blocking until 5.0 is stable; candidate fix is cross-compile on arm64.
@@ -30,9 +36,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # AD-4420: the PR gate keeps only manylinux x86_64; the main build keeps all three. The images
-        # are pinned by digest. `exclude` cannot filter here: GitHub applies it before `include`.
-        include: ${{ fromJSON(inputs.linux_x86_64_only && '[{"target":"manylinux x86_64","artifact":"manylinux-x86_64","runner":"ubuntu-24.04","image":"quay.io/pypa/manylinux2014_x86_64:2026.11.07-1@sha256:62eeff30ef134a85ec0f97109e008a319b0315ca5e8a6d754ee771556c02622a","tag":"py3-none-manylinux_2_17_x86_64"}]' || '[{"target":"manylinux x86_64","artifact":"manylinux-x86_64","runner":"ubuntu-24.04","image":"quay.io/pypa/manylinux2014_x86_64:2026.11.07-1@sha256:62eeff30ef134a85ec0f97109e008a319b0315ca5e8a6d754ee771556c02622a","tag":"py3-none-manylinux_2_17_x86_64"},{"target":"manylinux aarch64","artifact":"manylinux-aarch64","runner":"ubuntu-24.04-arm","image":"quay.io/pypa/manylinux2014_aarch64:2026.11.07-1@sha256:101d2292840109c9d329fcfcd7b89b46f59e19ca23cbfdcf059fb389994665fc","tag":"py3-none-manylinux_2_17_aarch64"},{"target":"musllinux x86_64","artifact":"musllinux-x86_64","runner":"ubuntu-24.04","image":"quay.io/pypa/musllinux_1_2_x86_64:2026.11.07-1@sha256:cf82db9d8dc8c5c2cb27f422208baf266ebc8ad70be4ab1bc79bcc8807a6432d","tag":"py3-none-musllinux_1_2_x86_64"}]') }}
+        # AD-4420, B3: PR gate and main merges keep only manylinux x86_64; nightly and release keep all three.
+        # The images are pinned by digest. `exclude` cannot filter here: GitHub applies it before `include`.
+        include: ${{ fromJSON((inputs.linux_x86_64_only || inputs.main_wheels_only) && '[{"target":"manylinux x86_64","artifact":"manylinux-x86_64","runner":"ubuntu-24.04","image":"quay.io/pypa/manylinux2014_x86_64:2026.11.07-1@sha256:62eeff30ef134a85ec0f97109e008a319b0315ca5e8a6d754ee771556c02622a","tag":"py3-none-manylinux_2_17_x86_64"}]' || '[{"target":"manylinux x86_64","artifact":"manylinux-x86_64","runner":"ubuntu-24.04","image":"quay.io/pypa/manylinux2014_x86_64:2026.11.07-1@sha256:62eeff30ef134a85ec0f97109e008a319b0315ca5e8a6d754ee771556c02622a","tag":"py3-none-manylinux_2_17_x86_64"},{"target":"manylinux aarch64","artifact":"manylinux-aarch64","runner":"ubuntu-24.04-arm","image":"quay.io/pypa/manylinux2014_aarch64:2026.11.07-1@sha256:101d2292840109c9d329fcfcd7b89b46f59e19ca23cbfdcf059fb389994665fc","tag":"py3-none-manylinux_2_17_aarch64"},{"target":"musllinux x86_64","artifact":"musllinux-x86_64","runner":"ubuntu-24.04","image":"quay.io/pypa/musllinux_1_2_x86_64:2026.11.07-1@sha256:cf82db9d8dc8c5c2cb27f422208baf266ebc8ad70be4ab1bc79bcc8807a6432d","tag":"py3-none-musllinux_1_2_x86_64"}]') }}
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -168,15 +174,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - target: macOS x86_64
-            artifact: macos-x86_64
-            runner: macos-15-intel
-            tag: py3-none-macosx_10_12_x86_64
-          - target: macOS arm64
-            artifact: macos-arm64
-            runner: macos-15
-            tag: py3-none-macosx_11_0_arm64
+        # Owner directive B3: main merges keep only macOS arm64; nightly and release runs keep both.
+        include: ${{ fromJSON(inputs.main_wheels_only && '[{"target":"macOS arm64","artifact":"macos-arm64","runner":"macos-15","tag":"py3-none-macosx_11_0_arm64"}]' || '[{"target":"macOS x86_64","artifact":"macos-x86_64","runner":"macos-15-intel","tag":"py3-none-macosx_10_12_x86_64"},{"target":"macOS arm64","artifact":"macos-arm64","runner":"macos-15","tag":"py3-none-macosx_11_0_arm64"}]') }}
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
