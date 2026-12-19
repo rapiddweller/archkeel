@@ -16,12 +16,14 @@ from explorer_support import browser
 from studio_dataset import READY
 
 from archkeel.exchange.core_contract import apply_edit, read_tree
+from archkeel.exchange.native_scan import SCAN_PROTOCOL
 from archkeel.explorer.http import server as core_explorer_http
-from archkeel.explorer.publish import target as core_target
-from archkeel.explorer.query.dispatch import populate, query
+from archkeel.explorer.publish.current_store import publish_rust_store
+from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.records.rows import ContractRevision
-from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
+from archkeel.explorer.snapshot.store import SnapshotIdentity
 from archkeel.explorer.verification.finding import VerdictRows
+from store_fixture import populate, publish_snapshot
 
 
 def _make_contract_tree(root: Path) -> None:
@@ -79,16 +81,13 @@ def test_system_identity_uses_contract_id_not_worktree_folder_name(
     worktree = tmp_path / "ak-cut"
     worktree.mkdir()
     _make_contract_tree(worktree)
-    contract = core_target.read_contract(worktree.resolve(), core_binary)
-    root_comp = next(item for item in contract.components if item["path"] == "")
-    assert root_comp["id"] == "my-system"
-    assert root_comp["name"] == "my-system"
-    assert root_comp["name"] != "ak-cut"
-
-    snapshot = tmp_path / "target.sqlite3"
-    identity = SnapshotIdentity(contract.revision.digest, "policy", "target")
-    core_target.publish_target(snapshot, worktree.resolve(), identity, contract)
+    req = {"protocol": SCAN_PROTOCOL, "mode": "contract_v2", "root": str(worktree.resolve())}
+    snapshot, _, _ = publish_rust_store(
+        worktree.resolve(), core_binary, req, cache=tmp_path / "cache"
+    )
     overview = query(snapshot, worktree.resolve(), "overview", {})
+    assert overview["items"][0]["id"] == "component:my-system"
+    assert overview["items"][0]["name"] == "my-system" != "ak-cut"
     assert overview["identity"]["system_id"] == "my-system"
     assert overview["identity"]["system_name"] == "my-system"
 

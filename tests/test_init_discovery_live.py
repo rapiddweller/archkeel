@@ -18,7 +18,9 @@ from test_init_discovery import EVAL_MODULE, MODULES, _function, _import, _repo,
 
 from archkeel.cli import core_only
 from archkeel.cli.init_discovery import NODE, SIDECAR
-from archkeel.explorer.publish import target as core_target
+from archkeel.exchange.native_scan import SCAN_PROTOCOL
+from archkeel.explorer.publish.current_store import publish_rust_store
+from archkeel.explorer.snapshot.store import open_snapshot
 
 
 def test_the_two_steps_write_the_skeleton_and_then_the_sidecar(tmp_path: Path) -> None:
@@ -44,11 +46,27 @@ def test_the_two_steps_write_the_skeleton_and_then_the_sidecar(tmp_path: Path) -
 def test_the_marker_6_reader_accepts_the_skeleton(tmp_path: Path, release_core: Path) -> None:  # noqa: F811
     repo, out = _repo(tmp_path / "repo"), tmp_path / "draft"
     assert run("init", "--root", str(repo), "--out", str(out))[0] == 0
-    result = core_target.read_contract(out.resolve(), release_core)
-    assert result.contract_schema == "archkeel-contract-6"
-    assert {item["id"] for item in result.components} >= {"archkeel-core", "archkeel-eval"}
+    snap, _, _ = publish_rust_store(
+        out.resolve(),
+        release_core,
+        {
+            "protocol": SCAN_PROTOCOL,
+            "mode": "contract_v2",
+            "root": str(out.resolve()),
+            "config": "archkeel.toml",
+        },
+        cache=tmp_path / "cache",
+    )
+    with open_snapshot(snap) as db:
+        comp_ids = {
+            str(r[0]).removeprefix("component:")
+            for r in db.execute("SELECT id FROM element WHERE kind='component'")
+        }
+        req_count = db.execute("SELECT count(*) FROM relation WHERE kind='requires'").fetchone()[0]
+        hold_count = db.execute("SELECT count(*) FROM declared_hold").fetchone()[0]
+    assert comp_ids >= {"archkeel-core", "archkeel-eval"}
     # The documents grant nothing: the Core reads no requires and no hold from the draft.
-    assert result.requires == () and result.holds == ()
+    assert req_count == 0 and hold_count == 0
 
 
 # --- the draft as the contract of a real run -----------------------------------------------------

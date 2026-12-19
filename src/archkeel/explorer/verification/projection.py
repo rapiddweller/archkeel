@@ -34,7 +34,7 @@ def read_target_holds(db: sqlite3.Connection) -> TargetHolds | None:
         "SELECT fact_id, source, part, evidence_total, evidence_truncated, evidence_json "
         "FROM topology_target_hold ORDER BY seq"
     ).fetchall()
-    if not rows and total is None and truncated is None:
+    if not rows:
         return None
     items: list[TargetHold] = []
     for fact_id, source, part, ev_total, ev_truncated, ev_json in rows:
@@ -134,10 +134,11 @@ def read_rule_holds(db: sqlite3.Connection) -> dict[str, list[Row]]:
     for rule, cause, detail, gap_ids_json, gap_ids_total in db.execute(
         "SELECT rule, cause, detail, gap_ids_json, gap_ids_total FROM rule_hold ORDER BY rule, seq"
     ):
-        hold: Row = {"kind": str(cause), "gap_ids": json.loads(gap_ids_json or "[]")}
+        ids = json.loads(gap_ids_json or "[]")
+        hold: Row = {"kind": str(cause), "gap_ids": ids}
         if detail is not None:
             hold["reason"] = str(detail)
-        if isinstance(gap_ids_total, int):
+        if isinstance(gap_ids_total, int) and gap_ids_total > len(ids):
             hold["gap_ids_total"] = gap_ids_total
         grouped.setdefault(str(rule), []).append(hold)
     return grouped
@@ -181,22 +182,34 @@ def read_access_rows(
         "granted_operation",
         "reason",
     )
-    rows = db.execute(
+    out: list[Row] = []
+    for r in db.execute(
         "SELECT rule, source_component, target_component, verdict, fact_id, "
         "observed_binding, contract_declaration, granted_operation, reason, evidence_json "
         f"FROM access_conformance WHERE {where} ORDER BY id",
         params,
-    )
-    return [dict(zip(keys, r[:-1], strict=True), evidence=json.loads(r[-1] or "[]")) for r in rows]
+    ):
+        parsed = json.loads(r[-1] or "[]")
+        base = dict(zip(keys, r[:-1], strict=True))
+        if isinstance(parsed, dict):
+            out.append(base | parsed)
+        else:
+            out.append(base | {"evidence": parsed if isinstance(parsed, list) else []})
+    return out
 
 
 def read_windows_map(db: sqlite3.Connection) -> dict[str, list[Row]]:
-    """Read `verification_window` rows grouped by rule id."""
+    """Read `verification_window` rows grouped by rule id with typed open status and location."""
     grouped: dict[str, list[Row]] = {}
-    for rule, body_json in db.execute(
-        "SELECT rule, body_json FROM verification_window ORDER BY rule, id"
+    for rule, file, line, approved, body_json in db.execute(
+        "SELECT rule, file, line, approved, body_json FROM verification_window ORDER BY rule, id"
     ):
-        grouped.setdefault(str(rule), []).append(json.loads(body_json))
+        row: Row = json.loads(body_json)
+        row.setdefault("rule", str(rule))
+        row.setdefault("open", not bool(approved))
+        if isinstance(file, str) and file and "locations" not in row:
+            row["locations"] = [{"path": file, "line": line}]
+        grouped.setdefault(str(rule), []).append(row)
     return grouped
 
 

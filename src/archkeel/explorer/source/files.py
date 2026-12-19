@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""Project file coverage and search the texts of a live format-26 Base + Code store."""
+"""Project file coverage and search the texts of a live Base + Code store."""
 
 from __future__ import annotations
 

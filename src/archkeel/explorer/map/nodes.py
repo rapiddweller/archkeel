@@ -9,7 +9,6 @@ from collections.abc import Mapping
 from enum import StrEnum
 from typing import Literal, NotRequired, TypedDict, TypeGuard
 
-from ...delivery.words import readable
 from ..records.locations import relation_evidence_items
 
 
@@ -231,22 +230,82 @@ def map_node_row(row: tuple[object, ...]) -> MapNode:
 
 
 def attach_relation_evidence(db: sqlite3.Connection, edges: list[dict[str, object]]) -> None:
-    """Hydrate `evidence` on edge dicts with one batched `relation_evidence` query."""
+    """Hydrate `evidence`, `evidence_ids`, typed-FK `source_file`, and call owners on read."""
     ids = [str(edge["id"]) for edge in edges if isinstance(edge.get("id"), str)]
     if not ids:
         return
     by_rel = relation_evidence_items(db, ids)
+    source_files: dict[str, str] = {}
+    for start in range(0, len(ids), 900):
+        chunk = ids[start : start + 900]
+        marks = ",".join("?" * len(chunk))
+        for rel_id, fact_id in db.execute(
+            "SELECT r.id, e.fact_id FROM relation r "
+            "JOIN location l ON l.loc_id=r.loc_id "
+            "JOIN source_file sf ON sf.file_id=l.file_id "
+            "JOIN element e ON e.kind='module' AND e.path=sf.path "
+            "AND coalesce(e.part,'')=coalesce(r.part,'') "
+            f"WHERE r.id IN ({marks}) AND r.kind IN ('call','import_site','inferred_receiver') "
+            "AND e.fact_id LIKE 'FILE-%'",
+            chunk,
+        ):
+            source_files[str(rel_id)] = str(fact_id)
+    call_eps = sorted(
+        {
+            ep
+            for edge in edges
+            if edge.get("kind") == "call"
+            for ep in (edge.get("source"), edge.get("target"))
+            if isinstance(ep, str) and ep
+        }
+    )
+    el_meta: dict[str, tuple[str, str | None]] = {}
+    for start in range(0, len(call_eps), 900):
+        chunk = call_eps[start : start + 900]
+        marks = ",".join("?" * len(chunk))
+        for eid, parent, fid in db.execute(
+            f"SELECT id, parent, fact_id FROM element WHERE id IN ({marks})", chunk
+        ):
+            el_meta[str(eid)] = (str(parent), str(fid) if fid is not None else None)
     for edge in edges:
         rel_id = edge.get("id")
-        if isinstance(rel_id, str) and (items := by_rel.get(rel_id)):
-            edge["evidence"] = items
-            ev_ids = [
-                str(item["evidence_id"])
-                for item in items
-                if isinstance(item.get("evidence_id"), str)
-            ]
+        if not isinstance(rel_id, str):
+            continue
+        raw_items = by_rel.get(rel_id, [])
+        is_fact_site = (
+            edge.get("kind") in ("call", "import_site", "inferred_receiver")
+            and "connector" not in edge
+        )
+        ev_ids = [
+            str(item["evidence_id"])
+            for item in raw_items
+            if isinstance(item.get("evidence_id"), str)
+        ]
+        if is_fact_site:
+            edge.setdefault("evidence_ids", ev_ids)
+            items = [{k: v for k, v in item.items() if k != "evidence_id"} for item in raw_items]
+        else:
+            items = raw_items
             if ev_ids and "evidence_ids" not in edge:
                 edge["evidence_ids"] = ev_ids
+        edge.setdefault("evidence", items)
+        if (sf_id := source_files.get(rel_id)) and "source_file" not in edge:
+            edge["source_file"] = {"id": sf_id, "kind": "observed"}
+        if edge.get("kind") == "call":
+            src, tgt = edge.get("source"), edge.get("target")
+            if isinstance(src, str) and src in el_meta:
+                edge["source_owner"] = el_meta[src][0]
+            if isinstance(tgt, str) and tgt in el_meta:
+                edge["target_owner"] = el_meta[tgt][0]
+            if (
+                "connector" not in edge
+                and isinstance(src, str)
+                and "source_definition_id" not in edge
+            ):
+                if src.startswith("definition:"):
+                    edge["source_definition_id"] = src[11:]
+                elif src.startswith("definition@") and src in el_meta and el_meta[src][1]:
+                    edge["source_definition_id"] = el_meta[src][1]
 
 
 def map_edge_row(row: tuple[object, ...], normalize_kind: object = None) -> dict[str, object]:
@@ -261,7 +320,7 @@ def map_edge_row(row: tuple[object, ...], normalize_kind: object = None) -> dict
         fact_id,
         edge_id,
         count,
-        evidence_count,
+        _evidence_count,
         source_name,
         target_name,
         raw_body,
@@ -275,21 +334,24 @@ def map_edge_row(row: tuple[object, ...], normalize_kind: object = None) -> dict
         kind=normalize_kind(kind) if callable(normalize_kind) else kind,
         resolution=str(resolution or ""),
     )
+    if part is not None or kind in ("call", "source_call", "import_site", "inferred_receiver"):
+        value["part"] = str(part) if part is not None else None
     for key, col in (
-        ("part", part),
         ("fact_id", fact_id),
         ("edge_id", edge_id),
     ):
         if col is not None:
             value[key] = str(col)
-    if count is not None:
-        value["count"] = int(count) if isinstance(count, int) else count
-    if evidence_count is not None:
-        value["evidence_total"] = (
-            int(evidence_count) if isinstance(evidence_count, int) else evidence_count
-        )
+    if kind == "import" and count is not None:
+        value.setdefault("count", int(count) if isinstance(count, int) else count)
     if isinstance(source_name, str):
-        value["source_name"] = readable(source_name)
+        value["source_name"] = source_name
     if isinstance(target_name, str):
-        value["target_name"] = readable(target_name)
+        value["target_name"] = target_name
+    if kind == "call" and "connector" not in value:
+        value.setdefault("target_definition_id", None)
+        value.setdefault("reason", None)
+    elif kind in ("import_site", "inferred_receiver"):
+        for key in ("reason", "specifier", "symbol", "target_file"):
+            value.setdefault(key, None)
     return value

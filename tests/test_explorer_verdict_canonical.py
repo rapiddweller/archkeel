@@ -18,21 +18,18 @@ from test_explorer_verdict import _plants, _scan
 
 from archkeel.exchange import scan as scan_request
 from archkeel.exchange.core_binding import ProjectRoot
-from archkeel.exchange.core_evidence import ViolationDetail
-from archkeel.exchange.core_frame import CoreFrame, Status
-from archkeel.exchange.core_topology import Component, Topology, _Module, _Ownership
 from archkeel.explorer.http.server import _ExplorerServer
 from archkeel.explorer.mcp import server as explorer_mcp
 from archkeel.explorer.publish import prepare as publisher
-from archkeel.explorer.publish.verdict import _canonical_findings
-from archkeel.explorer.query.dispatch import populate, query
-from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
+from archkeel.explorer.query.dispatch import query
+from archkeel.explorer.snapshot.store import SnapshotIdentity
 from archkeel.explorer.verification.finding import (
     CANONICAL_FINDING_FIELDS,
     Basis,
     Finding,
     VerdictRows,
 )
+from store_fixture import apply_frame_overrides, populate, publish_snapshot
 
 ELEMENT_LINK_FIELDS = ("source_element", "target_element", "source_module_element")
 ALL_CANONICAL_FIELDS = (*CANONICAL_FINDING_FIELDS, *ELEMENT_LINK_FIELDS)
@@ -259,8 +256,7 @@ def test_additive_fields_preserved_and_missing_contract_declaration_stays_none(
 
     def build(db: sqlite3.Connection) -> None:
         populate(db, topology, tmp_path, verdict_rows)
-        db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
-        db.execute("INSERT INTO frame VALUES (?)", (json.dumps(frame),))
+        apply_frame_overrides(db, frame)
 
     publish_snapshot(snap, SnapshotIdentity("rev", "contract", "src"), build, "complete")
 
@@ -392,15 +388,17 @@ def test_limit_error_reports_expected_range_and_mcp_docstrings_state_caps(tmp_pa
     assert "1..200" in (registered["verification"].__doc__ or "")
 
 
-def test_canonical_findings_ignore_frame_details_and_derive_cycle_owners() -> None:
-    """Canonical projection ignores `frame.details` and derives owners from `path`/`members`."""
-    comps = tuple(Component(c, c, None, (), False, None, (), (), (), ()) for c in ("a", "b", "c"))
-    mods = (
-        _Module("pkg.a", "src/pkg/a.py", "a", _Ownership.OWNED, "python"),
-        _Module("pkg.b", "src/pkg/b.py", "b", _Ownership.OWNED, "python"),
-    )
-    topology = Topology(True, False, (), {}, comps, mods, (), (), (), ())
-    poison = ViolationDetail("wrong", "wrong", "poison", (), None, None, False, None, {"id": "BAD"})
+def test_canonical_findings_ignore_frame_details_and_derive_cycle_owners(tmp_path: Path) -> None:
+    """Cycle findings match every participant component in `findings(component=...)`."""
+    topology = {
+        "version": 1,
+        "components": [{"id": c, "name": c, "parent": None} for c in ("a", "b", "c")],
+        "modules": [
+            {"name": "pkg.a", "path": "src/pkg/a.py", "component": "a", "ownership": "owned", "language": "python"},
+            {"name": "pkg.b", "path": "src/pkg/b.py", "component": "b", "ownership": "owned", "language": "python"},
+        ],
+        "edges": [],
+    }
     comp_row: dict[str, object] = {
         "id": "VIO-comp-cycle",
         "rule": "COMPONENT-NO-CYCLES",
@@ -424,27 +422,32 @@ def test_canonical_findings_ignore_frame_details_and_derive_cycle_owners() -> No
             {"from": "pkg.b", "to": "pkg.a", "locations": [{"path": "src/pkg/b.py", "line": 4}]},
         ],
     }
-    document: dict[str, object] = {"verification": {"findings": [comp_row, mod_row]}}
-    violations = {"COMPONENT-NO-CYCLES": 1, "MODULE-NO-CYCLES": 1}
-    details = {"COMPONENT-NO-CYCLES": (poison,), "MODULE-NO-CYCLES": (poison,)}
-    frame = CoreFrame(
-        document,
-        "core",
-        Status.FAIL,
-        "complete",
+    rows = VerdictRows(
+        "FAIL",
+        1,
+        2,
+        0,
+        None,
         {},
-        violations,
-        {},
-        {},
+        (
+            Finding("COMPONENT-NO-CYCLES", "a -> b -> a", None, Basis.PROVEN, ("a", "b", "c"), None, comp_row),
+            Finding("MODULE-NO-CYCLES", "pkg.a -> pkg.b -> pkg.a", "src/pkg/a.py:3", Basis.PROVEN, ("a", "b"), None, mod_row),
+        ),
         (),
-        (),
-        details=details,
-        topology=topology,
+        {},
     )
-    comp_finding, mod_finding = _canonical_findings(frame, document)
-    assert comp_finding.detail is None and mod_finding.detail is None
-    assert comp_finding.components == ("a", "b", "c")
-    assert mod_finding.components == ("a", "b")
+    snap = tmp_path / "cycle-owners.sqlite3"
+    publish_snapshot(
+        snap,
+        SnapshotIdentity("rev", "contract", "src"),
+        lambda db: populate(db, topology, tmp_path, rows),
+        "complete",
+    )
+    for owner in ("a", "b"):
+        ids = {row["id"] for row in query(snap, tmp_path, "findings", {"component": owner})["items"]}
+        assert ids == {"VIO-comp-cycle", "VIO-mod-cycle"}
+    c_ids = {row["id"] for row in query(snap, tmp_path, "findings", {"component": "c"})["items"]}
+    assert c_ids == {"VIO-comp-cycle"}
 
 
 def test_findings_preserves_core_canonical_order_within_same_rule(tmp_path: Path) -> None:
@@ -485,8 +488,7 @@ def test_findings_preserves_core_canonical_order_within_same_rule(tmp_path: Path
 
     def build(db: sqlite3.Connection) -> None:
         populate(db, topology, tmp_path, rows)
-        db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
-        db.execute("INSERT INTO frame VALUES (?)", (json.dumps(frame),))
+        apply_frame_overrides(db, frame)
 
     publish_snapshot(snap, SnapshotIdentity("rev", "contract", "src"), build, "complete")
     finding_ids = [row["id"] for row in query(snap, tmp_path, "findings", {"limit": 10})["items"]]

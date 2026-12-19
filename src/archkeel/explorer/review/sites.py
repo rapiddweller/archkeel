@@ -212,7 +212,7 @@ def _resolve_target_mod(
     if isinstance(tmod := body.get("target_module"), str) and tmod:
         return tmod.removeprefix("module:")
     for ep in (dst, body.get("target_owner")):
-        if isinstance(ep, str) and ep.startswith("definition:") and ep in def_mods:
+        if isinstance(ep, str) and ep.startswith(("definition:", "definition@")) and ep in def_mods:
             return def_mods[ep]
     if isinstance(dst, str) and dst.startswith("module:"):
         return dst.removeprefix("module:")
@@ -333,7 +333,7 @@ def _collect_sites(
             ep
             for _, _, dst, _, body in bodies
             for ep in (dst, body.get("target_owner"))
-            if isinstance(ep, str) and ep.startswith("definition:")
+            if isinstance(ep, str) and ep.startswith(("definition:", "definition@"))
         },
     )
     sites: list[Row] = []

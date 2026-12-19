@@ -16,9 +16,10 @@ use archkeel_runner::{Identity, PhaseClock};
 use archkeel_store::{
     write_base_store, ArtifactKind, BaseStoreInput, BaseTables, SnapshotMeta, StorePlan,
 };
+use serde::Serialize;
 use serde_json::Value;
 
-use crate::contract_result::Outcome as ContractOutcome;
+use crate::contract_result::{Issue as ContractIssue, Outcome as ContractOutcome};
 use crate::dual_run::{Frame, RunMode};
 use crate::scan::{
     decode_store_scan_request, run_discovery_answered, run_verification_evaluated, ContractMode,
@@ -55,12 +56,23 @@ pub(crate) fn parse_store_args(arguments: &[String]) -> Option<Option<PathBuf>> 
     }
 }
 
-/// Execute `scan --store` and serialize a [`StorePublishReceipt`] or structured error.
+/// Structured response emitted by `archkeel-core scan --store`.
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+pub(crate) enum StorePublishOutput {
+    Published(Box<StorePublishReceipt>),
+    Refused {
+        status: &'static str,
+        issues: Vec<ContractIssue>,
+    },
+}
+
+/// Execute `scan --store` and serialize a [`StorePublishOutput`] or structured error.
 pub(crate) fn publish_base_from_request(
     input: &[u8],
     cache_override: Option<&Path>,
     clock: &PhaseClock,
-) -> Result<StorePublishReceipt, (u8, String)> {
+) -> Result<StorePublishOutput, (u8, String)> {
     let request = decode_store_scan_request(input).map_err(|e| (2, e.to_string()))?;
     let cache_root = resolve_cache_root(cache_override).map_err(|e| (2, e))?;
     let mut base_request = request.clone();
@@ -68,9 +80,10 @@ pub(crate) fn publish_base_from_request(
     base_request.rust_navigation = None;
 
     let (mut receipt, code_stage) = match base_request.mode {
-        ScanMode::Contract(ContractMode::Contract) => {
-            (publish_target(&base_request, &cache_root)?, None)
-        }
+        ScanMode::Contract(ContractMode::Contract) => match publish_target(&base_request, &cache_root)? {
+            StorePublishOutput::Published(r) => (*r, None),
+            refused @ StorePublishOutput::Refused { .. } => return Ok(refused),
+        },
         ScanMode::Contract(ContractMode::Legacy | ContractMode::Edit) => {
             return Err((
                 2,
@@ -100,7 +113,7 @@ pub(crate) fn publish_base_from_request(
             )?);
         }
     }
-    Ok(receipt)
+    Ok(StorePublishOutput::Published(Box::new(receipt)))
 }
 
 struct BaseBuildPlan {
@@ -359,7 +372,7 @@ fn publish_discovery(
 fn publish_target(
     request: &ScanRequest,
     cache_dir: &Path,
-) -> Result<StorePublishReceipt, (u8, String)> {
+) -> Result<StorePublishOutput, (u8, String)> {
     let identity = Identity {
         root: &request.root,
         config: request.config_path(),
@@ -379,7 +392,10 @@ fn publish_target(
     };
     let contract = crate::contract_operation::read(&identity, MAX_BYTES);
     if !matches!(contract.outcome, ContractOutcome::Completed) || !contract.issues.is_empty() {
-        return Err((2, "the Core refused the contract tree".to_owned()));
+        return Ok(StorePublishOutput::Refused {
+            status: "refused",
+            issues: contract.issues,
+        });
     }
     let Some(rev) = &contract.revision else {
         return Err((2, "the Core contract result has no revision".to_owned()));
@@ -401,7 +417,7 @@ fn publish_target(
     )
     .map_err(|e| (2, e))?
     {
-        return Ok(hit);
+        return Ok(StorePublishOutput::Published(Box::new(hit)));
     }
 
     let doc = serde_json::to_value(&contract).map_err(|e| (2, e.to_string()))?;
@@ -434,7 +450,7 @@ fn publish_target(
         },
     )
     .map_err(|e| (2, e.to_string()))?;
-    Ok(built_receipt(
+    Ok(StorePublishOutput::Published(Box::new(built_receipt(
         ArtifactKind::Target,
         receipt,
         ev_key,
@@ -442,5 +458,5 @@ fn publish_target(
         None,
         eval_build,
         None,
-    ))
+    ))))
 }

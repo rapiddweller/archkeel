@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""Indexed read operations over immutable format-26 Explorer SQLite snapshots."""
+"""Indexed read operations over immutable Explorer SQLite snapshots."""
 
 import json
 import sqlite3
@@ -119,6 +119,17 @@ def _checked(answer: Row, checked_at: str | None) -> Row:
     return stamped | {"freshness_checked_at": checked_at}
 
 
+def _hydrate_relations(db: sqlite3.Connection, items: list[dict[str, object]]) -> None:
+    attach_relation_evidence(db, items)
+    for item in items:
+        for key, display_key in (
+            ("source_name", "source_display_name"),
+            ("target_name", "target_display_name"),
+        ):
+            if isinstance(text := item.get(key), str):
+                item[display_key] = readable(text)
+
+
 def query(
     path: Path,
     root: Path,
@@ -131,7 +142,7 @@ def query(
     map_pages: MapScopePages | None = None,
     verification_cache: ProjectionCache | None = None,
 ) -> Row:
-    """Serve one bounded operation against an immutable published format-26 Base store."""
+    """Serve one bounded operation against an immutable published Base store."""
     if "snapshot" in args and text_arg(args, "snapshot") != path.stem:
         raise ValueError("snapshot changed; refresh the evidence")
     with open_snapshot(path) as db:
@@ -188,7 +199,6 @@ def query(
                     "snapshot": path.stem,
                     "status": "not_available",
                     "reason": "no scan",
-                    "store_layers": _base_store_layers(),
                 }
             return {
                 "snapshot": path.stem,
@@ -229,7 +239,6 @@ def query(
                 "snapshot": path.stem,
                 "status": "not_available",
                 "reason": "no verification",
-                "store_layers": _base_store_layers(),
             }
         fresh_args = (db, root, args, path.stem, current, digests)
         if op is _Operation.FINDINGS and text_arg(args, "group_by", ""):
@@ -240,9 +249,7 @@ def query(
         if op in _ANSWERS:
             return _checked(_ANSWERS[op](*fresh_args), checked_at)
         if op is _Operation.PROPOSALS:
-            return dict(proposals(db, root, path.stem, current)) | {
-                "store_layers": _base_store_layers()
-            }
+            return dict(proposals(db, root, path.stem, current))
         result: Row = {
             "snapshot": path.stem,
             "coverage": coverage,
@@ -254,7 +261,11 @@ def query(
             if is_target:
                 target_overview(db, args, result)
         if op is _Operation.CONTAINING_MODULE:
-            return result | {"module": containing_module(db, text_arg(args, "parent"))}
+            return {
+                "snapshot": path.stem,
+                "coverage": coverage,
+                "module": containing_module(db, text_arg(args, "parent")),
+            }
         if op is _Operation.WINDOWS:
             answer = read_windows(db, root, args, result, path.stem, current, digests)
             return _checked(answer, checked_at)
@@ -291,13 +302,21 @@ def query(
                 ]
                 if holds:
                     scene["declared_hold"] = holds
-            return result | scene
+            return {"snapshot": path.stem, "coverage": coverage} | scene
         if op is _Operation.SOURCE:
             return {**result, **source_excerpt(db, root, args)}
         if op is _Operation.EVIDENCE:
-            return result | relation_evidence(db, args)
+            ev_reply = relation_evidence(db, args)
+            if isinstance(rel := ev_reply.get("relation"), dict):
+                paged_ev = rel.pop("evidence", [])
+                _hydrate_relations(db, [rel])
+                rel["evidence"] = paged_ev
+            return result | ev_reply
         if op is _Operation.STORY:
-            return result | story_step(db, args)
+            step = story_step(db, args)
+            if isinstance(step_items := step.get("items"), list) and step_items:
+                _hydrate_relations(db, step_items)
+            return result | step
         if op is _Operation.RELATIONS and "aggregate" in args:
             aggregate = aggregate_relations(
                 db,
@@ -404,14 +423,7 @@ def _paged_records(
         ).fetchall()
     if op is _Operation.RELATIONS:
         items: list[dict[str, object]] = [map_edge_row(row) for row in rows[:limit]]
-        attach_relation_evidence(db, items)
-        for item in items:
-            for key, display_key in (
-                ("source_name", "source_display_name"),
-                ("target_name", "target_display_name"),
-            ):
-                if isinstance(text := item.get(key), str):
-                    item[display_key] = readable(text)
+        _hydrate_relations(db, items)
     else:
         nodes = [map_node_row(row) for row in rows[:limit]]
         decorate_elements(db, nodes)

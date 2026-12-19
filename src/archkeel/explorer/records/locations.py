@@ -165,9 +165,12 @@ def relation_evidence(db: sqlite3.Connection, args: Row) -> Row:
         raise ValueError("unknown relation")
     (rid, src, tgt, kind, part, res, fid, eid, cnt, ev_cnt, incomp, sname, tname, raw) = row
     body: Row = json.loads(raw)
-    body.update(id=rid, source=src, target=tgt, kind=kind, resolution=res, count=cnt)
+    body.update(id=rid, source=src, target=tgt, kind=kind, resolution=res)
+    if part is not None or kind in ("call", "source_call", "import_site", "inferred_receiver"):
+        body["part"] = part
+    if kind == "import" and cnt is not None:
+        body.setdefault("count", cnt)
     for col, key in (
-        (part, "part"),
         (fid, "fact_id"),
         (eid, "edge_id"),
         (sname, "source_name"),
@@ -175,6 +178,12 @@ def relation_evidence(db: sqlite3.Connection, args: Row) -> Row:
     ):
         if col is not None:
             body[key] = col
+    if kind == "call" and "connector" not in body:
+        body.setdefault("target_definition_id", None)
+        body.setdefault("reason", None)
+    elif kind in ("import_site", "inferred_receiver"):
+        for k in ("reason", "specifier", "symbol", "target_file"):
+            body.setdefault(k, None)
     if incomp:
         body["origin_evidence_incomplete"] = True
     items = relation_evidence_items(db, [str(rid)]).get(str(rid), [])

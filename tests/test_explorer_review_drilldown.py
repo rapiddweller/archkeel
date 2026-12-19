@@ -26,12 +26,19 @@ from test_explorer_review_query import (
 
 from archkeel.explorer.http.server import _ExplorerServer
 from archkeel.explorer.mcp import server as explorer_mcp
-from archkeel.explorer.query.dispatch import populate, query
+from archkeel.explorer.publish.current_store import check_store_identity
+from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.records.pages import ANSWER_BYTES
 from archkeel.explorer.review.budget import project_conformance_site
-from archkeel.explorer.snapshot.core_explorer_identity import snapshot_identity
-from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
+from archkeel.explorer.snapshot.store import SnapshotIdentity
 from archkeel.explorer.verification.finding import Basis, Finding, VerdictRows
+from store_fixture import (
+    apply_frame_overrides,
+    insert_test_element,
+    insert_test_relation,
+    populate,
+    publish_snapshot,
+)
 
 
 @pytest.fixture(scope="session")
@@ -96,8 +103,7 @@ def test_http_mcp_parity_pair_cause_drilldown_and_freshness_fingerprinting(
     )
     source_path = root / "src/app/consumer/écrit.py"
     (root / "src/app/consumer/use.py").rename(source_path)
-    snap, _ = scan_repo(root, tmp_path / "cache", core_bin, monkeypatch)
-    fp = partial(snapshot_identity, snap, root, core_bin, include_checked_at=True)
+    snap, fp = scan_repo(root, tmp_path / "cache", core_bin, monkeypatch)
     registered: dict[str, Callable[..., Any]] = {}
 
     class Server:
@@ -243,11 +249,7 @@ def test_scoped_review_benchmark_skips_full_repo_findings_and_frame_parse(
     publish_snapshot(
         snap,
         SnapshotIdentity("a" * 40, "c", "s"),
-        lambda db: (
-            populate(db, topology, tmp_path, verdict),
-            db.execute("CREATE TABLE frame(document TEXT NOT NULL)"),
-            db.execute("INSERT INTO frame VALUES (?)", (json.dumps(huge_frame),)),
-        ),
+        lambda db: (populate(db, topology, tmp_path, verdict), apply_frame_overrides(db, huge_frame)),
         "complete",
     )
     real_loads = json.loads
@@ -419,18 +421,8 @@ def test_planned_grant_import_fallback_boundary_budget_new_contract_and_definiti
     }
 
     def _seed_call(db: Any, reason: str | None = None) -> None:
-        db.executemany(
-            "INSERT INTO element VALUES (?,?,?,?,'{}')",
-            [
-                ("definition:Item", "app.provider.api.Item", "class", "module:app.provider.api"),
-                (
-                    "definition:secret",
-                    "app.provider.api.Item.secret",
-                    "attribute",
-                    "definition:Item",
-                ),
-            ],
-        )
+        insert_test_element(db, "definition:Item", "app.provider.api.Item", "class", "module:app.provider.api")
+        insert_test_element(db, "definition:secret", "app.provider.api.Item.secret", "attribute", "definition:Item")
         body = {
             "source_module": "app.c",
             "target_owner": "definition:Item",
@@ -438,10 +430,7 @@ def test_planned_grant_import_fallback_boundary_budget_new_contract_and_definiti
             "resolution": "resolved",
             **({"reason": reason} if reason else {}),
         }
-        db.execute(
-            "INSERT INTO relation VALUES ('c1','module:app.c','definition:secret','call',?)",
-            (json.dumps(body),),
-        )
+        insert_test_relation(db, "c1", "module:app.c", "definition:secret", "call", body)
 
     def_snap = _pub(tmp_path, "def.sqlite3", def_topo, post=_seed_call)
     pair: dict[str, object] = {"consumer": "consumer", "provider": "provider"}
@@ -469,8 +458,8 @@ def test_planned_grant_import_fallback_boundary_budget_new_contract_and_definiti
     extra_dir.mkdir(parents=True)
     extra_doc = {"schema": "archkeel-contract-6", "id": "extra", "responsibilities": ["Extra."]}
     (extra_dir / ".archkeel.json").write_text(json.dumps(extra_doc), encoding="utf-8")
-    c_new, d_new = fp_new() or (None, None)
-    st_new = query(s_new, repo, "relationship_review", pair, current=c_new, digests=d_new)
+    c_new = s.identity() if (s := check_store_identity(s_new, repo, core_bin)) else None
+    st_new = query(s_new, repo, "relationship_review", pair, current=c_new)
     assert st_new["input_freshness"] == "stale"
     assert st_new["live_contract_revision"] and st_new["live_contract_revision"] != base_rev
 

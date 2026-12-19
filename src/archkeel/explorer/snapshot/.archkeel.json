@@ -22,8 +22,8 @@
           "binding": "archkeel.explorer.snapshot.store:open_snapshot"
         },
         {
-          "name": "publish_snapshot",
-          "binding": "archkeel.explorer.snapshot.store:publish_snapshot"
+          "name": "open_code_store",
+          "binding": "archkeel.explorer.snapshot.store:open_code_store"
         },
         {
           "name": "cache_path",
@@ -55,11 +55,6 @@
       "id": "identity",
       "operations": [
         {"name": "build_allowed", "binding": "archkeel.explorer.snapshot.core_explorer_identity:build_allowed"},
-        {"name": "current_identity", "binding": "archkeel.explorer.snapshot.core_explorer_identity:current_identity"},
-        {"name": "fingerprint", "binding": "archkeel.explorer.snapshot.core_explorer_identity:fingerprint"},
-        {"name": "settled", "binding": "archkeel.explorer.snapshot.core_explorer_identity:settled"},
-        {"name": "snapshot_identity", "binding": "archkeel.explorer.snapshot.core_explorer_identity:snapshot_identity"},
-        {"name": "stamp", "binding": "archkeel.explorer.snapshot.core_explorer_identity:stamp"},
         {"name": "unpack_fingerprint", "binding": "archkeel.explorer.snapshot.core_explorer_identity:unpack_fingerprint"}
       ]
     }
@@ -104,8 +99,7 @@
         }
       ]
     },
-    {"kind": "alias", "name": "FingerprintResult", "binding": "archkeel.explorer.snapshot.core_explorer_identity:FingerprintResult"},
-    {"kind": "alias", "name": "Stamp", "binding": "archkeel.explorer.snapshot.core_explorer_identity:Stamp"}
+    {"kind": "alias", "name": "FingerprintResult", "binding": "archkeel.explorer.snapshot.core_explorer_identity:FingerprintResult"}
   ],
   "constants": [
     {"name": "CARGO_LOCK", "type": "text", "binding": "archkeel.explorer.snapshot.core_explorer_identity:CARGO_LOCK"},
@@ -118,7 +112,8 @@
       "rationale": "architect approved shell components, December 2026",
       "decided_by": "agent",
       "through": ["process.locate_core"],
-      "types": ["CoreError", "ProjectRoot"]
+      "types": ["CoreError", "ProjectRoot"],
+      "constants": ["CURRENT_STORE_FORMAT"]
     },
     {
       "component": "shell-git",

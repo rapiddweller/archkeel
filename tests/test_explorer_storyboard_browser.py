@@ -9,11 +9,11 @@ import pytest
 from studio_dataset import READY, open_story, studio
 
 from archkeel.explorer.http import server as core_explorer_http
-from archkeel.explorer.query.dispatch import populate, query
-from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
+from archkeel.explorer.query.dispatch import query
+from archkeel.explorer.snapshot.store import SnapshotIdentity
+from store_fixture import populate, publish_snapshot
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
-
 
 def _map_reply(items: list[dict[str, str]]) -> dict[str, object]:
     return {

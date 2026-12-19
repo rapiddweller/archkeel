@@ -19,8 +19,9 @@ from core_support import release_core  # noqa: F401
 from archkeel.cli.core_only import run
 from archkeel.explorer.mcp import server as explorer_mcp
 from archkeel.explorer.mcp.session import _ActiveSession
-from archkeel.explorer.query.dispatch import populate, query
-from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
+from archkeel.explorer.query.dispatch import query
+from archkeel.explorer.snapshot.store import SnapshotIdentity
+from store_fixture import populate, publish_snapshot
 from archkeel.explorer.stories.library import list_stories, read_story, save_story
 
 SECRET = "TOP-SECRET-OUTSIDE-THE-ROOT"

@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 """The snapshot port retains rescan identity and lease failure behavior."""
 
+import json
 from collections.abc import Callable, Sequence
 from contextlib import ExitStack
 from pathlib import Path
@@ -12,6 +13,7 @@ import pytest
 from archkeel.explorer.snapshot import store
 from archkeel.explorer.snapshot.runs import Run, attach_rescan
 from archkeel.explorer.snapshot.store import SnapshotIdentity
+from store_fixture import publish_snapshot
 
 
 class Server:
@@ -38,13 +40,13 @@ def test_three_rescans_share_two_generations_with_readers_and_failures(tmp_path:
             identities.append(identity)
         if len(paths) == 4:
             break
-    cap = 2 * 8192
+    cap = 2 * 65536
     reject = False
 
     def scan(lease: ExitStack) -> tuple[Path, SnapshotIdentity]:
         path, identity = paths[index], identities[index]
         lease.enter_context(store.snapshot_lease(path))
-        store.publish_snapshot(path, identity, lambda _: None, "complete", max_bytes=cap)
+        publish_snapshot(path, identity, lambda _: None, "complete", max_bytes=cap)
         return path, identity
 
     def notify(path: Path, _: SnapshotIdentity) -> None:
@@ -62,7 +64,10 @@ def test_three_rescans_share_two_generations_with_readers_and_failures(tmp_path:
                 with store.open_snapshot(paths[0]) as reader:
                     with pytest.raises(ValueError, match="budget exhausted"):
                         server.publish()
-                    assert reader.execute("SELECT revision FROM snapshot").fetchone()[0] == "0"
+                    assert (
+                        reader.execute("SELECT built_at_head FROM snapshot_meta").fetchone()[0]
+                        == "0"
+                    )
                 reject = True
                 with pytest.raises(ValueError, match="notification failed"):
                     server.publish()
@@ -119,10 +124,21 @@ def test_full_cache_publishes_system_edges_in_one_build(tmp_path: Path) -> None:
 
     calls: list[str] = []
 
+    edge_row = {
+        "id": "edge-1",
+        "relation_id": "edge-1",
+        "source": "component:a",
+        "target": "component:b",
+        "kind": "requires",
+        "resolution": "declared",
+        "count": 1,
+        "aggregate": False,
+    }
+
     def populate(db: sqlite3.Connection) -> None:
         calls.append("populate")
         db.execute("CREATE TABLE control(value TEXT)")
-        db.execute("INSERT INTO control VALUES ('edge')")
+        db.execute("INSERT INTO control VALUES (?)", (json.dumps(edge_row),))
 
     def edges(db: sqlite3.Connection) -> list[str]:
         calls.append("edges")
@@ -130,16 +146,16 @@ def test_full_cache_publishes_system_edges_in_one_build(tmp_path: Path) -> None:
 
     old = SnapshotIdentity("old", "c", "s")
     first = store.cache_path(tmp_path, tmp_path / "one", old)
-    store.publish_snapshot(first, old, populate, "complete", system_edges=edges)
+    publish_snapshot(first, old, populate, "complete", system_edges=edges)
     cap = first.stat().st_size
     calls.clear()
     identity = SnapshotIdentity("new", "c", "s")
     path = store.cache_path(tmp_path, tmp_path / "two", identity)
-    store.publish_snapshot(path, identity, populate, "complete", max_bytes=cap, system_edges=edges)
+    publish_snapshot(path, identity, populate, "complete", max_bytes=cap, system_edges=edges)
     assert not first.exists()
     assert calls == ["populate", "edges"]
     with store.open_snapshot(path, identity) as db:
-        assert store.read_system_map(db) == ["edge"]
+        assert store.read_system_map(db) == [edge_row]
 
 
 @pytest.mark.parametrize("failure", ["missing", "unreadable"])

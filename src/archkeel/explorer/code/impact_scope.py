@@ -53,7 +53,7 @@ def prepare_code_index(
     store = current_store(
         project,
         binary,
-        discovery=True,
+        discovery=not system,
         system=system,
         code_layer=True,
         cache=cache,

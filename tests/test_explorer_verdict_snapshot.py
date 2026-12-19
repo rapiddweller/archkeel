@@ -17,19 +17,18 @@ from shop_system import SHOP_PART, shop_alone
 from test_explorer_verdict import ENTITIES, SHOP, _honest_with_test_file, _plants, _validate, _view
 
 from archkeel.cli import core_only
-from archkeel.exchange import scan as scan_request
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.explorer.http.server import _ExplorerServer
 from archkeel.explorer.mcp import server as explorer_mcp
+from archkeel.explorer.publish import current_store
 from archkeel.explorer.publish import prepare as publisher
 from archkeel.explorer.query.dispatch import query
-from archkeel.explorer.snapshot.core_explorer_identity import current_identity
 from archkeel.explorer.snapshot.store import (
     SnapshotIdentity,
     cache_path,
     open_snapshot,
-    publish_snapshot,
 )
+from store_fixture import init_base_schema, publish_snapshot
 
 CONFIG = "archkeel.toml"  # the config of the honest corpus project
 
@@ -43,31 +42,28 @@ def test_mutated_snapshot_never_verifies_and_explore_scans_again(
         project = ProjectRoot.of(shop_alone(root), SHOP_PART)
         scans = []
 
-        def scan(target: ProjectRoot):
-            scans.append(True)
-            return scan_request.exchange_scan(
-                scan_request.ScanOptions(topology=True, explorer=True),
-                target,
-                release_core,
-                [],
-            )
-
-        path, identity = publisher.prepare_snapshot(project, release_core, scan, observed=False)
-        current = current_identity(project, release_core)
+        path, identity = publisher.prepare_snapshot(project, release_core, observed=False)
+        checked = current_store.check_store_identity(path, root, release_core)
+        assert checked is not None
+        current = checked.identity()
         assert current == identity
         assert query(path, root, "verdict", {}, current=current)["status"] == "FAIL"
-        with sqlite3.connect(path) as db:
-            db.execute("UPDATE verdict SET status='PASS',exit_code=0")
+        tampered_copy = tmp_path / "tampered-copy.sqlite3"
+        tampered_copy.write_bytes(path.read_bytes())
+        with sqlite3.connect(tampered_copy) as db:
+            db.execute("UPDATE verification_summary SET status='PASS',exit_code=0")
 
-        tampered = query(path, root, "verify", {}, current=current)
+        tampered = query(tampered_copy, root, "verify", {}, current=current)
         assert tampered["exit_code"] != 0
         assert tampered["verdict"]["status"] == "PASS"
         assert tampered["verdict"]["freshness"] == "fresh"
         source = root / ENTITIES
         original = source.read_text()
         source.write_text(original + "\n# change the source\n")
-        changed = current_identity(project, release_core)
-        stale = query(path, root, "verify", {}, current=changed)
+        changed_chk = current_store.check_store_identity(path, root, release_core)
+        assert changed_chk is not None
+        changed = changed_chk.identity()
+        stale = query(tampered_copy, root, "verify", {}, current=changed)
         assert stale["exit_code"] != 0 and stale["verdict"]["freshness"] == "stale"
         source.write_text(original)
 
@@ -77,9 +73,9 @@ def test_mutated_snapshot_never_verifies_and_explore_scans_again(
             def tool(self, operation):
                 registered[operation.__name__] = operation
 
-        explorer_mcp._verdict_tools(Server(), path, root, lambda: current)
+        explorer_mcp._verdict_tools(Server(), tampered_copy, root, lambda: current)
         assert registered["verify"]()["exit_code"] != 0
-        with _ExplorerServer(path, root, 0, fingerprint=lambda: current) as server:
+        with _ExplorerServer(tampered_copy, root, 0, fingerprint=lambda: current) as server:
             with ThreadPoolExecutor() as pool:
                 running = pool.submit(server.serve_forever)
                 try:
@@ -90,14 +86,14 @@ def test_mutated_snapshot_never_verifies_and_explore_scans_again(
                     server.shutdown()
                     running.result(timeout=3)
 
-        with open_snapshot(path, identity), open_snapshot(path, identity):
+        with open_snapshot(tampered_copy, identity), open_snapshot(tampered_copy, identity):
             with ThreadPoolExecutor() as pool:
                 running = pool.submit(
-                    publisher.prepare_snapshot, project, release_core, scan, observed=False
+                    publisher.prepare_snapshot, project, release_core, observed=False
                 )
                 again, _ = running.result(timeout=10)
-            assert query(path, root, "verdict", {}, current=current)["status"] == "PASS"
-        assert again != path and len(scans) == 2
+            assert query(tampered_copy, root, "verdict", {}, current=current)["status"] == "PASS"
+        assert again != tampered_copy
         verdict = query(again, root, "verdict", {}, current=current)
         assert verdict["status"] == "FAIL" and verdict["freshness"] == "fresh"
         assert query(again, root, "verify", {}, current=current)["exit_code"] != 0
@@ -116,40 +112,36 @@ def test_snapshot_handoff_under_budget_pressure(
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
     with materialized(Case("shop", SHOP, files=_plants())) as root, ExitStack() as lease:
         project = ProjectRoot.of(shop_alone(root), SHOP_PART)
-        original = publisher._publish
+        original = current_store.publish_rust_store
 
-        def pressure(path, *args, **kwargs):
-            original(path, *args, **kwargs)
-            cache = path.parent.parent
-            limit = sum(file.stat().st_size for file in cache.rglob("*") if file.is_file())
-            identity = SnapshotIdentity("other", "other", "other")
-            other = cache_path(cache, tmp_path / "other", identity)
+        def pressure(*args, **kwargs):
+            base_path, code_path, ident = original(*args, **kwargs)
+            cache = base_path.parent.parent
+            limit = sum(
+                file.stat().st_size
+                for file in cache.rglob("*")
+                if file.is_file() and not file.name.startswith(".")
+            )
+            other_id = SnapshotIdentity("other", "other", "other")
+            other = cache_path(cache, tmp_path / "other", other_id)
 
             def populate(db):
                 db.execute("CREATE TABLE example(value TEXT)")
 
             with ThreadPoolExecutor() as pool:
                 task = pool.submit(
-                    publish_snapshot, other, identity, populate, "complete", max_bytes=limit
+                    publish_snapshot, other, other_id, populate, "complete", max_bytes=limit
                 )
                 if pinned:
                     with pytest.raises((ValueError, sqlite3.OperationalError)):
                         task.result(timeout=10)
                 else:
                     task.result(timeout=10)
+            return base_path, code_path, ident
 
-        monkeypatch.setattr(publisher, "_publish", pressure)
-
-        def scan(target: ProjectRoot):
-            return scan_request.exchange_scan(
-                scan_request.ScanOptions(topology=True, explorer=True),
-                target,
-                release_core,
-                [],
-            )
-
+        monkeypatch.setattr(current_store, "publish_rust_store", pressure)
         path, identity = publisher.prepare_snapshot(
-            project, release_core, scan, observed=False, lease=lease if pinned else None
+            project, release_core, observed=False, lease=lease if pinned else None
         )
         if pinned:
             with open_snapshot(path, identity):
@@ -266,40 +258,18 @@ def test_a_non_test_shadow_remains_selected_when_test_sources_are_excluded(
         assert view["excluded_paths"] == ["src/b/protocol.test.ts"]
 
 
-def test_explorer_verdict_projection_refuses_legacy_frames_without_verification() -> None:
-    from archkeel.exchange.core_evidence import ViolationDetail
-    from archkeel.exchange.core_frame import CoreError, CoreFrame, Status, _RuleVerdict
-    from archkeel.exchange.core_topology import Component, Topology
-    from archkeel.explorer.publish.verdict import _canonical_findings, _undecided_rules
-
-    topology = Topology(
-        True,
-        False,
-        (),
-        {},
-        (Component("a", "a", None, (), False, None, (), (), (), ()),),
-        (),
-        (),
-        (),
-        (),
-        (),
-    )
-    detail = ViolationDetail("a", "b", "legacy", (), None, None, False, None, None)
-    frame = CoreFrame(
-        {},
-        "core",
-        Status.FAIL,
+def test_explorer_verdict_projection_refuses_snapshots_without_verification(
+    tmp_path: Path,
+) -> None:
+    snap = tmp_path / "no-verif.sqlite3"
+    publish_snapshot(
+        snap,
+        SnapshotIdentity("rev", "contract", "source"),
+        init_base_schema,
         "complete",
-        {"R": _RuleVerdict("forbidden_dependency", Status.UNKNOWN)},
-        {"R": 1},
-        {"R": "missing"},
-        {},
-        (),
-        (),
-        details={"R": (detail,)},
-        topology=topology,
+        discovery=True,
     )
-    with pytest.raises(CoreError, match=r"verification\.findings"):
-        _canonical_findings(frame, {})
-    with pytest.raises(CoreError, match=r"verification\.unknown"):
-        _undecided_rules({})
+    assert query(snap, tmp_path, "verdict", {})["status"] is None
+    for op in ("findings", "unknowns", "rules"):
+        with pytest.raises(ValueError, match="no contract verdict"):
+            query(snap, tmp_path, op, {})

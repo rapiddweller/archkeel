@@ -25,10 +25,11 @@ from archkeel.cli.core_arguments import OutputMode, parse
 from archkeel.explorer.http import server as core_explorer_http
 from archkeel.explorer.mcp import server as explorer_mcp
 from archkeel.explorer.publish import prepare as publisher
-from archkeel.explorer.query.dispatch import populate, query
-from archkeel.explorer.snapshot.core_explorer_identity import current_identity
-from archkeel.explorer.snapshot.store import SnapshotIdentity, cache_path, publish_snapshot
+from archkeel.explorer.publish.current_store import check_store_identity
+from archkeel.explorer.query.dispatch import query
+from archkeel.explorer.snapshot.store import SnapshotIdentity, cache_path
 from archkeel.explorer.verification.finding import Basis, Finding, Unknown, VerdictRows
+from store_fixture import populate, publish_snapshot
 
 SHOP = "fixtures/F-architecture"
 ENTITIES = "shop/model/entities.py"
@@ -92,7 +93,8 @@ def _scan(core: Path, cache: Path, files: dict[str, str]) -> Iterator[Scan]:
         core_only._explore(options, OutputMode.TEXT)
         options, _, project, binary, scan, verified = launched[0]
         path, _ = publisher.prepare_snapshot(project, binary, scan, observed=not verified)
-        yield Scan(root.resolve(), path, lambda: current_identity(project, binary))
+        probe = lambda: s.identity() if (s := check_store_identity(path, root.resolve(), binary)) else None  # noqa: E731
+        yield Scan(root.resolve(), path, probe)
 
 
 @pytest.fixture(scope="module")
@@ -183,12 +185,11 @@ def test_rules_and_windows_use_the_core_frame(dynamic: Scan) -> None:
     assert item["rule"] == "WINDOWS-ACCEPTED"
     assert window["origin"]["id"] == window["id"]
     with sqlite3.connect(dynamic.snapshot) as db:
-        frame = json.loads(db.execute("SELECT document FROM frame").fetchone()[0])
+        q = "SELECT ids_json FROM rule_window WHERE rule='DEP-MODEL-NO-STORE'"
+        rw_ids = json.loads(db.execute(q).fetchone()[0])
     [store_item] = dynamic.ask("windows", component="store")["items"]
     assert store_item["window"]["file"] == STORE_WRITE
-    assert sorted(frame["rule_windows"]["DEP-MODEL-NO-STORE"]["ids"]) == sorted(
-        [window["id"], store_item["window"]["id"]]
-    )
+    assert sorted(rw_ids) == sorted([window["id"], store_item["window"]["id"]])
     assert window["file"] == ENTITIES
     assert "Make it a door" in window["action"]
     assert not dynamic.ask("unknowns", kind="window")["items"]
@@ -233,7 +234,7 @@ def test_no_gap_is_ever_proven(dynamic: Scan) -> None:  # item 5
         cursor = page["next_cursor"]
     assert seen == page["total"] > 0
     with sqlite3.connect(dynamic.snapshot) as db:
-        bodies = [body for (body,) in db.execute("SELECT body FROM gap")]
+        bodies = [body for (body,) in db.execute("SELECT body_json FROM gap")]
     # The only text that may say `proven` is the own-state cause: a gap that is not proven.
     assert [b for b in bodies if "proven" in b.replace("own-state not proven", "")] == []
 
@@ -247,7 +248,8 @@ def _synthetic(tmp_path: Path, rows: VerdictRows | None, components: tuple[str, 
         "modules": [],
         "edges": [],
     }
-    publish_snapshot(path, identity, lambda db: populate(db, topology, tmp_path, rows), "UNKNOWN")
+    build = lambda db: populate(db, topology, tmp_path, rows)  # noqa: E731
+    publish_snapshot(path, identity, build, "UNKNOWN", discovery=rows is None)
 
     def fingerprint() -> SnapshotIdentity:
         source = tmp_path / "scanned.txt"
@@ -448,9 +450,9 @@ def test_a_snapshot_of_an_older_format_has_no_verdict(tmp_path: Path) -> None:
 
     def build(db: sqlite3.Connection) -> None:
         populate(db, {"version": 1, "components": [], "modules": [], "edges": []}, tmp_path)
-        db.execute("DROP TABLE verdict")
+        db.execute("DELETE FROM verification_summary")
 
-    publish_snapshot(path, identity, build, "UNKNOWN")
+    publish_snapshot(path, identity, build, "UNKNOWN", discovery=True)
     assert query(path, tmp_path, "verdict", {})["status"] is None
 
 
@@ -492,5 +494,4 @@ def _honest_with_test_file(root: Path, scope: str = "") -> None:
 def test_the_excluded_paths_keep_the_answer_bound(tmp_path: Path) -> None:
     paths = tuple(f"src/{n}/" + "目录/" * 90 + "test_file.py" for n in range(25))
     answer = _synthetic(tmp_path, replace(_rows(tmp_path), excluded=paths)).ask("verdict")
-    assert len(json.dumps(answer, ensure_ascii=False).encode()) < 16 * 1024
-    assert answer["excluded_sources"] == 25 and answer["excluded_paths_cut"] is True
+    assert len(json.dumps(answer, ensure_ascii=False).encode()) < 16 * 1024 and answer["excluded_sources"] == 25 and answer["excluded_paths_cut"] is True

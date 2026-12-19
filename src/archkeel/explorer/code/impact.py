@@ -151,7 +151,7 @@ class _CodeAnalysis:
         store = current_store(
             self.project,
             self.binary,
-            discovery=True,
+            discovery=not self.system,
             system=self.system,
             code_layer=True,
             cache=self._cache,

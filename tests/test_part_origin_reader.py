@@ -47,7 +47,7 @@ def test_system_parts_reach_origin_projection_in_memory() -> None:
     import sqlite3
     from pathlib import Path
 
-    from archkeel.explorer.query.dispatch import populate
+    from store_fixture import populate
 
     topology = {
         "version": 1,
@@ -133,7 +133,7 @@ def test_valid_combined_origin_keeps_evidence_pagination_in_memory() -> None:
     import sqlite3
     from pathlib import Path
 
-    from archkeel.explorer.query.dispatch import populate
+    from store_fixture import populate
     from archkeel.explorer.records.locations import relation_evidence
 
     locations = {

@@ -16,9 +16,9 @@ from studio_dataset import READY, open_studio, publish, studio, topology
 from test_explorer_review_query import node, scan_repo
 from test_studio_review_comparison_browser import write_review_repo
 
+from archkeel.exchange.native_scan import SCAN_PROTOCOL
 from archkeel.explorer.http.server import _ExplorerServer
-from archkeel.explorer.publish import target as core_target
-from archkeel.explorer.snapshot.store import SnapshotIdentity
+from archkeel.explorer.publish.current_store import publish_rust_store
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
 
@@ -267,10 +267,16 @@ def test_studio_partial_call_list_and_target_missing_verification_disclosure(
         ),
         encoding="utf-8",
     )
-    contract = core_target.read_contract(target_root.resolve(), release_core)
-    t_snap = tmp_path / "target.sqlite3"
-    core_target.publish_target(
-        t_snap, target_root, SnapshotIdentity(contract.revision.digest, "p", "target"), contract
+    t_snap, _, _ = publish_rust_store(
+        target_root.resolve(),
+        release_core,
+        {
+            "protocol": SCAN_PROTOCOL,
+            "mode": "contract_v2",
+            "root": str(target_root.resolve()),
+            "config": "archkeel.toml",
+        },
+        cache=tmp_path / "target_cache",
     )
     t_server = _ExplorerServer(t_snap, target_root, 0)
     with (

@@ -42,14 +42,18 @@
       "decided_by": "agent",
       "through": [
         "views.aggregate_relations",
+        "views.attach_relation_evidence",
         "views.call_scope",
         "views.decorate_elements",
+        "views.map_edge_row",
+        "views.map_node_row",
         "views.map_search",
         "views.map_view",
         "views.read_element_status"
       ],
       "uses": [{"type": "ElementStatus", "members": ["KNOWN"]}, {"type": "MapView", "members": ["COMPONENTS"]}],
-      "types": ["MapScopePages"]
+      "types": ["MapScopePages"],
+      "constants": ["ELEMENT_COLS", "ELEMENT_FROM", "RELATION_COLS"]
     },
     {
       "component": "shell-records",

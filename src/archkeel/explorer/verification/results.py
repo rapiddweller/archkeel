@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""The published verification result and window/finding queries on the format-26 Base store."""
+"""The published verification result and window/finding queries on the Base store."""
 
 from __future__ import annotations
 

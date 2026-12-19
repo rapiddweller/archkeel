@@ -32,7 +32,10 @@
         {"name": "decorate_elements", "binding": "archkeel.explorer.map.views:decorate_elements"},
         {"name": "map_project", "binding": "archkeel.explorer.map.views:map_project"},
         {"name": "map_search", "binding": "archkeel.explorer.map.views:map_search"},
-        {"name": "map_view", "binding": "archkeel.explorer.map.views:map_view"}
+        {"name": "map_view", "binding": "archkeel.explorer.map.views:map_view"},
+        {"name": "attach_relation_evidence", "binding": "archkeel.explorer.map.nodes:attach_relation_evidence"},
+        {"name": "map_edge_row", "binding": "archkeel.explorer.map.nodes:map_edge_row"},
+        {"name": "map_node_row", "binding": "archkeel.explorer.map.nodes:map_node_row"}
       ]
     }
   ],
@@ -65,7 +68,10 @@
     }
   ],
   "constants": [
-    {"name": "LINE_LIMIT", "type": "integer", "binding": "archkeel.explorer.map.elements:LINE_LIMIT"}
+    {"name": "LINE_LIMIT", "type": "integer", "binding": "archkeel.explorer.map.elements:LINE_LIMIT"},
+    {"name": "ELEMENT_COLS", "type": "text", "binding": "archkeel.explorer.map.nodes:ELEMENT_COLS"},
+    {"name": "ELEMENT_FROM", "type": "text", "binding": "archkeel.explorer.map.nodes:ELEMENT_FROM"},
+    {"name": "RELATION_COLS", "type": "text", "binding": "archkeel.explorer.map.nodes:RELATION_COLS"}
   ],
   "requires": [
     {

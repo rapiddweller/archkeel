@@ -35,6 +35,7 @@
         {"name": "read_access_rows", "binding": "archkeel.explorer.verification.projection:read_access_rows"},
         {"name": "read_collection_gaps", "binding": "archkeel.explorer.verification.projection:read_collection_gaps"},
         {"name": "read_gaps", "binding": "archkeel.explorer.verification.projection:read_gaps"},
+        {"name": "read_rule_holds", "binding": "archkeel.explorer.verification.projection:read_rule_holds"},
         {"name": "read_rule_premises", "binding": "archkeel.explorer.verification.projection:read_rule_premises"},
         {"name": "read_rule_windows", "binding": "archkeel.explorer.verification.projection:read_rule_windows"},
         {"name": "read_rust_indirect_calls", "binding": "archkeel.explorer.verification.projection:read_rust_indirect_calls"},

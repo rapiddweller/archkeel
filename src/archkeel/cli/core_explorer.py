@@ -102,9 +102,9 @@ def _launch_snapshot(
             with suppress(BrokenPipeError):
                 print(f"Snapshot: {current}", flush=True)
 
-    def fingerprint_current() -> tuple[SnapshotIdentity, dict[str, str], str | None] | None:
+    def fingerprint_current() -> tuple[SnapshotIdentity, str | None] | None:
         store = check_store_identity(server.snapshot, project.path, binary, cached=True)
-        return None if store is None else (store.identity(), {}, store.checked_at)
+        return None if store is None else (store.identity(), store.checked_at)
 
     def confirm_snapshot() -> None:
         if options.target:

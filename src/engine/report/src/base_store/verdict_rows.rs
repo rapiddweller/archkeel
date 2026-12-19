@@ -4,15 +4,18 @@
 
 //! Projection of Verification summary, rule rationales, rule verdicts, holds, limitations, and access conformance.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use archkeel_store::{
     BaseTables, LimitationRow, RationaleRow, RuleHoldRow, RuleVerdictRow, VerificationSummaryRow,
 };
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value};
 
 use super::finding_rows::{populate_gaps, populate_violations};
 use super::location_index::{compact_json, opt_text, text_or};
+use super::verdict_views::{
+    build_rule_view, build_verdict_view, parse_rule_pair, status_exit_code, RuleViewContext,
+};
 use super::window_rows::populate_access_conformance;
 
 pub(crate) fn populate_verdict_and_findings(
@@ -166,14 +169,6 @@ fn populate_rationales(doc: &Map<String, Value>, out: &mut Vec<RationaleRow>) {
     }
 }
 
-struct RuleViewContext<'a> {
-    premise_rules: Option<&'a Map<String, Value>>,
-    window_links: BTreeMap<String, Vec<String>>,
-    window_open_counts: BTreeMap<String, i64>,
-    open_windows: BTreeMap<String, String>,
-    verif: &'a Map<String, Value>,
-}
-
 fn populate_rule_verdicts_and_holds(
     doc: &Map<String, Value>,
     verif: &Map<String, Value>,
@@ -184,14 +179,7 @@ fn populate_rule_verdicts_and_holds(
     let declared_reach = doc
         .get("fail_from_declared_reach")
         .and_then(Value::as_object);
-    let open_windows = collect_open_windows(verif);
-    let ctx = RuleViewContext {
-        premise_rules: rule_premises_map(doc),
-        window_links: read_window_links(doc, &open_windows),
-        window_open_counts: collect_open_counts(verif),
-        open_windows,
-        verif,
-    };
+    let ctx = RuleViewContext::new(doc, verif);
     for (rule, tuple_val) in doc
         .get("rules")
         .and_then(Value::as_object)
@@ -246,151 +234,6 @@ fn populate_rule_verdicts_and_holds(
     Ok(rule_kinds)
 }
 
-pub(crate) fn rule_premises_map(doc: &Map<String, Value>) -> Option<&Map<String, Value>> {
-    let premises = doc.get("premises")?.as_object()?;
-    premises
-        .get("rules")
-        .and_then(Value::as_object)
-        .or(Some(premises))
-}
-
-pub(crate) fn collect_premise_labels(
-    items: &[Value],
-    ids: &mut BTreeSet<String>,
-    others: &mut BTreeSet<String>,
-) {
-    for item in items.iter().filter_map(Value::as_object) {
-        if let Some(pid) = item
-            .get("approval")
-            .and_then(Value::as_object)
-            .and_then(|a| a.get("premise_id"))
-            .and_then(Value::as_str)
-        {
-            ids.insert(pid.to_owned());
-        } else if item.get("kind").and_then(Value::as_str) != Some("approved_window") {
-            if let Some(subj) = item.get("subject").and_then(Value::as_str) {
-                others.insert(subj.to_owned());
-            }
-        }
-    }
-}
-
-fn build_verdict_view(doc: &Map<String, Value>, status: &str) -> Value {
-    if !matches!(status, "PASS" | "CONDITIONAL_PASS") {
-        return view_json(status, &[], None);
-    }
-    let mut ids: BTreeSet<String> = BTreeSet::new();
-    let mut names: BTreeSet<String> = BTreeSet::new();
-    for arr in rule_premises_map(doc)
-        .into_iter()
-        .flat_map(|m| m.values())
-        .filter_map(Value::as_array)
-    {
-        collect_premise_labels(arr, &mut ids, &mut names);
-    }
-    let mut other = opt_text(doc.get("assuming"));
-    if !ids.is_empty() || status == "CONDITIONAL_PASS" {
-        other = (!names.is_empty()).then(|| names.into_iter().collect::<Vec<_>>().join(", "));
-    }
-    let id_vec: Vec<String> = ids.into_iter().collect();
-    view_json(status, &id_vec, other.as_deref())
-}
-
-fn build_rule_view(
-    rule: &str,
-    kind: &str,
-    status: &str,
-    ctx: &RuleViewContext<'_>,
-) -> Map<String, Value> {
-    let mut ids: BTreeSet<String> = BTreeSet::new();
-    let mut others: BTreeSet<String> = BTreeSet::new();
-    if let Some(arr) = ctx
-        .premise_rules
-        .and_then(|m| m.get(rule))
-        .and_then(Value::as_array)
-    {
-        collect_premise_labels(arr, &mut ids, &mut others);
-    }
-    let id_vec: Vec<String> = ids.into_iter().collect();
-    let other_str = (!others.is_empty()).then(|| others.into_iter().collect::<Vec<_>>().join(", "));
-    let view = view_json(status, &id_vec, other_str.as_deref());
-    let mut map = view.as_object().cloned().unwrap_or_default();
-    let open_count = ctx.window_open_counts.get(rule).copied().unwrap_or(0);
-    map.insert("rule".to_owned(), Value::String(rule.to_owned()));
-    map.insert("kind".to_owned(), Value::String(kind.to_owned()));
-    map.insert(
-        "windows".to_owned(),
-        Value::Number((open_count as u64).into()),
-    );
-    let mut has_win = false;
-    let mut fallback_actions: BTreeSet<String> = BTreeSet::new();
-    for w in ctx
-        .verif
-        .get("windows")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_object)
-        .filter(|w| w.get("rule").and_then(Value::as_str) == Some(rule))
-    {
-        has_win = true;
-        if w.get("open").and_then(Value::as_bool) == Some(true) {
-            if let Some(act) = w.get("action").and_then(Value::as_str) {
-                fallback_actions.insert(act.to_owned());
-            }
-        }
-    }
-    if open_count > 0 && (status == "UNKNOWN" || (status == "FAIL" && has_win)) {
-        let actions: BTreeSet<String> = match ctx.window_links.get(rule) {
-            Some(wids) => wids
-                .iter()
-                .filter_map(|wid| ctx.open_windows.get(wid).cloned())
-                .collect(),
-            None => fallback_actions,
-        };
-        if !actions.is_empty() {
-            map.insert(
-                "reason".to_owned(),
-                Value::String(actions.into_iter().collect::<Vec<_>>().join(" ")),
-            );
-        }
-    }
-    map
-}
-
-fn view_json(status: &str, ids: &[String], other: Option<&str>) -> Value {
-    let mut label = status_word(status).to_owned();
-    if !ids.is_empty() {
-        label.push_str(" under premise ");
-        label.push_str(&ids.join(", "));
-    }
-    if let Some(o) = other {
-        label.push_str(if ids.is_empty() {
-            " under "
-        } else {
-            "; also under "
-        });
-        label.push_str(o);
-    }
-    json!({ "status": status, "label": label, "premise_ids": ids })
-}
-
-fn status_word(status: &str) -> &str {
-    match status {
-        "CONDITIONAL_PASS" => "CONDITIONAL PASS",
-        other => other,
-    }
-}
-
-fn status_exit_code(status: &str) -> i64 {
-    match status {
-        "PASS" | "CONDITIONAL_PASS" => 0,
-        "FAIL" => 1,
-        "UNKNOWN" => 3,
-        _ => 2,
-    }
-}
-
 fn count_of(counts: Option<&Map<String, Value>>, key: &str) -> i64 {
     counts
         .and_then(|c| c.get(key))
@@ -398,107 +241,6 @@ fn count_of(counts: Option<&Map<String, Value>>, key: &str) -> i64 {
         .unwrap_or(0)
 }
 
-fn parse_rule_pair(val: &Value) -> (String, String) {
-    match val.as_array() {
-        Some(arr) => (text_or(arr.first(), ""), text_or(arr.get(1), "UNKNOWN")),
-        None => (String::new(), "UNKNOWN".to_owned()),
-    }
-}
-
-fn collect_open_windows(verif: &Map<String, Value>) -> BTreeMap<String, String> {
-    let mut out = BTreeMap::new();
-    for w in verif
-        .get("windows")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_object)
-        .filter(|w| w.get("open").and_then(Value::as_bool) == Some(true))
-    {
-        if let (Some(id), Some(act)) = (
-            w.get("id").and_then(Value::as_str),
-            w.get("action").and_then(Value::as_str),
-        ) {
-            out.insert(id.to_owned(), act.to_owned());
-        }
-    }
-    out
-}
-
-fn collect_open_counts(verif: &Map<String, Value>) -> BTreeMap<String, i64> {
-    let mut out = BTreeMap::new();
-    if let Some(items) = verif.get("window_rules").and_then(Value::as_array) {
-        for wr in items.iter().filter_map(Value::as_object) {
-            if let (Some(rule), Some(open)) = (
-                wr.get("rule").and_then(Value::as_str),
-                wr.get("open").and_then(Value::as_i64),
-            ) {
-                out.insert(rule.to_owned(), open);
-            }
-        }
-    }
-    out
-}
-
-fn read_window_links(
-    doc: &Map<String, Value>,
-    open_windows: &BTreeMap<String, String>,
-) -> BTreeMap<String, Vec<String>> {
-    let mut links = BTreeMap::new();
-    if let Some(rw) = doc.get("rule_windows").and_then(Value::as_object) {
-        for (rule, item) in rw {
-            if let Some(ids) = item.get("ids").and_then(Value::as_array) {
-                let valid: Vec<String> = ids
-                    .iter()
-                    .filter_map(Value::as_str)
-                    .filter(|id| open_windows.contains_key(*id))
-                    .map(str::to_owned)
-                    .collect();
-                links.insert(rule.clone(), valid);
-            }
-        }
-    }
-    links
-}
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn approved_premises_and_declared_reach_populate_verdict_views_and_rule_rows() {
-        let doc: Map<String, Value> = serde_json::from_value(json!({
-            "status": "CONDITIONAL_PASS",
-            "rules": { "R1": ["architecture", "CONDITIONAL_PASS"], "R2": ["architecture", "FAIL"] },
-            "premises": { "rules": { "R1": [
-                { "kind": "approved_window", "subject": "P1", "approval": { "premise_id": "P1", "decided_by": "architect" } },
-                { "kind": "exact_source", "subject": "mod.allow" }
-            ] } },
-            "fail_from_declared_reach": { "R2": ["D-1"] },
-            "verification": { "counts": { "PASS": 0, "FAIL": 1, "UNKNOWN": 0, "CONDITIONAL_PASS": 1 }, "findings": [], "unknown": [] }
-        })).expect("doc");
-        let (mut tables, mut extra, mut paths) =
-            (BaseTables::default(), BTreeMap::new(), Vec::new());
-        populate_verdict_and_findings(&doc, &mut tables, &mut extra, &mut paths).expect("ok");
-        let raw = tables
-            .verification_summary
-            .as_ref()
-            .and_then(|s| s.verdict_view_json.as_deref())
-            .expect("view");
-        let v_view: Value = serde_json::from_str(raw).expect("json");
-        assert_eq!(v_view["premise_ids"], json!(["P1"]));
-        assert!(v_view["label"]
-            .as_str()
-            .unwrap_or("")
-            .contains("under premise P1; also under mod.allow"));
-        let r2 = tables
-            .rule_verdict
-            .iter()
-            .find(|r| r.id == "R2")
-            .expect("R2");
-        assert_eq!(
-            r2.fail_from_declared_reach_json.as_deref(),
-            Some(r#"["D-1"]"#)
-        );
-    }
-}
+#[path = "../../../tests/unit/base_store/verdict_rows_tests.rs"]
+mod tests;

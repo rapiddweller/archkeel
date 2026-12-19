@@ -22,8 +22,9 @@ import pytest
 
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.explorer.http import server as core_explorer_http
+from archkeel.explorer.publish.current_store import _call_check_identity
 from archkeel.explorer.query import proposals as explorer_proposals
-from archkeel.explorer.query.dispatch import populate, query
+from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.query.proposals import (
     SIDECAR,
     OpenGap,
@@ -31,8 +32,8 @@ from archkeel.explorer.query.proposals import (
     ProposedGrant,
     ProposedOperation,
 )
-from archkeel.explorer.snapshot.core_explorer_identity import fingerprint
-from archkeel.explorer.snapshot.store import SnapshotIdentity, open_snapshot, publish_snapshot
+from archkeel.explorer.snapshot.store import SnapshotIdentity, open_snapshot
+from store_fixture import populate, publish_snapshot
 
 SCHEMA = json.loads(
     (Path(__file__).parents[1] / "schema" / "studio-proposals.schema.json").read_text("utf-8")
@@ -79,9 +80,7 @@ def _snapshot(tmp_path: Path, *, declared: bool = False) -> Path:
     def build(db: sqlite3.Connection) -> None:
         populate(db, topology, tmp_path)
         if declared:
-            db.execute("CREATE TABLE declared_document(path TEXT PRIMARY KEY,body TEXT NOT NULL)")
-            db.execute("INSERT INTO declared_document VALUES ('.archkeel.json','{}')")
-            db.execute("CREATE TABLE declared_hold(body TEXT NOT NULL)")
+            db.execute("INSERT INTO declared_document VALUES ('.archkeel.json',NULL,'{}')")
 
     path = tmp_path / "snapshot.sqlite3"
     publish_snapshot(path, IDENTITY, build, "UNKNOWN")
@@ -288,7 +287,16 @@ def test_the_operation_is_served_over_http() -> None:
     assert "proposals" in core_explorer_http._OPERATIONS
 
 
-def test_the_sidecar_is_not_an_input_of_the_snapshot_identity(tmp_path: Path) -> None:
+def _probe_identity(project: ProjectRoot, core: Path, cache: Path) -> SnapshotIdentity:
+    entry, _, _ = _call_check_identity(
+        project, core, discovery=True, system=False, cache_root=cache, cached=False
+    )
+    return SnapshotIdentity(entry.git_head, entry.decision_key, entry.evidence_key)
+
+
+def test_the_sidecar_is_not_an_input_of_the_snapshot_identity(
+    tmp_path: Path, release_core: Path
+) -> None:
     repo = tmp_path / "repo"
     repo.mkdir()
     (repo / "a.rs").write_text("fn a() {}\n")
@@ -299,14 +307,17 @@ def test_the_sidecar_is_not_an_input_of_the_snapshot_identity(tmp_path: Path) ->
     ):
         subprocess.run(["git", *command], cwd=repo, check=True)
     project = ProjectRoot.of(repo, "archkeel.toml")
-    before = fingerprint(project, Path(__file__))[0]
+    cache = tmp_path / "cache"
+    before = _probe_identity(project, release_core, cache)
     (repo / SIDECAR).write_text(json.dumps(_sidecar()), encoding="utf-8")
-    assert fingerprint(project, Path(__file__))[0] == before
+    assert _probe_identity(project, release_core, cache) == before
     (repo / "b.rs").write_text("fn b() {}\n")
-    assert fingerprint(project, Path(__file__))[0] != before
+    assert _probe_identity(project, release_core, cache) != before
 
 
-def test_only_the_sidecar_at_the_project_root_is_no_input_of_the_identity(tmp_path: Path) -> None:
+def test_only_the_sidecar_at_the_project_root_is_no_input_of_the_identity(
+    tmp_path: Path, release_core: Path
+) -> None:
     """The exclusion is the exact root path, not the base name: a nested sidecar is an input."""
     repo = tmp_path / "repo"
     (repo / "sub").mkdir(parents=True)
@@ -318,6 +329,7 @@ def test_only_the_sidecar_at_the_project_root_is_no_input_of_the_identity(tmp_pa
     ):
         subprocess.run(["git", *command], cwd=repo, check=True)
     project = ProjectRoot.of(repo, "archkeel.toml")
-    before = fingerprint(project, Path(__file__))[0]
+    cache = tmp_path / "cache"
+    before = _probe_identity(project, release_core, cache)
     (repo / "sub" / SIDECAR).write_text("{}", encoding="utf-8")
-    assert fingerprint(project, Path(__file__))[0] != before
+    assert _probe_identity(project, release_core, cache) != before

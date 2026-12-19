@@ -14,16 +14,15 @@ import pytest
 
 from archkeel.explorer.http.server import _ROUTES, _ExplorerServer
 from archkeel.explorer.mcp import server as explorer_mcp
-from archkeel.explorer.query.dispatch import populate
 from archkeel.explorer.records.pages import ANSWER_BYTES
-from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
+from archkeel.explorer.snapshot.store import SnapshotIdentity
 from archkeel.explorer.verification.finding import Basis, Finding, Unknown, VerdictRows
 from archkeel.explorer.verification.verdict import (
     read_findings,
     read_rules,
     read_unknowns,
-    store_verdict,
 )
+from store_fixture import populate, publish_snapshot, store_verdict
 
 
 def test_oversized_finding_does_not_block_the_list_and_detail_is_lossless() -> None:

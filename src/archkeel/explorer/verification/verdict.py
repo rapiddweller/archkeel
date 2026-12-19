@@ -1,17 +1,18 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""Read verdict rows, findings, gaps, and rules from the immutable format-26 Base store.
+"""Read verdict rows, findings, gaps, and rules from the immutable Base store.
 
 The rows are a copy of what Eval decided and Report published. Nothing here decides a verdict
 (AD-1084).
 """
 
+import hashlib
 import json
 import sqlite3
 from collections.abc import Callable, Mapping
 from enum import StrEnum
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Literal, TypedDict
 
 from ..records.filters import (
@@ -22,9 +23,9 @@ from ..records.filters import (
     require_rule,
     text_arg,
 )
-from ..records.locations import Row
+from ..records.locations import Row, source_path
 from ..records.pages import ANSWER_BYTES, OVERSIZED, bounded
-from ..records.rows import frame_summary
+from ..records.rows import frame_summary, has_table
 from ..snapshot.store import SnapshotIdentity
 from .finding import Basis, present_finding
 from .finding_pages import compact_finding, finding_detail
@@ -60,8 +61,37 @@ def untrusted_text(text: str) -> _UntrustedText:
     return {"text": text[:_TEXT_CHARS], "untrusted": True, "truncated": len(text) > _TEXT_CHARS}
 
 
+def _required_absent(root: Path, name: str) -> bool:
+    path = PurePosixPath(name)
+    if path.is_absolute() or not path.parts or ".." in path.parts or set(name) & set("\\\0:"):
+        return False
+    try:
+        parent = (root / path.parent).resolve(strict=True)
+    except OSError:
+        return False
+    if not parent.is_relative_to(root.resolve()) or not parent.is_dir():
+        return False
+    try:
+        (parent / path.name).lstat()
+        return False
+    except FileNotFoundError:
+        return True
+
+
+def _same_input(root: Path, name: str, digest: str | None, digests: _Digests) -> bool:
+    if digests is not None and digest is not None:
+        return digests.get(name) == digest
+    try:
+        if digest is None:
+            return _required_absent(root, name)
+        with source_path(root, name).open("rb") as stream:
+            return hashlib.file_digest(stream, "sha256").hexdigest() == digest
+    except (OSError, ValueError, RuntimeError):
+        return False
+
+
 def snapshot_freshness(
-    db: sqlite3.Connection, _root: Path, current: _Current, _digests: _Digests = None
+    db: sqlite3.Connection, root: Path, current: _Current, digests: _Digests = None
 ) -> Row:
     """Compare the snapshot's `snapshot_meta` keys with the live `check-identity` tuple."""
     saved = db.execute(
@@ -74,18 +104,35 @@ def snapshot_freshness(
             "freshness_reason": "The snapshot identity is not available for comparison.",
             "action": "Run a new scan to obtain a current verdict.",
         }
-    if (current.contract, current.source) == (str(saved[1]), str(saved[2])) and (
+    keys_match = (current.contract, current.source) == (str(saved[1]), str(saved[2])) and (
         not current.revision or current.revision == str(saved[0] or "")
-    ):
+    )
+    if keys_match and digests is None:
         return {
             "freshness": Freshness.FRESH,
             "changed_inputs": [],
             "freshness_reason": "The inputs match; snapshot result integrity is not verified.",
         }
+    inputs = (
+        list(db.execute("SELECT path, digest FROM source ORDER BY path"))
+        if has_table(db, "source")
+        else []
+    )
+    changed = [str(name) for name, digest in inputs if not _same_input(root, str(name), digest, digests)]
+    if keys_match and not changed:
+        return {
+            "freshness": Freshness.FRESH,
+            "changed_inputs": [],
+            "freshness_reason": "The inputs match; snapshot result integrity is not verified.",
+        }
+    shown = [name[:_TEXT_CHARS] for name in changed[:25]]
+    while shown and len(json.dumps(shown).encode()) > ANSWER_BYTES // 4:
+        shown.pop()
+    cut = len(shown) < len(changed) or any(len(name) > _TEXT_CHARS for name in changed[:25])
     return {
         "freshness": Freshness.STALE,
-        "changed_inputs": [],
-        "changed_inputs_cut": False,
+        "changed_inputs": shown,
+        "changed_inputs_cut": cut,
         "action": _STALE,
     }
 
@@ -100,7 +147,8 @@ def stored_verdict(db: sqlite3.Connection) -> tuple[str, int, int, int, str | No
     """Read the stored verdict from `verification_summary` and `snapshot_meta`."""
     row = db.execute(
         "SELECT v.status, v.exit_code, v.rules_violated, v.unknown_rules, m.contract_digest "
-        "FROM verification_summary v JOIN snapshot_meta m ON m.complete=1 LIMIT 1"
+        "FROM verification_summary v JOIN snapshot_meta m "
+        "ON m.complete=1 AND m.artifact_kind='verification' LIMIT 1"
     ).fetchone()
     return None if row is None else tuple(row)
 
@@ -126,6 +174,8 @@ def _presentation(db: sqlite3.Connection, status: str) -> Row:
     row = db.execute("SELECT verdict_view_json FROM verification_summary LIMIT 1").fetchone()
     if row is not None and row[0]:
         view: Row = json.loads(str(row[0]))
+        view.pop("published", None)
+        view.pop("topology_total", None)
         return view | {"status": status}
     return {"status": status, "label": None, "premise_ids": None, "reason": _NO_PREMISES}
 

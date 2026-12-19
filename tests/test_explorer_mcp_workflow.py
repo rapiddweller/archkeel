@@ -22,9 +22,10 @@ from mcp_support import wait_for_snapshot
 from archkeel.exchange import core_binary
 from archkeel.explorer.mcp import server as explorer_mcp
 from archkeel.explorer.mcp.session import _ActiveSession
-from archkeel.explorer.query.dispatch import populate, query
+from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.records.pages import ANSWER_BYTES
-from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
+from archkeel.explorer.snapshot.store import SnapshotIdentity
+from store_fixture import apply_frame_overrides, populate, publish_snapshot
 
 
 class _ToolRegistry:
@@ -231,7 +232,7 @@ def test_live_mcp_session_fail_to_pass_rescan_and_failure_preservation(
     """Exercise FAIL -> edit/fix -> rescan -> PASS and failed-rescan preservation in one session."""
     from contextlib import ExitStack
 
-    from archkeel.explorer.snapshot import core_explorer_identity as identity
+    from archkeel.explorer.publish import current_store as identity
 
     now_mono = [100.0]
     monkeypatch.setattr(identity, "_monotonic", lambda: now_mono[0])
@@ -419,8 +420,7 @@ def test_windows_query_bounds_locations_and_scoped_coverage(tmp_path: Path) -> N
 
     def build(db: sqlite3.Connection) -> None:
         populate(db, topology, root)
-        db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
-        db.execute("INSERT INTO frame VALUES (?)", (json.dumps(huge_frame),))
+        apply_frame_overrides(db, huge_frame)
 
     snap = tmp_path / "huge-windows.sqlite3"
     publish_snapshot(snap, SnapshotIdentity("rev", "contract", "src"), build, "complete")

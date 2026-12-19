@@ -7,8 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from archkeel.explorer.query.dispatch import populate, query
-from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
+from archkeel.explorer.query.dispatch import query
+from archkeel.explorer.snapshot.store import SnapshotIdentity
+from store_fixture import populate, publish_snapshot
 
 
 @pytest.mark.parametrize(

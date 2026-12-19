@@ -615,7 +615,7 @@
     },
     {
       "component": "native-store",
-      "rationale": "report projects verified, discovery, target, and Code-layer delta models into BaseTables and CodeTables DTOs for archkeel-store (#2913, Owner pre-approval (19 December 2026)).",
+      "rationale": "report projects verified, discovery, target, and Code-layer delta models into BaseTables and CodeTables DTOs for archkeel-store (#2913, Owner pre-approval (19 December 2026, 05:20 CET)).",
       "decided_by": "architect",
       "through": [],
       "types": [
@@ -658,6 +658,7 @@
             "rule_hold",
             "violation",
             "gap",
+            "gap_location",
             "limitation",
             "access_conformance",
             "verification_window",

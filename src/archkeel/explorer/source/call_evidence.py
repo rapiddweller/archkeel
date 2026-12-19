@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""Read the attached format-26 Base + Code delta elements, relations, and locations."""
+"""Read the attached Base + Code delta elements, relations, and locations."""
 
 import json
 import sqlite3

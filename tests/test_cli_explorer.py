@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Exercise the Explorer through its public CLI and localhost HTTP surface."""
 
+import json
 from concurrent.futures import ThreadPoolExecutor
 from http.client import HTTPConnection
 from pathlib import Path
@@ -14,12 +15,9 @@ from corpus_support import commit_tree
 from archkeel.cli import core_only
 from archkeel.cli.commands import Command as CoreCommand
 from archkeel.cli.core_arguments import parse
-from archkeel.exchange import scan as scan_request
 from archkeel.exchange.core_binding import ProjectRoot
-from archkeel.exchange.core_frame import CoreFrame, Status
-from archkeel.exchange.core_topology import LIMITS, frame_topology
 from archkeel.explorer.http import server as core_explorer_http
-from archkeel.explorer.snapshot.core_explorer_identity import fingerprint
+from archkeel.explorer.publish import current_store
 
 
 def test_explorer_flags() -> None:
@@ -72,86 +70,60 @@ def test_explorer_does_not_draft_a_contract(
     assert not list(tmp_path.iterdir())
 
 
-def test_fingerprint_uses_the_selected_project_directory(tmp_path: Path) -> None:
+def test_fingerprint_uses_the_selected_project_directory(
+    tmp_path: Path, release_core: Path
+) -> None:
     root = tmp_path / "nested" / "project"
     stories = root / ".archkeel" / "stories"
     stories.mkdir(parents=True)
-    (root / "archkeel.toml").write_text("")
+    (root / "archkeel.toml").write_text("[scan]\nlanguage = 'python'\n", encoding="utf-8")
     source = root / "app.py"
     source.write_text("value = 1\n")
     outside = tmp_path / "outside.txt"
     outside.write_text("outside\n")
-    binary = tmp_path / "core"
-    binary.write_text("core")
     commit_tree(tmp_path)
 
     project = ProjectRoot.of(root, None)
-    original, files = fingerprint(project, binary)
-    assert set(files) == {"app.py", "archkeel.toml"}
+    cache_root = tmp_path.parent / f"fp-cache-{tmp_path.name}"
+
+    def tree_keys() -> tuple[str, str, str]:
+        entry, _, _ = current_store._call_check_identity(
+            project, release_core, discovery=True, system=False, cache_root=cache_root, cached=False
+        )
+        return entry.git_head, entry.decision_key, entry.evidence_key
+
+    original = tree_keys()
     outside.write_text("changed\n")
     (stories / "example.story.json").write_text("{}")
-    assert fingerprint(project, binary) == (original, files)
+    assert tree_keys() == original
     source.write_text("value = 2\n")
-    assert fingerprint(project, binary)[0] != original
+    assert tree_keys() != original
 
 
 @pytest.mark.usefixtures("studio_assets")
 def test_explore_asks_the_core_for_no_report_page_and_serves_none(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    release_core: Path,
 ) -> None:
     """The standalone HTML report is gone: the scan request names the Explorer, never a page."""
     root = tmp_path / "project"
     root.mkdir()
-    (root / "archkeel.toml").write_text("")
-    (root / ".archkeel.json").write_text("{}")
+    (root / "archkeel.toml").write_text("[scan]\nlanguage = 'python'\n", encoding="utf-8")
+    (root / ".archkeel.json").write_text(
+        json.dumps({"schema": "archkeel-contract-6", "id": "p", "responsibilities": ["App"]}),
+        encoding="utf-8",
+    )
     (root / "app.py").write_text("value = 1\n")
     commit_tree(root)
-    binary = tmp_path / "core"
-    binary.write_text("core")
     calls: list[dict[str, object]] = []
+    real_exchange = current_store.exchange
 
-    def exchange(
-        options: scan_request.ScanOptions, project: ProjectRoot, _binary: Path, _sink: list[bytes]
-    ) -> tuple[bytes, CoreFrame]:
-        calls.append(scan_request._request(options, project))
-        document = {
-            "scope": "complete",
-            "collection_gaps": [],
-            "verification": {
-                "findings": [],
-                "unknown": [],
-                "counts": {"PASS": 0, "CONDITIONAL_PASS": 0, "FAIL": 0, "UNKNOWN": 0},
-                "gaps_count": 0,
-            },
-            "self_test": {"collect": {"contract_files": {".archkeel.json": {}}}},
-            "topology": {
-                "version": 1,
-                "complete": True,
-                "truncated": False,
-                "gaps": [],
-                "budgets": dict(LIMITS),
-                "total": {key: 0 for key in LIMITS},
-                "components": [],
-                "modules": [],
-                "edges": [],
-                "component_edges": [],
-                "requires": [],
-                "layers": [],
-            },
-        }
-        return b"", CoreFrame(
-            document=document,
-            engine="core",
-            status=Status.UNKNOWN,
-            scope="complete",
-            rules={},
-            violations={},
-            explained={},
-            beyond={},
-            gaps=(),
-            missing=(),
-            topology=frame_topology(document, {}),
-        )
+    def spy_exchange(binary, command, payload, **kwargs):
+        if command == "scan":
+            calls.append(json.loads(payload))
+        return real_exchange(binary, command, payload, **kwargs)
 
     serve = core_explorer_http._ExplorerServer.serve_forever
     seen: dict[str, int] = {}
@@ -176,8 +148,8 @@ def test_explore_asks_the_core_for_no_report_page_and_serves_none(
                 running.result(timeout=5)
 
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    monkeypatch.setattr(core_only, "locate_core", lambda: binary)
-    monkeypatch.setattr(scan_request, "exchange_scan", exchange)
+    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
+    monkeypatch.setattr(current_store, "exchange", spy_exchange)
     monkeypatch.setattr(core_explorer_http._ExplorerServer, "serve_forever", exercise)
     code = core_only.run(["explore", "--root", str(root), "--no-open", "--port", "0", "--json"])
     assert code == 0, capsys.readouterr().out
@@ -267,7 +239,9 @@ def test_explorer_queries_are_read_only(monkeypatch: pytest.MonkeyPatch, tmp_pat
             running.result(timeout=3)
 
 
-def test_studio_system_flag_parsing_and_snapshot_isolation(tmp_path: Path) -> None:
+def test_studio_system_flag_parsing_and_snapshot_isolation(
+    tmp_path: Path, release_core: Path
+) -> None:
     parsed = parse(["studio", ".", "--system", "--config", "native/archkeel.toml"])
     assert parsed.system is True
     for bad in (
@@ -277,14 +251,19 @@ def test_studio_system_flag_parsing_and_snapshot_isolation(tmp_path: Path) -> No
         with pytest.raises(ValueError, match="--system"):
             parse(bad)
 
-    (tmp_path / "archkeel.toml").write_text("[scan]\nlanguage = 'python'\n", encoding="utf-8")
-    commit_tree(tmp_path)
-    binary = tmp_path / "core"
-    binary.write_bytes(b"core")
-    project = ProjectRoot.of(tmp_path, "archkeel.toml")
-    part_id = fingerprint(project, binary, system=False)[0]
-    system_id = fingerprint(project, binary, system=True)[0]
-    assert part_id != system_id
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "archkeel.toml").write_text("[scan]\nlanguage = 'python'\n", encoding="utf-8")
+    commit_tree(repo)
+    project = ProjectRoot.of(repo, "archkeel.toml")
+    cache_root = tmp_path / "cache"
+    part_id, _, _ = current_store._call_check_identity(
+        project, release_core, discovery=False, system=False, cache_root=cache_root, cached=False
+    )
+    system_id, _, _ = current_store._call_check_identity(
+        project, release_core, discovery=False, system=True, cache_root=cache_root, cached=False
+    )
+    assert part_id.decision_key != system_id.decision_key
 
 
 @pytest.mark.parametrize("command", ["studio", "explore"])
@@ -293,31 +272,16 @@ def test_studio_and_explore_target_json_report_invoked_command_name(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     command: str,
+    release_core: Path,
 ) -> None:
-    import json
-
     from archkeel.cli import core_explorer
-    from archkeel.explorer.publish import target as core_target
 
     root = tmp_path / "empty"
     root.mkdir()
-    binary = tmp_path / "core"
-    binary.write_bytes(b"core")
-    response = {
-        "schema_version": "archkeel-core-contract-2",
-        "outcome": "completed",
-        "contract_schema": None,
-        "contract": None,
-        "revision": {"digest": "a" * 64, "files": {}},
-        "git_head": None,
-        "dirty": None,
-        "issues": [],
-        "components": [],
-        "requires": [],
-        "layers": [],
-        "rules": [],
-        "declarations": None,
-    }
+    (root / ".archkeel.json").write_text(
+        json.dumps({"schema": "archkeel-contract-6", "id": "empty", "responsibilities": ["Empty"]}),
+        encoding="utf-8",
+    )
 
     class Server:
         server_port = 1234
@@ -338,11 +302,7 @@ def test_studio_and_explore_target_json_report_invoked_command_name(
             pass
 
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    monkeypatch.setattr(core_only, "locate_core", lambda: binary)
-    monkeypatch.setattr(core_target, "confirm", lambda _: None)
-    monkeypatch.setattr(
-        core_target, "exchange", lambda *_a, **_k: (json.dumps(response).encode(), 0)
-    )
+    monkeypatch.setattr(core_only, "locate_core", lambda: release_core)
     monkeypatch.setattr(core_explorer, "open_server", Server)
     assert core_only.run([command, "--target", "--root", str(root), "--json", "--no-open"]) == 0
     result = json.loads(capsys.readouterr().out)
@@ -351,9 +311,8 @@ def test_studio_and_explore_target_json_report_invoked_command_name(
 
 
 def test_mcp_main_passes_archkeel_version_to_fastmcp(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, release_core: Path
 ) -> None:
-    import json
     import sys
 
     from mcp_recording import record_server
@@ -361,37 +320,19 @@ def test_mcp_main_passes_archkeel_version_to_fastmcp(
     from archkeel.exchange import core_binary
     from archkeel.explorer.mcp import server as explorer_mcp
     from archkeel.explorer.publish import prepare
-    from archkeel.explorer.publish import target as core_target
 
     root = tmp_path / "empty"
     root.mkdir()
-    binary = tmp_path / "core"
-    binary.write_bytes(b"core")
-    response = {
-        "schema_version": "archkeel-core-contract-2",
-        "outcome": "completed",
-        "contract_schema": None,
-        "contract": None,
-        "revision": {"digest": "a" * 64, "files": {}},
-        "git_head": None,
-        "dirty": None,
-        "issues": [],
-        "components": [],
-        "requires": [],
-        "layers": [],
-        "rules": [],
-        "declarations": None,
-    }
+    (root / ".archkeel.json").write_text(
+        json.dumps({"schema": "archkeel-contract-6", "id": "empty", "responsibilities": ["Empty"]}),
+        encoding="utf-8",
+    )
     seen: dict[str, object] = {}
 
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     record_server(monkeypatch, seen=seen)
     monkeypatch.setattr(sys, "argv", ["archkeel-mcp", "--target", "--root", str(root)])
-    monkeypatch.setattr(prepare, "locate_core", lambda: binary)
-    monkeypatch.setattr(core_target, "confirm", lambda _: None)
-    monkeypatch.setattr(
-        core_target, "exchange", lambda *_a, **_k: (json.dumps(response).encode(), 0)
-    )
+    monkeypatch.setattr(prepare, "locate_core", lambda: release_core)
     explorer_mcp.main()
     assert seen == {
         "name": "ArchKeel Explorer",

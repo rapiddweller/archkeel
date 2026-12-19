@@ -12,16 +12,6 @@
   "layer": "source",
   "provides": [
     {
-      "id": "index",
-      "operations": [
-        {"name": "code_projection", "binding": "archkeel.explorer.source.call_paths:code_projection"},
-        {"name": "connector_calls", "binding": "archkeel.explorer.source.call_paths:connector_calls"},
-        {"name": "store_inventory", "binding": "archkeel.explorer.source.call_paths:store_inventory"},
-        {"name": "store_definition_digests", "binding": "archkeel.explorer.source.compare:store_definition_digests"},
-        {"name": "store_files", "binding": "archkeel.explorer.source.files:store_files"}
-      ]
-    },
-    {
       "id": "inspection",
       "operations": [
         {"name": "continued_definitions", "binding": "archkeel.explorer.source.call_paths:continued_definitions"},
@@ -48,6 +38,11 @@
     },
     {"kind": "opaque", "name": "ImpactSnapshot", "binding": "archkeel.explorer.source.impact_git:ImpactSnapshot"},
     {"kind": "opaque", "name": "SourcePath", "binding": "archkeel.explorer.source.impact_dependency:SourcePath"}
+  ],
+  "constants": [
+    {"name": "ALL_ELEMENTS_CTE", "type": "text", "binding": "archkeel.explorer.source.call_evidence:ALL_ELEMENTS_CTE"},
+    {"name": "ALL_RELATIONS_CTE", "type": "text", "binding": "archkeel.explorer.source.call_evidence:ALL_RELATIONS_CTE"},
+    {"name": "ALL_REL_EVIDENCE_CTE", "type": "text", "binding": "archkeel.explorer.source.call_evidence:ALL_REL_EVIDENCE_CTE"}
   ],
   "requires": [
     {
@@ -85,13 +80,6 @@
       "rationale": "architect approved shell components, December 2026",
       "decided_by": "agent",
       "through": ["repository.prepare_disposable_git", "repository.read_git", "repository.tracked_and_unignored"]
-    },
-    {
-      "component": "shell-snapshot",
-      "rationale": "architect approved shell components, December 2026",
-      "decided_by": "agent",
-      "through": ["identity.settled", "identity.stamp"],
-      "uses": [{"type": "Stamp", "members": []}]
     }
   ]
 }

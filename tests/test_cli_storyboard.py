@@ -13,23 +13,39 @@ from corpus_support import commit_tree
 
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.explorer.http import server as core_explorer_http
-from archkeel.explorer.snapshot.core_explorer_identity import fingerprint
+from archkeel.explorer.publish.current_store import _call_check_identity
+from archkeel.explorer.snapshot.store import SnapshotIdentity
 
 
-def test_story_output_does_not_invalidate_its_source(tmp_path: Path) -> None:
-    source = tmp_path / "example.py"
+def test_story_output_does_not_invalidate_its_source(
+    tmp_path: Path, release_core: Path
+) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    source = repo / "example.py"
     source.write_text("answer = 42\n")
-    commit_tree(tmp_path)
-    project = ProjectRoot.top(tmp_path)
-    binary = tmp_path / "unused"
-    binary.write_text("core")
-    before = fingerprint(project, binary)
-    folder = tmp_path / ".archkeel" / "stories"
+    commit_tree(repo)
+    project = ProjectRoot.top(repo)
+    cache_root = tmp_path / "cache"
+
+    def tree_identity() -> SnapshotIdentity:
+        entry, _, _ = _call_check_identity(
+            project,
+            release_core,
+            discovery=True,
+            system=False,
+            cache_root=cache_root,
+            cached=False,
+        )
+        return SnapshotIdentity(entry.git_head, entry.decision_key, entry.evidence_key)
+
+    before = tree_identity()
+    folder = repo / ".archkeel" / "stories"
     folder.mkdir(parents=True)
     (folder / "example.story.json").write_text("{}")
-    assert fingerprint(project, binary) == before
+    assert tree_identity() == before
     source.write_text("answer = 43\n")
-    assert fingerprint(project, binary)[0] != before[0]
+    assert tree_identity() != before
 
 
 @pytest.mark.usefixtures("studio_assets")

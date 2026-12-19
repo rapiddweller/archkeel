@@ -218,7 +218,7 @@ def inventory(db: sqlite3.Connection, gaps: set[str]) -> Row:
     ).fetchone()
     if cov_row is None:
         raise ValueError("the snapshot has no observed source")
-    tests, unlinked, candidates, call_partial, lims_json = cov_row
+    tests, unlinked, candidates, call_partial, _lims_json = cov_row
     parts: list[Row] = []
     for (
         part,
@@ -250,7 +250,29 @@ def inventory(db: sqlite3.Connection, gaps: set[str]) -> Row:
                 },
             }
         )
-    gap_count = int(db.execute("SELECT count(*) FROM main.collection_gap").fetchone()[0])
+    shown_gaps: list[Row] = []
+    gap_count = 0
+    remaining_bytes = 2048
+    for gid, gpart, gkind, greason, gev_json in db.execute(
+        "SELECT json_extract(body, '$.id'), part, kind, reason, "
+        "json_group_array(evidence_id) FILTER (WHERE evidence_id IS NOT NULL) "
+        "FROM code.code_file_gap "
+        "GROUP BY part, coalesce(json_extract(body, '$.id'), cast(seq AS TEXT)) ORDER BY min(seq)"
+    ):
+        gap_count += 1
+        if remaining_bytes <= 0:
+            continue
+        item: Row = {
+            "id": gid,
+            "part": gpart,
+            "kind": gkind,
+            "reason": greason,
+            "evidence": json.loads(gev_json or "[]"),
+        }
+        size = len(json.dumps(item)) + 2
+        if size <= remaining_bytes:
+            shown_gaps.append(item)
+            remaining_bytes -= size
     coverage: Row = {
         "parts": parts,
         "call_coverage_partial": bool(call_partial),
@@ -267,9 +289,11 @@ def inventory(db: sqlite3.Connection, gaps: set[str]) -> Row:
     if not tests:
         gaps.add("no_test_definitions_observed")
     return {
-        "collection_gaps_total": gap_count,
-        "call_coverage_partial": bool(call_partial),
-        "call_coverage_limitations": json.loads(lims_json or "[]"),
+        **(
+            {"collection_gaps": shown_gaps, "collection_gaps_total": gap_count}
+            if gap_count
+            else {}
+        ),
         "test_definitions": int(tests or 0),
         "unlinked_calls": int(unlinked or 0),
         "source_candidates": int(candidates or 0),

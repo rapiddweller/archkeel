@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from archkeel.explorer.query.dispatch import populate
+from store_fixture import populate
 from archkeel.explorer.source.files import check_index_coverage, search_code
 
 needs_regex = pytest.mark.skipif(

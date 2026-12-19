@@ -10,6 +10,7 @@ use archkeel_store::{AccessConformanceRow, BaseTables};
 use serde_json::{Map, Value};
 
 mod coverage_rows;
+mod finding_owners;
 mod finding_rows;
 mod graph_rows;
 pub(crate) mod location_index;
@@ -22,6 +23,7 @@ pub(crate) mod symbol_rows;
 mod system_map;
 mod target_rows;
 mod verdict_rows;
+mod verdict_views;
 mod window_rows;
 
 pub use target_rows::TargetStoreContext;
@@ -117,6 +119,7 @@ pub(crate) fn build_verification_tables(
     if let Some(locs) = doc.get("locations").and_then(Value::as_object) {
         register_access_locations(&tables.access_conformance, locs, &mut index);
     }
+    register_verification_cause_locations(&doc, &mut index);
     for (path, line) in site_paths {
         index.register_location(&path, line, None, None);
     }
@@ -390,6 +393,31 @@ fn enrich_component_row(
             == row.get("part").and_then(Value::as_str);
     if same_part {
         row.insert("parent".to_owned(), Value::String(parent.clone()));
+    }
+}
+
+fn register_verification_cause_locations(doc: &Map<String, Value>, index: &mut LocationIndex) {
+    let Some(verif) = doc.get("verification").and_then(Value::as_object) else {
+        return;
+    };
+    for key in ["access_causes", "gaps"] {
+        for item in verif
+            .get(key)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            for loc in item
+                .get("locations")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
+                if let Some((path, line, end_line, col)) = extract_site_coords(Some(loc)) {
+                    index.register_location(&path, line, end_line, col);
+                }
+            }
+        }
     }
 }
 

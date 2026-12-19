@@ -10,8 +10,9 @@ from typing import Any
 
 from discovery_support import discover
 
-from archkeel.explorer.query.dispatch import populate, query
-from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
+from archkeel.explorer.query.dispatch import query
+from archkeel.explorer.snapshot.store import SnapshotIdentity
+from store_fixture import populate, publish_snapshot
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 PYTHON = '[scan]\nlanguage = "python"\nroots = ["src"]\nnamespace = "app"\n'

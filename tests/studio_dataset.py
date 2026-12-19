@@ -14,12 +14,13 @@ from typing import Any
 
 from explorer_support import Browser, browser
 
+from archkeel.exchange.native_scan import SCAN_PROTOCOL
 from archkeel.explorer.http import server as core_explorer_http
 from archkeel.explorer.http.server import _ExplorerServer
-from archkeel.explorer.publish import target as core_target
-from archkeel.explorer.query.dispatch import populate
-from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
+from archkeel.explorer.publish.current_store import publish_rust_store
+from archkeel.explorer.snapshot.store import SnapshotIdentity
 from archkeel.explorer.verification.finding import VerdictRows
+from store_fixture import apply_frame_overrides, populate, publish_snapshot
 
 Row = dict[str, Any]
 VERDICT_OPERATIONS = ("verdict", "verify", "findings", "unknowns", "windows", "rules")
@@ -73,10 +74,15 @@ def publish(folder: Path, data: Row, name: str = "snapshot", *, verified: bool =
 
     def build(db: sqlite3.Connection) -> None:
         populate(db, data, folder, verdict)
-        db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
-        db.execute("INSERT INTO frame VALUES (?)", (json.dumps({"topology": data}),))
+        apply_frame_overrides(db, {"topology": data})
 
-    publish_snapshot(path, SnapshotIdentity("rev", "contract", "tree"), build, "UNKNOWN")
+    publish_snapshot(
+        path,
+        SnapshotIdentity("rev", "contract", "tree"),
+        build,
+        "UNKNOWN",
+        discovery=not verified,
+    )
     return path
 
 
@@ -273,17 +279,20 @@ def marker_6_documents() -> dict[str, Row]:
 
 
 def publish_target_tree(folder: Path, documents: dict[str, Row], core_binary: Path) -> Path:
-    """Write the documents, let the real core read them, and publish the Target snapshot."""
+    """Write the documents, let the real core read them, and publish the Rust Target snapshot."""
     for name, body in documents.items():
         path = folder / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(body), encoding="utf-8")
-    result = core_target.read_contract(folder.resolve(), core_binary)
-    snapshot = folder / "target.sqlite"
-    core_target.publish_target(
-        snapshot, folder, SnapshotIdentity("rev", "policy", "source"), result
-    )
-    return snapshot
+    cache = folder.resolve().parent / f".target-cache-{folder.name}"
+    request: dict[str, object] = {
+        "protocol": SCAN_PROTOCOL,
+        "mode": "contract_v2",
+        "root": str(folder.resolve()),
+        "config": "archkeel.toml",
+    }
+    base_path, _, _ = publish_rust_store(folder.resolve(), core_binary, request, cache=cache)
+    return base_path
 
 
 def two_folder_snapshot(tmp_path: Path) -> Path:

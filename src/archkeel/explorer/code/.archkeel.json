@@ -15,6 +15,13 @@
   ],
   "requires": [
     {
+      "component": "shell-exchange",
+      "rationale": "Use the checked project root identity; architect approved shell components, December 2026.",
+      "decided_by": "agent",
+      "through": [],
+      "types": ["ProjectRoot"]
+    },
+    {
       "component": "shell-publish",
       "rationale": "Build and check the Rust Base + Code store via shell-publish (D2); architect approved shell components, December 2026.",
       "decided_by": "agent",
@@ -59,7 +66,8 @@
         "inspection.search_code"
       ],
       "types": ["ChangedLines", "DependencyImpact", "FileChange", "ImpactSnapshot", "SourcePath"],
-      "uses": [{"type": "ImpactMode", "members": ["BRANCH", "DEPENDENCY", "LOCAL", "MR", "VERSION"]}]
+      "uses": [{"type": "ImpactMode", "members": ["BRANCH", "DEPENDENCY", "LOCAL", "MR", "VERSION"]}],
+      "constants": ["ALL_ELEMENTS_CTE", "ALL_RELATIONS_CTE", "ALL_REL_EVIDENCE_CTE"]
     }
   ]
 }

@@ -19,18 +19,22 @@ from test_proposals_operation import SCHEMA, VALIDATOR, _sidecar
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.explorer.http import server as core_explorer_http
 from archkeel.explorer.mcp import server as explorer_mcp
-from archkeel.explorer.query.dispatch import populate
+from archkeel.explorer.publish.current_store import _call_check_identity
 from archkeel.explorer.query.proposals import SIDECAR
-from archkeel.explorer.snapshot.core_explorer_identity import current_identity
-from archkeel.explorer.snapshot.core_explorer_identity import fingerprint as calculate_fingerprint
-from archkeel.explorer.snapshot.store import publish_snapshot
+from archkeel.explorer.snapshot.store import SnapshotIdentity
+from store_fixture import populate, publish_snapshot
 
 
 class _Served:
     """A real Explorer server on a repository with one commit and a sidecar of its identity."""
 
     def __init__(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, fingerprint: bool
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        release_core: Path,
+        *,
+        fingerprint: bool,
     ) -> None:
         assets = tmp_path / "assets"
         assets.mkdir()
@@ -53,7 +57,20 @@ class _Served:
         ):
             subprocess.run(["git", *command], cwd=self.repo, check=True)
         self.project = ProjectRoot.of(self.repo, "archkeel.toml")
-        self.identity = calculate_fingerprint(self.project, Path(__file__))[0]
+        cache = tmp_path / "cache"
+
+        def current_tree() -> SnapshotIdentity:
+            entry, _, _ = _call_check_identity(
+                self.project,
+                release_core,
+                discovery=False,
+                system=False,
+                cache_root=cache,
+                cached=False,
+            )
+            return SnapshotIdentity(entry.git_head, entry.decision_key, entry.evidence_key)
+
+        self.identity = current_tree()
         document = _sidecar(self.identity.revision, self.identity.source)
         document["snapshot"]["contract"] = self.identity.contract
         (self.repo / SIDECAR).write_text(json.dumps(document), encoding="utf-8")
@@ -67,7 +84,7 @@ class _Served:
             self.repo,
             0,
             None,
-            (lambda: current_identity(self.project, Path(__file__))) if fingerprint else None,
+            current_tree if fingerprint else None,
         )
         Thread(target=self.server.serve_forever, daemon=True).start()
 
@@ -86,8 +103,10 @@ class _Served:
 
 
 @pytest.fixture
-def served(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[_Served]:
-    server = _Served(tmp_path, monkeypatch, fingerprint=True)
+def served(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, release_core: Path
+) -> Iterator[_Served]:
+    server = _Served(tmp_path, monkeypatch, release_core, fingerprint=True)
     yield server
     server.close()
 
@@ -113,9 +132,9 @@ def test_http_refuses_the_sidecar_after_a_contract_edit_without_a_new_scan(serve
 
 
 def test_http_refuses_the_sidecar_when_the_tree_cannot_be_measured(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, release_core: Path
 ) -> None:
-    served = _Served(tmp_path, monkeypatch, fingerprint=False)
+    served = _Served(tmp_path, monkeypatch, release_core, fingerprint=False)
     try:
         assert served.get()["reason"] == "tree_unknown"
     finally:

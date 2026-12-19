@@ -19,20 +19,22 @@ from corpus_support import commit_tree
 
 from archkeel.cli import core_explorer
 from archkeel.cli.core_arguments import Options, OutputMode
+from archkeel.exchange.core_binary import locate_core
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.exchange.core_frame import CoreError, CoreFrame, Status
 from archkeel.exchange.core_topology import LIMITS, frame_topology
 from archkeel.explorer.http import server as core_explorer_http
 from archkeel.explorer.mcp import server as explorer_mcp
+from archkeel.explorer.publish import current_store
 from archkeel.explorer.publish import prepare as publisher
 from archkeel.explorer.query import dispatch as explorer_queries
 from archkeel.explorer.query.dispatch import query
-from archkeel.explorer.snapshot import core_explorer_identity
 from archkeel.explorer.snapshot.store import (
     SnapshotIdentity,
     open_snapshot,
 )
 from archkeel.explorer.verification import verdict as explorer_verdict
+from store_fixture import apply_frame_overrides, init_base_schema
 
 
 def _init_repo(tmp_path: Path) -> tuple[Path, Path]:
@@ -48,9 +50,7 @@ def _init_repo(tmp_path: Path) -> tuple[Path, Path]:
     (root / "src" / "a.py").write_text("import src.b\nvalue = 1\n", encoding="utf-8")
     (root / "src" / "b.py").write_text("value = 2\n", encoding="utf-8")
     commit_tree(root)
-    binary = tmp_path / "core"
-    binary.write_bytes(b"fake-core-binary")
-    return root.resolve(), binary
+    return root.resolve(), locate_core()
 
 
 def _verification_frame(
@@ -238,22 +238,29 @@ def _mcp_tools(
     return registered
 
 
+def _probe_snapshot(
+    path: Path, root: Path, binary: Path, *, config: str | None = None
+) -> tuple[SnapshotIdentity, str | None] | None:
+    store = current_store.check_store_identity(path, root, binary, config=config)
+    return None if store is None else (store.identity(), store.checked_at)
+
+
 @pytest.mark.usefixtures("studio_assets")
 def test_startup_fingerprints_twice_and_populate_reuses_file_digests(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Startup runs 2 fingerprints (pre/post TOCTOU) and populate does 0 location disk hashes."""
+    """Startup builds via Rust store with 0 Python `source_path` reads and preserves file digests."""
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     root, binary = _init_repo(tmp_path)
     project = ProjectRoot.of(root, None)
 
-    fp_calls = 0
-    real_fp = publisher.fingerprint
+    check_calls = 0
+    real_check = current_store._call_check_identity
 
-    def spy_fp(*args: Any, **kwargs: Any) -> tuple[SnapshotIdentity, dict[str, str]]:
-        nonlocal fp_calls
-        fp_calls += 1
-        return real_fp(*args, **kwargs)
+    def spy_check(*args: Any, **kwargs: Any) -> Any:
+        nonlocal check_calls
+        check_calls += 1
+        return real_check(*args, **kwargs)
 
     populate_disk_reads = 0
     real_source_path = explorer_queries.source_path
@@ -270,8 +277,7 @@ def test_startup_fingerprints_twice_and_populate_reuses_file_digests(
         captured_confirm.append(server.state.confirm)
         captured_snapshot.append(server.snapshot)
 
-    monkeypatch.setattr(publisher, "fingerprint", spy_fp)
-    monkeypatch.setattr(core_explorer_identity, "fingerprint", spy_fp)
+    monkeypatch.setattr(current_store, "_call_check_identity", spy_check)
     monkeypatch.setattr(explorer_queries, "source_path", spy_source_path)
     monkeypatch.setattr(core_explorer_http._ExplorerServer, "serve_forever", stop_immediately)
 
@@ -284,13 +290,13 @@ def test_startup_fingerprints_twice_and_populate_reuses_file_digests(
         verified=True,
     )
     assert code == 0
-    assert fp_calls == 2, f"expected 2 startup fingerprints (pre+post scan), got {fp_calls}"
+    assert check_calls == 1
     assert populate_disk_reads == 0, f"expected 0 populate disk hashes, got {populate_disk_reads}"
 
-    # The location table keeps the digest from the fingerprint.
+    # The source_file table keeps the SHA-256 digest from the Rust scan inventory.
     expected_sha = hashlib.sha256((root / "src" / "a.py").read_bytes()).hexdigest()
     with open_snapshot(captured_snapshot[0]) as db:
-        stored = db.execute("SELECT digest FROM location WHERE path='src/a.py'").fetchone()
+        stored = db.execute("SELECT digest FROM source_file WHERE path='src/a.py'").fetchone()
         assert stored is not None and stored["digest"] == expected_sha
 
     # Mutation gate (`confirm_snapshot`) remains intact and rejects post-scan file edits.
@@ -306,42 +312,40 @@ def test_startup_fingerprints_twice_and_populate_reuses_file_digests(
 def test_query_freshness_reuses_fingerprint_digests_without_same_input_disk_reads(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Freshness checks via HTTP and MCP do 0 `same_input` disk reads when digests are passed."""
+    """Freshness checks via HTTP and MCP do 0 `_same_input` disk reads while keys match."""
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     root, binary = _init_repo(tmp_path)
+    (root / "src" / "a.py").write_text("value = 1\n", encoding="utf-8")
+    commit_tree(root)
     project = ProjectRoot.of(root, None)
 
     with ExitStack() as lease:
         path, identity = publisher.prepare_snapshot(
             project,
             binary,
-            lambda _proj: (b"", _verification_frame(root, status=Status.PASS, finding_count=0)),
             observed=False,
             lease=lease,
         )
         same_input_calls = 0
-        real_same_input = explorer_verdict.same_input
+        real_same_input = explorer_verdict._same_input
 
         def spy_same_input(*args: Any, **kwargs: Any) -> bool:
             nonlocal same_input_calls
             same_input_calls += 1
             return real_same_input(*args, **kwargs)
 
-        monkeypatch.setattr(explorer_verdict, "same_input", spy_same_input)
-        probe = lambda: core_explorer_identity.snapshot_identity(path, root, binary)  # noqa: E731
+        monkeypatch.setattr(explorer_verdict, "_same_input", spy_same_input)
+        probe = lambda: _probe_snapshot(path, root, binary)  # noqa: E731
 
-        # Exercise MCP tools with shared `snapshot_identity`.
         tools = _mcp_tools(path, root, probe)
         verdict = tools["verdict"]()
         verify = tools["verify"]()
         verification = tools["verification"]()
         assert verdict["freshness"] == "fresh" and verdict["status"] == "PASS"
-        # Historical PASS can never become current verification.
         assert verify["exit_code"] == 2
         assert verification["kind"] == "current" and verification["freshness"] == "fresh"
         assert same_input_calls == 0
 
-        # Exercise Studio HTTP server with shared `snapshot_identity`.
         with (
             core_explorer_http._ExplorerServer(path, root, 0, fingerprint=probe) as server,
             ThreadPoolExecutor(1) as pool,
@@ -365,7 +369,7 @@ def test_query_freshness_reuses_fingerprint_digests_without_same_input_disk_read
                 running.result(timeout=5)
         assert same_input_calls == 0
 
-        # Mutate a source file: freshness flips to stale/historical with 0 disk re-hashes.
+        # Mutate a source file: freshness flips to stale/historical and identifies changed input.
         (root / "src" / "a.py").write_text("value = 42\n", encoding="utf-8")
         stale_verdict = tools["verdict"]()
         stale_verification = tools["verification"]()
@@ -373,11 +377,6 @@ def test_query_freshness_reuses_fingerprint_digests_without_same_input_disk_read
         assert "src/a.py" in stale_verdict["changed_inputs"]
         assert stale_verification["kind"] == "historical"
         assert tools["verify"]()["exit_code"] == 2
-        assert same_input_calls == 0
-
-        # Fallback path when legacy callers pass only `SnapshotIdentity` without `digests`.
-        fallback = query(path, root, "verdict", {}, current=identity)
-        assert fallback["freshness"] == "stale"
         assert same_input_calls >= 1
 
 
@@ -398,13 +397,10 @@ def test_empty_commit_git_head_change_makes_snapshot_stale_and_historical(
             observed=False,
             lease=lease,
         )
-        probe = lambda: core_explorer_identity.snapshot_identity(path, root, binary)  # noqa: E731
+        probe = lambda: _probe_snapshot(path, root, binary)  # noqa: E731
         probed = probe()
         assert probed is not None and probed[0] == before
-        assert (
-            query(path, root, "verdict", {}, current=probed[0], digests=probed[1])["freshness"]
-            == "fresh"
-        )
+        assert query(path, root, "verdict", {}, current=probed[0])["freshness"] == "fresh"
 
         # Empty commit changes HEAD without touching any tracked file bytes.
         subprocess.run(
@@ -427,8 +423,8 @@ def test_empty_commit_git_head_change_makes_snapshot_stale_and_historical(
         assert after[0].revision != before.revision
         assert after[0].source == before.source
         assert after[0].contract == before.contract
-        verdict = query(path, root, "verdict", {}, current=after[0], digests=after[1])
-        verification = query(path, root, "verification", {}, current=after[0], digests=after[1])
+        verdict = query(path, root, "verdict", {}, current=after[0])
+        verification = query(path, root, "verification", {}, current=after[0])
         assert verdict["freshness"] == "stale"
         assert verification["freshness"] == "stale"
         assert verification["kind"] == "historical"
@@ -442,14 +438,17 @@ def test_allow_build_env_switch_changes_snapshot_identity_and_freshness(
     monkeypatch.delenv("ARCHKEEL_ALLOW_BUILD", raising=False)
     root, binary = _init_repo(tmp_path)
     project = ProjectRoot.of(root, None)
-    without_build = core_explorer_identity.current_identity(project, binary)
-    assert without_build is not None
+    cache_root = tmp_path / "cache"
+    e_without, _, _ = current_store._call_check_identity(
+        project, binary, discovery=False, system=False, cache_root=cache_root, cached=False
+    )
     monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
-    with_build = core_explorer_identity.current_identity(project, binary)
-    assert with_build is not None
-    assert with_build.contract != without_build.contract
-    assert with_build.revision == without_build.revision
-    assert with_build.source == without_build.source
+    e_with, _, _ = current_store._call_check_identity(
+        project, binary, discovery=False, system=False, cache_root=cache_root, cached=False
+    )
+    assert e_with.decision_key != e_without.decision_key
+    assert e_with.git_head == e_without.git_head
+    assert e_with.evidence_key == e_without.evidence_key
 
 
 def test_verification_projection_cache_key_includes_device_and_inode(
@@ -463,10 +462,9 @@ def test_verification_projection_cache_key_includes_device_and_inode(
 
     def make_db(target: Path, status: str) -> None:
         with sqlite3.connect(target) as db:
-            db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
-            db.execute(
-                "INSERT INTO frame VALUES (?)",
-                (json.dumps({"verification": {"status": status}, "rule_rationales": {}}),),
+            init_base_schema(db)
+            apply_frame_overrides(
+                db, {"verification": {"status": status}, "rule_rationales": {}}
             )
 
     first = tmp_path / "snap.sqlite3"
@@ -483,10 +481,10 @@ def test_verification_projection_cache_key_includes_device_and_inode(
     cache = ProjectionCache()
     with sqlite3.connect(first) as db1:
         proj1, _, _ = cache.for_snapshot(first).verification(db1)
-    assert proj1 == {"status": "PASS"}
+    assert proj1["status"] == "PASS"
 
     os.replace(second, first)
     assert first.stat().st_ino != st1.st_ino
     with sqlite3.connect(first) as db2:
         proj2, _, _ = cache.for_snapshot(first).verification(db2)
-    assert proj2 == {"status": "FAIL"}
+    assert proj2["status"] == "FAIL"

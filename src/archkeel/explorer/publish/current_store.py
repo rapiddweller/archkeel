@@ -26,37 +26,33 @@ from ..query.startup import ScanPhase, SnapshotSession
 from ..snapshot.store import SnapshotIdentity, open_snapshot, read_snapshot_context, snapshot_lease
 
 _FRESHNESS_TTL_SECONDS = 2.0
+_STORE_RESPONSE_BYTES = 64 << 20
 _ALLOW_BUILD = "ARCHKEEL_ALLOW_BUILD"
 _ENABLED = "1"
 _monotonic: Callable[[], float] = time.monotonic
+_utc_now: Callable[[], datetime] = lambda: datetime.now(UTC)
 
 
-class Issue(TypedDict, total=False):
+class Issue(TypedDict):
     """One contract issue returned by the Core when refusing a target tree."""
 
     kind: str
+    path: str
+    component_id: str | None
     message: str
-    path: str | None
 
 
 class TargetRefused(CoreError):
     """The Core refused the contract tree, without a verification verdict."""
 
-    def __init__(self, issues: tuple[Issue, ...] = (), detail: str = "") -> None:
-        super().__init__("the Core refused the contract tree")
-        self.args = ("the Core refused the contract tree", issues, detail)
+    def __init__(self, issues: tuple[Issue, ...]) -> None:
+        Exception.__init__(self, "the Core refused the contract tree", issues)
 
     @property
     def issues(self) -> tuple[Issue, ...]:
         """The issues reported by the Core when refusing the contract tree."""
         value = self.args[1] if len(self.args) > 1 else ()
         return value if isinstance(value, tuple) else ()
-
-    @property
-    def detail(self) -> str:
-        """Optional underlying refusal detail text from the Core."""
-        value = self.args[2] if len(self.args) > 2 else ""
-        return value if isinstance(value, str) else ""
 
 
 class StoreState(StrEnum):
@@ -107,7 +103,7 @@ _CACHE_LOCK = Lock()
 
 
 def _utc_iso() -> str:
-    return datetime.now(UTC).isoformat().replace("+00:00", "Z")
+    return _utc_now().isoformat().replace("+00:00", "Z")
 
 
 def _build_allowed() -> bool:
@@ -177,7 +173,12 @@ def _call_check_identity(
     if expected_code_key is not None:
         req["expected_code_key"] = expected_code_key
     confirm(binary)
-    stdout, code = exchange(str(binary), "check-identity", json.dumps(req).encode())
+    stdout, code = exchange(
+        str(binary),
+        "check-identity",
+        json.dumps(req).encode(),
+        max_output_bytes=_STORE_RESPONSE_BYTES,
+    )
     if code != 0:
         raise CoreError(f"archkeel-core check-identity failed ({code})")
     data = as_object(json.loads(stdout.decode()), "check-identity response")
@@ -250,24 +251,37 @@ def publish_rust_store(
     if startup is not None:
         startup.phase = ScanPhase.SCAN
     confirm(binary)
-    try:
-        stdout, code = exchange(
-            str(binary),
-            "scan",
-            json.dumps(request).encode(),
-            arguments=("--store", str(store_cache)),
-        )
-    except CoreError as error:
-        if request.get("mode") == "contract_v2":
-            raise TargetRefused((), str(error)) from error
-        raise
+    stdout, code = exchange(
+        str(binary),
+        "scan",
+        json.dumps(request).encode(),
+        arguments=("--store", str(store_cache)),
+        max_output_bytes=_STORE_RESPONSE_BYTES,
+    )
     if code != 0:
-        if request.get("mode") == "contract_v2":
-            raise TargetRefused((), f"archkeel-core scan --store failed ({code})")
         raise CoreError(f"archkeel-core scan --store failed ({code})")
     if startup is not None:
         startup.phase = ScanPhase.PUBLISH
     receipt = as_object(json.loads(stdout.decode()), "store publish receipt")
+    if receipt.get("status") == "refused":
+        raw_issues = receipt.get("issues")
+        if not isinstance(raw_issues, list):
+            raise CoreError("the Core refused the contract tree without structured issues")
+        issues: tuple[Issue, ...] = tuple(
+            {
+                "kind": as_text(row["kind"], "issue.kind"),
+                "path": as_text(row["path"], "issue.path"),
+                "component_id": (
+                    None
+                    if row.get("component_id") is None
+                    else as_text(row["component_id"], "issue.component_id")
+                ),
+                "message": as_text(row["message"], "issue.message"),
+            }
+            for item in raw_issues
+            if (row := as_object(item, "issue")) is not None
+        )
+        raise TargetRefused(issues)
     base_path = Path(as_text(receipt["store_path"], "store_path"))
     code_entry = receipt.get("code_store")
     code_raw = code_entry.get("store_path") if isinstance(code_entry, dict) else None
@@ -276,8 +290,8 @@ def publish_rust_store(
         lease.enter_context(snapshot_lease(base_path))
         if code_path is not None:
             lease.enter_context(snapshot_lease(code_path))
-    head, rev_or_dec, ev_key, _, _, _, _, _ = _read_store_meta(base_path)
-    return base_path, code_path, SnapshotIdentity(head, rev_or_dec, ev_key)
+    head, _, ev_key, _, dec_key, _, _, _ = _read_store_meta(base_path)
+    return base_path, code_path, SnapshotIdentity(head, dec_key, ev_key)
 
 
 def current_store(

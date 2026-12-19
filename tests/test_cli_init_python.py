@@ -20,7 +20,6 @@ from archkeel.cli.init_discovery import NODE, SIDECAR, create_contract, skeleton
 from archkeel.exchange import core_contract
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.exchange.core_json import CoreError
-from archkeel.explorer.publish import target as core_target
 
 GIT = ["git", "-c", "user.email=t@example.invalid", "-c", "user.name=Test"]
 

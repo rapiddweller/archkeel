@@ -206,38 +206,16 @@ def story_step(db: sqlite3.Connection, args: Row) -> Row:
     ).fetchone()
     if not row:
         return {"status": "UNKNOWN", "reason": "No call evidence for this step", "items": []}
-    ev = [
-        {
-            "path": p,
-            "line": line,
-            "reference": ref,
-            **({"end_line": el} if el is not None else {}),
-            **({"column": col} if col is not None else {}),
-            **({"role": role} if role is not None else {}),
-            **({"part": epart} if epart is not None else {}),
-            **({"evidence_id": eid} if eid is not None else {}),
-        }
-        for p, line, el, col, ref, role, epart, eid in db.execute(
-            "SELECT sf.path, l.line, l.end_line, l.col, l.ref_id, re.role, re.part, re.evidence_id "
-            "FROM relation_evidence re "
-            "JOIN location l ON l.loc_id=re.loc_id "
-            "JOIN source_file sf ON sf.file_id=l.file_id "
-            "WHERE re.relation_id=? ORDER BY re.seq",
-            (row[0],),
-        )
-    ]
     hop: Row = json.loads(row[12])
     hop.update(
         id=row[0],
         source=row[1],
         target=row[2],
         kind=row[3],
+        part=row[4],
         resolution=row[5],
-        count=row[8],
-        evidence=ev,
     )
     for col, key in (
-        (row[4], "part"),
         (row[6], "fact_id"),
         (row[7], "edge_id"),
         (row[10], "source_name"),
@@ -245,6 +223,9 @@ def story_step(db: sqlite3.Connection, args: Row) -> Row:
     ):
         if col is not None:
             hop[key] = col
+    if "connector" not in hop:
+        hop.setdefault("target_definition_id", None)
+        hop.setdefault("reason", None)
     if row[9]:
         hop["origin_evidence_incomplete"] = True
     return {"status": hop["resolution"], "items": [hop]}

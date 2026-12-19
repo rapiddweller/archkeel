@@ -18,8 +18,7 @@ from rustc_dev_support import use_worker_facts_cache
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.exchange.core_json import CoreRefused
 from archkeel.explorer.code.operations import open_code_tools
-from archkeel.explorer.publish import prepare as publisher
-from archkeel.explorer.snapshot import core_explorer_identity as identity
+from archkeel.explorer.publish import current_store as identity
 from archkeel.git.repository import prepare_disposable_git
 
 
@@ -430,32 +429,38 @@ def test_code_index_hashes_inputs_at_publication_and_reuse(
 ) -> None:
     root = tmp_path / "repo"
     logic = python_project(root)
-    # The digest cache would hide the reads that this test counts.
-    monkeypatch.setattr(identity, "_DIGESTS", {})
-    monkeypatch.setattr(identity, "_POSIX", False)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     now_mono = [100.0]
     monkeypatch.setattr(identity, "_monotonic", lambda: now_mono[0])
+    check_calls = 0
+    real_exchange = identity.exchange
+
+    def spy_exchange(binary: str, command: str, payload: bytes, **kwargs):
+        nonlocal check_calls
+        if command == "check-identity":
+            check_calls += 1
+        return real_exchange(binary, command, payload, **kwargs)
+
+    monkeypatch.setattr(identity, "exchange", spy_exchange)
     with ExitStack() as lease:
-        digest = patch.object(identity, "_file_digest", wraps=identity._file_digest)
-        reads = lease.enter_context(digest).call_args_list
         api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
         first = api.code_search("calculate")
-        assert sum(c.args[0] == release_core for c in reads) == 2
+        assert check_calls == 1
         assert api.code_search("helper")["snapshot"] == first["snapshot"]
-        assert sum(c.args[0] == release_core for c in reads) == 2
+        assert check_calls == 1
         now_mono[0] += 2.1
         assert api.code_search("helper")["snapshot"] == first["snapshot"]
-        assert sum(c.args[0] == release_core for c in reads) == 3
-        writer = publisher.repository_writer
+        assert check_calls == 2
 
-        @contextmanager
-        def change(path: Path) -> Iterator[None]:
-            with writer(path):
-                yield
+        real_publish = identity.publish_rust_store
+
+        def change_after_publish(*args, **kwargs):
+            res = real_publish(*args, **kwargs)
             logic.write_text("def latest(): pass")
+            return res
 
-        monkeypatch.setattr(publisher, "repository_writer", change)
+        monkeypatch.setattr(identity, "publish_rust_store", change_after_publish)
         logic.write_text("def changed(): pass")
         now_mono[0] += 2.1
-        with pytest.raises(ValueError, match="sources changed"):
-            api.code_search("changed")
+        with pytest.raises(ValueError, match="changed"):
+            api.text_search("changed")

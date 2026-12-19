@@ -19,9 +19,9 @@ from archkeel.explorer.mcp import server as explorer_mcp
 from archkeel.explorer.mcp import session as explorer_mcp_session
 from archkeel.explorer.mcp.diagnostics import diagnostic_entry
 from archkeel.explorer.publish import prepare as publisher
-from archkeel.explorer.query.dispatch import populate
+from store_fixture import populate, publish_snapshot
 from archkeel.explorer.query.projections import ProjectionCache
-from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
+from archkeel.explorer.snapshot.store import SnapshotIdentity
 
 
 def test_missing_artifact_cannot_inherit_a_verification_kind(

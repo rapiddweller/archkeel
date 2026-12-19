@@ -16,13 +16,13 @@ from pathlib import Path
 import pytest
 
 from archkeel.exchange import core_binary
-from archkeel.exchange import scan as scan_request
 from archkeel.exchange.core_binding import ProjectRoot
+from archkeel.exchange.core_contract import read_tree
+from archkeel.exchange.native_scan import SCAN_PROTOCOL
 from archkeel.explorer.http.server import _ROUTES, _ExplorerServer
 from archkeel.explorer.publish import prepare as publisher
-from archkeel.explorer.publish import target as core_target
+from archkeel.explorer.publish.current_store import check_store_identity, publish_rust_store
 from archkeel.explorer.query.dispatch import query
-from archkeel.explorer.snapshot.core_explorer_identity import snapshot_identity
 from archkeel.explorer.snapshot.store import SnapshotIdentity
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -94,15 +94,17 @@ def req(through: list[str], **extra: object) -> dict[str, object]:
 
 def scan_repo(
     root: Path, cache: Path, core: Path, monkeypatch: pytest.MonkeyPatch
-) -> tuple[Path, Callable[[], tuple[SnapshotIdentity, dict[str, str]] | None]]:
+) -> tuple[Path, Callable[[], tuple[SnapshotIdentity, str | None] | None]]:
     monkeypatch.setenv("XDG_CACHE_HOME", str(cache))
     monkeypatch.setattr(core_binary, "locate_core", lambda: core)
     project = ProjectRoot.of(root, "archkeel.toml")
-    scan = lambda t: scan_request.exchange_scan(  # noqa: E731
-        scan_request.ScanOptions(topology=True, explorer=True), t, core, []
+    snap, _ = publisher.prepare_snapshot(project, core, observed=False)
+    return (
+        snap,
+        lambda: None
+        if (s := check_store_identity(snap, root, core)) is None
+        else (s.identity(), s.checked_at),
     )
-    snap, _ = publisher.prepare_snapshot(project, core, scan, observed=False)
-    return snap, lambda: snapshot_identity(snap, root, core)
 
 
 def make_repo(
@@ -438,10 +440,18 @@ def test_target_mode_without_source_scan_discloses_missing_verification_evidence
     (root / "provider" / ".archkeel.json").write_text(json.dumps(prov), encoding="utf-8")
     consumer = req(["api.fetch", "access"]) if inherited else req(["api.fetch"], uses=uses)
     (root / "consumer" / ".archkeel.json").write_text(json.dumps(consumer), encoding="utf-8")
-    contract = core_target.read_contract(root.resolve(), core_bin)
-    snap = tmp_path / "target.sqlite3"
-    ident = SnapshotIdentity(contract.revision.digest, "p", "target")
-    core_target.publish_target(snap, root, ident, contract)
+    expected_rev = read_tree(root.resolve(), core_bin)["revision"]
+    snap, _, _ = publish_rust_store(
+        root.resolve(),
+        core_bin,
+        {
+            "protocol": SCAN_PROTOCOL,
+            "mode": "contract_v2",
+            "root": str(root.resolve()),
+            "config": "archkeel.toml",
+        },
+        cache=tmp_path / "target_cache",
+    )
     review = query(
         snap, root, "relationship_review", {"consumer": "consumer", "provider": "provider"}
     )
@@ -449,7 +459,7 @@ def test_target_mode_without_source_scan_discloses_missing_verification_evidence
     assert review["verification_evidence_present"] is False
     assert "without a source scan" in review["missing_verification_evidence"]
     assert review["evaluated_contract_revision"] is None
-    assert review["live_contract_revision"] == contract.revision.digest
+    assert review["live_contract_revision"] == expected_rev
     assert review["source_commit"] is None and review["source_digest"] is None
     assert review["input_freshness"] == "unknown" and review["stored_integrity"] == "not_verified"
     assert review["observed_accesses"] == [] and review["findings"] == []

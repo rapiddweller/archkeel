@@ -50,10 +50,12 @@ except RuntimeError as error:
 _COMPETE = r"""
 import sqlite3, sys
 from pathlib import Path
-from archkeel.explorer.snapshot.store import SnapshotIdentity, cache_path, publish_snapshot
+sys.path.insert(0, sys.argv[3])
+from archkeel.explorer.snapshot.store import SnapshotIdentity, cache_path
+from store_fixture import publish_snapshot
 path = Path(sys.argv[1])
 cache = path.parent.parent
-cap = sum(p.stat().st_size for p in cache.rglob('*') if p.is_file())
+cap = sum(p.stat().st_size for p in cache.rglob('*') if p.is_file() and not p.name.startswith('.'))
 identity = SnapshotIdentity('other', 'other', 'other')
 other = cache_path(cache, Path(sys.argv[2]), identity)
 def build(db):
@@ -98,7 +100,14 @@ def test_process_holds_lease_until_launch_finishes(
             assert ready.startswith("READY "), ready
             path = Path(ready.removeprefix("READY "))
             rival = subprocess.run(
-                [sys.executable, "-c", _COMPETE, str(path), str(tmp_path / "other")],
+                [
+                    sys.executable,
+                    "-c",
+                    _COMPETE,
+                    str(path),
+                    str(tmp_path / "other"),
+                    str(Path(__file__).resolve().parent),
+                ],
                 text=True,
                 capture_output=True,
                 timeout=20,

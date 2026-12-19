@@ -11,6 +11,7 @@ ids of the map and the findings to be equal; the pairs are tested in `tests/ts/v
 from __future__ import annotations
 
 import json
+import shutil
 import sqlite3
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -31,7 +32,7 @@ from archkeel.exchange.core_frame import CoreError
 from archkeel.exchange.core_json import CoreRefused
 from archkeel.explorer.http.server import _ExplorerServer
 from archkeel.explorer.publish import prepare as publisher
-from archkeel.explorer.snapshot.core_explorer_identity import current_identity
+from archkeel.explorer.publish.current_store import check_store_identity
 
 PANEL = "document.querySelector('#verification-status')?.dataset.status"
 
@@ -261,7 +262,9 @@ def _explore_scan(core: Path, cache: Path, root: Path) -> Iterator[Scan]:
         yield Scan(
             root.resolve(),
             path,
-            lambda: current_identity(found, binary),
+            lambda: None
+            if (s := check_store_identity(path, root.resolve(), binary)) is None
+            else s.identity(),
             lambda later: publisher.prepare_snapshot(
                 found, binary, scan, observed=not verified, lease=later
             ),
@@ -314,28 +317,42 @@ def test_a_rule_under_a_premise_shows_its_premise_beside_the_verdict(
 ) -> None:
     """No fixture carries the human evidence of an approval, so the premise is written into the
     stored frame of a real clean scan: the panel is tested on the published words, not on a core."""
-    with _explore_scan(release_core, tmp_path / "cache", _clean_project(tmp_path / "p")) as scan:
-        connection = sqlite3.connect(scan.snapshot)
-        document = json.loads(connection.execute("SELECT document FROM frame").fetchone()[0])
-        published = document["verification"]
-        published["premises"] = [
-            {
-                "rule": "REQUIRES",
-                "kind": "window_approval",
-                "subject": "app.a:run",
-                "premise_id": "P-REVIEWED",
-                "decided_by": "architect",
-                "authored_by": "agent",
-                "approved_by": "Reviewer",
-            }
-        ]
-        published["rules"] = [
-            row | ({"status": "CONDITIONAL_PASS"} if row["id"] == "REQUIRES" else {})
-            for row in published["rules"]
-        ]
-        connection.execute("UPDATE frame SET document = ?", (json.dumps(document),))
+    with _explore_scan(release_core, tmp_path / "cache", _clean_project(tmp_path / "p")) as base_scan:
+        editable = tmp_path / "premise-copy.sqlite3"
+        shutil.copy2(base_scan.snapshot, editable)
+        connection = sqlite3.connect(editable)
+        premise_row = {
+            "rule": "REQUIRES",
+            "kind": "window_approval",
+            "subject": "app.a:run",
+            "premise_id": "P-REVIEWED",
+            "decided_by": "architect",
+            "authored_by": "agent",
+            "approved_by": "Reviewer",
+        }
+        connection.execute(
+            "INSERT INTO rule_premise VALUES ('REQUIRES', 0, 'P-REVIEWED', 'window_approval', ?)",
+            (json.dumps(premise_row),),
+        )
+        view_raw = connection.execute(
+            "SELECT verdict_view_json FROM verification_summary"
+        ).fetchone()[0]
+        view = json.loads(view_raw)
+        if isinstance(pub := view.get("published"), dict) and isinstance(rules := pub.get("rules"), list):
+            pub["rules"] = [
+                row | ({"status": "CONDITIONAL_PASS"} if row.get("id") == "REQUIRES" else {})
+                for row in rules
+            ]
+        connection.execute(
+            "UPDATE verification_summary SET verdict_view_json=?", (json.dumps(view),)
+        )
+        connection.execute(
+            "UPDATE rule_verdict SET status='CONDITIONAL_PASS', "
+            "body_json=json_set(body_json, '$.status', 'CONDITIONAL_PASS') WHERE id='REQUIRES'"
+        )
         connection.commit()
         connection.close()
+        scan = Scan(base_scan.root, editable, base_scan.fingerprint, base_scan.rescan)
         shown = {row["id"]: row for row in _open_rules(scan, tmp_path)}
     assert shown["REQUIRES"]["verdict"] == "CONDITIONAL_PASS"
     assert shown["ASSIGNMENT"]["verdict"] == "PASS" and not shown["ASSIGNMENT"]["premises"]

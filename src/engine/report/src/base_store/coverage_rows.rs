@@ -187,9 +187,21 @@ pub(crate) fn populate_coverage_parts(
             exp_by_part.insert(p, item);
         }
     }
-    let mut parts: BTreeSet<String> = BTreeSet::new();
-    parts.extend(cov_by_part.keys().cloned());
-    parts.extend(exp_by_part.keys().cloned());
+    let mut parts: Vec<String> = Vec::new();
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+    if let Some(arr) = doc.get("explorer").and_then(Value::as_array) {
+        for item in arr.iter().filter_map(Value::as_object) {
+            let p = opt_text(item.get("part")).unwrap_or_default();
+            if seen.insert(p.clone()) {
+                parts.push(p);
+            }
+        }
+    }
+    for p in cov_by_part.keys() {
+        if seen.insert(p.clone()) {
+            parts.push(p.clone());
+        }
+    }
 
     for part in parts {
         let cov = cov_by_part.get(&part).copied();

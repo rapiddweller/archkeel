@@ -18,11 +18,11 @@ There is no comparison with another commit, no baseline and no label.
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import secrets
 import sys
-import hashlib
 from collections import Counter
 from collections.abc import Mapping
 from contextlib import redirect_stdout
@@ -60,6 +60,7 @@ def _same_input(root: Path, name: str, digest: str) -> bool:
             return hashlib.file_digest(stream, "sha256").hexdigest() == digest
     except OSError:
         return False
+
 
 SHOWN = 10
 NODE = ".archkeel.json"

@@ -22,13 +22,64 @@ from archkeel.explorer.snapshot.store import open_code_store, open_snapshot
 
 
 def test_target_refused_preserves_exact_main_message(tmp_path: Path) -> None:
-    """D4: a refused contract tree must reach callers with the exact origin/main reason."""
+    """D4: a refused contract tree must deliver the exact structured issues to CLI and MCP."""
+    import json
+    import subprocess
+    import sys
+
     bad_root = tmp_path / "bad-target"
     bad_root.mkdir()
     (bad_root / ".archkeel.json").write_text('{"schema": "not-a-contract"}\n', encoding="utf-8")
     with ExitStack() as lease, pytest.raises(TargetRefused) as caught:
         prepare_target(bad_root, lease, locate_core())
     assert str(caught.value) == "the Core refused the contract tree"
+    assert len(caught.value.issues) == 1
+    issue = caught.value.issues[0]
+    assert issue["kind"] == "invalid_node"
+    assert issue["path"] == ".archkeel.json"
+    assert issue["component_id"] is None
+    assert "RETIRED FORMAT" in issue["message"]
+    assert "not-a-contract" in issue["message"]
+
+    # Verify CLI JSON & text paths carry the exact structured issue and refusal guidance.
+    cli_entry = [
+        sys.executable,
+        "-c",
+        "import sys; from archkeel.cli import main; raise SystemExit(main(sys.argv[1:]))",
+    ]
+    cli_json_proc = subprocess.run(
+        [*cli_entry, "explore", "--root", str(bad_root), "--target", "--json"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert cli_json_proc.returncode == 2
+    cli_json = json.loads(cli_json_proc.stdout)
+    assert cli_json["outcome"] == "command_refused"
+    assert cli_json["issues"] == list(caught.value.issues)
+
+    cli_text_proc = subprocess.run(
+        [*cli_entry, "explore", "--root", str(bad_root), "--target"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert cli_text_proc.returncode == 2
+    expected_detail = f"{issue['kind']}: {issue['path']}: {issue['message']}"
+    assert expected_detail in cli_text_proc.stdout
+    assert "fix the contract issues above; run `archkeel contract edit --help`." in (
+        cli_text_proc.stdout
+    )
+
+    # Verify MCP server exit path prints the exact structured issues.
+    mcp_proc = subprocess.run(
+        [sys.executable, "-m", "archkeel.explorer.mcp", "--root", str(bad_root), "--target"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert mcp_proc.returncode == 2
+    assert json.loads(mcp_proc.stderr)["issues"] == list(caught.value.issues)
 
 
 def _make_minimal_base(path: Path, *, fmt: int = CURRENT_STORE_FORMAT) -> Path:

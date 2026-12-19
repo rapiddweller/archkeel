@@ -8,15 +8,15 @@ import sqlite3
 from pathlib import Path
 
 import pytest
-from jsonschema import validate
-
-from archkeel.explorer.publish import target as core_target
-from archkeel.explorer.query.dispatch import populate, query
+from archkeel.exchange.native_scan import SCAN_PROTOCOL
+from archkeel.explorer.publish import current_store
+from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.records.rows import ContractRevision
-from archkeel.explorer.snapshot.store import SnapshotIdentity, open_snapshot, publish_snapshot
+from archkeel.explorer.snapshot.store import SnapshotIdentity, open_snapshot
 from archkeel.explorer.stories import agent as explorer_agent
 from archkeel.explorer.stories.library import list_stories
 from archkeel.explorer.verification.finding import VerdictRows
+from store_fixture import populate, publish_snapshot
 
 
 def test_target_queries_keep_declarations_without_verification(tmp_path: Path) -> None:
@@ -65,8 +65,13 @@ def test_target_queries_keep_declarations_without_verification(tmp_path: Path) -
         explorer_agent._facts(tmp_path, path, "", "shop")
     with open_snapshot(path) as db:
         tables = {row[0] for row in db.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
-        assert not tables.intersection({"verdict", "violation", "gap", "frame"})
-        assert db.execute("SELECT digest,files FROM contract_revision").fetchone()[0] == "digest"
+        assert not tables.intersection({"verdict", "frame"})
+        for empty_tbl in ("verification_summary", "violation", "gap"):
+            assert db.execute(f"SELECT count(*) FROM {empty_tbl}").fetchone()[0] == 0
+        assert (
+            db.execute("SELECT digest, files_json FROM contract_revision").fetchone()[0]
+            == "digest"
+        )
     for operation in ("verdict", "verify", "findings", "unknowns", "windows", "rules"):
         assert query(path, tmp_path, operation, {}) == {
             "snapshot": path.stem,
@@ -88,142 +93,124 @@ def test_scanned_artifacts_keep_measured_counts(tmp_path: Path, verified: bool) 
     publish_snapshot(
         path,
         SnapshotIdentity("rev", "policy", "source"),
-        lambda db: populate(db, topology, tmp_path, verdict),
+        lambda db: populate(
+            db, topology | {"observed_only": not verified}, tmp_path, verdict
+        ),
         "complete",
+        discovery=not verified,
     )
     item = query(path, tmp_path, "map", {})["items"][0]
     assert item["planned"] is True
     assert (item["module_count"], item["recorded_calls"], item["unresolved_calls"]) == (0, 0, 0)
 
 
-def test_contract_exchange_and_projection_do_not_scan(tmp_path: Path, monkeypatch) -> None:
-    request_log = []
-    result = {
-        "schema_version": "archkeel-core-contract-2",
-        "outcome": "completed",
-        "contract_schema": None,
-        "contract": None,
-        "revision": {"digest": "a" * 64, "files": {".archkeel.json": "b" * 64}},
-        "git_head": "head",
-        "dirty": True,
-        "issues": [],
-        "components": [
+def test_contract_exchange_and_projection_do_not_scan(
+    tmp_path: Path, core_binary: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import hashlib
+
+    root = tmp_path / "project"
+    (root / "cart").mkdir(parents=True)
+    root_doc = {
+        "schema": "archkeel-contract-6",
+        "id": "shop",
+        "name": "Shop",
+        "responsibilities": ["Sell goods"],
+        "forbidden_responsibilities": [],
+        "decided_by": "architect",
+        "provides": [
             {
-                "id": "shop",
-                "path": ".",
-                "parent": None,
-                "name": "Shop",
-                "responsibilities": ["Sell goods"],
-                "forbidden_responsibilities": [],
-                "layer": None,
-                "is_planned": True,
-                "planned": ["shop:open"],
-                "decided_by": "architect",
-                "public": [],
-                "scan": {
-                    "language": "typescript",
-                    "roots": ["src"],
-                    "namespace": "shop",
-                    "tsconfig": "tsconfig.json",
-                },
-            },
-            {
-                "id": "cart",
-                "path": "cart",
-                "parent": "shop",
-                "name": "cart",
-                "responsibilities": [],
-                "forbidden_responsibilities": [],
-                "layer": None,
-                "is_planned": False,
-                "planned": None,
-                "decided_by": None,
-                "public": ["cart"],
-                "scan": None,
-            },
+                "id": "api",
+                "operations": [
+                    {"name": "open", "binding": "shop:open", "lifecycle": "planned"}
+                ],
+            }
         ],
         "requires": [
             {
-                "source": "shop",
-                "target": "cart",
+                "component": "cart",
                 "rationale": "Use cart",
                 "through": [],
-                "effective_uses": [],
                 "decided_by": "architect",
             }
         ],
-        "layers": [{"rule": "layers", "layers": ["api", "domain"]}],
         "rules": [
             {
                 "id": "layers",
                 "kind": "layer_order",
+                "layers": ["api", "domain"],
                 "rationale": "Order",
                 "decided_by": "architect",
-                "components": ["shop"],
+                "provenance": ["README.md"],
             }
         ],
         "declarations": {
-            "premises": [{"id": "p", "name": "conditional"}],
-            "window_patterns": 1,
+            "premises": [
+                {
+                    "id": "p",
+                    "name": "conditional",
+                    "statement": "Conditional premise.",
+                    "decided_by": "architect",
+                }
+            ],
+            "window_patterns": [
+                {
+                    "id": "wp-1",
+                    "window_kind": "python_import_system",
+                    "rationale": "Known pattern.",
+                    "decided_by": "architect",
+                }
+            ],
         },
     }
-    schema = Path(__file__).parents[1] / "schema/archkeel-core-contract-2.schema.json"
-    validate(result, json.loads(schema.read_text()))
+    cart_doc = {
+        "schema": "archkeel-contract-6",
+        "id": "cart",
+        "responsibilities": ["Hold cart items"],
+    }
+    (root / ".archkeel.json").write_text(json.dumps(root_doc), encoding="utf-8")
+    (root / "cart" / ".archkeel.json").write_text(json.dumps(cart_doc), encoding="utf-8")
+    root_sha = hashlib.sha256((root / ".archkeel.json").read_bytes()).hexdigest()
+    cart_sha = hashlib.sha256((root / "cart" / ".archkeel.json").read_bytes()).hexdigest()
 
-    def exchange(binary, command, payload, **kwargs):
+    request_log = []
+    real_exchange = current_store.exchange
+
+    def spy_exchange(binary, command, payload, **kwargs):
         request_log.append((command, json.loads(payload)))
-        return json.dumps(result).encode(), 0
+        return real_exchange(binary, command, payload, **kwargs)
 
-    monkeypatch.setattr(core_target, "exchange", exchange)
-    monkeypatch.setattr(core_target, "confirm", lambda binary: None)
-    contract = core_target.read_contract(tmp_path, Path("/core"))
-    assert (contract.git_head, contract.dirty) == ("head", True)
-    assert contract.components[0] == {
-        "id": "shop",
-        "path": ".",
-        "parent": None,
-        "name": "Shop",
-        "responsibilities": ("Sell goods",),
-        "forbidden_responsibilities": (),
-        "layer": None,
-        "is_planned": True,
-        "planned": ("shop:open",),
-        "decided_by": "architect",
-        "public": (),
-        "scan": {
-            "language": "typescript",
-            "roots": ("src",),
-            "namespace": "shop",
-            "tsconfig": "tsconfig.json",
+    monkeypatch.setattr(current_store, "exchange", spy_exchange)
+    path, _, _ = current_store.publish_rust_store(
+        root.resolve(),
+        core_binary,
+        {
+            "protocol": SCAN_PROTOCOL,
+            "mode": "contract_v2",
+            "root": str(root.resolve()),
+            "config": "archkeel.toml",
         },
-    }
-    assert contract.requires[0] == {
-        "source": "shop",
-        "target": "cart",
-        "rationale": "Use cart",
-        "through": (),
-        "effective_uses": [],
-        "decided_by": "architect",
-    }
-    assert contract.layers[0] == {"rule": "layers", "layers": ("api", "domain")}
-    path = tmp_path / "target.sqlite"
-    identity = SnapshotIdentity("rev", "cache-policy", "source")
-    core_target.publish_target(path, tmp_path, identity, contract)
+        cache=tmp_path / "cache",
+    )
     assert [entry[1]["mode"] for entry in request_log] == ["contract_v2"]
     assert all(entry[0] == "scan" for entry in request_log)
-    overview = query(path, tmp_path, "overview", {})
-    assert overview["artifact"]["contract_revision"] == "a" * 64
+    overview = query(path, root, "overview", {})
+    assert len(overview["artifact"]["contract_revision"]) == 64
     assert overview["layers"] == [{"rule": "layers", "layers": ["api", "domain"]}]
     with open_snapshot(path) as db:
-        assert json.loads(db.execute("SELECT files FROM contract_revision").fetchone()[0]) == {
-            ".archkeel.json": "b" * 64
+        assert json.loads(
+            db.execute("SELECT files_json FROM contract_revision").fetchone()[0]
+        ) == {
+            ".archkeel.json": root_sha,
+            "cart/.archkeel.json": cart_sha,
         }
     shop = overview["items"][0]
     assert shop["is_planned"] and shop["planned"] == ["shop:open"]
     assert shop["decided_by"] == "architect"
-    assert overview["declared_rules"] == result["rules"]
-    assert overview["declarations"] == result["declarations"]
-    assert query(path, tmp_path, "map", {})["items"][0]["is_planned"] is True
-    relation = query(path, tmp_path, "relations", {"element": shop["id"]})["items"][0]
+    assert overview["declared_rules"][0]["id"] == "layers"
+    assert overview["declarations"]["premises"] == [{"id": "p", "name": "conditional"}]
+    assert overview["declarations"]["window_patterns"] == 1
+    assert query(path, root, "map", {})["items"][0]["is_planned"] is True
+    relation = query(path, root, "relations", {"element": shop["id"]})["items"][0]
     assert relation["origin"] == "declared"
     assert relation["decided_by"] == "architect"

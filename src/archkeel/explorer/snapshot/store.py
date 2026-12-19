@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""Pin and read immutable format-26 Rust Explorer SQLite snapshots."""
+"""Pin and read immutable Rust Explorer SQLite snapshots."""
 
 from __future__ import annotations
 
@@ -42,14 +42,20 @@ def cache_path(cache_root: Path, repository: Path, identity: SnapshotIdentity) -
     return cache_root / repo / (identity.key() + _SUFFIX)
 
 
+def _root(path: Path) -> Path:
+    # Unmanaged direct snapshot paths keep lock files inside their own directory so isolated
+    # callers do not share parent-directory lease slots.
+    return path.parent.parent if _KEY.fullmatch(path.parent.name) else path.parent
+
+
 def _lease(path: Path) -> Path:
     """Keep lease files out of the cache directory listing and bounded in count."""
     digest = hashlib.sha256(os.fsencode(path.resolve())).digest()
-    return path.parent.parent / f".lease-{digest[0]:02x}"
+    return _root(path) / f".lease-{digest[0]:02x}"
 
 
 def _lock_path(path: Path) -> Path:
-    return path.parent.parent / ".builder"
+    return _root(path) / ".builder"
 
 
 @contextmanager
@@ -87,7 +93,7 @@ def repository_writer(path: Path) -> Iterator[None]:
 def open_snapshot(
     path: Path, identity: SnapshotIdentity | None = None
 ) -> Iterator[sqlite3.Connection]:
-    """Pin a published format-26 Base snapshot and verify its metadata and optional identity."""
+    """Pin a published Base snapshot and verify its metadata and optional identity."""
     with snapshot_lease(path):
         uri = path.resolve().as_uri() + "?mode=ro&immutable=1"
         with closing(sqlite3.connect(uri, uri=True)) as connection:
@@ -103,14 +109,14 @@ def open_snapshot(
                 raise ValueError("incomplete Explorer snapshot")
             if meta["layer"] != "base":
                 raise ValueError("unsupported Explorer snapshot layer")
-            named = _SNAPSHOT.fullmatch(path.stem)
-            if named is not None and named.group(1) != meta["decision_key"]:
-                raise ValueError("Explorer snapshot identity mismatch")
             actual = SnapshotIdentity(
                 str(meta["built_at_head"] or ""),
-                str(meta["contract_revision"] or meta["decision_key"]),
+                str(meta["decision_key"]),
                 str(meta["evidence_key"]),
             )
+            named = _SNAPSHOT.fullmatch(path.stem)
+            if named is not None and named.group(1) not in (meta["decision_key"], actual.key()):
+                raise ValueError("Explorer snapshot identity mismatch")
             if identity is not None and identity != actual:
                 raise ValueError("Explorer snapshot identity mismatch")
             yield connection
@@ -120,7 +126,7 @@ def open_snapshot(
 def open_code_store(
     base_path: Path, code_path: Path, identity: SnapshotIdentity | None = None
 ) -> Iterator[sqlite3.Connection]:
-    """Pin an immutable format-26 Base store and attach its matching read-only Code delta store."""
+    """Pin an immutable Base store and attach its matching read-only Code delta store."""
     with open_snapshot(base_path, identity) as connection, snapshot_lease(code_path):
         code_uri = code_path.resolve().as_uri() + "?mode=ro&immutable=1"
         connection.execute("ATTACH DATABASE ? AS code", (code_uri,))

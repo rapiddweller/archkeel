@@ -18,14 +18,14 @@ from test_explorer_verdict import broken as broken
 
 from archkeel.cli import core_explorer, core_only
 from archkeel.cli.core_arguments import OutputMode, parse
-from archkeel.exchange import scan as scan_request
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.explorer.http.server import _ExplorerServer
 from archkeel.explorer.mcp import server as explorer_mcp
 from archkeel.explorer.publish import prepare as publisher
+from archkeel.explorer.publish.current_store import check_store_identity
 from archkeel.explorer.query.dispatch import query
-from archkeel.explorer.snapshot.core_explorer_identity import current_identity
-from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
+from archkeel.explorer.snapshot.store import SnapshotIdentity
+from store_fixture import insert_test_location, publish_snapshot
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
 
@@ -43,12 +43,8 @@ def test_source_marks_only_lines_with_omitted_bytes(tmp_path: Path, tail: bytes)
     source.write_bytes(content)
 
     def write(db: sqlite3.Connection) -> None:
-        db.execute("CREATE TABLE analysis(root TEXT,coverage TEXT)")
-        db.execute("INSERT INTO analysis VALUES (?, '{}')", (str(tmp_path),))
-        db.execute("CREATE TABLE location(id TEXT,path TEXT,line INTEGER,digest TEXT)")
-        db.execute(
-            "INSERT INTO location VALUES ('ref', 'source.py', 2, ?)",
-            (hashlib.sha256(content).hexdigest(),),
+        insert_test_location(
+            db, "source.py", 2, hashlib.sha256(content).hexdigest(), ref_id="ref"
         )
 
     path = tmp_path / "snapshot.sqlite"
@@ -106,18 +102,11 @@ def test_discovery_explorer_keeps_observations_without_a_contract(
         assert windows["scoped_coverage"]
         assert query(path, root, "verify", {})["exit_code"] != 0
         with sqlite3.connect(path) as db:
-            frame = json.loads(db.execute("SELECT document FROM frame").fetchone()[0])
-        assert frame["mode"] == "discovery" and frame["outcome"] == "completed"
-        assert "status" not in frame and "rules" not in frame
+            art_kind = db.execute("SELECT artifact_kind FROM snapshot_meta").fetchone()[0]
+            rule_cnt = db.execute("SELECT count(*) FROM rule_verdict").fetchone()[0]
+        assert art_kind == "discovery" and rule_cnt == 0
         assert not (root / "architecture-contract.json").exists()
-        calls = []
-
-        def rescan(target: ProjectRoot):
-            calls.append(True)
-            return scan(target)
-
-        assert publisher.prepare_snapshot(project, binary, rescan, observed=True)[0] != path
-        assert calls == [True]
+        assert publisher.prepare_snapshot(project, binary, observed=True)[0] == path
 
 
 def test_published_windows_keep_rejection_origin_and_evidence(
@@ -127,12 +116,7 @@ def test_published_windows_keep_rejection_origin_and_evidence(
     with materialized(Case("approved-window", "fixtures/Q-approved-window")) as root:
         project = ProjectRoot.of(root, None)
 
-        def scan(target: ProjectRoot):
-            return scan_request.exchange_scan(
-                scan_request.ScanOptions(topology=True, explorer=True), target, release_core, []
-            )
-
-        path, _ = publisher.prepare_snapshot(project, release_core, scan, observed=False)
+        path, _ = publisher.prepare_snapshot(project, release_core, observed=False)
         answer = query(path, root, "windows", {"component": "service"})
         registered = {}
 
@@ -159,16 +143,18 @@ def test_published_windows_keep_rejection_origin_and_evidence(
         assert window["component"]["component_id"] == "service"
         assert window["evidence"][0] in answer["locations"]
         assert answer["scoped_coverage"][0]["gap_ids"] == [window["id"]]
-        current = current_identity(project, release_core)
-        assert query(path, root, "windows", {}, current=current)["freshness"] == "fresh"
+        chk1 = check_store_identity(path, root, release_core)
+        assert chk1 is not None
+        assert query(path, root, "windows", {}, current=chk1.identity())["freshness"] == "fresh"
 
         contract = root / ".archkeel.json"
         data = json.loads(contract.read_text())
         data["declarations"]["window_patterns"][0]["entry_digest"] = "0" * 64
         contract.write_text(json.dumps(data))
-        current = current_identity(project, release_core)
-        assert query(path, root, "windows", {}, current=current)["freshness"] == "stale"
-        path, _ = publisher.prepare_snapshot(project, release_core, scan, observed=False)
+        chk2 = check_store_identity(path, root, release_core)
+        assert chk2 is not None
+        assert query(path, root, "windows", {}, current=chk2.identity())["freshness"] == "stale"
+        path, _ = publisher.prepare_snapshot(project, release_core, observed=False)
         answer = query(path, root, "windows", {"component": "service"})
         (item,) = answer["items"]
         assert item["window"].get("approval") is None
@@ -207,8 +193,9 @@ def test_real_findings_match_shared_mcp_and_http_queries(broken: Scan) -> None:
             running.result(timeout=3)
     [item] = answer["items"]
     with sqlite3.connect(broken.snapshot) as db:
-        frame = json.loads(db.execute("SELECT document FROM frame").fetchone()[0])
-    [expected] = [row for row in frame["verification"]["findings"] if row["rule"] == rule]
+        expected = json.loads(
+            db.execute("SELECT body_json FROM violation WHERE rule=?", (rule,)).fetchone()[0]
+        )
     assert "detail" not in item
     assert item["id"] == expected["id"] and item["id"]
     assert item["evidence"] == expected["evidence"] and item["evidence"]
@@ -222,8 +209,9 @@ def test_real_findings_match_shared_mcp_and_http_queries(broken: Scan) -> None:
 def test_real_cycle_component_filter_matches_mcp_and_http(broken: Scan, endpoint: str) -> None:
     rule = "COMPONENT-NO-CYCLES"
     with sqlite3.connect(broken.snapshot) as db:
-        frame = json.loads(db.execute("SELECT document FROM frame").fetchone()[0])
-    [canonical] = [row for row in frame["verification"]["findings"] if row["rule"] == rule]
+        canonical = json.loads(
+            db.execute("SELECT body_json FROM violation WHERE rule=?", (rule,)).fetchone()[0]
+        )
     all_owners = {step[key] for step in canonical["path"] for key in ("from", "to")}
     assert all_owners and all_owners == set(canonical["members"])
     owners = (
@@ -280,8 +268,11 @@ def test_real_parse_gap_keeps_subjects_and_detail_in_mcp_and_http(
 ) -> None:
     with _scan(release_core, tmp_path / "cache", {ENTITIES: "def broken(:\n"}) as scan:
         with sqlite3.connect(scan.snapshot) as db:
-            frame = json.loads(db.execute("SELECT document FROM frame").fetchone()[0])
-        gap = next(row for row in frame["collection_gaps"] if row.get("detail"))
+            gaps = [
+                json.loads(r[0])
+                for r in db.execute("SELECT body_json FROM collection_gap WHERE body_json IS NOT NULL")
+            ]
+        gap = next(row for row in gaps if row.get("detail"))
         answer = query(scan.snapshot, scan.root, "unknowns", {"kind": gap["kind"]})
         item = next(row for row in answer["items"] if row["fact_id"] == gap["id"])
         assert item["subjects"] == gap["subjects"]

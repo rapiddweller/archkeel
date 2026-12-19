@@ -15,11 +15,10 @@ from contract_tree import node
 from core_support import run
 
 from archkeel.cli import core_only
-from archkeel.exchange import scan as scan_request
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.explorer.publish import prepare as publisher
+from archkeel.explorer.publish.current_store import check_store_identity
 from archkeel.explorer.query.dispatch import query
-from archkeel.explorer.snapshot.core_explorer_identity import current_identity
 
 PROVIDER_TS = "app.src.provider.api_x2e_ts"
 PROVIDER_TSX = "app.src.provider.api_x2e_tsx"
@@ -149,14 +148,11 @@ def _signature_provider_node(module: str, *, include_ctor: bool = False) -> dict
     )
 
 
-def _publish_snapshot(root: Path, core: Path) -> tuple[Path, ProjectRoot]:
+def _publish_snapshot(root: Path, core: Path, cache: Path) -> tuple[Path, ProjectRoot]:
     project_root = ProjectRoot.of(root, None)
-
-    def scan(target: ProjectRoot) -> tuple[bytes, object]:
-        options = scan_request.ScanOptions(topology=True, explorer=True)
-        return scan_request.exchange_scan(options, target, core, [])
-
-    path, _ = publisher.prepare_snapshot(project_root, core, scan, observed=False)
+    path, _ = publisher.prepare_snapshot(
+        project_root, core, observed=False, code_cache=None
+    )
     return path, project_root
 
 
@@ -388,8 +384,10 @@ def test_published_typescript_snapshot_surfaces_symbols_and_findings_in_explorer
         rules=[rule("SIG", "signature_conformity")],
         nodes={"src/provider": _signature_provider_node(PROVIDER_TSX)},
     )
-    snapshot, proj = _publish_snapshot(root, release_core)
-    identity = current_identity(proj, release_core)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    snapshot, _ = _publish_snapshot(root, release_core, tmp_path / "cache")
+    checked = check_store_identity(snapshot, root, release_core)
+    identity = None if checked is None else checked.identity()
 
     def ask(op: str, **args: Any) -> dict[str, Any]:
         return query(snapshot, root, op, args, current=identity)

@@ -17,7 +17,6 @@ from ..query.startup import SnapshotSession
 from ..snapshot.store import SnapshotIdentity
 from .current_store import (
     CurrentStore,
-    StoreState,
     TargetRefused,
     check_store_identity,
     current_store,
@@ -26,7 +25,6 @@ from .current_store import (
 
 __all__ = [
     "CurrentStore",
-    "StoreState",
     "TargetRefused",
     "check_store_identity",
     "current_store",
@@ -46,27 +44,23 @@ def prepare_snapshot(
     lease: ExitStack | None = None,
     startup: SnapshotSession | None = None,
 ) -> tuple[Path, SnapshotIdentity]:
-    """Publish a Rust Base (and optional Code) snapshot and return `(base_path, identity)`."""
-    request: dict[str, object] = {
-        "protocol": SCAN_PROTOCOL,
-        "mode": "discovery" if observed else "verification",
-        "root": str(project.path.resolve()),
-        "config": project.config,
-        "discover_root": project.discover,
-        "explorer": True,
-        "topology": True,
-        "code_index": code_cache is not None,
-    }
-    if system:
-        request["system"] = True
-    if not (project.path / project.config).exists():
-        request["config_optional"] = True
-    base_path, code_path, identity = publish_rust_store(
-        project.path, binary, request, cache=code_cache, lease=lease, startup=startup
+    """Publish or reuse a Rust Base (and optional Code) snapshot via `current_store`."""
+    # Route interactive Studio and rescan through `current_store` so the TTL freshness cache
+    # reflects the newly published snapshot immediately without an extra subprocess check.
+    store = current_store(
+        project,
+        binary,
+        discovery=observed,
+        system=system,
+        code_layer=code_cache is not None,
+        cache=code_cache,
+        cached=False,
+        lease=lease,
+        startup=startup,
     )
-    if code_cache is not None and code_path is not None:
-        return code_path, identity
-    return base_path, identity
+    if code_cache is not None and store.code_path is not None:
+        return store.code_path, store.identity()
+    return store.base_path, store.identity()
 
 
 def prepare_target(

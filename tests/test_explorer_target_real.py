@@ -9,8 +9,8 @@ import os
 import shutil
 import subprocess
 import sys
+import sqlite3
 from contextlib import ExitStack
-from dataclasses import replace
 from pathlib import Path
 from queue import Queue
 from threading import Thread
@@ -19,10 +19,12 @@ from urllib.request import urlopen
 
 import pytest
 
+from archkeel.exchange.core_contract import read_tree
+from archkeel.explorer.publish import current_store
 from archkeel.explorer.publish import prepare as publisher
-from archkeel.explorer.publish import target as core_target
+from archkeel.explorer.publish.current_store import TargetRefused
 from archkeel.explorer.query.dispatch import query
-from archkeel.explorer.snapshot.store import SnapshotIdentity, open_snapshot
+from archkeel.explorer.snapshot.store import open_snapshot
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "fixtures"
@@ -68,10 +70,10 @@ def test_real_target_http(tmp_path: Path, release_core: Path, command: str, name
         assert result["outcome"] == "completed", result
         url = result["url"]
         overview = _response(url, "overview")
-        contract = core_target.read_contract(root, release_core)
+        expected_rev = read_tree(root, release_core)["revision"]
         assert overview["artifact"] == {
             "kind": "target",
-            "contract_revision": contract.revision.digest,
+            "contract_revision": expected_rev,
         }
         parent = overview["items"][0]
         assert parent["id"] == ("component:app" if name == "target-shop" else "component:system")
@@ -164,40 +166,46 @@ def test_real_refusals_do_not_publish(
 
 
 def test_real_revision_and_request_log(tmp_path: Path, release_core: Path, monkeypatch) -> None:
+    import hashlib
+
     root = _copy(tmp_path, "target-shop")
     requests = []
-    exchange = core_target.exchange
+    exchange = current_store.exchange
 
     def logged(binary, command, payload, **kwargs):
         requests.append((command, json.loads(payload)))
         return exchange(binary, command, payload, **kwargs)
 
-    monkeypatch.setattr(core_target, "exchange", logged)
+    monkeypatch.setattr(current_store, "exchange", logged)
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     with ExitStack() as lease:
-        first = core_target.read_contract(root, release_core)
+        first_rev = read_tree(root, release_core)["revision"]
         first_path, _ = publisher.prepare_target(root, lease, release_core)
-        assert query(first_path, root, "overview", {})["artifact"]["contract_revision"] == (
-            first.revision.digest
-        )
+        assert query(first_path, root, "overview", {})["artifact"]["contract_revision"] == first_rev
         with open_snapshot(first_path) as db:
-            files = json.loads(db.execute("SELECT files FROM contract_revision").fetchone()[0])
-        assert files == first.revision.files
+            files = json.loads(db.execute("SELECT files_json FROM contract_revision").fetchone()[0])
+        expected_files = {
+            p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in root.rglob(".archkeel.json")
+        }
+        assert files == expected_files
         file = root / "model/.archkeel.json"
         node = json.loads(file.read_text())
         node["responsibilities"].append("Name the order.")
         file.write_text(json.dumps(node))
-        second = core_target.read_contract(root, release_core)
+        second_rev = read_tree(root, release_core)["revision"]
         second_path, _ = publisher.prepare_target(root, lease, release_core)
-        assert query(second_path, root, "overview", {})["artifact"]["contract_revision"] == (
-            second.revision.digest
+        assert (
+            query(second_path, root, "overview", {})["artifact"]["contract_revision"] == second_rev
         )
-        assert first.revision.digest != second.revision.digest
-    assert [request["mode"] for _, request in requests] == ["contract_v2"] * 4
+        assert first_rev != second_rev
+    assert [request["mode"] for _, request in requests] == ["contract_v2"] * 2
 
 
 @pytest.mark.parametrize("invalid", ["entities", "member_provenance"])
-def test_real_core_refuses_invalid_uml(tmp_path: Path, release_core: Path, invalid: str) -> None:
+def test_real_core_refuses_invalid_uml(
+    tmp_path: Path, release_core: Path, invalid: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
     root = _copy(tmp_path, "target-uml")
     path = root / ".archkeel.json"
     node = json.loads(path.read_text())
@@ -208,24 +216,31 @@ def test_real_core_refuses_invalid_uml(tmp_path: Path, release_core: Path, inval
         member = next(item for item in uml["entities"] if item["id"] == "accept")
         member.pop("provenance")
     path.write_text(json.dumps(node))
-    with pytest.raises(core_target.TargetRefused):
-        core_target.read_contract(root, release_core)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    with pytest.raises(TargetRefused), ExitStack() as lease:
+        publisher.prepare_target(root, lease, release_core)
 
 
 @pytest.mark.parametrize("with_nodes", [True, False])
 def test_owner_target_publishes_the_scoped_node(
-    tmp_path: Path, release_core: Path, with_nodes: bool
+    tmp_path: Path, release_core: Path, with_nodes: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = _copy(tmp_path, "archkeel-target")
-    contract = core_target.read_contract(root, release_core)
+    expected_rev = read_tree(root, release_core)["revision"]
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    with ExitStack() as lease:
+        published, _ = publisher.prepare_target(root, lease, release_core)
+        snapshot = tmp_path / "target.sqlite3"
+        shutil.copy2(published, snapshot)
     if not with_nodes:
-        contract = replace(contract, documents=None)
-    snapshot = tmp_path / "target.sqlite"
-    core_target.publish_target(snapshot, root, SnapshotIdentity("rev", "policy", "tree"), contract)
+        with sqlite3.connect(snapshot) as db:
+            db.execute("DELETE FROM declared_document")
+            db.execute("UPDATE element SET body=json_remove(body,'$.contract_path')")
+            db.commit()
 
     parent = {"parent": "component:model"}
     overview = query(snapshot, root, "overview", parent)
-    assert overview["artifact"]["contract_revision"] == contract.revision.digest
+    assert overview["artifact"]["contract_revision"] == expected_rev
     pair = {"contract_path", "contract_document"}
     assert pair.isdisjoint(query(snapshot, root, "overview", {}))
     assert pair.isdisjoint(query(snapshot, root, "overview", {"parent": "component:missing"}))
