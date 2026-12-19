@@ -4,7 +4,7 @@
 
 //! Join typed topology projections before a system is published.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::edge_rows::Edge;
 use crate::topology::declared::{DeclaredLayerOrder, Require};
@@ -30,14 +30,14 @@ pub struct Topology {
     pub(super) layers: Vec<DeclaredLayerOrder>,
 }
 
-#[derive(Serialize, serde::Deserialize, ::schemars::JsonSchema)]
+#[derive(Serialize, Deserialize, ::schemars::JsonSchema)]
 pub(crate) struct TargetEvidence {
     pub(crate) id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) part: Option<String>,
 }
 
-#[derive(Serialize, serde::Deserialize, ::schemars::JsonSchema)]
+#[derive(Serialize, Deserialize, ::schemars::JsonSchema)]
 pub(crate) struct TargetHold {
     pub(crate) fact_id: String,
     pub(crate) source: String,
@@ -48,7 +48,7 @@ pub(crate) struct TargetHold {
     pub(crate) evidence_truncated: bool,
 }
 
-#[derive(Serialize, serde::Deserialize, ::schemars::JsonSchema)]
+#[derive(Serialize, Deserialize, ::schemars::JsonSchema)]
 pub(crate) struct TargetHolds {
     pub(crate) items: Vec<TargetHold>,
     pub(crate) total: usize,
