@@ -158,6 +158,30 @@ def _call_db(schemas):
     return db
 
 
+@pytest.mark.parametrize("layer", ["base", "code"])
+@pytest.mark.parametrize("names", [("app.test", "app.run"), (None, None)])
+def test_call_paths_keep_names_from_relation_columns(native_schemas, layer: str, names) -> None:
+    db = _gap_snapshot(native_schemas, 4)
+    db.execute(
+        "UPDATE relation SET source_name=?, target_name=?, body=? WHERE id='test-run'",
+        (*names, json.dumps({"source_name": "stale", "target_name": "stale"})),
+    )
+    if layer == "code":
+        db.execute("INSERT INTO code.code_relation SELECT * FROM relation WHERE id='test-run'")
+        db.execute(
+            "INSERT INTO code.code_relation_evidence SELECT * FROM relation_evidence "
+            "WHERE relation_id='test-run'"
+        )
+        db.execute("INSERT INTO code.code_superseded_relation(id) VALUES ('test-run')")
+    answer = paths(db, changes=[ChangedLines("main.py", ((3, 3),))], tests_only=True)
+    (caller,) = answer["items"]
+    (step,) = caller["calls"]
+    assert (step["caller_name"], step["callee_name"]) == names
+    assert (step["caller"], step["callee"], step["resolution"]) == ("test", "run", "resolved")
+    assert step["locations"]
+    db.close()
+
+
 def _gap_snapshot(schemas, span, neighbour=None):
     db = _call_db(schemas)
     db.execute(

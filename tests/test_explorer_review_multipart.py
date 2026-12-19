@@ -11,17 +11,14 @@ import pytest
 from archkeel.explorer.review.sites import _collect_sites
 
 
-def test_qualified_sites_use_only_unique_owners() -> None:
+def test_qualified_sites_use_only_unique_owners(native_schema: str) -> None:
     db = sqlite3.connect(":memory:")
-    db.executescript(
-        "CREATE TABLE element(id TEXT,name TEXT,kind TEXT,parent TEXT,body TEXT);"
-        "CREATE TABLE relation(id TEXT,source TEXT,target TEXT,kind TEXT,body TEXT);"
-    )
+    db.executescript(native_schema)
 
     def element(key, name, kind, parent, path="", part=None):
         db.execute(
-            "INSERT INTO element VALUES (?,?,?,?,?)",
-            (key, name, kind, parent, json.dumps({"path": path, "part": part})),
+            "INSERT INTO element(id,name,kind,parent,path,part,body) VALUES (?,?,?,?,?,?,?)",
+            (key, name, kind, parent, path or None, part, json.dumps({"path": path, "part": part})),
         )
 
     element("component:a", "a", "component", "system")
@@ -32,7 +29,7 @@ def test_qualified_sites_use_only_unique_owners() -> None:
     element("part:b", "b.mod", "module", "system", "b.rs", "native")
     body = {"source_module": "a.mod", "target_module": "b.mod", "symbol": "f", "evidence_ids": []}
     db.execute(
-        "INSERT INTO relation VALUES (?,?,?,?,?)",
+        "INSERT INTO relation(id,source,target,kind,body) VALUES (?,?,?,?,?)",
         ("site", "part:a", "part:b", "import_site", json.dumps(body)),
     )
     names = {"component:a": "a", "component:b": "b"}
@@ -47,12 +44,11 @@ def test_qualified_sites_use_only_unique_owners() -> None:
 
 
 @pytest.mark.parametrize("second_owner", ["c", "system"])
-def test_unresolved_same_name_does_not_choose_an_arbitrary_owner(second_owner: str) -> None:
+def test_unresolved_same_name_does_not_choose_an_arbitrary_owner(
+    second_owner: str, native_schema: str
+) -> None:
     db = sqlite3.connect(":memory:")
-    db.executescript(
-        "CREATE TABLE element(id TEXT,name TEXT,kind TEXT,parent TEXT,body TEXT);"
-        "CREATE TABLE relation(id TEXT,source TEXT,target TEXT,kind TEXT,body TEXT);"
-    )
+    db.executescript(native_schema)
     for row in [
         ("a", "a", "component", "system"),
         ("b", "b", "component", "system"),
@@ -61,10 +57,10 @@ def test_unresolved_same_name_does_not_choose_an_arbitrary_owner(second_owner: s
         ("b-shared", "shared", "module", "b"),
         ("c-shared", "shared", "module", second_owner),
     ]:
-        db.execute("INSERT INTO element VALUES (?,?,?,?,?)", (*row, "{}"))
+        db.execute("INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,?,?,?)", (*row, "{}"))
     body = {"source_module": "source", "target_module": "shared", "evidence_ids": []}
     db.execute(
-        "INSERT INTO relation VALUES (?,?,?,?,?)",
+        "INSERT INTO relation(id,source,target,kind,body) VALUES (?,?,?,?,?)",
         ("site", "source", None, "call", json.dumps(body)),
     )
     names = {"a": "a", "b": "b", "c": "c"}

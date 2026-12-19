@@ -163,6 +163,9 @@ def test_studio_http_request_counts_and_verification_projection_cache(
     def count(endpoint: str) -> int:
         return sum(1 for path, _ in requests if path == endpoint)
 
+    (root / "archkeel.toml").write_text(
+        "[scan]\nlanguage = 'python'\nroots = ['src']\nnamespace = 'src'\n", encoding="utf-8"
+    )
     (root / "README.md").write_text("# Doc\n", encoding="utf-8")
     (root / "src" / "comp_a").mkdir(parents=True)
     (root / "src" / "comp_b").mkdir(parents=True)
@@ -237,17 +240,27 @@ def test_studio_http_request_counts_and_verification_projection_cache(
                 page.wait("document.querySelector('main.studio-main')?.hidden === false", 15)
                 assert count("/api/v1/verification") == 1, requests
 
-                # Open Verification panel and switch filters: +0 verification requests.
+                # Opening the panel loads any pages needed to complete the rule list.
+                with open_snapshot(path) as db:
+                    rules = db.execute("SELECT COUNT(*) FROM rule_verdict").fetchone()[0]
                 page.evaluate("document.getElementById('studio-more').open = true")
                 page.evaluate("document.getElementById('verification').open = true")
                 page.wait("document.querySelectorAll('#verification-findings li').length > 0", 15)
+                page.wait(
+                    f"document.querySelectorAll('#verification-rules > li').length === {rules}", 15
+                )
+                pages = [
+                    params for endpoint, params in requests if endpoint == "/api/v1/verification"
+                ]
+                assert all("cursor=" in params for params in pages[1:])
+                assert len(set(pages)) == len(pages)
                 for verdict_filter in ("UNKNOWN", "FAIL", ""):
                     page.evaluate(
                         "(() => { const s = document.getElementById('verification-verdict');"
                         f" s.value = {json.dumps(verdict_filter)};"
                         " s.dispatchEvent(new Event('change', { bubbles: true })); })()"
                     )
-                assert count("/api/v1/verification") == 1, requests
+                assert count("/api/v1/verification") == len(pages), requests
 
                 # A focus event never triggers /api/v1/contract revision polling.
                 page.evaluate("window.dispatchEvent(new Event('focus'))")
@@ -293,7 +306,7 @@ def test_studio_http_request_counts_and_verification_projection_cache(
                 page.evaluate("document.getElementById('studio-tab-inspector').click()")
                 assert count("/api/v1/relations") == relations_before, requests
                 assert count("/api/v1/contract") == 1, requests
-                assert count("/api/v1/verification") == 1, requests
+                assert count("/api/v1/verification") == len(pages), requests
 
                 # Paginate verification ("More rows"): +1 HTTP request, +0 full frame parses!
                 before_findings = page.evaluate(
@@ -306,7 +319,7 @@ def test_studio_http_request_counts_and_verification_projection_cache(
                     f" > {before_findings}",
                     15,
                 )
-                assert count("/api/v1/verification") == 2, requests
+                assert count("/api/v1/verification") == len(pages) + 1, requests
                 assert frame_loads == 1, (
                     f"expected 0 frame re-parses on paginate, got {frame_loads}"
                 )

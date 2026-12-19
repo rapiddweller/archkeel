@@ -411,6 +411,26 @@ def test_basis_and_impact_keep_distinct_links_and_scope(tmp_path: Path, native_s
         read(rule="S", cursor=first["next_cursor"])
 
 
+def test_window_patterns_keep_counts_by_rule(tmp_path: Path, native_schema: str) -> None:
+    path = tmp_path / "patterns.sqlite"
+    with sqlite3.connect(path) as db:
+        _store(db, native_schema, kind="verification", root=tmp_path)
+        db.executemany(
+            "INSERT INTO window_pattern(rule,seq,pattern_id,body_json) VALUES (?,0,'site',?)",
+            [
+                (rule, json.dumps({"accepted": {"count": count}, "expected": 3}))
+                for rule, count in [("A", 1), ("B", 2)]
+            ],
+        )
+    answer = query(
+        path, tmp_path, "engineering_review", {"view": "contract", "declaration": "site"}
+    )
+    assert {(item["rule"], item["accepted"], item["expected"]) for item in answer["items"]} == {
+        ("A", 1, 3),
+        ("B", 2, 3),
+    }
+
+
 def test_ambiguous_gap_does_not_claim_a_reason() -> None:
     from archkeel.explorer.review.contract_basis import _links
 

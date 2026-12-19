@@ -412,11 +412,16 @@ def test_component_uses_its_own_card_to_reach_files_and_declarations(
         page.evaluate(f"{owner}.click()")
         page.wait("document.querySelectorAll('.react-flow__edge').length === 2", timeout=8)
         assert page.evaluate(
-            "[...document.querySelectorAll('.react-flow__node')].map(n => n.dataset.id).sort()"
+            "[...document.querySelectorAll('.react-flow__node')]"
+            ".filter(n => n.querySelector('.ak-wb-card[data-kind=component]'))"
+            ".map(n => n.dataset.id).sort()"
         ) == ["component:catalog", "component:shop", "component:web"]
         page.evaluate(f"{owner}.click()")
+        files = "document.querySelector('.ak-levels button:last-child')"
+        page.wait(f"!!{files}", timeout=10)
+        page.evaluate(f"{files}.click()")
         module = "document.querySelector('[data-kind=module] .ak-wb-card-button')"
-        page.wait(f"!!{module}")
+        page.wait(f"!!{module}", timeout=10)
         assert "order.py" in page.evaluate(f"{module}.innerText")
         page.evaluate(f"{module}.click()")
         for kind, declaration in [("enum", "class Status(Enum):"), ("constant", "LIMIT = 3")]:

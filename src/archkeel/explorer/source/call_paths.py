@@ -182,20 +182,35 @@ def _test_candidates(db: sqlite3.Connection, starts: list[str], focused: bool) -
 
 
 def _steps(db: sqlite3.Connection, symbol: str, inbound: bool) -> Iterator[Row]:
+    column = "target" if inbound else "source"
     statement = (
         f"WITH {call_evidence.ALL_RELATIONS_CTE} "
-        "SELECT id, source, target, kind, part, resolution, fact_id, body "
-        "FROM all_rel WHERE target=? AND kind='call' ORDER BY id"
-        if inbound
-        else f"WITH {call_evidence.ALL_RELATIONS_CTE} "
-        "SELECT id, source, target, kind, part, resolution, fact_id, body "
-        "FROM all_rel WHERE source=? AND kind='call' ORDER BY id"
+        "SELECT id, source, target, kind, part, resolution, fact_id, "
+        "source_name, target_name, body "
+        f"FROM all_rel WHERE {column}=? AND kind='call' ORDER BY id"
     )
     rows = db.execute(statement, (symbol,)).fetchall()
     ev_by_rel = call_evidence.code_relation_evidence(db, [str(r[0]) for r in rows])
-    for rel_id, source, target, kind, part, resolution, fact_id, raw in rows:
+    for (
+        rel_id,
+        source,
+        target,
+        kind,
+        part,
+        resolution,
+        fact_id,
+        source_name,
+        target_name,
+        raw,
+    ) in rows:
         body = record_object(json.loads(raw)) if raw else {}
-        body.update(id=str(rel_id), source=str(source), kind=str(kind))
+        body.update(
+            id=str(rel_id),
+            source=str(source),
+            kind=str(kind),
+            source_name=source_name,
+            target_name=target_name,
+        )
         if target is not None:
             body["target"] = str(target)
         if part is not None:
