@@ -15,6 +15,10 @@ ci-core-check: gate typescript-compiler-check studio-ui-check
 full-test: TEST_WORKERS = 4
 full-test: core test
 
+# Only core scans measure inputs with the runner test binary. An empty AREA runs all tests.
+ifeq ($(or $(AREA),core scans),core scans)
+test: runner-tests
+endif
 test: core
 	ARCHKEEL_REQUIRE_PREBUILT=1 $(UV) run --locked $(PYTEST_EXTRA) python -m pytest -n $(TEST_WORKERS) --dist=loadgroup --max-worker-restart=0 \
 		-q --tb=short -rfEs --durations=20 --junitxml=test-artifacts/pytest/results.xml \
