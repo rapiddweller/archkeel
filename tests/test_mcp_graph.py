@@ -4,6 +4,7 @@
 
 import asyncio
 import hashlib
+import json
 import sqlite3
 from collections.abc import Iterator
 from contextlib import closing
@@ -11,18 +12,20 @@ from pathlib import Path
 
 import pytest
 from mcp_support import PYTHON_LOGIC, client_for, python_project
-from store_fixture import populate
 
 from archkeel.explorer.code.graph import graph_schema, query_graph
+from archkeel.explorer.records.locations import location_reference
 from archkeel.explorer.source.compare import compare
 
 pytest.importorskip("antlr4_cypher")
 
 
 @pytest.fixture(params=[["other"]])
-def graph(tmp_path: Path, request: pytest.FixtureRequest) -> Iterator[sqlite3.Connection]:
+def graph(
+    tmp_path: Path, request: pytest.FixtureRequest, native_schemas: tuple[str, str]
+) -> Iterator[sqlite3.Connection]:
     """Two calls to the same helper, an open call and a cycle with a private test."""
-    symbols = ["test_parse", "helper", "parse_integer", "other"]
+    names = ["test_parse", "helper", "parse_integer", "other"]
     calls = [
         ("test_parse", "helper"),
         ("helper", "parse_integer"),
@@ -30,61 +33,114 @@ def graph(tmp_path: Path, request: pytest.FixtureRequest) -> Iterator[sqlite3.Co
         ("parse_integer", "helper"),
         ("other", None),
     ]
-    evidence = request.param
-    topology = {
-        "observed_only": True,
-        "code_index": True,
-        "version": 1,
-        "components": [],
-        "modules": [],
-        "edges": [],
-        "explorer": [
-            {
+    data = b"test_parse\nhelper\nparse_integer\nother\n"
+    (tmp_path / "lib.ts").write_bytes(data)
+    digest = hashlib.sha256(data).hexdigest()
+    with closing(sqlite3.connect(":memory:")) as db:
+        db.executescript(native_schemas[0])
+        with sqlite3.connect(":memory:") as code:
+            code.executescript(native_schemas[1])
+            db.execute("ATTACH ':memory:' AS code")
+            db.deserialize(code.serialize(), name="code")
+        db.execute("INSERT INTO code.code_coverage VALUES (1,1,1,0,1,NULL)")
+        db.execute("INSERT INTO coverage_part(part,language) VALUES ('demo','typescript')")
+        db.execute("INSERT INTO source_file(file_id,path,digest) VALUES (1,'lib.ts',?)", (digest,))
+        for index, _name in enumerate(names, 1):
+            db.execute(
+                "INSERT INTO location VALUES (?,?,?,?,?,?)",
+                (index, location_reference("lib.ts", index), 1, index, index, None),
+            )
+        module = 'module@["demo","lib"]'
+        db.execute(
+            "INSERT INTO element(id,name,kind,parent,part,language,path,source_loc_id,"
+            "ownership,body) VALUES (?,?,'module','system','demo','typescript','lib.ts',1,"
+            "'unknown',?)",
+            (
+                module,
+                "lib",
+                json.dumps(
+                    {
+                        "path": "lib.ts",
+                        "part": "demo",
+                        "language": "typescript",
+                        "ownership": "unknown",
+                    }
+                ),
+            ),
+        )
+        for index, name in enumerate(names, 1):
+            key = f'definition@["demo","{name}"]'
+            loc = index if name != "other" or len(request.param) == 1 else None
+            body = {
+                "module": "lib",
+                "is_test": name == "test_parse",
+                "fact_id": name,
+                "display_name": name,
                 "language": "typescript",
                 "part": "demo",
-                "files": [{"path": "lib.ts", "module": "lib"}],
-                "symbols": [
-                    {
-                        "kind": "method" if name == "parse_integer" else "function",
-                        "module": "lib",
-                        "id": name,
-                        "qualified_name": f"lib.{name}",
-                        "is_test": name == "test_parse",
-                        "evidence_ids": evidence if name == "other" else [name],
-                    }
-                    for name in symbols
-                ],
-                "calls": [
-                    {
-                        "id": str(i),
-                        "source_definition_id": src,
-                        "target_definition_id": dst,
-                        "targets": [dst] if dst else [],
-                        "status": "partially_resolved" if dst else "unknown",
-                        "expression": dst or "dynamic",
-                        "evidence_ids": [src],
-                    }
-                    for i, (src, dst) in enumerate(calls)
-                ],
             }
-        ],
-        "locations": {
-            name: {"path": "lib.ts", "line": i, "end_line": i} for i, name in enumerate(symbols, 1)
-        },
-        "collection_gaps": [
-            {
-                "id": "open",
-                "part": "demo",
-                "kind": "unresolved",
-                "reason": "dynamic",
-                "evidence": ["other"],
+            db.execute(
+                "INSERT INTO element(id,name,kind,parent,part,language,fact_id,"
+                "source_loc_id,is_test,body) VALUES (?,?,?,?,'demo','typescript',?,?,?,?)",
+                (
+                    key,
+                    f"lib.{name}",
+                    "method" if name == "parse_integer" else "function",
+                    module,
+                    name,
+                    loc,
+                    int(name == "test_parse"),
+                    json.dumps(body),
+                ),
+            )
+            if loc is not None:
+                db.execute(
+                    "INSERT INTO code.code_body VALUES (?,?)",
+                    (key, hashlib.sha256((name + "\n").encode()).hexdigest()),
+                )
+        for index, (source, target) in enumerate(calls):
+            key = f'relation:call:["demo","{index}"]'
+            source_id = f'definition@["demo","{source}"]'
+            target_id = f'definition@["demo","{target}"]' if target else None
+            loc = names.index(source) + 1
+            resolution = "source_candidate" if target else "unknown"
+            body = {
+                "expression": target or "dynamic",
+                "status": resolution,
+                "binding": {"kind": "compiler_signature"} if target else None,
             }
-        ],
-    }
-    with closing(sqlite3.connect(":memory:", uri=True)) as db:
-        data = b"test_parse\nhelper\nparse_integer\nother\n"
-        (tmp_path / "lib.ts").write_bytes(data)
-        populate(db, topology, tmp_path, file_digests={"lib.ts": hashlib.sha256(data).hexdigest()})
+            db.execute(
+                "INSERT INTO relation(id,source,target,kind,part,resolution,fact_id,"
+                "loc_id,evidence_count,body) VALUES (?,?,?,'call','demo',?,?,?,1,?)",
+                (key, source_id, target_id, resolution, str(index), loc, json.dumps(body)),
+            )
+            db.execute(
+                "INSERT INTO relation_evidence VALUES (?,0,?,NULL,'demo',?)", (key, loc, source)
+            )
+        db.execute(
+            "INSERT INTO code.code_file(path,part,language,digest,status,reason,"
+            "definitions,tests,calls,unlinked_calls) "
+            "VALUES ('lib.ts','demo','typescript',?,'partial','collection_gap',4,1,5,1)",
+            (digest,),
+        )
+        db.execute(
+            "INSERT INTO code.code_file_gap(seq,path,part,kind,reason,line,end_line,"
+            "evidence_id,body) VALUES (0,'lib.ts','demo','unresolved','dynamic',4,4,'other',?)",
+            (
+                json.dumps(
+                    {
+                        "id": "open",
+                        "part": "demo",
+                        "kind": "unresolved",
+                        "reason": "dynamic",
+                        "evidence": "other",
+                        "path": "lib.ts",
+                        "line": 4,
+                        "end_line": 4,
+                    }
+                ),
+            ),
+        )
         yield db
 
 
@@ -278,7 +334,7 @@ def test_missing_or_multiple_declarations_are_uncomparable(graph: sqlite3.Connec
 
 def test_unavailable_body_is_not_a_match(graph: sqlite3.Connection) -> None:
     graph.execute(
-        "DELETE FROM code_body WHERE id IN (SELECT id FROM element WHERE name='lib.helper')"
+        "DELETE FROM code.code_body WHERE id IN (SELECT id FROM element WHERE name='lib.helper')"
     )
     result = compare(graph, graph, ["node"], [])
     (item,) = result["items"]

@@ -8,34 +8,32 @@ import sqlite3
 from pathlib import Path
 
 import pytest
-from store_fixture import populate, publish_snapshot
+from test_explorer_identity import _store
 
 from archkeel.exchange.native_scan import SCAN_PROTOCOL
 from archkeel.explorer.publish import current_store
 from archkeel.explorer.query.dispatch import query
-from archkeel.explorer.records.rows import ContractRevision
-from archkeel.explorer.snapshot.store import SnapshotIdentity, open_snapshot
+from archkeel.explorer.snapshot.store import open_snapshot
 from archkeel.explorer.stories import agent as explorer_agent
 from archkeel.explorer.stories.library import list_stories
-from archkeel.explorer.verification.finding import VerdictRows
 
 
-def test_target_queries_keep_declarations_without_verification(tmp_path: Path) -> None:
+def test_target_queries_keep_declarations_without_verification(
+    tmp_path: Path, native_schema: str
+) -> None:
     path = tmp_path / "target.sqlite"
-    revision = ContractRevision("digest", {".archkeel.json": "file-digest"})
-    topology = {
-        "version": 1,
-        "components": [{"id": "shop", "name": "Shop", "parent": None, "is_planned": True}],
-        "modules": [],
-        "edges": [],
-    }
-
-    def build(db: sqlite3.Connection) -> None:
-        populate(db, topology, tmp_path, contract_revision=revision)
-
-    publish_snapshot(
-        path, SnapshotIdentity("rev", "cache-policy", "source"), build, "not collected"
-    )
+    with sqlite3.connect(path) as db:
+        _store(db, native_schema, kind="target", revision="digest", root=tmp_path)
+        db.execute(
+            "INSERT INTO contract_revision(digest, files_json, rules_json, declarations_json) "
+            "VALUES ('digest', ?, '[]', '{}')",
+            (json.dumps({".archkeel.json": "file-digest"}),),
+        )
+        db.execute(
+            "INSERT INTO element(id,name,kind,parent,body) "
+            "VALUES ('component:shop','Shop','component','system',?)",
+            (json.dumps({"is_planned": True}),),
+        )
     overview = query(path, tmp_path, "overview", {})
     assert overview["artifact"] == {"kind": "target", "contract_revision": "digest"}
     assert overview["items"][0]["is_planned"] is True
@@ -81,22 +79,17 @@ def test_target_queries_keep_declarations_without_verification(tmp_path: Path) -
 
 
 @pytest.mark.parametrize("verified", [False, True])
-def test_scanned_artifacts_keep_measured_counts(tmp_path: Path, verified: bool) -> None:
+def test_scanned_artifacts_keep_measured_counts(
+    tmp_path: Path, verified: bool, native_schema: str
+) -> None:
     path = tmp_path / "scanned.sqlite"
-    topology = {
-        "version": 1,
-        "components": [{"id": "shop", "name": "Shop", "parent": None, "planned": True}],
-        "modules": [],
-        "edges": [],
-    }
-    verdict = VerdictRows("PASS", 0, 0, 0, None, {}, (), (), {}) if verified else None
-    publish_snapshot(
-        path,
-        SnapshotIdentity("rev", "policy", "source"),
-        lambda db: populate(db, topology | {"observed_only": not verified}, tmp_path, verdict),
-        "complete",
-        discovery=not verified,
-    )
+    with sqlite3.connect(path) as db:
+        _store(db, native_schema, kind="verification" if verified else "discovery", root=tmp_path)
+        db.execute(
+            "INSERT INTO element(id,name,kind,parent,body) "
+            "VALUES ('component:shop','Shop','component','system',?)",
+            (json.dumps({"planned": True}),),
+        )
     item = query(path, tmp_path, "map", {})["items"][0]
     assert item["planned"] is True
     assert (item["module_count"], item["recorded_calls"], item["unresolved_calls"]) == (0, 0, 0)
@@ -112,7 +105,6 @@ def test_contract_exchange_and_projection_do_not_scan(
     root_doc = {
         "schema": "archkeel-contract-6",
         "id": "shop",
-        "name": "Shop",
         "responsibilities": ["Sell goods"],
         "forbidden_responsibilities": [],
         "decided_by": "architect",
@@ -126,7 +118,7 @@ def test_contract_exchange_and_projection_do_not_scan(
             {
                 "component": "cart",
                 "rationale": "Use cart",
-                "through": [],
+                "through": ["api.add"],
                 "decided_by": "architect",
             }
         ],
@@ -144,25 +136,23 @@ def test_contract_exchange_and_projection_do_not_scan(
             "premises": [
                 {
                     "id": "p",
-                    "name": "conditional",
-                    "statement": "Conditional premise.",
-                    "decided_by": "architect",
+                    "name": "standard_library_unchanged",
+                    "rationale": "The project does not patch the standard library.",
+                    "provenance": ["README.md"],
                 }
             ],
-            "window_patterns": [
-                {
-                    "id": "wp-1",
-                    "window_kind": "python_import_system",
-                    "rationale": "Known pattern.",
-                    "decided_by": "architect",
-                }
-            ],
+            "window_patterns": json.loads(
+                (
+                    Path(__file__).parents[1] / "fixtures/Q-approved-window/.archkeel.json"
+                ).read_text()
+            )["declarations"]["window_patterns"],
         },
     }
     cart_doc = {
         "schema": "archkeel-contract-6",
         "id": "cart",
         "responsibilities": ["Hold cart items"],
+        "provides": [{"id": "api", "operations": [{"name": "add", "binding": "cart:add"}]}],
     }
     (root / ".archkeel.json").write_text(json.dumps(root_doc), encoding="utf-8")
     (root / "cart" / ".archkeel.json").write_text(json.dumps(cart_doc), encoding="utf-8")
@@ -199,12 +189,16 @@ def test_contract_exchange_and_projection_do_not_scan(
             "cart/.archkeel.json": cart_sha,
         }
     shop = overview["items"][0]
-    assert shop["is_planned"] and shop["planned"] == ["shop:open"]
+    # Only the operation is planned. The component already exists.
+    assert shop["is_planned"] is False
+    assert shop["planned"] == ["shop:open"]
     assert shop["decided_by"] == "architect"
     assert overview["declared_rules"][0]["id"] == "layers"
-    assert overview["declarations"]["premises"] == [{"id": "p", "name": "conditional"}]
+    assert overview["declarations"]["premises"] == [
+        {"id": "p", "name": "standard_library_unchanged"}
+    ]
     assert overview["declarations"]["window_patterns"] == 1
-    assert query(path, root, "map", {})["items"][0]["is_planned"] is True
+    assert query(path, root, "map", {})["items"][0]["is_planned"] is False
     relation = query(path, root, "relations", {"element": shop["id"]})["items"][0]
     assert relation["origin"] == "declared"
     assert relation["decided_by"] == "architect"
