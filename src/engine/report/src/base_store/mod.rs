@@ -79,6 +79,7 @@ pub(crate) fn build_verification_tables(
     context: &BaseStoreContext,
 ) -> Result<BaseTables, String> {
     let mut topology = build_verification_topology(doc, context)?;
+    let holds = coverage_rows::take_target_holds(&mut topology).map_err(|e| e.to_string())?;
     let mut tables = BaseTables::default();
     let mut extra_site_digests: BTreeMap<String, String> = BTreeMap::new();
     let mut site_paths: Vec<(String, i64)> = Vec::new();
@@ -86,6 +87,7 @@ pub(crate) fn build_verification_tables(
     populate_verdict_and_findings(
         doc,
         &topology,
+        holds.as_ref(),
         &mut tables,
         &mut extra_site_digests,
         &mut site_paths,
@@ -113,6 +115,9 @@ pub(crate) fn build_verification_tables(
     let mut index = LocationIndex::new(context.file_digests.clone());
     for (p, d) in &extra_site_digests {
         index.record_assessed_digest(p, d);
+    }
+    if let Some(holds) = holds {
+        coverage_rows::populate_topology_target_holds(doc, &holds, &mut tables, &mut index)?;
     }
     if let Some(locs) = doc.get("locations").and_then(Value::as_object) {
         register_access_locations(&tables.access_conformance, locs, &mut index);

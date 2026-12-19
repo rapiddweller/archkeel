@@ -13,7 +13,7 @@ import pytest
 from explorer_support import BrowserError, browser
 from test_explorer_verdict import Scan, _rows, _synthetic
 from test_explorer_verification import _verification_payload, _with_verification_rows
-from test_topology_target_holds import hold
+from test_topology_target_holds import frame, hold
 
 from archkeel.explorer.http.server import _ExplorerServer
 from archkeel.explorer.records.locations import location_reference
@@ -29,8 +29,15 @@ def _holds_snapshot(tmp_path: Path, native_schema: str) -> Scan:
     ref = location_reference("a.py", 4)
     places = {"safe": {"path": "a.py", "line": 4}, "unindexed": {"path": "a.py", "line": 1}}
     items = [safe, hold("one", "one"), hold("two", "two"), unindexed]
+    topology = frame(items)["topology"]
+    assert isinstance(topology, dict)
     with sqlite3.connect(scan.snapshot) as db:
-        db.execute("UPDATE verification_summary SET truncated=0")
+        db.execute(
+            "UPDATE verification_summary SET complete=0,truncated=1,total=NULL,"
+            "verdict_view_json=json_set(verdict_view_json,'$.topology_total',json(?),"
+            "'$.target_holds',json(?))",
+            (json.dumps(topology["total"]), json.dumps({"total": len(items), "truncated": False})),
+        )
         db.executemany(
             "INSERT INTO topology_target_hold(seq,fact_id,source,part,evidence_total,"
             "evidence_truncated,evidence_json) VALUES (?,?,?,?,?,?,?)",
@@ -69,6 +76,7 @@ def test_paged_target_holds_keep_occurrences_and_link_only_qualified_indexed_sit
     assert first["verification"]["status"] == "FAIL"
     assert first["verification"]["counts"]["UNKNOWN"] == 0
     assert "target_holds" not in first["verification"]
+    assert "target_holds" not in scan.ask("verdict")
     assert first["target_holds"]["total"] == 4 and first["target_holds"]["truncated"] is False
     found = list(first["target_holds"]["items"])
     cursor = first["next_cursor"]
@@ -96,8 +104,29 @@ def test_paged_target_holds_keep_occurrences_and_link_only_qualified_indexed_sit
     )
     with sqlite3.connect(scan.snapshot) as db:
         db.execute("DELETE FROM topology_target_hold")
+        db.execute(
+            "UPDATE verification_summary SET "
+            "verdict_view_json=json_remove(verdict_view_json,'$.target_holds')"
+        )
     legacy = scan.ask("verification", limit=1)
     assert "target_holds" not in legacy and legacy["verification"] == first["verification"]
+
+
+@pytest.mark.parametrize("delivered", [0, 1])
+def test_target_hold_limits_are_independent_of_topology_limits(
+    tmp_path: Path, native_schema: str, delivered: int
+) -> None:
+    scan = _holds_snapshot(tmp_path, native_schema)
+    with sqlite3.connect(scan.snapshot) as db:
+        db.execute("DELETE FROM topology_target_hold WHERE seq >= ?", (delivered,))
+        db.execute(
+            "UPDATE verification_summary SET truncated=0,"
+            "verdict_view_json=json_set(verdict_view_json,'$.target_holds',json(?))",
+            (json.dumps({"total": 7, "truncated": True}),),
+        )
+    page = scan.ask("verification")["target_holds"]
+    assert page["total"] == 7 and page["truncated"] is True
+    assert len(page["items"]) == delivered
 
 
 @pytest.mark.usefixtures("studio_assets")

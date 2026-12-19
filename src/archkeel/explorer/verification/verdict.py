@@ -183,6 +183,7 @@ def _presentation(db: sqlite3.Connection, status: str) -> Row:
         view: Row = json.loads(str(row[0]))
         view.pop("published", None)
         view.pop("topology_total", None)
+        view.pop("target_holds", None)
         return view | {"status": status}
     return {"status": status, "label": None, "premise_ids": None, "reason": _NO_PREMISES}
 

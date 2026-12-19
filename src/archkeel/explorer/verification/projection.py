@@ -25,17 +25,17 @@ class VerificationProjection(NamedTuple):
 def read_target_holds(db: sqlite3.Connection) -> TargetHolds | None:
     """Read topology target holds from `topology_target_hold` and `verification_summary`."""
     summary = db.execute(
-        "SELECT complete, truncated, total FROM verification_summary LIMIT 1"
+        "SELECT json_extract(verdict_view_json, '$.target_holds.total'),"
+        "json_extract(verdict_view_json, '$.target_holds.truncated') "
+        "FROM verification_summary LIMIT 1"
     ).fetchone()
-    if summary is None:
+    if summary is None or summary[0] is None:
         return None
-    complete, truncated, total = summary
+    total, truncated = summary
     rows = db.execute(
         "SELECT fact_id, source, part, evidence_total, evidence_truncated, evidence_json "
         "FROM topology_target_hold ORDER BY seq"
     ).fetchall()
-    if not rows:
-        return None
     items: list[TargetHold] = []
     for fact_id, source, part, ev_total, ev_truncated, ev_json in rows:
         evidence: list[TargetEvidence] = []
@@ -70,17 +70,7 @@ def read_target_holds(db: sqlite3.Connection) -> TargetHolds | None:
                 evidence_truncated=bool(ev_truncated),
             )
         )
-    resolved_total = int(total) if total is not None else len(items)
-    resolved_truncated = (
-        bool(truncated)
-        if truncated is not None
-        else (complete == 0 if complete is not None else False)
-    )
-    return TargetHolds(
-        items=tuple(items),
-        total=resolved_total,
-        truncated=resolved_truncated,
-    )
+    return TargetHolds(items=tuple(items), total=int(total), truncated=bool(truncated))
 
 
 def target_row(db: sqlite3.Connection, hold: TargetHold) -> Row:

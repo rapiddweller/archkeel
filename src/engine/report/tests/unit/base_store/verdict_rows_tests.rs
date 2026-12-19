@@ -8,6 +8,75 @@ use super::*;
 use crate::base_store::{build_verification_tables, BaseStoreContext, ContractComponentInfo};
 
 #[test]
+fn target_holds_link_only_unambiguous_part_qualified_evidence() {
+    let doc = json!({
+        "verification": {"status": "UNKNOWN", "findings": []},
+        "coverage": [{"part": "one"}, {"part": "two"}],
+        "locations": {
+            "safe": {"path": "a.py", "line": 4, "end_line": 6, "column": 2},
+            "shared": {"path": "b.py", "line": 5},
+            "unqualified": {"path": "c.py", "line": 6},
+            "foreign": {"path": "d.py", "line": 7}
+        },
+        "topology": {
+            "complete": false, "truncated": false, "total": {"edges": 1},
+            "target_holds": {"total": 7, "truncated": true, "items": [
+                {"fact_id": "I", "source": "a", "part": "one",
+                 "evidence_total": 10, "evidence_truncated": true, "evidence": [
+                     {"id": "safe", "part": "one"}, {"id": "shared", "part": "one"},
+                     {"id": "unqualified"}, {"id": "foreign", "part": "two"},
+                     {"id": "missing", "part": "one"}
+                 ]},
+                {"fact_id": "I", "source": "a", "part": "two",
+                 "evidence_total": 1, "evidence_truncated": false,
+                 "evidence": [{"id": "shared", "part": "two"}]}
+            ]}
+        }
+    });
+    let context = BaseStoreContext {
+        file_digests: BTreeMap::from([("a.py".to_owned(), "c".repeat(64))]),
+        ..BaseStoreContext::default()
+    };
+    let tables = build_verification_tables(doc.as_object().unwrap(), &context).unwrap();
+    let holds = &tables.topology_target_hold;
+    assert_eq!(holds.len(), 2);
+    assert_eq!(
+        (holds[0].evidence_total, holds[0].evidence_truncated),
+        (10, 1)
+    );
+    let evidence: Vec<Value> = serde_json::from_str(&holds[0].evidence_json).unwrap();
+    assert_eq!(evidence.len(), 5);
+    assert_eq!(evidence[0]["location"], json!({"path": "a.py", "line": 4}));
+    assert!(evidence[1..].iter().all(|e| e["location"].is_null()));
+    let other: Vec<Value> = serde_json::from_str(&holds[1].evidence_json).unwrap();
+    assert!(other[0]["location"].is_null());
+    assert_eq!(tables.location.len(), 1);
+    let site = &tables.location[0];
+    assert_eq!((site.line, site.end_line, site.col), (4, Some(6), Some(2)));
+    assert_eq!(tables.source_file[0].file_id, site.file_id);
+    assert_eq!(tables.source_file[0].digest, Some("c".repeat(64)));
+    let summary = tables.verification_summary.unwrap();
+    assert_eq!(summary.truncated, Some(false));
+    let view: Value = serde_json::from_str(&summary.verdict_view_json.unwrap()).unwrap();
+    assert_eq!(view["topology_total"], json!({"edges": 1}));
+    assert_eq!(view["target_holds"], json!({"total": 7, "truncated": true}));
+}
+
+#[test]
+fn truncated_target_holds_keep_their_total_without_a_delivered_item() {
+    let doc = json!({
+        "verification": {"status": "UNKNOWN", "findings": []},
+        "topology": {"target_holds": {"total": 2, "truncated": true, "items": []}}
+    });
+    let tables =
+        build_verification_tables(doc.as_object().unwrap(), &BaseStoreContext::default()).unwrap();
+    assert!(tables.topology_target_hold.is_empty());
+    let summary = tables.verification_summary.unwrap();
+    let view: Value = serde_json::from_str(&summary.verdict_view_json.unwrap()).unwrap();
+    assert_eq!(view["target_holds"], json!({"total": 2, "truncated": true}));
+}
+
+#[test]
 fn finding_owners_follow_the_unwrapped_topology_and_retain_coverage() {
     let doc = json!({
         "contract_revision": "rev",
@@ -61,7 +130,7 @@ fn approved_premises_and_declared_reach_populate_verdict_views_and_rule_rows() {
     }))
     .expect("doc");
     let (mut tables, mut extra, mut paths) = (BaseTables::default(), BTreeMap::new(), Vec::new());
-    populate_verdict_and_findings(&doc, &Map::new(), &mut tables, &mut extra, &mut paths)
+    populate_verdict_and_findings(&doc, &Map::new(), None, &mut tables, &mut extra, &mut paths)
         .expect("ok");
     let raw = tables
         .verification_summary

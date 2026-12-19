@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{json, Map, Value};
 
 use super::location_index::{opt_text, text_or};
+use crate::topology::TargetHolds;
 
 pub(super) struct RuleViewContext<'a> {
     premise_rules: Option<&'a Map<String, Value>>,
@@ -60,7 +61,11 @@ fn collect_premise_labels(
     }
 }
 
-pub(super) fn build_verdict_view(doc: &Map<String, Value>, status: &str) -> Value {
+pub(super) fn build_verdict_view(
+    doc: &Map<String, Value>,
+    status: &str,
+    holds: Option<&TargetHolds>,
+) -> Value {
     let mut base = build_verdict_status_view(doc, status);
     if let (Some(obj), Some(verif)) = (
         base.as_object_mut(),
@@ -93,6 +98,14 @@ pub(super) fn build_verdict_view(doc: &Map<String, Value>, status: &str) -> Valu
         }
         if let Some(tot) = doc.get("topology").and_then(|t| t.get("total")) {
             obj.insert("topology_total".to_owned(), tot.clone());
+        }
+        if let Some(holds) = holds {
+            obj.insert(
+                "target_holds".to_owned(),
+                json!({
+                    "total": holds.total, "truncated": holds.truncated
+                }),
+            );
         }
     }
     base
@@ -288,12 +301,12 @@ mod tests {
             "rules": ["R1", "R2"], "finding_ids": ["F1", "F2"]
         });
         let doc = json!({"verification": {"related_crossings": [crossing.clone()]}});
-        let view = build_verdict_view(doc.as_object().unwrap(), "FAIL");
+        let view = build_verdict_view(doc.as_object().unwrap(), "FAIL", None);
         assert_eq!(view["published"]["related_crossings"], json!([crossing]));
-        let absent = build_verdict_view(&Map::new(), "FAIL");
+        let absent = build_verdict_view(&Map::new(), "FAIL", None);
         assert!(absent.get("published").is_none());
         let empty = json!({"verification": {"related_crossings": []}});
-        let view = build_verdict_view(empty.as_object().unwrap(), "FAIL");
+        let view = build_verdict_view(empty.as_object().unwrap(), "FAIL", None);
         assert_eq!(view["published"]["related_crossings"], json!([]));
     }
 }

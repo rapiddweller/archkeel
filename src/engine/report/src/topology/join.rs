@@ -30,29 +30,29 @@ pub struct Topology {
     pub(super) layers: Vec<DeclaredLayerOrder>,
 }
 
-#[derive(Serialize, ::schemars::JsonSchema)]
-pub(super) struct TargetEvidence {
-    pub(super) id: String,
+#[derive(Serialize, serde::Deserialize, ::schemars::JsonSchema)]
+pub(crate) struct TargetEvidence {
+    pub(crate) id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) part: Option<String>,
+    pub(crate) part: Option<String>,
 }
 
-#[derive(Serialize, ::schemars::JsonSchema)]
-pub(super) struct TargetHold {
-    pub(super) fact_id: String,
-    pub(super) source: String,
+#[derive(Serialize, serde::Deserialize, ::schemars::JsonSchema)]
+pub(crate) struct TargetHold {
+    pub(crate) fact_id: String,
+    pub(crate) source: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) part: Option<String>,
-    pub(super) evidence: Vec<TargetEvidence>,
-    pub(super) evidence_total: usize,
-    pub(super) evidence_truncated: bool,
+    pub(crate) part: Option<String>,
+    pub(crate) evidence: Vec<TargetEvidence>,
+    pub(crate) evidence_total: usize,
+    pub(crate) evidence_truncated: bool,
 }
 
-#[derive(Serialize, ::schemars::JsonSchema)]
-pub(super) struct TargetHolds {
-    pub(super) items: Vec<TargetHold>,
-    pub(super) total: usize,
-    pub(super) truncated: bool,
+#[derive(Serialize, serde::Deserialize, ::schemars::JsonSchema)]
+pub(crate) struct TargetHolds {
+    pub(crate) items: Vec<TargetHold>,
+    pub(crate) total: usize,
+    pub(crate) truncated: bool,
 }
 
 #[derive(Serialize, ::schemars::JsonSchema)]

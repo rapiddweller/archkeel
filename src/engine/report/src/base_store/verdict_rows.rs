@@ -17,10 +17,12 @@ use super::verdict_views::{
     build_rule_view, build_verdict_view, parse_rule_pair, status_exit_code, RuleViewContext,
 };
 use super::window_rows::populate_access_conformance;
+use crate::topology::TargetHolds;
 
 pub(crate) fn populate_verdict_and_findings(
     doc: &Map<String, Value>,
     topology: &Map<String, Value>,
+    holds: Option<&TargetHolds>,
     tables: &mut BaseTables,
     extra_site_digests: &mut BTreeMap<String, String>,
     site_paths: &mut Vec<(String, i64)>,
@@ -30,7 +32,7 @@ pub(crate) fn populate_verdict_and_findings(
     };
     let locations = doc.get("locations").and_then(Value::as_object);
 
-    tables.verification_summary = Some(build_verification_summary(doc, verif, topology)?);
+    tables.verification_summary = Some(build_verification_summary(doc, verif, topology, holds)?);
     populate_rationales(doc, &mut tables.rationale);
     let rule_kinds = populate_rule_verdicts_and_holds(doc, verif, tables)?;
     populate_violations(
@@ -93,6 +95,7 @@ fn build_verification_summary(
     doc: &Map<String, Value>,
     verif: &Map<String, Value>,
     topology: &Map<String, Value>,
+    holds: Option<&TargetHolds>,
 ) -> Result<VerificationSummaryRow, String> {
     let status = text_or(verif.get("status").or_else(|| doc.get("status")), "UNKNOWN");
     let counts = verif.get("counts").and_then(Value::as_object);
@@ -101,7 +104,7 @@ fn build_verification_summary(
     let count_unknown = count_of(counts, "UNKNOWN");
     let count_cp = count_of(counts, "CONDITIONAL_PASS");
     let exit_code = status_exit_code(&status);
-    let view = build_verdict_view(doc, &status);
+    let view = build_verdict_view(doc, &status, holds);
     let scope = opt_text(verif.get("scope").or_else(|| doc.get("scope")));
     let scope_holds = scope.as_deref().map(|s| s == "complete");
     let eng_unavail = doc
