@@ -13,7 +13,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from rust_base_store_parity_helpers import _publish_legacy, _run_rust_base_store
+from rust_base_store_parity_helpers import _run_rust_base_store
+from rust_legacy_publish_helper import publish_legacy as _publish_legacy
 
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.exchange.core_json import as_object
