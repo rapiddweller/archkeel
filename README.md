@@ -50,7 +50,7 @@ echo 'python = "3.13"' >> archkeel.toml   # HTTPX declares 3.9; the collector re
 archkeel validate --summary
 ```
 
-Output at HTTPX commit `e347fb5e`, 0.28 s on an Apple M5 Pro (shortened):
+At HTTPX commit `e347fb5e9`, the command gives this result (shortened).
 
 ```text
 validate: UNKNOWN -> exit 3 (PASS 1 · CONDITIONAL PASS 0 · UNKNOWN 1 · FAIL 0) · root . · config archkeel.toml
@@ -118,28 +118,33 @@ Review the edits in Studio. Call `rescan` in the live MCP session to verify the 
 See [MCP setup](docs/explorer.md#connect-an-agent) and [compiler requirements](docs/explorer.md#compiler-requirements).
 
 ## Comparison
+<!-- Refresh with python3 tools/readme_comparison.py -->
 
-Three local MCP servers, five fixed agent questions, five repositories across four languages (HTTPX,
-ArchKeel, fd, Immer and args), measured on 18 December 2026 at ArchKeel commit `51df86f73`. The
-[full method and raw numbers](docs/comparison.md) include the commands and versions.
+Installed wheel `132e0c104` on macOS 27.2 arm64, 2026-12-19. Medians of five runs. Each cold start used an empty store.
+The clock starts when the process starts. It excludes installation and builds.
 
-| | ArchKeel | [codebase-memory-mcp](https://github.com/DeusData/codebase-memory-mcp) 0.12.1 | [Serena](https://github.com/oraios/serena) 2.1.0 |
-| --- | --- | --- | --- |
-| Definitions, callers, imports | Yes | Yes | Yes (imports as text) |
-| Coverage gaps for each file | Yes | Best-effort signal | No |
-| Contract rules and a verdict for a dependency | Yes | No | No |
-| Missing evidence becomes UNKNOWN | Yes | No | No |
-| Callers found, five inputs (truth: 36) | 25, plus `unlinked_calls` gaps | 35 caller names (1 wrong on Self) | 36 |
-| First-party imports resolved (truth: 39) | 39 of 39 | 37 of 39 | Text lines only |
-| Warm query median, HTTPX | 1.2–3.3 ms | 13.4–16.6 ms | 109.9–125.3 ms |
-| Warm query median, ArchKeel repository | 1.8–14.4 ms; 370.1 ms for Q5 | 15.8–44.8 ms | 109.6–257.7 ms |
-| First answer, ArchKeel repository | 31.8 s after init (32.2 s from launch) | 4.0 s after init (4.4 s from launch) | 2.5 s after init (3.0 s from launch) |
-| Languages | Rust, TypeScript, Python, Dart | 165 (its README) | Over 40 (its README) |
+| Verification and navigation | Validate | Base ready | First code search | Restart to first answer | Warm findings | Warm code search | Base / total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| ArchKeel `ac8836bdc` | 5.17 s | 7.83 s | 17.90 s | 1.67 s | 6.8 ms | 44.6 ms | 156.22 / 306.61 MB |
+| HTTPX `e347fb5e9` | 0.25 s | 1.03 s | 1.87 s | 0.81 s | 2.5 ms | 4.5 ms | 4.72 / 15.93 MB |
 
-ArchKeel has the fastest warm Q1–Q4 queries across all five repositories (1.2–14.4 ms) and is the
-only server that checks a dependency against a contract and reports UNKNOWN when evidence is
-missing. On the large ArchKeel repository, a cold session still builds snapshots from scratch (~32 s);
-persistent-store work for `< 2 s` restarts on Lane J is still in progress.
+Validation ran separately with project builds disabled. The two test revisions returned
+FAIL for ArchKeel and UNKNOWN for the HTTPX draft.
+The HTTPX code-only run in the full comparison starts without the draft.
+Total includes all Explorer stores after the first search. Restart reuses them.
+
+We checked known callers of one function in each of seven projects. The timing columns
+below use `locate_core` in ArchKeel. The tools index different scopes.
+
+| MCP server | Callers found in the sample | First answer | Restart | Warm search |
+| --- | ---: | ---: | ---: | ---: |
+| ArchKeel | 43/43 | 17.90 s | 1.67 s | 44.6 ms |
+| [Serena](https://github.com/oraios/serena) 2.1.0 | 43/43 | 2.12 s | 0.92 s | 105.0 ms |
+| [Codebase Memory MCP](https://github.com/DeusData/codebase-memory-mcp) 0.12.1 | 40/43 | 3.99 s | 0.16 s | 12.9 ms |
+
+The sample measures caller recall for seven functions. Project-wide coverage is unknown.
+ArchKeel also checks contract rules and reports UNKNOWN when evidence is missing.
+See the [seven projects and method](docs/comparison.md) and [commands and data](docs/comparison.json).
 
 ## How ArchKeel verifies architecture
 

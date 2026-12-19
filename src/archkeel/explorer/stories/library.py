@@ -114,22 +114,31 @@ def _folder(root: Path, *, create: bool) -> Iterator[int | Path | None]:
 
 
 def _identity(db: sqlite3.Connection, root: Path) -> tuple[StorySnapshot, dict[str, object]]:
-    stored, coverage = db.execute("SELECT root,coverage FROM analysis").fetchone()
-    if Path(stored) != root.resolve():
+    row = db.execute(
+        "SELECT root, artifact_kind, evidence_key, decision_key FROM snapshot_meta WHERE complete=1"
+    ).fetchone()
+    if row is None or Path(str(row[0])) != root.resolve():
         raise ValueError("snapshot belongs to another repository")
-    if coverage is None:
+    if row[1] == "target":
         raise ValueError("stories are not available without collected evidence")
-    identity = db.execute("SELECT source,contract FROM snapshot WHERE complete=1").fetchone()
-    data: object = json.loads(coverage)
-    if not isinstance(data, dict):
-        raise ValueError("invalid story coverage in snapshot")
-    return {"source_digest": identity[0], "contract_digest": identity[1]}, data
+    parts = [
+        {"part": p or None, "states": {"source": s, "windows": w, "source_calls": c}}
+        for p, s, w, c in db.execute(
+            "SELECT part, state_source, state_windows, state_source_calls "
+            "FROM coverage_part ORDER BY part"
+        )
+    ]
+    return {"source_digest": str(row[2]), "contract_digest": str(row[3])}, {"parts": parts}
 
 
 def _location(db: sqlite3.Connection, root: Path, reference: object) -> StoryLocation | None:
     if not isinstance(reference, str):
         return None
-    row = db.execute("SELECT path,line,digest FROM location WHERE id=?", (reference,)).fetchone()
+    row = db.execute(
+        "SELECT sf.path, l.line, sf.digest "
+        "FROM location l JOIN source_file sf ON sf.file_id=l.file_id WHERE l.ref_id=?",
+        (reference,),
+    ).fetchone()
     if row is None or not row[2]:
         return None
     relative = Path(row[0])

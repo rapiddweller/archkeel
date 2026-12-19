@@ -252,7 +252,7 @@ fn bind_entry(binding: &ProcessBinding, (facts, entries): Part<'_>) -> Option<Pr
     .filter(|input| &input.digest == digest)?;
     let entry = exactly_one(entries.entries.iter().filter(|entry| {
         entry.kind == EntryKind::CargoBin
-            && entry.basis == EntryBasis::Declared
+            && entry.basis == EntryBasis::CargoTarget
             && entry.name == binding.bin
             && entry.evidence.path == binding.manifest
     }))?;

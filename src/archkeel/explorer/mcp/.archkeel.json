@@ -50,8 +50,8 @@
       "component": "shell-publish",
       "rationale": "Prepare the requested snapshot with the shared publisher; architect approved shell components, December 2026.",
       "decided_by": "agent",
-      "through": ["prepare.prepare_snapshot", "prepare.prepare_target"],
-      "types": ["TargetRefused"]
+      "through": ["prepare.check_store_identity", "prepare.prepare_snapshot", "prepare.prepare_target"],
+      "types": ["CurrentStore", "TargetRefused"]
     },
     {
       "component": "shell-query",
@@ -78,7 +78,7 @@
       "component": "shell-snapshot",
       "rationale": "Use immutable snapshot identity and lifetime operations; architect approved shell components, December 2026.",
       "decided_by": "agent",
-      "through": ["identity.snapshot_identity", "identity.unpack_fingerprint", "snapshots.attach_rescan", "snapshots.open_snapshot"],
+      "through": ["identity.unpack_fingerprint", "snapshots.attach_rescan", "snapshots.open_snapshot"],
       "uses": [{"type": "FingerprintResult", "members": []}]
     },
     {

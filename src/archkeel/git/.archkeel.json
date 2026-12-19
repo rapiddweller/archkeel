@@ -17,8 +17,7 @@
         {"name": "identity", "binding": "archkeel.git.repository:identity"},
         {"name": "prepare_disposable_git", "binding": "archkeel.git.repository:prepare_disposable_git"},
         {"name": "read_git", "binding": "archkeel.git.repository:read_git"},
-        {"name": "tracked_and_unignored", "binding": "archkeel.git.repository:tracked_and_unignored"},
-        {"name": "tracked_at", "binding": "archkeel.git.repository:tracked_at"}
+        {"name": "tracked_and_unignored", "binding": "archkeel.git.repository:tracked_and_unignored"}
       ]
     }
   ]

@@ -5,21 +5,22 @@
 
 import hashlib
 import json
+import sqlite3
 from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
-from studio_dataset import publish, topology
+from review_measurement_fixture import measured_snapshot
+from studio_dataset import _new_studio_store
 from test_explorer_atlas import atlas_snapshot
-from test_explorer_map_metrics import _inventory
-from test_explorer_review_drilldown import _pub
 
 from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.query.projections import ProjectionCache
+from archkeel.explorer.records.locations import location_reference
 from archkeel.explorer.records.pages import ANSWER_BYTES
 from archkeel.explorer.review import engineering as explorer_engineering
 from archkeel.explorer.snapshot.store import SnapshotIdentity
-from archkeel.explorer.verification.finding import Basis, Finding, VerdictRows
+from archkeel.explorer.verification.finding import Basis, Finding, finding_row_body
 
 
 def _review(path: Path, **args: object):
@@ -41,37 +42,46 @@ def _finding(rule: str, fid: str | None, *places: tuple[str, int]) -> Finding:
     )
 
 
-def _snapshot(root: Path, name: str, findings: tuple[Finding, ...]) -> Path:
-    return _pub(
-        root,
-        name,
-        topology([], 2, part=False),
-        VerdictRows(
-            "FAIL",
-            1,
-            2,
-            0,
-            "digest",
-            {},
-            findings,
-            (),
-            {},
-            rules=(
-                {"rule": "R", "kind": "signature_conformity", "status": "FAIL"},
-                {"rule": "W", "kind": "windows_accepted", "status": "FAIL"},
-            ),
-        ),
-    )
+def _snapshot(root: Path, name: str, findings: tuple[Finding, ...], schema: str) -> Path:
+    path = root / name
+    with sqlite3.connect(path) as db:
+        _new_studio_store(db, schema, root, verified=True)
+        db.execute(
+            "UPDATE snapshot_meta SET built_at_head=?, decision_key='c', evidence_key=?",
+            ("a" * 40, name),
+        )
+        db.execute("UPDATE verification_summary SET status='FAIL',exit_code=1")
+        for component in ("flat-0", "flat-1"):
+            db.execute(
+                "INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,'component',"
+                "'system','{}')",
+                (f"component:{component}", component),
+            )
+        for rule, kind in (("R", "signature_conformity"), ("W", "windows_accepted")):
+            db.execute(
+                "INSERT INTO rule_verdict(id,kind,status,body_json) VALUES (?,?,'FAIL',?)",
+                (rule, kind, json.dumps({"rule": rule, "kind": kind, "status": "FAIL"})),
+            )
+        for index, finding in enumerate(findings):
+            body = finding_row_body(finding)
+            db.execute(
+                "INSERT INTO violation(id,rule,finding_id,status,body_json) VALUES (?,?,"
+                "?,'FAIL',?)",
+                (f"{index:08d}", finding.rule, body.get("id"), json.dumps(body)),
+            )
+    return path
 
 
-def test_review_ranks_files_once_per_finding_and_keeps_unlocated(tmp_path: Path) -> None:
+def test_review_ranks_files_once_per_finding_and_keeps_unlocated(
+    tmp_path: Path, native_schema: str
+) -> None:
     findings = (
         _finding("R", "F1", ("b.rs", 5), ("a.rs", 4), ("a.rs", 5)),
         _finding("W", None, ("a.rs", 7)),
         _finding("W", None, ("a.rs", 8)),
         _finding("R", "F2"),
     )
-    snap = _snapshot(tmp_path, "one", findings)
+    snap = _snapshot(tmp_path, "one", findings, native_schema)
     page = _review(snap, limit=1)
     assert page["total"] == 2 and page["truncated"] and page["unlocated"] == 1
     assert page["verified"] and page["freshness"] == "unknown"
@@ -88,27 +98,43 @@ def test_review_ranks_files_once_per_finding_and_keeps_unlocated(tmp_path: Path)
         with pytest.raises(ValueError, match="cursor"):
             _review(snap, cursor=page["next_cursor"], **args)
     with pytest.raises(ValueError, match="cursor"):
-        _review(_snapshot(tmp_path, "two", findings), cursor=page["next_cursor"])
+        _review(_snapshot(tmp_path, "two", findings, native_schema), cursor=page["next_cursor"])
     with pytest.raises(ValueError, match="snapshot"):
         _review(snap, snapshot="two")
     with pytest.raises(ValueError, match="rule"):
         _review(snap, rule="missing")
 
 
-def test_finding_indexes_assessed_sites_without_guessing_a_part(tmp_path: Path) -> None:
-    data = topology([], 2)
-    data["system_parts"].append({"id": "other", "title": "other"})
-    data["modules"] = [
-        {"name": "shared", "path": "shared.py", "part": part, "component": f"flat-{i}"}
-        for i, part in enumerate(("main", "other"))
-    ]
+def test_finding_indexes_assessed_sites_without_guessing_a_part(
+    tmp_path: Path, native_schema: str
+) -> None:
     assessed = tmp_path / "shared.py"
     assessed.write_text("# sample\nvalue = 1\n")
     (tmp_path / "unassessed.py").write_text("# outside the scan\n")
     finding = _finding("R", "F1", ("shared.py", 2), ("unassessed.py", 1))
-    digests = {assessed.name: hashlib.sha256(assessed.read_bytes()).hexdigest()}
-    verdict = VerdictRows("FAIL", 1, 1, 0, "digest", {}, (finding,), (), digests)
-    snap = _pub(tmp_path, "shared", data, verdict)
+    snap = _snapshot(tmp_path, "shared", (finding,), native_schema)
+    with sqlite3.connect(snap) as db:
+        db.execute(
+            "INSERT INTO source_file(file_id,path,digest) VALUES (1,?,?)",
+            (assessed.name, hashlib.sha256(assessed.read_bytes()).hexdigest()),
+        )
+        db.execute(
+            "INSERT INTO location(loc_id,ref_id,file_id,line) VALUES (1,?,1,2)",
+            (location_reference(assessed.name, 2),),
+        )
+        for index, part in enumerate(("main", "other")):
+            db.execute(
+                "INSERT INTO element(id,name,kind,parent,part,path,body) VALUES (?,?,"
+                "'module',?,?,?,?)",
+                (
+                    f'module@["{part}","shared"]',
+                    "shared",
+                    f"component:flat-{index}",
+                    part,
+                    "shared.py",
+                    json.dumps({"path": "shared.py", "part": part}),
+                ),
+            )
     shared, unassessed = _review(snap)["items"]
     assert shared["path"] == assessed.name and "module" not in shared
     assert unassessed["source_reference"] is None
@@ -120,9 +146,13 @@ def test_finding_indexes_assessed_sites_without_guessing_a_part(tmp_path: Path) 
         query(snap, tmp_path, "source", args)
 
 
-def test_review_shrinks_pages_without_losing_or_repeating_a_row(tmp_path: Path) -> None:
+def test_review_shrinks_pages_without_losing_or_repeating_a_row(
+    tmp_path: Path, native_schema: str
+) -> None:
     paths = [f"{i:02}-{'é' * 200}.py" for i in range(25)]
-    snap = _snapshot(tmp_path, "many", tuple(_finding("R", None, (p, 1)) for p in paths))
+    snap = _snapshot(
+        tmp_path, "many", tuple(_finding("R", None, (p, 1)) for p in paths), native_schema
+    )
     seen = []
     cursor = ""
     for _ in paths:
@@ -136,8 +166,8 @@ def test_review_shrinks_pages_without_losing_or_repeating_a_row(tmp_path: Path) 
     assert seen == paths
 
 
-def test_review_preserves_direction_and_partial_scope(tmp_path: Path) -> None:
-    snap = atlas_snapshot(tmp_path, 4)
+def test_review_preserves_direction_and_partial_scope(tmp_path: Path, native_schema: str) -> None:
+    snap = atlas_snapshot(tmp_path, native_schema, 4)
     page = _review(snap, view="dependencies")
     assert page["partial_scope"] and page["capped_evidence"]
     assert [row["count"] for row in page["items"]] == [5, 4, 3]
@@ -159,10 +189,10 @@ def test_review_preserves_direction_and_partial_scope(tmp_path: Path) -> None:
         _review(snap, limit=26)
 
 
-def test_discovery_keeps_measurements_separate_from_verification(tmp_path: Path) -> None:
-    data = _inventory(100, 30, 0)
-    data["coverage"] = []
-    snap = publish(tmp_path, data, verified=False)
+def test_discovery_keeps_measurements_separate_from_verification(
+    tmp_path: Path, native_schema: str
+) -> None:
+    snap = measured_snapshot(tmp_path, native_schema, measured=True)
     assert _review(snap)["status"] == "not_available"
     page = _review(snap, view="coupling")
     assert not page["verified"] and page["unavailable"] == 0
@@ -171,33 +201,37 @@ def test_discovery_keeps_measurements_separate_from_verification(tmp_path: Path)
     assert item["count"] == 30 and item["lower_bound"]
     surface = _review(snap, view="surface")
     assert surface["items"][0]["count"] == 0 and surface["unavailable"] == 0
-    del data["documents"]
-    del data["explorer"]
-    empty = publish(tmp_path, data, "missing", verified=False)
+    empty = measured_snapshot(tmp_path, native_schema, measured=False, name="missing")
     for view in ("coupling", "surface"):
         page = _review(empty, view=view)
         assert page["unavailable"] == 1 and page["items"] == []
 
 
-def test_review_uses_published_metrics_for_an_unfamiliar_language(tmp_path: Path) -> None:
-    data = _inventory(100, 30, 0)
-    data["modules"][0]["path"] = "reader.example"
-    data["explorer"][0]["language"] = "example"
-    data["explorer"][0]["files"][0]["path"] = "reader.example"
-    data["file_sizes"]["size"]["lines"] = {"reader.example": 100}
-    snapshot = publish(tmp_path, data, verified=False)
+def test_review_uses_published_metrics_for_an_unfamiliar_language(
+    tmp_path: Path, native_schema: str
+) -> None:
+    snapshot = measured_snapshot(tmp_path, native_schema, measured=True, path="reader.example")
+    with sqlite3.connect(snapshot) as db:
+        db.execute("UPDATE element SET language='example' WHERE id='module:reader'")
     page = _review(snapshot, view="coupling")
     assert page["unavailable"] == 0
     assert [(row["path"], row["count"]) for row in page["items"]] == [("reader.example", 30)]
 
 
 @pytest.mark.parametrize("status", ["UNKNOWN", "PASS"])
-def test_no_located_findings_does_not_decide_a_question(tmp_path: Path, status: str) -> None:
-    rules = tuple(
-        {"rule": key, "kind": "no_component_cycles", "status": status} for key in ("A", "B")
-    )
-    verdict = VerdictRows(status, 1, 1, 0, "digest", {}, (), (), {}, rules=rules)
-    snap = _pub(tmp_path, "empty", topology([], 2, part=False), verdict)
+def test_no_located_findings_does_not_decide_a_question(
+    tmp_path: Path, status: str, native_schema: str
+) -> None:
+    snap = _snapshot(tmp_path, "empty", (), native_schema)
+    with sqlite3.connect(snap) as db:
+        db.execute("UPDATE verification_summary SET status=?", (status,))
+        db.execute("DELETE FROM rule_verdict")
+        for key in ("A", "B"):
+            body = {"rule": key, "kind": "no_component_cycles", "status": status}
+            db.execute(
+                "INSERT INTO rule_verdict(id,kind,status,body_json) VALUES (?,?,?,?)",
+                (key, body["kind"], status, json.dumps(body)),
+            )
     page = _review(snap, question="Q16")
     assert page["total"] == 0
     assert page["check_status_counts"] == {status: 2}
@@ -214,9 +248,9 @@ def test_no_located_findings_does_not_decide_a_question(tmp_path: Path, status: 
 
 
 def test_pages_reuse_rankings_and_atlas_but_never_reply_data(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, native_schema: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    path = atlas_snapshot(tmp_path, size=6)
+    path = atlas_snapshot(tmp_path, native_schema, size=6)
     cache = ProjectionCache()
     expected_first = _review(path, limit=1)
     read_atlas = Mock(wraps=explorer_engineering.read_atlas)
@@ -250,9 +284,14 @@ def test_pages_reuse_rankings_and_atlas_but_never_reply_data(
     read_atlas.assert_called_once()
 
 
-def test_rankings_bind_filters_and_file_identity_and_refresh_tree_state(tmp_path: Path) -> None:
+def test_rankings_bind_filters_and_file_identity_and_refresh_tree_state(
+    tmp_path: Path, native_schema: str
+) -> None:
     path = _snapshot(
-        tmp_path, "one", (_finding("R", "r", ("f.py", 1)), _finding("W", "w", ("g.py", 2)))
+        tmp_path,
+        "one",
+        (_finding("R", "r", ("f.py", 1)), _finding("W", "w", ("g.py", 2))),
+        native_schema,
     )
     cache = ProjectionCache()
 
@@ -275,6 +314,7 @@ def test_rankings_bind_filters_and_file_identity_and_refresh_tree_state(tmp_path
         tmp_path,
         "two",
         (_finding("R", "next", ("changed.py", 1)), _finding("W", "later", ("other.py", 2))),
+        native_schema,
     )
     replacement.replace(path)
     with pytest.raises(ValueError, match="cursor"):

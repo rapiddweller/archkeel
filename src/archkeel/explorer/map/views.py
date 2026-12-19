@@ -14,6 +14,7 @@ from threading import Lock
 from typing import NamedTuple, TypeGuard
 
 from ...delivery.words import readable
+from ...exchange.store_schema import RelationKind
 from ..records.filters import hide_test_paths
 from ..records.rows import unmeasured_nodes
 from .elements import add_signature_links
@@ -21,15 +22,18 @@ from .hierarchy import scoped_module_filter
 from .layers import layer_orders
 from .layout import focus_projection, map_layout
 from .nodes import (
+    RELATION_COLS,
     MapLayout,
     MapNode,
     MapView,
     StructuralKind,
+    attach_relation_evidence,
     display_group,
+    map_edge_row,
     publish_fields,
     read_map_view,
+    read_relation_kind,
 )
-from .relation_publish import RelationKind, read_relation_kind
 from .relations import (
     ScopedEdge,
     _display_names,
@@ -103,15 +107,17 @@ def _is_map_edge(value: object) -> TypeGuard[_MapEdge]:
     )
 
 
-def _map_edge(body: str) -> _MapEdge:
-    value: object = json.loads(body)
+def _map_edge_from_row(row: tuple[object, ...]) -> _MapEdge:
+    return _map_edge(map_edge_row(row, read_relation_kind))
+
+
+def _map_edge(value: dict[str, object]) -> _MapEdge:
     if not _is_map_edge(value):
         raise ValueError("invalid map edge in snapshot")
     value["kind"] = read_relation_kind(value["kind"])
-    if isinstance(source_name := value.get("source_name"), str):
-        value["source_name"] = readable(source_name)
-    if isinstance(target_name := value.get("target_name"), str):
-        value["target_name"] = readable(target_name)
+    for key in ("source_name", "target_name"):
+        if isinstance(raw := value.get(key), str):
+            value[key] = readable(raw)
     return value
 
 
@@ -119,8 +125,7 @@ def map_search(db: sqlite3.Connection, text: str, parent: str) -> tuple[str, lis
     """Find map elements within the selected scope."""
     match = (
         "(instr(lower(name),lower(?))>0 OR (kind='module' AND "
-        "(instr(lower(json_extract(body,'$.path')),lower(?))>0 OR "
-        "lower(json_extract(body,'$.language'))=lower(?))))"
+        "(instr(lower(path),lower(?))>0 OR lower(language)=lower(?))))"
     )
     params = [text, text, text]
     if not parent:
@@ -131,8 +136,7 @@ def map_search(db: sqlite3.Connection, text: str, parent: str) -> tuple[str, lis
 
 _TWIN_CTES = (
     "mods(id,name,path,parent) AS MATERIALIZED ("
-    "SELECT id,coalesce(json_extract(body,'$.name'),id),"
-    "coalesce(json_extract(body,'$.path'),''),parent FROM element WHERE kind='module'"
+    "SELECT id,name,coalesce(path,''),parent FROM element WHERE kind='module'"
     "), twin_map(src_id,twin_id) AS MATERIALIZED ("
     "SELECT s.id,t.id FROM mods s JOIN mods t "
     "ON t.parent='system' AND t.id!=s.id AND t.name=s.name AND t.path=s.path)"
@@ -172,9 +176,9 @@ def _projection(
             "), sites AS MATERIALIZED ("
             "SELECT relation.id,coalesce(a.visible,relation.source) AS source,"
             "coalesce(b.visible,relation.target) AS target,relation.kind AS origin_kind,"
-            "s.kind AS source_kind,json_extract(relation.body,'$.part') AS part,"
-            "json_extract(relation.body,'$.resolution') AS status,"
-            "coalesce(json_extract(relation.body,'$.count'),1) AS weight,"
+            "s.kind AS source_kind,relation.part AS part,"
+            "relation.resolution AS status,"
+            "coalesce(relation.count,1) AS weight,"
             "relation.source IS NOT coalesce(a.visible,relation.source) "
             "OR relation.target IS NOT coalesce(b.visible,relation.target) AS projected,"
             "CASE WHEN relation.kind='import' AND s.kind='component' THEN 1 ELSE 0 END AS priority "
@@ -206,17 +210,21 @@ def _projected(
             "AS aggregate," + _SITE_WEIGHT + " AS count,"
             "coalesce(min(id) FILTER (WHERE priority=0),min(id) FILTER (WHERE priority=1)) "
             "AS evidence FROM contributors" + where + " GROUP BY source,target,kind,resolution) "
-            "SELECT pairs.*,CASE WHEN NOT aggregate THEN relation.body END,"
-            "json_extract(relation.body,'$.target_name') FROM pairs "
-            "JOIN relation ON relation.id=pairs.evidence ORDER BY pairs.evidence",
+            f"SELECT pairs.source,pairs.target,pairs.kind,pairs.resolution,pairs.aggregate,"
+            f"pairs.count,pairs.evidence,r.target_name,{RELATION_COLS} FROM pairs "
+            "JOIN relation r ON r.id=pairs.evidence ORDER BY pairs.evidence",
             (focus, focus) if focus else (),
         ).fetchall()
     result: list[_MapEdge] = []
-    for source, target, kind, resolution, _, count, evidence, body, target_name in rows:
-        if body is not None:
-            result.append(_map_edge(body))
+    single_edges: list[dict[str, object]] = []
+    for row in rows:
+        source, target, kind, resolution, aggregate, count, evidence, target_name = row[:8]
+        if not aggregate:
+            edge = _map_edge_from_row(row[8:])
+            result.append(edge)
+            single_edges.append(edge)  # type: ignore[arg-type]
         else:
-            edge: _MapEdge = {
+            agg_edge: _MapEdge = {
                 "id": evidence,
                 "relation_id": evidence,
                 "aggregate_id": json.dumps(
@@ -231,8 +239,9 @@ def _projected(
                 "aggregate": True,
             }
             if isinstance(target_name, str):
-                edge["target_name"] = readable(target_name)
-            result.append(edge)
+                agg_edge["target_name"] = readable(target_name)
+            result.append(agg_edge)
+    attach_relation_evidence(db, single_edges)
     return result
 
 
@@ -290,34 +299,27 @@ def _count_modules(db: sqlite3.Connection, items: list[MapNode]) -> None:
         )
     )
     # Only components in scanned parts have a measured 0 count; unscanned parts stay None.
-    scanned_parts: set[str] = set()
-    if db.execute("SELECT 1 FROM sqlite_schema WHERE name='frame'").fetchone():
-        scanned_parts.update(
-            row[0]
-            for row in db.execute(
-                "SELECT DISTINCT json_extract(value,'$.part') FROM frame, "
-                "json_each(document,'$.coverage') WHERE json_extract(value,'$.part') IS NOT NULL"
-            )
-            if isinstance(row[0], str)
-        )
-    scanned_parts.update(
-        row[0]
+    scanned_parts: set[str] = {
+        str(row[0])
         for row in db.execute(
-            "SELECT DISTINCT json_extract(body,'$.part') FROM element "
-            "WHERE kind='module' AND json_extract(body,'$.part') IS NOT NULL"
+            "SELECT DISTINCT part FROM coverage_part WHERE part IS NOT NULL AND part!=''"
         )
-        if isinstance(row[0], str)
+    }
+    scanned_parts.update(
+        str(row[0])
+        for row in db.execute(
+            "SELECT DISTINCT part FROM element WHERE kind='module' AND part IS NOT NULL"
+        )
     )
     owner_parts: dict[str, str] = {}
     if scanned_parts:
         for owner, part in db.execute(
             "WITH RECURSIVE ancestors(owner,id,parent,kind,part) AS ("
-            f"SELECT id,id,parent,kind,json_extract(body,'$.part') FROM element "
-            f"WHERE id IN ({marks}) "
+            f"SELECT id,id,parent,kind,part FROM element WHERE id IN ({marks}) "
             "UNION "
-            "SELECT ancestors.owner,element.id,element.parent,element.kind,"
-            "json_extract(element.body,'$.part') FROM ancestors JOIN element "
-            "ON element.id=ancestors.parent WHERE ancestors.kind!='part') "
+            "SELECT ancestors.owner,element.id,element.parent,element.kind,element.part "
+            "FROM ancestors JOIN element ON element.id=ancestors.parent "
+            "WHERE ancestors.kind!='part') "
             "SELECT owner,coalesce(part, CASE WHEN kind='part' THEN substr(id,6) END) "
             "FROM ancestors WHERE part IS NOT NULL OR kind='part'",
             owners,
@@ -364,7 +366,7 @@ def map_project(
     parent: str,
     view: MapView,
     focus: str,
-    stored: list[str] | None = None,
+    stored: list[dict[str, object]] | None = None,
     pages: MapScopePages | None = None,
     hide_tests: bool = False,
 ) -> _MapProjection:
@@ -377,7 +379,7 @@ def map_project(
         visible, aliases = focus_projection(layout, aliases, focus)
         edges = _projected(db, parent, view, visible, aliases, focus, hide_tests)
     else:
-        edges = [_map_edge(body) for body in stored]
+        edges = [_map_edge(dict(item)) for item in stored]
     items, groups = layout["items"], layout["groups"]
     endpoints = {key for edge in edges for key in (edge["source"], edge["target"]) if key}
     stubs = boundary_stubs(db, layout, endpoints, orders)
@@ -400,7 +402,7 @@ def map_view(
     limit: int,
     focus: str = "",
     pages: MapScopePages | None = None,
-    stored: list[str] | None = None,
+    stored: list[dict[str, object]] | None = None,
     *,
     measured: bool = True,
     hide_tests: bool = False,
@@ -482,15 +484,16 @@ def aggregate_relations(
             "json_group_array(json_object('part',part,'kind',origin_kind,"
             "'source_kind',source_kind,'total',total,'count',weight)) AS origins FROM origins), "
             "page AS (SELECT id FROM chosen WHERE id>? ORDER BY id LIMIT ?) "
-            "SELECT relation.body,stats.total,stats.count,stats.origins FROM stats "
-            "LEFT JOIN page ON true LEFT JOIN relation ON relation.id=page.id ORDER BY page.id",
+            f"SELECT stats.total,stats.count,stats.origins,{RELATION_COLS} FROM stats "
+            "LEFT JOIN page ON true LEFT JOIN relation r ON r.id=page.id ORDER BY page.id",
             (source, target, kind, resolution, cursor, limit + 1),
         ).fetchall()
-    items = [_map_edge(row[0]) for row in rows if row[0] is not None]
+    items = [_map_edge_from_row(row[3:]) for row in rows if row[3] is not None]
+    attach_relation_evidence(db, items)  # type: ignore[arg-type]
     return {
         "items": items[:limit],
-        "total": rows[0][1] or 0,
-        "count": rows[0][2] or 0,
-        "origin_counts": json.loads(rows[0][3]),
+        "total": rows[0][0] or 0,
+        "count": rows[0][1] or 0,
+        "origin_counts": json.loads(rows[0][2]),
         "next_cursor": items[limit - 1]["id"] if len(items) > limit else None,
     }

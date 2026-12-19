@@ -19,6 +19,7 @@ use crate::requested_sections::Section;
 mod declared;
 mod projection;
 
+pub(crate) use projection::TargetHolds;
 pub use projection::{project_topology, Topology};
 
 /// The rows of a section of slice S3, or `None` for another section.

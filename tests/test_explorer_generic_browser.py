@@ -4,12 +4,13 @@
 """One Studio code path draws any published dataset, whatever its layers and size."""
 
 import json
+import sqlite3
 from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
 from explorer_support import Browser
-from studio_dataset import open_scope, open_studio, publish, studio, topology
+from studio_dataset import _new_studio_store, layered_snapshot, open_scope, open_studio, studio
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
 
@@ -92,9 +93,8 @@ def measure_diagram(page: Browser, parent: str) -> dict:
     return page.evaluate(f"{REACT_GEOMETRY}({json.dumps(relations)})")
 
 
-def measure(tmp_path: Path, name: str, facet: str | None = None) -> dict:
-    data = topology(**DATASETS[name])
-    snapshot = publish(tmp_path, data)
+def measure(tmp_path: Path, native_schema: str, name: str, facet: str | None = None) -> dict:
+    snapshot = layered_snapshot(tmp_path, native_schema, **DATASETS[name])
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         open_scope(page, "part:main", "main")
@@ -104,8 +104,10 @@ def measure(tmp_path: Path, name: str, facet: str | None = None) -> dict:
 
 
 @pytest.mark.parametrize("name", DATASETS)
-def test_any_dataset_fits_without_overlap_or_cut_labels(tmp_path: Path, name: str) -> None:
-    result = measure(tmp_path, name)
+def test_any_dataset_fits_without_overlap_or_cut_labels(
+    tmp_path: Path, name: str, native_schema: str
+) -> None:
+    result = measure(tmp_path, native_schema, name)
     # A fit stops at the readable zoom; what lies outside is reached with pan and zoom.
     assert result["within"] or result["zoom"] >= READABLE_ZOOM, result["zoom"]
     for index, tile in enumerate(result["tiles"]):
@@ -118,8 +120,8 @@ def test_any_dataset_fits_without_overlap_or_cut_labels(tmp_path: Path, name: st
     assert sorted(result["layers"]) == sorted(DATASETS[name]["layers"])
 
 
-def test_eighty_components_collapse_into_bands(tmp_path: Path) -> None:
-    result = measure(tmp_path, "eighty-components")
+def test_eighty_components_collapse_into_bands(tmp_path: Path, native_schema: str) -> None:
+    result = measure(tmp_path, native_schema, "eighty-components")
     assert len(result["frames"]) == 4
     assert result["tiles"] == []
     # A layer is a visual band, not a scope: it offers no Open button (#2533).
@@ -128,8 +130,8 @@ def test_eighty_components_collapse_into_bands(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("name", ["two-layers", "five-layers"])
-def test_arrowheads_end_on_the_tile_border(tmp_path: Path, name: str) -> None:
-    result = measure(tmp_path, name, "declared")
+def test_arrowheads_end_on_the_tile_border(tmp_path: Path, name: str, native_schema: str) -> None:
+    result = measure(tmp_path, native_schema, name, "declared")
     boxes = {tile["id"]: tile for tile in result["tiles"]}
     assert result["edges"]
     for edge in result["edges"]:
@@ -138,21 +140,31 @@ def test_arrowheads_end_on_the_tile_border(tmp_path: Path, name: str) -> None:
         assert distance_to_border(edge["start"], boxes[edge["from"]]) <= 1, edge
 
 
-def test_coordinates_are_the_same_in_two_runs(tmp_path: Path) -> None:
+def test_coordinates_are_the_same_in_two_runs(tmp_path: Path, native_schema: str) -> None:
     (tmp_path / "a").mkdir()
     (tmp_path / "b").mkdir()
-    first = measure(tmp_path / "a", "five-layers", "declared")
-    second = measure(tmp_path / "b", "five-layers", "declared")
+    first = measure(tmp_path / "a", native_schema, "five-layers", "declared")
+    second = measure(tmp_path / "b", native_schema, "five-layers", "declared")
     assert first["edges"]
     assert json.dumps(first, sort_keys=True) == json.dumps(second, sort_keys=True)
 
 
-def test_outside_scope_opens_with_a_mouse(tmp_path: Path) -> None:
-    data = topology(["Hazel"], 1)
-    data["system_parts"].append({"id": "other", "title": "other"})
-    data["components"].append({"id": "outside", "name": "outside", "part": "other", "parent": None})
-    data["requires"].append({"source": "hazel-0", "target": "outside", "through": []})
-    snapshot = publish(tmp_path, data)
+def test_outside_scope_opens_with_a_mouse(tmp_path: Path, native_schema: str) -> None:
+    snapshot = layered_snapshot(tmp_path, native_schema, ["Hazel"], 1)
+    with sqlite3.connect(snapshot) as db:
+        db.execute(
+            "INSERT INTO element(id,name,kind,parent,body) "
+            "VALUES ('part:other','other','part','system','{}')"
+        )
+        db.execute(
+            "INSERT INTO element(id,name,kind,parent,part,body) "
+            "VALUES ('component:outside','outside','component','part:other','other','{}')"
+        )
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,resolution,body) "
+            "VALUES ('outside','component:hazel-0','component:outside','requires','declared',?)",
+            ('{"origin":"declared","through":[]}',),
+        )
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         open_scope(page, "part:main", "main")
@@ -167,16 +179,23 @@ def test_outside_scope_opens_with_a_mouse(tmp_path: Path) -> None:
         assert page.evaluate("document.querySelector('.ak-wb-outside').open")
 
 
-def test_interface_route_clears_cards_and_port_badges(tmp_path: Path) -> None:
-    data = {
-        "version": 1,
-        "system_parts": [{"id": name, "title": name} for name in ("left", "middle", "right")],
-        "components": [],
-        "modules": [],
-        "edges": [],
-        "interfaces": [{"id": "link", "source": "right", "target": "left"}],
-    }
-    snapshot = publish(tmp_path, data)
+def test_interface_route_clears_cards_and_port_badges(tmp_path: Path, native_schema: str) -> None:
+    snapshot = tmp_path / "snapshot.sqlite"
+    with sqlite3.connect(snapshot) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,'part','system','{}')",
+            [(f"part:{name}", name) for name in ("left", "middle", "right")],
+        )
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,resolution,body) "
+            "VALUES ('link','part:right','part:left','interface','declared','{}')"
+        )
+        db.execute(
+            "INSERT INTO system_map_edge(seq,source,target,kind,resolution,count,aggregate,"
+            "relation_id,aggregate_id) VALUES (0,'part:right','part:left','interface',"
+            "'declared',1,0,'link','')"
+        )
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         page.facet("interfaces")
@@ -198,9 +217,49 @@ def test_interface_route_clears_cards_and_port_badges(tmp_path: Path) -> None:
         assert not overlap(edge["bounds"], clearance)
 
 
-def test_collapsed_layer_bundle_keeps_every_published_relation(tmp_path: Path) -> None:
-    data = topology(["Hazel", "Cedar"], 21)
-    snapshot = publish(tmp_path, data)
+def _bundle_snapshot(root: Path, native_schema: str, pairs: list[tuple[str, str]]) -> Path:
+    snapshot = root / "snapshot.sqlite"
+    with sqlite3.connect(snapshot) as db:
+        _new_studio_store(db, native_schema, root, verified=True)
+        db.execute(
+            "INSERT INTO element(id,name,kind,parent,body) "
+            "VALUES ('part:main','main','part','system','{}')"
+        )
+        db.execute(
+            "INSERT INTO declared_layers(seq,part,layers_json,body_json) VALUES (0,'main',?,?)",
+            ('["Hazel","Cedar"]', '{"part":"main","layers":["Hazel","Cedar"]}'),
+        )
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,part,layer,body) "
+            "VALUES (?,?,'component','part:main','main',?,'{}')",
+            [
+                (f"component:{layer.lower()}-{i}", f"{layer.lower()}-{i}", layer)
+                for layer in ("Hazel", "Cedar")
+                for i in range(21)
+            ],
+        )
+        db.executemany(
+            "INSERT INTO relation(id,source,target,kind,resolution,body) "
+            "VALUES (?,?,?,'requires','declared',?)",
+            [
+                (
+                    f"req-{i}",
+                    f"component:{source}",
+                    f"component:{target}",
+                    '{"origin":"declared","through":[]}',
+                )
+                for i, (source, target) in enumerate(pairs)
+            ],
+        )
+    return snapshot
+
+
+def test_collapsed_layer_bundle_keeps_every_published_relation(
+    tmp_path: Path, native_schema: str
+) -> None:
+    snapshot = _bundle_snapshot(
+        tmp_path, native_schema, [(f"cedar-{i}", f"hazel-{i}") for i in range(21)]
+    )
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         open_scope(page, "part:main", "main")
@@ -222,15 +281,19 @@ def test_collapsed_layer_bundle_keeps_every_published_relation(tmp_path: Path) -
         assert "hazel-0" in page.evaluate(details)
 
 
-def test_opposite_layer_bundles_have_separate_paths_and_selections(tmp_path: Path) -> None:
-    data = topology(["Hazel", "Cedar"], 21)
-    data["requires"] = [
-        {"source": "hazel-0", "target": "cedar-0", "through": []},
-        {"source": "hazel-1", "target": "cedar-1", "through": []},
-        {"source": "cedar-1", "target": "hazel-1", "through": []},
-        {"source": "cedar-2", "target": "hazel-2", "through": []},
-    ]
-    snapshot = publish(tmp_path, data)
+def test_opposite_layer_bundles_have_separate_paths_and_selections(
+    tmp_path: Path, native_schema: str
+) -> None:
+    snapshot = _bundle_snapshot(
+        tmp_path,
+        native_schema,
+        [
+            ("hazel-0", "cedar-0"),
+            ("hazel-1", "cedar-1"),
+            ("cedar-1", "hazel-1"),
+            ("cedar-2", "hazel-2"),
+        ],
+    )
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         open_scope(page, "part:main", "main")

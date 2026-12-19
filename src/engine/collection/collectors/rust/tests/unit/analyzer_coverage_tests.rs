@@ -132,3 +132,118 @@ fn a_nonliteral_include_limits_navigation() {
         .iter()
         .any(|why| why.contains("Cannot locate include! in crates/app/src/main.rs")));
 }
+
+#[test]
+fn navigation_selects_the_hosts_atomic_implementations() {
+    let files = [
+        (
+            "crates/Cargo.toml",
+            "[package]\nname = \"app\"\nversion = \"0.1.0\"\n",
+        ),
+        (
+            "crates/src/lib.rs",
+            r#"
+#[cfg(target_has_atomic = "ptr")]
+use atomic as selected;
+#[cfg(not(target_has_atomic = "ptr"))]
+use fallback as selected;
+#[cfg(target_has_atomic = "128")]
+use atomic as wide;
+#[cfg(not(target_has_atomic = "128"))]
+use fallback as wide;
+fn atomic() {}
+fn fallback() {}
+fn run() { selected(); wide(); }
+"#,
+        ),
+    ];
+    let code = index(&files, NO_SYSROOT);
+    let calls = names(&code);
+    assert_eq!(calls.len(), 2);
+    for (name, available) in [
+        ("selected", cfg!(target_has_atomic = "ptr")),
+        ("wide", cfg!(target_has_atomic = "128")),
+    ] {
+        let expected = if available { "atomic" } else { "fallback" };
+        assert!(
+            calls.iter().any(|(site, target)| {
+                site == name && target.rsplit('.').next() == Some(expected)
+            }),
+            "{calls:?}"
+        );
+    }
+}
+
+#[test]
+fn trait_implementation_bodies_and_nested_closures_have_distinct_code_callers() {
+    let source = r#"
+trait Work { fn run(&self); }
+struct A<T>(T); struct B;
+fn helper() {}
+impl<T> Work for A<T> { fn run(&self) { helper(); let outer = || { let inner = || helper(); inner(); }; outer(); } }
+impl Work for B { fn run(&self) { helper(); } }
+trait Other { fn run(&self); }
+impl<T> Other for A<T> { fn run(&self) { helper(); } }
+fn visit() {
+    struct Inner;
+    impl Work for Inner { fn run(&self) { helper(); } }
+}
+"#;
+    let files = [
+        (
+            "crates/Cargo.toml",
+            "[package]\nname = \"app\"\nversion = \"0.1.0\"\n",
+        ),
+        ("crates/src/lib.rs", source),
+    ];
+    let code = index(&files, NO_SYSROOT);
+    let functions: std::collections::BTreeMap<_, _> = code
+        .symbols
+        .iter()
+        .filter_map(|row| match row.payload() {
+            SymbolFact::Function(data) => Some((row.fact_id(), data)),
+            _ => None,
+        })
+        .collect();
+    let mut sites = Vec::new();
+    for candidate in code.navigation.iter().filter(|c| c.expression == "helper") {
+        assert_eq!(functions[&candidate.declaration_id].name, "helper");
+        let call = code
+            .calls
+            .iter()
+            .find(|r| r.fact_id() == &candidate.call_id)
+            .unwrap();
+        let mut body = match &call.payload().data().source_definition_id {
+            Nullable::Value(caller) => functions.get(caller).copied(),
+            Nullable::Null | Nullable::Absent => None,
+        }
+        .expect("helper call needs a caller");
+        let mut depth = 0;
+        while body.name.starts_with("<closure@") {
+            depth += 1;
+            assert!(depth <= 2);
+            body = functions[body.lexical_parent_id.as_ref().unwrap()];
+        }
+        let line = code
+            .evidence
+            .iter()
+            .find(|e| e.id == candidate.call_evidence)
+            .unwrap()
+            .line;
+        let name = body.qualified_name.rsplit('.').nth(1).unwrap();
+        sites.push((line, name, depth));
+    }
+    sites.sort();
+    assert_eq!(
+        sites,
+        [
+            (5, "<A<T> as Work>", 0),
+            (5, "<A<T> as Work>", 2),
+            (6, "<B as Work>", 0),
+            (8, "<A<T> as Other>", 0),
+            (11, "<Inner as Work>", 0),
+        ]
+    );
+    let base = crate::collect::tests::run(&files, false);
+    assert!(!base.symbols.iter().any(|row| matches!(row.payload(), SymbolFact::Function(data) if data.qualified_name.contains(" as Work>.run") || data.qualified_name.contains(" as Other>.run"))));
+}

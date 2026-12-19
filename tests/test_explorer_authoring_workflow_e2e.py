@@ -8,12 +8,13 @@ Real Core, real Writer, real browser, no mock of a success. The steps:
 decides the rules and edits the root node by hand.
 4 Studio opens the repository. 5 Studio edits two components, a public operation and the allowed
 dependency. 6 save and reload. 7 the CLI and MCP read the same revision. 8 authorization is the
-protected Git review: Studio shows the procedure and never claims it. 9 verify: PASS; Studio removes
-the dependency: FAIL with the import as evidence. 10 Studio adds it again: PASS.
+protected Git review: Studio shows the procedure and never claims it. 9 collect compiler facts:
+PASS; Studio removes the dependency: FAIL with the import as evidence.
+10 Studio adds it again and collects compiler facts: PASS.
 Known limit: a typed signature makes the run UNKNOWN (`contract_hygiene_not_ported`, S8), so the
 public operation of the fixture has a name and a binding and no signature. Not claimed: the
-authorization itself (no executable path exists), and a live refresh of the map after a save
-(Studio is started again to scan the saved revision).
+authorization itself (no executable path exists). The saved revisions are evaluated in the same
+Studio session.
 """
 
 from __future__ import annotations
@@ -21,17 +22,23 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+from contextlib import ExitStack
 from pathlib import Path
+from time import monotonic, sleep
 
 import pytest
 from core_support import run
 from corpus_support import commit_tree
-from explorer_authoring import git_diff_files, studio_editor
+from explorer_authoring import Editor, git_diff_files, studio_editor
+from explorer_support import BrowserError
 from test_explorer_verification_view_browser import _explore_scan
 
 from archkeel.cli import core_only
+from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.exchange.core_contract import read_tree
 from archkeel.explorer.mcp import server as explorer_mcp
+from archkeel.explorer.publish.prepare import prepare_snapshot
+from archkeel.explorer.snapshot.store import SnapshotIdentity
 
 FIXTURE = Path(__file__).parents[1] / "fixtures/R-authoring"
 ROOT_NODE = ".archkeel.json"
@@ -75,6 +82,29 @@ def _verdict(core: Path, root: Path) -> tuple[str, dict]:
 
 def _studio_verdict(editor_scan) -> str:
     return str(editor_scan.ask("verification")["verification"]["status"])
+
+
+def _show_verification(editor: Editor) -> None:
+    editor.page.evaluate("document.getElementById('studio-more').open = true")
+    editor.page.evaluate("document.getElementById('verification').open = true")
+
+
+def _collect_compiler_facts(editor: Editor) -> None:
+    button = """[...document.querySelectorAll('button')]
+        .find(button => button.textContent === 'Collect compiler facts')"""
+    editor.wait(f"({button})?.disabled === false")
+    editor.page.evaluate(f"setTimeout(() => ({button}).click(), 0)")
+    deadline = monotonic() + 5
+    while True:
+        try:
+            editor.page.send("Page.handleJavaScriptDialog", accept=True)
+            break
+        except BrowserError:
+            if monotonic() >= deadline:
+                raise
+            sleep(0.05)
+    editor.wait(f"({button})?.disabled === false", timeout=60)
+    _show_verification(editor)
 
 
 @pytest.mark.usefixtures("studio_assets")
@@ -158,11 +188,19 @@ def test_the_authoring_workflow_from_a_repository_without_a_contract_to_pass_and
     first = _verdict(release_core, root)
     assert first[0] == "PASS"
     panel = "document.getElementById('verification-status')?.dataset.status"
+    project = ProjectRoot.of(root, None)
+
+    def collect(lease: ExitStack) -> tuple[Path, SnapshotIdentity]:
+        return prepare_snapshot(
+            project, release_core, observed=False, lease=lease, collect_compiler_facts=True
+        )
+
     with _explore_scan(release_core, tmp_path / "cache2", root) as scan:
-        assert _studio_verdict(scan) == "PASS"
-        with studio_editor(scan, release_core, tmp_path / "profile2") as editor:
-            editor.page.evaluate("document.getElementById('studio-more').open = true")
-            editor.page.evaluate("document.getElementById('verification').open = true")
+        assert _studio_verdict(scan) == "UNKNOWN"
+        with studio_editor(scan, release_core, tmp_path / "profile2", collect=collect) as editor:
+            _show_verification(editor)
+            editor.wait(f"{panel} === 'UNKNOWN'")
+            _collect_compiler_facts(editor)
             editor.wait(f"{panel} === 'PASS'")
             editor.fill("ce-component", "app")
             editor.page.evaluate(
@@ -173,31 +211,40 @@ def test_the_authoring_workflow_from_a_repository_without_a_contract_to_pass_and
             assert (
                 editor.page.evaluate("document.getElementById('ce-rescan').dataset.phase") == "done"
             )
-            # The violation: the code still calls base-crate, the dependency is gone.
-            editor.page.evaluate("document.getElementById('studio-more').open = true")
-            editor.page.evaluate("document.getElementById('verification').open = true")
+            # The code still calls base-crate, but the dependency is gone.
+            _collect_compiler_facts(editor)
             editor.wait(f"{panel} === 'FAIL'")
             editor.wait("document.querySelectorAll('#verification-findings li').length > 0")
             assert "REQUIRES" in editor.content("verification-findings")
-            # 10. Correct it in Studio: the same dependency again. PASS returns, still no restart.
+            failed_revision = editor.page.evaluate(
+                "document.getElementById('verification-draft').dataset.revision"
+            )
+            assert failed_revision == read_tree(root, release_core)["architecture_revision"]
+
+            # 10. Correct the dependency. The ordinary scan keeps the previous FAIL inspectable.
             editor.fill("ce-component", "app")
             editor.fill("ce-grant-provider", "base-crate")
             editor.choose_many("ce-grant-through", ["api.make"])
             editor.fill("ce-grant-rationale", "The app runs the value of the base.")
             editor.press("ce-grant-add")
             editor.save()
-            editor.page.evaluate("document.getElementById('studio-more').open = true")
-            editor.page.evaluate("document.getElementById('verification').open = true")
-            editor.wait(f"{panel} === 'PASS'")
-            # The FAIL stays inspectable as history, beside the current PASS, with its revision.
+            _show_verification(editor)
+            editor.wait(f"{panel} === 'UNKNOWN'")
             editor.wait("document.getElementById('verification-previous') !== null")
             previous = editor.content("verification-previous")
             assert previous.startswith("Previous run (historical)") and "FAIL" in previous
             assert "REQUIRES" in editor.content("verification-previous-findings")
-            assert "Current run: PASS" in previous
             old = editor.page.evaluate(
                 "document.querySelector('#verification-previous p').dataset.revision"
             )
+            assert old == failed_revision
+
+            _collect_compiler_facts(editor)
+            editor.wait(f"{panel} === 'PASS'")
+            editor.wait("document.getElementById('verification-previous') !== null")
+            previous = editor.content("verification-previous")
+            assert previous.startswith("Previous run (historical)")
+            assert "UNKNOWN" in previous and "Current run: PASS" in previous
             new = editor.page.evaluate(
                 "document.getElementById('verification-draft').dataset.revision"
             )

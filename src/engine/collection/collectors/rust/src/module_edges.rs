@@ -16,7 +16,6 @@ use archkeel_facts::ids::{ModuleName, PackageName};
 use archkeel_facts::{ImportFact, Record};
 
 use crate::builder::{import_record, Builder};
-use crate::crates::Workspace;
 use crate::derive_imports::Local;
 use crate::macro_identity::CompiledMacros;
 use crate::modules::{Edge, Index, Outcome};
@@ -24,6 +23,7 @@ use crate::names::{self, published, with_name};
 use crate::resolve::{classify, Found, Named};
 use crate::scan::{MacroCall, MacroDef, Reference, Site, Via};
 use crate::tree::Module;
+use crate::workspace::Workspace;
 
 /// The `macro_rules!` definitions of each crate, by name: the module, and the definition.
 type Defs<'a> = BTreeMap<(usize, &'a str), Vec<(&'a Module, &'a MacroDef)>>;

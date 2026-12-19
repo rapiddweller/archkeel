@@ -80,11 +80,6 @@ def tracked_and_unignored(root: Path, *, pathspec: Sequence[str] = ()) -> set[Pa
     return _names(root, ["ls-files", "--cached", "--others", "--exclude-standard", "-z", *pathspec])
 
 
-def tracked_at(root: Path, revision: str) -> set[Path]:
-    """The files of one commit, named the same way."""
-    return _names(root, ["ls-tree", "-r", "--name-only", "-z", revision])
-
-
 def read_git(
     root: Path,
     arguments: Sequence[str],

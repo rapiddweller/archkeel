@@ -11,17 +11,19 @@ from pathlib import Path
 from threading import Thread
 
 import pytest
+from corpus_support import commit_tree
 from explorer_authoring import Editor
 from explorer_support import browser
 from studio_dataset import READY
+from test_explorer_identity import _store
 
+from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.exchange.core_contract import apply_edit, read_tree
+from archkeel.exchange.native_scan import SCAN_PROTOCOL
 from archkeel.explorer.http import server as core_explorer_http
-from archkeel.explorer.publish import target as core_target
-from archkeel.explorer.query.dispatch import populate, query
-from archkeel.explorer.records.rows import ContractRevision
-from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
-from archkeel.explorer.verification.finding import VerdictRows
+from archkeel.explorer.publish.current_store import current_store, publish_rust_store
+from archkeel.explorer.query.dispatch import query
+from archkeel.explorer.snapshot.store import open_snapshot
 
 
 def _make_contract_tree(root: Path) -> None:
@@ -79,44 +81,43 @@ def test_system_identity_uses_contract_id_not_worktree_folder_name(
     worktree = tmp_path / "ak-cut"
     worktree.mkdir()
     _make_contract_tree(worktree)
-    contract = core_target.read_contract(worktree.resolve(), core_binary)
-    root_comp = next(item for item in contract.components if item["path"] == "")
-    assert root_comp["id"] == "my-system"
-    assert root_comp["name"] == "my-system"
-    assert root_comp["name"] != "ak-cut"
-
-    snapshot = tmp_path / "target.sqlite3"
-    identity = SnapshotIdentity(contract.revision.digest, "policy", "target")
-    core_target.publish_target(snapshot, worktree.resolve(), identity, contract)
+    req = {"protocol": SCAN_PROTOCOL, "mode": "contract_v2", "root": str(worktree.resolve())}
+    snapshot, _, _ = publish_rust_store(
+        worktree.resolve(), core_binary, req, cache=tmp_path / "cache"
+    )
     overview = query(snapshot, worktree.resolve(), "overview", {})
+    assert overview["items"][0]["id"] == "component:my-system"
+    assert overview["items"][0]["name"] == "my-system" != "ak-cut"
     assert overview["identity"]["system_id"] == "my-system"
     assert overview["identity"]["system_name"] == "my-system"
 
 
 def test_system_scope_shows_top_level_containers_and_never_leaks_leaf_modules(
     tmp_path: Path,
+    native_schema: str,
 ) -> None:
-    modules = [
-        {"name": f"native.mod_{i}", "component": None, "path": f"native/src/mod_{i}.rs"}
-        for i in range(60)
-    ]
-    topology = {
-        "version": 1,
-        "system_parts": [{"id": "native", "title": "native"}, {"id": "studio", "title": "studio"}],
-        "components": [
-            {"id": "native-core", "name": "native-core", "parent": None, "part": "native"},
-            {"id": "api", "name": "api", "parent": None, "part": "studio"},
-        ],
-        "modules": modules,
-        "edges": [],
-    }
     snapshot = tmp_path / "system.sqlite3"
-    publish_snapshot(
-        snapshot,
-        SnapshotIdentity("rev", "policy", "tree"),
-        lambda db: populate(db, topology, tmp_path),
-        "complete",
-    )
+    with sqlite3.connect(snapshot) as db:
+        _store(db, native_schema, root=tmp_path)
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,path,body) VALUES (?,?,?,?,?,'{}')",
+            [
+                ("part:native", "native", "part", "system", ""),
+                ("part:studio", "studio", "part", "system", ""),
+                ("component:native-core", "native-core", "component", "part:native", ""),
+                ("component:api", "api", "component", "part:studio", ""),
+                *[
+                    (
+                        f"module:native.mod_{i}",
+                        f"native.mod_{i}",
+                        "module",
+                        "system",
+                        f"native/src/mod_{i}.rs",
+                    )
+                    for i in range(60)
+                ],
+            ],
+        )
     scene = query(snapshot, tmp_path, "map", {"parent": "system", "view": "components"})
     assert {item["id"] for item in scene["items"]} == {"part:native", "part:studio"}
     assert scene["groups"] == []
@@ -125,26 +126,20 @@ def test_system_scope_shows_top_level_containers_and_never_leaks_leaf_modules(
 
 def test_system_scope_without_parts_still_hides_unassigned_modules_when_components_exist(
     tmp_path: Path,
+    native_schema: str,
 ) -> None:
-    topology = {
-        "version": 1,
-        "components": [
-            {"id": "archkeel", "name": "archkeel", "parent": None, "path": ""},
-            {"id": "native", "name": "native", "parent": "archkeel", "path": "native"},
-            {"id": "studio", "name": "studio", "parent": "archkeel", "path": "studio/src"},
-        ],
-        "modules": [
-            {"name": "orphan.leaf", "component": None, "path": "scripts/orphan.py"},
-        ],
-        "edges": [],
-    }
     snapshot = tmp_path / "unified.sqlite3"
-    publish_snapshot(
-        snapshot,
-        SnapshotIdentity("rev", "policy", "tree"),
-        lambda db: populate(db, topology, tmp_path),
-        "complete",
-    )
+    with sqlite3.connect(snapshot) as db:
+        _store(db, native_schema, root=tmp_path)
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,path,body) VALUES (?,?,?,?,?,'{}')",
+            [
+                ("component:archkeel", "archkeel", "component", "system", ""),
+                ("component:native", "native", "component", "component:archkeel", "native"),
+                ("component:studio", "studio", "component", "component:archkeel", "studio/src"),
+                ("module:orphan.leaf", "orphan.leaf", "module", "system", "scripts/orphan.py"),
+            ],
+        )
     root_scene = query(snapshot, tmp_path, "map", {"parent": "system", "view": "components"})
     assert [item["id"] for item in root_scene["items"]] == ["component:archkeel"]
     assert root_scene["groups"] == []
@@ -159,25 +154,32 @@ def test_system_scope_without_parts_still_hides_unassigned_modules_when_componen
 
 def test_discovery_without_components_still_displays_modules_at_system_scope(
     tmp_path: Path,
+    native_schema: str,
 ) -> None:
-    topology = {
-        "version": 1,
-        "components": [],
-        "modules": [
-            {"name": "app.main", "component": None, "path": "app/main.py"},
-            {"name": "app.db", "component": None, "path": "app/db.py"},
-        ],
-        "edges": [],
-    }
     snapshot = tmp_path / "discovery.sqlite3"
-    publish_snapshot(
-        snapshot,
-        SnapshotIdentity("rev", "policy", "tree"),
-        lambda db: populate(db, topology, tmp_path),
-        "UNKNOWN",
-    )
+    with sqlite3.connect(snapshot) as db:
+        _store(db, native_schema, root=tmp_path)
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,path,body) VALUES (?,?,?,?,?,'{}')",
+            [
+                ("module:app.main", "app.main", "module", "system", "app/main.py"),
+                ("module:app.db", "app.db", "module", "system", "app/db.py"),
+            ],
+        )
     scene = query(snapshot, tmp_path, "map", {"parent": "system", "view": "components"})
     assert {item["id"] for item in scene["items"]} == {"module:app.main", "module:app.db"}
+
+
+def _verify(root: Path, binary: Path) -> Path:
+    (root / "archkeel.toml").write_text(
+        "[scan]\nlanguage = 'python'\nroots = ['.']\nnamespace = 'app'\n"
+    )
+    (root / "core/run.py").write_text("def run(): pass\n")
+    (root / "web/app.py").write_text("value = 1\n")
+    commit_tree(root)
+    return current_store(
+        ProjectRoot.of(root, None), binary, discovery=False, cache=root.parent / "cache"
+    ).base_path
 
 
 def test_verification_enrichment_restores_contract_hierarchy_and_root_name(
@@ -197,65 +199,49 @@ def test_verification_enrichment_restores_contract_hierarchy_and_root_name(
         ),
         encoding="utf-8",
     )
-    topology: dict[str, object] = {
-        "version": 1,
-        "components": [
-            {"id": "my-system", "name": "ak-cut", "parent": None},
-            {"id": "core", "name": "core", "parent": None},
-            {"id": "core-sub", "name": "core-sub", "parent": None},
-            {"id": "web", "name": "web", "parent": None},
-        ],
-        "modules": [],
-        "edges": [],
-        "requires": [],
+    snapshot = _verify(worktree, core_binary)
+    identity = query(snapshot, worktree, "overview", {})["identity"]
+    assert identity["system_id"] == identity["system_name"] == "my-system"
+    revision = read_tree(worktree, core_binary)["architecture_revision"]
+    assert revision and identity["contract_revision"] == revision
+    child = worktree / "core/sub/.archkeel.json"
+    child.write_text(child.read_text().replace("core-sub", "changed"))
+    assert read_tree(worktree, core_binary)["architecture_revision"] != revision
+    assert query(snapshot, worktree, "overview", {})["identity"] == identity
+    with open_snapshot(snapshot) as db:
+        parents = dict(db.execute("SELECT id, parent FROM element WHERE kind = 'component'"))
+    assert parents == {
+        "component:core": "system",
+        "component:web": "system",
+        "component:core-sub": "component:core",
     }
-    topology["contract_revision"] = "a" * 64
-    before = json.dumps(topology)
-    core_target.enrich_topology_from_contract(topology, worktree, core_binary)
-    assert json.dumps(topology) == before
-    topology["contract_revision"] = core_target.read_contract(worktree, core_binary).revision.digest
-    core_target.enrich_topology_from_contract(topology, worktree, core_binary)
-    assert topology["system_identity"] == {"id": "my-system", "name": "my-system"}
-    by_id = {row["id"]: row for row in topology["components"]}  # type: ignore[union-attr]
-    assert set(by_id) == {"core", "core-sub", "web"}
-    assert by_id["core"]["parent"] is None
-    assert by_id["web"]["parent"] is None
-    assert by_id["core-sub"]["parent"] == "core"
 
 
 def test_requires_preserves_granted_operations_and_type_bindings_in_relations_query(
     tmp_path: Path,
+    native_schema: str,
 ) -> None:
-    topology = {
-        "version": 1,
-        "components": [
-            {"id": "collect", "name": "collect", "parent": None},
-            {"id": "facts", "name": "facts", "parent": None},
-        ],
-        "modules": [],
-        "edges": [],
-        "requires": [
-            {
-                "source": "collect",
-                "target": "facts",
-                "rationale": "Read digests.",
-                "through": ["facts:sha256_hex"],
-                "granted_operations": ["public.sha256_hex"],
-                "type_bindings": ["facts:Envelope", "facts:Status"],
-            }
-        ],
-    }
     snapshot = tmp_path / "split.sqlite3"
-
-    def build(db: sqlite3.Connection) -> None:
-        populate(
-            db,
-            topology,
-            tmp_path,
-            contract_revision=ContractRevision("a" * 64, {".archkeel.json": "b" * 64}),
+    with sqlite3.connect(snapshot) as db:
+        _store(db, native_schema, kind="target", root=tmp_path, revision="a" * 64)
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,'component','system','{}')",
+            [("component:collect", "collect"), ("component:facts", "facts")],
         )
-
-    publish_snapshot(snapshot, SnapshotIdentity("rev", "policy", "target"), build, "not collected")
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,resolution,body) "
+            "VALUES ('req','component:collect','component:facts','requires','declared',?)",
+            (
+                json.dumps(
+                    {
+                        "rationale": "Read digests.",
+                        "through": ["facts:sha256_hex"],
+                        "granted_operations": ["public.sha256_hex"],
+                        "type_bindings": ["facts:Envelope", "facts:Status"],
+                    }
+                ),
+            ),
+        )
     relations = query(
         snapshot, tmp_path, "relations", {"element": "component:collect", "kind": "requires"}
     )
@@ -271,15 +257,7 @@ def test_contract_revision_endpoint_detects_external_edits_without_rescan(
     worktree = tmp_path / "repo"
     worktree.mkdir()
     _make_contract_tree(worktree)
-    snapshot = tmp_path / "verified.sqlite3"
-    publish_snapshot(
-        snapshot,
-        SnapshotIdentity("rev", "policy", "tree"),
-        lambda db: populate(
-            db, {"version": 1, "components": [], "modules": [], "edges": []}, worktree
-        ),
-        "complete",
-    )
+    snapshot = _verify(worktree, core_binary)
     server = core_explorer_http._ExplorerServer(snapshot, worktree, 0, core=lambda: core_binary)
     thread = Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -321,30 +299,7 @@ def test_browser_design_in_verification_visual_authoring_revision_sync_and_theme
     worktree = tmp_path / "ak-cut"
     worktree.mkdir()
     _make_contract_tree(worktree)
-    topology: dict[str, object] = {
-        "version": 1,
-        "components": [
-            {"id": "my-system", "name": "ak-cut", "parent": None},
-            {"id": "core", "name": "core", "parent": None},
-            {"id": "web", "name": "web", "parent": None},
-        ],
-        "modules": [
-            {"name": "core.run", "component": "core", "path": "core/run.py"},
-            {"name": "web.app", "component": "web", "path": "web/app.py"},
-        ],
-        "edges": [],
-        "requires": [],
-    }
-    topology["contract_revision"] = core_target.read_contract(worktree, core_binary).revision.digest
-    core_target.enrich_topology_from_contract(topology, worktree, core_binary)
-    snapshot = tmp_path / "verified.sqlite3"
-    verdict = VerdictRows("PASS", 0, 0, 0, "c" * 64, {}, (), (), {})
-    publish_snapshot(
-        snapshot,
-        SnapshotIdentity("rev", "policy", "tree"),
-        lambda db: populate(db, topology, worktree, verdict),
-        "complete",
-    )
+    snapshot = _verify(worktree, core_binary)
     rescan_calls = 0
 
     def forbid_rescan() -> tuple[Path, list[object]]:

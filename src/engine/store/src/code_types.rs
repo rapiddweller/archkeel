@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Typed row payloads for Code-layer SQLite tables and Base delta reference sets.
+//! Typed row payloads for Code-layer SQLite tables and the Base index.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -109,6 +109,8 @@ pub struct CodeCoverageRow {
     pub unlinked_calls: i64,
     /// Count of `call` relations upgraded or marked `source_candidate` with a target.
     pub source_candidates: i64,
+    /// Calls with one static navigation target, including verified source links.
+    pub statically_resolved_calls: i64,
     /// True when any part's `source_calls` state is not `complete`.
     pub call_coverage_partial: bool,
     /// Optional compact JSON array of `source_call_limitations` strings.
@@ -142,17 +144,17 @@ pub struct CodeTables {
     pub code_coverage: Option<CodeCoverageRow>,
 }
 
-/// Existing Base-layer identifiers read or extracted to compute a minimal Code-layer delta.
+/// Identifiers already present in Base when the Code store is built.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct BaseDeltaRefs {
+pub struct BaseIndex {
     /// Element IDs already present in Base `main.element`.
     pub element_ids: BTreeSet<String>,
     /// Relation IDs already present in Base `main.relation`.
     pub relation_ids: BTreeSet<String>,
-    /// Relation IDs already `resolved` in Base `main.relation` (never downgraded by navigation).
-    pub resolved_relation_ids: BTreeSet<String>,
+    /// Base relation ID to resolved target ID. A Code delta never changes Base evidence.
+    pub resolved_targets_by_relation: BTreeMap<String, String>,
     /// Mapping from Base `location.ref_id` to `location.loc_id`.
-    pub location_refs: BTreeMap<String, i64>,
+    pub location_ids_by_ref: BTreeMap<String, i64>,
     /// Highest `source_file.file_id` in Base so Code-layer `file_id` values stay disjoint.
     pub max_file_id: i64,
 }

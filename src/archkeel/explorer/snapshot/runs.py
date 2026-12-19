@@ -11,12 +11,13 @@ calculates a revision.
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from contextlib import ExitStack, nullcontext
+from contextlib import ExitStack
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Protocol
 
-from .store import SnapshotIdentity, _replacing
+from .store import SnapshotIdentity
 
 KEPT = 2  # the before and after workflow needs the current run and the one before it
 
@@ -31,6 +32,7 @@ class _RescanTarget(Protocol):
         self,
         publish: Callable[[], tuple[Path, Sequence[Run]]],
         initial_runs: Sequence[Run],
+        collect: Callable[[], tuple[Path, Sequence[Run]]] | None = None,
     ) -> None: ...
 
 
@@ -50,6 +52,7 @@ def attach_rescan(
     rescan: Callable[[ExitStack], tuple[Path, SnapshotIdentity]],
     later: ExitStack,
     on_published: Callable[[Path, SnapshotIdentity], None] | None = None,
+    collect: Callable[[ExitStack], tuple[Path, SnapshotIdentity]] | None = None,
 ) -> None:
     """Give the server its first run and its rescan: the one scan path, run again.
 
@@ -64,20 +67,15 @@ def attach_rescan(
 
     later.callback(close_leases)
 
-    def publish_again() -> tuple[Path, tuple[Run, ...]]:
+    def publish_again(
+        prepare: Callable[[ExitStack], tuple[Path, SnapshotIdentity]],
+    ) -> tuple[Path, tuple[Run, ...]]:
         lease = ExitStack()
         try:
-            oldest = history[0]
-            rotation = (
-                _replacing(oldest.path, oldest.lease)
-                if len(history) == KEPT and oldest.lease and oldest.path != history[-1].path
-                else nullcontext()
-            )
-            with rotation:
-                path, identity = rescan(lease)
-                run = Run(path, path.stat().st_mtime, lease)
-                if on_published is not None:
-                    on_published(path, identity)
+            path, identity = prepare(lease)
+            run = Run(path, path.stat().st_mtime, lease)
+            if on_published is not None:
+                on_published(path, identity)
         except BaseException:
             lease.close()
             raise
@@ -88,4 +86,8 @@ def attach_rescan(
         del history[:-KEPT]
         return path, tuple(history)
 
-    server.set_rescan(publish_again, tuple(history))
+    server.set_rescan(
+        partial(publish_again, rescan),
+        tuple(history),
+        partial(publish_again, collect) if collect else None,
+    )

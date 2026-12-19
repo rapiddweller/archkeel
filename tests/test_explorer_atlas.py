@@ -8,76 +8,120 @@ import sqlite3
 from pathlib import Path
 
 import pytest
-from studio_dataset import publish, topology
+from studio_dataset import _new_studio_store, flat_snapshot
 
-from archkeel.explorer.query.dispatch import populate, query
+from archkeel.exchange.store_schema import CURRENT_STORE_FORMAT
+from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.query.projections import ProjectionCache
-from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
-from archkeel.explorer.verification.finding import Basis, Finding, Unknown, VerdictRows
+from archkeel.explorer.records.locations import location_reference
 
 
-def atlas_snapshot(root: Path, size: int = 2) -> Path:
-    data = topology([], size, part=False)
-    modules = [
-        {"name": f"m{i}", "path": f"src/m{i}.py", "component": f"flat-{i % size}"}
-        for i in range(size * size)
-    ]
-    lines = {row["path"]: 10 + (i * 73) % 540 for i, row in enumerate(modules) if i}
-    data.update(
-        complete=False,
-        truncated=True,
-        modules=modules,
-        file_sizes={"python": {"lines": lines, "unreadable": []}},
-        component_edges=[
-            {
-                "id": f"route-{i}",
-                "source": f"flat-{i}",
-                "target": f"flat-{i // 3}",
-                "resolution": "resolved",
-                "count": i + 2,
-                "evidence_total": i + 2,
-                "facts_truncated": True,
-            }
-            for i in range(1, size)
-        ],
-    )
-    verdict = VerdictRows(
-        "FAIL",
-        1,
-        1,
-        0,
-        "digest",
-        {},
-        tuple(
-            Finding("WINDOWS-ACCEPTED", "site", f"src/m{i}.py:7", Basis.PROVEN, ())
-            for i in range(1, len(modules), 11)
-        ),
-        (
-            Unknown("coverage", "missing", "No evidence", "src/m2.py:3"),
-            # An undecided rule is stored beside the gaps. The core does not count it as a gap.
-            Unknown("rule_unknown", "RULE", "rule undecided", None),
-        ),
-        {},
-        access_conformance=tuple(
-            {"source_component": "flat-1", "target_component": "flat-0", "verdict": status}
-            for status in ("covered", "undecided")
-        ),
-    )
-
-    def build(db: sqlite3.Connection) -> None:
-        populate(db, data, root, verdict)
-        db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
-        published = {"findings_count": 1, "gaps_count": 1}
-        frame = {"topology": data, "verification": published}
-        db.execute("INSERT INTO frame VALUES (?)", (json.dumps(frame),))
-
+def atlas_snapshot(root: Path, native_schema: str, size: int = 2) -> Path:
     path = root / "atlas.sqlite"
-    publish_snapshot(path, SnapshotIdentity("rev", "contract", "tree"), build, "FAIL")
+    with sqlite3.connect(path) as db:
+        db.executescript(native_schema)
+        db.execute(
+            "INSERT INTO snapshot_meta"
+            "(format_version,layer,artifact_kind,evidence_key,decision_key,root,complete) "
+            "VALUES (?,'base','verification','tree','contract',?,1)",
+            (CURRENT_STORE_FORMAT, str(root.resolve())),
+        )
+        db.execute(
+            "INSERT INTO verification_summary"
+            "(kind,mode,status,exit_code,scope,rules_violated,unknown_rules,findings_count,gaps_count,"
+            "count_fail,count_pass,count_conditional_pass,count_unknown,complete,truncated) "
+            "VALUES ('current','verification','FAIL',1,'incomplete',1,1,1,1,1,0,0,1,0,1)"
+        )
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,'component','system','{}')",
+            [(f"component:flat-{i}", f"flat-{i}") for i in range(size)],
+        )
+        module_paths = [f"src/m{i}.py" for i in range(size * size)]
+        db.executemany(
+            "INSERT INTO source_file(file_id,path) VALUES (?,?)",
+            enumerate(module_paths, 1),
+        )
+        db.executemany(
+            "INSERT INTO location(loc_id,ref_id,file_id,line) VALUES (?,?,?,1)",
+            [(i, location_reference(file, 1), i) for i, file in enumerate(module_paths, 1)],
+        )
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,path,source_loc_id,body) "
+            "VALUES (?,?,'module',?,?,?,?)",
+            [
+                (
+                    f"module:m{i}",
+                    f"m{i}",
+                    f"component:flat-{i % size}",
+                    file,
+                    i + 1,
+                    json.dumps(
+                        {
+                            "physical_lines": {
+                                "count": 10 + (i * 73) % 540,
+                                "level": "unknown",
+                                "lower_bound": False,
+                            },
+                        }
+                    )
+                    if i
+                    else "{}",
+                )
+                for i, file in enumerate(module_paths)
+            ],
+        )
+        db.executemany(
+            "INSERT INTO relation(id,source,target,kind,resolution,count,body) "
+            "VALUES (?,?,?,'import','resolved',?,?)",
+            [
+                (
+                    f"route-{i}",
+                    f"component:flat-{i}",
+                    f"component:flat-{i // 3}",
+                    i + 2,
+                    json.dumps({"evidence_total": i + 2, "facts_truncated": True}),
+                )
+                for i in range(1, size)
+            ],
+        )
+        db.executemany(
+            "INSERT INTO violation(id,rule,status,at,body_json) "
+            "VALUES (?,'WINDOWS-ACCEPTED','FAIL',?,?)",
+            [
+                (
+                    f"{i:08d}",
+                    f"src/m{i}.py:7",
+                    json.dumps(
+                        {
+                            "id": f"site-{i}",
+                            "rule": "WINDOWS-ACCEPTED",
+                            "subject": "site",
+                            "status": "FAIL",
+                            "at": f"src/m{i}.py:7",
+                        }
+                    ),
+                )
+                for i in range(1, size * size, 11)
+            ],
+        )
+        db.executemany(
+            "INSERT INTO gap(id,kind,subject,reason,at,body_json) VALUES (?,?,?,?,?,'{}')",
+            [
+                ("coverage", "coverage", "missing", "No evidence", "src/m2.py:3"),
+                ("undecided", "rule_unknown", "RULE", "rule undecided", None),
+            ],
+        )
+        db.executemany(
+            "INSERT INTO access_conformance"
+            "(id,rule,source_component,target_component,verdict,evidence_json) "
+            "VALUES (?,'REQUIRES','flat-1','flat-0',?,'[]')",
+            [(1, "covered"), (2, "undecided")],
+        )
     return path
 
 
-def test_atlas_projection(tmp_path: Path) -> None:
-    result = query(atlas_snapshot(tmp_path), tmp_path, "atlas", {})
+def test_atlas_projection(tmp_path: Path, native_schema: str) -> None:
+    result = query(atlas_snapshot(tmp_path, native_schema), tmp_path, "atlas", {})
     assert result["partial_scope"] and result["capped_evidence"]
     assert (
         result["total_violations"] == result["total_window_violations"] == result["total_gaps"] == 1
@@ -105,50 +149,96 @@ def test_atlas_projection(tmp_path: Path) -> None:
     assert result["modules"][2]["gap_count"] == 1
 
 
-def test_atlas_keeps_declared_layers(tmp_path: Path) -> None:
-    path = publish(tmp_path, topology(["core", "ui"], 1))
+def test_atlas_keeps_declared_layers(tmp_path: Path, native_schema: str) -> None:
+    path = tmp_path / "atlas.sqlite"
+    with sqlite3.connect(path) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,layer,body) "
+            "VALUES (?,?,'component','system',?,'{}')",
+            [(f"component:{layer}", layer, layer) for layer in ("core", "ui")],
+        )
     assert [c["layer"] for c in query(path, tmp_path, "atlas", {})["components"]] == ["core", "ui"]
 
 
-def test_empty_discovery(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_empty_discovery(
+    tmp_path: Path, native_schema: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
     def reject_frame_read(*args: object) -> None:
         pytest.fail("Discovery has no verification frame to decode")
 
     monkeypatch.setattr(
         "archkeel.explorer.query.projections._load_verification_projection", reject_frame_read
     )
-    path = publish(tmp_path, topology([], 0), verified=False)
+    path = flat_snapshot(tmp_path, native_schema, 0, verified=False)
     result = query(path, tmp_path, "atlas", {})
     assert result["partial_scope"]
     assert result["modules"] == result["components"] == result["currents"] == []
     assert result["total_gaps"] is None and result["total_violations"] is None
 
 
-def test_module_imports_keep_direction_and_part_without_ownership(tmp_path: Path) -> None:
-    data = topology([], 0, part=False)
-    data["observed_only"] = True
-    data["explorer"] = [
-        {
-            "part": part,
-            "language": "python",
-            "files": [{"module": m, "path": f"{part}/{m}.py"} for m in ("a", "b")],
-            "imports": [
-                {
-                    "id": f"i{index}",
-                    "source_module": "a",
-                    "target_module": "b",
-                    "resolution": status,
-                    "inferred_receiver": index == 2,
-                    "evidence_ids": [],
-                }
-                for index, status in enumerate(
-                    ["local", "local", "local", "unresolved", "external", "unknown", "other"]
-                )
-            ],
-        }
-        for part in ("client", "service")
-    ]
-    snapshot = publish(tmp_path, data, verified=False)
+def _observed_modules(
+    db: sqlite3.Connection,
+    rows: list[tuple[str, str, str, bool]],
+    language: str,
+    part: str | None = None,
+) -> None:
+    for key, name, path, is_test in rows:
+        file_id = db.execute("INSERT INTO source_file(path) VALUES (?)", (path,)).lastrowid
+        loc_id = db.execute(
+            "INSERT INTO location(ref_id,file_id,line) VALUES (?,?,1)",
+            (location_reference(path, 1), file_id),
+        ).lastrowid
+        db.execute(
+            "INSERT INTO element(id,name,kind,parent,path,language,part,is_test,"
+            "source_loc_id,body) "
+            "VALUES (?,?,'module','system',?,?,?,?,?,'{}')",
+            (key, name, path, language, part, is_test, loc_id),
+        )
+
+
+def _observed_imports(db: sqlite3.Connection, pairs: list[tuple[str, str]]) -> None:
+    db.executemany(
+        "INSERT INTO relation(id,source,target,kind,resolution,body) "
+        "VALUES (?,?,?,'import_site','local','{}')",
+        [
+            (f"i{i}", f"module:{source}", f"module:{target}")
+            for i, (source, target) in enumerate(pairs)
+        ],
+    )
+
+
+def test_module_imports_keep_direction_and_part_without_ownership(
+    tmp_path: Path, native_schema: str
+) -> None:
+    snapshot = tmp_path / "imports.sqlite"
+    with sqlite3.connect(snapshot) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=False)
+        for part in ("client", "service"):
+            src, dst = (f'module@["{part}","{m}"]' for m in ("a", "b"))
+            _observed_modules(
+                db,
+                [(src, "a", f"{part}/a.py", False), (dst, "b", f"{part}/b.py", False)],
+                "python",
+                part,
+            )
+            db.executemany(
+                "INSERT INTO relation(id,source,target,kind,part,resolution,body) "
+                "VALUES (?,?,?,?,?,?,'{}')",
+                [
+                    (
+                        f"{part}:i{i}",
+                        src,
+                        dst,
+                        "inferred_receiver" if i == 2 else "import_site",
+                        part,
+                        status,
+                    )
+                    for i, status in enumerate(
+                        ("local", "local", "local", "unresolved", "external", "unknown", "other")
+                    )
+                ],
+            )
     atlas = query(snapshot, tmp_path, "atlas", {})
     assert not atlas["components"] and not atlas["currents"]
     ids = {file["path"]: file["id"] for file in atlas["modules"]}
@@ -158,31 +248,41 @@ def test_module_imports_keep_direction_and_part_without_ownership(tmp_path: Path
     ]
 
 
-def test_hidden_test_paths_leave_no_routes_and_do_not_change_the_snapshot(tmp_path: Path) -> None:
-    data = topology([], 0, part=False)
-    data["observed_only"] = True
-    data["explorer"] = [
-        {
-            "language": "python",
-            "files": [
-                {"module": "a", "path": "src/contest.py"},
-                {"module": "b", "path": "src/b.py"},
-                {"module": "c", "path": "tests/helper.py"},
-                {"module": "d", "path": "test_entry.py"},
+def test_hidden_test_paths_leave_no_routes_and_do_not_change_the_snapshot(
+    tmp_path: Path, native_schema: str
+) -> None:
+    snapshot = tmp_path / "tests.sqlite"
+    with sqlite3.connect(snapshot) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=False)
+        _observed_modules(
+            db,
+            [
+                ("module:a", "a", "src/contest.py", False),
+                ("module:b", "b", "src/b.py", False),
+                ("module:c", "c", "tests/helper.py", True),
+                ("module:d", "d", "test_entry.py", True),
             ],
-            "imports": [
-                {
-                    "id": f"i{i}",
-                    "source_module": source,
-                    "target_module": target,
-                    "resolution": "local",
-                    "evidence_ids": [],
-                }
-                for i, (source, target) in enumerate([("a", "b"), ("a", "c"), ("d", "b")])
+            "python",
+        )
+        _observed_imports(db, [("a", "b"), ("a", "c"), ("d", "b")])
+        db.executemany(
+            "UPDATE element SET body=? WHERE id=?",
+            [
+                (
+                    json.dumps(
+                        {
+                            "import_targets": {
+                                "count": count,
+                                "level": "unknown",
+                                "lower_bound": True,
+                            }
+                        }
+                    ),
+                    f"module:{name}",
+                )
+                for name, count in (("a", 2), ("b", 0), ("c", 0), ("d", 1))
             ],
-        }
-    ]
-    snapshot = publish(tmp_path, data, verified=False)
+        )
     cache = ProjectionCache()
     args = {"view": "coupling", "limit": 1}
     page = query(snapshot, tmp_path, "engineering_review", args, verification_cache=cache)
@@ -218,51 +318,41 @@ def test_hidden_test_paths_leave_no_routes_and_do_not_change_the_snapshot(tmp_pa
     assert query(snapshot, tmp_path, "search", {"text": "helper"})["items"]
 
 
-def test_atlas_preserves_a_dart_package_named_test(tmp_path: Path) -> None:
-    data = topology([], 0, part=False)
-    data["observed_only"] = True
-    data["explorer"] = [
-        {
-            "language": "dart",
-            "files": [
-                {"module": "a", "path": "packages/test/lib/a.dart"},
-                {"module": "b", "path": "packages/test/lib/a_test.dart"},
-                {"module": "c", "path": "packages/test/lib/test/helper.dart"},
+def test_atlas_preserves_a_dart_package_named_test(tmp_path: Path, native_schema: str) -> None:
+    snapshot = tmp_path / "dart.sqlite"
+    with sqlite3.connect(snapshot) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=False)
+        _observed_modules(
+            db,
+            [
+                ("module:a", "a", "packages/test/lib/a.dart", False),
+                ("module:b", "b", "packages/test/lib/a_test.dart", True),
+                ("module:c", "c", "packages/test/lib/test/helper.dart", True),
             ],
-            "imports": [],
-        }
-    ]
-    snapshot = publish(tmp_path, data, verified=False)
+            "dart",
+        )
     visible = query(snapshot, tmp_path, "atlas", {"hide_tests": True})
     assert [m["path"] for m in visible["modules"]] == ["packages/test/lib/a.dart"]
 
 
-def test_discovery_overview_opens_the_only_folder_beside_loose_files(tmp_path: Path) -> None:
-    data = topology([], 0, part=False)
-    data["observed_only"] = True
-    data["explorer"] = [
-        {
-            "language": "python",
-            "files": [
-                {"module": "entry", "path": "entry.py"},
-                {"module": "a", "path": "src/api/a.py"},
-                {"module": "b", "path": "src/api/b.py"},
-                {"module": "c", "path": "src/core/c.py"},
-                {"module": "unused", "path": "src/core/unused.py"},
+def test_discovery_overview_opens_the_only_folder_beside_loose_files(
+    tmp_path: Path, native_schema: str
+) -> None:
+    snapshot = tmp_path / "overview.sqlite"
+    with sqlite3.connect(snapshot) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=False)
+        _observed_modules(
+            db,
+            [
+                ("module:entry", "entry", "entry.py", False),
+                ("module:a", "a", "src/api/a.py", False),
+                ("module:b", "b", "src/api/b.py", False),
+                ("module:c", "c", "src/core/c.py", False),
+                ("module:unused", "unused", "src/core/unused.py", False),
             ],
-            "imports": [
-                {
-                    "id": f"i{i}",
-                    "source_module": source,
-                    "target_module": target,
-                    "resolution": "local",
-                    "evidence_ids": [],
-                }
-                for i, (source, target) in enumerate([("a", "c"), ("b", "c"), ("a", "b")])
-            ],
-        }
-    ]
-    snapshot = publish(tmp_path, data, verified=False)
+            "python",
+        )
+        _observed_imports(db, [("a", "c"), ("b", "c"), ("a", "b")])
     page = query(snapshot, tmp_path, "map", {"view": "hierarchy"})
     assert page["module_total"] == 5
     cards = {item["path"]: item["id"] for item in page["items"]}
@@ -278,13 +368,15 @@ def test_discovery_overview_opens_the_only_folder_beside_loose_files(tmp_path: P
     assert sum(e["drawn"] for e in page["edges"]) == 1
 
 
-def test_atlas_keeps_orphan_without_assigning_its_lines(tmp_path: Path) -> None:
-    data = topology([], 1, part=False)
-    data.update(
-        modules=[{"name": "orphan", "component": "missing", "path": "orphan.py"}],
-        file_sizes={"python": {"lines": {"orphan.py": 42}, "unreadable": []}},
-    )
-    result = query(publish(tmp_path, data), tmp_path, "atlas", {})
+def test_atlas_keeps_orphan_without_assigning_its_lines(tmp_path: Path, native_schema: str) -> None:
+    path = flat_snapshot(tmp_path, native_schema, 1, part=False)
+    with sqlite3.connect(path) as db:
+        db.execute(
+            "INSERT INTO element(id,name,kind,parent,path,body) "
+            "VALUES ('module:orphan','orphan','module','component:missing','orphan.py',?)",
+            ('{"physical_lines":{"count":42,"level":"unknown","lower_bound":false}}',),
+        )
+    result = query(path, tmp_path, "atlas", {})
     assert [c["id"] for c in result["components"]] == ["component:flat-0"]
     assert result["components"][0]["module_count"] == result["components"][0]["physical_lines"] == 0
     (orphan,) = result["modules"]
@@ -292,57 +384,54 @@ def test_atlas_keeps_orphan_without_assigning_its_lines(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(("count", "complete"), [(None, True), (3, False)])
-def test_atlas_reports_capped_route(tmp_path: Path, count: int | None, complete: bool) -> None:
-    data = topology([], 2, part=False)
-    data.update(
-        complete=True,
-        truncated=False,
-        component_edges=[
-            {
-                "id": "route",
-                "source": "flat-1",
-                "target": "flat-0",
-                "resolution": "resolved",
-                "count": count,
-                "origin_facts_complete": complete,
-            }
-        ],
-    )
-    result = query(publish(tmp_path, data), tmp_path, "atlas", {})
+def test_atlas_reports_capped_route(
+    tmp_path: Path, native_schema: str, count: int | None, complete: bool
+) -> None:
+    path = tmp_path / "atlas.sqlite"
+    with sqlite3.connect(path) as db:
+        db.executescript(native_schema)
+        db.execute(
+            "INSERT INTO snapshot_meta"
+            "(format_version,layer,artifact_kind,evidence_key,decision_key,root,complete) "
+            "VALUES (?,'base','verification','tree','contract',?,1)",
+            (CURRENT_STORE_FORMAT, str(tmp_path.resolve())),
+        )
+        db.execute(
+            "INSERT INTO verification_summary"
+            "(kind,mode,status,exit_code,scope,rules_violated,unknown_rules,findings_count,gaps_count,"
+            "count_fail,count_pass,count_conditional_pass,count_unknown,complete,truncated) "
+            "VALUES ('current','verification','PASS',0,'complete',0,0,0,0,0,1,0,0,1,0)"
+        )
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,'component','system','{}')",
+            [("component:flat-0", "flat-0"), ("component:flat-1", "flat-1")],
+        )
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,resolution,count,body) "
+            "VALUES ('route','component:flat-1','component:flat-0','import','resolved',?,?)",
+            (count, json.dumps({"origin_facts_complete": complete})),
+        )
+    result = query(path, tmp_path, "atlas", {})
     assert result["capped_evidence"] and not result["partial_scope"]
     assert [r["count"] for r in result["currents"]] == ([] if count is None else [count])
 
 
-def test_atlas_does_not_assign_an_ambiguous_path_twice(tmp_path: Path) -> None:
-    data = topology([], 1, part=False)
-    data.update(
-        complete=True,
-        truncated=False,
-        modules=[
-            {"name": name, "component": "flat-0", "path": "shared.py"}
-            for name in ("first", "second")
-        ],
-    )
-    verdict = VerdictRows(
-        "FAIL",
-        1,
-        1,
-        0,
-        "digest",
-        {},
-        (Finding("WINDOWS-ACCEPTED", "site", "shared.py:5", Basis.PROVEN, ()),),
-        (),
-        {},
-    )
-
-    def build(db: sqlite3.Connection) -> None:
-        populate(db, data, tmp_path, verdict)
-        db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
-        published = {"findings_count": 1, "gaps_count": 0}
-        db.execute("INSERT INTO frame VALUES (?)", (json.dumps({"verification": published}),))
-
-    path = tmp_path / "ambiguous.sqlite"
-    publish_snapshot(path, SnapshotIdentity("rev", "contract", "tree"), build, "FAIL")
+def test_atlas_does_not_assign_an_ambiguous_path_twice(tmp_path: Path, native_schema: str) -> None:
+    path = flat_snapshot(tmp_path, native_schema, 1, part=False)
+    with sqlite3.connect(path) as db:
+        db.execute(
+            "UPDATE verification_summary SET status='FAIL',findings_count=1,complete=1,truncated=0"
+        )
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,path,body) "
+            "VALUES (?,?,'module','component:flat-0','shared.py','{}')",
+            [(f"module:{name}", name) for name in ("first", "second")],
+        )
+        db.execute(
+            "INSERT INTO violation(id,rule,status,at,body_json) "
+            "VALUES ('site','WINDOWS-ACCEPTED','FAIL','shared.py:5',?)",
+            ('{"id":"site","rule":"WINDOWS-ACCEPTED","subject":"site","at":"shared.py:5"}',),
+        )
     result = query(path, tmp_path, "atlas", {})
     assert not result["partial_scope"] and not result["capped_evidence"]
     assert result["total_window_violations"] == 1

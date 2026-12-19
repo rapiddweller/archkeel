@@ -5,6 +5,23 @@
 use super::{check_tree, feature_bytes, Tree};
 use std::{fs, time::SystemTime};
 
+#[test]
+fn each_build_uses_the_calling_crates_worktree() {
+    use std::path::Path;
+
+    for (tree, member) in [
+        ("first", "core"),
+        ("second", "collection/collectors/python"),
+    ] {
+        let native = Path::new(tree).join("src/engine");
+        assert_eq!(
+            super::engine_root(&native.join(member)),
+            Some(native.as_path())
+        );
+    }
+    assert_eq!(super::engine_root(Path::new("other/engine/core")), None);
+}
+
 fn names(items: &[&str]) -> impl Iterator<Item = String> {
     items
         .iter()

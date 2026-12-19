@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from self_check_support import fake_live_gate
+from self_check_support import fake_live_gate, write_gate_project
 from timeout_support import run_bounded
 
 ROOT = Path(__file__).parents[1]
@@ -63,12 +63,7 @@ def test_a_self_check_without_a_usable_core_result_fails(
         "esac\n"
     )
     uv.chmod(0o755)
-    for name in ("tools/self_check_gate.py", "tools/self_scan_cache.py", "tools/system_parts.py"):
-        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / name).write_bytes((ROOT / name).read_bytes())
-    (tmp_path / "src/engine").mkdir(parents=True)
-    (tmp_path / "src/engine/archkeel.toml").write_text('[scan]\nlanguage = "rust"\n')
-    (tmp_path / "src/engine/lib.rs").write_text("// one\n")
+    write_gate_project(tmp_path)
     env = {
         **os.environ,
         "MAKEFLAGS": "",
@@ -88,6 +83,7 @@ def test_a_self_check_without_a_usable_core_result_fails(
             "core",
             "self-check",
             f"UV={uv}",
+            "ARCHKEEL_ALLOW_BUILD=0",
             "SYSTEM_RESULT=run/current.json",
         ],
         cwd=tmp_path,

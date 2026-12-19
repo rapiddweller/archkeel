@@ -14,7 +14,7 @@ from ...exchange.core_frame import Status
 from ...exchange.core_schema import frame_variants
 from ..records.locations import Row
 from ..records.pages import ANSWER_BYTES
-from ..records.rows import ArtifactKind, has_table, read_artifact
+from ..records.rows import ArtifactKind, read_artifact
 from ..snapshot.store import open_snapshot
 from .projections import ProjectionCache
 
@@ -55,7 +55,7 @@ def _streams(coverage: object) -> dict[str | None, Row] | None:
 
 def _published(path: Path, cache: ProjectionCache) -> _Published | str:
     with open_snapshot(path) as db:
-        if read_artifact(db)["kind"] != ArtifactKind.VERIFICATION or not has_table(db, "frame"):
+        if read_artifact(db)["kind"] != ArtifactKind.VERIFICATION:
             return "This snapshot has no verification frame."
         result = cache.for_snapshot(path).verification(db).published
     if not result or result.get("mode") != ArtifactKind.VERIFICATION:

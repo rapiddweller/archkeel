@@ -12,9 +12,9 @@ from pathlib import Path
 
 import pytest
 
-from archkeel.explorer.publish import target as core_target
+from archkeel.exchange.native_scan import SCAN_PROTOCOL
+from archkeel.explorer.publish.current_store import TargetRefused, publish_rust_store
 from archkeel.explorer.query.dispatch import query
-from archkeel.explorer.snapshot.store import SnapshotIdentity
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "fixtures" / "archkeel-target"
@@ -22,9 +22,15 @@ SOURCE = ROOT / "src" / "engine" / "eval" / "src" / "lib.rs"
 
 
 def _publish(tmp_path: Path, release_core: Path, root: Path) -> dict:
-    contract = core_target.read_contract(root, release_core)
-    snapshot = tmp_path / "target.sqlite"
-    core_target.publish_target(snapshot, root, SnapshotIdentity("rev", "policy", "tree"), contract)
+    request: dict[str, object] = {
+        "protocol": SCAN_PROTOCOL,
+        "mode": "contract_v2",
+        "root": str(root.resolve()),
+        "config": "archkeel.toml",
+    }
+    snapshot, _, _ = publish_rust_store(
+        root.resolve(), release_core, request, cache=tmp_path / "cache"
+    )
     scene = query(snapshot, root, "map", {"parent": "component:eval", "view": "components"})
     return scene["declared_uml"]
 
@@ -150,6 +156,6 @@ def test_core_refuses_a_binding_the_grammar_does_not_support(
         document["declarations"] = {"uml": node["declarations"].pop("uml")}
         child.write_text(json.dumps(document))
     path.write_text(json.dumps(node))
-    with pytest.raises(core_target.TargetRefused) as refused:
-        core_target.read_contract(root, release_core)
-    assert refused.value.issues[0]["kind"] == core_target.IssueKind.INVALID_NODE
+    with pytest.raises(TargetRefused) as refused:
+        _publish(tmp_path, release_core, root)
+    assert refused.value.issues[0]["kind"] == "invalid_node"

@@ -3,6 +3,10 @@
 # SPDX-License-Identifier: MIT
 """An aggregate retains only its explicitly evidenced part origins."""
 
+import json
+import sqlite3
+
+from archkeel.explorer.records.locations import location_reference, relation_evidence
 from archkeel.explorer.records.origin import origin_locations
 
 
@@ -42,54 +46,55 @@ def test_aggregate_keeps_distinct_parts_and_refuses_ambiguous_evidence() -> None
     assert origin_locations(row, [], locations, ["one", "two"], reference)[1]
 
 
-def test_system_parts_reach_origin_projection_in_memory() -> None:
-    import json
-    import sqlite3
-    from pathlib import Path
-
-    from archkeel.explorer.query.dispatch import populate
-
-    topology = {
-        "version": 1,
-        "components": [],
-        "modules": [],
-        "system_parts": [{"id": "one", "title": "One"}, {"id": "two", "title": "Two"}],
-        "locations": {
-            "E-1": {"path": "src/archkeel/__init__.py", "line": 1},
-            "E-2": {"path": "src/archkeel/__init__.py", "line": 2},
-        },
-        "edges": [
-            {
-                "id": "edge",
-                "source": "a",
-                "target": "b",
-                "resolution": "resolved",
-                "evidence": [],
-                "evidence_total": 2,
-                "origin_facts": [
-                    {"id": "I-1", "part": "one", "evidence_ids": ["E-1"]},
-                    {"id": "I-2", "part": "two", "evidence_ids": ["E-2"]},
-                ],
-                "origin_facts_complete": True,
-            }
-        ],
-    }
-    db = sqlite3.connect(":memory:")
-    populate(db, topology, Path.cwd())
-    body = json.loads(db.execute("SELECT body FROM relation").fetchone()[0])
-    assert [(item["part"], item["evidence_id"]) for item in body["evidence"]] == [
-        ("one", "E-1"),
-        ("two", "E-2"),
-    ]
-    assert not body.get("origin_evidence_incomplete", False)
-
-    from archkeel.explorer.records.locations import relation_evidence
-
-    relation = db.execute("SELECT id FROM relation").fetchone()[0]
-    first = relation_evidence(db, {"relation": relation, "limit": 1})
-    second = relation_evidence(
-        db, {"relation": relation, "limit": 1, "cursor": first["next_cursor"]}
+def _store_edge(
+    db: sqlite3.Connection,
+    schema: str,
+    path: str,
+    sites: list[tuple[str, str, int]],
+    *,
+    part: str | None = None,
+    facts_truncated: bool = False,
+) -> None:
+    db.executescript(schema)
+    db.execute("INSERT INTO source_file(file_id,path) VALUES (1,?)", (path,))
+    db.execute(
+        "INSERT INTO relation(id,source,target,kind,part,resolution,evidence_count,body) "
+        "VALUES ('edge','a','b','import',?,'resolved',?,?)",
+        (
+            part,
+            len(sites),
+            json.dumps({"evidence_total": len(sites), "facts_truncated": facts_truncated}),
+        ),
     )
+    db.executemany(
+        "INSERT INTO location(loc_id,ref_id,file_id,line) VALUES (?,?,1,?)",
+        [(i, location_reference(path, line), line) for i, (_, _, line) in enumerate(sites, 1)],
+    )
+    db.executemany(
+        "INSERT INTO relation_evidence(relation_id,seq,loc_id,part,evidence_id) "
+        "VALUES ('edge',?,?,?,?)",
+        [(i - 1, i, part, evidence) for i, (part, evidence, _) in enumerate(sites, 1)],
+    )
+
+
+def test_system_parts_reach_origin_projection_in_memory(native_schema: str) -> None:
+    with sqlite3.connect(":memory:") as db:
+        _store_edge(
+            db,
+            native_schema,
+            "src/archkeel/__init__.py",
+            [("one", "E-1", 1), ("two", "E-2", 2)],
+        )
+        page = relation_evidence(db, {"relation": "edge"})
+        assert [(item["part"], item["evidence_id"]) for item in page["relation"]["evidence"]] == [
+            ("one", "E-1"),
+            ("two", "E-2"),
+        ]
+        assert not page["relation"].get("origin_evidence_incomplete", False)
+        first = relation_evidence(db, {"relation": "edge", "limit": 1})
+        second = relation_evidence(
+            db, {"relation": "edge", "limit": 1, "cursor": first["next_cursor"]}
+        )
     assert [first["items"][0]["part"], second["items"][0]["part"]] == ["one", "two"]
     assert first["total"] == first["evidence_total"] == 2
     assert second["next_cursor"] is None
@@ -128,50 +133,37 @@ def test_distinct_facts_can_share_one_evidence_in_same_part() -> None:
     assert len(found) == 1 and found[0]["part"] == "one" and not incomplete
 
 
-def test_valid_combined_origin_keeps_evidence_pagination_in_memory() -> None:
-    import json
-    import sqlite3
-    from pathlib import Path
-
-    from archkeel.explorer.query.dispatch import populate
-    from archkeel.explorer.records.locations import relation_evidence
-
-    locations = {
-        f"E-{line}": {"path": "src/archkeel/explorer/records/rows.py", "line": line}
-        for line in range(1, 8)
-    }
+def test_valid_combined_origin_keeps_evidence_pagination_in_memory(native_schema: str) -> None:
+    path = "src/archkeel/explorer/records/rows.py"
+    locations = {f"E-{line}": {"path": path, "line": line} for line in range(1, 8)}
     origins = [{"id": "I-same", "part": "one", "evidence_ids": ["E-1", "E-2"]}]
     origins += [
         {"id": f"I-{line}", "part": "one", "evidence_ids": [f"E-{line}"]} for line in range(3, 8)
     ]
-    topology = {
-        "version": 1,
-        "components": [],
-        "modules": [],
-        "system_parts": [{"id": "one", "title": "One"}],
-        "locations": locations,
-        "edges": [
-            {
-                "id": "edge",
-                "part": "one",
-                "source": "a",
-                "target": "b",
-                "resolution": "resolved",
-                "evidence": [],
-                "evidence_total": 7,
-                "facts_truncated": True,
-                "origin_facts": origins,
-                "origin_facts_complete": True,
-            }
-        ],
-    }
-    db = sqlite3.connect(":memory:")
-    populate(db, topology, Path.cwd())
-    relation = db.execute("SELECT id FROM relation").fetchone()[0]
-    first = relation_evidence(db, {"relation": relation, "limit": 2})
-    second = relation_evidence(db, {"relation": relation, "cursor": first["next_cursor"]})
+    sites, incomplete = origin_locations(
+        {"part": "one", "origin_facts": origins, "origin_facts_complete": True},
+        [],
+        locations,
+        ["one"],
+        location_reference,
+    )
+    assert [item["evidence_id"] for item in sites] == [f"E-{line}" for line in range(1, 8)]
+    assert not incomplete
+
+    with sqlite3.connect(":memory:") as db:
+        _store_edge(
+            db,
+            native_schema,
+            path,
+            [("one", f"E-{line}", line) for line in range(1, 8)],
+            part="one",
+            facts_truncated=True,
+        )
+        relation = db.execute("SELECT id FROM relation").fetchone()[0]
+        first = relation_evidence(db, {"relation": relation, "limit": 2})
+        second = relation_evidence(db, {"relation": relation, "cursor": first["next_cursor"]})
     assert [item["line"] for item in first["items"]] == [1, 2]
     assert [item["line"] for item in second["items"]] == [3, 4, 5, 6, 7]
     assert first["evidence_total"] == 7 and not first["evidence_truncated"]
     assert second["next_cursor"] is None
-    assert json.loads(db.execute("SELECT body FROM relation").fetchone()[0])["id"] == relation
+    assert first["relation"]["id"] == second["relation"]["id"] == relation

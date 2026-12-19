@@ -1,9 +1,8 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""Compiler preparation and workspace membership share the pinned Cargo query."""
+"""Compiler preparation and workspace membership share one `cargo metadata` query per manifest."""
 
-import tomllib
 from pathlib import Path
 
 import pytest
@@ -23,7 +22,7 @@ from test_cli_native_rust_compiler_inputs import pytestmark as pytestmark
     ],
     ids=["build", "survey-only", "failed-query", "members-without-resolve"],
 )
-def test_one_pinned_member_query_per_manifest(
+def test_one_member_query_per_manifest(
     tmp_path: Path,
     release_core: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -50,11 +49,9 @@ def test_one_pinned_member_query_per_manifest(
     lines = trace.read_text().splitlines()
     queries = [line for line in lines if line.startswith("metadata ")]
     statuses = [int(line.split()[1]) for line in lines if line.startswith("metadata-status ")]
-    channel_file = Path(__file__).parents[1] / "src/engine/rust-toolchain.toml"
-    pin = tomllib.loads(channel_file.read_text())["toolchain"]["channel"]
     assert len(queries) == (1 if manifest == "invalid" else 2), queries
-    assert queries[0].startswith(f"metadata rustup run {pin} cargo metadata "), queries
-    assert {"--offline", "--locked", "--no-deps"} <= set(queries[0].split()), queries
+    assert queries[0].startswith("metadata cargo metadata "), queries
+    assert {"--offline", "--no-deps", "--format-version", "1"} <= set(queries[0].split()), queries
     if manifest == "invalid":
         assert len(statuses) == 1 and statuses[0] != 0
         return

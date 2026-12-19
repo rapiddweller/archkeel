@@ -67,7 +67,8 @@ fn write_summary_and_verdicts(tx: &Transaction<'_>, tables: &BaseTables) -> Resu
         )?;
     }
     write_rationale_and_rules(tx, tables)?;
-    write_findings_and_access(tx, tables)
+    write_findings(tx, tables)?;
+    write_access_conformance(tx, tables)
 }
 
 fn write_rationale_and_rules(tx: &Transaction<'_>, tables: &BaseTables) -> Result<(), StoreError> {
@@ -115,7 +116,7 @@ fn write_rationale_and_rules(tx: &Transaction<'_>, tables: &BaseTables) -> Resul
     Ok(())
 }
 
-fn write_findings_and_access(tx: &Transaction<'_>, tables: &BaseTables) -> Result<(), StoreError> {
+fn write_findings(tx: &Transaction<'_>, tables: &BaseTables) -> Result<(), StoreError> {
     let mut stmt = tx.prepare(
         "INSERT INTO violation (id, rule, finding_id, kind, status, source_component, \
          target_component, source, target, cause, observed_binding, contract_declaration, at, \
@@ -164,6 +165,24 @@ fn write_findings_and_access(tx: &Transaction<'_>, tables: &BaseTables) -> Resul
     }
 
     let mut stmt = tx.prepare(
+        "INSERT INTO gap_location (gap_id, seq, path, line, end_line, col) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+    )?;
+    for row in &tables.gap_location {
+        stmt.execute(
+            [
+                &row.gap_id as &dyn ToSql,
+                &row.seq,
+                &row.path,
+                &row.line,
+                &row.end_line,
+                &row.col,
+            ]
+            .as_slice(),
+        )?;
+    }
+
+    let mut stmt = tx.prepare(
         "INSERT INTO limitation (seq, producer, cause, producer_version, reason, code, file, \
          line, col, evidence_ids_json) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
     )?;
@@ -185,6 +204,10 @@ fn write_findings_and_access(tx: &Transaction<'_>, tables: &BaseTables) -> Resul
         )?;
     }
 
+    Ok(())
+}
+
+fn write_access_conformance(tx: &Transaction<'_>, tables: &BaseTables) -> Result<(), StoreError> {
     let mut stmt = tx.prepare(
         "INSERT INTO access_conformance (id, rule, source_component, target_component, verdict, \
          fact_id, observed_binding, contract_declaration, granted_operation, reason, evidence_json) \

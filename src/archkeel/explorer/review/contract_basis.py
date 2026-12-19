@@ -13,9 +13,16 @@ from ..records.filters import number_arg, require_component, text_arg
 from ..records.locations import Row
 from ..records.ownership import element_owners, owned_elements
 from ..records.pages import ANSWER_BYTES, bounded, cursor_scope, detail_page, fit_page, parse_cursor
-from ..records.rows import ArtifactKind, has_table, record_object, row_iter, strings
+from ..records.rows import ArtifactKind, record_object, row_iter, strings
 from ..snapshot.store import SnapshotIdentity
 from ..verification.finding import with_source_references
+from ..verification.projection import (
+    read_gaps,
+    read_rule_holds,
+    read_rule_premises,
+    read_rule_windows,
+    read_windows_map,
+)
 from .identity import review_identity
 
 _SYMBOL_PREMISES = frozenset({"exact_source", "external_user"})
@@ -61,8 +68,18 @@ def _engineering_links(
                     **basis,
                 }
         for observation in row_iter(inventory["sites"]):
-            first = next(
-                (locations[e] for e in strings(observation, "evidence") if e in locations), {}
+            locs = list(row_iter(observation.get("locations")))
+            first: object = (
+                locs[0]
+                if locs
+                else next(
+                    (
+                        record_object(locations[e])
+                        for e in strings(observation, "evidence")
+                        if e in locations
+                    ),
+                    {},
+                )
             )
             path = text_arg(record_object(first), "path", "")
             if "max" in observation:
@@ -216,11 +233,11 @@ def _finding_ids(db: sqlite3.Connection, rule: str, declaration: str, scope: set
     components = [key for key in scope if key.startswith("component:")]
     rows = db.execute(
         """SELECT id FROM violation
-           WHERE json_extract(body,'$.contract_declaration') IS NOT NULL
+           WHERE contract_declaration IS NOT NULL
              AND (:rule='' OR rule=:rule)
-             AND (:key='' OR json_extract(body,'$.contract_declaration')=:key)
+             AND (:key='' OR contract_declaration=:key)
              AND (:all_components OR EXISTS (
-                 SELECT 1 FROM json_each(violation.body,'$.components')
+                 SELECT 1 FROM json_each(violation.body_json,'$.components')
                  WHERE 'component:' || value IN (SELECT value FROM json_each(:scope))))
            ORDER BY id""",
         {
@@ -235,8 +252,8 @@ def _finding_ids(db: sqlite3.Connection, rule: str, declaration: str, scope: set
 
 def _finding_links(db: sqlite3.Connection, ids: list[str]) -> Iterator[Row]:
     for rule, key, source, target, cause, places, subject in db.execute(
-        """SELECT rule,body->>'contract_declaration',body->>'source_component',
-                  body->>'target',body->>'cause',body->'locations',body->>'id'
+        """SELECT rule,contract_declaration,source_component,
+                  target,cause,body_json->'locations',finding_id
            FROM violation WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id""",
         (json.dumps(ids),),
     ):
@@ -251,6 +268,50 @@ def _finding_links(db: sqlite3.Connection, ids: list[str]) -> Iterator[Row]:
         if subject is not None:
             link["subject"] = subject
         yield link
+
+
+def _load_basis_tables(db: sqlite3.Connection, *, all_links: bool) -> Row:
+    bundle = json.loads(
+        db.execute(
+            "SELECT json_object("
+            "'engineering_unavailable', (SELECT json(engineering_unavailable) "
+            "FROM verification_summary WHERE engineering_unavailable IS NOT NULL LIMIT 1), "
+            "'engineering', (SELECT coalesce(json_group_object(rule, json(body_json)), json('{}')) "
+            "FROM engineering_observation), "
+            "'window_patterns', (SELECT coalesce(json_group_object(rule, json(pats)), "
+            "json('{}')) FROM "
+            "(SELECT rule, json_group_object(pattern_id, json(body_json)) AS pats "
+            "FROM window_pattern WHERE pattern_id IS NOT NULL GROUP BY rule)), "
+            "'fail_from_declared_reach', "
+            "(SELECT coalesce(json_group_object(id, json(fail_from_declared_reach_json)), "
+            "json('{}')) FROM rule_verdict WHERE fail_from_declared_reach_json IS NOT NULL))"
+        ).fetchone()[0]
+    )
+    rationales = {
+        str(rule): str(text) for rule, text in db.execute("SELECT rule, text FROM rationale")
+    }
+    frame: Row = {
+        "premises": read_rule_premises(db),
+        "engineering": bundle["engineering"],
+        "engineering_unavailable": bundle["engineering_unavailable"],
+        "rule_rationales": rationales,
+        "locations": {},
+    }
+    if not all_links:
+        return frame
+    rules = [
+        {"id": str(r), "status": str(s)}
+        for r, s in db.execute("SELECT id, status FROM rule_verdict ORDER BY id")
+    ]
+    windows = [w for items in read_windows_map(db).values() for w in items]
+    frame.update(
+        window_patterns=bundle["window_patterns"],
+        rule_holds=read_rule_holds(db),
+        fail_from_declared_reach=bundle["fail_from_declared_reach"],
+        rule_windows=read_rule_windows(db),
+        verification={"rules": rules, "windows": windows, "gaps": read_gaps(db)},
+    )
+    return frame
 
 
 def contract_basis(
@@ -276,34 +337,16 @@ def contract_basis(
     limit = number_arg(args, "limit", 8, 25)
     identity, docs = review_identity(db, root, snapshot, kind, current, digests, selected=True)
     frame: Row = {}
-    if kind is ArtifactKind.VERIFICATION and has_table(db, "frame"):
-        row = db.execute(
-            """SELECT json_object('premises',document->'premises',
-               'engineering',document->'engineering',
-               'engineering_unavailable',document->'engineering_unavailable',
-               'rule_rationales',document->'rule_rationales',
-               'locations',CASE WHEN document->'engineering' IS NOT NULL
-                                THEN document->'locations' END,
-                'window_patterns',CASE WHEN :all_links THEN document->'window_patterns' END,
-                'rule_holds',CASE WHEN :all_links THEN document->'rule_holds' END,
-                'fail_from_declared_reach',
-                    CASE WHEN :all_links THEN document->'fail_from_declared_reach' END,
-                'rule_windows',CASE WHEN :all_links THEN document->'rule_windows' END,
-                'verification',CASE WHEN :all_links THEN json_object(
-                    'rules',document->'$.verification.rules','windows',document->'$.verification.windows',
-                    'gaps',document->'$.verification.gaps') END)
-                FROM frame""",
-            {"all_links": not engineering_only},
-        ).fetchone()
-        if row:
-            frame = json.loads(row[0])
+    if kind is ArtifactKind.VERIFICATION:
+        frame = _load_basis_tables(db, all_links=not engineering_only)
     if (hold := frame.get("engineering_unavailable")) is not None:
         identity["engineering_unavailable"] = hold
     owners = {
         path: parent.removeprefix("component:")
         for path, parent in db.execute(
-            """SELECT json_extract(body,'$.path') AS path,parent FROM element
-               WHERE kind='module' GROUP BY path HAVING count(DISTINCT parent)=1"""
+            """SELECT path,parent FROM element
+               WHERE kind='module' AND path IS NOT NULL
+               GROUP BY path HAVING count(DISTINCT parent)=1"""
         )
         if parent.startswith("component:")
     }
@@ -325,9 +368,9 @@ def contract_basis(
         if kind is ArtifactKind.VERIFICATION:
             ids = _finding_ids(db, rule, declaration, scope)
             for source, key, check in db.execute(
-                """SELECT DISTINCT source_component,json_extract(body,'$.contract_declaration'),
-                          json_extract(body,'$.rule') FROM access_conformance
-                   WHERE json_extract(body,'$.contract_declaration') IS NOT NULL ORDER BY 1,2,3"""
+                """SELECT DISTINCT source_component,contract_declaration,rule
+                   FROM access_conformance
+                   WHERE contract_declaration IS NOT NULL ORDER BY 1,2,3"""
             ):
                 links.append(
                     {"kind": "access", "component": source, "declaration": key, "rule": check}
@@ -385,7 +428,7 @@ def contract_basis(
             and key not in rationales
         ):
             item["rationale"] = stated[key]
-        if item["kind"] == "engineering observation":
+        if item["kind"] == "engineering observation" and not item.get("locations"):
             item["locations"] = [locations[e] for e in strings(item, "evidence") if e in locations]
         # The count is Eval's. The Explorer only picks the requested component from it.
         by_component = item.pop("files_by_component", None)

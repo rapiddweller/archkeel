@@ -20,19 +20,19 @@ mod store_io;
 mod types;
 
 pub use base_graph_types::{
-    ElementRow, LocationRow, RelationEvidenceRow, RelationRow, SourceFileRow, SystemMapEdgeRow,
-    TopologyTargetHoldRow,
+    ElementRow, LocationRow, RelationEvidenceRow, RelationKind, RelationResolution, RelationRow,
+    SourceFileRow, SystemMapEdgeRow, TopologyTargetHoldRow,
 };
 pub use base_types::{BaseTables, IndexedJsonRow};
 pub use base_verdict_types::{
     AccessConformanceRow, CollectionGapRow, ContractRevisionRow, CoveragePartRow,
-    DeclaredDocumentRow, DeclaredLayersRow, EngineeringObservationRow, GapRow, LimitationRow,
-    RationaleRow, RuleHoldRow, RulePremiseRow, RuleVerdictRow, RuleWindowRow, RustIndirectCallRow,
-    SourceRow, VerificationSummaryRow, VerificationWindowRow, ViolationRow, WindowInventoryRow,
-    WindowPatternRow,
+    DeclaredDocumentRow, DeclaredLayersRow, EngineeringObservationRow, GapLocationRow, GapRow,
+    LimitationRow, RationaleRow, RuleHoldRow, RulePremiseRow, RuleVerdictRow, RuleWindowRow,
+    RustIndirectCallRow, SourceRow, VerificationSummaryRow, VerificationWindowRow, ViolationRow,
+    WindowInventoryRow, WindowPatternRow,
 };
 pub use code_types::{
-    BaseDeltaRefs, CodeBodyRow, CodeCoverageRow, CodeFileGapRow, CodeFileRow, CodeNavigationRow,
+    BaseIndex, CodeBodyRow, CodeCoverageRow, CodeFileGapRow, CodeFileRow, CodeNavigationRow,
     CodeTables,
 };
 pub use error::StoreError;
@@ -42,8 +42,10 @@ pub use schema::{
     CURRENT_STORE_FORMAT, LEASE_LOCK_PREFIX, LEASE_SLOTS, PUBLISHER_LOCK, STORE_PAGE_SIZE,
     STRIPPED_BODY_FIELDS,
 };
-pub use store_io::{probe_store, read_base_delta_refs, write_base_store, write_code_store};
+pub use store_io::{
+    changed_inputs, probe_store, read_base_index, write_base_store, write_code_store,
+};
 pub use types::{
-    BaseStoreInput, CodeStoreInput, ProbeOutcome, SnapshotMeta, StoreIdentityCheck, StorePlan,
-    StoreReceipt,
+    BaseStoreInput, ChangedInputs, CodeStoreInput, ProbeOutcome, SnapshotMeta, StoreIdentityCheck,
+    StorePlan, StoreReceipt,
 };

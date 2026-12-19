@@ -4,14 +4,17 @@
 """MCP startup must answer before the first live snapshot exists."""
 
 import asyncio
+import json
 import shlex
+import sqlite3
+import subprocess
 import sys
 from pathlib import Path
 from threading import Event
 
 import pytest
 from mcp_recording import record_server
-from mcp_support import make_repo
+from mcp_support import make_repo, refused_target
 
 from archkeel.exchange import core_binary
 from archkeel.exchange.core_binary import INSTALL_COMMAND, pip_install_command
@@ -19,9 +22,8 @@ from archkeel.explorer.mcp import server as explorer_mcp
 from archkeel.explorer.mcp import session as explorer_mcp_session
 from archkeel.explorer.mcp.diagnostics import diagnostic_entry
 from archkeel.explorer.publish import prepare as publisher
-from archkeel.explorer.query.dispatch import populate
+from archkeel.explorer.publish.current_store import publish_rust_store
 from archkeel.explorer.query.projections import ProjectionCache
-from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
 
 
 def test_missing_artifact_cannot_inherit_a_verification_kind(
@@ -172,30 +174,56 @@ def test_cancel_transport_during_initial_scan(tmp_path: Path, monkeypatch: pytes
     assert closed.is_set()
 
 
-def test_pinned_snapshot_is_immediately_readable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    path = tmp_path / "pinned.sqlite"
-    topology = {"version": 1, "components": [], "modules": [], "edges": []}
-    publish_snapshot(
-        path,
-        SnapshotIdentity("one", "contract", "one"),
-        lambda db: populate(db, topology, tmp_path),
-        "complete",
+def test_pinned_snapshot_is_immediately_readable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, release_core: Path
+):
+    root = tmp_path / "repo"
+    make_repo(root)
+    path, _, _ = publish_rust_store(
+        root,
+        release_core,
+        {
+            "protocol": "archkeel-core-scan-2",
+            "mode": "verification",
+            "root": str(root),
+            "config": "archkeel.toml",
+            "explorer": True,
+        },
+        cache=tmp_path / "cache",
     )
 
     def read():
         assert tools["overview"]()["snapshot"] == path.stem
         assert tools["rescan"]()["cause"] == "pinned_snapshot"
-        # The tool is registered. A snapshot without a frame proves no absence (AD-4421).
-        assert tools["limitations"]()["frame"] is False
+        assert tools["limitations"]()["frame"] is True
         # A cursor of another snapshot is refused (the snapshot of the first page is expected).
         with pytest.raises(ValueError):
             tools["limitations"](cursor="1", snapshot="another")
 
     tools = record_server(monkeypatch, during_run=read)
-    monkeypatch.setattr(
-        sys, "argv", ["archkeel-mcp", "--root", str(tmp_path), "--snapshot", str(path)]
-    )
+    monkeypatch.setattr(sys, "argv", ["archkeel-mcp", "--root", str(root), "--snapshot", str(path)])
     explorer_mcp.main()
+    with sqlite3.connect(path) as db:
+        db.execute("DELETE FROM snapshot_meta")
+    with pytest.raises(ValueError, match="incomplete Explorer snapshot"):
+        explorer_mcp.main()
+
+
+def test_target_refusal_reports_the_exact_core_issues_on_stderr(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pytest.importorskip("fastmcp")
+    root, refusal = refused_target(tmp_path, release_core, monkeypatch)
+    result = subprocess.run(
+        [sys.executable, "-m", "archkeel.explorer.mcp", "--root", str(root), "--target"],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    assert result.returncode == 2
+    assert not result.stdout
+    assert json.loads(result.stderr)["issues"] == list(refusal.issues)
 
 
 def test_a_missing_mcp_extra_names_the_running_interpreter_before_the_uv_tool(

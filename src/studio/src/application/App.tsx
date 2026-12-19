@@ -39,6 +39,7 @@ export function App() {
   const [tab, setTab] = useState<InspectorTab>("inspector");
   const [activeMode, setActiveMode] = useState<StudioMode | null>(null);
   const [manualRescanning, setManualRescanning] = useState(false);
+  const [rescanError, setRescanError] = useState<string | null>(null);
   const artifactEpochRef = useRef(0);
   const artifactReady = request.status === "ready" ? request.artifact : null;
   const projectKey = artifactReady ? projectStorageKey(artifactReady) : null;
@@ -47,28 +48,25 @@ export function App() {
     [projectKey],
   );
   const artifactKind = artifactReady ? artifactReady.kind : null;
-  // Seed initial mode from persisted per-project context so reloading in Design fetches the live contract immediately.
   const savedMode = savedPrefs?.mode && artifactKind && !modeRefusal(savedPrefs.mode, artifactKind)
     ? savedPrefs.mode : null;
   const resolvedMode = activeMode ?? savedMode ?? (artifactKind ? modeFor(artifactKind) : null);
   const contractNeeded =
     tab === "edit" || tab === "changes" || resolvedMode === "design" || artifactKind === "target";
   const waitForLayoutRef = useRef<() => Promise<void>>(() => Promise.resolve());
-  const runRescan = useCallback(async () => {
+  const runRescan = useCallback(async (kind: "rescan" | "compiler-facts" = "rescan") => {
     const epoch = ++artifactEpochRef.current;
     await waitForLayoutRef.current();
-    await rescanViews();
+    await rescanViews(kind);
     const nextArtifact = await fetchArtifact();
     if (epoch !== artifactEpochRef.current) return;
     setRequest({ status: "ready", artifact: nextArtifact });
     setArtifactVersion(previous => previous + 1);
   }, []);
-  // Design saves update the live contract. Only Target needs to re-project external edits.
   const onPersisted = artifactKind === "verification" && resolvedMode === "design" ? undefined : runRescan;
   const onExternalApplied = artifactKind === "target" ? runRescan : undefined;
   const draft = useContractDraft(onPersisted, contractNeeded, onExternalApplied);
   waitForLayoutRef.current = draft.waitForLayout;
-
   const restoredAppPrefsRef = useRef<string | null>(null);
   useEffect(() => {
     if (!projectKey || restoredAppPrefsRef.current === projectKey) return;
@@ -83,7 +81,6 @@ export function App() {
     if (!projectKey || restoredAppPrefsRef.current !== projectKey) return;
     savePersistedContext(projectKey, { tab, liveRefresh: draft.liveRefresh });
   }, [projectKey, tab, draft.liveRefresh]);
-
   const reloadContract = useCallback(async () => {
     const reloaded = await draft.reload();
     if (reloaded && artifactKind === "target") {
@@ -91,14 +88,13 @@ export function App() {
       await runRescan();
     }
   }, [draft, artifactKind, runRescan]);
-
-  const rescanExplicit = useCallback(async () => {
+  const rescanExplicit = useCallback(async (kind: "rescan" | "compiler-facts" = "rescan") => {
     if (manualRescanning) return;
-    setManualRescanning(true);
-    try { await runRescan(); }
+    setManualRescanning(true); setRescanError(null);
+    try { await runRescan(kind); }
+    catch (error) { setRescanError(error instanceof Error ? error.message : "The scan failed."); }
     finally { setManualRescanning(false); }
   }, [manualRescanning, runRescan]);
-
   useEffect(() => {
     if (request.status !== "loading") return;
     const controller = new AbortController();
@@ -118,7 +114,7 @@ export function App() {
     return <Studio artifact={request.artifact} artifactVersion={artifactVersion} projectKey={projectKey!}
       draft={draft} tab={tab} onTab={setTab}
       onModeChange={setActiveMode} onReloadContract={reloadContract}
-      onRescanSource={rescanExplicit} rescanning={manualRescanning || draft.rescan.phase === "running"} />;
+      onRescanSource={rescanExplicit} rescanError={rescanError} rescanning={manualRescanning || draft.rescan.phase === "running"} />;
   }
   return <StudioStart theme={loadTheme()} progress={progress} error={request.status === "error" ? request.message : null}
     retry={() => { setProgress(null); setRequest({ status: "loading", retry: true }); }} />;
@@ -128,7 +124,7 @@ const kindLabel: Record<ArtifactKind, string> = {
   target: "Target", discovery: "Discovery", verification: "Verification",
 };
 
-function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, tab, onTab, onModeChange, onReloadContract, onRescanSource, rescanning }: {
+function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, tab, onTab, onModeChange, onReloadContract, onRescanSource, rescanError, rescanning }: {
   artifact: StudioArtifact;
   artifactVersion: number;
   projectKey: string;
@@ -137,7 +133,8 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
   onTab(next: InspectorTab): void;
   onModeChange(mode: StudioMode): void;
   onReloadContract(): Promise<void>;
-  onRescanSource(): Promise<void>;
+  onRescanSource(kind?: "rescan" | "compiler-facts"): Promise<void>;
+  rescanError: string | null;
   rescanning: boolean;
 }) {
   const [initialStory] = useState(() => artifact.kind === "target" ? null : new URLSearchParams(location.search).get("story"));
@@ -214,7 +211,6 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
   const liveRevision = (
     contractDraft.tree?.architecture_revision ?? contractDraft.tree?.revision ?? artifact.contract_revision
   )?.replace(/^sha256:/, "").slice(0, 8) ?? null;
-  // What the scan measured, as the overview publishes it. A value that it does not state reads "not published".
   const identity = artifact.identity;
   const sourceCommit = identity?.git_head ? `${identity.git_head.slice(0, 8)}${identity.dirty ? " (dirty)" : ""}` : null;
   const contractDigest = identity?.contract_digest?.replace(/^[a-z0-9]+:/, "").slice(0, 8) ?? null;
@@ -353,6 +349,10 @@ function Studio({ artifact, artifactVersion, projectKey, draft: contractDraft, t
         </button> : null}
         <ExportButton text={design.exported} refusal={design.exportRefusal} />
       </> : null}
+      {verified && !storyActive ? <button type="button" className="studio-control" disabled={rescanning}
+        title="Cargo can run build scripts when collecting compiler facts."
+        onClick={() => { if (window.confirm("Collect compiler facts? Cargo can run build scripts.")) void onRescanSource("compiler-facts"); }}>Collect compiler facts</button> : null}
+      {rescanError ? <span role="alert">{rescanError}</span> : null}
       <ThemeButton theme={theme} change={next => { setTheme(next); saveTheme(next); setMoreOpen(false); }} />
       <details className="studio-more" id="studio-more" open={moreOpen}
         onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setMoreOpen(false); }}

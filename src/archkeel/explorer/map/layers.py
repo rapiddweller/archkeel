@@ -13,32 +13,30 @@ def layer_orders(db: sqlite3.Connection) -> dict[str, list[str]]:
     """Read the declared layer orders of the artifact, one order for each scope that owns one.
 
     A Target stores its orders in `declared_layers`; they belong to its one root component.
-    A Verification stores them in the frame topology, for a part or for the system.
+    A Verification stores them per part (or `system` when empty).
     A scope with two different orders has none: Studio never invents a rank.
     """
-    if db.execute(
-        "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='declared_layers'"
-    ).fetchone():
+    artifact_row = db.execute("SELECT artifact_kind FROM snapshot_meta WHERE complete=1").fetchone()
+    if artifact_row is not None and artifact_row[0] == "target":
         roots = db.execute(
             "SELECT id FROM element WHERE kind='component' AND parent='system'"
         ).fetchall()
         if len(roots) != 1:
             return {}
         rows = db.execute(
-            "SELECT ?, declared_layers.rowid, layer.value FROM declared_layers, "
-            "json_each(declared_layers.body,'$.layers') AS layer "
-            "ORDER BY declared_layers.rowid, layer.key",
+            "SELECT ?, declared_layers.seq, layer.value FROM declared_layers, "
+            "json_each(declared_layers.layers_json) AS layer "
+            "ORDER BY declared_layers.seq, layer.key",
             (roots[0][0],),
         )
-    elif db.execute("SELECT 1 FROM sqlite_schema WHERE name='frame'").fetchone():
-        rows = db.execute(
-            "SELECT coalesce('part:' || json_extract(policy.value,'$.part'), 'system'), "
-            "policy.key, layer.value FROM frame, "
-            "json_each(document,'$.topology.layers') AS policy, "
-            "json_each(policy.value,'$.layers') AS layer ORDER BY policy.key, layer.key"
-        )
     else:
-        return {}
+        rows = db.execute(
+            "SELECT CASE WHEN declared_layers.part='' OR declared_layers.part IS NULL "
+            "THEN 'system' ELSE 'part:' || declared_layers.part END, "
+            "declared_layers.seq, layer.value FROM declared_layers, "
+            "json_each(declared_layers.layers_json) AS layer "
+            "ORDER BY declared_layers.seq, layer.key"
+        )
     orders: dict[str, dict[int, list[str]]] = {}
     for scope, rule, layer in rows:
         if not isinstance(scope, str) or not isinstance(rule, int) or not isinstance(layer, str):

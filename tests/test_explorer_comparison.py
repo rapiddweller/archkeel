@@ -13,12 +13,12 @@ import pytest
 from explorer_support import browser
 from test_explorer_verification_view_browser import _clean_project, _explore_scan
 
+from archkeel.exchange.store_schema import CURRENT_STORE_FORMAT
 from archkeel.explorer.http.server import _ExplorerServer
 from archkeel.explorer.query.comparison import compare_verification
 from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.query.projections import ProjectionCache
 from archkeel.explorer.snapshot.runs import attach_rescan
-from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
 
 
 def test_compare_real_rescan_in_both_directions(release_core: Path, tmp_path: Path) -> None:
@@ -47,8 +47,8 @@ def test_compare_real_rescan_in_both_directions(release_core: Path, tmp_path: Pa
         assert reverse["newly_reported"]["count"] == 0
 
 
-def _snapshot(path: Path, ids: list[str | None], **fields: object) -> Path:
-    findings = [
+def _snapshot(path: Path, schema: str, ids: list[str | None], **fields: object) -> Path:
+    standard_findings = [
         {
             "id": name,
             "rule": "REQUIRES",
@@ -59,43 +59,66 @@ def _snapshot(path: Path, ids: list[str | None], **fields: object) -> Path:
         }
         for i, name in enumerate(ids)
     ]
-    streams = dict.fromkeys(["source", "windows", "source_calls"], "complete")
-    verification = {
-        "mode": "verification",
-        "scope": "complete",
-        "status": "FAIL",
-        "revision": {"contract_revision": path.stem, "git_head": None, "dirty": True},
-        "counts": {"FAIL": 1, "PASS": 0, "CONDITIONAL_PASS": 0, "UNKNOWN": 0},
-        "findings_count": len(ids),
-        "findings": findings,
-        "gaps_count": 0,
-        "gaps": [],
-        "coverage": [{"part": "app", "states": streams}],
-        **fields,
-    }
-
-    def build(db: sqlite3.Connection) -> None:
-        db.execute("CREATE TABLE verdict(status TEXT)")
-        db.execute("INSERT INTO verdict VALUES ('FAIL')")
-        db.execute("CREATE TABLE frame(document TEXT)")
-        db.execute("INSERT INTO frame VALUES (?)", (json.dumps({"verification": verification}),))
-
-    publish_snapshot(
-        path,
-        SnapshotIdentity("rev", "policy", "source"),
-        build,
-        "complete",
-        config="archkeel.toml",
-        discovery=False,
-        system=False,
+    scope = fields.get("scope", "complete")
+    mode = fields.get("mode", "verification")
+    revision = fields.get("revision", {"contract_revision": path.stem})
+    findings = fields.get("findings", standard_findings)
+    gaps = fields.get("gaps", [])
+    counts = fields.get("counts", {"FAIL": 1, "PASS": 0, "CONDITIONAL_PASS": 0, "UNKNOWN": 0})
+    coverage = fields.get(
+        "coverage",
+        [
+            {
+                "part": "app",
+                "states": dict.fromkeys(("source", "windows", "source_calls"), "complete"),
+            }
+        ],
     )
+    with sqlite3.connect(path) as db:
+        db.executescript(schema)
+        db.execute(
+            "INSERT INTO snapshot_meta(format_version,layer,artifact_kind,evidence_key,"
+            "decision_key,root,contract_revision,complete) "
+            "VALUES (?,'base',?,'source','policy',?,?,1)",
+            (CURRENT_STORE_FORMAT, mode, str(path.parent), revision.get("contract_revision")),
+        )
+        db.execute(
+            "INSERT INTO verification_summary"
+            "(kind,mode,status,exit_code,scope,rules_violated,unknown_rules,findings_count,gaps_count,"
+            "count_fail,count_pass,count_conditional_pass,count_unknown,verdict_view_json) "
+            "VALUES ('current',?,'FAIL',1,?,1,0,?,?,?,?,?,?,?)",
+            (
+                mode,
+                scope,
+                fields.get("findings_count", len(ids)),
+                fields.get("gaps_count", 0),
+                *(counts.get(name, -1) for name in ("FAIL", "PASS", "CONDITIONAL_PASS", "UNKNOWN")),
+                json.dumps({"published": {"gaps": gaps, "coverage": coverage}}),
+            ),
+        )
+        db.executemany(
+            "INSERT INTO violation(id,rule,finding_id,status,body_json) VALUES (?,?,?,?,?)",
+            [
+                (
+                    f"{index:08d}",
+                    item.get("rule", "REQUIRES"),
+                    item.get("id"),
+                    "FAIL",
+                    json.dumps(item),
+                )
+                for index, item in enumerate(findings)
+            ],
+        )
     return path
 
 
-def test_identify_by_published_id_even_after_reordering_and_coverage_loss(tmp_path: Path) -> None:
-    old = _snapshot(tmp_path / "before.sqlite", ["keep", "gone"])
+def test_identify_by_published_id_even_after_reordering_and_coverage_loss(
+    tmp_path: Path, native_schema: str
+) -> None:
+    old = _snapshot(tmp_path / "before.sqlite", native_schema, ["keep", "gone"])
     new = _snapshot(
         tmp_path / "after.sqlite",
+        native_schema,
         ["new", "keep"],
         scope="incomplete",
         gaps_count=1,
@@ -111,10 +134,14 @@ def test_identify_by_published_id_even_after_reordering_and_coverage_loss(tmp_pa
     assert "does not prove" in result["caution"]
 
 
-def test_limit_examples_not_counts_and_keep_unknown_coverage(tmp_path: Path) -> None:
-    old = _snapshot(tmp_path / "before.sqlite", ["keep"])
+def test_limit_examples_not_counts_and_keep_unknown_coverage(
+    tmp_path: Path, native_schema: str
+) -> None:
+    old = _snapshot(tmp_path / "before.sqlite", native_schema, ["keep"])
     ids = ["keep", *(f"item-{i}" for i in range(1200))]
-    new = _snapshot(tmp_path / "after.sqlite", ids, coverage=[{"part": "app", "states": None}])
+    new = _snapshot(
+        tmp_path / "after.sqlite", native_schema, ids, coverage=[{"part": "app", "states": None}]
+    )
     result = compare_verification(new, old)
     assert result["coverage_changed"] is None
     assert result["newly_reported"]["count"] == 1200
@@ -139,10 +166,10 @@ def test_limit_examples_not_counts_and_keep_unknown_coverage(tmp_path: Path) -> 
     ],
 )
 def test_unreliable_identity_or_incomplete_rows_give_no_delta(
-    tmp_path: Path, ids: list[str | None], fields: dict[str, object]
+    tmp_path: Path, native_schema: str, ids: list[str | None], fields: dict[str, object]
 ) -> None:
-    current = _snapshot(tmp_path / "current.sqlite", ["a"])
-    previous = _snapshot(tmp_path / "old.sqlite", ids, **fields)
+    current = _snapshot(tmp_path / "current.sqlite", native_schema, ["a"])
+    previous = _snapshot(tmp_path / "old.sqlite", native_schema, ids, **fields)
     for result in (
         compare_verification(current, previous),
         compare_verification(previous, current),
@@ -151,37 +178,31 @@ def test_unreliable_identity_or_incomplete_rows_give_no_delta(
         assert "newly_reported" not in result and "no_longer_reported" not in result
 
 
-def test_missing_previous_run_and_mixed_artifacts(tmp_path: Path) -> None:
-    current = _snapshot(tmp_path / "current.sqlite", ["a"])
+def test_missing_previous_run_and_mixed_artifacts(tmp_path: Path, native_schema: str) -> None:
+    current = _snapshot(tmp_path / "current.sqlite", native_schema, ["a"])
     first = compare_verification(current, None)
     assert first["status"] == "not_available" and first["previous_snapshot"] is None
     for kind in ("discovery", "target"):
-        other = tmp_path / f"{kind}.sqlite"
-
-        def build(db: sqlite3.Connection, kind: str = kind) -> None:
-            if kind == "target":
-                db.execute("CREATE TABLE contract_revision(digest TEXT)")
-                db.execute("INSERT INTO contract_revision VALUES ('revision')")
-            else:
-                db.execute("CREATE TABLE verdict(status TEXT)")
-
-        publish_snapshot(other, SnapshotIdentity("rev", "policy", "source"), build, "UNKNOWN")
+        other = _snapshot(tmp_path / f"{kind}.sqlite", native_schema, [], mode=kind)
         assert compare_verification(other, current)["status"] == "not_available"
 
 
-def test_oversize_example_cannot_hide_counts_or_other_groups(tmp_path: Path) -> None:
-    old = _snapshot(tmp_path / "old.sqlite", ["persist"])
-    current = _snapshot(tmp_path / "new.sqlite", ["persist", "x" * 20000])
+def test_oversize_example_cannot_hide_counts_or_other_groups(
+    tmp_path: Path, native_schema: str
+) -> None:
+    old = _snapshot(tmp_path / "old.sqlite", native_schema, ["persist"])
+    current = _snapshot(tmp_path / "new.sqlite", native_schema, ["persist", "x" * 20000])
     delta = compare_verification(current, old)
     assert delta["newly_reported"] == {"count": 1, "examples": [], "truncated": True}
     assert delta["persisting"]["examples"][0]["id"] == "persist"
     assert len(json.dumps(delta).encode()) <= 16 * 1024
 
 
-def test_stream_change_with_equal_scope_and_gap_counts(tmp_path: Path) -> None:
-    old = _snapshot(tmp_path / "old.sqlite", ["persist"])
+def test_stream_change_with_equal_scope_and_gap_counts(tmp_path: Path, native_schema: str) -> None:
+    old = _snapshot(tmp_path / "old.sqlite", native_schema, ["persist"])
     current = _snapshot(
         tmp_path / "new.sqlite",
+        native_schema,
         ["persist"],
         coverage=[
             {

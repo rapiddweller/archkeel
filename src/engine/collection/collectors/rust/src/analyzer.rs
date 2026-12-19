@@ -20,8 +20,8 @@ use archkeel_source::SourceTree;
 
 use crate::builder::Builder;
 use crate::call_sources::Endpoint;
-use crate::crates::Workspace;
 use crate::tree::Module;
+use crate::workspace::Workspace;
 
 use self::worker::Worked;
 

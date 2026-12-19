@@ -24,7 +24,7 @@ pub struct TopologyTargetHoldRow {
 }
 
 /// Row in `system_map_edge`.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SystemMapEdgeRow {
     /// Zero-based sequence index.
     pub seq: i64,
@@ -33,9 +33,9 @@ pub struct SystemMapEdgeRow {
     /// Target component or unresolved target identifier.
     pub target: Option<String>,
     /// Projected edge kind word.
-    pub kind: String,
+    pub kind: RelationKind,
     /// Edge resolution word (`local`, `external`, `unknown`, etc.).
-    pub resolution: String,
+    pub resolution: RelationResolution,
     /// Aggregated edge weight count.
     pub count: i64,
     /// Whether this edge aggregates multiple sites or requires expandability.
@@ -108,7 +108,7 @@ pub struct ElementRow {
     /// Optional 1-based body end line.
     pub body_end_line: Option<i64>,
     /// Whether this element represents test code.
-    pub is_test: bool,
+    pub is_test: Option<bool>,
     /// Optional assigned contract layer name.
     pub layer: Option<String>,
     /// Optional component ownership descriptor.
@@ -117,8 +117,66 @@ pub struct ElementRow {
     pub body: String,
 }
 
-/// Row in slim `relation`.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
+// Keep the SQLite spelling and the schema export on the same exhaustive list.
+macro_rules! relation_words {
+    ($name:ident { $($variant:ident => $word:literal),+ $(,)? }) => {
+        #[doc = concat!("Closed ", stringify!($name), " vocabulary for Base and Code rows.")]
+        #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+        pub enum $name {
+            $(#[doc = $word] $variant,)+
+        }
+        impl $name {
+            pub(crate) const WORDS: &'static [&'static str] = &[$($word),+];
+
+            /// Return the stable SQLite spelling.
+            pub const fn as_str(self) -> &'static str {
+                match self { $(Self::$variant => $word,)+ }
+            }
+        }
+        impl TryFrom<&str> for $name {
+            type Error = crate::StoreError;
+            fn try_from(value: &str) -> Result<Self, Self::Error> {
+                match value {
+                    $($word => Ok(Self::$variant),)+
+                    _ => Err(crate::StoreError::InvalidInput(format!(
+                        "unknown {}: {value}", stringify!($name)
+                    ))),
+                }
+            }
+        }
+    };
+}
+
+relation_words! {
+    RelationKind {
+        Requires => "requires",
+        Interface => "interface",
+        Import => "import",
+        ImportSite => "import_site",
+        Call => "call",
+        SourceCall => "source_call",
+        InferredReceiver => "inferred_receiver",
+    }
+}
+
+relation_words! {
+    RelationResolution {
+        Resolved => "resolved",
+        PartiallyResolved => "partially_resolved",
+        Unresolved => "unresolved",
+        Unknown => "unknown",
+        Decided => "decided",
+        Local => "local",
+        External => "external",
+        Builtin => "builtin",
+        Candidate => "candidate",
+        Declared => "declared",
+        SourceCandidate => "source_candidate",
+    }
+}
+
+/// A relation in Base or Code.
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RelationRow {
     /// Unique relation record key.
     pub id: String,
@@ -127,19 +185,19 @@ pub struct RelationRow {
     /// Optional target element or external symbol key.
     pub target: Option<String>,
     /// Relation kind word (`requires`, `import`, `import_site`, `call`, etc.).
-    pub kind: String,
+    pub kind: RelationKind,
     /// Optional collector part identifier.
     pub part: Option<String>,
     /// Optional resolution state word.
-    pub resolution: Option<String>,
+    pub resolution: Option<RelationResolution>,
     /// Optional fact identifier.
     pub fact_id: Option<String>,
     /// Optional model edge identifier.
     pub edge_id: Option<String>,
     /// Optional primary evidence `location.loc_id`.
     pub loc_id: Option<i64>,
-    /// Multiplicity count of underlying occurrences.
-    pub count: i64,
+    /// Multiplicity count of underlying occurrences, if known.
+    pub count: Option<i64>,
     /// Number of linked `relation_evidence` rows.
     pub evidence_count: i64,
     /// Whether origin attribution for this relation is incomplete.
@@ -165,4 +223,6 @@ pub struct RelationEvidenceRow {
     pub role: Option<String>,
     /// Optional provenance part identifier.
     pub part: Option<String>,
+    /// Optional collector evidence identifier (`EVD-...`).
+    pub evidence_id: Option<String>,
 }

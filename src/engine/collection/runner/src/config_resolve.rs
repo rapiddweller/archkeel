@@ -89,10 +89,9 @@ pub(crate) fn resolve(
 pub(crate) fn standalone_project_roots(
     base_dir: &str,
     part_id: &str,
-    read_file: impl Fn(&str) -> Result<Option<Vec<u8>>, String>,
-    child_dirs: impl Fn(&str) -> Result<Vec<String>, String>,
+    directories: Option<&repository::ContractDirectories>,
 ) -> Result<Option<Vec<String>>, String> {
-    project_detect::standalone_project_roots(base_dir, part_id, read_file, child_dirs)
+    project_detect::standalone_project_roots(base_dir, part_id, directories)
 }
 
 fn read_required_toml(
@@ -153,7 +152,10 @@ pub(super) fn resolve_without_toml(
 ) -> Result<Config, ResolveError> {
     let declared = match contract_scan {
         Some(scan) => scan.clone(),
-        None => project_detect::detect_single_language(root, base_dir)?,
+        None => {
+            let mut cargo = crate::cargo_metadata::CargoMetadata::new();
+            project_detect::detect_single_language(root, &mut cargo, base_dir)?
+        }
     };
     match config_scope::from_declared(&declared, verification) {
         Ok(config) => Ok(config),

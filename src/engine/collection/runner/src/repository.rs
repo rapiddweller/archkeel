@@ -174,7 +174,7 @@ pub(crate) fn verify_source_input(
         .path()
         .to_str()
         .ok_or_else(|| refused("root", "the root is not UTF-8"))?;
-    let head = crate::git::head(root.path()).map_err(|why| refused("git head", why))?;
+    let head = crate::git::head(root.path())?;
     if let Some(claimed) = identity.git_head {
         if head != claimed {
             return Err(refused(

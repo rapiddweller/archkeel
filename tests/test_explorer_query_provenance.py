@@ -3,12 +3,32 @@
 # SPDX-License-Identifier: MIT
 """Explorer evidence keeps the published origin and its coverage."""
 
+import json
+import sqlite3
 from pathlib import Path
 
 import pytest
+from studio_dataset import _new_studio_store
 
-from archkeel.explorer.query.dispatch import populate, query
-from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
+from archkeel.explorer.query.dispatch import query
+from archkeel.explorer.records.locations import location_reference
+
+
+def _source_sites(db: sqlite3.Connection, path: str, count: int) -> None:
+    db.execute("INSERT INTO source_file(file_id,path) VALUES (1,?)", (path,))
+    db.executemany(
+        "INSERT INTO location(loc_id,ref_id,file_id,line) VALUES (?,?,1,?)",
+        [(line, location_reference(path, line), line) for line in range(1, count + 1)],
+    )
+
+
+def _site_rows(
+    db: sqlite3.Connection, relation: str, rows: list[tuple[int, str, str | None]]
+) -> None:
+    db.executemany(
+        "INSERT INTO relation_evidence(relation_id,seq,loc_id,evidence_id,part) VALUES (?,?,?,?,?)",
+        [(relation, seq, line, key, part) for seq, (line, key, part) in enumerate(rows)],
+    )
 
 
 @pytest.mark.parametrize(
@@ -16,51 +36,27 @@ from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
     [([], [1]), (["site-1"], [1]), (["site-1", "site-2"], [1, 2])],
 )
 def test_import_evidence_uses_only_published_fact_ids(
-    tmp_path: Path, published: list[str], expected: list[int]
+    tmp_path: Path, published: list[str], expected: list[int], native_schema: str
 ) -> None:
-    (tmp_path / "a.py").write_text("import b\nimport b\nimport b\n")
-    imports = [
-        {
-            "id": f"site-{line}",
-            "source_module": "a",
-            "target_module": "b",
-            "resolution": "local",
-            "evidence_class": "FACT",
-            "evidence_ids": [str(line)],
-        }
-        for line in range(1, 4)
-    ]
-    locations = {str(line): {"path": "a.py", "line": line} for line in range(1, 4)}
-    topology = {
-        "version": 1,
-        "components": [{"id": name, "name": name, "parent": None} for name in ("from", "to")],
-        "modules": [
-            {"name": "a", "component": "from", "path": "a.py"},
-            {"name": "b", "component": "to", "path": "b.py"},
-        ],
-        "edges": [],
-        "component_edges": [
-            {
-                "id": "edge",
-                "source": "from",
-                "target": "to",
-                "resolution": "resolved",
-                "evidence_total": 4,
-                "evidence": [locations["1"]],
-                "facts": [{"id": fact} for fact in published],
-                "facts_truncated": True,
-            }
-        ],
-        "locations": locations,
-        "explorer": [{"language": "python", "imports": imports}],
-    }
-    path = tmp_path / "cache" / "sample.sqlite"
-    publish_snapshot(
-        path,
-        SnapshotIdentity("rev", "contract", "tree"),
-        lambda db: populate(db, topology, tmp_path),
-        "partial",
-    )
+    path = tmp_path / "snapshot.sqlite"
+    with sqlite3.connect(path) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        _source_sites(db, "a.py", 3)
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,resolution,evidence_count,body) "
+            "VALUES ('relation:component_import:edge','component:from','component:to',"
+            "'import','resolved',4,?)",
+            (json.dumps({"facts": [{"id": fact} for fact in published], "facts_truncated": True}),),
+        )
+        _site_rows(db, "relation:component_import:edge", [(1, "1", None)])
+        for line in range(1, 4):
+            site = f"site-{line}"
+            db.execute(
+                "INSERT INTO relation(id,source,target,kind,resolution,fact_id,body) "
+                "VALUES (?,'module:a','module:b','import_site','local',?,?)",
+                (site, site, '{"evidence_class":"FACT"}'),
+            )
+            _site_rows(db, site, [(line, str(line), None)])
     first = query(
         path, tmp_path, "evidence", {"relation": "relation:component_import:edge", "limit": 1}
     )
@@ -84,58 +80,26 @@ def test_import_evidence_uses_only_published_fact_ids(
 
 @pytest.mark.parametrize(("complete", "missing"), [(True, False), (False, False), (True, True)])
 def test_origin_evidence_uses_frame_ids_and_part(
-    tmp_path: Path, complete: bool, missing: bool
+    tmp_path: Path, complete: bool, missing: bool, native_schema: str
 ) -> None:
-    (tmp_path / "a.rs").write_text("a\n" * 7)
-    locations = {f"EVD-{line}": {"path": "a.rs", "line": line} for line in range(1, 8)}
-    if missing:
-        del locations["EVD-7"]
-    origins = [
-        {
-            "id": "SITE-same",
-            "part": "one",
-            "provenance": "compiler",
-            "evidence_ids": ["EVD-1", "EVD-2"],
-        },
-        *[
-            {
-                "id": f"SITE-{line}",
-                "part": "one",
-                "provenance": "compiler",
-                "evidence_ids": [f"EVD-{line}"],
-            }
-            for line in range(3, 8)
-        ],
-    ]
-    topology = {
-        "version": 1,
-        "components": [],
-        "modules": [],
-        "edges": [
-            {
-                "id": "edge",
-                "part": "one",
-                "source": "a",
-                "target": "b",
-                "resolution": "resolved",
-                "evidence": [dict(locations["EVD-1"], evidence_id="EVD-1")],
-                "evidence_total": 7,
-                "facts": [{"id": "SITE-same", "part": "one"}],
-                "facts_truncated": True,
-                "origin_facts": origins,
-                "origin_facts_complete": complete,
-            }
-        ],
-        "system_part_ids": ["one", "two"],
-        "locations": locations,
-    }
     path = tmp_path / "snapshot.sqlite"
-    publish_snapshot(
-        path,
-        SnapshotIdentity("rev", "contract", "tree"),
-        lambda db: populate(db, topology, tmp_path),
-        "partial",
-    )
+    relation = 'relation:module_import:["one","edge"]'
+    with sqlite3.connect(path) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        _source_sites(db, "a.rs", 6 if missing else 7)
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,part,resolution,evidence_count,"
+            "origin_incomplete,body) VALUES (?,'module:a','module:b','import','one','resolved',"
+            "7,?,?)",
+            (
+                relation,
+                not complete or missing,
+                '{"facts":[{"id":"SITE-same","part":"one"}],"facts_truncated":true,"origin_facts":[]}',
+            ),
+        )
+        _site_rows(
+            db, relation, [(line, f"EVD-{line}", "one") for line in range(1, 7 if missing else 8)]
+        )
     first = query(
         path,
         tmp_path,
@@ -171,91 +135,48 @@ def test_origin_evidence_uses_frame_ids_and_part(
         {"origin_facts": [], "origin_facts_complete": "true"},
     ],
 )
-def test_invalid_origin_fields_never_fall_back(tmp_path: Path, fields: dict) -> None:
-    (tmp_path / "a.py").write_text("a\nb\n")
-    locations = {"a": {"path": "a.py", "line": 1}, "b": {"path": "a.py", "line": 2}}
-    edge = {
-        "id": "edge",
-        "source": "a",
-        "target": "b",
-        "resolution": "resolved",
-        "evidence": [locations["a"]],
-        "evidence_total": 1,
-        "facts": [{"id": "site"}],
-        **fields,
-    }
-    topology = {
-        "version": 1,
-        "components": [],
-        "modules": [],
-        "edges": [edge],
-        "locations": locations,
-        "explorer": [
-            {
-                "imports": [
-                    {
-                        "id": "site",
-                        "source_module": "a",
-                        "target_module": "b",
-                        "resolution": "local",
-                        "evidence_class": "FACT",
-                        "evidence_ids": ["b"],
-                    }
-                ]
-            }
-        ],
-    }
+def test_invalid_origin_fields_never_fall_back(
+    tmp_path: Path, fields: dict[str, object], native_schema: str
+) -> None:
     path = tmp_path / "snapshot.sqlite"
-    publish_snapshot(
-        path,
-        SnapshotIdentity("rev", "contract", "tree"),
-        lambda db: populate(db, topology, tmp_path),
-        "partial",
-    )
+    with sqlite3.connect(path) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        _source_sites(db, "a.py", 2)
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,resolution,evidence_count,"
+            "origin_incomplete,body) VALUES ('relation:module_import:edge','module:a','module:b',"
+            "'import','resolved',1,1,?)",
+            (json.dumps({"facts": [{"id": "site"}], **fields}),),
+        )
+        _site_rows(db, "relation:module_import:edge", [(1, "a", None)])
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,resolution,fact_id,body) "
+            "VALUES ('local','module:a','module:b','import_site','local','site',?)",
+            ('{"evidence_class":"FACT"}',),
+        )
+        _site_rows(db, "local", [(2, "b", None)])
     result = query(path, tmp_path, "evidence", {"relation": "relation:module_import:edge"})
     assert [item["line"] for item in result["items"]] == [1]
     assert result["total"] == result["evidence_total"] == 1
     assert result["evidence_truncated"] is True
 
 
-def test_joined_edges_keep_duplicate_original_ids_separate(tmp_path: Path) -> None:
-    (tmp_path / "a.rs").write_text("a\nb\n")
-    edges = [
-        {
-            "id": "EDGE-same",
-            "part": part,
-            "source": "a",
-            "target": "b",
-            "resolution": "resolved",
-            "evidence": [],
-            "evidence_total": 1,
-            "origin_facts": [
-                {
-                    "id": "SITE-same",
-                    "part": part,
-                    "provenance": "compiler",
-                    "evidence_ids": [f"EVD-{line}"],
-                }
-            ],
-            "origin_facts_complete": True,
-        }
-        for line, part in enumerate(("one", "two"), 1)
-    ]
-    topology = {
-        "version": 1,
-        "components": [],
-        "modules": [],
-        "edges": edges,
-        "system_part_ids": ["one", "two"],
-        "locations": {f"EVD-{line}": {"path": "a.rs", "line": line} for line in (1, 2)},
-    }
+def test_joined_edges_keep_duplicate_original_ids_separate(
+    tmp_path: Path, native_schema: str
+) -> None:
     path = tmp_path / "snapshot.sqlite"
-    publish_snapshot(
-        path,
-        SnapshotIdentity("rev", "contract", "tree"),
-        lambda db: populate(db, topology, tmp_path),
-        "partial",
-    )
+    with sqlite3.connect(path) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        _source_sites(db, "a.rs", 2)
+        for line, part in enumerate(("one", "two"), 1):
+            relation = f'relation:module_import:["{part}","EDGE-same"]'
+            db.execute(
+                "INSERT INTO relation(id,source,target,kind,part,resolution,edge_id,"
+                "evidence_count,body) VALUES (?,'module:a','module:b','import',?,"
+                "'resolved','EDGE-same',1,'{}')",
+                (relation, part),
+            )
+            _site_rows(db, relation, [(line, f"EVD-{line}", part)])
     for line, part in enumerate(("one", "two"), 1):
         relation = f'relation:module_import:["{part}","EDGE-same"]'
         result = query(path, tmp_path, "evidence", {"relation": relation})

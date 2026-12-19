@@ -79,9 +79,10 @@ def _snapshot(project: ProjectRoot, core: Path) -> tuple[Path, Path]:
     return path, project.path
 
 
-def _frame(path: Path) -> dict:
-    with sqlite3.connect(path) as db:
-        return json.loads(db.execute("SELECT document FROM frame").fetchone()[0])
+def _frame(project: ProjectRoot, core: Path) -> dict:
+    options = scan_request.ScanOptions(topology=True, explorer=True)
+    raw, _ = scan_request.exchange_scan(options, project, core, [])
+    return json.loads(raw)["frame"]
 
 
 def test_the_declarations_reach_the_shared_query_with_every_control(
@@ -90,7 +91,8 @@ def test_the_declarations_reach_the_shared_query_with_every_control(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    path, root = _snapshot(_project(tmp_path), release_core)
+    project = _project(tmp_path)
+    path, root = _snapshot(project, release_core)
 
     def items(text: str) -> list[dict]:
         return query(path, root, "search", {"text": text})["items"]
@@ -126,7 +128,7 @@ def test_the_declarations_reach_the_shared_query_with_every_control(
     # A type that the compiler cannot give stays unproven: nothing is invented.
     opened = next(i for i in items("open") if i["kind"] == "function")
     assert opened["parameters"][0]["shape"]["binding"]["binding"] == "unproven"
-    assert "TypeScript" in _frame(path)["premise"]
+    assert "TypeScript" in _frame(project, release_core)["premise"]
 
 
 def test_a_project_that_does_not_type_check_states_the_diagnostics_as_a_gap(
@@ -151,16 +153,21 @@ def test_a_project_that_does_not_type_check_states_the_diagnostics_as_a_gap(
     assert [i for i in query(path, root, "search", {"text": "fetchPage"})["items"]]
 
 
-def _without_symbol_counts(coverage: dict) -> dict:
-    """The counts of published symbols are the one coverage fact that the provider may add."""
-    parts = [
-        {
-            **{k: v for k, v in part.items() if k != "files_with_symbols"},
-            "facts": {k: v for k, v in part["facts"].items() if k != "symbols"},
-        }
-        for part in coverage["parts"]
-    ]
-    return {**coverage, "parts": parts}
+def _without_symbol_counts(path: Path) -> dict:
+    """Read the import coverage from the native store, without declaration counts."""
+    with sqlite3.connect(path) as db:
+        db.row_factory = sqlite3.Row
+        rows = db.execute(
+            "SELECT part, language, state_source, state_windows, state_source_calls, "
+            "files_indexed, files_with_calls, calls_count, imports_count, "
+            "entry_points_json, selected_files_json, source_call_limitations_json, inputs_count, "
+            "gap_ids_json "
+            "FROM coverage_part ORDER BY part"
+        ).fetchall()
+    return {
+        "complete": bool(rows) and all(row["state_source"] == "complete" for row in rows),
+        "parts": [dict(row) for row in rows],
+    }
 
 
 _IMPORT_SCOPE = ("status", "violations", "rules", "scope_holds", "coverage")
@@ -182,10 +189,9 @@ def test_declarations_do_not_change_import_verdicts_or_import_coverage(
         )
         path, root = _snapshot(project, release_core)
         reply = query(path, root, "verdict", {})
-        with sqlite3.connect(path) as db:
-            coverage = json.loads(db.execute("SELECT coverage FROM analysis").fetchone()[0])
+        frame = _frame(project, release_core)
         frames[name] = (
-            {**_frame(path), "coverage": _without_symbol_counts(coverage)},
+            {**frame, "coverage": _without_symbol_counts(path)},
             {key: reply[key] for key in ("status", "exit_code", "rules_violated")},
             query(path, root, "unknowns", {}),
         )

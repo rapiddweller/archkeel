@@ -7,7 +7,8 @@
 #[path = "store_identity_policy.rs"]
 mod policy;
 
-use std::path::Path;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 use archkeel_facts::identity::sha256_hex;
 use archkeel_runner::{compiler_evidence_key, Identity, SourceInventory};
@@ -17,6 +18,7 @@ use archkeel_store::{
 use serde::{Deserialize, Serialize};
 
 use crate::refusal::Error;
+use crate::scan_contracts::AuthoritativeTree;
 use policy::{compute_discovery_inputs, compute_verification_inputs, hash_json, PolicyQuery};
 
 pub(crate) const DEFAULT_MAX_CACHE_BYTES: u64 = 2 * (1024 << 20);
@@ -47,6 +49,8 @@ pub(crate) struct CheckIdentityRequest {
     pub(crate) expected_decision_key: Option<String>,
     #[serde(default)]
     pub(crate) expected_code_key: Option<String>,
+    #[serde(default)]
+    pub(crate) compare_snapshot: Option<PathBuf>,
 }
 
 impl CheckIdentityRequest {
@@ -94,6 +98,8 @@ pub(crate) struct CheckIdentityResponse {
     pub(crate) contract_revision: Option<String>,
     pub(crate) source_digests_count: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) changed_inputs: Option<ChangedPaths>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) matches_expected_evidence: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) matches_expected_decision: Option<bool>,
@@ -109,19 +115,50 @@ pub(crate) struct CheckIdentityResponse {
 pub(crate) fn answer(input: &[u8]) -> Result<CheckIdentityResponse, String> {
     let request: CheckIdentityRequest =
         serde_json::from_slice(input).map_err(|err| format!("invalid identity request: {err}"))?;
-    compute(&request).map_err(|err| err.to_string())
+    compute(&request).map_err(|err| match err {
+        Error::Refused(failure)
+            if failure.kind == archkeel_runner::RefusalKind::GitHeadUnavailable =>
+        {
+            "the Explorer needs a Git work tree with a commit".to_owned()
+        }
+        other => other.to_string(),
+    })
+}
+
+/// Fields of a nonempty change summary on the check-identity wire.
+#[derive(Clone, Debug, Serialize)]
+pub(crate) struct ChangedPaths {
+    first_path: String,
+    count: usize,
 }
 
 /// Computed identity plus source file digest map and raw inventory digest.
 pub(crate) struct ComputedIdentity {
     pub(crate) response: CheckIdentityResponse,
     pub(crate) inventory: SourceInventory,
+    pub(crate) verification: Option<Box<AuthoritativeTree>>,
 }
 
-/// Compute `evidence_key`, `code_key`, `decision_key`, live Git state, and source inventory.
-pub(crate) fn compute_with_inventory(
-    request: &CheckIdentityRequest,
-) -> Result<ComputedIdentity, Error> {
+impl ComputedIdentity {
+    pub(crate) fn contract(&self) -> Result<&AuthoritativeTree, Error> {
+        self.verification
+            .as_deref()
+            .ok_or_else(|| Error::contract("verification needs a contract tree"))
+    }
+
+    pub(crate) fn verification_inputs(&self) -> BTreeMap<String, String> {
+        let mut files = self.inventory.entries.clone();
+        if let Some(contract) = &self.verification {
+            files.extend(crate::scan::contract_files(
+                archkeel_contract::policy::NODE_FILE,
+                &contract.usable,
+            ));
+        }
+        files
+    }
+}
+
+fn identity_inputs(request: &CheckIdentityRequest) -> Result<policy::ComputedInputs<'_>, Error> {
     let config_path = request.config_path();
     let config_optional = request.is_config_optional();
     let identity = Identity {
@@ -138,12 +175,25 @@ pub(crate) fn compute_with_inventory(
         config_path,
         config_optional,
     };
-    let (inventory, rust_src, collection_policy, contract_revision, provenance_digest) =
-        if request.discovery {
-            compute_discovery_inputs(&query, &identity)?
-        } else {
-            compute_verification_inputs(&query, &identity)?
-        };
+    if request.discovery {
+        compute_discovery_inputs(&query, &identity)
+    } else {
+        compute_verification_inputs(&query, &identity)
+    }
+}
+
+/// Compute `evidence_key`, `code_key`, `decision_key`, live Git state, and source inventory.
+pub(crate) fn compute_with_inventory(
+    request: &CheckIdentityRequest,
+) -> Result<ComputedIdentity, Error> {
+    let policy::ComputedInputs {
+        inventory,
+        rust_src,
+        collection_policy,
+        contract_revision,
+        provenance_digest,
+        verification,
+    } = identity_inputs(request)?;
     let build_id = build_digest();
     let evidence_key = hash_json(&(
         CURRENT_STORE_FORMAT,
@@ -176,7 +226,7 @@ pub(crate) fn compute_with_inventory(
         Some(cache_root) => probe_layers(
             Path::new(cache_root),
             &repo_hash,
-            &inventory.canonical_root,
+            &inventory,
             &evidence_key,
             &decision_key,
             &code_key,
@@ -209,12 +259,14 @@ pub(crate) fn compute_with_inventory(
         dirty: inventory.dirty,
         contract_revision,
         source_digests_count: inventory.file_count,
+        changed_inputs: None,
         base_store,
         code_store,
     };
     Ok(ComputedIdentity {
         response,
         inventory,
+        verification,
     })
 }
 
@@ -235,7 +287,20 @@ pub(crate) fn compute_target_keys(
 
 /// Compute `evidence_key`, `code_key`, `decision_key`, live Git state, and optional store probes.
 pub(crate) fn compute(request: &CheckIdentityRequest) -> Result<CheckIdentityResponse, Error> {
-    compute_with_inventory(request).map(|c| c.response)
+    let mut computed = compute_with_inventory(request)?;
+    if let Some(snapshot) = &request.compare_snapshot {
+        computed.response.changed_inputs = archkeel_store::changed_inputs(
+            snapshot,
+            &computed.inventory.canonical_root,
+            &computed.verification_inputs(),
+        )
+        .map_err(|error| Error::Request(error.to_string()))?
+        .map(|changes| ChangedPaths {
+            first_path: changes.first_path,
+            count: changes.count,
+        });
+    }
+    Ok(computed.response)
 }
 
 fn build_digest() -> String {
@@ -257,65 +322,139 @@ fn window_reviews_env_digest() -> String {
         .unwrap_or_else(|_| "none".to_owned())
 }
 
-fn probe_layers(
+pub(super) fn make_code_plan(
+    cache_root: &Path,
+    repo_hash: &str,
+    evidence_key: &str,
+    code_key: &str,
+) -> (StorePlan, PathBuf) {
+    make_layer_plan(
+        cache_root,
+        repo_hash,
+        &format!("{evidence_key}--code-{code_key}.sqlite3"),
+    )
+}
+
+fn make_layer_plan(cache_root: &Path, repo_hash: &str, filename: &str) -> (StorePlan, PathBuf) {
+    let final_path = cache_root.join(repo_hash).join(filename);
+    let plan = StorePlan {
+        cache_root: cache_root.to_path_buf(),
+        repo_hash: repo_hash.to_owned(),
+        final_path: final_path.clone(),
+        max_cache_bytes: DEFAULT_MAX_CACHE_BYTES,
+        max_generation_bytes: DEFAULT_MAX_GENERATION_BYTES,
+    };
+    (plan, final_path)
+}
+
+pub(crate) struct CheckedBase {
+    pub(crate) plan: StorePlan,
+    pub(crate) path: PathBuf,
+    pub(crate) outcome: ProbeOutcome,
+}
+
+pub(crate) enum BaseUse<'a> {
+    Content,
+    Inspect(&'a str),
+    VerifyRevision(&'a str),
+}
+
+pub(crate) fn probe_base(
     cache_root: &Path,
     repo_hash: &str,
     canonical_root: &str,
     evidence_key: &str,
     decision_key: &str,
+    eval_build: &str,
+    usage: BaseUse<'_>,
+) -> Result<CheckedBase, Error> {
+    let check = StoreIdentityCheck {
+        canonical_root,
+        layer: LayerKind::Base,
+        evidence_key,
+        secondary_key: decision_key,
+        eval_build: Some(eval_build),
+    };
+    let probe = |name: &str| -> Result<CheckedBase, Error> {
+        let (plan, path) = make_layer_plan(cache_root, repo_hash, name);
+        let outcome = probe_store(&plan, &check)
+            .map_err(|err| Error::Request(format!("store probe failed: {err}")))?;
+        Ok(CheckedBase {
+            plan,
+            path,
+            outcome,
+        })
+    };
+    let primary = probe(&format!("{decision_key}.sqlite3"))?;
+    let head = match usage {
+        BaseUse::Content => return Ok(primary),
+        // Code references keep the content handle while a reader leases it.
+        BaseUse::Inspect(_) if matches!(primary.outcome, ProbeOutcome::Hit { .. }) => {
+            return Ok(primary)
+        }
+        BaseUse::Inspect(head) | BaseUse::VerifyRevision(head) => head,
+    };
+    if matches!(&primary.outcome, ProbeOutcome::Hit { built_at_head, .. }
+        if built_at_head.as_deref() == Some(head))
+    {
+        return Ok(primary);
+    }
+    // A previous evaluation can still be leased. The suffix selects a slot, never proof.
+    let suffix = sha256_hex(head.as_bytes());
+    let revision = probe(&format!("{decision_key}-{:.32}.sqlite3", suffix))?;
+    match &revision.outcome {
+        ProbeOutcome::Hit { built_at_head, .. } if built_at_head.as_deref() != Some(head) => Err(
+            Error::Request("verification store revision mismatch".to_owned()),
+        ),
+        ProbeOutcome::Hit { .. } => Ok(revision),
+        _ if matches!(usage, BaseUse::VerifyRevision(_))
+            && matches!(primary.outcome, ProbeOutcome::Hit { .. }) =>
+        {
+            Ok(revision)
+        }
+        _ => Ok(primary),
+    }
+}
+
+fn probe_layers(
+    cache_root: &Path,
+    repo_hash: &str,
+    inventory: &SourceInventory,
+    evidence_key: &str,
+    decision_key: &str,
     code_key: &str,
     eval_build: &str,
 ) -> Result<(Option<StoreProbeReport>, Option<StoreProbeReport>), Error> {
-    let base_path = cache_root
-        .join(repo_hash)
-        .join(format!("{decision_key}.sqlite3"));
-    let code_path = cache_root
-        .join(repo_hash)
-        .join(format!("{evidence_key}--code-{code_key}.sqlite3"));
-    let base = probe_one(
+    let base = probe_base(
         cache_root,
         repo_hash,
-        &base_path,
-        &StoreIdentityCheck {
-            canonical_root,
-            layer: LayerKind::Base,
-            evidence_key,
-            secondary_key: decision_key,
-            eval_build: Some(eval_build),
-        },
+        &inventory.canonical_root,
+        evidence_key,
+        decision_key,
+        eval_build,
+        BaseUse::Inspect(&inventory.git_head),
     )?;
-    let code = probe_one(
-        cache_root,
-        repo_hash,
-        &code_path,
+    let (plan, path) = make_code_plan(cache_root, repo_hash, evidence_key, code_key);
+    let code = probe_store(
+        &plan,
         &StoreIdentityCheck {
-            canonical_root,
+            canonical_root: &inventory.canonical_root,
             layer: LayerKind::Code,
             evidence_key,
             secondary_key: code_key,
             eval_build: None,
         },
-    )?;
-    Ok((Some(base), Some(code)))
+    )
+    .map_err(|err| Error::Request(format!("store probe failed: {err}")))?;
+    Ok((
+        Some(probe_report(&base.path, base.outcome)),
+        Some(probe_report(&path, code)),
+    ))
 }
 
-fn probe_one(
-    cache_root: &Path,
-    repo_hash: &str,
-    final_path: &Path,
-    expected: &StoreIdentityCheck<'_>,
-) -> Result<StoreProbeReport, Error> {
-    let plan = StorePlan {
-        cache_root: cache_root.to_path_buf(),
-        repo_hash: repo_hash.to_owned(),
-        final_path: final_path.to_path_buf(),
-        max_cache_bytes: DEFAULT_MAX_CACHE_BYTES,
-        max_generation_bytes: DEFAULT_MAX_GENERATION_BYTES,
-    };
-    let outcome = probe_store(&plan, expected)
-        .map_err(|err| Error::Request(format!("store probe failed: {err}")))?;
+fn probe_report(final_path: &Path, outcome: ProbeOutcome) -> StoreProbeReport {
     let path = final_path.to_string_lossy().into_owned();
-    Ok(match outcome {
+    match outcome {
         ProbeOutcome::Hit {
             user_version,
             built_at_head,
@@ -345,7 +484,7 @@ fn probe_one(
             built_dirty: None,
             reason: Some(reason),
         },
-    })
+    }
 }
 
 #[cfg(test)]
