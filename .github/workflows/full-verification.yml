@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+# AD-754: keep the full release profile for nightly and release verification now that `make core` defaults to `gate`.
+env:
+  ARCHKEEL_CORE_PROFILE: release
+
 # AD-4402: a newer run of the same ref and event cancels the older run. The name is literal: when release.yml
 # calls this workflow, `github.workflow` is the name of the caller, and a shared group cancels the caller.
 concurrency:
