@@ -12,10 +12,10 @@ use archkeel_facts::request::{RustRequest, RustSettings, Scope, SourceInput};
 use archkeel_facts::type_reach::CompilerReceipts;
 use archkeel_facts::{CommonData, IntoSection, SymbolFact};
 
+use crate::cargo_metadata::CargoMetadata;
+use crate::rustc_facts::produce_for_scan;
 use crate::rustc_facts::tests::scratch;
-use crate::rustc_facts::{channel, produce_for_scan};
 use crate::rustc_facts_cache::receipt_dir;
-use crate::rustc_facts_command::WorkspaceMetadata;
 
 use super::{real_tools, REAL};
 
@@ -25,14 +25,12 @@ fn write(root: &Path, path: &str, content: &str) {
     std::fs::write(file, content).unwrap();
 }
 
-fn code(
-    root: &Path,
-    receipts: Option<&CompilerReceipts>,
-    metadata: &mut WorkspaceMetadata<'_>,
-) -> Facts {
+fn code(root: &Path, receipts: Option<&CompilerReceipts>, metadata: &mut CargoMetadata) -> Facts {
     let roots = vec!["src".to_owned()];
     let (members, _) =
         crate::rustc_facts_members::for_scan(root, &roots, true, false, metadata).unwrap();
+    let repo_root = crate::repository::Root::of(root.to_str().unwrap()).unwrap();
+    let cargo_metadata = metadata.snapshot_for_roots(&repo_root, &roots);
     let request = RustRequest {
         protocol_version: Version::V17,
         source: SourceInput {
@@ -48,6 +46,7 @@ fn code(
         resolver: RustSettings {
             code_index: true,
             analyzer: None,
+            cargo_metadata,
         },
     };
     archkeel_rust_collector::typed_reply(
@@ -135,7 +134,7 @@ fn production_receipts_do_not_build_test_targets() {
         "tests/integration.rs",
         "compile_error!(\"test only\");",
     );
-    let mut metadata = WorkspaceMetadata::new(&tools.rustup, channel());
+    let mut metadata = CargoMetadata::new();
     let (receipts, failure) = produce_for_scan(
         &tools,
         &dir,
@@ -166,7 +165,7 @@ fn production_receipts_do_not_build_test_targets() {
         "Cargo.toml",
         &format!("{scoped}default = [\"fixture\"]\n"),
     );
-    let mut metadata = WorkspaceMetadata::new(&tools.rustup, channel());
+    let mut metadata = CargoMetadata::new();
     let (receipts, failure) = produce_for_scan(
         &tools,
         &dir,
@@ -193,7 +192,7 @@ fn rust_code_index_keeps_test_and_macro_call_sites() {
     let manifest = dir.join("Cargo.toml");
     write_fixture(&dir);
     let published = receipt_dir(&cache).unwrap();
-    let mut metadata = WorkspaceMetadata::new(&tools.rustup, channel());
+    let mut metadata = CargoMetadata::new();
     let (receipts, failure) = produce_for_scan(
         &tools,
         &dir,

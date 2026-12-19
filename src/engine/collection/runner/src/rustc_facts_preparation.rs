@@ -4,11 +4,12 @@
 
 //! Prepare compiler facts for a Rust scan.
 
+use crate::cargo_metadata::CargoMetadata;
 use crate::refusal::{refused, Refusal};
 use crate::repository_root::Root;
 use crate::rustc_facts_analysis_cache::{read_index_receipts, VerificationCache};
-use crate::rustc_facts_command::WorkspaceMetadata;
 use crate::{rustc_facts, rustc_facts_cache, rustc_facts_members};
+use archkeel_facts::cargo::CargoMetadataState;
 use archkeel_facts::data::{RuntimeSite, RuntimeSiteKind};
 use archkeel_facts::envelope::{CollectionState, Reply};
 use archkeel_facts::identity::sha256_hex;
@@ -76,6 +77,7 @@ pub(crate) struct RustInputs {
     blocked: Option<FactsRefusal>,
     members: Option<Result<WorkspaceMembers, String>>,
     single_workspace: bool,
+    pub(crate) cargo_metadata: CargoMetadataState,
 }
 
 /// The one plan of a Rust scan. The contract decides which evidence the scan needs; the operator decides
@@ -127,11 +129,17 @@ impl RustPlan {
         self.written = false;
     }
 
-    pub(crate) fn prepare(self, root: &Root, roots: &[String], exclude_tests: bool) -> RustInputs {
+    pub(crate) fn prepare(
+        self,
+        root: &Root,
+        roots: &[String],
+        exclude_tests: bool,
+        metadata: &mut CargoMetadata,
+    ) -> RustInputs {
         let tools = rustc_facts::FactsTools::system();
-        let mut metadata = WorkspaceMetadata::new(&tools.rustup, rustc_facts::channel());
+        let cargo_metadata = metadata.snapshot_for_roots(root, roots);
         let receipts = (self.needed || self.build).then(|| {
-            prepare_compiler_receipts(root, roots, exclude_tests, &self, &tools, &mut metadata)
+            prepare_compiler_receipts(root, roots, exclude_tests, &self, &tools, metadata)
                 .unwrap_or_else(|failure| ScanReceipts {
                     directory: None,
                     receipts: None,
@@ -146,7 +154,7 @@ impl RustPlan {
             roots,
             self.build,
             exclude_tests,
-            &mut metadata,
+            metadata,
         ) {
             Ok((members, single_workspace)) => (Ok(members), single_workspace),
             Err(reason) => (Err(reason), false),
@@ -156,6 +164,7 @@ impl RustPlan {
             blocked: self.blocked,
             members: Some(members),
             single_workspace,
+            cargo_metadata,
         }
     }
 }
@@ -253,7 +262,7 @@ fn prepare_compiler_receipts(
     exclude_tests: bool,
     plan: &RustPlan,
     tools: &rustc_facts::FactsTools,
-    metadata: &mut WorkspaceMetadata<'_>,
+    metadata: &mut CargoMetadata,
 ) -> Result<ScanReceipts, Refusal> {
     let base = facts_cache()?;
     let directory = rustc_facts_cache::receipt_dir(&base)

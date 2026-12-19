@@ -154,7 +154,7 @@ pub(super) fn compute_verification_inputs<'a>(
         let tree_h = scope.spawn(|| {
             let directories =
                 ContractFiles::directory(identity, MAX_BYTES).map_err(Error::Refused)?;
-            load_authoritative_tree(directories)
+            load_authoritative_tree(directories, true)
         });
         let inv_h = scope.spawn(|| snapshot_digests(identity, &initial_extra));
         let rust_h = check_rust.then(|| scope.spawn(rust_navigation_available));

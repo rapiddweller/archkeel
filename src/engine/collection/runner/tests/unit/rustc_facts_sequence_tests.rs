@@ -7,9 +7,9 @@
 // `cargo test -p archkeel-runner --lib -- --ignored --nocapture cache_sequence`.
 
 use super::{real_tools, REAL};
+use crate::cargo_metadata::CargoMetadata;
+use crate::rustc_facts::produce_for_scan;
 use crate::rustc_facts::tests::{scratch, work_dirs};
-use crate::rustc_facts::{channel, produce_for_scan};
-use crate::rustc_facts_command::WorkspaceMetadata;
 use archkeel_facts::type_reach::{CompilerReceipts, Config};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -105,7 +105,7 @@ impl Workspace {
         let tools = real_tools();
         let manifest = self.dir.join("Cargo.toml");
         let published = crate::rustc_facts_cache::receipt_dir(&self.cache).unwrap();
-        let mut metadata = WorkspaceMetadata::new(&tools.rustup, channel());
+        let mut metadata = CargoMetadata::new();
         let written = match mode {
             Mode::Discovery => Some(true),
             Mode::IncludeTests => Some(false),

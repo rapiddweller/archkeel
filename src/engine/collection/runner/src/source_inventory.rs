@@ -31,7 +31,8 @@ pub struct SourceInventory {
     pub git_head: String,
     /// Live Git working-tree dirty state.
     pub dirty: bool,
-    /// SHA-256 over sorted `(path, state_or_digest)` excluding `.archkeel.json` nodes.
+    /// SHA-256 over sorted `(path, state_or_digest)` excluding `.archkeel.json` nodes;
+    /// repositories with `Cargo.toml` also hash `cargo --version`.
     pub digest: String,
     /// Number of source entries hashed in `digest`.
     pub file_count: usize,
@@ -313,14 +314,24 @@ fn build_inventory(
         .into_iter()
         .filter_map(|p| hashed.get(&p).map(|d| (p, d.clone())))
         .collect();
-    let cargo_manifest_digests = manifest_paths
+    let cargo_manifest_digests: BTreeMap<String, String> = manifest_paths
         .into_iter()
         .filter_map(|p| hashed.remove(&p).map(|d| (p, d)))
         .collect();
     let file_count = entries.len();
-    let serialized = serde_json::to_vec(&entries)
-        .map_err(|why| refused("collector", format!("cannot encode inventory: {why}")))?;
-    let digest = sha256_hex(&serialized);
+    let digest = if cargo_manifest_digests.is_empty() {
+        let serialized = serde_json::to_vec(&entries)
+            .map_err(|why| refused("collector", format!("cannot encode inventory: {why}")))?;
+        sha256_hex(&serialized)
+    } else {
+        // Cargo metadata reads manifests with the active `cargo` binary, so its version belongs
+        // in `evidence_key` (via `inventory.digest`).
+        let cargo_ver = crate::cargo_metadata::cargo_version()
+            .unwrap_or_else(|why| format!("cargo --version unavailable: {why}"));
+        let serialized = serde_json::to_vec(&(&entries, cargo_ver))
+            .map_err(|why| refused("collector", format!("cannot encode inventory: {why}")))?;
+        sha256_hex(&serialized)
+    };
     Ok(SourceInventory {
         canonical_root,
         git_head,

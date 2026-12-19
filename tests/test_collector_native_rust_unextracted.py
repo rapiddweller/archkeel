@@ -35,7 +35,7 @@ def dump_rust_binary(tmp_path_factory: pytest.TempPathFactory) -> Path:
         tmp_path_factory,
         "native-rust-dump",
         ("dump",),
-        binary="archkeel-rust-collector",
+        binary="archkeel-runner",
         example="rust-facts-oracle",
     )
 

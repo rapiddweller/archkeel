@@ -93,6 +93,14 @@ fn seed_rust_repo(r: &Path) -> Result<(), Box<dyn Error>> {
 }
 
 fn run_check_identity(payload: &Value, allow_build: bool) -> Result<Value, Box<dyn Error>> {
+    run_check_identity_with_path(payload, allow_build, None)
+}
+
+fn run_check_identity_with_path(
+    payload: &Value,
+    allow_build: bool,
+    path_override: Option<&str>,
+) -> Result<Value, Box<dyn Error>> {
     let bin = env!("CARGO_BIN_EXE_archkeel-core");
     let mut cmd = Command::new(bin);
     cmd.arg("check-identity")
@@ -103,6 +111,9 @@ fn run_check_identity(payload: &Value, allow_build: bool) -> Result<Value, Box<d
         cmd.env("ARCHKEEL_ALLOW_BUILD", "1");
     } else {
         cmd.env_remove("ARCHKEEL_ALLOW_BUILD");
+    }
+    if let Some(path) = path_override {
+        cmd.env("PATH", path);
     }
     let mut child = cmd.spawn()?;
     if let Some(stdin) = child.stdin.as_mut() {
@@ -261,4 +272,50 @@ fn condition_1_symmetric_allow_build_true_store_misses_when_probed_with_allow_bu
     assert_eq!(no_build["base_store"]["status"], "missing");
 
     assert_probe_incompatible(cache.path(), seeded_path, &no_build)
+}
+
+#[cfg(unix)]
+#[test]
+fn same_tree_with_two_cargo_versions_misses_the_store_probe() -> Result<(), Box<dyn Error>> {
+    use std::os::unix::fs::PermissionsExt;
+
+    let repo = TempDir::new("cargo-ver")?;
+    let cache = TempDir::new("cargo-ver-cache")?;
+    let bin_a = TempDir::new("cargo-ver-a")?;
+    let bin_b = TempDir::new("cargo-ver-b")?;
+    seed_rust_repo(repo.path())?;
+
+    for (dir, ver) in [
+        (bin_a.path(), "cargo 1.88.0 (test-a)"),
+        (bin_b.path(), "cargo 1.89.0 (test-b)"),
+    ] {
+        let stub = dir.join("cargo");
+        fs::write(&stub, format!("#!/bin/sh\necho \"{ver}\"\n"))?;
+        let mut perms = fs::metadata(&stub)?.permissions();
+        perms.set_mode(0o755);
+        fs::set_permissions(&stub, perms)?;
+    }
+    let sys_path = std::env::var("PATH").unwrap_or_default();
+    let path_a = format!("{}:{sys_path}", bin_a.path().display());
+    let path_b = format!("{}:{sys_path}", bin_b.path().display());
+
+    let req = json!({
+        "root": repo.path().to_str().ok_or("non-utf8 repo")?,
+        "config": "archkeel.toml",
+        "cache_root": cache.path().to_str().ok_or("non-utf8 cache")?,
+    });
+    let res_a = run_check_identity_with_path(&req, false, Some(&path_a))?;
+    assert_eq!(res_a["base_store"]["status"], "missing");
+    let seeded_path = seed_base_store(cache.path(), &res_a, "none")?;
+    assert_eq!(
+        run_check_identity_with_path(&req, false, Some(&path_a))?["base_store"]["status"],
+        "hit"
+    );
+
+    let res_b = run_check_identity_with_path(&req, false, Some(&path_b))?;
+    assert_ne!(res_b["evidence_key"], res_a["evidence_key"]);
+    assert_ne!(res_b["code_key"], res_a["code_key"]);
+    assert_ne!(res_b["decision_key"], res_a["decision_key"]);
+    assert_eq!(res_b["base_store"]["status"], "missing");
+    assert_probe_incompatible(cache.path(), seeded_path, &res_b)
 }

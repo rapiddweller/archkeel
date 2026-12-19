@@ -19,6 +19,8 @@
 #![forbid(unsafe_code)]
 #![deny(unreachable_pub)]
 
+mod cargo_config;
+mod cargo_metadata;
 mod config;
 mod config_resolve;
 mod config_scope;
@@ -179,10 +181,9 @@ impl LanguagePrepared {
     pub fn standalone_project_roots(
         dir: &str,
         part_id: &str,
-        read_file: impl Fn(&str) -> Result<Option<Vec<u8>>, String>,
-        child_dirs: impl Fn(&str) -> Result<Vec<String>, String>,
+        directories: Option<&ContractDirectories>,
     ) -> Result<Option<Vec<String>>, String> {
-        config_resolve::standalone_project_roots(dir, part_id, read_file, child_dirs)
+        config_resolve::standalone_project_roots(dir, part_id, directories)
     }
 
     /// Reconcile an explicitly prepared TOML configuration against the contract's declared `scan`
@@ -352,9 +353,12 @@ impl LanguagePrepared {
             CollectorFailure::Project(reason) if automatic => Refusal::project(reason),
             other => refused("collector", other.to_string()),
         };
-        let producer = producer.prepare(&root, &config);
+        let mut cargo = cargo_metadata::CargoMetadata::new();
+        let producer = producer.prepare(&root, &config, &mut cargo);
         let producer_prepared = PhaseClock::elapsed(clock, producer_start);
         let prepared = prepared + producer_prepared;
+        let mut request = request;
+        producer.attach_cargo(&mut request.request);
         let receipt = request.request.clone();
         let profile = config.profile;
         let code_index = matches!(&receipt.resolver, archkeel_facts::request::Resolver::Rust(settings)
@@ -462,6 +466,22 @@ fn finish_prepared(
         implicit: false,
         prepared,
     }
+}
+
+/// Populate `cargo_metadata` via the single manifest reader and encode a Rust collector reply
+/// for the `rust-facts-oracle` test example (never compiled in default/release builds).
+#[cfg(feature = "oracle")]
+#[doc(hidden)]
+pub fn oracle_encoded_reply(
+    request: &mut archkeel_facts::request::RustRequest,
+    version: archkeel_facts::protocol::Version,
+) -> Result<Vec<u8>, String> {
+    if let Ok(repo_root) = repository::Root::of(&request.source.root) {
+        let mut cargo = cargo_metadata::CargoMetadata::new();
+        request.resolver.cargo_metadata =
+            cargo.snapshot_for_roots(&repo_root, &request.scope.roots);
+    }
+    archkeel_rust_collector::encoded_reply(request, archkeel_rust_collector::provenance(), version)
 }
 
 #[cfg(test)]

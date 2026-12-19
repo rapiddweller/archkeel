@@ -5,7 +5,6 @@
 // Consumer: the facts of the collector. Each fixture is a module tree on disk.
 
 use super::*;
-use crate::crates::discover;
 use crate::source::walk as list_files;
 use archkeel_source::test_tree::Tree;
 use archkeel_source::SourceTree;
@@ -39,7 +38,8 @@ fn test_features_belong_to_one_member_and_never_own_a_production_file() {
     ]);
     let mut source = SourceTree::new(&root.path());
     let listed = list_files(&mut source, "").0;
-    let workspace = discover(&mut source, &listed, "ns");
+    let root_path = root.path();
+    let workspace = crate::test_cargo::discover(&root_path, &mut source, &listed, "ns");
     let features = BTreeMap::from([("one".to_owned(), BTreeSet::from(["probe".to_owned()]))]);
     let found = walk_sources(&mut source, &workspace, true, false, &features);
     assert!(reasons(&found).is_empty(), "{:?}", reasons(&found));
@@ -71,7 +71,8 @@ fn an_unproved_declaration_keeps_the_source_and_reports_the_member_manifest() {
     ]);
     let mut source = SourceTree::new(&root.path());
     let listed = list_files(&mut source, "").0;
-    let workspace = discover(&mut source, &listed, "ns");
+    let root_path = root.path();
+    let workspace = crate::test_cargo::discover(&root_path, &mut source, &listed, "ns");
     let other = BTreeMap::from([("app".to_owned(), BTreeSet::from(["probe".to_owned()]))]);
     let found = walk_sources(&mut source, &workspace, true, false, &other);
     assert_eq!(found.modules.len(), 2);
@@ -107,7 +108,8 @@ fn walked(files: &[(&str, &str)]) -> Walked {
     let root = Tree::new(&all);
     let mut source = SourceTree::new(&root.path());
     let listed = list_files(&mut source, "").0;
-    let workspace = discover(&mut source, &listed, "ns");
+    let root_path = root.path();
+    let workspace = crate::test_cargo::discover(&root_path, &mut source, &listed, "ns");
     walk(&mut source, &workspace, false)
 }
 
@@ -250,7 +252,8 @@ fn a_build_script_that_two_crates_name_is_walked_once_and_is_a_problem_of_both()
     ]);
     let mut source = SourceTree::new(&root.path());
     let listed = list_files(&mut source, "").0;
-    let workspace = discover(&mut source, &listed, "ns");
+    let root_path = root.path();
+    let workspace = crate::test_cargo::discover(&root_path, &mut source, &listed, "ns");
     let found = walk(&mut source, &workspace, false);
     let builds: Vec<_> = found
         .modules
@@ -285,7 +288,8 @@ fn a_path_attribute_that_leaves_the_crate_is_a_problem_of_both_files() {
     ]);
     let mut source = SourceTree::new(&root.path());
     let listed = list_files(&mut source, "").0;
-    let workspace = discover(&mut source, &listed, "ns");
+    let root_path = root.path();
+    let workspace = crate::test_cargo::discover(&root_path, &mut source, &listed, "ns");
     let found = walk(&mut source, &workspace, false);
     let reason = "A path attribute leaves the crate directory: base/src/lib.rs";
     let both: Vec<_> = found
@@ -347,7 +351,8 @@ fn a_test_module_is_claimed_and_not_a_module_when_the_request_excludes_tests() {
     ]);
     let mut source = SourceTree::new(&root.path());
     let listed = list_files(&mut source, "").0;
-    let workspace = discover(&mut source, &listed, "ns");
+    let root_path = root.path();
+    let workspace = crate::test_cargo::discover(&root_path, &mut source, &listed, "ns");
     let found = walk(&mut source, &workspace, true);
     assert_eq!(
         modules(&found),
@@ -370,7 +375,8 @@ fn a_test_target_that_the_request_leaves_out_is_no_second_owner_of_a_production_
     let root = Tree::new(&TEST_TARGET_INTO_SRC);
     let mut source = SourceTree::new(&root.path());
     let listed = list_files(&mut source, "").0;
-    let workspace = discover(&mut source, &listed, "ns");
+    let root_path = root.path();
+    let workspace = crate::test_cargo::discover(&root_path, &mut source, &listed, "ns");
     let found = walk(&mut source, &workspace, true);
     assert_eq!(reasons(&found), Vec::<&str>::new());
     assert_eq!(modules(&found), [("ns.app", "src/lib.rs")]);
