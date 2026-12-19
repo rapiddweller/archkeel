@@ -247,13 +247,23 @@ fn a_shadowed_class_name_has_no_module_declaration_candidate() {
         .collect();
     assert_eq!(valid.len(), 1);
     assert_eq!(valid[0].expression, "Output");
+    // Unlike S-03 `shadowed_sites`, `ty` proves local parameter/assignment bindings are not
+    // `pkg.api.Output`, so local shadowing of a module name does not force `Partial`.
+    assert_eq!(
+        found.source_call_coverage,
+        archkeel_facts::envelope::CollectionState::Complete
+    );
 }
 
 #[test]
-fn a_toplevel_call_without_a_call_record_emits_no_candidate() {
+fn a_toplevel_call_without_a_call_record_does_not_claim_complete_navigation() {
     let tree = Tree::new(&[("src/pkg/api.py", "class Output: pass\nOutput()\n")]);
     let found = survey_of(&tree, &["src"], "pkg", true);
     assert!(found.source_call_candidates.is_empty());
+    assert_eq!(
+        found.source_call_coverage,
+        archkeel_facts::envelope::CollectionState::Partial
+    );
 }
 
 #[test]
@@ -289,6 +299,28 @@ fn written_bindings_cite_both_locations_without_deciding_the_verdict() {
     assert_eq!(plain.coverage, detailed.coverage);
     assert_eq!(plain.calls, detailed.calls);
     assert!(plain.source_call_candidates.is_empty());
+    let names: Vec<_> = detailed
+        .calls
+        .iter()
+        .filter_map(|record| {
+            let archkeel_facts::CallFact::Calls(data) = record.payload() else {
+                return None;
+            };
+            (data.status == archkeel_facts::vocab::Status::Resolved)
+                .then_some(data.targets.as_slice())
+        })
+        .flatten()
+        .map(String::as_str)
+        .collect();
+    assert!(names.contains(&"pkg.client.helper"));
+    assert!(names.contains(&"pkg.api.Output"));
+    assert_eq!(
+        names
+            .iter()
+            .filter(|name| **name == "pkg.api.parse")
+            .count(),
+        2
+    );
     assert!(!detailed.unknowns.is_empty());
 }
 

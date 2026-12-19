@@ -125,6 +125,9 @@ fn collect_module(
             .get(&(module.rel.as_str(), start, end))
             .copied()
         else {
+            if unrecorded_local_target(ctx, file, callee) {
+                complete = false;
+            }
             continue;
         };
         if ctx.index.sites.dead_calls.contains(call_record.fact_id()) {
@@ -162,6 +165,17 @@ fn collect_module(
         }
     }
     complete
+}
+
+fn unrecorded_local_target(ctx: &CollectContext<'_>, file: File, callee: u32) -> bool {
+    let Some(found) = goto_definition(ctx.db, ctx.db.program_file(file), TyTextSize::new(callee))
+    else {
+        return false;
+    };
+    found.value.into_iter().any(|t| {
+        resolve_target(ctx.db, ctx.root, ctx.symbol_index, &t).is_some()
+            || target_span(ctx.db, ctx.root, &t).is_some_and(|span| ctx.decl_spans.contains(&span))
+    })
 }
 
 fn receiver_permits(
