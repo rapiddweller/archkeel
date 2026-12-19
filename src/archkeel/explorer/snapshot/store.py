@@ -163,8 +163,8 @@ def read_snapshot_context(db: sqlite3.Connection) -> tuple[str, bool, bool] | No
     return config_path, kind == "discovery", bool(system_mode)
 
 
-def read_system_map(db: sqlite3.Connection) -> list[str] | None:
-    """Read typed `system_map_edge` rows encoded for legacy HTTP map consumers."""
+def read_system_map(db: sqlite3.Connection) -> list[dict[str, object]] | None:
+    """Read typed `system_map_edge` rows directly as dicts (no JSON round-trip)."""
     if not db.execute(
         "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='system_map_edge'"
     ).fetchone():
@@ -173,7 +173,7 @@ def read_system_map(db: sqlite3.Connection) -> list[str] | None:
         "SELECT source, target, kind, resolution, count, aggregate, relation_id, "
         "aggregate_id, origin, source_name, target_name FROM system_map_edge ORDER BY seq"
     ).fetchall()
-    encoded: list[str] = []
+    edges: list[dict[str, object]] = []
     for (
         source,
         target,
@@ -205,5 +205,5 @@ def read_system_map(db: sqlite3.Connection) -> list[str] | None:
             edge["source_name"] = source_name
         if target_name is not None:
             edge["target_name"] = target_name
-        encoded.append(json.dumps(edge))
-    return encoded
+        edges.append(edge)
+    return edges

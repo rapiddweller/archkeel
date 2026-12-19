@@ -128,17 +128,31 @@ def _json_rows(db: sqlite3.Connection, sql: str, params: tuple[object, ...] = ()
     return [json.loads(raw) for (raw,) in db.execute(sql, params)]
 
 
+def read_rule_holds(db: sqlite3.Connection) -> dict[str, list[Row]]:
+    """Read `rule_hold` rows grouped by rule id."""
+    grouped: dict[str, list[Row]] = {}
+    for rule, cause, detail, gap_ids_json, gap_ids_total in db.execute(
+        "SELECT rule, cause, detail, gap_ids_json, gap_ids_total FROM rule_hold ORDER BY rule, seq"
+    ):
+        hold: Row = {"kind": str(cause), "gap_ids": json.loads(gap_ids_json or "[]")}
+        if detail is not None:
+            hold["reason"] = str(detail)
+        if isinstance(gap_ids_total, int):
+            hold["gap_ids_total"] = gap_ids_total
+        grouped.setdefault(str(rule), []).append(hold)
+    return grouped
+
+
 def read_rule_windows(db: sqlite3.Connection) -> dict[str, Row]:
     """Read `rule_window` rows keyed by rule id."""
     found: dict[str, Row] = {}
     for rule, ids_json, body_json in db.execute(
         "SELECT rule, ids_json, body_json FROM rule_window ORDER BY rule"
     ):
-        body = json.loads(body_json) if body_json else {}
-        if not isinstance(body, dict):
-            body = {}
-        body.setdefault("ids", json.loads(ids_json or "[]"))
-        found[str(rule)] = body
+        raw = body_json if body_json else f'{{"ids":{ids_json or "[]"}}}'
+        body = json.loads(raw)
+        if isinstance(body, dict):
+            found[str(rule)] = body
     return found
 
 

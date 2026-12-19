@@ -136,7 +136,8 @@ def _nodes(label: Label | None) -> str:
         )
         return (
             "(WITH files AS MATERIALIZED (SELECT json_array('file',part,path) id,"
-            f"'file' kind,path name,json_object({props}) body FROM code.code_file) SELECT * FROM files)"
+            f"'file' kind,path name,json_object({props}) body "
+            "FROM code.code_file) SELECT * FROM files)"
         )
     if label == Label.GAP:
         return (
@@ -192,11 +193,13 @@ def _edges(kind: Relationship, from_file: bool) -> str:
         )
     condition = _STATIC[kind] if kind else "kind IN ('call','import_site')"
     all_rels = (
-        "(SELECT r.id,r.source,r.target,r.kind,json_set(coalesce(r.body,'{}'),'$.resolution',r.resolution,"
+        "(SELECT r.id,r.source,r.target,r.kind,"
+        "json_set(coalesce(r.body,'{}'),'$.resolution',r.resolution,"
         "'$.part',r.part,'$.fact_id',r.fact_id) body FROM main.relation r "
         "WHERE NOT EXISTS (SELECT 1 FROM code.code_superseded_relation s WHERE s.id=r.id) "
         "UNION ALL "
-        "SELECT r.id,r.source,r.target,r.kind,json_set(coalesce(r.body,'{}'),'$.resolution',r.resolution,"
+        "SELECT r.id,r.source,r.target,r.kind,"
+        "json_set(coalesce(r.body,'{}'),'$.resolution',r.resolution,"
         "'$.part',r.part,'$.fact_id',r.fact_id) body FROM code.code_relation r)"
     )
     return f"SELECT id,source,target,kind,body FROM {all_rels} WHERE {condition}"

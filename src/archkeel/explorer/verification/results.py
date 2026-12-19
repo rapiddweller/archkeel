@@ -178,15 +178,15 @@ def _compact_scoped_coverage(db: sqlite3.Connection) -> list[Row]:
         state_source,
         state_windows,
         state_source_calls,
-        selected_json,
+        selected_count,
         inputs_count,
         gap_ids_json,
     ) in db.execute(
         "SELECT part, source_digest, state_source, state_windows, state_source_calls, "
-        "selected_files_json, inputs_count, gap_ids_json FROM coverage_part ORDER BY part"
+        "coalesce(json_array_length(selected_files_json), 0), inputs_count, gap_ids_json "
+        "FROM coverage_part ORDER BY part"
     ):
         gap_ids = [g for g in json.loads(gap_ids_json or "[]") if isinstance(g, str)]
-        selected = json.loads(selected_json or "[]")
         summary: Row = {
             "part": part or None,
             "source_digest": source_digest,
@@ -195,7 +195,7 @@ def _compact_scoped_coverage(db: sqlite3.Connection) -> list[Row]:
                 "windows": state_windows,
                 "source_calls": state_source_calls,
             },
-            "selected_files_count": len(selected) if isinstance(selected, list) else 0,
+            "selected_files_count": int(selected_count or 0),
             "inputs_count": int(inputs_count or 0),
             "gap_ids": gap_ids[:25],
             "gap_count": len(gap_ids),
@@ -475,7 +475,8 @@ def scoped_gaps(
     if not clauses:
         return []
     rows = db.execute(
-        f"SELECT id, body_json FROM gap WHERE ({' OR '.join(clauses)}) AND kind!='rule_unknown' ORDER BY id",
+        f"SELECT id, body_json FROM gap WHERE ({' OR '.join(clauses)}) "
+        "AND kind!='rule_unknown' ORDER BY id",
         params,
     )
     return [json.loads(raw) | {"gap_row_id": str(gid)} for gid, raw in rows]

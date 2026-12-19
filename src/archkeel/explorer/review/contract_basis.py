@@ -16,7 +16,13 @@ from ..records.pages import ANSWER_BYTES, bounded, cursor_scope, detail_page, fi
 from ..records.rows import ArtifactKind, record_object, row_iter, strings
 from ..snapshot.store import SnapshotIdentity
 from ..verification.finding import with_source_references
-from ..verification.projection import read_gaps, read_rule_premises, read_rule_windows
+from ..verification.projection import (
+    read_gaps,
+    read_rule_holds,
+    read_rule_premises,
+    read_rule_windows,
+    read_windows_map,
+)
 from .identity import review_identity
 
 _SYMBOL_PREMISES = frozenset({"exact_source", "external_user"})
@@ -265,66 +271,43 @@ def _finding_links(db: sqlite3.Connection, ids: list[str]) -> Iterator[Row]:
 
 
 def _load_basis_tables(db: sqlite3.Connection, *, all_links: bool) -> Row:
-    summary = db.execute(
-        "SELECT engineering_unavailable FROM verification_summary LIMIT 1"
-    ).fetchone()
-    eng_unavail = json.loads(summary[0]) if summary and summary[0] else None
-    engineering = {
-        str(rule): json.loads(body_json)
-        for rule, body_json in db.execute(
-            "SELECT rule, body_json FROM engineering_observation ORDER BY rule"
-        )
-    }
+    bundle = json.loads(
+        db.execute(
+            "SELECT json_object("
+            "'engineering_unavailable', (SELECT json(engineering_unavailable) "
+            "FROM verification_summary WHERE engineering_unavailable IS NOT NULL LIMIT 1), "
+            "'engineering', (SELECT coalesce(json_group_object(rule, json(body_json)), json('{}')) "
+            "FROM engineering_observation), "
+            "'window_patterns', (SELECT coalesce(json_group_object(rule, pats), json('{}')) FROM "
+            "(SELECT rule, json_group_object(pattern_id, json(body_json)) AS pats "
+            "FROM window_pattern WHERE pattern_id IS NOT NULL GROUP BY rule)), "
+            "'fail_from_declared_reach', "
+            "(SELECT coalesce(json_group_object(id, json(fail_from_declared_reach_json)), "
+            "json('{}')) FROM rule_verdict WHERE fail_from_declared_reach_json IS NOT NULL))"
+        ).fetchone()[0]
+    )
     rationales = {
         str(rule): str(text) for rule, text in db.execute("SELECT rule, text FROM rationale")
     }
-    premises = read_rule_premises(db)
     frame: Row = {
-        "premises": premises,
-        "engineering": engineering,
-        "engineering_unavailable": eng_unavail,
+        "premises": read_rule_premises(db),
+        "engineering": bundle["engineering"],
+        "engineering_unavailable": bundle["engineering_unavailable"],
         "rule_rationales": rationales,
         "locations": {},
     }
     if not all_links:
         return frame
-    patterns: dict[str, dict[str, object]] = {}
-    for rule, pat_id, body_json in db.execute(
-        "SELECT rule, pattern_id, body_json FROM window_pattern ORDER BY rule, seq"
-    ):
-        if pat_id is not None:
-            patterns.setdefault(str(rule), {})[str(pat_id)] = json.loads(body_json)
-    holds: dict[str, list[Row]] = {}
-    for rule, cause, detail, gap_ids_json in db.execute(
-        "SELECT rule, cause, detail, gap_ids_json FROM rule_hold ORDER BY rule, seq"
-    ):
-        hold: Row = {"kind": str(cause), "gap_ids": json.loads(gap_ids_json or "[]")}
-        if detail is not None:
-            hold["reason"] = str(detail)
-        holds.setdefault(str(rule), []).append(hold)
-    fail_reach = {
-        str(rule): json.loads(reach_json)
-        for rule, reach_json in db.execute(
-            "SELECT id, fail_from_declared_reach_json FROM rule_verdict "
-            "WHERE fail_from_declared_reach_json IS NOT NULL"
-        )
-    }
-    rule_windows = read_rule_windows(db)
     rules = [
         {"id": str(r), "status": str(s)}
         for r, s in db.execute("SELECT id, status FROM rule_verdict ORDER BY id")
     ]
-    windows = [
-        json.loads(body_json)
-        for (body_json,) in db.execute(
-            "SELECT body_json FROM verification_window ORDER BY rule, id"
-        )
-    ]
+    windows = [w for items in read_windows_map(db).values() for w in items]
     frame.update(
-        window_patterns=patterns,
-        rule_holds=holds,
-        fail_from_declared_reach=fail_reach,
-        rule_windows=rule_windows,
+        window_patterns=bundle["window_patterns"],
+        rule_holds=read_rule_holds(db),
+        fail_from_declared_reach=bundle["fail_from_declared_reach"],
+        rule_windows=read_rule_windows(db),
         verification={"rules": rules, "windows": windows, "gaps": read_gaps(db)},
     )
     return frame

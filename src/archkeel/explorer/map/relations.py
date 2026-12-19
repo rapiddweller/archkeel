@@ -170,8 +170,7 @@ def boundary_stubs(
     for node in list(nodes.values()):
         if node["kind"] is not StructuralKind.COMPONENT:
             continue
-        layer = layer_of(db, orders, node["parent"], node)
-        if layer is not None:
+        if (layer := layer_of(db, orders, node["parent"], node)) is not None:
             nodes[layer["id"]] = layer
             node["layer_group"] = layer["id"]
             if "layer_rank" in layer:
@@ -179,9 +178,7 @@ def boundary_stubs(
     result = []
     for key in sorted(candidates & nodes.keys()):
         stub = nodes[key].copy()
-        context: list[MapNode] = []
-        seen = {key}
-        owner = stub.get("layer_group", stub["parent"])
+        context, seen, owner = list[MapNode](), {key}, stub.get("layer_group", stub["parent"])
         while owner in nodes and owner not in seen:
             node = nodes[owner]
             item: MapNode = {
@@ -233,17 +230,11 @@ def classify_edges(
             kind = _ScopeClass.EXTERNAL
         else:
             kind = _ScopeClass.UNTARGETED
+        owner_req = show_owner and edge["kind"] is RelationKind.REQUIRES
         drawn = (
             kind in {_ScopeClass.INTERNAL, _ScopeClass.BOUNDARY}
             and source != target
-            and (
-                source in endpoints
-                or (show_owner and source == parent and edge["kind"] is RelationKind.REQUIRES)
-            )
-            and (
-                target in endpoints
-                or (show_owner and target == parent and edge["kind"] is RelationKind.REQUIRES)
-            )
+            and all(ep in endpoints or (owner_req and ep == parent) for ep in (source, target))
         )
         classified.append({**edge, "scope_class": kind, "origin": _origin(edge), "drawn": drawn})
         weight = edge.get("count", 1)
@@ -479,21 +470,19 @@ def component_boundary(
         }
     owned = owned_elements(db, seeds)
     owned_json = json.dumps(sorted(owned))
-    site_where = "kind IN ('import_site','inferred_receiver','call','source_call')"
-    rows = db.execute(
-        f"SELECT source,target,resolution FROM relation WHERE {site_where} "
-        "AND (source IN (SELECT value FROM json_each(?)) "
-        "OR target IN (SELECT value FROM json_each(?)))",
-        (owned_json, owned_json),
-    ).fetchall()
-    if not rows:
+    rows: list[tuple[object, ...]] = []
+    for cond in (
+        "kind IN ('import_site','inferred_receiver','call','source_call')",
+        "kind='import' AND source LIKE 'module:%'",
+    ):
         rows = db.execute(
-            "SELECT source,target,resolution FROM relation "
-            "WHERE kind='import' AND source LIKE 'module:%' "
+            f"SELECT source,target,resolution FROM relation WHERE {cond} "
             "AND (source IN (SELECT value FROM json_each(?)) "
             "OR target IN (SELECT value FROM json_each(?)))",
             (owned_json, owned_json),
         ).fetchall()
+        if rows:
+            break
     internal = cross = 0
     for src, dst, res in rows:
         if src in owned and dst in owned:

@@ -152,7 +152,8 @@ def _graph(db: sqlite3.Connection) -> _Graph:
     incomplete.update(
         (part or "", path)
         for part, path in db.execute(
-            "SELECT part, path FROM code.code_file WHERE status IN ('unknown','missing','unsupported')"
+            "SELECT part, path FROM code.code_file "
+            "WHERE status IN ('unknown','missing','unsupported')"
         )
     )
     return _Graph(nodes, edges, gaps, unbound, open_sources, incomplete, unlocated)

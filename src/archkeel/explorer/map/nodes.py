@@ -221,6 +221,8 @@ def map_node_row(row: tuple[object, ...]) -> MapNode:
     ):
         if col is not None:
             value[key] = str(col)
+    if raw_kind == "module" and part is None:
+        value.setdefault("part", None)
     if not _is_map_node(value):
         raise ValueError("invalid map node in snapshot")
     if (kind := structural_kind(value["kind"])) is not None:
@@ -238,6 +240,13 @@ def attach_relation_evidence(db: sqlite3.Connection, edges: list[dict[str, objec
         rel_id = edge.get("id")
         if isinstance(rel_id, str) and (items := by_rel.get(rel_id)):
             edge["evidence"] = items
+            ev_ids = [
+                str(item["evidence_id"])
+                for item in items
+                if isinstance(item.get("evidence_id"), str)
+            ]
+            if ev_ids and "evidence_ids" not in edge:
+                edge["evidence_ids"] = ev_ids
 
 
 def map_edge_row(row: tuple[object, ...], normalize_kind: object = None) -> dict[str, object]:

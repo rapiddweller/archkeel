@@ -46,97 +46,79 @@ def _link_diagnostics(gaps: object) -> None:
 
 
 def read_coverage(db: sqlite3.Connection) -> Row | None:
-    """Build the snapshot `coverage` summary directly from `coverage_part` and `collection_gap`."""
+    """Build the snapshot `coverage` summary directly from format-26 Base tables."""
     meta = db.execute("SELECT artifact_kind FROM snapshot_meta WHERE complete=1").fetchone()
     if meta is not None and meta[0] == "target":
         return None
+    is_discovery = meta is not None and meta[0] == "discovery"
+    summary = db.execute(
+        "SELECT complete, truncated, total, status, observed_only FROM verification_summary LIMIT 1"
+    ).fetchone()
     parts = db.execute(
-        "SELECT part, language, built_at_head, built_dirty, source_digest, state_source, "
-        "state_windows, state_source_calls, files_indexed, files_with_symbols, files_with_calls, "
-        "symbols_count, calls_count, imports_count, entry_points_json, selected_files_json, "
-        "source_call_limitations_json, inputs_count, gap_ids_json "
+        "SELECT json_object("
+        "'part', nullif(part, ''), "
+        "'language', language, "
+        "'facts', json_object('calls', calls_count, 'imports', imports_count, "
+        "'symbols', symbols_count), "
+        "'files_indexed', files_indexed, "
+        "'files_with_calls', files_with_calls, "
+        "'files_with_symbols', files_with_symbols, "
+        "'entry_points', CASE WHEN entry_points_json IS NOT NULL "
+        "THEN json(entry_points_json) END), "
+        "state_source_calls, source_call_limitations_json "
         "FROM coverage_part ORDER BY part"
     ).fetchall()
-    gap_rows = db.execute(
-        "SELECT kind, reason, body_json FROM collection_gap ORDER BY seq"
-    ).fetchall()
-    if not parts and not gap_rows:
-        return {}
+    gap_rows = db.execute("SELECT kind, reason FROM collection_gap ORDER BY seq").fetchall()
+    ext_pkgs = [
+        str(r[0])
+        for r in db.execute(
+            "SELECT DISTINCT target_name FROM relation "
+            "WHERE kind='import_site' AND resolution='external' "
+            "AND json_extract(body, '$.evidence_class')='FACT' "
+            "AND coalesce(json_extract(body, '$.inferred_receiver'), 0)=0 "
+            "AND target_name IS NOT NULL "
+            "ORDER BY 1"
+        )
+    ]
     states_list: list[Row] = []
     source_call_lims: list[object] = []
     call_partial = False
-    for row in parts:
-        (
-            part,
-            _language,
-            built_head,
-            built_dirty,
-            source_digest,
-            st_source,
-            st_windows,
-            st_calls,
-            files_indexed,
-            files_sym,
-            files_calls,
-            syms,
-            calls,
-            imps,
-            entry_json,
-            selected_json,
-            lims_json,
-            inputs_count,
-            gap_ids_json,
-        ) = row
-        if st_calls and st_calls != "complete":
+    for raw_entry, st_calls, lims_json in parts:
+        if st_calls != "complete":
             call_partial = True
         if lims_json:
             parsed_lims = json.loads(lims_json)
             if isinstance(parsed_lims, list):
                 source_call_lims.extend(parsed_lims)
-        entry: Row = {
-            "part": part or None,
-            "source_digest": source_digest,
-            "states": {
-                "source": st_source,
-                "windows": st_windows,
-                "source_calls": st_calls,
-            },
-            "snapshot": {
-                "git_head": built_head,
-                "dirty": bool(built_dirty) if built_dirty is not None else None,
-            },
-            "counts": {
-                "files_indexed": files_indexed,
-                "files_with_symbols": files_sym,
-                "files_with_calls": files_calls,
-                "symbols": syms,
-                "calls": calls,
-                "imports": imps,
-                "inputs": inputs_count,
-            },
-            "gap_ids": json.loads(gap_ids_json or "[]"),
-        }
-        if selected_json is not None:
-            entry["selected_files"] = json.loads(selected_json)
-        if entry_json is not None:
-            entry["entry_points"] = json.loads(entry_json)
+        entry: Row = json.loads(raw_entry)
         states_list.append(entry)
+    observed_only = is_discovery if summary is None else bool(summary[4])
+    gaps: list[str] | None = None
+    if gap_rows:
+        if is_discovery:
+            project_reasons = [str(r)[:300] for k, r in gap_rows if k == "project_gap" and r]
+            if project_reasons:
+                gaps = project_reasons[:5] + (
+                    [f"... and {len(project_reasons) - 5} more"]
+                    if len(project_reasons) > 5
+                    else []
+                )
+        else:
+            gaps = [f"incomplete scope: the collector reports {len(gap_rows)} coverage gaps"]
     coverage: Row = {
+        "complete": (bool(summary[0]) if summary[0] is not None else None) if summary else None,
+        "truncated": (bool(summary[1]) if summary[1] is not None else None) if summary else None,
+        "total": (int(summary[2]) if summary[2] is not None else None) if summary else None,
+        "gaps": gaps,
+        "verdict": str(summary[3]) if summary and summary[3] is not None else None,
+        "observed_only": observed_only,
         "parts": states_list,
-        "collection_gaps_total": len(gap_rows),
-        "call_coverage_partial": call_partial,
-        "truncated": False,
+        "external_imports": {"packages": ext_pkgs[:12], "total": len(ext_pkgs)},
     }
+    if observed_only and call_partial:
+        coverage["call_coverage_partial"] = True
     if source_call_lims:
-        coverage["source_call_limitations"] = source_call_lims
-    if meta is not None and meta[0] == "discovery" and gap_rows:
-        project_reasons = [str(r)[:300] for k, r, _ in gap_rows if k == "project_gap" and r]
-        other_reasons = [str(r)[:300] for k, r, _ in gap_rows if k != "project_gap" and r]
-        ordered = [*project_reasons, *other_reasons]
-        shown = ordered[:5]
-        if len(ordered) > 5:
-            shown.append(f"... and {len(ordered) - 5} more")
-        coverage["gaps"] = shown
+        coverage["call_coverage_limitations"] = source_call_lims
     return coverage
 
 
@@ -168,7 +150,8 @@ def _load_verification_projection(db: sqlite3.Connection) -> VerificationProject
         missing_pkgs_json,
     ) = summary
     meta = db.execute(
-        "SELECT contract_revision, built_at_head, contract_digest FROM snapshot_meta WHERE complete=1"
+        "SELECT contract_revision, built_at_head, contract_digest "
+        "FROM snapshot_meta WHERE complete=1"
     ).fetchone()
     revision: Row = {}
     if meta is not None:
@@ -178,22 +161,16 @@ def _load_verification_projection(db: sqlite3.Connection) -> VerificationProject
             revision["git_head"] = str(meta[1])
         if meta[2] is not None:
             revision["contract_digest"] = str(meta[2])
-    rules = [
-        json.loads(body_json)
-        for (body_json,) in db.execute("SELECT body_json FROM rule_verdict ORDER BY id")
-    ]
-    findings = [
-        json.loads(body_json)
-        for (body_json,) in db.execute("SELECT body_json FROM violation ORDER BY id")
-    ]
+    rules, findings, windows = (
+        [json.loads(body_json) for (body_json,) in db.execute(sql)]
+        for sql in (
+            "SELECT body_json FROM rule_verdict ORDER BY id",
+            "SELECT body_json FROM violation ORDER BY id",
+            "SELECT body_json FROM verification_window ORDER BY rule, id",
+        )
+    )
     gaps = read_gaps(db)
     _link_diagnostics(gaps)
-    windows = [
-        json.loads(body_json)
-        for (body_json,) in db.execute(
-            "SELECT body_json FROM verification_window ORDER BY rule, id"
-        )
-    ]
     access_items = read_access_rows(db)
     cov_rows = read_coverage(db)
     published: Row = {

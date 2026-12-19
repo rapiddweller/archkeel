@@ -363,7 +363,8 @@ def _paged_records(
         term = text_arg(args, "text")
         identity = tuple(
             db.execute(
-                "SELECT built_at_head, evidence_key, decision_key FROM snapshot_meta WHERE complete=1"
+                "SELECT built_at_head, evidence_key, decision_key "
+                "FROM snapshot_meta WHERE complete=1"
             ).fetchone()
         )
         prefix = cursor_scope(stem, op.value, identity, term, args.get("parent"), hide_tests) + ":"
@@ -391,7 +392,8 @@ def _paged_records(
             rows = rows[1:]
     elif op is _Operation.RELATIONS:
         rows = db.execute(
-            f"SELECT {RELATION_COLS} FROM relation r WHERE {where} AND r.id>? ORDER BY r.id LIMIT ?",
+            f"SELECT {RELATION_COLS} FROM relation r "
+            f"WHERE {where} AND r.id>? ORDER BY r.id LIMIT ?",
             (*params, cursor, limit + 1),
         ).fetchall()
     else:

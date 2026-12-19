@@ -250,7 +250,10 @@ def finding_where(args: Row) -> tuple[str, tuple[str, ...]]:
     if rule := text_arg(args, "rule", ""):
         condition, params = condition + " AND rule=?", (*params, rule)
     if component := text_arg(args, "component", ""):
-        condition += " AND EXISTS (SELECT 1 FROM json_each(violation.body_json,'$.components') WHERE value=?)"
+        condition += (
+            " AND EXISTS (SELECT 1 FROM json_each(violation.body_json,'$.components') "
+            "WHERE value=?)"
+        )
         params = (*params, component)
     exact = FindingFilter.MATCH in args
     match = text_arg(args, FindingFilter.MATCH, "")

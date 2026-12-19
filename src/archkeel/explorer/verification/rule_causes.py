@@ -5,10 +5,10 @@
 
 from __future__ import annotations
 
-import json
 import sqlite3
 
 from ..records.locations import Row
+from .projection import read_rule_holds
 
 _HOLDS_SHOWN = 5
 _GAP_IDS_SHOWN = 5
@@ -23,25 +23,12 @@ def with_causes(db: sqlite3.Connection, items: list[Row]) -> list[Row]:
     explained = {
         str(rule): str(why)
         for rule, why in db.execute(
-            f"SELECT id, why_undecided FROM rule_verdict WHERE id IN ({marks}) AND why_undecided IS NOT NULL",
+            f"SELECT id, why_undecided FROM rule_verdict "
+            f"WHERE id IN ({marks}) AND why_undecided IS NOT NULL",
             rules,
         )
     }
-    held: dict[str, list[Row]] = {}
-    for rule, cause, detail, gap_ids_json, gap_ids_total in db.execute(
-        "SELECT rule, cause, detail, gap_ids_json, gap_ids_total "
-        f"FROM rule_hold WHERE rule IN ({marks}) ORDER BY rule, seq",
-        rules,
-    ):
-        ids = json.loads(str(gap_ids_json or "[]"))
-        hold: Row = {"kind": str(cause)}
-        if detail is not None:
-            hold["reason"] = str(detail)
-        if isinstance(ids, list):
-            hold["gap_ids"] = ids
-        if isinstance(gap_ids_total, int) and gap_ids_total > _GAP_IDS_SHOWN:
-            hold["gap_ids_total"] = gap_ids_total
-        held.setdefault(str(rule), []).append(hold)
+    held = read_rule_holds(db)
     return [
         item
         | {

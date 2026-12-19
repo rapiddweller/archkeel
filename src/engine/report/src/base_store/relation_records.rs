@@ -293,7 +293,13 @@ fn fact_locations(record: &Map<String, Value>, locations: &Map<String, Value>) -
     };
     ids.iter()
         .filter_map(Value::as_str)
-        .filter_map(|id| locations.get(id).cloned())
+        .filter_map(|id| {
+            let mut loc = locations.get(id)?.clone();
+            if let Some(obj) = loc.as_object_mut() {
+                obj.insert("evidence_id".to_owned(), Value::String(id.to_owned()));
+            }
+            Some(loc)
+        })
         .collect()
 }
 

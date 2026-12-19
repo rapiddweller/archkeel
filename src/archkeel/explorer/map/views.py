@@ -108,21 +108,16 @@ def _is_map_edge(value: object) -> TypeGuard[_MapEdge]:
 
 
 def _map_edge_from_row(row: tuple[object, ...]) -> _MapEdge:
-    value = map_edge_row(row, read_relation_kind)
-    if not _is_map_edge(value):
-        raise ValueError("invalid map edge in snapshot")
-    return value
+    return _map_edge(map_edge_row(row, read_relation_kind))
 
 
-def _map_edge(body: str) -> _MapEdge:
-    value: object = json.loads(body)
+def _map_edge(value: dict[str, object]) -> _MapEdge:
     if not _is_map_edge(value):
         raise ValueError("invalid map edge in snapshot")
     value["kind"] = read_relation_kind(value["kind"])
-    if isinstance(source_name := value.get("source_name"), str):
-        value["source_name"] = readable(source_name)
-    if isinstance(target_name := value.get("target_name"), str):
-        value["target_name"] = readable(target_name)
+    for key in ("source_name", "target_name"):
+        if isinstance(raw := value.get(key), str):
+            value[key] = readable(raw)
     return value
 
 
@@ -323,7 +318,8 @@ def _count_modules(db: sqlite3.Connection, items: list[MapNode]) -> None:
             f"SELECT id,id,parent,kind,part FROM element WHERE id IN ({marks}) "
             "UNION "
             "SELECT ancestors.owner,element.id,element.parent,element.kind,element.part "
-            "FROM ancestors JOIN element ON element.id=ancestors.parent WHERE ancestors.kind!='part') "
+            "FROM ancestors JOIN element ON element.id=ancestors.parent "
+            "WHERE ancestors.kind!='part') "
             "SELECT owner,coalesce(part, CASE WHEN kind='part' THEN substr(id,6) END) "
             "FROM ancestors WHERE part IS NOT NULL OR kind='part'",
             owners,
@@ -370,7 +366,7 @@ def map_project(
     parent: str,
     view: MapView,
     focus: str,
-    stored: list[str] | None = None,
+    stored: list[dict[str, object]] | None = None,
     pages: MapScopePages | None = None,
     hide_tests: bool = False,
 ) -> _MapProjection:
@@ -383,7 +379,7 @@ def map_project(
         visible, aliases = focus_projection(layout, aliases, focus)
         edges = _projected(db, parent, view, visible, aliases, focus, hide_tests)
     else:
-        edges = [_map_edge(body) for body in stored]
+        edges = [_map_edge(dict(item)) for item in stored]
     items, groups = layout["items"], layout["groups"]
     endpoints = {key for edge in edges for key in (edge["source"], edge["target"]) if key}
     stubs = boundary_stubs(db, layout, endpoints, orders)
@@ -406,7 +402,7 @@ def map_view(
     limit: int,
     focus: str = "",
     pages: MapScopePages | None = None,
-    stored: list[str] | None = None,
+    stored: list[dict[str, object]] | None = None,
     *,
     measured: bool = True,
     hide_tests: bool = False,

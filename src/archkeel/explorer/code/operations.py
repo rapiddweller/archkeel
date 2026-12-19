@@ -157,7 +157,8 @@ class _CodeTools:
                 if scope == SearchScope.CALLS:
                     rows = db.execute(
                         f"WITH {ALL_RELATIONS_CTE}, {ALL_REL_EVIDENCE_CTE}, "
-                        "first_ev AS (SELECT relation_id, ref_id, path, line FROM all_rel_ev WHERE seq=0) "
+                        "first_ev AS (SELECT relation_id, ref_id, path, line "
+                        "FROM all_rel_ev WHERE seq=0) "
                         "SELECT r.id, json_extract(r.body,'$.expression') AS expression, r.kind, "
                         "r.source AS caller, r.target AS callee, "
                         "r.resolution AS resolution, "
@@ -172,7 +173,8 @@ class _CodeTools:
                     ).fetchall()
                 else:
                     clauses = [
-                        "(source_loc_id IS NOT NULL OR json_type(body,'$.declaration_evidence')='array')"
+                        "(source_loc_id IS NOT NULL OR "
+                        "json_type(body,'$.declaration_evidence')='array')"
                     ]
                     params: list[object] = []
                     if text:
@@ -180,7 +182,8 @@ class _CodeTools:
                         params.append(text)
                     if file:
                         clauses.append(
-                            "coalesce(loc_path, json_extract(body,'$.declaration_evidence[0].path'))=?"
+                            "coalesce(loc_path, "
+                            "json_extract(body,'$.declaration_evidence[0].path'))=?"
                         )
                         params.append(file)
                     if scope == SearchScope.TESTS:
@@ -188,10 +191,13 @@ class _CodeTools:
                     rows = db.execute(
                         f"WITH {ALL_ELEMENTS_CTE} "
                         "SELECT id, name, kind, "
-                        "coalesce(loc_ref, json_extract(body,'$.declaration_evidence[0].reference')) AS reference, "
+                        "coalesce(loc_ref, "
+                        "json_extract(body,'$.declaration_evidence[0].reference')) AS reference, "
                         "is_test, part, "
-                        "coalesce(loc_path, json_extract(body,'$.declaration_evidence[0].path')) AS path, "
-                        "coalesce(loc_line, json_extract(body,'$.declaration_evidence[0].line')) AS line, "
+                        "coalesce(loc_path, "
+                        "json_extract(body,'$.declaration_evidence[0].path')) AS path, "
+                        "coalesce(loc_line, "
+                        "json_extract(body,'$.declaration_evidence[0].line')) AS line, "
                         "coalesce(body_end_line, loc_end_line, "
                         "json_extract(body,'$.declaration_evidence[0].end_line')) AS end_line "
                         f"FROM all_el WHERE {' AND '.join(clauses)} "

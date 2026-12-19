@@ -22,7 +22,6 @@ const RELATION_EXTRA_STRIP: &[&str] = &[
     "target_owner",
     "evidence",
     "evidence_ids",
-    "source_file",
     "source_definition_id",
     "target_definition_id",
     "candidates",

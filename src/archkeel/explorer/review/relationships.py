@@ -218,11 +218,12 @@ def _scoped_findings(
     rows = db.execute(
         f"SELECT body_json FROM violation WHERE {where} ORDER BY id", params
     ).fetchall()
+    parsed = [json.loads(raw) for (raw,) in rows]
     if selection.compact:
         # Site locations already have the snapshot source references.
-        return [json.loads(raw) for (raw,) in rows]
+        return parsed
     element_cache: dict[tuple[str, str], str | None] = {}
-    return [present_finding(db, json.loads(raw), cache=element_cache) for (raw,) in rows]
+    return [present_finding(db, item, cache=element_cache) for item in parsed]
 
 
 def _compact_access(site: Row) -> Row:
