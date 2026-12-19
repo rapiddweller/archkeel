@@ -10,6 +10,7 @@ from enum import StrEnum
 from typing import NotRequired, TypedDict
 
 from ...delivery.words import readable
+from ...exchange.store_schema import RelationKind
 from ..records.definitions import definition_evidence
 from ..records.locations import Direction, Row
 from ..records.ownership import owned_elements
@@ -22,7 +23,6 @@ from .nodes import (
     ELEMENT_FROM,
     MapLayout,
     MapNode,
-    RelationKind,
     StructuralKind,
     map_node_row,
 )

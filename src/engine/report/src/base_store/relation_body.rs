@@ -6,7 +6,9 @@
 
 use std::collections::BTreeSet;
 
-use archkeel_store::{RelationEvidenceRow, RelationRow, STRIPPED_BODY_FIELDS};
+use archkeel_store::{
+    RelationEvidenceRow, RelationKind, RelationResolution, RelationRow, STRIPPED_BODY_FIELDS,
+};
 use serde_json::{Map, Value};
 
 use super::location_index::{
@@ -84,12 +86,15 @@ pub(crate) fn build_requires_uses(eff: &Value) -> Value {
 
 fn can_reconstruct_source_file(
     row: &Map<String, Value>,
-    relation_kind: &str,
+    relation_kind: RelationKind,
     part: Option<&str>,
     first_path: Option<&str>,
     ctx: &BuiltGraphContext,
 ) -> bool {
-    if !matches!(relation_kind, "call" | "import_site" | "inferred_receiver") {
+    if !matches!(
+        relation_kind,
+        RelationKind::Call | RelationKind::ImportSite | RelationKind::InferredReceiver
+    ) {
         return false;
     }
     let (Some(path), Some(smod)) = (first_path, row.get("source_module").and_then(Value::as_str))
@@ -158,8 +163,8 @@ pub(crate) fn build_relation_body(
 )]
 pub(crate) fn build_relation_with_evidence(
     section: SectionKind,
-    base_kind: &str,
-    relation_kind: &str,
+    base_kind: RelationKind,
+    relation_kind: RelationKind,
     has_domain: bool,
     key: String,
     row: &Map<String, Value>,
@@ -206,7 +211,16 @@ pub(crate) fn build_relation_with_evidence(
         &ctx.elem_meta,
     );
 
-    let stored_res = opt_text(row.get("resolution")).unwrap_or_else(|| "declared".to_owned());
+    let resolution = match row.get("resolution") {
+        Some(Value::String(word)) => {
+            Some(RelationResolution::try_from(word.as_str()).map_err(|error| error.to_string())?)
+        }
+        None if matches!(section, SectionKind::Requires | SectionKind::Interface) => {
+            Some(RelationResolution::Declared)
+        }
+        None | Some(Value::Null) => None,
+        Some(_) => return Err(format!("invalid resolution for {key}")),
+    };
     let fact_id = opt_text(row.get("fact_id"));
     let edge_id = matches!(
         section,
@@ -228,9 +242,9 @@ pub(crate) fn build_relation_with_evidence(
         id: key,
         source: source.unwrap_or_default(),
         target,
-        kind: relation_kind.to_owned(),
+        kind: relation_kind,
         part,
-        resolution: Some(stored_res),
+        resolution,
         fact_id,
         edge_id,
         loc_id: primary_loc_id,

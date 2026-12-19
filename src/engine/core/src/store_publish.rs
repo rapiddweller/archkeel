@@ -13,9 +13,7 @@ use archkeel_report::{
     DiscoveryStoreContext,
 };
 use archkeel_runner::{Identity, PhaseClock};
-use archkeel_store::{
-    write_base_store, ArtifactKind, BaseStoreInput, BaseTables, SnapshotMeta, StorePlan,
-};
+use archkeel_store::{write_base_store, ArtifactKind, BaseStoreInput, SnapshotMeta, StorePlan};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -35,13 +33,7 @@ use crate::store_publish_context::{
     target_context_from_json, StorePublishReceipt,
 };
 
-type CodeStage = (
-    ArtifactKind,
-    PathBuf,
-    ComputedIdentity,
-    StorePlan,
-    Option<BaseTables>,
-);
+type CodeStage = (ArtifactKind, PathBuf, ComputedIdentity, StorePlan);
 
 /// Parse `scan --store` / `scan --store <path>` / `scan --store=<path>` CLI arguments.
 pub(crate) fn parse_store_args(arguments: &[String]) -> Option<Option<PathBuf>> {
@@ -103,15 +95,9 @@ pub(crate) fn publish_base_from_request(
         }
     };
     if request.code_index {
-        if let Some((kind, abs_cache, pre, base_plan, built_base)) = code_stage {
+        if let Some((kind, abs_cache, pre, base_plan)) = code_stage {
             receipt.code_store = Some(publish_code_layer(
-                &request,
-                kind,
-                &abs_cache,
-                &pre,
-                &base_plan,
-                built_base.as_ref(),
-                clock,
+                &request, kind, &abs_cache, &pre, &base_plan, clock,
             )?);
         }
     }
@@ -159,7 +145,7 @@ fn probe_base_stage(
     {
         return Ok(BaseProbe::Hit(
             Box::new(hit),
-            Box::new((kind, abs_cache, pre, plan, None)),
+            Box::new((kind, abs_cache, pre, plan)),
         ));
     }
     Ok(BaseProbe::Build(Box::new(BaseBuildPlan {
@@ -264,13 +250,7 @@ fn publish_verification(
     );
     Ok((
         receipt,
-        Some((
-            ArtifactKind::Verification,
-            abs_cache,
-            pre,
-            plan,
-            full_request.code_index.then_some(tables),
-        )),
+        Some((ArtifactKind::Verification, abs_cache, pre, plan)),
     ))
 }
 
@@ -360,13 +340,7 @@ fn publish_discovery(
     );
     Ok((
         receipt,
-        Some((
-            ArtifactKind::Discovery,
-            abs_cache,
-            pre,
-            plan,
-            full_request.code_index.then_some(tables),
-        )),
+        Some((ArtifactKind::Discovery, abs_cache, pre, plan)),
     ))
 }
 

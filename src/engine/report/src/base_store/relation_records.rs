@@ -6,6 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use archkeel_store::RelationKind;
 use serde_json::{Map, Value};
 
 use super::location_index::{
@@ -368,7 +369,7 @@ pub(crate) fn build_evidence_sites(
 
 pub(crate) fn resolve_display_names(
     is_domain: bool,
-    base_kind: &str,
+    base_kind: RelationKind,
     raw_source: Option<String>,
     raw_target: Option<String>,
     source: Option<&str>,
@@ -378,7 +379,7 @@ pub(crate) fn resolve_display_names(
     if is_domain {
         return (raw_source, raw_target);
     }
-    if base_kind == "call" {
+    if base_kind == RelationKind::Call {
         let sn = source
             .and_then(|s| elem_meta.get(s))
             .map(|(n, _)| n.clone());

@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Typed row payloads for Code-layer SQLite tables and Base delta reference sets.
+//! Typed row payloads for Code-layer SQLite tables and the Base index.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -142,9 +142,9 @@ pub struct CodeTables {
     pub code_coverage: Option<CodeCoverageRow>,
 }
 
-/// Existing Base-layer identifiers read or extracted to compute a minimal Code-layer delta.
+/// Identifiers already present in Base when the Code store is built.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct BaseDeltaRefs {
+pub struct BaseIndex {
     /// Element IDs already present in Base `main.element`.
     pub element_ids: BTreeSet<String>,
     /// Relation IDs already present in Base `main.relation`.
@@ -152,7 +152,7 @@ pub struct BaseDeltaRefs {
     /// Relation IDs already `resolved` in Base `main.relation` (never downgraded by navigation).
     pub resolved_relation_ids: BTreeSet<String>,
     /// Mapping from Base `location.ref_id` to `location.loc_id`.
-    pub location_refs: BTreeMap<String, i64>,
+    pub location_ids_by_ref: BTreeMap<String, i64>,
     /// Highest `source_file.file_id` in Base so Code-layer `file_id` values stay disjoint.
     pub max_file_id: i64,
 }

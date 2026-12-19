@@ -43,6 +43,26 @@ impl Drop for TempRoot {
     }
 }
 
+fn sample_code_call() -> RelationRow {
+    RelationRow {
+        id: "relation:call:prod".to_owned(),
+        source: "definition:prod".to_owned(),
+        target: Some("definition:callee".to_owned()),
+        kind: archkeel_store::RelationKind::Call,
+        resolution: Some(archkeel_store::RelationResolution::SourceCandidate),
+        loc_id: Some(2),
+        count: Some(1),
+        evidence_count: 1,
+        body: "{}".to_owned(),
+        part: None,
+        fact_id: None,
+        edge_id: None,
+        origin_incomplete: false,
+        source_name: None,
+        target_name: None,
+    }
+}
+
 fn sample_code_tables() -> CodeTables {
     CodeTables {
         source_file: vec![SourceFileRow {
@@ -101,18 +121,7 @@ fn sample_code_tables() -> CodeTables {
             body: "{}".to_owned(),
             ..ElementRow::default()
         }],
-        code_relation: vec![RelationRow {
-            id: "relation:call:prod".to_owned(),
-            source: "definition:prod".to_owned(),
-            target: Some("definition:callee".to_owned()),
-            kind: "call".to_owned(),
-            resolution: Some("source_candidate".to_owned()),
-            loc_id: Some(2),
-            count: Some(1),
-            evidence_count: 1,
-            body: "{}".to_owned(),
-            ..RelationRow::default()
-        }],
+        code_relation: vec![sample_code_call()],
         code_relation_evidence: vec![RelationEvidenceRow {
             relation_id: "relation:call:prod".to_owned(),
             seq: 0,

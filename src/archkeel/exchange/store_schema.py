@@ -27,6 +27,34 @@ STRIPPED_BODY_FIELDS: Final[tuple[str, ...]] = (
 )
 
 
+class RelationKind(StrEnum):
+    """Values published by the Rust store."""
+
+    REQUIRES = "requires"
+    INTERFACE = "interface"
+    IMPORT = "import"
+    IMPORT_SITE = "import_site"
+    CALL = "call"
+    SOURCE_CALL = "source_call"
+    INFERRED_RECEIVER = "inferred_receiver"
+
+
+class RelationResolution(StrEnum):
+    """Values published by the Rust store."""
+
+    RESOLVED = "resolved"
+    PARTIALLY_RESOLVED = "partially_resolved"
+    UNRESOLVED = "unresolved"
+    UNKNOWN = "unknown"
+    DECIDED = "decided"
+    LOCAL = "local"
+    EXTERNAL = "external"
+    BUILTIN = "builtin"
+    CANDIDATE = "candidate"
+    DECLARED = "declared"
+    SOURCE_CANDIDATE = "source_candidate"
+
+
 class LayerKind(StrEnum):
     """Persistent store layer discriminator."""
 

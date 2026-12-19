@@ -12,9 +12,16 @@ from typing import NotRequired, TypedDict
 
 from ..map.elements import LINE_LIMIT
 from ..map.hierarchy import module_hierarchy
-from ..map.nodes import Metric, RelationKind, StructuralKind
+from ..map.nodes import Metric, StructuralKind
 from ..records.locations import Row
-from ..records.rows import ImportResolution, partial_scope, record_key
+from ..records.rows import (
+    ModuleImport,
+    partial_scope,
+    read_component_grants,
+    read_component_imports,
+    read_module_imports,
+    record_key,
+)
 from ..verification.finding import COVERED, UNDECIDED, WINDOWS_ACCEPTED
 
 
@@ -50,12 +57,6 @@ class _Module(TypedDict):
     import_targets: NotRequired[Metric]
 
 
-class _ModuleImport(TypedDict):
-    source: str
-    target: str
-    count: int
-
-
 class _AccessPair(TypedDict):
     source: str
     target: str
@@ -84,14 +85,14 @@ class AtlasReply(_AtlasData):
     total_violations: int | None
     total_gaps: int | None
     total_window_violations: int | None
-    module_imports: list[_ModuleImport] | None
-    overview_imports: list[_ModuleImport] | None
+    module_imports: list[ModuleImport] | None
+    overview_imports: list[ModuleImport] | None
     grants: list[tuple[str, str]]
 
 
 def _overview_imports(
-    db: sqlite3.Connection, modules: list[_Module], imports: list[_ModuleImport]
-) -> list[_ModuleImport]:
+    db: sqlite3.Connection, modules: list[_Module], imports: list[ModuleImport]
+) -> list[ModuleImport]:
     layout, aliases = module_hierarchy(db, StructuralKind.SYSTEM)
     cards = {
         node["id"]: _OverviewCard(id=node["id"], label=node.get("path") or node["name"])
@@ -106,23 +107,8 @@ def _overview_imports(
         source, target = route["source"], route["target"]
         counts[by_module.get(source, source), by_module.get(target, target)] += route["count"]
     return [
-        _ModuleImport(source=source, target=target, count=count)
+        ModuleImport(source=source, target=target, count=count)
         for (source, target), count in sorted(counts.items())
-    ]
-
-
-def _module_imports(db: sqlite3.Connection) -> list[_ModuleImport]:
-    """Count import records with two observed module endpoints."""
-    return [
-        _ModuleImport(source=source, target=target, count=count)
-        for source, target, count in db.execute(
-            """SELECT r.source,r.target,count(*) FROM relation r
-               JOIN element s ON s.id=r.source AND s.kind='module'
-               JOIN element t ON t.id=r.target AND t.kind='module'
-               WHERE r.kind=? AND r.resolution=?
-               GROUP BY r.source,r.target ORDER BY r.source,r.target""",
-            (RelationKind.IMPORT_SITE, ImportResolution.LOCAL.value),
-        )
     ]
 
 
@@ -141,20 +127,9 @@ def _currents(db: sqlite3.Connection) -> tuple[list[_Current], list[_AccessPair]
     }
     currents: list[_Current] = []
     capped = False
-    for source, target, count, cut in db.execute(
-        """SELECT r.source,r.target,sum(r.count),
-                  max(r.count IS NULL
-                   OR json_extract(r.body,'$.facts_truncated') IS 1
-                   OR json_extract(r.body,'$.evidence_truncated') IS 1
-                   OR json_extract(r.body,'$.origin_facts_complete') IS 0
-                   OR r.origin_incomplete IS 1
-                   OR json_extract(r.body,'$.evidence_total') > coalesce(r.evidence_count, 0))
-           FROM relation r JOIN element s ON r.source=s.id JOIN element t ON r.target=t.id
-           WHERE r.kind=? AND s.kind='component' AND t.kind='component'
-           GROUP BY r.source,r.target ORDER BY r.source,r.target""",
-        (RelationKind.IMPORT,),
-    ):
-        capped |= bool(cut)
+    for route in read_component_imports(db):
+        source, target, count = route.source, route.target, route.count
+        capped |= route.incomplete
         if count:
             covered, undecided = decisions.pop((source, target), (0, 0))
             currents.append(
@@ -190,18 +165,9 @@ class AtlasProjection:
             **deepcopy(self.data),
             line_limit=LINE_LIMIT,
             hidden_test_paths=hidden_test_paths,
-            module_imports=None if self.data["components"] else _module_imports(db),
+            module_imports=None if self.data["components"] else read_module_imports(db),
             overview_imports=None,
-            grants=[
-                (src, dst)
-                for src, dst in db.execute(
-                    """SELECT DISTINCT r.source,r.target FROM relation r
-                   JOIN element s ON s.id=r.source JOIN element t ON t.id=r.target
-                   WHERE r.kind=? AND s.kind='component' AND t.kind='component'
-                   ORDER BY r.source,r.target""",
-                    (RelationKind.REQUIRES,),
-                )
-            ],
+            grants=read_component_grants(db),
             total_violations=totals[0] if totals else None,
             total_gaps=totals[1] if totals else None,
             total_window_violations=self.windows if totals else None,

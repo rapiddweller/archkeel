@@ -50,6 +50,9 @@
     {
       "id": "index",
       "operations": [
+        {"name": "read_module_imports", "binding": "archkeel.explorer.records.rows:read_module_imports"},
+        {"name": "read_component_imports", "binding": "archkeel.explorer.records.rows:read_component_imports"},
+        {"name": "read_component_grants", "binding": "archkeel.explorer.records.rows:read_component_grants"},
         {"name": "read_discovery_facts", "binding": "archkeel.explorer.records.rows:read_discovery_facts"},
         {"name": "containing_module", "binding": "archkeel.explorer.records.rows:containing_module"},
         {"name": "declared_docs", "binding": "archkeel.explorer.records.rows:declared_docs"},
@@ -72,6 +75,27 @@
     }
   ],
   "types": [
+    {
+      "kind": "record",
+      "name": "ModuleImport",
+      "binding": "archkeel.explorer.records.rows:ModuleImport",
+      "fields": [
+        {"name": "source", "type": "text"},
+        {"name": "target", "type": "text"},
+        {"name": "count", "type": "integer"}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "ComponentImport",
+      "binding": "archkeel.explorer.records.rows:ComponentImport",
+      "fields": [
+        {"name": "source", "type": "text"},
+        {"name": "target", "type": "text"},
+        {"name": "count", "type": {"optional": "integer"}},
+        {"name": "incomplete", "type": "bool"}
+      ]
+    },
     {
       "kind": "record",
       "name": "ImportSite",
@@ -143,7 +167,8 @@
       "component": "shell-exchange",
       "rationale": "Read the test path conventions shipped with Core; architect approved shell components, December 2026.",
       "decided_by": "agent",
-      "through": ["frame.schema_file"]
+      "through": ["frame.schema_file"],
+      "uses": [{"type": "RelationKind", "members": ["IMPORT", "IMPORT_SITE", "REQUIRES"]}]
     }
   ]
 }

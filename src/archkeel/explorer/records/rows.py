@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from enum import Enum, StrEnum
 from typing import NotRequired, TypedDict
 
+from ...exchange.store_schema import RelationKind
 from .filters import text_arg
 from .locations import Row
 
@@ -393,3 +394,68 @@ def read_discovery_facts(db: sqlite3.Connection) -> DiscoveryFacts:
     return DiscoveryFacts(
         tuple(sorted(names.values())), modules, functions, imports, missing[0] if missing else None
     )
+
+
+class ModuleImport(TypedDict):
+    """Observed imports between two modules."""
+
+    source: str
+    target: str
+    count: int
+
+
+@dataclass(frozen=True, slots=True)
+class ComponentImport:
+    """Observed imports and the evidence limit for a component pair."""
+
+    source: str
+    target: str
+    count: int | None
+    incomplete: bool
+
+
+def read_module_imports(db: sqlite3.Connection) -> list[ModuleImport]:
+    """Count import records with two observed module endpoints."""
+    return [
+        ModuleImport(source=source, target=target, count=count)
+        for source, target, count in db.execute(
+            """SELECT r.source,r.target,count(*) FROM relation r
+               JOIN element s ON s.id=r.source AND s.kind='module'
+               JOIN element t ON t.id=r.target AND t.kind='module'
+               WHERE r.kind=? AND r.resolution=?
+               GROUP BY r.source,r.target ORDER BY r.source,r.target""",
+            (RelationKind.IMPORT_SITE, ImportResolution.LOCAL.value),
+        )
+    ]
+
+
+def read_component_imports(db: sqlite3.Connection) -> Iterator[ComponentImport]:
+    """Keep unknown counts and report incomplete evidence separately."""
+    for source, target, count, cut in db.execute(
+        """SELECT r.source,r.target,sum(r.count),
+                  max(r.count IS NULL
+                   OR json_extract(r.body,'$.facts_truncated') IS 1
+                   OR json_extract(r.body,'$.evidence_truncated') IS 1
+                   OR json_extract(r.body,'$.origin_facts_complete') IS 0
+                   OR r.origin_incomplete IS 1
+                   OR json_extract(r.body,'$.evidence_total') > coalesce(r.evidence_count, 0))
+           FROM relation r JOIN element s ON r.source=s.id JOIN element t ON r.target=t.id
+           WHERE r.kind=? AND s.kind='component' AND t.kind='component'
+           GROUP BY r.source,r.target ORDER BY r.source,r.target""",
+        (RelationKind.IMPORT,),
+    ):
+        yield ComponentImport(source, target, count, bool(cut))
+
+
+def read_component_grants(db: sqlite3.Connection) -> list[tuple[str, str]]:
+    """Return each declared consumer and provider pair once."""
+    return [
+        (source, target)
+        for source, target in db.execute(
+            """SELECT DISTINCT r.source,r.target FROM relation r
+            JOIN element s ON s.id=r.source JOIN element t ON t.id=r.target
+            WHERE r.kind=? AND s.kind='component' AND t.kind='component'
+            ORDER BY r.source,r.target""",
+            (RelationKind.REQUIRES,),
+        )
+    ]

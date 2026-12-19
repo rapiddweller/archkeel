@@ -477,13 +477,13 @@
       "through": [
         "public.changed_inputs",
         "public.probe_store",
-        "public.read_base_delta_refs",
+        "public.read_base_index",
         "public.write_base_store",
         "public.write_code_store"
       ],
       "types": [
         "ArtifactKind",
-        "BaseDeltaRefs",
+        "BaseIndex",
         "BaseStoreInput",
         "CodeStoreInput",
         "CodeTables",
@@ -502,23 +502,7 @@
         },
         {
           "type": "BaseTables",
-          "members": ["verification_summary", "element", "relation", "location", "source_file"]
-        },
-        {
-          "type": "ElementRow",
-          "members": ["id"]
-        },
-        {
-          "type": "RelationRow",
-          "members": ["id", "resolution"]
-        },
-        {
-          "type": "LocationRow",
-          "members": ["ref_id", "loc_id"]
-        },
-        {
-          "type": "SourceFileRow",
-          "members": ["file_id"]
+          "members": ["verification_summary"]
         },
         {
           "type": "VerificationSummaryRow",

@@ -615,7 +615,7 @@
     },
     {
       "component": "native-store",
-      "rationale": "report projects verified, discovery, target, and Code-layer delta models into BaseTables and CodeTables DTOs for archkeel-store (#2913, Owner pre-approval (19 December 2026, 05:20 CET)).",
+      "rationale": "report projects verified, discovery, target, and Code-layer delta models into BaseTables and CodeTables DTOs for archkeel-store. Only aggregate edge IDs need the stable spellings from RelationKind and RelationResolution (#2913, Owner pre-approval (19 December 2026, 05:20 CET)).",
       "decided_by": "architect",
       "through": [],
       "types": [
@@ -703,12 +703,12 @@
           ]
         },
         {
-          "type": "BaseDeltaRefs",
+          "type": "BaseIndex",
           "members": [
             "element_ids",
             "relation_ids",
             "resolved_relation_ids",
-            "location_refs",
+            "location_ids_by_ref",
             "max_file_id"
           ]
         },
@@ -735,6 +735,14 @@
         {
           "type": "ElementRow",
           "members": ["id", "name", "kind", "parent", "part", "language", "path", "source_loc_id", "body_end_line", "is_test", "body"]
+        },
+        {
+          "type": "RelationKind",
+          "members": ["as_str"]
+        },
+        {
+          "type": "RelationResolution",
+          "members": ["as_str"]
         },
         {
           "type": "RelationRow",

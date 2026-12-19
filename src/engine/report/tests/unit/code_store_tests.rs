@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use archkeel_store::{BaseDeltaRefs, STRIPPED_BODY_FIELDS};
+use archkeel_store::{BaseIndex, STRIPPED_BODY_FIELDS};
 use serde_json::{Map, Value};
 
 use super::*;
@@ -76,7 +76,10 @@ fn assert_delta_elements_and_relations(tables: &crate::code_store::CodeTables) {
 
     // TypeScript navigation upgrade promotes `partially_resolved` -> `source_candidate`.
     let upgraded = rel_by_id["relation:call:TSCALL-1111111111111111"];
-    assert_eq!(upgraded.resolution.as_deref(), Some("source_candidate"));
+    assert_eq!(
+        upgraded.resolution,
+        Some(archkeel_store::RelationResolution::SourceCandidate)
+    );
     assert_eq!(
         upgraded.target.as_deref(),
         Some("definition:TSDEF-2222222222222222")
@@ -88,10 +91,7 @@ fn assert_delta_elements_and_relations(tables: &crate::code_store::CodeTables) {
     assert!(!tables.code_navigation.is_empty());
 }
 
-fn assert_body_stripping_and_fks(
-    tables: &crate::code_store::CodeTables,
-    base_delta: &BaseDeltaRefs,
-) {
+fn assert_body_stripping_and_fks(tables: &crate::code_store::CodeTables, base_index: &BaseIndex) {
     for el in &tables.code_element {
         let obj: Map<String, Value> = serde_json::from_str(&el.body).expect("elem body json");
         for &stripped in STRIPPED_BODY_FIELDS {
@@ -107,7 +107,7 @@ fn assert_body_stripping_and_fks(
 
     let file_ids: BTreeSet<i64> = tables.source_file.iter().map(|f| f.file_id).collect();
     for f in &tables.source_file {
-        assert!(f.file_id > base_delta.max_file_id);
+        assert!(f.file_id > base_index.max_file_id);
     }
     for loc in &tables.location {
         assert!(loc.loc_id > 1);
@@ -174,7 +174,7 @@ fn prepare_code_store_enforces_three_delta_classes_and_disjoint_fks() {
         "e".repeat(64),
     );
 
-    let base_delta = BaseDeltaRefs {
+    let base_index = BaseIndex {
         element_ids: BTreeSet::from([
             "module:app.main".to_owned(),
             "module:app.dep".to_owned(),
@@ -187,14 +187,14 @@ fn prepare_code_store_enforces_three_delta_classes_and_disjoint_fks() {
             "relation:import_site:IMP-1111111111111111".to_owned(),
         ]),
         resolved_relation_ids: BTreeSet::from(["relation:call:TSCALL-2222222222222222".to_owned()]),
-        location_refs: BTreeMap::from([("EVD-4444444444444444".to_owned(), 1)]),
+        location_ids_by_ref: BTreeMap::from([("EVD-4444444444444444".to_owned(), 1)]),
         max_file_id: 2,
     };
 
     let ctx = CodeStoreContext {
         file_digests: &file_digests,
         body_digests: &body_digests,
-        base_delta: &base_delta,
+        base_index: &base_index,
         project_gaps: &[CodeProjectGap {
             part: Some("extra".to_owned()),
             id: "GAP_PROJ".to_owned(),
@@ -214,7 +214,7 @@ fn prepare_code_store_enforces_three_delta_classes_and_disjoint_fks() {
     .expect("prepare_code_store");
 
     assert_delta_elements_and_relations(&tables);
-    assert_body_stripping_and_fks(&tables, &base_delta);
+    assert_body_stripping_and_fks(&tables, &base_index);
     assert_files_gaps_and_coverage(&tables);
 }
 
@@ -228,7 +228,7 @@ fn colliding_call_id_across_parts_stays_ambiguous_and_is_not_upgraded() {
     let ctx = CodeStoreContext {
         file_digests: &BTreeMap::new(),
         body_digests: &BTreeMap::new(),
-        base_delta: &BaseDeltaRefs::default(),
+        base_index: &BaseIndex::default(),
         project_gaps: &[],
     };
     let tables = prepare_code_store(
@@ -264,7 +264,10 @@ fn colliding_call_id_across_parts_stays_ambiguous_and_is_not_upgraded() {
         .collect();
     assert_eq!(call_rels.len(), 2);
     for rel in call_rels {
-        assert_eq!(rel.resolution.as_deref(), Some("partially_resolved"));
+        assert_eq!(
+            rel.resolution,
+            Some(archkeel_store::RelationResolution::PartiallyResolved)
+        );
         assert_eq!(rel.target, None);
     }
 }
@@ -273,11 +276,11 @@ fn colliding_call_id_across_parts_stays_ambiguous_and_is_not_upgraded() {
 fn inferred_receiver_does_not_inflate_import_targets_or_partial_bounds() {
     let (base_facts, base_explorer) = build_code_delta_fixture();
     let (rx_facts, rx_explorer) = build_code_delta_fixture_with_inferred_receiver();
-    let empty_base = BaseDeltaRefs::default();
+    let empty_base = BaseIndex::default();
     let ctx = CodeStoreContext {
         file_digests: &BTreeMap::new(),
         body_digests: &BTreeMap::new(),
-        base_delta: &empty_base,
+        base_index: &empty_base,
         project_gaps: &[],
     };
 
@@ -305,7 +308,7 @@ fn inferred_receiver_does_not_inflate_import_targets_or_partial_bounds() {
     assert!(rx_tables
         .code_relation
         .iter()
-        .any(|r| r.kind == "inferred_receiver"
+        .any(|r| r.kind == archkeel_store::RelationKind::InferredReceiver
             && r.fact_id.as_deref() == Some("IMP-3333333333333333")));
 
     let import_targets_of = |tables: &crate::code_store::CodeTables| -> Value {

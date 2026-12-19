@@ -118,8 +118,8 @@ pub(crate) fn build_code_tables(
     let measures = measure_map(&topo_stub)?;
     let mut index = LocationIndex::with_base(
         context.file_digests.clone(),
-        context.base_delta.location_refs.clone(),
-        context.base_delta.max_file_id,
+        context.base_index.location_ids_by_ref.clone(),
+        context.base_index.max_file_id,
     );
     let mut ctx = BuiltGraphContext {
         elements: Vec::new(),
@@ -133,14 +133,14 @@ pub(crate) fn build_code_tables(
         &exp_maps,
         &measures,
         &lines,
-        &context.base_delta.element_ids,
+        &context.base_index.element_ids,
         &mut index,
         &mut ctx,
     )?;
     project_code_symbols(
         &exp_maps,
         &nav.locations,
-        &context.base_delta.element_ids,
+        &context.base_index.element_ids,
         &mut index,
         &mut ctx,
         &mut counts,

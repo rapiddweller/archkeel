@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use archkeel_store::{
-    probe_store, read_base_delta_refs, schema_python_module, write_base_store, write_code_store,
+    probe_store, read_base_index, schema_python_module, write_base_store, write_code_store,
     ArtifactKind, BaseStoreInput, BaseTables, CodeStoreInput, CodeTables, ElementRow, GapRow,
     LayerKind, LocationRow, ProbeOutcome, RelationEvidenceRow, RelationRow, SnapshotMeta,
     SourceFileRow, StoreError, StoreIdentityCheck, StorePlan, SystemMapEdgeRow,
@@ -280,8 +280,8 @@ fn sample_base_tables() -> BaseTables {
             seq: 0,
             source: "component:a".to_owned(),
             target: Some("component:b".to_owned()),
-            kind: "import".to_owned(),
-            resolution: "local".to_owned(),
+            kind: archkeel_store::RelationKind::Import,
+            resolution: archkeel_store::RelationResolution::Local,
             count: 3,
             aggregate: true,
             relation_id: String::new(),
@@ -318,14 +318,18 @@ fn sample_base_tables() -> BaseTables {
             id: "relation:import:1".to_owned(),
             source: "module:a".to_owned(),
             target: Some("module:b".to_owned()),
-            kind: "import".to_owned(),
+            kind: archkeel_store::RelationKind::Import,
             loc_id: Some(1),
             count: Some(1),
             evidence_count: 1,
             source_name: Some("a".to_owned()),
             target_name: Some("b".to_owned()),
             body: "{}".to_owned(),
-            ..RelationRow::default()
+            part: None,
+            resolution: None,
+            fact_id: None,
+            edge_id: None,
+            origin_incomplete: false,
         }],
         relation_evidence: vec![RelationEvidenceRow {
             relation_id: "relation:import:1".to_owned(),
@@ -358,6 +362,11 @@ fn write_base_store_persists_typed_rows_and_relational_locations() {
     };
     let mut tables = sample_base_tables();
     tables.relation[0].count = None;
+    tables.relation.push(RelationRow {
+        id: "resolved".to_owned(),
+        resolution: Some(archkeel_store::RelationResolution::Resolved),
+        ..tables.relation[0].clone()
+    });
     write_base_store(
         &plan,
         BaseStoreInput {
@@ -385,38 +394,7 @@ fn write_base_store_persists_typed_rows_and_relational_locations() {
     .expect("write populated base store");
 
     let conn = Connection::open(&base_path).expect("open base store");
-    let is_test: Option<bool> = conn
-        .query_row(
-            "SELECT is_test FROM element WHERE id = 'module:a'",
-            [],
-            |row| row.get(0),
-        )
-        .expect("read test classification");
-    assert_eq!(is_test, None);
-    let (status, target_name, path, edge_count): (String, String, String, i64) = conn
-        .query_row(
-            "SELECT vs.status, r.target_name, sf.path, sme.count \
-             FROM verification_summary vs \
-             JOIN relation r ON r.id = 'relation:import:1' \
-             JOIN location l ON l.loc_id = r.loc_id \
-             JOIN source_file sf ON sf.file_id = l.file_id \
-             JOIN system_map_edge sme ON sme.seq = 0",
-            [],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
-        )
-        .expect("query populated tables");
-    assert_eq!(status, "PASS");
-    assert_eq!(target_name, "b");
-    assert_eq!(path, "src/lib.rs");
-    assert_eq!(edge_count, 3);
-    let count: Option<i64> = conn
-        .query_row(
-            "SELECT count FROM relation WHERE id = 'relation:import:1'",
-            [],
-            |row| row.get(0),
-        )
-        .expect("read unknown relation count");
-    assert_eq!(count, None);
+    assert_stored_graph(&conn).expect("read stored graph");
 
     let probed = probe_store(
         &plan,
@@ -437,12 +415,49 @@ fn write_base_store_persists_typed_rows_and_relational_locations() {
         }
     ));
 
-    let refs = read_base_delta_refs(&plan).expect("read base delta refs");
-    assert!(refs.element_ids.contains("module:a"));
-    assert!(refs.relation_ids.contains("relation:import:1"));
-    assert!(refs.resolved_relation_ids.is_empty());
-    assert_eq!(refs.location_refs.get("ref-1"), Some(&1));
-    assert_eq!(refs.max_file_id, 1);
+    let index = read_base_index(&plan).expect("read Base index");
+    assert!(index.element_ids.contains("module:a"));
+    assert!(index.relation_ids.contains("relation:import:1"));
+    assert_eq!(index.resolved_relation_ids.len(), 1);
+    assert!(index.resolved_relation_ids.contains("resolved"));
+    conn.execute("UPDATE relation SET resolution = 'unexpected'", [])
+        .expect("simulate invalid store");
+    assert!(matches!(
+        read_base_index(&plan),
+        Err(archkeel_store::StoreError::InvalidInput(_))
+    ));
+    assert_eq!(index.location_ids_by_ref.get("ref-1"), Some(&1));
+    assert_eq!(index.max_file_id, 1);
+}
+
+fn assert_stored_graph(conn: &Connection) -> rusqlite::Result<()> {
+    let is_test: Option<bool> = conn.query_row(
+        "SELECT is_test FROM element WHERE id = 'module:a'",
+        [],
+        |row| row.get(0),
+    )?;
+    assert_eq!(is_test, None);
+    let (status, target_name, path, edge_count): (String, String, String, i64) = conn.query_row(
+        "SELECT vs.status, r.target_name, sf.path, sme.count \
+             FROM verification_summary vs \
+             JOIN relation r ON r.id = 'relation:import:1' \
+             JOIN location l ON l.loc_id = r.loc_id \
+             JOIN source_file sf ON sf.file_id = l.file_id \
+             JOIN system_map_edge sme ON sme.seq = 0",
+        [],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+    )?;
+    assert_eq!(status, "PASS");
+    assert_eq!(target_name, "b");
+    assert_eq!(path, "src/lib.rs");
+    assert_eq!(edge_count, 3);
+    let count: Option<i64> = conn.query_row(
+        "SELECT count FROM relation WHERE id = 'relation:import:1'",
+        [],
+        |row| row.get(0),
+    )?;
+    assert_eq!(count, None);
+    Ok(())
 }
 
 #[path = "schema/changed_inputs_tests.rs"]

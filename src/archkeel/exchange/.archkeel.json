@@ -78,6 +78,12 @@
   ],
   "types": [
     {
+      "kind": "enumeration",
+      "name": "RelationKind",
+      "binding": "archkeel.exchange.store_schema:RelationKind",
+      "values": ["CALL", "SOURCE_CALL", "IMPORT_SITE", "INFERRED_RECEIVER", "INTERFACE", "IMPORT", "REQUIRES"]
+    },
+    {
       "kind": "record",
       "name": "CollectionGap",
       "binding": "archkeel.exchange.core_evidence:CollectionGap",

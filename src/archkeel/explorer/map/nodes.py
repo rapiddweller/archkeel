@@ -9,6 +9,7 @@ from collections.abc import Mapping
 from enum import StrEnum
 from typing import Literal, NotRequired, TypedDict, TypeGuard
 
+from ...exchange.store_schema import RelationKind
 from ..records.locations import relation_evidence_items
 
 
@@ -109,18 +110,6 @@ class StructuralKind(StrEnum):
     DIRECTORY = "directory"
     LAYER = "layer"
     FILE_GROUP = "file_group"
-
-
-class RelationKind(StrEnum):
-    """The relation kinds published in a snapshot."""
-
-    CALL = "call"
-    SOURCE_CALL = "source_call"
-    IMPORT_SITE = "import_site"
-    INFERRED_RECEIVER = "inferred_receiver"
-    INTERFACE = "interface"
-    IMPORT = "import"
-    REQUIRES = "requires"
 
 
 def read_relation_kind(kind: str) -> str:

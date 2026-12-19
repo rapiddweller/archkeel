@@ -4,7 +4,7 @@
 
 //! Code-layer persistent SQLite publication via `archkeel-core scan --store`.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
@@ -21,9 +21,8 @@ use archkeel_runner::{
     PrepareError, Scanned,
 };
 use archkeel_store::{
-    probe_store, read_base_delta_refs, write_code_store, ArtifactKind, BaseDeltaRefs, BaseTables,
-    CodeStoreInput, LayerKind, ProbeOutcome, SnapshotMeta, StoreError, StoreIdentityCheck,
-    StorePlan,
+    probe_store, read_base_index, write_code_store, ArtifactKind, CodeStoreInput, LayerKind,
+    ProbeOutcome, SnapshotMeta, StoreError, StoreIdentityCheck, StorePlan,
 };
 
 use crate::scan::{ScanRequest, MAX_BYTES};
@@ -39,7 +38,6 @@ pub(crate) fn publish_code_layer(
     abs_cache: &Path,
     pre: &ComputedIdentity,
     base_plan: &StorePlan,
-    built_base: Option<&BaseTables>,
     clock: &PhaseClock,
 ) -> Result<CodeStorePublishReceipt, (u8, String)> {
     let (plan, final_path) = make_code_plan(
@@ -72,14 +70,11 @@ pub(crate) fn publish_code_layer(
         })
         .collect();
     let body_digests = compute_body_digests(request, &part_inputs, &pre.inventory.entries)?;
-    let base_delta = match built_base {
-        Some(tables) => delta_refs_from_base_tables(tables),
-        None => read_base_delta_refs(base_plan).map_err(|e| (2, e.to_string()))?,
-    };
+    let base_index = read_base_index(base_plan).map_err(|e| (2, e.to_string()))?;
     let ctx = CodeStoreContext {
         file_digests: &pre.inventory.entries,
         body_digests: &body_digests,
-        base_delta: &base_delta,
+        base_index: &base_index,
         project_gaps: &project_gaps,
     };
     let code_tables = prepare_code_store(&part_inputs, &ctx).map_err(|e| (2, e))?;
@@ -312,34 +307,4 @@ fn project_explorer_parts(
         out.push((part_id, reply.facts(), exp));
     }
     Ok(out)
-}
-
-fn delta_refs_from_base_tables(tables: &BaseTables) -> BaseDeltaRefs {
-    let element_ids: BTreeSet<String> = tables.element.iter().map(|e| e.id.clone()).collect();
-    let mut relation_ids = BTreeSet::new();
-    let mut resolved_relation_ids = BTreeSet::new();
-    for rel in &tables.relation {
-        if rel.resolution.as_deref() == Some("resolved") {
-            resolved_relation_ids.insert(rel.id.clone());
-        }
-        relation_ids.insert(rel.id.clone());
-    }
-    let location_refs: BTreeMap<String, i64> = tables
-        .location
-        .iter()
-        .map(|l| (l.ref_id.clone(), l.loc_id))
-        .collect();
-    let max_file_id = tables
-        .source_file
-        .iter()
-        .map(|f| f.file_id)
-        .max()
-        .unwrap_or(0);
-    BaseDeltaRefs {
-        element_ids,
-        relation_ids,
-        resolved_relation_ids,
-        location_refs,
-        max_file_id,
-    }
 }

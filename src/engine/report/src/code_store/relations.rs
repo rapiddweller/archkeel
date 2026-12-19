@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_facts::envelope::CollectionState;
-use archkeel_store::{RelationEvidenceRow, RelationRow};
+use archkeel_store::{RelationEvidenceRow, RelationKind, RelationRow};
 use serde_json::{Map, Value};
 
 use super::call_upgrade::{fact_locations, project_code_call};
@@ -16,9 +16,10 @@ use super::types::{CodePartInput, CodeStoreContext, PartInventoryCounts};
 use crate::base_store::location_index::{array_objs, opt_text, LocationIndex};
 use crate::base_store::metrics::BuiltGraphContext;
 use crate::base_store::relation_body::{build_relation_with_evidence, SectionKind};
-use crate::base_store::relation_records::{build_source_call_rows, update_import_targets};
+use crate::base_store::relation_records::build_source_call_rows;
 use crate::base_store::relation_rows::{
-    compute_relation_key, is_known_resolution, resolve_endpoints, DomainKind,
+    compute_relation_key, is_known_resolution, published_kind, resolve_endpoints, DomainKind,
+    ImportCoverage,
 };
 
 pub(super) type ProjectedCodeRelations = (Vec<RelationRow>, Vec<RelationEvidenceRow>, Vec<String>);
@@ -72,15 +73,8 @@ pub(crate) fn project_code_relations(
 
     project_calls_delta(exp_maps, links_by_part, &mut state)?;
     project_source_calls_delta(topo_stub, &mut state)?;
-    let (import_targets, partial_modules, complete_parts) =
-        project_imports_delta(code_parts, exp_maps, &mut state)?;
-    update_import_targets(
-        topo_stub,
-        state.ctx,
-        &import_targets,
-        &partial_modules,
-        &complete_parts,
-    )?;
+    let imports = project_imports_delta(code_parts, exp_maps, &mut state)?;
+    imports.apply(topo_stub, state.ctx)?;
 
     Ok((
         state.relations,
@@ -121,12 +115,12 @@ fn project_calls_delta(
 
             record_call_counts(&row, scope.as_ref(), &target, &res, state.counts);
 
-            let in_base = state.context.base_delta.relation_ids.contains(&key);
+            let in_base = state.context.base_index.relation_ids.contains(&key);
             let emit = !in_base
                 || (upgraded
                     && !state
                         .context
-                        .base_delta
+                        .base_index
                         .resolved_relation_ids
                         .contains(&key));
             if !emit || !state.seen_rel_ids.insert(key.clone()) {
@@ -137,8 +131,8 @@ fn project_calls_delta(
             }
             let (rel, ev) = build_relation_with_evidence(
                 SectionKind::Call,
-                "call",
-                "call",
+                RelationKind::Call,
+                RelationKind::Call,
                 false,
                 key,
                 &row,
@@ -195,7 +189,7 @@ fn project_source_calls_delta(
         let part = opt_text(row.get("part"));
         let (source, target) = resolve_endpoints(
             Some(DomainKind::Module),
-            "source_call",
+            RelationKind::SourceCall,
             None,
             raw_source.as_deref(),
             raw_target.as_deref(),
@@ -212,15 +206,15 @@ fn project_source_calls_delta(
             part.as_deref(),
             &mut state.declarations,
         )?;
-        if state.context.base_delta.relation_ids.contains(&key)
+        if state.context.base_index.relation_ids.contains(&key)
             || !state.seen_rel_ids.insert(key.clone())
         {
             continue;
         }
         let (rel, ev) = build_relation_with_evidence(
             SectionKind::SourceCall,
-            "source_call",
-            "source_call",
+            RelationKind::SourceCall,
+            RelationKind::SourceCall,
             true,
             key,
             &row,
@@ -240,17 +234,11 @@ fn project_source_calls_delta(
     Ok(())
 }
 
-type ImportTargetsState = (
-    BTreeMap<String, BTreeSet<String>>,
-    BTreeSet<String>,
-    BTreeSet<Option<String>>,
-);
-
 fn project_imports_delta(
     code_parts: &[CodePartInput<'_>],
     exp_maps: &[Map<String, Value>],
     state: &mut CodeRelationState<'_>,
-) -> Result<ImportTargetsState, String> {
+) -> Result<ImportCoverage, String> {
     let mut complete_parts = BTreeSet::new();
     for part in code_parts {
         if part
@@ -261,19 +249,13 @@ fn project_imports_delta(
             complete_parts.insert(part.part_id.map(str::to_owned));
         }
     }
-    let mut import_targets: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    let mut partial_modules = BTreeSet::new();
+    let mut imports = ImportCoverage::new(complete_parts);
 
     for part_obj in exp_maps {
         let scope = opt_text(part_obj.get("part"));
         for imp in array_objs(part_obj.get("imports")) {
             let row = build_import_row(imp, scope.as_ref(), state.locations);
-            let relation_kind =
-                if row.get("inferred_receiver").and_then(Value::as_bool) == Some(true) {
-                    "inferred_receiver"
-                } else {
-                    "import_site"
-                };
+            let relation_kind = published_kind(RelationKind::ImportSite, &row);
             let raw_source = opt_text(row.get("source"));
             let raw_target = opt_text(row.get("target"));
             let res = opt_text(row.get("resolution")).filter(|r| is_known_resolution(r));
@@ -289,26 +271,13 @@ fn project_imports_delta(
                 &state.ctx.module_fact_ids,
             )?;
 
-            match (
+            imports.record(
                 relation_kind,
                 source.as_deref(),
                 target.as_deref(),
                 res.as_deref(),
-            ) {
-                ("import_site", None, _, _) => {
-                    complete_parts.remove(&scope);
-                }
-                ("import_site", Some(s), Some(t), Some("local" | "builtin" | "external")) => {
-                    import_targets
-                        .entry(s.to_owned())
-                        .or_default()
-                        .insert(t.to_owned());
-                }
-                ("import_site", Some(s), _, _) => {
-                    partial_modules.insert(s.to_owned());
-                }
-                _ => {}
-            }
+                &scope,
+            );
 
             if let Some(ev_path) = first_row_evidence_path(&row) {
                 state
@@ -327,14 +296,14 @@ fn project_imports_delta(
                 scope.as_deref(),
                 &mut state.declarations,
             )?;
-            if state.context.base_delta.relation_ids.contains(&key)
+            if state.context.base_index.relation_ids.contains(&key)
                 || !state.seen_rel_ids.insert(key.clone())
             {
                 continue;
             }
             let (rel, ev) = build_relation_with_evidence(
                 SectionKind::ImportSite,
-                "import_site",
+                RelationKind::ImportSite,
                 relation_kind,
                 true,
                 key,
@@ -353,7 +322,7 @@ fn project_imports_delta(
             state.evidence_rows.extend(ev);
         }
     }
-    Ok((import_targets, partial_modules, complete_parts))
+    Ok(imports)
 }
 
 fn build_import_row(

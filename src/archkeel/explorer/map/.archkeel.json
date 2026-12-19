@@ -56,12 +56,6 @@
     {"kind": "opaque", "name": "Metric", "binding": "archkeel.explorer.map.nodes:Metric"},
     {
       "kind": "enumeration",
-      "name": "RelationKind",
-      "binding": "archkeel.explorer.map.nodes:RelationKind",
-      "values": ["CALL", "SOURCE_CALL", "IMPORT_SITE", "INFERRED_RECEIVER", "INTERFACE", "IMPORT", "REQUIRES"]
-    },
-    {
-      "kind": "enumeration",
       "name": "StructuralKind",
       "binding": "archkeel.explorer.map.nodes:StructuralKind",
       "values": ["SYSTEM", "PART", "COMPONENT", "MODULE", "DIRECTORY", "LAYER", "FILE_GROUP"]
@@ -74,6 +68,13 @@
     {"name": "RELATION_COLS", "type": "text", "binding": "archkeel.explorer.map.nodes:RELATION_COLS"}
   ],
   "requires": [
+    {
+      "component": "shell-exchange",
+      "rationale": "Read the relation kinds that the Rust store publishes.",
+      "decided_by": "architect",
+      "through": [],
+      "uses": [{"type": "RelationKind", "members": ["CALL", "SOURCE_CALL", "IMPORT_SITE", "INFERRED_RECEIVER", "INTERFACE", "IMPORT", "REQUIRES"]}]
+    },
     {
       "component": "shell-records",
       "rationale": "Use the snapshot record identities, selection and page bounds; architect approved shell components, December 2026.",

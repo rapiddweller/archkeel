@@ -14,7 +14,7 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension, ToSql, Transaction};
 
 use crate::base_types::BaseTables;
 use crate::base_write::write_base_rows;
-use crate::code_types::{BaseDeltaRefs, CodeTables};
+use crate::code_types::{BaseIndex, CodeTables};
 use crate::code_write::write_code_rows;
 use crate::error::StoreError;
 use crate::locks::{
@@ -204,43 +204,49 @@ impl StorePayload<'_> {
 }
 
 /// Read Base-layer `element`, `relation`, `location`, and `source_file` reference keys under lease.
-pub fn read_base_delta_refs(plan: &StorePlan) -> Result<BaseDeltaRefs, StoreError> {
+pub fn read_base_index(plan: &StorePlan) -> Result<BaseIndex, StoreError> {
     validate_store_plan_dir(&plan.cache_root, &plan.repo_hash, &plan.final_path)?;
     let _guard = SqlLock::acquire(&lease_path(&plan.final_path)?, false, READER_TIMEOUT_MS)?;
     let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
     let conn = Connection::open_with_flags(&plan.final_path, flags)?;
-    let mut refs = BaseDeltaRefs::default();
+    let mut index = BaseIndex::default();
 
     let mut stmt = conn.prepare("SELECT id FROM element")?;
     let mut rows = stmt.query([])?;
     while let Some(row) = rows.next()? {
-        refs.element_ids.insert(row.get::<_, String>(0)?);
+        index.element_ids.insert(row.get::<_, String>(0)?);
     }
 
     let mut stmt = conn.prepare("SELECT id, resolution FROM relation")?;
     let mut rows = stmt.query([])?;
     while let Some(row) = rows.next()? {
         let id = row.get::<_, String>(0)?;
-        let res = row.get::<_, Option<String>>(1)?;
-        if res.as_deref() == Some("resolved") {
-            refs.resolved_relation_ids.insert(id.clone());
+        let resolution = row.get::<_, Option<String>>(1)?;
+        if resolution
+            .as_deref()
+            .map(crate::RelationResolution::try_from)
+            .transpose()?
+            == Some(crate::RelationResolution::Resolved)
+        {
+            index.resolved_relation_ids.insert(id.clone());
         }
-        refs.relation_ids.insert(id);
+        index.relation_ids.insert(id);
     }
 
     let mut stmt = conn.prepare("SELECT ref_id, loc_id FROM location")?;
     let mut rows = stmt.query([])?;
     while let Some(row) = rows.next()? {
-        refs.location_refs
+        index
+            .location_ids_by_ref
             .insert(row.get::<_, String>(0)?, row.get::<_, i64>(1)?);
     }
 
-    refs.max_file_id = conn.query_row(
+    index.max_file_id = conn.query_row(
         "SELECT COALESCE(MAX(file_id), 0) FROM source_file",
         [],
         |r| r.get::<_, i64>(0),
     )?;
-    Ok(refs)
+    Ok(index)
 }
 
 /// Build and atomically publish a Base-layer store (`<decision_key>.sqlite3`).

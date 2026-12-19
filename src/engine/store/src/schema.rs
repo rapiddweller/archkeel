@@ -293,6 +293,17 @@ pub fn schema_python_module() -> String {
         let _ = writeln!(out, "    {field:?},");
     }
     out.push_str(")\n\n\n");
+    for (name, words) in [
+        ("RelationKind", crate::RelationKind::WORDS),
+        ("RelationResolution", crate::RelationResolution::WORDS),
+    ] {
+        let _ = writeln!(out, "class {name}(StrEnum):");
+        let _ = writeln!(out, "    \"\"\"Values published by the Rust store.\"\"\"\n");
+        for word in words {
+            let _ = writeln!(out, "    {} = {word:?}", word.to_ascii_uppercase());
+        }
+        out.push_str("\n\n");
+    }
     out.push_str(
         "class LayerKind(StrEnum):\n    \"\"\"Persistent store layer discriminator.\"\"\"\n\n",
     );

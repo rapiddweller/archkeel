@@ -19,7 +19,7 @@
         { "name": "changed_inputs", "binding": "native.archkeel_store:changed_inputs" },
         { "name": "lease_path", "binding": "native.archkeel_store:lease_path" },
         { "name": "probe_store", "binding": "native.archkeel_store:probe_store" },
-        { "name": "read_base_delta_refs", "binding": "native.archkeel_store:read_base_delta_refs" },
+        { "name": "read_base_index", "binding": "native.archkeel_store:read_base_index" },
         { "name": "schema_python_module", "binding": "native.archkeel_store:schema_python_module" },
         { "name": "write_base_store", "binding": "native.archkeel_store:write_base_store" },
         { "name": "write_code_store", "binding": "native.archkeel_store:write_code_store" }
@@ -200,6 +200,20 @@
       ]
     },
     {
+      "kind": "enumeration",
+      "name": "RelationKind",
+      "binding": "native.archkeel_store:RelationKind",
+      "methods": [{"name": "as_str"}],
+      "values": ["Requires", "Interface", "Import", "ImportSite", "Call", "SourceCall", "InferredReceiver"]
+    },
+    {
+      "kind": "enumeration",
+      "name": "RelationResolution",
+      "binding": "native.archkeel_store:RelationResolution",
+      "methods": [{"name": "as_str"}],
+      "values": ["Resolved", "PartiallyResolved", "Unresolved", "Unknown", "Decided", "Local", "External", "Builtin", "Candidate", "Declared", "SourceCandidate"]
+    },
+    {
       "kind": "record",
       "name": "RelationRow",
       "binding": "native.archkeel_store:RelationRow",
@@ -207,9 +221,9 @@
         { "name": "id", "type": "text" },
         { "name": "source", "type": "text" },
         { "name": "target", "type": { "optional": "text" } },
-        { "name": "kind", "type": "text" },
+        { "name": "kind", "type": "RelationKind" },
         { "name": "part", "type": { "optional": "text" } },
-        { "name": "resolution", "type": { "optional": "text" } },
+        { "name": "resolution", "type": { "optional": "RelationResolution" } },
         { "name": "fact_id", "type": { "optional": "text" } },
         { "name": "edge_id", "type": { "optional": "text" } },
         { "name": "loc_id", "type": { "optional": "integer" } },
@@ -336,13 +350,13 @@
     },
     {
       "kind": "record",
-      "name": "BaseDeltaRefs",
-      "binding": "native.archkeel_store:BaseDeltaRefs",
+      "name": "BaseIndex",
+      "binding": "native.archkeel_store:BaseIndex",
       "fields": [
         { "name": "element_ids", "type": { "list": "text" } },
         { "name": "relation_ids", "type": { "list": "text" } },
         { "name": "resolved_relation_ids", "type": { "list": "text" } },
-        { "name": "location_refs", "type": { "list": "text" } },
+        { "name": "location_ids_by_ref", "type": { "map": ["text", "integer"] } },
         { "name": "max_file_id", "type": "integer" }
       ]
     },

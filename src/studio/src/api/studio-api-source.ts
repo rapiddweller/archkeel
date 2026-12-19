@@ -39,7 +39,7 @@ const relationKinds: Record<RelationKind, true> = {
 };
 const resolutions: Record<Resolution, true> = {
   resolved: true, partially_resolved: true, unresolved: true, unknown: true, decided: true,
-  local: true, external: true, builtin: true, candidate: true, declared: true,
+  local: true, external: true, builtin: true, candidate: true, declared: true, source_candidate: true,
 };
 
 export function isRelationKind(value: unknown): value is RelationKind {

@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use archkeel_facts::envelope::Facts;
-use archkeel_store::BaseDeltaRefs;
+use archkeel_store::BaseIndex;
 
 use crate::explorer::ExplorerPart;
 
@@ -45,7 +45,7 @@ pub struct CodeStoreContext<'a> {
     /// SHA-256 hex digests of single-location definition bodies keyed by element ID.
     pub body_digests: &'a BTreeMap<String, String>,
     /// Existing Base-layer IDs and highest `file_id` used to isolate Code-layer deltas and FKs.
-    pub base_delta: &'a BaseDeltaRefs,
+    pub base_index: &'a BaseIndex,
     /// Additional standalone project-level failures when Discovery skipped an uncollected part.
     pub project_gaps: &'a [CodeProjectGap],
 }

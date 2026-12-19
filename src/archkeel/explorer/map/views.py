@@ -14,6 +14,7 @@ from threading import Lock
 from typing import NamedTuple, TypeGuard
 
 from ...delivery.words import readable
+from ...exchange.store_schema import RelationKind
 from ..records.filters import hide_test_paths
 from ..records.rows import unmeasured_nodes
 from .elements import add_signature_links
@@ -25,7 +26,6 @@ from .nodes import (
     MapLayout,
     MapNode,
     MapView,
-    RelationKind,
     StructuralKind,
     attach_relation_evidence,
     display_group,
