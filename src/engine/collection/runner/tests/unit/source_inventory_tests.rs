@@ -107,6 +107,7 @@ fn snapshot_digests_excludes_contract_nodes_and_story_sidecars_and_hashes_cargo_
         dirty: None,
     };
     let inv1 = snapshot_digests(&ident, &[]).unwrap();
+    assert!(!inv1.dirty);
     assert!(!inv1.entries.contains_key(".archkeel.json"));
     assert!(!inv1.entries.contains_key(".archkeel/stories/s1.story.json"));
     assert!(!inv1.entries.contains_key(".archkeel.draft.json"));
@@ -173,6 +174,11 @@ fn definition_body_digests_matches_exact_line_slices_and_rejects_out_of_range() 
         got.get("def-2"),
         Some(&sha256_hex(b"def f2():\n    return 2"))
     );
+
+    fs::write(r.join("src/mod.py"), b"one\r\ntwo\r\n\nlast\n").unwrap();
+    let got = definition_body_digests(root_str, false, &spans, 1 << 20).unwrap();
+    assert_eq!(got.get("def-1"), Some(&sha256_hex(b"one\r\ntwo\r")));
+    assert_eq!(got.get("def-2"), Some(&sha256_hex(b"last\n")));
 
     let bad = vec![DefinitionBodySpan {
         id: "bad".to_owned(),
