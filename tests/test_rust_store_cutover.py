@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""Regression guards for the unified Rust format-26 Base + Code store cutover (D1-D4)."""
+"""Regression guards for the unified Rust Base + Code store cutover (D1-D4)."""
 
 from __future__ import annotations
 
@@ -82,67 +82,32 @@ def test_target_refused_preserves_exact_main_message(tmp_path: Path) -> None:
     assert json.loads(mcp_proc.stderr)["issues"] == list(caught.value.issues)
 
 
-def _make_minimal_base(path: Path, *, fmt: int = CURRENT_STORE_FORMAT) -> Path:
-    """Create a tiny valid format-26 Base SQLite store for negative open_snapshot checks."""
-    conn = sqlite3.connect(path)
-    conn.execute(f"PRAGMA user_version = {fmt}")
-    conn.execute(
-        "CREATE TABLE snapshot_meta(format_version INTEGER, layer TEXT, artifact_kind TEXT, "
-        "evidence_key TEXT, decision_key TEXT, code_key TEXT, compiler_evidence_key TEXT, "
-        "eval_build TEXT, root TEXT, contract_revision TEXT, contract_digest TEXT, "
-        "built_at_head TEXT, built_dirty INTEGER, system_id TEXT, system_name TEXT, "
-        "limitations_recorded INTEGER, config_path TEXT, system_mode INTEGER, complete INTEGER)"
-    )
-    conn.execute(
-        "INSERT INTO snapshot_meta VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-        (
-            fmt,
-            "base",
-            "discovery",
-            "a" * 64,
-            "b" * 64,
-            None,
-            None,
-            "test",
-            str(path.parent),
-            None,
-            None,
-            "head",
-            0,
-            None,
-            None,
-            1,
-            "archkeel.toml",
-            0,
-            1,
-        ),
-    )
-    conn.commit()
-    conn.close()
-    return path
-
-
-def _make_minimal_code(
-    path: Path, *, evidence_key: str = "a" * 64, layer: str = "code", complete: int = 1
+def _minimal_store(
+    path: Path,
+    schema: str,
+    *,
+    evidence_key: str = "a" * 64,
+    layer: str = "base",
+    fmt: int = CURRENT_STORE_FORMAT,
+    complete: int = 1,
 ) -> Path:
-    conn = sqlite3.connect(path)
-    conn.execute(f"PRAGMA user_version = {CURRENT_STORE_FORMAT}")
-    conn.execute(
-        "CREATE TABLE snapshot_meta(format_version INTEGER, layer TEXT, evidence_key TEXT, "
-        "complete INTEGER)"
-    )
-    conn.execute(
-        "INSERT INTO snapshot_meta VALUES (?,?,?,?)",
-        (CURRENT_STORE_FORMAT, layer, evidence_key, complete),
-    )
-    conn.commit()
-    conn.close()
+    with sqlite3.connect(path) as db:
+        db.executescript(schema)
+        db.execute(f"PRAGMA user_version = {fmt}")
+        db.execute(
+            "INSERT INTO snapshot_meta(format_version, layer, artifact_kind, evidence_key, "
+            "decision_key, root, built_at_head, complete) VALUES (?, ?, 'discovery', "
+            "?, ?, ?, 'head', ?)",
+            (fmt, layer, evidence_key, "b" * 64, str(path.parent), complete),
+        )
     return path
 
 
-def test_open_snapshot_refuses_legacy_and_incomplete_stores(tmp_path: Path) -> None:
-    """Only complete format-26 Base stores matching their filename decision_key open read-only."""
-    good = _make_minimal_base(tmp_path / f"{'b' * 64}.sqlite3")
+def test_open_snapshot_refuses_legacy_and_incomplete_stores(
+    tmp_path: Path, native_schema: str
+) -> None:
+    """Only complete Base stores matching their filename decision_key open read-only."""
+    good = _minimal_store(tmp_path / f"{'b' * 64}.sqlite3", native_schema)
     with open_snapshot(good) as db:
         with pytest.raises(sqlite3.OperationalError):
             db.execute("CREATE TABLE nope(x INT)")
@@ -152,12 +117,12 @@ def test_open_snapshot_refuses_legacy_and_incomplete_stores(tmp_path: Path) -> N
     with pytest.raises(ValueError, match="identity mismatch"), open_snapshot(wrong_name):
         pass
 
-    old_fmt = _make_minimal_base(tmp_path / "old.sqlite3", fmt=CURRENT_STORE_FORMAT - 1)
+    old_fmt = _minimal_store(tmp_path / "old.sqlite3", native_schema, fmt=CURRENT_STORE_FORMAT - 1)
     with pytest.raises(ValueError, match="unsupported Explorer snapshot format"):
         with open_snapshot(old_fmt):
             pass
 
-    mismatched_meta = _make_minimal_base(tmp_path / "mismatch.sqlite3")
+    mismatched_meta = _minimal_store(tmp_path / "mismatch.sqlite3", native_schema)
     conn = sqlite3.connect(mismatched_meta)
     conn.execute("UPDATE snapshot_meta SET format_version = ?", (CURRENT_STORE_FORMAT - 1,))
     conn.commit()
@@ -166,7 +131,7 @@ def test_open_snapshot_refuses_legacy_and_incomplete_stores(tmp_path: Path) -> N
         with open_snapshot(mismatched_meta):
             pass
 
-    incomplete = _make_minimal_base(tmp_path / "incomplete.sqlite3")
+    incomplete = _minimal_store(tmp_path / "incomplete.sqlite3", native_schema)
     conn = sqlite3.connect(incomplete)
     conn.execute("UPDATE snapshot_meta SET complete = 0")
     conn.commit()
@@ -175,7 +140,7 @@ def test_open_snapshot_refuses_legacy_and_incomplete_stores(tmp_path: Path) -> N
         with open_snapshot(incomplete):
             pass
 
-    wrong_layer = _make_minimal_base(tmp_path / "wrong_layer.sqlite3")
+    wrong_layer = _minimal_store(tmp_path / "wrong_layer.sqlite3", native_schema)
     conn = sqlite3.connect(wrong_layer)
     conn.execute("UPDATE snapshot_meta SET layer = 'code'")
     conn.commit()
@@ -185,25 +150,32 @@ def test_open_snapshot_refuses_legacy_and_incomplete_stores(tmp_path: Path) -> N
             pass
 
 
-def test_open_code_store_refuses_mismatched_evidence_or_layer(tmp_path: Path) -> None:
-    """Attached Code stores must be complete format-26 deltas matching Base evidence_key."""
-    base = _make_minimal_base(tmp_path / f"{'b' * 64}.sqlite3")
-    good_code = _make_minimal_code(tmp_path / "good_code.sqlite3")
+def test_open_code_store_refuses_mismatched_evidence_or_layer(
+    tmp_path: Path, native_schemas: tuple[str, str]
+) -> None:
+    """Attached Code stores must be complete deltas matching Base evidence_key."""
+    native_schema, code_schema = native_schemas
+    base = _minimal_store(tmp_path / f"{'b' * 64}.sqlite3", native_schema)
+    good_code = _minimal_store(tmp_path / "good_code.sqlite3", code_schema, layer="code")
     with open_code_store(base, good_code) as db:
         row = db.execute("SELECT layer FROM code.snapshot_meta").fetchone()
         assert row["layer"] == "code"
 
-    bad_ev = _make_minimal_code(tmp_path / "bad_ev.sqlite3", evidence_key="f" * 64)
+    bad_ev = _minimal_store(
+        tmp_path / "bad_ev.sqlite3", code_schema, layer="code", evidence_key="f" * 64
+    )
     with pytest.raises(ValueError, match="does not match Base store"):
         with open_code_store(base, bad_ev):
             pass
 
-    bad_layer = _make_minimal_code(tmp_path / "bad_layer.sqlite3", layer="base")
+    bad_layer = _minimal_store(tmp_path / "bad_layer.sqlite3", code_schema, layer="base")
     with pytest.raises(ValueError, match="does not match Base store"):
         with open_code_store(base, bad_layer):
             pass
 
-    incomplete_code = _make_minimal_code(tmp_path / "incomplete_code.sqlite3", complete=0)
+    incomplete_code = _minimal_store(
+        tmp_path / "incomplete_code.sqlite3", code_schema, layer="code", complete=0
+    )
     with pytest.raises(ValueError, match="does not match Base store"):
         with open_code_store(base, incomplete_code):
             pass
@@ -238,6 +210,8 @@ def test_discovery_store_emits_store_layers_and_freshness(
         store.base_path, httpx, "limitations", {"limit": 5}, current=store.identity()
     )
     assert limitations["freshness"] == "fresh"
+    unknown = query(store.base_path, httpx, "limitations", {"limit": 5})
+    assert unknown["freshness"] == "unknown"
     assert limitations["store_layers"]["present"] == ["base"]
     # Non-matching identity must report stale, never fresh.
     stale_id = type(store.identity())("other-head", "0" * 64, "1" * 64)

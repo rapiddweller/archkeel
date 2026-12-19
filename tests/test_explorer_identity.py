@@ -195,6 +195,11 @@ def test_a_target_states_only_its_contract_revision(tmp_path: Path, native_schem
     assert identity["contract_revision"] == "rev-digest"
     assert identity["git_head"] is None and identity["parts"] == []
     assert result["layers"] == [layers]
+    assert result["store_layers"] == {
+        "present": ["base"],
+        "code": "not_requested",
+        "code_error": None,
+    }
     assert result["declared_rules"] == rules
     assert result["declarations"] == declarations
     assert result["contract_path"] == ".archkeel.json"
