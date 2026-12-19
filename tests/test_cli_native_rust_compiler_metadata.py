@@ -49,16 +49,27 @@ def test_one_member_query_per_manifest(
     lines = trace.read_text().splitlines()
     queries = [line for line in lines if line.startswith("metadata ")]
     statuses = [int(line.split()[1]) for line in lines if line.startswith("metadata-status ")]
-    assert len(queries) == (1 if manifest == "invalid" else 2), queries
-    assert queries[0].startswith("metadata cargo metadata "), queries
-    assert {"--offline", "--no-deps", "--format-version", "1"} <= set(queries[0].split()), queries
+    workspace = (root / "crates").resolve()
+    manifests = [workspace / "Cargo.toml"]
     if manifest == "invalid":
-        assert len(statuses) == 1 and statuses[0] != 0
+        # A failed workspace query cannot establish membership for nested manifests (AD-4445).
+        manifests.extend([workspace / "app/Cargo.toml", workspace / "base/Cargo.toml"])
+    members = queries if manifest == "invalid" else queries[:-1]
+    paths = []
+    for query in members:
+        args, flag, path = query.partition(" --manifest-path ")
+        assert flag and args.startswith("metadata cargo metadata "), query
+        assert {"--offline", "--no-deps", "--format-version", "1"} <= set(args.split()), query
+        paths.append(Path(path).resolve(strict=True))
+    assert sorted(paths) == sorted(manifests), queries
+    assert len(statuses) == len(queries), (queries, statuses)
+    if manifest == "invalid":
+        assert all(status != 0 for status in statuses), statuses
         return
     assert queries[1].startswith("metadata cargo metadata "), queries
     assert {"--offline", "--locked", "--all-features"} <= set(queries[1].split()), queries
     assert "--no-deps" not in queries[1].split()
-    assert len(statuses) == 2 and statuses[0] == 0
+    assert statuses[0] == 0
     assert (statuses[1] == 0) == (manifest == "locked"), (queries, statuses)
     if manifest == "no-lock":
         assert not lock.exists()
