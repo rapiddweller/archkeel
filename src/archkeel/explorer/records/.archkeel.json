@@ -50,6 +50,7 @@
     {
       "id": "index",
       "operations": [
+        {"name": "read_discovery_facts", "binding": "archkeel.explorer.records.rows:read_discovery_facts"},
         {"name": "containing_module", "binding": "archkeel.explorer.records.rows:containing_module"},
         {"name": "declared_docs", "binding": "archkeel.explorer.records.rows:declared_docs"},
         {"name": "endpoint", "binding": "archkeel.explorer.records.rows:endpoint"},
@@ -71,6 +72,33 @@
     }
   ],
   "types": [
+    {
+      "kind": "record",
+      "name": "ImportSite",
+      "binding": "archkeel.explorer.records.rows:ImportSite",
+      "fields": [
+        {"name": "source", "type": "text"},
+        {"name": "target", "type": {"optional":"text"}},
+        {"name": "resolution", "type": {"optional":"ImportResolution"}},
+        {"name": "specifier", "type": "text"},
+        {"name": "symbol", "type": {"optional":"text"}},
+        {"name": "route_complete", "type": "bool"},
+        {"name": "last_hop", "type": {"optional":"text"}},
+        {"name": "evidence", "type": {"list":"text"}}
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "DiscoveryFacts",
+      "binding": "archkeel.explorer.records.rows:DiscoveryFacts",
+      "fields": [
+        {"name": "components", "type": {"list":"text"}},
+        {"name": "modules", "type": {"map":["text",{"optional":"text"}]}},
+        {"name": "functions", "type": {"map":["text",{"map":["text","text"]}]}},
+        {"name": "imports", "type": {"list":"ImportSite"}},
+        {"name": "missing_digest", "type": {"optional":"text"}}
+      ]
+    },
     {
       "kind": "enumeration",
       "name": "ArtifactKind",

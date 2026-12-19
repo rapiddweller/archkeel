@@ -20,7 +20,7 @@ use crate::rustc_facts::{self, channel, output_of, FactsTools};
 use crate::{git, rustc_facts_preparation};
 
 const STORY_EXCLUDE: &str = ".archkeel/stories/*.story.json";
-const DRAFT_EXCLUDE: &str = ".archkeel.draft.json";
+const DRAFT_PATH: &str = ".archkeel.draft.json";
 
 /// Canonical repository file inventory, live Git state, and source digest.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -97,13 +97,7 @@ pub fn snapshot_digests(
     let (head_res, dirty_res, listing_res) = std::thread::scope(|scope| {
         let head_h = scope.spawn(|| git::head(root.path()));
         let dirty_h = scope.spawn(|| git::dirty(root.path()));
-        let files_h = scope.spawn(|| {
-            git::files(
-                root.path(),
-                &[],
-                &[STORY_EXCLUDE.to_owned(), DRAFT_EXCLUDE.to_owned()],
-            )
-        });
+        let files_h = scope.spawn(|| git::files(root.path(), &[], &[STORY_EXCLUDE.to_owned()]));
         (head_h.join(), dirty_h.join(), files_h.join())
     });
     let git_head = head_res
@@ -265,7 +259,9 @@ fn collect_tracked_paths(
                 format!("snapshot path leaves the project root: {text}"),
             ));
         }
-        paths.insert(text.to_owned());
+        if text != DRAFT_PATH {
+            paths.insert(text.to_owned());
+        }
     }
     for extra in std::iter::once(config).chain(extra_paths.iter().map(String::as_str)) {
         if extra.is_empty() {

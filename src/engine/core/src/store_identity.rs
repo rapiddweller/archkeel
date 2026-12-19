@@ -7,7 +7,8 @@
 #[path = "store_identity_policy.rs"]
 mod policy;
 
-use std::path::Path;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 use archkeel_facts::identity::sha256_hex;
 use archkeel_runner::{compiler_evidence_key, Identity, SourceInventory};
@@ -47,6 +48,8 @@ pub(crate) struct CheckIdentityRequest {
     pub(crate) expected_decision_key: Option<String>,
     #[serde(default)]
     pub(crate) expected_code_key: Option<String>,
+    #[serde(default)]
+    pub(crate) compare_snapshot: Option<PathBuf>,
 }
 
 impl CheckIdentityRequest {
@@ -94,6 +97,8 @@ pub(crate) struct CheckIdentityResponse {
     pub(crate) contract_revision: Option<String>,
     pub(crate) source_digests_count: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) changed_inputs: Option<ChangedPaths>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) matches_expected_evidence: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) matches_expected_decision: Option<bool>,
@@ -112,10 +117,26 @@ pub(crate) fn answer(input: &[u8]) -> Result<CheckIdentityResponse, String> {
     compute(&request).map_err(|err| err.to_string())
 }
 
+/// Fields of a nonempty change summary on the check-identity wire.
+#[derive(Clone, Debug, Serialize)]
+pub(crate) struct ChangedPaths {
+    first_path: String,
+    count: usize,
+}
+
 /// Computed identity plus source file digest map and raw inventory digest.
 pub(crate) struct ComputedIdentity {
     pub(crate) response: CheckIdentityResponse,
     pub(crate) inventory: SourceInventory,
+    contract_files: BTreeMap<String, String>,
+}
+
+impl ComputedIdentity {
+    pub(crate) fn verification_inputs(&self) -> BTreeMap<String, String> {
+        let mut files = self.inventory.entries.clone();
+        files.extend(self.contract_files.clone());
+        files
+    }
 }
 
 /// Compute `evidence_key`, `code_key`, `decision_key`, live Git state, and source inventory.
@@ -138,12 +159,18 @@ pub(crate) fn compute_with_inventory(
         config_path,
         config_optional,
     };
-    let (inventory, rust_src, collection_policy, contract_revision, provenance_digest) =
-        if request.discovery {
-            compute_discovery_inputs(&query, &identity)?
-        } else {
-            compute_verification_inputs(&query, &identity)?
-        };
+    let policy::ComputedInputs {
+        inventory,
+        rust_src,
+        collection_policy,
+        contract_revision,
+        provenance_digest,
+        contract_files,
+    } = if request.discovery {
+        compute_discovery_inputs(&query, &identity)?
+    } else {
+        compute_verification_inputs(&query, &identity)?
+    };
     let build_id = build_digest();
     let evidence_key = hash_json(&(
         CURRENT_STORE_FORMAT,
@@ -209,12 +236,14 @@ pub(crate) fn compute_with_inventory(
         dirty: inventory.dirty,
         contract_revision,
         source_digests_count: inventory.file_count,
+        changed_inputs: None,
         base_store,
         code_store,
     };
     Ok(ComputedIdentity {
         response,
         inventory,
+        contract_files,
     })
 }
 
@@ -235,7 +264,20 @@ pub(crate) fn compute_target_keys(
 
 /// Compute `evidence_key`, `code_key`, `decision_key`, live Git state, and optional store probes.
 pub(crate) fn compute(request: &CheckIdentityRequest) -> Result<CheckIdentityResponse, Error> {
-    compute_with_inventory(request).map(|c| c.response)
+    let mut computed = compute_with_inventory(request)?;
+    if let Some(snapshot) = &request.compare_snapshot {
+        computed.response.changed_inputs = archkeel_store::changed_inputs(
+            snapshot,
+            &computed.inventory.canonical_root,
+            &computed.verification_inputs(),
+        )
+        .map_err(|error| Error::Request(error.to_string()))?
+        .map(|changes| ChangedPaths {
+            first_path: changes.first_path,
+            count: changes.count,
+        });
+    }
+    Ok(computed.response)
 }
 
 fn build_digest() -> String {

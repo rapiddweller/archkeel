@@ -57,8 +57,6 @@ pub struct ContractComponentInfo {
 pub struct BaseStoreContext {
     /// Assessed file digests (`path -> sha256_hex`) computed by `archkeel-runner`.
     pub file_digests: BTreeMap<String, String>,
-    /// Contract configuration path (`archkeel.toml`) included in assessed sources.
-    pub config_path: String,
     /// Contract documents keyed by contract node path (if resolved).
     pub contract_documents: Option<Map<String, Value>>,
     /// Contract component hierarchy for topology enrichment (`enrich_topology_from_contract`).
@@ -91,26 +89,22 @@ pub(crate) fn build_verification_tables(
     populate_windows_and_engineering(&doc, &mut tables)?;
     if let Some(layers) = topology.get("layers").and_then(Value::as_array) {
         for (seq, layer) in layers.iter().enumerate() {
-            let part = layer
-                .get("part")
-                .and_then(Value::as_str)
-                .map(str::to_owned);
-            let arr = layer.get("layers").cloned().unwrap_or(Value::Array(Vec::new()));
-            tables.declared_layers.push(archkeel_store::DeclaredLayersRow {
-                seq: i64::try_from(seq).unwrap_or(i64::MAX),
-                part,
-                layers_json: location_index::compact_json(&arr)?,
-                body_json: Some(location_index::compact_json(layer)?),
-            });
+            let part = layer.get("part").and_then(Value::as_str).map(str::to_owned);
+            let arr = layer
+                .get("layers")
+                .cloned()
+                .unwrap_or(Value::Array(Vec::new()));
+            tables
+                .declared_layers
+                .push(archkeel_store::DeclaredLayersRow {
+                    seq: i64::try_from(seq).unwrap_or(i64::MAX),
+                    part,
+                    layers_json: location_index::compact_json(&arr)?,
+                    body_json: Some(location_index::compact_json(layer)?),
+                });
         }
     }
-    populate_sources_and_excluded(
-        &doc,
-        &context.file_digests,
-        &extra_site_digests,
-        &context.config_path,
-        &mut tables,
-    );
+    populate_sources_and_excluded(&doc, &context.file_digests, &mut tables);
 
     let mut index = LocationIndex::new(context.file_digests.clone());
     for (p, d) in &extra_site_digests {

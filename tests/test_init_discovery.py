@@ -14,6 +14,17 @@ from typing import Any
 
 import pytest
 from core_support import run
+from init_discovery_store import (
+    CORE_MODULE,
+    EVAL_MODULE,
+    MODULES,
+    PROVEN,
+    _function,
+    _import,
+    _repo,
+    _snapshot,
+)
+from test_explorer_identity import _store
 
 from archkeel.cli.init_areas import NothingToDraft
 from archkeel.cli.init_discovery import (
@@ -24,117 +35,6 @@ from archkeel.cli.init_discovery import (
     skeleton,
     write_sidecar,
 )
-from store_fixture import populate, publish_snapshot
-from archkeel.explorer.records.rows import ContractRevision
-from archkeel.explorer.snapshot.store import SnapshotIdentity
-
-CORE_MODULE = "native.archkeel_core.scan"
-EVAL_MODULE = "native.archkeel_eval.run"
-# module name -> (source file, owner as the Core attributes it: the display name of a component)
-MODULES: dict[str, tuple[str, str | None]] = {
-    CORE_MODULE: ("native/core/src/scan.rs", "core"),
-    "native.archkeel_core": ("native/core/src/lib.rs", "core"),
-    EVAL_MODULE: ("native/eval/src/run.rs", "eval"),
-    "native.archkeel_eval": ("native/eval/src/lib.rs", "eval"),
-    "native.archkeel_eval.other": ("native/eval/src/other.rs", "eval"),
-    "other.package.mod": ("elsewhere/mod.rs", None),
-}
-PROVEN = f"{EVAL_MODULE}.decide_system"
-
-
-def _function(name: str, module: str, **extra: Any) -> dict[str, Any]:
-    return {
-        "id": f"{module}.{name}",
-        "module": module,
-        "kind": "function",
-        "qualified_name": f"{module}.{name}",
-        "evidence_ids": [f"D-{name}"],
-        "visibility_detail": {"basis": "declared", "kind": "public", "spelling": "pub"},
-        "parameters": [],
-        "signature_complete": True,
-        "returns": "bool",
-        "language": "rust",
-    } | extra
-
-
-def _import(
-    symbol: str | None,
-    *,
-    resolution: str = "local",
-    source: str = CORE_MODULE,
-    target: str = "native.archkeel_eval",
-    chain: list[str] | None = None,
-    complete: bool = False,
-) -> dict[str, Any]:
-    """An import site as the collector publishes it: the door is the crate root."""
-    return {
-        "id": f"import-{source}-{symbol}-{resolution}-{target}",
-        "source_module": source,
-        "target_module": target,
-        "symbol": symbol,
-        "specifier": f"archkeel_eval::{symbol}",
-        "reexport_chain": [f"{target}.{symbol}"] if chain is None else chain,
-        "route_complete": complete,
-        "resolution": resolution,
-        "evidence_ids": ["C-1"],
-    }
-
-
-def _repo(root: Path, crates: tuple[str, ...] = ("core", "eval", "orphan")) -> Path:
-    root.mkdir(parents=True)
-    (root / "native").mkdir()
-    members = ", ".join(f'"{name}"' for name in crates)
-    (root / "native/Cargo.toml").write_text(f"[workspace]\nmembers = [{members}]\n")
-    for name in crates:
-        (root / "native" / name / "src").mkdir(parents=True)
-        (root / "native" / name / "Cargo.toml").write_text(
-            f'[package]\nname = "archkeel-{name}"\nversion = "0.0.0"\nedition = "2021"\n'
-        )
-    for path, _ in MODULES.values():
-        if not path.startswith("native/") or path.split("/")[1] in crates:
-            (root / path).parent.mkdir(exist_ok=True)
-            (root / path).write_text(f"// {path}\n")
-    subprocess.run(["git", "init", "-q"], cwd=root, check=True)
-    return root
-
-
-def _snapshot(
-    repo: Path,
-    symbols: list[dict[str, Any]],
-    imports: list[dict[str, Any]],
-    components: tuple[str, ...] = ("core", "eval", "orphan"),
-) -> Path:
-    """A verification snapshot as the Core publishes it: each module has its owner."""
-    topology = {
-        "version": 1,
-        "components": [{"id": name, "name": name, "parent": None} for name in components],
-        "modules": [
-            {"name": name, "component": owner, "path": path}
-            for name, (path, owner) in MODULES.items()
-            if owner is not None
-        ],
-        "edges": [],
-        "locations": {"C-1": {"path": "native/core/src/lib.rs", "line": 7}},
-        "explorer": [
-            {
-                "language": "rust",
-                "files": [
-                    {"id": f"F{index}", "module": name, "path": path, "evidence_id": "C-1"}
-                    for index, (name, (path, _)) in enumerate(MODULES.items())
-                ],
-                "symbols": symbols,
-                "imports": imports,
-            }
-        ],
-    }
-    path = repo.parent / "snapshot.sqlite3"
-    publish_snapshot(
-        path,
-        SnapshotIdentity("revision", "contract", "source"),
-        lambda db: populate(db, topology, repo),
-        "UNKNOWN",
-    )
-    return path
 
 
 def _derived(tmp_path: Path, symbols: list[dict[str, Any]], imports: list[dict[str, Any]]) -> Any:
@@ -375,7 +275,8 @@ def test_the_sidecar_is_a_proposal_with_the_identity_of_the_snapshot(tmp_path: P
     write_sidecar(out, derive(path, repo))
     sidecar = json.loads((out / SIDECAR).read_text())
     assert sidecar["snapshot"]["id"] == path.stem
-    assert sidecar["snapshot"]["revision"] == "revision"
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip()
+    assert sidecar["snapshot"]["revision"] == head
     assert "measured" in sidecar["snapshot"]
     assert {item["status"] for item in sidecar["proposed_grants"]} == {"proposed"}
     assert not list(out.rglob(NODE))
@@ -388,7 +289,9 @@ def test_a_snapshot_that_does_not_match_the_tree_is_refused_by_name(tmp_path: Pa
     repo = _repo(tmp_path / "repo")
     path = _snapshot(repo, [], [])
     (repo / "native/core/src/lib.rs").write_text("// changed\n")
-    with pytest.raises(SnapshotRefused, match="does not match the tree.*differ"):
+    with pytest.raises(
+        SnapshotRefused, match="does not match the tree.*1 changed path.*native/core/src/lib.rs"
+    ):
         derive(path, repo)
 
 
@@ -396,7 +299,7 @@ def test_a_module_without_a_digest_cannot_prove_freshness(tmp_path: Path) -> Non
     repo = _repo(tmp_path / "repo")
     path = _snapshot(repo, [], [])
     with sqlite3.connect(path) as db:
-        db.execute("UPDATE location SET digest=NULL WHERE path='native/core/src/lib.rs'")
+        db.execute("UPDATE source_file SET digest=NULL WHERE path='native/core/src/lib.rs'")
     (repo / "native/core/src/lib.rs").write_text("// changed\n")
     with pytest.raises(SnapshotRefused, match="native/core/src/lib.rs"):
         derive(path, repo)
@@ -406,7 +309,7 @@ def test_a_source_file_added_after_the_snapshot_is_refused_by_name(tmp_path: Pat
     repo = _repo(tmp_path / "repo")
     path = _snapshot(repo, [], [])
     (repo / "native/core/src/added.rs").write_text("pub fn late() {}\n")
-    with pytest.raises(SnapshotRefused, match="source files are not in it.*added.rs"):
+    with pytest.raises(SnapshotRefused, match="1 changed path.*added.rs"):
         derive(path, repo)
 
 
@@ -417,7 +320,7 @@ def test_a_source_file_in_a_new_folder_after_the_snapshot_is_refused_by_name(
     path = _snapshot(repo, [], [])
     (repo / "native/newcrate/src").mkdir(parents=True)
     (repo / "native/newcrate/src/lib.rs").write_text("pub fn late() {}\n")
-    with pytest.raises(SnapshotRefused, match="source files are not in it.*newcrate"):
+    with pytest.raises(SnapshotRefused, match="1 changed path.*newcrate"):
         derive(path, repo)
 
 
@@ -428,17 +331,40 @@ def test_the_sidecar_itself_is_no_addition_but_a_new_directory_is(tmp_path: Path
     assert derive(path, repo).components == ["core", "eval", "orphan"]
     (repo / "native/deeper/newer").mkdir(parents=True)
     (repo / "native/deeper/newer/lib.rs").write_text("pub fn late() {}\n")
-    with pytest.raises(SnapshotRefused, match="source files are not in it.*deeper/newer/lib.rs"):
+    with pytest.raises(SnapshotRefused, match="1 changed path.*deeper/newer/lib.rs"):
         derive(path, repo)
 
 
-def test_a_new_file_of_another_language_or_outside_the_scan_is_no_addition(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "added", ["native/core/notes.md", "docs/new.rs", "docs/.archkeel.draft.json"]
+)
+def test_init_refuses_new_repository_inputs_outside_the_scan(tmp_path: Path, added: str) -> None:
     repo = _repo(tmp_path / "repo")
     path = _snapshot(repo, [], [])
-    (repo / "native/core/notes.md").write_text("notes\n")
-    (repo / "docs").mkdir()
-    (repo / "docs/new.rs").write_text("// outside the scanned folder\n")
+    (repo / added).parent.mkdir(exist_ok=True)
+    (repo / added).write_text("new input")
+    with pytest.raises(SnapshotRefused, match="1 changed path") as error:
+        derive(path, repo)
+    assert added in str(error.value)
+
+
+def test_init_ignores_changes_to_ignored_files(tmp_path: Path) -> None:
+    repo = _repo(tmp_path / "repo")
+    (repo / ".gitignore").write_text("local.log\n")
+    (repo / "local.log").write_text("before")
+    path = _snapshot(repo, [], [])
+    (repo / "local.log").write_text("after")
     assert derive(path, repo).components == ["core", "eval", "orphan"]
+
+
+def test_init_counts_edits_additions_and_deletions_once(tmp_path: Path) -> None:
+    repo = _repo(tmp_path / "repo")
+    path = _snapshot(repo, [], [])
+    (repo / "native/core/src/lib.rs").write_text("// edit\n")
+    (repo / "native/eval/src/run.rs").unlink()
+    (repo / "another.txt").write_text("new input")
+    with pytest.raises(SnapshotRefused, match="3 changed paths.*another.txt"):
+        derive(path, repo)
 
 
 def test_an_unreadable_or_incomplete_snapshot_is_refused_by_name(tmp_path: Path) -> None:
@@ -453,17 +379,14 @@ def test_an_unreadable_or_incomplete_snapshot_is_refused_by_name(tmp_path: Path)
 
 @pytest.mark.parametrize("table", ["declared_document", "declared_node"])
 def test_a_target_snapshot_is_refused_by_its_artifact_kind_whatever_its_documents_table(
-    tmp_path: Path, table: str
+    tmp_path: Path, table: str, native_schema: str
 ) -> None:
     repo = _repo(tmp_path / "repo")
     path = tmp_path / "target.sqlite3"
-    topology = {"version": 1, "components": [], "modules": [], "edges": []}
-
-    def build(db: sqlite3.Connection) -> None:
-        populate(db, topology, repo, contract_revision=ContractRevision("d", {}))
-        db.execute(f"CREATE TABLE {table}(path TEXT PRIMARY KEY,body TEXT NOT NULL)")
-
-    publish_snapshot(path, SnapshotIdentity("r", "c", "s"), build, "UNKNOWN")
+    with sqlite3.connect(path) as db:
+        _store(db, native_schema, root=repo, kind="target")
+        if table == "declared_node":
+            db.execute("ALTER TABLE declared_document RENAME TO declared_node")
     with pytest.raises(SnapshotRefused, match="target snapshot"):
         derive(path, repo)
 

@@ -436,3 +436,6 @@ fn write_base_store_persists_typed_rows_and_relational_locations() {
     assert_eq!(refs.location_refs.get("ref-1"), Some(&1));
     assert_eq!(refs.max_file_id, 1);
 }
+
+#[path = "schema/changed_inputs_tests.rs"]
+mod changed_inputs_tests;

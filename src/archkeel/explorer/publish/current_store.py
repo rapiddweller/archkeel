@@ -20,7 +20,7 @@ from typing import TypedDict
 
 from ...exchange.core_binary import confirm, locate_core
 from ...exchange.core_binding import ProjectRoot
-from ...exchange.core_json import CoreError, as_object, as_text
+from ...exchange.core_json import CoreError, as_count, as_object, as_text
 from ...exchange.native_scan import SCAN_PROTOCOL, exchange
 from ..query.startup import ScanPhase, SnapshotSession
 from ..snapshot.store import SnapshotIdentity, open_snapshot, read_snapshot_context, snapshot_lease
@@ -67,6 +67,14 @@ class StoreState(StrEnum):
 
 
 @dataclass(frozen=True, slots=True)
+class ChangedInputs:
+    """The first changed path in repository order and the full count."""
+
+    first_path: str
+    count: int
+
+
+@dataclass(frozen=True, slots=True)
 class CurrentStore:
     """Typed handle to an immutable Rust Base store and optional Code store."""
 
@@ -83,8 +91,14 @@ class CurrentStore:
     system_mode: bool
     discovery: bool
 
+    _changes: ChangedInputs | None = None
+
+    def changed_inputs(self) -> ChangedInputs | None:
+        """Return the changes measured against the supplied snapshot, if any."""
+        return self._changes
+
     def identity(self) -> SnapshotIdentity:
-        """Return the legacy-shaped identity tuple derived from `snapshot_meta` keys."""
+        """Return the repository and decision identity measured by Rust."""
         return SnapshotIdentity(self.git_head, self.decision_key, self.evidence_key)
 
 
@@ -100,6 +114,7 @@ class _CachedCheck:
     repo_hash: str
     git_head: str
     dirty: bool
+    changes: ChangedInputs | None
 
 
 _CacheKey = tuple[Path, str, Path, bool, bool, bool, Path]
@@ -146,9 +161,10 @@ def _call_check_identity(
     system: bool,
     cache_root: Path,
     cached: bool,
+    compare_snapshot: Path | None = None,
 ) -> tuple[_CachedCheck, StoreState, StoreState]:
     key = _cache_key(project, binary, discovery, system, cache_root)
-    if cached:
+    if cached and compare_snapshot is None:
         now = _monotonic()
         with _CACHE_LOCK:
             entry = _CACHE.get(key)
@@ -163,6 +179,8 @@ def _call_check_identity(
         "discovery": discovery,
         "cache_root": str(cache_root),
     }
+    if compare_snapshot is not None:
+        req["compare_snapshot"] = str(compare_snapshot.resolve())
     confirm(binary)
     stdout, code = exchange(
         str(binary),
@@ -188,7 +206,16 @@ def _call_check_identity(
         if code_status == "hit"
         else (StoreState.MISSING if code_status == "missing" else StoreState.STALE)
     )
+    changes = None
+    if data.get("changed_inputs") is not None:
+        summary = as_object(data["changed_inputs"], "changed_inputs")
+        first = as_text(summary.get("first_path"), "first_path")
+        count = as_count(summary.get("count"), "changed paths")
+        if not first or count < 1:
+            raise CoreError("invalid changed input summary")
+        changes = ChangedInputs(first, count)
     entry = _CachedCheck(
+        changes=changes,
         base_state=base_state,
         code_state=code_state,
         checked_mono=_monotonic(),
@@ -200,8 +227,9 @@ def _call_check_identity(
         git_head=as_text(data["git_head"], "git_head"),
         dirty=bool(data["dirty"]),
     )
-    with _CACHE_LOCK:
-        _CACHE[key] = entry
+    if compare_snapshot is None:
+        with _CACHE_LOCK:
+            _CACHE[key] = entry
     return entry, base_state, code_state
 
 
@@ -347,6 +375,7 @@ def check_store_identity(
     *,
     config: str | None = None,
     cached: bool = False,
+    describe_changes: bool = False,
 ) -> CurrentStore | None:
     """Compare a published Base store against the live tree via `archkeel-core check-identity`."""
     try:
@@ -366,6 +395,7 @@ def check_store_identity(
             system=context.system_mode,
             cache_root=cache_root,
             cached=cached,
+            compare_snapshot=snapshot if describe_changes else None,
         )
         if base_state is StoreState.FRESH and context.identity != SnapshotIdentity(
             entry.git_head, entry.decision_key, entry.evidence_key
@@ -373,6 +403,7 @@ def check_store_identity(
             base_state = StoreState.STALE
         return CurrentStore(
             base_path=snapshot,
+            _changes=entry.changes,
             code_path=None,
             evidence_key=entry.evidence_key,
             decision_key=entry.decision_key,

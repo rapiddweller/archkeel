@@ -27,10 +27,9 @@ pub use base_types::{BaseTables, IndexedJsonRow};
 pub use base_verdict_types::{
     AccessConformanceRow, CollectionGapRow, ContractRevisionRow, CoveragePartRow,
     DeclaredDocumentRow, DeclaredLayersRow, EngineeringObservationRow, GapLocationRow, GapRow,
-    LimitationRow,
-    RationaleRow, RuleHoldRow, RulePremiseRow, RuleVerdictRow, RuleWindowRow, RustIndirectCallRow,
-    SourceRow, VerificationSummaryRow, VerificationWindowRow, ViolationRow, WindowInventoryRow,
-    WindowPatternRow,
+    LimitationRow, RationaleRow, RuleHoldRow, RulePremiseRow, RuleVerdictRow, RuleWindowRow,
+    RustIndirectCallRow, SourceRow, VerificationSummaryRow, VerificationWindowRow, ViolationRow,
+    WindowInventoryRow, WindowPatternRow,
 };
 pub use code_types::{
     BaseDeltaRefs, CodeBodyRow, CodeCoverageRow, CodeFileGapRow, CodeFileRow, CodeNavigationRow,
@@ -43,8 +42,10 @@ pub use schema::{
     CURRENT_STORE_FORMAT, LEASE_LOCK_PREFIX, LEASE_SLOTS, PUBLISHER_LOCK, STORE_PAGE_SIZE,
     STRIPPED_BODY_FIELDS,
 };
-pub use store_io::{probe_store, read_base_delta_refs, write_base_store, write_code_store};
+pub use store_io::{
+    changed_inputs, probe_store, read_base_delta_refs, write_base_store, write_code_store,
+};
 pub use types::{
-    BaseStoreInput, CodeStoreInput, ProbeOutcome, SnapshotMeta, StoreIdentityCheck, StorePlan,
-    StoreReceipt,
+    BaseStoreInput, ChangedInputs, CodeStoreInput, ProbeOutcome, SnapshotMeta, StoreIdentityCheck,
+    StorePlan, StoreReceipt,
 };

@@ -315,3 +315,81 @@ def declared_docs(db: sqlite3.Connection) -> dict[str, Row]:
             if isinstance(key, str):
                 docs[key] = doc
     return docs
+
+
+@dataclass(frozen=True)
+class ImportSite:
+    """An observed import with its route and evidence."""
+
+    source: str
+    target: str | None
+    resolution: ImportResolution | None
+    specifier: str
+    symbol: str | None
+    route_complete: bool
+    last_hop: str | None
+    evidence: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class DiscoveryFacts:
+    """The measured inputs for a proposed contract."""
+
+    components: tuple[str, ...]
+    modules: Mapping[str, str | None]
+    functions: Mapping[str, Mapping[str, str]]
+    imports: tuple[ImportSite, ...]
+    missing_digest: str | None
+
+
+def read_discovery_facts(db: sqlite3.Connection) -> DiscoveryFacts:
+    """Read the measured ownership and public import routes for a draft."""
+    names = dict(db.execute("SELECT id,name FROM element WHERE kind='component'"))
+    modules = {
+        module: names.get(parent)
+        for module, parent in db.execute("SELECT name,parent FROM element WHERE kind='module'")
+    }
+    missing = db.execute(
+        "SELECT e.path FROM element e LEFT JOIN source_file f ON f.path=e.path "
+        "WHERE e.kind='module' AND f.digest IS NULL ORDER BY e.path LIMIT 1"
+    ).fetchone()
+    if missing and not missing[0]:
+        raise ValueError("the snapshot has a module without a source path")
+    functions: dict[str, dict[str, str]] = {}
+    for name, module, display in db.execute(
+        "SELECT name,json_extract(body,'$.module'),json_extract(body,'$.display_name') "
+        "FROM element WHERE kind='function' AND json_extract(body,'$.visibility_detail.kind') "
+        "='public' AND json_extract(body,'$.lexical_parent_id') IS NULL"
+    ):
+        owner = modules.get(module)
+        if owner and display:
+            functions.setdefault(owner, {})[name] = f"{module}:{display}"
+    places: dict[str, list[str]] = {}
+    for key, path, line in db.execute(
+        "SELECT re.relation_id, sf.path, l.line FROM relation_evidence re "
+        "JOIN relation r ON r.id=re.relation_id JOIN location l ON l.loc_id=re.loc_id "
+        "JOIN source_file sf ON sf.file_id=l.file_id "
+        "WHERE r.kind='import_site' ORDER BY re.relation_id, re.seq"
+    ):
+        places.setdefault(key, []).append(f"{path}:{line}")
+    imports = tuple(
+        ImportSite(
+            source,
+            target,
+            import_resolution(resolution),
+            specifier,
+            symbol,
+            complete == "true",
+            last,
+            tuple(places.get(key, ())),
+        )
+        for key, source, target, resolution, specifier, symbol, complete, last in db.execute(
+            "SELECT id,json_extract(body,'$.source_module'),json_extract(body,'$.target_module'),"
+            "resolution,json_extract(body,'$.specifier'),json_extract(body,'$.symbol'),"
+            "json_type(body,'$.route_complete'),json_extract(body,'$.reexport_chain[#-1]') "
+            "FROM relation WHERE kind='import_site'"
+        )
+    )
+    return DiscoveryFacts(
+        tuple(sorted(names.values())), modules, functions, imports, missing[0] if missing else None
+    )

@@ -12,7 +12,7 @@ use archkeel_store::{
 };
 use serde_json::{Map, Value};
 
-use super::location_index::{compact_json, is_sha256_hex, opt_text, text_or};
+use super::location_index::{compact_json, opt_text, text_or};
 use super::window_rows::populate_window_and_premise_tables;
 
 pub(crate) fn populate_windows_and_engineering(
@@ -30,61 +30,16 @@ pub(crate) fn populate_windows_and_engineering(
 pub(crate) fn populate_sources_and_excluded(
     doc: &Map<String, Value>,
     file_digests: &BTreeMap<String, String>,
-    extra_site_digests: &BTreeMap<String, String>,
-    config_path: &str,
     tables: &mut BaseTables,
 ) {
-    let has_approvals = doc
-        .get("premises")
-        .and_then(Value::as_object)
-        .and_then(|p| p.get("rules").and_then(Value::as_object).or(Some(p)))
-        .is_some_and(|rules| {
-            rules.values().any(|arr| {
-                arr.as_array().is_some_and(|items| {
-                    items
-                        .iter()
-                        .any(|item| item.get("approval").is_some_and(|a| !a.is_null()))
-                })
-            })
-        });
-    let mut keys = BTreeSet::new();
-    let contract_files = doc
-        .get("self_test")
-        .and_then(|s| s.get("collect"))
-        .and_then(|c| c.get("contract_files"))
-        .and_then(Value::as_object);
-    if has_approvals {
-        keys.extend(file_digests.keys().cloned());
-    } else {
-        keys.extend(
-            doc.get("topology")
-                .and_then(|t| t.get("modules"))
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .filter_map(|m| m.get("path")?.as_str().map(str::to_owned)),
-        );
-        if let Some(cf) = contract_files {
-            keys.extend(cf.keys().cloned());
-        }
-        if !config_path.is_empty() {
-            keys.insert(config_path.to_owned());
-        }
-    }
-    for path in keys {
-        if let Some(digest) = file_digests
-            .get(&path)
-            .map(String::as_str)
-            .or_else(|| extra_site_digests.get(&path).map(String::as_str))
-            .or_else(|| contract_files.and_then(|cf| cf.get(&path)?.as_str()))
-            .filter(|d| is_sha256_hex(d))
-        {
-            tables.source.push(SourceRow {
-                path,
-                digest: Some(digest.to_owned()),
-            });
-        }
-    }
+    // A later comparison needs the exact inventory, including files outside the scan roots.
+    tables.source = file_digests
+        .iter()
+        .map(|(path, digest)| SourceRow {
+            path: path.clone(),
+            digest: Some(digest.clone()),
+        })
+        .collect();
 
     let mut excluded = BTreeSet::new();
     if let Some(arr) = doc.get("excluded_sources").and_then(Value::as_array) {

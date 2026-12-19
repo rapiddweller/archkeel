@@ -4,6 +4,7 @@
 
 //! SQLite store probing, atomic building, and publication.
 
+use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -25,8 +26,8 @@ use crate::schema::{
     CODE_INDEXES, CODE_TABLES, CURRENT_STORE_FORMAT, PUBLISHER_LOCK, STORE_PAGE_SIZE,
 };
 use crate::types::{
-    BaseStoreInput, CodeStoreInput, ProbeOutcome, SnapshotMeta, StoreIdentityCheck, StorePlan,
-    StoreReceipt,
+    BaseStoreInput, ChangedInputs, CodeStoreInput, ProbeOutcome, SnapshotMeta, StoreIdentityCheck,
+    StorePlan, StoreReceipt,
 };
 
 static BUILD_NONCE: AtomicU64 = AtomicU64::new(1);
@@ -123,6 +124,69 @@ pub fn probe_store(
         built_dirty: dirty.map(|v| v != 0),
         exit_code,
     })
+}
+
+/// Compare live source digests with a complete Base snapshot for the same repository.
+///
+/// An unchanged inventory returns `Ok(None)`. An invalid or unreadable snapshot returns an error.
+pub fn changed_inputs(
+    path: &Path,
+    root: &str,
+    live: &BTreeMap<String, String>,
+) -> Result<Option<ChangedInputs>, StoreError> {
+    let _guard = SqlLock::acquire(&lease_path(path)?, false, READER_TIMEOUT_MS)?;
+    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let mut conn = Connection::open_with_flags(path, flags)?;
+    let tx = conn.transaction()?;
+    let version = tx.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))?;
+    if version != CURRENT_STORE_FORMAT {
+        return Err(StoreError::InvalidInput(format!(
+            "unsupported store format {version}"
+        )));
+    }
+    let valid = tx
+        .prepare(
+            "SELECT format_version = ?1 AND layer = ?2 AND root = ?3 AND complete = 1 \
+             FROM snapshot_meta",
+        )?
+        .query_one((version, LayerKind::Base.as_str(), root), |row| {
+            row.get::<_, bool>(0)
+        })?;
+    if !valid {
+        return Err(StoreError::InvalidInput(
+            "snapshot is not a complete Base store for this repository".to_owned(),
+        ));
+    }
+
+    // The merge needs the same UTF-8 byte order as the live BTreeMap.
+    let mut stored = tx.prepare("SELECT path, digest FROM source ORDER BY path COLLATE BINARY")?;
+    let mut rows = stored.query([])?;
+    let mut live = live.iter().peekable();
+    let mut first_path = None;
+    let mut count = 0;
+    let mut record = |path: &str| {
+        first_path.get_or_insert_with(|| path.to_owned());
+        count += 1;
+    };
+    while let Some(row) = rows.next()? {
+        let path: String = row.get(0)?;
+        let digest: String = row.get(1)?;
+        while let Some((added, _)) =
+            live.next_if(|(candidate, _)| candidate.as_str() < path.as_str())
+        {
+            record(added);
+        }
+        if live
+            .next_if(|(candidate, _)| candidate.as_str() == path.as_str())
+            .is_none_or(|(_, current)| current != &digest)
+        {
+            record(&path);
+        }
+    }
+    for (added, _) in live {
+        record(added);
+    }
+    Ok(first_path.map(|first_path| ChangedInputs { first_path, count }))
 }
 
 enum StorePayload<'a> {

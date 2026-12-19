@@ -475,6 +475,7 @@
       "rationale": "Core probes and publishes persistent Base and Code SQLite stores through native-store without opening SQLite directly (AD-3245, #2913, Owner approval (18 December 2026), Owner pre-approval (19 December 2026)).",
       "decided_by": "architect",
       "through": [
+        "public.changed_inputs",
         "public.probe_store",
         "public.read_base_delta_refs",
         "public.write_base_store",
@@ -495,6 +496,10 @@
       ],
       "constants": ["CURRENT_STORE_FORMAT"],
       "uses": [
+        {
+          "type": "ChangedInputs",
+          "members": ["first_path", "count"]
+        },
         {
           "type": "BaseTables",
           "members": ["verification_summary", "element", "relation", "location", "source_file"]

@@ -36,7 +36,7 @@ pub(crate) use decision::{ContractMode, ScanMode, ScanRequest, MAX_BYTES};
 #[path = "scan_parts.rs"]
 mod parts_part;
 use parts_part::parts_run;
-pub(crate) use parts_part::{parts_code_scans, parts_evaluated};
+pub(crate) use parts_part::{contract_files, parts_code_scans, parts_evaluated};
 
 /// The first words of the reason of a reply that the core cannot verify. The shell counts it.
 #[cfg(test)]

@@ -270,6 +270,7 @@ pub(super) fn identity_request(request: &ScanRequest, discovery: bool) -> CheckI
         expected_evidence_key: None,
         expected_decision_key: None,
         expected_code_key: None,
+        compare_snapshot: None,
     }
 }
 

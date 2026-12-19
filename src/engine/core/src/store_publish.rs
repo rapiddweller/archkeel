@@ -80,10 +80,12 @@ pub(crate) fn publish_base_from_request(
     base_request.rust_navigation = None;
 
     let (mut receipt, code_stage) = match base_request.mode {
-        ScanMode::Contract(ContractMode::Contract) => match publish_target(&base_request, &cache_root)? {
-            StorePublishOutput::Published(r) => (*r, None),
-            refused @ StorePublishOutput::Refused { .. } => return Ok(refused),
-        },
+        ScanMode::Contract(ContractMode::Contract) => {
+            match publish_target(&base_request, &cache_root)? {
+                StorePublishOutput::Published(r) => (*r, None),
+                refused @ StorePublishOutput::Refused { .. } => return Ok(refused),
+            }
+        }
         ScanMode::Contract(ContractMode::Legacy | ContractMode::Edit) => {
             return Err((
                 2,
@@ -208,8 +210,7 @@ fn publish_verification(
     let sys_id = contract_meta.sys_id;
     let sys_name = contract_meta.sys_name;
     let context = BaseStoreContext {
-        file_digests: pre.inventory.entries.clone(),
-        config_path: request.config_path().to_owned(),
+        file_digests: pre.verification_inputs(),
         contract_documents: contract_meta.documents,
         contract_components: contract_meta.components,
         contract_revision: contract_meta.revision,

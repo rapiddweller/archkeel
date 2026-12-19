@@ -54,13 +54,14 @@ pub(super) struct CollectionPolicy<'a> {
     pub(super) limit_globs: Vec<(Vec<String>, Vec<String>)>,
 }
 
-pub(super) type ComputedInputs<'a> = (
-    SourceInventory,
-    Option<String>,
-    CollectionPolicy<'a>,
-    Option<String>,
-    String,
-);
+pub(super) struct ComputedInputs<'a> {
+    pub inventory: SourceInventory,
+    pub rust_src: Option<String>,
+    pub collection_policy: CollectionPolicy<'a>,
+    pub contract_revision: Option<String>,
+    pub provenance_digest: String,
+    pub contract_files: BTreeMap<String, String>,
+}
 
 pub(super) fn hash_json<T: Serialize>(value: &T) -> Result<String, Error> {
     let encoded =
@@ -129,7 +130,14 @@ pub(super) fn compute_discovery_inputs<'a>(
         node_walk_excluded: Vec::new(),
         limit_globs: Vec::new(),
     };
-    Ok((inventory, rust_src, policy, None, "none".to_owned()))
+    Ok(ComputedInputs {
+        inventory,
+        rust_src,
+        collection_policy: policy,
+        contract_revision: None,
+        provenance_digest: "none".to_owned(),
+        contract_files: BTreeMap::new(),
+    })
 }
 
 pub(super) fn compute_verification_inputs<'a>(
@@ -170,6 +178,7 @@ pub(super) fn compute_verification_inputs<'a>(
         }
     }
     let prov_digest = provenance_docs_digest(&directories, &auth.usable, &inventory)?;
+    let contract_files = crate::scan::contract_files(NODE_FILE, &auth.usable);
     let revision = Some(auth.usable.revision.clone());
     let mut node_walk_excluded = auth.usable.node_walk.excluded.clone();
     node_walk_excluded.sort();
@@ -195,7 +204,14 @@ pub(super) fn compute_verification_inputs<'a>(
         node_walk_excluded,
         limit_globs,
     };
-    Ok((inventory, rust_src, policy, revision, prov_digest))
+    Ok(ComputedInputs {
+        inventory,
+        rust_src,
+        collection_policy: policy,
+        contract_revision: revision,
+        provenance_digest: prov_digest,
+        contract_files,
+    })
 }
 
 fn verification_extra_paths(

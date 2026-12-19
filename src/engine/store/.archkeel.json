@@ -3,7 +3,8 @@
   "id": "native-store",
   "responsibilities": [
     "Own persistent SQLite evidence store DDL, PRAGMAs, format version, and schema export to the shell.",
-    "Probe, lock, evict, and atomically publish immutable Base and Code layer SQLite files (#2913, Owner pre-approval (19 December 2026))."
+    "Probe, lock, evict, and atomically publish immutable Base and Code layer SQLite files (#2913, Owner pre-approval (19 December 2026)).",
+    "Compare live input digests supplied by the runner with the source inventory in a complete Base snapshot."
   ],
   "forbidden_responsibilities": [
     "Deciding rules, evaluating models, counting, grouping, or interpreting Facts or Contract.",
@@ -15,6 +16,7 @@
     {
       "id": "public",
       "operations": [
+        { "name": "changed_inputs", "binding": "native.archkeel_store:changed_inputs" },
         { "name": "lease_path", "binding": "native.archkeel_store:lease_path" },
         { "name": "probe_store", "binding": "native.archkeel_store:probe_store" },
         { "name": "read_base_delta_refs", "binding": "native.archkeel_store:read_base_delta_refs" },
@@ -221,6 +223,15 @@
     },
     { "kind": "opaque", "name": "RelationEvidenceRow", "binding": "native.archkeel_store:RelationEvidenceRow" },
     { "kind": "opaque", "name": "GapLocationRow", "binding": "native.archkeel_store:GapLocationRow" },
+    {
+      "kind": "record",
+      "name": "ChangedInputs",
+      "binding": "native.archkeel_store:ChangedInputs",
+      "fields": [
+        { "name": "first_path", "type": "text" },
+        { "name": "count", "type": "integer" }
+      ]
+    },
     {
       "kind": "record",
       "name": "CodeStoreInput",

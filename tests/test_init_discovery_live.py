@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 from core_support import release_core, run  # noqa: F401  (release_core is a session fixture)
-from test_init_discovery import EVAL_MODULE, MODULES, _function, _import, _repo, _snapshot
+from init_discovery_store import EVAL_MODULE, MODULES, _function, _import, _repo, _snapshot
 
 from archkeel.cli import core_only
 from archkeel.cli.init_discovery import NODE, SIDECAR

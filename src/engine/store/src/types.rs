@@ -63,6 +63,15 @@ pub enum ProbeOutcome {
     },
 }
 
+/// Changes to the repository input inventory since the Base snapshot was published.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ChangedInputs {
+    /// Lexicographically first changed repository-relative path.
+    pub first_path: String,
+    /// Number of unique changed paths, including additions and deletions.
+    pub count: usize,
+}
+
 /// Receipt returned after an atomic store publication succeeds.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct StoreReceipt {

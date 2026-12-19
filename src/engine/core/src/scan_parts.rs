@@ -27,7 +27,7 @@ fn stopped(request: &ScanRequest, reason: &str) -> Result<Answered, crate::refus
 }
 
 /// The digest of each contract file of the validated tree, by repository path.
-fn contract_files(path: &str, tree: &Usable) -> BTreeMap<String, String> {
+pub(crate) fn contract_files(path: &str, tree: &Usable) -> BTreeMap<String, String> {
     std::iter::once((path.to_owned(), tree.root.digest().as_text().to_owned()))
         .chain(
             tree.node_files
