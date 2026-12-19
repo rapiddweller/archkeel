@@ -65,7 +65,8 @@ path = "../serde"
 fn dotted_patch_package_is_detected() {
     let text = "patch.crates-io.other_alias.package = \"real_other\"\n";
     let found = manifest_overrides::parse("Cargo.toml", text).unwrap();
-    assert!(found.packages.contains_key("real_other"));
+    assert_eq!(found.packages["real_other"].line, 1);
+    assert!(found.packages["real_other"].excerpt.contains("other_alias"));
 }
 
 #[test]
@@ -239,8 +240,9 @@ alias = { package = "to\u006bio", path = "../y" }
 "#;
     let found = manifest_overrides::parse("Cargo.toml", text).unwrap();
     assert!(found.all.is_none());
-    assert!(found.packages.contains_key("serde"));
-    assert!(found.packages.contains_key("tokio"));
+    assert_eq!(found.packages["serde"].line, 9);
+    assert_eq!(found.packages["tokio"].line, 10);
+    assert!(found.packages["serde"].excerpt.contains("ser\\u0064e"));
     let literal = "[package]\ndescription = '''\n[patch]\n'''\n";
     let found = manifest_overrides::parse("Cargo.toml", literal).unwrap();
     assert!(found.all.is_none() && found.packages.is_empty());

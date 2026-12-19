@@ -17,7 +17,7 @@ pub(crate) use lock::lock_files;
 
 use archkeel_facts::cargo::{CargoCited, CargoOverrides, CargoProblem};
 use archkeel_source::paths::join;
-use toml::{Table, Value};
+use toml::Table;
 
 use crate::repository::Root;
 
@@ -211,75 +211,43 @@ fn covered_link(root: &Root, path: &std::path::Path) -> bool {
 }
 
 fn read_config(root: &Root, rel: &str, found: &mut CargoOverrides) {
-    let parsed = root
+    let text = root
         .read(rel, MAX_CONFIG_BYTES)
         .ok()
         .flatten()
-        .and_then(|(_, b)| String::from_utf8(b).ok())
-        .and_then(|t| Some((toml::from_str::<Table>(&t).ok()?, t)));
-    let Some((table, text)) = parsed else {
+        .and_then(|(_, bytes)| String::from_utf8(bytes).ok());
+    let Some(text) = text else {
         found.all.get_or_insert(cited(
             rel,
-            1,
+            0,
             "",
             "A Cargo configuration that the scan cannot read",
         ));
         return;
     };
-    if table
-        .get("source")
-        .and_then(Value::as_table)
-        .and_then(|s| s.get("crates-io"))
-        .is_some()
-    {
-        found.all.get_or_insert(find_line(
+    let Ok(doc) = manifest_overrides::document(rel, &text) else {
+        found.all.get_or_insert(cited(
             rel,
-            &text,
-            "source.crates-io",
-            "replace-with",
-            "A replacement of crates.io",
+            0,
+            "",
+            "A Cargo configuration that the scan cannot read",
         ));
+        return;
+    };
+    if let Some(source) = doc.get("source").and_then(|v| v.get("crates-io")) {
+        found.all.get_or_insert_with(|| {
+            manifest_overrides::cite(rel, &text, source.span(), "A replacement of crates.io")
+        });
     }
-    if matches!(table.get("paths"), Some(Value::Array(p)) if !p.is_empty()) {
-        found
-            .all
-            .get_or_insert(find_line(rel, &text, "", "paths", "A paths override"));
+    if let Some(paths) = doc
+        .get("paths")
+        .filter(|p| p.as_array().is_some_and(|a| !a.is_empty()))
+    {
+        found.all.get_or_insert_with(|| {
+            manifest_overrides::cite(rel, &text, paths.span(), "A paths override")
+        });
     }
-    manifest_overrides::patches(rel, &text, &table, found);
-}
-
-fn find_line(rel: &str, text: &str, header: &str, key: &str, what: &str) -> CargoCited {
-    let plain = |s: &str| s.replace(['"', '\'', ' '], "");
-    let (wanted, sub) = (
-        plain(header),
-        plain(&format!("{header}.{key}"))
-            .trim_start_matches('.')
-            .to_owned(),
-    );
-    let (assigned, dotted) = (format!("{}=", plain(key)), format!("{sub}="));
-    let (mut inside, mut table_line) = (header.is_empty(), None);
-    for (n, raw) in text.lines().enumerate() {
-        let t = plain(raw.trim());
-        let tbl = t.strip_prefix('[').map(|s| s.trim_end_matches(']'));
-        inside = tbl.map_or(inside, |name| name == wanted);
-        let at = (
-            i64::try_from(n + 1).unwrap_or(i64::MAX),
-            raw.trim().to_owned(),
-        );
-        if inside && tbl.is_some() && table_line.is_none() {
-            table_line = Some(at.clone());
-        }
-        let hit = tbl.map_or_else(
-            || (inside && t.starts_with(&assigned)) || t.starts_with(&dotted),
-            |name| name == sub,
-        );
-        if hit {
-            return cited(rel, at.0, &at.1, what);
-        }
-    }
-    let (line, excerpt) =
-        table_line.unwrap_or_else(|| (1, text.lines().next().unwrap_or("").trim().to_owned()));
-    cited(rel, line, &excerpt, what)
+    manifest_overrides::patches(rel, &text, doc.get("patch"), found);
 }
 
 #[cfg(test)]
