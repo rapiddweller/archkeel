@@ -152,32 +152,67 @@ fn is_staticmethod(func: &StmtFunctionDef) -> bool {
     })
 }
 
-pub(super) fn walk_decls<'a>(
-    module: &'a Module,
-    body: &'a [Stmt],
-    name_spans: &mut HashMap<String, (usize, usize)>,
-    class_nodes: &mut HashMap<SpanKey<'a>, &'a StmtClassDef>,
-    self_param_spans: &mut HashMap<SpanKey<'a>, SpanKey<'a>>,
-) {
-    walk_body(
-        module,
-        body,
-        None,
-        name_spans,
-        class_nodes,
-        self_param_spans,
-    );
+pub(super) struct Decls<'a> {
+    pub(super) name_spans: HashMap<String, (usize, usize)>,
+    pub(super) decl_spans: HashSet<SpanKey<'a>>,
+    pub(super) class_nodes: HashMap<SpanKey<'a>, &'a StmtClassDef>,
+    pub(super) self_params: HashMap<SpanKey<'a>, SpanKey<'a>>,
+}
+
+impl<'a> Decls<'a> {
+    pub(super) fn collect(modules: &'a [Module]) -> Self {
+        let mut decls = Self {
+            name_spans: HashMap::new(),
+            decl_spans: HashSet::new(),
+            class_nodes: HashMap::new(),
+            self_params: HashMap::new(),
+        };
+        for module in modules {
+            decls.walk(module, &module.tree.body, None);
+        }
+        decls
+    }
+
+    fn walk(&mut self, module: &'a Module, body: &'a [Stmt], enclosing_class: Option<SpanKey<'a>>) {
+        for stmt in body {
+            match stmt {
+                Stmt::FunctionDef(func) => {
+                    let ev = module.evidence_id(&Def::Function(func).range(module.text()));
+                    let span = (func.name.start().to_usize(), func.name.end().to_usize());
+                    self.name_spans.insert(ev, span);
+                    self.decl_spans
+                        .insert((module.rel.as_str(), span.0, span.1));
+                    record_self_param(
+                        module.rel.as_str(),
+                        func,
+                        enclosing_class,
+                        &mut self.self_params,
+                    );
+                }
+                Stmt::ClassDef(class) => {
+                    let ev = module.evidence_id(&Def::Class(class).range(module.text()));
+                    let span = (class.name.start().to_usize(), class.name.end().to_usize());
+                    self.name_spans.insert(ev, span);
+                    let class_key = (module.rel.as_str(), span.0, span.1);
+                    self.decl_spans.insert(class_key);
+                    self.class_nodes.insert(class_key, class);
+                    self.walk(module, &class.body, Some(class_key));
+                }
+                _ => {}
+            }
+        }
+    }
 }
 
 fn record_self_param<'a>(
     rel: &'a str,
     func: &'a StmtFunctionDef,
-    class_span: SpanKey<'a>,
+    enclosing_class: Option<SpanKey<'a>>,
     self_param_spans: &mut HashMap<SpanKey<'a>, SpanKey<'a>>,
 ) {
-    if is_staticmethod(func) {
+    let Some(class_span) = enclosing_class.filter(|_| !is_staticmethod(func)) else {
         return;
-    }
+    };
     let first_param = func
         .parameters
         .posonlyargs
@@ -193,45 +228,5 @@ fn record_self_param<'a>(
             ),
             class_span,
         );
-    }
-}
-
-fn walk_body<'a>(
-    module: &'a Module,
-    body: &'a [Stmt],
-    enclosing_class: Option<SpanKey<'a>>,
-    name_spans: &mut HashMap<String, (usize, usize)>,
-    class_nodes: &mut HashMap<SpanKey<'a>, &'a StmtClassDef>,
-    self_param_spans: &mut HashMap<SpanKey<'a>, SpanKey<'a>>,
-) {
-    for stmt in body {
-        match stmt {
-            Stmt::FunctionDef(func) => {
-                let ev = module.evidence_id(&Def::Function(func).range(module.text()));
-                name_spans.insert(
-                    ev,
-                    (func.name.start().to_usize(), func.name.end().to_usize()),
-                );
-                if let Some(class_span) = enclosing_class {
-                    record_self_param(module.rel.as_str(), func, class_span, self_param_spans);
-                }
-            }
-            Stmt::ClassDef(class) => {
-                let ev = module.evidence_id(&Def::Class(class).range(module.text()));
-                let span = (class.name.start().to_usize(), class.name.end().to_usize());
-                name_spans.insert(ev, span);
-                let class_key = (module.rel.as_str(), span.0, span.1);
-                class_nodes.insert(class_key, class);
-                walk_body(
-                    module,
-                    &class.body,
-                    Some(class_key),
-                    name_spans,
-                    class_nodes,
-                    self_param_spans,
-                );
-            }
-            _ => {}
-        }
     }
 }

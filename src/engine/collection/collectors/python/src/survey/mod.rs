@@ -362,15 +362,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         &mut evidence,
     );
     let (mut source_call_candidates, mut navigation_complete) = if prepared.navigation {
-        call_navigation::collect(
-            (modules, &binders),
-            imports,
-            (targets, &collected.ambiguous),
-            &index,
-            request.resolver.code_index,
-            &symbols.records,
-            &mut evidence,
-        )
+        call_navigation::collect(modules, &index, &symbols.records, &mut evidence)
     } else {
         (Vec::new(), false)
     };

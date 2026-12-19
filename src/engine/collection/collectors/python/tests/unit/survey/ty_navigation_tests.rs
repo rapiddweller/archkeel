@@ -214,6 +214,111 @@ fn self_and_cls_receivers_require_unshadowed_unmodified_owner() {
 }
 
 #[test]
+fn a_class_call_keeps_its_written_declaration_without_a_direct_function_witness() {
+    let tree = Tree::new(&[(
+        "src/pkg/api.py",
+        "class Output: pass\ndef run(): return Output()\n",
+    )]);
+    let found = survey_of(&tree, &["src"], "pkg", true);
+    assert!(found.direct_calls.is_empty());
+    let candidate = found
+        .source_call_candidates
+        .iter()
+        .find(|candidate| candidate.expression == "Output")
+        .expect("written class call");
+    assert_eq!(candidate.target, "pkg.api.Output");
+    assert_ne!(candidate.call_evidence, candidate.declaration_evidence);
+}
+
+#[test]
+fn a_shadowed_class_name_has_no_module_declaration_candidate() {
+    let tree = Tree::new(&[(
+        "src/pkg/api.py",
+        "class Output: pass\n\
+         def parameter(Output): return Output()\n\
+         def assigned():\n    Output = other\n    return Output()\n\
+         def visible(): return Output()\n",
+    )]);
+    let found = survey_of(&tree, &["src"], "pkg", true);
+    let valid: Vec<_> = found
+        .source_call_candidates
+        .iter()
+        .filter(|candidate| candidate.target == "pkg.api.Output")
+        .collect();
+    assert_eq!(valid.len(), 1);
+    assert_eq!(valid[0].expression, "Output");
+}
+
+#[test]
+fn a_toplevel_call_without_a_call_record_emits_no_candidate() {
+    let tree = Tree::new(&[("src/pkg/api.py", "class Output: pass\nOutput()\n")]);
+    let found = survey_of(&tree, &["src"], "pkg", true);
+    assert!(found.source_call_candidates.is_empty());
+}
+
+#[test]
+fn written_bindings_cite_both_locations_without_deciding_the_verdict() {
+    let tree = Tree::new(&[
+        ("src/pkg/__init__.py", ""),
+        ("src/pkg/api.py", "class Output: pass\ndef parse(): pass\n"),
+        (
+            "src/pkg/client.py",
+            "from .api import Output as Result\nfrom .api import parse\n\
+             def helper(): pass\n\
+             def run():\n    helper(); Result()\n    parse(); parse()\neval(payload)\n",
+        ),
+        (
+            "src/pkg/clean.py",
+            "def target(): pass\ndef caller(): return target()\n",
+        ),
+        (
+            "src/pkg/shadow.py",
+            "from .api import parse\ndef f(parse):\n    parse()\n",
+        ),
+        (
+            "src/pkg/other.py",
+            "from .api import Output as Result\nResult = fake\nResult()\n",
+        ),
+        (
+            "src/pkg/dynamic.py",
+            "import json\njson.loads('0')\nclient.parse()\n",
+        ),
+    ]);
+    let plain = survey_of(&tree, &["src"], "pkg", false);
+    let detailed = survey_of(&tree, &["src"], "pkg", true);
+    assert_eq!(plain.coverage, detailed.coverage);
+    assert_eq!(plain.calls, detailed.calls);
+    assert!(plain.source_call_candidates.is_empty());
+    assert!(!detailed.unknowns.is_empty());
+}
+
+#[test]
+fn qualified_calls_use_the_scoped_module_import_route() {
+    let tree = Tree::new(&[
+        ("src/pkg/__init__.py", ""),
+        ("src/pkg/api.py", "class Output: pass\ndef parse(): pass\n"),
+        (
+            "src/pkg/client.py",
+            "from . import api as endpoint\nimport pkg.api\ndef use():\n    endpoint.parse()\n    pkg.api.Output()\n    endpoint.missing()\ndef shadow(endpoint):\n    endpoint.parse()\ndef assigned():\n    endpoint = object()\n    endpoint.Output()\ndef callback():\n    return endpoint.parse\nimport json\njson.loads('0')\n",
+        ),
+    ]);
+    let found = survey_of(&tree, &["src"], "pkg", true);
+    let mut rows: Vec<_> = found
+        .source_call_candidates
+        .iter()
+        .map(|c| (c.expression.as_str(), c.target.as_str()))
+        .collect();
+    rows.sort();
+    assert_eq!(
+        rows,
+        [
+            ("endpoint.parse", "pkg.api.parse"),
+            ("pkg.api.Output", "pkg.api.Output")
+        ]
+    );
+}
+
+#[test]
 #[ignore = "manual audit helper; run with LANE_T_REPO and LANE_T_OUT"]
 fn lane_t_audit_repo() {
     let repo = std::env::var("LANE_T_REPO").expect("LANE_T_REPO");
