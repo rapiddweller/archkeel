@@ -10,7 +10,12 @@ from pathlib import Path
 import pytest
 from store_fixture import populate
 
-from archkeel.explorer.source.call_paths import ChangedLines, continued_definitions, paths
+from archkeel.explorer.source.call_paths import (
+    ChangedLines,
+    continued_definitions,
+    inventory,
+    paths,
+)
 from archkeel.explorer.source.impact_git import EmptyHunk, FileChange
 
 
@@ -301,3 +306,37 @@ def test_a_navigation_limitation_reaches_the_answer(native_schemas):
     db.close()
     assert json.loads(stored) == [failed]
     assert "partial_or_unknown_call_coverage" in answer["gaps"]
+
+
+def test_call_inventory_uses_code_measurements_per_part(native_schemas):
+    db = _gap_snapshot(native_schemas, 4)
+    db.execute("UPDATE coverage_part SET calls_count=NULL")
+    db.execute(
+        "INSERT INTO code.code_file(path,part,status,calls) VALUES ('main.py','shell','indexed',0)"
+    )
+    db.execute("INSERT INTO code.code_file(path,part,status) VALUES ('doc','shell','excluded')")
+    gaps: set[str] = set()
+    assert inventory(db, gaps)["parts"] == 1
+    assert "missing_call_inventory" not in gaps
+    db.execute("INSERT INTO code.code_file(path,part,status) VALUES ('other.py','shell','partial')")
+    inventory(db, gaps)
+    assert "missing_call_inventory" in gaps
+    db.close()
+
+
+def test_code_coverage_retains_each_unlocated_base_gap_once(native_schemas):
+    db = _gap_snapshot(native_schemas, 4)
+    db.executemany(
+        "INSERT INTO collection_gap(seq,id,part,kind,reason,evidence_json) "
+        "VALUES (?,?,'shell','collection_gap',?,'[]')",
+        [(1, "a", "compiler unavailable"), (2, "b", "shared")],
+    )
+    db.execute(
+        "INSERT INTO code.code_file_gap(seq,part,kind,reason,body) "
+        "VALUES (0,'shell','collection_gap','shared',?)",
+        (json.dumps({"id": "b"}),),
+    )
+    answer = inventory(db, set())
+    assert answer["collection_gaps_total"] == 2
+    assert {gap["id"] for gap in answer["collection_gaps"]} == {"a", "b"}
+    db.close()

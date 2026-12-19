@@ -13,7 +13,7 @@ from dataclasses import dataclass
 
 from ..records.filters import number_arg, text_arg
 from ..records.locations import Row
-from ..records.rows import partial_scope, record_object
+from ..records.rows import record_object
 from . import call_evidence
 from .impact_git import FileChange
 
@@ -213,51 +213,31 @@ def inventory(db: sqlite3.Connection, gaps: set[str]) -> Row:
     """State the observed limits directly from `code.code_coverage` and `main.coverage_part`."""
     cov_row = db.execute(
         "SELECT test_definitions, unlinked_calls, source_candidates, "
-        "call_coverage_partial, call_coverage_limitations_json "
+        "call_coverage_partial "
         "FROM code.code_coverage LIMIT 1"
     ).fetchone()
     if cov_row is None:
         raise ValueError("the snapshot has no observed source")
-    tests, unlinked, candidates, call_partial, _lims_json = cov_row
-    parts: list[Row] = []
-    for (
-        part,
-        st_source,
-        st_windows,
-        st_calls,
-        files_indexed,
-        files_sym,
-        files_calls,
-        syms,
-        calls,
-        imps,
-    ) in db.execute(
-        "SELECT part, state_source, state_windows, state_source_calls, "
-        "files_indexed, files_with_symbols, files_with_calls, "
-        "symbols_count, calls_count, imports_count FROM main.coverage_part ORDER BY part"
-    ):
-        parts.append(
-            {
-                "part": part or None,
-                "states": {"source": st_source, "windows": st_windows, "source_calls": st_calls},
-                "facts": {
-                    "files": files_indexed,
-                    "files_with_symbols": files_sym,
-                    "files_with_calls": files_calls,
-                    "symbols": syms,
-                    "calls": calls,
-                    "imports": imps,
-                },
-            }
-        )
+    tests, unlinked, candidates, call_partial = cov_row
+    # Base can omit calls that the Code scan requested. Only Code knows their coverage.
+    part_count, missing_calls = db.execute(
+        "WITH inventory AS (SELECT coalesce(part,'') AS scope, count(*) AS files, "
+        "count(calls) AS measured FROM code.code_file WHERE status != 'excluded' "
+        "GROUP BY coalesce(part,'')) "
+        "SELECT count(*), count(*) FILTER (WHERE i.files IS NULL OR i.measured < i.files) "
+        "FROM main.coverage_part p LEFT JOIN inventory i ON i.scope=p.part"
+    ).fetchone()
+    summary = db.execute(
+        "SELECT complete, truncated FROM main.verification_summary LIMIT 1"
+    ).fetchone()
     shown_gaps: list[Row] = []
     gap_count = 0
     remaining_bytes = 2048
     for gid, gpart, gkind, greason, gev_json in db.execute(
-        "SELECT json_extract(body, '$.id'), part, kind, reason, "
+        f"WITH {call_evidence.ALL_GAPS_CTE} "
+        "SELECT id, part, kind, reason, "
         "json_group_array(evidence_id) FILTER (WHERE evidence_id IS NOT NULL) "
-        "FROM code.code_file_gap "
-        "GROUP BY part, coalesce(json_extract(body, '$.id'), cast(seq AS TEXT)) ORDER BY min(seq)"
+        "FROM all_gaps GROUP BY part, id, CASE WHEN id IS NULL THEN seq END ORDER BY min(seq)"
     ):
         gap_count += 1
         if remaining_bytes <= 0:
@@ -273,16 +253,17 @@ def inventory(db: sqlite3.Connection, gaps: set[str]) -> Row:
         if size <= remaining_bytes:
             shown_gaps.append(item)
             remaining_bytes -= size
-    coverage: Row = {
-        "parts": parts,
-        "call_coverage_partial": bool(call_partial),
-        "collection_gaps_total": gap_count,
-    }
-    if partial_scope(coverage) or not parts:
+    if (
+        not part_count
+        or summary is None
+        or tuple(summary) != (1, 0)
+        or missing_calls
+        or call_partial
+    ):
         gaps.add("incomplete_or_unknown_inventory")
-    if any(record_object(part["facts"]).get("calls") is None for part in parts):
+    if missing_calls:
         gaps.add("missing_call_inventory")
-    if coverage.get("call_coverage_partial"):
+    if call_partial:
         gaps.add("partial_or_unknown_call_coverage")
     if unlinked:
         gaps.add("unlinked_calls")
@@ -295,7 +276,7 @@ def inventory(db: sqlite3.Connection, gaps: set[str]) -> Row:
         "test_definitions": int(tests or 0),
         "unlinked_calls": int(unlinked or 0),
         "source_candidates": int(candidates or 0),
-        "parts": len(parts),
+        "parts": part_count,
         "test_coverage": "partial" if tests else "unknown",
     }
 

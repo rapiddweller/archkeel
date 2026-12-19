@@ -9,6 +9,17 @@ import sqlite3
 from ..records.locations import Row
 from ..records.rows import record_object, row_iter
 
+# The Code scan skips compiler builds. Keep unlocated Base gaps it did not repeat.
+ALL_GAPS_CTE = (
+    "code_gaps AS MATERIALIZED ("
+    "SELECT seq, path, part, kind, reason, evidence_id, json_extract(body,'$.id') AS id "
+    "FROM code.code_file_gap), "
+    "all_gaps AS (SELECT * FROM code_gaps UNION ALL "
+    "SELECT b.seq + (SELECT count(*) FROM code_gaps), NULL, b.part, b.kind, b.reason, NULL, b.id "
+    "FROM main.collection_gap b LEFT JOIN code_gaps c ON c.part IS b.part AND c.id=b.id "
+    "WHERE c.seq IS NULL AND json_array_length(b.evidence_json)=0)"
+)
+
 ALL_ELEMENTS_CTE = (
     "all_el AS ("
     "SELECT e.id, e.name, e.kind, e.parent, e.part, e.language, e.path, e.fact_id, "

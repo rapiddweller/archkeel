@@ -17,7 +17,7 @@ from pathlib import Path, PureWindowsPath
 from ..records.filters import number_arg, text_arg
 from ..records.locations import Row, source_path
 from ..verification.finding import is_sha256_text
-from .call_evidence import ALL_ELEMENTS_CTE
+from .call_evidence import ALL_ELEMENTS_CTE, ALL_GAPS_CTE
 from .impact_git import open_regular
 
 _SEARCH_BYTES = 4 << 20
@@ -97,7 +97,7 @@ def check_index_coverage(
     if missing:
         items.sort(key=lambda i: str(i["path"]))
     unattributed = db.execute(
-        "SELECT count(*) FROM code.code_file_gap WHERE path IS NULL"
+        f"WITH {ALL_GAPS_CTE} SELECT count(*) FROM all_gaps WHERE path IS NULL"
     ).fetchone()[0]
     return {"items": items, "unlocated_gaps": unattributed, "truncated": False}
 
@@ -110,11 +110,12 @@ def _symbols(db: sqlite3.Connection, items: list[Row]) -> None:
     rows = db.execute(
         f"WITH {ALL_ELEMENTS_CTE} "
         "SELECT loc_path AS path, loc_line AS first, "
-        "coalesce(body_end_line, loc_end_line) AS last, "
-        "coalesce(loc_col, 1) AS col, id, name "
+        "coalesce(body_end_line,json_extract(body,'$.declaration_evidence[0].end_line'),"
+        "loc_end_line) AS last, "
+        "coalesce(json_extract(body,'$.declaration_evidence[0].column'),loc_col,1) AS col,id,name "
         "FROM all_el WHERE loc_path IN (SELECT value FROM json_each(?)) "
-        "AND loc_line IS NOT NULL AND coalesce(body_end_line, loc_end_line) IS NOT NULL "
-        "ORDER BY path, first, col, last DESC, id",
+        "AND loc_line IS NOT NULL AND last IS NOT NULL "
+        "ORDER BY loc_path, first, col, last DESC, id",
         (json.dumps(sorted(names)),),
     )
     active: list[sqlite3.Row] = []
@@ -213,35 +214,48 @@ def search_code(
             omit(path, "invalid_utf8")
             continue
         searched += 1
-        before: list[str] = []
-        for number, line in enumerate(lines, 1):
-            for hit in expr.finditer(line, timeout=max(0.001, deadline - time.monotonic())):
-                items.append(
-                    {
+        for index, line in enumerate(lines):
+            if case_sensitive and not regex and pattern not in line:
+                continue
+            text = line.removesuffix("\r")
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise ValueError("text search exceeded its time budget")
+            try:
+                for hit in expr.finditer(text, timeout=min(0.1, left)):
+                    if len(items) >= _MAX_HITS:
+                        truncated = True
+                        break
+                    start = max(0, hit.start() - 160)
+                    row: Row = {
                         "path": path,
-                        "line": number,
+                        "index_status": status,
+                        "line": index + 1,
                         "column": hit.start() + 1,
-                        "match": hit.group(0)[:200],
-                        "text": line[:400],
-                        "status": status,
-                        "before": [text[:400] for text in before],
-                        "after": [text[:400] for text in lines[number : number + context]],
+                        "end_column": hit.end() + 1,
+                        "text": text[start : start + 320],
+                        "text_column": start + 1,
+                        "text_truncated": len(text) > 320,
                     }
-                )
-                if len(items) >= _MAX_HITS:
-                    truncated = True
-                    break
+                    if context:
+                        window = lines[max(0, index - context) : index + context + 1]
+                        row["context"] = [s.removesuffix("\r")[:48] for s in window]
+                        row["context_truncated"] = any(
+                            len(s.removesuffix("\r")) > 48 for s in window
+                        )
+                    items.append(row)
+            except TimeoutError as error:
+                raise ValueError("regular expression exceeded its time budget") from error
             if truncated:
                 break
-            if context:
-                before = [*before[1 - context :], line] if context > 1 else [line]
         if truncated:
             break
     _symbols(db, items)
     return {
         "items": items,
-        "searched_files": searched,
+        "truncated": truncated,
         "skipped": dict(skipped),
         "omitted": omitted,
-        "truncated": truncated,
+        "omissions_truncated": sum(skipped.values()) > len(omitted),
+        "searched_files": searched,
     }
