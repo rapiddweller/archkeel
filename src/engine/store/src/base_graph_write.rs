@@ -198,12 +198,12 @@ pub(crate) fn write_relations_and_evidence(
     };
     let ev_sql = match ev_table {
         "relation_evidence" => {
-            "INSERT INTO relation_evidence (relation_id, seq, loc_id, role, part) \
-             VALUES (?1, ?2, ?3, ?4, ?5)"
+            "INSERT INTO relation_evidence (relation_id, seq, loc_id, role, part, evidence_id) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)"
         }
         "code_relation_evidence" => {
-            "INSERT INTO code_relation_evidence (relation_id, seq, loc_id, role, part) \
-             VALUES (?1, ?2, ?3, ?4, ?5)"
+            "INSERT INTO code_relation_evidence (relation_id, seq, loc_id, role, part, evidence_id) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)"
         }
         other => {
             return Err(StoreError::InvalidInput(format!(
@@ -249,6 +249,7 @@ pub(crate) fn write_relations_and_evidence(
                 &row.loc_id,
                 &row.role,
                 &row.part,
+                &row.evidence_id,
             ]
             .as_slice(),
         )?;

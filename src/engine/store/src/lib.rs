@@ -26,7 +26,8 @@ pub use base_graph_types::{
 pub use base_types::{BaseTables, IndexedJsonRow};
 pub use base_verdict_types::{
     AccessConformanceRow, CollectionGapRow, ContractRevisionRow, CoveragePartRow,
-    DeclaredDocumentRow, DeclaredLayersRow, EngineeringObservationRow, GapRow, LimitationRow,
+    DeclaredDocumentRow, DeclaredLayersRow, EngineeringObservationRow, GapLocationRow, GapRow,
+    LimitationRow,
     RationaleRow, RuleHoldRow, RulePremiseRow, RuleVerdictRow, RuleWindowRow, RustIndirectCallRow,
     SourceRow, VerificationSummaryRow, VerificationWindowRow, ViolationRow, WindowInventoryRow,
     WindowPatternRow,

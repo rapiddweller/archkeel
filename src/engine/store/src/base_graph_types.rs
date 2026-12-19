@@ -165,4 +165,6 @@ pub struct RelationEvidenceRow {
     pub role: Option<String>,
     /// Optional provenance part identifier.
     pub part: Option<String>,
+    /// Optional collector evidence identifier (`EVD-...`).
+    pub evidence_id: Option<String>,
 }

@@ -175,6 +175,8 @@ fn write_code_artifact(
         system_id: None,
         system_name: None,
         limitations_recorded,
+        config_path: request.config_path(),
+        system_mode: request.system,
     };
     let id_req = identity_request(request, artifact_kind == ArtifactKind::Discovery);
     let receipt = write_code_store(

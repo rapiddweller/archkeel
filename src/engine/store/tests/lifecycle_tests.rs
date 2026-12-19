@@ -71,6 +71,8 @@ fn sample_meta<'a>(ev: &'a str, dec: Option<&'a str>, code: Option<&'a str>) -> 
         system_id: Some("sys"),
         system_name: Some("System"),
         limitations_recorded: true,
+        config_path: "archkeel.toml",
+        system_mode: false,
     }
 }
 

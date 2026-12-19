@@ -228,6 +228,8 @@ fn publish_verification(
         system_id: sys_id.as_deref(),
         system_name: sys_name.as_deref(),
         limitations_recorded,
+        config_path: request.config_path(),
+        system_mode: request.system,
     };
     let receipt = write_base_store(
         &plan,
@@ -322,6 +324,8 @@ fn publish_discovery(
         system_id: None,
         system_name: None,
         limitations_recorded,
+        config_path: request.config_path(),
+        system_mode: request.system,
     };
     let receipt = write_base_store(
         &plan,
@@ -419,6 +423,8 @@ fn publish_target(
         system_id: sys_id.as_deref(),
         system_name: sys_name.as_deref(),
         limitations_recorded: true,
+        config_path: request.config_path(),
+        system_mode: request.system,
     };
     let receipt = write_base_store(
         &plan,

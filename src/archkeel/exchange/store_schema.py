@@ -7,7 +7,7 @@
 from enum import StrEnum
 from typing import Final
 
-CURRENT_STORE_FORMAT: Final[int] = 25
+CURRENT_STORE_FORMAT: Final[int] = 26
 STORE_PAGE_SIZE: Final[int] = 4096
 BUILDER_LOCK: Final[str] = ".builder"
 PUBLISHER_LOCK: Final[str] = ".publisher"
@@ -60,6 +60,8 @@ BASE_TABLES: Final[dict[str, tuple[str, ...]]] = {
         "system_id",
         "system_name",
         "limitations_recorded",
+        "config_path",
+        "system_mode",
         "complete",
     ),
     "verification_summary": (
@@ -117,6 +119,7 @@ BASE_TABLES: Final[dict[str, tuple[str, ...]]] = {
         "body_json",
     ),
     "gap": ("id", "kind", "rule", "subject", "reason", "at", "part", "body_json"),
+    "gap_location": ("gap_id", "seq", "path", "line", "end_line", "col"),
     "limitation": (
         "seq",
         "producer",
@@ -246,7 +249,7 @@ BASE_TABLES: Final[dict[str, tuple[str, ...]]] = {
         "target_name",
         "body",
     ),
-    "relation_evidence": ("relation_id", "seq", "loc_id", "role", "part"),
+    "relation_evidence": ("relation_id", "seq", "loc_id", "role", "part", "evidence_id"),
 }
 
 CODE_TABLES: Final[dict[str, tuple[str, ...]]] = {
@@ -267,6 +270,8 @@ CODE_TABLES: Final[dict[str, tuple[str, ...]]] = {
         "system_id",
         "system_name",
         "limitations_recorded",
+        "config_path",
+        "system_mode",
         "complete",
     ),
     "source_file": ("file_id", "path", "digest", "status", "reason"),
@@ -332,7 +337,7 @@ CODE_TABLES: Final[dict[str, tuple[str, ...]]] = {
         "target_name",
         "body",
     ),
-    "code_relation_evidence": ("relation_id", "seq", "loc_id", "role", "part"),
+    "code_relation_evidence": ("relation_id", "seq", "loc_id", "role", "part", "evidence_id"),
     "code_superseded_relation": ("id",),
     "code_navigation": (
         "call_id",

@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use archkeel_store::{GapRow, ViolationRow};
+use archkeel_store::{GapLocationRow, GapRow, ViolationRow};
 use serde_json::{Map, Value};
 
 use super::location_index::{compact_json, opt_text, python_spaced_json_len, text_or};
@@ -101,6 +101,7 @@ pub(crate) fn populate_gaps(
     verif: &Map<String, Value>,
     locations: Option<&Map<String, Value>>,
     out: &mut Vec<GapRow>,
+    out_locs: &mut Vec<GapLocationRow>,
 ) -> Result<(), String> {
     let mut rows: Vec<(String, String, String, String, Value)> = Vec::new();
     if let Some(gaps) = doc.get("gaps").and_then(Value::as_array) {
@@ -126,8 +127,34 @@ pub(crate) fn populate_gaps(
     });
     for (number, (kind, subject, at, reason, body)) in rows.into_iter().enumerate() {
         let obj = body.as_object();
+        let gap_id = format!("{number:08}");
+        if let (Some(locs), Some(ev_ids)) = (
+            locations,
+            obj.and_then(|o| o.get("evidence_ids"))
+                .and_then(Value::as_array),
+        ) {
+            for (seq, ev_id) in ev_ids.iter().filter_map(Value::as_str).enumerate() {
+                let Some(loc) = locs.get(ev_id).and_then(Value::as_object) else {
+                    continue;
+                };
+                let (Some(path), Some(line)) = (
+                    loc.get("path").and_then(Value::as_str),
+                    loc.get("line").and_then(Value::as_i64),
+                ) else {
+                    continue;
+                };
+                out_locs.push(GapLocationRow {
+                    gap_id: gap_id.clone(),
+                    seq: i64::try_from(seq).unwrap_or(i64::MAX),
+                    path: path.to_owned(),
+                    line,
+                    end_line: loc.get("end_line").and_then(Value::as_i64),
+                    col: loc.get("column").and_then(Value::as_i64),
+                });
+            }
+        }
         out.push(GapRow {
-            id: format!("{number:08}"),
+            id: gap_id,
             kind,
             rule: obj.and_then(|o| opt_text(o.get("rule"))),
             subject,

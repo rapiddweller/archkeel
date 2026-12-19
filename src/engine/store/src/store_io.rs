@@ -338,7 +338,8 @@ fn insert_snapshot_meta(
     let kind_word = m.artifact_kind.as_str();
     let dirty = m.built_dirty.map(i64::from);
     let lims = i64::from(m.limitations_recorded);
-    let values: [&dyn ToSql; 16] = [
+    let sys_mode = i64::from(m.system_mode);
+    let values: [&dyn ToSql; 18] = [
         &CURRENT_STORE_FORMAT,
         &layer_word,
         &kind_word,
@@ -355,9 +356,11 @@ fn insert_snapshot_meta(
         &m.system_id,
         &m.system_name,
         &lims,
+        &m.config_path,
+        &sys_mode,
     ];
     tx.execute(
-        "INSERT INTO snapshot_meta VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, 1)",
+        "INSERT INTO snapshot_meta VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, 1)",
         values.as_slice(),
     )?;
     Ok(())

@@ -7,7 +7,7 @@
 use std::fmt::Write as _;
 
 /// Current persistent SQLite store format stored in `PRAGMA user_version`.
-pub const CURRENT_STORE_FORMAT: u32 = 25;
+pub const CURRENT_STORE_FORMAT: u32 = 26;
 /// SQLite page size for newly built persistent stores.
 pub const STORE_PAGE_SIZE: u64 = 4096;
 /// Lock file name serializing cold builds inside one repository cache directory.
@@ -91,6 +91,7 @@ const SNAPSHOT_META_COLS: &str = "format_version INTEGER NOT NULL, layer TEXT NO
     compiler_evidence_key TEXT, eval_build TEXT, root TEXT NOT NULL, contract_revision TEXT, \
     contract_digest TEXT, built_at_head TEXT, built_dirty INTEGER, system_id TEXT, \
     system_name TEXT, limitations_recorded INTEGER NOT NULL DEFAULT 0, \
+    config_path TEXT NOT NULL DEFAULT 'archkeel.toml', system_mode INTEGER NOT NULL DEFAULT 0, \
     complete INTEGER NOT NULL DEFAULT 0";
 
 const SOURCE_FILE_COLS: &str = "file_id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, \
@@ -112,7 +113,8 @@ const SLIM_RELATION_COLS: &str = "id TEXT PRIMARY KEY, source TEXT NOT NULL, tar
     body TEXT NOT NULL";
 
 const RELATION_EVIDENCE_COLS: &str = "relation_id TEXT NOT NULL, seq INTEGER NOT NULL, \
-    loc_id INTEGER NOT NULL, role TEXT, part TEXT; PRIMARY KEY (relation_id, seq); WITHOUT ROWID";
+    loc_id INTEGER NOT NULL, role TEXT, part TEXT, evidence_id TEXT; \
+    PRIMARY KEY (relation_id, seq); WITHOUT ROWID";
 
 /// Authoritative Base-layer tables (`<decision_key>.sqlite3`). No raw `frame` table exists.
 pub(crate) const BASE_TABLES: &[TableSpec] = &[
@@ -135,6 +137,9 @@ pub(crate) const BASE_TABLES: &[TableSpec] = &[
      cause TEXT, observed_binding TEXT, contract_declaration TEXT, at TEXT, body_json TEXT NOT NULL"),
     ("gap", "id TEXT PRIMARY KEY, kind TEXT NOT NULL, rule TEXT, subject TEXT NOT NULL, \
      reason TEXT NOT NULL, at TEXT, part TEXT, body_json TEXT NOT NULL"),
+    ("gap_location", "gap_id TEXT NOT NULL, seq INTEGER NOT NULL, path TEXT NOT NULL, \
+     line INTEGER NOT NULL, end_line INTEGER, col INTEGER; \
+     PRIMARY KEY (gap_id, seq); WITHOUT ROWID"),
     ("limitation", "seq INTEGER PRIMARY KEY, producer TEXT NOT NULL, cause TEXT NOT NULL, \
      producer_version TEXT NOT NULL, reason TEXT NOT NULL, code TEXT, file TEXT, line INTEGER, \
      col INTEGER, evidence_ids_json TEXT NOT NULL"),

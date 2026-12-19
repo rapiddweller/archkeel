@@ -39,7 +39,13 @@ pub(crate) fn populate_verdict_and_findings(
         extra_site_digests,
         site_paths,
     )?;
-    populate_gaps(doc, verif, locations, &mut tables.gap)?;
+    populate_gaps(
+        doc,
+        verif,
+        locations,
+        &mut tables.gap,
+        &mut tables.gap_location,
+    )?;
     populate_limitations(doc, &mut tables.limitation)?;
     populate_access_conformance(verif, locations, &mut tables.access_conformance, site_paths)?;
     Ok(())

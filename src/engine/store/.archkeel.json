@@ -51,6 +51,7 @@
         { "name": "rule_hold", "type": { "list": "RuleHoldRow" } },
         { "name": "violation", "type": { "list": "ViolationRow" } },
         { "name": "gap", "type": { "list": "GapRow" } },
+        { "name": "gap_location", "type": { "list": "GapLocationRow" } },
         { "name": "limitation", "type": { "list": "LimitationRow" } },
         { "name": "access_conformance", "type": { "list": "AccessConformanceRow" } },
         { "name": "verification_window", "type": { "list": "VerificationWindowRow" } },
@@ -219,6 +220,7 @@
       ]
     },
     { "kind": "opaque", "name": "RelationEvidenceRow", "binding": "native.archkeel_store:RelationEvidenceRow" },
+    { "kind": "opaque", "name": "GapLocationRow", "binding": "native.archkeel_store:GapLocationRow" },
     {
       "kind": "record",
       "name": "CodeStoreInput",
@@ -379,7 +381,9 @@
         { "name": "built_dirty", "type": { "optional": "bool" } },
         { "name": "system_id", "type": { "optional": "text" } },
         { "name": "system_name", "type": { "optional": "text" } },
-        { "name": "limitations_recorded", "type": "bool" }
+        { "name": "limitations_recorded", "type": "bool" },
+        { "name": "config_path", "type": "text" },
+        { "name": "system_mode", "type": "bool" }
       ]
     },
     {

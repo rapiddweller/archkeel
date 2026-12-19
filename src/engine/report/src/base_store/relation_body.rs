@@ -146,6 +146,7 @@ pub(crate) fn build_relation_with_evidence(
             loc_id: r.loc_id,
             role: r.role,
             part: r.part,
+            evidence_id: r.evidence_id,
         })
         .collect();
 

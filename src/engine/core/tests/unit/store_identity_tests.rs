@@ -276,6 +276,8 @@ fn condition_5_amended_commit_reuses_store_and_preserves_live_head_vs_built_at_h
                 system_id: None,
                 system_name: None,
                 limitations_recorded: true,
+                config_path: "archkeel.toml",
+                system_mode: false,
             },
             tables: &BaseTables::default(),
         },

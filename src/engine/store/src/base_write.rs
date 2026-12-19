@@ -164,6 +164,24 @@ fn write_findings_and_access(tx: &Transaction<'_>, tables: &BaseTables) -> Resul
     }
 
     let mut stmt = tx.prepare(
+        "INSERT INTO gap_location (gap_id, seq, path, line, end_line, col) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+    )?;
+    for row in &tables.gap_location {
+        stmt.execute(
+            [
+                &row.gap_id as &dyn ToSql,
+                &row.seq,
+                &row.path,
+                &row.line,
+                &row.end_line,
+                &row.col,
+            ]
+            .as_slice(),
+        )?;
+    }
+
+    let mut stmt = tx.prepare(
         "INSERT INTO limitation (seq, producer, cause, producer_version, reason, code, file, \
          line, col, evidence_ids_json) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
     )?;

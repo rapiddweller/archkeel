@@ -107,6 +107,10 @@ pub struct SnapshotMeta<'a> {
     pub system_name: Option<&'a str>,
     /// Whether all producers recorded limitations (`AD-4421`).
     pub limitations_recorded: bool,
+    /// Relative config file path requested for this snapshot (`#2913`).
+    pub config_path: &'a str,
+    /// Whether system-wide scanning mode was requested for this snapshot (`#2913`).
+    pub system_mode: bool,
 }
 
 /// Typed input payload for [`crate::write_base_store`].

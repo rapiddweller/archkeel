@@ -161,6 +161,8 @@ fn seed_base_store(
                 system_id: None,
                 system_name: None,
                 limitations_recorded: true,
+                config_path: "archkeel.toml",
+                system_mode: false,
             },
             tables: &BaseTables::default(),
         },

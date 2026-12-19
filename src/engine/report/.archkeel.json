@@ -625,6 +625,7 @@
         "DeclaredDocumentRow",
         "DeclaredLayersRow",
         "EngineeringObservationRow",
+        "GapLocationRow",
         "GapRow",
         "IndexedJsonRow",
         "LimitationRow",
