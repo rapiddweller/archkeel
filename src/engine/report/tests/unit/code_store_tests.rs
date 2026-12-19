@@ -354,6 +354,10 @@ fn check_open_call(base: Option<&str>, candidate: &str) {
     assert!(body["target_definition_id"].is_null());
     assert!(body.get("binding").is_none());
     if candidate == "TSDEF-2222222222222222" {
+        assert!(body["reason"]
+            .as_str()
+            .unwrap()
+            .starts_with("Base and Code identify different declarations"));
         assert_eq!(
             call.resolution,
             Some(archkeel_store::RelationResolution::Unknown)
@@ -362,7 +366,7 @@ fn check_open_call(base: Option<&str>, candidate: &str) {
     assert!(tables
         .code_navigation
         .iter()
-        .any(|r| r.declaration_id == candidate));
+        .any(|r| r.call_id == "TSCALL-1111111111111111" && r.declaration_id == candidate));
     assert_eq!(tables.code_coverage.unwrap().statically_resolved_calls, 2);
     let evidence: Vec<_> = tables
         .code_relation_evidence
