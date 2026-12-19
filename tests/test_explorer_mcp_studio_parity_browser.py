@@ -29,11 +29,9 @@ from archkeel.explorer.http import server as core_explorer_http
 from archkeel.explorer.publish import prepare as publisher
 from archkeel.explorer.query import projections as explorer_projections
 from archkeel.explorer.snapshot.store import (
-    SnapshotIdentity,
     open_snapshot,
     read_snapshot_context,
 )
-from store_fixture import populate, publish_snapshot
 
 
 def test_mcp_and_studio_identity_parity_and_fail_closed_counter_examples(
@@ -56,11 +54,18 @@ def test_mcp_and_studio_identity_parity_and_fail_closed_counter_examples(
                 project, binary, observed=discovery, system=system, lease=lease
             )
             with open_snapshot(path, identity) as db:
-                assert read_snapshot_context(db) == (config, discovery, system)
+                context = read_snapshot_context(db)
+                assert context is not None
+                assert context.identity == identity
+                assert (context.config_path, context.discovery, context.system_mode) == (
+                    config,
+                    discovery,
+                    system,
+                )
 
-            studio_probe = _probe_snapshot(path, root, binary)
-            mcp_probe = _probe_snapshot(path, root, binary, config=None)
-            mcp_same_cfg = _probe_snapshot(path, root, binary, config=config)
+            studio_probe = _probe_snapshot(path, root, binary, cached=True)
+            mcp_probe = _probe_snapshot(path, root, binary, config=None, cached=True)
+            mcp_same_cfg = _probe_snapshot(path, root, binary, config=config, cached=True)
             assert studio_probe is not None and studio_probe[0] == identity
             assert mcp_probe == studio_probe
             assert mcp_same_cfg == studio_probe
@@ -96,7 +101,7 @@ def test_mcp_and_studio_identity_parity_and_fail_closed_counter_examples(
         ("UPDATE snapshot_meta SET system_mode=2", "unknown"),
     ]
     with ExitStack() as lease:
-        base_snap, _ = publisher.prepare_snapshot(
+        base_snap, base_identity = publisher.prepare_snapshot(
             project, binary, observed=False, system=False, lease=lease
         )
         for idx, (sql, expected_freshness) in enumerate(tamper_cases):
@@ -116,19 +121,11 @@ def test_mcp_and_studio_identity_parity_and_fail_closed_counter_examples(
 
     # Corrupt/blank context columns fail closed (`read_snapshot_context` -> None).
     legacy = tmp_path / "legacy.sqlite3"
-    legacy_id = SnapshotIdentity("rev", "contract", "source")
-    publish_snapshot(
-        legacy,
-        legacy_id,
-        lambda db: populate(
-            db, {"version": 1, "components": [], "modules": [], "edges": []}, root
-        ),
-        "UNKNOWN",
-    )
+    shutil.copy2(base_snap, legacy)
     with sqlite3.connect(legacy) as db:
         db.execute("UPDATE snapshot_meta SET config_path=''")
         db.commit()
-    with open_snapshot(legacy, legacy_id) as db:
+    with open_snapshot(legacy, base_identity) as db:
         assert read_snapshot_context(db) is None
     assert _probe_snapshot(legacy, root, binary) is None
 

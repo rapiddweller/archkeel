@@ -62,6 +62,18 @@
   "types": [
     {
       "kind": "record",
+      "name": "SnapshotContext",
+      "binding": "archkeel.explorer.snapshot.store:SnapshotContext",
+      "fields": [
+        {"name": "config_path", "type": "text"},
+        {"name": "discovery", "type": "bool"},
+        {"name": "system_mode", "type": "bool"},
+        {"name": "identity", "type": "SnapshotIdentity"},
+        {"name": "code_key", "type": {"optional": "text"}}
+      ]
+    },
+    {
+      "kind": "record",
       "name": "SnapshotIdentity",
       "binding": "archkeel.explorer.snapshot.store:SnapshotIdentity",
       "fields": [

@@ -60,14 +60,17 @@
     },
     {
       "component": "shell-snapshot",
-      "rationale": "Read immutable snapshot metadata and leases; architect approved shell components, December 2026.",
+      "rationale": "Use the typed snapshot context and leases to check freshness. The architect approved these five members on 19 December 2026.",
       "decided_by": "agent",
       "through": [
         "snapshots.open_snapshot",
         "snapshots.read_snapshot_context",
         "snapshots.snapshot_lease"
       ],
-      "types": ["SnapshotIdentity"]
+      "types": ["SnapshotIdentity", "SnapshotContext"],
+      "uses": [
+        {"type": "SnapshotContext", "members": ["config_path", "discovery", "system_mode", "identity", "code_key"]}
+      ]
     }
   ]
 }

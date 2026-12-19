@@ -150,23 +150,47 @@ def open_code_store(
         yield connection
 
 
-def read_snapshot_context(db: sqlite3.Connection) -> tuple[str, bool, bool] | None:
-    """Read persisted `(config_path, discovery, system_mode)` from `snapshot_meta`."""
+@dataclass(frozen=True, slots=True)
+class SnapshotContext:
+    """Inputs and identity recorded by the Rust store for a freshness check."""
+
+    config_path: str
+    discovery: bool
+    system_mode: bool
+    identity: SnapshotIdentity
+    code_key: str | None
+
+
+def read_snapshot_context(db: sqlite3.Connection) -> SnapshotContext | None:
+    """Reject incomplete metadata before the publisher checks the live project."""
     row = db.execute(
-        "SELECT artifact_kind, config_path, system_mode FROM snapshot_meta WHERE complete=1"
+        "SELECT artifact_kind, config_path, system_mode, built_at_head, decision_key, "
+        "evidence_key, code_key FROM snapshot_meta WHERE complete=1"
     ).fetchone()
     if row is None:
         return None
-    kind, config_path, system_mode = row[0], row[1], row[2]
+    kind, config, system, head, decision, evidence, code_key = row
     if (
         kind not in ("verification", "discovery", "target")
-        or not isinstance(config_path, str)
-        or not config_path
-        or type(system_mode) is not int
-        or system_mode not in (0, 1)
+        or not isinstance(config, str)
+        or not config
+        or type(system) is not int
+        or system not in (0, 1)
+        or (head is not None and not isinstance(head, str))
+        or not isinstance(decision, str)
+        or not decision
+        or not isinstance(evidence, str)
+        or not evidence
+        or (code_key is not None and not isinstance(code_key, str))
     ):
         return None
-    return config_path, kind == "discovery", bool(system_mode)
+    return SnapshotContext(
+        config,
+        kind == "discovery",
+        bool(system),
+        SnapshotIdentity(head or "", decision, evidence),
+        code_key,
+    )
 
 
 def read_system_map(db: sqlite3.Connection) -> list[dict[str, object]] | None:

@@ -10,7 +10,7 @@ import os
 import sqlite3
 import time
 from collections.abc import Callable
-from contextlib import ExitStack, closing
+from contextlib import ExitStack
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -30,7 +30,10 @@ _STORE_RESPONSE_BYTES = 64 << 20
 _ALLOW_BUILD = "ARCHKEEL_ALLOW_BUILD"
 _ENABLED = "1"
 _monotonic: Callable[[], float] = time.monotonic
-_utc_now: Callable[[], datetime] = lambda: datetime.now(UTC)
+
+
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
 
 
 class Issue(TypedDict):
@@ -87,6 +90,8 @@ class CurrentStore:
 
 @dataclass(frozen=True, slots=True)
 class _CachedCheck:
+    base_state: StoreState
+    code_state: StoreState
     checked_mono: float
     checked_at: str
     evidence_key: str
@@ -97,7 +102,7 @@ class _CachedCheck:
     dirty: bool
 
 
-_CacheKey = tuple[Path, str, Path, bool, bool, bool]
+_CacheKey = tuple[Path, str, Path, bool, bool, bool, Path]
 _CACHE: dict[_CacheKey, _CachedCheck] = {}
 _CACHE_LOCK = Lock()
 
@@ -118,7 +123,9 @@ def _cache_root(root: Path) -> Path:
     return cache
 
 
-def _cache_key(project: ProjectRoot, binary: Path, discovery: bool, system: bool) -> _CacheKey:
+def _cache_key(
+    project: ProjectRoot, binary: Path, discovery: bool, system: bool, cache_root: Path
+) -> _CacheKey:
     allow_build = _build_allowed()
     return (
         project.path.resolve(),
@@ -127,6 +134,7 @@ def _cache_key(project: ProjectRoot, binary: Path, discovery: bool, system: bool
         discovery,
         system,
         allow_build,
+        cache_root.resolve(),
     )
 
 
@@ -138,25 +146,14 @@ def _call_check_identity(
     system: bool,
     cache_root: Path,
     cached: bool,
-    expected_evidence_key: str | None = None,
-    expected_decision_key: str | None = None,
-    expected_code_key: str | None = None,
 ) -> tuple[_CachedCheck, StoreState, StoreState]:
-    key = _cache_key(project, binary, discovery, system)
+    key = _cache_key(project, binary, discovery, system, cache_root)
     if cached:
         now = _monotonic()
         with _CACHE_LOCK:
             entry = _CACHE.get(key)
             if entry is not None and now - entry.checked_mono < _FRESHNESS_TTL_SECONDS:
-                base_ok = (
-                    expected_evidence_key is None or entry.evidence_key == expected_evidence_key
-                ) and (expected_decision_key is None or entry.decision_key == expected_decision_key)
-                code_ok = expected_code_key is None or entry.code_key == expected_code_key
-                return (
-                    entry,
-                    StoreState.FRESH if base_ok else StoreState.STALE,
-                    StoreState.FRESH if code_ok else StoreState.STALE,
-                )
+                return entry, entry.base_state, entry.code_state
     req: dict[str, object] = {
         "root": str(project.path.resolve()),
         "config": project.config,
@@ -166,12 +163,6 @@ def _call_check_identity(
         "discovery": discovery,
         "cache_root": str(cache_root),
     }
-    if expected_evidence_key is not None:
-        req["expected_evidence_key"] = expected_evidence_key
-    if expected_decision_key is not None:
-        req["expected_decision_key"] = expected_decision_key
-    if expected_code_key is not None:
-        req["expected_code_key"] = expected_code_key
     confirm(binary)
     stdout, code = exchange(
         str(binary),
@@ -183,7 +174,23 @@ def _call_check_identity(
         raise CoreError(f"archkeel-core check-identity failed ({code})")
     data = as_object(json.loads(stdout.decode()), "check-identity response")
     checked_at = _utc_iso()
+    base_probe = data.get("base_store")
+    code_probe = data.get("code_store")
+    base_status = base_probe.get("status") if isinstance(base_probe, dict) else "missing"
+    code_status = code_probe.get("status") if isinstance(code_probe, dict) else "missing"
+    base_state = (
+        StoreState.FRESH
+        if base_status == "hit"
+        else (StoreState.MISSING if base_status == "missing" else StoreState.STALE)
+    )
+    code_state = (
+        StoreState.FRESH
+        if code_status == "hit"
+        else (StoreState.MISSING if code_status == "missing" else StoreState.STALE)
+    )
     entry = _CachedCheck(
+        base_state=base_state,
+        code_state=code_state,
         checked_mono=_monotonic(),
         checked_at=checked_at,
         evidence_key=as_text(data["evidence_key"], "evidence_key"),
@@ -195,46 +202,7 @@ def _call_check_identity(
     )
     with _CACHE_LOCK:
         _CACHE[key] = entry
-    base_probe = data.get("base_store")
-    code_probe = data.get("code_store")
-    base_status = base_probe.get("status") if isinstance(base_probe, dict) else "missing"
-    code_status = code_probe.get("status") if isinstance(code_probe, dict) else "missing"
-    base_state = (
-        StoreState.FRESH
-        if base_status == "hit"
-        and data.get("matches_expected_evidence", True) is not False
-        and data.get("matches_expected_decision", True) is not False
-        else (StoreState.MISSING if base_status == "missing" else StoreState.STALE)
-    )
-    code_state = (
-        StoreState.FRESH
-        if code_status == "hit" and data.get("matches_expected_code", True) is not False
-        else (StoreState.MISSING if code_status == "missing" else StoreState.STALE)
-    )
     return entry, base_state, code_state
-
-
-def _read_store_meta(store_path: Path) -> tuple[str, str, str, str | None, str, str, bool, bool]:
-    with closing(
-        sqlite3.connect(store_path.resolve().as_uri() + "?mode=ro&immutable=1", uri=True)
-    ) as db:
-        row = db.execute(
-            "SELECT built_at_head, contract_revision, decision_key, evidence_key, "
-            "code_key, config_path, system_mode, artifact_kind "
-            "FROM snapshot_meta WHERE complete=1"
-        ).fetchone()
-    if row is None:
-        raise CoreError("incomplete Rust store snapshot")
-    return (
-        str(row[0] or ""),
-        str(row[1] or row[2]),
-        str(row[3]),
-        None if row[4] is None else str(row[4]),
-        str(row[2]),
-        str(row[5]),
-        bool(row[6]),
-        row[7] == "discovery",
-    )
 
 
 def publish_rust_store(
@@ -290,8 +258,11 @@ def publish_rust_store(
         lease.enter_context(snapshot_lease(base_path))
         if code_path is not None:
             lease.enter_context(snapshot_lease(code_path))
-    head, _, ev_key, _, dec_key, _, _, _ = _read_store_meta(base_path)
-    return base_path, code_path, SnapshotIdentity(head, dec_key, ev_key)
+    with open_snapshot(base_path) as db:
+        context = read_snapshot_context(db)
+    if context is None:
+        raise CoreError("incomplete Rust store snapshot")
+    return base_path, code_path, context.identity
 
 
 def current_store(
@@ -326,7 +297,6 @@ def current_store(
             and (code_state is not StoreState.FRESH or code_path is None or not code_path.is_file())
         )
     )
-    state = StoreState.FRESH
     if need_build:
         request: dict[str, object] = {
             "protocol": SCAN_PROTOCOL,
@@ -345,19 +315,9 @@ def current_store(
         base_path, code_path, _ = publish_rust_store(
             project.path, core, request, cache=store_cache, lease=lease, startup=startup
         )
-        state = StoreState.FRESH
+        # Publication changes the probed layers. Only the core can confirm the new state.
         with _CACHE_LOCK:
-            _CACHE[_cache_key(project, core, discovery, system)] = _CachedCheck(
-                checked_mono=_monotonic(),
-                checked_at=_utc_iso(),
-                evidence_key=entry.evidence_key,
-                decision_key=entry.decision_key,
-                code_key=entry.code_key,
-                repo_hash=entry.repo_hash,
-                git_head=entry.git_head,
-                dirty=entry.dirty,
-            )
-            entry = _CACHE[_cache_key(project, core, discovery, system)]
+            _CACHE.pop(_cache_key(project, core, discovery, system, store_cache), None)
     elif lease is not None:
         lease.enter_context(snapshot_lease(base_path))
         if code_path is not None:
@@ -371,7 +331,7 @@ def current_store(
         git_head=entry.git_head,
         dirty=entry.dirty,
         checked_at=entry.checked_at,
-        state=state,
+        state=StoreState.FRESH,
         config_path=project.config,
         system_mode=system,
         discovery=discovery,
@@ -392,40 +352,36 @@ def check_store_identity(
             context = read_snapshot_context(db)
             if context is None:
                 return None
-            meta = db.execute(
-                "SELECT evidence_key, decision_key, code_key FROM snapshot_meta WHERE complete=1"
-            ).fetchone()
-        if meta is None:
+        if config is not None and config != context.config_path:
             return None
-        recorded_config, discovery, system = context
-        if config is not None and config != recorded_config:
-            return None
-        project = ProjectRoot.of(root, recorded_config)
+        project = ProjectRoot.of(root, context.config_path)
         core = binary or locate_core()
         cache_root = _cache_root(root)
         entry, base_state, _ = _call_check_identity(
             project,
             core,
-            discovery=discovery,
-            system=system,
+            discovery=context.discovery,
+            system=context.system_mode,
             cache_root=cache_root,
             cached=cached,
-            expected_evidence_key=str(meta[0]),
-            expected_decision_key=str(meta[1]),
         )
+        if base_state is StoreState.FRESH and context.identity != SnapshotIdentity(
+            entry.git_head, entry.decision_key, entry.evidence_key
+        ):
+            base_state = StoreState.STALE
         return CurrentStore(
             base_path=snapshot,
             code_path=None,
             evidence_key=entry.evidence_key,
             decision_key=entry.decision_key,
-            code_key=None if meta[2] is None else str(meta[2]),
+            code_key=context.code_key,
             git_head=entry.git_head,
             dirty=entry.dirty,
             checked_at=entry.checked_at,
             state=base_state,
-            config_path=recorded_config,
-            system_mode=system,
-            discovery=discovery,
+            config_path=context.config_path,
+            system_mode=context.system_mode,
+            discovery=context.discovery,
         )
     except (CoreError, OSError, ValueError, sqlite3.Error):
         return None

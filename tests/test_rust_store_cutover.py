@@ -243,3 +243,29 @@ def test_discovery_store_emits_store_layers_and_freshness(
     stale_id = type(store.identity())("other-head", "0" * 64, "1" * 64)
     stale = query(store.base_path, httpx, "limitations", {"limit": 5}, current=stale_id)
     assert stale["freshness"] == "stale"
+
+
+def test_cached_probe_preserves_missing_layers_and_cache_root(tmp_path: Path) -> None:
+    from archkeel.explorer.publish import current_store
+
+    root = Path(__file__).resolve().parents[1] / "fixtures" / "H-typescript"
+    binary = locate_core()
+    project = ProjectRoot.of(root, None)
+    cache = tmp_path / "stores"
+    missing = current_store.StoreState.MISSING
+    fresh = current_store.StoreState.FRESH
+
+    def probe(
+        directory: Path, cached: bool
+    ) -> tuple[current_store.StoreState, current_store.StoreState]:
+        _, base, code = current_store._call_check_identity(
+            project, binary, discovery=False, system=False, cache_root=directory, cached=cached
+        )
+        return base, code
+
+    assert probe(cache, False) == (missing, missing)
+    assert probe(cache, True) == (missing, missing)
+    current_store.current_store(project, binary, discovery=False, cache=cache, cached=True)
+    assert probe(cache, True) == (fresh, missing)
+    assert probe(cache, True) == (fresh, missing)
+    assert probe(tmp_path / "empty", True) == (missing, missing)

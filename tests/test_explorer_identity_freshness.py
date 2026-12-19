@@ -16,6 +16,8 @@ from typing import Any
 
 import pytest
 from corpus_support import commit_tree
+from store_fixture import apply_frame_overrides, init_base_schema
+from test_explorer_mcp_workflow import _make_live_repo
 
 from archkeel.cli import core_explorer
 from archkeel.cli.core_arguments import Options, OutputMode
@@ -27,26 +29,29 @@ from archkeel.explorer.http import server as core_explorer_http
 from archkeel.explorer.mcp import server as explorer_mcp
 from archkeel.explorer.publish import current_store
 from archkeel.explorer.publish import prepare as publisher
-from archkeel.explorer.query import dispatch as explorer_queries
 from archkeel.explorer.query.dispatch import query
+from archkeel.explorer.records import locations
 from archkeel.explorer.snapshot.store import (
     SnapshotIdentity,
     open_snapshot,
 )
 from archkeel.explorer.verification import verdict as explorer_verdict
-from store_fixture import apply_frame_overrides, init_base_schema
 
 
 def _init_repo(tmp_path: Path) -> tuple[Path, Path]:
     root = tmp_path / "repo"
     (root / "src").mkdir(parents=True)
-    (root / "alt").mkdir(parents=True)
-    (root / "archkeel.toml").write_text("[scan]\nlanguage = 'python'\n", encoding="utf-8")
-    (root / "alt" / "archkeel.toml").write_text("[scan]\nlanguage = 'python'\n", encoding="utf-8")
-    (root / ".archkeel.json").write_text(
-        json.dumps({"schema": "archkeel-contract-6", "id": "app", "responsibilities": ["Demo"]}),
-        encoding="utf-8",
-    )
+    (root / "alt/src").mkdir(parents=True)
+    (root / "alt/src/example.py").write_text("value = 1\n", encoding="utf-8")
+    for folder, name in [(root, "app"), (root / "alt", "alt")]:
+        (folder / "archkeel.toml").write_text(
+            f"[scan]\nlanguage = 'python'\nroots = ['src']\nnamespace = '{name}'\n",
+            encoding="utf-8",
+        )
+        (folder / ".archkeel.json").write_text(
+            json.dumps({"schema": "archkeel-contract-6", "id": name, "responsibilities": ["Demo"]}),
+            encoding="utf-8",
+        )
     (root / "src" / "a.py").write_text("import src.b\nvalue = 1\n", encoding="utf-8")
     (root / "src" / "b.py").write_text("value = 2\n", encoding="utf-8")
     commit_tree(root)
@@ -239,19 +244,21 @@ def _mcp_tools(
 
 
 def _probe_snapshot(
-    path: Path, root: Path, binary: Path, *, config: str | None = None
+    path: Path, root: Path, binary: Path, *, config: str | None = None, cached: bool = False
 ) -> tuple[SnapshotIdentity, str | None] | None:
-    store = current_store.check_store_identity(path, root, binary, config=config)
+    store = current_store.check_store_identity(path, root, binary, config=config, cached=cached)
     return None if store is None else (store.identity(), store.checked_at)
 
 
 @pytest.mark.usefixtures("studio_assets")
-def test_startup_fingerprints_twice_and_populate_reuses_file_digests(
+def test_startup_checks_identity_once_and_preserves_rust_file_digests(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Startup builds via Rust store with 0 Python `source_path` reads and preserves file digests."""
+    """Startup preserves Rust file digests without reading source files in Python."""
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    root, binary = _init_repo(tmp_path)
+    root = tmp_path / "repo"
+    _make_live_repo(root, violated=False)
+    binary = locate_core()
     project = ProjectRoot.of(root, None)
 
     check_calls = 0
@@ -262,12 +269,12 @@ def test_startup_fingerprints_twice_and_populate_reuses_file_digests(
         check_calls += 1
         return real_check(*args, **kwargs)
 
-    populate_disk_reads = 0
-    real_source_path = explorer_queries.source_path
+    source_reads = 0
+    real_source_path = locations.source_path
 
     def spy_source_path(*args: Any, **kwargs: Any) -> Path:
-        nonlocal populate_disk_reads
-        populate_disk_reads += 1
+        nonlocal source_reads
+        source_reads += 1
         return real_source_path(*args, **kwargs)
 
     captured_confirm: list[Callable[[], None] | None] = []
@@ -278,7 +285,7 @@ def test_startup_fingerprints_twice_and_populate_reuses_file_digests(
         captured_snapshot.append(server.snapshot)
 
     monkeypatch.setattr(current_store, "_call_check_identity", spy_check)
-    monkeypatch.setattr(explorer_queries, "source_path", spy_source_path)
+    monkeypatch.setattr(locations, "source_path", spy_source_path)
     monkeypatch.setattr(core_explorer_http._ExplorerServer, "serve_forever", stop_immediately)
 
     code = core_explorer.launch(
@@ -291,19 +298,21 @@ def test_startup_fingerprints_twice_and_populate_reuses_file_digests(
     )
     assert code == 0
     assert check_calls == 1
-    assert populate_disk_reads == 0, f"expected 0 populate disk hashes, got {populate_disk_reads}"
+    assert source_reads == 0, f"expected 0 source reads, got {source_reads}"
 
     # The source_file table keeps the SHA-256 digest from the Rust scan inventory.
-    expected_sha = hashlib.sha256((root / "src" / "a.py").read_bytes()).hexdigest()
+    expected_sha = hashlib.sha256((root / "src/app/a/__init__.py").read_bytes()).hexdigest()
     with open_snapshot(captured_snapshot[0]) as db:
-        stored = db.execute("SELECT digest FROM source_file WHERE path='src/a.py'").fetchone()
+        stored = db.execute(
+            "SELECT digest FROM source_file WHERE path='src/app/a/__init__.py'"
+        ).fetchone()
         assert stored is not None and stored["digest"] == expected_sha
 
     # Mutation gate (`confirm_snapshot`) remains intact and rejects post-scan file edits.
     confirm = captured_confirm[0]
     assert confirm is not None
     confirm()
-    (root / "src" / "a.py").write_text("value = 999\n", encoding="utf-8")
+    (root / "src/app/a/__init__.py").write_text("value = 999\n", encoding="utf-8")
     with pytest.raises(CoreError, match="changed after the Explorer scan"):
         confirm()
 
@@ -314,13 +323,13 @@ def test_query_freshness_reuses_fingerprint_digests_without_same_input_disk_read
 ) -> None:
     """Freshness checks via HTTP and MCP do 0 `_same_input` disk reads while keys match."""
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    root, binary = _init_repo(tmp_path)
-    (root / "src" / "a.py").write_text("value = 1\n", encoding="utf-8")
-    commit_tree(root)
+    root = tmp_path / "repo"
+    _make_live_repo(root, violated=False)
+    binary = locate_core()
     project = ProjectRoot.of(root, None)
 
     with ExitStack() as lease:
-        path, identity = publisher.prepare_snapshot(
+        path, _ = publisher.prepare_snapshot(
             project,
             binary,
             observed=False,
@@ -370,11 +379,11 @@ def test_query_freshness_reuses_fingerprint_digests_without_same_input_disk_read
         assert same_input_calls == 0
 
         # Mutate a source file: freshness flips to stale/historical and identifies changed input.
-        (root / "src" / "a.py").write_text("value = 42\n", encoding="utf-8")
+        (root / "src/app/a/__init__.py").write_text("value = 42\n", encoding="utf-8")
         stale_verdict = tools["verdict"]()
         stale_verification = tools["verification"]()
         assert stale_verdict["freshness"] == "stale"
-        assert "src/a.py" in stale_verdict["changed_inputs"]
+        assert "src/app/a/__init__.py" in stale_verdict["changed_inputs"]
         assert stale_verification["kind"] == "historical"
         assert tools["verify"]()["exit_code"] == 2
         assert same_input_calls >= 1
@@ -463,9 +472,7 @@ def test_verification_projection_cache_key_includes_device_and_inode(
     def make_db(target: Path, status: str) -> None:
         with sqlite3.connect(target) as db:
             init_base_schema(db)
-            apply_frame_overrides(
-                db, {"verification": {"status": status}, "rule_rationales": {}}
-            )
+            apply_frame_overrides(db, {"verification": {"status": status}, "rule_rationales": {}})
 
     first = tmp_path / "snap.sqlite3"
     second = tmp_path / "snap-replacement.sqlite3"
