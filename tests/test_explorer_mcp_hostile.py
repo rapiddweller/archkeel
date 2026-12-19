@@ -4,6 +4,7 @@
 """Hostile requests to the Explorer MCP tools (#1001): a typed error, never a crash or a leak."""
 
 import asyncio
+import hashlib
 import importlib
 import json
 import os
@@ -15,13 +16,16 @@ from typing import Any
 
 import pytest
 from core_support import release_core  # noqa: F401
-from store_fixture import populate, publish_snapshot
+from mcp_support import _git
+from test_explorer_mcp_workflow import _make_live_repo
 
 from archkeel.cli.core_only import run
+from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.explorer.mcp import server as explorer_mcp
 from archkeel.explorer.mcp.session import _ActiveSession
+from archkeel.explorer.publish.current_store import current_store
 from archkeel.explorer.query.dispatch import query
-from archkeel.explorer.snapshot.store import SnapshotIdentity
+from archkeel.explorer.records.locations import location_reference
 from archkeel.explorer.stories.library import list_stories, read_story, save_story
 
 SECRET = "TOP-SECRET-OUTSIDE-THE-ROOT"
@@ -29,40 +33,48 @@ BAD_PATHS = ["../outside.py", "/etc/hosts", "link/secret.py", "a.py/../../outsid
 
 
 @pytest.fixture
-def scan(tmp_path: Path) -> tuple[Path, Path, dict[str, str]]:
+def scan(tmp_path: Path, release_core: Path) -> tuple[Path, Path, dict[str, str]]:  # noqa: F811
     """A snapshot whose evidence names files inside the root and four ways out of it."""
     root = tmp_path / "repo"
-    root.mkdir()
+    _make_live_repo(root, violated=False)
     (root / "a.py").write_text("import b\n")
     (tmp_path / "outside.py").write_text(SECRET + "\n")
     outside = tmp_path / "elsewhere"
     outside.mkdir()
     (outside / "secret.py").write_text(SECRET + "\n")
     os.symlink(outside, root / "link")
-    evidence = [{"path": "a.py", "line": 1}] + [{"path": name, "line": 1} for name in BAD_PATHS]
-    topology = {
-        "version": 1,
-        "complete": True,
-        "truncated": False,
-        "gaps": [],
-        "components": [],
-        "modules": [{"name": name, "component": None, "path": "a.py"} for name in ("a", "b")],
-        "edges": [
-            {
-                "id": "edge",
-                "source": "a",
-                "target": "b",
-                "resolution": "resolved",
-                "evidence": evidence,
-            }
-        ],
-    }
-
-    def write(db: sqlite3.Connection) -> None:
-        populate(db, topology, root)
-
-    path = tmp_path / "cache" / "sample.sqlite"
-    publish_snapshot(path, SnapshotIdentity("rev", "contract", "tree"), write, "complete")
+    _git(root, "add", "a.py")
+    _git(root, "commit", "-qm", "add source")
+    path = current_store(
+        ProjectRoot.of(root, None), release_core, discovery=False, cache=tmp_path / "cache"
+    ).base_path
+    with sqlite3.connect(path) as db:
+        for name in ("a", "b"):
+            db.execute(
+                "INSERT OR REPLACE INTO element(id,name,kind,parent,body) "
+                "VALUES (?,?,'module','system','{}')",
+                (f"module:{name}", name),
+            )
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,resolution,edge_id,body) "
+            "VALUES ('relation:module_import:edge','module:a','module:b',"
+            "'import','resolved','edge','{}')"
+        )
+        for index, name in enumerate(["a.py", *BAD_PATHS]):
+            ref = location_reference(name, 1)
+            digest = hashlib.sha256(b"import b\n").hexdigest() if index == 0 else None
+            file_id = 10000 + index
+            db.execute(
+                "INSERT INTO source_file(file_id,path,digest) VALUES (?,?,?)",
+                (file_id, name, digest),
+            )
+            db.execute(
+                "INSERT INTO location VALUES (?,?,?,?,?,?)", (file_id, ref, file_id, 1, None, None)
+            )
+            db.execute(
+                "INSERT INTO relation_evidence VALUES (?,?,?,?,?,?)",
+                ("relation:module_import:edge", index, file_id, None, None, None),
+            )
     answer: Any = query(path, root, "evidence", {"relation": "relation:module_import:edge"})
     references = {item["path"]: item["reference"] for item in answer["items"]}
     return path, root, references

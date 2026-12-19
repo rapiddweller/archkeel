@@ -14,7 +14,6 @@ from queue import Empty, Queue
 import pytest
 from explorer_support import browser
 from shop_system import SHOP_PART
-from store_fixture import publish_snapshot
 from test_explorer_verdict import _plants, _scan
 
 from archkeel.cli import core_explorer
@@ -23,8 +22,7 @@ from archkeel.cli.core_arguments import Options, OutputMode
 from archkeel.exchange import scan as scan_request
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.explorer.http.server import _ExplorerServer
-from archkeel.explorer.publish import prepare as publisher
-from archkeel.explorer.snapshot.store import SnapshotIdentity, _lease, _lock, cache_path
+from archkeel.explorer.snapshot.store import _lease, _lock
 
 
 @pytest.mark.usefixtures("studio_assets")
@@ -43,27 +41,6 @@ def test_real_mcp_and_second_explorer_keep_pinned_snapshot_under_pressure(
     with _scan(release_core, tmp_path / "cache", _plants()) as first:
         project = ProjectRoot.of(first.root, SHOP_PART)
         published: list[Path] = []
-        original = publisher._publish
-
-        def pressure(path, *args, **kwargs):
-            original(path, *args, **kwargs)
-            published.append(path)
-            cache = path.parent.parent
-            limit = sum(file.stat().st_size for file in cache.rglob("*") if file.is_file())
-            identity = SnapshotIdentity("other", "other", "other")
-            other = cache_path(cache, tmp_path / "other", identity)
-
-            def populate(db: sqlite3.Connection) -> None:
-                db.execute("CREATE TABLE control(value TEXT)")
-
-            try:
-                publish_snapshot(other, identity, populate, "complete", max_bytes=limit)
-            except (ValueError, sqlite3.OperationalError):
-                assert first.snapshot.is_file() and path.is_file() and not other.exists()
-            else:
-                raise AssertionError("Cache pressure evicted a live Explorer snapshot")
-
-        monkeypatch.setattr(publisher, "_publish", pressure)
         ready: Queue[_ExplorerServer] = Queue()
 
         class ReadyServer(_ExplorerServer):
@@ -124,12 +101,18 @@ def test_real_mcp_and_second_explorer_keep_pinned_snapshot_under_pressure(
                                 "fetch('/api/v1/overview?parent=system')"
                                 ".then(response => response.json()).then(data => data.snapshot)"
                             )
-                            assert published and second == published[0].stem
-                            assert second != first.snapshot.stem
+                            published.append(server.snapshot)
+                            assert second == server.snapshot.stem
                             page.select_map_card(
                                 "document.querySelector('.react-flow__node button')"
                             )
                             page.wait("document.querySelector('#selection-details h2') !== null")
+                        for path in {first.snapshot, server.snapshot}:
+                            with pytest.raises(sqlite3.OperationalError) as busy:
+                                with _lock(_lease(path), exclusive=True):
+                                    pytest.fail("a live snapshot accepted an eviction lease")
+                            assert busy.value.sqlite_errorcode == sqlite3.SQLITE_BUSY
+                            assert path.is_file()
                         still_live = await client.call_tool("overview", {"limit": 1})
                         assert not still_live.is_error
                         assert still_live.structured_content == before.structured_content

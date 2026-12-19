@@ -18,14 +18,14 @@ from typing import Any
 
 import pytest
 from mcp_support import wait_for_snapshot
-from store_fixture import apply_frame_overrides, populate, publish_snapshot
 
 from archkeel.exchange import core_binary
+from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.explorer.mcp import server as explorer_mcp
 from archkeel.explorer.mcp.session import _ActiveSession
+from archkeel.explorer.publish.current_store import current_store
 from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.records.pages import ANSWER_BYTES
-from archkeel.explorer.snapshot.store import SnapshotIdentity
 
 
 class _ToolRegistry:
@@ -364,9 +364,11 @@ def test_rescan_refusal_for_pinned_snapshot_and_busy_lock(tmp_path: Path) -> Non
     assert busy["outcome"] == "busy" and busy["authorized"] is False
 
 
-def test_windows_query_bounds_locations_and_scoped_coverage(tmp_path: Path) -> None:
+def test_windows_query_bounds_locations_and_scoped_coverage(
+    tmp_path: Path, release_core: Path
+) -> None:
     root = tmp_path / "repo"
-    root.mkdir()
+    _make_live_repo(root, violated=False)
     locations = {
         f"LOC-{index:05d}": {"path": f"src/mod_{index % 50}.py", "line": index + 1}
         for index in range(3000)
@@ -408,22 +410,59 @@ def test_windows_query_bounds_locations_and_scoped_coverage(tmp_path: Path) -> N
         "premises": {"approvals": [{"id": f"P-{i}", "note": "n" * 100} for i in range(100)]},
         "rust_indirect_calls": None,
     }
-    topology = {
-        "version": 1,
-        "complete": True,
-        "truncated": False,
-        "gaps": [],
-        "components": [],
-        "modules": [],
-        "edges": [],
-    }
-
-    def build(db: sqlite3.Connection) -> None:
-        populate(db, topology, root)
-        apply_frame_overrides(db, huge_frame)
-
-    snap = tmp_path / "huge-windows.sqlite3"
-    publish_snapshot(snap, SnapshotIdentity("rev", "contract", "src"), build, "complete")
+    snap = current_store(
+        ProjectRoot.of(root, None), release_core, discovery=False, cache=tmp_path / "cache"
+    ).base_path
+    with sqlite3.connect(snap) as db:
+        db.execute("DELETE FROM verification_window")
+        db.execute("DELETE FROM coverage_part")
+        db.execute("DELETE FROM collection_gap")
+        for index, window in enumerate(windows):
+            file_id = 10000 + index
+            path = locations[window["evidence"][0]]["path"]
+            ref = window["evidence"][0]
+            db.execute(
+                "INSERT OR IGNORE INTO source_file(file_id,path) VALUES (?,?)", (file_id, path)
+            )
+            file_id = db.execute(
+                "SELECT file_id FROM source_file WHERE path=?", (path,)
+            ).fetchone()[0]
+            db.execute(
+                "INSERT INTO location VALUES (?,?,?,?,?,?)",
+                (10000 + index, ref, file_id, index + 1, None, None),
+            )
+            db.execute(
+                "INSERT INTO verification_window VALUES (?,?,?,?,?,?,?,?,?)",
+                (
+                    "WINDOWS-ACCEPTED",
+                    window["id"],
+                    "",
+                    "assigned",
+                    "core",
+                    path,
+                    window["line"],
+                    0,
+                    json.dumps(window),
+                ),
+            )
+        coverage = huge_frame["coverage"][0]
+        db.execute(
+            "INSERT INTO coverage_part(part,source_digest,selected_files_json,"
+            "inputs_count,gap_ids_json) "
+            "VALUES (?,?,?,?,?)",
+            (
+                "core",
+                coverage["source_digest"],
+                json.dumps(coverage["selected_files"]),
+                len(coverage["inputs"]),
+                json.dumps(coverage["gap_ids"]),
+            ),
+        )
+        for index, gap in enumerate(huge_frame["collection_gaps"]):
+            db.execute(
+                "INSERT INTO collection_gap VALUES (?,?,?,?,?,?,?)",
+                (index, gap["id"], None, gap["kind"], gap["reason"], "[]", json.dumps(gap)),
+            )
 
     page1 = query(snap, root, "windows", {"limit": 80})
     encoded = json.dumps(page1).encode()
@@ -453,6 +492,9 @@ def test_windows_query_bounds_locations_and_scoped_coverage(tmp_path: Path) -> N
     ids1 = {item["window"]["id"] for item in page1["items"]}
     ids2 = {item["window"]["id"] for item in page2["items"]}
     assert ids2 and ids1.isdisjoint(ids2)
+    assert page2["scoped_coverage"][0]["gap_ids"] == [
+        item["window"]["id"] for item in page2["items"]
+    ]
 
 
 def test_mcp_cli_system_flag_and_mutual_exclusions(

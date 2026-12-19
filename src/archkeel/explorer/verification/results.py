@@ -169,9 +169,9 @@ def read_verification(
     return bounded(candidate)
 
 
-def _compact_scoped_coverage(db: sqlite3.Connection) -> list[Row]:
+def _compact_scoped_coverage(db: sqlite3.Connection) -> list[tuple[Row, list[str]]]:
     """Summarize scoped coverage directly from `coverage_part`."""
-    entries: list[Row] = []
+    entries: list[tuple[Row, list[str]]] = []
     for (
         part,
         source_digest,
@@ -197,10 +197,9 @@ def _compact_scoped_coverage(db: sqlite3.Connection) -> list[Row]:
             },
             "selected_files_count": int(selected_count or 0),
             "inputs_count": int(inputs_count or 0),
-            "gap_ids": gap_ids[:25],
             "gap_count": len(gap_ids),
         }
-        entries.append(summary)
+        entries.append((summary, gap_ids))
     return entries
 
 
@@ -341,7 +340,11 @@ def read_windows(
                 "items": page_items,
                 "options": PAGE_GUIDANCE,
                 "locations": page_locations,
-                "scoped_coverage": scoped_coverage,
+                "scoped_coverage": [
+                    summary
+                    | {"gap_ids": [gid for gid in ids if gid in page_ids] if page_ids else ids[:25]}
+                    for summary, ids in scoped_coverage
+                ],
                 "collection_gaps": page_gaps,
                 "collection_gaps_total": len(all_gaps),
                 "premises": _bound_aux(premises_by_rule or None, page_ids, ANSWER_BYTES // 4),
@@ -355,7 +358,7 @@ def read_windows(
             | freshness
         )
 
-    return fit_page(build_page, len(candidates))
+    return bounded(fit_page(build_page, len(candidates)))
 
 
 def grouped_findings(

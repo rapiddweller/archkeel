@@ -226,9 +226,7 @@ def test_component_language_summary_keeps_mixed_and_unknown_descendants(
     tmp_path: Path, native_schema: str
 ) -> None:
     snapshot = tmp_path / "languages.sqlite"
-    mixed = json.dumps(
-        {"language": None, "languages": ["python", "rust", "typescript"], "language_unknown": True}
-    )
+    mixed = json.dumps({"languages": ["python", "rust", "typescript"], "language_unknown": True})
     with sqlite3.connect(snapshot) as db:
         _new_studio_store(db, native_schema, tmp_path, verified=True)
         db.executemany(

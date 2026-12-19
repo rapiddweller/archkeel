@@ -274,8 +274,9 @@ def query(
                 "module": containing_module(db, text_arg(args, "parent")),
             }
         if op is _Operation.WINDOWS:
-            answer = read_windows(db, root, args, result, path.stem, current, digests)
-            return _checked(answer, checked_at)
+            if checked_at is not None:
+                result["freshness_checked_at"] = checked_at
+            return read_windows(db, root, args, result, path.stem, current, digests)
         if op is _Operation.MAP:
             parent = text_arg(args, "parent", _SYSTEM_SCOPE[0])
             view = text_arg(args, "view", _SYSTEM_SCOPE[1])
