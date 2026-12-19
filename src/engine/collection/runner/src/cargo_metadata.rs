@@ -55,7 +55,6 @@ pub(crate) struct CachedMetadata {
 pub(crate) struct CargoMetadata {
     #[cfg(test)]
     override_cmd: Option<(PathBuf, Vec<String>)>,
-    cargo_version: Option<String>,
     answers: BTreeMap<PathBuf, Result<CachedMetadata, CargoMetadataError>>,
 }
 
@@ -72,7 +71,6 @@ impl CargoMetadata {
             .unwrap_or_default();
         Self {
             override_cmd: channel.map(|_| (rustup.to_owned(), prefix)),
-            cargo_version: None,
             answers: BTreeMap::new(),
         }
     }
@@ -154,14 +152,26 @@ impl CargoMetadata {
             .filter_map(|ws| ws.rel_dir.clone())
             .collect();
         let lock_files = cargo_config::lock_files(root, &lock_roots);
-        let cargo_version = self.cargo_version.get_or_insert_with(cargo_version).clone();
+        let cargo_ver = self.active_cargo_version();
         CargoMetadataState::Available(CargoMetadataSnapshot {
-            cargo_version: Some(cargo_version),
+            cargo_version: Some(cargo_ver),
             workspaces,
             unread_configs,
             overrides,
             lock_files,
         })
+    }
+
+    fn active_cargo_version(&self) -> String {
+        #[cfg(test)]
+        if let Some((bin, _)) = &self.override_cmd {
+            return private_temp_dir()
+                .map(|temp| cargo_version_string(bin.as_os_str(), temp.path()))
+                .unwrap_or_else(|_| {
+                    "cargo --version unavailable: private temp dir failed".to_owned()
+                });
+        }
+        cargo_version()
     }
 }
 
@@ -221,12 +231,42 @@ fn sealed_cargo_cmd(cargo_bin: &std::ffi::OsStr, cwd: &Path) -> Command {
     cmd
 }
 
+type CargoEnvKey = (
+    Option<std::ffi::OsString>,
+    Option<std::ffi::OsString>,
+    Option<std::ffi::OsString>,
+);
+
+fn cargo_env_key() -> CargoEnvKey {
+    (
+        std::env::var_os("PATH"),
+        std::env::var_os("RUSTUP_HOME"),
+        std::env::var_os("CARGO_HOME"),
+    )
+}
+
 /// Version reported by `cargo --version` in a process-private empty directory.
+///
+/// Memoized per `(PATH, RUSTUP_HOME, CARGO_HOME)` so a scan spawns `cargo --version` at most once
+/// while still observing environment overrides in tests.
 pub(crate) fn cargo_version() -> String {
+    static CACHE: std::sync::OnceLock<std::sync::Mutex<BTreeMap<CargoEnvKey, String>>> =
+        std::sync::OnceLock::new();
+    let key = cargo_env_key();
+    let cache = CACHE.get_or_init(Default::default);
+    if let Ok(guard) = cache.lock() {
+        if let Some(version) = guard.get(&key) {
+            return version.clone();
+        }
+    }
     let Ok(temp) = private_temp_dir() else {
         return "cargo --version unavailable: private temp dir failed".to_owned();
     };
-    cargo_version_string(std::ffi::OsStr::new("cargo"), temp.path())
+    let version = cargo_version_string(std::ffi::OsStr::new("cargo"), temp.path());
+    if let Ok(mut guard) = cache.lock() {
+        guard.insert(key, version.clone());
+    }
+    version
 }
 
 // Keep every `Caused by:` line after the first error line: Cargo places the failing dependency
@@ -313,7 +353,11 @@ fn query_manifest_cmd(
     if !out.status.success() {
         let stderr = String::from_utf8_lossy(&out.stderr);
         let detail = format_cargo_stderr(&stderr);
-        let version = cargo_version_string(cargo_bin, temp.path());
+        let version = if cargo_bin == std::ffi::OsStr::new("cargo") && prefix_args.is_empty() {
+            cargo_version()
+        } else {
+            cargo_version_string(cargo_bin, temp.path())
+        };
         return Err(CargoMetadataError {
             cause: format!(
                 "cargo metadata of {} failed ({version}): {detail}",

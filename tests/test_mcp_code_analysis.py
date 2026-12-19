@@ -5,6 +5,7 @@
 
 import asyncio
 import json
+import re
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
@@ -445,7 +446,7 @@ def test_cargo_metadata_refusal_gives_unknown_gap_not_scan_refusal(
         gaps = found["coverage"]["collection_gaps"]
         assert gaps, found
         assert any(
-            "cargo " in g["reason"]
+            re.search(r"\(cargo \d+\.", g["reason"])
             and "failed to parse manifest" in g["reason"]
             and "dev_dependencies" in g["reason"]
             for g in gaps

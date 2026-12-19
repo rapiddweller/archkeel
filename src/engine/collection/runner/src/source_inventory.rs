@@ -31,7 +31,8 @@ pub struct SourceInventory {
     pub git_head: String,
     /// Live Git working-tree dirty state.
     pub dirty: bool,
-    /// SHA-256 over sorted `(path, state_or_digest)` excluding `.archkeel.json` nodes.
+    /// SHA-256 over sorted `(path, state_or_digest)` excluding `.archkeel.json` nodes;
+    /// repositories with `Cargo.toml` also hash `cargo --version`.
     pub digest: String,
     /// Number of source entries hashed in `digest`.
     pub file_count: usize,
