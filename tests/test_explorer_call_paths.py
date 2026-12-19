@@ -5,10 +5,8 @@
 
 import json
 import sqlite3
-from pathlib import Path
 
 import pytest
-from store_fixture import populate
 
 from archkeel.explorer.source.call_paths import (
     ChangedLines,
@@ -19,45 +17,36 @@ from archkeel.explorer.source.call_paths import (
 from archkeel.explorer.source.impact_git import EmptyHunk, FileChange
 
 
-def _part(part, own, target):
-    return {
-        "part": part,
-        "language": "python",
-        "files": [],
-        "symbols": [
-            {
-                "kind": "function",
-                "id": name,
-                "module": "app",
-                "qualified_name": f"app.{name}",
-                "evidence_ids": [name],
-                "is_test": name == "test",
-            }
-            for name in (own, target)
-        ],
-        "calls": [
-            {
-                "id": "cycle" + name,
-                "source_definition_id": name,
-                "target_definition_id": other,
-                "status": "resolved",
-                "expression": other,
-                "targets": [other],
-                "evidence_ids": ["site"],
-            }
-            for name, other in ((own, target), (target, own))
-        ],
-    }
+def _cycles(schemas, pairs, missing=""):
+    db = _call_db(schemas)
+    for index, name in enumerate(("site", "launch", "import"), 1):
+        if name != missing:
+            _location(db, index, name)
+    for index, (part, own, target) in enumerate(pairs):
+        for offset, (name, other) in enumerate(((own, target), (target, own))):
+            loc = 4 + 2 * index + offset
+            if name != missing:
+                _location(db, loc, name)
+            db.execute(
+                "INSERT INTO element(id,name,kind,parent,part,source_loc_id,is_test,body) "
+                "VALUES (?,?,'function','app',?,?,?,'{}')",
+                (name, f"app.{name}", part, None if name == missing else loc, name == "test"),
+            )
+            _call(db, "cycle" + name, name, other, 1, part=part)
+    return db
+
+
+def _location(db, loc, name):
+    db.execute("INSERT INTO source_file(file_id,path) VALUES (?,?)", (loc, f"{name}.py"))
+    db.execute(
+        "INSERT INTO location(loc_id,ref_id,file_id,line,end_line) VALUES (?,?,?,2,4)",
+        (loc, name, loc),
+    )
 
 
 @pytest.mark.parametrize("missing", ["", "launch", "main", "import"])
-def test_connector_evidence_cycle_and_qualified_targets(tmp_path: Path, missing: str) -> None:
-    db = sqlite3.connect(":memory:")
-    locations = {
-        key: {"path": f"{key}.py", "line": 2, "end_line": 4}
-        for key in ["test", "run", "import", "launch", "main", "other", "site"]
-        if key != missing
-    }
+def test_connector_evidence_cycle_and_qualified_targets(native_schemas, missing: str) -> None:
+    db = _cycles(native_schemas, [("shell", "test", "run"), ("core", "main", "other")], missing)
     bridge = {
         "kind": "process",
         "state": "measured",
@@ -68,18 +57,29 @@ def test_connector_evidence_cycle_and_qualified_targets(tmp_path: Path, missing:
         "binding": {"part": "core"},
         "target": {"part": "core", "definition_id": "main", "definition_evidence": "main"},
     }
-    topology = {
-        "observed_only": True,
-        "code_index": True,
-        "version": 1,
-        "components": [],
-        "modules": [],
-        "edges": [],
-        "explorer": [_part("shell", "test", "run"), _part("core", "main", "other")],
-        "locations": locations,
-        "connectors": [bridge],
-    }
-    populate(db, topology, tmp_path)
+    sites = [
+        (2, "shell", "call_evidence", "launch"),
+        (3, "shell", "import_evidence", "import"),
+        (6, "core", "definition_evidence", "main"),
+    ]
+    db.execute(
+        "INSERT INTO relation(id,source,target,kind,part,resolution,evidence_count,body) "
+        "VALUES ('bridge','run',?,'call','shell',?,?,?)",
+        (
+            None if missing else "main",
+            "unresolved" if missing else "resolved",
+            2 if missing else 3,
+            json.dumps({"connector": bridge}),
+        ),
+    )
+    for seq, (loc, part, role, name) in enumerate(sites):
+        if name != missing:
+            db.execute(
+                "INSERT INTO relation_evidence VALUES ('bridge',?,?,?,?,?)",
+                (seq, loc, role, part, name),
+            )
+    if missing:
+        db.execute("UPDATE code.code_coverage SET unlinked_calls=1")
     answer = paths(db, changes=[ChangedLines("main.py", ((3, 3),))])
     focused = paths(db, changes=[ChangedLines("main.py", ((3, 3),))], tests_only=True)
     mixed = paths(db, changes=[ChangedLines("main.py", ((1, 1), (3, 3)))])
@@ -100,21 +100,10 @@ def test_connector_evidence_cycle_and_qualified_targets(tmp_path: Path, missing:
         assert [ref["part"] for ref in connector["locations"]] == ["shell", "shell", "core"]
 
 
-def test_large_change_prioritizes_test_paths(tmp_path: Path, monkeypatch) -> None:
+def test_large_change_prioritizes_test_paths(native_schemas, monkeypatch) -> None:
     monkeypatch.setattr("archkeel.explorer.source.call_paths._MAX_PATHS", 2)
-    db = sqlite3.connect(":memory:")
     names = ("aaa", "bbb", "test", "run")
-    topology = {
-        "observed_only": True,
-        "code_index": True,
-        "version": 1,
-        "components": [],
-        "modules": [],
-        "edges": [],
-        "explorer": [_part("a", "aaa", "bbb"), _part("z", "test", "run")],
-        "locations": {k: {"path": f"{k}.py", "line": 2} for k in (*names, "site")},
-    }
-    populate(db, topology, tmp_path)
+    db = _cycles(native_schemas, [("a", "aaa", "bbb"), ("z", "test", "run")])
     changes = [ChangedLines(f"{k}.py", ((2, 2),)) for k in names if k != "test"]
     answer = paths(db, changes=changes)
     focused = paths(db, changes=changes, tests_only=True)
@@ -127,7 +116,7 @@ def test_large_change_prioritizes_test_paths(tmp_path: Path, monkeypatch) -> Non
     assert edited_test["items"][0]["calls"] == []
     # The candidate set cannot fit even the test definitions. The reverse
     # search must still find a caller outside the forward query's limit.
-    db.execute("UPDATE element SET body=json_set(body,'$.is_test',1) WHERE id!=?", (test["seed"],))
+    db.execute("UPDATE element SET is_test=1 WHERE id!=?", (test["seed"],))
     monkeypatch.setattr("archkeel.explorer.source.call_paths._MAX_EDGES", 1)
     limited = paths(db, changes=[changes[-1]], tests_only=True)
     assert limited["items"] == [test]
@@ -140,21 +129,21 @@ def test_large_change_prioritizes_test_paths(tmp_path: Path, monkeypatch) -> Non
     assert caller["calls"][0]["callee"] == seed["symbol"]["id"]
 
 
-def _call(db, key, source, target, loc, *, candidate: bool = False):
+def _call(db, key, source, target, loc, *, candidate: bool = False, part="shell"):
     resolution = "source_candidate" if candidate else "resolved"
     body = {"binding": {"kind": "module"}, "reason": "written only"} if candidate else {}
     db.execute(
         "INSERT INTO relation(id,source,target,kind,part,resolution,loc_id,evidence_count,body) "
-        "VALUES (?,?,?,'call','shell',?,?,1,?)",
-        (key, source, target, resolution, loc, json.dumps(body)),
+        "VALUES (?,?,?,'call',?,?,?,1,?)",
+        (key, source, target, part, resolution, loc, json.dumps(body)),
     )
     db.execute(
-        "INSERT INTO relation_evidence(relation_id,seq,loc_id,part) VALUES (?,0,?,'shell')",
-        (key, loc),
+        "INSERT INTO relation_evidence(relation_id,seq,loc_id,part) VALUES (?,0,?,?)",
+        (key, loc, part),
     )
 
 
-def _gap_snapshot(schemas, span, neighbour=None):
+def _call_db(schemas):
     base_schema, code_schema = schemas
     db = sqlite3.connect(":memory:")
     db.executescript(base_schema)
@@ -166,6 +155,11 @@ def _gap_snapshot(schemas, span, neighbour=None):
         "INSERT INTO code.code_coverage"
         "(singleton,test_definitions,unlinked_calls,source_candidates) VALUES (1,1,0,0)"
     )
+    return db
+
+
+def _gap_snapshot(schemas, span, neighbour=None):
+    db = _call_db(schemas)
     db.execute(
         "INSERT INTO coverage_part(part,state_source,state_windows,state_source_calls,calls_count) "
         "VALUES ('shell','complete','complete','complete',2)"

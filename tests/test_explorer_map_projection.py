@@ -6,74 +6,54 @@
 import sqlite3
 from pathlib import Path
 
-from store_fixture import populate, publish_snapshot
+from studio_dataset import _new_studio_store
 
 from archkeel.explorer.map.views import _projected, _projection, aggregate_relations
 from archkeel.explorer.query.dispatch import query
-from archkeel.explorer.snapshot.store import SnapshotIdentity
 
 
-def test_projection_uses_temp_owner_index_without_automatic_index(tmp_path: Path) -> None:
-    for rel in ("src/a.py", "src/b.py"):
-        file = tmp_path / rel
-        file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_text("def f(): pass\n", encoding="utf-8")
-    topology = {
-        "version": 1,
-        "system_parts": [{"id": "core", "title": "Core"}],
-        "components": [
-            {"id": "A", "name": "A", "parent": None, "part": "core", "layer": "Edge"},
-            {"id": "B", "name": "B", "parent": None, "part": "core", "layer": "Core"},
-        ],
-        "modules": [
-            {"name": "pkg.a", "path": "src/a.py", "component": "A"},
-            {"name": "pkg.b", "path": "src/b.py", "component": "B", "part": "core"},
-        ],
-        "edges": [],
-        "explorer": [
-            {
-                "language": "python",
-                "part": "core",
-                "files": [{"module": "pkg.a", "path": "src/a.py", "id": "file-a"}],
-                "symbols": [
-                    {
-                        "id": "fa",
-                        "kind": "function",
-                        "module": "pkg.a",
-                        "qualified_name": "pkg.a.f",
-                        "evidence_ids": [],
-                    },
-                    {
-                        "id": "fb",
-                        "kind": "function",
-                        "module": "pkg.b",
-                        "qualified_name": "pkg.b.f",
-                        "evidence_ids": [],
-                    },
-                ],
-                "calls": [
-                    {
-                        "id": "c1",
-                        "source_definition_id": "fa",
-                        "source_module": "pkg.a",
-                        "target_definition_id": "fb",
-                        "expression": "f()",
-                        "targets": ["pkg.b.f"],
-                        "status": "resolved",
-                        "candidates_truncated": False,
-                        "evidence_ids": [],
-                    }
-                ],
-            }
-        ],
-    }
-    snap = tmp_path / "ro.sqlite3"
-    publish_snapshot(
-        snap,
-        SnapshotIdentity("rev", "contract", "source"),
-        lambda db: populate(db, topology, tmp_path),
-        "UNKNOWN",
+def _layered_fixture(db: sqlite3.Connection, part: str, paths: tuple[str, str]) -> None:
+    db.execute(
+        "INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,'part','system','{}')",
+        (f"part:{part}", part),
     )
+    db.executemany(
+        "INSERT INTO element(id,name,kind,parent,part,layer,body) VALUES (?,?,"
+        "'component',?,?,?,'{}')",
+        [
+            (f"component:{name}", name, f"part:{part}", part, layer)
+            for name, layer in (("A", "Edge"), ("B", "Core"))
+        ],
+    )
+    db.executemany(
+        "INSERT INTO element(id,name,kind,parent,part,path,language,body) "
+        "VALUES (?,?,'module',?,?,?,'python','{}')",
+        [
+            (f"module:pkg.{mod}", f"pkg.{mod}", f"component:{name}", part, path)
+            for mod, name, path in zip(("a", "b"), ("A", "B"), paths, strict=True)
+        ],
+    )
+
+
+def test_projection_uses_temp_owner_index_without_automatic_index(
+    tmp_path: Path, native_schema: str
+) -> None:
+    snap = tmp_path / "ro.sqlite3"
+    with sqlite3.connect(snap) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        _layered_fixture(db, "core", ("src/a.py", "src/b.py"))
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,part,body) "
+            "VALUES (?,?,'function',?,'core','{}')",
+            [
+                ("definition:fa", "pkg.a.f", "module:pkg.a"),
+                ("definition:fb", "pkg.b.f", "module:pkg.b"),
+            ],
+        )
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,part,resolution,body) "
+            "VALUES ('c1','definition:fa','definition:fb','call','core','resolved','{}')"
+        )
     with sqlite3.connect(snap.resolve().as_uri() + "?mode=ro&immutable=1", uri=True) as db:
         db.execute("PRAGMA automatic_index=OFF")
         with _projection(db, "part:core", ["component:A", "component:B"], []) as sql:
@@ -117,53 +97,29 @@ def test_projection_uses_temp_owner_index_without_automatic_index(tmp_path: Path
         assert leftover is None
 
 
-def test_projection_counter_examples_focus_hide_tests_discovery_and_empty(tmp_path: Path) -> None:
+def test_projection_counter_examples_focus_hide_tests_discovery_and_empty(
+    tmp_path: Path, native_schema: str
+) -> None:
     empty = tmp_path / "empty.sqlite3"
-    publish_snapshot(
-        empty,
-        SnapshotIdentity("rev", "contract", "empty"),
-        lambda db: populate(
-            db, {"version": 1, "components": [], "modules": [], "edges": []}, tmp_path
-        ),
-        "UNKNOWN",
-    )
+    with sqlite3.connect(empty) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
     assert query(empty, tmp_path, "map", {"view": "components"})["edges"] == []
 
-    for rel in ("src/app.py", "tests/test_app.py"):
-        file = tmp_path / rel
-        file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_text("def run(): pass\n", encoding="utf-8")
-    discovery = {
-        "version": 1,
-        "observed_only": True,
-        "components": [],
-        "modules": [
-            {"name": "app", "path": "src/app.py", "component": None},
-            {"name": "tests.test_app", "path": "tests/test_app.py", "component": None},
-        ],
-        "edges": [],
-        "explorer": [
-            {
-                "language": "python",
-                "imports": [
-                    {
-                        "id": "imp-test",
-                        "source_module": "tests.test_app",
-                        "target_module": "app",
-                        "resolution": "local",
-                        "evidence_ids": [],
-                    }
-                ],
-            }
-        ],
-    }
     disc_path = tmp_path / "discovery.sqlite3"
-    publish_snapshot(
-        disc_path,
-        SnapshotIdentity("rev", "discovery", "source"),
-        lambda db: populate(db, discovery, tmp_path),
-        "UNKNOWN",
-    )
+    with sqlite3.connect(disc_path) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=False)
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,path,language,is_test,body) "
+            "VALUES (?,?,'module','system',?,'python',?,'{}')",
+            [
+                ("module:app", "app", "src/app.py", 0),
+                ("module:test", "tests.test_app", "tests/test_app.py", 1),
+            ],
+        )
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,resolution,body) "
+            "VALUES ('imp-test','module:test','module:app','import_site','local','{}')"
+        )
     all_edges = query(disc_path, tmp_path, "map", {"view": "modules", "hide_tests": False})["edges"]
     hidden_edges = query(disc_path, tmp_path, "map", {"view": "modules", "hide_tests": True})[
         "edges"
@@ -173,27 +129,13 @@ def test_projection_counter_examples_focus_hide_tests_discovery_and_empty(tmp_pa
     assert agg["total"] == 1
 
     focused_snap = tmp_path / "focus.sqlite3"
-    layered = {
-        "version": 1,
-        "system_parts": [{"id": "main", "title": "Main"}],
-        "components": [
-            {"id": "A", "name": "A", "parent": None, "part": "main", "layer": "Edge"},
-            {"id": "B", "name": "B", "parent": None, "part": "main", "layer": "Core"},
-        ],
-        "modules": [
-            {"name": "a", "path": "src/app.py", "component": "A", "part": "main"},
-            {"name": "b", "path": "tests/test_app.py", "component": "B", "part": "main"},
-        ],
-        "edges": [
-            {"id": "e1", "source": "a", "target": "b", "resolution": "resolved", "part": "main"}
-        ],
-    }
-    publish_snapshot(
-        focused_snap,
-        SnapshotIdentity("rev", "contract", "focus"),
-        lambda db: populate(db, layered, tmp_path),
-        "UNKNOWN",
-    )
+    with sqlite3.connect(focused_snap) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        _layered_fixture(db, "main", ("src/app.py", "tests/test_app.py"))
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,part,resolution,body) "
+            "VALUES ('e1','module:pkg.a','module:pkg.b','import','main','resolved','{}')"
+        )
     comp_view = query(focused_snap, tmp_path, "map", {"parent": "part:main", "view": "components"})
     edge_group = next(g["id"] for g in comp_view["groups"] if g["name"] == "Edge")
     focused = query(

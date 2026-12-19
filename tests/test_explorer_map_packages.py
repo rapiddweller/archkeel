@@ -5,102 +5,74 @@
 
 from __future__ import annotations
 
+import json
+import sqlite3
 from pathlib import Path
 
 import pytest
-from store_fixture import populate, publish_snapshot
+from studio_dataset import _new_studio_store
 
 from archkeel.explorer.query.dispatch import query
-from archkeel.explorer.snapshot.store import SnapshotIdentity
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
 
 
-def _write_py(root: Path, rel: str, body: str = "def f():\n    return 1\n") -> None:
-    file = root / rel
-    file.parent.mkdir(parents=True, exist_ok=True)
-    file.write_text(body, encoding="utf-8")
-
-
-def test_component_calls_roll_up_from_explorer_part_module_twins(tmp_path: Path) -> None:
-    for rel in ("src/shell/a.py", "src/shell/b.py", "src/frame/c.py"):
-        _write_py(tmp_path, rel)
-    topology = {
-        "version": 1,
-        "system_parts": [{"id": "shell", "title": "Shell"}],
-        "components": [
-            {"id": "top", "name": "Top", "parent": None, "part": "shell"},
-            {"id": "cli", "name": "CLI", "parent": "top", "part": "shell"},
-            {"id": "api", "name": "API", "parent": "top", "part": "shell"},
-            {"id": "store", "name": "Store", "parent": None, "part": "shell"},
-        ],
-        "modules": [
-            {"name": "shell.a", "path": "src/shell/a.py", "component": "cli", "part": "shell"},
-            {"name": "shell.b", "path": "src/shell/b.py", "component": "api", "part": "shell"},
-            {"name": "frame.c", "path": "src/frame/c.py", "component": "store", "part": "shell"},
-        ],
-        "edges": [],
-        "explorer": [
-            {
-                "language": "python",
-                "part": "shell",
-                "symbols": [
-                    {
-                        "id": "fn_a",
-                        "kind": "function",
-                        "module": "shell.a",
-                        "qualified_name": "shell.a.run",
-                        "evidence_ids": [],
-                    },
-                    {
-                        "id": "fn_b",
-                        "kind": "function",
-                        "module": "shell.b",
-                        "qualified_name": "shell.b.handle",
-                        "evidence_ids": [],
-                    },
-                    {
-                        "id": "fn_c",
-                        "kind": "function",
-                        "module": "frame.c",
-                        "qualified_name": "frame.c.save",
-                        "evidence_ids": [],
-                    },
-                ],
-                "calls": [
-                    {
-                        "id": "call-internal",
-                        "source_definition_id": "fn_a",
-                        "source_module": "shell.a",
-                        "target_definition_id": "fn_b",
-                        "expression": "handle()",
-                        "targets": ["shell.b.handle"],
-                        "status": "resolved",
-                        "candidates_truncated": False,
-                        "evidence_ids": [],
-                    },
-                    {
-                        "id": "call-cross",
-                        "source_definition_id": "fn_a",
-                        "source_module": "shell.a",
-                        "target_definition_id": "fn_c",
-                        "expression": "save()",
-                        "targets": ["frame.c.save"],
-                        "status": "resolved",
-                        "candidates_truncated": False,
-                        "evidence_ids": [],
-                    },
-                ],
-            }
-        ],
-    }
-    snap = tmp_path / "calls.sqlite"
-    publish_snapshot(
-        snap,
-        SnapshotIdentity("rev", "policy", "source"),
-        lambda db: populate(db, topology, tmp_path),
-        "complete",
+def _modules(
+    db: sqlite3.Connection,
+    rows: list[tuple[str, str, str, str, str | None]],
+    part: str | None = None,
+) -> None:
+    db.executemany(
+        "INSERT INTO element(id,name,kind,parent,part,path,language,body) "
+        "VALUES (?,?,'module',?,?,?,?,'{}')",
+        [(key, name, parent, part, path, language) for key, name, path, parent, language in rows],
     )
+
+
+def test_component_calls_roll_up_from_explorer_part_module_twins(
+    tmp_path: Path, native_schema: str
+) -> None:
+    snap = tmp_path / "calls.sqlite"
+    with sqlite3.connect(snap) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        db.execute(
+            "INSERT INTO element(id,name,kind,parent,body) "
+            "VALUES ('part:shell','Shell','part','system','{}')"
+        )
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,part,body) VALUES (?,?,"
+            "'component',?,'shell','{}')",
+            [
+                ("component:top", "Top", "part:shell"),
+                ("component:cli", "CLI", "component:top"),
+                ("component:api", "API", "component:top"),
+                ("component:store", "Store", "part:shell"),
+            ],
+        )
+        for name, path, owner, definition in (
+            ("shell.a", "src/shell/a.py", "cli", "run"),
+            ("shell.b", "src/shell/b.py", "api", "handle"),
+            ("frame.c", "src/frame/c.py", "store", "save"),
+        ):
+            twin = f"module@{name}"
+            _modules(
+                db,
+                [
+                    (f"module:{name}", name, path, f"component:{owner}", "python"),
+                    (twin, name, path, "system", "python"),
+                ],
+                "shell",
+            )
+            db.execute(
+                "INSERT INTO element(id,name,kind,parent,part,body) "
+                "VALUES (?,?,'function',?,'shell','{}')",
+                (f"definition:{definition}", f"{name}.{definition}", twin),
+            )
+        db.executemany(
+            "INSERT INTO relation(id,source,target,kind,part,resolution,body) "
+            "VALUES (?,'definition:run',?,'call','shell','resolved','{}')",
+            [("call-internal", "definition:handle"), ("call-cross", "definition:save")],
+        )
 
     part_map = query(snap, tmp_path, "map", {"parent": "part:shell", "view": "components"})
     part_calls = [
@@ -119,62 +91,46 @@ def test_component_calls_roll_up_from_explorer_part_module_twins(tmp_path: Path)
     assert ("component:cli", "component:api", 1) in top_calls
 
 
-def test_dense_python_component_collapses_packages_with_breadcrumbs(tmp_path: Path) -> None:
-    pkgs = ("clients", "data_sources", "exporters", "util")
-    modules = []
-    symbols = []
-    calls = []
-    for pkg in pkgs:
-        for idx in range(6):
-            rel = f"src/io/{pkg}/mod_{idx}.py"
-            _write_py(tmp_path, rel)
-            mod_name = f"io.{pkg}.mod_{idx}"
-            modules.append({"name": mod_name, "path": rel, "component": "io"})
-            symbols.append(
-                {
-                    "id": f"fn_{pkg}_{idx}",
-                    "kind": "function",
-                    "module": mod_name,
-                    "qualified_name": f"{mod_name}.run",
-                    "evidence_ids": [],
-                }
-            )
-    _write_py(tmp_path, "src/io/facade.py")
-    modules.append({"name": "io.facade", "path": "src/io/facade.py", "component": "io"})
-    calls.append(
-        {
-            "id": "call-pkg",
-            "source_definition_id": "fn_clients_0",
-            "source_module": "io.clients.mod_0",
-            "target_definition_id": "fn_exporters_0",
-            "expression": "export()",
-            "targets": ["io.exporters.mod_0.run"],
-            "status": "resolved",
-            "candidates_truncated": False,
-            "evidence_ids": [],
-        }
-    )
-    topology = {
-        "version": 1,
-        "components": [{"id": "io", "name": "IO", "parent": None}],
-        "modules": modules,
-        "edges": [
-            {
-                "id": "imp-1",
-                "source": "io.clients.mod_0",
-                "target": "io.exporters.mod_0",
-                "resolution": "resolved",
-            }
-        ],
-        "explorer": [{"language": "python", "symbols": symbols, "calls": calls}],
-    }
+def test_dense_python_component_collapses_packages_with_breadcrumbs(
+    tmp_path: Path, native_schema: str
+) -> None:
     snap = tmp_path / "packages.sqlite"
-    publish_snapshot(
-        snap,
-        SnapshotIdentity("rev", "policy", "source"),
-        lambda db: populate(db, topology, tmp_path),
-        "complete",
-    )
+    packages = ("clients", "data_sources", "exporters", "util")
+    modules = [
+        (
+            f"module:io.{pkg}.mod_{i}",
+            f"io.{pkg}.mod_{i}",
+            f"src/io/{pkg}/mod_{i}.py",
+            "component:io",
+            "python",
+        )
+        for pkg in packages
+        for i in range(6)
+    ]
+    modules.append(("module:io.facade", "io.facade", "src/io/facade.py", "component:io", "python"))
+    with sqlite3.connect(snap) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        db.execute(
+            "INSERT INTO element(id,name,kind,parent,body) "
+            "VALUES ('component:io','IO','component','system','{}')"
+        )
+        _modules(db, modules)
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,'function',?,'{}')",
+            [
+                (f"definition:{pkg}", f"io.{pkg}.mod_0.run", f"module:io.{pkg}.mod_0")
+                for pkg in ("clients", "exporters")
+            ],
+        )
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,resolution,body) "
+            "VALUES ('imp-1','module:io.clients.mod_0','module:io.exporters.mod_0',"
+            "'import','resolved','{}')"
+        )
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,resolution,body) "
+            "VALUES ('call-pkg','definition:clients','definition:exporters','call','resolved','{}')"
+        )
 
     page = query(snap, tmp_path, "map", {"parent": "component:io", "view": "contents"})
     assert page["view"] == "contents"
@@ -202,25 +158,29 @@ def test_dense_python_component_collapses_packages_with_breadcrumbs(tmp_path: Pa
     assert [c["name"] for c in drill["scope_chain"]] == ["IO", "exporters"]
 
 
-def test_small_component_stays_flat_without_forced_collapse(tmp_path: Path) -> None:
-    modules = []
-    for pkg in ("clients", "exporters"):
-        rel = f"src/io/{pkg}/one.py"
-        _write_py(tmp_path, rel)
-        modules.append({"name": f"io.{pkg}.one", "path": rel, "component": "io"})
-    topology = {
-        "version": 1,
-        "components": [{"id": "io", "name": "IO", "parent": None}],
-        "modules": modules,
-        "edges": [],
-    }
+def test_small_component_stays_flat_without_forced_collapse(
+    tmp_path: Path, native_schema: str
+) -> None:
     snap = tmp_path / "small.sqlite"
-    publish_snapshot(
-        snap,
-        SnapshotIdentity("rev", "policy", "source"),
-        lambda db: populate(db, topology, tmp_path),
-        "complete",
-    )
+    with sqlite3.connect(snap) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        db.execute(
+            "INSERT INTO element(id,name,kind,parent,body) "
+            "VALUES ('component:io','IO','component','system','{}')"
+        )
+        _modules(
+            db,
+            [
+                (
+                    f"module:io.{pkg}.one",
+                    f"io.{pkg}.one",
+                    f"src/io/{pkg}/one.py",
+                    "component:io",
+                    "python",
+                )
+                for pkg in ("clients", "exporters")
+            ],
+        )
     page = query(snap, tmp_path, "map", {"parent": "component:io", "view": "contents"})
     assert page["view"] == "contents"
     assert [item["kind"] for item in page["items"]] == ["module", "module"]
@@ -228,25 +188,28 @@ def test_small_component_stays_flat_without_forced_collapse(tmp_path: Path) -> N
 
 @pytest.mark.parametrize("extension", ["py", "ts", "rs"])
 def test_small_contents_group_direct_modules_without_moving_components(
-    tmp_path: Path, extension: str
+    tmp_path: Path, extension: str, native_schema: str
 ) -> None:
-    from studio_dataset import publish
-
-    modules = []
-    for folder in ("reader", "writer"):
-        path = f"src/{folder}/index.{extension}"
-        _write_py(tmp_path, path, "")
-        modules.append({"name": f"{folder}.index", "path": path, "component": "io"})
-    data = {
-        "version": 1,
-        "components": [
-            {"id": "io", "name": "IO", "parent": None},
-            {"id": "api", "name": "API", "parent": "io"},
-        ],
-        "modules": modules,
-        "edges": [],
-    }
-    snapshot = publish(tmp_path, data)
+    snapshot = tmp_path / "small.sqlite"
+    with sqlite3.connect(snapshot) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,'component',?,'{}')",
+            [("component:io", "IO", "system"), ("component:api", "API", "component:io")],
+        )
+        _modules(
+            db,
+            [
+                (
+                    f"module:{folder}.index",
+                    f"{folder}.index",
+                    f"src/{folder}/index.{extension}",
+                    "component:io",
+                    None,
+                )
+                for folder in ("reader", "writer")
+            ],
+        )
     page = query(snapshot, tmp_path, "map", {"parent": "component:io", "view": "contents"})
     folders = {node["id"]: node["path"] for node in page["groups"]}
     assert set(folders.values()) == {"src/reader", "src/writer"}
@@ -259,27 +222,33 @@ def test_small_contents_group_direct_modules_without_moving_components(
         assert [item["id"] for item in child["items"]] == [node["id"]]
 
 
-def test_component_language_summary_keeps_mixed_and_unknown_descendants(tmp_path: Path) -> None:
-    from studio_dataset import publish
-
-    data = {
-        "version": 1,
-        "components": [
-            {"id": "root", "name": "Root", "parent": None},
-            {"id": "child", "name": "Child", "parent": "root"},
-            {"id": "leaf", "name": "Leaf", "parent": "child"},
-        ],
-        "modules": [
-            {"name": "a", "path": "a", "component": "root", "language": "python"},
-            {"name": "b", "path": "b", "component": "child", "language": "typescript"},
-            {"name": "c", "path": "c", "component": "leaf", "language": "rust"},
-            {"name": "d", "path": "d.rs", "component": "leaf"},
-        ],
-        "edges": [],
-    }
-    page = query(
-        publish(tmp_path, data), tmp_path, "map", {"parent": "system", "view": "components"}
+def test_component_language_summary_keeps_mixed_and_unknown_descendants(
+    tmp_path: Path, native_schema: str
+) -> None:
+    snapshot = tmp_path / "languages.sqlite"
+    mixed = json.dumps(
+        {"language": None, "languages": ["python", "rust", "typescript"], "language_unknown": True}
     )
+    with sqlite3.connect(snapshot) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,'component',?,?)",
+            [
+                ("component:root", "Root", "system", mixed),
+                ("component:child", "Child", "component:root", "{}"),
+                ("component:leaf", "Leaf", "component:child", "{}"),
+            ],
+        )
+        _modules(
+            db,
+            [
+                ("module:a", "a", "a", "component:root", "python"),
+                ("module:b", "b", "b", "component:child", "typescript"),
+                ("module:c", "c", "c", "component:leaf", "rust"),
+                ("module:d", "d", "d.rs", "component:leaf", None),
+            ],
+        )
+    page = query(snapshot, tmp_path, "map", {"parent": "system", "view": "components"})
     (root,) = page["items"]
     assert root["module_count"] == 4
     assert root["languages"] == ["python", "rust", "typescript"]

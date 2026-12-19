@@ -10,13 +10,13 @@ from contextlib import closing
 from pathlib import Path
 
 import pytest
-from store_fixture import populate, publish_snapshot
+from studio_dataset import _new_studio_store
+from test_explorer_map_browser import published_import_fixture
 
 from archkeel.exchange.store_schema import CURRENT_STORE_FORMAT
 from archkeel.explorer.map.nodes import StructuralKind
 from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.records.locations import Row
-from archkeel.explorer.snapshot.store import SnapshotIdentity
 
 
 def _sample_symbols(path: Path, root: Path, filename: str) -> list[Row]:
@@ -27,7 +27,27 @@ def _sample_symbols(path: Path, root: Path, filename: str) -> list[Row]:
     return [row for row in page["items"] if row["kind"] != StructuralKind.MODULE]
 
 
-def test_observed_facts_survive_snapshot_queries(tmp_path: Path) -> None:
+def _sample_module(db: sqlite3.Connection, path: str, language: str) -> None:
+    db.execute(
+        "INSERT INTO element(id,name,kind,parent,path,language,body) "
+        "VALUES ('module:sample','sample','module','system',?,?,'{}')",
+        (path, language),
+    )
+
+
+def _sample_declaration(db: sqlite3.Connection, name: str, kind: str, details: Row) -> None:
+    db.execute(
+        "INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,?,'module:sample',?)",
+        (
+            f"definition:{name}",
+            f"sample.{name}",
+            kind,
+            json.dumps({"module": "sample", "display_name": name, **details}),
+        ),
+    )
+
+
+def test_observed_facts_survive_snapshot_queries(tmp_path: Path, native_schema: str) -> None:
     visibility = {"kind": "public", "basis": "declared", "spelling": ""}
     details = {
         "read": {
@@ -46,52 +66,18 @@ def test_observed_facts_survive_snapshot_queries(tmp_path: Path) -> None:
         "published_as": "Mode",
         "binding": "Mode",
     }
-    symbol = {"module": "sample", "evidence_ids": []}
-    site = {
-        "source_module": "sample",
-        "target_module": "inner",
-        "resolution": "external",
-        "evidence_ids": [],
-    }
-    topology = {
-        "version": 1,
-        "components": [],
-        "modules": [{"name": "sample", "component": None, "path": "sample.py"}],
-        "edges": [],
-        "explorer": [
-            {
-                "language": "python",
-                "symbols": [
-                    dict(
-                        symbol,
-                        id="enum",
-                        qualified_name="sample.Mode",
-                        kind="class",
-                        **details["Mode"],
-                    ),
-                    dict(
-                        symbol,
-                        id="fn",
-                        qualified_name="sample.read",
-                        kind="function",
-                        **details["read"],
-                    ),
-                    dict(symbol, id="old", qualified_name="sample.old", kind="function"),
-                ],
-                "imports": [
-                    dict(site, id="observed", **route),
-                    dict(site, id="old"),
-                ],
-            }
-        ],
-    }
     path = tmp_path / "observed.sqlite"
-    publish_snapshot(
-        path,
-        SnapshotIdentity("rev", "contract", "tree"),
-        lambda db: populate(db, topology, tmp_path),
-        "UNKNOWN",
-    )
+    with sqlite3.connect(path) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        _sample_module(db, "sample.py", "python")
+        _sample_declaration(db, "Mode", "class", details["Mode"])
+        _sample_declaration(db, "read", "function", details["read"])
+        _sample_declaration(db, "old", "function", {})
+        db.executemany(
+            "INSERT INTO relation(id,source,kind,resolution,fact_id,target_name,body) "
+            "VALUES (?,'module:sample','import_site','external',?,'inner',?)",
+            [(key, key, json.dumps(body)) for key, body in (("observed", route), ("old", {}))],
+        )
     fields = details["Mode"].keys() | details["read"].keys()
     parent = {"parent": "module:sample"}
     for items in (
@@ -111,38 +97,20 @@ def test_observed_facts_survive_snapshot_queries(tmp_path: Path) -> None:
     } == {"observed": route, "old": {}}
 
 
-def test_a_non_public_item_is_never_published_as_public(tmp_path: Path) -> None:
+def test_a_non_public_item_is_never_published_as_public(tmp_path: Path, native_schema: str) -> None:
     """The public surface is selected from `visibility_detail`, so no stage may widen it."""
     kinds = {"shown": "public", "crate_only": "package", "hidden": "private"}
-    topology = {
-        "version": 1,
-        "components": [],
-        "modules": [{"name": "sample", "component": None, "path": "sample.rs"}],
-        "edges": [],
-        "explorer": [
-            {
-                "language": "rust",
-                "symbols": [
-                    {
-                        "id": name,
-                        "module": "sample",
-                        "evidence_ids": [],
-                        "qualified_name": f"sample.{name}",
-                        "kind": "function",
-                        "visibility_detail": {"kind": kind, "basis": "declared", "spelling": kind},
-                    }
-                    for name, kind in kinds.items()
-                ],
-            }
-        ],
-    }
     path = tmp_path / "visibility.sqlite"
-    publish_snapshot(
-        path,
-        SnapshotIdentity("rev", "contract", "tree"),
-        lambda db: populate(db, topology, tmp_path),
-        "UNKNOWN",
-    )
+    with sqlite3.connect(path) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        _sample_module(db, "sample.rs", "rust")
+        for name, kind in kinds.items():
+            _sample_declaration(
+                db,
+                name,
+                "function",
+                {"visibility_detail": {"kind": kind, "basis": "declared", "spelling": kind}},
+            )
     for items in (
         query(path, tmp_path, "children", {"parent": "module:sample"})["items"],
         _sample_symbols(path, tmp_path, "sample.rs"),
@@ -151,75 +119,57 @@ def test_a_non_public_item_is_never_published_as_public(tmp_path: Path) -> None:
         assert {row["display_name"]: row["visibility_detail"]["kind"] for row in items} == kinds
 
 
-def test_scope_pages_keep_every_node_and_relation(tmp_path: Path) -> None:
-    definitions = [
-        {
-            "id": f"f{i:03}",
-            "kind": "function",
-            "module": "inside",
-            "qualified_name": f"inside.f{i:03}",
-            "evidence_ids": [],
-        }
-        for i in range(220)
-    ] + [
-        {
-            "id": name,
-            "kind": "function",
-            "module": "outside",
-            "qualified_name": f"outside.{name}",
-            "evidence_ids": [],
-        }
-        for name in ["external", *(f"extra{i:03}" for i in range(205))]
+def test_scope_pages_keep_every_node_and_relation(tmp_path: Path, native_schema: str) -> None:
+    inside = [f"f{i:03}" for i in range(220)]
+    outside = ["external", *(f"extra{i:03}" for i in range(205))]
+    calls: list[tuple[str, str, str | None]] = [
+        (f"site{i:03}", inside[i // 220], inside[i % 220]) for i in range(601)
     ]
-    calls = [
-        {
-            "id": f"site{i:03}",
-            "source_module": "inside",
-            "source_definition_id": f"f{i // 220:03}",
-            "target_definition_id": f"f{i % 220:03}",
-            "status": "resolved",
-            "expression": f"f{i % 220:03}()",
-            "targets": [f"inside.f{i % 220:03}"],
-            "evidence_ids": [],
-        }
-        for i in range(601)
-    ]
-    calls += [
-        dict(calls[0], id="out", target_definition_id="external"),
-        dict(calls[0], id="in", source_module="outside", source_definition_id="external"),
-        dict(calls[0], id="open", target_definition_id=None, status="unresolved", targets=[]),
-    ]
-    calls += [
-        dict(calls[0], id=f"zzboundary{i:03}", target_definition_id=f"extra{i:03}")
-        for i in range(205)
-    ]
-    topology = {
-        "version": 1,
-        "system_parts": [{"id": "first", "title": "First"}, {"id": "second", "title": "Second"}],
-        "components": [
-            {"id": owner, "name": owner, "parent": None, "part": part}
-            for owner, part in (("A", "first"), ("B", "second"))
-        ],
-        "modules": [
-            {
-                "name": name,
-                "component": owner,
-                "path": name + ".rs",
-                "part": "first",
-                "language": "rust",
-            }
-            for name, owner in (("inside", "A"), ("outside", "B"))
-        ],
-        "edges": [],
-        "explorer": [{"part": "first", "language": "rust", "symbols": definitions, "calls": calls}],
-    }
+    calls += [("out", "f000", "external"), ("in", "external", "f000"), ("open", "f000", None)]
+    calls += [(f"zzboundary{i:03}", "f000", f"extra{i:03}") for i in range(205)]
     path = tmp_path / "scope.sqlite"
-    publish_snapshot(
-        path,
-        SnapshotIdentity("rev", "contract", "tree"),
-        lambda db: populate(db, topology, tmp_path),
-        "UNKNOWN",
-    )
+    with sqlite3.connect(path) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,'part','system','{}')",
+            [("part:first", "First"), ("part:second", "Second")],
+        )
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,part,body) VALUES (?,?,'component',?,?,'{}')",
+            [
+                ("component:A", "A", "part:first", "first"),
+                ("component:B", "B", "part:second", "second"),
+            ],
+        )
+        for module, owner, names in (("inside", "A", inside), ("outside", "B", outside)):
+            module_id = f'module@["first","{module}"]'
+            db.execute(
+                "INSERT INTO element(id,name,kind,parent,part,path,language,body) "
+                "VALUES (?,?,'module',?,'first',?,'rust','{}')",
+                (module_id, module, f"component:{owner}", f"{module}.rs"),
+            )
+            db.executemany(
+                "INSERT INTO element(id,name,kind,parent,part,language,body) "
+                "VALUES (?,?,'function',?,'first','rust','{}')",
+                [
+                    (f'definition@["first","{name}"]', f"{module}.{name}", module_id)
+                    for name in names
+                ],
+            )
+        db.executemany(
+            "INSERT INTO relation(id,source,target,kind,part,resolution,fact_id,body) "
+            "VALUES (?,?,?,'call','first',?,?,'{}')",
+            [
+                (
+                    f"relation:{site}",
+                    f'definition@["first","{source}"]',
+                    f'definition@["first","{target}"]' if target is not None else None,
+                    "resolved" if target is not None else "unresolved",
+                    site,
+                )
+                for site, source, target in calls
+            ],
+        )
     args = {"parent": 'module@["first","inside"]', "view": "hierarchy"}
     paged = {key: {} for key in ("items", "groups", "stubs", "edges")}
     cursor = ""
@@ -237,15 +187,11 @@ def test_scope_pages_keep_every_node_and_relation(tmp_path: Path) -> None:
         if not page["next_cursor"]:
             break
         cursor = page["next_cursor"]
-    assert set(paged["items"]) == {
-        f'definition@["first","{row["id"]}"]' for row in definitions if row["module"] == "inside"
-    }
-    assert set(paged["stubs"]) == {
-        f'definition@["first","{row["id"]}"]' for row in definitions if row["module"] == "outside"
-    }
+    assert set(paged["items"]) == {f'definition@["first","{name}"]' for name in inside}
+    assert set(paged["stubs"]) == {f'definition@["first","{name}"]' for name in outside}
     assert all(row["language"] == "rust" for row in paged["items"].values())
     facts = {edge["fact_id"]: edge for edge in paged["edges"].values()}
-    assert set(facts) == {row["id"] for row in calls}
+    assert set(facts) == {site for site, _, _ in calls}
     external = paged["stubs"]['definition@["first","external"]']
     assert external["stub"] and external["parent"] == 'module@["first","outside"]'
     assert [row["id"] for row in external["context"]] == [
@@ -271,40 +217,12 @@ def test_scope_pages_keep_every_node_and_relation(tmp_path: Path) -> None:
     assert listed["count"] == 1 and listed["items"][0]["fact_id"] == "out"
 
 
-def test_overlapping_imports_keep_separate_counts_and_evidence(tmp_path: Path) -> None:
-    topology = {
-        "version": 1,
-        "components": [{"id": name, "name": name, "parent": None} for name in ("A", "B")],
-        "modules": [
-            {"name": "a", "path": "a.rs", "component": "A", "part": "core"},
-            {"name": "b", "path": "b.rs", "component": "B", "part": "core"},
-        ],
-        "edges": [
-            {"id": "model", "source": "a", "target": "b", "resolution": "resolved", "part": "core"}
-        ],
-        "explorer": [
-            {
-                "part": "core",
-                "language": "rust",
-                "imports": [
-                    {
-                        "id": "site",
-                        "source_module": "a",
-                        "target_module": "b",
-                        "resolution": "local",
-                        "evidence_class": "FACT",
-                        "evidence_ids": ["E1"],
-                    }
-                ],
-            }
-        ],
-        "locations": {"E1": {"path": "a.rs", "line": 1}},
-    }
-    identity = SnapshotIdentity("rev", "contract", "tree")
-    path = tmp_path / (identity.key() + ".sqlite3")
+def test_overlapping_imports_keep_separate_counts_and_evidence(
+    tmp_path: Path, native_schema: str
+) -> None:
+    path = published_import_fixture(tmp_path, native_schema, model=True)
     extended = tmp_path / "extended.sqlite"
 
-    publish_snapshot(path, identity, lambda db: populate(db, topology, tmp_path), "UNKNOWN")
     shutil.copyfile(path, extended)
     with closing(sqlite3.connect(extended)) as db:
         db.execute("CREATE TABLE unrelated_extension(body TEXT)")
