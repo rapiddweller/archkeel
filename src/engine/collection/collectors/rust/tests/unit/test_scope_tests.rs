@@ -340,3 +340,43 @@ fn cargo_version_is_preserved_in_reply_provenance() {
         assert_eq!(result.head.provenance.runtime.target_description, version);
     }
 }
+
+#[test]
+fn target_outside_repository_keeps_written_sites_incomplete() {
+    use archkeel_facts::cargo::CargoMetadataState;
+    let tree = Tree::new(&[
+        (
+            "Cargo.toml",
+            "[package]\nname = \"app\"\nversion = \"0.1.0\"\n",
+        ),
+        ("src/lib.rs", "pub fn f() {}"),
+    ]);
+    let mut cargo = crate::test_cargo::state_for(&tree.path(), &[".".to_owned()]);
+    let CargoMetadataState::Available(snapshot) = &mut cargo else {
+        panic!("expected Cargo metadata")
+    };
+    snapshot.workspaces[0].packages[0].targets[0].rel_path = None;
+    let request = RustRequest {
+        protocol_version: Version::V17,
+        source: SourceInput {
+            root: tree.path(),
+            git_head: "a".repeat(40),
+            dirty: Dirty::Known(false),
+        },
+        scope: Scope {
+            roots: vec![".".to_owned()],
+            namespace: "ns".to_owned(),
+            exclude_test_sources: Some(false),
+        },
+        resolver: RustSettings {
+            cargo_metadata: cargo,
+            ..RustSettings::default()
+        },
+    };
+    let provenance = Provenance::native(Profile::Rust, ("1", "d"), ("1.88.0", "1.88"));
+    let result = crate::collect::collect(&request, provenance, None, None, &[]);
+    assert!(!result.written_sites.unwrap().complete);
+    assert!(result.gaps.iter().any(|gap| gap
+        .title
+        .contains("target that cannot be mapped to the repository")));
+}

@@ -331,19 +331,20 @@ impl Workspace {
         let package = ident(&manifest.package);
         let (mut targets, mut seen) = (Vec::new(), BTreeSet::new());
         for target in &pkg.targets {
-            let Some(rel) = target.rel_path.as_deref() else {
-                continue;
+            let rel = match target.rel_path.as_deref() {
+                Some(path) if files.iter().any(|file| file == path) => path,
+                path => {
+                    self.unlisted_root = true;
+                    self.problems.push(Problem {
+                        reason: path.map_or_else(
+                            || format!("The manifest names a target that cannot be mapped to the repository: {}", target.name),
+                            |path| format!("The manifest names a source file that the scan did not list: {path}"),
+                        ),
+                        file: manifest_rel.clone(),
+                    });
+                    continue;
+                }
             };
-            if !files.iter().any(|f| f == rel) {
-                self.unlisted_root = true;
-                let reason =
-                    format!("The manifest names a source file that the scan did not list: {rel}");
-                self.problems.push(Problem {
-                    reason,
-                    file: manifest_rel.clone(),
-                });
-                continue;
-            }
             if seen.insert(rel.to_owned()) {
                 targets.push((target, rel.to_owned()));
             }

@@ -135,8 +135,8 @@ impl CargoMetadata {
             workspaces.push(ws);
         }
         let manifest_list: Vec<String> = manifest_rels.into_iter().collect();
-        let unread_configs = cargo_config::unread_configs(root, &manifest_list);
-        let mut overrides = cargo_config::overrides(root, &manifest_list);
+        let mut unread_configs = cargo_config::unread_configs(root, &manifest_list);
+        let mut overrides = cargo_config::overrides(root, &manifest_list, &mut unread_configs);
         for ws in &workspaces {
             if ws.rel_dir.is_none() {
                 overrides.all.get_or_insert_with(|| CargoCited {

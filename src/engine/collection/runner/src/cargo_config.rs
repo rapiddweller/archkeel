@@ -4,8 +4,7 @@
 
 //! Non-manifest Cargo inputs parsed by `archkeel-runner` (#2914, AD-502, AD-774).
 //!
-//! Parses `.cargo/config(.toml)` and `Cargo.lock` with `toml`; `Cargo.toml` is NEVER parsed as
-//! TOML here (only plain-text `[patch]`/`[replace]` scanning via `manifest_overrides`).
+//! Cargo metadata owns workspace facts. The TOML parser reads only manifest patch and replace settings.
 
 use std::collections::BTreeSet;
 
@@ -87,29 +86,46 @@ pub(crate) fn unread_configs(root: &Root, manifests: &[String]) -> Vec<CargoProb
 }
 
 /// Collect repository `.cargo/config(.toml)` and manifest `[patch]`/`[replace]` overrides (AD-774).
-pub(crate) fn overrides(root: &Root, manifests: &[String]) -> CargoOverrides {
+pub(crate) fn overrides(
+    root: &Root,
+    manifests: &[String],
+    problems: &mut Vec<CargoProblem>,
+) -> CargoOverrides {
     let mut found = CargoOverrides::default();
     walk_configs(root, &mut found);
     for rel in manifests {
-        match root.read(rel, MAX_CONFIG_BYTES) {
-            Ok(Some((_, bytes))) => match String::from_utf8(bytes) {
-                Ok(text) => manifest_overrides::scan(rel, &text, &mut found),
-                Err(_) => {
-                    found.all.get_or_insert(cited(
-                        rel,
-                        1,
-                        "",
-                        "A Cargo manifest that is not UTF-8",
-                    ));
+        let parsed = root
+            .read(rel, MAX_CONFIG_BYTES)
+            .map_err(|_| format!("Cargo manifest {rel} exceeds the read limit"))
+            .and_then(|entry| entry.ok_or_else(|| format!("Cannot read Cargo manifest {rel}")))
+            .and_then(|(_, bytes)| {
+                String::from_utf8(bytes).map_err(|error| {
+                    format!(
+                        "Cannot read Cargo manifest {rel}: invalid UTF-8 at byte {}",
+                        error.utf8_error().valid_up_to()
+                    )
+                })
+            })
+            .and_then(|text| {
+                manifest_overrides::parse(rel, &text).map_err(|problem| problem.reason)
+            });
+        match parsed {
+            Ok(parsed) => {
+                if found.all.is_none() {
+                    found.all = parsed.all;
                 }
-            },
-            Ok(None) | Err(_) => {
-                found.all.get_or_insert(cited(
-                    rel,
-                    1,
-                    "",
-                    "A Cargo manifest that the scan cannot read",
-                ));
+                for (name, citation) in parsed.packages {
+                    found.packages.entry(name).or_insert(citation);
+                }
+            }
+            Err(reason) => {
+                found
+                    .all
+                    .get_or_insert(cited(rel, 1, "", "An unreadable Cargo manifest"));
+                problems.push(CargoProblem {
+                    file: rel.clone(),
+                    reason,
+                });
             }
         }
     }
@@ -229,25 +245,7 @@ fn read_config(root: &Root, rel: &str, found: &mut CargoOverrides) {
             .all
             .get_or_insert(find_line(rel, &text, "", "paths", "A paths override"));
     }
-    for (reg, entries) in table
-        .get("patch")
-        .and_then(Value::as_table)
-        .into_iter()
-        .flatten()
-    {
-        let header = format!("patch.{reg}");
-        for (key, val) in entries.as_table().into_iter().flatten() {
-            let name = val
-                .as_table()
-                .and_then(|t| t.get("package"))
-                .and_then(Value::as_str)
-                .unwrap_or(key);
-            found
-                .packages
-                .entry(name.to_owned())
-                .or_insert_with(|| find_line(rel, &text, &header, key, "A patch"));
-        }
-    }
+    manifest_overrides::patches(rel, &text, &table, found);
 }
 
 fn find_line(rel: &str, text: &str, header: &str, key: &str, what: &str) -> CargoCited {

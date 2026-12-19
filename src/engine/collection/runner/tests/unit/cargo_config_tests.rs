@@ -22,8 +22,7 @@ fn unread_cargo_config_is_reported() {
 }
 
 #[test]
-fn manifest_patch_and_replace_are_detected_without_toml_parsing() {
-    let mut found = CargoOverrides::default();
+fn manifest_patch_and_replace_are_detected() {
     let text = r#"
 [package]
 name = "demo"
@@ -36,7 +35,7 @@ alias = { path = "../foo", package = "real_pkg" }
 [replace]
 "rand:0.8.0" = { path = "../rand" }
 "#;
-    manifest_overrides::scan("Cargo.toml", text, &mut found);
+    let found = manifest_overrides::parse("Cargo.toml", text).unwrap();
     assert_eq!(found.packages["serde"].line, 7);
     assert_eq!(found.packages["real_pkg"].line, 8);
     assert_eq!(found.packages["rand"].line, 11);
@@ -45,7 +44,6 @@ alias = { path = "../foo", package = "real_pkg" }
 
 #[test]
 fn quoted_url_patch_and_replace_with_hash_and_dot_are_detected() {
-    let mut found = CargoOverrides::default();
     let text = r#"
 [patch."https://github.com/org/repo"]
 foo = { path = "../foo" }
@@ -56,7 +54,7 @@ path = "../serde"
 [replace]
 "https://github.com/org/repo#tokio:1.0.0" = { git = "https://example.com/tokio" }
 "#;
-    manifest_overrides::scan("Cargo.toml", text, &mut found);
+    let found = manifest_overrides::parse("Cargo.toml", text).unwrap();
     assert!(found.packages.contains_key("foo"), "{:?}", found.packages);
     assert!(found.packages.contains_key("serde"), "{:?}", found.packages);
     assert!(found.packages.contains_key("tokio"), "{:?}", found.packages);
@@ -64,8 +62,14 @@ path = "../serde"
 }
 
 #[test]
-fn multiline_inline_table_and_dotted_patch_package_are_detected() {
-    let mut found = CargoOverrides::default();
+fn dotted_patch_package_is_detected() {
+    let text = "patch.crates-io.other_alias.package = \"real_other\"\n";
+    let found = manifest_overrides::parse("Cargo.toml", text).unwrap();
+    assert!(found.packages.contains_key("real_other"));
+}
+
+#[test]
+fn invalid_multiline_inline_table_is_rejected() {
     let text = r#"
 [patch.crates-io]
 alias = {
@@ -77,37 +81,59 @@ alias = {
 x = "1"
 patch.crates-io.other_alias.package = "real_other"
 "#;
-    manifest_overrides::scan("Cargo.toml", text, &mut found);
-    assert!(
-        found.packages.contains_key("real_serde"),
-        "{:?}",
-        found.packages
-    );
-    assert!(
-        found.packages.contains_key("real_other"),
-        "{:?}",
-        found.packages
-    );
-    assert!(found.all.is_none());
+    let problem = manifest_overrides::parse("Cargo.toml", text).unwrap_err();
+    assert_eq!(problem.file, "Cargo.toml");
+    assert!(problem.reason.contains("line 3"));
 }
 
 #[test]
 fn ambiguous_patch_or_unreadable_manifest_withholds_all_proofs() {
-    let mut found = CargoOverrides::default();
-    manifest_overrides::scan(
+    let problem = manifest_overrides::parse(
         "Cargo.toml",
         "[patch.crates-io]\nalias = {\n  path = \"../evil\"\n",
-        &mut found,
-    );
+    )
+    .unwrap_err();
+    assert!(problem.reason.contains("line"));
+
+    let invalid_dir = scratch("cargo-manifest-invalid");
+    fs::write(
+        invalid_dir.join("Cargo.toml"),
+        "[patch.crates-io]\nalias = {\n",
+    )
+    .unwrap();
+    let invalid_root = Root::of(invalid_dir.to_str().unwrap()).unwrap();
+    let mut problems = Vec::new();
+    let found = overrides(&invalid_root, &["Cargo.toml".to_owned()], &mut problems);
     assert!(found.all.is_some());
+    assert_eq!(problems.len(), 1);
+    assert_eq!(problems[0].file, "Cargo.toml");
+    assert!(problems[0].reason.contains("line 2"));
 
     let dir = scratch("cargo-manifest-unreadable");
     fs::write(dir.join("Cargo.toml"), [0xff, 0xfe]).unwrap();
     let root = Root::of(dir.to_str().unwrap()).unwrap();
-    assert!(overrides(&root, &["Cargo.toml".to_owned()]).all.is_some());
-    assert!(overrides(&root, &["missing/Cargo.toml".to_owned()])
-        .all
-        .is_some());
+    let mut read_problems = Vec::new();
+    assert!(overrides(
+        &root,
+        &["Cargo.toml".to_owned(), "missing/Cargo.toml".to_owned()],
+        &mut read_problems
+    )
+    .all
+    .is_some());
+    assert_eq!(read_problems.len(), 2);
+    assert_eq!(read_problems[0].file, "Cargo.toml");
+    assert!(read_problems[0].reason.contains("UTF-8 at byte 0"));
+    assert_eq!(read_problems[1].file, "missing/Cargo.toml");
+    assert!(
+        overrides(&root, &["Cargo.toml".to_owned()], &mut Vec::new())
+            .all
+            .is_some()
+    );
+    assert!(
+        overrides(&root, &["missing/Cargo.toml".to_owned()], &mut Vec::new())
+            .all
+            .is_some()
+    );
 }
 
 #[test]
@@ -154,7 +180,7 @@ fn crates_io_replacement_and_paths_override_affect_all_packages() {
     )
     .unwrap();
     let root = Root::of(dir.to_str().unwrap()).unwrap();
-    let found = overrides(&root, &[]);
+    let found = overrides(&root, &[], &mut Vec::new());
     assert!(found.all.is_some());
     assert_eq!(found.all.unwrap().rel, ".cargo/config.toml");
 }
@@ -184,7 +210,7 @@ fn a_config_search_past_the_depth_bound_withholds_the_model() {
     fs::create_dir_all(&nested).unwrap();
     fs::write(nested.join("file"), "").unwrap();
     let root = Root::of(dir.to_str().unwrap()).unwrap();
-    assert!(overrides(&root, &[]).all.is_some());
+    assert!(overrides(&root, &[], &mut Vec::new()).all.is_some());
 }
 
 #[cfg(unix)]
@@ -195,5 +221,27 @@ fn a_config_symlink_withholds_the_model_without_following_it() {
     fs::write(dir.join("crates/file"), "").unwrap();
     std::os::unix::fs::symlink("/does-not-exist", dir.join("crates/.cargo")).unwrap();
     let root = Root::of(dir.to_str().unwrap()).unwrap();
-    assert!(overrides(&root, &[]).all.is_some());
+    assert!(overrides(&root, &[], &mut Vec::new()).all.is_some());
+}
+
+#[test]
+fn manifest_strings_escapes_and_unrelated_tables_do_not_hide_or_invent_overrides() {
+    let text = r#"
+[package]
+description = """
+[patch]
+"""
+[package.metadata.tools]
+patch = true
+[patch.crates-io]
+"ser\u0064e" = { path = "../x" }
+alias = { package = "to\u006bio", path = "../y" }
+"#;
+    let found = manifest_overrides::parse("Cargo.toml", text).unwrap();
+    assert!(found.all.is_none());
+    assert!(found.packages.contains_key("serde"));
+    assert!(found.packages.contains_key("tokio"));
+    let literal = "[package]\ndescription = '''\n[patch]\n'''\n";
+    let found = manifest_overrides::parse("Cargo.toml", literal).unwrap();
+    assert!(found.all.is_none() && found.packages.is_empty());
 }
