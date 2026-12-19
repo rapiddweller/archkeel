@@ -3,15 +3,16 @@
 # SPDX-License-Identifier: MIT
 """Check that Explorer links only definitions in the same part of its snapshot."""
 
+import json
+import sqlite3
 from pathlib import Path
 
-from store_fixture import populate, publish_snapshot
+from test_explorer_identity import _store
 
 from archkeel.explorer.query.dispatch import query
-from archkeel.explorer.snapshot.store import SnapshotIdentity
 
 
-def test_signature_links_require_a_published_definition(tmp_path: Path) -> None:
+def test_signature_links_require_a_published_definition(tmp_path: Path, native_schema: str) -> None:
     def named(text: str, **binding: str) -> dict:
         return {"shape": "named", "text": text, "binding": binding}
 
@@ -28,24 +29,7 @@ def test_signature_links_require_a_published_definition(tmp_path: Path) -> None:
         "args": [present, missing],
     }
 
-    def part(scope: str, symbols: list[dict]) -> dict:
-        return {
-            "part": scope,
-            "language": "rust",
-            "files": [{"module": "m", "path": "m.rs"}],
-            "symbols": symbols,
-        }
-
-    def symbol(fact: str, name: str, kind: str) -> dict:
-        return {
-            "id": fact,
-            "kind": kind,
-            "qualified_name": f"m.{name}",
-            "module": "m",
-            "evidence_ids": [],
-        }
-
-    operation = symbol("RSDEF-fn", "read", "function") | {
+    operation = {
         "parameters": [
             {"name": name, "shape": shape}
             for name, shape in [("t", present), ("f", unproven), ("b", builtin), ("n", name_only)]
@@ -53,24 +37,33 @@ def test_signature_links_require_a_published_definition(tmp_path: Path) -> None:
         "returns_shape": result,
         "returns_error_index": 1,
     }
-    topology = {
-        "version": 1,
-        "components": [],
-        "modules": [],
-        "edges": [],
-        "explorer": [
-            part("core", [operation, symbol("RSDEF-type", "T", "class")]),
-            part("other", [symbol("RSDEF-other", "U", "class")]),
-        ],
-    }
-    snapshot = tmp_path / "cache" / "sample.sqlite"
-    publish_snapshot(
-        snapshot,
-        SnapshotIdentity("rev", "contract", "tree"),
-        lambda db: populate(db, topology, tmp_path),
-        "partial",
-    )
+    snapshot = tmp_path / "sample.sqlite"
     link = 'definition@["core","RSDEF-type"]'
+    with sqlite3.connect(snapshot) as db:
+        _store(db, native_schema, root=tmp_path)
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,part,body) VALUES (?,?,?,?,?,?)",
+            [
+                ('module@["core","m"]', "m", "module", "system", "core", "{}"),
+                (
+                    'definition@["core","RSDEF-fn"]',
+                    "m.read",
+                    "function",
+                    'module@["core","m"]',
+                    "core",
+                    json.dumps(operation),
+                ),
+                (link, "m.T", "class", 'module@["core","m"]', "core", "{}"),
+                (
+                    'definition@["other","RSDEF-other"]',
+                    "m.U",
+                    "class",
+                    'module@["other","m"]',
+                    "other",
+                    "{}",
+                ),
+            ],
+        )
     for mode, args in (
         ("search", {"text": "read"}),
         ("children", {"parent": 'module@["core","m"]'}),

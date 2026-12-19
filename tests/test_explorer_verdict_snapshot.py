@@ -14,7 +14,6 @@ import pytest
 from core_support import HONEST, case_root, run
 from corpus_support import Case, materialized
 from shop_system import SHOP_PART, shop_alone
-from store_fixture import publish_snapshot
 from test_explorer_identity import _store
 from test_explorer_verdict import ENTITIES, SHOP, _honest_with_test_file, _plants, _validate, _view
 
@@ -26,8 +25,8 @@ from archkeel.explorer.publish import current_store
 from archkeel.explorer.publish import prepare as publisher
 from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.snapshot.store import (
-    SnapshotIdentity,
-    cache_path,
+    _lease,
+    _lock,
     open_snapshot,
 )
 
@@ -105,7 +104,7 @@ def test_mutated_snapshot_never_verifies_and_explore_scans_again(
 
 
 @pytest.mark.parametrize("pinned", [False, True])
-def test_snapshot_handoff_under_budget_pressure(
+def test_snapshot_handoff_blocks_eviction_only_while_pinned(
     release_core: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pinned: bool
 ) -> None:
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
@@ -115,25 +114,17 @@ def test_snapshot_handoff_under_budget_pressure(
 
         def pressure(*args, **kwargs):
             base_path, code_path, ident = original(*args, **kwargs)
-            cache = base_path.parent.parent
-            limit = sum(
-                file.stat().st_size
-                for file in cache.rglob("*")
-                if file.is_file() and not file.name.startswith(".")
-            )
-            other_id = SnapshotIdentity("other", "other", "other")
-            other = cache_path(cache, tmp_path / "other", other_id)
 
-            def populate(db):
-                db.execute("CREATE TABLE example(value TEXT)")
+            def try_eviction():
+                with _lock(_lease(base_path), exclusive=True):
+                    base_path.unlink()
 
             with ThreadPoolExecutor() as pool:
-                task = pool.submit(
-                    publish_snapshot, other, other_id, populate, "complete", max_bytes=limit
-                )
+                task = pool.submit(try_eviction)
                 if pinned:
-                    with pytest.raises((ValueError, sqlite3.OperationalError)):
+                    with pytest.raises(sqlite3.OperationalError) as busy:
                         task.result(timeout=10)
+                    assert busy.value.sqlite_errorcode == sqlite3.SQLITE_BUSY
                 else:
                     task.result(timeout=10)
             return base_path, code_path, ident
