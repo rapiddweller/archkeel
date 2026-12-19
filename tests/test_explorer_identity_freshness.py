@@ -223,13 +223,6 @@ def _verification_frame(
     )
 
 
-def _discovery_frame() -> dict[str, object]:
-    return {
-        "explorer": [],
-        "locations": {},
-    }
-
-
 def _mcp_tools(
     path: Path, root: Path, fingerprint: Callable[[], Any] | None
 ) -> dict[str, Callable[..., Any]]:

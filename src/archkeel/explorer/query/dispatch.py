@@ -113,10 +113,14 @@ _ANSWERS: Mapping[
 
 
 def _checked(answer: Row, checked_at: str | None) -> Row:
-    stamped = answer | {"store_layers": _base_store_layers()}
-    if checked_at is None or "freshness" not in answer:
-        return stamped
-    return stamped | {"freshness_checked_at": checked_at}
+    return answer | _metadata(checked_at if "freshness" in answer else None)
+
+
+def _metadata(checked_at: str | None) -> Row:
+    fields: Row = {"store_layers": _base_store_layers()}
+    if checked_at is not None:
+        fields["freshness_checked_at"] = checked_at
+    return fields
 
 
 def _hydrate_relations(db: sqlite3.Connection, items: list[dict[str, object]]) -> None:
@@ -222,6 +226,8 @@ def query(
         if fingerprint and op in fresh_ops:
             current, digests, checked_at = unpack_fingerprint(fingerprint, include_checked_at=True)
         if op is _Operation.RELATIONSHIP_REVIEW:
+            metadata = _metadata(checked_at)
+            # In a nonempty object the comma and space replace the two braces.
             answer = relationship_review(
                 db,
                 root,
@@ -232,8 +238,9 @@ def query(
                 kind=artifact["kind"].value,
                 coverage=coverage,
                 pages=projections.engineering,
+                budget=ANSWER_BYTES - len(json.dumps(metadata).encode()),
             )
-            return _checked(answer, checked_at)
+            return answer | metadata
         if is_target and (op in _ANSWERS or op in {_Operation.WINDOWS, _Operation.VERIFICATION}):
             return {
                 "snapshot": path.stem,

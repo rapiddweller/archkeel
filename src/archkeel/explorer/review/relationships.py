@@ -390,6 +390,7 @@ def relationship_review(
     kind: str,
     coverage: Row | None,
     pages: EngineeringPages,
+    budget: int,
 ) -> Row:
     """Compare the selected declared grants with their observed access sites."""
     consumer, provider = _selector(args, "consumer"), _selector(args, "provider")
@@ -474,6 +475,7 @@ def relationship_review(
     answer: Row = base | {"observed_accesses": page}
     return fit_review_answer(
         answer,
+        budget=budget,
         has_scan=has_scan,
         grant_count=grant_count,
         total=total,

@@ -30,9 +30,9 @@ def parse_cursor(cursor: str, scope: str, total: int, label: str) -> int:
     return offset
 
 
-def bounded(answer: dict[str, object]) -> dict[str, object]:
+def bounded(answer: dict[str, object], *, budget: int = ANSWER_BYTES) -> dict[str, object]:
     """Reject an answer that exceeds the response limit."""
-    if len(json.dumps(answer).encode()) > ANSWER_BYTES:
+    if len(json.dumps(answer).encode()) > budget:
         raise ValueError(OVERSIZED)
     return answer
 

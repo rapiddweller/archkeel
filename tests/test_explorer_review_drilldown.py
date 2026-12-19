@@ -37,6 +37,7 @@ from archkeel.explorer.publish.current_store import check_store_identity
 from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.records.pages import ANSWER_BYTES
 from archkeel.explorer.review.budget import project_conformance_site
+from archkeel.explorer.snapshot.core_explorer_identity import unpack_fingerprint
 from archkeel.explorer.snapshot.store import SnapshotIdentity
 from archkeel.explorer.verification.finding import Basis, Finding, VerdictRows
 
@@ -69,6 +70,7 @@ def _pub(
         SnapshotIdentity("a" * 40, "c", name),
         lambda db: (populate(db, topo, tmp_path, verdict), post(db) if post else None),
         "complete",
+        discovery=verdict is None,
     )
     return snap
 
@@ -323,7 +325,7 @@ def test_component_boundary_directions_and_live_contract_revision_drift(
         req(["api.allowed_op"]),
     )
     snap, fp = scan_repo(root, tmp_path / "cache", core_bin, monkeypatch)
-    current, digests = fp() or (None, None)
+    current, digests = unpack_fingerprint(fp)
     review = partial(query, snap, root, "relationship_review", current=current, digests=digests)
     inbound = review({"component": "provider", "direction": "in"})
     assert inbound["component_boundary"]["inbound_grants"] == 1
@@ -336,7 +338,7 @@ def test_component_boundary_directions_and_live_contract_revision_drift(
     prov_doc = json.loads(prov_file.read_text(encoding="utf-8"))
     prov_doc["responsibilities"] = ["Own provider and expose API."]
     prov_file.write_text(json.dumps(prov_doc), encoding="utf-8")
-    cur2, dig2 = fp() or (None, None)
+    cur2, dig2 = unpack_fingerprint(fp)
     drifted = query(
         snap,
         root,
