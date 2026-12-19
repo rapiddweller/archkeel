@@ -1,15 +1,10 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""Build a pinned snapshot from a checked scan or a declared target."""
+"""Publish immutable Rust Base (and optional Code) snapshots via `archkeel-core scan --store`."""
 
 from __future__ import annotations
 
-import hashlib
-import json
-import os
-import sqlite3
-import uuid
 from collections.abc import Callable, Mapping
 from contextlib import ExitStack
 from pathlib import Path
@@ -17,258 +12,67 @@ from pathlib import Path
 from ...exchange.core_binary import locate_core
 from ...exchange.core_binding import ProjectRoot
 from ...exchange.core_frame import CoreFrame
-from ...exchange.core_json import CoreError, as_object, as_text
-from ..query.dispatch import populate, system_map_edges
-from ..query.startup import ScanPhase, SnapshotSession
-from ..snapshot.core_explorer_identity import fingerprint
-from ..snapshot.store import (
-    SnapshotIdentity,
-    cache_path,
-    publish_snapshot,
-    repository_writer,
-    snapshot_lease,
+from ...exchange.native_scan import SCAN_PROTOCOL
+from ..query.startup import SnapshotSession
+from ..snapshot.store import SnapshotIdentity
+from .current_store import (
+    CurrentStore,
+    TargetRefused,
+    check_store_identity,
+    current_store,
+    publish_rust_store,
 )
-from .target import enrich_topology_from_contract, publish_target, read_contract
-from .verdict import _verdict_rows
 
-_INPUTS_CHANGED = "The project or the ArchKeel build changed during the scan. Retry."
-
-
-def _project_gaps(rows: object) -> list[str] | None:
-    """Bound the shared coverage summary. The snapshot retains every diagnostic."""
-    if not isinstance(rows, list):
-        return None
-    # Report skipped projects first, then collection failures from any producer.
-    reasons = [
-        gap["reason"]
-        for kind in ("project_gap", "collection_gap")
-        for gap in rows
-        if isinstance(gap, dict) and gap.get("kind") == kind and isinstance(gap.get("reason"), str)
-    ]
-    shown = [reason[:300] for reason in reasons[:5]]
-    if len(reasons) > 5:
-        shown.append(f"{len(reasons) - 5} more project or collection gaps")
-    return shown or None
-
-
-def _publish(
-    path: Path,
-    project: ProjectRoot,
-    binary: Path,
-    snapshot: SnapshotIdentity,
-    digests: dict[str, str],
-    scan: Callable[[ProjectRoot], tuple[bytes, CoreFrame | Mapping[str, object]]],
-    *,
-    observed: bool,
-    code_index: bool = False,
-    system: bool = False,
-) -> None:
-    frame = scan(project)[1]
-    if observed:
-        if not isinstance(frame, Mapping):
-            raise CoreError("the core did not give a Discovery frame")
-        document = dict(frame)
-        topology: dict[str, object] = {
-            "version": 1,
-            "components": [],
-            "modules": [],
-            "edges": [],
-            "explorer": document["explorer"],
-            "locations": document["locations"],
-            "connectors": document.get("connectors", []),
-            "coverage": document.get("coverage"),
-            "collection_gaps": document.get("collection_gaps"),
-            "gaps": _project_gaps(document.get("collection_gaps")),
-            "observed_only": True,
-            "code_index": code_index,
-            "verdict": None,
-        }
-
-        def build_discovery(connection: sqlite3.Connection) -> None:
-            populate(connection, topology, project.path, file_digests=digests)
-            if not code_index:
-                connection.execute("CREATE TABLE frame(document TEXT NOT NULL)")
-                connection.execute("INSERT INTO frame VALUES (?)", (json.dumps(document),))
-            if (
-                not code_index
-                and fingerprint(project, binary, discovery=True, system=system)[0] != snapshot
-            ):
-                raise CoreError(_INPUTS_CHANGED)
-
-        publish_snapshot(
-            path,
-            snapshot,
-            build_discovery,
-            "UNKNOWN",
-            system_edges=None if code_index else system_map_edges,
-            config=project.config,
-            discovery=True,
-            system=system,
-        )
-        return
-    if not isinstance(frame, CoreFrame):
-        raise CoreError("the core did not give a Verification frame")
-    if frame.topology is None:
-        raise CoreError("the core did not give Explorer topology")
-    document = dict(frame.document)
-    topology = dict(as_object(document["topology"], "frame.topology"))
-    topology["explorer"] = document.get("explorer", [])
-    topology["locations"] = document.get("locations", {})
-    topology["connectors"] = document.get("connectors", [])
-    topology["file_sizes"] = document.get("file_sizes")
-    topology["coverage"] = document.get("coverage")
-    topology["contract_revision"] = document.get("contract_revision")
-    if "system" in document:
-        system_info = as_object(document["system"], "frame.system")
-        rows = system_info.get("interfaces")
-        if not isinstance(rows, list):
-            raise CoreError("the core frame has invalid system interfaces")
-        part_rows = system_info.get("parts")
-        if not isinstance(part_rows, list):
-            raise CoreError("the core frame has invalid system parts")
-        parts = {
-            as_text(as_object(part, "system.parts[]")["id"], "system.parts.id")
-            for part in part_rows
-        }
-        topology["system_parts"] = part_rows
-        interfaces = []
-        for item in rows:
-            fields = as_object(item, "system.interfaces[]")
-            row = dict(fields)
-            source = as_text(row["source"], "system.interfaces.source")
-            target = as_text(row["target"], "system.interfaces.target")
-            if source in parts and target in parts:
-                interfaces.append(row)
-        topology["interfaces"] = interfaces
-    enrich_topology_from_contract(topology, project.path, binary)
-    collect = as_object(as_object(document["self_test"], "self_test")["collect"], "collect")
-    contract_files = as_object(collect["contract_files"], "contract_files")
-    paths = {module.path for module in frame.topology.modules}
-    paths.update(contract_files)
-    if any(len(digests.get(path, "")) != 64 for path in paths):
-        raise CoreError("some assessed files are outside the Explorer fingerprint")
-    coverage = "complete" if frame.topology.complete and not frame.topology.truncated else "UNKNOWN"
-
-    assessed = {*paths, Path(project.config).as_posix()}
-    rows = _verdict_rows(frame, document, digests, assessed)
-
-    def build(connection: sqlite3.Connection) -> None:
-        display = topology | {
-            "verdict": frame.status.value,
-            "observed_only": False,
-        }
-        populate(connection, display, project.path, rows, file_digests=digests)
-        connection.execute("CREATE TABLE frame(document TEXT NOT NULL)")
-        connection.execute("INSERT INTO frame VALUES (?)", (json.dumps(document),))
-        if fingerprint(project, binary, system=system)[0] != snapshot:
-            raise CoreError(_INPUTS_CHANGED)
-
-    publish_snapshot(
-        path,
-        snapshot,
-        build,
-        coverage,
-        system_edges=system_map_edges,
-        config=project.config,
-        discovery=False,
-        system=system,
-    )
-
-
-def _cache_location(root: Path, snapshot: SnapshotIdentity) -> Path:
-    default = Path.home() / ".cache"
-    cache = (Path(os.environ.get("XDG_CACHE_HOME") or default) / "archkeel" / "explorer").resolve()
-    if cache.is_relative_to(root):
-        raise CoreError("the Explorer cache must be outside the project root")
-    return cache_path(cache, root, snapshot)
-
-
-def _ensure_snapshot(
-    project: ProjectRoot,
-    binary: Path,
-    snapshot: SnapshotIdentity,
-    digests: dict[str, str],
-    scan: Callable[[ProjectRoot], tuple[bytes, CoreFrame | Mapping[str, object]]],
-    *,
-    observed: bool,
-    code_cache: Path | None = None,
-    system: bool = False,
-    lease: ExitStack | None = None,
-) -> Path:
-    if code_cache is None:
-        base = _cache_location(project.path, snapshot)
-    else:
-        if code_cache.resolve().is_relative_to(project.path):
-            raise CoreError("the code index must be outside the project root")
-        base = cache_path(code_cache, project.path, snapshot)
-    path = base.with_name(f"{base.stem}-{uuid.uuid4().hex}.sqlite3")
-    path.parent.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
-    if lease is not None:
-        lease.enter_context(snapshot_lease(path))
-    with repository_writer(path):
-        _publish(
-            path,
-            project,
-            binary,
-            snapshot,
-            digests,
-            scan,
-            observed=observed,
-            code_index=code_cache is not None,
-            system=system,
-        )
-    return path
+__all__ = [
+    "CurrentStore",
+    "TargetRefused",
+    "check_store_identity",
+    "current_store",
+    "prepare_snapshot",
+    "prepare_target",
+]
 
 
 def prepare_snapshot(
     project: ProjectRoot,
     binary: Path,
-    scan: Callable[[ProjectRoot], tuple[bytes, CoreFrame | Mapping[str, object]]],
+    _scan: Callable[[ProjectRoot], tuple[bytes, CoreFrame | Mapping[str, object]]] | None = None,
     *,
     observed: bool,
     code_cache: Path | None = None,
     system: bool = False,
     lease: ExitStack | None = None,
     startup: SnapshotSession | None = None,
+    collect_compiler_facts: bool = False,
 ) -> tuple[Path, SnapshotIdentity]:
-    """Prepare a snapshot and return its path and identity."""
-
-    def collect(target: ProjectRoot) -> tuple[bytes, CoreFrame | Mapping[str, object]]:
-        if startup is not None:
-            startup.phase = ScanPhase.SCAN
-        result = scan(target)
-        if startup is not None:
-            startup.phase = ScanPhase.PUBLISH
-        return result
-
-    snapshot, digests = fingerprint(project, binary, discovery=observed, system=system)
-    path = _ensure_snapshot(
+    """Publish or reuse a Rust Base (and optional Code) snapshot via `current_store`."""
+    store = current_store(
         project,
         binary,
-        snapshot,
-        digests,
-        collect,
-        observed=observed,
+        discovery=observed,
         system=system,
+        code_layer=code_cache is not None,
+        cache=code_cache,
+        cached=False,
         lease=lease,
-        code_cache=code_cache,
+        startup=startup,
+        collect_compiler_facts=collect_compiler_facts,
     )
-    return path, snapshot
+    if code_cache is not None and store.code_path is not None:
+        return store.code_path, store.identity()
+    return store.base_path, store.identity()
 
 
 def prepare_target(
     root: Path, lease: ExitStack, binary: Path | None = None
 ) -> tuple[Path, SnapshotIdentity]:
-    """Read declared intent and publish it without collecting source."""
-    binary = binary or locate_core()
-    contract = read_contract(root, binary)
-    with binary.open("rb") as stream:
-        policy = hashlib.file_digest(stream, "sha256").hexdigest()
-    snapshot = SnapshotIdentity(contract.revision.digest, policy, "target")
-    base = _cache_location(root, snapshot)
-    path = base.with_name(f"{base.stem}-{uuid.uuid4().hex}.sqlite3")
-    path.parent.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
-    lease.enter_context(snapshot_lease(path))
-    with repository_writer(path):
-        publish_target(path, root, snapshot, contract)
-    return path, snapshot
+    """Read declared intent and publish a Rust Base Target snapshot without collecting source."""
+    core = binary or locate_core()
+    request: dict[str, object] = {
+        "protocol": SCAN_PROTOCOL,
+        "mode": "contract_v2",
+        "root": str(root.resolve()),
+        "config": "archkeel.toml",
+    }
+    base_path, _, identity = publish_rust_store(root.resolve(), core, request, lease=lease)
+    return base_path, identity

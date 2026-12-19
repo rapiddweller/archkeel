@@ -50,7 +50,7 @@
         "boundary.scope_clauses"
       ],
       "types": ["Metric"],
-      "uses": [{"type": "RelationKind", "members": ["IMPORT", "IMPORT_SITE", "REQUIRES"]}, {"type": "StructuralKind", "members": ["SYSTEM"]}],
+      "uses": [{"type": "StructuralKind", "members": ["SYSTEM"]}],
       "constants": ["LINE_LIMIT"]
     },
     {
@@ -63,10 +63,14 @@
         "evidence.element_owners",
         "evidence.indexed_location_reference",
         "evidence.owned_elements",
+        "evidence.relation_evidence_items",
         "evidence.site_locations",
         "index.declared_docs",
         "index.has_table",
         "index.partial_scope",
+        "index.read_module_imports",
+        "index.read_component_imports",
+        "index.read_component_grants",
         "index.record_key",
         "index.record_object",
         "index.row_iter",
@@ -86,7 +90,8 @@
       "uses": [
         {"type": "ArtifactKind", "members": ["DISCOVERY", "TARGET", "VERIFICATION"]},
         {"type": "Direction", "members": ["BOTH", "INBOUND", "OUTBOUND"]},
-        {"type": "ImportResolution", "members": ["LOCAL"]},
+        {"type": "ModuleImport", "members": ["source", "target", "count"]},
+        {"type": "ComponentImport", "members": ["source", "target", "count", "incomplete"]},
         {"type": "Row", "members": []}
       ],
       "constants": ["ANSWER_BYTES"]
@@ -110,6 +115,12 @@
         "findings.scoped_gaps",
         "findings.str_list",
         "findings.with_source_references",
+        "history.read_access_rows",
+        "history.read_gaps",
+        "history.read_rule_holds",
+        "history.read_rule_premises",
+        "history.read_rule_windows",
+        "history.read_windows_map",
         "history.snapshot_freshness"
       ],
       "uses": [{"type": "Freshness", "members": ["FRESH", "STALE", "UNKNOWN"]}],

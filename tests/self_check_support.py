@@ -11,6 +11,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from contract_tree import node, write_tree
+
 ROOT = Path(__file__).parents[1]
 FIXTURES = Path(__file__).parent / "selfcheck_fixtures"
 TOOL = ROOT / "tools/self_check_gate.py"
@@ -33,6 +35,19 @@ def gate(path: str) -> subprocess.CompletedProcess[str]:
         capture_output=True,
         text=True,
         timeout=60,
+    )
+
+
+def write_gate_project(root: Path) -> None:
+    """The gate checks the real project identity before and after the simulated report."""
+    for name in ("tools/self_check_gate.py", "tools/self_scan_cache.py", "tools/system_parts.py"):
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_bytes((ROOT / name).read_bytes())
+    write_tree(root, node("archkeel"), {"src/engine": node("core")})
+    (root / ".gitignore").write_text("__pycache__/\ntest-artifacts/\nrun/\n")
+    (root / "src/engine/lib.rs").write_text("// one\n")
+    (root / "src/engine/archkeel.toml").write_text(
+        '[scan]\nroot = "../.."\nlanguage = "rust"\nroots = ["src/engine"]\nnamespace = "app"\n'
     )
 
 

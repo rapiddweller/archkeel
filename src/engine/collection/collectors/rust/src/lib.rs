@@ -17,7 +17,6 @@ mod call_sources;
 mod calls;
 mod claims;
 mod collect;
-mod crates;
 mod declared;
 mod definitions;
 mod derive_identity;
@@ -30,7 +29,6 @@ mod known_derive_tests;
 mod macro_identity;
 mod macro_items;
 mod macro_public;
-mod manifest;
 mod manifest_lines;
 mod module_edges;
 mod modules;
@@ -40,7 +38,6 @@ mod net;
 mod paths;
 mod plant;
 mod registry;
-mod registry_overrides;
 mod reply;
 mod resolve;
 mod routes;
@@ -52,13 +49,16 @@ mod std_macros;
 #[path = "../tests/unit/super_import_tests.rs"]
 mod super_import_tests;
 mod symbols;
+#[cfg(test)]
+#[path = "../tests/unit/test_cargo.rs"]
+mod test_cargo;
 mod test_scope;
 mod tokens;
-mod toml;
 mod tree;
 mod type_reach;
 mod type_reach_facts;
 mod type_reach_written;
+mod workspace;
 
 use archkeel_facts::envelope::{test_features, Provenance, Reply};
 use archkeel_facts::protocol::Version;
@@ -67,7 +67,7 @@ use archkeel_facts::type_reach::{CompilerReceipts, FactsRefusal};
 
 pub use crate::analyzer::{navigation_worker, NAVIGATION_MEMORY_BYTES};
 pub use crate::claims::check;
-pub use crate::crates::WorkspaceMembers;
+pub use crate::workspace::WorkspaceMembers;
 
 /// Test features read planted faults, so `archkeel-runner` refuses a build with one (AD-406).
 pub const TEST_FEATURES: &[&str] = test_features(cfg!(feature = "dump"));

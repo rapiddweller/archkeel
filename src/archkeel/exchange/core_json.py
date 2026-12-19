@@ -68,7 +68,7 @@ class CoreRefused(CoreError):
     """The core refused the run and named why: the frame has the outcome `refused` and a reason."""
 
     def __str__(self) -> str:
-        return self.gap.reason if self.gap is not None else super().__str__()
+        return str(self.args[0])
 
 
 class CoreStopped(CoreError):

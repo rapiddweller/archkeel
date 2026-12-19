@@ -7,7 +7,7 @@ import json
 import shutil
 from contextlib import ExitStack
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 from rustc_dev_support import use_worker_facts_cache
@@ -51,22 +51,35 @@ def _connector(frame: dict[str, Any], kind: str) -> dict[str, Any]:
     return row
 
 
-def _test_paths(root: Path, core: Path, endpoint: str, expected_test: str) -> list[dict[str, Any]]:
+def _callers(
+    root: Path, core: Path, endpoint: str, *, seed_kind: Literal["binding", "function"]
+) -> list[dict[str, Any]]:
     with ExitStack() as lease:
         project = ProjectRoot.of(root, _PYTHON + "archkeel.toml")
         tools = open_code_tools(project, core, True, None, lease)
         seeds = tools.code_search(endpoint)
-        (seed,) = [row for row in seeds["items"] if row["name"].endswith(endpoint)]
+        assert seeds["truncated"] is False
+        assert seeds["next_cursor"] is None
+        assert len(seeds["items"]) == seeds["total_returned_by_scan"]
+        (seed,) = [
+            row
+            for row in seeds["items"]
+            if row["name"].endswith(endpoint) and row["kind"] == seed_kind
+        ]
         traced = tools.call_paths(seed["id"], seeds["snapshot"])
-        return [row for row in traced["items"] if row["symbol"]["name"].endswith(expected_test)]
+        assert traced["next_cursor"] is None
+        assert len(traced["items"]) == traced["total_returned_by_scan"]
+        incomplete = {"depth_limit", "path_budget", "missing_path_evidence", "missing_caller"}
+        assert incomplete.isdisjoint(traced["gaps"])
+        start, *callers = traced["items"]
+        assert start["role"] == "seed" and start["symbol"]["id"] == seed["id"]
+        return callers
 
 
 def _assert_test_path(
-    root: Path, core: Path, endpoint: str, expected_test: str, kind: str, sites: list[str]
+    callers: list[dict[str, Any]], expected_test: str, kind: str, sites: list[str]
 ) -> None:
-    matching = _test_paths(root, core, endpoint, expected_test)
-    assert len(matching) == 1, (endpoint, expected_test, matching)
-    (path,) = matching
+    (path,) = [row for row in callers if row["symbol"]["name"].endswith(expected_test)]
     assert path["symbol"]["is_test"] is True
     first, connector = path["calls"]
     assert connector["connector"]["kind"] == kind
@@ -139,7 +152,10 @@ def test_http_needs_an_exact_service_and_route(
     assert locations[connector["call_evidence"]]["line"] == 2
     assert locations[connector["target"]["route_evidence"]]["line"] == 3
     assert locations[connector["target"]["definition_evidence"]]["path"] == service
-    _assert_test_path(root, release_core, "p.x.status", ".test_status", "http", [test, _TYPESCRIPT])
+    callers = _callers(root, release_core, "p.x.status", seed_kind="binding")
+    _assert_test_path(callers, ".test_status", "http", [test, _TYPESCRIPT])
+    # The decorator registers the binding. The same-named body only identifies the caller.
+    assert _callers(root, release_core, "p.x.status", seed_kind="function") == []
 
     _write(root, {_DEPLOYMENT: "{}"})
     with ExitStack() as lease:
@@ -162,7 +178,7 @@ def test_http_needs_an_exact_service_and_route(
     assert ambiguous["state"] == "gap"
     assert ambiguous["reason"] == "ambiguous_deployment_binding"
     assert "target" not in ambiguous
-    assert _test_paths(root, release_core, "p.x.status", ".test_status") == []
+    assert _callers(root, release_core, "p.x.status", seed_kind="binding") == []
 
     _write(
         root,
@@ -224,9 +240,8 @@ def test_process_needs_one_declared_program_and_entry_point(
     assert locations[connector["call_evidence"]]["line"] == 3
     assert locations[connector["target"]["definition_evidence"]]["path"] == _RUST
     assert connector["target"]["manifest_evidence"]["path"] == "worker/Cargo.toml"
-    _assert_test_path(
-        root, release_core, ".main", ".test_worker", "process", [test, _PYTHON + "x.py"]
-    )
+    callers = _callers(root, release_core, ".main", seed_kind="function")
+    _assert_test_path(callers, ".test_worker", "process", [test, _PYTHON + "x.py"])
 
     _write(root, {_RUST: "fn main() { let _result = 1; }\n"})
     _assert_changed_endpoint(root, release_core, _RUST, "process", test)

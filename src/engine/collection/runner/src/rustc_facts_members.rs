@@ -4,8 +4,9 @@
 
 //! The workspace members and the configurations of the matrix (AD-1047).
 
+use crate::cargo_metadata::{nearest_manifest, resolve_metadata, CargoMetadata};
 use crate::outside_reach::dependents;
-use crate::rustc_facts_command::{resolve_metadata, WorkspaceMetadata};
+use archkeel_facts::cargo::{CargoTargetKind, CargoWorkspace};
 use archkeel_facts::type_reach::{matrix, Config, Unavailable, MAX_FEATURES};
 use archkeel_rust_collector::WorkspaceMembers;
 use serde_json::Value;
@@ -94,92 +95,65 @@ impl TargetRole {
     }
 }
 
-/// The members of a workspace, from the JSON that `cargo metadata --no-deps` printed.
+/// The members of a workspace, from the memoized typed `CargoWorkspace` and raw JSON value.
 pub(crate) fn members(
-    metadata: &[u8],
-    scan_root: &Path,
-    production: bool,
-) -> Result<Members, Unavailable> {
-    let meta: Value = serde_json::from_slice(metadata).map_err(|_| Unavailable::MetadataFailed)?;
-    members_from_value(&meta, scan_root, production)
-}
-
-fn member_ids(meta: &Value) -> BTreeSet<&str> {
-    meta.get("workspace_members")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-        .collect()
-}
-
-fn members_from_value(
+    workspace: &CargoWorkspace,
     meta: &Value,
     scan_root: &Path,
     production: bool,
 ) -> Result<Members, Unavailable> {
-    let ids = member_ids(meta);
-    let mut found = Members::default();
-    let text =
-        |value: &Value, key: &str| value.get(key).and_then(Value::as_str).map(str::to_string);
-    for package in meta
+    let ids: BTreeSet<&str> = workspace
+        .workspace_members
+        .iter()
+        .map(String::as_str)
+        .collect();
+    let raw_by_id: BTreeMap<&str, &Value> = meta
         .get("packages")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
+        .filter_map(|p| Some((p.get("id")?.as_str()?, p)))
+        .collect();
+    let mut found = Members::default();
+    for pkg in workspace
+        .packages
+        .iter()
+        .filter(|p| ids.contains(p.id.as_str()))
     {
-        let (Some(id), Some(name), Some(path)) = (
-            text(package, "id"),
-            text(package, "name"),
-            text(package, "manifest_path"),
-        ) else {
-            continue;
-        };
-        if !ids.contains(id.as_str()) {
-            continue;
-        }
-        let dir = Path::new(&path).parent().unwrap_or(Path::new(&path));
+        let dir = Path::new(&pkg.manifest_path)
+            .parent()
+            .unwrap_or_else(|| Path::new(&pkg.manifest_path));
         let real_dir = std::fs::canonicalize(dir)
             .map_err(|_| Unavailable::MetadataFailed)?
             .to_string_lossy()
             .replace('\\', "/");
-        if let Ok(relative) = dir.strip_prefix(scan_root) {
+        if let Ok(rel) = dir.strip_prefix(scan_root) {
             found.dirs.push(
-                format!("{}/", relative.display())
+                format!("{}/", rel.display())
                     .trim_start_matches('/')
-                    .to_string(),
+                    .to_owned(),
             );
         }
-        // A member that is a link has two paths: the facts name the real files (the scan lists those), so
-        // the real directory is a member directory too. Without it the facts of the member read as foreign.
-        // The root member (its real directory is the scan root) has the directory "" already.
-        if let Some(relative) = Path::new(&real_dir)
+        if let Some(rel) = Path::new(&real_dir)
             .strip_prefix(scan_root)
             .ok()
-            .filter(|relative| !relative.as_os_str().is_empty())
+            .filter(|r| !r.as_os_str().is_empty())
         {
-            let real = format!("{}/", relative.display());
+            let real = format!("{}/", rel.display());
             if !found.dirs.contains(&real) {
                 found.dirs.push(real);
             }
         }
-        found.names.insert(name.clone());
-        found.manifests.insert(path.clone());
-
-        for target in package
-            .get("targets")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-        {
-            let Some(src) = text(target, "src_path").and_then(|p| std::fs::canonicalize(p).ok())
-            else {
+        found.names.insert(pkg.name.clone());
+        found.manifests.insert(pkg.manifest_path.clone());
+        for target in &pkg.targets {
+            let Ok(src) = std::fs::canonicalize(&target.src_path) else {
                 continue;
             };
-            let role = match target["kind"].as_array().map(Vec::as_slice) {
-                Some([kind]) if kind == "bin" => TargetRole::Binary,
-                Some([kind]) if kind == "custom-build" => TargetRole::BuildScript,
-                Some([kind]) if kind == "test" || kind == "bench" || kind == "example" => {
+            let role = match target.kinds.as_slice() {
+                [CargoTargetKind::Bin] => TargetRole::Binary,
+                [CargoTargetKind::CustomBuild] => TargetRole::BuildScript,
+                [CargoTargetKind::Test] | [CargoTargetKind::Bench] | [CargoTargetKind::Example] => {
                     TargetRole::Test
                 }
                 _ => TargetRole::Other,
@@ -192,21 +166,24 @@ fn members_from_value(
                 .and_modify(|known| known.observe(role))
                 .or_insert(role);
         }
-        let tests = if production {
-            features::declared(package)?
+        let tests = if production && pkg.declares_test_features {
+            raw_by_id
+                .get(pkg.id.as_str())
+                .map_or(Ok(BTreeSet::new()), |raw| features::declared(raw))?
         } else {
             BTreeSet::new()
         };
-        let features = package.get("features").and_then(Value::as_object);
-        for feature in features
-            .into_iter()
-            .flat_map(|f| f.keys())
-            .filter(|f| *f != "default" && !tests.contains(*f))
+        for feat in pkg
+            .features
+            .iter()
+            .filter(|f| f.as_str() != "default" && !tests.contains(*f))
         {
-            found.features.push((name.clone(), feature.clone()));
+            found.features.push((pkg.name.clone(), feat.clone()));
         }
         if !tests.is_empty() {
-            found.test_features.insert(id, (path, tests));
+            found
+                .test_features
+                .insert(pkg.id.clone(), (pkg.manifest_path.clone(), tests));
         }
     }
     if found.manifests.is_empty() {
@@ -217,6 +194,15 @@ fn members_from_value(
     }
     found.features.sort();
     Ok(found)
+}
+
+fn member_ids(meta: &Value) -> BTreeSet<&str> {
+    meta.get("workspace_members")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect()
 }
 
 /// The matrix: the three fixed configurations and each feature of a member alone. More features than the
@@ -310,7 +296,7 @@ pub(crate) fn for_scan(
     scan_roots: &[String],
     build: bool,
     production: bool,
-    metadata: &mut WorkspaceMetadata<'_>,
+    metadata: &mut CargoMetadata,
 ) -> Result<(WorkspaceMembers, bool), String> {
     let real = repository
         .canonicalize()
@@ -327,7 +313,7 @@ pub(crate) fn for_scan(
         .map(|r| r.to_string_lossy().replace('\\', "/"))
         .collect();
     for root in scan_roots {
-        let Some(manifest) = nearest_manifest(&real, root) else {
+        let Some(manifest) = nearest_manifest(&real, &real.join(root)) else {
             continue;
         };
         let manifest = manifest
@@ -336,21 +322,18 @@ pub(crate) fn for_scan(
         let (all, outside) = match by_manifest.entry(manifest.clone()) {
             std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
             std::collections::btree_map::Entry::Vacant(slot) => {
-                // Parse `cargo metadata` once per unique manifest and share across `members` and `outside_of`.
-                let answer = metadata.read(&manifest)?;
-                let meta: Value = serde_json::from_slice(answer).map_err(|_| {
-                    format!(
-                        "cargo metadata of {} names no workspace member",
-                        manifest.display()
-                    )
-                })?;
-                let all = members_from_value(&meta, &real, production).map_err(|_| {
+                // Read and parse `cargo metadata` once per unique manifest and share across `members` and `outside_of`.
+                let cached = metadata
+                    .read(&manifest, Some(&real))
+                    .map_err(|error| error.display())?;
+                let meta = &cached.value;
+                let all = members(&cached.workspace, meta, &real, production).map_err(|_| {
                     format!(
                         "cargo metadata of {} does not establish workspace membership and feature scope",
                         manifest.display()
                     )
                 })?;
-                let outside = outside_of(&meta, &all, &scanned, build, production);
+                let outside = outside_of(meta, &all, &scanned, build, production);
                 slot.insert((all, outside))
             }
         };
@@ -410,21 +393,6 @@ pub(crate) fn for_scan(
         },
         single_workspace,
     ))
-}
-
-/// The `Cargo.toml` in the scan root, else in the nearest directory above it, up to the repository root. A
-/// workspace often sits above the scan root, and `cargo metadata` of any of its members lists them all.
-fn nearest_manifest(repository: &Path, root: &str) -> Option<PathBuf> {
-    let mut dir = repository.join(root);
-    loop {
-        let manifest = dir.join("Cargo.toml");
-        if manifest.is_file() {
-            return Some(manifest);
-        }
-        if dir == repository || !dir.pop() {
-            return None;
-        }
-    }
 }
 
 /// The member directories below the real path of a scan root, under the path of the root.

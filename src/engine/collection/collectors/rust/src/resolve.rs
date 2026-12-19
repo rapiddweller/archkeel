@@ -12,7 +12,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::crates::Crate;
+use crate::workspace::Crate;
 
 /// The crates that every Rust program can name without a dependency.
 /// One string, so that no literal of this file is itself the name of a crate (the safety net).

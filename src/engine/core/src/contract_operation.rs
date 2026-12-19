@@ -77,7 +77,9 @@ pub(crate) fn read(identity: &Identity<'_>, budget: u64) -> ContractResult {
     }
 }
 
-fn completed(tree: &ContractTree, reader: &ContractDirectories) -> ContractResult {
+pub(crate) fn components(
+    tree: &ContractTree,
+) -> impl Iterator<Item = (&archkeel_contract::Component, Option<&str>)> {
     let with_parent = tree.mounts().iter().flat_map(|mount| {
         let parent = mount.parent().id().as_text();
         mount
@@ -87,9 +89,13 @@ fn completed(tree: &ContractTree, reader: &ContractDirectories) -> ContractResul
             .map(move |item| (item, Some(parent)))
     });
     let root = tree.root().components().iter().map(|item| (item, None));
+    root.chain(with_parent)
+}
+
+fn completed(tree: &ContractTree, reader: &ContractDirectories) -> ContractResult {
     let mut components = Vec::new();
     let mut requires = Vec::new();
-    for (item, parent) in root.chain(with_parent) {
+    for (item, parent) in self::components(tree) {
         components.push(component(item, parent, reader.root_name()));
         requires.extend(item.requires().iter().flatten().map(|require| Require {
             source: item.id().as_text().to_owned(),

@@ -67,20 +67,28 @@ pub(crate) fn push_element(
     let path = opt_text(body.get("path"));
     let fact_id = opt_text(body.get("fact_id"));
     let body_end_line = body.get("body_end_line").and_then(Value::as_i64);
-    let is_test = body
-        .get("is_test")
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
+    let is_test = body.get("is_test").and_then(Value::as_bool);
     let layer = opt_text(body.get("layer"));
     let ownership = opt_text(body.get("ownership"));
 
     for field in STRIPPED_BODY_FIELDS
         .iter()
-        .chain(["name", "parent", "qualified_name", "evidence_ids"].iter())
+        .chain(["name", "parent", "qualified_name", "part", "language"].iter())
     {
         body.remove(*field);
     }
-    body.retain(|_, v| !v.is_null());
+    body.retain(|key, value| {
+        !value.is_null()
+            || matches!(
+                key.as_str(),
+                "annotation"
+                    | "returns"
+                    | "method_kind"
+                    | "accessor_kind"
+                    | "property_operation"
+                    | "layer"
+            )
+    });
 
     let idx = ctx.elements.len();
     ctx.elem_meta
@@ -277,4 +285,159 @@ fn decode_escape(bytes: &[u8], start: usize) -> Option<(char, usize)> {
     let printable = !ch.is_control();
     let ascii_alnum = ch.is_ascii_alphanumeric();
     (printable && !ascii_alnum).then_some((ch, end + 1))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preserves_nullable_signature_fields() {
+        let mut ctx = BuiltGraphContext {
+            elements: Vec::new(),
+            elem_meta: BTreeMap::new(),
+            elem_index_by_id_path: BTreeMap::new(),
+            module_fact_ids: BTreeMap::new(),
+        };
+        for (id, body) in [
+            ("absent", json!({})),
+            (
+                "null",
+                json!({"annotation": null, "returns": null, "other": null}),
+            ),
+            ("value", json!({"annotation": "int", "returns": "str"})),
+        ] {
+            push_element(
+                &mut ctx,
+                id,
+                id,
+                "function",
+                "module",
+                None,
+                body.as_object().unwrap().clone(),
+            )
+            .unwrap();
+        }
+        let bodies: Vec<Value> = ctx
+            .elements
+            .iter()
+            .map(|row| serde_json::from_str(&row.body).unwrap())
+            .collect();
+        assert_eq!(bodies[0], json!({}));
+        assert_eq!(bodies[1], json!({"annotation": null, "returns": null}));
+        assert_eq!(bodies[2], json!({"annotation": "int", "returns": "str"}));
+    }
+    #[test]
+    fn contradictory_file_sizes_leave_physical_lines_unmeasured() {
+        let topology = json!({
+            "explorer": [{
+                "language": "python",
+                "files": [
+                    {"module": "reader", "path": "reader.py"},
+                    {"module": "control", "path": "control.py"}
+                ]
+            }],
+            "file_sizes": {
+                "one": {"lines": {"reader.py": 100, "control.py": 100}, "unreadable": []},
+                "two": {"lines": {"reader.py": 800, "control.py": 100}, "unreadable": []}
+            }
+        });
+        let mut index = LocationIndex::new(BTreeMap::new());
+        let graph = super::super::graph_rows::build_elements(
+            topology.as_object().expect("topology"),
+            &mut index,
+        )
+        .expect("project the recorded files");
+        let body = |id: &str| -> Value {
+            let row = graph
+                .elements
+                .iter()
+                .find(|row| row.id == id)
+                .expect("module");
+            serde_json::from_str(&row.body).expect("module body")
+        };
+        assert!(body("module:reader").get("physical_lines").is_none());
+        assert_eq!(
+            body("module:control")["physical_lines"],
+            json!({"count": 100, "level": "normal", "lower_bound": false})
+        );
+    }
+
+    #[test]
+    fn unresolved_and_wrong_file_imports_never_inflate_measured_targets() {
+        let imports: Vec<_> = (0..14)
+            .map(|i| {
+                json!({
+                    "id": format!("site{i}"), "source_module": "reader",
+                    "source_file": {"kind": "observed", "id": "R"},
+                    "target_module": format!("lib{i}"), "resolution": "external"
+                })
+            })
+            .collect();
+        let topology = json!({
+            "coverage": [{"part": null, "states": {"source": "complete"}}],
+            "explorer": [{
+                "language": "python",
+                "files": [{"module": "reader", "path": "reader.py", "id": "R"}],
+                "imports": imports
+            }]
+        });
+
+        for (extra, lower_bound, level) in [
+            (None, false, "normal"),
+            (
+                Some(json!({
+                    "id": "unresolved", "source_module": "reader",
+                    "source_file": {"kind": "observed", "id": "R"},
+                    "target_module": "other", "resolution": "unresolved"
+                })),
+                true,
+                "unknown",
+            ),
+            (
+                Some(json!({
+                    "id": "mismatch", "source_module": "reader",
+                    "source_file": {"kind": "observed", "id": "X"},
+                    "target_module": "extra", "resolution": "external"
+                })),
+                true,
+                "unknown",
+            ),
+        ] {
+            let expected_relations = if extra.is_some() { 15 } else { 14 };
+            let mismatched = extra.as_ref().and_then(|row| row["id"].as_str()) == Some("mismatch");
+            let mut input = topology.clone();
+            if let Some(extra) = extra {
+                input["explorer"][0]["imports"]
+                    .as_array_mut()
+                    .expect("imports")
+                    .push(extra);
+            }
+            let input = input.as_object().expect("topology");
+            let mut index = LocationIndex::new(BTreeMap::new());
+            let mut graph = super::super::graph_rows::build_elements(input, &mut index)
+                .expect("project the recorded file");
+            let (relations, _) =
+                super::super::relation_rows::build_relations(input, &mut graph, &mut index)
+                    .expect("project the import evidence");
+            assert_eq!(relations.len(), expected_relations);
+            if mismatched {
+                let relation = relations
+                    .iter()
+                    .find(|row| row.fact_id.as_deref() == Some("mismatch"))
+                    .expect("record the mismatched import independently");
+                assert!(relation.source.is_empty());
+            }
+            let reader = graph
+                .elements
+                .iter()
+                .find(|row| row.id == "module:reader")
+                .expect("reader");
+            let body: Value = serde_json::from_str(&reader.body).expect("module body");
+            assert_eq!(
+                body["import_targets"],
+                json!({"count": 14, "level": level, "lower_bound": lower_bound})
+            );
+        }
+    }
 }

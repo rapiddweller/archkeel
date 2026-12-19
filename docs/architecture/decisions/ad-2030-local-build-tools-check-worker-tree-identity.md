@@ -14,6 +14,10 @@ remains the CI cache key and includes the source suffix table. Python fixtures c
 build they select. The Rust scan tests check their siblings in `deps/`. They build missing
 workers and refuse stale workers.
 
+Cargo can share build output across worktrees. Read the crate directory from
+the running build script. A path embedded when Cargo compiled the helper can
+point to a different checkout. Check the digest in the caller's checkout.
+
 Cargo does not watch the two workspace roots. A watch at either root also watches `target/`
 and can cause rebuilds with no source changes. If Cargo misses a new root input, the check
 refuses the stale build. `make core` then forces the build scripts to rerun once. It writes the

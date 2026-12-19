@@ -30,7 +30,7 @@ fn plan() -> Plan {
         "test": false,
         "files": files,
         "crates": [{
-            "ident": "app", "package": "app", "own": "app", "edition": crate::manifest::Edition::Rust2021,
+            "ident": "app", "package": "app", "own": "app", "edition": archkeel_facts::cargo::CargoEdition::Rust2021,
             "features": [], "proc_macro": false, "dependencies": [],
             "roots": [{"rel": "src/lib.rs", "test": false, "library": true}]
         }]
@@ -59,7 +59,7 @@ fn a_position_counts_characters_on_its_line() {
         "root": "/scan", "library": null, "test": false,
         "files": [["src/lib.rs", text]],
         "crates": [{
-            "ident": "app", "package": "app", "own": "app", "edition": crate::manifest::Edition::Rust2021,
+            "ident": "app", "package": "app", "own": "app", "edition": archkeel_facts::cargo::CargoEdition::Rust2021,
             "features": [], "proc_macro": false, "dependencies": [],
             "roots": [{"rel": "src/lib.rs", "test": false, "library": true}]
         }]

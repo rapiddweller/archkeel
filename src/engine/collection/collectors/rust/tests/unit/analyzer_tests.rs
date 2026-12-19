@@ -83,6 +83,7 @@ fn index_after_walk(
         resolver: RustSettings {
             code_index: true,
             analyzer,
+            cargo_metadata: crate::test_cargo::state_for(&root.path(), &["crates".to_owned()]),
         },
     };
     let provenance = Provenance::native(Profile::Rust, ("1", "d"), ("1.88.0", "1.88"));
@@ -441,25 +442,35 @@ fn a_call_is_read_with_the_edition_of_its_crate() {
 /// manifest path selects, not into the one that a name lookup finds first.
 #[test]
 fn a_dependency_links_into_the_member_that_its_path_selects() {
-    let mut tree = files();
-    tree.retain(|(path, _)| *path != "crates/Cargo.toml");
-    tree.extend([
-        (
-            "crates/Cargo.toml",
-            "[workspace]\nmembers = [\"base\", \"app\", \"two\"]\n",
-        ),
-        ("crates/two/Cargo.toml", BASE),
-        ("crates/two/src/lib.rs", "pub fn second() {}\n"),
-    ]);
+    let run_case = |ambiguous: bool| {
+        let mut tree = files();
+        tree.push(("crates/two/Cargo.toml", BASE));
+        tree.push(("crates/two/src/lib.rs", "pub fn second() {}\n"));
+        let root = Tree::new(&tree);
+        let request = RustRequest {
+            protocol_version: Version::V17,
+            source: SourceInput {
+                root: root.path(),
+                git_head: "a".repeat(40),
+                dirty: Dirty::Known(false),
+            },
+            scope: Scope {
+                roots: vec!["crates".to_owned()],
+                namespace: "ns".to_owned(),
+                exclude_test_sources: Some(false),
+            },
+            resolver: RustSettings {
+                code_index: true,
+                analyzer: NO_SYSROOT,
+                cargo_metadata: crate::test_cargo::duplicate_package_state(ambiguous),
+            },
+        };
+        let provenance = Provenance::native(Profile::Rust, ("1", "d"), ("1.88.0", "1.88"));
+        collect_with(&request, provenance, None, |_, _| None)
+    };
     let linked = |facts: &Collected| names(facts).iter().any(|(call, _)| call == "helper");
-    assert!(linked(&index(&tree, NO_SYSROOT)));
-
-    let ambiguous = format!(
-        "{APP}[dev-dependencies]\nbase = {{ package = \"base-crate\", path = \"../two\" }}\n"
-    );
-    tree.retain(|(path, _)| *path != "crates/app/Cargo.toml");
-    tree.push(("crates/app/Cargo.toml", &ambiguous));
-    let facts = index(&tree, NO_SYSROOT);
+    assert!(linked(&run_case(false)));
+    let facts = run_case(true);
     assert!(!linked(&facts));
     assert!(facts
         .navigation_limitations

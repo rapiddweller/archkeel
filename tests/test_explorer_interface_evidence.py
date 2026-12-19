@@ -18,10 +18,10 @@ from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.records.definitions import definition_evidence
 from archkeel.explorer.review.budget import fit_review_answer
 from archkeel.explorer.review.sites import _interface_evidence
+from archkeel.explorer.snapshot.core_explorer_identity import unpack_fingerprint
 
 
 def test_definition_and_source_are_independent(db):
-    db.execute("CREATE TABLE location(id TEXT PRIMARY KEY, digest TEXT)")
     definition(db, module_file={"kind": "observed", "id": "FILE-1"})
     body = json.loads(
         db.execute("SELECT body FROM element WHERE id='definition:DEF-1'").fetchone()[0]
@@ -55,7 +55,12 @@ def test_definition_and_source_are_independent(db):
     assert rows[0]["source_evidence"] == "unknown" and rows[0]["source_reference"] is None
     assert rows[1]["definition_id"] is None and rows[1]["definition_evidence"] == "unknown"
     assert rows[2]["binding"] is None and rows[2]["definition_evidence"] == "unknown"
-    db.execute("INSERT INTO location VALUES (?,?)", ("ref-1", "digest"))
+    db.execute(
+        "INSERT INTO source_file(file_id,path,digest) VALUES (1,'pkg/mod.py',?)", ("a" * 64,)
+    )
+    db.execute("INSERT INTO location(loc_id,ref_id,file_id,line) VALUES (1,'ref-1',1,1)")
+    loc_id = 1
+    db.execute("UPDATE element SET source_loc_id=? WHERE id='definition:DEF-1'", (loc_id,))
     assert evidence("api.run")[0]["source_reference"] == "ref-1"
     assert evidence("api.run")[0]["source_evidence"] == "reference_published"
     assert evidence("api.missing")[0]["definition_id"] is None
@@ -122,7 +127,7 @@ def test_operation_sites_include_ungranted_imports_beyond_first_page(tmp_path, m
         req(["api.allowed_op"]),
     )
     snap, fingerprint = scan_repo(root, tmp_path / "cache", core, monkeypatch)
-    current, digests = fingerprint()
+    current, digests = unpack_fingerprint(fingerprint)
     review = query(
         snap,
         root,
@@ -149,7 +154,7 @@ def test_real_review_preserves_verdict_and_selects_exact_operation(tmp_path: Pat
         req(["api.allowed_op"]),
     )
     snap, fingerprint = scan_repo(root, tmp_path / "cache", core, monkeypatch)
-    current, digests = fingerprint()
+    current, digests = unpack_fingerprint(fingerprint)
     verdict = query(snap, root, "verdict", {}, current=current, digests=digests)
     review = query(
         snap,
@@ -197,8 +202,7 @@ def test_real_review_preserves_verdict_and_selects_exact_operation(tmp_path: Pat
 
     with sqlite3.connect(snap) as db:
         component = db.execute(
-            "SELECT id, name, kind, parent, body FROM element "
-            "WHERE kind='component' AND id='component:provider'"
+            "SELECT * FROM element WHERE kind='component' AND id='component:provider'"
         ).fetchone()
         assert component is not None
         db.execute("DELETE FROM element WHERE id=?", (component[0],))
@@ -213,9 +217,9 @@ def test_real_review_preserves_verdict_and_selects_exact_operation(tmp_path: Pat
     assert absent_topology["interface_operation_status"] == "unavailable"
     assert absent_topology["interface_implementations"] is None
     with sqlite3.connect(snap) as db:
-        db.execute("INSERT INTO element VALUES (?,?,?,?,?)", component)
-        db.execute("CREATE TABLE declared_document(path TEXT, body TEXT)")
-        db.execute("INSERT INTO declared_document VALUES (?, ?)", ("other", '{"id":"other"}'))
+        db.execute("INSERT INTO element VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", component)
+        db.execute("DELETE FROM declared_document")
+    monkeypatch.setattr("archkeel.explorer.review.identity._live_contract", lambda root: (None, {}))
     absent_document = query(
         snap,
         root,
@@ -240,7 +244,7 @@ def test_large_interface_reports_truncation_and_exact_drilldown(tmp_path: Path, 
         req(["api.operation_000"]),
     )
     snap, fingerprint = scan_repo(root, tmp_path / "cache", core, monkeypatch)
-    current, digests = fingerprint()
+    current, digests = unpack_fingerprint(fingerprint)
     review = query(
         snap,
         root,

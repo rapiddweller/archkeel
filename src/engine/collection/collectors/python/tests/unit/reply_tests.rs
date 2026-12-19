@@ -17,6 +17,9 @@ use serde_json::{json, Value};
 
 use super::*;
 
+#[path = "survey/nested_call_tests.rs"]
+mod nested_call_tests;
+
 const BUILD: Build<'static> = Build {
     version: "0.0.0",
     code_digest: "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",

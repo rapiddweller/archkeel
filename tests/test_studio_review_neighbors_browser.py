@@ -7,14 +7,16 @@ import json
 from pathlib import Path
 
 import pytest
-from studio_dataset import open_studio, publish, studio, topology
+from studio_dataset import flat_snapshot, open_studio, studio
 from test_studio_ux_context_browser import _drag_mouse
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
 
 
-def test_neighbors_filter_nodes_keep_anchor_and_restore_overview(tmp_path: Path) -> None:
-    snapshot = publish(tmp_path, topology([], 4, part=False, requires=False))
+def test_neighbors_filter_nodes_keep_anchor_and_restore_overview(
+    tmp_path: Path, native_schema: str
+) -> None:
+    snapshot = flat_snapshot(tmp_path, native_schema, 4, part=False)
     with studio(tmp_path, snapshot) as (page, url):
         page.send(
             "Page.addScriptToEvaluateOnNewDocument",

@@ -3,61 +3,62 @@
 # SPDX-License-Identifier: MIT
 """Published module parts bind definitions to their own snapshot file."""
 
+import json
+import sqlite3
 from pathlib import Path
 
-from archkeel.explorer.query.dispatch import populate, query
-from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
+from archkeel.exchange.store_schema import CURRENT_STORE_FORMAT
+from archkeel.explorer.query.dispatch import query
 
 
-def test_qualified_modules_keep_definition_identity_across_pages(tmp_path: Path) -> None:
+def test_qualified_modules_keep_definition_identity_across_pages(
+    tmp_path: Path, native_schema: str
+) -> None:
     parts = [("one", "a", "a.py"), ("two", "b", "b.py")]
     for _, _, path in parts:
         (tmp_path / path).write_text("def f(): pass\n", encoding="utf-8")
-    modules = [
-        {
-            "name": name,
-            "path": path,
-            "part": part,
-            "fact_id": "FILE-SAME",
-            "component": None,
-            "language": "python",
-        }
-        for part, name, path in parts
-    ]
-    explorer = [
-        {
-            "part": part,
-            "language": "python",
-            "files": [{"id": "FILE-SAME", "module": name, "path": path}],
-            "symbols": [
-                {
-                    "id": f"SYM-{i}",
-                    "kind": "function",
-                    "module": name,
-                    "module_file": {"kind": "observed", "id": "FILE-SAME"},
-                    "qualified_name": f"{name}.f{i}",
-                    "evidence_ids": [],
-                }
-                for i in range(6)
-            ],
-        }
-        for part, name, path in parts
-    ]
-    topology = {
-        "version": 1,
-        "components": [],
-        "modules": modules,
-        "edges": [],
-        "system_parts": [{"id": part, "title": part} for part, _, _ in parts],
-        "explorer": explorer,
-    }
     snapshot = tmp_path / "snapshot.sqlite"
-    publish_snapshot(
-        snapshot,
-        SnapshotIdentity("r", "c", "s"),
-        lambda db: populate(db, topology, tmp_path),
-        "partial",
-    )
+    with sqlite3.connect(snapshot) as db:
+        db.executescript(native_schema)
+        db.execute(f"PRAGMA user_version={CURRENT_STORE_FORMAT}")
+        db.execute(
+            "INSERT INTO snapshot_meta(format_version,layer,artifact_kind,evidence_key,"
+            "root,complete) "
+            "VALUES (?,'base','discovery','source',?,1)",
+            (CURRENT_STORE_FORMAT, str(tmp_path)),
+        )
+        for part, name, path in parts:
+            module = f'module@["{part}","{name}"]'
+            db.execute(
+                "INSERT INTO element(id,name,kind,parent,part,language,path,fact_id,body) "
+                "VALUES (?,?,'module','system',?,'python',?,'FILE-SAME',?)",
+                (
+                    module,
+                    name,
+                    part,
+                    path,
+                    json.dumps({"part": part, "path": path, "fact_id": "FILE-SAME"}),
+                ),
+            )
+            for i in range(6):
+                body = {
+                    "part": part,
+                    "module": name,
+                    "fact_id": f"SYM-{i}",
+                    "module_file": {"kind": "observed", "id": "FILE-SAME"},
+                }
+                db.execute(
+                    "INSERT INTO element(id,name,kind,parent,part,language,fact_id,body) "
+                    "VALUES (?,?,'function',?,?,'python',?,?)",
+                    (
+                        f'definition@["{part}","SYM-{i}"]',
+                        f"{name}.f{i}",
+                        module,
+                        part,
+                        f"SYM-{i}",
+                        json.dumps(body),
+                    ),
+                )
     for part, name, _ in parts:
         found = []
         cursor = ""

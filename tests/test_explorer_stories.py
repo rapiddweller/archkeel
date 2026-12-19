@@ -5,86 +5,85 @@
 
 import hashlib
 import json
+import sqlite3
 from pathlib import Path
 
 import pytest
 
-from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
+from archkeel.exchange.store_schema import CURRENT_STORE_FORMAT
 from archkeel.explorer.stories.library import list_stories, read_story, save_story
 
 
+def insert_relation(
+    db: sqlite3.Connection,
+    key: str,
+    source: str,
+    target: str | None,
+    kind: str,
+    body: dict,
+) -> None:
+    references = (entry["reference"] for entry in body["evidence"])
+    locations = [
+        db.execute("SELECT loc_id FROM location WHERE ref_id=?", (reference,)).fetchone()[0]
+        for reference in references
+    ]
+    db.execute(
+        "INSERT INTO relation(id,source,target,kind,resolution,loc_id,evidence_count,body) "
+        "VALUES (?,?,?,?,?,?,?,?)",
+        (
+            key,
+            source,
+            target,
+            kind,
+            body["resolution"],
+            locations[0],
+            len(locations),
+            json.dumps({k: v for k, v in body.items() if k != "evidence"}),
+        ),
+    )
+    db.executemany(
+        "INSERT INTO relation_evidence(relation_id,seq,loc_id) VALUES (?,?,?)",
+        [(key, seq, loc) for seq, loc in enumerate(locations)],
+    )
+
+
 def snapshot(
-    root: Path, target: Path, text: str = "def a():\n    b()\ndef b():\n    pass\n"
+    root: Path, target: Path, schema: str, text: str = "def a():\n    b()\ndef b():\n    pass\n"
 ) -> None:
     source = root / "app.py"
     source.write_text(text)
     digest = hashlib.sha256(source.read_bytes()).hexdigest()
 
-    def populate(db):
-        db.execute("CREATE TABLE analysis(root TEXT, coverage TEXT)")
-        db.execute("INSERT INTO analysis VALUES (?,?)", (str(root), '{"complete":false}'))
-        db.execute("CREATE TABLE element(id TEXT,name TEXT,kind TEXT,parent TEXT,body TEXT)")
-        db.execute("CREATE TABLE relation(id TEXT,source TEXT,target TEXT,kind TEXT,body TEXT)")
-        db.execute("CREATE TABLE location(id TEXT,path TEXT,line INTEGER,digest TEXT)")
+    with sqlite3.connect(target) as db:
+        db.executescript(schema)
         db.execute(
-            "INSERT INTO element VALUES (?,?,?,?,?)",
-            (
-                "component",
-                "Service",
-                "component",
-                "system",
-                json.dumps(
-                    {"id": "component", "name": "Service", "kind": "component", "parent": "system"}
-                ),
-            ),
+            "INSERT INTO snapshot_meta"
+            "(format_version,layer,artifact_kind,evidence_key,decision_key,root,complete) "
+            "VALUES (?,'base','verification','source','contract',?,1)",
+            (CURRENT_STORE_FORMAT, str(root.resolve())),
         )
-        db.execute(
-            "INSERT INTO element VALUES (?,?,?,?,?)",
-            (
-                "app",
-                "app",
-                "module",
-                "component",
-                json.dumps({"id": "app", "name": "app", "kind": "module", "parent": "component"}),
-            ),
+        db.execute("INSERT INTO source_file(file_id,path,digest) VALUES (1,'app.py',?)", (digest,))
+        db.executemany(
+            "INSERT INTO location(loc_id,ref_id,file_id,line) VALUES (?,?,1,?)",
+            [(1, "a", 1), (2, "call", 2), (3, "b", 3)],
         )
-        for key, line in [("a", 1), ("b", 3), ("call", 2)]:
-            db.execute("INSERT INTO location VALUES (?,?,?,?)", (key, "app.py", line, digest))
-        for key in ("a", "b"):
-            db.execute(
-                "INSERT INTO element VALUES (?,?,?,?,?)",
-                (
-                    key,
-                    "app." + key,
-                    "function",
-                    "app",
-                    json.dumps(
-                        {
-                            "id": key,
-                            "name": "app." + key,
-                            "kind": "function",
-                            "parent": "app",
-                            "source": key,
-                            "module": "app",
-                        }
-                    ),
-                ),
-            )
-        body = {
-            "id": "call",
-            "source": "a",
-            "target": "b",
-            "kind": "call",
-            "resolution": "resolved",
-            "evidence": [{"reference": "call"}],
-        }
-        db.execute(
-            "INSERT INTO relation VALUES (?,?,?,?,?)", ("call", "a", "b", "call", json.dumps(body))
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,source_loc_id,body) VALUES (?,?,?,?,?,?)",
+            [
+                ("component", "Service", "component", "system", None, "{}"),
+                ("app", "app", "module", "component", None, "{}"),
+                ("a", "app.a", "function", "app", 1, '{"module":"app"}'),
+                ("b", "app.b", "function", "app", 3, '{"module":"app"}'),
+            ],
         )
-
-    publish_snapshot(
-        target, SnapshotIdentity("revision", "contract", "source"), populate, "UNKNOWN"
-    )
+        insert_relation(
+            db,
+            "call",
+            "a",
+            "b",
+            "call",
+            {"resolution": "resolved", "evidence": [{"reference": "call"}]},
+        )
 
 
 def spec() -> dict:
@@ -98,9 +97,11 @@ def spec() -> dict:
     }
 
 
-def test_checked_story_revalidates_sources_and_never_overwrites(tmp_path: Path) -> None:
+def test_checked_story_revalidates_sources_and_never_overwrites(
+    tmp_path: Path, native_schema: str
+) -> None:
     db = tmp_path / "snapshot.sqlite3"
-    snapshot(tmp_path, db)
+    snapshot(tmp_path, db, native_schema)
     result = save_story(tmp_path, db, spec())
     assert [item["status"] for item in result["steps"]] == ["recorded", "resolved"]
     assert result["steps"][1]["evidence"][0]["line"] == 2
@@ -116,9 +117,11 @@ def test_checked_story_revalidates_sources_and_never_overwrites(tmp_path: Path) 
     ]
 
 
-def test_story_rejects_foreign_snapshot_and_unsafe_paths(tmp_path: Path) -> None:
+def test_story_rejects_foreign_snapshot_and_unsafe_paths(
+    tmp_path: Path, native_schema: str
+) -> None:
     db = tmp_path / "snapshot.sqlite3"
-    snapshot(tmp_path, db)
+    snapshot(tmp_path, db, native_schema)
     body = spec()
     body["snapshot"]["source_digest"] = "other"
     with pytest.raises(ValueError, match="snapshot does not match"):
@@ -130,9 +133,11 @@ def test_story_rejects_foreign_snapshot_and_unsafe_paths(tmp_path: Path) -> None
         save_story(tmp_path, db, spec())
 
 
-def test_rejects_forged_fields_and_does_not_prove_unresolved_calls(tmp_path: Path) -> None:
+def test_rejects_forged_fields_and_does_not_prove_unresolved_calls(
+    tmp_path: Path, native_schema: str
+) -> None:
     db = tmp_path / "snapshot.sqlite3"
-    snapshot(tmp_path, db)
+    snapshot(tmp_path, db, native_schema)
     body = spec()
     body["steps"][1]["status"] = "proven"
     with pytest.raises(ValueError, match="invalid story fields"):
@@ -145,9 +150,11 @@ def test_rejects_forged_fields_and_does_not_prove_unresolved_calls(tmp_path: Pat
     assert result["steps"][0]["text_status"] == "claim"
 
 
-def test_snapshot_rebind_checks_again_without_rewriting_spec(tmp_path: Path) -> None:
+def test_snapshot_rebind_checks_again_without_rewriting_spec(
+    tmp_path: Path, native_schema: str
+) -> None:
     db = tmp_path / "snapshot.sqlite3"
-    snapshot(tmp_path, db)
+    snapshot(tmp_path, db, native_schema)
     body = spec()
     save_story(tmp_path, db, body)
     path = tmp_path / ".archkeel/stories/example.story.json"
@@ -162,9 +169,9 @@ def test_snapshot_rebind_checks_again_without_rewriting_spec(tmp_path: Path) -> 
     assert path.read_bytes() == before
 
 
-def test_rejects_story_link(tmp_path: Path) -> None:
+def test_rejects_story_link(tmp_path: Path, native_schema: str) -> None:
     db = tmp_path / "snapshot.sqlite3"
-    snapshot(tmp_path, db)
+    snapshot(tmp_path, db, native_schema)
     folder = tmp_path / ".archkeel/stories"
     folder.mkdir(parents=True)
     outside = tmp_path / "outside.json"
@@ -175,12 +182,12 @@ def test_rejects_story_link(tmp_path: Path) -> None:
 
 
 def test_path_fallback_rechecks_and_never_overwrites(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, native_schema: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     import os
 
     db = tmp_path / "snapshot.sqlite3"
-    snapshot(tmp_path, db)
+    snapshot(tmp_path, db, native_schema)
     monkeypatch.setattr(os, "supports_dir_fd", set())
     assert save_story(tmp_path, db, spec())["id"] == "example"
     assert read_story(tmp_path, db, "example")["id"] == "example"
@@ -189,12 +196,12 @@ def test_path_fallback_rechecks_and_never_overwrites(
 
 
 def test_path_fallback_refuses_a_linked_story_directory(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, native_schema: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     import os
 
     db = tmp_path / "snapshot.sqlite3"
-    snapshot(tmp_path, db)
+    snapshot(tmp_path, db, native_schema)
     target = tmp_path / "target"
     target.mkdir()
     (tmp_path / ".archkeel").symlink_to(target, target_is_directory=True)
@@ -203,9 +210,11 @@ def test_path_fallback_refuses_a_linked_story_directory(
         save_story(tmp_path, db, spec())
 
 
-def test_older_story_without_steps_and_unchecked_kind_remains_unknown(tmp_path: Path) -> None:
+def test_older_story_without_steps_and_unchecked_kind_remains_unknown(
+    tmp_path: Path, native_schema: str
+) -> None:
     db = tmp_path / "snapshot.sqlite3"
-    snapshot(tmp_path, db)
+    snapshot(tmp_path, db, native_schema)
     body = spec()
     body["steps"][1]["kind"] = "imports"
     result = save_story(tmp_path, db, body)
@@ -217,10 +226,10 @@ def test_older_story_without_steps_and_unchecked_kind_remains_unknown(tmp_path: 
 
 
 def test_list_does_not_recheck_source_content(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, native_schema: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     db = tmp_path / "snapshot.sqlite3"
-    snapshot(tmp_path, db)
+    snapshot(tmp_path, db, native_schema)
     save_story(tmp_path, db, spec())
 
     def no_recheck(*args: object) -> None:
@@ -230,27 +239,21 @@ def test_list_does_not_recheck_source_content(
     assert list_stories(tmp_path, db) == [{"id": "example", "title": "Story", "steps": 2}]
 
 
-def test_external_import_and_call_do_not_classify_a_system(tmp_path: Path) -> None:
-    import sqlite3
-
+def test_external_import_and_call_do_not_classify_a_system(
+    tmp_path: Path, native_schema: str
+) -> None:
     db = tmp_path / "snapshot.sqlite3"
-    snapshot(tmp_path, db)
+    snapshot(tmp_path, db, native_schema)
     with sqlite3.connect(db) as connection:
         for target, resolution in (("sqlite3", "external"), ("redis", "local")):
             body = {"target": target, "resolution": resolution, "evidence": [{"reference": "a"}]}
-            connection.execute(
-                "INSERT INTO relation VALUES (?,?,?,?,?)",
-                ("import-" + target, "app", target, "import", json.dumps(body)),
-            )
+            insert_relation(connection, "import-" + target, "app", target, "import", body)
         body = {
             "expression": "sqlite3.connect",
             "resolution": "external",
             "evidence": [{"reference": "call"}],
         }
-        connection.execute(
-            "INSERT INTO relation VALUES (?,?,?,?,?)",
-            ("external-call", "a", None, "call", json.dumps(body)),
-        )
+        insert_relation(connection, "external-call", "a", None, "call", body)
     result = save_story(tmp_path, db, spec())
     external = result["steps"][0]["external"]
     assert external == []
@@ -258,27 +261,25 @@ def test_external_import_and_call_do_not_classify_a_system(tmp_path: Path) -> No
     assert read_story(tmp_path, db, "example")["steps"][0]["external"] == []
 
 
-def test_external_import_without_call_does_not_prove_use(tmp_path: Path) -> None:
-    import sqlite3
-
+def test_external_import_without_call_does_not_prove_use(
+    tmp_path: Path, native_schema: str
+) -> None:
     db = tmp_path / "snapshot.sqlite3"
-    snapshot(tmp_path, db)
+    snapshot(tmp_path, db, native_schema)
     with sqlite3.connect(db) as connection:
         body = {"target": "sqlite3", "resolution": "external", "evidence": [{"reference": "a"}]}
-        connection.execute(
-            "INSERT INTO relation VALUES (?,?,?,?,?)",
-            ("i", "app", "sqlite3", "import", json.dumps(body)),
-        )
+        insert_relation(connection, "i", "app", "sqlite3", "import", body)
     assert save_story(tmp_path, db, spec())["steps"][0]["external"] == []
 
 
-def test_external_call_with_unresolved_binding_stays_unknown(tmp_path: Path) -> None:
-    import sqlite3
-
+def test_external_call_with_unresolved_binding_stays_unknown(
+    tmp_path: Path, native_schema: str
+) -> None:
     db = tmp_path / "snapshot.sqlite3"
     snapshot(
         tmp_path,
         db,
+        native_schema,
         'def a(sqlite3):\n    with sqlite3.connect("x") as con: con.execute("SELECT 1")\n'
         "def b():\n    pass\n",
     )
@@ -305,18 +306,14 @@ def test_external_call_with_unresolved_binding_stays_unknown(tmp_path: Path) -> 
             ("e", "a", None, "call", other),
             ("sql", "a", None, "call", execute),
         ):
-            connection.execute(
-                "INSERT INTO relation VALUES (?,?,?,?,?)", (id, src, target, kind, json.dumps(body))
-            )
+            insert_relation(connection, id, src, target, kind, body)
     rows = save_story(tmp_path, db, spec())["steps"][0]["external"]
     assert rows == []
 
 
-def test_external_hint_excludes_known_local_shadow(tmp_path: Path) -> None:
-    import sqlite3
-
+def test_external_hint_excludes_known_local_shadow(tmp_path: Path, native_schema: str) -> None:
     db = tmp_path / "snapshot.sqlite3"
-    snapshot(tmp_path, db)
+    snapshot(tmp_path, db, native_schema)
     with sqlite3.connect(db) as connection:
         source = {"target": "sqlite3", "resolution": "external", "evidence": [{"reference": "a"}]}
         call = {
@@ -325,21 +322,17 @@ def test_external_hint_excludes_known_local_shadow(tmp_path: Path) -> None:
             "resolution": "resolved",
             "evidence": [{"reference": "call"}],
         }
-        connection.execute(
-            "INSERT INTO relation VALUES (?,?,?,?,?)",
-            ("i", "app", "sqlite3", "import", json.dumps(source)),
-        )
-        connection.execute(
-            "INSERT INTO relation VALUES (?,?,?,?,?)",
-            ("shadow", "a", "b", "call", json.dumps(call)),
-        )
+        insert_relation(connection, "i", "app", "sqlite3", "import", source)
+        insert_relation(connection, "shadow", "a", "b", "call", call)
     assert save_story(tmp_path, db, spec())["steps"][0]["external"] == []
 
 
-def test_return_checks_inverse_call_without_claiming_runtime_return(tmp_path: Path) -> None:
+def test_return_checks_inverse_call_without_claiming_runtime_return(
+    tmp_path: Path, native_schema: str
+) -> None:
 
     db = tmp_path / "snapshot.sqlite3"
-    snapshot(tmp_path, db)
+    snapshot(tmp_path, db, native_schema)
     body = spec()
     body["steps"] = [{"node": "app.b"}, {"node": "app.a", "transition": "return"}]
     result = save_story(tmp_path, db, body)
@@ -361,13 +354,14 @@ def test_return_checks_inverse_call_without_claiming_runtime_return(tmp_path: Pa
         save_story(tmp_path, db, old)
 
 
-def test_process_request_and_response_remain_unknown_with_stdio_source(tmp_path: Path) -> None:
-    import sqlite3
-
+def test_process_request_and_response_remain_unknown_with_stdio_source(
+    tmp_path: Path, native_schema: str
+) -> None:
     db = tmp_path / "snapshot.sqlite3"
     snapshot(
         tmp_path,
         db,
+        native_schema,
         "def a():\n    subprocess.run([], input=b'', capture_output=True)\ndef b():\n    pass\n",
     )
     with sqlite3.connect(db) as connection:
@@ -376,10 +370,7 @@ def test_process_request_and_response_remain_unknown_with_stdio_source(tmp_path:
             "resolution": "unresolved",
             "evidence": [{"reference": "call"}],
         }
-        connection.execute(
-            "INSERT INTO relation VALUES (?,?,?,?,?)",
-            ("process", "a", None, "call", json.dumps(body)),
-        )
+        insert_relation(connection, "process", "a", None, "call", body)
     body = spec()
     body["steps"] = [
         {"node": "app.a"},
@@ -392,9 +383,9 @@ def test_process_request_and_response_remain_unknown_with_stdio_source(tmp_path:
     assert steps[1]["evidence"] == steps[2]["evidence"] == []
 
 
-def test_external_author_claim_remains_a_claim(tmp_path: Path) -> None:
+def test_external_author_claim_remains_a_claim(tmp_path: Path, native_schema: str) -> None:
     db = tmp_path / "snapshot.sqlite3"
-    snapshot(tmp_path, db)
+    snapshot(tmp_path, db, native_schema)
     body = spec()
     body["steps"][0]["external"] = [{"system": "relational_database", "direction": "reads"}]
     [item] = save_story(tmp_path, db, body)["steps"][0]["external"]
@@ -403,9 +394,11 @@ def test_external_author_claim_remains_a_claim(tmp_path: Path) -> None:
     assert item["evidence"] == []
 
 
-def test_external_service_ids_cannot_supply_evidence_or_markup(tmp_path: Path) -> None:
+def test_external_service_ids_cannot_supply_evidence_or_markup(
+    tmp_path: Path, native_schema: str
+) -> None:
     db = tmp_path / "snapshot.sqlite3"
-    snapshot(tmp_path, db)
+    snapshot(tmp_path, db, native_schema)
     body = spec()
     for item in (
         {"system": "<svg>", "direction": "reads"},

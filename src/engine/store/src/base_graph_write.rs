@@ -63,8 +63,8 @@ fn write_target_holds_and_map(tx: &Transaction<'_>, tables: &BaseTables) -> Resu
                 &row.seq as &dyn ToSql,
                 &row.source,
                 &row.target,
-                &row.kind,
-                &row.resolution,
+                &row.kind.as_str(),
+                &row.resolution.as_str(),
                 &row.count,
                 &agg,
                 &row.relation_id,
@@ -148,7 +148,6 @@ pub(crate) fn write_elements(
     rows.sort_by(|a, b| a.id.cmp(&b.id));
     let mut stmt = tx.prepare(sql)?;
     for row in rows {
-        let is_test = i64::from(row.is_test);
         stmt.execute(
             [
                 &row.id as &dyn ToSql,
@@ -161,7 +160,7 @@ pub(crate) fn write_elements(
                 &row.fact_id,
                 &row.source_loc_id,
                 &row.body_end_line,
-                &is_test,
+                &row.is_test,
                 &row.layer,
                 &row.ownership,
                 &row.body,
@@ -198,12 +197,12 @@ pub(crate) fn write_relations_and_evidence(
     };
     let ev_sql = match ev_table {
         "relation_evidence" => {
-            "INSERT INTO relation_evidence (relation_id, seq, loc_id, role, part) \
-             VALUES (?1, ?2, ?3, ?4, ?5)"
+            "INSERT INTO relation_evidence (relation_id, seq, loc_id, role, part, evidence_id) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)"
         }
         "code_relation_evidence" => {
-            "INSERT INTO code_relation_evidence (relation_id, seq, loc_id, role, part) \
-             VALUES (?1, ?2, ?3, ?4, ?5)"
+            "INSERT INTO code_relation_evidence (relation_id, seq, loc_id, role, part, evidence_id) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)"
         }
         other => {
             return Err(StoreError::InvalidInput(format!(
@@ -221,9 +220,9 @@ pub(crate) fn write_relations_and_evidence(
                 &row.id as &dyn ToSql,
                 &row.source,
                 &row.target,
-                &row.kind,
+                &row.kind.as_str(),
                 &row.part,
-                &row.resolution,
+                &row.resolution.map(crate::RelationResolution::as_str),
                 &row.fact_id,
                 &row.edge_id,
                 &row.loc_id,
@@ -249,6 +248,7 @@ pub(crate) fn write_relations_and_evidence(
                 &row.loc_id,
                 &row.role,
                 &row.part,
+                &row.evidence_id,
             ]
             .as_slice(),
         )?;

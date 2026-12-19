@@ -9,13 +9,13 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use crate::crates::{Crate, Problem, Root, Workspace};
 use crate::nesting::{too_deep, MAX_NESTING};
 use crate::paths::normalize;
 use crate::scan::{Child, Scan};
 use crate::site::Site;
 use crate::source::read_text;
 use crate::test_scope::in_test_directory;
+use crate::workspace::{Crate, Problem, Root, Workspace};
 use archkeel_source::paths::{dirname, join};
 use archkeel_source::SourceTree;
 

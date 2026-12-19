@@ -9,13 +9,16 @@
 //! rendered consistently on all supported Python versions.
 
 use crate::module::builtin_roles::{self, Role};
-use ruff_python_ast::Expr;
+use ruff_python_ast::{Expr, ExprCall};
 use ruff_text_size::Ranged;
 
 use archkeel_facts::data::Declared;
-use archkeel_facts::ids::{FactId, ModuleName, PackageName};
+use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
+use archkeel_facts::vocab::Area;
+use archkeel_facts::{Record, SymbolFact};
 
-use crate::declare::visibility;
+use crate::declare::{definition_id, visibility};
+use crate::module::definition::Def;
 use crate::module::{EvidenceMap, Module};
 use crate::survey::binders::Binders;
 use crate::survey::class_writes::ClassWrites;
@@ -45,6 +48,13 @@ impl Reader<'_, '_> {
 }
 
 impl Reader<'_, '_> {
+    pub(super) fn call_expression(&self, call: &ExprCall) -> String {
+        self.text(Some(&call.func))
+            .ok()
+            .flatten()
+            .unwrap_or_else(|| "<call>".to_owned())
+    }
+
     /// The text of an optional expression.
     pub(super) fn text(&self, expr: Option<&Expr>) -> Result<Option<String>, Unwritable> {
         expr.map(|expr| plain(expr, &self.shadowed)).transpose()
@@ -71,6 +81,28 @@ impl Reader<'_, '_> {
     /// `add_evidence`.
     pub(super) fn evidence(&mut self, node: &impl Ranged) -> String {
         self.module.evidence(self.evidence_map, node)
+    }
+
+    pub(super) fn record(
+        &mut self,
+        def: Def<'_>,
+        (holder, name): (&str, &str),
+        fact: SymbolFact,
+    ) -> Record<SymbolFact> {
+        let module = self.module;
+        let qualname = format!("{holder}.{name}");
+        let range = def.range(module.text());
+        let evidence = self.evidence(&range);
+        let mut subjects = vec![qualname.clone(), module.name.clone()];
+        subjects.sort();
+        Record::fact(
+            FactId::new(definition_id(module, def, &qualname)),
+            Area::RepositoryTopology,
+            name.to_owned(),
+            subjects,
+            vec![EvidenceId::new(evidence)],
+            fact,
+        )
     }
 }
 

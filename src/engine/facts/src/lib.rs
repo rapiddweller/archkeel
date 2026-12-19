@@ -22,6 +22,7 @@ mod construct_golden_tests;
 #[macro_use]
 mod macros;
 
+pub mod cargo;
 pub mod data;
 pub mod door;
 pub mod envelope;

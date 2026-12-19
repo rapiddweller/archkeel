@@ -7,7 +7,6 @@
 use std::collections::{HashMap, HashSet};
 
 use archkeel_facts::envelope::{DirectCall, ProcessLaunch};
-use archkeel_facts::ids::FactId;
 use archkeel_facts::{CallFact, FactData, Record, ReferenceFact, SymbolFact};
 use ruff_python_ast::{Expr, StmtFunctionDef};
 
@@ -47,8 +46,16 @@ pub(crate) struct Found<'m> {
     pub index: usize,
     pub records: Vec<Record<SymbolFact>>,
     pub sources: Vec<Source<'m>>,
+    pub(in crate::survey) code: Option<CodeBodies>,
     pub(super) fields: Vec<ClassFields<'m>>,
     pub(super) aliases: Vec<Alias<'m>>,
+}
+
+/// Keep navigation-only bodies out of the verified declaration and member indexes.
+#[derive(Default)]
+pub(in crate::survey) struct CodeBodies {
+    pub symbols: Vec<Record<SymbolFact>>,
+    pub sites: Sites,
 }
 
 /// A class, function or value directly under its module.
@@ -65,18 +72,30 @@ pub(super) fn top_level(record: &Record<SymbolFact>) -> bool {
 #[derive(Default)]
 pub(in crate::survey) struct Sites {
     pub calls: Vec<Record<CallFact>>,
-    pub call_spans: Vec<(String, usize, usize)>,
-    pub dead_calls: HashSet<FactId>,
+    call_spans: Vec<CallSpan>,
     pub references: Vec<Record<ReferenceFact>>,
     pub dead: HashSet<String>,
     pub direct: Vec<DirectCall>,
     pub launches: Vec<ProcessLaunch>,
 }
 
+struct CallSpan {
+    file: String,
+    start: usize,
+    end: usize,
+    dead: bool,
+}
+
+#[derive(Clone, Copy)]
+pub(in crate::survey) enum NavigationSite<'a> {
+    Dead,
+    Live(&'a Record<CallFact>),
+}
+
 pub(in crate::survey) struct CallIndex<'a> {
     pub(in crate::survey) sites: &'a Sites,
     pub(in crate::survey) by_evidence: HashMap<&'a str, &'a Record<CallFact>>,
-    pub(in crate::survey) by_span: HashMap<(&'a str, usize, usize), &'a Record<CallFact>>,
+    pub(in crate::survey) by_span: HashMap<(&'a str, usize, usize), NavigationSite<'a>>,
 }
 
 impl Sites {
@@ -90,37 +109,43 @@ impl Sites {
         if dead {
             self.dead
                 .extend(record.evidence_ids.iter().map(|id| id.as_str().to_owned()));
-            self.dead_calls.insert(record.fact_id().clone());
         }
-        self.call_spans.push((
-            rel.to_owned(),
-            call.start().to_usize(),
-            call.end().to_usize(),
-        ));
+        self.call_spans.push(CallSpan {
+            file: rel.to_owned(),
+            start: call.start().to_usize(),
+            end: call.end().to_usize(),
+            dead,
+        });
         self.calls.push(record);
     }
 
     pub(in crate::survey) fn extend(&mut self, more: Self) {
         self.calls.extend(more.calls);
         self.call_spans.extend(more.call_spans);
-        self.dead_calls.extend(more.dead_calls);
         self.references.extend(more.references);
         self.dead.extend(more.dead);
         self.direct.extend(more.direct);
         self.launches.extend(more.launches);
     }
 
-    pub(in crate::survey) fn index(&self) -> CallIndex<'_> {
+    pub(in crate::survey) fn index<'a>(&'a self, code: &'a CodeBodies) -> CallIndex<'a> {
         let by_evidence = self
             .calls
             .iter()
             .filter_map(|call| call.evidence_ids.first().map(|id| (id.as_str(), call)))
             .collect();
-        let by_span = self
-            .call_spans
-            .iter()
-            .zip(&self.calls)
-            .map(|((rel, start, end), call)| ((rel.as_str(), *start, *end), call))
+        // Only navigation can use calls from bodies without a proven binding.
+        let by_span = [self, &code.sites]
+            .into_iter()
+            .flat_map(|sites| sites.call_spans.iter().zip(&sites.calls))
+            .map(|(span, call)| {
+                let site = if span.dead {
+                    NavigationSite::Dead
+                } else {
+                    NavigationSite::Live(call)
+                };
+                ((span.file.as_str(), span.start, span.end), site)
+            })
             .collect();
         CallIndex {
             sites: self,

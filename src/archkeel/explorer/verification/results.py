@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""The published verification result of a snapshot: the key `verification` of the stored frame."""
+"""The published verification result and window/finding queries on the Base store."""
 
 from __future__ import annotations
 
@@ -21,11 +21,16 @@ from ..records.filters import (
 )
 from ..records.locations import Row
 from ..records.pages import ANSWER_BYTES, bounded, cursor_scope, fit_page, parse_cursor
-from ..records.rows import has_table, record_object, row_iter
+from ..records.rows import record_object
 from ..snapshot.store import SnapshotIdentity
 from .finding import located_finding, with_source_references
 from .projection import (
     VerificationProjection,
+    read_collection_gaps,
+    read_rule_premises,
+    read_rule_windows,
+    read_rust_indirect_calls,
+    read_windows_map,
     result_rows,
     result_slots,
     target_row,
@@ -38,7 +43,7 @@ from .verdict import (
     stored_verdict,
     untrusted_text,
 )
-from .window_guidance import PAGE_GUIDANCE, class_page, guided, window_location_ids
+from .window_guidance import PAGE_GUIDANCE, class_page, guided
 
 _BIG_ROW = ANSWER_BYTES // 4
 
@@ -53,11 +58,7 @@ def read_verification(
     *,
     projection: VerificationProjection,
 ) -> Row:
-    """Page the stored verification and link matching diagnostics. Eval owns verdicts and totals.
-
-    `kind` is `current` only when the inputs of the snapshot match the tree now; any other
-    snapshot is `historical`. A snapshot without the key (a Discovery) says `discovery`, no verdict.
-    """
+    """Page the stored verification and link matching diagnostics. Eval owns verdicts and totals."""
     published, stated, holds = projection
     freshness = snapshot_freshness(db, root, current, digests)
     if published is None:
@@ -72,7 +73,6 @@ def read_verification(
     slots: list[tuple[str, str | None] | None] = list(result_slots(published))
     if holds:
         slots.append(None)
-    # Older snapshots lack the evaluated contract revision and remain historical.
     revision = published.get("revision")
     named = revision.get("contract_revision") if isinstance(revision, dict) else None
     identity_known = isinstance(named, str) and bool(named.strip())
@@ -96,9 +96,6 @@ def read_verification(
         return found
 
     prepared = {slot: rows_of(slot) for slot in slots}
-
-    # A row over this size is sent in parts: the text of the row is cut, not its structure, so a
-    # list at any depth of the row stays whole after the parts are joined again.
     big: dict[tuple[str, str | None] | None, str] = {}
 
     def answer(rows: int, size: int = 0) -> Row:
@@ -153,8 +150,6 @@ def read_verification(
     def fits(value: Row) -> bool:
         return len(json.dumps(value).encode()) <= ANSWER_BYTES
 
-    # A page over the byte budget is cut to fewer rows; the cursor names the next row. A row that
-    # is alone over the budget comes in parts; the cursor `row:offset` names the next part.
     if not offset:
         rows = limit
         candidate = answer(rows)
@@ -174,40 +169,42 @@ def read_verification(
     return bounded(candidate)
 
 
-def _compact_scoped_coverage(raw: object, page_ids: set[str]) -> list[Row]:
-    """Summarize scoped coverage without unbounded file lists or source observations."""
-    entries: list[Row] = []
-    for item in row_iter(raw):
-        raw_gaps = item.get("gap_ids")
-        gap_ids = (
-            [gid for gid in raw_gaps if isinstance(gid, str)] if isinstance(raw_gaps, list) else []
-        )
-        kept_gaps = [gid for gid in gap_ids if gid in page_ids] if page_ids else gap_ids[:25]
+def _compact_scoped_coverage(db: sqlite3.Connection) -> list[tuple[Row, list[str]]]:
+    """Summarize scoped coverage directly from `coverage_part`."""
+    entries: list[tuple[Row, list[str]]] = []
+    for (
+        part,
+        source_digest,
+        state_source,
+        state_windows,
+        state_source_calls,
+        selected_count,
+        inputs_count,
+        gap_ids_json,
+    ) in db.execute(
+        "SELECT part, source_digest, state_source, state_windows, state_source_calls, "
+        "coalesce(json_array_length(selected_files_json), 0), inputs_count, gap_ids_json "
+        "FROM coverage_part ORDER BY part"
+    ):
+        gap_ids = [g for g in json.loads(gap_ids_json or "[]") if isinstance(g, str)]
         summary: Row = {
-            key: item[key]
-            for key in (
-                "part",
-                "producer",
-                "snapshot",
-                "source_digest",
-                "roots",
-                "states",
-                "linked",
-            )
-            if key in item
+            "part": part or None,
+            "source_digest": source_digest,
+            "states": {
+                "source": state_source,
+                "windows": state_windows,
+                "source_calls": state_source_calls,
+            },
+            "selected_files_count": int(selected_count or 0),
+            "inputs_count": int(inputs_count or 0),
+            "gap_count": len(gap_ids),
         }
-        if isinstance(selected := item.get("selected_files"), list):
-            summary["selected_files_count"] = len(selected)
-        if isinstance(inputs := item.get("inputs"), list):
-            summary["inputs_count"] = len(inputs)
-        summary["gap_ids"] = kept_gaps
-        summary["gap_count"] = len(gap_ids)
-        entries.append(summary)
+        entries.append((summary, gap_ids))
     return entries
 
 
 def _bound_aux(value: object, page_ids: set[str], budget: int) -> object:
-    """Keep auxiliary window metadata compact when a frame holds thousands of entries."""
+    """Keep auxiliary window metadata compact when a store holds thousands of entries."""
     if value is None or len(json.dumps(value).encode()) <= budget:
         return value
     if isinstance(value, dict):
@@ -223,6 +220,47 @@ def _bound_aux(value: object, page_ids: set[str], budget: int) -> object:
                 compact[key] = item
         return compact
     return {"truncated": True}
+
+
+def _load_locations_by_ref(db: sqlite3.Connection, ref_ids: set[str]) -> dict[str, Row]:
+    """Fetch only the `location` rows referenced by a window page."""
+    if not ref_ids:
+        return {}
+    found: dict[str, Row] = {}
+    ordered = sorted(ref_ids)
+    for start in range(0, len(ordered), 900):
+        chunk = ordered[start : start + 900]
+        marks = ",".join("?" * len(chunk))
+        for ref_id, path, line, end_line, col in db.execute(
+            "SELECT l.ref_id, sf.path, l.line, l.end_line, l.col "
+            f"FROM location l JOIN source_file sf ON sf.file_id=l.file_id "
+            f"WHERE l.ref_id IN ({marks})",
+            chunk,
+        ):
+            loc: Row = {"path": str(path), "line": int(line)}
+            if end_line is not None:
+                loc["end_line"] = int(end_line)
+            if col is not None:
+                loc["column"] = int(col)
+            found[str(ref_id)] = loc
+    return found
+
+
+def _collect_ref_ids(value: object, found: set[str]) -> None:
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if key in {"evidence", "evidence_ids", "locations"}:
+                if isinstance(item, str) and item:
+                    found.add(item)
+                elif isinstance(item, list):
+                    for entry in item:
+                        if isinstance(entry, str) and entry:
+                            found.add(entry)
+            elif isinstance(item, (dict, list)):
+                _collect_ref_ids(item, found)
+    elif isinstance(value, list):
+        for item in value:
+            _collect_ref_ids(item, found)
 
 
 def read_windows(
@@ -242,37 +280,45 @@ def read_windows(
     draft = args.get("draft_own_state") is True
     if draft:
         require_window_cursor(cursor)
-    stored = db.execute(
-        """SELECT (SELECT json_group_object(key,value) FROM json_each(document)
-                   WHERE key='windows' OR CASE WHEN ? THEN key='window_inventory'
-                   ELSE key IN ('rules','rule_windows','locations','collection_gaps',
-                                'coverage','premises','rust_indirect_calls') END)
-           FROM frame WHERE json_type(document)='object'""",
-        (draft,),
-    ).fetchone()
-    if stored is None:
-        raise ValueError("missing window frame")
-    document = record_object(json.loads(stored[0]))
     freshness = snapshot_freshness(db, root, current, digests)
     if draft:
+        inventories = {
+            str(rule): json.loads(body_json)
+            for rule, body_json in db.execute(
+                "SELECT rule, body_json FROM window_inventory ORDER BY rule"
+            )
+        }
+        document: Row = {"window_inventory": inventories, "windows": read_windows_map(db)}
         render, remaining = class_page(document, component, cursor, result | freshness)
         return bounded(fit_page(render, min(limit, remaining)))
-    matches: list[tuple[str, Row]] = []
-    for rule, windows in record_object(document.get("windows", {})).items():
-        for window in row_iter(windows):
-            assignment = record_object(window["component"])
-            if not component or (
-                assignment.get("kind") == "assigned" and assignment.get("component_id") == component
-            ):
-                key = json.dumps([rule, text_arg(window, "id")], separators=(",", ":"))
-                matches.append((key, {"rule": rule, "window": window}))
+
+    where = "WHERE component_kind='assigned' AND component_id=?" if component else ""
+    params = (component,) if component else ()
+    matches: list[tuple[str, Row]] = [
+        (
+            json.dumps([str(rule), str(win_id)], separators=(",", ":")),
+            {"rule": str(rule), "window": json.loads(body_json)},
+        )
+        for rule, win_id, body_json in db.execute(
+            f"SELECT rule, id, body_json FROM verification_window {where}", params
+        )
+    ]
     total = len(matches)
     scope = cursor_scope(snap, component)
     offset = parse_cursor(cursor, scope, total, "windows")
     candidates = sorted(matches, key=lambda item: item[0])[offset : offset + limit]
-    prepared = guided([item for _, item in candidates], document)
-    all_locations = record_object(document.get("locations", {}))
-    all_gaps = list(row_iter(document.get("collection_gaps")))
+    rules_map = {
+        str(rule): [str(kind), str(status)]
+        for rule, kind, status in db.execute("SELECT id, kind, status FROM rule_verdict")
+    }
+    prepared = guided(
+        [item for _, item in candidates],
+        {"rules": rules_map, "rule_windows": read_rule_windows(db)},
+    )
+    all_gaps = read_collection_gaps(db)
+    premises_by_rule = read_rule_premises(db)
+    rust_indirect = read_rust_indirect_calls(db)
+    scoped_coverage = _compact_scoped_coverage(db)
 
     def build_page(shown: int) -> Row:
         page_items = prepared[:shown]
@@ -282,11 +328,11 @@ def read_windows(
             if isinstance(win := item.get("window"), dict)
             and isinstance(win_id := win.get("id"), str)
         }
-        loc_ids: set[str] = set()
+        ref_ids: set[str] = set()
         for item in page_items:
-            window_location_ids(item, all_locations, loc_ids)
-        page_locations = {key: all_locations[key] for key in sorted(loc_ids)}
-        page_gaps = [gap for gap in all_gaps if gap.get("id") in page_ids]
+            _collect_ref_ids(item, ref_ids)
+        page_locations = _load_locations_by_ref(db, ref_ids)
+        page_gaps = [gap for gap in all_gaps if isinstance(gap, dict) and gap.get("id") in page_ids]
         cut = offset + shown < total
         return (
             result
@@ -294,12 +340,16 @@ def read_windows(
                 "items": page_items,
                 "options": PAGE_GUIDANCE,
                 "locations": page_locations,
-                "scoped_coverage": _compact_scoped_coverage(document.get("coverage"), page_ids),
+                "scoped_coverage": [
+                    summary
+                    | {"gap_ids": [gid for gid in ids if gid in page_ids] if page_ids else ids[:25]}
+                    for summary, ids in scoped_coverage
+                ],
                 "collection_gaps": page_gaps,
                 "collection_gaps_total": len(all_gaps),
-                "premises": _bound_aux(document.get("premises"), page_ids, ANSWER_BYTES // 4),
+                "premises": _bound_aux(premises_by_rule or None, page_ids, ANSWER_BYTES // 4),
                 "rust_indirect_calls": _bound_aux(
-                    document.get("rust_indirect_calls"), page_ids, ANSWER_BYTES // 4
+                    rust_indirect or None, page_ids, ANSWER_BYTES // 4
                 ),
                 "total": total,
                 "truncated": cut,
@@ -308,7 +358,7 @@ def read_windows(
             | freshness
         )
 
-    return fit_page(build_page, len(candidates))
+    return bounded(fit_page(build_page, len(candidates)))
 
 
 def grouped_findings(
@@ -327,7 +377,7 @@ def grouped_findings(
     except ValueError:
         raise ValueError("invalid group_by: expected pair_cause or pair_binding") from None
     by_binding = group_by is FindingGroup.PAIR_BINDING
-    binding = "json_extract(body,'$.observed_binding')" if by_binding else "NULL"
+    binding = "observed_binding" if by_binding else "NULL"
     condition, params = finding_where(args)
     limit, cursor = number_arg(args, "limit", 25, 100), text_arg(args, "cursor", "")
     scope = cursor_scope(
@@ -340,11 +390,10 @@ def grouped_findings(
         group_by,
     )
     groups = db.execute(
-        "WITH sites AS (SELECT id,json_extract(body,'$.id') AS finding,"
-        "json_extract(body,'$.source_component') AS consumer,"
-        "json_extract(body,'$.target_component') AS provider,"
-        "coalesce(json_extract(body,'$.cause'),'') AS cause,"
-        f"{binding} AS observed,rule FROM violation WHERE {condition}),"
+        "WITH sites AS (SELECT id,finding_id AS finding,"
+        "source_component AS consumer,target_component AS provider,"
+        f"coalesce(cause,'') AS cause,{binding} AS observed,rule "
+        f"FROM violation WHERE {condition}),"
         "ranked AS (SELECT *,row_number() OVER (PARTITION BY consumer,provider,cause,observed "
         "ORDER BY id) AS position FROM sites) "
         "SELECT consumer,provider,cause,count(*) AS cnt,json_group_array(DISTINCT rule),"
@@ -406,30 +455,31 @@ def scoped_gaps(
     consumer: str,
 ) -> list[Row]:
     """Query indexed `gap` rows matching scoped sites, modules, or components."""
-    if not has_table(db, "gap"):
-        return []
     clauses, params = list[str](), list[str]()
     if site_ev_ids:
         clauses.append(
-            "EXISTS (SELECT 1 FROM json_each(body,'$.evidence_ids') "
+            "EXISTS (SELECT 1 FROM json_each(body_json,'$.evidence_ids') "
             "WHERE value IN (SELECT value FROM json_each(?)))"
         )
         params.append(json.dumps(sorted(site_ev_ids)))
     if owned_modules:
         clauses.append(
-            "EXISTS (SELECT 1 FROM json_each(body,'$.subjects') "
+            "EXISTS (SELECT 1 FROM json_each(body_json,'$.subjects') "
             "WHERE value IN (SELECT value FROM json_each(?)))"
         )
         params.append(json.dumps(sorted(owned_modules)))
     if not clauses:
         for name in (component, consumer):
             if name:
-                clauses.append("json_extract(body,'$.subject') LIKE ?")
+                clauses.append("subject LIKE ?")
                 params.append(f"%{name}%")
     if not clauses and not (component or consumer):
         clauses.append("1=1")
     if not clauses:
         return []
-    # Every matching gap can affect a site. Limit the reply only after classification.
-    rows = db.execute(f"SELECT id,body FROM gap WHERE {' OR '.join(clauses)} ORDER BY id", params)
+    rows = db.execute(
+        f"SELECT id, body_json FROM gap WHERE ({' OR '.join(clauses)}) "
+        "AND kind!='rule_unknown' ORDER BY id",
+        params,
+    )
     return [json.loads(raw) | {"gap_row_id": str(gid)} for gid, raw in rows]

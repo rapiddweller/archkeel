@@ -10,6 +10,7 @@ from enum import StrEnum
 from typing import NotRequired, TypedDict
 
 from ...delivery.words import readable
+from ...exchange.store_schema import RelationKind
 from ..records.definitions import definition_evidence
 from ..records.locations import Direction, Row
 from ..records.ownership import owned_elements
@@ -17,8 +18,14 @@ from ..records.rows import OPEN_MODULE, ImportResolution, import_resolution
 from ..verification.finding import dict_list, str_list
 from .hierarchy import directory_chain, range_scope, scope_id
 from .layers import layer_of
-from .nodes import MapLayout, MapNode, StructuralKind, map_node
-from .relation_publish import RelationKind
+from .nodes import (
+    ELEMENT_COLS,
+    ELEMENT_FROM,
+    MapLayout,
+    MapNode,
+    StructuralKind,
+    map_node_row,
+)
 
 
 def _display_names(node: MapNode) -> None:
@@ -47,10 +54,12 @@ def _scope_chain(db: sqlite3.Connection, parent: str) -> list[MapNode]:
     chain = []
     seen = set()
     while key and key not in seen:
-        row = db.execute("SELECT body FROM element WHERE id=?", (key,)).fetchone()
+        row = db.execute(
+            f"SELECT {ELEMENT_COLS} FROM {ELEMENT_FROM} WHERE e.id=?", (key,)
+        ).fetchone()
         if row is None:
             break
-        node = map_node(row[0])
+        node = map_node_row(row)
         _display_names(node)
         chain.append(node)
         seen.add(key)
@@ -154,15 +163,14 @@ def boundary_stubs(
     rows = db.execute(
         "WITH RECURSIVE context(id) AS (SELECT value FROM json_each(?) UNION "
         "SELECT element.parent FROM context JOIN element USING(id)) "
-        "SELECT body FROM context JOIN element USING(id)",
+        f"SELECT {ELEMENT_COLS} FROM {ELEMENT_FROM} JOIN context ON e.id=context.id",
         (json.dumps(sorted(candidates)),),
     )
-    nodes = {node["id"]: node for node in (map_node(body) for (body,) in rows)}
+    nodes = {node["id"]: node for node in (map_node_row(row) for row in rows)}
     for node in list(nodes.values()):
         if node["kind"] is not StructuralKind.COMPONENT:
             continue
-        layer = layer_of(db, orders, node["parent"], node)
-        if layer is not None:
+        if (layer := layer_of(db, orders, node["parent"], node)) is not None:
             nodes[layer["id"]] = layer
             node["layer_group"] = layer["id"]
             if "layer_rank" in layer:
@@ -170,9 +178,7 @@ def boundary_stubs(
     result = []
     for key in sorted(candidates & nodes.keys()):
         stub = nodes[key].copy()
-        context: list[MapNode] = []
-        seen = {key}
-        owner = stub.get("layer_group", stub["parent"])
+        context, seen, owner = list[MapNode](), {key}, stub.get("layer_group", stub["parent"])
         while owner in nodes and owner not in seen:
             node = nodes[owner]
             item: MapNode = {
@@ -224,17 +230,11 @@ def classify_edges(
             kind = _ScopeClass.EXTERNAL
         else:
             kind = _ScopeClass.UNTARGETED
+        owner_req = show_owner and edge["kind"] is RelationKind.REQUIRES
         drawn = (
             kind in {_ScopeClass.INTERNAL, _ScopeClass.BOUNDARY}
             and source != target
-            and (
-                source in endpoints
-                or (show_owner and source == parent and edge["kind"] is RelationKind.REQUIRES)
-            )
-            and (
-                target in endpoints
-                or (show_owner and target == parent and edge["kind"] is RelationKind.REQUIRES)
-            )
+            and all(ep in endpoints or (owner_req and ep == parent) for ep in (source, target))
         )
         classified.append({**edge, "scope_class": kind, "origin": _origin(edge), "drawn": drawn})
         weight = edge.get("count", 1)
@@ -297,15 +297,18 @@ def collect_grants(
         component,
         direction,
         scope_only,
-        "json_extract(body,'$.source_name')",
-        "json_extract(body,'$.target_name')",
-        "(json_extract(body,'$.source_name')=? OR json_extract(body,'$.target_name')=?)",
+        "source_name",
+        "target_name",
+        "(source_name=? OR target_name=?)",
     )
     where = " AND ".join(["kind='requires'", *extra])
     grants: list[Row] = []
-    for (raw,) in db.execute(f"SELECT body FROM relation WHERE {where} ORDER BY id", params):
-        body: Row = json.loads(raw)
-        src, dst = str(body.get("source_name") or ""), str(body.get("target_name") or "")
+    for rel_id, source_name, target_name, raw in db.execute(
+        f"SELECT id, source_name, target_name, body FROM relation WHERE {where} ORDER BY id",
+        params,
+    ):
+        body: Row = json.loads(raw) if raw else {}
+        src, dst = str(source_name or ""), str(target_name or "")
         declared = (
             next(
                 (r for r in dict_list(docs[src].get("requires")) if r.get("component") == dst),
@@ -317,7 +320,7 @@ def collect_grants(
         uses = body.get("uses", declared.get("uses"))
         grants.append(
             {
-                "id": body["id"],
+                "id": str(rel_id),
                 "consumer": src,
                 "provider": dst,
                 "declaration": f"component:{src}#requires.{dst}",
@@ -449,13 +452,11 @@ def component_boundary(
         return None
     seeds = comp_ids_by_name.get(component, [])
     in_g = db.execute(
-        "SELECT count(*) FROM relation WHERE kind='requires' "
-        "AND json_extract(body,'$.target_name')=?",
+        "SELECT count(*) FROM relation WHERE kind='requires' AND target_name=?",
         (component,),
     ).fetchone()[0]
     out_g = db.execute(
-        "SELECT count(*) FROM relation WHERE kind='requires' "
-        "AND json_extract(body,'$.source_name')=?",
+        "SELECT count(*) FROM relation WHERE kind='requires' AND source_name=?",
         (component,),
     ).fetchone()[0]
     if not has_scan or not seeds:
@@ -469,21 +470,19 @@ def component_boundary(
         }
     owned = owned_elements(db, seeds)
     owned_json = json.dumps(sorted(owned))
-    site_where = "kind IN ('import_site','inferred_receiver','call','source_call')"
-    rows = db.execute(
-        f"SELECT source,target,json_extract(body,'$.resolution') FROM relation WHERE {site_where} "
-        "AND (source IN (SELECT value FROM json_each(?)) "
-        "OR target IN (SELECT value FROM json_each(?)))",
-        (owned_json, owned_json),
-    ).fetchall()
-    if not rows:
+    rows: list[tuple[object, ...]] = []
+    for cond in (
+        "kind IN ('import_site','inferred_receiver','call','source_call')",
+        "kind='import' AND source LIKE 'module:%'",
+    ):
         rows = db.execute(
-            "SELECT source,target,json_extract(body,'$.resolution') FROM relation "
-            "WHERE kind='import' AND source LIKE 'module:%' "
+            f"SELECT source,target,resolution FROM relation WHERE {cond} "
             "AND (source IN (SELECT value FROM json_each(?)) "
             "OR target IN (SELECT value FROM json_each(?)))",
             (owned_json, owned_json),
         ).fetchall()
+        if rows:
+            break
     internal = cross = 0
     for src, dst, res in rows:
         if src in owned and dst in owned:

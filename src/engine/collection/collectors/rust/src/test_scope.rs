@@ -8,7 +8,7 @@
 //! check that the host also applies: the host refuses a reply that selects a file in a test
 //! directory, so the collector must treat each such file as test scope.
 
-use crate::crates::WorkspaceMembers;
+use crate::workspace::WorkspaceMembers;
 use archkeel_source::paths::{dirname, join};
 use std::collections::BTreeSet;
 

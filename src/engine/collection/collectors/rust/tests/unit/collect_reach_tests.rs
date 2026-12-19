@@ -52,7 +52,10 @@ fn typed_source(
             namespace: "ns".to_owned(),
             exclude_test_sources: Some(false),
         },
-        resolver: RustSettings::default(),
+        resolver: RustSettings {
+            cargo_metadata: crate::test_cargo::state_for(&tree.path(), &["crates".to_owned()]),
+            ..RustSettings::default()
+        },
     };
     let provenance = Provenance::native(Profile::Rust, ("1", "d"), ("1.88.0", "1.88"));
     super::collect_with(&request, provenance, None, |_, _| announce)

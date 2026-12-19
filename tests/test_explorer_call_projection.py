@@ -12,51 +12,38 @@ from pathlib import Path
 import pytest
 from explorer_support import browser
 from schema_oracle import FRAME, validator
-from test_explorer_verdict import _plants, _scan
+from test_explorer_verdict import SHOP_PART, _plants, _scan
 
+from archkeel.exchange.native_scan import SCAN_PROTOCOL, exchange
 from archkeel.explorer.http.server import _ExplorerServer
 from archkeel.explorer.mcp import server as explorer_mcp
 from archkeel.explorer.query.dispatch import query
-from archkeel.explorer.records.rows import call_records
 from archkeel.explorer.stories.library import read_story, save_story
 
 
-def test_call_name_resolution_does_not_bind_a_target_endpoint() -> None:
-    call = {
-        "id": "SITE-probe",
-        "source_definition_id": "SYM-caller",
-        "expression": "_port_or_default",
-        "status": "resolved",
-        "targets": ["httpx._client._port_or_default"],
-        "evidence_ids": ["EVD-call"],
-    }
-    location = {"path": "httpx/_client.py", "line": 90}
-    with sqlite3.connect(":memory:") as db:
-        unnamed, linked = call_records(
-            db,
+def _frame(core: Path, root: Path) -> dict:
+    response, _ = exchange(
+        str(core),
+        "scan",
+        json.dumps(
             {
-                "calls": [
-                    call | {"target_definition_id": None},
-                    call | {"target_definition_id": "SYM-port"},
-                ]
-            },
-            {"EVD-call": location},
-        )
-    assert unnamed["target"] is None
-    assert unnamed["resolution"] == "unresolved"
-    assert unnamed["status"] == "resolved"
-    assert unnamed["candidates"] == call["targets"]
-    assert unnamed["evidence"] == [location]
-    assert linked["target"] == "definition:SYM-port"
-    assert linked["resolution"] == "resolved"
+                "protocol": SCAN_PROTOCOL,
+                "mode": "verification",
+                "root": str(root),
+                "config": SHOP_PART,
+                "explorer": True,
+                "topology": True,
+            }
+        ).encode(),
+    )
+    return json.loads(response)["frame"]
 
 
 def test_real_explorer_frame_accepts_linked_source_call_trust(
     release_core: Path, tmp_path: Path
 ) -> None:
     with _scan(release_core, tmp_path / "cache", _plants()) as scan:
-        with sqlite3.connect(scan.snapshot) as db:
-            frame = json.loads(db.execute("SELECT document FROM frame").fetchone()[0])
+        frame = _frame(release_core, scan.root)
         candidates = [row for part in frame["explorer"] for row in part["source_call_candidates"]]
         assert candidates
         assert all(row["trust"] == "linked" for row in candidates)
@@ -71,8 +58,7 @@ def test_real_call_candidate_count_and_original_fields_match_all_queries(
     release_core: Path, tmp_path: Path
 ) -> None:
     with _scan(release_core, tmp_path / "cache", _plants()) as scan:
-        with sqlite3.connect(scan.snapshot) as db:
-            frame = json.loads(db.execute("SELECT document FROM frame").fetchone()[0])
+        frame = _frame(release_core, scan.root)
         call = next(
             row
             for part in frame["explorer"]
@@ -131,10 +117,10 @@ def test_real_saved_story_keeps_published_call_across_adapters(
         "    run_maintenance(connection)\n    run_maintenance(connection)\n",
     )
     with _scan(release_core, tmp_path / "cache", files) as scan:
+        frame = _frame(release_core, scan.root)
         with sqlite3.connect(scan.snapshot) as db:
-            frame = json.loads(db.execute("SELECT document FROM frame").fetchone()[0])
             source_digest, contract_digest = db.execute(
-                "SELECT source,contract FROM snapshot"
+                "SELECT evidence_key,decision_key FROM snapshot_meta"
             ).fetchone()
         symbols = {
             row["id"]: row

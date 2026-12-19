@@ -327,7 +327,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     let selected: HashSet<&str> = scope.selected.iter().map(String::as_str).collect();
     let mut resolution: HashSet<&str> = outside.modules.iter().map(|m| m.rel.as_str()).collect();
     resolution.insert(&prepared.manifest);
-    let index = symbols.sites.index();
+    let index = symbols.sites.index(&symbols.code);
     let count_context = call_count::Context::new(
         imports,
         targets,
@@ -392,7 +392,8 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
     } else {
         CollectionState::Partial
     };
-    let construct_capabilities = constructs.support.reply();
+    symbols.records.extend(symbols.code.symbols);
+    symbols.sites.calls.extend(symbols.code.sites.calls);
     Ok(Survey {
         source_call_candidates,
         source_call_coverage,
@@ -434,7 +435,7 @@ pub(crate) fn survey(prepared: &Prepared) -> Result<Survey, String> {
         references: symbols.sites.references,
         direct_calls: symbols.sites.direct,
         signals: constructs.signals,
-        construct_capabilities,
+        construct_capabilities: constructs.support.reply(),
         constructs: constructs.records,
     })
 }
@@ -443,6 +444,7 @@ struct Symbols<'a> {
     context: declared::Context<'a>,
     records: Vec<Record<SymbolFact>>,
     sites: declared::found::Sites,
+    code: declared::found::CodeBodies,
 }
 
 /// Build declarations and sites only for admitted modules (AD-518, AD-520).
@@ -473,19 +475,25 @@ fn declarations<'a>(
     let lazy = lazy_314.then_some(writes);
     declared::attach_shapes(&mut found, (modules, binders, bounds), imports, lazy);
     let mut sites = declared::found::Sites::default();
-    for item in &found {
+    let mut code = declared::found::CodeBodies::default();
+    for item in &mut found {
         sites.extend(declared::site_records(
             (&modules[item.index], &binders[item.index]),
-            item,
+            &item.sources,
+            item.code.as_mut(),
             &context,
             !written.contains(&modules[item.index].name),
             evidence,
         ));
+        if let Some(bodies) = item.code.take() {
+            code.sites.extend(bodies.sites);
+            code.symbols.extend(bodies.symbols);
+        }
     }
-    let records = found.into_iter().flat_map(|item| item.records).collect();
     Symbols {
-        records,
+        records: found.into_iter().flat_map(|item| item.records).collect(),
         sites,
+        code,
         context,
     }
 }

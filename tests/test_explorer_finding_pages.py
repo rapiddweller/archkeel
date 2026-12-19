@@ -11,23 +11,137 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 import pytest
+from studio_dataset import _new_studio_store
 
 from archkeel.explorer.http.server import _ROUTES, _ExplorerServer
 from archkeel.explorer.mcp import server as explorer_mcp
-from archkeel.explorer.query.dispatch import populate
+from archkeel.explorer.records.locations import location_reference
 from archkeel.explorer.records.pages import ANSWER_BYTES
-from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
-from archkeel.explorer.verification.finding import Basis, Finding, Unknown, VerdictRows
+from archkeel.explorer.verification.finding import (
+    Basis,
+    Finding,
+    Unknown,
+    VerdictRows,
+    dict_list,
+    finding_row_body,
+    finding_sort_key,
+    is_sha256_text,
+    unknown_row_body,
+)
 from archkeel.explorer.verification.verdict import (
     read_findings,
     read_rules,
     read_unknowns,
-    store_verdict,
 )
 
 
-def test_oversized_finding_does_not_block_the_list_and_detail_is_lossless() -> None:
+def _seed_verdict(db: sqlite3.Connection, rows: VerdictRows) -> None:
+    db.execute(
+        "UPDATE snapshot_meta SET contract_digest=?",
+        (rows.contract_digest,),
+    )
+    db.execute(
+        "UPDATE verification_summary SET status=?,exit_code=?,rules_violated=?,unknown_rules=?,"
+        "findings_count=?,gaps_count=?,count_fail=?,count_unknown=?,count_pass=?,"
+        "count_conditional_pass=?,verdict_view_json=?",
+        (
+            rows.status,
+            rows.exit_code,
+            rows.rules_violated,
+            rows.unknown_rules,
+            len(rows.findings),
+            len(rows.unknowns),
+            rows.rules_violated,
+            rows.unknown_rules,
+            sum(rule.get("status") == "PASS" for rule in rows.rules),
+            sum(rule.get("status") == "CONDITIONAL_PASS" for rule in rows.rules),
+            None if rows.presentation is None else json.dumps(dict(rows.presentation)),
+        ),
+    )
+    db.executemany("INSERT INTO source(path,digest) VALUES (?,?)", rows.sources.items())
+    db.executemany("INSERT OR IGNORE INTO excluded(path) VALUES (?)", [(p,) for p in rows.excluded])
+    db.executemany("INSERT INTO rationale(rule,text) VALUES (?,?)", rows.rationales.items())
+    db.executemany(
+        "INSERT INTO rule_verdict(id,kind,status,reason,body_json) VALUES (?,?,?,?,?)",
+        [
+            (
+                row["rule"],
+                row.get("kind") or "",
+                row.get("status") or "UNKNOWN",
+                row.get("reason"),
+                json.dumps(dict(row)),
+            )
+            for row in rows.rules
+        ],
+    )
+    db.executemany(
+        "INSERT INTO gap(id,kind,rule,subject,reason,at,part,body_json) VALUES (?,?,?,?,?,?,?,?)",
+        [
+            (
+                f"{i:08d}",
+                gap.kind,
+                gap.rule,
+                gap.subject,
+                gap.reason,
+                gap.at,
+                gap.part,
+                json.dumps(unknown_row_body(gap)),
+            )
+            for i, gap in enumerate(
+                sorted(
+                    rows.unknowns, key=lambda gap: (gap.kind, gap.subject, gap.at or "", gap.reason)
+                )
+            )
+        ],
+    )
+    findings = rows.findings
+    if any(finding.canonical is None for finding in findings):
+        findings = tuple(sorted(findings, key=finding_sort_key))
+    for i, finding in enumerate(findings):
+        body = finding_row_body(finding)
+        db.execute(
+            "INSERT INTO violation(id,rule,finding_id,kind,status,source_component,"
+            "target_component,"
+            "source,target,cause,observed_binding,contract_declaration,at,body_json) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (
+                f"{i:08d}",
+                finding.rule,
+                body.get("id"),
+                body.get("kind"),
+                body.get("status") or "FAIL",
+                body.get("source_component"),
+                body.get("target_component"),
+                body.get("source"),
+                body.get("target"),
+                body.get("cause"),
+                body.get("observed_binding"),
+                body.get("contract_declaration"),
+                finding.at,
+                json.dumps(body),
+            ),
+        )
+        for site in dict_list(body.get("locations")):
+            path, line = site.get("path"), site.get("line")
+            if isinstance(path, str) and type(line) is int and line >= 1:
+                digest = rows.sources.get(path)
+                if is_sha256_text(digest):
+                    db.execute(
+                        "INSERT OR IGNORE INTO source_file(path,digest) VALUES (?,?)",
+                        (path, digest),
+                    )
+                    db.execute(
+                        "INSERT OR IGNORE INTO location(ref_id,file_id,line) "
+                        "SELECT ?,file_id,? FROM source_file WHERE path=?",
+                        (location_reference(path, line), line, path),
+                    )
+
+
+def test_oversized_finding_does_not_block_the_list_and_detail_is_lossless(
+    native_schema: str,
+) -> None:
     db = sqlite3.connect(":memory:")
+    _new_studio_store(db, native_schema, Path("."), verified=True)
     entries = [
         {
             "id": f"VIO-{i}",
@@ -42,7 +156,7 @@ def test_oversized_finding_does_not_block_the_list_and_detail_is_lossless() -> N
         for i in range(3)
     ]
     rows = tuple(Finding("R", row["source"], None, Basis.PROVEN, (), None, row) for row in entries)
-    store_verdict(db, VerdictRows("FAIL", 1, 1, 0, None, {}, rows, (), {}))
+    _seed_verdict(db, VerdictRows("FAIL", 1, 1, 0, None, {}, rows, (), {}))
     cursor = ""
     seen = []
     while True:
@@ -84,14 +198,15 @@ def test_oversized_finding_does_not_block_the_list_and_detail_is_lossless() -> N
         read_findings(db, Path("."), {"detail_row": "missing"}, "snap", None)
 
 
-def test_long_summary_does_not_block_later_findings() -> None:
+def test_long_summary_does_not_block_later_findings(native_schema: str) -> None:
     db = sqlite3.connect(":memory:")
+    _new_studio_store(db, native_schema, Path("."), verified=True)
     entries = [
         {"id": "VIO-1", "rule": "R", "source": "a", "cause": "x" * 100_000},
         {"id": "VIO-2", "rule": "R", "source": "b", "cause": "other"},
     ]
     rows = tuple(Finding("R", row["source"], None, Basis.PROVEN, (), None, row) for row in entries)
-    store_verdict(db, VerdictRows("FAIL", 1, 1, 0, None, {}, rows, (), {}))
+    _seed_verdict(db, VerdictRows("FAIL", 1, 1, 0, None, {}, rows, (), {}))
     first = read_findings(db, Path("."), {"limit": 1}, "snap", None)
     assert len(json.dumps(first).encode()) <= ANSWER_BYTES
     assert first["items"][0]["detail_truncated"] is True
@@ -112,8 +227,9 @@ def test_long_summary_does_not_block_later_findings() -> None:
     assert json.loads("".join(parts))["cause"] == entries[0]["cause"]
 
 
-def test_shared_paginator_keeps_rule_and_gap_shapes() -> None:
+def test_shared_paginator_keeps_rule_and_gap_shapes(native_schema: str) -> None:
     db = sqlite3.connect(":memory:")
+    _new_studio_store(db, native_schema, Path("."), verified=True)
     rows = VerdictRows(
         "UNKNOWN",
         2,
@@ -126,7 +242,7 @@ def test_shared_paginator_keeps_rule_and_gap_shapes() -> None:
         {},
         rules=({"rule": "R", "status": "UNKNOWN"},),
     )
-    store_verdict(db, rows)
+    _seed_verdict(db, rows)
     assert read_rules(db, Path("."), {}, "snap", None)["items"] == [
         {"rule": "R", "status": "UNKNOWN"}
     ]
@@ -135,7 +251,7 @@ def test_shared_paginator_keeps_rule_and_gap_shapes() -> None:
     assert "finding_row" not in gap
 
 
-def test_http_and_mcp_share_finding_detail(tmp_path: Path) -> None:
+def test_http_and_mcp_share_finding_detail(tmp_path: Path, native_schema: str) -> None:
     entry = {
         "id": "VIO-1",
         "rule": "R",
@@ -147,13 +263,9 @@ def test_http_and_mcp_share_finding_detail(tmp_path: Path) -> None:
         "FAIL", 1, 1, 0, None, {}, (Finding("R", "a", None, Basis.PROVEN, (), None, entry),), (), {}
     )
     snap = tmp_path / "snapshot.sqlite3"
-    topology = {"version": 1, "components": [], "modules": [], "edges": []}
-    publish_snapshot(
-        snap,
-        SnapshotIdentity("rev", "contract", "src"),
-        lambda db: populate(db, topology, tmp_path, rows),
-        "complete",
-    )
+    with sqlite3.connect(snap) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        _seed_verdict(db, rows)
     registered = {}
 
     class Server:

@@ -34,10 +34,12 @@ mod member_index;
 mod member_scope;
 #[path = "member_sites.rs"]
 mod member_sites;
+#[path = "nested_calls.rs"]
+mod nested_calls;
 #[path = "process_launch.rs"]
 mod process_launch;
 
-use super::found::{Found, Sites, Source};
+use super::found::{CodeBodies, Sites, Source};
 use super::reader::Reader;
 use super::scope::{self, Stored, Uses};
 use crate::module::{EvidenceMap, Module};
@@ -52,7 +54,8 @@ use member_sites::{Access, MemberResolver, ResolvedAttr};
 /// The sites of the sources of one module.
 pub(crate) fn site_records(
     (module, binders): (&Module, &Binders),
-    found: &Found<'_>,
+    sources: &[Source<'_>],
+    mut code: Option<&mut CodeBodies>,
     context: &Context<'_>,
     stable_namespace: bool,
     evidence: &mut EvidenceMap,
@@ -69,7 +72,7 @@ pub(crate) fn site_records(
     // other top-level calls. A module has no enclosing function or hidden module imports.
     let writers = context.writes.writer_aliases.get(&module.name);
     let module_uses = AttributeUses::of(&module.tree.body, writers);
-    for source in found.sources.iter().map(Some).chain([None]) {
+    for source in sources.iter().map(Some).chain([None]) {
         let body = source.map_or(&module.tree.body, |source| &source.node.body);
         let params = source
             .map(|source| scope::parameters(source.node))
@@ -95,7 +98,10 @@ pub(crate) fn site_records(
             attr_uses,
             module_uses: &module_uses,
         };
-        let uses = Uses::in_body(body);
+        let uses = match (source, code.as_deref_mut()) {
+            (Some(source), Some(code)) => code.collect(&mut reader, source),
+            _ => Uses::in_body(body),
+        };
         let stored = source
             .map(|s| scope::stored(s.node, &reader, &params))
             .unwrap_or_default();
@@ -308,11 +314,7 @@ fn call_record(
     stored: &HashMap<ruff_text_size::TextSize, Stored<'_>>,
     local: Option<Result<String, &'static str>>,
 ) -> Record<CallFact> {
-    let expression = reader
-        .text(Some(&call.func))
-        .ok()
-        .flatten()
-        .unwrap_or_else(|| "<call>".to_owned());
+    let expression = reader.call_expression(call);
     // A call that Python never runs is no met edge (AD-520).
     let (targets, attr_target, callee_reason) = match (local, &*call.func) {
         (Some(Ok(target)), _) => (
@@ -354,7 +356,7 @@ fn call_record(
     let reason = match (callee_reason, &*call.func) {
         (Some(reason), _) => reason,
         _ if !targets.is_empty() => "plain name with a stable direct binding",
-        _ if dead => "the call is under a constant-false test or after a statement that leaves",
+        _ if dead => scope::DEAD_CALL,
         _ if local_function => "callee is the sole direct local function binding",
         (_, Expr::Name(name)) if reading.hidden.contains(name.id.as_str()) => {
             "callee is a local binding"

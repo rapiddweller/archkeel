@@ -7,9 +7,9 @@
 use std::fmt::Write as _;
 
 /// Current persistent SQLite store format stored in `PRAGMA user_version`.
-pub const CURRENT_STORE_FORMAT: u32 = 25;
+pub const CURRENT_STORE_FORMAT: u32 = 31;
 /// SQLite page size for newly built persistent stores.
-pub const STORE_PAGE_SIZE: u64 = 4096;
+pub const STORE_PAGE_SIZE: u64 = 16_384;
 /// Lock file name serializing cold builds inside one repository cache directory.
 pub const BUILDER_LOCK: &str = ".builder";
 /// Lock file name serializing global cache usage scan, eviction, and final rename.
@@ -91,6 +91,7 @@ const SNAPSHOT_META_COLS: &str = "format_version INTEGER NOT NULL, layer TEXT NO
     compiler_evidence_key TEXT, eval_build TEXT, root TEXT NOT NULL, contract_revision TEXT, \
     contract_digest TEXT, built_at_head TEXT, built_dirty INTEGER, system_id TEXT, \
     system_name TEXT, limitations_recorded INTEGER NOT NULL DEFAULT 0, \
+    config_path TEXT NOT NULL DEFAULT 'archkeel.toml', system_mode INTEGER NOT NULL DEFAULT 0, \
     complete INTEGER NOT NULL DEFAULT 0";
 
 const SOURCE_FILE_COLS: &str = "file_id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, \
@@ -102,17 +103,18 @@ const LOCATION_COLS: &str = "loc_id INTEGER PRIMARY KEY, ref_id TEXT NOT NULL, \
 
 const SLIM_ELEMENT_COLS: &str = "id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL, \
     parent TEXT NOT NULL, part TEXT, language TEXT, path TEXT, fact_id TEXT, \
-    source_loc_id INTEGER, body_end_line INTEGER, is_test INTEGER NOT NULL DEFAULT 0, \
+    source_loc_id INTEGER, body_end_line INTEGER, is_test INTEGER, \
     layer TEXT, ownership TEXT, body TEXT NOT NULL";
 
 const SLIM_RELATION_COLS: &str = "id TEXT PRIMARY KEY, source TEXT NOT NULL, target TEXT, \
     kind TEXT NOT NULL, part TEXT, resolution TEXT, fact_id TEXT, edge_id TEXT, loc_id INTEGER, \
-    count INTEGER NOT NULL DEFAULT 1, evidence_count INTEGER NOT NULL DEFAULT 0, \
+    count INTEGER DEFAULT 1, evidence_count INTEGER NOT NULL DEFAULT 0, \
     origin_incomplete INTEGER NOT NULL DEFAULT 0, source_name TEXT, target_name TEXT, \
     body TEXT NOT NULL";
 
 const RELATION_EVIDENCE_COLS: &str = "relation_id TEXT NOT NULL, seq INTEGER NOT NULL, \
-    loc_id INTEGER NOT NULL, role TEXT, part TEXT; PRIMARY KEY (relation_id, seq); WITHOUT ROWID";
+    loc_id INTEGER NOT NULL, role TEXT, part TEXT, evidence_id TEXT; \
+    PRIMARY KEY (relation_id, seq); WITHOUT ROWID";
 
 /// Authoritative Base-layer tables (`<decision_key>.sqlite3`). No raw `frame` table exists.
 pub(crate) const BASE_TABLES: &[TableSpec] = &[
@@ -135,6 +137,9 @@ pub(crate) const BASE_TABLES: &[TableSpec] = &[
      cause TEXT, observed_binding TEXT, contract_declaration TEXT, at TEXT, body_json TEXT NOT NULL"),
     ("gap", "id TEXT PRIMARY KEY, kind TEXT NOT NULL, rule TEXT, subject TEXT NOT NULL, \
      reason TEXT NOT NULL, at TEXT, part TEXT, body_json TEXT NOT NULL"),
+    ("gap_location", "gap_id TEXT NOT NULL, seq INTEGER NOT NULL, path TEXT NOT NULL, \
+     line INTEGER NOT NULL, end_line INTEGER, col INTEGER; \
+     PRIMARY KEY (gap_id, seq); WITHOUT ROWID"),
     ("limitation", "seq INTEGER PRIMARY KEY, producer TEXT NOT NULL, cause TEXT NOT NULL, \
      producer_version TEXT NOT NULL, reason TEXT NOT NULL, code TEXT, file TEXT, line INTEGER, \
      col INTEGER, evidence_ids_json TEXT NOT NULL"),
@@ -220,7 +225,8 @@ pub(crate) const CODE_TABLES: &[TableSpec] = &[
      export_id TEXT, evidence_ids_json TEXT NOT NULL, trust TEXT NOT NULL"),
     ("code_coverage", "singleton INTEGER PRIMARY KEY CHECK (singleton = 1), \
      test_definitions INTEGER NOT NULL, unlinked_calls INTEGER NOT NULL, \
-     source_candidates INTEGER NOT NULL, call_coverage_partial INTEGER NOT NULL DEFAULT 0, \
+     source_candidates INTEGER NOT NULL, statically_resolved_calls INTEGER NOT NULL, \
+     call_coverage_partial INTEGER NOT NULL DEFAULT 0, \
      call_coverage_limitations_json TEXT"),
 ];
 
@@ -288,6 +294,17 @@ pub fn schema_python_module() -> String {
         let _ = writeln!(out, "    {field:?},");
     }
     out.push_str(")\n\n\n");
+    for (name, words) in [
+        ("RelationKind", crate::RelationKind::WORDS),
+        ("RelationResolution", crate::RelationResolution::WORDS),
+    ] {
+        let _ = writeln!(out, "class {name}(StrEnum):");
+        let _ = writeln!(out, "    \"\"\"Values published by the Rust store.\"\"\"\n");
+        for word in words {
+            let _ = writeln!(out, "    {} = {word:?}", word.to_ascii_uppercase());
+        }
+        out.push_str("\n\n");
+    }
     out.push_str(
         "class LayerKind(StrEnum):\n    \"\"\"Persistent store layer discriminator.\"\"\"\n\n",
     );

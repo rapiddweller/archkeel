@@ -16,6 +16,7 @@ from ..records.locations import Direction, Row
 from ..records.pages import ANSWER_BYTES, bounded
 from ..records.rows import has_table
 from ..verification.finding import COVERED, UNDECIDED, str_list
+from ..verification.projection import read_access_rows
 from .sites import WRITTEN_ACCESS
 
 
@@ -335,8 +336,7 @@ def load_access_conformance(
             unresolved += " AND source_component=?"
             params.append(consumer)
         where = f"({where}) OR ({unresolved})"
-    rows = db.execute(f"SELECT body FROM access_conformance WHERE {where}", params)
-    return [json.loads(raw) for (raw,) in rows]
+    return read_access_rows(db, where, params)
 
 
 def build_access_conformance_index(rows: list[Row]) -> AccessConformanceIndex:
@@ -436,11 +436,11 @@ def fit_review_answer(
     unres_count: int,
     boundary_for: Callable[[int], Row | None],
     scope_params: Row | None = None,
+    budget: int = ANSWER_BYTES,
 ) -> Row:
     """Fit all variable-length collections in a review reply within `ANSWER_BYTES`."""
     # Component boundary depends on `drawn` only via `outside_view_relationships`; fetch once.
     base_boundary = boundary_for(0)
-    params = scope_params or {}
     initial_totals: dict[_Bucket, int] = {
         key: len(_bucket_items(answer, key)) for key in (*_PRIMARY_BUCKETS, *_FALLBACK_BUCKETS)
     }
@@ -474,9 +474,9 @@ def fit_review_answer(
         trimmed=trimmed,
         base_boundary=base_boundary,
         initial_totals=initial_totals,
-        scope_params=params,
+        scope_params=scope_params or {},
     )
-    while len(json.dumps(answer).encode()) > ANSWER_BYTES:
+    while len(json.dumps(answer).encode()) > budget:
         candidates = [k for k in (*_PRIMARY_BUCKETS, *_FALLBACK_BUCKETS) if _can_shrink(answer, k)]
         if not candidates:
             break
@@ -495,6 +495,6 @@ def fit_review_answer(
             trimmed=trimmed,
             base_boundary=base_boundary,
             initial_totals=initial_totals,
-            scope_params=params,
+            scope_params=scope_params or {},
         )
-    return bounded(answer)
+    return bounded(answer, budget=budget)

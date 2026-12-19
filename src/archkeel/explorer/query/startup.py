@@ -56,6 +56,7 @@ class SnapshotSession:
         self._lock = Lock()
         self.rescan_lock = Lock()
         self._publish: Callable[[], tuple[Path, Sequence[Run]]] | None = None
+        self._collect: Callable[[], tuple[Path, Sequence[Run]]] | None = None
         self.phase = ScanPhase.PREPARE
         self._started = monotonic()
 
@@ -104,6 +105,7 @@ class SnapshotSession:
         self,
         publish: Callable[[], tuple[Path, Sequence[Run]]],
         initial_runs: Sequence[Run],
+        collect: Callable[[], tuple[Path, Sequence[Run]]] | None = None,
     ) -> None:
         """Install the publisher and its first run."""
         with self._lock:
@@ -111,14 +113,15 @@ class SnapshotSession:
                 raise ValueError("No snapshot published")
             self._generation = replace(self._generation, runs=tuple(initial_runs))
             self._publish = publish
+            self._collect = collect
 
     def can_rescan(self) -> bool:
         """Check whether the publisher is installed."""
         return self._publish is not None
 
-    def run_rescan(self) -> Path:
+    def run_rescan(self, *, collect_compiler_facts: bool = False) -> Path:
         """Swap both caches and the run history after publication succeeds."""
-        publish = self._publish
+        publish = self._collect if collect_compiler_facts else self._publish
         if publish is None:
             raise ValueError("rescan is not configured")
         path, kept_runs = publish()
