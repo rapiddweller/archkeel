@@ -15,7 +15,7 @@ from tempfile import TemporaryDirectory
 from typing import Literal, overload
 
 from ...exchange.core_binding import ProjectRoot
-from ..publish.current_store import check_store_identity, current_store
+from ..publish.current_store import check_store_identity, probe_identity
 from ..records.filters import text_arg
 from ..records.locations import Row
 from ..records.rows import record_object, row_iter
@@ -149,16 +149,10 @@ class _CodeAnalysis:
         self._lease.close()
 
     def _identity(self, *, cached: bool = False) -> tuple[SnapshotIdentity, str | None]:
-        store = current_store(
-            self.project,
-            self.binary,
-            discovery=not self.system,
-            system=self.system,
-            code_layer=True,
-            cache=self._cache,
-            cached=cached,
+        identity, checked = probe_identity(
+            self.project, self.binary, system=self.system, cached=cached
         )
-        return store.identity(), store.checked_at
+        return identity, checked.isoformat().replace("+00:00", "Z")
 
     def _staged_index(
         self,
@@ -214,13 +208,15 @@ class _CodeAnalysis:
             )
             if identity is not None and identity != built:
                 raise ValueError("sources changed while preparing the code index")
+            current_id, checked_at = self._identity()
+            if current_id != built:
+                raise ValueError("sources changed while publishing the code index")
             previous = self._lease
             self._lease = lease.pop_all()
             self._active = built, base_path, code_path
             self._issue(base_path, code_path)
             previous.close()
             if include_checked_at:
-                _, checked_at = self._identity(cached=True)
                 return base_path, code_path, checked_at
             return base_path, code_path
 

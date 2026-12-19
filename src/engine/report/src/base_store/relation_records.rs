@@ -389,3 +389,40 @@ pub(crate) fn resolve_display_names(
     }
     (raw_source, raw_target)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::base_store::graph_rows::build_elements;
+    use serde_json::json;
+
+    #[test]
+    fn call_name_resolution_does_not_bind_a_target_endpoint() {
+        let call = json!({
+            "id": "SITE-probe", "source_definition_id": "SYM-caller",
+            "expression": "_port_or_default", "status": "resolved",
+            "targets": ["httpx._client._port_or_default"], "evidence_ids": ["EVD-call"],
+            "target_definition_id": null
+        });
+        let mut linked = call.clone();
+        linked["target_definition_id"] = json!("SYM-port");
+        let topology = json!({"explorer": [{"calls": [call, linked]}]});
+        let locations = json!({"EVD-call": {"path": "httpx/_client.py", "line": 90}});
+        let topo = topology.as_object().unwrap();
+        let ctx = build_elements(topo, &mut LocationIndex::new(BTreeMap::new())).unwrap();
+        let rows = build_call_rows(topo, &ctx, locations.as_object().unwrap()).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert!(rows[0]["target"].is_null());
+        assert_eq!(rows[0]["resolution"], "unresolved");
+        assert_eq!(rows[0]["status"], "resolved");
+        assert_eq!(rows[0]["candidates"], call["targets"]);
+        assert_eq!(
+            rows[0]["evidence"],
+            json!([{
+                "path": "httpx/_client.py", "line": 90, "evidence_id": "EVD-call"
+            }])
+        );
+        assert_eq!(rows[1]["target"], "definition:SYM-port");
+        assert_eq!(rows[1]["resolution"], "resolved");
+    }
+}

@@ -400,7 +400,7 @@ def test_compiler_gap_is_stable_across_git_copies(tmp_path: Path, release_core: 
         assert delta["after"]["coverage"]["collection_gaps"] == [gap]
 
 
-def test_cargo_refusal_reaches_code_tools(
+def test_code_tools_do_not_compile_even_when_builds_are_allowed(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = tmp_path / "repo"
@@ -411,15 +411,21 @@ def test_cargo_refusal_reaches_code_tools(
     )
     prepare_disposable_git(root)
     monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
-    use_worker_facts_cache(tmp_path, monkeypatch)
+    cache = tmp_path / "compiler-cache"
+    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(cache))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     with ExitStack() as lease:
         api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
         found = api.code_search("entry")
         (item,) = found["items"]
-        gap = found["coverage"]["collection_gaps"][0]
-        assert gap["id"] and "cargo check failed" in gap["reason"] and "part" in gap
         traced = api.call_paths(item["id"], found["snapshot"])
-        assert traced["coverage"]["collection_gaps"] == [gap]
+        # Cargo rejects this manifest on check. Ordinary queries must never request that check.
+        for reply in (found, traced):
+            assert not any(
+                "cargo check failed" in gap["reason"]
+                for gap in reply["coverage"].get("collection_gaps", [])
+            )
+        assert not cache.exists()
 
 
 def test_code_index_hashes_inputs_at_publication_and_reuse(
@@ -443,12 +449,13 @@ def test_code_index_hashes_inputs_at_publication_and_reuse(
     with ExitStack() as lease:
         api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
         first = api.code_search("calculate")
-        assert check_calls == 1
-        assert api.code_search("helper")["snapshot"] == first["snapshot"]
-        assert check_calls == 1
-        now_mono[0] += 2.1
+        # Check once before publication and again before issuing the snapshot.
+        assert check_calls == 2
         assert api.code_search("helper")["snapshot"] == first["snapshot"]
         assert check_calls == 2
+        now_mono[0] += 2.1
+        assert api.code_search("helper")["snapshot"] == first["snapshot"]
+        assert check_calls == 3
 
         real_publish = identity.publish_rust_store
 
@@ -461,4 +468,4 @@ def test_code_index_hashes_inputs_at_publication_and_reuse(
         logic.write_text("def changed(): pass")
         now_mono[0] += 2.1
         with pytest.raises(ValueError, match="changed"):
-            api.text_search("changed")
+            api.search_code("changed")

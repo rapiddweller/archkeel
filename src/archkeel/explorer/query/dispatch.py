@@ -48,7 +48,7 @@ from ..records.rows import (
 from ..review.engineering import EngineeringView, read_engineering_review
 from ..review.relationships import relationship_review
 from ..snapshot.core_explorer_identity import FingerprintResult, unpack_fingerprint
-from ..snapshot.store import SnapshotIdentity, open_snapshot, read_system_map
+from ..snapshot.store import SnapshotIdentity, open_code_store, open_snapshot, read_system_map
 from ..verification.limitations import read_limitations
 from ..verification.results import (
     grouped_findings,
@@ -145,11 +145,14 @@ def query(
     fingerprint: Callable[[], FingerprintResult] | None = None,
     map_pages: MapScopePages | None = None,
     verification_cache: ProjectionCache | None = None,
+    code_path: Path | None = None,
 ) -> Row:
     """Serve one bounded operation against an immutable published Base store."""
     if "snapshot" in args and text_arg(args, "snapshot") != path.stem:
         raise ValueError("snapshot changed; refresh the evidence")
-    with open_snapshot(path) as db:
+    if code_path is not None and operation != _Operation.SOURCE.value:
+        raise ValueError("only source excerpts accept a Code store")
+    with open_snapshot(path) if code_path is None else open_code_store(path, code_path) as db:
         meta_row = db.execute("SELECT root FROM snapshot_meta WHERE complete=1").fetchone()
         if meta_row is None or Path(str(meta_row[0])) != root.resolve():
             raise ValueError("snapshot belongs to another repository")
@@ -312,7 +315,7 @@ def query(
                     scene["declared_hold"] = holds
             return {"snapshot": path.stem, "coverage": coverage} | scene
         if op is _Operation.SOURCE:
-            return {**result, **source_excerpt(db, root, args)}
+            return {**result, **source_excerpt(db, root, args, include_code=code_path is not None)}
         if op is _Operation.EVIDENCE:
             ev_reply = relation_evidence(db, args)
             if isinstance(rel := ev_reply.get("relation"), dict):

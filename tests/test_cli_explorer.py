@@ -67,8 +67,8 @@ def test_explorer_does_not_draft_a_contract(
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path.parent / "cache"))
     assert core_only.run(["explore", "--root", str(tmp_path), "--json"]) == 2
     refusal = json.loads(capsys.readouterr().out)["refusal"]
-    assert refusal["kind"] == "collection_refused"
-    assert "no Git repository" in refusal["message"]
+    assert refusal["kind"] == "core_error"
+    assert "the Explorer needs a Git work tree with a commit" in refusal["message"]
     assert not list(tmp_path.iterdir())
 
 

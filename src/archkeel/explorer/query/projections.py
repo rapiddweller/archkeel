@@ -95,11 +95,16 @@ def read_coverage(db: sqlite3.Connection) -> Row | None:
     gaps: list[str] | None = None
     if gap_rows:
         if is_discovery:
-            project_reasons = [str(r)[:300] for k, r in gap_rows if k == "project_gap" and r]
-            if project_reasons:
-                gaps = project_reasons[:5] + (
-                    [f"... and {len(project_reasons) - 5} more"] if len(project_reasons) > 5 else []
-                )
+            reasons = [
+                reason
+                for kind in ("project_gap", "collection_gap")
+                for category, reason in gap_rows
+                if category == kind and isinstance(reason, str)
+            ]
+            if reasons:
+                gaps = [reason[:300] for reason in reasons[:5]]
+                if len(reasons) > 5:
+                    gaps.append(f"{len(reasons) - 5} more project or collection gaps")
         else:
             cov_gaps = sum(1 for k, _ in gap_rows if k != "source_resolution_gap")
             if cov_gaps:

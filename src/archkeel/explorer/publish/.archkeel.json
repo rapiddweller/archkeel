@@ -17,6 +17,7 @@
         {"name": "prepare_snapshot", "binding": "archkeel.explorer.publish.prepare:prepare_snapshot"},
         {"name": "prepare_target", "binding": "archkeel.explorer.publish.prepare:prepare_target"},
         {"name": "current_store", "binding": "archkeel.explorer.publish.current_store:current_store"},
+        {"name": "probe_identity", "binding": "archkeel.explorer.publish.current_store:probe_identity"},
         {"name": "check_store_identity", "binding": "archkeel.explorer.publish.current_store:check_store_identity"}
       ]
     }

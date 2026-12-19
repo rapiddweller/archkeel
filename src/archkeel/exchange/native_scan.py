@@ -28,7 +28,7 @@ from time import monotonic, sleep
 from typing import BinaryIO, Final, TextIO
 
 from .core_frame import read_refusal
-from .core_json import CoreError, CoreExit
+from .core_json import CoreError, CoreExit, CoreRefused
 
 SCAN_PROTOCOL: Final = "archkeel-core-scan-2"
 # The core writes `HEARTBEAT` on standard error when the run made progress (AD-2380). The shell
@@ -175,8 +175,10 @@ def exchange(
         if stdout or (output is not None and output.tell()):
             raise CoreError("the core wrote frame bytes with exit 2")
         gap = read_refusal(stderr)
-        message = gap.reason if gap else stderr.decode("utf-8", errors="replace").strip()[-2000:]
-        raise CoreError(f"the core refused the request (exit 2): {message}", gap=gap)
+        if gap is not None:
+            raise CoreRefused(f"{gap.subject}: {gap.reason}", gap=gap)
+        message = stderr.decode("utf-8", errors="replace").strip()[-2000:]
+        raise CoreError(f"the core refused the request (exit 2): {message}")
     return stdout or b"", code
 
 

@@ -7,6 +7,7 @@
 //! Read `HEAD` and its ref directly, also for a linked work tree. A ref that no file proves is an
 //! error. For the dirty state and the file inventory, call the fixed Git executable without `PATH`.
 
+use crate::refusal::{Refusal, RefusalKind};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -130,10 +131,19 @@ pub(crate) fn files(
 }
 
 /// The commit id of `HEAD` of the repository that holds `root`.
-pub(crate) fn head(root: &Path) -> Result<String, String> {
+pub(crate) fn head(root: &Path) -> Result<String, Refusal> {
     #[cfg(feature = "test-prep-count")]
     crate::prep_counter::bump(&HEAD_COUNT);
-    let git = git_directory(root)?;
+    git_directory(root)
+        .and_then(read_head)
+        .map_err(|reason| Refusal {
+            kind: RefusalKind::GitHeadUnavailable,
+            part: "git head",
+            reason,
+        })
+}
+
+fn read_head(git: PathBuf) -> Result<String, String> {
     let common = match small(&git.join("commondir")) {
         Some(text) => git.join(text.trim()),
         None => git.clone(),

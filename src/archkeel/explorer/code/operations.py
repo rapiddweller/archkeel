@@ -173,6 +173,7 @@ class _CodeTools:
                     ).fetchall()
                 else:
                     clauses = [
+                        "id GLOB 'definition[:@]*'",
                         "(source_loc_id IS NOT NULL OR "
                         "json_type(body,'$.declaration_evidence')='array')"
                     ]
@@ -226,7 +227,7 @@ class _CodeTools:
     ) -> Row:
         """Read a hash-checked excerpt using a reference from code_search or call_paths."""
         with self._lock:
-            base_path, _code_path, checked_at = self.index.current(include_checked_at=True)
+            base_path, code_path, checked_at = self.index.current(include_checked_at=True)
             if snapshot != base_path.stem:
                 raise ValueError("code snapshot changed; search again")
             args: Row = {"reference": reference, "limit": limit}
@@ -234,7 +235,7 @@ class _CodeTools:
                 args["start"] = start
             checked = {"freshness_checked_at": checked_at} if checked_at is not None else {}
             result = (
-                query(base_path, self.index.project.path, "source", args)
+                query(base_path, self.index.project.path, "source", args, code_path=code_path)
                 | checked
                 | {"untrusted": True}
             )

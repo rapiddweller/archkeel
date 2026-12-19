@@ -100,13 +100,7 @@ pub fn snapshot_digests(
         let files_h = scope.spawn(|| git::files(root.path(), &[], &[STORY_EXCLUDE.to_owned()]));
         (head_h.join(), dirty_h.join(), files_h.join())
     });
-    let git_head = head_res
-        .map_err(|_| refused("git head", "git head check panicked"))?
-        .map_err(|reason| Refusal {
-            kind: crate::refusal::RefusalKind::GitHeadUnavailable,
-            part: "git head",
-            reason,
-        })?;
+    let git_head = head_res.map_err(|_| refused("git head", "git head check panicked"))??;
     let dirty = dirty_res
         .map_err(|_| refused("dirty", "git status check panicked"))?
         .map_err(|why| refused("dirty", why))?;

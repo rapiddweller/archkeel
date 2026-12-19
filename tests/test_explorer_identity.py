@@ -10,6 +10,7 @@ from pathlib import Path
 from archkeel.exchange.store_schema import CURRENT_STORE_FORMAT
 from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.query.projections import ProjectionCache
+from archkeel.explorer.records.pages import ANSWER_BYTES
 from archkeel.explorer.records.rows import frame_summary
 from archkeel.explorer.verification.results import read_windows
 
@@ -220,3 +221,92 @@ def test_a_verification_snapshot_restates_contract_revision(
     )
     assert identity["contract_revision"] == "r" * 64
     assert identity["contract_digest"] == "c1"
+
+
+def test_windows_query_bounds_locations_and_scoped_coverage(
+    tmp_path: Path, native_schema: str
+) -> None:
+    root = tmp_path
+    snap = root / "windows.sqlite"
+    windows = [
+        {
+            "id": f"WIN-{index:03d}",
+            "cause": "dynamic_import",
+            "action": "replace with static import to make the dependency a closed door",
+            "component": {"kind": "assigned", "component_id": "core"},
+            "evidence": [f"LOC-{index:05d}"],
+            "file": f"src/mod_{index % 50}.py",
+            "line": index + 1,
+        }
+        for index in range(80)
+    ]
+    with sqlite3.connect(snap) as db:
+        _store(db, native_schema, kind="verification", root=root)
+        db.executemany(
+            "INSERT INTO source_file(file_id,path) VALUES (?,?)",
+            [(i + 1, f"src/mod_{i}.py") for i in range(50)],
+        )
+        db.executemany(
+            "INSERT INTO location VALUES (?,?,?,?,?,?)",
+            [(i + 1, f"LOC-{i:05d}", i % 50 + 1, i + 1, None, None) for i in range(3000)],
+        )
+        for window in windows:
+            db.execute(
+                "INSERT INTO verification_window VALUES (?,?,?,?,?,?,?,?,?)",
+                (
+                    "WINDOWS-ACCEPTED",
+                    window["id"],
+                    "",
+                    "assigned",
+                    "core",
+                    window["file"],
+                    window["line"],
+                    0,
+                    json.dumps(window),
+                ),
+            )
+        selected = [f"src/f_{i}.py" for i in range(1500)]
+        gaps = [w["id"] for w in windows] + [f"GAP-{i}" for i in range(420)]
+        db.execute(
+            "INSERT INTO coverage_part(part,source_digest,selected_files_json,"
+            "inputs_count,gap_ids_json) VALUES (?,?,?,?,?)",
+            ("core", "b" * 64, json.dumps(selected), len(selected), json.dumps(gaps)),
+        )
+        for index in range(200):
+            gap = {"id": f"GAP-{index}", "kind": "dynamic", "reason": "x" * 100}
+            db.execute(
+                "INSERT INTO collection_gap VALUES (?,?,?,?,?,?,?)",
+                (index, gap["id"], None, gap["kind"], gap["reason"], "[]", json.dumps(gap)),
+            )
+
+    page1 = query(snap, root, "windows", {"limit": 80})
+    encoded = json.dumps(page1).encode()
+    assert len(encoded) <= ANSWER_BYTES, f"windows response exceeded budget: {len(encoded)} bytes"
+    assert page1["items"]
+    assert page1["total"] == 80
+    assert page1["truncated"] is True and page1["next_cursor"] is not None
+
+    expected_locs = {loc for item in page1["items"] for loc in item["window"]["evidence"]}
+    assert set(page1["locations"]) == expected_locs
+    assert len(page1["locations"]) < 80  # excludes the ~2920+ unrelated locations
+
+    [cov] = page1["scoped_coverage"]
+    assert "source_observations" not in cov and "selected_files" not in cov and "inputs" not in cov
+    assert cov["selected_files_count"] == 1500
+    assert cov["inputs_count"] == 1500
+    assert cov["gap_count"] == 500
+    expected_ids = [item["window"]["id"] for item in page1["items"]]
+    assert cov["gap_ids"] == expected_ids
+    assert page1["collection_gaps_total"] == 200
+    assert page1["collection_gaps"] == []
+
+    # Next cursor continues cleanly without overlap.
+    page2 = query(snap, root, "windows", {"limit": 50, "cursor": page1["next_cursor"]})
+    assert page2["total"] == page1["total"]
+    assert len(json.dumps(page2).encode()) <= ANSWER_BYTES
+    ids1 = {item["window"]["id"] for item in page1["items"]}
+    ids2 = {item["window"]["id"] for item in page2["items"]}
+    assert ids2 and ids1.isdisjoint(ids2)
+    assert page2["scoped_coverage"][0]["gap_ids"] == [
+        item["window"]["id"] for item in page2["items"]
+    ]

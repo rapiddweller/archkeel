@@ -56,13 +56,20 @@ def source_path(root: Path, name: str) -> Path:
     return path
 
 
-def source_excerpt(db: sqlite3.Connection, root: Path, args: Row) -> _SourceExcerpt:
+def source_excerpt(
+    db: sqlite3.Connection, root: Path, args: Row, *, include_code: bool = False
+) -> _SourceExcerpt:
     """Read the bounded excerpt for a snapshot reference."""
-    row = db.execute(
-        "SELECT sf.path, l.line, sf.digest FROM location l "
-        "JOIN source_file sf ON sf.file_id=l.file_id WHERE l.ref_id=?",
-        (text_arg(args, "reference"),),
-    ).fetchone()
+    sql = (
+        "SELECT sf.path, l.line, sf.digest FROM main.location l "
+        "JOIN main.source_file sf ON sf.file_id=l.file_id WHERE l.ref_id=?1"
+    )
+    if include_code:
+        sql += (
+            " UNION ALL SELECT sf.path, l.line, sf.digest FROM code.location l "
+            "JOIN code.source_file sf ON sf.file_id=l.file_id WHERE l.ref_id=?1"
+        )
+    row = db.execute(sql, (text_arg(args, "reference"),)).fetchone()
     if row is None:
         raise ValueError("unknown source reference")
     name, anchor, digest = row

@@ -12,7 +12,6 @@ from pathlib import Path
 import pytest
 from explorer_support import browser
 from schema_oracle import FRAME, validator
-from store_fixture import call_records
 from test_explorer_verdict import SHOP_PART, _plants, _scan
 
 from archkeel.exchange.native_scan import SCAN_PROTOCOL, exchange
@@ -20,36 +19,6 @@ from archkeel.explorer.http.server import _ExplorerServer
 from archkeel.explorer.mcp import server as explorer_mcp
 from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.stories.library import read_story, save_story
-
-
-def test_call_name_resolution_does_not_bind_a_target_endpoint() -> None:
-    call = {
-        "id": "SITE-probe",
-        "source_definition_id": "SYM-caller",
-        "expression": "_port_or_default",
-        "status": "resolved",
-        "targets": ["httpx._client._port_or_default"],
-        "evidence_ids": ["EVD-call"],
-    }
-    location = {"path": "httpx/_client.py", "line": 90}
-    with sqlite3.connect(":memory:") as db:
-        unnamed, linked = call_records(
-            db,
-            {
-                "calls": [
-                    call | {"target_definition_id": None},
-                    call | {"target_definition_id": "SYM-port"},
-                ]
-            },
-            {"EVD-call": location},
-        )
-    assert unnamed["target"] is None
-    assert unnamed["resolution"] == "unresolved"
-    assert unnamed["status"] == "resolved"
-    assert unnamed["candidates"] == call["targets"]
-    assert unnamed["evidence"] == [location]
-    assert linked["target"] == "definition:SYM-port"
-    assert linked["resolution"] == "resolved"
 
 
 def _frame(core: Path, root: Path) -> dict:

@@ -301,6 +301,24 @@ def publish_rust_store(
     return base_path, code_path, context.identity
 
 
+def probe_identity(
+    project: ProjectRoot, binary: Path, *, system: bool, cached: bool
+) -> tuple[SnapshotIdentity, datetime]:
+    """Measure live inputs without publishing a store or running collectors."""
+    entry, _, _ = _call_check_identity(
+        project,
+        binary,
+        discovery=not system,
+        system=system,
+        cache_root=_cache_root(project.path),
+        cached=cached,
+    )
+    return (
+        SnapshotIdentity(entry.git_head, entry.decision_key, entry.evidence_key),
+        datetime.fromisoformat(entry.checked_at),
+    )
+
+
 def current_store(
     project: ProjectRoot,
     binary: Path | None = None,

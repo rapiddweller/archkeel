@@ -11,10 +11,9 @@ use crate::base_graph_types::{
 use crate::base_verdict_types::{
     AccessConformanceRow, CollectionGapRow, ContractRevisionRow, CoveragePartRow,
     DeclaredDocumentRow, DeclaredLayersRow, EngineeringObservationRow, GapLocationRow, GapRow,
-    LimitationRow,
-    RationaleRow, RuleHoldRow, RulePremiseRow, RuleVerdictRow, RuleWindowRow, RustIndirectCallRow,
-    SourceRow, VerificationSummaryRow, VerificationWindowRow, ViolationRow, WindowInventoryRow,
-    WindowPatternRow,
+    LimitationRow, RationaleRow, RuleHoldRow, RulePremiseRow, RuleVerdictRow, RuleWindowRow,
+    RustIndirectCallRow, SourceRow, VerificationSummaryRow, VerificationWindowRow, ViolationRow,
+    WindowInventoryRow, WindowPatternRow,
 };
 
 /// Single-line sequence/JSON payload row used by `declared_uml` and `declared_hold`.

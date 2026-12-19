@@ -272,4 +272,137 @@ mod tests {
         assert_eq!(b0["evidence_ids"][0], "E1");
         assert_eq!(b1["declaration_evidence"].as_array().map(Vec::len), Some(2));
     }
+    fn field_fixture() -> (Value, Value, Value) {
+        (
+            serde_json::json!({
+                "module": "m",
+                "module_file": {"kind": "observed", "id": "FILE-1"},
+                "evidence_ids": ["class"],
+                "attributes": [{"definition_id": "F", "name": "x", "evidence_ids": ["field"]}]
+            }),
+            serde_json::json!([{"id": "FILE-1", "module": "m", "path": "m.py"}]),
+            serde_json::json!({
+                "class": {"path": "m.py", "line": 1},
+                "field": {"path": "m.py", "line": 2},
+                "other": {"path": "m.py", "line": 3},
+                "foreign": {"path": "other.py", "line": 1}
+            }),
+        )
+    }
+
+    fn enrich_test_fields(body: &Value, files: &Value, locations: &Value, count: usize) -> Value {
+        let mut candidate = body.as_object().expect("body").clone();
+        let file_rows = files
+            .as_array()
+            .expect("files")
+            .iter()
+            .map(|file| file.as_object().expect("file"))
+            .collect::<Vec<_>>();
+        let mut index = LocationIndex::new(BTreeMap::new());
+        enrich_attribute_evidence(
+            &mut candidate,
+            &file_rows,
+            locations.as_object(),
+            &BTreeMap::from([("F".to_owned(), count)]),
+            &mut index,
+        );
+        Value::Object(candidate)
+    }
+
+    #[test]
+    fn field_evidence_requires_one_local_site_and_one_observed_owner_file() {
+        let (body, files, locations) = field_fixture();
+        let enriched = enrich_test_fields(&body, &files, &locations, 1);
+        assert_eq!(
+            enriched["attributes"][0]["declaration_evidence"],
+            serde_json::json!([{
+                "path": "m.py", "line": 2, "evidence_id": "field",
+                "reference": super::super::location_index::location_reference("m.py", 2)
+            }])
+        );
+
+        for evidence_ids in [
+            serde_json::json!(["missing"]),
+            serde_json::json!(["foreign"]),
+            serde_json::json!(["field", "other"]),
+        ] {
+            let mut field = body.clone();
+            field["attributes"][0]["evidence_ids"] = evidence_ids;
+            assert_eq!(enrich_test_fields(&field, &files, &locations, 1), field);
+        }
+        assert_eq!(enrich_test_fields(&body, &files, &locations, 2), body);
+        let duplicate_files = serde_json::json!([files[0].clone(), files[0].clone()]);
+        assert_eq!(
+            enrich_test_fields(&body, &duplicate_files, &locations, 1),
+            body
+        );
+        let mut wrong_module = files.clone();
+        wrong_module[0]["module"] = serde_json::json!("other");
+        assert_eq!(
+            enrich_test_fields(&body, &wrong_module, &locations, 1),
+            body
+        );
+        let mut ambiguous_owner = body.clone();
+        ambiguous_owner["module_file"] = serde_json::json!({"kind": "ambiguous"});
+        assert_eq!(
+            enrich_test_fields(&ambiguous_owner, &files, &locations, 1),
+            ambiguous_owner
+        );
+        assert_eq!(
+            enrich_test_fields(&body, &files, &serde_json::json!({}), 1),
+            body
+        );
+        for class_ids in [
+            serde_json::json!(["class", "other"]),
+            serde_json::json!(["absent"]),
+        ] {
+            let mut no_class_site = body.clone();
+            no_class_site["evidence_ids"] = class_ids;
+            assert_eq!(
+                enrich_test_fields(&no_class_site, &files, &locations, 1),
+                no_class_site
+            );
+        }
+    }
+
+    #[test]
+    fn field_evidence_rejects_invalid_coordinates_and_file_ids() {
+        let (body, files, locations) = field_fixture();
+        for line in [
+            Value::Null,
+            serde_json::json!(0),
+            serde_json::json!(-1),
+            serde_json::json!(true),
+            serde_json::json!(false),
+            serde_json::json!("1"),
+            serde_json::json!(1.5),
+            serde_json::json!(1_i64 << 31),
+        ] {
+            let mut invalid = locations.clone();
+            invalid["field"]["line"] = line;
+            assert_eq!(enrich_test_fields(&body, &files, &invalid, 1), body);
+        }
+        let mut missing = locations.clone();
+        missing["field"]
+            .as_object_mut()
+            .expect("site")
+            .remove("line");
+        assert_eq!(enrich_test_fields(&body, &files, &missing, 1), body);
+
+        for id in [Value::Null, serde_json::json!(""), serde_json::json!("  ")] {
+            let mut owner = body.clone();
+            let mut observed = files.clone();
+            owner["module_file"]["id"] = id.clone();
+            observed[0]["id"] = id;
+            assert_eq!(enrich_test_fields(&owner, &observed, &locations, 1), owner);
+        }
+        let mut owner = body.clone();
+        let mut observed = files.clone();
+        owner["module_file"]
+            .as_object_mut()
+            .expect("owner")
+            .remove("id");
+        observed[0].as_object_mut().expect("file").remove("id");
+        assert_eq!(enrich_test_fields(&owner, &observed, &locations, 1), owner);
+    }
 }

@@ -13,6 +13,7 @@ import time
 from dataclasses import dataclass, field
 
 from ..records.locations import Row
+from ..source.call_evidence import ALL_ELEMENTS_CTE, ALL_REL_EVIDENCE_CTE, ALL_RELATIONS_CTE
 from ._cypher import Edge, Label, Node, Read, Relationship, Rule, Term
 
 _MAX_ROWS = 1000
@@ -146,29 +147,16 @@ def _nodes(label: Label | None) -> str:
             "FROM code.code_file_gap) SELECT * FROM gaps)"
         )
     base_elements = (
-        "(SELECT e.id, e.name, e.kind, e.parent, "
-        "json_set(coalesce(e.body,'{}'),'$.part',e.part,'$.language',e.language,"
-        "'$.path',e.path,'$.is_test',e.is_test,"
-        "'$.body_end_line',e.body_end_line,'$.source',l.ref_id,"
-        "'$.declaration_evidence',CASE WHEN json_type(e.body,'$.declaration_evidence')='array' "
-        "THEN json(e.body)->'declaration_evidence' "
-        "WHEN l.ref_id IS NOT NULL THEN json_array(json_patch("
-        "json_object('path',sf.path,'line',l.line,'reference',l.ref_id),"
-        "json_object('end_line',l.end_line,'column',l.col,'part',e.part))) END) body "
-        "FROM main.element e LEFT JOIN main.location l ON l.loc_id=e.source_loc_id "
-        "LEFT JOIN main.source_file sf ON sf.file_id=l.file_id "
-        "UNION ALL "
-        "SELECT e.id, e.name, e.kind, e.parent, "
-        "json_set(coalesce(e.body,'{}'),'$.part',e.part,'$.language',e.language,"
-        "'$.path',e.path,'$.is_test',e.is_test,"
-        "'$.body_end_line',e.body_end_line,'$.source',l.ref_id,"
-        "'$.declaration_evidence',CASE WHEN json_type(e.body,'$.declaration_evidence')='array' "
-        "THEN json(e.body)->'declaration_evidence' "
-        "WHEN l.ref_id IS NOT NULL THEN json_array(json_patch("
-        "json_object('path',sf.path,'line',l.line,'reference',l.ref_id),"
-        "json_object('end_line',l.end_line,'column',l.col,'part',e.part))) END) body "
-        "FROM code.code_element e LEFT JOIN code.location l ON l.loc_id=e.source_loc_id "
-        "LEFT JOIN code.source_file sf ON sf.file_id=l.file_id)"
+        f"(WITH {ALL_ELEMENTS_CTE} SELECT id, name, kind, parent, "
+        "json_set(coalesce(body,'{}'),'$.part',part,'$.language',language,"
+        "'$.path',path,'$.is_test',is_test,"
+        "'$.body_end_line',body_end_line,'$.source',loc_ref,"
+        "'$.declaration_evidence',CASE WHEN json_type(body,'$.declaration_evidence')='array' "
+        "THEN json(body)->'declaration_evidence' "
+        "WHEN loc_ref IS NOT NULL THEN json_array(json_patch("
+        "json_object('path',loc_path,'line',loc_line,'reference',loc_ref),"
+        "json_object('end_line',loc_end_line,'column',loc_col,'part',part))) END) body "
+        "FROM all_el)"
     )
     if not label:
         return base_elements
@@ -196,35 +184,17 @@ def _edges(kind: Relationship, from_file: bool) -> str:
             f"FROM {src} WHERE {condition}"
         )
     condition = _STATIC[kind] if kind else "kind IN ('call','import_site')"
-    main_ev = (
-        "(SELECT json_group_array(json_patch("
-        "json_object('path',sf.path,'line',l.line,'reference',l.ref_id),"
-        "json_object('end_line',l.end_line,'column',l.col,'role',re.role,"
-        "'part',coalesce(re.part,r.part)))) "
-        "FROM (SELECT * FROM main.relation_evidence WHERE relation_id=r.id ORDER BY seq) re "
-        "JOIN main.location l ON l.loc_id=re.loc_id "
-        "JOIN main.source_file sf ON sf.file_id=l.file_id)"
-    )
-    code_ev = (
-        "(SELECT json_group_array(json_patch("
-        "json_object('path',sf.path,'line',l.line,'reference',l.ref_id),"
-        "json_object('end_line',l.end_line,'column',l.col,'role',re.role,"
-        "'part',coalesce(re.part,r.part)))) "
-        "FROM (SELECT * FROM code.code_relation_evidence WHERE relation_id=r.id ORDER BY seq) re "
-        "JOIN code.location l ON l.loc_id=re.loc_id "
-        "JOIN code.source_file sf ON sf.file_id=l.file_id)"
-    )
     all_rels = (
-        "(SELECT r.id,r.source,r.target,r.kind,"
-        "json_set(coalesce(r.body,'{}'),'$.resolution',r.resolution,"
-        f"'$.part',r.part,'$.fact_id',r.fact_id,'$.evidence',{main_ev}) body "
-        "FROM main.relation r "
-        "WHERE NOT EXISTS (SELECT 1 FROM code.code_superseded_relation s WHERE s.id=r.id) "
-        "UNION ALL "
+        f"(WITH {ALL_RELATIONS_CTE}, {ALL_REL_EVIDENCE_CTE} "
         "SELECT r.id,r.source,r.target,r.kind,"
         "json_set(coalesce(r.body,'{}'),'$.resolution',r.resolution,"
-        f"'$.part',r.part,'$.fact_id',r.fact_id,'$.evidence',{code_ev}) body "
-        "FROM code.code_relation r)"
+        "'$.part',r.part,'$.fact_id',r.fact_id,'$.evidence',"
+        "(SELECT json_group_array(json_patch("
+        "json_object('path',re.path,'line',re.line,'reference',re.ref_id),"
+        "json_object('end_line',re.end_line,'column',re.col,'role',re.role,"
+        "'part',coalesce(re.part,r.part)))) "
+        "FROM (SELECT * FROM all_rel_ev WHERE relation_id=r.id ORDER BY seq) re)) body "
+        "FROM all_rel r)"
     )
     return f"SELECT id,source,target,kind,body FROM {all_rels} WHERE {condition}"
 

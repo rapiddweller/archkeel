@@ -94,7 +94,7 @@
       "component": "shell-snapshot",
       "rationale": "Use immutable snapshot identity and lifetime operations; architect approved shell components, December 2026.",
       "decided_by": "agent",
-      "through": ["identity.unpack_fingerprint", "snapshots.open_snapshot", "snapshots.read_system_map", "snapshots.snapshot_lease"],
+      "through": ["identity.unpack_fingerprint", "snapshots.open_snapshot", "snapshots.open_code_store", "snapshots.read_system_map", "snapshots.snapshot_lease"],
       "types": ["SnapshotIdentity"],
       "uses": [{"type": "Run", "members": ["path"]}, {"type": "FingerprintResult", "members": []}]
     },

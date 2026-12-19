@@ -9,6 +9,7 @@ import sqlite3
 from ..records.locations import Row
 from ..records.rows import record_object, row_iter
 
+# Code reuses Base locations. Rust allocates new location IDs above the Base range.
 ALL_ELEMENTS_CTE = (
     "all_el AS ("
     "SELECT e.id, e.name, e.kind, e.parent, e.part, e.language, e.path, e.fact_id, "
@@ -21,11 +22,13 @@ ALL_ELEMENTS_CTE = (
     "UNION ALL "
     "SELECT e.id, e.name, e.kind, e.parent, e.part, e.language, e.path, e.fact_id, "
     "e.source_loc_id, e.body_end_line, e.is_test, e.body, "
-    "sf.path AS loc_path, l.line AS loc_line, l.end_line AS loc_end_line, "
-    "l.col AS loc_col, l.ref_id AS loc_ref "
+    "coalesce(sf.path,bf.path), coalesce(l.line,b.line), coalesce(l.end_line,b.end_line), "
+    "coalesce(l.col,b.col), coalesce(l.ref_id,b.ref_id) "
     "FROM code.code_element e "
     "LEFT JOIN code.location l ON l.loc_id=e.source_loc_id "
-    "LEFT JOIN code.source_file sf ON sf.file_id=l.file_id)"
+    "LEFT JOIN code.source_file sf ON sf.file_id=l.file_id "
+    "LEFT JOIN main.location b ON b.loc_id=e.source_loc_id "
+    "LEFT JOIN main.source_file bf ON bf.file_id=b.file_id)"
 )
 
 ALL_RELATIONS_CTE = (
@@ -45,6 +48,13 @@ ALL_REL_EVIDENCE_CTE = (
     "SELECT re.relation_id, re.seq, re.role, re.part, re.evidence_id, "
     "sf.path, l.line, l.end_line, l.col, l.ref_id "
     "FROM main.relation_evidence re "
+    "JOIN main.location l ON l.loc_id=re.loc_id "
+    "JOIN main.source_file sf ON sf.file_id=l.file_id "
+    "WHERE NOT EXISTS (SELECT 1 FROM code.code_superseded_relation s WHERE s.id=re.relation_id) "
+    "UNION ALL "
+    "SELECT re.relation_id, re.seq, re.role, re.part, re.evidence_id, "
+    "sf.path, l.line, l.end_line, l.col, l.ref_id "
+    "FROM code.code_relation_evidence re "
     "JOIN main.location l ON l.loc_id=re.loc_id "
     "JOIN main.source_file sf ON sf.file_id=l.file_id "
     "UNION ALL "

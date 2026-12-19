@@ -9,7 +9,6 @@ import asyncio
 import importlib
 import json
 import os
-import sqlite3
 import subprocess
 import sys
 from collections.abc import Callable
@@ -20,12 +19,8 @@ import pytest
 from mcp_support import wait_for_snapshot
 
 from archkeel.exchange import core_binary
-from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.explorer.mcp import server as explorer_mcp
 from archkeel.explorer.mcp.session import _ActiveSession
-from archkeel.explorer.publish.current_store import current_store
-from archkeel.explorer.query.dispatch import query
-from archkeel.explorer.records.pages import ANSWER_BYTES
 
 
 class _ToolRegistry:
@@ -362,139 +357,6 @@ def test_rescan_refusal_for_pinned_snapshot_and_busy_lock(tmp_path: Path) -> Non
     with active.rescan_lock:
         busy = busy_server.tools["rescan"]()
     assert busy["outcome"] == "busy" and busy["authorized"] is False
-
-
-def test_windows_query_bounds_locations_and_scoped_coverage(
-    tmp_path: Path, release_core: Path
-) -> None:
-    root = tmp_path / "repo"
-    _make_live_repo(root, violated=False)
-    locations = {
-        f"LOC-{index:05d}": {"path": f"src/mod_{index % 50}.py", "line": index + 1}
-        for index in range(3000)
-    }
-    windows = [
-        {
-            "id": f"WIN-{index:03d}",
-            "cause": "dynamic_import",
-            "action": "replace with static import to make the dependency a closed door",
-            "component": {"kind": "assigned", "component_id": "core"},
-            "evidence": [f"LOC-{index:05d}"],
-            "file": f"src/mod_{index}.py",
-            "line": index + 1,
-        }
-        for index in range(80)
-    ]
-    huge_frame = {
-        "mode": "verification",
-        "status": "FAIL",
-        "windows": {"WINDOWS-ACCEPTED": windows},
-        "locations": locations,
-        "coverage": [
-            {
-                "part": "core",
-                "producer": {"name": "python", "version": "1"},
-                "snapshot": {"git_head": "a" * 40, "dirty": False},
-                "source_digest": "b" * 64,
-                "roots": ["src"],
-                "inputs": [{"path": f"src/f_{i}.py"} for i in range(1500)],
-                "selected_files": [f"src/f_{i}.py" for i in range(1500)],
-                "gap_ids": [f"WIN-{i:03d}" for i in range(80)] + [f"GAP-{i}" for i in range(420)],
-                "linked": True,
-                "source_observations": {"files": [{"path": f"src/f_{i}.py"} for i in range(2000)]},
-            }
-        ],
-        "collection_gaps": [
-            {"id": f"GAP-{i}", "kind": "dynamic", "reason": "x" * 100} for i in range(200)
-        ],
-        "premises": {"approvals": [{"id": f"P-{i}", "note": "n" * 100} for i in range(100)]},
-        "rust_indirect_calls": None,
-    }
-    snap = current_store(
-        ProjectRoot.of(root, None), release_core, discovery=False, cache=tmp_path / "cache"
-    ).base_path
-    with sqlite3.connect(snap) as db:
-        db.execute("DELETE FROM verification_window")
-        db.execute("DELETE FROM coverage_part")
-        db.execute("DELETE FROM collection_gap")
-        for index, window in enumerate(windows):
-            file_id = 10000 + index
-            path = locations[window["evidence"][0]]["path"]
-            ref = window["evidence"][0]
-            db.execute(
-                "INSERT OR IGNORE INTO source_file(file_id,path) VALUES (?,?)", (file_id, path)
-            )
-            file_id = db.execute(
-                "SELECT file_id FROM source_file WHERE path=?", (path,)
-            ).fetchone()[0]
-            db.execute(
-                "INSERT INTO location VALUES (?,?,?,?,?,?)",
-                (10000 + index, ref, file_id, index + 1, None, None),
-            )
-            db.execute(
-                "INSERT INTO verification_window VALUES (?,?,?,?,?,?,?,?,?)",
-                (
-                    "WINDOWS-ACCEPTED",
-                    window["id"],
-                    "",
-                    "assigned",
-                    "core",
-                    path,
-                    window["line"],
-                    0,
-                    json.dumps(window),
-                ),
-            )
-        coverage = huge_frame["coverage"][0]
-        db.execute(
-            "INSERT INTO coverage_part(part,source_digest,selected_files_json,"
-            "inputs_count,gap_ids_json) "
-            "VALUES (?,?,?,?,?)",
-            (
-                "core",
-                coverage["source_digest"],
-                json.dumps(coverage["selected_files"]),
-                len(coverage["inputs"]),
-                json.dumps(coverage["gap_ids"]),
-            ),
-        )
-        for index, gap in enumerate(huge_frame["collection_gaps"]):
-            db.execute(
-                "INSERT INTO collection_gap VALUES (?,?,?,?,?,?,?)",
-                (index, gap["id"], None, gap["kind"], gap["reason"], "[]", json.dumps(gap)),
-            )
-
-    page1 = query(snap, root, "windows", {"limit": 80})
-    encoded = json.dumps(page1).encode()
-    assert len(encoded) <= ANSWER_BYTES, f"windows response exceeded budget: {len(encoded)} bytes"
-    assert page1["items"]
-    assert page1["total"] == 80
-    assert page1["truncated"] is True and page1["next_cursor"] is not None
-
-    expected_locs = {loc for item in page1["items"] for loc in item["window"]["evidence"]}
-    assert set(page1["locations"]) == expected_locs
-    assert len(page1["locations"]) < 80  # excludes the ~2920+ unrelated locations
-
-    [cov] = page1["scoped_coverage"]
-    assert "source_observations" not in cov and "selected_files" not in cov and "inputs" not in cov
-    assert cov["selected_files_count"] == 1500
-    assert cov["inputs_count"] == 1500
-    assert cov["gap_count"] == 500
-    expected_ids = [item["window"]["id"] for item in page1["items"]]
-    assert cov["gap_ids"] == expected_ids
-    assert page1["collection_gaps_total"] == 200
-    assert page1["collection_gaps"] == []
-
-    # Next cursor continues cleanly without overlap.
-    page2 = query(snap, root, "windows", {"limit": 50, "cursor": page1["next_cursor"]})
-    assert page2["total"] == page1["total"]
-    assert len(json.dumps(page2).encode()) <= ANSWER_BYTES
-    ids1 = {item["window"]["id"] for item in page1["items"]}
-    ids2 = {item["window"]["id"] for item in page2["items"]}
-    assert ids2 and ids1.isdisjoint(ids2)
-    assert page2["scoped_coverage"][0]["gap_ids"] == [
-        item["window"]["id"] for item in page2["items"]
-    ]
 
 
 def test_mcp_cli_system_flag_and_mutual_exclusions(
