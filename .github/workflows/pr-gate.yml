@@ -4,7 +4,7 @@ name: PR gate
 on:
   pull_request:
     branches: [main, "release/5.0", "ci/**"]
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
     inputs:
       base:
@@ -257,21 +257,61 @@ jobs:
       base: ${{ github.event.pull_request.base.sha || inputs.base }}
       native_tree: ${{ needs.build-core.outputs.native_tree }}
       core_artifact: ${{ needs.build-core.outputs.core_artifact }}
+      # C3: draft PRs run only the native check job inside area-checks; ready_for_review runs all.
+      draft_fast_only: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == true }}
 
   # AD-4420: the installed-wheel acceptance (CLI, Studio, MCP, browser) on the manylinux x86_64
   # wheel that this run builds from the commit under test, on Ubuntu with Chrome. GitHub often
   # assigned no macOS arm64 runner. macOS and the other platforms run in the main build (ci.yml).
   wheel-e2e:
+    # C3: draft PRs run only fast checks; ready PRs and workflow_dispatch run wheel-e2e.
+    if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft == true) }}
     uses: ./.github/workflows/native-wheels.yml
     with:
       linux_x86_64_only: true
 
+  # C3: draft PRs report green when fast checks pass and red only when a fast check fails, cancels, or skips.
+  draft-checks:
+    name: Draft checks
+    needs: [build-core, base, area-checks]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.draft == true }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Collect every failure
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/ci_failure_collection.py >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Require draft fast checks
+        if: ${{ !cancelled() }}
+        env:
+          BUILD_CORE_RESULT: ${{ needs.build-core.result }}
+          BASE_RESULT: ${{ needs.base.result }}
+          AREA_CHECKS_RESULT: ${{ needs.area-checks.result }}
+        run: |
+          set -euo pipefail
+          for name_result in "build-core:${BUILD_CORE_RESULT:-}" "base:${BASE_RESULT:-}" "area-checks:${AREA_CHECKS_RESULT:-}"; do
+            name="${name_result%%:*}"
+            result="${name_result#*:}"
+            [[ "$result" == success ]] || { echo "A draft fast check did not succeed ($name): $result" >&2; exit 1; }
+          done
+
   pr-gate:
     name: PR gate
     needs: [build-core, base, area-checks, wheel-e2e]
-    # AD-4440: the aggregate also runs when a job fails (a skipped aggregate would count as passed),
-    # but not in a cancelled run: a condition that ignores the cancel kept CI #3077 open for a runner.
-    if: ${{ !cancelled() }}
+    # AD-4440, C3: runs on ready PRs and workflow_dispatch (even after failure), never in a cancelled run
+    # or on a draft PR (drafts run Draft checks instead and GitHub blocks merging drafts).
+    if: ${{ !cancelled() && !(github.event_name == 'pull_request' && github.event.pull_request.draft == true) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
