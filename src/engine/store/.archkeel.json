@@ -3,7 +3,7 @@
   "id": "native-store",
   "responsibilities": [
     "Own persistent SQLite evidence store DDL, PRAGMAs, format version, and schema export to the shell.",
-    "Probe, lock, evict, and atomically publish immutable Base and Code layer SQLite files."
+    "Probe, lock, evict, and atomically publish immutable Base and Code layer SQLite files (#2913, Owner pre-approval (19 December 2026))."
   ],
   "forbidden_responsibilities": [
     "Deciding rules, evaluating models, counting, grouping, or interpreting Facts or Contract.",
@@ -17,6 +17,7 @@
       "operations": [
         { "name": "lease_path", "binding": "native.archkeel_store:lease_path" },
         { "name": "probe_store", "binding": "native.archkeel_store:probe_store" },
+        { "name": "read_base_delta_refs", "binding": "native.archkeel_store:read_base_delta_refs" },
         { "name": "schema_python_module", "binding": "native.archkeel_store:schema_python_module" },
         { "name": "write_base_store", "binding": "native.archkeel_store:write_base_store" },
         { "name": "write_code_store", "binding": "native.archkeel_store:write_code_store" }
@@ -149,8 +150,31 @@
     { "kind": "opaque", "name": "IndexedJsonRow", "binding": "native.archkeel_store:IndexedJsonRow" },
     { "kind": "opaque", "name": "TopologyTargetHoldRow", "binding": "native.archkeel_store:TopologyTargetHoldRow" },
     { "kind": "opaque", "name": "SystemMapEdgeRow", "binding": "native.archkeel_store:SystemMapEdgeRow" },
-    { "kind": "opaque", "name": "SourceFileRow", "binding": "native.archkeel_store:SourceFileRow" },
-    { "kind": "opaque", "name": "LocationRow", "binding": "native.archkeel_store:LocationRow" },
+    {
+      "kind": "record",
+      "name": "SourceFileRow",
+      "binding": "native.archkeel_store:SourceFileRow",
+      "fields": [
+        { "name": "file_id", "type": "integer" },
+        { "name": "path", "type": "text" },
+        { "name": "digest", "type": { "optional": "text" } },
+        { "name": "status", "type": { "optional": "text" } },
+        { "name": "reason", "type": { "optional": "text" } }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "LocationRow",
+      "binding": "native.archkeel_store:LocationRow",
+      "fields": [
+        { "name": "loc_id", "type": "integer" },
+        { "name": "ref_id", "type": "text" },
+        { "name": "file_id", "type": "integer" },
+        { "name": "line", "type": "integer" },
+        { "name": "end_line", "type": { "optional": "integer" } },
+        { "name": "col", "type": { "optional": "integer" } }
+      ]
+    },
     {
       "kind": "record",
       "name": "ElementRow",
@@ -200,7 +224,113 @@
       "name": "CodeStoreInput",
       "binding": "native.archkeel_store:CodeStoreInput",
       "fields": [
-        { "name": "meta", "type": "SnapshotMeta" }
+        { "name": "meta", "type": "SnapshotMeta" },
+        { "name": "tables", "type": "CodeTables" }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "CodeFileRow",
+      "binding": "native.archkeel_store:CodeFileRow",
+      "fields": [
+        { "name": "path", "type": "text" },
+        { "name": "part", "type": { "optional": "text" } },
+        { "name": "language", "type": { "optional": "text" } },
+        { "name": "digest", "type": { "optional": "text" } },
+        { "name": "status", "type": "text" },
+        { "name": "reason", "type": { "optional": "text" } },
+        { "name": "source_state", "type": { "optional": "text" } },
+        { "name": "source_calls_state", "type": { "optional": "text" } },
+        { "name": "definitions", "type": { "optional": "integer" } },
+        { "name": "tests", "type": { "optional": "integer" } },
+        { "name": "imports", "type": { "optional": "integer" } },
+        { "name": "calls", "type": { "optional": "integer" } },
+        { "name": "unlinked_calls", "type": { "optional": "integer" } }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "CodeFileGapRow",
+      "binding": "native.archkeel_store:CodeFileGapRow",
+      "fields": [
+        { "name": "seq", "type": "integer" },
+        { "name": "path", "type": { "optional": "text" } },
+        { "name": "part", "type": { "optional": "text" } },
+        { "name": "kind", "type": "text" },
+        { "name": "reason", "type": "text" },
+        { "name": "line", "type": { "optional": "integer" } },
+        { "name": "end_line", "type": { "optional": "integer" } },
+        { "name": "col", "type": { "optional": "integer" } },
+        { "name": "evidence_id", "type": { "optional": "text" } },
+        { "name": "body", "type": { "optional": "text" } }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "CodeBodyRow",
+      "binding": "native.archkeel_store:CodeBodyRow",
+      "fields": [
+        { "name": "id", "type": "text" },
+        { "name": "digest", "type": "text" }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "CodeNavigationRow",
+      "binding": "native.archkeel_store:CodeNavigationRow",
+      "fields": [
+        { "name": "call_id", "type": "text" },
+        { "name": "part", "type": { "optional": "text" } },
+        { "name": "declaration_id", "type": "text" },
+        { "name": "binding_kind", "type": "text" },
+        { "name": "constructor_id", "type": { "optional": "text" } },
+        { "name": "class_id", "type": { "optional": "text" } },
+        { "name": "import_id", "type": { "optional": "text" } },
+        { "name": "export_id", "type": { "optional": "text" } },
+        { "name": "evidence_ids_json", "type": "text" },
+        { "name": "trust", "type": "text" }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "CodeCoverageRow",
+      "binding": "native.archkeel_store:CodeCoverageRow",
+      "fields": [
+        { "name": "test_definitions", "type": "integer" },
+        { "name": "unlinked_calls", "type": "integer" },
+        { "name": "source_candidates", "type": "integer" },
+        { "name": "call_coverage_partial", "type": "bool" },
+        { "name": "call_coverage_limitations_json", "type": { "optional": "text" } }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "CodeTables",
+      "binding": "native.archkeel_store:CodeTables",
+      "fields": [
+        { "name": "source_file", "type": { "list": "SourceFileRow" } },
+        { "name": "location", "type": { "list": "LocationRow" } },
+        { "name": "code_file", "type": { "list": "CodeFileRow" } },
+        { "name": "code_file_gap", "type": { "list": "CodeFileGapRow" } },
+        { "name": "code_body", "type": { "list": "CodeBodyRow" } },
+        { "name": "code_element", "type": { "list": "ElementRow" } },
+        { "name": "code_relation", "type": { "list": "RelationRow" } },
+        { "name": "code_relation_evidence", "type": { "list": "RelationEvidenceRow" } },
+        { "name": "code_superseded_relation", "type": { "list": "text" } },
+        { "name": "code_navigation", "type": { "list": "CodeNavigationRow" } },
+        { "name": "code_coverage", "type": { "optional": "CodeCoverageRow" } }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "BaseDeltaRefs",
+      "binding": "native.archkeel_store:BaseDeltaRefs",
+      "fields": [
+        { "name": "element_ids", "type": { "list": "text" } },
+        { "name": "relation_ids", "type": { "list": "text" } },
+        { "name": "resolved_relation_ids", "type": { "list": "text" } },
+        { "name": "location_refs", "type": { "list": "text" } },
+        { "name": "max_file_id", "type": "integer" }
       ]
     },
     {

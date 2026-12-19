@@ -15,6 +15,7 @@ mod graph_rows;
 pub(crate) mod location_index;
 pub(crate) mod metrics;
 mod origin_sites;
+pub(crate) mod relation_body;
 pub(crate) mod relation_records;
 pub(crate) mod relation_rows;
 pub(crate) mod symbol_rows;
@@ -403,7 +404,7 @@ fn register_access_locations(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use location_index::resolve_origin_sites;
+    use origin_sites::resolve_origin_sites;
 
     #[test]
     fn access_locations_preserve_end_line_and_col_before_site_paths() {

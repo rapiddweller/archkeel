@@ -33,12 +33,20 @@
           "binding": "native.archkeel_report:answer_sections"
         },
         {
+          "name": "collect_definition_body_spans",
+          "binding": "native.archkeel_report:collect_definition_body_spans"
+        },
+        {
           "name": "explorer_parts",
           "binding": "native.archkeel_report:explorer_parts"
         },
         {
           "name": "prepare_base_store",
           "binding": "native.archkeel_report:prepare_base_store"
+        },
+        {
+          "name": "prepare_code_store",
+          "binding": "native.archkeel_report:prepare_code_store"
         },
         {
           "name": "prepare_discovery_base_store",
@@ -283,6 +291,38 @@
     },
     {
       "kind": "opaque",
+      "name": "CodePartInput",
+      "binding": "native.archkeel_report:CodePartInput"
+    },
+    {
+      "kind": "record",
+      "name": "CodeProjectGap",
+      "binding": "native.archkeel_report:CodeProjectGap",
+      "fields": [
+        { "name": "part", "type": { "optional": "text" } },
+        { "name": "id", "type": "text" },
+        { "name": "manifest", "type": "text" },
+        { "name": "reason", "type": "text" }
+      ]
+    },
+    {
+      "kind": "opaque",
+      "name": "CodeStoreContext",
+      "binding": "native.archkeel_report:CodeStoreContext"
+    },
+    {
+      "kind": "record",
+      "name": "DefinitionBodyTarget",
+      "binding": "native.archkeel_report:DefinitionBodyTarget",
+      "fields": [
+        { "name": "id", "type": "text" },
+        { "name": "path", "type": "text" },
+        { "name": "start_line", "type": "integer" },
+        { "name": "end_line", "type": "integer" }
+      ]
+    },
+    {
+      "kind": "opaque",
       "name": "ContractComponentInfo",
       "binding": "native.archkeel_report:ContractComponentInfo"
     },
@@ -414,7 +454,7 @@
     },
     {
       "component": "native-facts",
-      "rationale": "Build or read typed evidence with stable_id. Read identifier text for source links. Publish the written alias and all operand sites (AD-2714). The architect confirmed this grant in the review of #2867. Owner approved digests.sha256_hex on 18 December 2026 for location_reference and relation:requires digests (#2913, #2922).",
+      "rationale": "Build or read typed evidence with stable_id. Read identifier text for source links. Publish the written alias and all operand sites (AD-2714). The architect confirmed this grant in the review of #2867. Owner approved digests.sha256_hex on 18 December 2026 and Code-layer navigation/coverage evidence projection under #2913, Owner pre-approval (19 December 2026).",
       "decided_by": "architect",
       "through": [
         "digests.sha256_hex",
@@ -422,6 +462,9 @@
         "evidence-identity.stable_id",
         "source-identity",
         "source-files",
+        "file-ownership",
+        "candidate-links",
+        "language-identity",
         "import-evidence",
         "declarations",
         "calls",
@@ -436,7 +479,14 @@
         "call-result",
         "signature-view"
       ],
-      "types": ["AliasOperand", "CommonData", "EntryPoints", "GapKind", "Kind", "OperationAnchor", "Part"],
+      "types": [
+        "AliasOperand",
+        "CommonData",
+        "EntryPoints",
+        "GapKind",
+        "OperationAnchor",
+        "Part"
+      ],
       "uses": [
         {
           "type": "ValueData",
@@ -444,11 +494,15 @@
         },
         {
           "type": "Facts",
-          "members": ["analysis_capabilities", "direct_calls", "evidence", "files", "imports", "sections", "source_call_candidates"]
+          "members": ["analysis_capabilities", "coverage", "direct_calls", "evidence", "files", "imports", "sections", "source_call_candidates"]
         },
         {
           "type": "Record",
-          "members": ["fact_id", "payload", "evidence_ids", "evidence_class", "fact_ids"]
+          "members": ["fact_id", "kind", "payload", "evidence_ids", "evidence_class", "fact_ids", "subjects", "title"]
+        },
+        {
+          "type": "GapFact",
+          "members": ["collector_message"]
         },
         {
           "type": "ImportFact",
@@ -561,7 +615,7 @@
     },
     {
       "component": "native-store",
-      "rationale": "report projects verified, discovery, and target models into BaseTables DTOs for archkeel-store (#2913, Owner approval (18 December 2026)).",
+      "rationale": "report projects verified, discovery, target, and Code-layer delta models into BaseTables and CodeTables DTOs for archkeel-store (#2913, Owner pre-approval (19 December 2026)).",
       "decided_by": "architect",
       "through": [],
       "types": [
@@ -631,12 +685,58 @@
           ]
         },
         {
+          "type": "CodeTables",
+          "members": [
+            "source_file",
+            "location",
+            "code_file",
+            "code_file_gap",
+            "code_body",
+            "code_element",
+            "code_relation",
+            "code_relation_evidence",
+            "code_superseded_relation",
+            "code_navigation",
+            "code_coverage"
+          ]
+        },
+        {
+          "type": "BaseDeltaRefs",
+          "members": [
+            "element_ids",
+            "relation_ids",
+            "resolved_relation_ids",
+            "location_refs",
+            "max_file_id"
+          ]
+        },
+        {
+          "type": "CodeFileRow",
+          "members": ["path", "part", "language", "digest", "status", "reason", "source_state", "source_calls_state", "definitions", "tests", "imports", "calls", "unlinked_calls"]
+        },
+        {
+          "type": "CodeFileGapRow",
+          "members": ["seq", "path", "part", "kind", "reason", "line", "end_line", "col", "evidence_id", "body"]
+        },
+        {
+          "type": "CodeBodyRow",
+          "members": ["id", "digest"]
+        },
+        {
+          "type": "CodeNavigationRow",
+          "members": ["call_id", "part", "declaration_id", "binding_kind", "constructor_id", "class_id", "import_id", "export_id", "evidence_ids_json", "trust"]
+        },
+        {
+          "type": "CodeCoverageRow",
+          "members": ["test_definitions", "unlinked_calls", "source_candidates", "call_coverage_partial", "call_coverage_limitations_json"]
+        },
+        {
           "type": "ElementRow",
-          "members": ["id", "name", "kind", "parent", "part", "path", "body"]
+          "members": ["id", "name", "kind", "parent", "part", "language", "path", "source_loc_id", "body_end_line", "is_test", "body"]
         },
         {
           "type": "RelationRow",
-          "members": ["id", "source", "target", "kind", "resolution", "count", "source_name", "target_name"]
+          "members": ["id", "source", "target", "kind", "part", "resolution", "fact_id", "edge_id", "loc_id", "count", "evidence_count", "origin_incomplete", "source_name", "target_name", "body"]
         },
         {
           "type": "AccessConformanceRow",

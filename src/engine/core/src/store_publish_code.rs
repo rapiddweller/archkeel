@@ -8,6 +8,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 
+use crate::store_publish_context::{
+    identity_request, make_code_plan, CodeStorePublishReceipt, INPUTS_CHANGED,
+};
 use archkeel_facts::envelope::Facts;
 use archkeel_report::{
     collect_definition_body_spans, explorer_parts, prepare_code_store, CodePartInput,
@@ -22,23 +25,9 @@ use archkeel_store::{
     CodeStoreInput, LayerKind, ProbeOutcome, SnapshotMeta, StoreError, StoreIdentityCheck,
     StorePlan,
 };
-use serde::Serialize;
 
 use crate::scan::{ScanRequest, MAX_BYTES};
 use crate::store_identity::{compute_with_inventory, ComputedIdentity};
-use crate::store_publish_context::{identity_request, make_code_plan, INPUTS_CHANGED};
-
-/// Code-layer receipt attached to `StorePublishReceipt` when `code_index` is enabled.
-#[derive(Clone, Debug, Serialize)]
-pub(crate) struct CodeStorePublishReceipt {
-    pub(crate) status: &'static str,
-    pub(crate) store_path: String,
-    pub(crate) evidence_key: String,
-    pub(crate) code_key: String,
-    pub(crate) bytes: u64,
-    pub(crate) reclaimed_bytes: u64,
-    pub(crate) user_version: u32,
-}
 
 type CollectedCodeScans = (Vec<(String, Scanned)>, bool, Vec<CodeProjectGap>);
 type ProjectedCodePart<'a> = (Option<String>, &'a Facts, ExplorerPart);

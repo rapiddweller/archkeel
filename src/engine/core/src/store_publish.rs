@@ -16,7 +16,6 @@ use archkeel_runner::{Identity, PhaseClock};
 use archkeel_store::{
     write_base_store, ArtifactKind, BaseStoreInput, BaseTables, SnapshotMeta, StorePlan,
 };
-use serde::Serialize;
 use serde_json::Value;
 
 use crate::contract_result::Outcome as ContractOutcome;
@@ -28,31 +27,12 @@ use crate::scan::{
 use crate::store_identity::{
     compute_target_keys, compute_with_inventory, CheckIdentityRequest, ComputedIdentity,
 };
-use crate::store_publish_code::{publish_code_layer, CodeStorePublishReceipt};
+use crate::store_publish_code::publish_code_layer;
 use crate::store_publish_context::{
     built_receipt, check_existing_base, ensure_cache_outside_root, ensure_inventory_unchanged,
     identity_request, load_contract_enrichment, make_plan, non_empty, resolve_cache_root,
-    target_context_from_json,
+    target_context_from_json, StorePublishReceipt,
 };
-
-/// Receipt emitted by `archkeel-core scan --store [<cache_root>]`.
-#[derive(Clone, Debug, Serialize)]
-pub(crate) struct StorePublishReceipt {
-    pub(crate) status: &'static str,
-    pub(crate) store_path: String,
-    pub(crate) artifact_kind: &'static str,
-    pub(crate) evidence_key: String,
-    pub(crate) decision_key: String,
-    pub(crate) compiler_evidence_key: Option<String>,
-    pub(crate) eval_build: String,
-    pub(crate) bytes: u64,
-    pub(crate) reclaimed_bytes: u64,
-    pub(crate) user_version: u32,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) exit_code: Option<i64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) code_store: Option<CodeStorePublishReceipt>,
-}
 
 type CodeStage = (
     ArtifactKind,

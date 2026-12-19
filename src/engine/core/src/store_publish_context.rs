@@ -13,6 +13,7 @@ use archkeel_runner::Identity;
 use archkeel_store::{
     probe_store, ArtifactKind, LayerKind, ProbeOutcome, StoreIdentityCheck, StorePlan, StoreReceipt,
 };
+use serde::Serialize;
 use serde_json::{Map, Value};
 
 use crate::contract_result::Outcome as ContractOutcome;
@@ -20,7 +21,37 @@ use crate::scan::{ScanRequest, MAX_BYTES};
 use crate::store_identity::{
     CheckIdentityRequest, DEFAULT_MAX_CACHE_BYTES, DEFAULT_MAX_GENERATION_BYTES,
 };
-use crate::store_publish::StorePublishReceipt;
+
+/// Code-layer receipt attached to `StorePublishReceipt` when `code_index` is enabled.
+#[derive(Clone, Debug, Serialize)]
+pub(crate) struct CodeStorePublishReceipt {
+    pub(crate) status: &'static str,
+    pub(crate) store_path: String,
+    pub(crate) evidence_key: String,
+    pub(crate) code_key: String,
+    pub(crate) bytes: u64,
+    pub(crate) reclaimed_bytes: u64,
+    pub(crate) user_version: u32,
+}
+
+/// Receipt emitted by `archkeel-core scan --store [<cache_root>]`.
+#[derive(Clone, Debug, Serialize)]
+pub(crate) struct StorePublishReceipt {
+    pub(crate) status: &'static str,
+    pub(crate) store_path: String,
+    pub(crate) artifact_kind: &'static str,
+    pub(crate) evidence_key: String,
+    pub(crate) decision_key: String,
+    pub(crate) compiler_evidence_key: Option<String>,
+    pub(crate) eval_build: String,
+    pub(crate) bytes: u64,
+    pub(crate) reclaimed_bytes: u64,
+    pub(crate) user_version: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) exit_code: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) code_store: Option<CodeStorePublishReceipt>,
+}
 
 pub(super) const INPUTS_CHANGED: &str =
     "The project or the ArchKeel build changed during the scan. Retry.";

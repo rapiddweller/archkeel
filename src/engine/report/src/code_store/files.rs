@@ -10,8 +10,7 @@ use archkeel_facts::envelope::CollectionState;
 use archkeel_store::{CodeCoverageRow, CodeFileRow};
 use serde_json::{Map, Value};
 
-use super::projection::PartInventoryCounts;
-use super::{CodePartInput, CodeStoreContext};
+use super::types::{CodePartInput, CodeStoreContext, PartInventoryCounts};
 use crate::base_store::location_index::{array_objs, compact_json, is_sha256_hex, opt_text};
 
 pub(crate) fn build_code_files(

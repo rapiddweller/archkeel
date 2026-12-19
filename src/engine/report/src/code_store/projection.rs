@@ -12,7 +12,7 @@ use serde_json::{Map, Value};
 use super::files::{build_code_coverage, build_code_files};
 use super::navigation::{build_navigation_and_gaps, collect_locations};
 use super::relations::project_code_relations;
-use super::{CodePartInput, CodeStoreContext, DefinitionBodyTarget};
+use super::types::{CodePartInput, CodeStoreContext, DefinitionBodyTarget, PartInventoryCounts};
 use crate::base_store::location_index::{
     array_objs, extract_site_coords, is_sha256_hex, opt_text, record_key, text_or, LocationIndex,
 };
@@ -32,15 +32,6 @@ const CODE_SYMBOL_FIELDS: &[&str] = &[
     "body_end_line",
     "evidence_ids",
 ];
-
-#[derive(Default)]
-pub(crate) struct PartInventoryCounts {
-    pub(crate) definitions: BTreeMap<(Option<String>, String), (i64, i64)>,
-    pub(crate) relations: BTreeMap<(Option<String>, String), (i64, i64, i64)>,
-    pub(crate) test_definitions: i64,
-    pub(crate) unlinked_calls: i64,
-    pub(crate) source_candidates: i64,
-}
 
 pub(crate) fn collect_spans(
     code_parts: &[CodePartInput<'_>],

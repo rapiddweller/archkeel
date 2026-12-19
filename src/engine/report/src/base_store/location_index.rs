@@ -12,8 +12,6 @@ use archkeel_store::{LocationRow, SourceFileRow};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
-pub(crate) use super::origin_sites::{resolve_origin_sites, EvidenceSite};
-
 type PendingLocation = (i64, String, i64, i64, Option<i64>, Option<i64>);
 
 /// Deduplicated source files and `(path, line)` locations for one Base or Code store build.

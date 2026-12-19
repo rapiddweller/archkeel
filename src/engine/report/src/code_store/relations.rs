@@ -12,15 +12,13 @@ use serde_json::{Map, Value};
 
 use super::call_upgrade::{fact_locations, project_code_call};
 use super::navigation::UpgradedCallLink;
-use super::projection::PartInventoryCounts;
-use super::{CodePartInput, CodeStoreContext};
+use super::types::{CodePartInput, CodeStoreContext, PartInventoryCounts};
 use crate::base_store::location_index::{array_objs, opt_text, LocationIndex};
 use crate::base_store::metrics::BuiltGraphContext;
-use crate::base_store::relation_records::{
-    build_relation_with_evidence, build_source_call_rows, update_import_targets,
-};
+use crate::base_store::relation_body::{build_relation_with_evidence, SectionKind};
+use crate::base_store::relation_records::{build_source_call_rows, update_import_targets};
 use crate::base_store::relation_rows::{
-    compute_relation_key, is_known_resolution, resolve_endpoints, DomainKind, SectionKind,
+    compute_relation_key, is_known_resolution, resolve_endpoints, DomainKind,
 };
 
 pub(super) type ProjectedCodeRelations = (Vec<RelationRow>, Vec<RelationEvidenceRow>, Vec<String>);

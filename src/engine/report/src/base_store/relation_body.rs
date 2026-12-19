@@ -1,0 +1,192 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! Shared relation body normalization, `SectionKind`, and `build_relation_with_evidence`.
+
+use std::collections::BTreeSet;
+
+use archkeel_store::{RelationEvidenceRow, RelationRow, STRIPPED_BODY_FIELDS};
+use serde_json::{Map, Value};
+
+use super::location_index::{array_objs, compact_json, opt_text, text_or, LocationIndex};
+use super::metrics::BuiltGraphContext;
+use super::relation_records::{build_evidence_sites, resolve_display_names};
+
+const RELATION_EXTRA_STRIP: &[&str] = &[
+    "source_name",
+    "target_name",
+    "source_display_name",
+    "target_display_name",
+    "source_owner",
+    "target_owner",
+    "evidence",
+    "evidence_ids",
+    "source_file",
+    "source_definition_id",
+    "target_definition_id",
+    "candidates",
+];
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SectionKind {
+    Call,
+    SourceCall,
+    ImportSite,
+    Interface,
+    ModuleImport,
+    ComponentImport,
+    Requires,
+}
+
+impl SectionKind {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Call => "call",
+            Self::SourceCall => "source_call",
+            Self::ImportSite => "import_site",
+            Self::Interface => "interface",
+            Self::ModuleImport => "module_import",
+            Self::ComponentImport => "component_import",
+            Self::Requires => "requires",
+        }
+    }
+
+    pub(crate) fn qualifies_part(self) -> bool {
+        matches!(
+            self,
+            Self::ModuleImport | Self::ComponentImport | Self::ImportSite | Self::Call
+        )
+    }
+}
+
+pub(crate) fn build_requires_uses(eff: &Value) -> Value {
+    let mut uses = Vec::new();
+    for entry in array_objs(Some(eff)) {
+        let mut u = Map::new();
+        u.insert(
+            "type".to_owned(),
+            Value::String(text_or(entry.get("type_name"), "")),
+        );
+        u.insert(
+            "members".to_owned(),
+            entry
+                .get("members")
+                .cloned()
+                .unwrap_or_else(|| Value::Array(Vec::new())),
+        );
+        if entry.get("projection") == Some(&Value::Bool(true)) {
+            u.insert("projection".to_owned(), Value::Bool(true));
+        }
+        uses.push(Value::Object(u));
+    }
+    Value::Array(uses)
+}
+
+pub(crate) fn build_relation_body(
+    row: &Map<String, Value>,
+    section: SectionKind,
+    edge_id: Option<&str>,
+    incomplete: bool,
+) -> Result<String, String> {
+    let mut body = row.clone();
+    if section == SectionKind::Requires {
+        if let Some(eff) = body.remove("effective_uses") {
+            body.insert("uses".to_owned(), build_requires_uses(&eff));
+        }
+    }
+    body.entry("resolution".to_owned())
+        .or_insert_with(|| Value::String("declared".to_owned()));
+    if let Some(eid) = edge_id {
+        body.insert("edge_id".to_owned(), Value::String(eid.to_owned()));
+    }
+    if incomplete {
+        body.insert("origin_evidence_incomplete".to_owned(), Value::Bool(true));
+    }
+    for field in STRIPPED_BODY_FIELDS
+        .iter()
+        .chain(RELATION_EXTRA_STRIP.iter())
+    {
+        body.remove(*field);
+    }
+    body.retain(|_, v| !v.is_null());
+    compact_json(&body)
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "shared relation row builder for Base and Code stores"
+)]
+pub(crate) fn build_relation_with_evidence(
+    section: SectionKind,
+    base_kind: &str,
+    relation_kind: &str,
+    has_domain: bool,
+    key: String,
+    row: &Map<String, Value>,
+    raw_source: Option<String>,
+    raw_target: Option<String>,
+    source: Option<String>,
+    target: Option<String>,
+    part: Option<String>,
+    ctx: &BuiltGraphContext,
+    locations: &Map<String, Value>,
+    part_ids: Option<&BTreeSet<String>>,
+    index: &mut LocationIndex,
+) -> Result<(RelationRow, Vec<RelationEvidenceRow>), String> {
+    let (refs, incomplete) = build_evidence_sites(row, part.as_deref(), locations, part_ids, index);
+    let primary_loc_id = refs.first().map(|r| r.loc_id);
+    let ev_count = i64::try_from(refs.len()).unwrap_or(i64::MAX);
+    let evidence_rows: Vec<RelationEvidenceRow> = refs
+        .into_iter()
+        .enumerate()
+        .map(|(seq, r)| RelationEvidenceRow {
+            relation_id: key.clone(),
+            seq: i64::try_from(seq).unwrap_or(i64::MAX),
+            loc_id: r.loc_id,
+            role: r.role,
+            part: r.part,
+        })
+        .collect();
+
+    let (source_name, target_name) = resolve_display_names(
+        has_domain,
+        base_kind,
+        raw_source,
+        raw_target,
+        source.as_deref(),
+        target.as_deref(),
+        &ctx.elem_meta,
+    );
+
+    let stored_res = opt_text(row.get("resolution")).unwrap_or_else(|| "declared".to_owned());
+    let fact_id = opt_text(row.get("fact_id"));
+    let edge_id = matches!(
+        section,
+        SectionKind::ModuleImport | SectionKind::ComponentImport
+    )
+    .then(|| opt_text(row.get("id")))
+    .flatten()
+    .or_else(|| opt_text(row.get("edge_id")));
+    let body_json = build_relation_body(row, section, edge_id.as_deref(), incomplete)?;
+    let count = row.get("count").and_then(Value::as_i64).unwrap_or(1);
+
+    let relation = RelationRow {
+        id: key,
+        source: source.unwrap_or_default(),
+        target,
+        kind: relation_kind.to_owned(),
+        part,
+        resolution: Some(stored_res),
+        fact_id,
+        edge_id,
+        loc_id: primary_loc_id,
+        count,
+        evidence_count: ev_count,
+        origin_incomplete: incomplete,
+        source_name,
+        target_name,
+        body: body_json,
+    };
+    Ok((relation, evidence_rows))
+}

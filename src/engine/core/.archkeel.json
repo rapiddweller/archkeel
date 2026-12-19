@@ -81,12 +81,13 @@
     },
     {
       "component": "native-runner",
-      "rationale": "Core invokes the runner, prepares Rust compiler facts, serves the rust-analyzer worker process (AD-4412), tracks progress and reads the monotonic phase clock. MIGRATION_HINT is the one text of the 4.x migration step that Core's missing-root refusal repeats.",
-      "decided_by": "agent",
+      "rationale": "Core invokes the runner, prepares Rust compiler facts, suppresses compiler-fact builds on Code-layer scans (#2913, Owner pre-approval (19 December 2026)), hashes definition body spans, serves the rust-analyzer worker process (AD-4412), tracks progress and reads the monotonic phase clock. MIGRATION_HINT is the one text of the 4.x migration step that Core's missing-root refusal repeats.",
+      "decided_by": "architect",
       "constants": ["MIGRATION_HINT", "RUST_NAVIGATION_WORKER"],
       "through": [
         "public.check",
         "public.compiler_evidence_key",
+        "public.definition_body_digests",
         "public.prepare_rustc_facts",
         "public.rust_navigation_available",
         "public.rust_navigation_worker",
@@ -97,6 +98,10 @@
       ],
       "types": ["DirectoryReadError", "Over", "PartPolicy", "PrepareError"],
       "uses": [
+        {
+          "type": "DefinitionBodySpan",
+          "members": ["id", "path", "start_line", "end_line"]
+        },
         {
           "type": "PhaseClock",
           "members": ["monotonic", "now", "elapsed"]
@@ -414,12 +419,14 @@
     },
     {
       "component": "native-report",
-      "rationale": "core publishes the result and projects Base store tables only through the report crate (#2913, Owner approval (18 December 2026)).",
+      "rationale": "core publishes the result and projects Base and Code store tables only through the report crate (#2913, Owner approval (18 December 2026), Owner pre-approval (19 December 2026)).",
       "decided_by": "architect",
       "through": [
         "public.answer_sections",
+        "public.collect_definition_body_spans",
         "public.explorer_parts",
         "public.prepare_base_store",
+        "public.prepare_code_store",
         "public.prepare_discovery_base_store",
         "public.prepare_target_store",
         "public.project_topology",
@@ -430,6 +437,9 @@
       "types": [
         "BaseStoreContext",
         "BuildError",
+        "CodePartInput",
+        "CodeProjectGap",
+        "CodeStoreContext",
         "ContractComponentInfo",
         "DiscoveryStoreContext",
         "Explain",
@@ -442,6 +452,10 @@
         "Verification"
       ],
       "uses": [
+        {
+          "type": "DefinitionBodyTarget",
+          "members": ["id", "path", "start_line", "end_line"]
+        },
         {
           "type": "EngineFrame",
           "members": ["into_document"]
@@ -458,18 +472,24 @@
     },
     {
       "component": "native-store",
-      "rationale": "Core probes and publishes persistent Base SQLite stores through native-store without opening SQLite directly (AD-3245, #2913, Owner approval (18 December 2026)).",
+      "rationale": "Core probes and publishes persistent Base and Code SQLite stores through native-store without opening SQLite directly (AD-3245, #2913, Owner approval (18 December 2026), Owner pre-approval (19 December 2026)).",
       "decided_by": "architect",
       "through": [
         "public.probe_store",
-        "public.write_base_store"
+        "public.read_base_delta_refs",
+        "public.write_base_store",
+        "public.write_code_store"
       ],
       "types": [
         "ArtifactKind",
+        "BaseDeltaRefs",
         "BaseStoreInput",
+        "CodeStoreInput",
+        "CodeTables",
         "LayerKind",
         "ProbeOutcome",
         "SnapshotMeta",
+        "StoreError",
         "StoreIdentityCheck",
         "StorePlan"
       ],
@@ -477,7 +497,23 @@
       "uses": [
         {
           "type": "BaseTables",
-          "members": ["verification_summary"]
+          "members": ["verification_summary", "element", "relation", "location", "source_file"]
+        },
+        {
+          "type": "ElementRow",
+          "members": ["id"]
+        },
+        {
+          "type": "RelationRow",
+          "members": ["id", "resolution"]
+        },
+        {
+          "type": "LocationRow",
+          "members": ["ref_id", "loc_id"]
+        },
+        {
+          "type": "SourceFileRow",
+          "members": ["file_id"]
         },
         {
           "type": "VerificationSummaryRow",

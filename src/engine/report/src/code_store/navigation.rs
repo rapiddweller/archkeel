@@ -13,7 +13,7 @@ use archkeel_facts::nested::{NavigationBinding, NavigationTrust};
 use archkeel_store::{CodeFileGapRow, CodeNavigationRow};
 use serde_json::{json, Map, Value};
 
-use super::{CodePartInput, CodeProjectGap};
+use super::types::{CodePartInput, CodeProjectGap};
 use crate::base_store::location_index::{compact_json, extract_site_coords};
 
 #[derive(Clone)]
