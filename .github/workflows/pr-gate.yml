@@ -45,9 +45,9 @@ jobs:
         id: native
         run: echo "hash=${{ hashFiles('src/engine/**', '!src/engine/target/**', 'tools/rustc-facts/**', '!tools/rustc-facts/target/**', 'data/archkeel-source-suffixes.txt', 'data/archkeel-python-tests.txt', '!**/__pycache__/**') }}" >> "$GITHUB_OUTPUT"
 
-      - name: Install the pinned Rust toolchain
-        working-directory: src/engine
-        run: rustup toolchain install
+      - name: Set up toolchain
+        uses: ./.github/actions/setup
+        with: { python: "false", uv-sync: "false", rust: "true" }
 
       # AD-674: when src/engine/ is the same as on a main run that saved its core, this job
       # downloads that core and builds nothing. When src/engine/ changed, it restores the
@@ -124,6 +124,10 @@ jobs:
             src/engine/target/release/archkeel-runner-tests
           key: core-gate-v2-${{ runner.os }}-${{ steps.native.outputs.hash }}
 
+      - name: Failure footer
+        if: failure()
+        run: "printf 'FAIL: pr-gate build-core\\nReproduce: make core runner-tests\\n'"
+
   base:
     name: PR base checks
     needs: [build-core]
@@ -147,32 +151,9 @@ jobs:
           PR_BASE: ${{ github.event.pull_request.base.sha || inputs.base }}
         run: python3 tools/fetch_history.py "$PR_BASE"
 
-      - name: Install Node
-        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
-        with:
-          node-version: "22"
-
-      - name: Install the Dart SDK for the oracle tests
-        uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
-        with:
-          sdk: "3.12.2"
-
-      - name: Install uv and Python
-        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
-        with:
-          enable-cache: true
-          python-version: "3.11.12"
-          version: "0.12.13"
-
-      - name: Install supported runtimes
-        run: uv python install 3.11.12 3.12.10 3.14.7
-
-      - name: Install locked dependencies
-        run: uv sync --locked --extra mcp
-
-      # AD-1047: the self-check reads src/engine/ with compiler facts, so the toolchain needs rustc-dev and llvm-tools.
-      - name: Install the pinned Rust toolchain
-        run: make type-reach-setup
+      - name: Set up toolchain
+        uses: ./.github/actions/setup
+        with: { node: "true", dart: "true", python-set: "gate", python-extra: "mcp", rust: "true", rust-compiler: "true" }
 
       - name: Download the prebuilt core
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
@@ -249,6 +230,10 @@ jobs:
             ${{ runner.temp }}/static.log
             test-artifacts/selfcheck/*.log
           if-no-files-found: warn
+
+      - name: Failure footer
+        if: failure()
+        run: "printf 'FAIL: pr-gate base\\nReproduce: make ci-pr-static && make self-check\\n'"
 
   area-checks:
     needs: [build-core]

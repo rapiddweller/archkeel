@@ -1,0 +1,141 @@
+# AD-4402, AD-1047, AD-316: single source of truth for pinned CI tool versions and setup actions.
+name: Setup CI toolchain
+description: Install pinned uv, Python, Node, Dart, Rust, and cargo-deny toolchains.
+
+inputs:
+  python:
+    description: "Install uv and pinned Python runtime"
+    required: false
+    default: "true"
+  python-set:
+    description: "Python runtime set: default (3.11), gate (3.11/3.12/3.14), or all (3.11/3.12/3.13/3.14)"
+    required: false
+    default: "default"
+  python-extra:
+    description: "Optional space-separated uv sync --extra names"
+    required: false
+    default: ""
+  uv-sync:
+    description: "Run uv sync --locked after Python setup"
+    required: false
+    default: "true"
+  uv-cache:
+    description: "Enable setup-uv package cache"
+    required: false
+    default: "true"
+  node:
+    description: "Install pinned Node.js runtime"
+    required: false
+    default: "false"
+  dart:
+    description: "Install pinned Dart SDK"
+    required: false
+    default: "false"
+  rust:
+    description: "Install pinned Rust toolchain from src/engine/rust-toolchain.toml"
+    required: false
+    default: "false"
+  rust-compiler:
+    description: "Install compiler facts components (rustc-dev, llvm-tools) via make type-reach-setup"
+    required: false
+    default: "false"
+  cargo-deny:
+    description: "Install pinned cargo-deny via make cargo-deny-install"
+    required: false
+    default: "false"
+
+outputs:
+  uv-version:
+    description: "Pinned uv version"
+    value: "0.12.13"
+  rust-version:
+    description: "Pinned Rust channel read from src/engine/rust-toolchain.toml"
+    value: ${{ steps.versions.outputs.rust }}
+  python-312:
+    description: "Pinned Python 3.12 version"
+    value: "3.12.10"
+  python-313:
+    description: "Pinned Python 3.13 version"
+    value: "3.13.15"
+  python-314:
+    description: "Pinned Python 3.14 version"
+    value: "3.14.7"
+
+runs:
+  using: composite
+  steps:
+    # Read Rust channel from src/engine/rust-toolchain.toml so the toolchain file stays the single owner.
+    - name: Export pinned Rust channel
+      id: versions
+      shell: bash
+      run: |
+        set -euo pipefail
+        channel="$(sed -n 's/^channel = "\(.*\)"/\1/p' src/engine/rust-toolchain.toml)"
+        test -n "$channel"
+        echo "rust=$channel" >> "$GITHUB_OUTPUT"
+
+    - name: Install Node
+      if: inputs.node == 'true'
+      uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+      with:
+        node-version: "22"
+
+    - name: Install Dart SDK
+      if: inputs.dart == 'true'
+      uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+      with:
+        sdk: "3.12.2"
+
+    - name: Install uv and Python
+      if: inputs.python == 'true'
+      uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+      with:
+        enable-cache: ${{ inputs.uv-cache == 'true' }}
+        python-version: "3.11.12"
+        version: "0.12.13"
+
+    - name: Install extra Python runtimes
+      if: inputs.python == 'true' && inputs.python-set != 'default'
+      shell: bash
+      env:
+        PYTHON_SET: ${{ inputs.python-set }}
+      run: |
+        set -euo pipefail
+        case "$PYTHON_SET" in
+          gate) uv python install 3.12.10 3.14.7 ;;
+          all) uv python install 3.12.10 3.13.15 3.14.7 ;;
+          *) echo "Unknown python-set: $PYTHON_SET (expected default, gate, or all)" >&2; exit 1 ;;
+        esac
+
+    - name: Install locked Python dependencies
+      if: inputs.python == 'true' && inputs.uv-sync == 'true'
+      shell: bash
+      env:
+        PYTHON_EXTRA: ${{ inputs.python-extra }}
+      run: |
+        set -euo pipefail
+        args=()
+        if [ -n "$PYTHON_EXTRA" ]; then
+          read -r -a extras <<< "$PYTHON_EXTRA"
+          for extra in "${extras[@]}"; do
+            args+=(--extra "$extra")
+          done
+        fi
+        uv sync --locked "${args[@]}"
+
+    # Separate steps avoid installing the src/engine toolchain twice when rust-compiler is enabled.
+    - name: Install pinned Rust toolchain
+      if: inputs.rust == 'true' && inputs.rust-compiler != 'true'
+      shell: bash
+      working-directory: src/engine
+      run: rustup toolchain install
+
+    - name: Install compiler type-reach components
+      if: inputs.rust == 'true' && inputs.rust-compiler == 'true'
+      shell: bash
+      run: make type-reach-setup
+
+    - name: Install pinned cargo-deny
+      if: inputs.cargo-deny == 'true'
+      shell: bash
+      run: make cargo-deny-install

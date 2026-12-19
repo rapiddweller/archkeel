@@ -47,17 +47,10 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Install Node
-        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
-        with:
-          node-version: "22"
-
-      - name: Install uv and Python
-        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
-        with:
-          enable-cache: true
-          python-version: "3.11.12"
-          version: "0.12.13"
+      - name: Set up toolchain
+        id: setup
+        uses: ./.github/actions/setup
+        with: { node: "true", uv-sync: "false" }
 
       - name: Build the Studio assets on the runner
         env:
@@ -98,14 +91,16 @@ jobs:
           IMAGE: ${{ matrix.image }}
           TAG: ${{ matrix.tag }}
           CACHE_HIT: ${{ steps.rust_cache.outputs.cache-hit }}
+          UV_VERSION: ${{ steps.setup.outputs.uv-version }}
+          RUST_VERSION: ${{ steps.setup.outputs.rust-version }}
         run: |
           mkdir -p "${{ runner.temp }}/docker-cargo/registry" "${{ runner.temp }}/docker-cargo/git" "${{ runner.temp }}/docker-cargo/auditable"
-          docker run --rm -e TAG -e CACHE_HIT -v "$PWD:/io" -v "${{ runner.temp }}/docker-cargo:/cargo-cache" -w /io "$IMAGE" bash -euo pipefail -c '
+          docker run --rm -e TAG -e CACHE_HIT -e UV_VERSION -e RUST_VERSION -v "$PWD:/io" -v "${{ runner.temp }}/docker-cargo:/cargo-cache" -w /io "$IMAGE" bash -euo pipefail -c '
             git config --global --add safe.directory /io
             # The core runs Git only from /usr/bin/git, and the image has it in /usr/local/bin.
             ln -s /usr/local/bin/git /usr/bin/git
             curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs \
-              | sh -s -- -y --profile minimal --default-toolchain 1.100.0
+              | sh -s -- -y --profile minimal --default-toolchain "$RUST_VERSION"
             . "$HOME/.cargo/env"
             rm -rf "$HOME/.cargo/registry" "$HOME/.cargo/git"
             ln -s /cargo-cache/registry "$HOME/.cargo/registry"
@@ -114,7 +109,7 @@ jobs:
             # Drop restored workspace crates so the checkout always rebuilds from source.
             (cd src/engine && cargo clean --workspace --locked && cargo clean --workspace --release --locked)
             python=/opt/python/cp311-cp311/bin/python
-            "$python" -m pip install --disable-pip-version-check --quiet uv==0.12.13
+            "$python" -m pip install --disable-pip-version-check --quiet "uv==$UV_VERSION"
             export PATH="/cargo-cache/auditable/bin:$(dirname "$python"):$PATH" UV_PYTHON="$python"
             make native-wheel NATIVE_TAG="$TAG"
             uv run --isolated --no-project --with dist/native/*.whl tests/smoke_test.py
@@ -164,6 +159,11 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: Failure footer
+        if: failure()
+        env: { ARTIFACT: "${{ matrix.artifact }}", TAG: "${{ matrix.tag }}" }
+        run: "printf 'FAIL: native-wheel-%s\\nReproduce: make native-wheel NATIVE_TAG=%s\\n' \"$ARTIFACT\" \"$TAG\""
+
   native-wheel-macos:
     if: ${{ !inputs.linux_x86_64_only }}
     name: "Native wheel: ${{ matrix.target }}"
@@ -183,17 +183,9 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Install uv and Python
-        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
-        with:
-          enable-cache: true
-          python-version: "3.11.12"
-          version: "0.12.13"
-
-      - name: Install Node
-        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
-        with:
-          node-version: "22"
+      - name: Set up toolchain
+        uses: ./.github/actions/setup
+        with: { node: "true", uv-sync: "false" }
 
       - name: Install the pinned Rust toolchain
         run: |
@@ -260,3 +252,8 @@ jobs:
           path: dist/native/*.whl
           if-no-files-found: error
           retention-days: 7
+
+      - name: Failure footer
+        if: failure()
+        env: { ARTIFACT: "${{ matrix.artifact }}", TAG: "${{ matrix.tag }}" }
+        run: "printf 'FAIL: native-wheel-%s\\nReproduce: make native-wheel NATIVE_TAG=%s\\n' \"$ARTIFACT\" \"$TAG\""

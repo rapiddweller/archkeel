@@ -74,41 +74,24 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "$BASE" ]; then selected=run; else selected="$(python3 -m tools.select_areas --job "$AREA" "$BASE")"; fi
+          extra=""; rust_compiler="false"
+          case "$AREA" in
+            "CLI and core"|"reports") extra="mcp"; rust_compiler="true" ;;
+            "core scans"|"collectors"|"native collector evidence") rust_compiler="true" ;;
+          esac
           echo "$selected"
-          echo "selected=$selected" >> "$GITHUB_OUTPUT"
+          printf 'selected=%s\nextra=%s\nrust_compiler=%s\n' "$selected" "$extra" "$rust_compiler" >> "$GITHUB_OUTPUT"
 
-      - name: Install Node
+      - name: Set up toolchain
         if: steps.select.outputs.selected == 'run'
-        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        uses: ./.github/actions/setup
         with:
-          node-version: "22"
-
-      - name: Install the Dart SDK for the oracle tests
-        if: steps.select.outputs.selected == 'run'
-        uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
-        with:
-          sdk: "3.12.2"
-
-      - name: Install uv and Python
-        if: steps.select.outputs.selected == 'run'
-        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
-        with:
-          enable-cache: true
-          python-version: "3.11.12"
-          version: "0.12.13"
-
-      - name: Install supported runtimes
-        if: steps.select.outputs.selected == 'run'
-        run: uv python install 3.11.12 3.12.10 3.14.7
-
-      - name: Install locked dependencies
-        if: steps.select.outputs.selected == 'run'
-        run: uv sync --locked ${{ (matrix.area == 'CLI and core' || matrix.area == 'reports') && '--extra mcp' || '' }}
-
-      - name: Install the pinned Rust toolchain
-        if: steps.select.outputs.selected == 'run'
-        working-directory: src/engine
-        run: rustup toolchain install
+          node: "true"
+          dart: "true"
+          python-set: "gate"
+          python-extra: ${{ steps.select.outputs.extra }}
+          rust: "true"
+          rust-compiler: ${{ steps.select.outputs.rust_compiler }}
 
       # C1: download the prebuilt gate core from build-core instead of restoring caches or building here.
       # All selected areas run `make fast-test`, which depends on `core`.
@@ -122,11 +105,6 @@ jobs:
       - name: Make the prebuilt core executable
         if: steps.select.outputs.selected == 'run'
         run: chmod +x src/engine/target/release/archkeel-core src/engine/target/release/archkeel-runner-tests
-
-      # AD-1047: these tests read compiler facts and need rustc-dev and llvm-tools.
-      - name: Install the compiler type-reach components
-        if: steps.select.outputs.selected == 'run' && (matrix.area == 'CLI and core' || matrix.area == 'core scans' || matrix.area == 'collectors' || matrix.area == 'native collector evidence' || matrix.area == 'reports')
-        run: make type-reach-setup
 
       # AD-1062: the fixture matrix pins the result of two real projects (FastAPI, bazel_worker).
       # A PR that can change such a result fetches their pinned sources, so no PASS to UNKNOWN
@@ -197,6 +175,11 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+      - name: Failure footer
+        if: failure()
+        env: { AREA: "${{ matrix.area }}" }
+        run: "printf 'FAIL: area-checks %s\\nReproduce: make fast-test AREA=\"%s\"\\n' \"$AREA\" \"$AREA\""
+
   native:
     name: "Native: Rust checks and dependency policy"
     runs-on: ubuntu-24.04
@@ -226,26 +209,10 @@ jobs:
           echo "$selected"
           echo "selected=$selected" >> "$GITHUB_OUTPUT"
 
-      - name: Install uv and Python
+      - name: Set up toolchain
         if: steps.select.outputs.selected == 'run'
-        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
-        with:
-          enable-cache: true
-          python-version: "3.11.12"
-          version: "0.12.13"
-
-      - name: Install locked dependencies
-        if: steps.select.outputs.selected == 'run'
-        run: uv sync --locked
-
-      - name: Install the pinned Rust toolchain
-        if: steps.select.outputs.selected == 'run'
-        working-directory: src/engine
-        run: rustup toolchain install
-
-      - name: Install the pinned cargo-deny
-        if: steps.select.outputs.selected == 'run'
-        run: make cargo-deny-install
+        uses: ./.github/actions/setup
+        with: { rust: "true", cargo-deny: "true" }
 
       - name: Run native checks
         if: steps.select.outputs.selected == 'run'
@@ -261,6 +228,10 @@ jobs:
           name: verification-logs-native
           path: test-artifacts/native/check.log
           if-no-files-found: warn
+
+      - name: Failure footer
+        if: failure()
+        run: "printf 'FAIL: native\\nReproduce: make native-check\\n'"
 
   native-compiler:
     name: "Native: Rust tests with compiler facts"
@@ -293,15 +264,10 @@ jobs:
           echo "$selected"
           echo "selected=$selected" >> "$GITHUB_OUTPUT"
 
-      - name: Install the pinned Rust toolchain
+      - name: Set up toolchain
         if: steps.select.outputs.selected == 'run'
-        working-directory: src/engine
-        run: rustup toolchain install
-
-      # AD-1047: these tests read compiler facts and need rustc-dev and llvm-tools.
-      - name: Install the compiler type-reach components
-        if: steps.select.outputs.selected == 'run'
-        run: make type-reach-setup
+        uses: ./.github/actions/setup
+        with: { python: "false", uv-sync: "false", rust: "true", rust-compiler: "true" }
 
       - name: Run the native tests with compiler facts
         if: steps.select.outputs.selected == 'run'
@@ -317,3 +283,7 @@ jobs:
           name: verification-logs-native-compiler
           path: test-artifacts/native/compiler-tests.log
           if-no-files-found: warn
+
+      - name: Failure footer
+        if: failure()
+        run: "printf 'FAIL: native-compiler\\nReproduce: make native-test-compiler\\n'"
