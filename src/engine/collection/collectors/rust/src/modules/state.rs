@@ -7,11 +7,11 @@
 use super::alias::Aliases;
 use super::climb::inside;
 use super::outcome::Outcome;
-use crate::crates::{Crate, Workspace};
 use crate::definitions::{Form, Owner};
 use crate::resolve::{classify, Found, Named};
 use crate::scan::{Reference, Via};
 use crate::tree::Module;
+use crate::workspace::{Crate, Workspace};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// One file of the walk, with the names that it binds.

@@ -18,13 +18,13 @@ use std::collections::BTreeSet;
 
 use crate::attrs::model::Usage;
 use crate::builder::Builder;
-use crate::crates::Workspace;
 use crate::derive_identity::{namespace, registry};
 use crate::derive_imports::Local;
 use crate::modules::Index;
 use crate::scan::{MacroCall, Via};
 use crate::std_macros;
 use crate::tree::Module;
+use crate::workspace::Workspace;
 
 /// Written module, evidence and path of a compiler-bound external invocation.
 pub(crate) type CompiledMacros<'a> = BTreeSet<(&'a str, &'a str, &'a str)>;

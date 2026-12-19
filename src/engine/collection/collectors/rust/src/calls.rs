@@ -16,13 +16,13 @@ use archkeel_facts::vocab::{Area, EvidenceClass, Status};
 use archkeel_facts::{CallFact, Record, SymbolFact};
 
 use crate::builder::Builder;
-use crate::crates::Workspace;
 use crate::definitions::{Call, Definition, Form, Owner};
 use crate::resolve::{classify, Found, Named};
 use crate::scan::{Site, Via};
 use crate::site::call_line_matches;
 use crate::symbols::{id, item_name};
 use crate::tree::Module;
+use crate::workspace::Workspace;
 
 struct Function<'a> {
     module: &'a Module,

@@ -11,9 +11,9 @@ use archkeel_source::paths::join;
 use archkeel_source::SourceTree;
 
 use crate::builder::{Builder, Form, Origin};
-use crate::crates::{Crate, Workspace};
 use crate::resolve::Named;
 use crate::scan::{Reference, Site};
+use crate::workspace::{Crate, Workspace};
 
 impl Builder {
     /// State what Cargo declares in each manifest. The model uses the compiler inventory for door rules.
@@ -72,7 +72,7 @@ impl Builder {
                 form: Form::Declared,
             };
             let package = dependency.package.clone();
-            let written = crate::manifest::ident(&dependency.key);
+            let written = crate::workspace::ident(&dependency.key);
             let named = if krate.manifest.remote.contains(&written) {
                 Named::Registry(package)
             } else {

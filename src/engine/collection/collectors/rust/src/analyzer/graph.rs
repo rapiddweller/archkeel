@@ -19,8 +19,8 @@ use ra_ap_intern::Symbol;
 use ra_ap_paths::AbsPathBuf;
 use serde::{Deserialize, Serialize};
 
-use crate::crates::{Crate, Workspace};
 use crate::tree::Module;
+use crate::workspace::{Crate, Workspace};
 
 /// The standard library crates that the graph stitches from `rust-src`, each with its
 /// dependencies. Cargo is not asked: a missing crate leaves its calls unresolved.
@@ -46,7 +46,7 @@ struct PlanCrate {
     package: String,
     /// The crate name under which the other targets of the package see its library.
     own: String,
-    edition: crate::manifest::Edition,
+    edition: crate::workspace::Edition,
     features: Vec<String>,
     proc_macro: bool,
     roots: Vec<PlanRoot>,
@@ -139,7 +139,7 @@ fn plan_crate(krate: &Crate, workspace: &Workspace, limitations: &mut Vec<String
     PlanCrate {
         ident: krate.ident.clone(),
         package: manifest.package.clone(),
-        own: crate::manifest::ident(manifest.lib_name.as_deref().unwrap_or(&manifest.package)),
+        own: crate::workspace::ident(manifest.lib_name.as_deref().unwrap_or(&manifest.package)),
         edition: manifest.edition,
         features: manifest.features.iter().cloned().collect(),
         proc_macro: manifest.proc_macro,
@@ -357,7 +357,7 @@ fn crate_name(name: &str) -> CrateName {
 }
 
 fn edition(krate: &PlanCrate) -> Result<Edition, String> {
-    use crate::manifest::Edition as Rust;
+    use crate::workspace::Edition as Rust;
     match krate.edition {
         Rust::Rust2015 => Ok(Edition::Edition2015),
         Rust::Rust2018 => Ok(Edition::Edition2018),

@@ -7,17 +7,13 @@
 use std::collections::BTreeMap;
 
 use super::*;
-use crate::manifest::Manifest;
+use crate::workspace::Manifest;
 
 fn krate() -> Crate {
     let manifest = Manifest {
         paths: Default::default(),
         package: "my-app".to_owned(),
         lib_name: None,
-        lib_path: None,
-        bins: Vec::new(),
-        extra: Vec::new(),
-        build: None,
         dependencies: BTreeMap::from([
             ("json_dep".to_owned(), "json_dep".to_owned()),
             ("renamed".to_owned(), "real_name".to_owned()),
@@ -26,10 +22,9 @@ fn krate() -> Crate {
         ]),
         declared: Vec::new(),
         remote: BTreeSet::from(["registry_dep".to_owned()]),
-        unknown: Vec::new(),
         features: BTreeSet::new(),
         declares_test_features: false,
-        edition: crate::manifest::Edition::Rust2021,
+        edition: crate::workspace::Edition::Rust2021,
         proc_macro: false,
     };
     Crate {

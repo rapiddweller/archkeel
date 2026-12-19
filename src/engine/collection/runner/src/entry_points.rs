@@ -8,13 +8,13 @@
 
 use std::collections::BTreeSet;
 
+use archkeel_facts::cargo::{CargoMetadataState, CargoTargetKind};
 use archkeel_facts::data::entry_points::{
     EntryBasis, EntryEvidence, EntryKind, EntryPoint, EntryPoints,
 };
 use archkeel_facts::envelope::Profile;
 use archkeel_python_collector::{Script, ScriptTable};
 use serde_json::Value;
-use toml::Table;
 
 use crate::repository::Root;
 
@@ -30,6 +30,7 @@ pub(crate) fn read(
     manifest: Option<&str>,
     profile: Profile,
     files: &[(&str, &str)],
+    cargo: Option<&CargoMetadataState>,
 ) -> Option<EntryPoints> {
     let mut found = EntryPoints::default();
     let scope = manifest.and_then(|path| path.rsplit_once('/').map(|(dir, _)| dir));
@@ -40,8 +41,8 @@ pub(crate) fn read(
             files,
             &mut found,
         ),
-        Profile::Rust => each_manifest(root, files, Manifest::Cargo, scope, &mut found),
-        Profile::TypeScript => each_manifest(root, files, Manifest::Package, scope, &mut found),
+        Profile::Rust => cargo_targets(root, scope, cargo, &mut found),
+        Profile::TypeScript => each_manifest(root, files, scope, &mut found),
         Profile::Dart => return None,
     }
     Some(found)
@@ -109,23 +110,120 @@ fn python(root: &Root, manifest: &str, files: &[(&str, &str)], found: &mut Entry
     }
 }
 
-enum Manifest {
-    Cargo,
-    Package,
+/// Map Cargo binary targets from the shared `cargo metadata` snapshot (single basis: `CargoTarget`).
+fn cargo_targets(
+    root: &Root,
+    scope: Option<&str>,
+    cargo: Option<&CargoMetadataState>,
+    found: &mut EntryPoints,
+) {
+    let snapshot = match cargo {
+        Some(CargoMetadataState::Available(snapshot)) => snapshot,
+        Some(CargoMetadataState::Unavailable { cause, next_action }) => {
+            found
+                .unread
+                .push(format!("{cause}. Next action: {next_action}"));
+            return;
+        }
+        Some(CargoMetadataState::NotProvided) | None => {
+            found
+                .unread
+                .push("Cargo metadata was not provided".to_owned());
+            return;
+        }
+    };
+    let mut seen_manifests = BTreeSet::new();
+    let mut seen_entries = BTreeSet::new();
+    for workspace in &snapshot.workspaces {
+        let members: BTreeSet<&str> = workspace
+            .workspace_members
+            .iter()
+            .map(String::as_str)
+            .collect();
+        for pkg in workspace
+            .packages
+            .iter()
+            .filter(|pkg| members.contains(pkg.id.as_str()))
+        {
+            record_package_bins(
+                root,
+                scope,
+                pkg,
+                &mut seen_manifests,
+                &mut seen_entries,
+                found,
+            );
+        }
+    }
+}
+
+fn record_package_bins(
+    root: &Root,
+    scope: Option<&str>,
+    pkg: &archkeel_facts::cargo::CargoPackage,
+    seen_manifests: &mut BTreeSet<String>,
+    seen_entries: &mut BTreeSet<(String, String)>,
+    found: &mut EntryPoints,
+) {
+    let Some(dir) = pkg.dir.as_deref() else {
+        return;
+    };
+    if scope.is_some_and(|base| !archkeel_source::paths::within(base, dir)) {
+        return;
+    }
+    let manifest_rel = if dir.is_empty() {
+        "Cargo.toml".to_owned()
+    } else {
+        format!("{dir}/Cargo.toml")
+    };
+    if seen_manifests.insert(manifest_rel.clone()) {
+        record_manifest_digest(root, &manifest_rel, found);
+    }
+    for target in pkg
+        .targets
+        .iter()
+        .filter(|target| target.kinds.contains(&CargoTargetKind::Bin))
+    {
+        if !seen_entries.insert((manifest_rel.clone(), target.name.clone())) {
+            continue;
+        }
+        found.entries.push(EntryPoint {
+            kind: EntryKind::CargoBin,
+            basis: EntryBasis::CargoTarget,
+            name: target.name.clone(),
+            target: target.rel_path.clone(),
+            evidence: EntryEvidence {
+                path: manifest_rel.clone(),
+                key: Some(format!("target.bin={}", target.name)),
+            },
+        });
+    }
+}
+
+fn record_manifest_digest(root: &Root, manifest_rel: &str, found: &mut EntryPoints) {
+    match root.read(manifest_rel, MAX_MANIFEST_BYTES) {
+        Ok(Some((identity, bytes))) if identity == manifest_rel => {
+            found.manifest_digests.insert(
+                manifest_rel.to_owned(),
+                archkeel_facts::identity::sha256_hex(&bytes),
+            );
+        }
+        Ok(Some(_)) => {}
+        Ok(None) => found.unread.push(format!("{manifest_rel}: cannot be read")),
+        Err(_) => found.unread.push(format!(
+            "{manifest_rel}: more than {MAX_MANIFEST_BYTES} bytes"
+        )),
+    }
 }
 
 /// Stop at the selected project, even when a parent package also declares commands.
 fn each_manifest(
     root: &Root,
     files: &[(&str, &str)],
-    manifest: Manifest,
     scope: Option<&str>,
     found: &mut EntryPoints,
 ) {
-    let name = match manifest {
-        Manifest::Cargo => "Cargo.toml",
-        Manifest::Package => "package.json",
-    };
+    let name = "package.json";
     let mut dirs = BTreeSet::from([scope.unwrap_or_default()]);
     for (_, file) in files {
         let mut dir = *file;
@@ -163,10 +261,7 @@ fn each_manifest(
                             archkeel_facts::identity::sha256_hex(text.as_bytes()),
                         );
                     }
-                    match manifest {
-                        Manifest::Cargo => cargo(&path, &text, files, found),
-                        Manifest::Package => package(&path, &text, found),
-                    }
+                    package(&path, &text, found);
                 }
                 Err(_) => found.unread.push(format!("{path}: not UTF-8")),
             },
@@ -174,101 +269,6 @@ fn each_manifest(
             Err(_) => found
                 .unread
                 .push(format!("{path}: more than {MAX_MANIFEST_BYTES} bytes")),
-        }
-    }
-}
-
-/// `[[bin]]` targets, and the binary files below `src` that Cargo finds itself.
-fn cargo(path: &str, text: &str, files: &[(&str, &str)], found: &mut EntryPoints) {
-    let Ok(table) = text.parse::<Table>() else {
-        found.unread.push(format!("{path}: cannot be parsed"));
-        return;
-    };
-    let dir = path.trim_end_matches("Cargo.toml");
-    let package = table.get("package").and_then(|value| value.as_table());
-    let mut named = BTreeSet::new();
-    let mut paths = BTreeSet::new();
-    for entry in table
-        .get("bin")
-        .and_then(|value| value.as_array())
-        .into_iter()
-        .flatten()
-    {
-        let bin = entry.as_table();
-        let Some(name) = bin.and_then(|bin| bin.get("name")).and_then(|v| v.as_str()) else {
-            found
-                .unread
-                .push(format!("{path}: a [[bin]] entry has no name"));
-            continue;
-        };
-        let target = bin
-            .and_then(|bin| bin.get("path"))
-            .and_then(|value| value.as_str())
-            .map(|declared| format!("{dir}{}", declared.trim_start_matches("./")));
-        named.insert(name.to_owned());
-        paths.extend(target.clone());
-        found.entries.push(declared(
-            EntryKind::CargoBin,
-            name,
-            target.as_deref(),
-            path,
-            format!("bin.name={name}"),
-        ));
-    }
-    let Some(package_name) = package
-        .and_then(|package| package.get("name"))
-        .and_then(|value| value.as_str())
-    else {
-        return;
-    };
-    if !discovers_bins(path, package, !named.is_empty(), found) {
-        return;
-    }
-    for (_, file) in files {
-        let Some(below) = file
-            .strip_prefix(dir)
-            .and_then(|rest| rest.strip_prefix("src/"))
-        else {
-            continue;
-        };
-        let name = match below.split('/').collect::<Vec<_>>().as_slice() {
-            ["main.rs"] => package_name,
-            ["bin", leaf] => leaf.strip_suffix(".rs").unwrap_or_default(),
-            ["bin", leaf, "main.rs"] => leaf,
-            _ => continue,
-        };
-        // Cargo skips a dot-prefixed file or directory in automatic discovery.
-        let hidden = name.starts_with('.');
-        if !name.is_empty() && !hidden && !paths.contains(*file) && named.insert(name.to_owned()) {
-            found
-                .entries
-                .push(observed(EntryKind::CargoBin, name, file));
-        }
-    }
-}
-
-/// Whether Cargo finds the default binary files itself. `autobins` decides when it is set.
-/// Else an edition 2015 package turns it off once it declares a `[[bin]]`. An edition that the
-/// manifest inherits from the workspace is not read, so that case is unknown.
-fn discovers_bins(
-    path: &str,
-    package: Option<&Table>,
-    declares_bins: bool,
-    found: &mut EntryPoints,
-) -> bool {
-    if let Some(set) = package.and_then(|package| package.get("autobins")) {
-        return set.as_bool().unwrap_or(false);
-    }
-    let edition = package.and_then(|package| package.get("edition"));
-    match edition.map(|edition| edition.as_str()) {
-        None => !declares_bins,
-        Some(Some(year)) => year != "2015" || !declares_bins,
-        Some(None) if !declares_bins => true,
-        Some(None) => {
-            found.unread.push(format!(
-                "{path}: the edition is not a string, so binary discovery is unknown"
-            ));
-            false
         }
     }
 }

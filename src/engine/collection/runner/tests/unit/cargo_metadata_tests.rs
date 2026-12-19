@@ -1,0 +1,113 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+use std::ffi::OsStr;
+use std::fs;
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
+
+use super::*;
+use crate::repository::tests::scratch;
+
+#[cfg(unix)]
+#[test]
+fn failing_cargo_reports_cargo_version_and_first_stderr_line() {
+    let dir = scratch("old-cargo-stub");
+    let bin = dir.join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    let stub = bin.join("cargo");
+    fs::write(
+        &stub,
+        r#"#!/bin/sh
+if [ "$1" = "--version" ]; then
+    echo "cargo 1.70.0 (test-stub)"
+    exit 0
+fi
+echo "error: failed to parse manifest at /tmp/x/Cargo.toml: feature edition2024 is required" >&2
+echo "second stderr line" >&2
+exit 101
+"#,
+    )
+    .unwrap();
+    let mut perms = fs::metadata(&stub).unwrap().permissions();
+    perms.set_mode(0o755);
+    fs::set_permissions(&stub, perms).unwrap();
+
+    let repo = scratch("old-cargo-repo");
+    fs::write(
+        repo.join("Cargo.toml"),
+        "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+    )
+    .unwrap();
+    let manifest = repo.join("Cargo.toml").canonicalize().unwrap();
+    let error = query_manifest_with(stub.as_os_str(), &manifest, Some(&repo))
+        .err()
+        .expect("old cargo stub must fail");
+    assert!(
+        error.cause.contains("cargo 1.70.0 (test-stub)"),
+        "expected cargo version in cause: {}",
+        error.cause
+    );
+    assert!(
+        error.cause.contains(
+            "error: failed to parse manifest at /tmp/x/Cargo.toml: feature edition2024 is required"
+        ),
+        "expected first stderr line in cause: {}",
+        error.cause
+    );
+    assert!(!error.cause.contains("second stderr line"));
+    assert!(!error.next_action.is_empty());
+}
+
+#[test]
+fn missing_cargo_reports_named_cause_and_next_action() {
+    let repo = scratch("missing-cargo-repo");
+    fs::write(
+        repo.join("Cargo.toml"),
+        "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n",
+    )
+    .unwrap();
+    let manifest = repo.join("Cargo.toml").canonicalize().unwrap();
+    let error = query_manifest_with(
+        OsStr::new("/nonexistent-archkeel-cargo-binary"),
+        &manifest,
+        Some(&repo),
+    )
+    .err()
+    .expect("missing cargo must fail");
+    assert!(error.cause.contains("not found"));
+    assert!(error.next_action.contains("Install"));
+}
+
+#[test]
+fn query_manifest_runs_in_process_private_empty_dir() {
+    let temp = private_temp_dir().unwrap();
+    assert!(temp.path().is_dir());
+    assert_ne!(temp.path(), std::env::temp_dir());
+    assert_eq!(fs::read_dir(temp.path()).unwrap().count(), 0);
+}
+
+#[test]
+fn malformed_manifest_reports_cargo_version_and_stderr() {
+    let repo = scratch("malformed-cargo-manifest");
+    fs::write(repo.join("Cargo.toml"), "[package\n").unwrap();
+    let root = Root::of(repo.to_str().unwrap()).unwrap();
+    let mut cargo = CargoMetadata::new();
+    let state = cargo.snapshot_for_roots(&root, &[".".to_owned()]);
+    assert!(
+        matches!(state, CargoMetadataState::Unavailable { .. }),
+        "expected Unavailable for malformed manifest, got {state:?}"
+    );
+    if let CargoMetadataState::Unavailable { cause, next_action } = state {
+        assert!(
+            cause.contains("cargo "),
+            "expected cargo version in cause: {cause}"
+        );
+        assert!(
+            cause.contains("failed"),
+            "expected failure text in cause: {cause}"
+        );
+        assert!(!next_action.is_empty());
+    }
+}

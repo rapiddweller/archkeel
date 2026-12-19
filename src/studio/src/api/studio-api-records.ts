@@ -204,7 +204,7 @@ export function isItem(value: unknown): value is StudioItem {
 
 function isEntryPoint(value: unknown): boolean {
   return isRecord(value) && typeof value.kind === "string" &&
-    (value.basis === "declared" || value.basis === "observed") &&
+    (value.basis === "declared" || value.basis === "observed" || value.basis === "cargo_target") &&
     typeof value.name === "string" && (value.target === null || typeof value.target === "string") &&
     isRecord(value.evidence) && typeof value.evidence.path === "string" &&
     (value.evidence.key === null || typeof value.evidence.key === "string");

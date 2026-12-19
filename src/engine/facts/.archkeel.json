@@ -516,6 +516,46 @@
       "operations": [],
       "uses": [
         {
+          "type": "CargoCited",
+          "projection": true
+        },
+        {
+          "type": "CargoDependency",
+          "projection": true
+        },
+        {
+          "type": "CargoLockFile",
+          "projection": true
+        },
+        {
+          "type": "CargoLockPackage",
+          "projection": true
+        },
+        {
+          "type": "CargoMetadataSnapshot",
+          "projection": true
+        },
+        {
+          "type": "CargoOverrides",
+          "projection": true
+        },
+        {
+          "type": "CargoPackage",
+          "projection": true
+        },
+        {
+          "type": "CargoProblem",
+          "projection": true
+        },
+        {
+          "type": "CargoTarget",
+          "projection": true
+        },
+        {
+          "type": "CargoWorkspace",
+          "projection": true
+        },
+        {
           "type": "RustAnalyzer",
           "projection": true
         },
@@ -3335,7 +3375,7 @@
       "kind": "enumeration",
       "name": "EntryBasis",
       "binding": "native.archkeel_facts.data.entry_points:EntryBasis",
-      "values": ["Declared", "Observed"]
+      "values": ["Declared", "Observed", "CargoTarget"]
     },
     {
       "kind": "record",
@@ -5847,6 +5887,90 @@
     },
     {
       "kind": "record",
+      "name": "CargoCited",
+      "binding": "native.archkeel_facts.cargo:CargoCited",
+      "projection": []
+    },
+    {
+      "kind": "record",
+      "name": "CargoDependency",
+      "binding": "native.archkeel_facts.cargo:CargoDependency",
+      "projection": ["CargoDependencyKind"]
+    },
+    {
+      "kind": "enumeration",
+      "name": "CargoDependencyKind",
+      "binding": "native.archkeel_facts.cargo:CargoDependencyKind",
+      "values": ["Normal", "Dev", "Build"]
+    },
+    {
+      "kind": "enumeration",
+      "name": "CargoEdition",
+      "binding": "native.archkeel_facts.cargo:CargoEdition",
+      "values": ["Rust2015", "Rust2018", "Rust2021", "Rust2024", "Unknown"]
+    },
+    {
+      "kind": "record",
+      "name": "CargoLockFile",
+      "binding": "native.archkeel_facts.cargo:CargoLockFile",
+      "projection": ["CargoLockPackage"]
+    },
+    {
+      "kind": "record",
+      "name": "CargoLockPackage",
+      "binding": "native.archkeel_facts.cargo:CargoLockPackage",
+      "projection": []
+    },
+    {
+      "kind": "record",
+      "name": "CargoMetadataSnapshot",
+      "binding": "native.archkeel_facts.cargo:CargoMetadataSnapshot",
+      "projection": ["CargoLockFile", "CargoOverrides", "CargoProblem", "CargoWorkspace"]
+    },
+    {
+      "kind": "enumeration",
+      "name": "CargoMetadataState",
+      "binding": "native.archkeel_facts.cargo:CargoMetadataState",
+      "values": ["NotProvided", "Unavailable", "Available"]
+    },
+    {
+      "kind": "record",
+      "name": "CargoOverrides",
+      "binding": "native.archkeel_facts.cargo:CargoOverrides",
+      "projection": ["CargoCited"]
+    },
+    {
+      "kind": "record",
+      "name": "CargoPackage",
+      "binding": "native.archkeel_facts.cargo:CargoPackage",
+      "projection": ["CargoDependency", "CargoEdition", "CargoTarget"]
+    },
+    {
+      "kind": "record",
+      "name": "CargoProblem",
+      "binding": "native.archkeel_facts.cargo:CargoProblem",
+      "projection": []
+    },
+    {
+      "kind": "record",
+      "name": "CargoTarget",
+      "binding": "native.archkeel_facts.cargo:CargoTarget",
+      "projection": ["CargoTargetKind"]
+    },
+    {
+      "kind": "enumeration",
+      "name": "CargoTargetKind",
+      "binding": "native.archkeel_facts.cargo:CargoTargetKind",
+      "values": ["Lib", "ProcMacro", "Bin", "Test", "Example", "Bench", "CustomBuild", "Other"]
+    },
+    {
+      "kind": "record",
+      "name": "CargoWorkspace",
+      "binding": "native.archkeel_facts.cargo:CargoWorkspace",
+      "projection": ["CargoPackage"]
+    },
+    {
+      "kind": "record",
       "name": "RustAnalyzer",
       "binding": "native.archkeel_facts.request:RustAnalyzer",
       "projection": []
@@ -5855,7 +5979,7 @@
       "kind": "record",
       "name": "RustSettings",
       "binding": "native.archkeel_facts.request:RustSettings",
-      "projection": []
+      "projection": ["CargoMetadataState"]
     },
     {
       "kind": "record",

@@ -1051,7 +1051,8 @@
                             "basis": {
                               "enum": [
                                 "declared",
-                                "observed"
+                                "observed",
+                                "cargo_target"
                               ]
                             },
                             "name": {

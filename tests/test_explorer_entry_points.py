@@ -96,9 +96,9 @@ def test_rust_bin_targets_are_declared_and_default_files_are_observed(
         (tmp_path / "crates/app/src" / name).write_text("fn main() {}\n")
     parts = _scan(tmp_path, built, RUST)
     assert sorted(_entries(parts)) == [
-        ("cargo_bin", "declared", "tool", "crates/app/Cargo.toml", "bin.name=tool"),
-        ("cargo_bin", "observed", "app", "crates/app/src/main.rs", None),
-        ("cargo_bin", "observed", "extra", "crates/app/src/bin/extra.rs", None),
+        ("cargo_bin", "cargo_target", "app", "crates/app/Cargo.toml", "target.bin=app"),
+        ("cargo_bin", "cargo_target", "extra", "crates/app/Cargo.toml", "target.bin=extra"),
+        ("cargo_bin", "cargo_target", "tool", "crates/app/Cargo.toml", "target.bin=tool"),
     ]
 
 

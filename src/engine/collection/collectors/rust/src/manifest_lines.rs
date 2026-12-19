@@ -7,7 +7,38 @@
 
 use std::collections::BTreeMap;
 
-use crate::manifest::{Kind, DEPENDENCY_SECTIONS};
+/// Which build of the crate a dependency belongs to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Kind {
+    Normal,
+    Dev,
+    Build,
+}
+
+impl Kind {
+    /// The name of the section as Cargo writes it.
+    pub(crate) fn section(self) -> &'static str {
+        match self {
+            Kind::Normal => "dependencies",
+            Kind::Dev => "dev-dependencies",
+            Kind::Build => "build-dependencies",
+        }
+    }
+}
+
+/// The sections that declare a dependency (including legacy underscore forms for line lookup).
+pub(crate) const DEPENDENCY_SECTIONS: [(&str, Kind); 5] = [
+    ("dependencies", Kind::Normal),
+    ("dev-dependencies", Kind::Dev),
+    ("dev_dependencies", Kind::Dev),
+    ("build-dependencies", Kind::Build),
+    ("build_dependencies", Kind::Build),
+];
+
+/// The name of a crate as source writes it: `-` becomes `_`.
+pub(crate) fn ident(name: &str) -> String {
+    name.replace('-', "_")
+}
 
 /// A line number (from 1) and the trimmed text of the line.
 type Cited = (i64, String);

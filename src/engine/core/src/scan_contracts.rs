@@ -124,7 +124,7 @@ pub(crate) fn load_authoritative_tree(
             .components()
             .first()
             .and_then(|component| component.scan().clone());
-        let parts = crate::part::parts_of(&tree, &reader)?;
+        let parts = crate::part::parts_of(&tree, &reader, Some(&reader.0))?;
         Ok(AuthoritativeTree {
             usable,
             root_bytes,

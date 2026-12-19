@@ -29,8 +29,13 @@ fn facts(files: &[(&str, &str)]) -> Collected {
     run(files, false)
 }
 
-pub(crate) fn run(files: &[(&str, &str)], exclude_tests: bool) -> Collected {
+fn collect_fixture(files: &[(&str, &str)], exclude_tests: bool, provide_cargo: bool) -> Collected {
     let root = Tree::new(files);
+    let cargo_metadata = if provide_cargo {
+        crate::test_cargo::state_for(&root.path(), &["crates".to_owned()])
+    } else {
+        archkeel_facts::cargo::CargoMetadataState::NotProvided
+    };
     let request = RustRequest {
         protocol_version: Version::V17,
         source: SourceInput {
@@ -43,10 +48,22 @@ pub(crate) fn run(files: &[(&str, &str)], exclude_tests: bool) -> Collected {
             namespace: "ns".to_owned(),
             exclude_test_sources: Some(exclude_tests),
         },
-        resolver: RustSettings::default(),
+        resolver: RustSettings {
+            cargo_metadata,
+            ..RustSettings::default()
+        },
     };
-    let provenance = Provenance::native(Profile::Rust, ("1", "d"), ("1.88.0", "1.88"));
-    collect(&request, provenance, None, None, &[])
+    collect(
+        &request,
+        Provenance::native(Profile::Rust, ("1", "d"), ("1.88.0", "1.88")),
+        None,
+        None,
+        &[],
+    )
+}
+
+pub(crate) fn run(files: &[(&str, &str)], exclude_tests: bool) -> Collected {
+    collect_fixture(files, exclude_tests, true)
 }
 
 fn workspace(app_source: &str) -> Collected {
@@ -304,12 +321,14 @@ fn a_declared_dependency_is_an_edge_of_its_crate_with_the_line_of_the_manifest()
 }
 
 #[test]
-fn a_dependency_table_that_the_reader_does_not_know_is_unknown() {
-    let manifest = "[package]\nname = \"app\"\n[dependancies]\nbase = \"1\"\n";
+fn a_manifest_rejected_by_cargo_metadata_is_unknown() {
+    let manifest = "[package\n";
     let facts = facts(&[("crates/Cargo.toml", manifest), ("crates/src/lib.rs", "")]);
-    assert_eq!(
-        reasons(&facts),
-        ["A dependency table that the reader does not know: [dependancies] in app"]
+    let gaps = reasons(&facts);
+    assert!(
+        gaps.iter()
+            .any(|g| g.contains("Cargo metadata unavailable")),
+        "expected Cargo metadata unavailable gap, got: {gaps:?}"
     );
 }
 
@@ -456,44 +475,22 @@ fn a_production_module_file_in_a_test_directory_is_a_gap() {
     assert!(reasons[0].contains("helpers/tests/mod.rs"), "{reasons:?}");
 }
 
-const TEST_CRATE: [(&str, &str); 5] = [
-    (
-        "crates/Cargo.toml",
-        "[package]\nname = \"a\"\n[dependencies]\nserde_json = \"1\"\n",
-    ),
-    ("crates/src/lib.rs", "pub fn f() {}"),
-    (
-        "crates/tests/it/main.rs",
-        "mod helper;\nuse serde_json::Value;",
-    ),
-    ("crates/tests/it/helper.rs", "use serde_json::Map;"),
-    ("crates/benches/b.rs", "use serde_json::Number;"),
-];
-
-fn modules_of(facts: &Collected) -> Vec<&str> {
-    facts.head.files.iter().map(|f| f.module.as_str()).collect()
-}
-
+/// Counter-example for Condition (c): `NotProvided` on a valid crate emits UNKNOWN and stays incomplete.
 #[test]
-fn an_integration_test_target_is_a_crate_root_with_its_modules_and_edges() {
-    let facts = run(&TEST_CRATE, false);
-    assert_eq!(reasons(&facts), Vec::<String>::new());
-    let modules = modules_of(&facts);
-    for expected in ["ns.a.test_it", "ns.a.test_it.helper", "ns.a.bench_b"] {
-        assert!(modules.contains(&expected), "{expected} in {modules:?}");
-    }
-    let sources: BTreeSet<&str> = facts
-        .imports
+fn not_provided_cargo_metadata_emits_unknown_gap_and_stays_incomplete() {
+    let facts = collect_fixture(
+        &[
+            (
+                "crates/Cargo.toml",
+                "[package]\nname = \"valid\"\nversion = \"0.1.0\"\n",
+            ),
+            ("crates/src/lib.rs", "pub fn ok() {}\n"),
+        ],
+        false,
+        false,
+    );
+    assert!(reasons(&facts)
         .iter()
-        .map(|record| record.payload().data().source_module.as_str())
-        .collect();
-    assert!(sources.contains("ns.a.test_it.helper"), "{sources:?}");
-    assert!(sources.contains("ns.a.bench_b"), "{sources:?}");
-}
-
-#[test]
-fn an_excluded_test_target_leaves_no_gap_and_no_module() {
-    let facts = run(&TEST_CRATE, true);
-    assert_eq!(reasons(&facts), Vec::<String>::new());
-    assert_eq!(modules_of(&facts), ["ns.a.cargo_toml", "ns.a"]);
+        .any(|g| g.contains("Cargo metadata was not provided")));
+    assert!(!facts.written_sites.as_ref().is_some_and(|w| w.complete));
 }

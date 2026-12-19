@@ -84,7 +84,7 @@ fn component_ids(usable: &crate::contract::Usable) -> Vec<String> {
 /// The ids of every part of the tree.
 fn part_ids(repo: &Repo) -> Vec<String> {
     let tree = archkeel_contract::policy::assemble_directory_tree(repo).unwrap();
-    super::parts_of(&tree, repo)
+    super::parts_of(&tree, repo, None)
         .unwrap()
         .into_iter()
         .map(|part| part.id)
