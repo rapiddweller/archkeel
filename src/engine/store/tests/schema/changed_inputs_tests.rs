@@ -10,17 +10,20 @@ use rusqlite::Connection;
 
 use super::{write_sample_stores, TempRoot};
 
-#[test]
-fn changed_inputs_compares_each_path_and_refuses_invalid_snapshots() {
-    let tmp = TempRoot::new("changed-inputs").expect("create temp dir");
-    let (base, code) = write_sample_stores(
+fn sample(tmp: &TempRoot) -> Result<(std::path::PathBuf, std::path::PathBuf), StoreError> {
+    write_sample_stores(
         tmp.path(),
         &"a".repeat(64),
         &"b".repeat(64),
         &"c".repeat(64),
         &"d".repeat(64),
     )
-    .expect("write sample stores");
+}
+
+#[test]
+fn changed_inputs_compares_each_path_without_writing() {
+    let tmp = TempRoot::new("changed-inputs").expect("create temp dir");
+    let (base, _) = sample(&tmp).expect("write sample stores");
     assert_eq!(
         changed_inputs(&base, "/repo", &BTreeMap::new()).unwrap(),
         None
@@ -61,6 +64,14 @@ fn changed_inputs_compares_each_path_and_refuses_invalid_snapshots() {
         }),
     );
     assert_eq!(fs::read(&base).unwrap(), bytes);
+}
+
+#[test]
+fn changed_inputs_refuses_invalid_snapshots() {
+    let tmp = TempRoot::new("invalid-inputs").expect("create temp dir");
+    let (base, code) = sample(&tmp).expect("write sample stores");
+    let conn = Connection::open(&base).unwrap();
+    let live = BTreeMap::new();
     assert!(matches!(
         changed_inputs(&base, "/other", &live),
         Err(StoreError::InvalidInput(_))

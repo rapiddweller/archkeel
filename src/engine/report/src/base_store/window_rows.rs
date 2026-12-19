@@ -193,28 +193,18 @@ fn populate_engineering(
     for (rule, body) in map {
         let obj = body.as_object();
         let mut enriched = body.clone();
-        if let (Some(locs), Some(sites)) = (
-            locations,
-            enriched
-                .as_object_mut()
-                .and_then(|o| o.get_mut("sites"))
-                .and_then(Value::as_array_mut),
-        ) {
-            for site in sites {
-                let Some(sobj) = site.as_object_mut() else {
-                    continue;
-                };
-                let resolved: Vec<Value> = sobj
-                    .get("evidence")
-                    .and_then(Value::as_array)
-                    .into_iter()
-                    .flatten()
-                    .filter_map(Value::as_str)
-                    .filter_map(|eid| locs.get(eid).cloned())
-                    .collect();
-                if !resolved.is_empty() {
-                    sobj.insert("locations".to_owned(), Value::Array(resolved));
-                }
+        let sites = enriched.get_mut("sites").and_then(Value::as_array_mut);
+        for sobj in sites.into_iter().flatten().filter_map(Value::as_object_mut) {
+            let resolved: Vec<Value> = sobj
+                .get("evidence")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .filter_map(|eid| locations?.get(eid).cloned())
+                .collect();
+            if !resolved.is_empty() {
+                sobj.insert("locations".to_owned(), Value::Array(resolved));
             }
         }
         out.push(EngineeringObservationRow {

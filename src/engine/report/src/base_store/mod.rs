@@ -394,22 +394,19 @@ fn register_verification_cause_locations(doc: &Map<String, Value>, index: &mut L
     let Some(verif) = doc.get("verification").and_then(Value::as_object) else {
         return;
     };
-    for key in ["access_causes", "gaps"] {
-        for item in verif
-            .get(key)
+    let items = ["access_causes", "gaps"]
+        .into_iter()
+        .filter_map(|key| verif.get(key)?.as_array())
+        .flatten();
+    for item in items {
+        for loc in item
+            .get("locations")
             .and_then(Value::as_array)
             .into_iter()
             .flatten()
         {
-            for loc in item
-                .get("locations")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-            {
-                if let Some((path, line, end_line, col)) = extract_site_coords(Some(loc)) {
-                    index.register_location(&path, line, end_line, col);
-                }
+            if let Some((path, line, end_line, col)) = extract_site_coords(Some(loc)) {
+                index.register_location(&path, line, end_line, col);
             }
         }
     }

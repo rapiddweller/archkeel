@@ -146,10 +146,7 @@ impl ComputedIdentity {
     }
 }
 
-/// Compute `evidence_key`, `code_key`, `decision_key`, live Git state, and source inventory.
-pub(crate) fn compute_with_inventory(
-    request: &CheckIdentityRequest,
-) -> Result<ComputedIdentity, Error> {
+fn identity_inputs(request: &CheckIdentityRequest) -> Result<policy::ComputedInputs<'_>, Error> {
     let config_path = request.config_path();
     let config_optional = request.is_config_optional();
     let identity = Identity {
@@ -166,6 +163,17 @@ pub(crate) fn compute_with_inventory(
         config_path,
         config_optional,
     };
+    if request.discovery {
+        compute_discovery_inputs(&query, &identity)
+    } else {
+        compute_verification_inputs(&query, &identity)
+    }
+}
+
+/// Compute `evidence_key`, `code_key`, `decision_key`, live Git state, and source inventory.
+pub(crate) fn compute_with_inventory(
+    request: &CheckIdentityRequest,
+) -> Result<ComputedIdentity, Error> {
     let policy::ComputedInputs {
         inventory,
         rust_src,
@@ -173,11 +181,7 @@ pub(crate) fn compute_with_inventory(
         contract_revision,
         provenance_digest,
         contract_files,
-    } = if request.discovery {
-        compute_discovery_inputs(&query, &identity)?
-    } else {
-        compute_verification_inputs(&query, &identity)?
-    };
+    } = identity_inputs(request)?;
     let build_id = build_digest();
     let evidence_key = hash_json(&(
         CURRENT_STORE_FORMAT,

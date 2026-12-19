@@ -129,30 +129,30 @@ pub(crate) fn populate_gaps(
     for (number, (kind, subject, at, reason, body)) in rows.into_iter().enumerate() {
         let obj = body.as_object();
         let gap_id = format!("{number:08}");
-        if let (Some(locs), Some(ev_ids)) = (
-            locations,
-            obj.and_then(|o| o.get("evidence_ids"))
-                .and_then(Value::as_array),
-        ) {
-            for (seq, ev_id) in ev_ids.iter().filter_map(Value::as_str).enumerate() {
-                let Some(loc) = locs.get(ev_id).and_then(Value::as_object) else {
-                    continue;
-                };
-                let (Some(path), Some(line)) = (
-                    loc.get("path").and_then(Value::as_str),
-                    loc.get("line").and_then(Value::as_i64),
-                ) else {
-                    continue;
-                };
-                out_locs.push(GapLocationRow {
-                    gap_id: gap_id.clone(),
-                    seq: i64::try_from(seq).unwrap_or(i64::MAX),
-                    path: path.to_owned(),
-                    line,
-                    end_line: loc.get("end_line").and_then(Value::as_i64),
-                    col: loc.get("column").and_then(Value::as_i64),
-                });
-            }
+        let evidence = body
+            .get("evidence_ids")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str);
+        for (seq, ev_id) in evidence.enumerate() {
+            let Some(loc) = locations.and_then(|all| all.get(ev_id)) else {
+                continue;
+            };
+            let (Some(path), Some(line)) = (
+                loc.get("path").and_then(Value::as_str),
+                loc.get("line").and_then(Value::as_i64),
+            ) else {
+                continue;
+            };
+            out_locs.push(GapLocationRow {
+                gap_id: gap_id.clone(),
+                seq: i64::try_from(seq).unwrap_or(i64::MAX),
+                path: path.to_owned(),
+                line,
+                end_line: loc.get("end_line").and_then(Value::as_i64),
+                col: loc.get("column").and_then(Value::as_i64),
+            });
         }
         out.push(GapRow {
             id: gap_id,
