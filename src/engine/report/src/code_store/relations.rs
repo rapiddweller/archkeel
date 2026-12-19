@@ -115,7 +115,15 @@ fn project_calls_delta(
             record_call_counts(&row, scope.as_ref(), indexed, state.counts);
 
             let in_base = base.relation_ids.contains(&key);
-            if in_base && base_target.is_some() == indexed.is_some() {
+            // A missing caller, a candidate or an open target needs its own Code evidence.
+            if in_base
+                && base_target.is_some()
+                && indexed == Some(RelationResolution::Resolved)
+                && projected
+                    .source
+                    .as_ref()
+                    .is_some_and(|id| base.element_ids.contains(id))
+            {
                 continue;
             }
             if in_base {

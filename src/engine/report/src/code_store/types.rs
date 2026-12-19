@@ -50,7 +50,7 @@ pub struct CodeStoreContext<'a> {
     pub file_digests: &'a BTreeMap<String, String>,
     /// SHA-256 hex digests of single-location definition bodies keyed by element ID.
     pub body_digests: &'a BTreeMap<String, String>,
-    /// Existing Base-layer IDs and highest `file_id` used to isolate Code-layer deltas and FKs.
+    /// Base element and relation identities used to select the Code delta.
     pub base_index: &'a BaseIndex,
     /// Additional standalone project-level failures when Discovery skipped an uncollected part.
     pub project_gaps: &'a [CodeProjectGap],

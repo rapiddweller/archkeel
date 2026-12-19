@@ -112,7 +112,7 @@ fn assert_delta_elements_and_relations(tables: &crate::code_store::CodeTables) {
     assert!(!tables.code_navigation.is_empty());
 }
 
-fn assert_body_stripping_and_fks(tables: &crate::code_store::CodeTables, base_index: &BaseIndex) {
+fn assert_body_stripping_and_fks(tables: &crate::code_store::CodeTables) {
     for el in &tables.code_element {
         let obj: Map<String, Value> = serde_json::from_str(&el.body).expect("elem body json");
         for &stripped in STRIPPED_BODY_FIELDS {
@@ -127,17 +127,19 @@ fn assert_body_stripping_and_fks(tables: &crate::code_store::CodeTables, base_in
     }
 
     let file_ids: BTreeSet<i64> = tables.source_file.iter().map(|f| f.file_id).collect();
-    for f in &tables.source_file {
-        assert!(f.file_id > base_index.max_file_id);
-    }
+    let local: BTreeSet<_> = tables.location.iter().map(|l| l.loc_id).collect();
+    assert!(local.contains(&1));
+    assert!(file_ids.contains(&1));
+    assert!(tables
+        .code_relation_evidence
+        .iter()
+        .all(|e| local.contains(&e.loc_id)));
     for loc in &tables.location {
-        assert!(loc.loc_id > 1);
         assert!(
             file_ids.contains(&loc.file_id),
             "orphan location file_id {}",
             loc.file_id
         );
-        assert_ne!(loc.ref_id, "EVD-4444444444444444");
     }
 }
 
@@ -213,8 +215,9 @@ fn file_counts_distinguish_an_empty_call_inventory_from_an_absent_one() {
 }
 
 #[test]
-fn prepare_code_store_enforces_three_delta_classes_and_disjoint_fks() {
-    let (facts, explorer) = build_code_delta_fixture();
+fn code_delta_keeps_all_location_references_local() {
+    let (mut facts, explorer) = build_code_delta_fixture();
+    facts.coverage.source_call_limitations = vec!["worker_failed".into()];
     let mut file_digests = BTreeMap::new();
     file_digests.insert("src/main.ts".to_owned(), "1".repeat(64));
     file_digests.insert("src/dep.ts".to_owned(), "2".repeat(64));
@@ -267,8 +270,17 @@ fn prepare_code_store_enforces_three_delta_classes_and_disjoint_fks() {
     let tables = prepare_code_store(&[part(&facts, &explorer)], &ctx).expect("prepare_code_store");
 
     assert_delta_elements_and_relations(&tables);
-    assert_body_stripping_and_fks(&tables, &base_index);
+    assert_body_stripping_and_fks(&tables);
     assert_files_gaps_and_coverage(&tables);
+    let limitations = tables
+        .code_coverage
+        .unwrap()
+        .call_coverage_limitations_json
+        .unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&limitations).unwrap(),
+        serde_json::json!([{"part": null, "reason": "worker_failed"}])
+    );
 }
 
 #[test]
@@ -286,7 +298,12 @@ fn navigation_target_survives_without_a_caller_definition() {
         .unwrap();
     let key = "relation:call:TSCALL-1111111111111111";
     let base_index = BaseIndex {
+        element_ids: BTreeSet::from(["definition:TSDEF-1111111111111111".into()]),
         relation_ids: BTreeSet::from([key.to_owned()]),
+        resolved_targets_by_relation: BTreeMap::from([(
+            key.to_owned(),
+            "definition:TSDEF-2222222222222222".to_owned(),
+        )]),
         ..BaseIndex::default()
     };
     let tables = prepare_code_store(
@@ -326,13 +343,14 @@ fn a_production_target_does_not_replace_missing_or_conflicting_code_evidence() {
 fn check_open_call(base: Option<&str>, candidate: &str) {
     let key = "relation:call:TSCALL-1111111111111111";
     let mut index = BaseIndex::default();
+    index.relation_ids.insert(key.into());
     if let Some(target) = base {
-        index.relation_ids.insert(key.into());
         index
             .resolved_targets_by_relation
             .insert(key.into(), target.into());
     }
     let (facts, mut explorer) = build_code_delta_fixture();
+    explorer.calls.as_mut().unwrap()[0].reason = Some("declaration outside selected inputs".into());
     explorer.source_call_candidates[0].declaration_id = archkeel_facts::ids::FactId::new(candidate);
     let tables = prepare_code_store(
         &[part(&facts, &explorer)],
@@ -344,13 +362,15 @@ fn check_open_call(base: Option<&str>, candidate: &str) {
         },
     )
     .unwrap();
-    assert_eq!(
-        tables.code_superseded_relation.contains(&key.to_owned()),
-        base.is_some()
-    );
+    assert_eq!(tables.code_superseded_relation, [key]);
     let call = tables.code_relation.iter().find(|r| r.id == key).unwrap();
+    assert_eq!(call.source, "definition:TSDEF-1111111111111111");
     assert!(call.target.is_none());
     let body: Value = serde_json::from_str(&call.body).unwrap();
+    assert!(body["reason"]
+        .as_str()
+        .unwrap()
+        .ends_with("declaration outside selected inputs"));
     assert!(body["target_definition_id"].is_null());
     assert!(body.get("binding").is_none());
     if candidate == "TSDEF-2222222222222222" {
@@ -444,26 +464,10 @@ fn inferred_receiver_does_not_inflate_import_targets_or_partial_bounds() {
         project_gaps: &[],
     };
 
-    let base_tables = prepare_code_store(
-        &[CodePartInput {
-            part_id: None,
-            explorer: &base_explorer,
-            facts: Some(&base_facts),
-            project_gap: None,
-        }],
-        &ctx,
-    )
-    .expect("baseline code store");
-    let rx_tables = prepare_code_store(
-        &[CodePartInput {
-            part_id: None,
-            explorer: &rx_explorer,
-            facts: Some(&rx_facts),
-            project_gap: None,
-        }],
-        &ctx,
-    )
-    .expect("inferred receiver code store");
+    let base_tables = prepare_code_store(&[part(&base_facts, &base_explorer)], &ctx)
+        .expect("baseline code store");
+    let rx_tables = prepare_code_store(&[part(&rx_facts, &rx_explorer)], &ctx)
+        .expect("inferred receiver code store");
 
     assert!(rx_tables
         .code_relation

@@ -113,16 +113,16 @@ pub struct CodeCoverageRow {
     pub statically_resolved_calls: i64,
     /// True when any part's `source_calls` state is not `complete`.
     pub call_coverage_partial: bool,
-    /// Optional compact JSON array of `source_call_limitations` strings.
+    /// Optional array of call limitations with the originating part of each observation.
     pub call_coverage_limitations_json: Option<String>,
 }
 
 /// Typed rows for all Code-layer tables excluding `snapshot_meta`.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct CodeTables {
-    /// New `source_file` rows referenced by `location` rows absent from Base.
+    /// Source files referenced by this store.
     pub source_file: Vec<SourceFileRow>,
-    /// New `location` rows absent from Base (`ref_id` disjoint from Base `main.location`).
+    /// All locations used by Code. Only the stable reference can be shared across stores.
     pub location: Vec<LocationRow>,
     /// Rows for `code.code_file`.
     pub code_file: Vec<CodeFileRow>,
@@ -155,6 +155,6 @@ pub struct BaseIndex {
     pub resolved_targets_by_relation: BTreeMap<String, String>,
     /// Mapping from Base `location.ref_id` to `location.loc_id`.
     pub location_ids_by_ref: BTreeMap<String, i64>,
-    /// Highest `source_file.file_id` in Base so Code-layer `file_id` values stay disjoint.
+    /// Highest file number in Base.
     pub max_file_id: i64,
 }

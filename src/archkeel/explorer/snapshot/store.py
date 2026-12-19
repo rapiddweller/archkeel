@@ -133,9 +133,9 @@ def open_code_store(
         code_version = connection.execute("PRAGMA code.user_version").fetchone()[0]
         if code_version != CURRENT_STORE_FORMAT:
             raise ValueError("unsupported Explorer code store format")
-        base_ev = connection.execute(
-            "SELECT evidence_key FROM snapshot_meta WHERE complete=1"
-        ).fetchone()[0]
+        base = read_snapshot_context(connection)
+        if base is None:
+            raise ValueError("invalid Explorer snapshot context")
         code_meta = connection.execute(
             "SELECT format_version, layer, evidence_key, complete "
             "FROM code.snapshot_meta WHERE complete=1"
@@ -144,7 +144,7 @@ def open_code_store(
             code_meta is None
             or code_meta["format_version"] != CURRENT_STORE_FORMAT
             or code_meta["layer"] != "code"
-            or code_meta["evidence_key"] != base_ev
+            or code_meta["evidence_key"] != base.identity.source
         ):
             raise ValueError("Explorer code store does not match Base store")
         yield connection

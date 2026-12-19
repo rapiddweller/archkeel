@@ -168,6 +168,27 @@ def test_compiler_binding_evidence_and_aggregate(graph: sqlite3.Connection) -> N
     ]
 
 
+def test_call_evidence_uses_only_the_owning_store(graph: sqlite3.Connection) -> None:
+    # Both stores assign location 2. Only Code owns the replacement call.
+    key = 'relation:call:["demo","1"]'
+    ref = location_reference("extra.ts", 19)
+    graph.execute("INSERT INTO code.source_file(file_id,path) VALUES (1,'extra.ts')")
+    graph.execute("INSERT INTO code.location VALUES (2,?,1,19,NULL,NULL)", (ref,))
+    graph.execute("INSERT INTO code.code_superseded_relation VALUES (?)", (key,))
+    graph.execute("INSERT INTO code.code_relation SELECT * FROM relation WHERE id=?", (key,))
+    graph.execute(
+        "INSERT INTO code.code_relation_evidence SELECT * FROM relation_evidence "
+        "WHERE relation_id=?",
+        (key,),
+    )
+    (row,) = query_graph(
+        graph,
+        "MATCH (a)-[r:CALLS]->(b) WHERE r.id=$id RETURN r.evidence",
+        {"id": key},
+    )["items"]
+    assert row["r.evidence"] == [{"path": "extra.ts", "line": 19, "reference": ref, "part": "demo"}]
+
+
 def test_bounded_trails_direction_and_join(graph: sqlite3.Connection) -> None:
     assert query_graph(
         graph,
@@ -243,6 +264,13 @@ def test_query_budget_keeps_the_connection_usable(graph: sqlite3.Connection) -> 
             graph, "MATCH (a),(b),(c),(d),(e),(f),(g),(h),(i),(j),(k),(l) RETURN count(*)", {}
         )
     assert query_graph(graph, "MATCH (n:Module) RETURN n.name", {})["items"] == [{"n.name": "lib"}]
+
+
+def test_oversized_graph_cell_does_not_imply_absence(graph: sqlite3.Connection) -> None:
+    graph.execute("UPDATE code.code_file SET reason=?", ("é" * (2**21 + 1),))
+    result = query_graph(graph, "MATCH (f:File) RETURN f.reason", {})
+    assert result == {"items": [], "truncated": True, "reason": "graph_byte_budget"}
+    assert query_graph(graph, "MATCH (f:File) RETURN f.path", {})["items"] == [{"f.path": "lib.ts"}]
 
 
 def test_reused_file_binding_selects_the_same_relationships(graph: sqlite3.Connection) -> None:

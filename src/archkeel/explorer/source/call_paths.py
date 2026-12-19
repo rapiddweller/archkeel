@@ -225,16 +225,41 @@ def _steps(db: sqlite3.Connection, symbol: str, inbound: bool) -> Iterator[Row]:
         yield body
 
 
+def _call_limitations(raw: str | None) -> Row:
+    items = json.loads(raw) if raw is not None else []
+    if not isinstance(items, list):
+        raise ValueError("invalid call coverage limitations")
+    shown: list[Row] = []
+    remaining = 2048
+    for item in items:
+        entry = record_object(item)
+        if (
+            "part" not in entry
+            or not isinstance(entry["part"], str | None)
+            or not isinstance(entry.get("reason"), str)
+        ):
+            raise ValueError("invalid call coverage limitation")
+        remaining -= len(json.dumps(entry)) + 2
+        if remaining < 0:
+            break
+        shown.append(entry)
+    return {
+        "call_coverage_limitations": shown,
+        "call_coverage_limitations_total": len(items),
+        "call_coverage_limitations_truncated": len(shown) < len(items),
+    }
+
+
 def inventory(db: sqlite3.Connection, gaps: set[str]) -> Row:
     """State the observed limits directly from `code.code_coverage` and `main.coverage_part`."""
     cov_row = db.execute(
         "SELECT test_definitions, unlinked_calls, source_candidates, "
-        "statically_resolved_calls, call_coverage_partial "
+        "statically_resolved_calls, call_coverage_partial, call_coverage_limitations_json "
         "FROM code.code_coverage LIMIT 1"
     ).fetchone()
     if cov_row is None:
         raise ValueError("the snapshot has no observed source")
-    tests, unlinked, candidates, static_calls, call_partial = cov_row
+    tests, unlinked, candidates, static_calls, call_partial, limitations = cov_row
     # Base can omit calls that the Code scan requested. Only Code knows their coverage.
     part_count, missing_calls = db.execute(
         "WITH inventory AS (SELECT coalesce(part,'') AS scope, count(*) AS files, "
@@ -242,9 +267,6 @@ def inventory(db: sqlite3.Connection, gaps: set[str]) -> Row:
         "GROUP BY coalesce(part,'')) "
         "SELECT count(*), count(*) FILTER (WHERE i.files IS NULL OR i.measured < i.files) "
         "FROM main.coverage_part p LEFT JOIN inventory i ON i.scope=p.part"
-    ).fetchone()
-    summary = db.execute(
-        "SELECT complete, truncated FROM main.verification_summary LIMIT 1"
     ).fetchone()
     shown_gaps: list[Row] = []
     gap_count = 0
@@ -269,13 +291,7 @@ def inventory(db: sqlite3.Connection, gaps: set[str]) -> Row:
         if size <= remaining_bytes:
             shown_gaps.append(item)
             remaining_bytes -= size
-    if (
-        not part_count
-        or summary is None
-        or tuple(summary) != (1, 0)
-        or missing_calls
-        or call_partial
-    ):
+    if not part_count or missing_calls or call_partial:
         gaps.add("incomplete_or_unknown_inventory")
     if missing_calls:
         gaps.add("missing_call_inventory")
@@ -286,6 +302,7 @@ def inventory(db: sqlite3.Connection, gaps: set[str]) -> Row:
     if not tests:
         gaps.add("no_test_definitions_observed")
     return {
+        **_call_limitations(limitations),
         **(
             {"collection_gaps": shown_gaps, "collection_gaps_total": gap_count} if gap_count else {}
         ),

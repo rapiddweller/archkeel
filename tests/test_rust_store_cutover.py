@@ -482,3 +482,16 @@ def test_repository_comparison_refuses_a_head_change_during_comparison(
         lease.callback(analysis.close)
         with pytest.raises(ValueError, match="worktree changed during the comparison"):
             analysis.compare_graphs("repository", "", "", [], [], peer)
+
+
+def test_code_store_rejects_an_identity_without_scan_context(
+    tmp_path: Path, native_schemas: tuple[str, str]
+) -> None:
+    base = _minimal_store(tmp_path / "base.sqlite3", native_schemas[0])
+    code = _minimal_store(tmp_path / "code.sqlite3", native_schemas[1], layer="code")
+    with open_code_store(base, code) as db:
+        assert db.execute("SELECT evidence_key FROM code.snapshot_meta").fetchone()[0] == "a" * 64
+    with sqlite3.connect(base) as writer:
+        writer.execute("UPDATE snapshot_meta SET config_path=''")
+    with pytest.raises(ValueError, match="snapshot context"), open_code_store(base, code):
+        pass

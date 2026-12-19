@@ -87,11 +87,8 @@ pub(crate) fn build_code_tables(
     let explorers = array_objs(topology.get("explorer"));
     let lines = line_counts(&topology);
     let measures = measure_map(&topology)?;
-    let mut index = LocationIndex::with_base(
-        context.file_digests.clone(),
-        context.base_index.location_ids_by_ref.clone(),
-        context.base_index.max_file_id,
-    );
+    // A contract edit can replace Base without rebuilding Code.
+    let mut index = LocationIndex::new(context.file_digests.clone());
     let mut ctx = BuiltGraphContext {
         elements: Vec::new(),
         elem_meta: BTreeMap::new(),

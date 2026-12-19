@@ -182,6 +182,9 @@ def test_call_paths_keep_names_from_relation_columns(native_schemas, layer: str,
         (*names, json.dumps({"source_name": "stale", "target_name": "stale"})),
     )
     if layer == "code":
+        # Both stores have location 3. Only Code knows the site of this replacement.
+        db.execute("INSERT INTO code.source_file(file_id,path) VALUES (1,'other.py')")
+        db.execute("INSERT INTO code.location VALUES (3,'replacement',1,27,NULL,NULL)")
         db.execute("INSERT INTO code.code_relation SELECT * FROM relation WHERE id='test-run'")
         db.execute(
             "INSERT INTO code.code_relation_evidence SELECT * FROM relation_evidence "
@@ -193,7 +196,9 @@ def test_call_paths_keep_names_from_relation_columns(native_schemas, layer: str,
     (step,) = caller["calls"]
     assert (step["caller_name"], step["callee_name"]) == names
     assert (step["caller"], step["callee"], step["resolution"]) == ("test", "run", "resolved")
-    assert step["locations"]
+    (location,) = step["locations"]
+    expected = ("other.py", 27, "replacement") if layer == "code" else ("test.py", 3, "site")
+    assert (location["path"], location["line"], location["reference"]) == expected
     db.close()
 
 
@@ -327,18 +332,33 @@ def test_forward_budget_counts_parallel_edges(native_schemas, monkeypatch):
 
 def test_a_navigation_limitation_reaches_the_answer(native_schemas):
     db = _gap_snapshot(native_schemas, 4)
-    failed = "Rust navigation failed: the worker stopped (signal: 6)"
+    limits = [
+        {"part": "shell", "reason": "Rust navigation failed: the worker stopped (signal: 6)"},
+        {"part": None, "reason": "Rust standard library sources are missing"},
+    ]
     db.execute(
         "UPDATE code.code_coverage SET call_coverage_partial=1,call_coverage_limitations_json=?",
-        (json.dumps([failed]),),
+        (json.dumps(limits),),
     )
-    (stored,) = db.execute(
-        "SELECT call_coverage_limitations_json FROM code.code_coverage"
-    ).fetchone()
     answer = paths(db, changes=[ChangedLines("main.py", ((3, 3),))])
     db.close()
-    assert json.loads(stored) == [failed]
+    assert answer["coverage"]["call_coverage_limitations"] == limits
+    assert answer["coverage"]["call_coverage_limitations_total"] == 2
+    assert answer["coverage"]["call_coverage_limitations_truncated"] is False
     assert "partial_or_unknown_call_coverage" in answer["gaps"]
+
+
+def test_an_omitted_navigation_reason_still_counts(native_schemas):
+    db = _gap_snapshot(native_schemas, 4)
+    db.execute(
+        "UPDATE code.code_coverage SET call_coverage_partial=1,call_coverage_limitations_json=?",
+        (json.dumps([{"part": "shell", "reason": "x" * 4096}]),),
+    )
+    coverage = inventory(db, set())
+    db.close()
+    assert coverage["call_coverage_limitations"] == []
+    assert coverage["call_coverage_limitations_total"] == 1
+    assert coverage["call_coverage_limitations_truncated"] is True
 
 
 def test_call_inventory_uses_code_measurements_per_part(native_schemas):
@@ -348,12 +368,21 @@ def test_call_inventory_uses_code_measurements_per_part(native_schemas):
         "INSERT INTO code.code_file(path,part,status,calls) VALUES ('main.py','shell','indexed',0)"
     )
     db.execute("INSERT INTO code.code_file(path,part,status) VALUES ('doc','shell','excluded')")
+    db.execute(
+        "INSERT INTO verification_summary(kind,mode,status,exit_code,rules_violated,"
+        "unknown_rules,findings_count,gaps_count,count_pass,count_fail,count_unknown,"
+        "count_conditional_pass,complete,truncated) "
+        "VALUES ('verification','current','pass',0,0,0,0,0,0,0,0,0,1,0)"
+    )
     gaps: set[str] = set()
     assert inventory(db, gaps)["parts"] == 1
-    assert "missing_call_inventory" not in gaps
+    assert not gaps
+    db.execute("UPDATE verification_summary SET complete=0,truncated=1")
+    inventory(db, gaps)
+    assert not gaps
     db.execute("INSERT INTO code.code_file(path,part,status) VALUES ('other.py','shell','partial')")
     inventory(db, gaps)
-    assert "missing_call_inventory" in gaps
+    assert gaps == {"missing_call_inventory", "incomplete_or_unknown_inventory"}
     db.close()
 
 

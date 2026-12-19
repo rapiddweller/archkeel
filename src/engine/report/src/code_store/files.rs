@@ -8,6 +8,7 @@ use std::collections::BTreeSet;
 
 use archkeel_facts::envelope::CollectionState;
 use archkeel_store::{CodeCoverageRow, CodeFileRow};
+use serde::Serialize;
 
 use super::types::{CodePartInput, CodeStoreContext, PartInventoryCounts};
 use crate::base_store::location_index::{compact_json, is_sha256_hex};
@@ -134,6 +135,12 @@ fn classify_part_file(
     }
 }
 
+#[derive(Serialize)]
+struct CallLimitation<'a> {
+    part: Option<&'a str>,
+    reason: &'a str,
+}
+
 pub(crate) fn build_code_coverage(
     code_parts: &[CodePartInput<'_>],
     counts: &PartInventoryCounts,
@@ -147,7 +154,12 @@ pub(crate) fn build_code_coverage(
     let mut limitations = Vec::new();
     for part in code_parts {
         if let Some(facts) = part.facts {
-            limitations.extend(facts.coverage.source_call_limitations.iter().cloned());
+            for reason in &facts.coverage.source_call_limitations {
+                limitations.push(CallLimitation {
+                    part: part.scope(),
+                    reason,
+                });
+            }
         }
     }
     let limitations_json = (!limitations.is_empty())
