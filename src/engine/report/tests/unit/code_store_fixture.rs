@@ -271,9 +271,47 @@ fn set_symbol_body_metadata(facts: &mut Facts) {
 }
 
 pub(super) fn build_code_delta_fixture() -> (Facts, ExplorerPart) {
+    build_code_delta_fixture_with_imports(&[])
+}
+
+pub(super) fn build_code_delta_fixture_with_inferred_receiver() -> (Facts, ExplorerPart) {
+    let rec = imp_rec(
+        "IMP-3333333333333333",
+        "EVD-bbbbbbbbbbbbbbbb",
+        "tests.main_test",
+        "tests",
+        "app.dep",
+    );
+    let (facts, mut explorer) = build_code_delta_fixture_with_imports(&[rec]);
+    if let Some(imports) = explorer.imports.as_mut() {
+        for imp in imports {
+            if imp.id.as_str() == "IMP-3333333333333333" {
+                imp.inferred_receiver = true;
+            }
+        }
+    }
+    (facts, explorer)
+}
+
+fn build_code_delta_fixture_with_imports(extra_imports: &[Value]) -> (Facts, ExplorerPart) {
     let mut facts_val = base_template_json();
     populate_fixture_files_and_evidence(&mut facts_val);
     populate_fixture_sections(&mut facts_val);
+    if !extra_imports.is_empty() {
+        if let Some(arr) = facts_val["sections"][2]["records"].as_array_mut() {
+            arr.extend(extra_imports.iter().cloned());
+        }
+        if let Some(arr) = facts_val["imports"].as_array_mut() {
+            arr.push(json!({
+                "import_id": "IMP-3333333333333333",
+                "kind": "local",
+                "module": "app.dep",
+                "file": "src/dep.ts",
+                "runtime_file": "src/dep.ts",
+                "declaration_file": null
+            }));
+        }
+    }
     facts_val["direct_calls"] = json!([
         [
             "TSCALL-2222222222222222",

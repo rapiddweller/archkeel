@@ -72,7 +72,7 @@ pub(crate) fn project_code_relations(
 
     project_calls_delta(exp_maps, links_by_part, &mut state)?;
     project_source_calls_delta(topo_stub, &mut state)?;
-    let (import_targets, partial_modules, mut complete_parts) =
+    let (import_targets, partial_modules, complete_parts) =
         project_imports_delta(code_parts, exp_maps, &mut state)?;
     update_import_targets(
         topo_stub,
@@ -81,7 +81,6 @@ pub(crate) fn project_code_relations(
         &partial_modules,
         &complete_parts,
     )?;
-    complete_parts.clear();
 
     Ok((
         state.relations,
@@ -290,19 +289,25 @@ fn project_imports_delta(
                 &state.ctx.module_fact_ids,
             )?;
 
-            match (source.as_deref(), target.as_deref(), res.as_deref()) {
-                (None, _, _) => {
+            match (
+                relation_kind,
+                source.as_deref(),
+                target.as_deref(),
+                res.as_deref(),
+            ) {
+                ("import_site", None, _, _) => {
                     complete_parts.remove(&scope);
                 }
-                (Some(s), Some(t), Some("local" | "builtin" | "external")) => {
+                ("import_site", Some(s), Some(t), Some("local" | "builtin" | "external")) => {
                     import_targets
                         .entry(s.to_owned())
                         .or_default()
                         .insert(t.to_owned());
                 }
-                (Some(s), _, _) => {
+                ("import_site", Some(s), _, _) => {
                     partial_modules.insert(s.to_owned());
                 }
+                _ => {}
             }
 
             if let Some(ev_path) = first_row_evidence_path(&row) {

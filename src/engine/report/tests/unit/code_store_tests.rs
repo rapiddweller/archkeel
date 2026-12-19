@@ -11,7 +11,9 @@ use super::*;
 
 #[path = "code_store_fixture.rs"]
 mod code_store_fixture;
-use code_store_fixture::build_code_delta_fixture;
+use code_store_fixture::{
+    build_code_delta_fixture, build_code_delta_fixture_with_inferred_receiver,
+};
 
 #[test]
 fn collect_definition_body_spans_uses_body_end_line_and_skips_non_hex() {
@@ -214,4 +216,110 @@ fn prepare_code_store_enforces_three_delta_classes_and_disjoint_fks() {
     assert_delta_elements_and_relations(&tables);
     assert_body_stripping_and_fks(&tables, &base_delta);
     assert_files_gaps_and_coverage(&tables);
+}
+
+#[test]
+fn colliding_call_id_across_parts_stays_ambiguous_and_is_not_upgraded() {
+    let (facts_a, mut explorer_a) = build_code_delta_fixture();
+    let (facts_b, mut explorer_b) = build_code_delta_fixture();
+    explorer_a.set_part("part_a".to_owned());
+    explorer_b.set_part("part_b".to_owned());
+
+    let ctx = CodeStoreContext {
+        file_digests: &BTreeMap::new(),
+        body_digests: &BTreeMap::new(),
+        base_delta: &BaseDeltaRefs::default(),
+        project_gaps: &[],
+    };
+    let tables = prepare_code_store(
+        &[
+            CodePartInput {
+                part_id: Some("part_a"),
+                explorer: &explorer_a,
+                facts: Some(&facts_a),
+                project_gap: None,
+            },
+            CodePartInput {
+                part_id: Some("part_b"),
+                explorer: &explorer_b,
+                facts: Some(&facts_b),
+                project_gap: None,
+            },
+        ],
+        &ctx,
+    )
+    .expect("prepare_code_store");
+
+    let nav = tables
+        .code_navigation
+        .iter()
+        .find(|n| n.call_id == "TSCALL-1111111111111111")
+        .expect("colliding navigation row");
+    assert_eq!(nav.trust, "ambiguous");
+
+    let call_rels: Vec<_> = tables
+        .code_relation
+        .iter()
+        .filter(|r| r.fact_id.as_deref() == Some("TSCALL-1111111111111111"))
+        .collect();
+    assert_eq!(call_rels.len(), 2);
+    for rel in call_rels {
+        assert_eq!(rel.resolution.as_deref(), Some("partially_resolved"));
+        assert_eq!(rel.target, None);
+    }
+}
+
+#[test]
+fn inferred_receiver_does_not_inflate_import_targets_or_partial_bounds() {
+    let (base_facts, base_explorer) = build_code_delta_fixture();
+    let (rx_facts, rx_explorer) = build_code_delta_fixture_with_inferred_receiver();
+    let empty_base = BaseDeltaRefs::default();
+    let ctx = CodeStoreContext {
+        file_digests: &BTreeMap::new(),
+        body_digests: &BTreeMap::new(),
+        base_delta: &empty_base,
+        project_gaps: &[],
+    };
+
+    let base_tables = prepare_code_store(
+        &[CodePartInput {
+            part_id: None,
+            explorer: &base_explorer,
+            facts: Some(&base_facts),
+            project_gap: None,
+        }],
+        &ctx,
+    )
+    .expect("baseline code store");
+    let rx_tables = prepare_code_store(
+        &[CodePartInput {
+            part_id: None,
+            explorer: &rx_explorer,
+            facts: Some(&rx_facts),
+            project_gap: None,
+        }],
+        &ctx,
+    )
+    .expect("inferred receiver code store");
+
+    assert!(rx_tables
+        .code_relation
+        .iter()
+        .any(|r| r.kind == "inferred_receiver"
+            && r.fact_id.as_deref() == Some("IMP-3333333333333333")));
+
+    let import_targets_of = |tables: &crate::code_store::CodeTables| -> Value {
+        let elem = tables
+            .code_element
+            .iter()
+            .find(|e| e.id == "module:tests.main_test")
+            .expect("tests.main_test module");
+        let body: Map<String, Value> = serde_json::from_str(&elem.body).expect("module body");
+        body.get("import_targets").cloned().expect("import_targets")
+    };
+
+    assert_eq!(
+        import_targets_of(&rx_tables),
+        import_targets_of(&base_tables)
+    );
 }

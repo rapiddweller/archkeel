@@ -314,7 +314,7 @@ pub(crate) struct Import {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(with = "String")]
     binding: Option<String>,
-    inferred_receiver: bool,
+    pub(crate) inferred_receiver: bool,
     resolution: &'static str,
     reason: Option<String>,
     pub(crate) evidence_ids: Vec<EvidenceId>,

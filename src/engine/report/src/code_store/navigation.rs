@@ -44,6 +44,15 @@ pub(crate) fn build_navigation_and_gaps(
         links_by_part.push(links);
     }
 
+    let ambiguous_call_ids: BTreeSet<String> = nav_by_call_id
+        .iter()
+        .filter(|(_, row)| row.trust == "ambiguous")
+        .map(|(call_id, _)| call_id.clone())
+        .collect();
+    for links in &mut links_by_part {
+        links.retain(|call_id, _| !ambiguous_call_ids.contains(call_id));
+    }
+
     let (code_file_gap, gapped_paths) = collect_file_gaps(code_parts, standalone_gaps, &locations)?;
 
     Ok(NavigationAndGaps {
