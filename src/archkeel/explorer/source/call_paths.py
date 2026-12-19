@@ -169,7 +169,7 @@ def _test_candidates(db: sqlite3.Connection, starts: list[str], focused: bool) -
         for target, resolution in db.execute(
             f"WITH {call_evidence.ALL_RELATIONS_CTE} "
             "SELECT target, resolution FROM all_rel "
-            "WHERE source=? AND kind='call' LIMIT ?",
+            "WHERE source_key=? AND source IS NOT NULL AND kind='call' LIMIT ?",
             (pending.popleft(), remaining),
         ):
             remaining -= 1
@@ -182,7 +182,8 @@ def _test_candidates(db: sqlite3.Connection, starts: list[str], focused: bool) -
 
 
 def _steps(db: sqlite3.Connection, symbol: str, inbound: bool) -> Iterator[Row]:
-    column = "target" if inbound else "source"
+    # Keep the outbound comparison on the indexed key, before caller normalization.
+    column = "target" if inbound else "source_key"
     statement = (
         f"WITH {call_evidence.ALL_RELATIONS_CTE} "
         "SELECT id, source, target, kind, part, resolution, fact_id, "
@@ -206,7 +207,7 @@ def _steps(db: sqlite3.Connection, symbol: str, inbound: bool) -> Iterator[Row]:
         body = record_object(json.loads(raw)) if raw else {}
         body.update(
             id=str(rel_id),
-            source=str(source),
+            source=source,
             kind=str(kind),
             source_name=source_name,
             target_name=target_name,
@@ -345,6 +346,9 @@ def paths(
                         gaps.add(_PATH_BUDGET)
                         break
                     if via and not trail and edge["id"] not in via:
+                        continue
+                    if edge["source"] is None:
+                        gaps.add("missing_caller")
                         continue
                     key = edge.get("source" if inbound else "target")
                     if not isinstance(key, str) or edge.get("resolution") not in (

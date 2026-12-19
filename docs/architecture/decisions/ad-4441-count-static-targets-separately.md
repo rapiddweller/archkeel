@@ -15,3 +15,22 @@ Keep incomplete coverage visible. No link changes a verdict.
 The Code store carries the count in format 29. MCP returns it in coverage.
 Keep the existing resolution, binding and reason for each call. Normal scans
 do not request compiler facts. Only the explicit operation can request them.
+
+## Count the declaration independently of the caller
+
+Format 30 invalidates snapshots that lost a verified navigation target when
+the caller was absent. Count a written site once per part. Require a unique
+indexed declaration and retain the evidence that supports it. A module can
+locate a site but cannot act as the calling function. Return a null caller
+and report `missing_caller` on an incomplete path. Keep a second call on
+the same line if its fact ID differs.
+
+The Rust collector records private implementation bodies as callers under
+[AD-351](ad-351-the-rust-collector-reports-definitions-and-never-invents-one.md).
+They cannot supply either endpoint of a compiler witness. A trait method
+declaration still says nothing about runtime dispatch. An unverified or
+ambiguous navigation candidate supplies no target.
+
+The Code projection tests cover a missing caller and conflicting part IDs.
+The path tests cover a module with a location and no callable. The collector
+tests cover generic implementations, nested closures and compiler witnesses.

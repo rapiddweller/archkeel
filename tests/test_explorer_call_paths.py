@@ -159,6 +159,20 @@ def _call_db(schemas):
     return db
 
 
+@pytest.mark.parametrize("module", ["module:app", 'module@["shell","app"]'])
+def test_module_context_is_not_a_caller(native_schemas, module: str) -> None:
+    db = _cycles(native_schemas, [("shell", "test", "run")])
+    db.execute(
+        "INSERT INTO element(id,name,kind,parent,part,source_loc_id,body) "
+        "VALUES (?, 'app', 'module', 'project', 'shell', 1, '{}')",
+        (module,),
+    )
+    _call(db, "without-caller", module, "run", 2, candidate=True)
+    result = paths(db, symbol="run", inbound=True, depth=1)
+    assert "missing_caller" in result["gaps"]
+    assert [row["symbol"]["id"] for row in result["items"] if row["calls"]] == ["test"]
+
+
 @pytest.mark.parametrize("layer", ["base", "code"])
 @pytest.mark.parametrize("names", [("app.test", "app.run"), (None, None)])
 def test_call_paths_keep_names_from_relation_columns(native_schemas, layer: str, names) -> None:

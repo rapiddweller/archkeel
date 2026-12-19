@@ -37,7 +37,7 @@ impl From<&FileFact> for ObservedFile {
 
 #[derive(Serialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-pub(super) enum FileReference {
+pub(crate) enum FileReference {
     Observed { id: FactId },
     NotObserved,
     Ambiguous,

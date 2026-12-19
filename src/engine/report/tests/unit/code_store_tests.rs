@@ -220,6 +220,91 @@ fn prepare_code_store_enforces_three_delta_classes_and_disjoint_fks() {
 }
 
 #[test]
+fn navigation_target_survives_without_a_caller_definition() {
+    let (mut facts, _) = build_code_delta_fixture();
+    for section in &mut facts.sections {
+        if let archkeel_facts::Section::Calls(rows) = section {
+            if let archkeel_facts::CallFact::Calls(call) = &mut rows[0].data {
+                call.source_definition_id = archkeel_facts::nullable::Nullable::Absent;
+            }
+        }
+    }
+    let explorer = crate::explorer::explorer_parts(Some((&facts, true)), true, None, None)
+        .pop()
+        .unwrap();
+    let key = "relation:call:TSCALL-1111111111111111";
+    let base_index = BaseIndex {
+        relation_ids: BTreeSet::from([key.to_owned()]),
+        ..BaseIndex::default()
+    };
+    let tables = prepare_code_store(
+        &[CodePartInput {
+            part_id: None,
+            explorer: &explorer,
+            facts: Some(&facts),
+            project_gap: None,
+        }],
+        &CodeStoreContext {
+            file_digests: &BTreeMap::new(),
+            body_digests: &BTreeMap::new(),
+            base_index: &base_index,
+            project_gaps: &[],
+        },
+    )
+    .expect("project callerless site");
+    let coverage = tables.code_coverage.unwrap();
+    assert_eq!(coverage.statically_resolved_calls, 3);
+    assert_eq!(coverage.source_candidates, 1);
+    assert_eq!(tables.code_superseded_relation, [key]);
+    let call = tables.code_relation.iter().find(|r| r.id == key).unwrap();
+    assert_eq!(call.source, "module:app.main");
+    assert_eq!(
+        call.target.as_deref(),
+        Some("definition:TSDEF-2222222222222222")
+    );
+}
+
+#[test]
+fn missing_candidate_declaration_keeps_only_the_written_call_evidence() {
+    let (facts, mut explorer) = build_code_delta_fixture();
+    let missing = "TSDEF-ffffffffffffffff";
+    explorer.source_call_candidates[0].declaration_id = archkeel_facts::ids::FactId::new(missing);
+    let tables = prepare_code_store(
+        &[CodePartInput {
+            part_id: None,
+            explorer: &explorer,
+            facts: Some(&facts),
+            project_gap: None,
+        }],
+        &CodeStoreContext {
+            file_digests: &BTreeMap::new(),
+            body_digests: &BTreeMap::new(),
+            base_index: &BaseIndex::default(),
+            project_gaps: &[],
+        },
+    )
+    .unwrap();
+    let key = "relation:call:TSCALL-1111111111111111";
+    let call = tables.code_relation.iter().find(|r| r.id == key).unwrap();
+    assert!(call.target.is_none());
+    let body: Value = serde_json::from_str(&call.body).unwrap();
+    assert!(body["target_definition_id"].is_null());
+    assert!(body.get("binding").is_none());
+    assert!(tables
+        .code_navigation
+        .iter()
+        .any(|r| r.declaration_id == missing));
+    assert_eq!(tables.code_coverage.unwrap().statically_resolved_calls, 2);
+    let evidence: Vec<_> = tables
+        .code_relation_evidence
+        .iter()
+        .filter(|row| row.relation_id == key)
+        .map(|row| row.evidence_id.as_deref())
+        .collect();
+    assert_eq!(evidence, [Some("EVD-7777777777777777")]);
+}
+
+#[test]
 fn colliding_call_id_across_parts_stays_ambiguous_and_is_not_upgraded() {
     let (facts_a, mut explorer_a) = build_code_delta_fixture();
     let (facts_b, mut explorer_b) = build_code_delta_fixture();

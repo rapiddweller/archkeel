@@ -194,6 +194,8 @@ fn serialize_explorers(
             Value::Object(m) => m,
             _ => return Err("explorer part did not serialize to a JSON object".to_owned()),
         };
+        // Calls are projected from the typed part. Do not copy them into the topology.
+        obj.remove("calls");
         if let Some(pid) = part.part_id {
             obj.insert("part".to_owned(), Value::String(pid.to_owned()));
         }

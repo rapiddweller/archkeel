@@ -10,7 +10,7 @@ use archkeel_facts::envelope::CollectionState;
 use archkeel_store::{RelationEvidenceRow, RelationKind, RelationResolution, RelationRow};
 use serde_json::{Map, Value};
 
-use super::call_upgrade::{fact_locations, project_code_call};
+use super::call_upgrade::{fact_locations, project_code_call, NavigationContext};
 use super::navigation::UpgradedCallLink;
 use super::types::{CodePartInput, CodeStoreContext, PartInventoryCounts};
 use crate::base_store::location_index::{array_objs, opt_text, LocationIndex};
@@ -71,7 +71,7 @@ pub(crate) fn project_code_relations(
         declarations: BTreeMap::new(),
     };
 
-    project_calls_delta(exp_maps, links_by_part, &mut state)?;
+    project_calls_delta(code_parts, links_by_part, &mut state)?;
     project_source_calls_delta(topo_stub, &mut state)?;
     let imports = project_imports_delta(code_parts, exp_maps, &mut state)?;
     imports.apply(topo_stub, state.ctx)?;
@@ -84,30 +84,31 @@ pub(crate) fn project_code_relations(
 }
 
 fn project_calls_delta(
-    exp_maps: &[Map<String, Value>],
+    parts: &[CodePartInput<'_>],
     links_by_part: &[BTreeMap<String, UpgradedCallLink>],
     state: &mut CodeRelationState<'_>,
 ) -> Result<(), String> {
-    for (part_idx, part_obj) in exp_maps.iter().enumerate() {
-        let scope = opt_text(part_obj.get("part"));
-        let is_ts = part_obj.get("language").and_then(Value::as_str) == Some("typescript");
-        let links = &links_by_part[part_idx];
-        for call in array_objs(part_obj.get("calls")) {
-            let (row, upgraded) = project_code_call(
-                call,
-                scope.as_deref(),
-                is_ts,
+    for (part, links) in parts.iter().zip(links_by_part) {
+        let scope = part
+            .part_id
+            .map(str::to_owned)
+            .or_else(|| part.explorer.part.clone());
+        for call in part.explorer.calls.iter().flatten() {
+            let navigation = NavigationContext {
+                scope: scope.as_deref(),
                 links,
-                state.locations,
-                state.ctx,
-            )?;
-            let source = opt_text(row.get("source"));
-            let target = opt_text(row.get("target"));
-            let res = opt_text(row.get("resolution"))
-                .as_deref()
-                .map(RelationResolution::try_from)
-                .transpose()
-                .map_err(|error| error.to_string())?;
+                graph: state.ctx,
+                locations: state.locations,
+                typescript: part.explorer.language == "typescript",
+            };
+            let projected = project_code_call(call, &navigation).map_err(|e| e.to_string())?;
+            let source = projected
+                .relation_source(&navigation)
+                .map_err(|e| e.to_string())?;
+            let row = projected.relation_body(&navigation);
+            let upgraded = projected.upgraded();
+            let res = Some(projected.resolution);
+            let target = projected.target;
             let key = compute_relation_key(
                 SectionKind::Call,
                 &row,
@@ -117,6 +118,9 @@ fn project_calls_delta(
                 &mut state.declarations,
             )?;
 
+            if !state.seen_rel_ids.insert(key.clone()) {
+                return Err(format!("duplicate written call {key}"));
+            }
             record_call_counts(&row, scope.as_ref(), target.is_some(), res, state.counts);
 
             let in_base = state.context.base_index.relation_ids.contains(&key);
@@ -127,7 +131,7 @@ fn project_calls_delta(
                         .base_index
                         .resolved_relation_ids
                         .contains(&key));
-            if !emit || !state.seen_rel_ids.insert(key.clone()) {
+            if !emit {
                 continue;
             }
             if in_base {

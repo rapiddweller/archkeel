@@ -31,15 +31,18 @@ ALL_ELEMENTS_CTE = (
     "LEFT JOIN main.source_file bf ON bf.file_id=b.file_id)"
 )
 
-ALL_RELATIONS_CTE = (
-    "all_rel AS ("
-    "SELECT r.id, r.source, r.target, r.kind, r.part, r.resolution, r.fact_id, "
+# A module locates an unowned call. Only a callable can start a path.
+_RELATION_COLUMNS = (
+    "SELECT r.id, r.source AS source_key, CASE WHEN r.kind='call' AND "
+    "(r.source='' OR r.source GLOB 'module[:@]*') THEN NULL ELSE r.source END AS source, "
+    "r.target, r.kind, r.part, r.resolution, r.fact_id, "
     "r.edge_id, r.loc_id, r.count, r.evidence_count, r.source_name, r.target_name, r.body "
+)
+ALL_RELATIONS_CTE = (
+    f"all_rel AS ({_RELATION_COLUMNS}"
     "FROM main.relation r "
     "WHERE NOT EXISTS (SELECT 1 FROM code.code_superseded_relation s WHERE s.id=r.id) "
-    "UNION ALL "
-    "SELECT r.id, r.source, r.target, r.kind, r.part, r.resolution, r.fact_id, "
-    "r.edge_id, r.loc_id, r.count, r.evidence_count, r.source_name, r.target_name, r.body "
+    f"UNION ALL {_RELATION_COLUMNS}"
     "FROM code.code_relation r)"
 )
 
