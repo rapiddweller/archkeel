@@ -410,7 +410,12 @@ def test_component_uses_its_own_card_to_reach_files_and_declarations(
         owner = """document.querySelector('[data-id="component:shop"] .ak-card-open')"""
         page.wait(f"!!{owner}")
         page.evaluate(f"{owner}.click()")
-        page.wait("document.querySelectorAll('.react-flow__edge').length === 2", timeout=8)
+        # Both maps have the same edges. Only Shop shows Catalog as an openable child.
+        child = """document.querySelector('[data-id="component:catalog"] .ak-card-open')"""
+        page.wait(
+            f"{child} && {owner} && document.querySelectorAll('.react-flow__edge').length === 2",
+            timeout=8,
+        )
         assert page.evaluate(
             "[...document.querySelectorAll('.react-flow__node')]"
             ".filter(n => n.querySelector('.ak-wb-card[data-kind=component]'))"
