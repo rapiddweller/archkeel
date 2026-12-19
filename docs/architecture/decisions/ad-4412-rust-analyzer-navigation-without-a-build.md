@@ -155,6 +155,10 @@ links the `cfg(test)` variant of `now()`, because its graph enables `cfg(test)`.
 
 ## Tests
 
+- Use the atomic widths of the ArchKeel binary target for `target_has_atomic`.
+  Without the pointer flag, navigation can select an inactive local fallback
+  for `AtomicUsize::new`. The collector test checks the selected declaration
+  without running a compiler on the project.
 - `collection/collectors/rust/tests/unit/analyzer_tests.rs`: links across crates and modules,
   a `dyn` call to the trait declaration, no candidate without selection, each outcome reason,
   definition and call evidence, two runs give the same candidates, and the pin of the producer.

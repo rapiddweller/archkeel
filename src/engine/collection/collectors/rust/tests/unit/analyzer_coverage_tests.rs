@@ -134,6 +134,38 @@ fn a_nonliteral_include_limits_navigation() {
 }
 
 #[test]
+fn navigation_selects_the_hosts_pointer_atomic_implementation() {
+    let files = [
+        (
+            "crates/Cargo.toml",
+            "[package]\nname = \"app\"\nversion = \"0.1.0\"\n",
+        ),
+        (
+            "crates/src/lib.rs",
+            r#"
+#[cfg(target_has_atomic = "ptr")]
+use atomic as selected;
+#[cfg(not(target_has_atomic = "ptr"))]
+use fallback as selected;
+fn atomic() {}
+fn fallback() {}
+fn run() { selected(); }
+"#,
+        ),
+    ];
+    let code = index(&files, NO_SYSROOT);
+    let expected = if cfg!(target_has_atomic = "ptr") {
+        "atomic"
+    } else {
+        "fallback"
+    };
+    let calls = names(&code);
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].0, "selected");
+    assert_eq!(calls[0].1.rsplit('.').next(), Some(expected));
+}
+
+#[test]
 fn trait_implementation_bodies_and_nested_closures_have_distinct_code_callers() {
     let source = r#"
 trait Work { fn run(&self); }

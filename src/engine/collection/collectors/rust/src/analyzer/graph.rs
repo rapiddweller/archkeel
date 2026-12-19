@@ -383,6 +383,23 @@ fn host_cfg() -> CfgOptions {
     let family = if cfg!(windows) { "windows" } else { "unix" };
     cfg.insert_atom(Symbol::intern(family));
     cfg.insert_atom(Symbol::intern("debug_assertions"));
+    // Missing target capabilities activate fallback definitions in the project.
+    for width in [
+        #[cfg(target_has_atomic = "8")]
+        "8",
+        #[cfg(target_has_atomic = "16")]
+        "16",
+        #[cfg(target_has_atomic = "32")]
+        "32",
+        #[cfg(target_has_atomic = "64")]
+        "64",
+        #[cfg(target_has_atomic = "128")]
+        "128",
+        #[cfg(target_has_atomic = "ptr")]
+        "ptr",
+    ] {
+        cfg.insert_key_value(Symbol::intern("target_has_atomic"), Symbol::intern(width));
+    }
     for (key, value) in [
         ("target_family", family),
         ("target_os", std::env::consts::OS),
