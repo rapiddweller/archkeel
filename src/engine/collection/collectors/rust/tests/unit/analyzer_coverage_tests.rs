@@ -134,7 +134,7 @@ fn a_nonliteral_include_limits_navigation() {
 }
 
 #[test]
-fn navigation_selects_the_hosts_pointer_atomic_implementation() {
+fn navigation_selects_the_hosts_atomic_implementations() {
     let files = [
         (
             "crates/Cargo.toml",
@@ -147,22 +147,31 @@ fn navigation_selects_the_hosts_pointer_atomic_implementation() {
 use atomic as selected;
 #[cfg(not(target_has_atomic = "ptr"))]
 use fallback as selected;
+#[cfg(target_has_atomic = "128")]
+use atomic as wide;
+#[cfg(not(target_has_atomic = "128"))]
+use fallback as wide;
 fn atomic() {}
 fn fallback() {}
-fn run() { selected(); }
+fn run() { selected(); wide(); }
 "#,
         ),
     ];
     let code = index(&files, NO_SYSROOT);
-    let expected = if cfg!(target_has_atomic = "ptr") {
-        "atomic"
-    } else {
-        "fallback"
-    };
     let calls = names(&code);
-    assert_eq!(calls.len(), 1);
-    assert_eq!(calls[0].0, "selected");
-    assert_eq!(calls[0].1.rsplit('.').next(), Some(expected));
+    assert_eq!(calls.len(), 2);
+    for (name, available) in [
+        ("selected", cfg!(target_has_atomic = "ptr")),
+        ("wide", cfg!(target_has_atomic = "128")),
+    ] {
+        let expected = if available { "atomic" } else { "fallback" };
+        assert!(
+            calls.iter().any(|(site, target)| {
+                site == name && target.rsplit('.').next() == Some(expected)
+            }),
+            "{calls:?}"
+        );
+    }
 }
 
 #[test]

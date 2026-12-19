@@ -384,20 +384,7 @@ fn host_cfg() -> CfgOptions {
     cfg.insert_atom(Symbol::intern(family));
     cfg.insert_atom(Symbol::intern("debug_assertions"));
     // Missing target capabilities activate fallback definitions in the project.
-    for width in [
-        #[cfg(target_has_atomic = "8")]
-        "8",
-        #[cfg(target_has_atomic = "16")]
-        "16",
-        #[cfg(target_has_atomic = "32")]
-        "32",
-        #[cfg(target_has_atomic = "64")]
-        "64",
-        #[cfg(target_has_atomic = "128")]
-        "128",
-        #[cfg(target_has_atomic = "ptr")]
-        "ptr",
-    ] {
+    for width in env!("ARCHKEEL_TARGET_HAS_ATOMIC").split_terminator(',') {
         cfg.insert_key_value(Symbol::intern("target_has_atomic"), Symbol::intern(width));
     }
     for (key, value) in [
