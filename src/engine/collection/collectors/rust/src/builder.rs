@@ -16,10 +16,10 @@ use archkeel_facts::nested::CallOperation;
 use archkeel_facts::vocab::{Area, EvidenceClass};
 use archkeel_facts::{GapFact, ImportFact, Record, SymbolFact};
 
-use crate::crates::Problem;
 use crate::modules::Edge;
 use crate::scan::{Reference, Site};
 use crate::tree::Module;
+use crate::workspace::Problem;
 
 #[path = "builder_gap_record.rs"]
 mod gap_record;

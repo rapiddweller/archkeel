@@ -20,9 +20,10 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use crate::cargo_metadata::CargoMetadata;
 use crate::rustc_facts_analysis_cache as analysis_cache;
 use crate::rustc_facts_cache as cache;
-use crate::rustc_facts_command::{sealed, WorkspaceMetadata};
+use crate::rustc_facts_command::sealed;
 use crate::rustc_facts_job::Job;
 use crate::rustc_facts_members::{configs, flags, members, set_driver_vars, Members};
 
@@ -170,7 +171,7 @@ impl FactsTools {
         cache: &Path,
     ) -> Result<CompilerReceipts, Unavailable> {
         let published = cache::receipt_dir(cache).map_err(Unavailable::Cache)?;
-        let mut metadata = WorkspaceMetadata::new(&self.rustup, channel());
+        let mut metadata = CargoMetadata::for_rustup(&self.rustup, channel());
         let (receipts, failure) = produce_for_scan(
             self,
             scan_root,
@@ -180,10 +181,7 @@ impl FactsTools {
             (Some(false), false),
             &mut metadata,
         )?;
-        match failure {
-            Some(cause) => Err(cause),
-            None => Ok(receipts),
-        }
+        failure.map_or(Ok(receipts), Err)
     }
 }
 
@@ -395,7 +393,7 @@ pub(super) fn produce_for_scan(
     cache: &Path,
     published: &Path,
     (written_excludes_tests, navigation): (Option<bool>, bool),
-    metadata: &mut WorkspaceMetadata<'_>,
+    metadata: &mut CargoMetadata,
 ) -> Result<(CompilerReceipts, Option<Unavailable>), Unavailable> {
     // Analysis without written sites is a verification, not a code index.
     let excludes_tests = written_excludes_tests.unwrap_or(true);
@@ -422,7 +420,7 @@ pub(super) fn produce_for_scan(
         .map_err(|_| Unavailable::CargoCheckFailed(Config::Default))?;
     let lock_sha256 = sha256_hex(&lock);
     let answer = metadata
-        .read(manifest)
+        .read_bytes(manifest)
         .map_err(|_| Unavailable::MetadataFailed)?;
     let members = members(answer, scan_root, excludes_tests)?;
     // Bind cached units and crate IDs to the current lock and member set.

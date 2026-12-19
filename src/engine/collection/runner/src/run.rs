@@ -155,8 +155,14 @@ const STACK_BYTES: usize = 256 << 20;
 /// The typed reply of the request bytes, validated by Admission, or why there is none.
 #[cfg(test)]
 pub(crate) fn collect(profile: Profile, request: &[u8]) -> Result<Ingested, Refusal> {
-    let request: Request =
+    let mut request: Request =
         serde_json::from_slice(request).map_err(|why| refused("request", why.to_string()))?;
+    if let archkeel_facts::request::Resolver::Rust(ref mut settings) = request.resolver {
+        if let Ok(repo_root) = crate::repository::Root::of(&request.source.root) {
+            let mut cargo = crate::cargo_metadata::CargoMetadata::new();
+            settings.cargo_metadata = cargo.snapshot_for_roots(&repo_root, &request.scope.roots);
+        }
+    }
     let root = request.source.root.clone();
     let exclude_tests = request.scope.exclude_test_sources.unwrap_or(false);
     Prepared::new(request)
@@ -227,7 +233,13 @@ pub(crate) fn isolated<T: Send>(work: impl FnOnce() -> T + Send) -> Result<T, Re
 /// The typed reply without Admission, for the comparison with the bytes of the binary.
 #[cfg(test)]
 pub(crate) fn reply_of(profile: Profile, request: &[u8]) -> Result<Reply, String> {
-    let request = serde_json::from_slice(request).map_err(|why| why.to_string())?;
+    let mut request: Request = serde_json::from_slice(request).map_err(|why| why.to_string())?;
+    if let archkeel_facts::request::Resolver::Rust(ref mut settings) = request.resolver {
+        if let Ok(repo_root) = crate::repository::Root::of(&request.source.root) {
+            let mut cargo = crate::cargo_metadata::CargoMetadata::new();
+            settings.cargo_metadata = cargo.snapshot_for_roots(&repo_root, &request.scope.roots);
+        }
+    }
     isolated(move || crate::producer::Ready::default().raw(profile, request, false))
         .map_err(|why| why.to_string())?
         .map(|(reply, _, _)| reply)

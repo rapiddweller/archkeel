@@ -35,6 +35,7 @@ archkeel-rust-collector = { path = "../collectors/rust" }
 archkeel-typescript-collector = { path = "../collectors/typescript" }
 serde.workspace = true
 serde_json.workspace = true
+tempfile.workspace = true
 toml.workspace = true
 
 [target.'cfg(unix)'.dependencies]

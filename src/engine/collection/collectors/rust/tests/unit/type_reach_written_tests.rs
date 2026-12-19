@@ -33,7 +33,8 @@ fn resolve(written: &Written, records: &mut BTreeMap<String, Evidence>) -> (Conf
     let tree = archkeel_source::test_tree::Tree::new(&files);
     let mut source = archkeel_source::SourceTree::new(&tree.path());
     let paths = files.map(|(path, _)| path.to_string());
-    let workspace = crate::crates::discover(&mut source, &paths, "ns");
+    let root_path = tree.path();
+    let workspace = crate::test_cargo::discover(&root_path, &mut source, &paths, "ns");
     let walked = crate::tree::walk(&mut source, &workspace, false);
     let index = crate::modules::index(&workspace, &walked.modules);
     written.resolve(

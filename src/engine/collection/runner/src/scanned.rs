@@ -65,7 +65,17 @@ impl Scanned {
         let files: Vec<(&str, &str)> = (self.reply.facts().files.iter())
             .map(|file| (file.module.as_str(), file.rel_path.as_str()))
             .collect();
-        entry_points::read(&self.root, self.manifest.as_deref(), self.profile, &files)
+        let cargo = match &self.request.resolver {
+            archkeel_facts::request::Resolver::Rust(settings) => Some(&settings.cargo_metadata),
+            _ => None,
+        };
+        entry_points::read(
+            &self.root,
+            self.manifest.as_deref(),
+            self.profile,
+            &files,
+            cargo,
+        )
     }
 
     /// The name of the collector that made the reply: the adapter name that its reply must have.
