@@ -48,15 +48,7 @@ def test_real_local_asset_import_survives_shared_queries(
         assert code != 0
         project = ProjectRoot.of(root, None)
 
-        def scan(target: ProjectRoot):
-            return scan_request.exchange_scan(
-                scan_request.ScanOptions(topology=True, explorer=True),
-                target,
-                release_core,
-                [],
-            )
-
-        path, _ = publisher.prepare_snapshot(project, release_core, scan, observed=False)
+        path, _ = publisher.prepare_snapshot(project, release_core, observed=False)
         frame = result["frame"]
         topology = frame["topology"]
         asset = next(
@@ -197,17 +189,13 @@ def test_real_rust_compiler_site_survives_shared_relations(
         assert code != 0 and result["frame"]["rules"]["RESERVATION-NO-STOCK"][1] == "FAIL"
         project = ProjectRoot.of(root, None)
 
-        def scan(target: ProjectRoot):
-            return scan_request.exchange_scan(
-                scan_request.ScanOptions(topology=True, explorer=True),
-                target,
-                release_core,
-                [],
-            )
-
-        response, _ = scan(project)
-        frame = json.loads(response)
-        snapshot, _ = publisher.prepare_snapshot(project, release_core, scan, observed=False)
+        _, bound = scan_request.exchange_scan(
+            scan_request.ScanOptions(topology=True, explorer=True), project, release_core, []
+        )
+        frame = bound.document
+        snapshot, _ = publisher.prepare_snapshot(
+            project, release_core, observed=False, collect_compiler_facts=True
+        )
         finding = frame["details"]["RESERVATION-NO-STOCK"][0]
         site, evidence = finding["fact_ids"][0], finding["evidence"][0]
         assert site.startswith("SITE-")
