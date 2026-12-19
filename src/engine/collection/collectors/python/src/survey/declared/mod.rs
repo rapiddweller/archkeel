@@ -14,7 +14,7 @@ use archkeel_facts::data::{ClassData, Declared};
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::nested::BaseDeclaration;
-use archkeel_facts::vocab::{Area, ClassKind, InheritanceKind, MemberKind, MethodKind, Status};
+use archkeel_facts::vocab::{ClassKind, InheritanceKind, MemberKind, MethodKind, Status};
 use archkeel_facts::{Record, SymbolFact};
 use ruff_python_ast::{Stmt, StmtClassDef, StmtFunctionDef};
 use ruff_text_size::Ranged;
@@ -455,30 +455,6 @@ impl<'m> Writer<'m, '_> {
             found.push((record, own));
         }
         found
-    }
-}
-
-impl Reader<'_, '_> {
-    fn record(
-        &mut self,
-        def: Def<'_>,
-        (holder, name): (&str, &str),
-        fact: SymbolFact,
-    ) -> Record<SymbolFact> {
-        let module = self.module;
-        let qualname = format!("{holder}.{name}");
-        let range = def.range(module.text());
-        let evidence = self.evidence(&range);
-        let mut subjects = vec![qualname.clone(), module.name.clone()];
-        subjects.sort();
-        Record::fact(
-            FactId::new(definition_id(module, def, &qualname)),
-            Area::RepositoryTopology,
-            name.to_owned(),
-            subjects,
-            vec![EvidenceId::new(evidence)],
-            fact,
-        )
     }
 }
 
