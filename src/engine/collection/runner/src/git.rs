@@ -130,15 +130,15 @@ pub(crate) fn files(
         .output()
 }
 
-/// The same tracked and unignored manifest paths for discovery and collection.
-pub(crate) fn project_manifests(root: &Path, paths: &[String]) -> Result<Vec<String>, Refusal> {
+/// The same tracked and unignored project paths for discovery and collection.
+pub(crate) fn project_files(root: &Path, paths: &[String]) -> Result<Vec<String>, Refusal> {
     let listing = files(root, paths, &[])
-        .map_err(|why| refused("config", format!("cannot list project manifests: {why}")))?;
+        .map_err(|why| refused("config", format!("cannot list project files: {why}")))?;
     if !listing.status.success() || !listing.stderr.is_empty() {
-        return Err(refused("config", "cannot list project manifests with Git"));
+        return Err(refused("config", "cannot list project files with Git"));
     }
     let names = std::str::from_utf8(&listing.stdout)
-        .map_err(|_| refused("config", "a project manifest path is not UTF-8"))?;
+        .map_err(|_| refused("config", "a project file path is not UTF-8"))?;
     Ok(names.split_terminator('\0').map(str::to_owned).collect())
 }
 

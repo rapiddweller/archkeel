@@ -8,7 +8,7 @@
 //! `RustSettings` (`#[serde(skip)]`), keeping the wire request schema stable while
 //! enforcing a single `cargo metadata` reader with no JSON re-parsing or TOML fallback.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -32,14 +32,16 @@ pub enum CargoMetadataState {
     Available(CargoMetadataSnapshot),
 }
 
-/// Complete Cargo inputs prepared by `archkeel-runner` for one Rust scan.
+/// Cargo inputs and explicit gaps prepared by `archkeel-runner` for one Rust scan.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CargoMetadataSnapshot {
+    /// Git inputs and explicit Cargo targets. An unpacked oracle tree has no Git inventory.
+    pub discovery_files: Option<BTreeSet<String>>,
     /// Version reported by `cargo --version` for the metadata query, when Cargo was invoked.
     pub cargo_version: Option<String>,
     /// Workspaces returned by `cargo metadata --no-deps --offline --format-version 1`.
     pub workspaces: Vec<CargoWorkspace>,
-    /// Unparseable `.cargo/config.toml` or `.cargo/config` files above scanned manifests.
+    /// Rejected manifests and unreadable Cargo settings. Other workspaces remain available.
     pub unread_configs: Vec<CargoProblem>,
     /// Repository settings that can replace registry crate identity proofs (AD-774).
     pub overrides: CargoOverrides,

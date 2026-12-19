@@ -2,9 +2,14 @@
 
 An invalid manifest in an ignored directory could disable a valid Rust
 workspace. The runner now uses the same Git listing as project discovery
-for nested manifests. It selects tracked and unignored files under the
-scan roots and respects excluded directories. A failed listing leaves
-metadata unavailable. A failed Cargo query still names the error.
+for nested manifests and Rust sources. It selects tracked and unignored
+files under the scan roots and respects excluded directories. The collector
+uses this list to find files. Explicit Cargo targets and modules can still
+refer to other files in the project. A failed Git listing leaves
+metadata unavailable. If Cargo rejects one manifest, the runner keeps
+the targets Cargo confirmed for other workspaces. The collector and
+entry point list report the rejected file. If all queries fail, the
+metadata is unavailable.
 
 The nearest enclosing manifest still establishes the workspace. Cargo
 decides membership, dependencies, targets and editions. Only Cargo can

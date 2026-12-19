@@ -242,10 +242,16 @@ fn ignored_manifest_cannot_disable_a_project_but_an_admitted_error_must() -> Res
         CargoMetadata::new().snapshot_for_roots(&root, &roots, &excluded),
         CargoMetadataState::Available(snapshot)
     );
-    assert!(matches!(
-        CargoMetadata::new().snapshot_for_roots(&root, &roots, &[]),
-        CargoMetadataState::Unavailable { cause, .. } if cause.contains("scratch")
-    ));
+    let CargoMetadataState::Available(partial) =
+        CargoMetadata::new().snapshot_for_roots(&root, &roots, &[])
+    else {
+        return Err("a rejected manifest erased a valid workspace");
+    };
+    assert_eq!(partial.workspaces.len(), 1);
+    assert!(partial.unread_configs.iter().any(|problem| {
+        problem.file == "scratch/Cargo.toml" && problem.reason.contains("cargo metadata")
+    }));
+    assert!(partial.overrides.all.is_some());
     Ok(())
 }
 

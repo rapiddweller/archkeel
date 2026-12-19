@@ -259,7 +259,7 @@ pub(super) fn discovery_projects(
         .flat_map(|d| d.manifests)
         .map(|name| format!("**/{name}"))
         .collect();
-    let names = crate::git::project_manifests(root.path(), &paths)?;
+    let names = crate::git::project_files(root.path(), &paths)?;
     let mut dirs: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for path in names.iter().map(String::as_str) {
         let (dir, manifest) = path.rsplit_once('/').unwrap_or((".", path));

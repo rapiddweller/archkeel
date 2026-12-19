@@ -132,6 +132,12 @@ fn cargo_targets(
             return;
         }
     };
+    found.unread.extend(
+        snapshot
+            .unread_configs
+            .iter()
+            .map(|problem| format!("{}: {}", problem.file, problem.reason)),
+    );
     let mut seen_manifests = BTreeSet::new();
     let mut seen_entries = BTreeSet::new();
     for workspace in &snapshot.workspaces {

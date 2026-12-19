@@ -17,9 +17,13 @@ use std::process::Command;
 
 #[path = "cargo_metadata_parse.rs"]
 mod parse;
+#[path = "cargo_manifest_paths.rs"]
+mod paths;
+
+pub(crate) use paths::nearest_manifest;
 
 use archkeel_facts::cargo::{
-    CargoCited, CargoMetadataSnapshot, CargoMetadataState, CargoWorkspace,
+    CargoCited, CargoMetadataSnapshot, CargoMetadataState, CargoProblem, CargoWorkspace,
 };
 use parse::{slash, RawWorkspace};
 use serde::Deserialize;
@@ -109,30 +113,57 @@ impl CargoMetadata {
             .path()
             .canonicalize()
             .unwrap_or_else(|_| root.path().to_owned());
-        let manifests = match root_manifests(&real_root, scan_roots, excluded) {
-            Ok(manifests) => manifests,
-            Err(error) => {
-                return CargoMetadataState::Unavailable {
-                    cause: error.reason,
-                    next_action: "Check the Git file inventory and re-run the scan.".to_owned(),
-                }
-            }
-        };
+        match paths::select(&real_root, scan_roots, excluded) {
+            Ok(files) => self.snapshot(root, &real_root, files),
+            Err(error) => CargoMetadataState::Unavailable {
+                cause: error.reason,
+                next_action: "Check the Git file inventory and re-run the scan.".to_owned(),
+            },
+        }
+    }
+
+    fn snapshot(
+        &mut self,
+        root: &Root,
+        real_root: &Path,
+        paths::CargoFiles {
+            manifests,
+            mut discovery_files,
+        }: paths::CargoFiles,
+    ) -> CargoMetadataState {
         if manifests.is_empty() {
-            return CargoMetadataState::Available(CargoMetadataSnapshot::default());
+            return CargoMetadataState::Available(CargoMetadataSnapshot {
+                discovery_files,
+                ..CargoMetadataSnapshot::default()
+            });
         }
         let (mut workspaces, mut seen_roots, mut manifest_rels) =
             (Vec::new(), BTreeSet::new(), BTreeSet::new());
+        let mut unread_configs = Vec::new();
+        let mut next_action = None;
         for manifest in &manifests {
-            if manifest
-                .strip_prefix(&real_root)
-                .is_ok_and(|rel| manifest_rels.contains(&slash(rel)))
-            {
+            let Ok(rel) = manifest.strip_prefix(real_root) else {
+                return CargoMetadataState::Unavailable {
+                    cause: format!("manifest outside the project: {}", manifest.display()),
+                    next_action: "Select a manifest inside the project.".to_owned(),
+                };
+            };
+            let file = slash(rel);
+            if manifest_rels.contains(&file) {
                 continue;
             }
-            let cached = match self.read(manifest, Some(&real_root)) {
+            let cached = match self.read(manifest, Some(real_root)) {
                 Ok(cached) => cached,
-                Err(error) => return unavailable_with_configs(root, &real_root, &manifests, error),
+                Err(error) => {
+                    // A rejected nested package does not invalidate another workspace's targets.
+                    next_action.get_or_insert_with(|| error.next_action.clone());
+                    manifest_rels.insert(file.clone());
+                    unread_configs.push(CargoProblem {
+                        file,
+                        reason: error.cause.clone(),
+                    });
+                    continue;
+                }
             };
             if !seen_roots.insert(cached.workspace.root_dir.clone()) {
                 continue;
@@ -149,9 +180,30 @@ impl CargoMetadata {
             );
             workspaces.push(ws);
         }
+        if let Some(files) = &mut discovery_files {
+            files.extend(manifest_rels.iter().cloned());
+            files.extend(
+                workspaces
+                    .iter()
+                    .flat_map(|ws| &ws.packages)
+                    .flat_map(|package| &package.targets)
+                    .filter_map(|target| target.rel_path.clone()),
+            );
+        }
         let manifest_list: Vec<String> = manifest_rels.into_iter().collect();
-        let mut unread_configs = Vec::new();
         let mut overrides = cargo_config::overrides(root, &manifest_list, &mut unread_configs);
+        if workspaces.is_empty() {
+            if let Some(next_action) = next_action {
+                return CargoMetadataState::Unavailable {
+                    cause: unread_configs
+                        .into_iter()
+                        .map(|p| p.reason)
+                        .collect::<Vec<_>>()
+                        .join("; "),
+                    next_action,
+                };
+            }
+        }
         for ws in &workspaces {
             if ws.rel_dir.is_none() {
                 overrides.all.get_or_insert_with(|| CargoCited {
@@ -169,6 +221,7 @@ impl CargoMetadata {
         let lock_files = cargo_config::lock_files(root, &lock_roots);
         let cargo_ver = self.active_cargo_version();
         CargoMetadataState::Available(CargoMetadataSnapshot {
+            discovery_files,
             cargo_version: cargo_ver.ok(),
             workspaces,
             unread_configs,
@@ -395,99 +448,11 @@ fn query_manifest_cmd(
     })
 }
 
-fn root_manifests(
-    real_root: &Path,
-    scan_roots: &[String],
-    excluded: &[String],
-) -> Result<BTreeSet<PathBuf>, crate::refusal::Refusal> {
-    let mut manifests = BTreeSet::new();
-    let roots: Vec<_> = scan_roots.iter().map(|r| real_root.join(r)).collect();
-    for base in &roots {
-        if let Some(path) = nearest_manifest(real_root, base).and_then(|m| m.canonicalize().ok()) {
-            manifests.insert(path);
-        }
-    }
-    // A standalone collector oracle can receive an unpacked snapshot without Git.
-    #[cfg(any(test, feature = "oracle"))]
-    if crate::git::root(real_root).is_err() {
-        for base in &roots {
-            collect_nested_manifests(base, &mut manifests);
-        }
-        return Ok(manifests);
-    }
-    for path in crate::git::project_manifests(real_root, &["**/Cargo.toml".to_owned()])? {
-        let rel = Path::new(&path);
-        if excluded.iter().any(|dir| rel.starts_with(dir)) {
-            continue;
-        }
-        let file = real_root.join(rel);
-        let in_scope = roots.iter().any(|base| {
-            file.strip_prefix(base)
-                .is_ok_and(|suffix| !suffix.iter().any(ignored_directory))
-        });
-        if in_scope && file.is_file() && file.canonicalize().is_ok_and(|real| real == file) {
-            manifests.insert(file);
-        }
-    }
-    Ok(manifests)
-}
-
-fn unavailable_with_configs(
-    root: &Root,
-    real_root: &Path,
-    manifests: &BTreeSet<PathBuf>,
-    error: &CargoMetadataError,
-) -> CargoMetadataState {
-    let rels: Vec<String> = manifests
-        .iter()
-        .filter_map(|p| p.strip_prefix(real_root).ok().map(slash))
-        .collect();
-    let mut cause = error.cause.clone();
-    for problem in cargo_config::ancestor_configs(root, &rels).1 {
-        cause.push_str("; ");
-        cause.push_str(&problem.reason);
-    }
-    CargoMetadataState::Unavailable {
-        cause,
-        next_action: error.next_action.clone(),
-    }
-}
-
 fn join_rel(dir: &str, name: &str) -> String {
     if dir.is_empty() {
         name.to_owned()
     } else {
         format!("{dir}/{name}")
-    }
-}
-
-pub(crate) fn nearest_manifest(repo_root: &Path, start: &Path) -> Option<PathBuf> {
-    start
-        .ancestors()
-        .take_while(|dir| dir.starts_with(repo_root))
-        .map(|dir| dir.join("Cargo.toml"))
-        .find(|path| path.is_file())
-}
-
-fn ignored_directory(name: &std::ffi::OsStr) -> bool {
-    matches!(
-        name.to_str(),
-        Some(".git" | "target" | "node_modules" | ".venv" | "venv" | "dist")
-    )
-}
-
-#[cfg(any(test, feature = "oracle"))]
-fn collect_nested_manifests(dir: &Path, out: &mut BTreeSet<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let Ok(ft) = entry.file_type() else { continue };
-        if ft.is_dir() && !ignored_directory(&entry.file_name()) {
-            collect_nested_manifests(&entry.path(), out);
-        } else if ft.is_file() && entry.file_name() == "Cargo.toml" {
-            out.insert(entry.path());
-        }
     }
 }
 

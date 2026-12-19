@@ -314,6 +314,11 @@ fn list(request: &RustRequest) -> Listed {
             builder.gap(&format!("Scan root is not a directory: {root}"), None, "");
         }
     }
+    if let CargoMetadataState::Available(snapshot) = &request.resolver.cargo_metadata {
+        if let Some(inputs) = &snapshot.discovery_files {
+            files.retain(|file| inputs.contains(file));
+        }
+    }
     files.sort();
     files.dedup();
     Listed {
