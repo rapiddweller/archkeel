@@ -307,3 +307,36 @@ fn unlisted_cargo_toml_in_files_emits_a_named_gap() {
         facts.gaps.iter().map(|g| &g.title).collect::<Vec<_>>()
     );
 }
+
+#[test]
+fn cargo_version_is_preserved_in_reply_provenance() {
+    use archkeel_facts::cargo::{CargoMetadataSnapshot, CargoMetadataState};
+    let tree = Tree::new(&[("src/lib.rs", "")]);
+    let mut request = RustRequest {
+        protocol_version: Version::V17,
+        source: SourceInput {
+            root: tree.path(),
+            git_head: "a".repeat(40),
+            dirty: Dirty::Known(false),
+        },
+        scope: Scope {
+            roots: vec!["src".to_owned()],
+            namespace: "ns".to_owned(),
+            exclude_test_sources: Some(false),
+        },
+        resolver: RustSettings {
+            code_index: false,
+            analyzer: None,
+            cargo_metadata: CargoMetadataState::NotProvided,
+        },
+    };
+    for version in [Some("cargo 1.88.0".to_owned()), None] {
+        request.resolver.cargo_metadata = CargoMetadataState::Available(CargoMetadataSnapshot {
+            cargo_version: version.clone(),
+            ..Default::default()
+        });
+        let provenance = Provenance::native(Profile::Rust, ("1", "d"), ("1.88.0", "1.88"));
+        let result = crate::collect::collect_with(&request, provenance, None, |_, _| None);
+        assert_eq!(result.head.provenance.runtime.target_description, version);
+    }
+}
