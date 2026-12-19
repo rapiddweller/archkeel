@@ -3,16 +3,17 @@
 # SPDX-License-Identifier: MIT
 """The tree lists components. Modules, operations, data types and source are reachable from one."""
 
+import hashlib
+import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
 from explorer_support import browser
-from store_fixture import populate, publish_snapshot
-from studio_dataset import READY
+from studio_dataset import READY, _new_studio_store
 
 from archkeel.explorer.http.server import _ExplorerServer
-from archkeel.explorer.snapshot.store import SnapshotIdentity
+from archkeel.explorer.records.locations import location_reference
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
 
@@ -20,50 +21,52 @@ CODE = "def run(value):\n    return Result(value)\n\n\nclass Result:\n    pass\n
 
 
 def test_module_operation_data_type_and_source_are_reachable_from_a_component(
-    tmp_path: Path,
+    tmp_path: Path, native_schema: str
 ) -> None:
-    (tmp_path / "core").mkdir()
-    (tmp_path / "core/api.py").write_text(CODE)
-    topology = {
-        "version": 1,
-        "components": [
-            {"id": "core", "name": "Core", "parent": None, "public": ["pkg.core.api.run"]}
-        ],
-        "modules": [{"name": "pkg.core.api", "component": "core", "path": "core/api.py"}],
-        "edges": [],
-        "locations": {
-            "E1": {"path": "core/api.py", "line": 1},
-            "E2": {"path": "core/api.py", "line": 5},
-        },
-        "explorer": [
-            {
-                "language": "python",
-                "symbols": [
-                    {
-                        "id": "run",
-                        "module": "pkg.core.api",
-                        "kind": "function",
-                        "qualified_name": "pkg.core.api.run",
-                        "evidence_ids": ["E1"],
-                    },
-                    {
-                        "id": "Result",
-                        "module": "pkg.core.api",
-                        "kind": "class",
-                        "qualified_name": "pkg.core.api.Result",
-                        "evidence_ids": ["E2"],
-                    },
-                ],
-            }
-        ],
-    }
+    file = "core/api.py"
+    (tmp_path / file).parent.mkdir()
+    (tmp_path / file).write_text(CODE)
     snapshot = tmp_path / "navigation.sqlite"
-    publish_snapshot(
-        snapshot,
-        SnapshotIdentity("revision", "contract", "source"),
-        lambda db: populate(db, topology, tmp_path),
-        "UNKNOWN",
-    )
+    with sqlite3.connect(snapshot) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        db.execute(
+            "INSERT INTO source_file(file_id,path,digest) VALUES (1,?,?)",
+            (file, hashlib.sha256(CODE.encode()).hexdigest()),
+        )
+        db.executemany(
+            "INSERT INTO location(loc_id,ref_id,file_id,line) VALUES (?,?,1,?)",
+            [(key, location_reference(file, line), line) for key, line in ((1, 1), (2, 5))],
+        )
+        db.execute(
+            "INSERT INTO element(id,name,kind,parent,body) "
+            "VALUES ('component:core','Core','component','system',?)",
+            ('{"public":["pkg.core.api.run"]}',),
+        )
+        db.execute(
+            "INSERT INTO element(id,name,kind,parent,path,source_loc_id,body) "
+            "VALUES ('module:pkg.core.api','pkg.core.api','module','component:core',?,1,'{}')",
+            (file,),
+        )
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,source_loc_id,body) "
+            "VALUES (?,?,?,'module:pkg.core.api',?,?)",
+            [
+                (
+                    "definition:run",
+                    "pkg.core.api.run",
+                    "function",
+                    1,
+                    '{"module":"pkg.core.api","display_name":"run"}',
+                ),
+                (
+                    "definition:Result",
+                    "pkg.core.api.Result",
+                    "class",
+                    2,
+                    '{"module":"pkg.core.api","display_name":"Result"}',
+                ),
+            ],
+        )
     with _ExplorerServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)
         try:

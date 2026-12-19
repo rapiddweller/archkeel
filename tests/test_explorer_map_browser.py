@@ -3,59 +3,108 @@
 # SPDX-License-Identifier: MIT
 """Exercise the progressive map through the localhost browser entry point."""
 
+import hashlib
+import json
+import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
 from explorer_support import browser
-from store_fixture import populate, publish_snapshot
-from studio_dataset import READY
+from studio_dataset import READY, _new_studio_store
 
 from archkeel.explorer.http.server import _ExplorerServer
-from archkeel.explorer.snapshot.store import SnapshotIdentity
+from archkeel.explorer.records.locations import location_reference
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
 
 
-def test_static_import_remains_reachable_from_a_tile(tmp_path: Path) -> None:
-    (tmp_path / "a.rs").write_text("use b;\n")
-    (tmp_path / "b.rs").write_text("")
-    snapshot = tmp_path / "static.sqlite"
-    topology = {
-        "version": 1,
-        "complete": False,
-        "components": [
-            {"id": "a", "name": "A", "parent": None},
-            {"id": "b", "name": "B", "parent": None},
+def _root_edges(db: sqlite3.Connection, rows: list[tuple[str, str, str, str, str, int]]) -> None:
+    db.executemany(
+        "INSERT INTO system_map_edge(seq,source,target,kind,resolution,count,aggregate,"
+        "relation_id,aggregate_id) VALUES (?,?,?,?,?,?,1,?,?)",
+        [
+            (
+                seq,
+                source,
+                target,
+                kind,
+                resolution,
+                count,
+                relation,
+                json.dumps(
+                    ["system", "components", "", source, target, kind, resolution, False],
+                    separators=(",", ":"),
+                ),
+            )
+            for seq, (source, target, relation, kind, resolution, count) in enumerate(rows)
         ],
-        "modules": [
-            {"name": "app.a", "path": "a.rs", "component": "a"},
-            {"name": "app.b", "path": "b.rs", "component": "b"},
-        ],
-        "edges": [],
-        "locations": {"E1": {"path": "a.rs", "line": 1}},
-        "explorer": [
-            {
-                "language": "rust",
-                "imports": [
-                    {
-                        "id": "I1",
-                        "source_module": "app.a",
-                        "target_module": "app.b",
-                        "resolution": "local",
-                        "evidence_class": "FACT",
-                        "evidence_ids": ["E1"],
-                    }
-                ],
-            }
-        ],
-    }
-    publish_snapshot(
-        snapshot,
-        SnapshotIdentity("revision", "contract", "source"),
-        lambda db: populate(db, topology, tmp_path),
-        "UNKNOWN",
     )
+
+
+def _map_nodes(
+    db: sqlite3.Connection, components: list[tuple[str, str]], modules: list[tuple[str, str, str]]
+) -> None:
+    db.executemany(
+        "INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,'component','system','{}')",
+        [(f"component:{key}", name) for key, name in components],
+    )
+    db.executemany(
+        "INSERT INTO element(id,name,kind,parent,path,body) VALUES (?,?,'module',?,?,'{}')",
+        [(f"module:{name}", name, f"component:{owner}", file) for name, file, owner in modules],
+    )
+
+
+def published_import_fixture(
+    root: Path, schema: str, *, model: bool = False, sites: int = 1
+) -> Path:
+    source = "use b;\n"
+    (root / "a.rs").write_text(source)
+    (root / "b.rs").write_text("")
+    snapshot = root / "imports.sqlite"
+    with sqlite3.connect(snapshot) as db:
+        _new_studio_store(db, schema, root, verified=True)
+        db.execute("UPDATE verification_summary SET complete=0")
+        _map_nodes(db, [("a", "A"), ("b", "B")], [("app.a", "a.rs", "a"), ("app.b", "b.rs", "b")])
+        db.execute(
+            "INSERT INTO source_file(file_id,path,digest) VALUES (1,'a.rs',?)",
+            (hashlib.sha256(source.encode()).hexdigest(),),
+        )
+        db.execute(
+            "INSERT INTO location(loc_id,ref_id,file_id,line) VALUES (1,?,1,1)",
+            (location_reference("a.rs", 1),),
+        )
+        db.executemany(
+            "INSERT INTO relation(id,source,target,kind,resolution,fact_id,loc_id,evidence_count,"
+            "source_name,target_name,body) "
+            "VALUES (?,'module:app.a','module:app.b','import_site','local',"
+            "?,1,1,'app.a','app.b',?)",
+            [(f"site:{i}", f"I{i}", '{"evidence_class":"FACT"}') for i in range(1, sites + 1)],
+        )
+        db.executemany(
+            "INSERT INTO relation_evidence(relation_id,seq,loc_id,evidence_id) VALUES (?,0,1,?)",
+            [(f"site:{i}", f"E{i}") for i in range(1, sites + 1)],
+        )
+        edges = [("component:a", "component:b", "site:1", "import_site", "local", sites)]
+        if model:
+            db.execute(
+                "INSERT INTO relation(id,source,target,kind,resolution,loc_id,evidence_count,"
+                "source_name,target_name,body) "
+                "VALUES ('model','module:app.a','module:app.b','import','resolved',"
+                "1,1,'app.a','app.b',?)",
+                ('{"facts":[{"id":"SITE-1"}]}',),
+            )
+            db.execute(
+                "INSERT INTO relation_evidence(relation_id,seq,loc_id,evidence_id) "
+                "VALUES ('model',0,1,'M1')"
+            )
+            edges.append(("component:a", "component:b", "model", "import", "resolved", 1))
+        _root_edges(db, edges)
+    return snapshot
+
+
+def test_static_import_remains_reachable_from_a_tile(tmp_path: Path, native_schema: str) -> None:
+    snapshot = published_import_fixture(tmp_path, native_schema)
     with _ExplorerServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)
         try:
@@ -95,56 +144,10 @@ def test_static_import_remains_reachable_from_a_tile(tmp_path: Path) -> None:
             running.result(timeout=5)
 
 
-def test_overlapping_import_origins_keep_separate_evidence(tmp_path: Path) -> None:
-    (tmp_path / "a.rs").write_text("use b;\n")
-    (tmp_path / "b.rs").write_text("")
-    snapshot = tmp_path / "overlap.sqlite"
-    topology = {
-        "version": 1,
-        "complete": False,
-        "components": [
-            {"id": "a", "name": "A", "parent": None},
-            {"id": "b", "name": "B", "parent": None},
-        ],
-        "modules": [
-            {"name": "app.a", "path": "a.rs", "component": "a"},
-            {"name": "app.b", "path": "b.rs", "component": "b"},
-        ],
-        "edges": [
-            {
-                "id": "model",
-                "source": "app.a",
-                "target": "app.b",
-                "resolution": "resolved",
-                "count": 1,
-                "facts": [{"id": "SITE-1"}],
-                "evidence": [{"path": "a.rs", "line": 1, "evidence_id": "M1"}],
-            }
-        ],
-        "locations": {"E1": {"path": "a.rs", "line": 1}, "E2": {"path": "a.rs", "line": 1}},
-        "explorer": [
-            {
-                "language": "rust",
-                "imports": [
-                    {
-                        "id": name,
-                        "source_module": "app.a",
-                        "target_module": "app.b",
-                        "resolution": "local",
-                        "evidence_class": "FACT",
-                        "evidence_ids": [evidence],
-                    }
-                    for name, evidence in [("I1", "E1"), ("I2", "E2")]
-                ],
-            }
-        ],
-    }
-    publish_snapshot(
-        snapshot,
-        SnapshotIdentity("revision", "contract", "source"),
-        lambda db: populate(db, topology, tmp_path),
-        "UNKNOWN",
-    )
+def test_overlapping_import_origins_keep_separate_evidence(
+    tmp_path: Path, native_schema: str
+) -> None:
+    snapshot = published_import_fixture(tmp_path, native_schema, model=True, sites=2)
     with _ExplorerServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)
         try:
@@ -183,44 +186,36 @@ def test_overlapping_import_origins_keep_separate_evidence(tmp_path: Path) -> No
 
 @pytest.mark.parametrize(("width", "height"), [(1440, 900), (3440, 1440)])
 def test_map_keeps_ports_and_keyboard_navigation_available(
-    tmp_path: Path, width: int, height: int
+    tmp_path: Path, width: int, height: int, native_schema: str
 ) -> None:
-    snapshot = tmp_path / "cache" / "sample.sqlite"
-    topology = {
-        "version": 1,
-        "components": [
-            {"id": "entry", "name": "Entry", "parent": None, "public": ["app.entry.start"]},
-            {"id": "data", "name": "Data", "parent": None},
-        ],
-        "modules": [
-            {"name": f"app.entry.{i}", "component": "entry", "path": f"entry{i}.py"}
-            for i in range(40)
-        ],
-        "edges": [],
-        "component_edges": [
-            {"id": "entry:import", "source": "entry", "target": "data", "resolution": "resolved"}
-        ],
-        "explorer": [
-            {
-                "language": "python",
-                "symbols": [
-                    {
-                        "id": "run",
-                        "module": "app.entry.0",
-                        "kind": "function",
-                        "qualified_name": "app.entry.0.run",
-                        "evidence_ids": [],
-                    }
-                ],
-            }
-        ],
-    }
-    publish_snapshot(
-        snapshot,
-        SnapshotIdentity("revision", "contract", "source"),
-        lambda db: populate(db, topology, tmp_path),
-        "UNKNOWN",
-    )
+    snapshot = tmp_path / "sample.sqlite"
+    with sqlite3.connect(snapshot) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=False)
+        _map_nodes(
+            db,
+            [("entry", "Entry"), ("data", "Data")],
+            [(f"app.entry.{i}", f"entry{i}.py", "entry") for i in range(40)],
+        )
+        db.execute(
+            "UPDATE element SET body=? WHERE id='component:entry'",
+            ('{"public":["app.entry.start"]}',),
+        )
+        db.execute(
+            "INSERT INTO element(id,name,kind,parent,body) "
+            "VALUES ('definition:run','app.entry.0.run','function','module:app.entry.0',?)",
+            ('{"display_name":"run","module":"app.entry.0"}',),
+        )
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,resolution,count,body) "
+            "VALUES ('entry:import','component:entry','component:data',"
+            "'import','resolved',NULL,'{}')"
+        )
+        db.execute(
+            "INSERT INTO system_map_edge(seq,source,target,kind,resolution,count,aggregate,"
+            "relation_id,aggregate_id) "
+            "VALUES (0,'component:entry','component:data','import','resolved',"
+            "1,0,'entry:import','')"
+        )
     with _ExplorerServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)
         try:
@@ -278,58 +273,45 @@ def test_map_keeps_ports_and_keyboard_navigation_available(
             running.result(timeout=5)
 
 
-def test_group_connections_open_all_relations_and_evidence(tmp_path: Path) -> None:
-    snapshot = tmp_path / "cache" / "relations.sqlite"
-    topology = {
-        "version": 1,
-        "components": [
-            {"id": "a", "name": "A", "parent": None},
-            {"id": "b", "name": "B", "parent": None},
-        ],
-        "modules": [
-            {"name": "a.one", "path": "a/one.py", "component": "a"},
-            {"name": "a.two", "path": "a/two.py", "component": "a"},
-            {"name": "b.one", "path": "b/one.py", "component": "b"},
-        ],
-        "edges": [
-            {
-                "id": "first",
-                "source": "a.one",
-                "target": "b.one",
-                "resolution": "resolved",
-                "count": 1,
-            },
-            {
-                "id": "second",
-                "source": "a.two",
-                "target": "b.one",
-                "resolution": "resolved",
-                "count": 1,
-            },
-        ],
-        "explorer": [
-            {
-                "language": "python",
-                "imports": [
-                    {
-                        "id": "static-first",
-                        "source_module": "a.one",
-                        "target_module": "b.one",
-                        "resolution": "local",
-                        "evidence_class": "FACT",
-                        "evidence_ids": ["E1"],
-                    }
-                ],
-            }
-        ],
-        "locations": {"E1": {"path": "a/one.py", "line": 1}},
-    }
-    publish_snapshot(
-        snapshot,
-        SnapshotIdentity("rev", "contract", "source"),
-        lambda db: populate(db, topology, tmp_path),
-        "UNKNOWN",
-    )
+def test_group_connections_open_all_relations_and_evidence(
+    tmp_path: Path, native_schema: str
+) -> None:
+    snapshot = tmp_path / "relations.sqlite"
+    with sqlite3.connect(snapshot) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        _map_nodes(
+            db,
+            [("a", "A"), ("b", "B")],
+            [("a.one", "a/one.py", "a"), ("a.two", "a/two.py", "a"), ("b.one", "b/one.py", "b")],
+        )
+        db.executemany(
+            "INSERT INTO relation(id,source,target,kind,resolution,source_name,target_name,body) "
+            "VALUES (?,?,'module:b.one','import','resolved',?,'b.one','{}')",
+            [("first", "module:a.one", "a.one"), ("second", "module:a.two", "a.two")],
+        )
+        db.execute("INSERT INTO source_file(file_id,path) VALUES (1,'a/one.py')")
+        db.execute(
+            "INSERT INTO location(loc_id,ref_id,file_id,line) VALUES (1,?,1,1)",
+            (location_reference("a/one.py", 1),),
+        )
+        db.execute(
+            "INSERT INTO relation(id,source,target,kind,resolution,fact_id,loc_id,evidence_count,"
+            "source_name,target_name,body) "
+            "VALUES ('static-first','module:a.one','module:b.one','import_site','local',"
+            "'static-first',1,1,'a.one','b.one',?)",
+            ('{"evidence_class":"FACT"}',),
+        )
+        db.execute(
+            "INSERT INTO relation_evidence(relation_id,seq,loc_id,evidence_id) "
+            "VALUES ('static-first',0,1,'E1')"
+        )
+        _root_edges(
+            db,
+            [
+                ("component:a", "component:b", "first", "import", "resolved", 2),
+                ("component:a", "component:b", "static-first", "import_site", "local", 1),
+            ],
+        )
     with _ExplorerServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)
         try:
@@ -377,42 +359,28 @@ def test_group_connections_open_all_relations_and_evidence(tmp_path: Path) -> No
             running.result(timeout=5)
 
 
-def test_component_scope_shows_direct_modules_and_keeps_evidence(tmp_path: Path) -> None:
-    snapshot = tmp_path / "cache" / "groups.sqlite"
-    topology = {
-        "version": 1,
-        "observed_only": True,
-        "components": [{"id": "a", "name": "A", "parent": None}],
-        "modules": [
-            {"name": "a.first.one", "path": "a/first/one.py", "component": "a"},
-            {"name": "a.first.two", "path": "a/first/two.py", "component": "a"},
-            {"name": "a.second.one", "path": "a/second/one.py", "component": "a"},
-            *[
-                {"name": f"a.second.extra{i}", "path": f"a/second/extra{i}.py", "component": "a"}
-                for i in range(12)
+def test_component_scope_shows_direct_modules_and_keeps_evidence(
+    tmp_path: Path, native_schema: str
+) -> None:
+    snapshot = tmp_path / "groups.sqlite"
+    with sqlite3.connect(snapshot) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        db.execute("UPDATE verification_summary SET observed_only=1")
+        _map_nodes(
+            db,
+            [("a", "A")],
+            [
+                ("a.first.one", "a/first/one.py", "a"),
+                ("a.first.two", "a/first/two.py", "a"),
+                ("a.second.one", "a/second/one.py", "a"),
+                *[(f"a.second.extra{i}", f"a/second/extra{i}.py", "a") for i in range(12)],
             ],
-        ],
-        "edges": [
-            {
-                "id": "one",
-                "source": "a.first.one",
-                "target": "a.second.one",
-                "resolution": "resolved",
-            },
-            {
-                "id": "two",
-                "source": "a.first.two",
-                "target": "a.second.one",
-                "resolution": "resolved",
-            },
-        ],
-    }
-    publish_snapshot(
-        snapshot,
-        SnapshotIdentity("rev", "contract", "source"),
-        lambda db: populate(db, topology, tmp_path),
-        "UNKNOWN",
-    )
+        )
+        db.executemany(
+            "INSERT INTO relation(id,source,target,kind,resolution,body) "
+            "VALUES (?,?,'module:a.second.one','import','resolved','{}')",
+            [(name, f"module:a.first.{name}") for name in ("one", "two")],
+        )
     with _ExplorerServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)
         try:

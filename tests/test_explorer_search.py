@@ -3,38 +3,45 @@
 # SPDX-License-Identifier: MIT
 """Exact symbol search and cursor order in Explorer."""
 
+import json
+import sqlite3
 from pathlib import Path
 
 import pytest
-from store_fixture import populate, publish_snapshot
+from corpus_support import commit_tree
+from studio_dataset import _new_studio_store
 
+from archkeel.exchange.core_binding import ProjectRoot
+from archkeel.exchange.native_scan import SCAN_PROTOCOL, exchange
+from archkeel.explorer.publish.current_store import current_store
 from archkeel.explorer.query.dispatch import query
-from archkeel.explorer.snapshot.store import SnapshotIdentity
+from archkeel.explorer.records.locations import location_reference
 
 
-def test_language_search_uses_published_modules_in_scope(tmp_path: Path) -> None:
-    topology = {
-        "version": 1,
-        "system_parts": [{"id": "service", "title": "Service"}],
-        "components": [
-            {"id": "A", "name": "A", "parent": None, "part": "service"},
-            {"id": "B", "name": "B", "parent": None},
-        ],
-        "modules": [
-            {"name": "a", "path": "a.src", "language": "python", "component": "A"},
-            {"name": "b", "path": "b.src", "language": "python", "component": "B"},
-            {"name": "c", "path": "c.py", "component": "A"},
-            {"name": "d", "path": "d.src", "language": "typescript", "component": "A"},
-        ],
-        "edges": [],
-    }
+def test_language_search_uses_published_modules_in_scope(
+    tmp_path: Path, native_schema: str
+) -> None:
     snapshot = tmp_path / "search.sqlite"
-    publish_snapshot(
-        snapshot,
-        SnapshotIdentity("revision", "contract", "source"),
-        lambda db: populate(db, topology, tmp_path),
-        "UNKNOWN",
-    )
+    with sqlite3.connect(snapshot) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,part,body) VALUES (?,?,?,?,?,'{}')",
+            [
+                ("part:service", "Service", "part", "system", None),
+                ("component:A", "A", "component", "part:service", "service"),
+                ("component:B", "B", "component", "system", None),
+            ],
+        )
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,path,language,body) "
+            "VALUES (?,?,'module',?,?,?,'{}')",
+            [
+                ("module:a", "a", "component:A", "a.src", "python"),
+                ("module:b", "b", "component:B", "b.src", "python"),
+                ("module:c", "c", "component:A", "c.py", None),
+                ("module:d", "d", "component:A", "d.src", "typescript"),
+            ],
+        )
     args = {"text": "Python"}
     page = query(snapshot, tmp_path, "search", args)
     assert [row["name"] for row in page["items"]] == ["a", "b"]
@@ -51,41 +58,70 @@ def test_language_search_uses_published_modules_in_scope(tmp_path: Path) -> None
     assert not query(snapshot, tmp_path, "search", {"text": "script"})["items"]
 
 
-@pytest.mark.parametrize("text", ["Store", "store"])
-def test_exact_symbol_precedes_substrings_across_search_pages(tmp_path: Path, text: str) -> None:
-    topology = {
-        "version": 1,
-        "components": [],
-        "modules": [{"name": "pkg", "path": "pkg.py", "component": None}],
-        "edges": [],
-        "explorer": [
-            {
-                "language": "python",
-                "symbols": [
-                    {
-                        "id": key,
-                        "kind": "function",
-                        "module": "pkg",
-                        "qualified_name": f"pkg.{name}",
-                        "evidence_ids": [],
-                    }
-                    for key, name in (("a", "makeStore"), ("b", "Store"), ("c", "StoreTest"))
-                ],
-            }
-        ],
-    }
-    (tmp_path / "pkg.py").write_text("def Store(): pass\n")
-    snapshot = tmp_path / "search.sqlite"
-    publish_snapshot(
-        snapshot,
-        SnapshotIdentity("revision", "contract", "source"),
-        lambda db: populate(db, topology, tmp_path),
-        "UNKNOWN",
+@pytest.fixture(scope="module")
+def published_search(
+    release_core: Path, tmp_path_factory: pytest.TempPathFactory
+) -> tuple[Path, Path, dict]:
+    folder = tmp_path_factory.mktemp("search")
+    root = folder / "project"
+    root.mkdir()
+    (root / "archkeel.toml").write_text("[scan]\nlanguage='python'\nroots=['.']\nnamespace=''\n")
+    (root / "pkg.py").write_text(
+        "def makeStore():\n    pass\n\ndef Store():\n    return 1\n\ndef StoreTest():\n    pass\n"
     )
+    commit_tree(root)
+    project = ProjectRoot.of(root, None)
+    snapshot = current_store(
+        project, release_core, discovery=True, cache=folder / "cache"
+    ).base_path
+    raw, exit_code = exchange(
+        str(release_core),
+        "scan",
+        json.dumps(
+            {
+                "protocol": SCAN_PROTOCOL,
+                "mode": "discovery",
+                "root": str(root.resolve()),
+                "config": project.config,
+                "explorer": True,
+                "topology": True,
+            }
+        ).encode(),
+    )
+    assert exit_code == 0
+    return root, snapshot, json.loads(raw)["frame"]
+
+
+@pytest.mark.parametrize("text", ["Store", "store"])
+def test_exact_symbol_precedes_substrings_across_search_pages(published_search, text: str) -> None:
+    root, snapshot, _ = published_search
     cursor = ""
-    for expected in ("Store", "makeStore", "StoreTest"):
-        page = query(snapshot, tmp_path, "search", {"text": text, "limit": 1, "cursor": cursor})
+    names = []
+    for _ in range(3):
+        page = query(snapshot, root, "search", {"text": text, "limit": 1, "cursor": cursor})
         [row] = page["items"]
-        assert row["display_name"] == expected
+        names.append(row["display_name"])
         cursor = page["next_cursor"]
+    assert names[0] == "Store"
+    assert set(names[1:]) == {"makeStore", "StoreTest"}
     assert cursor is None
+
+
+def test_search_keeps_the_evidence_id_span_and_name_of_one_declaration(published_search) -> None:
+    root, snapshot, frame = published_search
+    symbol = next(
+        symbol
+        for part in frame["explorer"]
+        for symbol in part["symbols"]
+        if symbol.get("qualified_name") == "pkg.Store"
+    )
+    [evidence_id] = symbol["evidence_ids"]
+    span = frame["locations"][evidence_id]
+    assert span == {"path": "pkg.py", "line": 4, "end_line": 5, "column": 0}
+    [row] = query(snapshot, root, "search", {"id": f"definition:{symbol['id']}"})["items"]
+    assert row["name"] == row["qualified_name"] == "pkg.Store"
+    assert row["display_name"] == "Store"
+    assert row["evidence_ids"] == [evidence_id]
+    assert row["declaration_evidence"] == [
+        dict(span, evidence_id=evidence_id, reference=location_reference("pkg.py", 4))
+    ]

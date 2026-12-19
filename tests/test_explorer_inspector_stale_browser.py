@@ -8,11 +8,10 @@ from pathlib import Path
 
 import pytest
 from explorer_support import browser
-from store_fixture import populate, publish_snapshot
 from studio_dataset import READY
+from test_explorer_map_browser import published_import_fixture
 
 from archkeel.explorer.http.server import _ExplorerServer
-from archkeel.explorer.snapshot.store import SnapshotIdentity
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
 
@@ -28,52 +27,10 @@ HOLD_EVIDENCE = """(() => {
 })()"""
 
 
-def test_a_late_evidence_reply_does_not_reach_the_next_selection(tmp_path: Path) -> None:
-    (tmp_path / "a.rs").write_text("use b;\n")
-    (tmp_path / "b.rs").write_text("")
-    topology = {
-        "version": 1,
-        "complete": False,
-        "components": [{"id": n, "name": n.upper(), "parent": None} for n in ("a", "b")],
-        "modules": [
-            {"name": "app.a", "path": "a.rs", "component": "a"},
-            {"name": "app.b", "path": "b.rs", "component": "b"},
-        ],
-        "edges": [
-            {
-                "id": "model",
-                "source": "app.a",
-                "target": "app.b",
-                "resolution": "resolved",
-                "count": 1,
-                "facts": [{"id": "SITE-1"}],
-                "evidence": [{"path": "a.rs", "line": 1, "evidence_id": "M1"}],
-            }
-        ],
-        "locations": {"E1": {"path": "a.rs", "line": 1}},
-        "explorer": [
-            {
-                "language": "rust",
-                "imports": [
-                    {
-                        "id": "I1",
-                        "source_module": "app.a",
-                        "target_module": "app.b",
-                        "resolution": "local",
-                        "evidence_class": "FACT",
-                        "evidence_ids": ["E1"],
-                    }
-                ],
-            }
-        ],
-    }
-    snapshot = tmp_path / "stale.sqlite"
-    publish_snapshot(
-        snapshot,
-        SnapshotIdentity("revision", "contract", "source"),
-        lambda db: populate(db, topology, tmp_path),
-        "UNKNOWN",
-    )
+def test_a_late_evidence_reply_does_not_reach_the_next_selection(
+    tmp_path: Path, native_schema: str
+) -> None:
+    snapshot = published_import_fixture(tmp_path, native_schema, model=True)
     with _ExplorerServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)
         try:

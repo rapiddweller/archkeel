@@ -3,50 +3,49 @@
 # SPDX-License-Identifier: MIT
 """A type page names its fields when the scan publishes them, and says so when it does not."""
 
+import json
+import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any
 
 import pytest
 from explorer_support import browser
-from store_fixture import populate, publish_snapshot
-from studio_dataset import READY
+from studio_dataset import READY, _new_studio_store
 
 from archkeel.explorer.http.server import _ExplorerServer
-from archkeel.explorer.snapshot.store import SnapshotIdentity
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
 
 
-def _type(name: str, **more: Any) -> dict[str, Any]:
-    return {
-        "id": name,
-        "kind": "class",
-        "module": "pkg.api",
-        "qualified_name": f"pkg.api.{name}",
-        "evidence_ids": [],
-        "language": "rust",
-        **more,
-    }
-
-
-def _type_page(tmp_path: Path, name: str, symbols: list[dict[str, Any]]) -> str:
+def _type_page(tmp_path: Path, native_schema: str, name: str, **shape: object) -> str:
     (tmp_path / "src").mkdir(parents=True)
     (tmp_path / "src/api.py").write_text("pass\n")
-    topology = {
-        "version": 1,
-        "components": [{"id": "core", "name": "Core", "parent": None}],
-        "modules": [{"name": "pkg.api", "component": "core", "path": "src/api.py"}],
-        "edges": [],
-        "explorer": [{"language": "rust", "symbols": symbols}],
-    }
     snapshot = tmp_path / "types.sqlite"
-    publish_snapshot(
-        snapshot,
-        SnapshotIdentity("revision", "contract", "source"),
-        lambda db: populate(db, topology, tmp_path),
-        "UNKNOWN",
-    )
+    with sqlite3.connect(snapshot) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        db.execute(
+            "INSERT INTO element(id,name,kind,parent,body) "
+            "VALUES ('component:core','Core','component','system','{}')"
+        )
+        db.execute(
+            "INSERT INTO element(id,name,kind,parent,path,body) "
+            "VALUES ('module:pkg.api','pkg.api','module','component:core','src/api.py','{}')"
+        )
+        db.execute(
+            "INSERT INTO element(id,name,kind,parent,language,body) "
+            "VALUES (?,?,'class','module:pkg.api','rust',?)",
+            (
+                f"definition:{name}",
+                f"pkg.api.{name}",
+                json.dumps(
+                    {
+                        "display_name": name,
+                        "module": "pkg.api",
+                        **shape,
+                    }
+                ),
+            ),
+        )
     with _ExplorerServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)
         try:
@@ -72,15 +71,21 @@ def _type_page(tmp_path: Path, name: str, symbols: list[dict[str, Any]]) -> str:
             running.result(timeout=5)
 
 
-def test_a_type_without_published_fields_says_so(tmp_path: Path) -> None:
-    text = _type_page(tmp_path, "Plain", [_type("Plain")])
+def test_a_type_without_published_fields_says_so(tmp_path: Path, native_schema: str) -> None:
+    text = _type_page(tmp_path, native_schema, "Plain")
     assert "Fields: not published" in text, text
 
 
-def test_a_type_with_published_fields_names_them(tmp_path: Path) -> None:
-    shaped = _type("Shaped", property_names=["alpha", "beta"], members_complete=True)
-    text = _type_page(tmp_path, "Shaped", [shaped])
+def test_a_type_with_published_fields_names_them(tmp_path: Path, native_schema: str) -> None:
+    text = _type_page(
+        tmp_path, native_schema, "Shaped", property_names=["alpha", "beta"], members_complete=True
+    )
     assert "Fields: alpha, beta" in text and "Fields: not published" not in text, text
-    incomplete = _type("Partial", property_names=["alpha"], members_complete=False)
-    text = _type_page(tmp_path / "second", "Partial", [incomplete])
+    text = _type_page(
+        tmp_path / "second",
+        native_schema,
+        "Partial",
+        property_names=["alpha"],
+        members_complete=False,
+    )
     assert "Fields: alpha" in text and "the list is incomplete" in text, text
