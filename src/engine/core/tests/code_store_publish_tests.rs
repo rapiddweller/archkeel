@@ -220,8 +220,23 @@ bodies = cb.execute("SELECT COUNT(*) FROM code.code_body").fetchone()[0]
 files = cb.execute("SELECT COUNT(*) FROM code.code_file").fetchone()[0]
 gaps = cb.execute("SELECT path, kind, reason FROM code.code_file_gap").fetchall()
 cov = cb.execute("SELECT test_definitions FROM code.code_coverage").fetchone()[0]
-max_base_file = cb.execute("SELECT COALESCE(MAX(file_id), 0) FROM main.source_file").fetchone()[0]
-min_code_file = cb.execute("SELECT COALESCE(MIN(file_id), 0) FROM code.source_file").fetchone()[0]
+# File and location numbers only have meaning within their own store.
+definition = cb.execute("""
+    SELECT f.path, l.line FROM code.code_element e
+    JOIN code.location l ON l.loc_id=e.source_loc_id
+    JOIN code.source_file f ON f.file_id=l.file_id
+    WHERE e.name='tests.test_core.test_ok'
+""").fetchall()
+calls = cb.execute("""
+    SELECT f.path, l.line FROM code.code_relation r
+    JOIN code.code_element e ON e.id=r.source
+    JOIN code.code_relation_evidence ev ON ev.relation_id=r.id
+    JOIN code.location l ON l.loc_id=ev.loc_id
+    JOIN code.source_file f ON f.file_id=l.file_id
+    WHERE e.name='tests.test_core.test_ok' AND r.kind='call'
+""").fetchall()
+assert definition == [('tests/test_core.py', 3)], definition
+assert ('tests/test_core.py', 4) in calls, calls
 print(json.dumps({
     "code_elems": code_elems,
     "code_rels": code_rels,
@@ -229,7 +244,6 @@ print(json.dumps({
     "files": files,
     "gaps": gaps,
     "cov_tests": cov,
-    "disjoint_files": min_code_file > max_base_file or min_code_file == 0,
 }))
 "#,
         &[
@@ -238,7 +252,6 @@ print(json.dumps({
             code_path,
         ],
     )?;
-    assert_eq!(inspect["disjoint_files"], true);
     assert!(inspect["bodies"].as_i64().unwrap_or(0) >= 3);
     assert!(inspect["files"].as_i64().unwrap_or(0) >= 4);
     assert_eq!(inspect["cov_tests"], 1);
