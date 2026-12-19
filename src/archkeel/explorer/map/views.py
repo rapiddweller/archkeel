@@ -41,11 +41,10 @@ from .relations import (
     classify_edges,
 )
 from .slim import (
-    SLIM_RELATION_COLS,
     aggregate_relation_rows,
     is_slim,
     load_scanned_parts,
-    relation_body_json,
+    projected_edge_rows,
     relation_exprs,
 )
 
@@ -212,35 +211,11 @@ def _projected(
     hide_tests: bool = False,
 ) -> list[_MapEdge]:
     slim = is_slim(db)
-    tname_expr = "relation.target_name" if slim else "json_extract(relation.body,'$.target_name')"
     where = " WHERE (source=? OR target=?) AND source IS NOT target" if focus else ""
     with _projection(db, parent, visible, aliases) as sql:
-        rel_cols = ", ".join(f"relation.{c}" for c in SLIM_RELATION_COLS.split(",")) if slim else ""
-        select_tail = (
-            f"SELECT pairs.source,pairs.target,pairs.kind,pairs.resolution,pairs.aggregate,"
-            f"pairs.count,pairs.evidence,{tname_expr},{rel_cols} "
-            if slim
-            else f"SELECT pairs.*,CASE WHEN NOT aggregate THEN relation.body END,{tname_expr} "
-        )
-        rows = db.execute(
-            sql + ",pairs AS (SELECT source,target,kind,resolution,"
-            "count(*)>1 OR max(projected OR origin_kind IN ('source_call','import_site')) "
-            "AS aggregate," + _SITE_WEIGHT + " AS count,"
-            "coalesce(min(id) FILTER (WHERE priority=0),min(id) FILTER (WHERE priority=1)) "
-            "AS evidence FROM contributors"
-            + where
-            + " GROUP BY source,target,kind,resolution) "
-            + select_tail
-            + "FROM pairs JOIN relation ON relation.id=pairs.evidence ORDER BY pairs.evidence",
-            (focus, focus) if focus else (),
-        ).fetchall()
+        projected = projected_edge_rows(db, sql, _SITE_WEIGHT, where, focus, slim=slim)
     result: list[_MapEdge] = []
-    for row in rows:
-        if slim:
-            source, target, kind, resolution, agg, count, evidence, target_name = row[:8]
-            body = None if agg else relation_body_json(row[8:], db)
-        else:
-            source, target, kind, resolution, _, count, evidence, body, target_name = row
+    for source, target, kind, resolution, _, count, evidence, body, target_name in projected:
         if body is not None:
             result.append(_map_edge(body))
         else:

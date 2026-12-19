@@ -83,12 +83,15 @@ def _load_slim_verification_projection(db: sqlite3.Connection) -> VerificationPr
     findings = [
         json.loads(raw) for (raw,) in db.execute("SELECT body_json FROM violation ORDER BY id")
     ]
-    gaps = [
-        {"id": gid, **json.loads(raw)}
-        for gid, raw in db.execute(
-            "SELECT id, body_json FROM gap WHERE kind!='rule_unknown' ORDER BY id"
-        )
-    ]
+    gaps = []
+    for gid, raw in db.execute(
+        "SELECT id, body_json FROM gap WHERE kind!='rule_unknown' ORDER BY id"
+    ):
+        body: Row = json.loads(raw)
+        # Rust stores Core's gap id under fact_id while gap.id is the row sequence.
+        fact_id = body.get("fact_id")
+        gap_id = fact_id if isinstance(fact_id, str) and fact_id else gid
+        gaps.append({"id": gap_id, **body})
     _link_diagnostics(gaps)
     access_items = [
         json.loads(raw)

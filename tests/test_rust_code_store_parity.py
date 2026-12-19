@@ -13,13 +13,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from rust_base_store_parity_helpers import _run_rust_base_store
+from rust_base_store_parity_helpers import _publish_legacy, _run_rust_base_store
 
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.exchange.core_json import as_object
 from archkeel.exchange.scan import ScanOptions, explorer_scan
 from archkeel.exchange.store_schema import CURRENT_STORE_FORMAT, STRIPPED_BODY_FIELDS
-from archkeel.explorer.publish.prepare import _publish
 from archkeel.explorer.snapshot.core_explorer_identity import fingerprint
 
 ROOT = Path(__file__).parents[1]
@@ -37,16 +36,16 @@ def _run_py_code_index(binary: Path, tmp_path: Path, project: ProjectRoot, *, sy
         explorer=True,
         topology=True,
     )
-    raw_bytes, frame_obj = explorer_scan(options, project, binary, code_index=True)
+    _, frame_obj = explorer_scan(options, project, binary, code_index=True)
     document = dict(as_object(frame_obj, "discovery frame"))
     py_db = tmp_path / ("py_code_sys.sqlite3" if system else "py_code_disc.sqlite3")
-    _publish(
+    _publish_legacy(
         py_db,
         project,
         binary,
         snapshot,
         digests,
-        lambda _proj: (raw_bytes, document),
+        document,
         observed=True,
         code_index=True,
         system=system,

@@ -7,19 +7,43 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any
 
 from ..records.locations import Row
+from ..records.rows import has_table
 
-BASE_STORE_LAYERS: Row = {
-    "present": ["base"],
-    "code": "not_requested",
-    "code_error": None,
-}
+_IN_CHUNK = 900
 
 
-def format_relation_display_names(items: list[Row], readable: Any) -> None:
+def _relation_evidence_batch(db: sqlite3.Connection, rel_ids: list[str]) -> dict[str, list[Row]]:
+    """Fetch ordered `relation_evidence` items with coordinates for many relation IDs."""
+    out: dict[str, list[Row]] = {}
+    for start in range(0, len(rel_ids), _IN_CHUNK):
+        chunk = rel_ids[start : start + _IN_CHUNK]
+        marks = ",".join("?" * len(chunk))
+        for rid, p, line, end_line, col, ref, role, epart in db.execute(
+            "SELECT re.relation_id, sf.path, l.line, l.end_line, l.col, l.ref_id, re.role, re.part "
+            "FROM relation_evidence re "
+            "JOIN location l ON l.loc_id=re.loc_id "
+            "JOIN source_file sf ON sf.file_id=l.file_id "
+            f"WHERE re.relation_id IN ({marks}) ORDER BY re.relation_id, re.seq",
+            chunk,
+        ):
+            site: Row = {"path": p, "line": line, "reference": ref}
+            if end_line is not None:
+                site["end_line"] = end_line
+            if col is not None:
+                site["column"] = col
+            if role is not None:
+                site["role"] = role
+            if epart is not None:
+                site["part"] = epart
+            out.setdefault(str(rid), []).append(site)
+    return out
+
+
+def format_relation_display_names(items: list[Row], readable: Callable[[str], str]) -> None:
     """Populate `source_display_name` / `target_display_name` on returned relation items."""
     for item in items:
         for key, display_key in (
@@ -33,18 +57,15 @@ def format_relation_display_names(items: list[Row], readable: Any) -> None:
 def attach_store_layers(answer: Row, *, slim: bool) -> Row:
     """Attach explicit Q20 `store_layers` metadata to Rust Base responses."""
     if slim and "store_layers" not in answer:
-        return answer | {"store_layers": dict(BASE_STORE_LAYERS)}
+        return answer | {
+            "store_layers": {"present": ["base"], "code": "not_requested", "code_error": None}
+        }
     return answer
 
 
 def open_analysis_context(db: sqlite3.Connection, root: Path) -> tuple[bool, str | None]:
     """Read `(slim, coverage_json)` and verify the snapshot belongs to `root`."""
-    slim = (
-        db.execute(
-            "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='snapshot_meta'"
-        ).fetchone()
-        is not None
-    )
+    slim = has_table(db, "snapshot_meta")
     if slim:
         saved_root, coverage = read_slim_analysis(db)
     else:
@@ -140,27 +161,12 @@ def fetch_slim_rows(
             f"FROM relation WHERE {where} AND id>? ORDER BY id LIMIT ?",
             (*params, cursor, limit + 1),
         ).fetchall()
+        page = rows[:limit]
+        ev_map = _relation_evidence_batch(db, [str(r[0]) for r in page])
         items: list[tuple[str, Row]] = []
-        for row in rows[:limit]:
+        for row in page:
             (rid, src, tgt, kind, part, res, fid, eid, cnt, ev_cnt, incomp, sname, tname, raw) = row
             item: Row = json.loads(raw)
-            ev = [
-                {
-                    "path": p,
-                    "line": line,
-                    "reference": ref,
-                    **({"role": role} if role is not None else {}),
-                    **({"part": epart} if epart is not None else {}),
-                }
-                for p, line, ref, role, epart in db.execute(
-                    "SELECT sf.path, l.line, l.ref_id, re.role, re.part "
-                    "FROM relation_evidence re "
-                    "JOIN location l ON l.loc_id=re.loc_id "
-                    "JOIN source_file sf ON sf.file_id=l.file_id "
-                    "WHERE re.relation_id=? ORDER BY re.seq",
-                    (rid,),
-                )
-            ]
             item.update(
                 id=rid,
                 source=src,
@@ -169,7 +175,7 @@ def fetch_slim_rows(
                 resolution=res,
                 count=cnt,
                 evidence_count=ev_cnt,
-                evidence=ev,
+                evidence=ev_map.get(str(rid), []),
             )
             for col, key in (
                 (part, "part"),
@@ -320,7 +326,7 @@ def fetch_page_rows(
     *,
     slim: bool,
     search_term: str | None = None,
-) -> tuple[list[Any], list[str]]:
+) -> tuple[list[Row], list[str]]:
     """Fetch bounded element or relation rows across legacy and slim schemas."""
     if slim:
         hydrated, ids = fetch_slim_rows(

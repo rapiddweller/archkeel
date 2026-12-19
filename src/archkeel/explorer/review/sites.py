@@ -20,7 +20,7 @@ from ..records.rows import (
     site_locations,
 )
 from ..verification.finding import dict_list, str_list
-from .slim import hydrate_slim_site_relation, is_slim
+from .slim import hydrate_slim_site_relations, is_slim
 
 
 class _InterfaceEvidence(TypedDict):
@@ -190,13 +190,13 @@ def _site_rows(
             [*_SITE_KINDS, *ep_qp],
         ).fetchall()
         if raw_rows:
-            return [hydrate_slim_site_relation(db, r) for r in raw_rows]
+            return hydrate_slim_site_relations(db, raw_rows)
         imp_ep, imp_qp = _endpoint_clauses(c_owned, p_owned, k_owned, direction, scope_only, False)
         imp_where = " AND ".join(["kind='import'", "source LIKE 'module:%'", *imp_ep])
         raw_imp = db.execute(
             f"SELECT {rcols} FROM relation WHERE {imp_where} ORDER BY id", imp_qp
         ).fetchall()
-        return [hydrate_slim_site_relation(db, r) for r in raw_imp]
+        return hydrate_slim_site_relations(db, raw_imp)
     rows = db.execute(
         f"SELECT id,source,target,kind,body FROM relation WHERE {where} ORDER BY id",
         [*_SITE_KINDS, *ep_qp],

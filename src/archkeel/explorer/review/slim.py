@@ -12,6 +12,45 @@ from ..records.locations import Row
 from ..records.rows import has_table
 
 
+def _slim_gaps(db: sqlite3.Connection) -> list[Row]:
+    gaps: list[Row] = []
+    for gid, raw in db.execute(
+        "SELECT id, body_json FROM gap WHERE kind!='rule_unknown' ORDER BY id"
+    ):
+        body: Row = json.loads(raw)
+        # Rust stores Core's gap id under fact_id while gap.id is the row sequence.
+        fact_id = body.get("fact_id")
+        gap_id = fact_id if isinstance(fact_id, str) and fact_id else gid
+        gaps.append({"id": gap_id, **body})
+    return gaps
+
+
+def _relation_evidence_batch(db: sqlite3.Connection, rel_ids: list[str]) -> dict[str, list[Row]]:
+    out: dict[str, list[Row]] = {}
+    for start in range(0, len(rel_ids), 900):
+        chunk = rel_ids[start : start + 900]
+        marks = ",".join("?" * len(chunk))
+        for rid, p, line, end_line, col, ref, role, epart in db.execute(
+            "SELECT re.relation_id, sf.path, l.line, l.end_line, l.col, l.ref_id, re.role, re.part "
+            "FROM relation_evidence re "
+            "JOIN location l ON l.loc_id=re.loc_id "
+            "JOIN source_file sf ON sf.file_id=l.file_id "
+            f"WHERE re.relation_id IN ({marks}) ORDER BY re.relation_id, re.seq",
+            chunk,
+        ):
+            site: Row = {"path": p, "line": line, "reference": ref}
+            if end_line is not None:
+                site["end_line"] = end_line
+            if col is not None:
+                site["column"] = col
+            if role is not None:
+                site["role"] = role
+            if epart is not None:
+                site["part"] = epart
+            out.setdefault(str(rid), []).append(site)
+    return out
+
+
 def is_slim(db: sqlite3.Connection) -> bool:
     """True when `db` uses the Rust slim Base store schema (`snapshot_meta`)."""
     return has_table(db, "snapshot_meta")
@@ -99,12 +138,7 @@ def load_slim_contract_frame(db: sqlite3.Connection, *, all_links: bool) -> Row:
                     "FROM verification_window ORDER BY rule, id"
                 )
             ],
-            "gaps": [
-                {"id": gid, **json.loads(raw)}
-                for gid, raw in db.execute(
-                    "SELECT id, body_json FROM gap WHERE kind!='rule_unknown' ORDER BY id"
-                )
-            ],
+            "gaps": _slim_gaps(db),
         },
     )
     return frame
@@ -143,54 +177,43 @@ def load_access_conformance_rows(
     return [json.loads(raw) for (raw,) in db.execute(sql, params)]
 
 
-def hydrate_slim_site_relation(
-    db: sqlite3.Connection, row: tuple[object, ...]
-) -> tuple[str, str | None, str | None, str, str]:
-    """Hydrate one slim `relation` row into `(id, source, target, kind, body_json)`."""
-    (rid, src, tgt, kind, part, res, fid, eid, cnt, ev_cnt, incomp, sname, tname, raw) = row
-    obj: Row = json.loads(str(raw))
-    ev = [
-        {
-            "path": p,
-            "line": line,
-            "reference": ref,
-            **({"role": role} if role is not None else {}),
-            **({"part": epart} if epart is not None else {}),
-        }
-        for p, line, ref, role, epart in db.execute(
-            "SELECT sf.path, l.line, l.ref_id, re.role, re.part "
-            "FROM relation_evidence re "
-            "JOIN location l ON l.loc_id=re.loc_id "
-            "JOIN source_file sf ON sf.file_id=l.file_id "
-            "WHERE re.relation_id=? ORDER BY re.seq",
-            (rid,),
+def hydrate_slim_site_relations(
+    db: sqlite3.Connection, rows: list[tuple[object, ...]]
+) -> list[tuple[str, str | None, str | None, str, str]]:
+    """Hydrate slim `relation` rows with batched `relation_evidence` coordinates."""
+    ev_map = _relation_evidence_batch(db, [str(r[0]) for r in rows])
+    out: list[tuple[str, str | None, str | None, str, str]] = []
+    for row in rows:
+        (rid, src, tgt, kind, part, res, fid, eid, cnt, ev_cnt, incomp, sname, tname, raw) = row
+        obj: Row = json.loads(str(raw))
+        obj.update(
+            id=rid,
+            source=src,
+            target=tgt,
+            kind=kind,
+            resolution=res,
+            count=cnt,
+            evidence_count=ev_cnt,
+            evidence=ev_map.get(str(rid), []),
         )
-    ]
-    obj.update(
-        id=rid,
-        source=src,
-        target=tgt,
-        kind=kind,
-        resolution=res,
-        count=cnt,
-        evidence_count=ev_cnt,
-        evidence=ev,
-    )
-    for col, key in (
-        (part, "part"),
-        (fid, "fact_id"),
-        (eid, "edge_id"),
-        (sname, "source_name"),
-        (tname, "target_name"),
-    ):
-        if col is not None:
-            obj[key] = col
-    if incomp:
-        obj["origin_evidence_incomplete"] = True
-    return (
-        str(rid),
-        None if src is None else str(src),
-        None if tgt is None else str(tgt),
-        str(kind),
-        json.dumps(obj),
-    )
+        for col, key in (
+            (part, "part"),
+            (fid, "fact_id"),
+            (eid, "edge_id"),
+            (sname, "source_name"),
+            (tname, "target_name"),
+        ):
+            if col is not None:
+                obj[key] = col
+        if incomp:
+            obj["origin_evidence_incomplete"] = True
+        out.append(
+            (
+                str(rid),
+                None if src is None else str(src),
+                None if tgt is None else str(tgt),
+                str(kind),
+                json.dumps(obj),
+            )
+        )
+    return out

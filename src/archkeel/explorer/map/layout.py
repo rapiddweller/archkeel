@@ -21,7 +21,7 @@ from .nodes import (
     map_node,
     structural_kind,
 )
-from .slim import SLIM_ELEMENT_COLS, element_body_json, is_slim
+from .slim import SLIM_ELEMENT_COLS, element_bodies_json, is_slim
 
 
 def map_layout(
@@ -95,10 +95,12 @@ def map_layout(
                 base = f"SELECT {ecols} FROM element WHERE parent=? AND kind='module'"
         else:
             base = f"SELECT {ecols} FROM element WHERE parent=?"
-    items = [
-        map_node(element_body_json(db, row) if slim else row[1])
-        for row in db.execute(base + " ORDER BY id", params)
-    ]
+    raw_items = db.execute(base + " ORDER BY id", params).fetchall()
+    items = (
+        [map_node(b) for b in element_bodies_json(db, raw_items)]
+        if slim
+        else [map_node(row[1]) for row in raw_items]
+    )
     aliases: list[tuple[str, str]] = []
     if layer_scope:
         order = scope_order(db, owner, orders)

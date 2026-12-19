@@ -29,11 +29,13 @@ def slim_relation_evidence_items(db: sqlite3.Connection, rel_id: str) -> list[Ro
             "path": p,
             "line": line,
             "reference": ref,
+            **({"end_line": end_line} if end_line is not None else {}),
+            **({"column": col} if col is not None else {}),
             **({"role": role} if role is not None else {}),
             **({"part": part} if part is not None else {}),
         }
-        for p, line, ref, role, part in db.execute(
-            "SELECT sf.path, l.line, l.ref_id, re.role, re.part "
+        for p, line, end_line, col, ref, role, part in db.execute(
+            "SELECT sf.path, l.line, l.end_line, l.col, l.ref_id, re.role, re.part "
             "FROM relation_evidence re "
             "JOIN location l ON l.loc_id=re.loc_id "
             "JOIN source_file sf ON sf.file_id=l.file_id "

@@ -7,8 +7,23 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from typing import NamedTuple
 
 from .nodes import MapNode, map_node
+
+
+class ProjectedEdgeRow(NamedTuple):
+    """Typed row for projected map edges across legacy and slim schemas."""
+
+    source: str
+    target: str | None
+    kind: str
+    resolution: str
+    agg: bool
+    site_count: int
+    evidence: str
+    body: str | None
+    target_name: str | None
 
 
 def is_slim(db: sqlite3.Connection) -> bool:
@@ -21,16 +36,73 @@ def is_slim(db: sqlite3.Connection) -> bool:
     )
 
 
-def element_body_json(_db: sqlite3.Connection, row: tuple[object, ...]) -> str:
-    """Hydrate a slim `element` SELECT tuple into a full JSON string for `map_node`."""
-    (eid, name, kind, parent, part, lang, path, fid, end_line, is_test, layer, ownership, raw) = row
+def _loc_ref_map(db: sqlite3.Connection, loc_ids: list[int]) -> dict[int, str]:
+    out: dict[int, str] = {}
+    unique = sorted(set(loc_ids))
+    for start in range(0, len(unique), 900):
+        chunk = unique[start : start + 900]
+        marks = ",".join("?" * len(chunk))
+        for lid, ref in db.execute(
+            f"SELECT loc_id, ref_id FROM location WHERE loc_id IN ({marks})", chunk
+        ):
+            out[int(lid)] = str(ref)
+    return out
+
+
+def _relation_evidence_batch(
+    db: sqlite3.Connection, rel_ids: list[str]
+) -> dict[str, list[dict[str, object]]]:
+    out: dict[str, list[dict[str, object]]] = {}
+    for start in range(0, len(rel_ids), 900):
+        chunk = rel_ids[start : start + 900]
+        marks = ",".join("?" * len(chunk))
+        for rid, p, line, end_line, col, ref, role, epart in db.execute(
+            "SELECT re.relation_id, sf.path, l.line, l.end_line, l.col, l.ref_id, re.role, re.part "
+            "FROM relation_evidence re "
+            "JOIN location l ON l.loc_id=re.loc_id "
+            "JOIN source_file sf ON sf.file_id=l.file_id "
+            f"WHERE re.relation_id IN ({marks}) ORDER BY re.relation_id, re.seq",
+            chunk,
+        ):
+            site: dict[str, object] = {"path": p, "line": line, "reference": ref}
+            if end_line is not None:
+                site["end_line"] = end_line
+            if col is not None:
+                site["column"] = col
+            if role is not None:
+                site["role"] = role
+            if epart is not None:
+                site["part"] = epart
+            out.setdefault(str(rid), []).append(site)
+    return out
+
+
+def _format_element_body(row: tuple[object, ...], ref_map: dict[int, str]) -> str:
+    (
+        eid,
+        name,
+        kind,
+        parent,
+        part,
+        lang,
+        path,
+        fid,
+        loc_id,
+        end_line,
+        is_test,
+        layer,
+        ownership,
+        raw,
+    ) = row
     obj = json.loads(str(raw))
     obj.update(id=eid, name=name, kind=kind, parent=parent)
+    src_ref = ref_map.get(loc_id) if isinstance(loc_id, int) else None
     for col, key in (
         (part, "part"),
         (lang, "language"),
         (path, "path"),
         (fid, "fact_id"),
+        (src_ref, "source"),
         (end_line, "body_end_line"),
         (layer, "layer"),
         (ownership, "ownership"),
@@ -42,8 +114,21 @@ def element_body_json(_db: sqlite3.Connection, row: tuple[object, ...]) -> str:
     return json.dumps(obj)
 
 
-def relation_body_json(row: tuple[object, ...], db: sqlite3.Connection | None = None) -> str:
-    """Hydrate a slim `relation` SELECT tuple into a full JSON string for `_map_edge`."""
+def element_bodies_json(db: sqlite3.Connection, rows: list[tuple[object, ...]]) -> list[str]:
+    """Hydrate slim `element` tuples with batched `source_loc_id -> location.ref_id`."""
+    loc_ids = [r[8] for r in rows if isinstance(r[8], int)]
+    ref_map = _loc_ref_map(db, loc_ids) if loc_ids else {}
+    return [_format_element_body(row, ref_map) for row in rows]
+
+
+def element_body_json(db: sqlite3.Connection, row: tuple[object, ...]) -> str:
+    """Hydrate one slim `element` SELECT tuple into a full JSON string for `map_node`."""
+    return element_bodies_json(db, [row])[0]
+
+
+def _format_relation_body(
+    row: tuple[object, ...], ev_map: dict[str, list[dict[str, object]]] | None
+) -> str:
     (rid, src, tgt, kind, part, res, fid, eid, cnt, ev_cnt, incomp, sname, tname, raw) = row
     obj = json.loads(str(raw))
     obj.update(
@@ -55,27 +140,8 @@ def relation_body_json(row: tuple[object, ...], db: sqlite3.Connection | None = 
         count=cnt,
         evidence_count=ev_cnt,
     )
-    if db is not None and ev_cnt:
-        ev = []
-        for p, line, end_line, col, ref, role, epart in db.execute(
-            "SELECT sf.path, l.line, l.end_line, l.col, l.ref_id, re.role, re.part "
-            "FROM relation_evidence re "
-            "JOIN location l ON l.loc_id=re.loc_id "
-            "JOIN source_file sf ON sf.file_id=l.file_id "
-            "WHERE re.relation_id=? ORDER BY re.seq",
-            (rid,),
-        ):
-            site: dict[str, object] = {"path": p, "line": line, "reference": ref}
-            if end_line is not None:
-                site["end_line"] = end_line
-            if col is not None:
-                site["column"] = col
-            if role is not None:
-                site["role"] = role
-            if epart is not None:
-                site["part"] = epart
-            ev.append(site)
-        obj["evidence"] = ev
+    if ev_map is not None and ev_cnt:
+        obj["evidence"] = ev_map.get(str(rid), [])
     for col, key in (
         (part, "part"),
         (fid, "fact_id"),
@@ -90,8 +156,85 @@ def relation_body_json(row: tuple[object, ...], db: sqlite3.Connection | None = 
     return json.dumps(obj)
 
 
+def projected_edge_rows(
+    db: sqlite3.Connection,
+    sql: str,
+    site_weight: str,
+    where: str,
+    focus: str,
+    *,
+    slim: bool,
+) -> list[ProjectedEdgeRow]:
+    """Query projected map edges and hydrate non-aggregate slim relation bodies."""
+    tname_expr = "relation.target_name" if slim else "json_extract(relation.body,'$.target_name')"
+    rel_cols = ", ".join(f"relation.{c}" for c in SLIM_RELATION_COLS.split(",")) if slim else ""
+    select_tail = (
+        f"SELECT pairs.source,pairs.target,pairs.kind,pairs.resolution,pairs.aggregate,"
+        f"pairs.count,pairs.evidence,{tname_expr},{rel_cols} "
+        if slim
+        else f"SELECT pairs.*,CASE WHEN NOT aggregate THEN relation.body END,{tname_expr} "
+    )
+    rows = db.execute(
+        sql + ",pairs AS (SELECT source,target,kind,resolution,"
+        "count(*)>1 OR max(projected OR origin_kind IN ('source_call','import_site')) "
+        "AS aggregate," + site_weight + " AS count,"
+        "coalesce(min(id) FILTER (WHERE priority=0),min(id) FILTER (WHERE priority=1)) "
+        "AS evidence FROM contributors"
+        + where
+        + " GROUP BY source,target,kind,resolution) "
+        + select_tail
+        + "FROM pairs JOIN relation ON relation.id=pairs.evidence ORDER BY pairs.evidence",
+        (focus, focus) if focus else (),
+    ).fetchall()
+    if not slim:
+        return [
+            ProjectedEdgeRow(
+                str(r[0]),
+                None if r[1] is None else str(r[1]),
+                str(r[2]),
+                str(r[3]),
+                bool(r[4]),
+                int(r[5]),
+                str(r[6]),
+                None if r[7] is None else str(r[7]),
+                None if r[8] is None else str(r[8]),
+            )
+            for r in rows
+        ]
+    hydrated = iter(relation_bodies_json(db, [row[8:] for row in rows if not row[4]]))
+    return [
+        ProjectedEdgeRow(
+            str(r[0]),
+            None if r[1] is None else str(r[1]),
+            str(r[2]),
+            str(r[3]),
+            bool(r[4]),
+            int(r[5]),
+            str(r[6]),
+            None if r[4] else next(hydrated),
+            None if r[7] is None else str(r[7]),
+        )
+        for r in rows
+    ]
+
+
+def relation_bodies_json(db: sqlite3.Connection, rows: list[tuple[object, ...]]) -> list[str]:
+    """Hydrate slim `relation` tuples with batched `relation_evidence` coordinates."""
+    ev_ids = [str(r[0]) for r in rows if r[9]]
+    ev_map = _relation_evidence_batch(db, ev_ids) if ev_ids else {}
+    return [_format_relation_body(row, ev_map) for row in rows]
+
+
+def relation_body_json(row: tuple[object, ...], db: sqlite3.Connection | None = None) -> str:
+    """Hydrate one slim `relation` SELECT tuple into a full JSON string for `_map_edge`."""
+    if db is None:
+        return _format_relation_body(row, None)
+    return relation_bodies_json(db, [row])[0]
+
+
 SLIM_ELEMENT_COLS = (
-    "id,name,kind,parent,part,language,path,fact_id,body_end_line,is_test,layer,ownership,body"
+    "id,name,kind,parent,part,language,path,fact_id,source_loc_id,"
+    "body_end_line,is_test,layer,ownership,body"
 )
 SLIM_RELATION_COLS = (
     "id,source,target,kind,part,resolution,fact_id,edge_id,count,evidence_count,"
@@ -119,15 +262,15 @@ def load_context_nodes(db: sqlite3.Connection, candidates: set[str]) -> dict[str
             "SELECT element.parent FROM context JOIN element USING(id)) "
             f"SELECT {ecols} FROM context JOIN element USING(id)",
             (json.dumps(sorted(candidates)),),
-        )
-        return {node["id"]: node for node in (map_node(element_body_json(db, r)) for r in rows)}
-    rows = db.execute(
+        ).fetchall()
+        return {node["id"]: node for node in (map_node(b) for b in element_bodies_json(db, rows))}
+    legacy_rows = db.execute(
         "WITH RECURSIVE context(id) AS (SELECT value FROM json_each(?) UNION "
         "SELECT element.parent FROM context JOIN element USING(id)) "
         "SELECT body FROM context JOIN element USING(id)",
         (json.dumps(sorted(candidates)),),
-    )
-    return {node["id"]: node for node in (map_node(body) for (body,) in rows)}
+    ).fetchall()
+    return {node["id"]: node for node in (map_node(body) for (body,) in legacy_rows)}
 
 
 def load_scanned_parts(db: sqlite3.Connection) -> set[str]:
@@ -232,5 +375,8 @@ def aggregate_relation_rows(
         "ORDER BY page.id",
         (source, target, kind, resolution, cursor, limit + 1),
     ).fetchall()
-    bodies = [relation_body_json(r[4:], db) if slim else str(r[4]) for r in rows if r[3]]
+    if slim:
+        bodies = relation_bodies_json(db, [r[4:] for r in rows if r[3]])
+    else:
+        bodies = [str(r[4]) for r in rows if r[3]]
     return bodies, int(rows[0][0] or 0), int(rows[0][1] or 0), str(rows[0][2])

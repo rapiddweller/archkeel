@@ -18,7 +18,7 @@ from .nodes import (
     map_node,
     structural_kind,
 )
-from .slim import SLIM_ELEMENT_COLS, element_body_json, is_slim, read_map_node
+from .slim import SLIM_ELEMENT_COLS, element_bodies_json, is_slim, read_map_node
 
 
 def hierarchy_groups(
@@ -388,7 +388,8 @@ def module_hierarchy(
     base, params = _scope_query(kind, owner, name, slim=slim)
     if slim:
         sql = f"SELECT {SLIM_ELEMENT_COLS} FROM ({base}) ORDER BY id"
-        scoped = [map_node(element_body_json(db, r)) for r in db.execute(sql, params)]
+        raw_rows = db.execute(sql, params).fetchall()
+        scoped = [map_node(b) for b in element_bodies_json(db, raw_rows)]
     else:
         scoped = [
             map_node(r[0]) for r in db.execute(f"SELECT body FROM ({base}) ORDER BY id", params)

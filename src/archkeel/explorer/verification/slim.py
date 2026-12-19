@@ -114,7 +114,7 @@ def load_window_document(db: sqlite3.Connection, *, draft: bool) -> Row:
         "FROM coverage_part ORDER BY part"
     ):
         entry: Row = {
-            "part": part,
+            "part": part or None,
             "language": language,
             "snapshot": {"git_head": head, "dirty": None if dirty is None else bool(dirty)},
             "source_digest": src_digest,

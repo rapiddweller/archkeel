@@ -152,6 +152,8 @@ def open_snapshot(
                 is not None
             )
             if has_meta:
+                if version != _SLIM_FORMAT:
+                    raise ValueError("unsupported Explorer snapshot format")
                 meta = connection.execute(
                     "SELECT format_version, layer, evidence_key, decision_key, "
                     "contract_revision, built_at_head, complete FROM snapshot_meta WHERE complete=1"
