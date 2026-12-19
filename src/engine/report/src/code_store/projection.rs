@@ -45,13 +45,13 @@ pub(crate) fn collect_spans(
             if sym.qualified_name.is_none() || sym.module.as_deref().is_none_or(str::is_empty) {
                 continue;
             }
-            let mut sites = sym
-                .evidence_ids
-                .iter()
-                .filter_map(|id| locations.get(id))
-                .filter(|ev| ev.line > 0);
-            let Some(site) = sites.next() else { continue };
-            if sites.next().is_some()
+            let [id] = sym.evidence_ids.as_slice() else {
+                continue;
+            };
+            let Some(site) = locations.get(id) else {
+                continue;
+            };
+            if site.line <= 0
                 || !file_digests
                     .get(&site.file)
                     .is_some_and(|d| is_sha256_hex(d))

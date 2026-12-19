@@ -18,8 +18,8 @@ use crate::base_store::metrics::BuiltGraphContext;
 use crate::base_store::relation_body::{build_relation_with_evidence, SectionKind};
 use crate::base_store::relation_records::build_source_call_rows;
 use crate::base_store::relation_rows::{
-    compute_relation_key, is_known_resolution, published_kind, resolve_endpoints, DomainKind,
-    ImportCoverage,
+    compute_relation_key, is_known_resolution, published_kind, relation_key, resolve_endpoints,
+    DomainKind, ImportCoverage,
 };
 
 pub(super) type ProjectedCodeRelations = (Vec<RelationRow>, Vec<RelationEvidenceRow>, Vec<String>);
@@ -91,49 +91,41 @@ fn project_calls_delta(
     for (part, links) in parts.iter().zip(links_by_part) {
         let scope = part.scope().map(str::to_owned);
         for call in part.explorer.calls.iter().flatten() {
+            let key = relation_key(
+                SectionKind::Call,
+                call.id.as_str().to_owned(),
+                scope.as_deref(),
+            )?;
+            if !state.seen_rel_ids.insert(key.clone()) {
+                return Err(format!("duplicate written call {key}"));
+            }
+            let base = state.context.base_index;
+            let base_target = base.resolved_targets_by_relation.get(&key);
             let navigation = NavigationContext {
                 scope: scope.as_deref(),
+                base_target: base_target.map(String::as_str),
                 links,
                 graph: state.ctx,
                 locations: state.locations,
                 typescript: part.explorer.language == "typescript",
             };
             let projected = project_code_call(call, &navigation).map_err(|e| e.to_string())?;
-            let source = projected
-                .relation_source(&navigation)
-                .map_err(|e| e.to_string())?;
             let row = projected.relation_body(&navigation);
-            let upgraded = projected.upgraded();
-            let res = Some(projected.resolution);
-            let target = projected.target;
-            let key = compute_relation_key(
-                SectionKind::Call,
-                &row,
-                source.as_deref(),
-                target.as_deref(),
-                scope.as_deref(),
-                &mut state.declarations,
-            )?;
+            let indexed =
+                indexed_resolution(projected.project_target().is_some(), projected.resolution);
+            record_call_counts(&row, scope.as_ref(), indexed, state.counts);
 
-            if !state.seen_rel_ids.insert(key.clone()) {
-                return Err(format!("duplicate written call {key}"));
-            }
-            record_call_counts(&row, scope.as_ref(), target.is_some(), res, state.counts);
-
-            let in_base = state.context.base_index.relation_ids.contains(&key);
-            let emit = !in_base
-                || (upgraded
-                    && !state
-                        .context
-                        .base_index
-                        .resolved_relation_ids
-                        .contains(&key));
-            if !emit {
+            let in_base = base.relation_ids.contains(&key);
+            if in_base && base_target.is_some() == indexed.is_some() {
                 continue;
             }
             if in_base {
                 state.superseded.insert(key.clone());
             }
+            let source = projected
+                .relation_source(&navigation)
+                .map_err(|e| e.to_string())?;
+            let target = projected.project_target().map(str::to_owned);
             let (rel, ev) = build_relation_with_evidence(
                 SectionKind::Call,
                 RelationKind::Call,
@@ -158,23 +150,27 @@ fn project_calls_delta(
     Ok(())
 }
 
+fn indexed_resolution(
+    has_target: bool,
+    resolution: RelationResolution,
+) -> Option<RelationResolution> {
+    match resolution {
+        RelationResolution::Resolved | RelationResolution::SourceCandidate if has_target => {
+            Some(resolution)
+        }
+        _ => None,
+    }
+}
+
 fn record_call_counts(
     row: &Map<String, Value>,
     scope: Option<&String>,
-    has_target: bool,
-    resolution: Option<RelationResolution>,
+    indexed: Option<RelationResolution>,
     counts: &mut PartInventoryCounts,
 ) {
-    // Navigation needs one declaration. Keep the evidence class for verification separate.
-    let linked = has_target
-        && matches!(
-            resolution,
-            Some(RelationResolution::Resolved | RelationResolution::SourceCandidate)
-        );
-    if linked {
+    if let Some(resolution) = indexed {
         counts.statically_resolved_calls += 1;
-        counts.source_candidates +=
-            i64::from(resolution == Some(RelationResolution::SourceCandidate));
+        counts.source_candidates += i64::from(resolution == RelationResolution::SourceCandidate);
     } else {
         counts.unlinked_calls += 1;
     }
@@ -186,7 +182,7 @@ fn record_call_counts(
         .entry((scope.cloned(), ev_path))
         .or_insert((0, 0, 0));
     entry.1 += 1;
-    entry.2 += i64::from(!linked);
+    entry.2 += i64::from(indexed.is_none());
 }
 
 fn project_source_calls_delta(
@@ -378,7 +374,9 @@ fn first_row_evidence_path(row: &Map<String, Value>) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{record_call_counts, Map, PartInventoryCounts, RelationResolution};
+    use super::{
+        indexed_resolution, record_call_counts, Map, PartInventoryCounts, RelationResolution,
+    };
 
     #[test]
     fn navigation_counts_require_one_target_but_no_file_position() {
@@ -390,7 +388,8 @@ mod tests {
             (false, RelationResolution::SourceCandidate),
             (true, RelationResolution::PartiallyResolved),
         ] {
-            record_call_counts(&Map::new(), None, target, Some(status), &mut counts);
+            let indexed = indexed_resolution(target, status);
+            record_call_counts(&Map::new(), None, indexed, &mut counts);
         }
         assert_eq!(counts.statically_resolved_calls, 2);
         assert_eq!(counts.source_candidates, 1);

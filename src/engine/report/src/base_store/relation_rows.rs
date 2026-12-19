@@ -371,7 +371,7 @@ pub(crate) fn compute_relation_key(
     part: Option<&str>,
     declarations: &mut BTreeMap<String, usize>,
 ) -> Result<String, String> {
-    let mut identity = match section {
+    let identity = match section {
         SectionKind::Requires => {
             let content = canonical_map_json(row);
             let digest = sha256_hex(content.as_bytes());
@@ -385,6 +385,14 @@ pub(crate) fn compute_relation_key(
             format!("[{s}, {t}]")
         }),
     };
+    relation_key(section, identity, part)
+}
+
+pub(crate) fn relation_key(
+    section: SectionKind,
+    mut identity: String,
+    part: Option<&str>,
+) -> Result<String, String> {
     if let Some(p) = part {
         if section.qualifies_part() {
             identity = compact_json(&(p, identity))?;

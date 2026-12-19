@@ -19,6 +19,7 @@ use crate::explorer::Call;
 
 pub(super) struct NavigationContext<'a> {
     pub scope: Option<&'a str>,
+    pub base_target: Option<&'a str>,
     pub links: &'a BTreeMap<String, UpgradedCallLink>,
     pub graph: &'a BuiltGraphContext,
     pub locations: &'a Map<String, Value>,
@@ -44,8 +45,14 @@ pub(super) struct ProjectedCall<'a> {
     call: &'a Call,
     link: Option<&'a UpgradedCallLink>,
     pub source: Option<String>,
-    pub target: Option<String>,
+    target: NavigationTarget,
     pub resolution: RelationResolution,
+}
+
+enum NavigationTarget {
+    Project(String),
+    Unknown,
+    ConflictingProfiles,
 }
 
 impl NavigationContext<'_> {
@@ -78,8 +85,7 @@ pub(super) fn project_code_call<'a>(
         .map(|id| context.definition(id))
         .transpose()?
         .flatten();
-    let link = link.filter(|_| target.is_some());
-    let resolution = if target.is_some()
+    let mut resolution = if target.is_some()
         && (link.is_some() || (context.typescript && call.status == Status::PartiallyResolved))
     {
         RelationResolution::SourceCandidate
@@ -89,9 +95,17 @@ pub(super) fn project_code_call<'a>(
         RelationResolution::try_from(Status::as_str(call.status))
             .map_err(|_| ProjectionError::InvalidStatus)?
     };
+    let target = match target {
+        Some(key) if context.base_target.is_some_and(|base| base != key) => {
+            resolution = RelationResolution::Unknown;
+            NavigationTarget::ConflictingProfiles
+        }
+        Some(key) => NavigationTarget::Project(key),
+        None => NavigationTarget::Unknown,
+    };
     Ok(ProjectedCall {
         call,
-        link,
+        link: link.filter(|_| matches!(target, NavigationTarget::Project(_))),
         source,
         target,
         resolution,
@@ -99,8 +113,11 @@ pub(super) fn project_code_call<'a>(
 }
 
 impl ProjectedCall<'_> {
-    pub(super) fn upgraded(&self) -> bool {
-        self.resolution == RelationResolution::SourceCandidate
+    pub(super) fn project_target(&self) -> Option<&str> {
+        match &self.target {
+            NavigationTarget::Project(key) => Some(key),
+            NavigationTarget::Unknown | NavigationTarget::ConflictingProfiles => None,
+        }
     }
 
     /// The relation keeps a module as context when the site has no caller declaration.
@@ -140,12 +157,14 @@ impl ProjectedCall<'_> {
         let status = match self.resolution {
             RelationResolution::SourceCandidate => "source_candidate",
             RelationResolution::Unresolved => "unresolved",
+            RelationResolution::Unknown => "unknown",
             _ => Status::as_str(call.status),
         };
-        let target = self
-            .link
-            .map(|l| &l.target_definition_id)
-            .or(call.target_definition_id.as_ref());
+        let target = self.project_target().and_then(|_| {
+            self.link
+                .map(|l| &l.target_definition_id)
+                .or(call.target_definition_id.as_ref())
+        });
         row.insert("id".into(), json!(call.id));
         row.insert("fact_id".into(), json!(call.id));
         row.insert("part".into(), json!(context.scope));
@@ -160,9 +179,16 @@ impl ProjectedCall<'_> {
         row.insert("evidence".into(), json!(evidence));
         row.insert("targets".into(), json!(call.targets));
         row.insert("candidates".into(), json!(call.targets));
-        if let Some(link) = self.link {
+        if matches!(self.target, NavigationTarget::ConflictingProfiles) {
+            let conflict = "Base and Code identify different declarations for this call.";
+            let reason = match call.reason.as_deref() {
+                Some(original) if !original.is_empty() => format!("{conflict} {original}"),
+                _ => conflict.to_owned(),
+            };
+            row.insert("reason".into(), json!(reason));
+        } else if let Some(link) = self.link {
             row.insert("binding".into(), json!(link.binding));
-        } else if self.upgraded() {
+        } else if self.resolution == RelationResolution::SourceCandidate {
             row.insert("binding".into(), json!({"kind": "compiler_signature"}));
             if call.reason.as_deref().is_none_or(str::is_empty) {
                 row.insert(

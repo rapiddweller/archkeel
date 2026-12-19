@@ -356,7 +356,7 @@
       "fields": [
         { "name": "element_ids", "type": { "list": "text" } },
         { "name": "relation_ids", "type": { "list": "text" } },
-        { "name": "resolved_relation_ids", "type": { "list": "text" } },
+        { "name": "resolved_targets_by_relation", "type": { "map": ["text", "text"] } },
         { "name": "location_ids_by_ref", "type": { "map": ["text", "integer"] } },
         { "name": "max_file_id", "type": "integer" }
       ]

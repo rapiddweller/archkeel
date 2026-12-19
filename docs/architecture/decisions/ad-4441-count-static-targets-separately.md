@@ -25,6 +25,14 @@ locate a site but cannot act as the calling function. Return a null caller
 and report `missing_caller` on an incomplete path. Keep a second call on
 the same line if its fact ID differs.
 
+The Code profile can add declarations that hide a production target.
+If the same call has an indexed target in only one profile, the Code
+view uses its own observation. If both profiles identify different
+declarations, keep the site and report the disagreement without a path.
+Report compares target IDs from the Store index. Base keeps its evidence
+and its verdict. A body digest
+requires one evidence ID and a valid range for that ID.
+
 Read file coverage from the typed inventory. An empty call list means zero
 observed calls. An absent list means the count is unknown. The reduced
 topology omits calls and cannot answer this question. Read the body spans

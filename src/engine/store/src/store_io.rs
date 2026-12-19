@@ -217,7 +217,7 @@ pub fn read_base_index(plan: &StorePlan) -> Result<BaseIndex, StoreError> {
         index.element_ids.insert(row.get::<_, String>(0)?);
     }
 
-    let mut stmt = conn.prepare("SELECT id, resolution FROM relation")?;
+    let mut stmt = conn.prepare("SELECT id, resolution, target FROM relation")?;
     let mut rows = stmt.query([])?;
     while let Some(row) = rows.next()? {
         let id = row.get::<_, String>(0)?;
@@ -228,7 +228,11 @@ pub fn read_base_index(plan: &StorePlan) -> Result<BaseIndex, StoreError> {
             .transpose()?
             == Some(crate::RelationResolution::Resolved)
         {
-            index.resolved_relation_ids.insert(id.clone());
+            if let Some(target) = row.get::<_, Option<String>>(2)? {
+                index
+                    .resolved_targets_by_relation
+                    .insert(id.clone(), target);
+            }
         }
         index.relation_ids.insert(id);
     }

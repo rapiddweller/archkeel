@@ -15,6 +15,35 @@ use code_store_fixture::{
     build_code_delta_fixture, build_code_delta_fixture_with_inferred_receiver,
 };
 
+fn part<'a>(
+    facts: &'a archkeel_facts::envelope::Facts,
+    explorer: &'a crate::explorer::ExplorerPart,
+) -> CodePartInput<'a> {
+    CodePartInput {
+        part_id: None,
+        explorer,
+        facts: Some(facts),
+        project_gap: None,
+    }
+}
+
+#[test]
+fn a_second_site_without_a_line_does_not_make_a_body_unique() {
+    let (mut facts, mut explorer) = build_code_delta_fixture();
+    let second = &mut facts.evidence[0];
+    second.line = 0;
+    second.end_line = 0;
+    let symbol = &mut explorer.symbols.as_mut().unwrap()[0];
+    assert_eq!(symbol.id.as_str(), "TSDEF-1111111111111111");
+    symbol.evidence_ids.push(second.id.clone());
+    let spans = collect_definition_body_spans(
+        &[part(&facts, &explorer)],
+        &BTreeMap::from([("src/main.ts".to_owned(), "a".repeat(64))]),
+    )
+    .unwrap();
+    assert!(spans.is_empty());
+}
+
 #[test]
 fn collect_definition_body_spans_uses_body_end_line_and_skips_non_hex() {
     let (facts, explorer) = build_code_delta_fixture();
@@ -25,16 +54,8 @@ fn collect_definition_body_spans_uses_body_end_line_and_skips_non_hex() {
     digests.insert("tests/main.test.ts".to_owned(), hex_b);
     digests.insert("src/dep.ts".to_owned(), "missing".to_owned());
 
-    let spans = collect_definition_body_spans(
-        &[CodePartInput {
-            part_id: None,
-            explorer: &explorer,
-            facts: Some(&facts),
-            project_gap: None,
-        }],
-        &digests,
-    )
-    .expect("collect spans");
+    let spans =
+        collect_definition_body_spans(&[part(&facts, &explorer)], &digests).expect("collect spans");
 
     assert_eq!(spans.len(), 2);
     let prod = spans
@@ -172,12 +193,7 @@ fn file_counts_distinguish_an_empty_call_inventory_from_an_absent_one() {
     for (calls, expected) in [(Some(Vec::new()), Some(0)), (None, None)] {
         explorer.calls = calls;
         let tables = prepare_code_store(
-            &[CodePartInput {
-                part_id: None,
-                explorer: &explorer,
-                facts: Some(&facts),
-                project_gap: None,
-            }],
+            &[part(&facts, &explorer)],
             &CodeStoreContext {
                 file_digests: &BTreeMap::new(),
                 body_digests: &BTreeMap::new(),
@@ -229,7 +245,10 @@ fn prepare_code_store_enforces_three_delta_classes_and_disjoint_fks() {
             "relation:call:TSCALL-2222222222222222".to_owned(),
             "relation:import_site:IMP-1111111111111111".to_owned(),
         ]),
-        resolved_relation_ids: BTreeSet::from(["relation:call:TSCALL-2222222222222222".to_owned()]),
+        resolved_targets_by_relation: BTreeMap::from([(
+            "relation:call:TSCALL-2222222222222222".to_owned(),
+            "definition:TSDEF-2222222222222222".to_owned(),
+        )]),
         location_ids_by_ref: BTreeMap::from([("EVD-4444444444444444".to_owned(), 1)]),
         max_file_id: 2,
     };
@@ -245,16 +264,7 @@ fn prepare_code_store_enforces_three_delta_classes_and_disjoint_fks() {
             reason: "unreadable manifest".to_owned(),
         }],
     };
-    let tables = prepare_code_store(
-        &[CodePartInput {
-            part_id: None,
-            explorer: &explorer,
-            facts: Some(&facts),
-            project_gap: None,
-        }],
-        &ctx,
-    )
-    .expect("prepare_code_store");
+    let tables = prepare_code_store(&[part(&facts, &explorer)], &ctx).expect("prepare_code_store");
 
     assert_delta_elements_and_relations(&tables);
     assert_body_stripping_and_fks(&tables, &base_index);
@@ -280,12 +290,7 @@ fn navigation_target_survives_without_a_caller_definition() {
         ..BaseIndex::default()
     };
     let tables = prepare_code_store(
-        &[CodePartInput {
-            part_id: None,
-            explorer: &explorer,
-            facts: Some(&facts),
-            project_gap: None,
-        }],
+        &[part(&facts, &explorer)],
         &CodeStoreContext {
             file_digests: &BTreeMap::new(),
             body_digests: &BTreeMap::new(),
@@ -308,34 +313,56 @@ fn navigation_target_survives_without_a_caller_definition() {
 
 #[test]
 fn missing_candidate_declaration_keeps_only_the_written_call_evidence() {
+    check_open_call(None, "TSDEF-ffffffffffffffff");
+}
+
+#[test]
+fn a_production_target_does_not_replace_missing_or_conflicting_code_evidence() {
+    let base = Some("definition:TSDEF-1111111111111111");
+    check_open_call(base, "TSDEF-ffffffffffffffff");
+    check_open_call(base, "TSDEF-2222222222222222");
+}
+
+fn check_open_call(base: Option<&str>, candidate: &str) {
+    let key = "relation:call:TSCALL-1111111111111111";
+    let mut index = BaseIndex::default();
+    if let Some(target) = base {
+        index.relation_ids.insert(key.into());
+        index
+            .resolved_targets_by_relation
+            .insert(key.into(), target.into());
+    }
     let (facts, mut explorer) = build_code_delta_fixture();
-    let missing = "TSDEF-ffffffffffffffff";
-    explorer.source_call_candidates[0].declaration_id = archkeel_facts::ids::FactId::new(missing);
+    explorer.source_call_candidates[0].declaration_id = archkeel_facts::ids::FactId::new(candidate);
     let tables = prepare_code_store(
-        &[CodePartInput {
-            part_id: None,
-            explorer: &explorer,
-            facts: Some(&facts),
-            project_gap: None,
-        }],
+        &[part(&facts, &explorer)],
         &CodeStoreContext {
             file_digests: &BTreeMap::new(),
             body_digests: &BTreeMap::new(),
-            base_index: &BaseIndex::default(),
+            base_index: &index,
             project_gaps: &[],
         },
     )
     .unwrap();
-    let key = "relation:call:TSCALL-1111111111111111";
+    assert_eq!(
+        tables.code_superseded_relation.contains(&key.to_owned()),
+        base.is_some()
+    );
     let call = tables.code_relation.iter().find(|r| r.id == key).unwrap();
     assert!(call.target.is_none());
     let body: Value = serde_json::from_str(&call.body).unwrap();
     assert!(body["target_definition_id"].is_null());
     assert!(body.get("binding").is_none());
+    if candidate == "TSDEF-2222222222222222" {
+        assert_eq!(
+            call.resolution,
+            Some(archkeel_store::RelationResolution::Unknown)
+        );
+    }
     assert!(tables
         .code_navigation
         .iter()
-        .any(|r| r.declaration_id == missing));
+        .any(|r| r.declaration_id == candidate));
     assert_eq!(tables.code_coverage.unwrap().statically_resolved_calls, 2);
     let evidence: Vec<_> = tables
         .code_relation_evidence

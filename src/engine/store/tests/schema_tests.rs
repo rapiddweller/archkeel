@@ -418,8 +418,8 @@ fn write_base_store_persists_typed_rows_and_relational_locations() {
     let index = read_base_index(&plan).expect("read Base index");
     assert!(index.element_ids.contains("module:a"));
     assert!(index.relation_ids.contains("relation:import:1"));
-    assert_eq!(index.resolved_relation_ids.len(), 1);
-    assert!(index.resolved_relation_ids.contains("resolved"));
+    assert_eq!(index.resolved_targets_by_relation.len(), 1);
+    assert_eq!(index.resolved_targets_by_relation["resolved"], "module:b");
     conn.execute("UPDATE relation SET resolution = 'unexpected'", [])
         .expect("simulate invalid store");
     assert!(matches!(

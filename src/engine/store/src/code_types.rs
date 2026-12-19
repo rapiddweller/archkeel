@@ -151,8 +151,8 @@ pub struct BaseIndex {
     pub element_ids: BTreeSet<String>,
     /// Relation IDs already present in Base `main.relation`.
     pub relation_ids: BTreeSet<String>,
-    /// Relation IDs already `resolved` in Base `main.relation` (never downgraded by navigation).
-    pub resolved_relation_ids: BTreeSet<String>,
+    /// Base relation ID to resolved target ID. A Code delta never changes Base evidence.
+    pub resolved_targets_by_relation: BTreeMap<String, String>,
     /// Mapping from Base `location.ref_id` to `location.loc_id`.
     pub location_ids_by_ref: BTreeMap<String, i64>,
     /// Highest `source_file.file_id` in Base so Code-layer `file_id` values stay disjoint.
