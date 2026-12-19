@@ -79,6 +79,7 @@ AREAS: dict[str, tuple[str, ...]] = {
         "test_decision_index.py",
         "test_fetch_history.py",
         "test_make_gate.py",
+        "test_make_gate_build_core.py",
         "test_oracle_guard.py",
         "test_main_build.py",
         "test_make_self_check.py",
