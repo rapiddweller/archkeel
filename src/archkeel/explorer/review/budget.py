@@ -16,6 +16,7 @@ from ..records.locations import Direction, Row
 from ..records.pages import ANSWER_BYTES, bounded
 from ..records.rows import has_table
 from ..verification.finding import COVERED, UNDECIDED, str_list
+from ..verification.projection import read_access_rows
 from .sites import WRITTEN_ACCESS
 
 
@@ -335,27 +336,7 @@ def load_access_conformance(
             unresolved += " AND source_component=?"
             params.append(consumer)
         where = f"({where}) OR ({unresolved})"
-    rows = db.execute(
-        "SELECT rule, source_component, target_component, verdict, fact_id, "
-        "observed_binding, contract_declaration, granted_operation, reason, evidence_json "
-        f"FROM access_conformance WHERE {where}",
-        params,
-    )
-    return [
-        {
-            "rule": rule,
-            "source_component": src,
-            "target_component": dst,
-            "verdict": verdict,
-            "fact_id": fact_id,
-            "observed_binding": binding,
-            "contract_declaration": declaration,
-            "granted_operation": granted_op,
-            "reason": reason,
-            "evidence": json.loads(ev_json or "[]"),
-        }
-        for rule, src, dst, verdict, fact_id, binding, declaration, granted_op, reason, ev_json in rows
-    ]
+    return read_access_rows(db, where, params)
 
 
 def build_access_conformance_index(rows: list[Row]) -> AccessConformanceIndex:

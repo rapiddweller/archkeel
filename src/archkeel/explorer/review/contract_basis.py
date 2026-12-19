@@ -16,7 +16,7 @@ from ..records.pages import ANSWER_BYTES, bounded, cursor_scope, detail_page, fi
 from ..records.rows import ArtifactKind, record_object, row_iter, strings
 from ..snapshot.store import SnapshotIdentity
 from ..verification.finding import with_source_references
-from ..verification.projection import read_gaps, read_rule_windows
+from ..verification.projection import read_gaps, read_rule_premises, read_rule_windows
 from .identity import review_identity
 
 _SYMBOL_PREMISES = frozenset({"exact_source", "external_user"})
@@ -267,11 +267,7 @@ def _load_basis_tables(db: sqlite3.Connection, *, all_links: bool) -> Row:
     rationales = {
         str(rule): str(text) for rule, text in db.execute("SELECT rule, text FROM rationale")
     }
-    premises: dict[str, list[Row]] = {}
-    for rule, body_json in db.execute(
-        "SELECT rule, body_json FROM rule_premise ORDER BY rule, seq"
-    ):
-        premises.setdefault(str(rule), []).append(json.loads(body_json))
+    premises = read_rule_premises(db)
     frame: Row = {
         "premises": premises,
         "engineering": engineering,

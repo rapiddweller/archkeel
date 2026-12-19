@@ -26,6 +26,11 @@ from ..snapshot.store import SnapshotIdentity
 from .finding import located_finding, with_source_references
 from .projection import (
     VerificationProjection,
+    read_collection_gaps,
+    read_rule_premises,
+    read_rule_windows,
+    read_rust_indirect_calls,
+    read_windows_map,
     result_rows,
     result_slots,
     target_row,
@@ -259,19 +264,6 @@ def _collect_ref_ids(value: object, found: set[str]) -> None:
             _collect_ref_ids(item, found)
 
 
-def _read_rule_windows(db: sqlite3.Connection) -> dict[str, Row]:
-    found: dict[str, Row] = {}
-    for rule, ids_json, body_json in db.execute(
-        "SELECT rule, ids_json, body_json FROM rule_window ORDER BY rule"
-    ):
-        body = json.loads(body_json) if body_json else {}
-        if not isinstance(body, dict):
-            body = {}
-        body.setdefault("ids", json.loads(ids_json or "[]"))
-        found[str(rule)] = body
-    return found
-
-
 def read_windows(
     db: sqlite3.Connection,
     root: Path,
@@ -297,23 +289,21 @@ def read_windows(
                 "SELECT rule, body_json FROM window_inventory ORDER BY rule"
             )
         }
-        windows_by_rule: dict[str, list[Row]] = {}
-        for rule, body_json in db.execute(
-            "SELECT rule, body_json FROM verification_window ORDER BY rule, id"
-        ):
-            windows_by_rule.setdefault(str(rule), []).append(json.loads(body_json))
-        document: Row = {"window_inventory": inventories, "windows": windows_by_rule}
+        document: Row = {"window_inventory": inventories, "windows": read_windows_map(db)}
         render, remaining = class_page(document, component, cursor, result | freshness)
         return bounded(fit_page(render, min(limit, remaining)))
 
     where = "WHERE component_kind='assigned' AND component_id=?" if component else ""
     params = (component,) if component else ()
-    matches: list[tuple[str, Row]] = []
-    for rule, win_id, body_json in db.execute(
-        f"SELECT rule, id, body_json FROM verification_window {where}", params
-    ):
-        key = json.dumps([str(rule), str(win_id)], separators=(",", ":"))
-        matches.append((key, {"rule": str(rule), "window": json.loads(body_json)}))
+    matches: list[tuple[str, Row]] = [
+        (
+            json.dumps([str(rule), str(win_id)], separators=(",", ":")),
+            {"rule": str(rule), "window": json.loads(body_json)},
+        )
+        for rule, win_id, body_json in db.execute(
+            f"SELECT rule, id, body_json FROM verification_window {where}", params
+        )
+    ]
     total = len(matches)
     scope = cursor_scope(snap, component)
     offset = parse_cursor(cursor, scope, total, "windows")
@@ -324,21 +314,11 @@ def read_windows(
     }
     prepared = guided(
         [item for _, item in candidates],
-        {"rules": rules_map, "rule_windows": _read_rule_windows(db)},
+        {"rules": rules_map, "rule_windows": read_rule_windows(db)},
     )
-    all_gaps = [
-        json.loads(body_json)
-        for (body_json,) in db.execute("SELECT body_json FROM collection_gap ORDER BY seq")
-    ]
-    premises_by_rule: dict[str, list[Row]] = {}
-    for rule, body_json in db.execute(
-        "SELECT rule, body_json FROM rule_premise ORDER BY rule, seq"
-    ):
-        premises_by_rule.setdefault(str(rule), []).append(json.loads(body_json))
-    rust_indirect = [
-        json.loads(body_json)
-        for (body_json,) in db.execute("SELECT body_json FROM rust_indirect_call ORDER BY seq")
-    ]
+    all_gaps = read_collection_gaps(db)
+    premises_by_rule = read_rule_premises(db)
+    rust_indirect = read_rust_indirect_calls(db)
     scoped_coverage = _compact_scoped_coverage(db)
 
     def build_page(shown: int) -> Row:

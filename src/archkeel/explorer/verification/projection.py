@@ -127,6 +127,10 @@ def result_slots(published: Row) -> list[tuple[str, str | None]]:
     return found
 
 
+def _json_rows(db: sqlite3.Connection, sql: str, params: tuple[object, ...] = ()) -> list[Row]:
+    return [json.loads(raw) for (raw,) in db.execute(sql, params)]
+
+
 def read_rule_windows(db: sqlite3.Connection) -> dict[str, Row]:
     """Read `rule_window` rows keyed by rule id."""
     found: dict[str, Row] = {}
@@ -139,6 +143,62 @@ def read_rule_windows(db: sqlite3.Connection) -> dict[str, Row]:
         body.setdefault("ids", json.loads(ids_json or "[]"))
         found[str(rule)] = body
     return found
+
+
+def read_rule_premises(db: sqlite3.Connection) -> dict[str, list[Row]]:
+    """Read `rule_premise` rows grouped by rule id."""
+    grouped: dict[str, list[Row]] = {}
+    for rule, body_json in db.execute(
+        "SELECT rule, body_json FROM rule_premise ORDER BY rule, seq"
+    ):
+        grouped.setdefault(str(rule), []).append(json.loads(body_json))
+    return grouped
+
+
+def read_access_rows(
+    db: sqlite3.Connection, where: str = "1=1", params: list[str] | tuple[str, ...] = ()
+) -> list[Row]:
+    """Read typed `access_conformance` rows as canonical dicts."""
+    keys = (
+        "rule",
+        "source_component",
+        "target_component",
+        "verdict",
+        "fact_id",
+        "observed_binding",
+        "contract_declaration",
+        "granted_operation",
+        "reason",
+    )
+    rows = db.execute(
+        "SELECT rule, source_component, target_component, verdict, fact_id, "
+        "observed_binding, contract_declaration, granted_operation, reason, evidence_json "
+        f"FROM access_conformance WHERE {where} ORDER BY id",
+        params,
+    )
+    return [
+        dict(zip(keys, r[:-1], strict=True), evidence=json.loads(r[-1] or "[]")) for r in rows
+    ]
+
+
+def read_windows_map(db: sqlite3.Connection) -> dict[str, list[Row]]:
+    """Read `verification_window` rows grouped by rule id."""
+    grouped: dict[str, list[Row]] = {}
+    for rule, body_json in db.execute(
+        "SELECT rule, body_json FROM verification_window ORDER BY rule, id"
+    ):
+        grouped.setdefault(str(rule), []).append(json.loads(body_json))
+    return grouped
+
+
+def read_collection_gaps(db: sqlite3.Connection) -> list[Row]:
+    """Read `collection_gap` rows in sequence order."""
+    return _json_rows(db, "SELECT body_json FROM collection_gap ORDER BY seq")
+
+
+def read_rust_indirect_calls(db: sqlite3.Connection) -> list[Row]:
+    """Read `rust_indirect_call` rows in sequence order."""
+    return _json_rows(db, "SELECT body_json FROM rust_indirect_call ORDER BY seq")
 
 
 def read_gap_locations(db: sqlite3.Connection) -> dict[str, list[Row]]:

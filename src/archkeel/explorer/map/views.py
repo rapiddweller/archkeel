@@ -21,18 +21,10 @@ from .hierarchy import scoped_module_filter
 from .layers import layer_orders
 from .layout import focus_projection, map_layout
 from .nodes import (
-    RELATION_COLS,
-    MapLayout,
-    MapNode,
-    MapView,
-    StructuralKind,
-    attach_relation_evidence,
-    display_group,
-    map_edge_row,
-    publish_fields,
-    read_map_view,
+    RELATION_COLS, MapLayout, MapNode, MapView, RelationKind, StructuralKind,
+    attach_relation_evidence, display_group, map_edge_row, publish_fields,
+    read_map_view, read_relation_kind,
 )
-from .relation_publish import RelationKind, read_relation_kind
 from .relations import (
     ScopedEdge,
     _display_names,

@@ -12,8 +12,7 @@ from typing import NotRequired, TypedDict
 
 from ..map.elements import LINE_LIMIT
 from ..map.hierarchy import module_hierarchy
-from ..map.nodes import Metric, StructuralKind
-from ..map.relation_publish import RelationKind
+from ..map.nodes import Metric, RelationKind, StructuralKind
 from ..records.locations import Row
 from ..records.rows import ImportResolution, partial_scope, record_key
 from ..verification.finding import COVERED, UNDECIDED, WINDOWS_ACCEPTED

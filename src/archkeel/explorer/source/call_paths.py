@@ -13,20 +13,14 @@ from dataclasses import dataclass
 
 from ..records.filters import number_arg, text_arg
 from ..records.locations import Row
-from ..records.rows import endpoint, partial_scope, record_object, row_iter, strings
+from ..records.rows import partial_scope, record_object
 from . import call_evidence
 from .impact_git import FileChange
 
 _Ranges = tuple[tuple[int, int], ...]
 _MAX_EDGES = 10000
-_MEASURED = "measured"
-_HTTP = "http"
 RESOLVED = "resolved"
-_PARTIAL = "partially_resolved"
-_TYPESCRIPT = "typescript"
 CANDIDATE = "source_candidate"
-_LINKED = "linked"
-_CONSTRUCTED = "constructed"
 _PATH_BUDGET = "path_budget"
 _CONNECTOR = "connector"
 _MAX_PATHS = 1000
@@ -38,155 +32,6 @@ class ChangedLines:
 
     path: str
     ranges: _Ranges
-
-
-def _navigation(part: Row, locations: Row) -> dict[str, Row]:
-    """Keep the linked producer's written paths distinct from resolved calls."""
-    candidates: dict[str, Row] = {}
-    ambiguous: set[str] = set()
-    for row in row_iter(part.get("source_call_candidates")):
-        key = text_arg(row, "call_id")
-        if key in candidates or row.get("trust") != _LINKED:
-            ambiguous.add(key)
-        candidates[key] = row
-    if not candidates:
-        return {}
-    imports = {text_arg(r, "id"): strings(r, "evidence_ids") for r in row_iter(part.get("imports"))}
-    links = {}
-    for key, row in candidates.items():
-        if key in ambiguous:
-            continue
-        binding = record_object(row["binding"])
-        chain = [row]
-        if binding.get("kind") == _CONSTRUCTED:
-            constructor = text_arg(binding, "constructor_id")
-            if constructor in ambiguous or constructor not in candidates:
-                continue
-            origin = candidates[constructor]
-            if origin["declaration_id"] != binding["class_id"]:
-                continue
-            chain.append(origin)
-        ids: list[str] = []
-        missing = False
-        for candidate in chain:
-            ids.extend(
-                (text_arg(candidate, "call_evidence"), text_arg(candidate, "declaration_evidence"))
-            )
-            witness = record_object(candidate["binding"])
-            for field in ("import_id", "export_id"):
-                if field in witness:
-                    receipts = imports.get(text_arg(witness, field))
-                    if not receipts:
-                        missing = True
-                        break
-                    ids.extend(receipts)
-        if not missing and all(
-            i in locations and record_object(locations[i]).get("line") for i in ids
-        ):
-            links[key] = {
-                "target_definition_id": row["declaration_id"],
-                "status": CANDIDATE,
-                "binding": binding,
-                "evidence_ids": list(dict.fromkeys(ids)),
-            }
-    return links
-
-
-def code_projection(topology: Row) -> Row:
-    """Keep the original coverage but store only the facts used by code queries."""
-    parts = []
-    for part in row_iter(topology.get("explorer")):
-        items = []
-        for symbol in row_iter(part.get("symbols")):
-            items.append(
-                {
-                    key: symbol[key]
-                    for key in (
-                        "id",
-                        "kind",
-                        "qualified_name",
-                        "module",
-                        "module_file",
-                        "lexical_parent_id",
-                        "is_test",
-                        "body_end_line",
-                        "evidence_ids",
-                    )
-                    if key in symbol
-                }
-            )
-        links = _navigation(part, record_object(topology.get("locations", {})))
-        typescript = part.get("language") == _TYPESCRIPT
-        calls = []
-        for call in row_iter(part.get("calls")):
-            projected: Row = {
-                key: call[key]
-                for key in (
-                    "id",
-                    "source_definition_id",
-                    "source_module",
-                    "source_file",
-                    "target_definition_id",
-                    "expression",
-                    "reason",
-                    "targets",
-                    "status",
-                    "evidence_ids",
-                )
-                if key in call
-            }
-            if typescript and call.get("target_definition_id") and call["status"] == _PARTIAL:
-                projected.update(status=CANDIDATE, binding={"kind": "compiler_signature"})
-                if not projected.get("reason"):
-                    projected["reason"] = "The compiler signature does not prove a runtime callee."
-            link = links.get(text_arg(call, "id"))
-            if link and not call.get("target_definition_id") and call.get("source_definition_id"):
-                if strings(link, "evidence_ids")[0] in strings(call, "evidence_ids"):
-                    projected.update(link)
-            calls.append(projected)
-        parts.append(
-            {
-                **{k: part.get(k) for k in ("part", "language", "files", "imports")},
-                "symbols": items if part.get("symbols") is not None else None,
-                "calls": calls if part.get("calls") is not None else None,
-            }
-        )
-    return topology | {"explorer": parts}
-
-
-def connector_calls(topology: Row) -> Iterator[Row]:
-    """Project the Core's joined facts without inferring any additional targets."""
-    locations = record_object(topology.get("locations", {}))
-    for row in row_iter(topology.get("connectors")):
-        scope = text_arg(row, "source_part")
-        source = endpoint("definition", row.get("source_definition_id"), scope)
-        target = None
-        sites = [(scope, field, row.get(field)) for field in ("call_evidence", "import_evidence")]
-        if row.get("state") == _MEASURED:
-            entry = record_object(row["target"])
-            part = text_arg(entry, "part")
-            target = endpoint("definition", entry.get("definition_id"), part)
-            sites.append((part, "definition_evidence", entry.get("definition_evidence")))
-            if row["kind"] == _HTTP:
-                sites.append((part, "route_evidence", entry.get("route_evidence")))
-                for cite in strings(entry, "registration_evidence"):
-                    sites.append((part, "registration_evidence", cite))
-        evidence = []
-        for part, role, receipt in sites:
-            if isinstance(receipt, str) and receipt in locations:
-                place = record_object(locations[receipt])
-                if isinstance(place.get("line"), int) and place["line"]:
-                    evidence.append(dict(place, part=part, role=role, evidence_id=receipt))
-        linked = source and target and len(evidence) == len(sites)
-        yield {
-            "id": json.dumps([_CONNECTOR, row["kind"], row["call_evidence"]]),
-            "part": scope,
-            _CONNECTOR: row,
-            "source": source,
-            "target": target if linked else None,
-            "resolution": RESOLVED if linked else "unresolved",
-            "evidence": evidence,
-        }
 
 
 @dataclass(frozen=True)

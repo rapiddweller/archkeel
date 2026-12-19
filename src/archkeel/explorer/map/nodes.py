@@ -112,6 +112,26 @@ class StructuralKind(StrEnum):
     FILE_GROUP = "file_group"
 
 
+class RelationKind(StrEnum):
+    """The relation kinds published in a snapshot."""
+
+    CALL = "call"
+    SOURCE_CALL = "source_call"
+    IMPORT_SITE = "import_site"
+    INFERRED_RECEIVER = "inferred_receiver"
+    INTERFACE = "interface"
+    IMPORT = "import"
+    REQUIRES = "requires"
+
+
+def read_relation_kind(kind: str) -> str:
+    """Read a known relation kind or keep the published value."""
+    try:
+        return RelationKind(kind)
+    except ValueError:
+        return kind
+
+
 def structural_kind(value: object) -> StructuralKind | None:
     """Read a known structural kind."""
     if not isinstance(value, str):
@@ -264,11 +284,4 @@ def map_edge_row(row: tuple[object, ...], normalize_kind: object = None) -> dict
     return value
 
 
-def map_node(body: str) -> MapNode:
-    """Read a map node from its stored JSON."""
-    value: object = json.loads(body)
-    if not _is_map_node(value):
-        raise ValueError("invalid map node in snapshot")
-    if (kind := structural_kind(value["kind"])) is not None:
-        value["kind"] = kind
-    return value
+

@@ -18,6 +18,7 @@ from ..records.locations import Row
 from ..review.engineering import EngineeringPages
 from ..verification.projection import (
     VerificationProjection,
+    read_access_rows,
     read_gaps,
     read_target_holds,
 )
@@ -192,25 +193,7 @@ def _load_verification_projection(db: sqlite3.Connection) -> VerificationProject
             "SELECT body_json FROM verification_window ORDER BY rule, id"
         )
     ]
-    access_items = [
-        {
-            "rule": r,
-            "source_component": sc,
-            "target_component": tc,
-            "verdict": v,
-            "fact_id": fid,
-            "observed_binding": ob,
-            "contract_declaration": cd,
-            "granted_operation": go,
-            "reason": reas,
-            "evidence": json.loads(ej or "[]"),
-        }
-        for r, sc, tc, v, fid, ob, cd, go, reas, ej in db.execute(
-            "SELECT rule, source_component, target_component, verdict, fact_id, observed_binding, "
-            "contract_declaration, granted_operation, reason, evidence_json "
-            "FROM access_conformance ORDER BY id"
-        )
-    ]
+    access_items = read_access_rows(db)
     cov_rows = read_coverage(db)
     published: Row = {
         "kind": str(kind),

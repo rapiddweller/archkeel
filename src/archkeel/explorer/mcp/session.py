@@ -226,7 +226,7 @@ def _publish_rescan(
     previous = active.current().path
     try:
         from ...exchange.core_json import CoreError, CoreRefused
-        from ..publish.target import TargetRefused
+        from ..publish.current_store import TargetRefused
 
         new_path = active.run_rescan()
         cache = active.current().cache
