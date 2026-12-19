@@ -44,7 +44,7 @@ fn prepare_system_parts(
 ) -> Result<(Usable, Vec<(String, LanguagePrepared)>), String> {
     let directories =
         ContractFiles::directory(identity, MAX_BYTES).map_err(|refusal| refusal.to_string())?;
-    let (directories, auth) = scan_contracts::load_authoritative_tree(directories)
+    let (directories, auth) = scan_contracts::load_authoritative_tree(directories, true)
         .map_err(|error| error.reason().to_owned())?;
     let AuthoritativeTree {
         usable,

@@ -72,27 +72,16 @@ pub(crate) fn standalone_project_roots(
         return Ok(None);
     };
     let mut cargo = CargoMetadata::new();
-    let mut found = probe_directory(
-        directories.root(),
-        &mut cargo,
-        base_dir,
-        Purpose::Standalone,
-    )
-    .map_err(|refusal| refusal.to_string())?;
-    match found.len() {
-        0 => Ok(None),
-        1 => Ok(Some(found.remove(0).owned_roots)),
-        _ => {
-            let languages: Vec<&str> = found
-                .iter()
-                .map(|item| item.scan.language.as_str())
-                .collect();
-            let display_dir = if base_dir.is_empty() { "." } else { base_dir };
-            Err(format!(
-                "part {part_id} in {display_dir} has an ambiguous project layout ({}); declare scan in .archkeel.json or provide archkeel.toml",
-                languages.join(", ")
-            ))
-        }
+    let display_dir = if base_dir.is_empty() { "." } else { base_dir };
+    match probe_standalone(directories.root(), &mut cargo, base_dir)
+        .map_err(|refusal| refusal.to_string())?
+    {
+        StandaloneMatch::None => Ok(None),
+        StandaloneMatch::One(project) => Ok(Some(project.owned_roots)),
+        StandaloneMatch::Ambiguous(languages) => Err(format!(
+            "part {part_id} in {display_dir} has an ambiguous project layout ({}); declare scan in .archkeel.json or provide archkeel.toml",
+            languages.join(", ")
+        )),
     }
 }
 
@@ -115,28 +104,68 @@ fn one_project(
     cargo: &mut CargoMetadata,
     base_dir: &str,
 ) -> Result<Option<DeclaredScan>, Refusal> {
-    let mut found = probe_directory(root, cargo, base_dir, Purpose::Standalone)?;
-    match found.len() {
-        0 => Ok(None),
-        1 => Ok(Some(found.remove(0).scan)),
-        _ => {
-            let languages: Vec<&str> = found
-                .iter()
-                .map(|item| item.scan.language.as_str())
-                .collect();
-            Err(refused(
-                "config",
-                format!(
-                    "ambiguous project layout ({}) in {base_dir}: declare scan in .archkeel.json or provide archkeel.toml",
-                    languages.join(", ")
-                ),
-            ))
-        }
+    match probe_standalone(root, cargo, base_dir)? {
+        StandaloneMatch::None => Ok(None),
+        StandaloneMatch::One(project) => Ok(Some(project.scan)),
+        StandaloneMatch::Ambiguous(languages) => Err(refused(
+            "config",
+            format!(
+                "ambiguous project layout ({}) in {base_dir}: declare scan in .archkeel.json or provide archkeel.toml",
+                languages.join(", ")
+            ),
+        )),
     }
 }
 
+enum StandaloneMatch {
+    None,
+    One(DetectedProject),
+    Ambiguous(Vec<&'static str>),
+}
+
+fn probe_standalone(
+    root: &Root,
+    cargo: &mut CargoMetadata,
+    base_dir: &str,
+) -> Result<StandaloneMatch, Refusal> {
+    let mut errors = Vec::new();
+    let mut found = probe_directory(
+        root,
+        cargo,
+        base_dir,
+        Purpose::Standalone {
+            errors: &mut errors,
+        },
+    )?;
+    let total = found.len() + errors.len();
+    if total == 0 {
+        return Ok(StandaloneMatch::None);
+    }
+    if total == 1 {
+        return match (found.pop(), errors.pop()) {
+            (Some(project), _) => Ok(StandaloneMatch::One(project)),
+            (_, Some((_, error))) => Err(error),
+            (None, None) => Ok(StandaloneMatch::None),
+        };
+    }
+    // Report every matching ecosystem even when one manifest fails project-level parsing (e.g.,
+    // an incomplete Cargo.toml beside tsconfig.json must be refused as ambiguous, not masked).
+    let languages: Vec<&'static str> = DETECTORS
+        .iter()
+        .filter(|detector| {
+            let name = detector.language.as_str();
+            found.iter().any(|item| item.scan.language == name)
+                || errors.iter().any(|(lang, _)| *lang == detector.language)
+        })
+        .map(|detector| detector.language.as_str())
+        .collect();
+    Ok(StandaloneMatch::Ambiguous(languages))
+}
+
 enum Purpose<'a> {
-    Standalone,
+    Standalone {
+        errors: &'a mut Vec<(Language, Refusal)>,
+    },
     Discovery {
         manifests: &'a [&'a str],
         failures: &'a mut Vec<ProjectFailure>,
@@ -200,7 +229,7 @@ fn probe_directory(
                 Ok(Some(project)) => found.push(project),
                 Ok(None) => {}
                 Err(error) if error.kind == RefusalKind::Project => match &mut purpose {
-                    Purpose::Standalone => return Err(error),
+                    Purpose::Standalone { errors } => errors.push((detector.language, error)),
                     Purpose::Discovery { failures, .. } => failures.push(ProjectFailure {
                         id: path.clone(),
                         manifest: path,

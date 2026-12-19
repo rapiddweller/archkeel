@@ -103,9 +103,10 @@ fn format_assembly_error(error: TreeError, root_bytes: Option<Vec<u8>>) -> Strin
 }
 
 /// Load and validate one authoritative contract tree, verify the digest of its root bytes, and
-/// discover all system parts under `ContractDirectories::guarded()`.
+/// optionally discover all system parts under `ContractDirectories::guarded()`.
 pub(crate) fn load_authoritative_tree(
     directories: ContractDirectories,
+    discover_parts: bool,
 ) -> Result<(ContractDirectories, AuthoritativeTree), Error> {
     let reader = RepositoryReader(directories);
     let outcome = reader.0.guarded(|| {
@@ -124,7 +125,11 @@ pub(crate) fn load_authoritative_tree(
             .components()
             .first()
             .and_then(|component| component.scan().clone());
-        let parts = crate::part::parts_of(&tree, &reader, Some(&reader.0))?;
+        let parts = if discover_parts {
+            crate::part::parts_of(&tree, &reader, Some(&reader.0))?
+        } else {
+            Vec::new()
+        };
         Ok(AuthoritativeTree {
             usable,
             root_bytes,
@@ -202,8 +207,8 @@ pub(crate) fn preflight_single(
         Ok(directories) => directories,
         Err(refusal) => return map_input_refusal(refusal),
     };
-    let (directories, auth) = load_authoritative_tree(directories)?;
     let config_dir = identity.config.rsplit_once('/').map_or("", |(dir, _)| dir);
+    let (directories, auth) = load_authoritative_tree(directories, !config_dir.is_empty())?;
     let part_scan = if config_dir.is_empty() {
         auth.root_scan.as_ref()
     } else {
@@ -372,8 +377,8 @@ fn prepared_authoritative(
     let directories = files
         .directories(max_bytes)
         .map_err(|refusal| Error::contract(refusal.to_string()))?;
-    let (directories, auth) = load_authoritative_tree(directories)?;
     let config_dir = config.rsplit_once('/').map_or("", |(dir, _)| dir);
+    let (directories, auth) = load_authoritative_tree(directories, !config_dir.is_empty())?;
     if !config_dir.is_empty() {
         crate::part::part_at(&auth.parts, config_dir).map_err(Error::contract)?;
     }
