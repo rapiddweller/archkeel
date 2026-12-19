@@ -177,13 +177,15 @@ fn crates_io_replacement_and_paths_override_affect_all_packages() {
     fs::create_dir_all(dir.join(".cargo")).unwrap();
     fs::write(
         dir.join(".cargo/config.toml"),
-        "[source.crates-io]\nreplace-with = \"mirror\"\n",
+        "[source.crates-io]\n# local source\n\"replace-with\" = \"mirror\"\n",
     )
     .unwrap();
     let root = Root::of(dir.to_str().unwrap()).unwrap();
     let found = overrides(&root, &[], &mut Vec::new());
-    assert!(found.all.is_some());
-    assert_eq!(found.all.unwrap().rel, ".cargo/config.toml");
+    let evidence = found.all.unwrap();
+    assert_eq!(evidence.rel, ".cargo/config.toml");
+    assert_eq!(evidence.line, 3);
+    assert_eq!(evidence.excerpt, "\"replace-with\" = \"mirror\"");
 }
 
 #[test]

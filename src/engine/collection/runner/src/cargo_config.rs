@@ -231,7 +231,8 @@ fn read_config(root: &Root, rel: &str, found: &mut CargoOverrides) -> Result<(),
         .map_err(|problem| failure(format!("Cannot read {rel}: {}", problem.reason)))?;
     if let Some(source) = doc.get("source").and_then(|v| v.get("crates-io")) {
         found.all.get_or_insert_with(|| {
-            manifest_overrides::cite(rel, &text, source.span(), "A replacement of crates.io")
+            let setting = source.get("replace-with").unwrap_or(source);
+            manifest_overrides::cite(rel, &text, setting.span(), "A replacement of crates.io")
         });
     }
     if let Some(paths) = doc
