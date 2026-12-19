@@ -4,9 +4,63 @@ This page compares three local MCP servers. Each server gives a coding agent kno
 It records the method, the versions, the raw numbers and the limits of the measurement.
 Each statement has a measurement on this page or a linked source. An estimate is marked as an estimate.
 
-## Result first
+## Callers from the installed wheel · 19 December 2026
 
-The latest baseline (`51df86f73`, 18 December 2026) measures five repositories across Python, Rust, TypeScript and Dart.
+The local merge `2ea0dc1be` combines #2936 (`d66bddcb8`) and #2935 (`94e0c5f83`).
+The [measurement data](comparison.json) give the wheel checksum, repository commits and source lines.
+This run covers direct callers only. The older timing and import results below use a different build and sample.
+
+| Language | Project | Target | Known callers | ArchKeel resolved | ArchKeel incl. candidates | Serena | CBM | ArchKeel sites incl. candidates |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Python | httpx | `Client/_send_handling_auth` | 1 | 0 | 1 | 1 | 1 | 1/1 |
+| Python | click | `_split_opt` | 7 | 4 | 5 | 7 | 6 | 6/8 |
+| Rust | fd | `construct_config` | 1 | 0 | 1 | 1 | 1 | 1/1 |
+| Rust | log | `set_logger_inner` | 2 | 0 | 0 | 2 | 2 | 0/2 |
+| TypeScript | immer | `isDraftable` | 13 | 0 | 13 | 13 | 13 | 14/14 |
+| TypeScript | tailwind-merge | `getGroupRecursive` | 2 | 0 | 2 | 2 | 1 | 2/2 |
+| **Total** | | | **26** | **4** | **22** | **26** | **24** | **24/28** |
+
+Count each named production caller once per target. Group anonymous callbacks with the enclosing named function.
+Include recursion and conditional source. Exclude imports and tests. Match Serena references to the known call lines
+and CBM names to the file and function. CBM gives no call line. This sample measures recall for six targets.
+It cannot establish precision or project-wide recall.
+
+- ArchKeel returned 5 resolved sites and 19 source candidates. It missed Click's nested `normalize` and
+  `Parameter.spec` and both calls to `set_logger_inner` in log. The Rust calls depend on build configuration.
+- Serena returned all 28 lines. CBM returned a file node for Click instead of `normalize` and omitted the recursive call in tailwind-merge.
+
+### All calls recorded by ArchKeel
+
+| Project | Commit | Recorded | Resolved | Source candidates | Unlinked | Linked incl. candidates |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| httpx | `e347fb5e9` | 2739 | 64 | 1671 | 1004 | 63.3% |
+| click | `656c391b6` | 2808 | 98 | 1193 | 1517 | 46.0% |
+| fd | `d5e53849c` | 2483 | 0 | 765 | 1718 | 30.8% |
+| log | `38d4dd42b` | 1219 | 0 | 234 | 985 | 19.2% |
+| immer | `f7ed8c8f6` | 6977 | 0 | 822 | 6155 | 11.8% |
+| tailwind-merge | `74c854dd4` | 9718 | 0 | 1328 | 8390 | 13.7% |
+| **Total** | | 25944 | 162 | 6013 | 19769 | 23.8% |
+
+This table includes tests and all scanned languages. Each inventory has coverage gaps.
+A candidate is a possible target. An unlinked call can refer to external code. Files without a call count
+contribute no observations. Neither reference search nor caller names give the same denominator.
+
+### Repeat the wheel run
+
+1. On macOS 27.2 arm64, install `archkeel-5.0.0.dev134+g2ea0dc1be-py3-none-macosx_11_0_arm64.whl` with the `mcp` extra in a fresh Python 3.11.12 environment.
+   Use separate clean checkouts at the commits in the JSON file. Block project builds. Allow Cargo metadata.
+2. Run `archkeel-mcp --root PATH --code`. Use `code_search` with the short target name and select the file and line.
+   Request `call_paths` with the returned symbol and snapshot, direction `in` and depth 1.
+   Read all pages of `check_index_coverage(scopes=["."])`. Sum file call counts and check unlinked totals
+   against the snapshot. Subtract unlinked calls and source candidates from recorded calls to get resolved calls.
+3. In Serena 2.1.0, select the project language server. Run `find_symbol` and `find_referencing_symbols`
+   with the target path and name. Convert zero-based lines to one-based lines.
+4. In codebase-memory-mcp 0.12.1, run `index_repository` in full mode, `check_index_coverage`,
+   `search_graph` with the exact name and `trace_path` on the qualified name with direction `inbound` and depth 1.
+
+## Earlier comparison · 18 December 2026
+
+The earlier baseline (`51df86f73`, 18 December 2026) measures five repositories across Python, Rust, TypeScript and Dart.
 ArchKeel found 25 of 36 selected production call sites and all 39 first-party imports.
 Serena returned all 36 sites. CBM returned 35 caller names and 37 of 39 modules. Only ArchKeel answered Q5.
 ArchKeel had the lowest warm medians on Q1–Q4 across all five inputs (1.2–14.4 ms).
@@ -222,7 +276,7 @@ Two earlier runs on the same Apple M5 Pro recorded pre-optimization `main` behav
 - Token cost of the answers was not measured. ArchKeel answers are larger because they carry coverage and gaps.
 - Serena can also edit code. This comparison covers only what an agent can find out.
 
-## Reproduce
+## Reproduce the earlier baseline
 
 1. Clone HTTPX and check out `e347fb5e93b91f7cf63a575f595f33db8d90fe20`.
 2. Clone ArchKeel (`Self`) and check out `51df86f730e6a9eab862eff44b53ed06ae56b449`.

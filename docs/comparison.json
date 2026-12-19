@@ -1,0 +1,490 @@
+{
+  "date": "2026-12-19",
+  "host": "macOS 27.2 arm64",
+  "python": "3.11.12",
+  "merge": "2ea0dc1beab75a6f183a4cc934139b3868521215",
+  "wheel": "archkeel-5.0.0.dev134+g2ea0dc1be-py3-none-macosx_11_0_arm64.whl",
+  "sha256": "13a10e9ea7b9e7bffe61738b27df81e8cc8727655a6f8f794bbf7a342b46fb1b",
+  "serena": "2.1.0",
+  "cbm": "0.12.1",
+  "projects": {
+    "httpx": {
+      "commit": "e347fb5e93b91f7cf63a575f595f33db8d90fe20",
+      "target": [
+        "Client/_send_handling_auth",
+        "httpx/_client.py",
+        930
+      ],
+      "inventory": {
+        "files_and_parts": 126,
+        "with_call_counts": 60,
+        "calls": 2739,
+        "resolved": 64,
+        "source_candidate": 1671,
+        "unlinked": 1004
+      },
+      "callers": [
+        {
+          "file": "httpx/_client.py",
+          "caller": "Client.send",
+          "lines": [
+            914
+          ],
+          "archkeel": [
+            "source_candidate"
+          ],
+          "serena": [
+            914
+          ],
+          "cbm": true
+        }
+      ]
+    },
+    "click": {
+      "commit": "656c391b60c93f2cb052967f7e9c66a8d678900d",
+      "target": [
+        "_split_opt",
+        "src/click/_base_utils.py",
+        7
+      ],
+      "inventory": {
+        "files_and_parts": 180,
+        "with_call_counts": 81,
+        "calls": 2808,
+        "resolved": 98,
+        "source_candidate": 1193,
+        "unlinked": 1517
+      },
+      "callers": [
+        {
+          "file": "src/click/core.py",
+          "caller": "Command._parse_args.normalize",
+          "lines": [
+            1395
+          ],
+          "archkeel": [
+            "missing"
+          ],
+          "serena": [
+            1395
+          ],
+          "cbm": false
+        },
+        {
+          "file": "src/click/core.py",
+          "caller": "Command._build_opt_tables",
+          "lines": [
+            1507
+          ],
+          "archkeel": [
+            "resolved"
+          ],
+          "serena": [
+            1507
+          ],
+          "cbm": true
+        },
+        {
+          "file": "src/click/core.py",
+          "caller": "Group.resolve_command",
+          "lines": [
+            2512
+          ],
+          "archkeel": [
+            "resolved"
+          ],
+          "serena": [
+            2512
+          ],
+          "cbm": true
+        },
+        {
+          "file": "src/click/core.py",
+          "caller": "Parameter.spec",
+          "lines": [
+            2950
+          ],
+          "archkeel": [
+            "missing"
+          ],
+          "serena": [
+            2950
+          ],
+          "cbm": true
+        },
+        {
+          "file": "src/click/core.py",
+          "caller": "Option._parse_decls",
+          "lines": [
+            3866,
+            3879
+          ],
+          "archkeel": [
+            "resolved",
+            "resolved"
+          ],
+          "serena": [
+            3866,
+            3879
+          ],
+          "cbm": true
+        },
+        {
+          "file": "src/click/core.py",
+          "caller": "Option.get_help_extra",
+          "lines": [
+            4024
+          ],
+          "archkeel": [
+            "resolved"
+          ],
+          "serena": [
+            4024
+          ],
+          "cbm": true
+        },
+        {
+          "file": "src/click/formatting.py",
+          "caller": "join_options",
+          "lines": [
+            321
+          ],
+          "archkeel": [
+            "source_candidate"
+          ],
+          "serena": [
+            321
+          ],
+          "cbm": true
+        }
+      ]
+    },
+    "fd": {
+      "commit": "d5e53849ce96ee1dd8a9a8daa50942bc820d7811",
+      "target": [
+        "construct_config",
+        "src/main.rs",
+        252
+      ],
+      "inventory": {
+        "files_and_parts": 62,
+        "with_call_counts": 26,
+        "calls": 2483,
+        "resolved": 0,
+        "source_candidate": 765,
+        "unlinked": 1718
+      },
+      "callers": [
+        {
+          "file": "src/main.rs",
+          "caller": "run",
+          "lines": [
+            112
+          ],
+          "archkeel": [
+            "source_candidate"
+          ],
+          "serena": [
+            112
+          ],
+          "cbm": true
+        }
+      ]
+    },
+    "log": {
+      "commit": "38d4dd42bac93ebca745e1d5e935205275ae8861",
+      "target": [
+        "set_logger_inner",
+        "src/lib.rs",
+        1516
+      ],
+      "inventory": {
+        "files_and_parts": 27,
+        "with_call_counts": 16,
+        "calls": 1219,
+        "resolved": 0,
+        "source_candidate": 234,
+        "unlinked": 985
+      },
+      "callers": [
+        {
+          "file": "src/lib.rs",
+          "caller": "set_boxed_logger",
+          "lines": [
+            1454
+          ],
+          "archkeel": [
+            "missing"
+          ],
+          "serena": [
+            1454
+          ],
+          "cbm": true
+        },
+        {
+          "file": "src/lib.rs",
+          "caller": "set_logger",
+          "lines": [
+            1512
+          ],
+          "archkeel": [
+            "missing"
+          ],
+          "serena": [
+            1512
+          ],
+          "cbm": true
+        }
+      ]
+    },
+    "immer": {
+      "commit": "f7ed8c8f61d4bff2b91ad4876dcd36b4514ed8bc",
+      "target": [
+        "isDraftable",
+        "src/utils/common.ts",
+        46
+      ],
+      "inventory": {
+        "files_and_parts": 175,
+        "with_call_counts": 47,
+        "calls": 6977,
+        "resolved": 0,
+        "source_candidate": 822,
+        "unlinked": 6155
+      },
+      "callers": [
+        {
+          "file": "src/utils/common.ts",
+          "caller": "freezeShallow",
+          "lines": [
+            337
+          ],
+          "archkeel": [
+            "source_candidate"
+          ],
+          "serena": [
+            337
+          ],
+          "cbm": true
+        },
+        {
+          "file": "src/plugins/mapset.ts",
+          "caller": "DraftMap.get",
+          "lines": [
+            127
+          ],
+          "archkeel": [
+            "source_candidate"
+          ],
+          "serena": [
+            127
+          ],
+          "cbm": true
+        },
+        {
+          "file": "src/plugins/mapset.ts",
+          "caller": "prepareSetCopy",
+          "lines": [
+            339
+          ],
+          "archkeel": [
+            "source_candidate"
+          ],
+          "serena": [
+            339
+          ],
+          "cbm": true
+        },
+        {
+          "file": "src/plugins/patches.ts",
+          "caller": "deepClonePatchValue",
+          "lines": [
+            435
+          ],
+          "archkeel": [
+            "source_candidate"
+          ],
+          "serena": [
+            435
+          ],
+          "cbm": true
+        },
+        {
+          "file": "src/core/immerClass.ts",
+          "caller": "Immer.produce",
+          "lines": [
+            105
+          ],
+          "archkeel": [
+            "source_candidate"
+          ],
+          "serena": [
+            105
+          ],
+          "cbm": true
+        },
+        {
+          "file": "src/core/immerClass.ts",
+          "caller": "Immer.createDraft",
+          "lines": [
+            153
+          ],
+          "archkeel": [
+            "source_candidate"
+          ],
+          "serena": [
+            153
+          ],
+          "cbm": true
+        },
+        {
+          "file": "src/core/proxy.ts",
+          "caller": "get",
+          "lines": [
+            143
+          ],
+          "archkeel": [
+            "source_candidate"
+          ],
+          "serena": [
+            143
+          ],
+          "cbm": true
+        },
+        {
+          "file": "src/core/proxy.ts",
+          "caller": "isRelocatedBaseRef",
+          "lines": [
+            360
+          ],
+          "archkeel": [
+            "source_candidate"
+          ],
+          "serena": [
+            360
+          ],
+          "cbm": true
+        },
+        {
+          "file": "src/core/current.ts",
+          "caller": "currentImpl",
+          "lines": [
+            25
+          ],
+          "archkeel": [
+            "source_candidate"
+          ],
+          "serena": [
+            25
+          ],
+          "cbm": true
+        },
+        {
+          "file": "src/core/finalize.ts",
+          "caller": "processResult",
+          "lines": [
+            40
+          ],
+          "archkeel": [
+            "source_candidate"
+          ],
+          "serena": [
+            40
+          ],
+          "cbm": true
+        },
+        {
+          "file": "src/core/finalize.ts",
+          "caller": "handleCrossReference",
+          "lines": [
+            305
+          ],
+          "archkeel": [
+            "source_candidate"
+          ],
+          "serena": [
+            305
+          ],
+          "cbm": true
+        },
+        {
+          "file": "src/core/finalize.ts",
+          "caller": "handleValue",
+          "lines": [
+            352
+          ],
+          "archkeel": [
+            "source_candidate"
+          ],
+          "serena": [
+            352
+          ],
+          "cbm": true
+        },
+        {
+          "file": "src/core/finalize.ts",
+          "caller": "walkValue",
+          "lines": [
+            418,
+            456
+          ],
+          "archkeel": [
+            "source_candidate",
+            "source_candidate"
+          ],
+          "serena": [
+            418,
+            456
+          ],
+          "cbm": true
+        }
+      ]
+    },
+    "tailwind-merge": {
+      "commit": "74c854dd4183a8a112630ad9642ca62b72d43e7f",
+      "target": [
+        "getGroupRecursive",
+        "packages/tailwind-merge/src/lib/class-group-utils.ts",
+        94
+      ],
+      "inventory": {
+        "files_and_parts": 372,
+        "with_call_counts": 157,
+        "calls": 9718,
+        "resolved": 0,
+        "source_candidate": 1328,
+        "unlinked": 8390
+      },
+      "callers": [
+        {
+          "file": "packages/tailwind-merge/src/lib/class-group-utils.ts",
+          "caller": "getClassGroupId",
+          "lines": [
+            62
+          ],
+          "archkeel": [
+            "source_candidate"
+          ],
+          "serena": [
+            62
+          ],
+          "cbm": true
+        },
+        {
+          "file": "packages/tailwind-merge/src/lib/class-group-utils.ts",
+          "caller": "getGroupRecursive",
+          "lines": [
+            108
+          ],
+          "archkeel": [
+            "source_candidate"
+          ],
+          "serena": [
+            108
+          ],
+          "cbm": false
+        }
+      ]
+    }
+  }
+}
