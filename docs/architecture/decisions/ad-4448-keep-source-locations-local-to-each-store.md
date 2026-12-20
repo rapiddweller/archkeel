@@ -26,3 +26,8 @@ or opens a store. A request for Code requires a Code receipt.
 The publication test changes a file limit with the same scope. Base
 records the new violation and Code stays valid. A source edit replaces
 both stores.
+
+Store resolves the cache root before it selects a lease. The repository
+directory can still be absent. The existing dunce crate removes the
+Windows extended path prefix when safe. This keeps ordinary paths in
+the same lease slot as the Python reader, including through aliases.

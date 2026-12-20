@@ -242,6 +242,7 @@ name = "archkeel-store"
 version = "0.0.0"
 dependencies = [
  "archkeel-facts",
+ "dunce",
  "rusqlite",
 ]
 

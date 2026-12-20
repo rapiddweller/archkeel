@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 static SEQ: AtomicU64 = AtomicU64::new(1);
 
@@ -206,6 +206,7 @@ fn assert_base_isolation_and_code_union(
     base_only: &Value,
     built: &Value,
     code_path: &str,
+    expected_findings: usize,
 ) -> Result<(), Box<dyn Error>> {
     // Counter-example: Base tables (element, relation) must be identical whether code_index was false or true,
     // and attached Code layer must pass PRAGMA foreign_key_check and isolate test entities/bodies/navigation.
@@ -225,7 +226,6 @@ cb.execute("ATTACH DATABASE ? AS code", (code_db,))
 fk = cb.execute("PRAGMA code.foreign_key_check").fetchall()
 assert not fk, f"code FK violations: {fk}"
 code_elems = [r[0] for r in cb.execute("SELECT name FROM code.code_element ORDER BY id").fetchall()]
-code_rels = [r[0] for r in cb.execute("SELECT kind FROM code.code_relation ORDER BY id").fetchall()]
 bodies = cb.execute("SELECT COUNT(*) FROM code.code_body").fetchone()[0]
 files = cb.execute("SELECT COUNT(*) FROM code.code_file").fetchone()[0]
 gaps = cb.execute("SELECT path, kind, reason FROM code.code_file_gap").fetchall()
@@ -249,7 +249,7 @@ assert definition == [('tests/test_core.py', 3)], definition
 assert ('tests/test_core.py', 4) in calls, calls
 print(json.dumps({
     "code_elems": code_elems,
-    "code_rels": code_rels,
+    "findings": cb.execute("SELECT COUNT(*) FROM violation WHERE rule='FILE-LIMIT'").fetchone()[0],
     "bodies": bodies,
     "files": files,
     "gaps": gaps,
@@ -265,6 +265,7 @@ print(json.dumps({
     assert!(inspect["bodies"].as_i64().unwrap_or(0) >= 3);
     assert!(inspect["files"].as_i64().unwrap_or(0) >= 4);
     assert_eq!(inspect["cov_tests"], 1);
+    assert_eq!(inspect["findings"], expected_findings);
     let code_elems = inspect["code_elems"].as_array().ok_or("code_elems")?;
     assert!(code_elems.iter().any(|v| v == "tests.test_core.test_ok"));
     Ok(())
@@ -287,15 +288,10 @@ fn assert_rule_only_edit_reuses_code(
     assert_eq!(after_edit["evidence_key"], built["evidence_key"]);
     assert_eq!(after_edit["code_store"]["status"], "hit");
     assert_eq!(&after_edit["code_store"]["code_key"], code_key);
-    let base = after_edit["store_path"].as_str().ok_or("Base path")?;
-    let findings = run_python_sqlite_json(
-        r#"import json, sqlite3, sys
-db = sqlite3.connect(sys.argv[1])
-print(json.dumps(db.execute("SELECT COUNT(*) FROM violation WHERE rule='FILE-LIMIT'").fetchone()[0]))
-"#,
-        &[base],
-    )?;
-    assert_eq!(findings, 1);
+    let reused_path = after_edit["code_store"]["store_path"]
+        .as_str()
+        .ok_or("reused Code path")?;
+    assert_base_isolation_and_code_union(built, &after_edit, reused_path, 1)?;
 
     fs::write(
         repo.join("src/app/helper.py"),
@@ -348,7 +344,7 @@ fn code_store_verification_hit_miss_rule_edit_and_eval_isolation() -> Result<(),
     assert!(code_path.contains("--code-"));
     assert!(Path::new(code_path).is_file());
 
-    assert_base_isolation_and_code_union(&base_only, &built, code_path)?;
+    assert_base_isolation_and_code_union(&base_only, &built, code_path, 0)?;
 
     // Second run: both Base and Code hit.
     let hit = run_scan_store_with_env(cache_with_code.path(), &with_code_req, &[])?;
@@ -365,8 +361,8 @@ fn code_store_verification_hit_miss_rule_edit_and_eval_isolation() -> Result<(),
 }
 
 #[test]
-fn code_store_discovery_never_builds_rustc_facts_even_with_allow_build()
--> Result<(), Box<dyn Error>> {
+fn code_store_discovery_never_builds_rustc_facts_even_with_allow_build(
+) -> Result<(), Box<dyn Error>> {
     let repo = TempDir::new("rs-no-build")?;
     let cache = TempDir::new("rs-cache")?;
     write_rust_repo_with_tests(repo.path())?;

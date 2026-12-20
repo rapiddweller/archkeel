@@ -108,7 +108,7 @@ pub fn lease_path(path: &Path) -> Result<PathBuf, StoreError> {
     let relative = absolute
         .strip_prefix(&root)
         .map_err(|error| StoreError::InvalidInput(error.to_string()))?;
-    let abs = fs::canonicalize(&root)?.join(relative);
+    let abs = dunce::canonicalize(&root)?.join(relative);
     #[cfg(unix)]
     let bytes = std::os::unix::ffi::OsStrExt::as_bytes(abs.as_os_str());
     #[cfg(not(unix))]

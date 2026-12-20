@@ -19,6 +19,7 @@ test-support = []
 
 [dependencies]
 archkeel-facts.workspace = true
+dunce.workspace = true
 rusqlite.workspace = true
 
 [lints]
