@@ -46,6 +46,10 @@ outside the repository is the stated premise, as for every written import.
 - `import importlib.metadata` with `version(...)` keeps its import gap (AD-716).
 - A key read of `sys.modules` or `sys.path` stays an import-system site (AD-3924, AD-2426),
   except the membership-test and iteration forms that AD-2087 exempts.
+- `import a.b as m` with `files(m)` stays a site. Owner decision, 20 December 2026 (#2231): no
+  binding proof for one more written form. The contract covers the case with an approved window
+  ([AD-4454](ad-4454-budget-evidence-collection-by-consumer-and-cost.md); Hydra stop rule). This
+  and the three limits above are the known limits of #2231; AD-716 stays unchanged.
 
 ## Counter-examples
 
