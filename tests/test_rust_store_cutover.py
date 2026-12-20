@@ -16,7 +16,7 @@ from mcp_support import refused_target
 from archkeel.exchange.core_binary import locate_core
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.exchange.store_schema import CURRENT_STORE_FORMAT
-from archkeel.explorer.publish.current_store import current_store
+from archkeel.explorer.publish.current_store import CodeIdentity, current_store
 from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.snapshot.store import SnapshotIdentity, open_code_store, open_snapshot
 
@@ -370,7 +370,7 @@ def test_code_analysis_reuses_artifact_after_an_empty_commit(
         live_head = _commit_unchanged_tree(root)
         assert live_head != stored_head
         identity, _ = analysis._identity()
-        assert identity.revision == live_head
+        assert identity.base.revision == live_head
         reopened = analysis.current(identity if with_identity else None)
         assert reopened == original
         with open_code_store(*reopened) as db:
@@ -408,9 +408,9 @@ def test_code_analysis_refuses_a_head_change_during_preparation(
         cache: Path | None,
         system: bool = False,
         cached: bool = False,
-    ) -> tuple[Path, Path, SnapshotIdentity]:
+    ) -> tuple[Path, Path, CodeIdentity]:
         built = prepare(project, binary, lease, cache=cache, system=system, cached=cached)
-        assert _commit_unchanged_tree(root) != built[2].revision
+        assert _commit_unchanged_tree(root) != built[2].base.revision
         return built
 
     monkeypatch.setattr(impact, "prepare_code_index", change_after_preparation)

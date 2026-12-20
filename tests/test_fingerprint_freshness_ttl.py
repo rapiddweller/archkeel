@@ -111,16 +111,13 @@ def test_call_burst_50_checks_each_mode_once(
 
         assert sorted(calls) == [(False, False), (True, False)]
         assert len(checked_times) == 2
-        code_path, _, code_checked_at = code.index.current(include_checked_at=True)
-        assert code_path.stem == first_code["snapshot"]
+        base_path, code_path, code_checked_at = code.index.current(include_checked_at=True)
+        assert code.index._bound(first_code["snapshot"]) == (base_path, code_path)
         assert code_checked_at in checked_times
         first_item = first_code["items"][0]
-        assert (
-            tools["code_source"](first_code["snapshot"], first_item["reference"])[
-                "freshness_checked_at"
-            ]
-            == code_checked_at
-        )
+        excerpt = tools["code_source"](first_code["snapshot"], first_item["reference"])
+        assert excerpt["snapshot"] == first_code["snapshot"]
+        assert excerpt["freshness_checked_at"] == code_checked_at
         assert (
             tools["call_paths"](first_item["id"], first_code["snapshot"])["freshness_checked_at"]
             == code_checked_at
@@ -390,7 +387,7 @@ def test_ambiguous_snapshot_handle_is_refused(
         handle = code.code_search("VALUE")["snapshot"]
         base, original = code.index.current()
         assert code.index._bound(handle) == (base, original)
-        other = tmp_path / "other-code.sqlite3"
+        other = tmp_path / original.name
         other.touch()
         code.index._issue(base, other)
         with pytest.raises(ValueError, match="unknown or expired code snapshot"):

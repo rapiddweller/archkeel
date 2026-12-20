@@ -86,3 +86,44 @@ def test_rust_method_candidate_stays_distinct_from_a_written_call(
             for row in out["items"]
             for step in row["calls"]
         ) == [(5, "app.app.helper", "resolved"), (6, "app.app.S.helper", "source_candidate")]
+
+
+@pytest.mark.parametrize("staged", [False, True])
+def test_changed_navigation_inputs_replace_only_code(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, staged: bool
+) -> None:
+    from archkeel.explorer.publish import current_store
+
+    root = rust_navigation_repo(tmp_path, monkeypatch, "    helper();")
+    (root / ".gitignore").write_text("/Cargo.lock\n")
+    lock = root / "Cargo.lock"
+    lock.write_text('version = 4\n\n[[package]]\nname = "app"\nversion = "0.1.0"\n')
+    monkeypatch.setattr(current_store, "_FRESHNESS_TTL_SECONDS", 0)
+    project = ProjectRoot.of(root, None)
+    with ExitStack() as lease:
+        api = open_code_tools(project, release_core, False, None, lease)
+        analysis = api.index
+
+        def files() -> tuple[Path, Path]:
+            if staged:
+                return analysis._staged_index(project, lease, False, "before", "local", "rev").files
+            return analysis.current()
+
+        base, code = files()
+        if not staged:
+            old = api.code_search("execute")["snapshot"]
+        lock.write_text(lock.read_text() + "# revised lock\n")
+        new_base, new_code = files()
+        assert new_base == base
+        assert new_code != code
+        assert files() == (new_base, new_code)
+        if not staged:
+            result = api.code_search("execute")
+            new = result["snapshot"]
+            assert old != new
+            assert analysis._bound(old) == (base, code)
+            assert analysis._bound(new) == (new_base, new_code)
+            symbol = result["items"][0]["id"]
+            with pytest.raises(ValueError, match="code snapshot changed"):
+                api.call_paths(symbol, old)
+            assert api.call_paths(symbol, new)["snapshot"] == new

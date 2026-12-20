@@ -39,3 +39,11 @@ against the managed Code file name when it attaches the file.
 A module anchor on line one cannot establish a changed definition.
 Source uses the same definition IDs for search, impact and path ends.
 A change outside recorded definitions keeps its coverage warning.
+
+Publish returns the Base identity and the Code key in one CodeIdentity.
+Code compares both before it reuses an active or staged index. A change
+to an ignored Cargo.lock can invalidate Code while Base remains valid.
+An empty commit can reuse the files. A change of HEAD during publication
+still invalidates the operation.
+Each code snapshot handle identifies both stores. A previous handle stays
+bound to the original pair for comparisons while both files exist.

@@ -23,10 +23,11 @@
     },
     {
       "component": "shell-publish",
-      "rationale": "Build and check the Rust Base + Code store via shell-publish (D2); architect approved shell components, December 2026.",
-      "decided_by": "agent",
-      "through": ["prepare.check_store_identity", "prepare.current_store", "prepare.probe_identity"],
-      "types": ["CurrentStore"]
+      "rationale": "Match both the Base inputs and the Code profile before reuse. The architect approved both identity fields.",
+      "decided_by": "architect",
+      "through": ["prepare.current_store", "prepare.probe_identity"],
+      "types": ["CurrentStore"],
+      "uses": [{"type": "CodeIdentity", "members": ["base", "code_key"]}]
     },
     {
       "component": "shell-query",

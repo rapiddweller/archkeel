@@ -29,6 +29,12 @@
       "binding": "archkeel.explorer.publish.current_store:ChangedInputs",
       "fields": [{"name": "first_path", "type": "text"}, {"name": "count", "type": "integer"}]
     },
+    {
+      "kind": "record",
+      "name": "CodeIdentity",
+      "binding": "archkeel.explorer.publish.current_store:CodeIdentity",
+      "fields": [{"name": "base", "type": "shell-snapshot.SnapshotIdentity"}, {"name": "code_key", "type": "text"}]
+    },
     {"kind": "opaque", "name": "CurrentStore", "binding": "archkeel.explorer.publish.current_store:CurrentStore", "methods": [{"name": "identity"}, {"name": "changed_inputs"}]},
     {"kind": "opaque", "name": "TargetRefused", "binding": "archkeel.explorer.publish.current_store:TargetRefused"}
   ],

@@ -165,7 +165,7 @@ class _CodeTools:
                 gaps: set[str] = set()
                 coverage = inventory(db, gaps)
                 return {
-                    "snapshot": base_path.stem,
+                    "snapshot": self.index.handle(base_path, code_path),
                     **checked,
                     **result,
                     "coverage": coverage,
@@ -180,7 +180,7 @@ class _CodeTools:
         """Read a hash-checked excerpt using a reference from code_search or call_paths."""
         with self._lock:
             base_path, code_path, checked_at = self.index.current(include_checked_at=True)
-            if snapshot != base_path.stem:
+            if snapshot != self.index.handle(base_path, code_path):
                 raise ValueError("code snapshot changed; search again")
             args: Row = {"reference": reference, "limit": limit}
             if start is not None:
@@ -189,7 +189,7 @@ class _CodeTools:
             result = (
                 query(base_path, self.index.project.path, "source", args, code_path=code_path)
                 | checked
-                | {"untrusted": True}
+                | {"untrusted": True, "snapshot": snapshot}
             )
             if len(json.dumps(result).encode()) > ANSWER_BYTES:
                 raise ValueError("excerpt exceeds the MCP byte limit; reduce limit")
@@ -213,12 +213,12 @@ class _CodeTools:
             if direction not in _DIRECTIONS or not symbol:
                 raise ValueError("use a definition ID and direction in or out")
             base_path, code_path, checked_at = self.index.current(include_checked_at=True)
-            if snapshot != base_path.stem:
+            if snapshot != self.index.handle(base_path, code_path):
                 raise ValueError("code snapshot changed; search again")
             checked = {"freshness_checked_at": checked_at} if checked_at is not None else {}
             with open_code_store(base_path, code_path) as db:
                 return {
-                    "snapshot": base_path.stem,
+                    "snapshot": snapshot,
                     **checked,
                     **paths(db, symbol=symbol, inbound=direction == _INBOUND, depth=depth),
                 }
@@ -260,7 +260,7 @@ class _CodeTools:
             gaps: set[str] = set()
             coverage = inventory(db, gaps)
             return {
-                "snapshot": base_path.stem,
+                "snapshot": self.index.handle(base_path, code_path),
                 **checked,
                 "coverage": coverage,
                 "gaps": sorted(gaps),

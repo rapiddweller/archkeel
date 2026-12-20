@@ -27,8 +27,6 @@ from ..snapshot.store import SnapshotIdentity, open_snapshot, read_snapshot_cont
 
 _FRESHNESS_TTL_SECONDS = 2.0
 _STORE_RESPONSE_BYTES = 64 << 20
-_ALLOW_BUILD = "ARCHKEEL_ALLOW_BUILD"
-_ENABLED = "1"
 _monotonic: Callable[[], float] = time.monotonic
 
 
@@ -72,6 +70,14 @@ class ChangedInputs:
 
     first_path: str
     count: int
+
+
+@dataclass(frozen=True, slots=True)
+class CodeIdentity:
+    """The Base revision and the navigation profile selected by Core."""
+
+    base: SnapshotIdentity
+    code_key: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -126,7 +132,7 @@ _CACHE_LOCK = Lock()
 
 
 def _build_allowed() -> bool:
-    return os.environ.get(_ALLOW_BUILD) == _ENABLED
+    return os.environ.get("ARCHKEEL_ALLOW_BUILD") == "1"
 
 
 def _cache_root(root: Path) -> Path:
@@ -321,7 +327,7 @@ def _snapshot_identity(
 
 def probe_identity(
     project: ProjectRoot, binary: Path, *, system: bool, cached: bool
-) -> tuple[SnapshotIdentity, datetime]:
+) -> tuple[CodeIdentity, datetime]:
     """Measure live inputs without publishing a store or running collectors."""
     entry, _, _ = _call_check_identity(
         project,
@@ -331,10 +337,8 @@ def probe_identity(
         cache_root=_cache_root(project.path),
         cached=cached,
     )
-    return (
-        SnapshotIdentity(entry.git_head, entry.decision_key, entry.evidence_key),
-        datetime.fromisoformat(entry.checked_at),
-    )
+    base = SnapshotIdentity(entry.git_head, entry.decision_key, entry.evidence_key)
+    return CodeIdentity(base, entry.code_key), datetime.fromisoformat(entry.checked_at)
 
 
 def current_store(
@@ -372,12 +376,11 @@ def current_store(
     code_path = entry.code_path if code_layer else None
     if verify_revision and entry.built_at_head != entry.git_head:
         base_state = StoreState.STALE
-    need_build = (
+    if (
         base_state is not StoreState.FRESH
         or not base_path.is_file()
         or (code_layer and (code_state is not StoreState.FRESH or not entry.code_path.is_file()))
-    )
-    if need_build:
+    ):
         request: dict[str, object] = {
             "protocol": SCAN_PROTOCOL,
             "mode": "discovery" if discovery else "verification",

@@ -9,13 +9,12 @@ from contextlib import ExitStack
 from pathlib import Path
 
 from ...exchange.core_binding import ProjectRoot
-from ..publish.current_store import current_store
+from ..publish.current_store import CodeIdentity, current_store
 from ..snapshot.core_explorer_identity import (
     CARGO_LOCK,
     CARGO_MANIFEST,
     build_allowed,
 )
-from ..snapshot.store import SnapshotIdentity
 from ..source.impact_git import ImpactSnapshot, open_regular
 
 _CARGO_INPUTS = {CARGO_MANIFEST, CARGO_LOCK, "config.toml", "config"}
@@ -54,7 +53,7 @@ def prepare_code_index(
     cache: Path | None,
     system: bool = False,
     cached: bool = False,
-) -> tuple[Path, Path, SnapshotIdentity]:
+) -> tuple[Path, Path, CodeIdentity]:
     """Collect and publish the Rust Base + Code store via `shell-publish`."""
     store = current_store(
         project,
@@ -66,6 +65,6 @@ def prepare_code_index(
         cached=cached,
         lease=lease,
     )
-    if store.code_path is None:
+    if store.code_path is None or store.code_key is None:
         raise ValueError("Rust Code store was not created for the code index")
-    return store.base_path, store.code_path, store.identity()
+    return store.base_path, store.code_path, CodeIdentity(store.identity(), store.code_key)

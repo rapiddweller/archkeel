@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import sqlite3
 from collections.abc import Iterator, Mapping
 from contextlib import ExitStack, contextmanager
@@ -14,12 +15,12 @@ from tempfile import TemporaryDirectory
 from typing import Literal, overload
 
 from ...exchange.core_binding import ProjectRoot
-from ..publish.current_store import check_store_identity, probe_identity
+from ..publish.current_store import CodeIdentity, probe_identity
 from ..records.filters import text_arg
 from ..records.locations import Row
 from ..records.rows import record_object, row_iter
 from ..snapshot.core_explorer_identity import CONNECTORS
-from ..snapshot.store import SnapshotIdentity, open_code_store
+from ..snapshot.store import open_code_store
 from ..source.call_evidence import binding_changes
 from ..source.call_paths import ChangedLines, continued_definitions, paths
 from ..source.compare import compare
@@ -69,11 +70,19 @@ def open_code_index(
     return index
 
 
+def _same_inputs(saved: CodeIdentity, live: CodeIdentity) -> bool:
+    # Empty commits change HEAD but preserve the two immutable artifacts.
+    return (
+        saved.base.contract == live.base.contract
+        and saved.base.source == live.base.source
+        and saved.code_key == live.code_key
+    )
+
+
 @dataclass(frozen=True)
 class _PublishedIndex:
-    # An empty commit can change the live revision without changing this pair.
     files: tuple[Path, Path]
-    identity: SnapshotIdentity
+    identity: CodeIdentity
 
 
 @dataclass(frozen=True)
@@ -110,7 +119,7 @@ class _CodeAnalysis:
         # Ephemeral worktree copies must not compete with pinned Studio history.
         self._cache = cache
         self._comparison: dict[str, tuple[str, str, _PublishedIndex]] = {}
-        self._active: tuple[SnapshotIdentity, _PublishedIndex] | None = None
+        self._active: tuple[CodeIdentity, _PublishedIndex] | None = None
         self._issued: dict[str, tuple[Path, Path] | None] = {}
         self._lease = ExitStack()
 
@@ -119,7 +128,7 @@ class _CodeAnalysis:
         self._lease.close()
         self._issued.clear()
 
-    def _identity(self, *, cached: bool = False) -> tuple[SnapshotIdentity, str | None]:
+    def _identity(self, *, cached: bool = False) -> tuple[CodeIdentity, str | None]:
         identity, checked = probe_identity(
             self.project, self.binary, system=self.system, cached=cached
         )
@@ -143,9 +152,8 @@ class _CodeAnalysis:
                 and base_path.is_file()
                 and code_path.is_file()
             ):
-                now = check_store_identity(base_path, project.path, self.binary)
-                saved = index.identity
-                if now and (saved.contract, saved.source) == (now.decision_key, now.evidence_key):
+                now, _ = probe_identity(project, self.binary, system=system, cached=False)
+                if _same_inputs(index.identity, now):
                     return index
         base_path, code_path, built = prepare_code_index(
             project, self.binary, lease, cache=self._cache, system=system
@@ -155,23 +163,21 @@ class _CodeAnalysis:
         return index
 
     @overload
-    def current(self, identity: SnapshotIdentity | None = None) -> tuple[Path, Path]: ...
+    def current(self, identity: CodeIdentity | None = None) -> tuple[Path, Path]: ...
 
     @overload
     def current(
-        self, identity: SnapshotIdentity | None = None, *, include_checked_at: Literal[True]
+        self, identity: CodeIdentity | None = None, *, include_checked_at: Literal[True]
     ) -> tuple[Path, Path, str | None]: ...
 
     def current(
-        self, identity: SnapshotIdentity | None = None, *, include_checked_at: bool = False
+        self, identity: CodeIdentity | None = None, *, include_checked_at: bool = False
     ) -> tuple[Path, Path] | tuple[Path, Path, str | None]:
         """Return the files and, when requested, the time of the freshness check."""
         index, checked_at = self._current_index(identity)
         return (*index.files, checked_at) if include_checked_at else index.files
 
-    def _current_index(
-        self, identity: SnapshotIdentity | None
-    ) -> tuple[_PublishedIndex, str | None]:
+    def _current_index(self, identity: CodeIdentity | None) -> tuple[_PublishedIndex, str | None]:
         """Reuse only an index whose inputs still match the selected worktree."""
         if self._active is not None:
             if identity is None:
@@ -188,10 +194,7 @@ class _CodeAnalysis:
                 self.project, self.binary, lease, cache=None, system=self.system, cached=True
             )
             current_id, checked_at = self._identity()
-            if before != current_id or (built.contract, built.source) != (
-                current_id.contract,
-                current_id.source,
-            ):
+            if before != current_id or not _same_inputs(built, current_id):
                 raise ValueError("sources changed while publishing the code index")
             previous = self._lease
             self._lease = lease.pop_all()
@@ -256,7 +259,7 @@ class _CodeAnalysis:
                 _Side(
                     revision,
                     index,
-                    lease.enter_context(open_code_store(*index.files, index.identity)),
+                    lease.enter_context(open_code_store(*index.files, index.identity.base)),
                 )
                 for revision, index in indexes
             )
@@ -264,15 +267,15 @@ class _CodeAnalysis:
             if start is not None and start != self._identity()[0]:
                 raise ValueError("worktree changed during the comparison")
             for _, index in indexes:
-                self._issue(*index.files, self._handle(*index.files))
+                self._issue(*index.files)
 
-    def _handle(self, base_path: Path, code_path: Path) -> str:
-        if self._active is not None and (base_path, code_path) == self._active[1].files:
-            return base_path.stem
-        return f"{base_path.parent.name}:{base_path.stem}"
+    @staticmethod
+    def handle(base_path: Path, code_path: Path) -> str:
+        pair = f"{base_path.parent.name}:{base_path.stem}:{code_path.stem}"
+        return hashlib.sha256(pair.encode()).hexdigest()
 
-    def _issue(self, base_path: Path, code_path: Path, handle: str | None = None) -> None:
-        handle = handle or base_path.stem
+    def _issue(self, base_path: Path, code_path: Path) -> None:
+        handle = self.handle(base_path, code_path)
         pair = base_path, code_path
         if handle not in self._issued:
             self._issued[handle] = pair
@@ -347,10 +350,10 @@ class _CodeAnalysis:
                 if (
                     peer_before != peer_now
                     or worktree_before != worktree_now
-                    or (peer_id.contract, peer_id.source) != (peer_now.contract, peer_now.source)
+                    or not _same_inputs(peer_id, peer_now)
                 ):
                     raise ValueError("worktree changed during the comparison")
-                self._issue(*left_pair, self._handle(*left_pair))
+                self._issue(*left_pair)
             checked = {"freshness_checked_at": checked_at} if checked_at is not None else {}
             return (
                 result
@@ -361,16 +364,16 @@ class _CodeAnalysis:
                     "base": base
                     if mode == _SNAPSHOT
                     else (
-                        self._handle(*left_pair)
+                        self.handle(*left_pair)
                         if mode == _REPOSITORY
-                        else self._handle(*pair.before.index.files)
+                        else self.handle(*pair.before.index.files)
                     ),
                     "target": target
                     if mode == _SNAPSHOT
                     else (
-                        self._handle(*right_pair)
+                        self.handle(*right_pair)
                         if mode == _REPOSITORY
-                        else self._handle(*pair.after.index.files)
+                        else self.handle(*pair.after.index.files)
                     ),
                 }
             )
@@ -427,8 +430,8 @@ class _CodeAnalysis:
                     rows.append({"side": side, **item})
                 sides[side] = {
                     "revision": entry.revision,
-                    "source_digest": entry.index.identity.source,
-                    "snapshot": self._handle(*entry.index.files),
+                    "source_digest": entry.index.identity.base.source,
+                    "snapshot": self.handle(*entry.index.files),
                     "code_source_available": self._active is not None
                     and entry.index == self._active[1],
                     "coverage": result["coverage"],
