@@ -5,7 +5,8 @@
 //! Dart uses a package manifest and binds the live source listing.
 use super::interface::{Producer, Scan};
 use crate::config::Config;
-use crate::layouts::DetectedProject;
+use crate::config_scope::DeclaredScan;
+use crate::layouts::{dir_or_dot, join_rel, sanitize_identifier, DetectedProject, ProjectFiles};
 use crate::observations::ClaimFailure;
 use crate::observations::{no_navigation, Observations, Production};
 use crate::refusal::{refused, Refusal};
@@ -24,13 +25,40 @@ impl Producer for Dart {
     const PRIORITY: u8 = 2;
     const FEATURES: &'static [&'static str] = archkeel_dart_collector::TEST_FEATURES;
     fn detect(
-        root: &Root,
+        fs: &Root,
         _: &mut Self::Detection,
-        dir: &str,
-        path: &str,
+        base_dir: &str,
+        pubspec: &str,
         _: bool,
     ) -> Result<Option<DetectedProject>, Refusal> {
-        crate::layouts::detect_dart(root, dir, path)
+        let Some(bytes) = fs.read_file(pubspec)? else {
+            return Ok(None);
+        };
+        let text = std::str::from_utf8(&bytes)
+            .map_err(|_| Refusal::project(format!("invalid {pubspec}: not UTF-8")))?;
+        let name = archkeel_dart_collector::package_name(text)
+            .map_err(|error| Refusal::project(format!("invalid {pubspec}: {error}")))?;
+        let namespace = name.map(|raw| sanitize_identifier(&raw)).ok_or_else(|| {
+            Refusal::project(format!(
+                "invalid {pubspec}: missing or invalid package name"
+            ))
+        })?;
+        let lib = join_rel(base_dir, "lib");
+        let scan_root = if fs.is_dir(&lib)? {
+            lib
+        } else {
+            dir_or_dot(base_dir)
+        };
+        Ok(Some(DetectedProject {
+            manifest: pubspec.to_owned(),
+            scan: DeclaredScan {
+                language: "dart".to_owned(),
+                roots: vec![scan_root.clone()],
+                namespace,
+                tsconfig: None,
+            },
+            owned_roots: vec![scan_root],
+        }))
     }
     fn configure(_: &Config) -> Resolver {
         Resolver::Dart(DartSettings {})

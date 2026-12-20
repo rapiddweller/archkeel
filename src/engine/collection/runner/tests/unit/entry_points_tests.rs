@@ -6,10 +6,14 @@
 
 use std::fs;
 
-use super::*;
 use crate::cargo_metadata::CargoMetadata;
+use crate::producers::entry_points;
 use crate::repository::tests::{scratch, Scratch};
+use crate::repository::Root;
+use archkeel_facts::cargo::CargoMetadataState;
+use archkeel_facts::data::entry_points::{EntryBasis, EntryKind, EntryPoints};
 use archkeel_facts::envelope::Profile;
+use archkeel_facts::request::{Resolver, RustSettings};
 
 fn tree(files: &[(&str, &str)]) -> (Scratch, Root) {
     let base = scratch("entry");
@@ -38,12 +42,15 @@ fn names(found: &EntryPoints) -> Vec<(EntryKind, EntryBasis, &str)> {
 fn read_rust(root: &Root, files: &[(&str, &str)]) -> EntryPoints {
     let mut cargo = CargoMetadata::new();
     let state = cargo.snapshot_for_roots(root, &[".".to_owned()], &[]);
-    read(
+    entry_points(
+        Profile::Rust,
         root,
         None,
-        crate::producers::registered(Profile::Rust).entries,
         files,
-        Some(&state),
+        Some(&Resolver::Rust(RustSettings {
+            cargo_metadata: state,
+            ..Default::default()
+        })),
     )
     .unwrap()
 }
@@ -57,10 +64,10 @@ fn python_scripts_and_a_main_module_each_carry_their_evidence() {
         ),
         ("pkg/__main__.py", "print('x')\n"),
     ]);
-    let found = read(
+    let found = entry_points(
+        Profile::Python,
         &root,
         None,
-        crate::producers::registered(Profile::Python).entries,
         &[
             ("pkg.__main__", "pkg/__main__.py"),
             ("pkg.cli", "pkg/cli.py"),
@@ -91,28 +98,14 @@ fn python_scripts_and_a_main_module_each_carry_their_evidence() {
 #[test]
 fn a_python_project_without_entry_evidence_has_an_empty_proven_read() {
     let (_base, root) = tree(&[("pkg/a.py", "x = 1\n")]);
-    let found = read(
-        &root,
-        None,
-        crate::producers::registered(Profile::Python).entries,
-        &scanned(&["pkg/a.py"]),
-        None,
-    )
-    .unwrap();
+    let found = entry_points(Profile::Python, &root, None, &scanned(&["pkg/a.py"]), None).unwrap();
     assert_eq!(found, EntryPoints::default());
 }
 
 #[test]
 fn an_unreadable_pyproject_is_unread_not_empty() {
     let (_base, root) = tree(&[("pyproject.toml", "[project\n")]);
-    let found = read(
-        &root,
-        None,
-        crate::producers::registered(Profile::Python).entries,
-        &[],
-        None,
-    )
-    .unwrap();
+    let found = entry_points(Profile::Python, &root, None, &[], None).unwrap();
     assert!(found.entries.is_empty());
     assert_eq!(found.unread, ["pyproject.toml: cannot be read"]);
 }
@@ -219,12 +212,15 @@ fn not_provided_cargo_metadata_is_unread_never_empty() {
         ),
         ("src/main.rs", "fn main() {}\n"),
     ]);
-    let found = read(
+    let found = entry_points(
+        Profile::Rust,
         &root,
         None,
-        crate::producers::registered(Profile::Rust).entries,
         &scanned(&["src/main.rs"]),
-        Some(&CargoMetadataState::NotProvided),
+        Some(&Resolver::Rust(RustSettings {
+            cargo_metadata: CargoMetadataState::NotProvided,
+            ..Default::default()
+        })),
     )
     .unwrap();
     assert!(found.entries.is_empty());
@@ -238,10 +234,10 @@ fn nested_package_does_not_inherit_the_repository_command() {
         ("web/package.json", r#"{"bin":{"web":"run.js"}}"#),
     ]);
     let files = scanned(&["web/src/main.ts"]);
-    let found = read(
+    let found = entry_points(
+        Profile::TypeScript,
         &root,
         Some("web/tsconfig.json"),
-        crate::producers::registered(Profile::TypeScript).entries,
         &files,
         None,
     )
@@ -264,10 +260,10 @@ fn package_json_declares_bin_and_main() {
         ),
         ("src/index.ts", ""),
     ]);
-    let found = read(
+    let found = entry_points(
+        Profile::TypeScript,
         &root,
         None,
-        crate::producers::registered(Profile::TypeScript).entries,
         &scanned(&["src/index.ts", "tools/run.ts"]),
         None,
     )
@@ -290,14 +286,7 @@ fn package_json_declares_bin_and_main() {
 #[test]
 fn a_package_json_that_cannot_be_read_is_unread() {
     let (_base, root) = tree(&[("package.json", "{\"bin\": 3, \"main\": []}")]);
-    let found = read(
-        &root,
-        None,
-        crate::producers::registered(Profile::TypeScript).entries,
-        &[],
-        None,
-    )
-    .unwrap();
+    let found = entry_points(Profile::TypeScript, &root, None, &[], None).unwrap();
     assert!(found.entries.is_empty());
     assert_eq!(found.unread.len(), 2);
 }
@@ -305,16 +294,7 @@ fn a_package_json_that_cannot_be_read_is_unread() {
 #[test]
 fn a_language_without_a_reader_has_no_list() {
     let (_base, root) = tree(&[("pubspec.yaml", "name: x\n")]);
-    assert_eq!(
-        read(
-            &root,
-            None,
-            crate::producers::registered(Profile::Dart).entries,
-            &[],
-            None
-        ),
-        None
-    );
+    assert_eq!(entry_points(Profile::Dart, &root, None, &[], None), None);
 }
 
 #[test]
@@ -329,10 +309,10 @@ fn a_scoped_package_name_installs_its_last_part_as_the_command() {
             "{\"name\":\"@acme/multi\",\"bin\":{\"@acme/one\":\"one.js\"}}",
         ),
     ]);
-    let found = read(
+    let found = entry_points(
+        Profile::TypeScript,
         &root,
         None,
-        crate::producers::registered(Profile::TypeScript).entries,
         &scanned(&["x/a.ts"]),
         None,
     )

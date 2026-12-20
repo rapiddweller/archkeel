@@ -83,6 +83,7 @@ impl Drop for ScanReceipts {
 
 #[derive(Default)]
 pub(crate) struct RustInputs {
+    cargo: archkeel_facts::cargo::CargoMetadataState,
     receipts: Option<ScanReceipts>,
     members: Option<Result<WorkspaceMembers, String>>,
     single_workspace: bool,
@@ -115,13 +116,14 @@ impl RustPlan {
         root: &Root,
         config: &crate::config::Config,
         excluded: &[String],
-        request: &mut Request,
+        receipt: &mut Request,
     ) -> RustInputs {
         let metadata = &mut CargoMetadata::new();
         let roots = &config.roots;
         let exclude_tests = config.exclude_test_sources;
-        if let archkeel_facts::request::Resolver::Rust(settings) = &mut request.resolver {
-            settings.cargo_metadata = metadata.snapshot_for_roots(root, roots, excluded);
+        let cargo = metadata.snapshot_for_roots(root, roots, excluded);
+        if let archkeel_facts::request::Resolver::Rust(settings) = &mut receipt.resolver {
+            settings.cargo_metadata = cargo.clone();
         }
         let receipts = if self.build {
             Some(
@@ -153,6 +155,7 @@ impl RustPlan {
             Err(reason) => (Err(reason), false),
         };
         RustInputs {
+            cargo,
             receipts,
             members: Some(members),
             single_workspace,
@@ -161,9 +164,20 @@ impl RustPlan {
 }
 
 impl RustInputs {
+    #[cfg(test)]
+    pub(crate) fn for_test(request: &Request) -> Self {
+        let mut inputs = Self::default();
+        if let Ok(root) = Root::of(&request.source.root) {
+            inputs.cargo =
+                CargoMetadata::new().snapshot_for_roots(&root, &request.scope.roots, &[]);
+        }
+        inputs
+    }
+
     pub(crate) fn collect(mut self, request: Request, explorer: bool) -> Production {
         let version = reply_version(request.protocol_version);
-        let request = request.rust()?;
+        let mut request = request.rust()?;
+        request.resolver.cargo_metadata = self.cargo;
         let verified_analysis = if let Some(receipts) = self
             .receipts
             .as_mut()

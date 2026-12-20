@@ -13,7 +13,7 @@ use archkeel_facts::envelope::Profile;
 use archkeel_facts::request::Request;
 
 use crate::repository::{Over, Root};
-use crate::{entry_points, file_sizes, implicit_scope};
+use crate::{file_sizes, implicit_scope};
 
 /// The result of one scan: what the core needs to decide the run.
 pub struct Scanned {
@@ -65,16 +65,12 @@ impl Scanned {
         let files: Vec<(&str, &str)> = (self.reply.facts().files.iter())
             .map(|file| (file.module.as_str(), file.rel_path.as_str()))
             .collect();
-        let cargo = match &self.request.resolver {
-            archkeel_facts::request::Resolver::Rust(settings) => Some(&settings.cargo_metadata),
-            _ => None,
-        };
-        entry_points::read(
+        crate::producers::entry_points(
+            self.profile,
             &self.root,
             self.manifest.as_deref(),
-            crate::producers::registered(self.profile).entries,
             &files,
-            cargo,
+            Some(&self.request.resolver),
         )
     }
 

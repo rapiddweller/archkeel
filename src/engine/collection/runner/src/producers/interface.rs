@@ -4,11 +4,11 @@
 
 //! Operations on a concrete producer. Detection and collection state stay local to it.
 use crate::config::Config;
-use crate::entry_points::Reader;
 use crate::layouts::DetectedProject;
 use crate::observations::{ClaimFailure, Production};
 use crate::refusal::Refusal;
 use crate::repository::Root;
+use archkeel_facts::data::entry_points::EntryPoints;
 use archkeel_facts::envelope::{Facts, Reply};
 use archkeel_facts::protocol::Version;
 use archkeel_facts::request::{Request, Resolver};
@@ -29,7 +29,6 @@ pub(crate) struct Files {
 pub(crate) struct Registration {
     pub(crate) manifests: &'static [&'static str],
     pub(crate) priority: u8,
-    pub(crate) entries: Option<Reader>,
     pub(crate) tests: bool,
 }
 
@@ -38,7 +37,14 @@ pub(crate) trait Producer {
     type Prepared;
     const MANIFESTS: &'static [&'static str] = &[];
     const PRIORITY: u8 = 255;
-    const ENTRIES: Option<Reader> = None;
+    fn entry_points(
+        _: &Root,
+        _: Option<&str>,
+        _: &[(&str, &str)],
+        _: Option<&Resolver>,
+    ) -> Option<EntryPoints> {
+        None
+    }
     const TESTS: bool = false;
     const FEATURES: &'static [&'static str] = &[];
     // Admission permissions for specific evidence, independent of rule capabilities.
@@ -56,7 +62,6 @@ pub(crate) trait Producer {
         Registration {
             manifests: Self::MANIFESTS,
             priority: Self::PRIORITY,
-            entries: Self::ENTRIES,
             tests: Self::TESTS,
         }
     }
