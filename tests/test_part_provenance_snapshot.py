@@ -23,8 +23,8 @@ def test_qualified_modules_keep_definition_identity_across_pages(
         db.execute(f"PRAGMA user_version={CURRENT_STORE_FORMAT}")
         db.execute(
             "INSERT INTO snapshot_meta(format_version,layer,artifact_kind,evidence_key,"
-            "root,complete) "
-            "VALUES (?,'base','discovery','source',?,1)",
+            "decision_key,root,complete) "
+            "VALUES (?,'base','discovery','source','policy',?,1)",
             (CURRENT_STORE_FORMAT, str(tmp_path)),
         )
         for part, name, path in parts:

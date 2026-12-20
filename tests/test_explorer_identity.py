@@ -7,11 +7,14 @@ import json
 import sqlite3
 from pathlib import Path
 
+import pytest
+
 from archkeel.exchange.store_schema import CURRENT_STORE_FORMAT
 from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.query.projections import ProjectionCache
 from archkeel.explorer.records.pages import ANSWER_BYTES
 from archkeel.explorer.records.rows import frame_summary
+from archkeel.explorer.snapshot.store import open_snapshot, read_snapshot_context
 from archkeel.explorer.verification.results import read_windows
 
 HEAD = "a" * 40
@@ -34,6 +37,29 @@ def _store(
         "VALUES (?,'base',?,'tree','contract',?,?,?,?,1)",
         (CURRENT_STORE_FORMAT, kind, str(root.resolve()), revision, digest, head),
     )
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "evidence_key=''",
+        "evidence_key=x'61'",
+        "decision_key=''",
+        "decision_key=NULL",
+        "decision_key=x'62'",
+        "built_at_head=x'63'",
+    ],
+)
+def test_copied_snapshot_rejects_an_invalid_identity(
+    tmp_path: Path, native_schema: str, change: str
+) -> None:
+    path = tmp_path / "copy.sqlite3"
+    with sqlite3.connect(path) as db:
+        _store(db, native_schema, root=tmp_path)
+        db.execute(f"UPDATE snapshot_meta SET {change}")
+        assert read_snapshot_context(db) is None
+    with pytest.raises(ValueError, match="snapshot identity"), open_snapshot(path):
+        pass
 
 
 def test_verdict_reads_the_revision_without_transferring_the_findings(native_schema: str) -> None:

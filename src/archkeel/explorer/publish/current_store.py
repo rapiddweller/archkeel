@@ -20,7 +20,7 @@ from typing import TypedDict
 
 from ...exchange.core_binary import confirm, locate_core
 from ...exchange.core_binding import ProjectRoot
-from ...exchange.core_json import CoreError, as_count, as_object, as_text
+from ...exchange.core_json import CoreError, as_count, as_object, as_text, unique_fields
 from ...exchange.native_scan import SCAN_PROTOCOL, exchange
 from ..query.startup import ScanPhase, SnapshotSession
 from ..snapshot.store import SnapshotIdentity, open_snapshot, read_snapshot_context, snapshot_lease
@@ -124,10 +124,6 @@ _CACHE: dict[_CacheKey, _CachedCheck] = {}
 _CACHE_LOCK = Lock()
 
 
-def _utc_iso() -> str:
-    return _utc_now().isoformat().replace("+00:00", "Z")
-
-
 def _build_allowed() -> bool:
     return os.environ.get(_ALLOW_BUILD) == _ENABLED
 
@@ -148,20 +144,32 @@ def _cache_key(
     cache_root: Path,
     allow_build: bool,
 ) -> _CacheKey:
-    return (
-        project.path.resolve(),
-        project.config,
-        Path(os.path.abspath(binary)),
-        discovery,
-        system,
-        allow_build,
-        cache_root.resolve(),
-    )
+    root = project.path.resolve()
+    core = Path(os.path.abspath(binary))
+    return root, project.config, core, discovery, system, allow_build, cache_root.resolve()
 
 
-def _probe_state(status: str) -> StoreState:
+def _receipt(stdout: bytes, code: int, command: str) -> dict[str, object]:
+    if code != 0:
+        raise CoreError(f"archkeel-core {command} failed ({code})")
+    try:
+        return as_object(json.loads(stdout.decode(), object_pairs_hook=unique_fields), command)
+    except ValueError as exc:
+        raise CoreError(f"invalid {command} JSON") from exc
+
+
+def _required_text(data: dict[str, object], field: str) -> str:
+    if not (value := as_text(data.get(field), field)):
+        raise CoreError(f"empty {field}")
+    return value
+
+
+def _probe_state(probe: dict[str, object]) -> StoreState:
+    status = as_text(probe.get("status"), "probe status")
     if status == "hit":
         return StoreState.FRESH
+    if status not in ("missing", "incompatible"):
+        raise CoreError(f"unknown store probe status {status!r}")
     return StoreState.MISSING if status == "missing" else StoreState.STALE
 
 
@@ -202,42 +210,40 @@ def _call_check_identity(
         max_output_bytes=_STORE_RESPONSE_BYTES,
         suppress_build=not allow_build,
     )
-    if code != 0:
-        raise CoreError(f"archkeel-core check-identity failed ({code})")
-    data = as_object(json.loads(stdout.decode()), "check-identity response")
-    checked_at = _utc_iso()
-    base_probe = as_object(data["base_store"], "Base probe")
-    code_probe = as_object(data["code_store"], "Code probe")
-    base_state = _probe_state(as_text(base_probe["status"], "Base status"))
-    code_state = _probe_state(as_text(code_probe["status"], "Code status"))
+    data = _receipt(stdout, code, "check-identity")
+    dirty = data.get("dirty")
+    if not isinstance(dirty, bool):
+        raise CoreError("check-identity dirty must be a boolean")
+    base_probe = as_object(data.get("base_store"), "base_store")
+    code_probe = as_object(data.get("code_store"), "code_store")
     built = base_probe.get("built_at_head")
     changes = None
-    if data.get("changed_inputs") is not None:
+    if "changed_inputs" in data:
         summary = as_object(data["changed_inputs"], "changed_inputs")
-        first = as_text(summary.get("first_path"), "first_path")
+        first = _required_text(summary, "first_path")
         count = as_count(summary.get("count"), "changed paths")
-        if not first or count < 1:
+        if count < 1:
             raise CoreError("invalid changed input summary")
         changes = ChangedInputs(first, count)
     entry = _CachedCheck(
         changes=changes,
-        base_state=base_state,
-        code_state=code_state,
+        base_state=_probe_state(base_probe),
+        code_state=_probe_state(code_probe),
         checked_mono=_monotonic(),
-        checked_at=checked_at,
-        evidence_key=as_text(data["evidence_key"], "evidence_key"),
-        decision_key=as_text(data["decision_key"], "decision_key"),
-        code_key=as_text(data["code_key"], "code_key"),
-        base_path=Path(as_text(base_probe["path"], "Base path")),
-        code_path=Path(as_text(code_probe["path"], "Code path")),
+        checked_at=_utc_now().isoformat().replace("+00:00", "Z"),
+        evidence_key=_required_text(data, "evidence_key"),
+        decision_key=_required_text(data, "decision_key"),
+        code_key=_required_text(data, "code_key"),
+        base_path=Path(_required_text(base_probe, "path")),
+        code_path=Path(_required_text(code_probe, "path")),
         built_at_head=as_text(built, "built_at_head") if built is not None else None,
-        git_head=as_text(data["git_head"], "git_head"),
-        dirty=bool(data["dirty"]),
+        git_head=as_text(data.get("git_head"), "git_head"),
+        dirty=dirty,
     )
     if compare_snapshot is None:
         with _CACHE_LOCK:
             _CACHE[key] = entry
-    return entry, base_state, code_state
+    return entry, entry.base_state, entry.code_state
 
 
 def publish_rust_store(
@@ -263,39 +269,40 @@ def publish_rust_store(
         max_output_bytes=_STORE_RESPONSE_BYTES,
         suppress_build=not allow_build,
     )
-    if code != 0:
-        raise CoreError(f"archkeel-core scan --store failed ({code})")
+    receipt = _receipt(stdout, code, "scan --store")
     if startup is not None:
         startup.phase = ScanPhase.PUBLISH
-    receipt = as_object(json.loads(stdout.decode()), "store publish receipt")
     if receipt.get("status") == "refused":
         raw_issues = receipt.get("issues")
         if not isinstance(raw_issues, list):
             raise CoreError("the Core refused the contract tree without structured issues")
         issues: tuple[Issue, ...] = tuple(
             {
-                "kind": as_text(row["kind"], "issue.kind"),
-                "path": as_text(row["path"], "issue.path"),
-                "component_id": (
-                    None
-                    if row.get("component_id") is None
-                    else as_text(row["component_id"], "issue.component_id")
-                ),
-                "message": as_text(row["message"], "issue.message"),
+                "kind": _required_text(row, "kind"),
+                "path": as_text(row.get("path"), "issue.path"),
+                "component_id": as_text(cid, "issue.component_id")
+                if (cid := row.get("component_id")) is not None
+                else None,
+                "message": _required_text(row, "message"),
             }
-            for item in raw_issues
-            if (row := as_object(item, "issue")) is not None
+            for row in (as_object(item, "issue") for item in raw_issues)
         )
         raise TargetRefused(issues)
-    base_path = Path(as_text(receipt["store_path"], "store_path"))
-    code_entry = receipt.get("code_store")
-    code_raw = code_entry.get("store_path") if isinstance(code_entry, dict) else None
-    code_path = Path(code_raw) if isinstance(code_raw, str) and code_raw else None
+    base_path = _published_path(receipt)
+    code_path = None
+    if request.get("code_index") is True or "code_store" in receipt:
+        code_path = _published_path(as_object(receipt.get("code_store"), "code_store"))
     if lease is not None:
         lease.enter_context(snapshot_lease(base_path))
         if code_path is not None:
             lease.enter_context(snapshot_lease(code_path))
     return base_path, code_path, _snapshot_identity(base_path)
+
+
+def _published_path(receipt: dict[str, object]) -> Path:
+    if receipt.get("status") not in ("hit", "built"):
+        raise CoreError("invalid store publication status")
+    return Path(_required_text(receipt, "store_path"))
 
 
 def _snapshot_identity(path: Path) -> SnapshotIdentity:

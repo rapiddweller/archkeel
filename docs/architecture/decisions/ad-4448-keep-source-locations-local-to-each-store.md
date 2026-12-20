@@ -16,3 +16,13 @@ An open target supplies no path. A collection limit retains its part.
 
 The Code projection, call path and graph tests use overlapping numbers.
 The store cutover test rejects a missing scan context.
+
+Snapshot checks the same identity when it opens Base and when it reads
+the scan context. Empty or non-text keys invalidate both. Missing scan
+settings still permit historical reads with unknown freshness.
+Publish rejects malformed Core replies before it caches an identity
+or opens a store. A request for Code requires a Code receipt.
+
+The publication test changes a file limit with the same scope. Base
+records the new violation and Code stays valid. A source edit replaces
+both stores.

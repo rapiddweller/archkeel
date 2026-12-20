@@ -78,6 +78,21 @@ def snapshot_lease(path: Path) -> Iterator[None]:
         yield
 
 
+def _stored_identity(
+    head: str | bytes | None, decision: str | bytes | None, evidence: str | bytes | None
+) -> SnapshotIdentity | None:
+    # SQLite can return a BLOB in a TEXT column. Only the Git revision can be absent.
+    if (
+        (head is not None and not isinstance(head, str))
+        or not isinstance(decision, str)
+        or not decision
+        or not isinstance(evidence, str)
+        or not evidence
+    ):
+        return None
+    return SnapshotIdentity(head or "", decision, evidence)
+
+
 @contextmanager
 def open_snapshot(
     path: Path, identity: SnapshotIdentity | None = None
@@ -91,20 +106,20 @@ def open_snapshot(
             if version != CURRENT_STORE_FORMAT:
                 raise ValueError("unsupported Explorer snapshot format")
             meta = connection.execute(
-                "SELECT format_version, layer, evidence_key, decision_key, "
-                "contract_revision, built_at_head, complete FROM snapshot_meta WHERE complete=1"
+                "SELECT format_version, layer, built_at_head, decision_key, evidence_key "
+                "FROM main.snapshot_meta WHERE complete=1"
             ).fetchone()
             if meta is None or meta["format_version"] != CURRENT_STORE_FORMAT:
                 raise ValueError("incomplete Explorer snapshot")
             if meta["layer"] != "base":
                 raise ValueError("unsupported Explorer snapshot layer")
-            actual = SnapshotIdentity(
-                str(meta["built_at_head"] or ""),
-                str(meta["decision_key"]),
-                str(meta["evidence_key"]),
+            actual = _stored_identity(
+                meta["built_at_head"], meta["decision_key"], meta["evidence_key"]
             )
+            if actual is None:
+                raise ValueError("invalid Explorer snapshot identity")
             named = _SNAPSHOT.fullmatch(path.stem)
-            if named is not None and named.group(1) not in (meta["decision_key"], actual.key()):
+            if named is not None and named.group(1) not in (actual.contract, actual.key()):
                 raise ValueError("Explorer snapshot identity mismatch")
             if identity is not None and identity != actual:
                 raise ValueError("Explorer snapshot identity mismatch")
@@ -154,22 +169,19 @@ def read_snapshot_context(db: sqlite3.Connection) -> SnapshotContext | None:
     """Reject incomplete metadata before the publisher checks the live project."""
     row = db.execute(
         "SELECT artifact_kind, config_path, system_mode, built_at_head, decision_key, "
-        "evidence_key, code_key FROM snapshot_meta WHERE complete=1"
+        "evidence_key, code_key FROM main.snapshot_meta WHERE complete=1"
     ).fetchone()
     if row is None:
         return None
     kind, config, system, head, decision, evidence, code_key = row
+    identity = _stored_identity(head, decision, evidence)
     if (
-        kind not in ("verification", "discovery", "target")
+        identity is None
+        or kind not in ("verification", "discovery", "target")
         or not isinstance(config, str)
         or not config
         or type(system) is not int
         or system not in (0, 1)
-        or (head is not None and not isinstance(head, str))
-        or not isinstance(decision, str)
-        or not decision
-        or not isinstance(evidence, str)
-        or not evidence
         or (code_key is not None and not isinstance(code_key, str))
     ):
         return None
@@ -177,7 +189,7 @@ def read_snapshot_context(db: sqlite3.Connection) -> SnapshotContext | None:
         config,
         kind == "discovery",
         bool(system),
-        SnapshotIdentity(head or "", decision, evidence),
+        identity,
         code_key,
     )
 

@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 static SEQ: AtomicU64 = AtomicU64::new(1);
 
@@ -49,7 +49,7 @@ fn git_cmd(root: &Path, args: &[&str]) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-fn write_python_repo_with_tests(root: &Path, max_lines: usize) -> Result<(), Box<dyn Error>> {
+fn write_python_repo_with_tests(root: &Path) -> Result<(), Box<dyn Error>> {
     fs::write(
         root.join("archkeel.toml"),
         "[scan]\nlanguage = \"python\"\nroots = [\"src\"]\nnamespace = \"app\"\npython = \"3.11\"\n",
@@ -76,10 +76,20 @@ fn write_python_repo_with_tests(root: &Path, max_lines: usize) -> Result<(), Box
             "schema": "archkeel-contract-6",
             "id": "demo",
             "decided_by": "architect",
-            "responsibilities": [format!("Own core app ({max_lines})")],
+            "responsibilities": ["Own core app"],
             "forbidden_responsibilities": [],
             "modules": ["app", "app.core", "app.helper"],
-            "rules": []
+            "rules": [{
+                "kind": "limit",
+                "id": "FILE-LIMIT",
+                "rationale": "Limit the size of each source file.",
+                "provenance": ["archkeel.toml"],
+                "decided_by": "architect",
+                "metric": "physical_lines",
+                "unit": "file",
+                "max": 500,
+                "source": { "include": ["src/app/*.py"] }
+            }]
         }))?,
     )?;
     git_cmd(root, &["init", "-q"])?;
@@ -267,25 +277,35 @@ fn assert_rule_only_edit_reuses_code(
     built: &Value,
     code_key: &Value,
 ) -> Result<(), Box<dyn Error>> {
-    // Rule-only contract edit rebuilds Base (`decision_key` changes), while Code hits (`code_key` unchanged)!
-    fs::write(
-        repo.join(".archkeel.json"),
-        serde_json::to_string_pretty(&json!({
-            "schema": "archkeel-contract-6",
-            "id": "demo",
-            "decided_by": "architect",
-            "responsibilities": ["Own core app (400)"],
-            "forbidden_responsibilities": [],
-            "modules": ["app", "app.core", "app.helper"],
-            "rules": []
-        }))?,
-    )?;
+    let path = repo.join(".archkeel.json");
+    let mut contract: Value = serde_json::from_slice(&fs::read(&path)?)?;
+    contract["rules"][0]["max"] = json!(3);
+    fs::write(path, serde_json::to_string_pretty(&contract)?)?;
     let after_edit = run_scan_store_with_env(cache_dir, with_code_req, &[])?;
     assert_eq!(after_edit["status"], "built");
     assert_ne!(after_edit["decision_key"], built["decision_key"]);
     assert_eq!(after_edit["evidence_key"], built["evidence_key"]);
     assert_eq!(after_edit["code_store"]["status"], "hit");
     assert_eq!(&after_edit["code_store"]["code_key"], code_key);
+    let base = after_edit["store_path"].as_str().ok_or("Base path")?;
+    let findings = run_python_sqlite_json(
+        r#"import json, sqlite3, sys
+db = sqlite3.connect(sys.argv[1])
+print(json.dumps(db.execute("SELECT COUNT(*) FROM violation WHERE rule='FILE-LIMIT'").fetchone()[0]))
+"#,
+        &[base],
+    )?;
+    assert_eq!(findings, 1);
+
+    fs::write(
+        repo.join("src/app/helper.py"),
+        "def compute() -> int:\n    return 43\n",
+    )?;
+    let changed = run_scan_store_with_env(cache_dir, with_code_req, &[])?;
+    assert_eq!(changed["status"], "built");
+    assert_ne!(changed["evidence_key"], built["evidence_key"]);
+    assert_eq!(changed["code_store"]["status"], "built");
+    assert_ne!(&changed["code_store"]["code_key"], code_key);
     Ok(())
 }
 
@@ -294,7 +314,7 @@ fn code_store_verification_hit_miss_rule_edit_and_eval_isolation() -> Result<(),
     let repo = TempDir::new("py-iso")?;
     let cache_base_only = TempDir::new("cache-base")?;
     let cache_with_code = TempDir::new("cache-code")?;
-    write_python_repo_with_tests(repo.path(), 500)?;
+    write_python_repo_with_tests(repo.path())?;
 
     let root_str = repo.path().to_str().ok_or("utf8")?;
     let base_only_req = json!({
@@ -345,8 +365,8 @@ fn code_store_verification_hit_miss_rule_edit_and_eval_isolation() -> Result<(),
 }
 
 #[test]
-fn code_store_discovery_never_builds_rustc_facts_even_with_allow_build(
-) -> Result<(), Box<dyn Error>> {
+fn code_store_discovery_never_builds_rustc_facts_even_with_allow_build()
+-> Result<(), Box<dyn Error>> {
     let repo = TempDir::new("rs-no-build")?;
     let cache = TempDir::new("rs-cache")?;
     write_rust_repo_with_tests(repo.path())?;

@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 """The snapshot port retains rescan identity and lease failure behavior."""
 
+import json
 import sqlite3
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import ExitStack
@@ -14,6 +15,7 @@ from shop_system import SHOP_PART, shop_alone
 from test_explorer_verdict import ENTITIES, SHOP, _plants
 
 from archkeel.exchange.core_binding import ProjectRoot
+from archkeel.exchange.core_json import CoreError
 from archkeel.exchange.native_scan import SCAN_PROTOCOL
 from archkeel.exchange.store_schema import LEASE_SLOTS
 from archkeel.explorer.publish import current_store as publisher
@@ -170,6 +172,82 @@ def test_failed_publication_closes_new_lease_without_advancing_history(
         assert server.snapshot == old
         assert seen == ([] if failure == "scan" else [identity])
     assert closed == ["closed"]
+
+
+@pytest.mark.parametrize(
+    ("fields", "error"),
+    [
+        ({}, "dirty"),
+        ({"dirty": None}, "dirty"),
+        ({"dirty": "false"}, "dirty"),
+        ({"dirty": 0}, "dirty"),
+        ({"dirty": 1}, "dirty"),
+        ({"dirty": []}, "dirty"),
+        ({"dirty": True, "evidence_key": ""}, "evidence_key"),
+        ({"dirty": False, "changed_inputs": None}, "changed_inputs"),
+        ({"dirty": False, "code_store": {"status": "future", "path": "c"}}, "status"),
+        ({"dirty": False, "base_store": {"status": "hit", "path": ""}}, "path"),
+    ],
+)
+def test_invalid_identity_receipt_is_never_cached(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fields: dict[str, object], error: str
+) -> None:
+    project = ProjectRoot.of(tmp_path, None)
+    data = {
+        "git_head": "",
+        "decision_key": "decision",
+        "code_key": "code",
+        "evidence_key": "source",
+        "base_store": {"status": "incompatible", "path": "b"},
+        "code_store": {"status": "missing", "path": "c"},
+    }
+    response = json.dumps(data | fields).encode()
+    monkeypatch.setattr(publisher, "confirm", lambda _: None)
+    monkeypatch.setattr(publisher, "exchange", lambda *args, **kwargs: (response, 0))
+
+    def probe(*, cached: bool) -> bool:
+        entry, base, code = publisher._call_check_identity(
+            project,
+            tmp_path / "core",
+            discovery=True,
+            system=False,
+            cache_root=tmp_path,
+            cached=cached,
+        )
+        assert base is publisher.StoreState.STALE
+        assert code is publisher.StoreState.MISSING
+        return entry.dirty
+
+    with pytest.raises(CoreError, match=error):
+        probe(cached=True)
+    response = json.dumps(data | {"dirty": False}).encode()
+    assert probe(cached=True) is False
+    response = json.dumps(data | {"dirty": True}).encode()
+    assert probe(cached=False) is True
+
+
+@pytest.mark.parametrize(
+    ("response", "error"),
+    [
+        (b"{", "JSON"),
+        (b'{"status":"built","status":"hit","store_path":"base"}', "repeats"),
+        (b'{"status":"future","store_path":"base"}', "status"),
+        (b'{"status":"hit"}', "store_path"),
+        (b'{"status":"hit","store_path":"base"}', "code_store"),
+        (b'{"status":"hit","store_path":"base","code_store":[]}', "code_store"),
+        (b'{"status":"built","store_path":"base","code_store":{"status":"hit"}}', "store_path"),
+        (b'{"status":"refused","issues":[{}]}', "kind"),
+    ],
+)
+def test_invalid_publication_receipt_is_refused_before_opening_a_store(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, response: bytes, error: str
+) -> None:
+    monkeypatch.setattr(publisher, "confirm", lambda _: None)
+    monkeypatch.setattr(publisher, "exchange", lambda *args, **kwargs: (response, 0))
+    with pytest.raises(CoreError, match=error):
+        publisher.publish_rust_store(
+            tmp_path, tmp_path / "core", {"code_index": True}, cache=tmp_path
+        )
 
 
 def test_one_rust_store_scan_publishes_base_metadata_and_system_edges(
