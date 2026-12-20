@@ -134,12 +134,16 @@ Keep source-only requests on the existing
 
 ### Check the registration
 
-Run `uv run pytest -q tests/test_runner_languages.py`. The test checks that each
-FACTS profile has one explicit module declaration, a module file and a match
-arm. It rejects the former selector macros and checks that there are zero direct
-`Profile::Variant` or `Language::Variant` references in Runner outside `producers/`.
-The Rust compiler checks each exhaustive match. Run the fixture as well.
-A source check alone cannot detect aliases or prove which collector ran.
+Build the Runner with the new FACTS profile. Rust checks every exhaustive
+match in the registry. Run the fixture through the installed Core and
+inspect its profile, declaration and source link in Studio. Change a source
+file and verify that the old link is rejected.
+
+Run the repository self-check with compiler facts. Inspect the Runner
+contract, the collector operations it may call and both cycle rules.
+Review the diff for language branches outside the producer modules.
+The contract checks component access. It cannot certify the location
+of every enum variant reference inside a component.
 
 ## Decide when to extend Model and Eval
 
