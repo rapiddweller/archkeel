@@ -14,18 +14,22 @@ from test_cli_core_only_scan import command
 
 @pytest.mark.parametrize(("language", "extension"), [("java", "java"), ("kotlin", "kt")])
 @pytest.mark.parametrize(
-    ("source", "deny_read", "syntax_gap", "expected"),
+    ("source", "deny_read", "expected", "refusal_cause"),
     [
-        pytest.param(b"class Orders {}\n", False, False, {"PASS"}, id="control"),
-        pytest.param(b"class {\n    ???\n}\n", False, True, {"UNKNOWN", "FAIL"}, id="syntax"),
+        pytest.param(b"class Orders {}\n", False, {"PASS"}, None, id="control"),
+        pytest.param(b"class {\n    ???\n}\n", False, {"FAIL"}, None, id="syntax"),
         pytest.param(
-            b"class Orders {\n    // \xff\n}\n", False, False, {"UNKNOWN", "FAIL"}, id="utf8"
+            b"class Orders {\n    // \xff\n}\n",
+            False,
+            {"UNKNOWN", "FAIL"},
+            "invalid UTF-8 in",
+            id="utf8",
         ),
         pytest.param(
             b"class Orders {\n    // Orders\n}\n",
             True,
-            False,
             {"UNKNOWN", "FAIL"},
+            "cannot read",
             id="chmod",
             marks=pytest.mark.skipif(os.name == "nt", reason="Windows ignores POSIX read bits"),
         ),
@@ -38,8 +42,8 @@ def test_jvm_file_limit(
     extension: str,
     source: bytes,
     deny_read: bool,
-    syntax_gap: bool,
     expected: set[str],
+    refusal_cause: str | None,
 ) -> None:
     root = tmp_path / "shop"
     src = root / "src"
@@ -77,11 +81,17 @@ def test_jvm_file_limit(
         orders.chmod(0)
         if os.access(orders, os.R_OK):
             pytest.skip("This user can read files with mode 000")
-    result = json.loads(command(release_core, root, "--json").stdout)
-    assert "frame" in result, result.get("refusal", result)
+    run = command(release_core, root, "--json")
+    result = json.loads(run.stdout)
+    if result["outcome"] == "command_refused":
+        assert refusal_cause is not None, result
+        assert run.returncode == 2 and result["status"] is None and "frame" not in result
+        assert result["refusal"]["kind"] == "collection_refused"
+        assert f"{refusal_cause} src/{orders.name}" in result["refusal"]["message"]
+        return
     frame = result["frame"]
     assert frame["rules"]["FILE-SIZE"][1] in expected, frame["rules"]
-    if syntax_gap:
+    if expected == {"FAIL"}:
         assert any(
             gap["kind"] == "exception_gap"
             and any(site["path"] == f"src/{orders.name}" for site in gap["locations"])
