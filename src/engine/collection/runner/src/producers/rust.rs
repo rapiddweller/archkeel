@@ -3,10 +3,9 @@
 // SPDX-License-Identifier: MIT
 
 //! Rust prepares Cargo inputs and checks claims against scan settings.
-use super::interface::{
-    dir_or_dot, fallback_namespace, sanitize_identifier, DetectedProject, ProjectFiles,
-};
-use super::interface::{Producer, Scan};
+use super::interface::{DetectedProject, DetectionInput, ProjectFiles};
+use super::interface::{Producer, Scan, ScannedFile};
+use super::project_files::{dir_or_dot, fallback_namespace, sanitize_identifier};
 use crate::cargo_metadata::CargoMetadata;
 use crate::config::Config;
 use crate::config_scope::DeclaredScan;
@@ -20,6 +19,7 @@ use archkeel_facts::data::entry_points::{
     EntryBasis, EntryEvidence, EntryKind, EntryPoint, EntryPoints,
 };
 use archkeel_facts::envelope::{Facts, Reply};
+use archkeel_facts::language::Language;
 use archkeel_facts::request::{Request, Resolver, RustSettings};
 use std::collections::BTreeSet;
 pub(super) type Planning = RustPlan;
@@ -37,7 +37,7 @@ impl Producer for Rust {
     fn entry_points(
         root: &Root,
         manifest: Option<&str>,
-        _: &[(&str, &str)],
+        _: &[ScannedFile<'_>],
         resolver: Option<&Resolver>,
     ) -> Option<EntryPoints> {
         let mut found = EntryPoints::default();
@@ -95,9 +95,9 @@ impl Producer for Rust {
     fn detect(
         fs: &Root,
         cargo: &mut Self::Detection,
-        base_dir: &str,
-        manifest: &str,
-        _: bool,
+        DetectionInput {
+            base_dir, manifest, ..
+        }: DetectionInput<'_>,
     ) -> Result<Option<DetectedProject>, Refusal> {
         let root_path = fs.path();
         let manifest_abs = root_path.join(manifest);
@@ -129,7 +129,7 @@ impl Producer for Rust {
         Ok(Some(DetectedProject {
             manifest: manifest.to_owned(),
             scan: DeclaredScan {
-                language: "rust".to_owned(),
+                language: Language::Rust,
                 roots: vec![root.clone()],
                 namespace,
                 tsconfig: None,

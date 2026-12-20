@@ -7,6 +7,7 @@ mod dart;
 pub(crate) mod interface;
 mod java;
 mod kotlin;
+pub(crate) mod project_files;
 mod python;
 mod rust;
 pub(crate) mod settings;
@@ -30,9 +31,9 @@ use archkeel_facts::page_load::PageLoadTarget;
 use archkeel_facts::protocol::Version;
 use archkeel_facts::request::{Request, Resolver};
 use archkeel_facts::{CallFact, CommonData, IntoSection, Section};
-use interface::DetectedProject;
-pub(crate) use interface::Scan;
+use interface::{DetectedProject, DetectionInput};
 use interface::{Files, Producer, Registration};
+pub(crate) use interface::{Scan, ScannedFile};
 
 #[derive(Default)]
 pub(crate) struct Detection {
@@ -53,7 +54,7 @@ pub(crate) fn entry_points(
     profile: Profile,
     root: &Root,
     manifest: Option<&str>,
-    files: &[(&str, &str)],
+    files: &[ScannedFile<'_>],
     resolver: Option<&Resolver>,
 ) -> Option<archkeel_facts::data::entry_points::EntryPoints> {
     match profile {
@@ -69,17 +70,15 @@ pub(crate) fn detect(
     profile: Profile,
     root: &Root,
     state: &mut Detection,
-    dir: &str,
-    path: &str,
-    discovery: bool,
+    input: DetectionInput<'_>,
 ) -> Result<Option<DetectedProject>, Refusal> {
     match profile {
-        Profile::Python => Python::detect(root, &mut (), dir, path, discovery),
-        Profile::Dart => Dart::detect(root, &mut (), dir, path, discovery),
-        Profile::Rust => Rust::detect(root, &mut state.rust, dir, path, discovery),
-        Profile::TypeScript => TypeScript::detect(root, &mut (), dir, path, discovery),
-        Profile::Java => Java::detect(root, &mut (), dir, path, discovery),
-        Profile::Kotlin => Kotlin::detect(root, &mut (), dir, path, discovery),
+        Profile::Python => Python::detect(root, &mut (), input),
+        Profile::Dart => Dart::detect(root, &mut (), input),
+        Profile::Rust => Rust::detect(root, &mut state.rust, input),
+        Profile::TypeScript => TypeScript::detect(root, &mut (), input),
+        Profile::Java => Java::detect(root, &mut (), input),
+        Profile::Kotlin => Kotlin::detect(root, &mut (), input),
     }
 }
 pub(crate) fn configure(config: &Config) -> (Version, Resolver) {

@@ -8,7 +8,8 @@
 //! use the same detectors. Only Discovery may admit independent scopes in one directory.
 
 use crate::config_scope::DeclaredScan;
-use crate::producers::interface::{join_rel, DetectedProject, ProjectFiles, IGNORED_DIRS};
+use crate::producers::interface::{DetectedProject, DetectionInput, ProjectFiles};
+use crate::producers::project_files::{join_rel, IGNORED_DIRS};
 use crate::producers::Detection;
 use crate::producers::{detect, registered};
 use crate::refusal::{refused, ProjectFailure, Refusal, RefusalKind};
@@ -113,7 +114,9 @@ fn probe_standalone(
         .into_iter()
         .filter_map(|profile| {
             let name = profile.language_name();
-            (found.iter().any(|item| item.scan.language == name)
+            (found
+                .iter()
+                .any(|item| item.scan.language == profile.language())
                 || errors.iter().any(|(failed, _)| *failed == profile))
             .then_some(name)
         })
@@ -165,9 +168,11 @@ fn probe_directory(
                 profile,
                 root,
                 detection,
-                dir,
-                &path,
-                matches!(purpose, Purpose::Discovery { .. }),
+                DetectionInput {
+                    base_dir: dir,
+                    manifest: &path,
+                    discovery: matches!(purpose, Purpose::Discovery { .. }),
+                },
             );
             match result {
                 Ok(Some(project)) => found.push(project),

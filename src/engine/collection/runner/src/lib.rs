@@ -206,7 +206,8 @@ impl LanguagePrepared {
         config_path: &str,
         contract_scan: (&str, &[String], &str, Option<&str>),
     ) -> Result<(), Refusal> {
-        let declared = DeclaredScan::from_tuple(Some(contract_scan));
+        let declared =
+            DeclaredScan::from_tuple(Some(contract_scan)).map_err(config::Refused::refusal)?;
         let config = config_resolve::resolve(
             &self.root,
             "",
@@ -321,7 +322,11 @@ impl LanguagePrepared {
             Some((path, false)) => TomlSource::Explicit(path),
             Some((path, true)) => TomlSource::Optional(path),
         };
-        let declared = DeclaredScan::from_tuple(contract_scan);
+        let declared =
+            DeclaredScan::from_tuple(contract_scan).map_err(|why| PrepareError::Configuration {
+                refusal: why.refusal(),
+                contract: None,
+            })?;
         let config =
             config_resolve::resolve(repo.root(), part_dir, toml, declared.as_ref(), true, None)?;
         let contract = include_contract

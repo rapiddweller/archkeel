@@ -164,10 +164,7 @@ fn rejected_to_error(
     rejected: config::Rejected,
     contract_budget: Option<u64>,
 ) -> Result<ResolveError, ResolveError> {
-    let refusal = match rejected.reason {
-        config::Refused::Invalid(why) => refused("config", why),
-        config::Refused::Unsupported(part, why) => refused(part, why),
-    };
+    let refusal = rejected.reason.refusal();
     let contract = rejected
         .contract
         .zip(contract_budget)

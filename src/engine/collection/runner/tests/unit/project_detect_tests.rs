@@ -50,7 +50,8 @@ fn discovery_only_probes_git_visible_manifests() {
     assert_eq!(
         detect_single_language(&root, &mut cargo, ".")
             .unwrap()
-            .language,
+            .language
+            .as_str(),
         "rust"
     );
 

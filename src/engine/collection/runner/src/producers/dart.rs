@@ -3,8 +3,9 @@
 // SPDX-License-Identifier: MIT
 
 //! Dart uses a package manifest and binds the live source listing.
-use super::interface::{dir_or_dot, join_rel, sanitize_identifier, DetectedProject, ProjectFiles};
+use super::interface::{DetectedProject, DetectionInput, ProjectFiles};
 use super::interface::{Producer, Scan};
+use super::project_files::{dir_or_dot, join_rel, sanitize_identifier};
 use crate::config::Config;
 use crate::config_scope::DeclaredScan;
 use crate::observations::ClaimFailure;
@@ -12,6 +13,7 @@ use crate::observations::{no_navigation, Observations, Production};
 use crate::refusal::{refused, Refusal};
 use crate::repository::Root;
 use archkeel_facts::envelope::{CollectionState, Facts, Reply};
+use archkeel_facts::language::Language;
 use archkeel_facts::protocol::reply_version;
 use archkeel_facts::request::{DartSettings, Request, Resolver};
 
@@ -27,9 +29,11 @@ impl Producer for Dart {
     fn detect(
         fs: &Root,
         _: &mut Self::Detection,
-        base_dir: &str,
-        pubspec: &str,
-        _: bool,
+        DetectionInput {
+            base_dir,
+            manifest: pubspec,
+            ..
+        }: DetectionInput<'_>,
     ) -> Result<Option<DetectedProject>, Refusal> {
         let Some(bytes) = fs.read_file(pubspec)? else {
             return Ok(None);
@@ -52,7 +56,7 @@ impl Producer for Dart {
         Ok(Some(DetectedProject {
             manifest: pubspec.to_owned(),
             scan: DeclaredScan {
-                language: "dart".to_owned(),
+                language: Language::Dart,
                 roots: vec![scan_root.clone()],
                 namespace,
                 tsconfig: None,

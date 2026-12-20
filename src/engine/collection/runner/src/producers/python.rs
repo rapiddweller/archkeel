@@ -3,8 +3,9 @@
 // SPDX-License-Identifier: MIT
 
 //! Python reports navigation coverage and binds ordered source bytes.
-use super::interface::{dir_or_dot, join_rel, DetectedProject, ProjectFiles, IGNORED_DIRS};
-use super::interface::{Files, Producer, Scan};
+use super::interface::{DetectedProject, DetectionInput, ProjectFiles};
+use super::interface::{Files, Producer, Scan, ScannedFile};
+use super::project_files::{dir_or_dot, join_rel, IGNORED_DIRS};
 use crate::config::Config;
 use crate::config::{flag, invalid, namespace, Refused};
 use crate::config_scope::DeclaredScan;
@@ -16,6 +17,7 @@ use archkeel_facts::data::entry_points::{
     EntryBasis, EntryEvidence, EntryKind, EntryPoint, EntryPoints,
 };
 use archkeel_facts::envelope::{CollectionState, Facts, Profile, Reply};
+use archkeel_facts::language::Language;
 use archkeel_facts::protocol::Version;
 use archkeel_facts::request::{PythonPhase, PythonSettings, Request, Resolver};
 use archkeel_python_collector::{Script, ScriptTable};
@@ -35,7 +37,7 @@ impl Producer for Python {
     fn entry_points(
         root: &Root,
         manifest: Option<&str>,
-        files: &[(&str, &str)],
+        files: &[ScannedFile<'_>],
         _: Option<&Resolver>,
     ) -> Option<EntryPoints> {
         let mut found = EntryPoints::default();
@@ -51,7 +53,7 @@ impl Producer for Python {
                 .unread
                 .push("pyproject.toml: the root is not UTF-8".to_owned()),
         }
-        for (module, path) in files {
+        for ScannedFile { module, path } in files {
             if path.rsplit('/').next() == Some("__main__.py") {
                 found
                     .entries
@@ -63,9 +65,11 @@ impl Producer for Python {
     fn detect(
         fs: &Root,
         _: &mut Self::Detection,
-        base_dir: &str,
-        manifest: &str,
-        discovery: bool,
+        DetectionInput {
+            base_dir,
+            manifest,
+            discovery,
+        }: DetectionInput<'_>,
     ) -> Result<Option<DetectedProject>, Refusal> {
         let declared = if manifest.ends_with("setup.py") {
             None
@@ -128,7 +132,7 @@ impl Producer for Python {
         Ok(Some(DetectedProject {
             manifest: manifest.to_owned(),
             scan: DeclaredScan {
-                language: "python".to_owned(),
+                language: Language::Python,
                 roots: if !discovery || namespace.is_empty() {
                     vec![scan_root]
                 } else {

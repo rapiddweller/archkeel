@@ -4,12 +4,15 @@
 
 //! Declared scan scope and empty configuration stubs (OD-4).
 
+use crate::config::{invalid, Refused};
+use archkeel_facts::envelope::Profile;
+use archkeel_facts::language::Language;
 use toml::{Table, Value};
 
 /// Scan settings declared in a contract node or derived from deterministic project evidence.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct DeclaredScan {
-    pub(crate) language: String,
+    pub(crate) language: Language,
     pub(crate) roots: Vec<String>,
     pub(crate) namespace: String,
     pub(crate) tsconfig: Option<String>,
@@ -18,14 +21,34 @@ pub(crate) struct DeclaredScan {
 impl DeclaredScan {
     pub(crate) fn from_tuple(
         scan: Option<(&str, &[String], &str, Option<&str>)>,
-    ) -> Option<DeclaredScan> {
-        scan.map(|(language, roots, namespace, tsconfig)| DeclaredScan {
-            language: language.to_owned(),
-            roots: roots.to_vec(),
-            namespace: namespace.to_owned(),
-            tsconfig: tsconfig.map(str::to_owned),
+    ) -> Result<Option<DeclaredScan>, Refused> {
+        scan.map(|(language, roots, namespace, tsconfig)| {
+            Ok(DeclaredScan {
+                language: scan_profile(language)?.language(),
+                roots: roots.to_vec(),
+                namespace: namespace.to_owned(),
+                tsconfig: tsconfig.map(str::to_owned),
+            })
         })
+        .transpose()
     }
+}
+
+/// The profile of a language name. The name exists as text only in `archkeel.toml` and
+/// `.archkeel.json`; an unknown name is refused here.
+pub(crate) fn scan_profile(name: &str) -> Result<Profile, Refused> {
+    Profile::ALL
+        .iter()
+        .copied()
+        .find(|profile| profile.language_name() == name)
+        .ok_or_else(|| {
+            let names = Profile::ALL
+                .iter()
+                .map(|profile| profile.language_name())
+                .collect::<Vec<_>>()
+                .join(", ");
+            invalid(&format!("scan.language must be one of {names}"))
+        })
 }
 
 /// True when `payload` is a valid TOML file whose only table is an empty `[scan]` placeholder

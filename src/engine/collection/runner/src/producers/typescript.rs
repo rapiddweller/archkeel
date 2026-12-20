@@ -3,10 +3,9 @@
 // SPDX-License-Identifier: MIT
 
 //! TypeScript selects the collection mode from the manifest and requested inventory.
-use super::interface::{
-    dir_or_dot, fallback_namespace, join_rel, sanitize_identifier, DetectedProject, ProjectFiles,
-};
-use super::interface::{Producer, Scan};
+use super::interface::{DetectedProject, DetectionInput, ProjectFiles};
+use super::interface::{Producer, Scan, ScannedFile};
+use super::project_files::{dir_or_dot, fallback_namespace, join_rel, sanitize_identifier};
 use crate::config::Config;
 use crate::config::{flag, invalid, posix, safe_path, Refused};
 use crate::config_scope::DeclaredScan;
@@ -16,6 +15,7 @@ use crate::refusal::{refused, Refusal};
 use crate::repository::Root;
 use archkeel_facts::data::entry_points::{EntryKind, EntryPoints};
 use archkeel_facts::envelope::{CollectionState, Facts, Profile, Reply};
+use archkeel_facts::language::Language;
 use archkeel_facts::protocol::reply_version;
 use archkeel_facts::request::{Request, Resolver, TypeScriptSettings};
 use serde_json::Value;
@@ -63,7 +63,7 @@ impl Producer for TypeScript {
     fn entry_points(
         root: &Root,
         manifest: Option<&str>,
-        files: &[(&str, &str)],
+        files: &[ScannedFile<'_>],
         _: Option<&Resolver>,
     ) -> Option<EntryPoints> {
         let mut found = EntryPoints::default();
@@ -73,9 +73,11 @@ impl Producer for TypeScript {
     fn detect(
         fs: &Root,
         _: &mut Self::Detection,
-        base_dir: &str,
-        tsconfig: &str,
-        _: bool,
+        DetectionInput {
+            base_dir,
+            manifest: tsconfig,
+            ..
+        }: DetectionInput<'_>,
     ) -> Result<Option<DetectedProject>, Refusal> {
         let package_name = fs
             .read_file(&join_rel(base_dir, "package.json"))?
@@ -94,7 +96,7 @@ impl Producer for TypeScript {
         Ok(Some(DetectedProject {
             manifest: tsconfig.to_owned(),
             scan: DeclaredScan {
-                language: "typescript".to_owned(),
+                language: Language::TypeScript,
                 roots: vec![dir_or_dot(base_dir)],
                 namespace,
                 tsconfig: Some(tsconfig.to_owned()),
@@ -263,14 +265,14 @@ pub(super) fn prepare(config: &Config, listing: Option<String>, automatic: bool)
 /// Stop at the selected project, even when a parent package also declares commands.
 fn each_manifest(
     root: &Root,
-    files: &[(&str, &str)],
+    files: &[ScannedFile<'_>],
     scope: Option<&str>,
     found: &mut EntryPoints,
 ) {
     let name = "package.json";
     let mut dirs = BTreeSet::from([scope.unwrap_or_default()]);
-    for (_, file) in files {
-        let mut dir = *file;
+    for file in files {
+        let mut dir = file.path;
         while let Some((above, _)) = dir.rsplit_once('/') {
             if scope.is_some_and(|base| !archkeel_source::paths::within(base, above)) {
                 break;

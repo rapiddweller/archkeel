@@ -140,19 +140,7 @@ fn profile(scan: &Table) -> Result<Profile, Refused> {
     let Some(value) = scan.get("language") else {
         return Ok(Profile::Python);
     };
-    let language = value.as_str();
-    Profile::ALL
-        .iter()
-        .copied()
-        .find(|profile| Some(profile.language_name()) == language)
-        .ok_or_else(|| {
-            let names = Profile::ALL
-                .iter()
-                .map(|profile| profile.language_name())
-                .collect::<Vec<_>>()
-                .join(", ");
-            invalid(&format!("scan.language must be one of {names}"))
-        })
+    crate::config_scope::scan_profile(value.as_str().unwrap_or_default())
 }
 
 /// Parse TOML configuration bytes, filling omitted `[scan]` scope fields from `defaults` when
@@ -196,7 +184,7 @@ pub(crate) fn from_declared(
 fn merge_defaults(overrides: &Table, base: &DeclaredScan) -> Table {
     let mut table = overrides.clone();
     for (key, value) in [
-        ("language", Value::String(base.language.clone())),
+        ("language", Value::String(base.language.as_str().to_owned())),
         (
             "roots",
             Value::Array(base.roots.iter().cloned().map(Value::String).collect()),
@@ -215,11 +203,11 @@ fn merge_defaults(overrides: &Table, base: &DeclaredScan) -> Table {
 
 fn check_raw_language(name: &str, scan: &Table, base: &DeclaredScan) -> Result<(), Refused> {
     if let Some(Value::String(given)) = scan.get("language") {
-        if given != &base.language {
+        if given != base.language.as_str() {
             return Err(Refused::Invalid(format!(
                 "{name} scan.language (\"{given}\") conflicts with .archkeel.json scan.language (\"{}\"): \
                  the contract owns measurement scope",
-                base.language
+                base.language.as_str()
             )));
         }
     }
@@ -236,7 +224,7 @@ fn check_declared_scope(
         return Err(Refused::Invalid(format!(
             "{name} scan.language conflicts with .archkeel.json scan.language (\"{}\"): \
              the contract owns measurement scope",
-            base.language
+            base.language.as_str()
         )));
     }
     let actual_roots: BTreeSet<&str> = effective.roots.iter().map(String::as_str).collect();
