@@ -41,11 +41,26 @@ pub enum Profile {
     /// The Rust import reader.
     #[serde(rename = "archkeel-rust-imports")]
     Rust,
+    /// Linked Java syntax evidence. Protocol 15 cannot replay this profile.
+    #[serde(rename = "archkeel-java-syntax", skip_deserializing)]
+    #[schemars(skip)]
+    Java,
+    /// Linked Kotlin syntax evidence. Protocol 15 cannot replay this profile.
+    #[serde(rename = "archkeel-kotlin-syntax", skip_deserializing)]
+    #[schemars(skip)]
+    Kotlin,
 }
 
 impl Profile {
     /// Each value, in the order of the declaration.
-    pub const ALL: &'static [Self] = &[Self::Python, Self::Dart, Self::TypeScript, Self::Rust];
+    pub const ALL: &'static [Self] = &[
+        Self::Python,
+        Self::Dart,
+        Self::TypeScript,
+        Self::Rust,
+        Self::Java,
+        Self::Kotlin,
+    ];
 
     /// The JSON text of the value.
     pub fn as_str(self) -> &'static str {
@@ -54,18 +69,17 @@ impl Profile {
             Self::Dart => "archkeel-dart-analyzer",
             Self::TypeScript => "archkeel-typescript-imports",
             Self::Rust => "archkeel-rust-imports",
+            Self::Java => "archkeel-java-syntax",
+            Self::Kotlin => "archkeel-kotlin-syntax",
         }
     }
 
     /// The value of a JSON text, or `None` when the vocabulary does not hold it.
     pub fn parse(text: &str) -> Option<Self> {
-        match text {
-            "archkeel-python-analyzer" => Some(Self::Python),
-            "archkeel-dart-analyzer" => Some(Self::Dart),
-            "archkeel-typescript-imports" => Some(Self::TypeScript),
-            "archkeel-rust-imports" => Some(Self::Rust),
-            _ => None,
-        }
+        Self::ALL
+            .iter()
+            .copied()
+            .find(|profile| profile.as_str() == text)
     }
 }
 

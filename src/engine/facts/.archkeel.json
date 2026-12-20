@@ -2743,7 +2743,7 @@
       "kind": "enumeration",
       "name": "ClassKind",
       "binding": "native.archkeel_facts.vocab:ClassKind",
-      "values": ["Mixin"]
+      "values": ["Class", "Mixin"]
     },
     {
       "kind": "enumeration",
@@ -4759,9 +4759,66 @@
       ]
     },
     {
-      "kind": "opaque",
+      "kind": "enumeration",
       "name": "InventoryStatus",
-      "binding": "native.archkeel_facts.vocab:InventoryStatus"
+      "binding": "native.archkeel_facts.vocab:InventoryStatus",
+      "values": ["Partial"]
+    },
+    {
+      "kind": "record",
+      "name": "JavaRequest",
+      "binding": "native.archkeel_facts.request:JavaRequest",
+      "fields": [
+        {
+          "name": "protocol_version",
+          "type": "Version"
+        },
+        {
+          "name": "source",
+          "type": "SourceInput"
+        },
+        {
+          "name": "scope",
+          "type": "Scope"
+        },
+        {
+          "name": "resolver",
+          "type": "JavaSettings"
+        }
+      ]
+    },
+    {
+      "kind": "opaque",
+      "name": "JavaSettings",
+      "binding": "native.archkeel_facts.request:JavaSettings"
+    },
+    {
+      "kind": "record",
+      "name": "KotlinRequest",
+      "binding": "native.archkeel_facts.request:KotlinRequest",
+      "fields": [
+        {
+          "name": "protocol_version",
+          "type": "Version"
+        },
+        {
+          "name": "source",
+          "type": "SourceInput"
+        },
+        {
+          "name": "scope",
+          "type": "Scope"
+        },
+        {
+          "name": "resolver",
+          "type": "KotlinSettings"
+        }
+      ]
+    },
+    {
+      "kind": "opaque",
+      "name": "KotlinSettings",
+      "binding": "native.archkeel_facts.request:KotlinSettings"
     },
     {
       "kind": "opaque",
@@ -4780,7 +4837,7 @@
       "kind": "enumeration",
       "name": "Language",
       "binding": "native.archkeel_facts.language:Language",
-      "values": ["Python", "Dart", "TypeScript", "Rust"],
+      "values": ["Python", "Dart", "TypeScript", "Rust", "Java", "Kotlin"],
       "methods": [
         {
           "name": "as_str"
@@ -4881,9 +4938,10 @@
       "projection": ["FactId", "InventoryStatus", "MemberKind"]
     },
     {
-      "kind": "opaque",
+      "kind": "enumeration",
       "name": "MemberKind",
-      "binding": "native.archkeel_facts.vocab:MemberKind"
+      "binding": "native.archkeel_facts.vocab:MemberKind",
+      "values": ["Attribute", "Method"]
     },
     {
       "kind": "opaque",
@@ -5164,10 +5222,16 @@
       "kind": "enumeration",
       "name": "Profile",
       "binding": "native.archkeel_facts.envelope:Profile",
-      "values": ["Python", "Dart", "TypeScript", "Rust"],
+      "values": ["Python", "Dart", "TypeScript", "Rust", "Java", "Kotlin"],
       "methods": [
         {
           "name": "as_str"
+        },
+        {
+          "name": "language"
+        },
+        {
+          "name": "language_name"
         }
       ]
     },
@@ -5673,6 +5737,12 @@
           "name": "python"
         },
         {
+          "name": "java"
+        },
+        {
+          "name": "kotlin"
+        },
+        {
           "name": "dart"
         },
         {
@@ -5749,6 +5819,24 @@
             {
               "name": "value",
               "type": "DartSettings"
+            }
+          ]
+        },
+        {
+          "name": "Java",
+          "fields": [
+            {
+              "name": "value",
+              "type": "JavaSettings"
+            }
+          ]
+        },
+        {
+          "name": "Kotlin",
+          "fields": [
+            {
+              "name": "value",
+              "type": "KotlinSettings"
             }
           ]
         }
@@ -6553,7 +6641,7 @@
       "kind": "enumeration",
       "name": "SymbolCategory",
       "binding": "native.archkeel_facts.vocab:SymbolCategory",
-      "values": ["TypeAlias"],
+      "values": ["Method", "TypeAlias"],
       "methods": [
         {
           "name": "as_str"

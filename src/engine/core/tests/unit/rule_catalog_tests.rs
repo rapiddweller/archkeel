@@ -39,8 +39,12 @@ fn catalog_covers_every_language_for_each_rule_and_limit() {
                 entry.status.get(name) == Some(&Capability::rule_support(profile, entry.form.kind))
             );
         }
+        let expected = match profile {
+            Language::Java | Language::Kotlin => RuleSupport::Refused,
+            _ => RuleSupport::Decided,
+        };
         for entry in &catalog.built_in {
-            assert!(entry.status.get(name) == Some(&RuleSupport::Decided));
+            assert!(entry.status.get(name) == Some(&expected));
         }
     }
 }
@@ -124,6 +128,14 @@ fn catalog_conditions_match_contract_admission() {
     );
     Capability::validate_support(Language::Rust, &[&import.root], "").unwrap();
 
+    for profile in [Language::Java, Language::Kotlin] {
+        assert_eq!(statuses[profile.as_str()], "refused");
+        for unsupported in [&import.root, &symbol.root] {
+            let why = Capability::validate_support(profile, &[unsupported], "shop").unwrap_err();
+            assert!(why.contains("BOUNDARY"), "{why}");
+        }
+    }
+
     let mut text = Vec::new();
     write(true, &mut text).unwrap();
     let text = String::from_utf8(text).unwrap();
@@ -137,5 +149,28 @@ fn catalog_conditions_match_contract_admission() {
         "rust with compiler facts configured",
     ] {
         assert!(row.contains(condition), "{row}");
+    }
+}
+
+#[test]
+fn syntax_only_profiles_allow_inventory_and_file_limits_but_refuse_signature_checks() {
+    let mut root = archkeel_contract::testing::node("shop");
+    let inventory = crate::contract::load(nodes_of(&[("", root.clone())])).unwrap();
+    root["rules"] = json!([{
+        "id": "SIZE", "kind": "limit", "source": {"include": ["**/*"]},
+        "metric": "physical_lines", "unit": "file", "max": 500,
+        "rationale": "Keep files short.", "provenance": ["README.md"], "decided_by": "architect"
+    }]);
+    let limited = crate::contract::load(nodes_of(&[("", root.clone())])).unwrap();
+    root["rules"] = json!([{
+        "id": "SIGNATURE", "kind": "signature_conformity", "rationale": "Check declarations.",
+        "provenance": ["README.md"], "decided_by": "architect"
+    }]);
+    let signatures = crate::contract::load(nodes_of(&[("", root)])).unwrap();
+    for profile in [Language::Java, Language::Kotlin] {
+        Capability::validate_support(profile, &[&inventory.root], "").unwrap();
+        Capability::validate_support(profile, &[&limited.root], "").unwrap();
+        let why = Capability::validate_support(profile, &[&signatures.root], "").unwrap_err();
+        assert!(why.contains("SIGNATURE"), "{why}");
     }
 }

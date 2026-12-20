@@ -15,3 +15,49 @@ fn pinned_names_distinguishes_versions_from_absent_owners() {
     assert!(!older.contains(&"requests") && !newer.contains(&"requests"));
     assert!(pinned_names("archkeel-python-analyzer@3.10").is_none());
 }
+
+#[test]
+fn syntax_profiles_have_distinct_identities_without_wire_replay_or_closure_proofs() {
+    use crate::envelope::{cycle::proves_cycle_scope, Dirty, Profile};
+    use crate::profile_traits::{Layout, PairGapDrop};
+    use crate::protocol::Version;
+    use crate::request::{JavaSettings, KotlinSettings, Request, Resolver, Scope, SourceInput};
+
+    for (profile, resolver) in [
+        (Profile::Java, Resolver::Java(JavaSettings {})),
+        (Profile::Kotlin, Resolver::Kotlin(KotlinSettings {})),
+    ] {
+        assert_eq!(profile.language_name(), resolver.language().as_str());
+        assert_eq!(Profile::parse(profile.as_str()), Some(profile));
+        let id = serde_json::to_value(profile).unwrap();
+        assert_eq!(id, profile.as_str());
+        assert!(serde_json::from_value::<Profile>(id).is_err());
+        assert!(!proves_cycle_scope(profile));
+        assert_eq!(profile.layout(), Layout::Other);
+        assert_eq!(profile.pair_gap_drop(), PairGapDrop::Never);
+        assert!(!profile.public_symbols());
+
+        let mut request = Request {
+            protocol_version: Version::V18,
+            source: SourceInput {
+                root: "/repository".to_owned(),
+                git_head: "a".repeat(40),
+                dirty: Dirty::Known(false),
+            },
+            scope: Scope {
+                roots: vec!["src".to_owned()],
+                namespace: "demo".to_owned(),
+                exclude_test_sources: Some(false),
+            },
+            resolver,
+        };
+        request.validate().unwrap();
+        let identity = serde_json::to_value(&request).unwrap();
+        assert_eq!(identity["resolver"]["language"], profile.language_name());
+        assert!(serde_json::from_value::<Request>(identity).is_err());
+        assert_eq!(request.clone().java().is_ok(), profile == Profile::Java);
+        assert_eq!(request.clone().kotlin().is_ok(), profile == Profile::Kotlin);
+        request.protocol_version = Version::V19;
+        assert!(request.validate().is_err());
+    }
+}

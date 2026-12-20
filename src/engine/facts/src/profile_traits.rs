@@ -6,6 +6,7 @@
 //! way it drops a pair gap, the marks of an import target, and the facts of its language.
 
 use crate::envelope::Profile;
+use crate::language::Language;
 
 /// How the modules of a profile lie in the scan roots (`ir/profiles.py`
 /// `project_import_closure` and `source_suffix`, `ir/coverage.py` `_package_paths`).
@@ -119,7 +120,9 @@ impl Profile {
     pub fn target_marks(self) -> TargetMarks {
         match self {
             Profile::TypeScript | Profile::Rust => TargetMarks::Typed,
-            Profile::Python | Profile::Dart => TargetMarks::ByModule,
+            Profile::Python | Profile::Dart | Profile::Java | Profile::Kotlin => {
+                TargetMarks::ByModule
+            }
         }
     }
 
@@ -127,60 +130,60 @@ impl Profile {
     pub fn pair_gap_drop(self) -> PairGapDrop {
         match self {
             Profile::Rust => PairGapDrop::Allowed,
-            Profile::TypeScript | Profile::Python | Profile::Dart => PairGapDrop::Never,
+            Profile::TypeScript
+            | Profile::Python
+            | Profile::Dart
+            | Profile::Java
+            | Profile::Kotlin => PairGapDrop::Never,
+        }
+    }
+
+    /// The source language of the registered collector.
+    pub fn language(self) -> Language {
+        match self {
+            Self::Python => Language::Python,
+            Self::Dart => Language::Dart,
+            Self::TypeScript => Language::TypeScript,
+            Self::Rust => Language::Rust,
+            Self::Java => Language::Java,
+            Self::Kotlin => Language::Kotlin,
         }
     }
 
     /// The language name that a UML target entity gives for a fact of this profile (AD-494).
     pub fn language_name(self) -> &'static str {
-        match self {
-            Profile::Python => "python",
-            Profile::Dart => "dart",
-            Profile::TypeScript => "typescript",
-            Profile::Rust => "rust",
-        }
+        self.language().as_str()
     }
 
     /// True when a name of this profile can be a type and a value at the same time, so a UML
     /// target entity of a type kind never matches a value and the other way (AD-512).
     pub fn separates_type_namespace(self) -> bool {
-        match self {
-            Profile::TypeScript => true,
-            Profile::Python | Profile::Dart | Profile::Rust => false,
-        }
+        self == Self::TypeScript
     }
 
     /// True when the collector of this profile states the symbol facts of the modules that it
     /// reads. For any other profile the symbol part of a UML target is a named gap: the core
     /// never reads a missing section as an empty one (AD-512).
     pub fn symbol_facts(self) -> bool {
-        match self {
-            Profile::Python | Profile::Rust | Profile::TypeScript => true,
-            Profile::Dart => false,
-        }
+        matches!(self, Self::Python | Self::Rust | Self::TypeScript)
     }
 
     /// True when the collector of this profile states each public module-level item that it reads
     /// as a symbol record, and gives a gap or a record with an unread name for each one that it
     /// cannot read (AD-670, AD-718). `unused_public` needs it for a PASS.
     pub fn public_symbols(self) -> bool {
-        !self.import_level_only()
+        self.symbol_facts()
     }
 
     /// True when 5.0 supports this language at import level only: its collector states imports
     /// and no symbol facts, so the core refuses each rule that needs symbols at contract load.
     pub fn import_level_only(self) -> bool {
-        matches!(self, Profile::Dart)
+        !self.symbol_facts()
     }
 
     /// The name of the language in a message to a person.
     pub fn display_name(self) -> &'static str {
-        match self {
-            Profile::Python => "Python",
-            Profile::Dart => "Dart",
-            Profile::TypeScript => "TypeScript",
-            Profile::Rust => "Rust",
-        }
+        self.language().display_name()
     }
 
     /// True when a public signature of this language needs public types (AD-670): a type that a
@@ -188,20 +191,14 @@ impl Profile {
     /// names it (Rust `private_interfaces`, TypeScript declaration emit). In Python and Dart the
     /// visibility is a naming convention, so an unused public type can take a leading underscore.
     pub fn signatures_need_public_types(self) -> bool {
-        match self {
-            Profile::Rust | Profile::TypeScript => true,
-            Profile::Python | Profile::Dart => false,
-        }
+        matches!(self, Self::Rust | Self::TypeScript)
     }
 
     /// True when the collector of this profile also states the sites of the symbols: the calls,
     /// the references and the bases. Without them a relationship of a UML target is a named gap,
     /// and no class has a base receipt (AD-518).
     pub fn symbol_sites(self) -> bool {
-        match self {
-            Profile::Python => true,
-            Profile::TypeScript | Profile::Dart | Profile::Rust => false,
-        }
+        self == Self::Python
     }
 
     /// True when the collector of this profile writes each use of a name through a binding of a
@@ -213,10 +210,7 @@ impl Profile {
     /// object (`m.name` gives `module:name`, plant in `tests/test_cli_contract_python_door_granularity.py`);
     /// the flag is false because the import of the module object stays a row of its own.
     pub fn namespace_uses_recorded(self) -> bool {
-        match self {
-            Profile::Rust => true,
-            Profile::TypeScript | Profile::Python | Profile::Dart => false,
-        }
+        self == Self::Rust
     }
 
     /// How the modules of this profile lie in the scan roots. A Python module that is not its
@@ -227,6 +221,7 @@ impl Profile {
             Profile::TypeScript | Profile::Rust | Profile::Python | Profile::Dart => {
                 Layout::ProjectFiles
             }
+            Self::Java | Self::Kotlin => Layout::Other,
         }
     }
 }

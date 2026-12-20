@@ -495,3 +495,6 @@ fn scoped_layer_order_ignores_external_requires_but_checks_internal_gaps_and_dir
     // Negative control 2: inverted internal layer dependency FAILS.
     assert_eq!(run_layers(Some("api"), None, true).0, "FAIL");
 }
+
+#[path = "window_collection_tests.rs"]
+mod window_collection_tests;

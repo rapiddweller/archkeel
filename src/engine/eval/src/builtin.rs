@@ -13,6 +13,8 @@ use crate::decide::{Conformity, RuleResult};
 use crate::proof::Scope;
 use crate::window_approval::WindowApprovals;
 
+const UNSUPPORTED_WINDOWS: &str = "the producer does not support window collection";
+
 /// The fixed runtime load rule and its observed loads.
 pub struct RuntimeLoad<'m> {
     /// The verdict and its evidence.
@@ -46,7 +48,10 @@ pub(crate) fn fixed_runtime_load<'m>(
         .partition(|id| graph.windows().contains_key(id));
     let load_hold = Scoped::of(unresolved, vec![Doubt::RuntimeLoad])
         .map(|scoped| Reason::from(Cause::ScopedGaps(scoped)));
-    let layout_holds = layout_holds(model, scope);
+    let mut layout_holds = layout_holds(model, scope);
+    if model.window_collection() == Some(CollectionState::Unsupported) {
+        layout_holds.push(Cause::Receipt(UNSUPPORTED_WINDOWS).into());
+    }
     let mut result = if !loads.is_empty() {
         RuleResult::new(Conformity::Fail)
     } else if load_hold.is_some() || !layout_holds.is_empty() || test_scope.is_some() {
@@ -177,9 +182,7 @@ pub(crate) fn inventory_holds(
             Some("the saved inventory does not establish linked coverage")
         }
         Some(CollectionState::Partial) => Some("the producer reports partial window collection"),
-        Some(CollectionState::Unsupported) => {
-            Some("the producer does not support window collection")
-        }
+        Some(CollectionState::Unsupported) => Some(UNSUPPORTED_WINDOWS),
         Some(CollectionState::NotRequested) => Some("window collection was not requested"),
         None => Some("the producer did not state window collection coverage"),
     };

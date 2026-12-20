@@ -43,7 +43,7 @@ pub(crate) fn read(
         ),
         Profile::Rust => cargo_targets(root, scope, cargo, &mut found),
         Profile::TypeScript => each_manifest(root, files, scope, &mut found),
-        Profile::Dart => return None,
+        Profile::Dart | Profile::Java | Profile::Kotlin => return None,
     }
     Some(found)
 }

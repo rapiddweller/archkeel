@@ -38,7 +38,21 @@ pub(crate) fn registered(profile: Profile) -> Producer {
         Profile::Dart => Producer {
             collect: Ready::dart,
             claims: Some(|facts, _| archkeel_dart_collector::check(facts)),
-            bind: Some(crate::dart::bound),
+            bind: Some(crate::input_binding::bound),
+        },
+        Profile::Java => Producer {
+            collect: |ready, request, explorer| {
+                crate::syntax::collect(Profile::Java, request, explorer, &ready.excluded)
+            },
+            claims: None,
+            bind: Some(crate::input_binding::bound),
+        },
+        Profile::Kotlin => Producer {
+            collect: |ready, request, explorer| {
+                crate::syntax::collect(Profile::Kotlin, request, explorer, &ready.excluded)
+            },
+            claims: None,
+            bind: Some(crate::input_binding::bound),
         },
         Profile::Rust => Producer {
             collect: Ready::rust,
@@ -282,11 +296,11 @@ impl Ready {
 // The comparison harness needs the raw reply before common coverage checks.
 pub(crate) struct Observations {
     pub(crate) reply: Reply,
-    windows: Option<CollectionState>,
-    source_calls: CollectionState,
+    pub(crate) windows: Option<CollectionState>,
+    pub(crate) source_calls: CollectionState,
 }
 
-type Production = Result<Observations, CollectorFailure>;
+pub(crate) type Production = Result<Observations, CollectorFailure>;
 
 fn ensure_profile(expected: Profile, actual: Profile) -> Result<(), CollectorFailure> {
     if expected != actual {

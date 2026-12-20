@@ -576,6 +576,12 @@
   "decided_by": "architect",
   "requires": [
     {
+      "component": "native-build-support",
+      "rationale": "Record the native tree digest and compiler version for Java and Kotlin syntax provenance (#2943).",
+      "decided_by": "agent",
+      "through": ["public.emit"]
+    },
+    {
       "component": "native-dart",
       "rationale": "Run the Dart survey of a scan (typed reply, provenance, claims check) and parse pubspec.yaml package names through Dart's authoritative YAML parser (AD-468, OD-4).",
       "through": ["public.typed_reply", "public.provenance", "public.check", "public.package_name"],
@@ -583,7 +589,7 @@
     },
     {
       "component": "native-facts",
-      "rationale": "Name the identities of a collection with the one owner of digests and ids: the content digest (`sha256_hex`, `source_digest`), the stable id of a gap or site (`stable_id`) and the reply version that the scan asks for (`reply_version`) (AD-345, AD-406). DRAFT by intent; the architect decides. Read identifier text for source and call checks. Mark duplicate sites before admission.",
+      "rationale": "Name the identities of a collection with the one owner of digests and ids: the content digest (`sha256_hex`, `source_digest`), the stable id of a gap or site (`stable_id`) and the reply version that the scan asks for (`reply_version`) (AD-345, AD-406). DRAFT by intent; the architect decides. Read identifier text for source and call checks. Mark duplicate sites before admission. Build source-backed Java and Kotlin declarations and publish their scope limits (#2943).",
       "decided_by": "agent",
       "through": [
         "identifiers",
@@ -592,6 +598,8 @@
         "evidence-identity.stable_id",
         "public.reply_version",
         "public.inside",
+        "public.package_of",
+        "visibility",
         "public.inventory_written",
         "public.matrix",
         "source-identity",
@@ -640,7 +648,7 @@
         },
         {
           "type": "GapData",
-          "members": ["runtime_site", "runtime_site_kind", "window_inventory_incomplete"]
+          "members": ["runtime_site", "runtime_site_kind", "window_inventory_incomplete", "at", "reason", "module", "file", "line", "message"]
         },
         {
           "type": "Facts",
@@ -656,6 +664,8 @@
             "page_loads",
             "process_launches",
             "profile",
+            "profile_limits",
+            "scope_premise",
             "sections",
             "source",
             "written_sites"
@@ -663,18 +673,106 @@
         },
         {
           "type": "Record",
-          "members": ["fact_id", "gap_site_mut", "payload"]
+          "members": ["fact_id", "gap_site_mut", "payload", "id", "evidence_class", "area", "title", "subjects", "evidence_ids", "fact_ids", "data"]
         },
         {
           "type": "Request",
-          "members": ["protocol_version", "resolver", "scope", "source", "excludes_test_sources", "validate", "check", "python", "rust", "dart", "typescript"]
+          "members": ["protocol_version", "resolver", "scope", "source", "excludes_test_sources", "validate", "check", "python", "rust", "dart", "typescript", "java", "kotlin"]
+        },
+        {
+          "type": "JavaRequest",
+          "members": ["protocol_version", "source", "scope"]
+        },
+        {
+          "type": "KotlinRequest",
+          "members": ["protocol_version", "source", "scope"]
+        },
+        {
+          "type": "Resolver",
+          "members": ["Java", "Kotlin"]
+        },
+        {
+          "type": "SymbolFact",
+          "members": ["Class", "Method", "Function"]
+        },
+        {
+          "type": "Declared",
+          "members": ["module", "package", "name", "qualified_name", "parent", "lexical_parent_id", "unique", "visibility"]
+        },
+        {
+          "type": "ClassData",
+          "members": ["declared", "source_file", "class_header_static", "source_member_binding_static", "member_inventories"]
+        },
+        {
+          "type": "CallableData",
+          "members": ["declared", "source_file", "symbol_category"]
+        },
+        {
+          "type": "MemberKind",
+          "members": ["Attribute", "Method"]
+        },
+        {
+          "type": "InventoryStatus",
+          "members": ["Partial"]
+        },
+        {
+          "type": "SymbolCategory",
+          "members": ["Method"]
+        },
+        {
+          "type": "ClassKind",
+          "members": ["Class"]
+        },
+        {
+          "type": "MemberInventory",
+          "projection": true
+        },
+        {
+          "type": "InterfaceNeed",
+          "members": ["Nothing"]
+        },
+        {
+          "type": "LimitSupport",
+          "members": ["Unsupported"]
+        },
+        {
+          "type": "SectionName",
+          "members": ["as_str"]
+        },
+        {
+          "type": "ProfileLimits",
+          "projection": true
         },
         {
           "type": "Profile",
-          "members": ["as_str"]
+          "members": ["as_str", "language", "language_name", "Java", "Kotlin"]
         }
       ],
       "constants": ["MAX_FEATURES"]
+    },
+    {
+      "component": "native-java",
+      "rationale": "Read the Java syntax result and each site for its name, span and declaration kind. Keep recovery visible (#2943).",
+      "decided_by": "agent",
+      "through": ["public.collect"],
+      "types": ["Failure"],
+      "uses": [
+        {"type": "Syntax", "projection": true},
+        {"type": "Site", "projection": true},
+        {"type": "Kind", "members": ["Module", "Package", "Import", "Class", "Interface", "Record", "Enum", "Annotation", "Method", "Constructor", "Call", "ConstructorCall"]}
+      ]
+    },
+    {
+      "component": "native-kotlin",
+      "rationale": "Read each Kotlin site for its name, enclosing declaration and recovery extent (#2943).",
+      "decided_by": "agent",
+      "through": ["public.collect"],
+      "types": ["Failure"],
+      "uses": [
+        {"type": "Site", "projection": true},
+        {"type": "Syntax", "members": ["Package", "Annotation", "Import", "Definition", "Call", "Gap"]},
+        {"type": "Declaration", "members": ["Class", "Interface", "Object", "Function", "TypeAlias", "Property", "EnumEntry"]}
+      ]
     },
     {
       "component": "native-text",
@@ -705,10 +803,24 @@
     },
     {
       "component": "native-source",
-      "rationale": "Bound every read on the collector thread before a collector parses bytes (`bounded`, AD-420), and decide repository paths with the source rules: normalise (`normpath`), contain (`within`) and skip a cache directory (`is_cache_tag`). DRAFT by intent; the architect decides.",
+      "rationale": "Bound every read on the collector thread before a collector parses bytes (`bounded`, AD-420), and decide repository paths with the source rules: normalise (`normpath`), contain (`within`) and skip a cache directory (`is_cache_tag`). Read the selected Java and Kotlin files and bind the observations to their digests and line counts (#2943).",
+      "decided_by": "agent",
       "through": ["public.bounded", "public.normpath", "public.within", "public.is_cache_tag", "public.join"],
       "constants": ["CACHE_SIGNATURE", "CACHE_TAG"],
-      "types": ["WorkLimit"]
+      "types": ["WorkLimit"],
+      "uses": [
+        {"type": "SourceTree", "members": ["open_root", "read", "input_digest", "measure_files"]}
+      ]
+    },
+    {
+      "component": "native-wire",
+      "rationale": "Assemble Java and Kotlin declaration and gap sections in the existing typed reply (#2943).",
+      "decided_by": "agent",
+      "through": ["public.assemble", "header", "trailer", "stream-sections"],
+      "types": ["TypedSections"],
+      "uses": [
+        {"type": "RecordWriter", "members": ["write_all"]}
+      ]
     },
     {
       "component": "native-admission",

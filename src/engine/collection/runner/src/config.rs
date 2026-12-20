@@ -287,15 +287,19 @@ fn profile(scan: &Table) -> Result<Profile, Refused> {
     let Some(value) = scan.get("language") else {
         return Ok(Profile::Python);
     };
-    match value.as_str() {
-        Some("python") => Ok(Profile::Python),
-        Some("dart") => Ok(Profile::Dart),
-        Some("typescript") => Ok(Profile::TypeScript),
-        Some("rust") => Ok(Profile::Rust),
-        _ => Err(invalid(
-            "scan.language must be \"python\", \"dart\", \"typescript\", or \"rust\"",
-        )),
-    }
+    let language = value.as_str();
+    Profile::ALL
+        .iter()
+        .copied()
+        .find(|profile| Some(profile.language_name()) == language)
+        .ok_or_else(|| {
+            let names = Profile::ALL
+                .iter()
+                .map(|profile| profile.language_name())
+                .collect::<Vec<_>>()
+                .join(", ");
+            invalid(&format!("scan.language must be one of {names}"))
+        })
 }
 
 /// A Boolean field: absent is false, and a value that is not a Boolean is refused.

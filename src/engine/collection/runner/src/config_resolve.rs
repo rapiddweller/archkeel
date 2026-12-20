@@ -11,8 +11,8 @@
 use archkeel_facts::envelope::Profile;
 use archkeel_facts::protocol::Version;
 use archkeel_facts::request::{
-    DartSettings, PythonPhase, PythonSettings, Request, Resolver, RustSettings, Scope, SourceInput,
-    TypeScriptSettings,
+    DartSettings, JavaSettings, KotlinSettings, PythonPhase, PythonSettings, Request, Resolver,
+    RustSettings, Scope, SourceInput, TypeScriptSettings,
 };
 
 use crate::config::{self, Config};
@@ -180,17 +180,6 @@ fn rejected_to_error(
     Ok(ResolveError::Configuration { refusal, contract })
 }
 
-/// Map a collector profile to its language enum.
-pub(crate) fn language(profile: Profile) -> archkeel_facts::language::Language {
-    use archkeel_facts::language::Language;
-    match profile {
-        Profile::Python => Language::Python,
-        Profile::Dart => Language::Dart,
-        Profile::TypeScript => Language::TypeScript,
-        Profile::Rust => Language::Rust,
-    }
-}
-
 /// Build the collection request and its scope from the verified source input and configuration.
 pub(crate) fn request(source_input: SourceInput, config: &Config) -> Request {
     let version = match (config.profile, config.exclude_test_sources) {
@@ -208,6 +197,8 @@ pub(crate) fn request(source_input: SourceInput, config: &Config) -> Request {
             interpreter: None,
         }),
         Profile::Dart => Resolver::Dart(DartSettings {}),
+        Profile::Java => Resolver::Java(JavaSettings {}),
+        Profile::Kotlin => Resolver::Kotlin(KotlinSettings {}),
         Profile::TypeScript => Resolver::TypeScript(TypeScriptSettings {
             test_sources: None,
             tsconfig: config.tsconfig.clone(),
@@ -250,7 +241,8 @@ pub(crate) fn code_index_sources(
         Profile::Python => false,
         Profile::TypeScript => true,
         // Cargo's targets and the Rust module tree own Rust's source set.
-        Profile::Rust | Profile::Dart => return Ok(Vec::new()),
+        // The syntax collectors use only explicit roots.
+        Profile::Rust | Profile::Dart | Profile::Java | Profile::Kotlin => return Ok(Vec::new()),
     };
     let listing = crate::git::files(root.path(), &[], &[])
         .map_err(|why| refused("collector", format!("cannot list test sources: {why}")))?;

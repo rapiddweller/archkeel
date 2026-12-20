@@ -4,7 +4,7 @@
 
 //! Check the inputs that the collectors report against the live tree.
 
-use archkeel_facts::envelope::Input;
+use archkeel_facts::envelope::{source_digest, Input, Reply};
 use archkeel_facts::identity::sha256_hex;
 
 use crate::repository::{Over, Root};
@@ -41,3 +41,17 @@ pub(crate) fn reread(
     }
     Ok(())
 }
+
+/// Verify the listing digest after each input matches the live tree.
+pub(crate) fn bound(root: &Root, reply: &Reply) -> Result<(), String> {
+    let inputs = &reply.observations().inputs;
+    reread(root, inputs, |_, _| {})?;
+    if reply.observations().source.source_digest != source_digest(inputs) {
+        return Err("the source digest differs from the inputs".to_owned());
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[path = "../tests/unit/dart_tests.rs"]
+mod tests;

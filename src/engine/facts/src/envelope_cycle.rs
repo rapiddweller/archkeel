@@ -13,5 +13,6 @@ use super::Profile;
 pub(crate) fn proves_cycle_scope(profile: Profile) -> bool {
     match profile {
         Profile::TypeScript | Profile::Rust | Profile::Python | Profile::Dart => true,
+        Profile::Java | Profile::Kotlin => false,
     }
 }
