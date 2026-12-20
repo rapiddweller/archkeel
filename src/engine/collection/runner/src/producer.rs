@@ -51,6 +51,19 @@ enum TypeScript {
     Index(String),
 }
 
+impl TypeScript {
+    fn inputs(&self, automatic: bool) -> (archkeel_typescript_collector::Mode, Option<&str>) {
+        use archkeel_typescript_collector::Mode;
+
+        match self {
+            Self::Index(listing) => (Mode::CodeIndex, Some(listing.as_str())),
+            Self::Exports => (Mode::Exports, None),
+            Self::Verification if automatic => (Mode::Discovery, None),
+            Self::Verification => (Mode::Verification, None),
+        }
+    }
+}
+
 pub(crate) struct Plan {
     rust: Option<RustPlan>,
     typescript: TypeScript,
@@ -153,82 +166,79 @@ impl Ready {
         Ok(reply)
     }
 
-    pub(crate) fn raw(
-        self,
-        profile: Profile,
-        request: Request,
-        explorer: bool,
-    ) -> Result<(Reply, Option<CollectionState>, CollectionState), CollectorFailure> {
+    pub(crate) fn raw(self, profile: Profile, request: Request, explorer: bool) -> Production {
         request.validate()?;
-
-        let version = reply_version(request.protocol_version);
-        let no_navigation = if explorer {
-            CollectionState::Unsupported
-        } else {
-            CollectionState::NotRequested
+        let collect: fn(Self, Request, bool) -> Production = match profile {
+            Profile::Python => Self::python,
+            Profile::Dart => Self::dart,
+            Profile::Rust => Self::rust,
+            Profile::TypeScript => Self::typescript,
         };
-        match profile {
-            Profile::Python => {
-                let request = request.python()?;
-                archkeel_python_collector::typed_reply_with_navigation(
-                    &request,
-                    explorer,
-                    &self.excluded,
-                    self.manifest.as_deref(),
-                )
-                .map(|(reply, navigation)| (reply, Some(CollectionState::Complete), navigation))
-            }
-            Profile::Dart => archkeel_dart_collector::typed_reply(
-                &request.dart()?,
-                archkeel_dart_collector::provenance(),
-                version,
-                explorer,
-            )
-            .map(|reply| (reply, Some(CollectionState::Complete), no_navigation))
-            .map_err(Into::into),
-            Profile::Rust => {
-                let request = request.rust()?;
-                let analyzer = request.resolver.analyzer.is_some();
-                self.rust
-                    .unwrap_or_default()
-                    .collect(&request, version)
-                    .map(|(reply, state)| {
-                        let navigation = rust_navigation(&reply, analyzer).unwrap_or(no_navigation);
-                        (reply, Some(state), navigation)
-                    })
-                    .map_err(Into::into)
-            }
-            Profile::TypeScript => {
-                let request = request.typescript()?;
-                let inventory = match &self.typescript {
-                    TypeScript::Index(listing) => Some(listing.as_str()),
-                    _ => None,
-                };
-                let index = inventory.is_some();
-                let navigation = if index {
-                    CollectionState::Partial
-                } else {
-                    no_navigation
-                };
-                let reply = archkeel_typescript_collector::typed_reply(
-                    &request,
-                    archkeel_typescript_collector::provenance(),
-                    version,
-                    match self.typescript {
-                        TypeScript::Index(_) => archkeel_typescript_collector::Mode::CodeIndex,
-                        TypeScript::Exports => archkeel_typescript_collector::Mode::Exports,
-                        TypeScript::Verification if self.manifest.is_some() => {
-                            archkeel_typescript_collector::Mode::Discovery
-                        }
-                        TypeScript::Verification => {
-                            archkeel_typescript_collector::Mode::Verification
-                        }
-                    },
-                    inventory,
-                )?;
-                Ok((reply, Some(CollectionState::Complete), navigation))
-            }
-        }
+        collect(self, request, explorer)
+    }
+
+    fn python(self, request: Request, explorer: bool) -> Production {
+        let (reply, navigation) = archkeel_python_collector::typed_reply_with_navigation(
+            &request.python()?,
+            explorer,
+            &self.excluded,
+            self.manifest.as_deref(),
+        )?;
+        Ok((reply, Some(CollectionState::Complete), navigation))
+    }
+
+    fn dart(self, request: Request, explorer: bool) -> Production {
+        let version = reply_version(request.protocol_version);
+        let reply = archkeel_dart_collector::typed_reply(
+            &request.dart()?,
+            archkeel_dart_collector::provenance(),
+            version,
+            explorer,
+        )?;
+        Ok((
+            reply,
+            Some(CollectionState::Complete),
+            no_navigation(explorer),
+        ))
+    }
+
+    fn rust(self, request: Request, explorer: bool) -> Production {
+        let version = reply_version(request.protocol_version);
+        let request = request.rust()?;
+        let analyzer = request.resolver.analyzer.is_some();
+        let (reply, windows) = self.rust.unwrap_or_default().collect(&request, version)?;
+        let navigation = rust_navigation(&reply, analyzer).unwrap_or(no_navigation(explorer));
+        Ok((reply, Some(windows), navigation))
+    }
+
+    fn typescript(self, request: Request, explorer: bool) -> Production {
+        let version = reply_version(request.protocol_version);
+        let request = request.typescript()?;
+        let (mode, inventory) = self.typescript.inputs(self.manifest.is_some());
+        let reply = archkeel_typescript_collector::typed_reply(
+            &request,
+            archkeel_typescript_collector::provenance(),
+            version,
+            mode,
+            inventory,
+        )?;
+        let navigation = if inventory.is_some() {
+            CollectionState::Partial
+        } else {
+            no_navigation(explorer)
+        };
+        Ok((reply, Some(CollectionState::Complete), navigation))
+    }
+}
+
+// The comparison harness needs the raw reply before common coverage checks.
+type Production = Result<(Reply, Option<CollectionState>, CollectionState), CollectorFailure>;
+
+fn no_navigation(explorer: bool) -> CollectionState {
+    if explorer {
+        CollectionState::Unsupported
+    } else {
+        CollectionState::NotRequested
     }
 }
 
