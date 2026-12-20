@@ -34,12 +34,12 @@ pub(super) use indirect::read as read_indirect;
 /// Each file of `tools/rustc-facts` that a build needs, with its path inside that crate.
 macro_rules! driver_files {
     ($($name:literal),*) => {
-        [$(($name, include_str!(concat!("../../../../../tools/rustc-facts/", $name)))),*]
+        [$(($name, include_str!(concat!("../../../../../../../tools/rustc-facts/", $name)))),*]
     };
 }
 
 /// The toolchain file of the driver: its channel is the pin.
-const TOOLCHAIN: &str = include_str!("../../../../../tools/rustc-facts/rust-toolchain.toml");
+const TOOLCHAIN: &str = include_str!("../../../../../../../tools/rustc-facts/rust-toolchain.toml");
 
 pub(crate) const SOURCES: &[(&str, &str)] = &driver_files![
     "Cargo.toml",
@@ -494,5 +494,5 @@ pub(super) fn produce_for_scan(
 }
 
 #[cfg(test)]
-#[path = "../tests/unit/rustc_facts_tests.rs"]
+#[path = "../../../tests/unit/rustc_facts_tests.rs"]
 mod tests;

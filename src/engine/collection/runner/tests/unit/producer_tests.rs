@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
+use super::typescript::ModeState;
 use super::*;
 
 #[test]
@@ -9,18 +10,18 @@ fn typescript_requires_inventory_only_for_the_index() {
     use archkeel_typescript_collector::Mode;
 
     for automatic in [false, true] {
-        assert_eq!(TypeScript::Exports.inputs(automatic), (Mode::Exports, None));
+        assert_eq!(ModeState::Exports.inputs(automatic), (Mode::Exports, None));
         for listing in ["", "src/a.ts\0"] {
-            let index = TypeScript::Index(listing.to_owned());
+            let index = ModeState::Index(listing.to_owned());
             assert_eq!(index.inputs(automatic), (Mode::CodeIndex, Some(listing)));
         }
     }
     assert_eq!(
-        TypeScript::Verification.inputs(true),
+        ModeState::Verification.inputs(true),
         (Mode::Discovery, None)
     );
     assert_eq!(
-        TypeScript::Verification.inputs(false),
+        ModeState::Verification.inputs(false),
         (Mode::Verification, None)
     );
 }

@@ -4,59 +4,58 @@
 
 //! Publish file-backed declarations for explicit syntax profiles. A file module
 //! describes the path under its root. It does not assert a JVM package or export.
-mod sites;
+mod declaration;
 mod symbols;
 
-use crate::observations::{no_navigation, Observations, Production};
+pub use declaration::Declaration;
+
 use archkeel_facts::envelope::validation::{InterfaceNeed, Registered};
 use archkeel_facts::envelope::{
-    CollectionState, CollectorFailure, Input, LimitSupport, Profile, ProfileLimits, Provenance,
-    Role, SectionName, Validation,
+    CollectorFailure, Input, LimitSupport, Profile, ProfileLimits, Provenance, Reply, Role,
+    SectionName, Validation,
 };
 use archkeel_facts::protocol::reply_version;
-use archkeel_facts::request::{Request, Scope};
+use archkeel_facts::request::{JavaRequest, KotlinRequest, Request, Scope};
 use archkeel_facts::{GapFact, SymbolFact};
 use archkeel_source::SourceTree;
 use archkeel_wire::stream::{Head, SectionSink, Tail};
 use std::path::Path;
 
-pub(super) fn java(request: Request, explorer: bool, excluded: &[String]) -> Production {
-    collect(
-        request.java()?,
-        explorer,
-        excluded,
-        Profile::Java,
-        "java",
-        sites::java_declarations,
-    )
+/// Collect declarations from Java files within the requested source roots.
+pub fn java(
+    request: JavaRequest,
+    candidates: Vec<String>,
+    excluded: &[String],
+    parse: impl Fn(&str) -> Result<Vec<Declaration>, String>,
+) -> Result<Reply, CollectorFailure> {
+    collect(request, candidates, excluded, Profile::Java, "java", parse)
 }
 
-pub(super) fn kotlin(request: Request, explorer: bool, excluded: &[String]) -> Production {
-    collect(
-        request.kotlin()?,
-        explorer,
-        excluded,
-        Profile::Kotlin,
-        "kt",
-        sites::kotlin_declarations,
-    )
+/// Collect declarations from Kotlin files within the requested source roots.
+pub fn kotlin(
+    request: KotlinRequest,
+    candidates: Vec<String>,
+    excluded: &[String],
+    parse: impl Fn(&str) -> Result<Vec<Declaration>, String>,
+) -> Result<Reply, CollectorFailure> {
+    collect(request, candidates, excluded, Profile::Kotlin, "kt", parse)
 }
 
 fn collect<R>(
     request: Request<R>,
-    explorer: bool,
+    candidates: Vec<String>,
     excluded: &[String],
     profile: Profile,
     extension: &str,
-    parse: impl Fn(&str) -> Result<Vec<sites::Declaration>, String>,
-) -> Production {
+    parse: impl Fn(&str) -> Result<Vec<Declaration>, String>,
+) -> Result<Reply, CollectorFailure> {
     let source = request.source;
     let scope = request.scope;
     let version = request.protocol_version;
     let mut tree = SourceTree::open_root(&source.root)?;
     let mut inventory = symbols::Inventory::default();
     let mut inputs = Vec::new();
-    for (path, module) in selected(&source.root, &scope, extension, excluded)? {
+    for (path, module) in selected(candidates, &scope, extension, excluded)? {
         let bytes = tree
             .read(&path)
             .ok_or_else(|| format!("cannot read {path}"))?;
@@ -125,26 +124,21 @@ fn collect<R>(
         "File-based syntax inventory only. Imports, visibility and call targets are not resolved."
             .into(),
     );
-    Ok(Observations::new(
-        reply,
-        CollectionState::Unsupported,
-        no_navigation(explorer),
-    ))
+    Ok(reply)
 }
 
 fn selected(
-    root: &str,
+    names: Vec<String>,
     scope: &Scope,
     extension: &str,
     excluded: &[String],
 ) -> Result<Vec<(String, String)>, String> {
-    let names = crate::git::project_files(Path::new(root), &[format!("**/*.{extension}")])
-        .map_err(|e| e.to_string())?;
+    let suffix = format!(".{extension}");
     let mut selected = Vec::new();
     let mut modules = std::collections::BTreeSet::new();
     for name in names {
         let path = Path::new(&name);
-        if excluded.iter().any(|dir| path.starts_with(dir)) {
+        if !name.ends_with(&suffix) || excluded.iter().any(|dir| path.starts_with(dir)) {
             continue;
         }
         let Some(relative) = scope.roots.iter().find_map(|dir| {
@@ -177,4 +171,51 @@ fn selected(
     }
     selected.sort();
     Ok(selected)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn selects_only_the_requested_language_and_scope_in_path_order() {
+        let scope = Scope {
+            roots: vec!["src".into()],
+            namespace: "demo".into(),
+            exclude_test_sources: Some(true),
+        };
+        let candidates = [
+            "src/Z.java",
+            "src/A.kt",
+            "src/test/X.java",
+            "src/tests/X.java",
+            "other/B.java",
+            "src/generated/D.java",
+            "src/A.java",
+        ]
+        .map(String::from)
+        .to_vec();
+        let selected = selected(candidates, &scope, "java", &["src/generated".into()]).unwrap();
+        assert_eq!(
+            selected,
+            [
+                ("src/A.java".into(), "demo.A".into()),
+                ("src/Z.java".into(), "demo.Z".into()),
+            ]
+        );
+    }
+
+    #[test]
+    fn refuses_ambiguous_modules_across_roots() {
+        let scope = Scope {
+            roots: vec!["one".into(), "two".into()],
+            namespace: String::new(),
+            exclude_test_sources: None,
+        };
+        let candidates = vec!["one/A.kt".into(), "two/A.kt".into()];
+        assert_eq!(
+            selected(candidates, &scope, "kt", &[]).unwrap_err(),
+            "ambiguous file module A"
+        );
+    }
 }

@@ -8,11 +8,11 @@
 //! An explicitly requested `--config` file or an existing invalid TOML file is always refused;
 //! an ambiguous multi-language directory is never guessed.
 
-use archkeel_facts::envelope::Profile;
 use archkeel_facts::request::{Request, Scope, SourceInput};
 
 use crate::config::{self, Config};
-use crate::config_scope::{self, DeclaredScan};
+use crate::config_scope::DeclaredScan;
+use crate::producers::settings;
 use crate::project_detect;
 use crate::refusal::{refused, Refusal};
 use crate::repository::{self, ContractFiles, Over, Root};
@@ -134,7 +134,7 @@ fn parse_payload(
     verification: bool,
     contract_budget: Option<u64>,
 ) -> Result<Config, ResolveError> {
-    match config_scope::parse_with_defaults(payload, path, verification, contract_scan) {
+    match settings::parse_with_defaults(payload, path, verification, contract_scan) {
         Ok(config) => Ok(config),
         Err(rejected) => Err(rejected_to_error(root, rejected, contract_budget)?),
     }
@@ -149,11 +149,11 @@ pub(super) fn resolve_without_toml(
     let declared = match contract_scan {
         Some(scan) => scan.clone(),
         None => {
-            let mut cargo = crate::cargo_metadata::CargoMetadata::new();
-            project_detect::detect_single_language(root, &mut cargo, base_dir)?
+            let mut detection = crate::producers::Detection::default();
+            project_detect::detect_single_language(root, &mut detection, base_dir)?
         }
     };
-    match config_scope::from_declared(&declared, verification) {
+    match settings::from_declared(&declared, verification) {
         Ok(config) => Ok(config),
         Err(rejected) => Err(rejected_to_error(root, rejected, None)?),
     }
@@ -178,7 +178,7 @@ fn rejected_to_error(
 
 /// Build the collection request and its scope from the verified source input and configuration.
 pub(crate) fn request(source_input: SourceInput, config: &Config) -> Request {
-    let (version, resolver) = crate::producer::configure(config);
+    let (version, resolver) = crate::producers::configure(config);
     Request {
         protocol_version: version,
         source: source_input,
@@ -199,9 +199,9 @@ pub(crate) fn code_index_sources(
     config: &mut Config,
     part_dir: &str,
     project_dirs: &std::collections::BTreeSet<String>,
-    producer: &mut crate::producer::Plan,
+    producer: &mut crate::producers::Plan,
 ) -> Result<Vec<String>, Refusal> {
-    let Some(tests) = crate::producer::registered(config.profile).tests else {
+    if !crate::producers::registered(config.profile).tests {
         return Ok(Vec::new());
     };
     let listing = crate::git::files(root.path(), &[], &[])
@@ -215,7 +215,7 @@ pub(crate) fn code_index_sources(
     let sources: Vec<String> = listing
         .split('\0')
         .filter(|file| archkeel_source::paths::within(scope_dir, file))
-        .filter(|file| tests.matches(file))
+        .filter(|file| crate::producers::is_test(config.profile, file))
         // Expand only the nearest project. Keep the explicit production roots intact.
         .filter(|file| {
             std::path::Path::new(file)
@@ -239,30 +239,6 @@ pub(crate) fn code_index_sources(
         .cloned()
         .collect();
     roots.extend(additional);
-    tests.keep_listing(producer, listing);
+    producer.keep_listing(listing);
     Ok(sources)
-}
-
-pub(crate) fn check_inputs(root: &Root, config: &Config) -> Result<(), Refusal> {
-    if config.contract.is_some() && !config.exclude_test_sources {
-        return Err(refused(
-            "config",
-            "Verification checks production code only. Remove exclude_test_sources = false. Use Discovery to inspect tests.",
-        ));
-    }
-    for relative in &config.roots {
-        if !root.is_dir_or_file(relative, true) {
-            return Err(refused(
-                "config",
-                format!("scan root is not a directory or file: {relative}"),
-            ));
-        }
-    }
-    if config.profile == Profile::TypeScript && !root.is_file(&config.tsconfig) {
-        return Err(refused(
-            "config",
-            format!("scan TypeScript config is not a file: {}", config.tsconfig),
-        ));
-    }
-    Ok(())
 }

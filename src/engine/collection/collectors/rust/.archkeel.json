@@ -167,6 +167,16 @@
   "types": [
     {
       "kind": "record",
+      "name": "LiveScan",
+      "binding": "native.archkeel_rust_collector:LiveScan",
+      "fields": [
+        { "name": "root", "type": "text" },
+        { "name": "exclude_tests", "type": "bool" },
+        { "name": "code_index", "type": "bool" }
+      ]
+    },
+    {
+      "kind": "record",
       "name": "WorkspaceMembers",
       "binding": "native.archkeel_rust_collector:WorkspaceMembers",
       "fields": [

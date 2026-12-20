@@ -1,0 +1,25 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+//! Byte ranges exchanged between a grammar and the syntax inventory.
+
+use std::ops::Range;
+
+/// UTF-8 byte ranges of the written names in a single source file.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Declaration {
+    /// A top-level class.
+    Class(Range<usize>),
+    /// A method directly inside a supported class.
+    Method {
+        /// Method name.
+        name: Range<usize>,
+        /// Enclosing class name.
+        owner: Range<usize>,
+    },
+    /// A top-level function.
+    Function(Range<usize>),
+    /// Parser recovery or an unsupported declaration at this location.
+    Gap(Range<usize>),
+}

@@ -7,20 +7,14 @@
 //! Both optional-TOML configuration resolution (`config_resolve`) and Core part discovery (`part`)
 //! use the same detectors. Only Discovery may admit independent scopes in one directory.
 
-use crate::cargo_metadata::CargoMetadata;
 use crate::config_scope::DeclaredScan;
-use crate::producer::{registered, Detector};
+use crate::layouts::{join_rel, DetectedProject, ProjectFiles, IGNORED_DIRS};
+use crate::producers::Detection;
+use crate::producers::{detect, registered};
 use crate::refusal::{refused, ProjectFailure, Refusal, RefusalKind};
 use crate::repository::{self, ContractDirectories, Root};
 use archkeel_facts::envelope::Profile;
-use archkeel_facts::language::Language;
 use std::collections::BTreeMap;
-
-mod layouts;
-use layouts::{
-    detect_dart, detect_python, detect_rust, detect_typescript, join_rel, DetectedProject,
-    ProjectFiles, IGNORED_DIRS,
-};
 
 fn entry_type(root: &Root, path: &str) -> Result<Option<std::fs::FileType>, Refusal> {
     match root.contained(path) {
@@ -73,9 +67,9 @@ pub(crate) fn standalone_project_roots(
         // must check for `Cargo.toml` themselves and fail closed; `core/src/part.rs` does so.
         return Ok(None);
     };
-    let mut cargo = CargoMetadata::new();
+    let mut detection = Detection::default();
     let display_dir = if base_dir.is_empty() { "." } else { base_dir };
-    match probe_standalone(directories.root(), &mut cargo, base_dir)
+    match probe_standalone(directories.root(), &mut detection, base_dir)
         .map_err(|refusal| refusal.to_string())?
     {
         StandaloneMatch::None => Ok(None),
@@ -91,10 +85,10 @@ pub(crate) fn standalone_project_roots(
 /// Refuses when zero languages match or when more than one language matches (never guesses).
 pub(crate) fn detect_single_language(
     root: &Root,
-    cargo: &mut CargoMetadata,
+    detection: &mut Detection,
     base_dir: &str,
 ) -> Result<DeclaredScan, Refusal> {
-    one_project(root, cargo, base_dir)?.ok_or_else(no_project)
+    one_project(root, detection, base_dir)?.ok_or_else(no_project)
 }
 
 fn no_project() -> Refusal {
@@ -103,10 +97,10 @@ fn no_project() -> Refusal {
 
 fn one_project(
     root: &Root,
-    cargo: &mut CargoMetadata,
+    detection: &mut Detection,
     base_dir: &str,
 ) -> Result<Option<DeclaredScan>, Refusal> {
-    match probe_standalone(root, cargo, base_dir)? {
+    match probe_standalone(root, detection, base_dir)? {
         StandaloneMatch::None => Ok(None),
         StandaloneMatch::One(project) => Ok(Some(project.scan)),
         StandaloneMatch::Ambiguous(languages) => Err(refused(
@@ -127,14 +121,14 @@ enum StandaloneMatch {
 
 fn probe_standalone(
     root: &Root,
-    cargo: &mut CargoMetadata,
+    detection: &mut Detection,
     base_dir: &str,
 ) -> Result<StandaloneMatch, Refusal> {
     let detectors = detectors();
     let mut errors = Vec::new();
     let mut found = probe_directory(
         root,
-        cargo,
+        detection,
         base_dir,
         &detectors,
         Purpose::Standalone {
@@ -156,10 +150,10 @@ fn probe_standalone(
     // an incomplete Cargo.toml beside tsconfig.json must be refused as ambiguous, not masked).
     let languages = detectors
         .into_iter()
-        .filter_map(|(_, language)| {
-            let name = language.as_str();
+        .filter_map(|profile| {
+            let name = profile.language_name();
             (found.iter().any(|item| item.scan.language == name)
-                || errors.iter().any(|(lang, _)| *lang == language))
+                || errors.iter().any(|(failed, _)| *failed == profile))
             .then_some(name)
         })
         .collect();
@@ -168,7 +162,7 @@ fn probe_standalone(
 
 enum Purpose<'a> {
     Standalone {
-        errors: &'a mut Vec<(Language, Refusal)>,
+        errors: &'a mut Vec<(Profile, Refusal)>,
     },
     Discovery {
         manifests: &'a [&'a str],
@@ -177,55 +171,27 @@ enum Purpose<'a> {
 }
 
 /// Discovery priority differs from the order of the profile catalogue.
-fn detectors() -> Vec<(Detector, Language)> {
-    let mut detectors = Vec::new();
-    for &profile in Profile::ALL {
-        if let Some(detector) = registered(profile).detector {
-            detectors.push((detector, profile.language()));
-        }
-    }
-    detectors.sort_by_key(|(detector, _)| *detector);
-    detectors
-}
-
-impl Detector {
-    fn manifests(self) -> &'static [&'static str] {
-        match self {
-            Self::Cargo => &["Cargo.toml"],
-            Self::TsConfig => &["tsconfig.json"],
-            Self::Pubspec => &["pubspec.yaml"],
-            Self::PythonPackage => &["pyproject.toml", "setup.py"],
-        }
-    }
-
-    fn detect(
-        &self,
-        root: &Root,
-        cargo: &mut CargoMetadata,
-        dir: &str,
-        path: &str,
-        discovery: bool,
-    ) -> Result<Option<DetectedProject>, Refusal> {
-        match self {
-            Self::Cargo => detect_rust(root, cargo, Some(root.path()), dir, path),
-            Self::TsConfig => detect_typescript(root, dir, path),
-            Self::Pubspec => detect_dart(root, dir, path),
-            Self::PythonPackage => detect_python(root, dir, path, discovery),
-        }
-    }
+fn detectors() -> Vec<Profile> {
+    let mut profiles: Vec<_> = Profile::ALL
+        .iter()
+        .copied()
+        .filter(|&profile| !registered(profile).manifests.is_empty())
+        .collect();
+    profiles.sort_by_key(|&profile| registered(profile).priority);
+    profiles
 }
 
 fn probe_directory(
     root: &Root,
-    cargo: &mut CargoMetadata,
+    detection: &mut Detection,
     base_dir: &str,
-    detectors: &[(Detector, Language)],
+    detectors: &[Profile],
     mut purpose: Purpose<'_>,
 ) -> Result<Vec<DetectedProject>, Refusal> {
     let dir = if base_dir == "." { "" } else { base_dir };
     let mut found = Vec::new();
-    for &(detector, language) in detectors {
-        for name in detector.manifests() {
+    for &profile in detectors {
+        for name in registered(profile).manifests {
             if matches!(&purpose, Purpose::Discovery { manifests, .. } if !manifests.contains(name))
             {
                 continue;
@@ -234,9 +200,10 @@ fn probe_directory(
             if !ProjectFiles::is_file(root, &path)? {
                 continue;
             }
-            let result = detector.detect(
+            let result = detect(
+                profile,
                 root,
-                cargo,
+                detection,
                 dir,
                 &path,
                 matches!(purpose, Purpose::Discovery { .. }),
@@ -245,7 +212,7 @@ fn probe_directory(
                 Ok(Some(project)) => found.push(project),
                 Ok(None) => {}
                 Err(error) if error.kind == RefusalKind::Project => match &mut purpose {
-                    Purpose::Standalone { errors } => errors.push((language, error)),
+                    Purpose::Standalone { errors } => errors.push((profile, error)),
                     Purpose::Discovery { failures, .. } => failures.push(ProjectFailure {
                         id: path.clone(),
                         manifest: path,
@@ -267,13 +234,13 @@ mod tests;
 /// Git supplies the candidate manifests. The shared detectors interpret them in priority order.
 pub(super) fn discovery_projects(
     root: &Root,
-    cargo: &mut CargoMetadata,
+    detection: &mut Detection,
     failures: &mut Vec<ProjectFailure>,
 ) -> Result<Vec<(String, String, DeclaredScan)>, Refusal> {
     let detectors = detectors();
     let paths: Vec<_> = detectors
         .iter()
-        .flat_map(|(detector, _)| detector.manifests())
+        .flat_map(|&profile| registered(profile).manifests)
         .map(|name| format!("**/{name}"))
         .collect();
     let names = crate::git::project_files(root.path(), &paths)?;
@@ -293,7 +260,7 @@ pub(super) fn discovery_projects(
             manifests: &manifests,
             failures,
         };
-        for project in probe_directory(root, cargo, dir, &detectors, purpose)? {
+        for project in probe_directory(root, detection, dir, &detectors, purpose)? {
             projects.push((dir.to_owned(), project.manifest, project.scan));
         }
     }

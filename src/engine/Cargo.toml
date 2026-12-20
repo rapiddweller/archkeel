@@ -10,6 +10,7 @@ members = [
     "contract",
     "collection/runner",
     "collection/source",
+    "collection/syntax-inventory",
     "collection/wire",
     "collection/text",
     "collection/collectors/dart",

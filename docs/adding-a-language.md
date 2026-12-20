@@ -72,7 +72,7 @@ If the class is missing, follow these checkpoints in order.
   schema compatibility. Distinguish an absent stream from a complete empty one.
 - Link the crate in [Runner](../src/engine/collection/runner/Cargo.toml).
   Wire explicit roots, settings, [detection](../src/engine/collection/runner/src/project_detect.rs)
-  where supported, and [production](../src/engine/collection/runner/src/producer.rs).
+  where supported, and [production](../src/engine/collection/runner/src/producers/mod.rs).
   Preserve source limits, provenance, claim checks and live binding. Keep
   process permissions in Runner. Reject a changed input before publication.
 - Repeat the example with the candidate wheel and a new fixture. Check a
@@ -82,26 +82,35 @@ If the class is missing, follow these checkpoints in order.
 
 ## Implement the linked producer
 
-Use Dart in [producer.rs](../src/engine/collection/runner/src/producer.rs)
-as a small example. Select the optional detector, checks and readers in `registered`.
-Use `configure` for the protocol and typed settings. Route the validated
-request in `Ready::raw`.
-Use direct calls so the compiler can identify the target of each operation. A linked producer takes prepared inputs, a validated
-`Request` and the navigation choice. Return `Observations` or `CollectorFailure`.
-Keep parser nodes private. The request conversion moves the resolver settings
-into the language request. Supply the following results and checks.
+Use [Dart](../src/engine/collection/runner/src/producers/dart.rs) as an example.
+Create `producers/<language>.rs` and implement the private
+[`Producer` trait](../src/engine/collection/runner/src/producers/interface.rs).
+Declare the module in [producers/mod.rs](../src/engine/collection/runner/src/producers/mod.rs).
+Use `mod dart;` for a private module or `pub(crate) mod dart;` if another Runner
+module needs it. Keep the parser and the prepared inputs private.
+If the language needs a new scan key, register it in
+[settings](../src/engine/collection/runner/src/producers/settings.rs)
+and validate its value in the language module. Test a valid setting and a
+setting applied to the wrong profile.
+
+Extend the exhaustive matches in `producers/mod.rs` for the new FACTS profile
+and its `Ready` variant. Follow the existing Dart arms for registration, discovery, configuration,
+test selection, preparation, collection, claim checks and input binding.
+Use exhaustive Rust matches. A missing arm then gives a compiler error when a
+profile is added. Do not generate the module list or the selection code with
+a macro. Keep the generic Runner outside `producers/` free of language branches.
 
 | Item | What to provide |
 | --- | --- |
-| `detector` | Use `None` for explicit roots. Otherwise add the manifests and layout to `Detector`. Its order defines discovery priority independently of the profile catalog. |
-| `resolver` | Construct the typed resolver from the verified configuration. The request conversion rejects settings for another language. |
-| `entries` | Select a reader for scripts, Cargo targets or package manifests. Use `None` if entry points are unknown. |
-| `tests` | Select the predicate for extra test files and, if required, retain the input listing. Use `None` to stay within the configured roots. |
-| `reply` | Typed facts for the requested profile, source identity, scope and evidence locations |
-| `windows` | Runtime window coverage. Missing evidence cannot imply completeness. |
-| `source_calls` | Navigation coverage. An observed call can still lack a target. |
-| `claims` | Extra checks for claims that only this producer understands. Choose `None` explicitly when common Admission suffices. |
-| `bind` | Any additional live input verification after Admission. An imported reply cannot use this step to gain live trust. |
+| `Detection` | Use `()` for stateless detection. Keep any shared discovery state local to one scan. |
+| `MANIFESTS`, `PRIORITY`, `detect` | Keep the defaults for explicit roots. For discovery, name the manifests, specify precedence and detect the project layout. |
+| `configure`, `version` | Construct the typed resolver and select a compatible request protocol. |
+| `ENTRIES`, `TESTS` | Select a reader for entry points and specify whether the producer can identify test sources. |
+| `Prepared` | Carry the inputs needed by `collect` in the matching `Ready` variant. Dart uses `()`. |
+| `code_index` | Supply the resolver with navigation inputs when needed. Preserve the difference between an empty inventory and a missing inventory. |
+| `collect` | Convert the request, use prepared inputs and return observations or a collector failure. Keep parser nodes private. |
+| `check` | Check the additional claims that the producer can verify after common Admission. |
+| `bind` | Verify live inputs before publication. An imported reply cannot use this step to gain live trust. |
 
 Return `Observations::new(reply, windows, source_calls)` at the producer
 boundary. Source coverage comes from the measured scope in the reply.
@@ -110,16 +119,31 @@ boundary. Source coverage comes from the measured scope in the reply.
 A missing worker answer is a coverage gap. An examined site with no target
 is still an observation. Neither permits inventing a link.
 
-For a syntax inventory, pair the file extension and declaration reader in
-[syntax.rs](../src/engine/collection/runner/src/syntax.rs). Use the Java entry
-as the example. Use a direct parser argument to the shared file walk. Start with `SyntaxOnly`
+For a syntax inventory, follow [Java](../src/engine/collection/collectors/java/src/lib.rs).
+Runner supplies Git candidates and exclusions. The collector supplies a declaration
+reader to the [shared inventory](../src/engine/collection/syntax-inventory/src/lib.rs),
+which filters by scope, reads through Source and assembles the reply. Start with `SyntaxOnly`
 in [Core](../src/engine/core/src/capability.rs) and run the rule catalog tests.
 
-If the crate exposes test features, include it in the build-wide `test_features` check. Exercise a mismatched
-profile and a changed file. A wrong profile must fail before it can select
-another producer's checks. Keep source-only requests on the existing
+If the crate exposes test features, set `FEATURES` on its producer and include it
+in the linked build check. Exercise a mismatched profile and a changed file.
+A wrong profile must fail before it can select another producer's checks.
+Keep source-only requests on the existing
 `EvidenceFacts` path. Run the Runner and wire tests from `src/engine` with
 `cargo test --locked --lib -p archkeel-runner -p archkeel-wire`.
+
+### Check the registration
+
+Build the Runner with the new FACTS profile. Rust checks every exhaustive
+match in the registry. Run the fixture through the installed Core and
+inspect its profile, declaration and source link in Studio. Change a source
+file and verify that the old link is rejected.
+
+Run the repository self-check with compiler facts. Inspect the Runner
+contract, the collector operations it may call and both cycle rules.
+Review the diff for language branches outside the producer modules.
+The contract checks component access. It cannot certify the location
+of every enum variant reference inside a component.
 
 ## Decide when to extend Model and Eval
 

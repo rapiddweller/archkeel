@@ -129,5 +129,5 @@ fn resolve_call_names(record: &mut Value, names: &[Value]) -> Option<()> {
 }
 
 #[cfg(test)]
-#[path = "../tests/unit/rustc_facts_records_tests.rs"]
+#[path = "../../../tests/unit/rustc_facts_records_tests.rs"]
 mod tests;

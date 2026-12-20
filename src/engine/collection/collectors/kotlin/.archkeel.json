@@ -2,14 +2,32 @@
   "schema": "archkeel-contract-6",
   "id": "native-kotlin",
   "responsibilities": [
-    "Read Kotlin syntax from supplied UTF-8 text. Preserve the byte ranges of written declarations, imports, annotations, calls and parser gaps (AD-4450)."
+    "Read Kotlin syntax from supplied UTF-8 text. Preserve the byte ranges of written declarations, imports, annotations, calls and parser gaps (AD-4450).",
+    "Map Kotlin syntax to declaration spans and gaps for a typed reply (AD-4453)."
   ],
   "forbidden_responsibilities": [
     "Reading files, starting a JVM or executing project builds.",
     "Inferring a resolved call target or runtime caller from a written name.",
     "Deciding rule outcomes or admitting evidence."
   ],
-  "requires": [],
+  "requires": [
+    {
+      "component": "native-facts",
+      "rationale": "Pass the Kotlin request and return the typed reply or failure (AD-4453).",
+      "decided_by": "agent",
+      "through": [],
+      "types": ["KotlinRequest", "Reply", "CollectorFailure"]
+    },
+    {
+      "component": "native-syntax-inventory",
+      "rationale": "Supply Kotlin declaration spans and gaps for the selected files (AD-4453).",
+      "decided_by": "agent",
+      "through": ["public.kotlin"],
+      "uses": [
+        {"type": "Declaration", "members": ["Class", "Method", "Gap", "Function"]}
+      ]
+    }
+  ],
   "decided_by": "agent",
   "layer": "collectors",
   "provides": [
@@ -19,6 +37,10 @@
         {
           "name": "collect",
           "binding": "native.archkeel_kotlin_collector:collect"
+        },
+        {
+          "name": "typed_reply",
+          "binding": "native.archkeel_kotlin_collector:typed_reply"
         }
       ]
     }

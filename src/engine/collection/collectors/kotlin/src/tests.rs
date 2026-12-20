@@ -198,3 +198,16 @@ fn annotation_types_are_distinct_from_constructor_invocations() -> Result<(), Fa
     assert_eq!(calls(source, &sites), [("Named", "Named(1)")]);
     Ok(())
 }
+
+#[test]
+fn flat_inventory_does_not_attribute_companion_methods_to_a_class() {
+    let source = "class A {\n companion object {\n fun nested() = 0\n }\n fun direct() = 1\n}\nfun outside() = 2\n";
+    let items = declarations(source).unwrap();
+    assert!(
+        matches!(items.as_slice(),
+            [Item::Class(class), Item::Gap(_), Item::Method { name, owner }, Item::Function(function)]
+            if &source[class.clone()] == "A" && owner == class && &source[name.clone()] == "direct" && &source[function.clone()] == "outside"
+        ),
+        "{items:?}"
+    );
+}

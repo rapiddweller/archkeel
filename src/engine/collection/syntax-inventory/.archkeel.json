@@ -1,0 +1,98 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "native-syntax-inventory",
+  "decided_by": "agent",
+  "layer": "collectors",
+  "responsibilities": [
+    "Select Java or Kotlin files from the supplied candidates and read them through Source (AD-4453).",
+    "Map declaration spans to file modules, source locations and partial member inventories. Assemble a typed reply with input digests, provenance and coverage gaps."
+  ],
+  "forbidden_responsibilities": [
+    "Listing Git files, starting a process, parsing a language or resolving names.",
+    "Admitting evidence, verifying live inputs or deciding a rule."
+  ],
+  "provides": [
+    {
+      "id": "public",
+      "operations": [
+        {"name": "java", "binding": "native.archkeel_syntax_inventory:java"},
+        {"name": "kotlin", "binding": "native.archkeel_syntax_inventory:kotlin"}
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "enumeration",
+      "name": "Declaration",
+      "binding": "native.archkeel_syntax_inventory:Declaration",
+      "values": ["Class", "Method", "Function", "Gap"]
+    }
+  ],
+  "requires": [
+    {
+      "component": "native-build-support",
+      "rationale": "Record the native tree digest and compiler version for syntax provenance (AD-4453).",
+      "decided_by": "agent",
+      "through": ["public.emit"]
+    },
+    {
+      "component": "native-source",
+      "rationale": "Read selected files and attach their digests and line counts (AD-4453).",
+      "decided_by": "agent",
+      "through": [],
+      "uses": [
+        {"type": "SourceTree", "members": ["open_root", "read", "input_digest", "measure_files"]}
+      ]
+    },
+    {
+      "component": "native-wire",
+      "rationale": "Assemble the symbol and gap sections of the typed reply (AD-4453).",
+      "decided_by": "agent",
+      "through": ["public.assemble", "header", "trailer", "stream-sections"],
+      "types": ["TypedSections"],
+      "uses": [
+        {"type": "RecordWriter", "members": ["write_all"]}
+      ]
+    },
+    {
+      "component": "native-facts",
+      "rationale": "Read the requested scope and source. Bind declarations and gaps to their files and report the limits of syntax evidence (AD-4453).",
+      "decided_by": "agent",
+      "through": ["evidence-identity.stable_id", "public.reply_version", "public.package_of"],
+      "types": ["JavaRequest", "KotlinRequest", "Provenance"],
+      "uses": [
+        {"type": "Request", "members": ["protocol_version", "source", "scope"]},
+        {"type": "SourceInput", "projection": true},
+        {"type": "Scope", "projection": true},
+        {"type": "Profile", "members": ["as_str", "Java", "Kotlin"]},
+        {"type": "CollectorFailure", "members": ["Project"]},
+        {"type": "Part", "members": ["Text", "Number"]},
+        {"type": "FileFact", "members": ["of"]},
+        {"type": "Input", "members": ["digest", "path", "role"]},
+        {"type": "Evidence", "projection": true, "members": ["at"]},
+        {"type": "EvidenceId", "members": ["as_str"]},
+        {"type": "Record", "members": ["id", "evidence_class", "area", "title", "subjects", "evidence_ids", "fact_ids", "data"]},
+        {"type": "SymbolFact", "members": ["Class", "Method", "Function"]},
+        {"type": "Declared", "members": ["module", "package", "name", "qualified_name", "parent", "lexical_parent_id", "unique", "visibility"]},
+        {"type": "VisibilityDetail", "projection": true},
+        {"type": "ClassData", "members": ["declared", "source_file", "class_header_static", "source_member_binding_static", "member_inventories"]},
+        {"type": "CallableData", "members": ["declared", "source_file", "symbol_category"]},
+        {"type": "MemberKind", "members": ["Attribute", "Method"]},
+        {"type": "InventoryStatus", "members": ["Partial"]},
+        {"type": "SymbolCategory", "members": ["Method"]},
+        {"type": "ClassKind", "members": ["Class"]},
+        {"type": "MemberInventory", "projection": true},
+        {"type": "GapFact", "members": ["ExceptionGap"]},
+        {"type": "GapData", "members": ["at", "reason", "module", "file", "line", "message"]},
+        {"type": "SectionName", "members": ["as_str"]},
+        {"type": "Registered", "projection": true},
+        {"type": "Validation", "projection": true},
+        {"type": "InterfaceNeed", "members": ["Nothing"]},
+        {"type": "LimitSupport", "members": ["Unsupported"]},
+        {"type": "ProfileLimits", "projection": true},
+        {"type": "Reply", "members": ["facts"]},
+        {"type": "Facts", "members": ["profile_limits", "scope_premise"]}
+      ]
+    }
+  ]
+}

@@ -455,5 +455,5 @@ fn join_rel(dir: &str, name: &str) -> String {
 }
 
 #[cfg(test)]
-#[path = "../tests/unit/cargo_metadata_tests.rs"]
+#[path = "../../../tests/unit/cargo_metadata_tests.rs"]
 mod tests;

@@ -58,5 +58,5 @@ pub(super) fn drop_windowed(
 }
 
 #[cfg(test)]
-#[path = "../tests/unit/rustc_facts_windowed_tests.rs"]
+#[path = "../../../tests/unit/rustc_facts_windowed_tests.rs"]
 mod tests;

@@ -248,5 +248,5 @@ fn read_config(root: &Root, rel: &str, found: &mut CargoOverrides) -> Result<(),
 }
 
 #[cfg(test)]
-#[path = "../tests/unit/cargo_config_tests.rs"]
+#[path = "../../../tests/unit/cargo_config_tests.rs"]
 mod tests;

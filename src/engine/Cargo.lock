@@ -138,6 +138,8 @@ dependencies = [
 name = "archkeel-java-collector"
 version = "0.0.0"
 dependencies = [
+ "archkeel-facts",
+ "archkeel-syntax-inventory",
  "tree-sitter",
  "tree-sitter-java",
 ]
@@ -146,6 +148,8 @@ dependencies = [
 name = "archkeel-kotlin-collector"
 version = "0.0.0"
 dependencies = [
+ "archkeel-facts",
+ "archkeel-syntax-inventory",
  "tree-sitter",
  "tree-sitter-kotlin-ng",
 ]
@@ -206,7 +210,6 @@ name = "archkeel-runner"
 version = "0.0.0"
 dependencies = [
  "archkeel-admission",
- "archkeel-build-support",
  "archkeel-dart-collector",
  "archkeel-facts",
  "archkeel-java-collector",
@@ -263,6 +266,17 @@ dependencies = [
  "archkeel-facts",
  "dunce",
  "rusqlite",
+]
+
+[[package]]
+name = "archkeel-syntax-inventory"
+version = "0.0.0"
+dependencies = [
+ "archkeel-build-support",
+ "archkeel-facts",
+ "archkeel-source",
+ "archkeel-wire",
+ "serde_json",
 ]
 
 [[package]]

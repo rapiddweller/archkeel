@@ -19,7 +19,9 @@
 #![forbid(unsafe_code)]
 #![deny(unreachable_pub)]
 
+#[path = "producers/rust/cargo_config.rs"]
 mod cargo_config;
+#[path = "producers/rust/cargo_metadata.rs"]
 mod cargo_metadata;
 mod config;
 mod config_resolve;
@@ -33,13 +35,16 @@ mod git;
 mod identity;
 mod implicit_scope;
 mod input_binding;
+#[path = "project_detect/layouts.rs"]
+mod layouts;
 pub mod migration;
 mod observations;
+#[path = "producers/rust/outside_reach.rs"]
 mod outside_reach;
 mod phase_clock;
 #[cfg(feature = "test-prep-count")]
 mod prep_counter;
-mod producer;
+mod producers;
 mod progress;
 mod project_detect;
 mod python;
@@ -51,19 +56,28 @@ mod repository_directory;
 mod repository_directory_unix;
 mod repository_root;
 mod run;
+#[path = "producers/rust/rust_navigation.rs"]
 pub mod rust_navigation;
+#[path = "producers/rust/rustc_facts.rs"]
 mod rustc_facts;
+#[path = "producers/rust/rustc_facts_analysis_cache.rs"]
 mod rustc_facts_analysis_cache;
+#[path = "producers/rust/rustc_facts_cache.rs"]
 mod rustc_facts_cache;
+#[path = "producers/rust/rustc_facts_command.rs"]
 mod rustc_facts_command;
+#[path = "producers/rust/rustc_facts_job.rs"]
 mod rustc_facts_job;
+#[path = "producers/rust/rustc_facts_members.rs"]
 mod rustc_facts_members;
+#[path = "producers/rust/rustc_facts_preparation.rs"]
 mod rustc_facts_preparation;
+#[path = "producers/rust/rustc_facts_records.rs"]
 mod rustc_facts_records;
+#[path = "producers/rust/rustc_facts_windowed.rs"]
 mod rustc_facts_windowed;
 mod scanned;
 mod source_inventory;
-mod syntax;
 
 use std::collections::BTreeSet;
 use std::time::Duration;
@@ -96,7 +110,7 @@ pub use crate::source_inventory::{
     DefinitionBodySpan, PartPolicy, SourceInventory,
 };
 
-use crate::producer::{built, test_features};
+use crate::producers::{built, test_features};
 
 /// The configuration and contract read before the collector runs.
 pub struct LanguagePrepared {
@@ -105,7 +119,7 @@ pub struct LanguagePrepared {
     pub contract: Option<ContractFiles>,
     /// The selected collector profile.
     pub language: archkeel_facts::language::Language,
-    producer: producer::Plan,
+    producer: producers::Plan,
     root: repository::Root,
     request: Prepared<Resolver, Scope>,
     implicit: bool,
@@ -168,7 +182,7 @@ impl LanguagePrepared {
 
     /// Check the collector inputs after the contract has been validated.
     pub fn check_inputs(&self) -> Result<(), Refusal> {
-        config_resolve::check_inputs(&self.root, &self.config)
+        producers::settings::check_inputs(&self.root, &self.config)
     }
 
     /// True when `payload` is a valid TOML file containing only an empty `[scan]` stub (or only
@@ -208,7 +222,7 @@ impl LanguagePrepared {
         })?;
         let source_input = self.request.request.source.clone();
         self.language = config.profile.language();
-        self.producer = producer::Plan::new(&config);
+        self.producer = producers::Plan::new(&config);
         self.request = Prepared::new(request(source_input, &config));
         self.config = config;
         Ok(())
@@ -284,7 +298,8 @@ impl LanguagePrepared {
         self.config.contract = None;
         self.config.exclude_test_sources = false;
         let mut ask = request(self.request.request.source.clone(), &self.config);
-        self.producer.code_index(&mut ask.resolver, sources);
+        self.producer
+            .code_index(self.config.profile, &mut ask.resolver, sources);
         self.request = Prepared::new(ask);
         Ok(())
     }
@@ -344,7 +359,7 @@ impl LanguagePrepared {
             other => refused("collector", other.to_string()),
         };
         let mut request = request;
-        let producer = producer.prepare(&root, &config, &mut request.request);
+        let producer = producer.prepare(&root, &config, &mut request.request)?;
         let producer_prepared = PhaseClock::elapsed(clock, producer_start);
         let prepared = prepared + producer_prepared;
         let receipt = request.request.clone();
@@ -356,11 +371,11 @@ impl LanguagePrepared {
                     .collect(profile, request, explorer)
                     .map_err(failure)
             },
-            |facts| producer::check_live(facts, &receipt, config.exclude_test_sources),
+            |facts| producers::check_live(facts, &receipt, config.exclude_test_sources),
         )?;
-        if let Some(bind) = producer::registered(profile).bind {
+        {
             let started = clock.map(PhaseClock::now);
-            bind.verify(&root, reply.reply())?;
+            producers::bind(profile, &root, reply.reply())?;
             validated += PhaseClock::elapsed(clock, started);
         }
         Ok(Scanned {
@@ -425,7 +440,7 @@ fn finish_prepared(
     prepared: Duration,
 ) -> LanguagePrepared {
     let request = request(source_input, &config);
-    let producer = producer::Plan::new(&config);
+    let producer = producers::Plan::new(&config);
     LanguagePrepared {
         contract,
         language: config.profile.language(),

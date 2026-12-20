@@ -27,7 +27,7 @@ fn explicit_roots_select_the_configured_profile_and_language() {
         ("kotlin", Profile::Kotlin, Language::Kotlin),
     ] {
         let text = format!("[scan]\nlanguage = '{name}'\nroots = ['src']\nnamespace = 'app'\n");
-        let scan = config::parse(text.as_bytes(), "archkeel.toml", true).unwrap();
+        let scan = producers::settings::parse(text.as_bytes(), "archkeel.toml", true).unwrap();
         assert_eq!(scan.roots, ["src"]);
         assert_eq!(scan.profile, profile);
         assert_eq!(scan.profile.language(), language);

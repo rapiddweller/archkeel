@@ -39,7 +39,7 @@ fn discovery_only_probes_git_visible_manifests() {
     fs::write(dir.join("app/setup.py"), "").unwrap();
     fs::write(dir.join("app/pyproject.toml"), "[").unwrap();
     let root = Root::of(dir.to_str().unwrap()).unwrap();
-    let mut cargo = CargoMetadata::new();
+    let mut cargo = Detection::default();
     let mut failures = Vec::new();
     let projects = discovery_projects(&root, &mut cargo, &mut failures).unwrap();
     assert_eq!(
@@ -80,7 +80,7 @@ fn standalone_keeps_detector_order_when_one_manifest_is_invalid() {
     std::fs::write(dir.join("pkg/__init__.py"), "").unwrap();
     std::fs::write(dir.join("pubspec.yaml"), "version: 1.0.0").unwrap();
     let root = Root::of(dir.to_str().unwrap()).unwrap();
-    let mut cargo = CargoMetadata::new();
+    let mut cargo = Detection::default();
     assert!(matches!(
         probe_standalone(&root, &mut cargo, ".").unwrap(),
         StandaloneMatch::Ambiguous(languages) if languages == ["rust", "typescript", "dart", "python"]

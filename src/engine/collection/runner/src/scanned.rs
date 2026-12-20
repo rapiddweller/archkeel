@@ -72,7 +72,7 @@ impl Scanned {
         entry_points::read(
             &self.root,
             self.manifest.as_deref(),
-            crate::producer::registered(self.profile).entries,
+            crate::producers::registered(self.profile).entries,
             &files,
             cargo,
         )

@@ -1,0 +1,24 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+
+[package]
+name = "archkeel-syntax-inventory"
+description = "File selection and declaration evidence for Java and Kotlin"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+archkeel-facts.workspace = true
+archkeel-source.workspace = true
+archkeel-wire.workspace = true
+serde_json.workspace = true
+
+[build-dependencies]
+archkeel-build-support.workspace = true
+
+[lints]
+workspace = true
