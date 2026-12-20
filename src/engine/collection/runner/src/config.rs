@@ -9,6 +9,7 @@
 //! the same result. A configuration that the Python parser refuses is refused here too, by name.
 //! A rejection keeps the contract path when it can be read from the configuration.
 
+use crate::producers::{python, typescript, DEFAULT_PROFILE};
 use archkeel_facts::envelope::Profile;
 use toml::{Table, Value};
 
@@ -98,7 +99,7 @@ pub(crate) struct Config {
     pub typescript_declarations: bool,
 }
 
-fn invalid(text: &str) -> Refused {
+pub(crate) fn invalid(text: &str) -> Refused {
     Refused::Invalid(text.to_owned())
 }
 
@@ -168,37 +169,15 @@ fn settings(scan: &Table, only_scan: bool, contract: &Option<String>) -> Result<
     }
     stated_root(scan)?;
     let profile = profile(scan)?;
-    let python = match scan.get("python") {
-        None => None,
-        Some(Value::String(value)) if profile == Profile::Python => Some(value.clone()),
-        Some(_) => {
-            return Err(invalid(
-                "scan.python must be a Python target version string",
-            ))
-        }
-    };
-    let tsconfig = match scan.get("tsconfig") {
-        None => "tsconfig.json".to_owned(),
-        Some(_) if profile != Profile::TypeScript => {
-            return Err(invalid(
-                "scan.tsconfig is only valid when scan.language is typescript",
-            ))
-        }
-        Some(value) => safe_path(value, "scan.tsconfig", false)?,
-    };
-    let bundler = flag(scan, "bundler", "scan.bundler must be a boolean")?;
-    if scan.contains_key("bundler") && profile != Profile::TypeScript {
-        return Err(invalid(
-            "scan.bundler is only valid when scan.language is typescript",
-        ));
-    }
-    let (assembly_manifest, assembly_page) = assembly_paths(scan, profile)?;
+    let python = python::target_version(scan, profile)?;
+    let tsconfig = typescript::project_file(scan, profile)?;
+    let bundler = typescript::bundler(scan, profile)?;
+    let (assembly_manifest, assembly_page) = typescript::assembly_paths(scan, profile)?;
     collector_limits(scan)?;
     let roots = roots(scan)?;
-    let namespace = namespace(scan, profile == Profile::Python)?;
-    let import_roots_ambiguous = ambiguous_roots(scan, profile, &namespace)?;
+    let (namespace, import_roots_ambiguous) = python::import_scope(scan, profile)?;
     let contract = contract.clone();
-    let typescript_declarations = declarations_flag(scan, profile)?;
+    let typescript_declarations = typescript::declarations_flag(scan, profile)?;
     let exclude_test_sources = match scan.get("exclude_test_sources") {
         None => contract.is_some(),
         Some(Value::Boolean(value)) => *value,
@@ -230,62 +209,10 @@ fn settings(scan: &Table, only_scan: bool, contract: &Option<String>) -> Result<
     })
 }
 
-fn assembly_paths(
-    scan: &Table,
-    profile: Profile,
-) -> Result<(Option<String>, Option<String>), Refused> {
-    let manifest = scan
-        .get("assembly_manifest")
-        .map(|value| safe_path(value, "scan.assembly_manifest", false))
-        .transpose()?;
-    let page = scan
-        .get("assembly_page")
-        .map(|value| safe_path(value, "scan.assembly_page", false))
-        .transpose()?;
-    if manifest.is_some() != page.is_some()
-        || (manifest.is_some() && profile != Profile::TypeScript)
-    {
-        return Err(invalid(
-            "scan.assembly_manifest and scan.assembly_page require a TypeScript scan",
-        ));
-    }
-    Ok((manifest, page))
-}
-
-fn declarations_flag(scan: &Table, profile: Profile) -> Result<bool, Refused> {
-    let asked = flag(
-        scan,
-        "typescript_declarations",
-        "scan.typescript_declarations must be a boolean",
-    )?;
-    if asked && profile != Profile::TypeScript {
-        return Err(invalid(
-            "scan.typescript_declarations is only valid when scan.language is typescript",
-        ));
-    }
-    Ok(asked)
-}
-
-fn ambiguous_roots(scan: &Table, profile: Profile, namespace: &str) -> Result<bool, Refused> {
-    let ambiguous = flag(
-        scan,
-        "import_roots_ambiguous",
-        "scan.import_roots_ambiguous must be a boolean",
-    )?;
-    if scan.contains_key("import_roots_ambiguous")
-        && (profile != Profile::Python || !namespace.is_empty())
-    {
-        return Err(invalid(
-            "scan.import_roots_ambiguous needs Python import roots",
-        ));
-    }
-    Ok(ambiguous)
-}
-
 /// `_language_settings`: absent means Python (AD-97).
 fn profile(scan: &Table) -> Result<Profile, Refused> {
     let Some(value) = scan.get("language") else {
-        return Ok(Profile::Python);
+        return Ok(DEFAULT_PROFILE);
     };
     let language = value.as_str();
     Profile::ALL
@@ -303,7 +230,7 @@ fn profile(scan: &Table) -> Result<Profile, Refused> {
 }
 
 /// A Boolean field: absent is false, and a value that is not a Boolean is refused.
-fn flag(scan: &Table, key: &str, message: &str) -> Result<bool, Refused> {
+pub(crate) fn flag(scan: &Table, key: &str, message: &str) -> Result<bool, Refused> {
     match scan.get(key) {
         None => Ok(false),
         Some(Value::Boolean(value)) => Ok(*value),
@@ -371,7 +298,7 @@ fn is_parent(parent: &str, child: &str) -> bool {
 }
 
 /// `_NAMESPACE`: an ASCII dotted namespace.
-fn namespace(scan: &Table, python: bool) -> Result<String, Refused> {
+pub(crate) fn namespace(scan: &Table, allow_empty: bool) -> Result<String, Refused> {
     let message = "scan.namespace must be an ASCII dotted namespace";
     let Some(Value::String(text)) = scan.get("namespace") else {
         return Err(invalid(message));
@@ -383,7 +310,7 @@ fn namespace(scan: &Table, python: bool) -> Result<String, Refused> {
             .is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
             && characters.all(|next| next.is_ascii_alphanumeric() || next == '_')
     };
-    if (python && text.is_empty()) || text.split('.').all(part) {
+    if (allow_empty && text.is_empty()) || text.split('.').all(part) {
         Ok(text.clone())
     } else {
         Err(invalid(message))
@@ -405,7 +332,7 @@ fn stated_root(scan: &Table) -> Result<(), Refused> {
     }
 }
 
-fn safe_path(value: &Value, field: &str, allow_dot: bool) -> Result<String, Refused> {
+pub(crate) fn safe_path(value: &Value, field: &str, allow_dot: bool) -> Result<String, Refused> {
     let text = match value {
         Value::String(text) if !text.is_empty() => text,
         _ => {

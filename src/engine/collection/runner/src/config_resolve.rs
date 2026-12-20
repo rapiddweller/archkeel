@@ -8,7 +8,6 @@
 //! An explicitly requested `--config` file or an existing invalid TOML file is always refused;
 //! an ambiguous multi-language directory is never guessed.
 
-use archkeel_facts::envelope::Profile;
 use archkeel_facts::request::{Request, Scope, SourceInput};
 
 use crate::config::{self, Config};
@@ -258,11 +257,5 @@ pub(crate) fn check_inputs(root: &Root, config: &Config) -> Result<(), Refusal> 
             ));
         }
     }
-    if config.profile == Profile::TypeScript && !root.is_file(&config.tsconfig) {
-        return Err(refused(
-            "config",
-            format!("scan TypeScript config is not a file: {}", config.tsconfig),
-        ));
-    }
-    Ok(())
+    crate::producers::typescript::check_inputs(root, config)
 }

@@ -7,7 +7,6 @@
 
 use std::collections::BTreeSet;
 
-use archkeel_facts::envelope::Profile;
 use toml::{Table, Value};
 
 use crate::config::{self, Config, Refused, Rejected};
@@ -152,14 +151,5 @@ fn check_declared_scope(
             effective.namespace, expected.namespace
         )));
     }
-    if expected.profile == Profile::TypeScript
-        && config::posix(&effective.tsconfig) != config::posix(&expected.tsconfig)
-    {
-        return Err(Refused::Invalid(format!(
-            "{name} scan.tsconfig (\"{}\") conflicts with .archkeel.json scan.tsconfig (\"{}\"): \
-             the contract owns measurement scope",
-            effective.tsconfig, expected.tsconfig
-        )));
-    }
-    Ok(())
+    crate::producers::typescript::check_declared_scope(name, effective, expected)
 }

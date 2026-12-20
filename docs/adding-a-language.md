@@ -129,9 +129,6 @@ from the test and this list when its last use moves to a producer.
 
 | File | Profiles | Current use |
 | --- | --- | --- |
-| `config.rs` | Python, TypeScript | Default language and language-specific settings |
-| `config_resolve.rs` | TypeScript | Check that the selected configuration exists |
-| `config_scope.rs` | TypeScript | Compare the effective configuration with the declared scope |
 | `syntax.rs` | Java, Kotlin | Identify the profile in a syntax reply |
 
 ## Decide when to extend Model and Eval

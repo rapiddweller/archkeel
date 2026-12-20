@@ -4,6 +4,8 @@
 
 //! Python reports navigation coverage and binds ordered source bytes.
 use super::*;
+use crate::config::{flag, invalid, namespace, Refused};
+use toml::{Table, Value};
 
 pub(crate) struct Python;
 
@@ -70,4 +72,32 @@ impl Producer for Python {
             settings.code_index = true;
         }
     }
+}
+
+pub(crate) fn target_version(scan: &Table, profile: Profile) -> Result<Option<String>, Refused> {
+    match scan.get("python") {
+        None => Ok(None),
+        Some(Value::String(value)) if profile == Profile::Python => Ok(Some(value.clone())),
+        Some(_) => Err(invalid(
+            "scan.python must be a Python target version string",
+        )),
+    }
+}
+
+/// Only Python may describe import roots without a namespace.
+pub(crate) fn import_scope(scan: &Table, profile: Profile) -> Result<(String, bool), Refused> {
+    let namespace = namespace(scan, profile == Profile::Python)?;
+    let ambiguous = flag(
+        scan,
+        "import_roots_ambiguous",
+        "scan.import_roots_ambiguous must be a boolean",
+    )?;
+    if scan.contains_key("import_roots_ambiguous")
+        && (profile != Profile::Python || !namespace.is_empty())
+    {
+        return Err(invalid(
+            "scan.import_roots_ambiguous needs Python import roots",
+        ));
+    }
+    Ok((namespace, ambiguous))
 }

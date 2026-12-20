@@ -4,6 +4,8 @@
 
 //! TypeScript selects the collection mode from the manifest and requested inventory.
 use super::*;
+use crate::config::{flag, invalid, posix, safe_path, Refused};
+use toml::Table;
 
 #[derive(Default)]
 pub(crate) enum ModeState {
@@ -49,6 +51,17 @@ impl Producer for TypeScript {
         crate::layouts::detect_typescript(root, dir, path)
     }
 
+    fn plan(config: &Config) -> Plan {
+        Plan {
+            mode: if config.typescript_declarations {
+                ModeState::Exports
+            } else {
+                ModeState::Verification
+            },
+            ..Plan::default()
+        }
+    }
+
     fn configure(config: &Config) -> Resolver {
         Resolver::TypeScript(TypeScriptSettings {
             test_sources: None,
@@ -70,7 +83,7 @@ impl Producer for TypeScript {
     fn collect(inputs: Ready, request: Request, explorer: bool) -> Production {
         let version = reply_version(request.protocol_version);
         let request = request.typescript()?;
-        let (mode, inventory) = inputs.typescript.inputs(inputs.manifest.is_some());
+        let (mode, inventory) = inputs.mode.inputs(inputs.manifest.is_some());
         let reply = archkeel_typescript_collector::typed_reply(
             &request,
             archkeel_typescript_collector::provenance(),
@@ -103,7 +116,7 @@ impl Producer for TypeScript {
     }
 
     fn keep_listing(plan: &mut Plan, listing: String) {
-        plan.typescript = ModeState::Index(listing);
+        plan.mode = ModeState::Index(listing);
     }
 
     fn code_index(resolver: &mut Resolver, sources: Vec<String>) {
@@ -111,4 +124,87 @@ impl Producer for TypeScript {
             settings.test_sources = Some(sources);
         }
     }
+}
+
+pub(crate) fn project_file(scan: &Table, profile: Profile) -> Result<String, Refused> {
+    match scan.get("tsconfig") {
+        None => Ok("tsconfig.json".to_owned()),
+        Some(_) if profile != Profile::TypeScript => Err(invalid(
+            "scan.tsconfig is only valid when scan.language is typescript",
+        )),
+        Some(value) => safe_path(value, "scan.tsconfig", false),
+    }
+}
+
+pub(crate) fn bundler(scan: &Table, profile: Profile) -> Result<bool, Refused> {
+    let bundler = flag(scan, "bundler", "scan.bundler must be a boolean")?;
+    if scan.contains_key("bundler") && profile != Profile::TypeScript {
+        return Err(invalid(
+            "scan.bundler is only valid when scan.language is typescript",
+        ));
+    }
+    Ok(bundler)
+}
+
+pub(crate) fn assembly_paths(
+    scan: &Table,
+    profile: Profile,
+) -> Result<(Option<String>, Option<String>), Refused> {
+    let manifest = scan
+        .get("assembly_manifest")
+        .map(|value| safe_path(value, "scan.assembly_manifest", false))
+        .transpose()?;
+    let page = scan
+        .get("assembly_page")
+        .map(|value| safe_path(value, "scan.assembly_page", false))
+        .transpose()?;
+    if manifest.is_some() != page.is_some()
+        || (manifest.is_some() && profile != Profile::TypeScript)
+    {
+        return Err(invalid(
+            "scan.assembly_manifest and scan.assembly_page require a TypeScript scan",
+        ));
+    }
+    Ok((manifest, page))
+}
+
+pub(crate) fn declarations_flag(scan: &Table, profile: Profile) -> Result<bool, Refused> {
+    let asked = flag(
+        scan,
+        "typescript_declarations",
+        "scan.typescript_declarations must be a boolean",
+    )?;
+    if asked && profile != Profile::TypeScript {
+        return Err(invalid(
+            "scan.typescript_declarations is only valid when scan.language is typescript",
+        ));
+    }
+    Ok(asked)
+}
+
+pub(crate) fn check_declared_scope(
+    name: &str,
+    effective: &Config,
+    expected: &Config,
+) -> Result<(), Refused> {
+    if expected.profile == Profile::TypeScript
+        && posix(&effective.tsconfig) != posix(&expected.tsconfig)
+    {
+        return Err(Refused::Invalid(format!(
+            "{name} scan.tsconfig (\"{}\") conflicts with .archkeel.json scan.tsconfig (\"{}\"): \
+             the contract owns measurement scope",
+            effective.tsconfig, expected.tsconfig
+        )));
+    }
+    Ok(())
+}
+
+pub(crate) fn check_inputs(root: &Root, config: &Config) -> Result<(), Refusal> {
+    if config.profile == Profile::TypeScript && !root.is_file(&config.tsconfig) {
+        return Err(refused(
+            "config",
+            format!("scan TypeScript config is not a file: {}", config.tsconfig),
+        ));
+    }
+    Ok(())
 }

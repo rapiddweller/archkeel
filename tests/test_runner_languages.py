@@ -31,9 +31,6 @@ def test_each_profile_has_one_registered_producer() -> None:
 def test_runner_language_sites_outside_producers() -> None:
     # Remove each exception with its last use. See docs/adding-a-language.md.
     allowed = {
-        "config.rs": {"Profile::Python", "Profile::TypeScript"},
-        "config_resolve.rs": {"Profile::TypeScript"},
-        "config_scope.rs": {"Profile::TypeScript"},
         "syntax.rs": {"Profile::Java", "Profile::Kotlin"},
     }
     site = re.compile(r"\b(Profile|Language)\s*::\s*(" + "|".join(sorted(_profiles())) + r")\b")

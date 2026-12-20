@@ -25,6 +25,8 @@ use archkeel_facts::request::{
 };
 use archkeel_facts::{CallFact, CommonData, IntoSection, Section};
 
+pub(crate) const DEFAULT_PROFILE: Profile = Profile::Python;
+
 pub(crate) struct Registration {
     pub(crate) manifests: &'static [&'static str],
     pub(crate) priority: u8,
@@ -58,6 +60,9 @@ trait Producer {
     ) -> Result<Option<DetectedProject>, Refusal> {
         Ok(None)
     }
+    fn plan(_: &Config) -> Plan {
+        Plan::default()
+    }
     fn configure(config: &Config) -> Resolver;
     fn version(config: &Config) -> Version {
         if config.exclude_test_sources {
@@ -79,7 +84,7 @@ trait Producer {
 // Expand every operation to a direct call on a concrete type. No function pointers.
 macro_rules! languages {
  ($($module:ident: $name:ident,)+) => {
- $(mod $module;)+
+ $(pub(crate) mod $module;)+
  macro_rules! dispatch {
     ($profile:expr, $operation:ident $args:tt) => {
         match $profile {$(Profile::$name => $module::$name::$operation $args,)+}
@@ -145,26 +150,26 @@ pub(crate) fn built(features: &[&str]) -> Result<(), Refusal> {
 pub(crate) type Plan = Inputs<RustPlan>;
 pub(crate) type Ready = Inputs<RustInputs>;
 
-#[derive(Default)]
 pub(crate) struct Inputs<R> {
-    rust: Option<R>,
-    typescript: ModeState,
+    compiler: Option<R>,
+    mode: ModeState,
     excluded: Vec<String>,
     pub(crate) manifest: Option<String>,
 }
 
-impl Plan {
-    pub(crate) fn new(config: &Config) -> Self {
+impl<R> Default for Inputs<R> {
+    fn default() -> Self {
         Self {
-            rust: (config.profile == Profile::Rust).then(RustPlan::new),
-            typescript: if config.typescript_declarations {
-                ModeState::Exports
-            } else {
-                ModeState::Verification
-            },
+            compiler: None,
+            mode: ModeState::default(),
             excluded: Vec::new(),
             manifest: None,
         }
+    }
+}
+impl Plan {
+    pub(crate) fn new(config: &Config) -> Self {
+        dispatch!(config.profile, plan(config))
     }
 
     pub(crate) fn code_index(
@@ -174,13 +179,13 @@ impl Plan {
         sources: Vec<String>,
     ) {
         dispatch!(profile, code_index(resolver, sources));
-        if let Some(plan) = &mut self.rust {
+        if let Some(plan) = &mut self.compiler {
             plan.code_index();
         }
     }
 
     pub(crate) fn disable_rustc_facts(&mut self) {
-        if let Some(plan) = &mut self.rust {
+        if let Some(plan) = &mut self.compiler {
             plan.disable_rustc_facts();
         }
     }
@@ -190,12 +195,12 @@ impl Plan {
     }
 
     pub(crate) fn prepare(self, root: &Root, config: &Config, request: &mut Request) -> Ready {
-        let rust = self
-            .rust
+        let compiler = self
+            .compiler
             .map(|plan| plan.prepare(root, config, &self.excluded, request));
         Ready {
-            rust,
-            typescript: self.typescript,
+            compiler,
+            mode: self.mode,
             excluded: self.excluded,
             manifest: self.manifest,
         }

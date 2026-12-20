@@ -24,12 +24,22 @@ impl Producer for Rust {
         crate::layouts::detect_rust(root, cargo, Some(root.path()), dir, path)
     }
 
+    fn plan(_: &Config) -> Plan {
+        Plan {
+            compiler: Some(RustPlan::new()),
+            ..Plan::default()
+        }
+    }
+
     fn configure(_: &Config) -> Resolver {
         Resolver::Rust(RustSettings::default())
     }
 
     fn collect(inputs: Ready, request: Request, explorer: bool) -> Production {
-        inputs.rust.unwrap_or_default().collect(request, explorer)
+        inputs
+            .compiler
+            .unwrap_or_default()
+            .collect(request, explorer)
     }
 
     fn check(facts: &Facts, scanned: Option<(&str, bool, bool)>) -> Result<(), String> {
