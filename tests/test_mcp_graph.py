@@ -450,3 +450,51 @@ def test_unavailable_body_is_not_a_match(graph: sqlite3.Connection) -> None:
     (item,) = result["items"]
     assert item["node"]["name"] == "lib.helper"
     assert item["change"] == "uncompared"
+
+
+def test_whole_records_restore_canonical_columns(graph: sqlite3.Connection) -> None:
+    def one(pattern: str, **params: str) -> dict:
+        (row,) = query_graph(graph, GraphQuery("MATCH " + pattern, params))["items"]
+        return row
+
+    module = one("(n:Module) RETURN n")["n"]
+    assert module["id"] == 'module@["demo","lib"]'
+    assert (module["name"], module["kind"], module["parent"]) == ("lib", "module", "system")
+    assert module["path"] == "lib.ts"
+
+    key = 'relation:call:["demo","1"]'
+    pattern = "(a)-[r:CALLS]->(b:Method) WHERE r.id=$id"
+    row = one(f"{pattern} RETURN a, r, b, r.id, b.name, b.qualified_name", id=key)
+    edge = row["r"]
+    assert edge["id"] == row["r.id"]
+    assert edge["source"] == row["a"]["id"] and edge["target"] == row["b"]["id"]
+    assert edge["kind"] == "call" and edge["evidence"][0]["line"] == 2
+    assert row["b"]["name"] == row["b.qualified_name"] == "lib.parse_integer"
+    assert row["b"]["display_name"] == row["b.name"] == "parse_integer"
+    reverse = one("(b:Method)-[r:CALLS]-(a) WHERE r.id=$id RETURN r", id=key)
+    assert reverse["r"] == edge
+
+    gap = one("(f:File)-[r:HAS_GAP]->(g:Gap) RETURN f, r, g")
+    assert gap["f"]["id"] == gap["r"]["source"]
+    assert gap["g"]["id"] == gap["r"]["target"]
+    assert gap["f"]["name"] == "lib.ts" and gap["g"]["kind"] == "unresolved"
+    assert gap["g"]["fact_id"] == "open"
+
+    graph.execute("UPDATE code.code_file_gap SET body=NULL")
+    linked = one("(f:File)-[r:HAS_GAP]->(g:Gap) RETURN g, r")
+    bare = linked["g"]
+    assert bare["evidence"] == linked["r"]["evidence"][0]["evidence"] == "other"
+    assert bare["id"] == gap["g"]["id"] and bare["fact_id"] is None
+    assert (bare["reason"], bare["line"]) == ("dynamic", 4)
+
+
+def test_undirected_gap_lookup_stays_in_budget(graph: sqlite3.Connection) -> None:
+    for n in range(1, 500):
+        graph.execute("INSERT INTO code.code_file(path,status) VALUES (?, 'partial')", (str(n),))
+        graph.execute(
+            "INSERT INTO code.code_file_gap(seq,path,kind,reason) VALUES (?,?,'gap','x')",
+            (n, str(n)),
+        )
+    query = GraphQuery("MATCH (f:File)-[r:HAS_GAP]-(g:Gap) RETURN r.id")
+    page = query_graph(graph, query)
+    assert not page["truncated"] and len(page["items"]) == 500

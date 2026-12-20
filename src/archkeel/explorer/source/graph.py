@@ -168,23 +168,18 @@ def graph_schema() -> GraphSchema:
     }
 
 
+_GAP_BODY = (
+    "json_set(coalesce(body,'{}'),'$.part',part,'$.path',path,'$.kind',kind,"
+    "'$.reason',reason,'$.line',line,'$.end_line',end_line,'$.column',col,"
+    "'$.evidence',evidence_id,'$.fact_id',body->'id')"
+)
+
+
 def _nodes(label: Label | None) -> str:
     # Materialize synthetic identities so SQLite can index both sides of HAS_GAP.
     if label == Label.FILE:
-        props = ",".join(
-            f"'{k}',{col}"
-            for k, col in (
-                (
-                    k,
-                    "source_state"
-                    if k == "source"
-                    else "source_calls_state"
-                    if k == "source_calls"
-                    else k,
-                )
-                for k in _FILES
-            )
-        )
+        names = {"source": "source_state", "source_calls": "source_calls_state"}
+        props = ",".join(f"'{k}',{names.get(k, k)}" for k in _FILES)
         return (
             "(WITH files AS MATERIALIZED (SELECT json_array('file',part,path) id,"
             f"'file' kind,path name,json_object({props}) body "
@@ -193,7 +188,7 @@ def _nodes(label: Label | None) -> str:
     if label == Label.GAP:
         return (
             "(WITH gaps AS MATERIALIZED (SELECT json_array('gap',part,path,seq) id,"
-            "kind,json_set(body,'$.part',part,'$.path',path) body "
+            f"kind,{_GAP_BODY} body "
             "FROM code.code_file_gap) SELECT * FROM gaps)"
         )
     base_elements = (
@@ -218,7 +213,7 @@ def _edges(kind: Relationship, from_file: bool) -> str:
         return (
             "SELECT 'gap:'||seq id,json_array('file',part,path) source,"
             "json_array('gap',part,path,seq) target,'has_gap' kind, "
-            "json_object('evidence',json_array(json(body))) body FROM code.code_file_gap"
+            f"json_object('evidence',json_array({_GAP_BODY})) body FROM code.code_file_gap"
         )
     if kind in {Relationship.CONTAINS, Relationship.DEFINES}:
         condition = _DEFINITION if kind == Relationship.DEFINES else "parent IS NOT NULL"
@@ -285,7 +280,16 @@ class _Compiler:
 
     def _chain(self, left: str, right: str, edge: Edge, from_file: bool) -> str:
         relation = _edges(edge.kind, from_file)
-        if not edge.outgoing and not edge.incoming:
+        undirected = not edge.outgoing and not edge.incoming
+        start, end = "source", "target"
+        if undirected and edge.upper == 1:
+            # Keep indexable joins and preserve the original edge in both directions.
+            start, end = "origin", "destination"
+            relation = (
+                f"SELECT *,source origin,target destination FROM ({relation}) "
+                f"UNION ALL SELECT *,target,source FROM ({relation}) WHERE source<>target"
+            )
+        elif undirected:
             relation = (
                 f"SELECT * FROM ({relation}) UNION ALL SELECT id,target,source,kind,body "
                 f"FROM ({relation}) WHERE source<>target"
@@ -312,7 +316,7 @@ class _Compiler:
                 f"SELECT * FROM trail WHERE depth>={edge.lower}"
             )
         self.sources.append(f"({relation}) AS {alias}")
-        self.conditions.extend((f"{alias}.source={left}.id", f"{alias}.target={right}.id"))
+        self.conditions.extend((f"{alias}.{start}={left}.id", f"{alias}.{end}={right}.id"))
         return alias
 
     def _property(self, name: str, key: str) -> str:
@@ -392,8 +396,18 @@ class _Compiler:
                 raise ValueError("unsupported aggregate")
             return f"{fn}({'DISTINCT ' if distinct else ''}{self._expr(args[-2])})", True
         if term.kind is Rule.SYMBOL and term.text in self.bindings:
-            alias, _ = self.bindings[term.text]
-            return f"{alias}.body", False
+            alias, label = self.bindings[term.text]
+            columns: tuple[str, ...]
+            if label is None:
+                columns = ("id", "kind", "source", "target")
+            elif label == Label.GAP:
+                columns = _GAP_COLUMNS
+            elif label == Label.FILE:
+                columns = _FILE_COLUMNS
+            else:
+                columns = ("id", "kind", "name", "parent")
+            fields = ",".join(f"'$.{key}',{alias}.{key}" for key in columns)
+            return f"json_set({alias}.body,{fields})", False
         return self._expr(term), False
 
     def compile(self, read: Read) -> str:
