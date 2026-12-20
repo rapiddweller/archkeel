@@ -35,6 +35,9 @@ pub(crate) struct Phases {
     pub(crate) validate: Duration,
     pub(crate) evaluate: Duration,
     pub(crate) render: Duration,
+    pub(crate) model_derivation: Duration,
+    pub(crate) eval_rules: Duration,
+    pub(crate) report_ruling: Duration,
     /// The join of the frames of the parts of a system run; zero for one configuration.
     pub(crate) join: Duration,
     /// The time from the read request to the end of the frame in the core, not the time of the CLI:
@@ -137,7 +140,9 @@ pub(crate) enum StorePhase {
     VerificationBreakdown,
     DiscoveryFrame,
     RecheckInputs,
+    PrepareBaseProjection,
     ProjectStoreRows,
+    PrepareStoreMetadata,
     PublishStore,
     ProbeHit,
     ProbeMiss,
@@ -147,6 +152,7 @@ pub(crate) enum StorePhase {
     BodyDigests,
     ReadBaseIndex,
     PublishStoreWithInputRecheck,
+    CodeInputRecheck,
 }
 
 #[derive(Serialize)]
@@ -192,6 +198,17 @@ impl<'a> StoreTiming<'a> {
         }
     }
 
+    pub(crate) fn elapsed(&self, phase: StorePhase, started: Option<Duration>) {
+        if let Some(clock) = self.clock {
+            emit(json!(StoreWallSample {
+                protocol: STORE_PROTOCOL,
+                layer: self.layer,
+                phase,
+                wall_seconds: PhaseClock::elapsed(Some(clock), started).as_secs_f64(),
+            }));
+        }
+    }
+
     pub(crate) fn part(&self, part: Option<&str>, scanned: &Scanned) {
         if self.clock.is_some() {
             emit(json!({
@@ -221,6 +238,9 @@ impl<'a> StoreTiming<'a> {
                 "evaluate_seconds": phases.evaluate.as_secs_f64(),
                 "join_seconds": phases.join.as_secs_f64(),
                 "render_seconds": phases.render.as_secs_f64(),
+                "model_derivation_seconds": phases.model_derivation.as_secs_f64(),
+                "eval_rules_seconds": phases.eval_rules.as_secs_f64(),
+                "report_ruling_seconds": phases.report_ruling.as_secs_f64(),
             }));
         }
     }

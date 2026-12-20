@@ -146,6 +146,7 @@ impl Engine {
         holds: crate::rules::Holds,
         keep_links: bool,
         sections: &[Section],
+        clock: Option<&PhaseClock>,
     ) -> Result<crate::rules::Ruled, String> {
         let (contract, derived) = self.derived();
         let models = derived.models();
@@ -172,6 +173,7 @@ impl Engine {
             holds,
             keep_links,
             sections,
+            clock,
         )
     }
 

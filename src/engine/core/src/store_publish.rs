@@ -221,7 +221,9 @@ fn publish_verification(
         contract_components: contract_meta.components,
         contract_revision: contract_meta.revision,
     };
+    timing.record(StorePhase::PrepareBaseProjection);
     let tables = prepare_base_store(&engine_frame, &context).map_err(|e| (2, e))?;
+    timing.record(StorePhase::ProjectStoreRows);
     let exit_code = tables.verification_summary.as_ref().map(|v| v.exit_code);
     let frame_doc = engine_frame.into_document();
     let contract_digest = frame_doc
@@ -251,7 +253,7 @@ fn publish_verification(
         config_path: request.config_path(),
         system_mode: request.system,
     };
-    timing.record(StorePhase::ProjectStoreRows);
+    timing.record(StorePhase::PrepareStoreMetadata);
     let receipt = write_base_store(
         &plan,
         BaseStoreInput {

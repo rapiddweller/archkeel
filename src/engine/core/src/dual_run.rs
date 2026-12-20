@@ -286,7 +286,9 @@ pub(crate) fn evaluate(run: Run, clock: Option<&PhaseClock>) -> Result<Evaluated
     engine.hold_unverified_reply(trust.gap.or(joined.gap.clone()));
     engine.answer(Request::Settings(settings.clone()));
     // Trigger the one cached model derivation here so `Graph::join` time is captured into `join`.
+    let deriving = clock.map(PhaseClock::now);
     join_time += engine.derive_timed(clock);
+    let model_derivation = PhaseClock::elapsed(clock, deriving);
     let path = input.path;
     let report = frame_parts::report_check(&mut engine, run.report);
     // AD-466: a request without documents names the hygiene that it cannot check.
@@ -320,8 +322,17 @@ pub(crate) fn evaluate(run: Run, clock: Option<&PhaseClock>) -> Result<Evaluated
         ruling,
         links,
         sections,
+        eval_time,
+        report_time,
     } = engine
-        .rule(named, &file_sizes, holds, run.topology, &run.sections)
+        .rule(
+            named,
+            &file_sizes,
+            holds,
+            run.topology,
+            &run.sections,
+            clock,
+        )
         .map_err(|problem| format!("{}: an inconsistent frame: {problem}", run.case))?;
     let topology = run.topology.then(|| {
         let facts: Vec<_> = engine
@@ -406,13 +417,17 @@ pub(crate) fn evaluate(run: Run, clock: Option<&PhaseClock>) -> Result<Evaluated
         verification.coverage.push(coverage);
     }
     let rendering = clock.map(PhaseClock::now);
+    let mut timings = Phases::evaluated_with_join(evaluating, rendering, join_time);
+    timings.model_derivation = model_derivation;
+    timings.eval_rules = eval_time;
+    timings.report_ruling = report_time;
     Ok(EvaluatedScan {
         ruling,
         parts,
         verification,
         case: run.case,
         names_a_gap,
-        timings: Phases::evaluated_with_join(evaluating, rendering, join_time),
+        timings,
     })
 }
 

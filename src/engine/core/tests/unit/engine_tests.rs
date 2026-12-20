@@ -27,7 +27,14 @@ const LIMIT: u64 = 1 << 30;
 /// for one reason of the whole contract).
 pub(crate) fn ruled(engine: &mut Engine, inputs: CoreInputs) -> (Value, BTreeMap<String, String>) {
     let ruling = engine
-        .rule(inputs, &BTreeMap::new(), Default::default(), false, &[])
+        .rule(
+            inputs,
+            &BTreeMap::new(),
+            Default::default(),
+            false,
+            &[],
+            None,
+        )
         .expect("a consistent ruling")
         .ruling;
     let reasons = match ruling.unsupported() {
@@ -44,7 +51,7 @@ fn run_sections(engine: &mut Engine, sections: &[Section]) -> crate::rules::Rule
     let inputs = CoreInputs::default();
     let holds = Default::default();
     engine
-        .rule(inputs, &BTreeMap::new(), holds, false, sections)
+        .rule(inputs, &BTreeMap::new(), holds, false, sections, None)
         .expect("a consistent ruling")
 }
 

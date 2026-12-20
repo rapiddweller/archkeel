@@ -5,18 +5,22 @@
 //! Evaluate the rules once and give their outcomes to sections and the ruling.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::time::Duration;
 
 use archkeel_contract::Contract;
 use archkeel_facts::data::file_sizes::FileSizeInventory;
 use archkeel_facts::reason::GapKind;
 use archkeel_model::{Cause, Graph, Model, Reason, UmlTarget};
 use archkeel_report::{answer_sections, Named, Ruling, Section, SectionAnswer};
+use archkeel_runner::PhaseClock;
 
 /// The report and section rows from one evaluation.
 pub(crate) struct Ruled {
     pub(crate) ruling: Ruling,
     pub(crate) links: BTreeMap<String, BTreeSet<String>>,
     pub(crate) sections: Vec<SectionAnswer>,
+    pub(crate) eval_time: Duration,
+    pub(crate) report_time: Duration,
 }
 
 /// Core-owned pre-evaluation inputs gathered before Eval decides the run and Report renders a ruling.
@@ -48,6 +52,7 @@ pub(crate) fn ruling(
     holds: Holds,
     keep_links: bool,
     requested: &[Section],
+    clock: Option<&PhaseClock>,
 ) -> Result<Ruled, String> {
     if let Some(why) = holds.base {
         inputs.rules.insert(
@@ -65,6 +70,7 @@ pub(crate) fn ruling(
         reason
     });
     let uml = inputs.uml.take();
+    let evaluating = clock.map(PhaseClock::now);
     let rows = archkeel_eval::evaluate_verification(archkeel_eval::VerificationRequest {
         model: model.map_err(|reason| (reason, scan)),
         tree_hold: inputs.hold.as_ref(),
@@ -88,6 +94,8 @@ pub(crate) fn ruling(
         test_scope: test_scope.as_ref(),
     })
     .map_err(|gap| format!("eval could not prove the passing run: {gap:?}"))?;
+    let eval_time = PhaseClock::elapsed(clock, evaluating);
+    let reporting = clock.map(PhaseClock::now);
     let named = Named {
         rules: inputs.rules,
         notes: inputs.notes,
@@ -105,5 +113,7 @@ pub(crate) fn ruling(
         ruling,
         links,
         sections,
+        eval_time,
+        report_time: PhaseClock::elapsed(clock, reporting),
     })
 }
