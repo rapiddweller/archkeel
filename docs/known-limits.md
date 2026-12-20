@@ -40,6 +40,7 @@ The issues record follow-up work for these findings.
 | TypeScript prototype patch | replace `EventTarget.prototype.dispatchEvent`, then use it on `window` | false PASS | [#1527](https://github.com/rapiddweller/archkeel/issues/1527) |
 | TypeScript unread source | imports in Vue, Svelte, Astro, MDX, inline HTML and `.es6` | false PASS | [#1528](https://github.com/rapiddweller/archkeel/issues/1528) |
 | TypeScript installed source | a package in `node_modules` imports project source | false PASS | [#1529](https://github.com/rapiddweller/archkeel/issues/1529) |
+| TypeScript page document created at run time | an inline page script `document.body.insertAdjacentHTML('beforeend', '<frame src="../outside.html">')`, where `outside.html` writes `parent.Math` (checked on main at `b3fab260f`, not at the audit base) | false PASS, release blocker | [#2264](https://github.com/rapiddweller/archkeel/issues/2264) |
 
 These tested forms no longer give a false PASS. The first ones were measured at the audit base;
 the last two were fixed after it and are checked on main at `157dc8851`:
@@ -585,6 +586,13 @@ file that can hold code (#1607): a `<script` element (also in a `<template>` or 
 event handler attribute, a `javascript:` URL, `srcdoc`, or a `data:` URL of a page or an SVG. The
 check is lexical and over-matches on purpose: a page that only looks like code is a gap, and a
 page with plain markup is not. A file outside the scan roots is not a gap.
+
+A start tag of a scanned page that can load another document whose scripts reach the page holds
+the window inventory: `iframe`, `frame`, `embed`, `object`, a link, area or form with a named
+`target`, a `link` that is not fetch-only, an `is` attribute, and an element outside the WHATWG
+element index that carries a URL-capable attribute
+([AD-4460](architecture/decisions/ad-4460-a-page-element-that-loads-another-document-holds-the-page.md)).
+The collector does not follow that document, so an embedded page inside the scan roots holds too.
 
 Verification excludes `test`/`tests`/`__tests__` directories and `*.test.*` and `*.spec.*` files.
 Check the excluded paths. A naming convention can misclassify production code.

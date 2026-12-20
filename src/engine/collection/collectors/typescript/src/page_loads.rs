@@ -28,6 +28,7 @@ pub(crate) enum PageState {
     Observed {
         loads: Vec<Script>,
         gaps: Vec<i64>,
+        documents: Vec<i64>,
         base_uncertain: bool,
         import_map: bool,
         admission_incomplete: bool,
@@ -123,6 +124,7 @@ fn states(path: &str, data: &[u8]) -> PageState {
     PageState::Observed {
         loads,
         gaps: parsed.gaps.into_iter().map(line).collect(),
+        documents: parsed.documents.into_iter().map(line).collect(),
         base_uncertain: parsed.base_uncertain,
         import_map: parsed.import_map,
         admission_incomplete: parsed.admission_incomplete,

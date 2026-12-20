@@ -14,6 +14,7 @@ pub use compiler::Mode;
 mod http_get;
 mod imports;
 mod outside_page;
+mod page_documents;
 mod page_loads;
 mod records;
 mod runtime;

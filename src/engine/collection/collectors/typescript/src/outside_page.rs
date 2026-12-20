@@ -4,6 +4,8 @@
 
 //! The script entries that the collector can read from an HTML page (AD-2460).
 
+use crate::page_documents::loads_document;
+
 /// The length of `<script`.
 const SCRIPT_TAG: usize = 7;
 
@@ -33,6 +35,8 @@ pub(crate) struct PageScripts {
     pub(crate) import_map: bool,
     pub(crate) admission_incomplete: bool,
     pub(crate) markup: Vec<std::ops::Range<usize>>,
+    /// The start tags that can load another document into a context that reaches the page.
+    pub(crate) documents: Vec<usize>,
 }
 
 /// Keep observed scripts even when another context cannot be classified.
@@ -45,6 +49,7 @@ pub(crate) fn script_sources(data: &[u8]) -> PageScripts {
         import_map: false,
         admission_incomplete: false,
         markup: Vec::new(),
+        documents: Vec::new(),
     };
     let mut at = 0;
     while let Some(start) = find(&lower, b"<", at) {
@@ -56,6 +61,9 @@ pub(crate) fn script_sources(data: &[u8]) -> PageScripts {
             };
             at = end + 3;
             continue;
+        }
+        if opens_document(&lower, start) {
+            result.documents.push(start);
         }
         let context = [
             (b"<template".as_slice(), b"</template>".as_slice()),
@@ -127,6 +135,22 @@ pub(crate) fn script_sources(data: &[u8]) -> PageScripts {
         at = end_tag + 1;
     }
     result
+}
+
+/// True when the start tag at `start` can load another document (AD-4460).
+fn opens_document(lower: &[u8], start: usize) -> bool {
+    if !lower.get(start + 1).is_some_and(u8::is_ascii_alphabetic) {
+        return false;
+    }
+    let Some(close) = tag_end(lower, start + 1) else {
+        return false;
+    };
+    let tag = &lower[start + 1..close];
+    let name = tag
+        .iter()
+        .position(|byte| byte.is_ascii_whitespace() || *byte == b'/')
+        .unwrap_or(tag.len());
+    loads_document(&tag[..name], &attributes(&tag[name..]))
 }
 
 fn bounded_svg(
