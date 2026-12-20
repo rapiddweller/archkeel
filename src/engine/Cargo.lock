@@ -135,6 +135,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "archkeel-kotlin-collector"
+version = "0.0.0"
+dependencies = [
+ "tree-sitter",
+ "tree-sitter-kotlin-ng",
+]
+
+[[package]]
 name = "archkeel-model"
 version = "0.0.0"
 dependencies = [
@@ -3799,6 +3807,16 @@ name = "tree-sitter-dart"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "973ff905142c61200ef0bf5e226f03a5f20a9a7d3a0ae2c4c86cdb42f98b63eb"
+dependencies = [
+ "cc",
+ "tree-sitter-language",
+]
+
+[[package]]
+name = "tree-sitter-kotlin-ng"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e800ebbda938acfbf224f4d2c34947a31994b1295ee6e819b65226c7b51b4450"
 dependencies = [
  "cc",
  "tree-sitter-language",
