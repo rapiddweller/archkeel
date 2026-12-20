@@ -33,6 +33,7 @@ mod file_sizes;
 mod git;
 mod identity;
 mod implicit_scope;
+mod input_binding;
 pub mod migration;
 mod outside_reach;
 mod phase_clock;
