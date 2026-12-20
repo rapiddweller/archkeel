@@ -3,6 +3,10 @@
 // SPDX-License-Identifier: MIT
 
 //! Kotlin syntax observations for one source file. Byte ranges refer to the supplied UTF-8 text.
+//! This is a partial inventory. It covers the named declarations listed below, explicit calls,
+//! package and import paths and annotations. It does not enumerate every type reference,
+//! implicit operator call, lambda, parameter or generated member. An empty result never proves
+//! the absence of dependencies. Gaps record visible parse or extraction failures only.
 //! Names are written spellings. Neither an import nor a call establishes a resolved target.
 
 use std::ops::Range;
@@ -32,6 +36,8 @@ pub enum Declaration {
 pub enum Syntax {
     /// Package path.
     Package(Range<usize>),
+    /// Written annotation type without an argument list. Its name occupies the site span.
+    Annotation,
     /// An import with its written path and optional alias.
     Import {
         /// Qualified identifier without a wildcard.
@@ -133,6 +139,13 @@ fn observe(node: Node<'_>) -> Option<Syntax> {
         return None;
     }
     let (kind, name) = match node.kind() {
+        "user_type"
+            if node.parent().is_some_and(|parent| {
+                matches!(parent.kind(), "annotation" | "file_annotation")
+            }) =>
+        {
+            return Some(Syntax::Annotation)
+        }
         "package_header" => {
             return Some(
                 child(node, "qualified_identifier")

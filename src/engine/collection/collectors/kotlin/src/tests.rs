@@ -182,3 +182,19 @@ fn enum_entries_have_their_own_sites_and_lexical_scope() -> Result<(), Failure> 
     assert_eq!(sites[4].enclosing, Some(3));
     Ok(())
 }
+
+#[test]
+fn annotation_types_are_distinct_from_constructor_invocations() -> Result<(), Failure> {
+    let source = "@file:Mark\npackage p\n@Ann class A\n@pkg.Other class B\n@Named(1)\nclass C\n";
+    let sites = collect(source)?;
+    let names: Vec<_> = sites
+        .iter()
+        .filter_map(|site| match site.syntax {
+            Syntax::Annotation => Some(&source[site.span.clone()]),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(names, ["Mark", "Ann", "pkg.Other"]);
+    assert_eq!(calls(source, &sites), [("Named", "Named(1)")]);
+    Ok(())
+}
