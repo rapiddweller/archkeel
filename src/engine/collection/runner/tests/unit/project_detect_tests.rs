@@ -69,3 +69,17 @@ fn discovery_only_probes_git_visible_manifests() {
     assert_eq!(failures.len(), 1);
     assert_eq!(failures[0].manifest, "app/pyproject.toml");
 }
+
+#[test]
+fn standalone_keeps_detector_order_when_one_manifest_is_invalid() {
+    let dir = crate::repository::tests::scratch("mixed-detectors");
+    std::fs::write(dir.join("tsconfig.json"), "{}").unwrap();
+    std::fs::write(dir.join("pubspec.yaml"), "version: 1.0.0").unwrap();
+    let root = Root::of(dir.to_str().unwrap()).unwrap();
+    let mut cargo = CargoMetadata::new();
+    let StandaloneMatch::Ambiguous(languages) = probe_standalone(&root, &mut cargo, ".").unwrap()
+    else {
+        panic!("a bad Dart manifest must not hide a TypeScript project");
+    };
+    assert_eq!(languages, ["typescript", "dart"]);
+}
