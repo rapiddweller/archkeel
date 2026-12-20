@@ -4,7 +4,7 @@
 
 //! Static dispatch for linked language producers.
 mod dart;
-mod interface;
+pub(crate) mod interface;
 mod java;
 mod kotlin;
 mod python;
@@ -21,7 +21,6 @@ use rust::Rust;
 use typescript::TypeScript;
 
 use crate::config::Config;
-use crate::layouts::DetectedProject;
 use crate::observations::{ClaimFailure, Production};
 use crate::refusal::{refused, Refusal};
 use crate::repository::Root;
@@ -31,6 +30,7 @@ use archkeel_facts::page_load::PageLoadTarget;
 use archkeel_facts::protocol::Version;
 use archkeel_facts::request::{Request, Resolver};
 use archkeel_facts::{CallFact, CommonData, IntoSection, Section};
+use interface::DetectedProject;
 pub(crate) use interface::Scan;
 use interface::{Files, Producer, Registration};
 

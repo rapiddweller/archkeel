@@ -3,12 +3,12 @@
 // SPDX-License-Identifier: MIT
 
 //! Python reports navigation coverage and binds ordered source bytes.
+use super::interface::{dir_or_dot, join_rel, DetectedProject, ProjectFiles, IGNORED_DIRS};
 use super::interface::{Files, Producer, Scan};
 use crate::config::Config;
 use crate::config::{flag, invalid, namespace, Refused};
 use crate::config_scope::DeclaredScan;
 use crate::entry_points::declared;
-use crate::layouts::{dir_or_dot, join_rel, DetectedProject, ProjectFiles, IGNORED_DIRS};
 use crate::observations::{ClaimFailure, Observations, Production};
 use crate::refusal::{refused, Refusal};
 use crate::repository::Root;

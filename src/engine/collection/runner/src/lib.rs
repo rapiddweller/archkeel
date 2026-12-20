@@ -35,8 +35,6 @@ mod git;
 mod identity;
 mod implicit_scope;
 mod input_binding;
-#[path = "project_detect/layouts.rs"]
-mod layouts;
 pub mod migration;
 mod observations;
 #[path = "producers/rust/outside_reach.rs"]
