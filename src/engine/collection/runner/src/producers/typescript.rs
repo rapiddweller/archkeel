@@ -3,11 +3,9 @@
 // SPDX-License-Identifier: MIT
 
 //! TypeScript selects the collection mode from the manifest and requested inventory.
-use super::interface::{
-    dir_or_dot, fallback_namespace, join_rel, sanitize_identifier, DetectedProject, DetectionInput,
-    ProjectFiles,
-};
+use super::interface::{DetectedProject, DetectionInput, ProjectFiles};
 use super::interface::{Producer, Scan};
+use super::project_files::{dir_or_dot, fallback_namespace, join_rel, sanitize_identifier};
 use crate::config::Config;
 use crate::config::{flag, invalid, posix, safe_path, Refused};
 use crate::config_scope::DeclaredScan;

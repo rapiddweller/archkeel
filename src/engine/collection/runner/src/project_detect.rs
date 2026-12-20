@@ -8,9 +8,8 @@
 //! use the same detectors. Only Discovery may admit independent scopes in one directory.
 
 use crate::config_scope::DeclaredScan;
-use crate::producers::interface::{
-    join_rel, DetectedProject, DetectionInput, ProjectFiles, IGNORED_DIRS,
-};
+use crate::producers::interface::{DetectedProject, DetectionInput, ProjectFiles};
+use crate::producers::project_files::{join_rel, IGNORED_DIRS};
 use crate::producers::Detection;
 use crate::producers::{detect, registered};
 use crate::refusal::{refused, ProjectFailure, Refusal, RefusalKind};

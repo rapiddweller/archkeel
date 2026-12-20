@@ -7,6 +7,7 @@ mod dart;
 pub(crate) mod interface;
 mod java;
 mod kotlin;
+pub(crate) mod project_files;
 mod python;
 mod rust;
 pub(crate) mod settings;

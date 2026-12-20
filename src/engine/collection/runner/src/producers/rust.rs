@@ -3,11 +3,9 @@
 // SPDX-License-Identifier: MIT
 
 //! Rust prepares Cargo inputs and checks claims against scan settings.
-use super::interface::{
-    dir_or_dot, fallback_namespace, sanitize_identifier, DetectedProject, DetectionInput,
-    ProjectFiles,
-};
+use super::interface::{DetectedProject, DetectionInput, ProjectFiles};
 use super::interface::{Producer, Scan};
+use super::project_files::{dir_or_dot, fallback_namespace, sanitize_identifier};
 use crate::cargo_metadata::CargoMetadata;
 use crate::config::Config;
 use crate::config_scope::DeclaredScan;
