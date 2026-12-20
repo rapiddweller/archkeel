@@ -19,13 +19,18 @@ pub(crate) struct Ruled {
     pub(crate) ruling: Ruling,
     pub(crate) links: BTreeMap<String, BTreeSet<String>>,
     pub(crate) sections: Vec<SectionAnswer>,
-    pub(crate) eval_time: Duration,
-    pub(crate) report_time: Duration,
+    pub(crate) times: RuleTimes,
+}
+
+/// The time of the rule evaluation in Eval and of the ruling in Report; zero without a clock.
+pub(crate) struct RuleTimes {
+    pub(crate) eval: Duration,
+    pub(crate) report: Duration,
 }
 
 /// Core-owned pre-evaluation inputs gathered before Eval decides the run and Report renders a ruling.
 #[derive(Default)]
-pub(crate) struct CoreInputs {
+pub(crate) struct CoreInputs<'a> {
     pub(crate) rules: BTreeMap<String, Reason>,
     pub(crate) notes: BTreeMap<&'static str, String>,
     pub(crate) contract: Option<(String, GapKind)>,
@@ -33,6 +38,8 @@ pub(crate) struct CoreInputs {
     pub(crate) uml: Option<(String, UmlTarget)>,
     pub(crate) fixed_runtime_load:
         Option<archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule>,
+    /// The clock of a measured run; `ruling` times Eval and Report with it.
+    pub(crate) clock: Option<&'a PhaseClock>,
 }
 
 /// Missing inputs for the base comparison and source coverage.
@@ -48,11 +55,10 @@ pub(crate) fn ruling(
     scan: Option<(&Contract, &FileSizeInventory)>,
     model: Result<&Model, &Reason>,
     graph: Result<&Graph, Reason>,
-    mut inputs: CoreInputs,
+    mut inputs: CoreInputs<'_>,
     holds: Holds,
     keep_links: bool,
     requested: &[Section],
-    clock: Option<&PhaseClock>,
 ) -> Result<Ruled, String> {
     if let Some(why) = holds.base {
         inputs.rules.insert(
@@ -70,7 +76,7 @@ pub(crate) fn ruling(
         reason
     });
     let uml = inputs.uml.take();
-    let evaluating = clock.map(PhaseClock::now);
+    let evaluating = inputs.clock.map(PhaseClock::now);
     let rows = archkeel_eval::evaluate_verification(archkeel_eval::VerificationRequest {
         model: model.map_err(|reason| (reason, scan)),
         tree_hold: inputs.hold.as_ref(),
@@ -94,8 +100,8 @@ pub(crate) fn ruling(
         test_scope: test_scope.as_ref(),
     })
     .map_err(|gap| format!("eval could not prove the passing run: {gap:?}"))?;
-    let eval_time = PhaseClock::elapsed(clock, evaluating);
-    let reporting = clock.map(PhaseClock::now);
+    let eval_time = PhaseClock::elapsed(inputs.clock, evaluating);
+    let reporting = inputs.clock.map(PhaseClock::now);
     let named = Named {
         rules: inputs.rules,
         notes: inputs.notes,
@@ -113,7 +119,9 @@ pub(crate) fn ruling(
         ruling,
         links,
         sections,
-        eval_time,
-        report_time: PhaseClock::elapsed(clock, reporting),
+        times: RuleTimes {
+            eval: eval_time,
+            report: PhaseClock::elapsed(inputs.clock, reporting),
+        },
     })
 }

@@ -286,9 +286,8 @@ pub(crate) fn evaluate(run: Run, clock: Option<&PhaseClock>) -> Result<Evaluated
     engine.hold_unverified_reply(trust.gap.or(joined.gap.clone()));
     engine.answer(Request::Settings(settings.clone()));
     // Trigger the one cached model derivation here so `Graph::join` time is captured into `join`.
-    let deriving = clock.map(PhaseClock::now);
-    join_time += engine.derive_timed(clock);
-    let model_derivation = PhaseClock::elapsed(clock, deriving);
+    let (graph_join, model_derivation) = engine.derive_timed(clock);
+    join_time += graph_join;
     let path = input.path;
     let report = frame_parts::report_check(&mut engine, run.report);
     // AD-466: a request without documents names the hygiene that it cannot check.
@@ -303,6 +302,7 @@ pub(crate) fn evaluate(run: Run, clock: Option<&PhaseClock>) -> Result<Evaluated
         &path,
     );
     let mut named = named(&contract, &engine, &path);
+    named.clock = clock;
     if matches!(contract, ContractState::Parsed(_)) {
         named.fixed_runtime_load = run.fixed_runtime_load;
     }
@@ -322,17 +322,9 @@ pub(crate) fn evaluate(run: Run, clock: Option<&PhaseClock>) -> Result<Evaluated
         ruling,
         links,
         sections,
-        eval_time,
-        report_time,
+        times,
     } = engine
-        .rule(
-            named,
-            &file_sizes,
-            holds,
-            run.topology,
-            &run.sections,
-            clock,
-        )
+        .rule(named, &file_sizes, holds, run.topology, &run.sections)
         .map_err(|problem| format!("{}: an inconsistent frame: {problem}", run.case))?;
     let topology = run.topology.then(|| {
         let facts: Vec<_> = engine
@@ -417,17 +409,14 @@ pub(crate) fn evaluate(run: Run, clock: Option<&PhaseClock>) -> Result<Evaluated
         verification.coverage.push(coverage);
     }
     let rendering = clock.map(PhaseClock::now);
-    let mut timings = Phases::evaluated_with_join(evaluating, rendering, join_time);
-    timings.model_derivation = model_derivation;
-    timings.eval_rules = eval_time;
-    timings.report_ruling = report_time;
     Ok(EvaluatedScan {
         ruling,
         parts,
         verification,
         case: run.case,
         names_a_gap,
-        timings,
+        timings: Phases::evaluated_with_join(evaluating, rendering, join_time)
+            .with_stages(model_derivation, times),
     })
 }
 
@@ -460,7 +449,7 @@ fn producer(collector_argv: Option<&Vec<String>>) -> Producer {
 /// contract, and a UML target has its UNKNOWN row (AD-470). A refused or absent reply gives no
 /// model, so the report writes no PASS. The report adds the gaps of the model and writes the
 /// status (AD-388).
-fn named(contract: &ContractState, engine: &Engine, path: &str) -> CoreInputs {
+fn named(contract: &ContractState, engine: &Engine, path: &str) -> CoreInputs<'static> {
     let contract = match contract {
         ContractState::Parsed(_) => None,
         ContractState::Refused(message) => Some((

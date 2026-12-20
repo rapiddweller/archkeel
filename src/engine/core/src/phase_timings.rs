@@ -11,6 +11,8 @@ use archkeel_runner::{PhaseClock, Scanned};
 use serde::Serialize;
 use serde_json::{json, Value};
 
+use crate::rules::RuleTimes;
+
 // The wall-clock seconds of the phases of one scan (#659, AD-878): `prepare` (configuration, Git
 // state, survey, inside contracts, provenance documents and compiler preparation), `collect` (the linked collector),
 // `validate` (admission validates the reply once), `evaluate` (rules, topology, explaining rows)
@@ -91,6 +93,16 @@ impl Phases {
             evaluate: total.saturating_sub(join),
             join,
             ..Phases::default()
+        }
+    }
+
+    /// Add the times of the model derivation, the rule evaluation and the ruling.
+    pub(crate) fn with_stages(self, model_derivation: Duration, rules: RuleTimes) -> Phases {
+        Phases {
+            model_derivation,
+            eval_rules: rules.eval,
+            report_ruling: rules.report,
+            ..self
         }
     }
 
