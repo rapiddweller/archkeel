@@ -41,7 +41,7 @@ fn read_rust(root: &Root, files: &[(&str, &str)]) -> EntryPoints {
     read(
         root,
         None,
-        crate::producer::registered(Profile::Rust).entries,
+        crate::producers::registered(Profile::Rust).entries,
         files,
         Some(&state),
     )
@@ -60,7 +60,7 @@ fn python_scripts_and_a_main_module_each_carry_their_evidence() {
     let found = read(
         &root,
         None,
-        crate::producer::registered(Profile::Python).entries,
+        crate::producers::registered(Profile::Python).entries,
         &[
             ("pkg.__main__", "pkg/__main__.py"),
             ("pkg.cli", "pkg/cli.py"),
@@ -94,7 +94,7 @@ fn a_python_project_without_entry_evidence_has_an_empty_proven_read() {
     let found = read(
         &root,
         None,
-        crate::producer::registered(Profile::Python).entries,
+        crate::producers::registered(Profile::Python).entries,
         &scanned(&["pkg/a.py"]),
         None,
     )
@@ -108,7 +108,7 @@ fn an_unreadable_pyproject_is_unread_not_empty() {
     let found = read(
         &root,
         None,
-        crate::producer::registered(Profile::Python).entries,
+        crate::producers::registered(Profile::Python).entries,
         &[],
         None,
     )
@@ -222,7 +222,7 @@ fn not_provided_cargo_metadata_is_unread_never_empty() {
     let found = read(
         &root,
         None,
-        crate::producer::registered(Profile::Rust).entries,
+        crate::producers::registered(Profile::Rust).entries,
         &scanned(&["src/main.rs"]),
         Some(&CargoMetadataState::NotProvided),
     )
@@ -241,7 +241,7 @@ fn nested_package_does_not_inherit_the_repository_command() {
     let found = read(
         &root,
         Some("web/tsconfig.json"),
-        crate::producer::registered(Profile::TypeScript).entries,
+        crate::producers::registered(Profile::TypeScript).entries,
         &files,
         None,
     )
@@ -267,7 +267,7 @@ fn package_json_declares_bin_and_main() {
     let found = read(
         &root,
         None,
-        crate::producer::registered(Profile::TypeScript).entries,
+        crate::producers::registered(Profile::TypeScript).entries,
         &scanned(&["src/index.ts", "tools/run.ts"]),
         None,
     )
@@ -293,7 +293,7 @@ fn a_package_json_that_cannot_be_read_is_unread() {
     let found = read(
         &root,
         None,
-        crate::producer::registered(Profile::TypeScript).entries,
+        crate::producers::registered(Profile::TypeScript).entries,
         &[],
         None,
     )
@@ -309,7 +309,7 @@ fn a_language_without_a_reader_has_no_list() {
         read(
             &root,
             None,
-            crate::producer::registered(Profile::Dart).entries,
+            crate::producers::registered(Profile::Dart).entries,
             &[],
             None
         ),
@@ -332,7 +332,7 @@ fn a_scoped_package_name_installs_its_last_part_as_the_command() {
     let found = read(
         &root,
         None,
-        crate::producer::registered(Profile::TypeScript).entries,
+        crate::producers::registered(Profile::TypeScript).entries,
         &scanned(&["x/a.ts"]),
         None,
     )

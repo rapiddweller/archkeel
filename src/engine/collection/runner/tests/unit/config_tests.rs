@@ -5,6 +5,7 @@
 // The checks of `cli/config.py::parse_config` that decide a field of the request (AD-406).
 
 use super::*;
+use crate::producers::settings::parse;
 
 fn parsed(text: &str) -> Result<Config, Refused> {
     parse(text.as_bytes(), "archkeel.toml", true).map_err(|error| error.reason)
@@ -301,7 +302,8 @@ fn a_json_system_document_is_refused_as_a_retired_format() {
 
 #[test]
 fn toml_cannot_override_contract_declared_scan_scope() {
-    use crate::config_scope::{parse_with_defaults, DeclaredScan};
+    use crate::config_scope::DeclaredScan;
+    use crate::producers::settings::parse_with_defaults;
 
     let py_declared = DeclaredScan {
         language: "python".to_owned(),

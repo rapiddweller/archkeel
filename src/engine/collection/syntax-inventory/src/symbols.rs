@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 //! Source anchors and written declarations shared by the two syntax profiles.
-use super::Declaration;
+use super::declaration::Declaration;
 use archkeel_facts::data::{CallableData, ClassData, Declared, GapData};
 use archkeel_facts::envelope::{Evidence, FileFact};
 use archkeel_facts::identity::{package_of, stable_id, Part};

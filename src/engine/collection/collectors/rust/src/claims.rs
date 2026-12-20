@@ -4,12 +4,10 @@
 
 //! Check the integrity of the Rust producer's source claims without resolving source again.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
-use archkeel_facts::data::CallableData;
 use archkeel_facts::envelope::{Evidence, Facts};
-use archkeel_facts::ids::EvidenceId;
-use archkeel_facts::nested::{CallOperation, Parameter, WrittenCallTarget};
+use archkeel_facts::nested::{CallOperation, WrittenCallTarget};
 use archkeel_facts::nullable::Nullable;
 use archkeel_facts::vocab::{MethodKind, Status};
 use archkeel_facts::{CallFact, CommonData, Record, Section, SymbolFact};
@@ -17,19 +15,26 @@ use archkeel_source::SourceTree;
 
 use crate::builder::call_span_id;
 use crate::calls::{call_id, operation_matches};
-use crate::site::{
-    call_line_matches, offset, parameter_list_follows, parameter_name, signature_tail,
-    signature_text, type_tokens,
-};
+use crate::site::call_line_matches;
 
+mod index;
 mod signature_shapes;
+mod signature_sites;
+use index::{owns_file, EvidenceIndex, Files};
 use signature_shapes::Symbols;
 
-type EvidenceIndex<'a> = HashMap<&'a EvidenceId, &'a Evidence>;
-type Files<'a> = HashMap<&'a str, HashSet<&'a str>>;
+/// Live inputs used to validate Rust call witnesses. Replay supplies no live scan.
+pub struct LiveScan<'a> {
+    /// Root of the source tree that provided the observations.
+    pub root: &'a str,
+    /// Whether test files were excluded from the selected scope.
+    pub exclude_tests: bool,
+    /// Whether collection included the code index.
+    pub code_index: bool,
+}
 
 /// Check the Rust producer's signature claims and direct-call witnesses.
-pub fn check(facts: &Facts, scanned: Option<(&str, bool, bool)>) -> Result<(), String> {
+pub fn check(facts: &Facts, scanned: Option<LiveScan<'_>>) -> Result<(), String> {
     let evidence: EvidenceIndex<'_> = facts.evidence.iter().map(|site| (&site.id, site)).collect();
     let mut files = Files::new();
     for file in &facts.files {
@@ -56,7 +61,7 @@ pub fn check(facts: &Facts, scanned: Option<(&str, bool, bool)>) -> Result<(), S
             .first()
             .and_then(|id| evidence.get(id))
             .copied();
-        if !signature(call, definition, &evidence, &files)
+        if !signature_sites::check(call, definition, &evidence, &files)
             || !signature_shapes::check(call, &symbols)
         {
             return Err(format!(
@@ -80,7 +85,7 @@ fn direct_calls(
     evidence: &EvidenceIndex<'_>,
     files: &Files<'_>,
     symbols: &Symbols<'_>,
-    scanned: Option<(&str, bool, bool)>,
+    scanned: Option<LiveScan<'_>>,
 ) -> Result<(), String> {
     if facts
         .direct_calls
@@ -127,10 +132,10 @@ fn direct_calls(
 
 fn check_source_lines(
     facts: &Facts,
-    (root, exclude_tests, code_index): (&str, bool, bool),
+    scan: LiveScan<'_>,
     citations: &HashMap<&str, Vec<CallCitations<'_>>>,
 ) -> Result<(), String> {
-    let mut source_tree = SourceTree::open_root(root)?;
+    let mut source_tree = SourceTree::open_root(scan.root)?;
     let inputs: HashMap<_, _> = facts
         .inputs
         .iter()
@@ -145,7 +150,7 @@ fn check_source_lines(
             return Err(format!("Rust call source digest changed: {path}"));
         }
         let lines: Vec<_> = text.split('\n').collect();
-        let calls = crate::scan::written_calls(&text, &lines, exclude_tests, code_index)?;
+        let calls = crate::scan::written_calls(&text, &lines, scan.exclude_tests, scan.code_index)?;
         let positions: HashMap<_, _> = calls
             .iter()
             .filter(|call| call.reason.is_none())
@@ -268,10 +273,6 @@ fn in_root(root: &str, module: &str) -> bool {
             .is_some_and(|tail| tail.starts_with('.'))
 }
 
-fn owns_file(files: &Files<'_>, module: &str, path: &str) -> bool {
-    files.get(module).is_some_and(|paths| paths.contains(path))
-}
-
 fn receiver_matches(operation: CallOperation, source: &SymbolFact, target: &SymbolFact) -> bool {
     match (operation, source, target) {
         (CallOperation::FunctionPath, SymbolFact::Function(_), SymbolFact::Function(_)) => true,
@@ -309,191 +310,4 @@ fn anchored_at_call(operation: &Evidence, anchor: &Evidence, kind: CallOperation
         .and_then(|text| i64::try_from(text.chars().count()).ok())
         .and_then(|length| operation.column.checked_add(length))
         == Some(anchor.column)
-}
-
-fn signature(
-    call: &CallableData,
-    definition: Option<&Evidence>,
-    evidence: &EvidenceIndex<'_>,
-    files: &Files<'_>,
-) -> bool {
-    if call.signature_complete != Some(true) {
-        return call.signature_evidence_id.is_none()
-            && call.parameter_list_evidence_id.is_none()
-            && call.returns_evidence_id.is_none()
-            && call.returns.is_none()
-            && call.parameters.is_empty();
-    }
-    let (Some(definition), Some(whole), Some(list)) = (
-        definition,
-        cited(evidence, &call.signature_evidence_id),
-        cited(evidence, &call.parameter_list_evidence_id),
-    ) else {
-        return false;
-    };
-    let Some(list_start) = span_offset(whole, list) else {
-        return false;
-    };
-    call.source_binding_unique == Some(true)
-        && owns_file(files, call.module.as_str(), &whole.file)
-        && definition_matches(whole, list_start, definition, &call.name)
-        && signature_text(&whole.excerpt, &list.excerpt)
-        && parameters_match(list, &call.parameters, evidence)
-        && return_matches(whole, (list_start, list.excerpt.len()), call, evidence)
-}
-
-fn cited<'a>(evidence: &EvidenceIndex<'a>, id: &Option<EvidenceId>) -> Option<&'a Evidence> {
-    evidence.get(id.as_ref()?).copied()
-}
-
-fn definition_matches(
-    whole: &Evidence,
-    list_start: usize,
-    definition: &Evidence,
-    name: &str,
-) -> bool {
-    if whole.file != definition.file || definition.end_line > whole.end_line {
-        return false;
-    }
-    let Some(list_open) = list_start.checked_sub(1) else {
-        return false;
-    };
-    offset(
-        &whole.excerpt,
-        (whole.line, whole.column),
-        (definition.line, definition.column),
-    )
-    .and_then(|start| whole.excerpt.get(start..list_open))
-    .and_then(|text| text.strip_prefix("r#").unwrap_or(text).strip_prefix(name))
-    .is_some_and(parameter_list_follows)
-}
-
-fn parameters_match(
-    list: &Evidence,
-    parameters: &[Parameter],
-    evidence: &EvidenceIndex<'_>,
-) -> bool {
-    let mut end = 0;
-    let mut names = HashSet::new();
-    for parameter in parameters {
-        let Some(position) = cited(evidence, &parameter.position_evidence_id) else {
-            return false;
-        };
-        let Some(start) = span_offset(list, position) else {
-            return false;
-        };
-        if !names.insert(&parameter.name)
-            || !list.excerpt.get(end..start).is_some_and(separators)
-            || !parameter_matches(parameter, position, evidence)
-        {
-            return false;
-        }
-        end = start + position.excerpt.len();
-    }
-    list.excerpt.get(end..).is_some_and(separators)
-}
-
-fn parameter_matches(
-    parameter: &Parameter,
-    position: &Evidence,
-    evidence: &EvidenceIndex<'_>,
-) -> bool {
-    match (&parameter.annotation, &parameter.annotation_evidence_id) {
-        (Some(text), Some(id)) => {
-            let Some(ty) = evidence.get(id) else {
-                return false;
-            };
-            let Some(start) = span_offset(position, ty) else {
-                return false;
-            };
-            let name = position.excerpt[..start]
-                .trim_end()
-                .strip_suffix(':')
-                .map(str::trim_end);
-            name.is_some_and(|prefix| parameter_name(prefix, &parameter.name))
-                && text == &ty.excerpt
-                && type_tokens(text)
-                && start + text.len() == position.excerpt.len()
-        }
-        (None, None) => parameter.name == "self" && receiver(&position.excerpt),
-        _ => false,
-    }
-}
-
-fn receiver(text: &str) -> bool {
-    let Some(prefix) = text.strip_suffix("self") else {
-        return false;
-    };
-    let separated = prefix.ends_with(char::is_whitespace);
-    let prefix = prefix.trim_end();
-    if prefix.is_empty() || (prefix == "mut" && separated) {
-        return true;
-    }
-    let Some(prefix) = prefix.strip_prefix('&') else {
-        return false;
-    };
-    let words = prefix.split_whitespace().collect::<Vec<_>>();
-    match words.as_slice() {
-        [] => true,
-        ["mut"] => separated,
-        [lifetime] | [lifetime, "mut"] => {
-            separated
-                && lifetime.strip_prefix('\'').is_some_and(|name| {
-                    !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '_')
-                })
-        }
-        _ => false,
-    }
-}
-
-fn return_matches(
-    whole: &Evidence,
-    (start, length): (usize, usize),
-    call: &CallableData,
-    evidence: &EvidenceIndex<'_>,
-) -> bool {
-    let end = start + length;
-    if !whole.excerpt[..start].ends_with('(') || !whole.excerpt[end..].starts_with(')') {
-        return false;
-    }
-    match (&call.returns, &call.returns_evidence_id) {
-        (None, None) => signature_tail(&whole.excerpt[end + 1..]),
-        (Some(text), Some(id)) => {
-            let Some(ty) = evidence.get(id) else {
-                return false;
-            };
-            let Some(start) = span_offset(whole, ty) else {
-                return false;
-            };
-            whole
-                .excerpt
-                .get(end + 1..start)
-                .is_some_and(|prefix| prefix.trim() == "->")
-                && text == &ty.excerpt
-                && type_tokens(text)
-                && signature_tail(&whole.excerpt[start + text.len()..])
-        }
-        _ => false,
-    }
-}
-
-fn span_offset(parent: &Evidence, child: &Evidence) -> Option<usize> {
-    if parent.file != child.file || child.end_line > parent.end_line {
-        return None;
-    }
-    let lines = i64::try_from(child.excerpt.bytes().filter(|byte| *byte == b'\n').count()).ok()?;
-    if child.line.checked_add(lines)? != child.end_line {
-        return None;
-    }
-    let offset = offset(
-        &parent.excerpt,
-        (parent.line, parent.column),
-        (child.line, child.column),
-    )?;
-    let end = offset.checked_add(child.excerpt.len())?;
-    (parent.excerpt.get(offset..end)? == child.excerpt).then_some(offset)
-}
-
-fn separators(text: &str) -> bool {
-    text.chars().all(|ch| ch == ',' || ch.is_whitespace())
 }

@@ -2,138 +2,113 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Select a linked language producer and set its measured scope states.
+//! Static dispatch for linked language producers.
+mod dart;
+mod interface;
+mod java;
+mod kotlin;
+mod python;
+mod rust;
+pub(crate) mod settings;
+mod typescript;
+use dart::Dart;
+use java::Java;
+use kotlin::Kotlin;
+use python::Python;
+use rust::Rust;
+use typescript::TypeScript;
 
-use crate::cargo_metadata::CargoMetadata;
 use crate::config::Config;
-use crate::entry_points::Reader;
 use crate::layouts::DetectedProject;
-use crate::observations::{no_navigation, ClaimFailure, Observations, Production};
+use crate::observations::{ClaimFailure, Production};
 use crate::refusal::{refused, Refusal};
 use crate::repository::Root;
-use crate::rustc_facts_preparation::{RustInputs, RustPlan};
-use typescript::ModeState;
-
 use archkeel_facts::data::{RuntimeSite, RuntimeSiteKind};
-use archkeel_facts::envelope::CollectorFailure;
-use archkeel_facts::envelope::{CollectionState, Facts, Profile, Reply};
+use archkeel_facts::envelope::{CollectorFailure, Facts, Profile, Reply};
 use archkeel_facts::page_load::PageLoadTarget;
-use archkeel_facts::protocol::{reply_version, Version};
-use archkeel_facts::request::{
-    JavaSettings, KotlinSettings, PythonPhase, PythonSettings, Request, Resolver, RustSettings,
-    TypeScriptSettings,
-};
+use archkeel_facts::protocol::Version;
+use archkeel_facts::request::{Request, Resolver};
 use archkeel_facts::{CallFact, CommonData, IntoSection, Section};
+pub(crate) use interface::Scan;
+use interface::{Files, Producer, Registration};
 
-pub(crate) const DEFAULT_PROFILE: Profile = Profile::Python;
-
-pub(crate) struct Registration {
-    pub(crate) manifests: &'static [&'static str],
-    pub(crate) priority: u8,
-    pub(crate) entries: Option<Reader>,
-    pub(crate) tests: bool,
-}
-
-trait Producer {
-    const MANIFESTS: &'static [&'static str] = &[];
-    const PRIORITY: u8 = 255;
-    const ENTRIES: Option<Reader> = None;
-    const TESTS: bool = false;
-    const FEATURES: &'static [&'static str] = &[];
-    const ROUTES: bool = false;
-    const HTTP_GETS: bool = false;
-    const WRITTEN_TARGETS: bool = false;
-    fn registration() -> Registration {
-        Registration {
-            manifests: Self::MANIFESTS,
-            priority: Self::PRIORITY,
-            entries: Self::ENTRIES,
-            tests: Self::TESTS,
-        }
-    }
-    fn detect(
-        _: &Root,
-        _: &mut CargoMetadata,
-        _: &str,
-        _: &str,
-        _: bool,
-    ) -> Result<Option<DetectedProject>, Refusal> {
-        Ok(None)
-    }
-    fn plan(_: &Config) -> Plan {
-        Plan::default()
-    }
-    fn configure(config: &Config) -> Resolver;
-    fn version(config: &Config) -> Version {
-        if config.exclude_test_sources {
-            Version::V18
-        } else {
-            Version::V17
-        }
-    }
-    fn collect(inputs: Ready, request: Request, explorer: bool) -> Production;
-    fn check(facts: &Facts, scanned: Option<(&str, bool, bool)>) -> Result<(), String>;
-    fn bind(root: &Root, reply: &Reply) -> Result<(), String>;
-    fn is_test(_: &str) -> bool {
-        false
-    }
-    fn keep_listing(_: &mut Plan, _: String) {}
-    fn code_index(_: &mut Resolver, _: Vec<String>) {}
-}
-
-// Expand every operation to a direct call on a concrete type. No function pointers.
-macro_rules! languages {
- ($($module:ident: $name:ident,)+) => {
- $(pub(crate) mod $module;)+
- macro_rules! dispatch {
-    ($profile:expr, $operation:ident $args:tt) => {
-        match $profile {$(Profile::$name => $module::$name::$operation $args,)+}
-    };
-    ($profile:expr, $field:ident) => {
-        match $profile {$(Profile::$name => $module::$name::$field,)+}
-    };
- }
- pub(crate) fn test_features()->&'static [&'static str]{
-    [$($module::$name::FEATURES,)+].into_iter().find(|features| !features.is_empty()).unwrap_or_default()
- }
- };
-}
-languages! {
-    python: Python,
-    dart: Dart,
-    rust: Rust,
-    typescript: TypeScript,
-    java: Java,
-    kotlin: Kotlin,
+#[derive(Default)]
+pub(crate) struct Detection {
+    rust: <Rust as Producer>::Detection,
 }
 
 pub(crate) fn registered(profile: Profile) -> Registration {
-    dispatch!(profile, registration())
+    match profile {
+        Profile::Python => Python::registration(),
+        Profile::Dart => Dart::registration(),
+        Profile::Rust => Rust::registration(),
+        Profile::TypeScript => TypeScript::registration(),
+        Profile::Java => Java::registration(),
+        Profile::Kotlin => Kotlin::registration(),
+    }
 }
 pub(crate) fn detect(
     profile: Profile,
     root: &Root,
-    cargo: &mut CargoMetadata,
+    state: &mut Detection,
     dir: &str,
     path: &str,
     discovery: bool,
 ) -> Result<Option<DetectedProject>, Refusal> {
-    dispatch!(profile, detect(root, cargo, dir, path, discovery))
+    match profile {
+        Profile::Python => Python::detect(root, &mut (), dir, path, discovery),
+        Profile::Dart => Dart::detect(root, &mut (), dir, path, discovery),
+        Profile::Rust => Rust::detect(root, &mut state.rust, dir, path, discovery),
+        Profile::TypeScript => TypeScript::detect(root, &mut (), dir, path, discovery),
+        Profile::Java => Java::detect(root, &mut (), dir, path, discovery),
+        Profile::Kotlin => Kotlin::detect(root, &mut (), dir, path, discovery),
+    }
 }
 pub(crate) fn configure(config: &Config) -> (Version, Resolver) {
-    (
-        dispatch!(config.profile, version(config)),
-        dispatch!(config.profile, configure(config)),
-    )
+    match config.profile {
+        Profile::Python => (Python::version(config), Python::configure(config)),
+        Profile::Dart => (Dart::version(config), Dart::configure(config)),
+        Profile::Rust => (Rust::version(config), Rust::configure(config)),
+        Profile::TypeScript => (TypeScript::version(config), TypeScript::configure(config)),
+        Profile::Java => (Java::version(config), Java::configure(config)),
+        Profile::Kotlin => (Kotlin::version(config), Kotlin::configure(config)),
+    }
 }
 pub(crate) fn is_test(profile: Profile, file: &str) -> bool {
-    dispatch!(profile, is_test(file))
-}
-pub(crate) fn keep_listing(profile: Profile, plan: &mut Plan, listing: String) {
-    dispatch!(profile, keep_listing(plan, listing))
+    match profile {
+        Profile::Python => Python::is_test(file),
+        Profile::Dart => Dart::is_test(file),
+        Profile::Rust => Rust::is_test(file),
+        Profile::TypeScript => TypeScript::is_test(file),
+        Profile::Java => Java::is_test(file),
+        Profile::Kotlin => Kotlin::is_test(file),
+    }
 }
 pub(crate) fn bind(profile: Profile, root: &Root, reply: &Reply) -> Result<(), Refusal> {
-    dispatch!(profile, bind(root, reply)).map_err(|why| refused("collector", why))
+    match profile {
+        Profile::Python => Python::bind(root, reply),
+        Profile::Dart => Dart::bind(root, reply),
+        Profile::Rust => Rust::bind(root, reply),
+        Profile::TypeScript => TypeScript::bind(root, reply),
+        Profile::Java => Java::bind(root, reply),
+        Profile::Kotlin => Kotlin::bind(root, reply),
+    }
+}
+pub(crate) fn test_features() -> &'static [&'static str] {
+    Profile::ALL
+        .iter()
+        .find_map(|profile| {
+            let features = match profile {
+                Profile::Python => Python::FEATURES,
+                Profile::Dart => Dart::FEATURES,
+                Profile::Rust => Rust::FEATURES,
+                Profile::TypeScript => TypeScript::FEATURES,
+                Profile::Java => Java::FEATURES,
+                Profile::Kotlin => Kotlin::FEATURES,
+            };
+            (!features.is_empty()).then_some(features)
+        })
+        .unwrap_or_default()
 }
 /// A build of a collector with a test feature reads planted faults from the environment
 /// (`plant.rs`), so it gives no reply that the core accepts (AD-406, #1099).
@@ -147,38 +122,47 @@ pub(crate) fn built(features: &[&str]) -> Result<(), Refusal> {
     }
 }
 
-pub(crate) type Plan = Inputs<RustPlan>;
-pub(crate) type Ready = Inputs<RustInputs>;
-
-pub(crate) struct Inputs<R> {
-    compiler: Option<R>,
-    mode: ModeState,
-    excluded: Vec<String>,
+pub(crate) struct Plan {
     pub(crate) manifest: Option<String>,
+    excluded: Vec<String>,
+    listing: Option<String>,
+    compiler: Option<rust::Planning>,
 }
 
-impl<R> Default for Inputs<R> {
-    fn default() -> Self {
-        Self {
-            compiler: None,
-            mode: ModeState::default(),
-            excluded: Vec::new(),
-            manifest: None,
-        }
-    }
-}
 impl Plan {
     pub(crate) fn new(config: &Config) -> Self {
-        dispatch!(config.profile, plan(config))
+        let compiler = match config.profile {
+            Profile::Rust => Some(rust::Planning::new()),
+            Profile::Python
+            | Profile::Dart
+            | Profile::Java
+            | Profile::Kotlin
+            | Profile::TypeScript => None,
+        };
+        Self {
+            compiler,
+            manifest: None,
+            listing: None,
+            excluded: Vec::new(),
+        }
     }
-
+    pub(crate) fn keep_listing(&mut self, listing: String) {
+        self.listing = Some(listing)
+    }
     pub(crate) fn code_index(
         &mut self,
         profile: Profile,
         resolver: &mut Resolver,
         sources: Vec<String>,
     ) {
-        dispatch!(profile, code_index(resolver, sources));
+        match profile {
+            Profile::Python => Python::code_index(resolver, sources),
+            Profile::Dart => Dart::code_index(resolver, sources),
+            Profile::Rust => Rust::code_index(resolver, sources),
+            Profile::TypeScript => TypeScript::code_index(resolver, sources),
+            Profile::Java => Java::code_index(resolver, sources),
+            Profile::Kotlin => Kotlin::code_index(resolver, sources),
+        }
         if let Some(plan) = &mut self.compiler {
             plan.code_index();
         }
@@ -194,20 +178,54 @@ impl Plan {
         self.excluded = excluded;
     }
 
-    pub(crate) fn prepare(self, root: &Root, config: &Config, request: &mut Request) -> Ready {
-        let compiler = self
-            .compiler
-            .map(|plan| plan.prepare(root, config, &self.excluded, request));
-        Ready {
-            compiler,
-            mode: self.mode,
-            excluded: self.excluded,
+    pub(crate) fn prepare(
+        self,
+        root: &Root,
+        config: &Config,
+        request: &mut Request,
+    ) -> Result<Ready, Refusal> {
+        let files = Files {
             manifest: self.manifest,
-        }
+            excluded: self.excluded,
+        };
+        Ok(match config.profile {
+            Profile::Python => Ready::Python(files),
+            Profile::Dart => Ready::Dart,
+            Profile::Rust => Ready::Rust(Box::new(
+                self.compiler
+                    .ok_or_else(|| refused("collector", "missing compiler preparation"))?
+                    .prepare(root, config, &files.excluded, request),
+            )),
+            Profile::TypeScript => Ready::TypeScript(typescript::prepare(
+                config,
+                self.listing,
+                files.manifest.is_some(),
+            )),
+            Profile::Java => Ready::Java(files),
+            Profile::Kotlin => Ready::Kotlin(files),
+        })
     }
 }
-
+pub(crate) enum Ready {
+    Python(Files),
+    Dart,
+    Rust(Box<<Rust as Producer>::Prepared>),
+    TypeScript(<TypeScript as Producer>::Prepared),
+    Java(Files),
+    Kotlin(Files),
+}
 impl Ready {
+    #[cfg(test)]
+    pub(crate) fn unprepared(profile: Profile) -> Self {
+        match profile {
+            Profile::Python => Self::Python(Default::default()),
+            Profile::Dart => Self::Dart,
+            Profile::Rust => Self::Rust(Default::default()),
+            Profile::TypeScript => Self::TypeScript(Default::default()),
+            Profile::Java => Self::Java(Default::default()),
+            Profile::Kotlin => Self::Kotlin(Default::default()),
+        }
+    }
     pub(crate) fn collect(
         self,
         profile: Profile,
@@ -221,7 +239,14 @@ impl Ready {
 
     pub(crate) fn raw(self, profile: Profile, request: Request, explorer: bool) -> Production {
         request.validate()?;
-        let result = dispatch!(profile, collect(self, request, explorer))?;
+        let result = match self {
+            Self::Python(state) => Python::collect(state, request, explorer),
+            Self::Dart => Dart::collect((), request, explorer),
+            Self::Rust(state) => Rust::collect(*state, request, explorer),
+            Self::TypeScript(state) => TypeScript::collect(state, request, explorer),
+            Self::Java(state) => Java::collect(state, request, explorer),
+            Self::Kotlin(state) => Kotlin::collect(state, request, explorer),
+        }?;
         ensure_profile(profile, result.reply.facts.profile)?;
         Ok(result)
     }
@@ -241,7 +266,14 @@ pub(crate) fn check_live(
     exclude_tests: bool,
 ) -> Result<(), ClaimFailure> {
     let index = matches!(&receipt.resolver, Resolver::Rust(settings) if settings.code_index);
-    check_at(facts, Some((&receipt.source.root, exclude_tests, index)))
+    check_at(
+        facts,
+        Some(Scan {
+            root: &receipt.source.root,
+            exclude_tests,
+            code_index: index,
+        }),
+    )
 }
 
 /// Run the checks that only the collector of the reply profile knows (AD-688).
@@ -249,17 +281,22 @@ pub fn check(facts: &Facts) -> Result<(), String> {
     check_at(facts, None).map_err(|why| why.to_string())
 }
 
-pub(crate) fn check_at(
-    facts: &Facts,
-    scanned: Option<(&str, bool, bool)>,
-) -> Result<(), ClaimFailure> {
-    if (!dispatch!(facts.profile, ROUTES)
+pub(crate) fn check_at(facts: &Facts, scanned: Option<Scan<'_>>) -> Result<(), ClaimFailure> {
+    let permissions = match facts.profile {
+        Profile::Python => Python::permissions(),
+        Profile::Dart => Dart::permissions(),
+        Profile::Rust => Rust::permissions(),
+        Profile::TypeScript => TypeScript::permissions(),
+        Profile::Java => Java::permissions(),
+        Profile::Kotlin => Kotlin::permissions(),
+    };
+    if (!permissions.routes
         && (!facts.http_get_routes.is_empty() || !facts.process_launches.is_empty()))
-        || (!dispatch!(facts.profile, HTTP_GETS) && !facts.http_gets.is_empty())
+        || (!permissions.http_gets && !facts.http_gets.is_empty())
     {
         return Err(ClaimFailure::UnregisteredConnector);
     }
-    if !dispatch!(facts.profile, WRITTEN_TARGETS)
+    if !permissions.written_targets
         && facts
             .sections
             .iter()
@@ -269,12 +306,15 @@ pub(crate) fn check_at(
     {
         return Err(ClaimFailure::UnregisteredWrittenTarget);
     }
-    dispatch!(facts.profile, check(facts, scanned)).map_err(|reason| ClaimFailure::Producer {
-        profile: facts.profile,
-        reason,
-    })
+    match facts.profile {
+        Profile::Python => Python::check(facts, scanned),
+        Profile::Dart => Dart::check(facts, scanned),
+        Profile::Rust => Rust::check(facts, scanned),
+        Profile::TypeScript => TypeScript::check(facts, scanned),
+        Profile::Java => Java::check(facts, scanned),
+        Profile::Kotlin => Kotlin::check(facts, scanned),
+    }
 }
-
 fn mark_ambiguity(facts: &mut Facts) -> bool {
     let gaps = facts
         .coverage

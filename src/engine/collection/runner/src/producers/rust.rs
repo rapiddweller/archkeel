@@ -3,11 +3,24 @@
 // SPDX-License-Identifier: MIT
 
 //! Rust prepares Cargo inputs and checks claims against scan settings.
-use super::*;
+use super::interface::{Producer, Scan};
+use crate::cargo_metadata::CargoMetadata;
+use crate::config::Config;
+use crate::entry_points::Reader;
+use crate::layouts::DetectedProject;
+use crate::observations::{ClaimFailure, Production};
+use crate::refusal::Refusal;
+use crate::repository::Root;
+use crate::rustc_facts_preparation::{RustInputs, RustPlan};
+use archkeel_facts::envelope::{Facts, Reply};
+use archkeel_facts::request::{Request, Resolver, RustSettings};
+pub(super) type Planning = RustPlan;
 
 pub(crate) struct Rust;
 
 impl Producer for Rust {
+    type Detection = CargoMetadata;
+    type Prepared = RustInputs;
     const MANIFESTS: &'static [&'static str] = &["Cargo.toml"];
     const PRIORITY: u8 = 0;
     const WRITTEN_TARGETS: bool = true;
@@ -16,7 +29,7 @@ impl Producer for Rust {
 
     fn detect(
         root: &Root,
-        cargo: &mut CargoMetadata,
+        cargo: &mut Self::Detection,
         dir: &str,
         path: &str,
         _: bool,
@@ -24,29 +37,30 @@ impl Producer for Rust {
         crate::layouts::detect_rust(root, cargo, Some(root.path()), dir, path)
     }
 
-    fn plan(_: &Config) -> Plan {
-        Plan {
-            compiler: Some(RustPlan::new()),
-            ..Plan::default()
-        }
-    }
-
     fn configure(_: &Config) -> Resolver {
         Resolver::Rust(RustSettings::default())
     }
 
-    fn collect(inputs: Ready, request: Request, explorer: bool) -> Production {
-        inputs
-            .compiler
-            .unwrap_or_default()
-            .collect(request, explorer)
+    fn collect(inputs: Self::Prepared, request: Request, explorer: bool) -> Production {
+        inputs.collect(request, explorer)
     }
 
-    fn check(facts: &Facts, scanned: Option<(&str, bool, bool)>) -> Result<(), String> {
-        archkeel_rust_collector::check(facts, scanned)
+    fn check(facts: &Facts, scanned: Option<Scan<'_>>) -> Result<(), ClaimFailure> {
+        archkeel_rust_collector::check(
+            facts,
+            scanned.map(|scan| archkeel_rust_collector::LiveScan {
+                root: scan.root,
+                exclude_tests: scan.exclude_tests,
+                code_index: scan.code_index,
+            }),
+        )
+        .map_err(|reason| ClaimFailure::Producer {
+            profile: facts.profile,
+            reason,
+        })
     }
 
-    fn bind(_: &Root, _: &Reply) -> Result<(), String> {
+    fn bind(_: &Root, _: &Reply) -> Result<(), Refusal> {
         Ok(())
     }
 

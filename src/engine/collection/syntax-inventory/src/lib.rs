@@ -4,7 +4,10 @@
 
 //! Publish file-backed declarations for explicit syntax profiles. A file module
 //! describes the path under its root. It does not assert a JVM package or export.
+mod declaration;
 mod symbols;
+
+pub use declaration::Declaration;
 
 use archkeel_facts::envelope::validation::{InterfaceNeed, Registered};
 use archkeel_facts::envelope::{
@@ -16,26 +19,7 @@ use archkeel_facts::request::{JavaRequest, KotlinRequest, Request, Scope};
 use archkeel_facts::{GapFact, SymbolFact};
 use archkeel_source::SourceTree;
 use archkeel_wire::stream::{Head, SectionSink, Tail};
-use std::ops::Range;
 use std::path::Path;
-
-/// UTF-8 byte ranges of the written names in a single source file.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum Declaration {
-    /// A top-level class.
-    Class(Range<usize>),
-    /// A method directly inside a supported class.
-    Method {
-        /// Method name.
-        name: Range<usize>,
-        /// Enclosing class name.
-        owner: Range<usize>,
-    },
-    /// A top-level function.
-    Function(Range<usize>),
-    /// Parser recovery or an unsupported declaration at this location.
-    Gap(Range<usize>),
-}
 
 /// Collect declarations from Java files within the requested source roots.
 pub fn java(

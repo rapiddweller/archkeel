@@ -3,8 +3,17 @@
 // SPDX-License-Identifier: MIT
 
 //! TypeScript selects the collection mode from the manifest and requested inventory.
-use super::*;
+use super::interface::{Producer, Scan};
+use crate::config::Config;
 use crate::config::{flag, invalid, posix, safe_path, Refused};
+use crate::entry_points::Reader;
+use crate::layouts::DetectedProject;
+use crate::observations::{no_navigation, ClaimFailure, Observations, Production};
+use crate::refusal::{refused, Refusal};
+use crate::repository::Root;
+use archkeel_facts::envelope::{CollectionState, Facts, Profile, Reply};
+use archkeel_facts::protocol::reply_version;
+use archkeel_facts::request::{Request, Resolver, TypeScriptSettings};
 use toml::Table;
 
 #[derive(Default)]
@@ -34,6 +43,8 @@ impl ModeState {
 pub(crate) struct TypeScript;
 
 impl Producer for TypeScript {
+    type Detection = ();
+    type Prepared = Prepared;
     const MANIFESTS: &'static [&'static str] = &["tsconfig.json"];
     const PRIORITY: u8 = 1;
     const HTTP_GETS: bool = true;
@@ -43,23 +54,12 @@ impl Producer for TypeScript {
 
     fn detect(
         root: &Root,
-        _: &mut CargoMetadata,
+        _: &mut Self::Detection,
         dir: &str,
         path: &str,
         _: bool,
     ) -> Result<Option<DetectedProject>, Refusal> {
         crate::layouts::detect_typescript(root, dir, path)
-    }
-
-    fn plan(config: &Config) -> Plan {
-        Plan {
-            mode: if config.typescript_declarations {
-                ModeState::Exports
-            } else {
-                ModeState::Verification
-            },
-            ..Plan::default()
-        }
     }
 
     fn configure(config: &Config) -> Resolver {
@@ -80,10 +80,10 @@ impl Producer for TypeScript {
         })
     }
 
-    fn collect(inputs: Ready, request: Request, explorer: bool) -> Production {
+    fn collect(inputs: Self::Prepared, request: Request, explorer: bool) -> Production {
         let version = reply_version(request.protocol_version);
         let request = request.typescript()?;
-        let (mode, inventory) = inputs.mode.inputs(inputs.manifest.is_some());
+        let (mode, inventory) = inputs.mode.inputs(inputs.automatic);
         let reply = archkeel_typescript_collector::typed_reply(
             &request,
             archkeel_typescript_collector::provenance(),
@@ -103,20 +103,16 @@ impl Producer for TypeScript {
         ))
     }
 
-    fn check(_: &Facts, _: Option<(&str, bool, bool)>) -> Result<(), String> {
+    fn check(_: &Facts, _: Option<Scan<'_>>) -> Result<(), ClaimFailure> {
         Ok(())
     }
 
-    fn bind(_: &Root, _: &Reply) -> Result<(), String> {
+    fn bind(_: &Root, _: &Reply) -> Result<(), Refusal> {
         Ok(())
     }
 
     fn is_test(file: &str) -> bool {
         archkeel_typescript_collector::is_test_source(file)
-    }
-
-    fn keep_listing(plan: &mut Plan, listing: String) {
-        plan.mode = ModeState::Index(listing);
     }
 
     fn code_index(resolver: &mut Resolver, sources: Vec<String>) {
@@ -207,4 +203,18 @@ pub(crate) fn check_inputs(root: &Root, config: &Config) -> Result<(), Refusal> 
         ));
     }
     Ok(())
+}
+
+#[derive(Default)]
+pub(crate) struct Prepared {
+    mode: ModeState,
+    automatic: bool,
+}
+pub(super) fn prepare(config: &Config, listing: Option<String>, automatic: bool) -> Prepared {
+    let mode = match listing {
+        Some(paths) => ModeState::Index(paths),
+        None if config.typescript_declarations => ModeState::Exports,
+        None => ModeState::Verification,
+    };
+    Prepared { mode, automatic }
 }

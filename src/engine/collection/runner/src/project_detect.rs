@@ -7,10 +7,10 @@
 //! Both optional-TOML configuration resolution (`config_resolve`) and Core part discovery (`part`)
 //! use the same detectors. Only Discovery may admit independent scopes in one directory.
 
-use crate::cargo_metadata::CargoMetadata;
 use crate::config_scope::DeclaredScan;
 use crate::layouts::{join_rel, DetectedProject, ProjectFiles, IGNORED_DIRS};
-use crate::producer::{detect, registered};
+use crate::producers::Detection;
+use crate::producers::{detect, registered};
 use crate::refusal::{refused, ProjectFailure, Refusal, RefusalKind};
 use crate::repository::{self, ContractDirectories, Root};
 use archkeel_facts::envelope::Profile;
@@ -67,9 +67,9 @@ pub(crate) fn standalone_project_roots(
         // must check for `Cargo.toml` themselves and fail closed; `core/src/part.rs` does so.
         return Ok(None);
     };
-    let mut cargo = CargoMetadata::new();
+    let mut detection = Detection::default();
     let display_dir = if base_dir.is_empty() { "." } else { base_dir };
-    match probe_standalone(directories.root(), &mut cargo, base_dir)
+    match probe_standalone(directories.root(), &mut detection, base_dir)
         .map_err(|refusal| refusal.to_string())?
     {
         StandaloneMatch::None => Ok(None),
@@ -85,10 +85,10 @@ pub(crate) fn standalone_project_roots(
 /// Refuses when zero languages match or when more than one language matches (never guesses).
 pub(crate) fn detect_single_language(
     root: &Root,
-    cargo: &mut CargoMetadata,
+    detection: &mut Detection,
     base_dir: &str,
 ) -> Result<DeclaredScan, Refusal> {
-    one_project(root, cargo, base_dir)?.ok_or_else(no_project)
+    one_project(root, detection, base_dir)?.ok_or_else(no_project)
 }
 
 fn no_project() -> Refusal {
@@ -97,10 +97,10 @@ fn no_project() -> Refusal {
 
 fn one_project(
     root: &Root,
-    cargo: &mut CargoMetadata,
+    detection: &mut Detection,
     base_dir: &str,
 ) -> Result<Option<DeclaredScan>, Refusal> {
-    match probe_standalone(root, cargo, base_dir)? {
+    match probe_standalone(root, detection, base_dir)? {
         StandaloneMatch::None => Ok(None),
         StandaloneMatch::One(project) => Ok(Some(project.scan)),
         StandaloneMatch::Ambiguous(languages) => Err(refused(
@@ -121,14 +121,14 @@ enum StandaloneMatch {
 
 fn probe_standalone(
     root: &Root,
-    cargo: &mut CargoMetadata,
+    detection: &mut Detection,
     base_dir: &str,
 ) -> Result<StandaloneMatch, Refusal> {
     let detectors = detectors();
     let mut errors = Vec::new();
     let mut found = probe_directory(
         root,
-        cargo,
+        detection,
         base_dir,
         &detectors,
         Purpose::Standalone {
@@ -183,7 +183,7 @@ fn detectors() -> Vec<Profile> {
 
 fn probe_directory(
     root: &Root,
-    cargo: &mut CargoMetadata,
+    detection: &mut Detection,
     base_dir: &str,
     detectors: &[Profile],
     mut purpose: Purpose<'_>,
@@ -203,7 +203,7 @@ fn probe_directory(
             let result = detect(
                 profile,
                 root,
-                cargo,
+                detection,
                 dir,
                 &path,
                 matches!(purpose, Purpose::Discovery { .. }),
@@ -234,7 +234,7 @@ mod tests;
 /// Git supplies the candidate manifests. The shared detectors interpret them in priority order.
 pub(super) fn discovery_projects(
     root: &Root,
-    cargo: &mut CargoMetadata,
+    detection: &mut Detection,
     failures: &mut Vec<ProjectFailure>,
 ) -> Result<Vec<(String, String, DeclaredScan)>, Refusal> {
     let detectors = detectors();
@@ -260,7 +260,7 @@ pub(super) fn discovery_projects(
             manifests: &manifests,
             failures,
         };
-        for project in probe_directory(root, cargo, dir, &detectors, purpose)? {
+        for project in probe_directory(root, detection, dir, &detectors, purpose)? {
             projects.push((dir.to_owned(), project.manifest, project.scan));
         }
     }

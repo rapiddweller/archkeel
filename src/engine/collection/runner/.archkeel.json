@@ -716,10 +716,14 @@
     },
     {
       "component": "native-rust",
-      "rationale": "Run the Rust collector and check its claims (AD-406). Pass the checked test features of each Cargo member to the syntax walk (AD-4100). AD-4412 worker isolation: navigation_worker and NAVIGATION_MEMORY_BYTES, so that the core can serve the rust-analyzer worker process with its memory limit. The architect confirmed this in the review of AD-4412, 17 December 2026.",
+      "rationale": "Run the Rust collector and check its claims (AD-406). Supply the live root, test exclusion and code index selection to check (#2943). Pass the checked test features of each Cargo member to the syntax walk (AD-4100). AD-4412 worker isolation: navigation_worker and NAVIGATION_MEMORY_BYTES, so that the core can serve the rust-analyzer worker process with its memory limit. The architect confirmed this in the review of AD-4412, 17 December 2026.",
       "decided_by": "architect",
       "through": ["public.typed_reply", "public.provenance", "public.check", "public.navigation_worker"],
       "uses": [
+        {
+          "type": "LiveScan",
+          "members": ["root", "exclude_tests", "code_index"]
+        },
         {
           "type": "WorkspaceMembers",
           "members": ["test_features"]

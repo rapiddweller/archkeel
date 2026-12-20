@@ -19,7 +19,7 @@ use archkeel_facts::envelope::Profile;
 use archkeel_facts::envelope::{EvidenceFacts, Facts, Reply, Source};
 use archkeel_facts::request::{Request, Scope};
 
-pub use crate::producer::check;
+pub use crate::producers::check;
 
 /// A typed request planned for the bounded collector and Admission path.
 pub(crate) struct Prepared<R, S> {
@@ -174,11 +174,20 @@ pub(crate) fn collect(profile: Profile, request: &[u8]) -> Result<Ingested, Refu
         .collect(
             None,
             move |request| {
-                crate::producer::Ready::default()
+                crate::producers::Ready::unprepared(profile)
                     .collect(profile, request, false)
                     .map_err(|why| refused("collector", why.to_string()))
             },
-            |facts| crate::producer::check_at(facts, Some((&root, exclude_tests, false))),
+            |facts| {
+                crate::producers::check_at(
+                    facts,
+                    Some(crate::producers::Scan {
+                        root: &root,
+                        exclude_tests,
+                        code_index: false,
+                    }),
+                )
+            },
         )
         .map(|(ingested, _, _)| ingested)
 }
@@ -239,7 +248,7 @@ pub(crate) fn isolated<T: Send>(work: impl FnOnce() -> T + Send) -> Result<T, Re
 #[cfg(test)]
 pub(crate) fn reply_of(profile: Profile, request: &[u8]) -> Result<Reply, String> {
     let request = decode_request(request).map_err(|why| why.to_string())?;
-    isolated(move || crate::producer::Ready::default().raw(profile, request, false))
+    isolated(move || crate::producers::Ready::unprepared(profile).raw(profile, request, false))
         .map_err(|why| why.to_string())?
         .map(|observations| observations.reply)
         .map_err(|why| why.to_string())

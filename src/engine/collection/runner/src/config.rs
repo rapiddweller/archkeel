@@ -2,52 +2,11 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The `[scan]` table of the repository configuration, read as `cli/config.py::parse_config`
-//! reads it (AD-406). The core reads the file itself; the shell gives only its location.
-//!
-//! Each check of the Python parser that decides a field of the collection request is here, with
-//! the same result. A configuration that the Python parser refuses is refused here too, by name.
-//! A rejection keeps the contract path when it can be read from the configuration.
+//! Scan configuration types, TOML shape and shared field checks (AD-406).
 
-use crate::producers::{python, typescript, DEFAULT_PROFILE};
 use archkeel_facts::envelope::Profile;
 use toml::{Table, Value};
 
-/// The fields that `[scan]` must have and may have (`_REQUIRED_SCAN`, `_OPTIONAL_SCAN`).
-const REQUIRED: [&str; 2] = ["roots", "namespace"];
-const OPTIONAL: [&str; 13] = [
-    "language",
-    "tsconfig",
-    "collector_argv",
-    "collector_output_limit_bytes",
-    "collector_timeout_seconds",
-    "bundler",
-    "assembly_manifest",
-    "assembly_page",
-    "exclude_test_sources",
-    "python",
-    "import_roots_ambiguous",
-    // AD-3420: the TypeScript scan asks for the declarations of the project compiler.
-    "typescript_declarations",
-    // AD-776: the folder of the scan root, from the folder of this file. The shell reads it.
-    "root",
-];
-/// The keys that an earlier release read. Each is refused by name: the key, the decision that removed
-/// it, and what a 4.x user does next (empty when nothing more is needed).
-const REMOVED: [(&str, &str, &str); 2] = [
-    (
-        "rust_type_reach",
-        "AD-3426 and AD-4406: the analysis selects compiler facts. Only the operator can allow \
-         the build with ARCHKEEL_ALLOW_BUILD=1. Delete the key",
-        "",
-    ),
-    (
-        "contract",
-        "removed in 5.0: the contract tree is found from the root (the node files `.archkeel.json`); \
-         delete the key",
-        crate::migration::MIGRATION_HINT,
-    ),
-];
 /// The root node of the contract tree. A scan that verifies reads the tree from the repository root; the
 /// contract crate names the same file (`NODE_FILE`, held equal by a test of the core).
 pub(crate) const CONTRACT_FILE: &str = ".archkeel.json";
@@ -103,13 +62,6 @@ pub(crate) fn invalid(text: &str) -> Refused {
     Refused::Invalid(text.to_owned())
 }
 
-/// Parse and check the configuration bytes. `name` is the file in the messages.
-#[cfg(test)]
-pub(crate) fn parse(payload: &[u8], name: &str, verification: bool) -> Result<Config, Rejected> {
-    let (scan, only_scan) = parse_raw_scan(payload, name)?;
-    from_table(&scan, only_scan, verification)
-}
-
 /// Parse TOML bytes into the raw `[scan]` table and whether `[scan]` is the sole top-level table.
 pub(crate) fn parse_raw_scan(payload: &[u8], name: &str) -> Result<(Table, bool), Rejected> {
     let text = std::str::from_utf8(payload)
@@ -131,104 +83,6 @@ pub(crate) fn parse_raw_scan(payload: &[u8], name: &str) -> Result<(Table, bool)
     Ok((scan, only_scan))
 }
 
-/// Validate a `[scan]` table into a typed `Config`.
-pub(crate) fn from_table(
-    scan: &Table,
-    only_scan: bool,
-    verification: bool,
-) -> Result<Config, Rejected> {
-    let contract = verification.then(|| CONTRACT_FILE.to_owned());
-    settings(scan, only_scan, &contract).map_err(|reason| Rejected {
-        reason,
-        contract: contract.clone(),
-    })
-}
-
-fn settings(scan: &Table, only_scan: bool, contract: &Option<String>) -> Result<Config, Refused> {
-    if !only_scan {
-        return Err(invalid("configuration must contain only [scan]"));
-    }
-    if let Some((key, why, next)) = REMOVED.iter().find(|(key, ..)| scan.contains_key(*key)) {
-        let next = if next.is_empty() {
-            String::new()
-        } else {
-            format!("; {next}")
-        };
-        return Err(invalid(&format!(
-            "RETIRED FORMAT: scan.{key} was removed; {why}{next}"
-        )));
-    }
-    let known = |key: &String| REQUIRED.contains(&key.as_str()) || OPTIONAL.contains(&key.as_str());
-    if !REQUIRED.iter().all(|key| scan.contains_key(*key)) || !scan.keys().all(known) {
-        return Err(invalid(
-            "[scan] requires roots, namespace, and contract; language, tsconfig, \
-             collector_argv, collector_output_limit_bytes, collector_timeout_seconds, \
-             bundler, assembly_manifest, assembly_page, exclude_test_sources, python, \
-             import_roots_ambiguous and root are optional",
-        ));
-    }
-    stated_root(scan)?;
-    let profile = profile(scan)?;
-    let python = python::target_version(scan, profile)?;
-    let tsconfig = typescript::project_file(scan, profile)?;
-    let bundler = typescript::bundler(scan, profile)?;
-    let (assembly_manifest, assembly_page) = typescript::assembly_paths(scan, profile)?;
-    collector_limits(scan)?;
-    let roots = roots(scan)?;
-    let (namespace, import_roots_ambiguous) = python::import_scope(scan, profile)?;
-    let contract = contract.clone();
-    let typescript_declarations = typescript::declarations_flag(scan, profile)?;
-    let exclude_test_sources = match scan.get("exclude_test_sources") {
-        None => contract.is_some(),
-        Some(Value::Boolean(value)) => *value,
-        Some(_) => return Err(invalid("scan.exclude_test_sources must be a boolean")),
-    };
-    if let Some(argv) = scan.get("collector_argv") {
-        let first = match argv {
-            Value::Array(items) => items.first().and_then(Value::as_str).unwrap_or_default(),
-            _ => "",
-        };
-        return Err(Refused::Unsupported(
-            "collector",
-            format!("the run uses the configured collector {first}; the core runs only its own"),
-        ));
-    }
-    Ok(Config {
-        profile,
-        roots,
-        namespace,
-        contract,
-        tsconfig,
-        bundler,
-        assembly_manifest,
-        assembly_page,
-        exclude_test_sources,
-        python,
-        import_roots_ambiguous,
-        typescript_declarations,
-    })
-}
-
-/// `_language_settings`: absent means Python (AD-97).
-fn profile(scan: &Table) -> Result<Profile, Refused> {
-    let Some(value) = scan.get("language") else {
-        return Ok(DEFAULT_PROFILE);
-    };
-    let language = value.as_str();
-    Profile::ALL
-        .iter()
-        .copied()
-        .find(|profile| Some(profile.language_name()) == language)
-        .ok_or_else(|| {
-            let names = Profile::ALL
-                .iter()
-                .map(|profile| profile.language_name())
-                .collect::<Vec<_>>()
-                .join(", ");
-            invalid(&format!("scan.language must be one of {names}"))
-        })
-}
-
 /// A Boolean field: absent is false, and a value that is not a Boolean is refused.
 pub(crate) fn flag(scan: &Table, key: &str, message: &str) -> Result<bool, Refused> {
     match scan.get(key) {
@@ -240,7 +94,7 @@ pub(crate) fn flag(scan: &Table, key: &str, message: &str) -> Result<bool, Refus
 
 /// `_collector_settings` and `_collector_timeout`: the limits of a subprocess collector. They do
 /// not change the request, so the core only checks them as the Python parser does.
-fn collector_limits(scan: &Table) -> Result<(), Refused> {
+pub(crate) fn collector_limits(scan: &Table) -> Result<(), Refused> {
     if let Some(value) = scan.get("collector_output_limit_bytes") {
         match value {
             Value::Integer(limit) if (1..=MAX_RESPONSE_LIMIT_BYTES).contains(limit) => {}
@@ -267,7 +121,7 @@ fn collector_limits(scan: &Table) -> Result<(), Refused> {
 }
 
 /// `_source_scope`: the roots, in their canonical POSIX form, without a repeat or an overlap.
-fn roots(scan: &Table) -> Result<Vec<String>, Refused> {
+pub(crate) fn roots(scan: &Table) -> Result<Vec<String>, Refused> {
     let items = match scan.get("roots") {
         Some(Value::Array(items)) if !items.is_empty() => items,
         _ => return Err(invalid("scan.roots must be a non-empty list")),
@@ -320,7 +174,7 @@ pub(crate) fn namespace(scan: &Table, allow_empty: bool) -> Result<String, Refus
 /// `_path`: a non-empty safe POSIX relative path. `allow_dot` admits `.`.
 /// `scan.root` names a folder that holds this file: `.` or one or more `..` parts (AD-776). The
 /// shell chooses the root from it; the core only checks its form.
-fn stated_root(scan: &Table) -> Result<(), Refused> {
+pub(crate) fn stated_root(scan: &Table) -> Result<(), Refused> {
     match scan.get("root") {
         None => Ok(()),
         Some(Value::String(text)) if text == "." || text.split('/').all(|part| part == "..") => {

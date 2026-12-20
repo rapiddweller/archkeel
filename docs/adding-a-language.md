@@ -83,17 +83,31 @@ If the class is missing, follow these checkpoints in order.
 ## Implement the linked producer
 
 Use [Dart](../src/engine/collection/runner/src/producers/dart.rs) as an example.
-Create `producers/<language>.rs` and implement the private `Producer` trait.
-Add one row such as `dart: Dart,` to `languages!` in the
-[registry](../src/engine/collection/runner/src/producers/mod.rs).
-The row declares the module and selects its concrete type for each operation.
-The compiler checks that the dispatch covers every FACTS profile.
+Create `producers/<language>.rs` and implement the private
+[`Producer` trait](../src/engine/collection/runner/src/producers/interface.rs).
+Declare the module in [producers/mod.rs](../src/engine/collection/runner/src/producers/mod.rs).
+Use `mod dart;` for a private module or `pub(crate) mod dart;` if another Runner
+module needs it. Keep the parser and the prepared inputs private.
+If the language needs a new scan key, register it in
+[settings](../src/engine/collection/runner/src/producers/settings.rs)
+and validate its value in the language module. Test a valid setting and a
+setting applied to the wrong profile.
+
+Extend the exhaustive matches in `producers/mod.rs` for the new FACTS profile
+and its `Ready` variant. Follow the existing Dart arms for registration, discovery, configuration,
+test selection, preparation, collection, claim checks and input binding.
+Use exhaustive Rust matches. A missing arm then gives a compiler error when a
+profile is added. Do not generate the module list or the selection code with
+a macro. Keep the generic Runner outside `producers/` free of language branches.
 
 | Item | What to provide |
 | --- | --- |
+| `Detection` | Use `()` for stateless detection. Keep any shared discovery state local to one scan. |
 | `MANIFESTS`, `PRIORITY`, `detect` | Keep the defaults for explicit roots. For discovery, name the manifests, specify precedence and detect the project layout. |
 | `configure`, `version` | Construct the typed resolver and select a compatible request protocol. |
 | `ENTRIES`, `TESTS` | Select a reader for entry points and specify whether the producer can identify test sources. |
+| `Prepared` | Carry the inputs needed by `collect` in the matching `Ready` variant. Dart uses `()`. |
+| `code_index` | Supply the resolver with navigation inputs when needed. Preserve the difference between an empty inventory and a missing inventory. |
 | `collect` | Convert the request, use prepared inputs and return observations or a collector failure. Keep parser nodes private. |
 | `check` | Check the additional claims that the producer can verify after common Admission. |
 | `bind` | Verify live inputs before publication. An imported reply cannot use this step to gain live trust. |
@@ -111,19 +125,21 @@ reader to the [shared inventory](../src/engine/collection/syntax-inventory/src/l
 which filters by scope, reads through Source and assembles the reply. Start with `SyntaxOnly`
 in [Core](../src/engine/core/src/capability.rs) and run the rule catalog tests.
 
-If the crate exposes test features, set `FEATURES` on its producer. Exercise a mismatched
-profile and a changed file. A wrong profile must fail before it can select
-another producer's checks. Keep source-only requests on the existing
+If the crate exposes test features, set `FEATURES` on its producer and include it
+in the linked build check. Exercise a mismatched profile and a changed file.
+A wrong profile must fail before it can select another producer's checks.
+Keep source-only requests on the existing
 `EvidenceFacts` path. Run the Runner and wire tests from `src/engine` with
 `cargo test --locked --lib -p archkeel-runner -p archkeel-wire`.
 
 ### Check the registration
 
-Run `uv run pytest -q tests/test_runner_languages.py`. The test compares
-the FACTS profiles, registry entries and producer module files. It also
-checks direct `Profile::Variant` and `Language::Variant` references outside
-`producers/`. The allowed count is zero. It cannot detect aliases
-or prove that the correct collector ran.
+Run `uv run pytest -q tests/test_runner_languages.py`. The test checks that each
+FACTS profile has one explicit module declaration, a module file and a match
+arm. It rejects the former selector macros and checks that there are zero direct
+`Profile::Variant` or `Language::Variant` references in Runner outside `producers/`.
+The Rust compiler checks each exhaustive match. Run the fixture as well.
+A source check alone cannot detect aliases or prove which collector ran.
 
 ## Decide when to extend Model and Eval
 

@@ -3,13 +3,24 @@
 // SPDX-License-Identifier: MIT
 
 //! Python reports navigation coverage and binds ordered source bytes.
-use super::*;
+use super::interface::{Files, Producer, Scan};
+use crate::config::Config;
 use crate::config::{flag, invalid, namespace, Refused};
+use crate::entry_points::Reader;
+use crate::layouts::DetectedProject;
+use crate::observations::{ClaimFailure, Observations, Production};
+use crate::refusal::{refused, Refusal};
+use crate::repository::Root;
+use archkeel_facts::envelope::{CollectionState, Facts, Profile, Reply};
+use archkeel_facts::protocol::Version;
+use archkeel_facts::request::{PythonPhase, PythonSettings, Request, Resolver};
 use toml::{Table, Value};
 
 pub(crate) struct Python;
 
 impl Producer for Python {
+    type Detection = ();
+    type Prepared = Files;
     const MANIFESTS: &'static [&'static str] = &["pyproject.toml", "setup.py"];
     const PRIORITY: u8 = 3;
     const ROUTES: bool = true;
@@ -19,7 +30,7 @@ impl Producer for Python {
 
     fn detect(
         root: &Root,
-        _: &mut CargoMetadata,
+        _: &mut Self::Detection,
         dir: &str,
         path: &str,
         discovery: bool,
@@ -41,7 +52,7 @@ impl Producer for Python {
         })
     }
 
-    fn collect(inputs: Ready, request: Request, explorer: bool) -> Production {
+    fn collect(inputs: Self::Prepared, request: Request, explorer: bool) -> Production {
         let (reply, navigation) = archkeel_python_collector::typed_reply_with_navigation(
             &request.python()?,
             explorer,
@@ -55,12 +66,15 @@ impl Producer for Python {
         ))
     }
 
-    fn check(facts: &Facts, _: Option<(&str, bool, bool)>) -> Result<(), String> {
-        archkeel_python_collector::check(facts)
+    fn check(facts: &Facts, _: Option<Scan<'_>>) -> Result<(), ClaimFailure> {
+        archkeel_python_collector::check(facts).map_err(|reason| ClaimFailure::Producer {
+            profile: facts.profile,
+            reason,
+        })
     }
 
-    fn bind(root: &Root, reply: &Reply) -> Result<(), String> {
-        crate::python::bound(root, reply)
+    fn bind(root: &Root, reply: &Reply) -> Result<(), Refusal> {
+        crate::python::bound(root, reply).map_err(|why| refused("collector", why))
     }
 
     fn is_test(file: &str) -> bool {

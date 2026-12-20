@@ -45,7 +45,6 @@ mod phase_clock;
 #[cfg(feature = "test-prep-count")]
 mod prep_counter;
 mod producers;
-use producers as producer;
 mod progress;
 mod project_detect;
 mod python;
@@ -111,7 +110,7 @@ pub use crate::source_inventory::{
     DefinitionBodySpan, PartPolicy, SourceInventory,
 };
 
-use crate::producer::{built, test_features};
+use crate::producers::{built, test_features};
 
 /// The configuration and contract read before the collector runs.
 pub struct LanguagePrepared {
@@ -120,7 +119,7 @@ pub struct LanguagePrepared {
     pub contract: Option<ContractFiles>,
     /// The selected collector profile.
     pub language: archkeel_facts::language::Language,
-    producer: producer::Plan,
+    producer: producers::Plan,
     root: repository::Root,
     request: Prepared<Resolver, Scope>,
     implicit: bool,
@@ -183,7 +182,7 @@ impl LanguagePrepared {
 
     /// Check the collector inputs after the contract has been validated.
     pub fn check_inputs(&self) -> Result<(), Refusal> {
-        config_resolve::check_inputs(&self.root, &self.config)
+        producers::settings::check_inputs(&self.root, &self.config)
     }
 
     /// True when `payload` is a valid TOML file containing only an empty `[scan]` stub (or only
@@ -223,7 +222,7 @@ impl LanguagePrepared {
         })?;
         let source_input = self.request.request.source.clone();
         self.language = config.profile.language();
-        self.producer = producer::Plan::new(&config);
+        self.producer = producers::Plan::new(&config);
         self.request = Prepared::new(request(source_input, &config));
         self.config = config;
         Ok(())
@@ -360,7 +359,7 @@ impl LanguagePrepared {
             other => refused("collector", other.to_string()),
         };
         let mut request = request;
-        let producer = producer.prepare(&root, &config, &mut request.request);
+        let producer = producer.prepare(&root, &config, &mut request.request)?;
         let producer_prepared = PhaseClock::elapsed(clock, producer_start);
         let prepared = prepared + producer_prepared;
         let receipt = request.request.clone();
@@ -372,11 +371,11 @@ impl LanguagePrepared {
                     .collect(profile, request, explorer)
                     .map_err(failure)
             },
-            |facts| producer::check_live(facts, &receipt, config.exclude_test_sources),
+            |facts| producers::check_live(facts, &receipt, config.exclude_test_sources),
         )?;
         {
             let started = clock.map(PhaseClock::now);
-            producer::bind(profile, &root, reply.reply())?;
+            producers::bind(profile, &root, reply.reply())?;
             validated += PhaseClock::elapsed(clock, started);
         }
         Ok(Scanned {
@@ -441,7 +440,7 @@ fn finish_prepared(
     prepared: Duration,
 ) -> LanguagePrepared {
     let request = request(source_input, &config);
-    let producer = producer::Plan::new(&config);
+    let producer = producers::Plan::new(&config);
     LanguagePrepared {
         contract,
         language: config.profile.language(),
