@@ -56,6 +56,23 @@ fn the_keys_of_the_data_keep_the_order_of_the_untyped_record() {
     );
 }
 
+#[test]
+fn operator_permission_does_not_determine_source_layout_coverage() {
+    for (cause, expected) in [
+        (
+            RefusalCause::OperatorNotAllowed,
+            Some(GapEffect::EveryModule),
+        ),
+        (RefusalCause::FactsUnreadable, None),
+        (RefusalCause::CargoCheckFailed, None),
+    ] {
+        let refusal = FactsRefusal::new(cause, "missing compiler evidence");
+        let record = Record::compiler_facts_refusal(&refusal);
+        assert!(matches!(record.payload(), GapFact::CollectionGap(data)
+            if data.reason.as_deref() == Some(cause.as_str()) && data.effect == expected));
+    }
+}
+
 // AD-564: the effect of a gap. A gap without an effect has no `effect` key, so a reply of a
 // collector that states no effect keeps its bytes and the model reads the whole scope.
 fn with_effect(effect: crate::data::GapEffect) -> serde_json::Value {

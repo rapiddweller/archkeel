@@ -9,7 +9,9 @@ use std::path::Path;
 
 use super::*;
 use crate::tests::{commit, copy, identity, scan};
+use archkeel_facts::door::Unavailability;
 use archkeel_facts::envelope::{CollectionState, LimitSupport};
+use archkeel_facts::type_reach::RefusalCause;
 use serde_json::Value;
 
 #[path = "rust_signature_tests.rs"]
@@ -369,19 +371,25 @@ fn ignored_rust_inputs_cannot_hide_a_target_or_create_a_gap() {
 }
 
 #[test]
-fn disable_rustc_facts_prevents_compiler_fact_builds_after_binding_requirements() {
+fn disabled_verification_keeps_the_compiler_cause_without_rule_input() {
     let root = repository();
     let mut prepared =
         LanguagePrepared::prepare(&identity(root.to_str().unwrap()), Some(1 << 26), None, true)
             .expect("prepare rust repo");
-    prepared.include_tests("").expect("include_tests succeeds");
-    prepared.bind_contract(&["interface_boundary".to_owned()]);
     prepared.disable_rustc_facts();
 
     let scanned = prepared
         .collect(None, true)
         .expect("collect with rustc facts disabled");
     let facts = scanned.reply.facts();
+    let written = facts.written_sites.as_ref().unwrap();
+    assert!(!written.complete);
+    assert_eq!(
+        written.unavailable,
+        Some(Unavailability::Failed {
+            cause: RefusalCause::OperatorNotAllowed,
+        })
+    );
     assert_eq!(
         facts.coverage.scope_states.map(|s| s.windows),
         Some(CollectionState::NotRequested)
@@ -392,4 +400,29 @@ fn disable_rustc_facts_prevents_compiler_fact_builds_after_binding_requirements(
         .iter()
         .any(|gap| gap.subjects.iter().any(|s| s == "rust_type_reach")));
     assert!(facts.indirect_calls.is_none());
+}
+
+#[test]
+fn disabled_code_index_does_not_report_an_unrequested_compiler_run_as_failed() {
+    let root = repository();
+    let mut prepared =
+        LanguagePrepared::prepare(&identity(root.to_str().unwrap()), Some(1 << 26), None, true)
+            .unwrap();
+    prepared.include_tests("").unwrap();
+    prepared.disable_rustc_facts();
+    let scanned = prepared.collect(None, true).unwrap();
+    let facts = scanned.reply.facts();
+    let written = facts.written_sites.as_ref().unwrap();
+    assert!(!written.complete);
+    assert_eq!(written.unavailable, Some(Unavailability::NotConfigured));
+    assert_eq!(
+        facts.coverage.scope_states.map(|s| s.windows),
+        Some(CollectionState::NotRequested)
+    );
+    assert!(facts.indirect_calls.is_none());
+    assert!(!facts
+        .coverage
+        .gaps
+        .iter()
+        .any(|gap| gap.subjects.iter().any(|s| s == "rust_type_reach")));
 }

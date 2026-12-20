@@ -707,9 +707,8 @@
           "members": [
             "element_ids",
             "relation_ids",
-            "resolved_targets_by_relation",
-            "location_ids_by_ref",
-            "max_file_id"
+            "resolved_target",
+            "matches_call"
           ]
         },
         {

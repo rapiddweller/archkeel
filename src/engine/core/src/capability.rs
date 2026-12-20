@@ -93,16 +93,16 @@ impl Capability {
         }
     }
 
-    /// Refuse unsupported intent or return the declarations that need compiler evidence.
+    /// Refuse unsupported intent independently of the selected evidence.
     ///
     /// A rule over a source that lies outside `namespace` is no concern of this collector: a system of several
     /// profiles holds a rule for each of its parts, and the Python part's `forbidden_construct` must not refuse the
     /// TypeScript part. An empty namespace concerns every rule.
-    pub(crate) fn requirements(
+    pub(crate) fn validate_support(
         profile: Language,
         contracts: &[&Contract],
         namespace: &str,
-    ) -> Result<Vec<String>, String> {
+    ) -> Result<(), String> {
         let limits = Self::contract_limits(profile);
         let uml = || {
             contracts
@@ -110,7 +110,6 @@ impl Capability {
                 .filter_map(|contract| contract.declarations().as_ref()?.uml().as_ref())
         };
         let mut unsupported = Vec::new();
-        let mut compiler = Vec::new();
         let defaults: Vec<_> = contracts
             .iter()
             .filter_map(|c| c.default_conformity())
@@ -127,7 +126,6 @@ impl Capability {
                 {
                     unsupported.push(rule_label(rule));
                 }
-                RuleSupport::CompilerFactsRequired => compiler.push(rule_label(rule)),
                 _ => {}
             }
         }
@@ -160,11 +158,7 @@ impl Capability {
                 ));
             }
         }
-        if limits.contains(&ContractLimit::UmlImportsRequireCompilerFacts) && uml_has_imports(uml())
-        {
-            compiler.push("UML import relationships".to_owned());
-        }
-        Ok(compiler)
+        Ok(())
     }
 }
 
@@ -236,20 +230,6 @@ fn symbol_ports(contracts: &[&Contract], namespace: &str) -> Vec<String> {
         }
     }
     found
-}
-
-fn uml_has_imports<'a>(mut targets: impl Iterator<Item = &'a Target>) -> bool {
-    targets.any(|target| {
-        target
-            .relationships()
-            .iter()
-            .any(|edge| *edge.kind() == RelationshipKind::Imports)
-            || target.scopes().iter().any(|scope| {
-                scope
-                    .relationship_kinds()
-                    .contains(&RelationshipKind::Imports)
-            })
-    })
 }
 
 fn uml_has_symbols<'a>(mut targets: impl Iterator<Item = &'a Target>) -> bool {

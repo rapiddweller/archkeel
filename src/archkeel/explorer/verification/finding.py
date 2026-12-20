@@ -9,7 +9,6 @@ same Core finding evidence and snapshot links.
 
 from __future__ import annotations
 
-import json
 import sqlite3
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -110,13 +109,6 @@ class VerdictRows:
     rules: tuple[Mapping[str, object], ...] = ()
     presentation: Mapping[str, object] | None = None
     access_conformance: tuple[Mapping[str, object], ...] = ()
-
-
-_ORIGIN_BASIS: Mapping[str, Basis] = {
-    "observed": Basis.PROVEN,
-    "declared": Basis.DECLARED,
-    "unspecified": Basis.UNKNOWN,
-}
 
 
 def _element(
@@ -245,34 +237,6 @@ def canonical_finding_fields(finding: Mapping[str, object]) -> dict[str, object]
     return normalized
 
 
-def finding_subject(finding: Mapping[str, object]) -> str:
-    """Display subject of one canonical finding: `source` or `source -> target`."""
-    source = str(finding.get("source", ""))
-    target = finding.get("target")
-    return source if target is None else f"{source} -> {target}"
-
-
-def finding_at(finding: Mapping[str, object]) -> str | None:
-    """First published `path:line` site of one canonical finding, or `None` when none exists."""
-    locations = finding.get("locations")
-    if not isinstance(locations, list):
-        return None
-    for place in locations:
-        if isinstance(place, Mapping):
-            path = place.get("path")
-            line = place.get("line")
-            if isinstance(path, str) and type(line) is int:
-                return f"{path}:{line}"
-    return None
-
-
-def finding_basis(origin: object) -> Basis:
-    """Map the canonical `origin` word to the summary `basis` enum."""
-    if isinstance(origin, str):
-        return _ORIGIN_BASIS.get(origin, Basis.UNKNOWN)
-    return Basis.UNKNOWN
-
-
 def finding_components(finding: Mapping[str, object], extra: Iterable[str] = ()) -> tuple[str, ...]:
     """All component ids involved in one finding (source, target, owning, cycle participants)."""
     found: set[str] = set()
@@ -361,64 +325,6 @@ def unknown_row_body(unknown: Unknown) -> Row:
         if unknown.holds_truncated:
             body |= {"holds_total": unknown.holds_total, "holds_truncated": True}
     return body
-
-
-def unknown_rule_row(entry: Mapping[str, object], budget: int) -> Unknown:
-    """Build one `Unknown` row from a canonical `frame["verification"]["unknown"]` entry."""
-    rule = str(entry.get("rule", ""))
-    why = entry.get("why")
-    why_text = why if isinstance(why, str) else None
-    missing = entry.get("missing")
-    missing_text = missing if isinstance(missing, str) else None
-    guidance = entry.get("guidance")
-    guidance_text = guidance if isinstance(guidance, str) else None
-    rationale = entry.get("rationale")
-    rationale_text = rationale if isinstance(rationale, str) else None
-    holds, holds_total, holds_truncated = bound_holds(entry.get("holds"), budget)
-    first_hold_reason = next(
-        (
-            reason
-            for hold in holds
-            if isinstance(hold, Mapping)
-            and isinstance(reason := hold.get("reason"), str)
-            and reason
-        ),
-        None,
-    )
-    reason = missing_text or first_hold_reason or why_text or "rule undecided"
-    return Unknown(
-        kind="rule_unknown",
-        subject=rule,
-        reason=reason,
-        at=None,
-        action=guidance_text,
-        rule=rule,
-        why=why_text,
-        missing=missing_text,
-        holds=holds,
-        holds_total=holds_total,
-        holds_truncated=holds_truncated,
-        guidance=guidance_text,
-        rationale=rationale_text,
-    )
-
-
-def bound_holds(holds: object, budget: int) -> tuple[tuple[object, ...], int, bool]:
-    """Keep rule holds whole when within `budget` bytes, else cap to preserve response bounds."""
-    if not isinstance(holds, list):
-        return (), 0, False
-    total = len(holds)
-    if not total:
-        return (), 0, False
-    if len(json.dumps(holds).encode()) <= budget:
-        return tuple(holds), total, False
-    kept: list[object] = []
-    for item in holds:
-        candidate = [*kept, item]
-        if kept and len(json.dumps(candidate).encode()) > budget:
-            break
-        kept.append(item)
-    return tuple(kept), total, len(kept) < total
 
 
 _HEX = frozenset("0123456789abcdef")

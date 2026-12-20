@@ -36,8 +36,8 @@ const OPTIONAL: [&str; 13] = [
 const REMOVED: [(&str, &str, &str); 2] = [
     (
         "rust_type_reach",
-        "AD-3426: the rules of the contract derive the need for compiler facts and the operator allows \
-         the build with ARCHKEEL_ALLOW_BUILD=1; delete the key",
+        "AD-3426 and AD-4406: the analysis selects compiler facts. Only the operator can allow \
+         the build with ARCHKEEL_ALLOW_BUILD=1. Delete the key",
         "",
     ),
     (

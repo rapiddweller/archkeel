@@ -54,10 +54,6 @@ def _lease(path: Path) -> Path:
     return _root(path) / f".lease-{digest[0]:02x}"
 
 
-def _lock_path(path: Path) -> Path:
-    return _root(path) / ".builder"
-
-
 @contextmanager
 def _lock(path: Path, *, exclusive: bool, timeout: float = 0) -> Iterator[None]:
     path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
@@ -79,13 +75,6 @@ def _lock(path: Path, *, exclusive: bool, timeout: float = 0) -> Iterator[None]:
 def snapshot_lease(path: Path) -> Iterator[None]:
     """Keep a snapshot from eviction while a connection or session holds it open."""
     with _lock(_lease(path), exclusive=False):
-        yield
-
-
-@contextmanager
-def repository_writer(path: Path) -> Iterator[None]:
-    """Serialize snapshot writers for one repository without blocking readers."""
-    with _lock(_lock_path(path), exclusive=True, timeout=60):
         yield
 
 

@@ -52,22 +52,26 @@
     },
     {
       "component": "shell-source",
-      "rationale": "Use the indexed source and call evidence; architect approved shell components, December 2026.",
+      "rationale": "Read indexed calls, definitions, graph data and binding changes through Source. The architect approved these operations in December 2026.",
       "decided_by": "agent",
       "through": [
+        "inspection.binding_changes",
         "inspection.check_index_coverage",
         "inspection.compare",
         "inspection.continued_definitions",
         "inspection.dependency_impact",
+        "inspection.graph_schema",
         "inspection.inventory",
         "inspection.open_regular",
         "inspection.paths",
         "inspection.prepare_impact",
+        "inspection.query_graph",
+        "inspection.read_calls",
+        "inspection.read_definitions",
         "inspection.search_code"
       ],
-      "types": ["ChangedLines", "DependencyImpact", "FileChange", "ImpactSnapshot", "SourcePath"],
-      "uses": [{"type": "ImpactMode", "members": ["BRANCH", "DEPENDENCY", "LOCAL", "MR", "VERSION"]}],
-      "constants": ["ALL_ELEMENTS_CTE", "ALL_RELATIONS_CTE", "ALL_REL_EVIDENCE_CTE"]
+      "types": ["CallQuery", "ChangedLines", "DefinitionQuery", "DependencyImpact", "FileChange", "GraphQuery", "ImpactSnapshot", "SourcePath"],
+      "uses": [{"type": "ImpactMode", "members": ["BRANCH", "DEPENDENCY", "LOCAL", "MR", "VERSION"]}]
     }
   ]
 }

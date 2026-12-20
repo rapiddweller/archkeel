@@ -84,6 +84,12 @@
       "values": ["CALL", "SOURCE_CALL", "IMPORT_SITE", "INFERRED_RECEIVER", "INTERFACE", "IMPORT", "REQUIRES"]
     },
     {
+      "kind": "enumeration",
+      "name": "RelationResolution",
+      "binding": "archkeel.exchange.store_schema:RelationResolution",
+      "values": ["RESOLVED", "PARTIALLY_RESOLVED", "UNRESOLVED", "UNKNOWN", "DECIDED", "LOCAL", "EXTERNAL", "BUILTIN", "CANDIDATE", "DECLARED", "SOURCE_CANDIDATE"]
+    },
+    {
       "kind": "record",
       "name": "CollectionGap",
       "binding": "archkeel.exchange.core_evidence:CollectionGap",

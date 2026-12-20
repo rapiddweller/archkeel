@@ -15,6 +15,15 @@ use code_store_fixture::{
     build_code_delta_fixture, build_code_delta_fixture_with_inferred_receiver,
 };
 
+fn base_call(index: &mut BaseIndex, key: &str, target: &str) {
+    index.insert_test_call(
+        key,
+        "definition:TSDEF-1111111111111111",
+        target,
+        "EVD-8888888888888888",
+    );
+}
+
 fn part<'a>(
     facts: &'a archkeel_facts::envelope::Facts,
     explorer: &'a crate::explorer::ExplorerPart,
@@ -236,25 +245,22 @@ fn code_delta_keeps_all_location_references_local() {
         "e".repeat(64),
     );
 
-    let base_index = BaseIndex {
-        element_ids: BTreeSet::from([
-            "module:app.main".to_owned(),
-            "module:app.dep".to_owned(),
-            "definition:TSDEF-1111111111111111".to_owned(),
-            "definition:TSDEF-2222222222222222".to_owned(),
-        ]),
-        relation_ids: BTreeSet::from([
-            "relation:call:TSCALL-1111111111111111".to_owned(),
-            "relation:call:TSCALL-2222222222222222".to_owned(),
-            "relation:import_site:IMP-1111111111111111".to_owned(),
-        ]),
-        resolved_targets_by_relation: BTreeMap::from([(
-            "relation:call:TSCALL-2222222222222222".to_owned(),
-            "definition:TSDEF-2222222222222222".to_owned(),
-        )]),
-        location_ids_by_ref: BTreeMap::from([("EVD-4444444444444444".to_owned(), 1)]),
-        max_file_id: 2,
-    };
+    let mut base_index = BaseIndex::default();
+    base_index.element_ids.extend([
+        "module:app.main".into(),
+        "module:app.dep".into(),
+        "definition:TSDEF-1111111111111111".into(),
+        "definition:TSDEF-2222222222222222".into(),
+    ]);
+    base_index.relation_ids.extend([
+        "relation:call:TSCALL-1111111111111111".into(),
+        "relation:import_site:IMP-1111111111111111".into(),
+    ]);
+    base_call(
+        &mut base_index,
+        "relation:call:TSCALL-2222222222222222",
+        "definition:TSDEF-2222222222222222",
+    );
 
     let ctx = CodeStoreContext {
         file_digests: &file_digests,
@@ -297,15 +303,11 @@ fn navigation_target_survives_without_a_caller_definition() {
         .pop()
         .unwrap();
     let key = "relation:call:TSCALL-1111111111111111";
-    let base_index = BaseIndex {
-        element_ids: BTreeSet::from(["definition:TSDEF-1111111111111111".into()]),
-        relation_ids: BTreeSet::from([key.to_owned()]),
-        resolved_targets_by_relation: BTreeMap::from([(
-            key.to_owned(),
-            "definition:TSDEF-2222222222222222".to_owned(),
-        )]),
-        ..BaseIndex::default()
-    };
+    let mut base_index = BaseIndex::default();
+    base_index
+        .element_ids
+        .insert("definition:TSDEF-1111111111111111".into());
+    base_call(&mut base_index, key, "definition:TSDEF-2222222222222222");
     let tables = prepare_code_store(
         &[part(&facts, &explorer)],
         &CodeStoreContext {
@@ -345,9 +347,7 @@ fn check_open_call(base: Option<&str>, candidate: &str) {
     let mut index = BaseIndex::default();
     index.relation_ids.insert(key.into());
     if let Some(target) = base {
-        index
-            .resolved_targets_by_relation
-            .insert(key.into(), target.into());
+        base_call(&mut index, key, target);
     }
     let (facts, mut explorer) = build_code_delta_fixture();
     explorer.calls.as_mut().unwrap()[0].reason = Some("declaration outside selected inputs".into());

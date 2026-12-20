@@ -50,7 +50,7 @@ const REMOVED: [(Kind, &str, &str); 6] = [
     (
         Kind::PremiseName,
         "rust_type_reach",
-        "the rules of the contract derive the need for compiler facts and the operator allows the build; delete the declaration",
+        "delete the declaration. The requested analysis selects compiler facts. Only the operator can allow a build (AD-4406)",
     ),
 ];
 

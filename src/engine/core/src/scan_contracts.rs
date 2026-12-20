@@ -148,8 +148,7 @@ pub(crate) fn load_authoritative_tree(
     }
 }
 
-/// Check capability requirements for one prepared collector against the validated contract tree
-/// and bind compiler requirements before collection.
+/// Validate rule support without selecting evidence by rule.
 pub(crate) fn bind_part_capabilities(
     collector: &mut LanguagePrepared,
     usable: &Usable,
@@ -157,13 +156,12 @@ pub(crate) fn bind_part_capabilities(
     let intent = usable.collection_intent();
     #[cfg(test)]
     CAPABILITY_DECISIONS.with(|count| count.set(count.get() + 1));
-    let requirements = crate::capability::Capability::requirements(
+    crate::capability::Capability::validate_support(
         collector.language,
         &intent,
         collector.namespace(),
     )
     .map_err(Error::contract)?;
-    collector.bind_contract(&requirements);
     // Forward `scan.exclude` out-of-band so Option B keeps the frozen 10.0.0 request schema intact.
     collector.set_excluded(usable.node_walk.excluded.clone());
     Ok(())

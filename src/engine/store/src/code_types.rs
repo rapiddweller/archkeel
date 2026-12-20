@@ -151,10 +151,85 @@ pub struct BaseIndex {
     pub element_ids: BTreeSet<String>,
     /// Relation IDs already present in Base `main.relation`.
     pub relation_ids: BTreeSet<String>,
-    /// Base relation ID to resolved target ID. A Code delta never changes Base evidence.
-    pub resolved_targets_by_relation: BTreeMap<String, String>,
-    /// Mapping from Base `location.ref_id` to `location.loc_id`.
-    pub location_ids_by_ref: BTreeMap<String, i64>,
-    /// Highest file number in Base.
-    pub max_file_id: i64,
+    /// Base calls indexed by the part-qualified relation key.
+    pub(crate) calls: BTreeMap<String, BaseCall>,
 }
+
+/// The stable part of a Base call. Numeric location IDs belong to one store only.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(crate) struct BaseCall {
+    /// Indexed caller or module.
+    pub(crate) source: String,
+    /// Indexed declaration.
+    pub(crate) target: Option<String>,
+    /// Status of the original evidence.
+    pub(crate) resolution: Option<crate::RelationResolution>,
+    /// Ordered evidence identities. An absent identity prevents reuse.
+    pub(crate) evidence: Vec<Option<String>>,
+    /// Additional evidence of a direct written call.
+    pub(crate) expression_proof: Option<String>,
+}
+
+impl BaseIndex {
+    /// The resolved endpoint against which Report checks for conflicting profiles.
+    pub fn resolved_target(&self, id: &str) -> Option<&str> {
+        let base = self.calls.get(id)?;
+        if base.resolution != Some(crate::RelationResolution::Resolved) {
+            return None;
+        }
+        base.target.as_deref()
+    }
+
+    /// Compare endpoints and stable evidence. A navigation link can confirm a written
+    /// call at the same site, but cannot supply the written proof.
+    pub fn matches_call<'a>(
+        &self,
+        id: &str,
+        source: &str,
+        target: &str,
+        resolution: crate::RelationResolution,
+        evidence: impl Iterator<Item = &'a str>,
+    ) -> bool {
+        use crate::RelationResolution::{Resolved, SourceCandidate};
+        let Some(base) = self.calls.get(id) else {
+            return false;
+        };
+        if base.source != source
+            || self.resolved_target(id) != Some(target)
+            || base.evidence.is_empty()
+            || base.evidence.iter().any(Option::is_none)
+        {
+            return false;
+        }
+        let mut ids = base.evidence.iter().filter_map(Option::as_deref);
+        match resolution {
+            Resolved => ids.eq(evidence),
+            SourceCandidate => base.expression_proof.as_deref().is_some_and(|proof| {
+                ids.next().into_iter().eq(evidence) && ids.any(|id| id == proof)
+            }),
+            _ => false,
+        }
+    }
+}
+
+#[cfg(feature = "test-support")]
+impl BaseIndex {
+    /// Build a resolved Base call for a Report projection fixture.
+    pub fn insert_test_call(&mut self, id: &str, source: &str, target: &str, evidence: &str) {
+        self.relation_ids.insert(id.into());
+        self.calls.insert(
+            id.into(),
+            BaseCall {
+                source: source.into(),
+                target: Some(target.into()),
+                resolution: Some(crate::RelationResolution::Resolved),
+                evidence: vec![Some(evidence.into())],
+                expression_proof: None,
+            },
+        );
+    }
+}
+
+#[cfg(test)]
+#[path = "../tests/unit/call_index_tests.rs"]
+mod tests;

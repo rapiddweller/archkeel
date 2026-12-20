@@ -24,6 +24,7 @@ schemars.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+archkeel-store = { path = "../store", features = ["test-support"] }
 archkeel-contract = { path = "../contract", features = ["test-support"] }
 archkeel-eval = { path = "../eval", features = ["test-support"] }
 archkeel-admission.workspace = true

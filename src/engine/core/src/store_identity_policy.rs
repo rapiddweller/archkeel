@@ -15,7 +15,6 @@ use archkeel_runner::{
 };
 use serde::Serialize;
 
-use crate::capability::Capability;
 use crate::contract::Usable;
 use crate::provenance;
 use crate::refusal::Error;
@@ -39,7 +38,6 @@ pub(super) struct NormalizedPartPolicy {
     pub(super) part_id: String,
     pub(super) part_dir: String,
     pub(super) policy: PartPolicy,
-    pub(super) compiler_facts_needed: bool,
 }
 
 #[derive(Serialize)]
@@ -112,7 +110,6 @@ pub(super) fn compute_discovery_inputs<'a>(
             part_dir: part_id.clone(),
             part_id,
             policy,
-            compiler_facts_needed: false,
         })
         .collect();
     parts.sort_by(|a, b| {
@@ -284,23 +281,13 @@ fn normalized_limit_globs(usable: &Usable) -> Vec<(Vec<String>, Vec<String>)> {
     globs
 }
 
-fn compiler_facts_needed(collector: &LanguagePrepared, usable: &Usable) -> Result<bool, Error> {
-    let intent = usable.collection_intent();
-    let reqs = Capability::requirements(collector.language, &intent, collector.namespace())
-        .map_err(Error::contract)?;
-    Ok(!reqs.is_empty())
-}
-
 fn resolve_system_policies(
     directories: &ContractDirectories,
     inventory: &SourceInventory,
     auth: &AuthoritativeTree,
 ) -> Result<Vec<NormalizedPartPolicy>, Error> {
     let AuthoritativeTree {
-        usable,
-        root_bytes,
-        parts,
-        ..
+        root_bytes, parts, ..
     } = auth;
     if parts.is_empty() {
         return Err(Error::contract(
@@ -327,12 +314,10 @@ fn resolve_system_policies(
             index == 0,
             None,
         ))?;
-        let needed = compiler_facts_needed(&collector, usable)?;
         out.push(NormalizedPartPolicy {
             part_id: part.id.clone(),
             part_dir: part.dir.clone(),
             policy: collector.policy(),
-            compiler_facts_needed: needed,
         });
     }
     out.sort_by(|a, b| {
@@ -389,12 +374,10 @@ fn resolve_single_policy(
             }
         }
     };
-    let needed = compiler_facts_needed(&collector, &auth.usable)?;
     Ok(NormalizedPartPolicy {
         part_id: String::new(),
         part_dir: config_dir.to_owned(),
         policy: collector.policy(),
-        compiler_facts_needed: needed,
     })
 }
 

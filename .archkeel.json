@@ -730,7 +730,7 @@
       "provenance": ["docs/architecture/decisions/ad-3631-keep-compiler-upgrades-separate-from-code-queries.md"],
       "decided_by": "architect",
       "dependency": "antlr4",
-      "exact_sources": ["archkeel.explorer.code._cypher"]
+      "exact_sources": ["archkeel.explorer.source._cypher"]
     },
     {
       "kind": "external_dependency_scope",
@@ -739,7 +739,7 @@
       "provenance": ["docs/architecture/decisions/ad-3631-keep-compiler-upgrades-separate-from-code-queries.md"],
       "decided_by": "architect",
       "dependency": "antlr4_cypher",
-      "exact_sources": ["archkeel.explorer.code._cypher"]
+      "exact_sources": ["archkeel.explorer.source._cypher"]
     },
     {
       "kind": "external_dependency_scope",

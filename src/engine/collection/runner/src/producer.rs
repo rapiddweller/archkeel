@@ -82,12 +82,6 @@ impl Plan {
         self.typescript = TypeScript::Index(listing);
     }
 
-    pub(crate) fn bind(&mut self, requirements: &[String]) {
-        if let Some(plan) = &mut self.rust {
-            plan.bind(requirements);
-        }
-    }
-
     pub(crate) fn disable_rustc_facts(&mut self) {
         if let Some(plan) = &mut self.rust {
             plan.disable_rustc_facts();

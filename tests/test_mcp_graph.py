@@ -13,9 +13,21 @@ from pathlib import Path
 import pytest
 from mcp_support import PYTHON_LOGIC, client_for, python_project
 
-from archkeel.explorer.code.graph import graph_schema, query_graph
+from archkeel.exchange.store_schema import RelationResolution
 from archkeel.explorer.records.locations import location_reference
+from archkeel.explorer.source._cypher import GraphBudgetExceeded
+from archkeel.explorer.source.call_evidence import (
+    CallQuery,
+    DefinitionQuery,
+    read_calls,
+    read_definitions,
+)
 from archkeel.explorer.source.compare import compare
+from archkeel.explorer.source.graph import (
+    GraphQuery,
+    graph_schema,
+    query_graph,
+)
 
 pytest.importorskip("antlr4_cypher")
 
@@ -149,20 +161,21 @@ def test_compiler_binding_evidence_and_aggregate(graph: sqlite3.Connection) -> N
         "MATCH (a)-[r:CALLS]->(b:Method) WHERE b.name = $target "
         "RETURN a.name, b.qualified_name, r.resolution, r.binding, r.line, r.evidence LIMIT 1"
     )
-    (row,) = query_graph(graph, query, {"target": "parse_integer"})["items"]
+    (row,) = query_graph(graph, GraphQuery(query, {"target": "parse_integer"}))["items"]
     assert row["a.name"] == "helper" and row["b.qualified_name"] == "lib.parse_integer"
     assert row["r.resolution"] == "source_candidate"
     assert row["r.binding"] == {"kind": "compiler_signature"}
     assert row["r.line"] == 2
     assert row["r.evidence"][0]["part"] == "demo" and row["r.evidence"][0]["reference"]
-    assert query_graph(graph, query, {"target": "' OR 1=1 --"})["items"] == []
+    assert query_graph(graph, GraphQuery(query, {"target": "' OR 1=1 --"}))["items"] == []
     assert query_graph(
         graph,
-        "MATCH (a)-[r:CALLS]->(b) "
-        "RETURN b.name, count(DISTINCT a) AS callers, count(*) AS sites, "
-        "min(r.line) AS first, max(r.line) AS last, sum(r.line) AS total "
-        "ORDER BY callers DESC LIMIT 1",
-        {},
+        GraphQuery(
+            "MATCH (a)-[r:CALLS]->(b) "
+            "RETURN b.name, count(DISTINCT a) AS callers, count(*) AS sites, "
+            "min(r.line) AS first, max(r.line) AS last, sum(r.line) AS total "
+            "ORDER BY callers DESC LIMIT 1"
+        ),
     )["items"] == [
         {"b.name": "helper", "callers": 2, "sites": 2, "first": 1, "last": 3, "total": 4}
     ]
@@ -183,50 +196,94 @@ def test_call_evidence_uses_only_the_owning_store(graph: sqlite3.Connection) -> 
     )
     (row,) = query_graph(
         graph,
-        "MATCH (a)-[r:CALLS]->(b) WHERE r.id=$id RETURN r.evidence",
-        {"id": key},
+        GraphQuery("MATCH (a)-[r:CALLS]->(b) WHERE r.id=$id RETURN r.evidence", {"id": key}),
     )["items"]
     assert row["r.evidence"] == [{"path": "extra.ts", "line": 19, "reference": ref, "part": "demo"}]
+    matches = read_calls(graph, CallQuery("INTEGER"))["items"]
+    assert [(hit["path"], hit["line"]) for hit in matches] == [("extra.ts", 19), ("lib.ts", 2)]
+    assert matches[0]["id"] == key and matches[0]["reference"] == ref
+
+
+def test_call_target_survives_without_a_caller(graph: sqlite3.Connection) -> None:
+    graph.execute("UPDATE relation SET source='module:lib' WHERE fact_id='0'")
+    hit, other = read_calls(graph, CallQuery("helper", "lib.ts"))["items"]
+    assert hit["line"] == 1 and hit["caller"] is None
+    assert hit["callee"] == 'definition@["demo","helper"]'
+    assert hit["resolution"] is RelationResolution.SOURCE_CANDIDATE
+    assert other["line"] == 3 and other["caller"] == 'definition@["demo","parse_integer"]'
+    assert read_calls(graph, CallQuery("helper", "other.ts")) == {"items": [], "truncated": False}
+
+
+def test_unknown_test_status_stays_unknown(graph: sqlite3.Connection) -> None:
+    graph.execute("UPDATE element SET is_test=NULL WHERE name='lib.parse_integer'")
+    page = read_definitions(graph, DefinitionQuery("PARSE", "lib.ts"))
+    assert [(item["line"], item["is_test"]) for item in page["items"]] == [(1, True), (3, None)]
+    tests = read_definitions(graph, DefinitionQuery("parse", tests_only=True))
+    assert tests == {"items": [page["items"][0]], "truncated": False}
+
+
+def test_call_budget_needs_one_more_match_to_mark_truncation(graph: sqlite3.Connection) -> None:
+    graph.executemany(
+        "INSERT INTO relation(id,source,kind,body) VALUES (?, 'module:lib', 'call', ?)",
+        ((f"site:{n:04d}", '{"expression":"pending"}') for n in range(1000)),
+    )
+    query = CallQuery("pending")
+    page = read_calls(graph, query)
+    assert len(page["items"]) == 1000 and not page["truncated"]
+    assert page["items"][0]["reference"] is None
+    graph.execute(
+        "INSERT INTO relation(id,source,kind,body) VALUES ('site:1000', 'module:lib', 'call', ?)",
+        ('{"expression":"pending"}',),
+    )
+    assert read_calls(graph, query) == {"items": page["items"], "truncated": True}
 
 
 def test_bounded_trails_direction_and_join(graph: sqlite3.Connection) -> None:
     assert query_graph(
         graph,
-        "MATCH (t:Test)-[:CALLS*1..5]->(f) WHERE f.name='parse_integer' "
-        "RETURN DISTINCT t.name, t.path",
-        {},
+        GraphQuery(
+            "MATCH (t:Test)-[:CALLS*1..5]->(f) WHERE f.name='parse_integer' "
+            "RETURN DISTINCT t.name, t.path"
+        ),
     )["items"] == [{"t.name": "test_parse", "t.path": "lib.ts"}]
     assert query_graph(
         graph,
-        "MATCH (a:Method)<-[:CALLS]-(h)<-[:CALLS]-(t:Test) "
-        "WHERE NOT (a.name = 'helper' OR t.part IS NULL) "
-        "RETURN DISTINCT a.name, h.name, t.is_test",
-        {},
+        GraphQuery(
+            "MATCH (a:Method)<-[:CALLS]-(h)<-[:CALLS]-(t:Test) "
+            "WHERE NOT (a.name = 'helper' OR t.part IS NULL) "
+            "RETURN DISTINCT a.name, h.name, t.is_test"
+        ),
     )["items"] == [{"a.name": "parse_integer", "h.name": "helper", "t.is_test": True}]
     assert query_graph(
         graph,
-        "MATCH (a:Test)-[:CALLS]-(b), (b)-[:CALLS]->(m:Method) "
-        "WHERE a.name STARTS WITH 'test' AND b.name CONTAINS 'elp' "
-        "RETURN count(m) AS paths",
-        {},
+        GraphQuery(
+            "MATCH (a:Test)-[:CALLS]-(b), (b)-[:CALLS]->(m:Method) "
+            "WHERE a.name STARTS WITH 'test' AND b.name CONTAINS 'elp' "
+            "RETURN count(m) AS paths"
+        ),
     )["items"] == [{"paths": 2}]
-    assert query_graph(graph, "MATCH (a:Test)-[:CALLS*5..9]->(b) RETURN b.name", {})["items"] == []
+    assert (
+        query_graph(graph, GraphQuery("MATCH (a:Test)-[:CALLS*5..9]->(b) RETURN b.name"))["items"]
+        == []
+    )
 
 
 def test_file_inventory_and_gaps(graph: sqlite3.Connection) -> None:
     assert "HAS_GAP" in graph_schema()["relationships"]
     assert query_graph(
         graph,
-        "MATCH (a:File)-[:HAS_GAP]->(g:Gap) WHERE a.path ENDS WITH '.ts' "
-        "RETURN a.status,g.line,g.reason,g.evidence",
-        {},
+        GraphQuery(
+            "MATCH (a:File)-[:HAS_GAP]->(g:Gap) WHERE a.path ENDS WITH '.ts' "
+            "RETURN a.status,g.line,g.reason,g.evidence"
+        ),
     )["items"] == [
         {"a.status": "partial", "g.line": 4, "g.reason": "dynamic", "g.evidence": "other"}
     ]
     assert query_graph(
         graph,
-        "MATCH (a:File)-[:DEFINES]->(f:Definition) WHERE f.is_test=true RETURN f.name, a.tests",
-        {},
+        GraphQuery(
+            "MATCH (a:File)-[:DEFINES]->(f:Definition) WHERE f.is_test=true RETURN f.name, a.tests"
+        ),
     )["items"] == [{"f.name": "test_parse", "a.tests": 1}]
 
 
@@ -250,27 +307,34 @@ def test_file_inventory_and_gaps(graph: sqlite3.Connection) -> None:
 )
 def test_query_rejects_unsupported_and_unsafe_input(graph: sqlite3.Connection, query: str) -> None:
     with pytest.raises(ValueError):
-        query_graph(graph, query, {})
-    assert query_graph(graph, "MATCH (d:Definition) RETURN count(*) AS total", {})["items"] == [
-        {"total": 4}
-    ]
+        query_graph(graph, GraphQuery(query))
+    assert query_graph(graph, GraphQuery("MATCH (d:Definition) RETURN count(*) AS total"))[
+        "items"
+    ] == [{"total": 4}]
 
 
 def test_query_budget_keeps_the_connection_usable(graph: sqlite3.Connection) -> None:
-    result = query_graph(graph, "MATCH (a),(b),(c),(d),(e) RETURN a.id,b.id,c.id,d.id,e.id", {})
+    result = query_graph(
+        graph, GraphQuery("MATCH (a),(b),(c),(d),(e) RETURN a.id,b.id,c.id,d.id,e.id")
+    )
     assert result["truncated"] and len(result["items"]) == 1000
-    with pytest.raises(ValueError, match="work budget"):
+    with pytest.raises(GraphBudgetExceeded, match="work budget"):
         query_graph(
-            graph, "MATCH (a),(b),(c),(d),(e),(f),(g),(h),(i),(j),(k),(l) RETURN count(*)", {}
+            graph,
+            GraphQuery("MATCH (a),(b),(c),(d),(e),(f),(g),(h),(i),(j),(k),(l) RETURN count(*)"),
         )
-    assert query_graph(graph, "MATCH (n:Module) RETURN n.name", {})["items"] == [{"n.name": "lib"}]
+    assert query_graph(graph, GraphQuery("MATCH (n:Module) RETURN n.name"))["items"] == [
+        {"n.name": "lib"}
+    ]
 
 
 def test_oversized_graph_cell_does_not_imply_absence(graph: sqlite3.Connection) -> None:
     graph.execute("UPDATE code.code_file SET reason=?", ("é" * (2**21 + 1),))
-    result = query_graph(graph, "MATCH (f:File) RETURN f.reason", {})
+    result = query_graph(graph, GraphQuery("MATCH (f:File) RETURN f.reason"))
     assert result == {"items": [], "truncated": True, "reason": "graph_byte_budget"}
-    assert query_graph(graph, "MATCH (f:File) RETURN f.path", {})["items"] == [{"f.path": "lib.ts"}]
+    assert query_graph(graph, GraphQuery("MATCH (f:File) RETURN f.path"))["items"] == [
+        {"f.path": "lib.ts"}
+    ]
 
 
 def test_reused_file_binding_selects_the_same_relationships(graph: sqlite3.Connection) -> None:
@@ -281,11 +345,11 @@ def test_reused_file_binding_selects_the_same_relationships(graph: sqlite3.Conne
         "(f)-[:CONTAINS]->(d:Definition)",
     ):
         query = f"MATCH (f:File) MATCH {pattern} RETURN d.name"
-        assert query_graph(graph, query, {})["items"] == [
+        assert query_graph(graph, GraphQuery(query))["items"] == [
             {"d.name": name} for name in ("helper", "other", "parse_integer", "test_parse")
         ]
     gaps = "MATCH (f:File) MATCH (g:Gap)<-[:HAS_GAP]-(f) RETURN g.reason"
-    assert query_graph(graph, gaps, {})["items"] == [{"g.reason": "dynamic"}]
+    assert query_graph(graph, GraphQuery(gaps))["items"] == [{"g.reason": "dynamic"}]
 
 
 def test_file_graph_and_run_identity_over_stdio(tmp_path: Path, release_core: Path) -> None:

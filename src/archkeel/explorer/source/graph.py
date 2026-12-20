@@ -10,11 +10,24 @@ import json
 import math
 import sqlite3
 import time
+from collections.abc import Mapping
 from dataclasses import dataclass, field
+from typing import Literal, NotRequired, TypeAlias, TypedDict
 
-from ..records.locations import Row
-from ..source.call_evidence import ALL_ELEMENTS_CTE, ALL_REL_EVIDENCE_CTE, ALL_RELATIONS_CTE
-from ._cypher import Edge, Label, Node, Read, Relationship, Rule, Term
+from ._cypher import (
+    MAX_CHARACTERS,
+    MAX_HOPS,
+    Edge,
+    GraphBudgetExceeded,
+    Label,
+    Node,
+    Read,
+    Relationship,
+    Rule,
+    Term,
+    parse,
+)
+from .call_evidence import ALL_ELEMENTS_CTE, ALL_REL_EVIDENCE_CTE, ALL_RELATIONS_CTE
 
 _MAX_ROWS = 1000
 _DEFINITION = "id GLOB 'definition[:@]*'"
@@ -95,7 +108,44 @@ _GAP_COLUMNS = ("id", "kind")
 _JSON = ("binding", "evidence")
 
 
-def graph_schema() -> Row:
+_Scalar: TypeAlias = str | int | float | bool | None
+_Value: TypeAlias = _Scalar | list["_Value"] | dict[str, "_Value"]
+
+
+@dataclass(frozen=True, slots=True)
+class GraphQuery:
+    """A read-only pattern with scalar bindings for its named parameters."""
+
+    pattern: str
+    parameters: Mapping[str, _Scalar] = field(default_factory=dict)
+
+
+class GraphPage(TypedDict):
+    """The pattern defines each row's columns. A budget can cut a page short."""
+
+    items: list[dict[str, _Value]]
+    truncated: bool
+    reason: NotRequired[Literal["graph_byte_budget"]]
+
+
+class _Limits(TypedDict):
+    hops: int
+    rows: int
+    characters: int
+
+
+class GraphSchema(TypedDict):
+    """The read language, its supported properties and its bounds."""
+
+    labels: list[str]
+    relationships: list[str]
+    properties: dict[str, list[str]]
+    aggregates: list[str]
+    limits: _Limits
+    notes: list[str]
+
+
+def graph_schema() -> GraphSchema:
     """Describe the query vocabulary independently of the current data population."""
     return {
         "labels": [label.value for label in Label if label],
@@ -107,7 +157,7 @@ def graph_schema() -> Row:
             Label.GAP: [*_GAP_COLUMNS, *_GAPS],
         },
         "aggregates": list(_AGGREGATES),
-        "limits": {"hops": 10, "rows": _MAX_ROWS, "characters": 4096},
+        "limits": {"hops": MAX_HOPS, "rows": _MAX_ROWS, "characters": MAX_CHARACTERS},
         "notes": [
             "Use explicit File and Gap labels. Unlabelled nodes select Explorer elements.",
             "Only linked edges match. CALLS includes static candidates and connectors. "
@@ -200,11 +250,11 @@ def _edges(kind: Relationship, from_file: bool) -> str:
 
 
 @dataclass
-class _Query:
+class _Compiler:
     """Only trusted graph fields and generated aliases contribute SQL identifiers."""
 
-    parameters: Row
-    values: list[object] = field(default_factory=list)
+    parameters: Mapping[str, _Scalar]
+    values: list[_Scalar] = field(default_factory=list)
     sources: list[str] = field(default_factory=list)
     conditions: list[str] = field(default_factory=list)
     bindings: dict[str, tuple[str, Label | None]] = field(default_factory=dict)
@@ -388,16 +438,10 @@ class _Query:
         return sql + " ORDER BY " + ",".join(order) + f" LIMIT {limit}"
 
 
-def query_graph(
-    db: sqlite3.Connection,
-    query: str,
-    parameters: Row,
-) -> Row:
+def query_graph(db: sqlite3.Connection, query: GraphQuery) -> GraphPage:
     """Run one read-only pattern with a bounded SQL work and response budget."""
-    from ._cypher import parse
-
-    read = parse(query)
-    compiler = _Query(parameters)
+    read = parse(query.pattern)
+    compiler = _Compiler(query.parameters)
     sql = compiler.compile(read)
     deadline = time.monotonic() + 2
     remaining = 50_000
@@ -407,7 +451,7 @@ def query_graph(
         remaining -= 1
         return int(remaining <= 0 or time.monotonic() >= deadline)
 
-    rows: list[Row] = []
+    rows: list[dict[str, _Value]] = []
     bytes_left = 4 << 20
     db.set_progress_handler(stop, 1000)
     try:
@@ -415,7 +459,7 @@ def query_graph(
             bytes_left -= sum(len(value.encode()) for value in raw if isinstance(value, str))
             if bytes_left < 0:
                 return {"items": rows, "truncated": True, "reason": "graph_byte_budget"}
-            item = {}
+            item: dict[str, _Value] = {}
             for (name, term), value in zip(read.columns.items(), raw, strict=True):
                 if term.kind is Rule.SYMBOL and term.text in compiler.bindings:
                     value = json.loads(value)
@@ -431,7 +475,7 @@ def query_graph(
             rows.append(item)
     except sqlite3.OperationalError as exc:
         if exc.sqlite_errorcode == sqlite3.SQLITE_INTERRUPT:
-            raise ValueError("graph query exceeded its work budget") from exc
+            raise GraphBudgetExceeded("graph query exceeded its work budget") from exc
         raise
     finally:
         db.set_progress_handler(None, 0)

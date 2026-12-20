@@ -5,7 +5,6 @@
 
 from __future__ import annotations
 
-import json
 import sqlite3
 from collections.abc import Iterator, Mapping
 from contextlib import ExitStack, contextmanager
@@ -21,7 +20,7 @@ from ..records.locations import Row
 from ..records.rows import record_object, row_iter
 from ..snapshot.core_explorer_identity import CONNECTORS
 from ..snapshot.store import SnapshotIdentity, open_code_store
-from ..source.call_evidence import ALL_RELATIONS_CTE
+from ..source.call_evidence import binding_changes
 from ..source.call_paths import ChangedLines, continued_definitions, paths
 from ..source.compare import compare
 from ..source.impact_dependency import DependencyImpact, SourcePath, dependency_impact
@@ -40,34 +39,6 @@ def _changed(changes: tuple[FileChange, ...], before: bool) -> Iterator[ChangedL
         ranges = change.before_ranges if before else change.after_ranges
         if name is not None and (ranges or change.status == _RENAMED):
             yield ChangedLines(name, ranges or ((1, 2**31 - 1),))
-
-
-def _bindings(db: sqlite3.Connection) -> dict[str, tuple[str, str]]:
-    """Compare only Core-measured deployments. Do not bind a deployment in the shell."""
-    return {
-        str(key): (str(target), json.dumps(json.loads(binding), sort_keys=True))
-        for key, target, binding in db.execute(
-            f"WITH {ALL_RELATIONS_CTE} "
-            "SELECT id, target, json_extract(body,'$.connector.binding') FROM all_rel "
-            "WHERE kind='call' AND target IS NOT NULL "
-            "AND json_type(body,'$.connector.binding')='object'"
-        )
-    }
-
-
-def _binding_changes(
-    before: sqlite3.Connection, after: sqlite3.Connection, changes: tuple[FileChange, ...]
-) -> tuple[dict[str, set[str]], dict[str, set[str]]]:
-    if not any(CONNECTORS in (c.before_path, c.after_path) for c in changes):
-        return {}, {}
-    left, right = _bindings(before), _bindings(after)
-    removed: dict[str, set[str]] = {}
-    added: dict[str, set[str]] = {}
-    for key, (target, _) in left.items() - right.items():
-        removed.setdefault(target, set()).add(key)
-    for key, (target, _) in right.items() - left.items():
-        added.setdefault(target, set()).add(key)
-    return removed, added
 
 
 def _origin(origins: Mapping[str, SourcePath], location: Row) -> Row:
@@ -427,7 +398,11 @@ class _CodeAnalysis:
                 raise ValueError("the file is not in this comparison")
             rows: list[Row] = []
             continued = continued_definitions(before_db, after_db, changes)
-            bindings = _binding_changes(before_db, after_db, changes)
+            bindings = (
+                binding_changes(before_db, after_db)
+                if any(CONNECTORS in (c.before_path, c.after_path) for c in changes)
+                else (None, None)
+            )
             for side, entry, extra, edges in zip(
                 (_BEFORE, "after"), (pair.before, pair.after), continued, bindings, strict=True
             ):

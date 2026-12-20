@@ -47,3 +47,17 @@ ambiguous navigation candidate supplies no target.
 The Code projection tests cover a missing caller and conflicting part IDs.
 The path tests cover a module with a location and no callable. The collector
 tests cover generic implementations, nested closures and compiler witnesses.
+
+## Preserve written evidence across profiles
+
+Store format 34 invalidates Code views that replaced direct written evidence
+with an analyzer candidate. Report asks Store to compare the part-qualified
+call ID, caller, target and ordered evidence. A candidate can corroborate an
+existing written call only at the same site with the original expression
+proof. The analyzer witness remains in Code. A missing caller, different
+endpoint or incomplete proof prevents this reuse. Numeric location IDs stay
+local to each store.
+
+Source owns the queries for calls, definitions, graph patterns and binding
+changes. Code supplies typed requests and pages the results. Only the Source
+parser imports the optional Cypher grammar and runtime.

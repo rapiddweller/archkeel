@@ -13,6 +13,13 @@ if TYPE_CHECKING:
     from antlr4 import ParserRuleContext  # type: ignore[import-untyped]
     from antlr4_cypher import CypherParser  # type: ignore[import-untyped]
 
+MAX_HOPS = 10
+MAX_CHARACTERS = 4096
+
+
+class GraphBudgetExceeded(ValueError):
+    """The graph request exceeded a parser or query execution limit."""
+
 
 class Label(StrEnum):
     ELEMENT = ""
@@ -177,8 +184,8 @@ def _edge(rel: CypherParser.RelationshipPatternContext) -> Edge:
         if name or len(values) != (2 if bounds.RANGE() else 1):
             raise ValueError("variable paths must be anonymous and bounded")
         lower, upper = values[0], values[-1]
-        if not 1 <= lower <= upper <= 10:
-            raise ValueError("path bounds must be between 1 and 10")
+        if not 1 <= lower <= upper <= MAX_HOPS:
+            raise ValueError(f"path bounds must be between 1 and {MAX_HOPS}")
     return Edge(
         name,
         Relationship(kinds[0].getText()) if kinds else Relationship.STATIC,
@@ -211,8 +218,8 @@ def parse(query: str) -> Read:
         ) -> None:
             raise ValueError(f"invalid Cypher syntax at {line}:{column + 1}")
 
-    if not 1 <= len(query) <= 4096:
-        raise ValueError("Cypher query length must be between 1 and 4096")
+    if not 1 <= len(query) <= MAX_CHARACTERS:
+        raise ValueError(f"Cypher query length must be between 1 and {MAX_CHARACTERS}")
     listener = _SyntaxErrors()
     lexer = CypherLexer(InputStream(query))
     lexer.removeErrorListeners()
@@ -226,7 +233,7 @@ def parse(query: str) -> Read:
         elif token.type in (lexer.RPAREN, lexer.RBRACK, lexer.RBRACE):
             depth -= 1
         if depth > 12 or len(tokens.tokens) > 512:
-            raise ValueError("Cypher query exceeds parsing budget")
+            raise GraphBudgetExceeded("Cypher query exceeds parsing budget")
     parser = CypherParser(tokens)
     parser.removeErrorListeners()
     parser.addErrorListener(listener)
@@ -255,7 +262,7 @@ def parse(query: str) -> Read:
             ]
             patterns.append(Pattern(_node(chain.nodePattern()), steps))
     if sum(1 + len(p.steps) for p in patterns) > 16:
-        raise ValueError("pattern exceeds graph query budget")
+        raise GraphBudgetExceeded("pattern exceeds graph query budget")
 
     body = stmt.returnSt().projectionBody()
     if body.skipSt() or body.projectionItems().MULT():

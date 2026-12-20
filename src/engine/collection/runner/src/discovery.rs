@@ -183,7 +183,7 @@ impl DiscoveryPlan {
         }
     }
 
-    /// Clear compiler-fact requirements and build permission for every project in this plan.
+    /// Disable compiler builds for every project in this plan.
     pub fn disable_rustc_facts(&mut self) {
         for project in &mut self.projects {
             project.prepared.disable_rustc_facts();

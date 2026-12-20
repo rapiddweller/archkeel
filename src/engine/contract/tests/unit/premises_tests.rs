@@ -83,11 +83,11 @@ fn an_unknown_name_and_a_repeated_name_refuse_the_contract() {
 
 #[test]
 fn the_removed_type_reach_premise_is_refused_by_name() {
-    // AD-3426: the contract derives the compiler need; no premise asks for it.
     let reach = STDLIB.replace("standard_library_unchanged", "rust_type_reach");
     let found = read(&contract("3.22.0", &reach)).err().unwrap_or_default();
     assert!(
         found.contains("the premise rust_type_reach was removed in 5.0 (AD-3426)")
+            && found.contains("AD-4406")
             && found.contains("delete the declaration"),
         "{found}"
     );

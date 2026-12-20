@@ -16,14 +16,10 @@
       "operations": [
         {"name": "canonical_finding_fields", "binding": "archkeel.explorer.verification.finding:canonical_finding_fields"},
         {"name": "dict_list", "binding": "archkeel.explorer.verification.finding:dict_list"},
-        {"name": "finding_at", "binding": "archkeel.explorer.verification.finding:finding_at"},
-        {"name": "finding_basis", "binding": "archkeel.explorer.verification.finding:finding_basis"},
         {"name": "finding_components", "binding": "archkeel.explorer.verification.finding:finding_components"},
-        {"name": "finding_subject", "binding": "archkeel.explorer.verification.finding:finding_subject"},
         {"name": "is_sha256_text", "binding": "archkeel.explorer.verification.finding:is_sha256_text"},
         {"name": "present_finding", "binding": "archkeel.explorer.verification.finding:present_finding"},
         {"name": "str_list", "binding": "archkeel.explorer.verification.finding:str_list"},
-        {"name": "unknown_rule_row", "binding": "archkeel.explorer.verification.finding:unknown_rule_row"},
         {"name": "with_source_references", "binding": "archkeel.explorer.verification.finding:with_source_references"},
         {"name": "finding_where", "binding": "archkeel.explorer.verification.verdict:finding_where"},
         {"name": "scoped_gaps", "binding": "archkeel.explorer.verification.results:scoped_gaps"}

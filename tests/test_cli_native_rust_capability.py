@@ -3,9 +3,8 @@
 # SPDX-License-Identifier: MIT
 """AD-2260 rules 5 and 14: a Rust door rule needs compiler facts.
 
-Facts that are not configured cannot check the rule: the contract load refuses it and names it.
-Facts that were configured and failed leave the rule UNKNOWN with the typed cause. A rule that
-reads no written site is not refused.
+Missing compiler facts hold rules that need written sites. The source scan can still prove
+the file layout (AD-4406).
 """
 
 from __future__ import annotations
@@ -108,6 +107,7 @@ def test_a_door_rule_without_the_permission_is_unknown_with_its_cause(
     code, document = outcome(root, "validate", allow_build=False)
     frame = document["frame"]
     assert (code, document["status"]) == (3, "UNKNOWN"), document
+    assert frame["rules"]["ASSIGNED"][1] == "PASS", frame["rules"]
     assert frame["rules"]["REQUIRES"][1] == "UNKNOWN", frame["rules"]
     reasons = [hold["reason"] for hold in frame["rule_holds"]["REQUIRES"]]
     assert any("operator_not_allowed" in why for why in reasons), reasons
@@ -152,6 +152,16 @@ def test_a_layout_only_rust_contract_without_facts_is_not_refused(
     assert "Rust door rules need compiler facts" not in json.dumps(document)
     assert document["frame"]["rules"]["ASSIGNED"][1] == "PASS", document["frame"]["explained"]
     assert code in (0, 3)
+
+    path = root / ".archkeel.json"
+    contract = json.loads(path.read_text())
+    contract["rules"].append(REQUIRES)
+    path.write_text(json.dumps(contract))
+    commit_tree(root)
+    changed = validate(root, allow_build=False)["frame"]
+    assert changed["rules"]["ASSIGNED"][1] == "PASS"
+    assert changed["rules"]["REQUIRES"][1] == "UNKNOWN"
+    assert changed["collection_gaps"] == document["frame"]["collection_gaps"]
 
 
 @pytest.mark.parametrize(

@@ -99,10 +99,10 @@ fn project_calls_delta(
                 return Err(format!("duplicate written call {key}"));
             }
             let base = state.context.base_index;
-            let base_target = base.resolved_targets_by_relation.get(&key);
+            let base_target = base.resolved_target(&key);
             let navigation = NavigationContext {
                 scope: scope.as_deref(),
-                base_target: base_target.map(String::as_str),
+                base_target,
                 links,
                 graph: state.ctx,
                 locations: state.locations,
@@ -112,20 +112,31 @@ fn project_calls_delta(
             let row = projected.relation_body(&navigation);
             let indexed =
                 indexed_resolution(projected.project_target().is_some(), projected.resolution);
-            record_call_counts(&row, scope.as_ref(), indexed, state.counts);
-
             let in_base = base.relation_ids.contains(&key);
-            // A missing caller, a candidate or an open target needs its own Code evidence.
-            if in_base
-                && base_target.is_some()
-                && indexed == Some(RelationResolution::Resolved)
-                && projected
-                    .source
-                    .as_ref()
-                    .is_some_and(|id| base.element_ids.contains(id))
-            {
+            let reuse = match (
+                projected.source.as_deref(),
+                projected.project_target(),
+                indexed,
+            ) {
+                (Some(source), Some(target), Some(status)) => base.matches_call(
+                    &key,
+                    source,
+                    target,
+                    status,
+                    call.evidence_ids.iter().map(|id| id.as_str()),
+                ),
+                _ => false,
+            };
+            if reuse {
+                record_call_counts(
+                    &row,
+                    scope.as_ref(),
+                    Some(RelationResolution::Resolved),
+                    state.counts,
+                );
                 continue;
             }
+            record_call_counts(&row, scope.as_ref(), indexed, state.counts);
             if in_base {
                 state.superseded.insert(key.clone());
             }

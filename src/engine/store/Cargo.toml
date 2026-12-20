@@ -11,6 +11,12 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[package.metadata.archkeel]
+test-features = ["test-support"]
+
+[features]
+test-support = []
+
 [dependencies]
 archkeel-facts.workspace = true
 rusqlite.workspace = true

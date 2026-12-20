@@ -47,7 +47,10 @@ def test_the_setting_of_the_repository_alone_runs_no_cargo(
     assert any(reason.startswith(cause) for reason in reasons), reasons
     assert not marker.exists()
     assert frame["status"] == "UNKNOWN"
-    assert "PASS" not in {row[1] for row in frame["rules"].values()}
+    assert frame["rules"]["ASSIGNED"][1] == "PASS"
+    for name in ("REQUIRES", "NO-CYCLES"):
+        assert frame["rules"][name][1] == "UNKNOWN", frame["rules"]
+        assert any("operator_not_allowed" in hold["reason"] for hold in frame["rule_holds"][name])
 
 
 @needs_rustc_dev

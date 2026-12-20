@@ -203,7 +203,7 @@ impl StorePayload<'_> {
     }
 }
 
-/// Read Base-layer `element`, `relation`, `location`, and `source_file` reference keys under lease.
+/// Read Base element and relation keys with their stable call evidence under lease.
 pub fn read_base_index(plan: &StorePlan) -> Result<BaseIndex, StoreError> {
     validate_store_plan_dir(&plan.cache_root, &plan.repo_hash, &plan.final_path)?;
     let _guard = SqlLock::acquire(&lease_path(&plan.final_path)?, false, READER_TIMEOUT_MS)?;
@@ -217,39 +217,41 @@ pub fn read_base_index(plan: &StorePlan) -> Result<BaseIndex, StoreError> {
         index.element_ids.insert(row.get::<_, String>(0)?);
     }
 
-    let mut stmt = conn.prepare("SELECT id, resolution, target FROM relation")?;
+    let mut stmt = conn.prepare(
+        "SELECT id, resolution, target, source, kind, json_extract(body, '$.expression_evidence_id')
+         FROM relation")?;
     let mut rows = stmt.query([])?;
     while let Some(row) = rows.next()? {
         let id = row.get::<_, String>(0)?;
-        let resolution = row.get::<_, Option<String>>(1)?;
-        if resolution
+        let resolution = row
+            .get::<_, Option<String>>(1)?
             .as_deref()
             .map(crate::RelationResolution::try_from)
-            .transpose()?
-            == Some(crate::RelationResolution::Resolved)
-        {
-            if let Some(target) = row.get::<_, Option<String>>(2)? {
-                index
-                    .resolved_targets_by_relation
-                    .insert(id.clone(), target);
-            }
+            .transpose()?;
+        if row.get::<_, String>(4)? == crate::RelationKind::Call.as_str() {
+            index.calls.insert(
+                id.clone(),
+                crate::code_types::BaseCall {
+                    source: row.get(3)?,
+                    target: row.get(2)?,
+                    resolution,
+                    expression_proof: row.get(5)?,
+                    evidence: Vec::new(),
+                },
+            );
         }
         index.relation_ids.insert(id);
     }
-
-    let mut stmt = conn.prepare("SELECT ref_id, loc_id FROM location")?;
+    let mut stmt = conn.prepare(
+        "SELECT relation_id, evidence_id FROM relation_evidence ORDER BY relation_id, seq",
+    )?;
     let mut rows = stmt.query([])?;
     while let Some(row) = rows.next()? {
-        index
-            .location_ids_by_ref
-            .insert(row.get::<_, String>(0)?, row.get::<_, i64>(1)?);
+        if let Some(call) = index.calls.get_mut(&row.get::<_, String>(0)?) {
+            call.evidence.push(row.get(1)?);
+        }
     }
 
-    index.max_file_id = conn.query_row(
-        "SELECT COALESCE(MAX(file_id), 0) FROM source_file",
-        [],
-        |r| r.get::<_, i64>(0),
-    )?;
     Ok(index)
 }
 

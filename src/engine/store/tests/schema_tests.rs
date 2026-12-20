@@ -364,6 +364,7 @@ fn write_base_store_persists_typed_rows_and_relational_locations() {
     tables.relation[0].count = None;
     tables.relation.push(RelationRow {
         id: "resolved".to_owned(),
+        kind: archkeel_store::RelationKind::Call,
         resolution: Some(archkeel_store::RelationResolution::Resolved),
         ..tables.relation[0].clone()
     });
@@ -418,16 +419,14 @@ fn write_base_store_persists_typed_rows_and_relational_locations() {
     let index = read_base_index(&plan).expect("read Base index");
     assert!(index.element_ids.contains("module:a"));
     assert!(index.relation_ids.contains("relation:import:1"));
-    assert_eq!(index.resolved_targets_by_relation.len(), 1);
-    assert_eq!(index.resolved_targets_by_relation["resolved"], "module:b");
+    assert_eq!(index.resolved_target("relation:import:1"), None);
+    assert_eq!(index.resolved_target("resolved"), Some("module:b"));
     conn.execute("UPDATE relation SET resolution = 'unexpected'", [])
         .expect("simulate invalid store");
     assert!(matches!(
         read_base_index(&plan),
         Err(archkeel_store::StoreError::InvalidInput(_))
     ));
-    assert_eq!(index.location_ids_by_ref.get("ref-1"), Some(&1));
-    assert_eq!(index.max_file_id, 1);
 }
 
 fn assert_stored_graph(conn: &Connection) -> rusqlite::Result<()> {

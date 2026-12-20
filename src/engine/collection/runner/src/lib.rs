@@ -213,12 +213,7 @@ impl LanguagePrepared {
         Ok(())
     }
 
-    /// Bind validated compiler requirements to the selected producer before collection.
-    pub fn bind_contract(&mut self, requirements: &[String]) {
-        self.producer.bind(requirements);
-    }
-
-    /// Disable builds for Code scans. Retain gaps for required compiler facts.
+    /// Disable builds for this scan. Verification keeps the cause of the missing facts.
     pub fn disable_rustc_facts(&mut self) {
         self.producer.disable_rustc_facts();
     }
