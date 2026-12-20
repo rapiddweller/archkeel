@@ -61,3 +61,9 @@ local to each store.
 Source owns the queries for calls, definitions, graph patterns and binding
 changes. Code supplies typed requests and pages the results. Only the Source
 parser imports the optional Cypher grammar and runtime.
+
+Whole graph records include the identities from the store columns. A reverse
+traversal preserves the stored source and target. A gap keeps its original
+fact_id alongside the graph ID used by HAS_GAP.
+The name in a whole node is its stored qualified name. The name selector
+uses the display name when present.
