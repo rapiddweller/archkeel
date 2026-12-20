@@ -34,7 +34,7 @@ For an EE or CE gate, follow [docs/migration-4-to-5.md](docs/migration-4-to-5.md
 
 ## Known limits
 
-Measured on the ArchKeel repository itself, main `2ce60c55`, one Linux host, release core, median of 3 runs, no other build running.
+Measured on the ArchKeel repository itself, main `2ce60c55`, one Linux host, release core, no other build running. Median of 3 runs per case; the first open from an empty store is the median of 6 runs.
 
 | Limit | Measurement |
 |---|---|
