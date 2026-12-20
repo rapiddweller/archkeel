@@ -12,7 +12,6 @@ use archkeel_facts::cargo::{CargoMetadataState, CargoTargetKind};
 use archkeel_facts::data::entry_points::{
     EntryBasis, EntryEvidence, EntryKind, EntryPoint, EntryPoints,
 };
-use archkeel_facts::envelope::Profile;
 use archkeel_python_collector::{Script, ScriptTable};
 use serde_json::Value;
 
@@ -35,13 +34,13 @@ pub(crate) enum Reader {
 pub(crate) fn read(
     root: &Root,
     manifest: Option<&str>,
-    profile: Profile,
+    reader: Option<Reader>,
     files: &[(&str, &str)],
     cargo: Option<&CargoMetadataState>,
 ) -> Option<EntryPoints> {
     let mut found = EntryPoints::default();
     let scope = manifest.and_then(|path| path.rsplit_once('/').map(|(dir, _)| dir));
-    match crate::producer::registered(profile).entries? {
+    match reader? {
         Reader::Scripts => python(
             root,
             manifest.unwrap_or("pyproject.toml"),

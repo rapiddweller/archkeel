@@ -82,8 +82,10 @@ If the class is missing, follow these checkpoints in order.
 
 ## Implement the linked producer
 
-Use the Dart entry in [registered](../src/engine/collection/runner/src/producer.rs)
-as a small example. A linked producer takes prepared inputs, a validated
+Use Dart in [producer.rs](../src/engine/collection/runner/src/producer.rs)
+as a small example. Wire the resolver in `resolver`, route the validated
+request in `Ready::raw` and select optional checks and readers in `registered`.
+Use direct calls so the compiler can identify the target of each operation. A linked producer takes prepared inputs, a validated
 `Request` and the navigation choice. Return `Observations` or `CollectorFailure`.
 Keep parser nodes private. The request conversion moves the resolver settings
 into the language request. Supply the following results and checks.
@@ -101,7 +103,7 @@ into the language request. Supply the following results and checks.
 
 For a syntax inventory, pair the file extension and declaration reader in
 [syntax.rs](../src/engine/collection/runner/src/syntax.rs). Use the Java entry
-as the example. There is no per-file profile switch. Start with `SyntaxOnly`
+as the example. Keep the two syntax selections exhaustive. Start with `SyntaxOnly`
 in [Core](../src/engine/core/src/capability.rs) and run the rule catalog tests.
 
 If the crate exposes test features, include it in the build-wide `test_features` check. Exercise a mismatched

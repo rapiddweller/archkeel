@@ -184,7 +184,7 @@ pub(crate) fn request(source_input: SourceInput, config: &Config) -> Request {
         (_, true) => Version::V18,
         (_, false) => Version::V17,
     };
-    let resolver = (crate::producer::registered(config.profile).resolver)(config);
+    let resolver = crate::producer::resolver(config);
     Request {
         protocol_version: version,
         source: source_input,
@@ -221,7 +221,7 @@ pub(crate) fn code_index_sources(
     let sources: Vec<String> = listing
         .split('\0')
         .filter(|file| archkeel_source::paths::within(scope_dir, file))
-        .filter(|file| (tests.matches)(file))
+        .filter(|file| tests.matches(file))
         // Expand only the nearest project. Keep the explicit production roots intact.
         .filter(|file| {
             std::path::Path::new(file)
@@ -245,9 +245,7 @@ pub(crate) fn code_index_sources(
         .cloned()
         .collect();
     roots.extend(additional);
-    if let Some(keep) = tests.keep_listing {
-        keep(producer, listing);
-    }
+    tests.keep_listing(producer, listing);
     Ok(sources)
 }
 

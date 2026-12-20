@@ -9,6 +9,7 @@ use std::fs;
 use super::*;
 use crate::cargo_metadata::CargoMetadata;
 use crate::repository::tests::{scratch, Scratch};
+use archkeel_facts::envelope::Profile;
 
 fn tree(files: &[(&str, &str)]) -> (Scratch, Root) {
     let base = scratch("entry");
@@ -37,7 +38,14 @@ fn names(found: &EntryPoints) -> Vec<(EntryKind, EntryBasis, &str)> {
 fn read_rust(root: &Root, files: &[(&str, &str)]) -> EntryPoints {
     let mut cargo = CargoMetadata::new();
     let state = cargo.snapshot_for_roots(root, &[".".to_owned()], &[]);
-    read(root, None, Profile::Rust, files, Some(&state)).unwrap()
+    read(
+        root,
+        None,
+        crate::producer::registered(Profile::Rust).entries,
+        files,
+        Some(&state),
+    )
+    .unwrap()
 }
 
 #[test]
@@ -52,7 +60,7 @@ fn python_scripts_and_a_main_module_each_carry_their_evidence() {
     let found = read(
         &root,
         None,
-        Profile::Python,
+        crate::producer::registered(Profile::Python).entries,
         &[
             ("pkg.__main__", "pkg/__main__.py"),
             ("pkg.cli", "pkg/cli.py"),
@@ -83,14 +91,28 @@ fn python_scripts_and_a_main_module_each_carry_their_evidence() {
 #[test]
 fn a_python_project_without_entry_evidence_has_an_empty_proven_read() {
     let (_base, root) = tree(&[("pkg/a.py", "x = 1\n")]);
-    let found = read(&root, None, Profile::Python, &scanned(&["pkg/a.py"]), None).unwrap();
+    let found = read(
+        &root,
+        None,
+        crate::producer::registered(Profile::Python).entries,
+        &scanned(&["pkg/a.py"]),
+        None,
+    )
+    .unwrap();
     assert_eq!(found, EntryPoints::default());
 }
 
 #[test]
 fn an_unreadable_pyproject_is_unread_not_empty() {
     let (_base, root) = tree(&[("pyproject.toml", "[project\n")]);
-    let found = read(&root, None, Profile::Python, &[], None).unwrap();
+    let found = read(
+        &root,
+        None,
+        crate::producer::registered(Profile::Python).entries,
+        &[],
+        None,
+    )
+    .unwrap();
     assert!(found.entries.is_empty());
     assert_eq!(found.unread, ["pyproject.toml: cannot be read"]);
 }
@@ -200,7 +222,7 @@ fn not_provided_cargo_metadata_is_unread_never_empty() {
     let found = read(
         &root,
         None,
-        Profile::Rust,
+        crate::producer::registered(Profile::Rust).entries,
         &scanned(&["src/main.rs"]),
         Some(&CargoMetadataState::NotProvided),
     )
@@ -219,7 +241,7 @@ fn nested_package_does_not_inherit_the_repository_command() {
     let found = read(
         &root,
         Some("web/tsconfig.json"),
-        Profile::TypeScript,
+        crate::producer::registered(Profile::TypeScript).entries,
         &files,
         None,
     )
@@ -245,7 +267,7 @@ fn package_json_declares_bin_and_main() {
     let found = read(
         &root,
         None,
-        Profile::TypeScript,
+        crate::producer::registered(Profile::TypeScript).entries,
         &scanned(&["src/index.ts", "tools/run.ts"]),
         None,
     )
@@ -268,7 +290,14 @@ fn package_json_declares_bin_and_main() {
 #[test]
 fn a_package_json_that_cannot_be_read_is_unread() {
     let (_base, root) = tree(&[("package.json", "{\"bin\": 3, \"main\": []}")]);
-    let found = read(&root, None, Profile::TypeScript, &[], None).unwrap();
+    let found = read(
+        &root,
+        None,
+        crate::producer::registered(Profile::TypeScript).entries,
+        &[],
+        None,
+    )
+    .unwrap();
     assert!(found.entries.is_empty());
     assert_eq!(found.unread.len(), 2);
 }
@@ -276,7 +305,16 @@ fn a_package_json_that_cannot_be_read_is_unread() {
 #[test]
 fn a_language_without_a_reader_has_no_list() {
     let (_base, root) = tree(&[("pubspec.yaml", "name: x\n")]);
-    assert_eq!(read(&root, None, Profile::Dart, &[], None), None);
+    assert_eq!(
+        read(
+            &root,
+            None,
+            crate::producer::registered(Profile::Dart).entries,
+            &[],
+            None
+        ),
+        None
+    );
 }
 
 #[test]
@@ -294,7 +332,7 @@ fn a_scoped_package_name_installs_its_last_part_as_the_command() {
     let found = read(
         &root,
         None,
-        Profile::TypeScript,
+        crate::producer::registered(Profile::TypeScript).entries,
         &scanned(&["x/a.ts"]),
         None,
     )
