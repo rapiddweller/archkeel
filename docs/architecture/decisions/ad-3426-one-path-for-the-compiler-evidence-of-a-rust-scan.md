@@ -31,8 +31,10 @@ Startup, Discovery, Code indexing and ordinary rescans do not start a compiler
 for the project. Missing compiler evidence keeps the affected decision UNKNOWN.
 
 The explicit operation uses the same publisher, leases and rescan lock.
-The operator's build restrictions still apply (AD-1130). The request cannot
-grant permission to run Cargo. A failed publication keeps the previous view.
+On 20 December 2026 the owner authorized this explicit operation on a trusted
+project when the operator has set no policy. Any explicit value other than
+`1` still denies the operation. Only the Core child receives permission.
+The server environment and CLI defaults remain unchanged (AD-1130). A failed publication keeps the previous view.
 An identity check may reuse an approved snapshot without running the compiler.
 
 ## Context

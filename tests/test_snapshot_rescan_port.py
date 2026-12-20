@@ -333,7 +333,7 @@ def test_one_rust_store_scan_publishes_base_metadata_and_system_edges(
     requests: list[tuple[str, tuple[str, ...]]] = []
     real_exchange = publisher.exchange
 
-    def observed_exchange(binary, kind, request, *, arguments, max_output_bytes, suppress_build):
+    def observed_exchange(binary, kind, request, *, arguments, max_output_bytes, compiler_facts):
         requests.append((kind, arguments))
         return real_exchange(
             binary,
@@ -341,7 +341,7 @@ def test_one_rust_store_scan_publishes_base_metadata_and_system_edges(
             request,
             arguments=arguments,
             max_output_bytes=max_output_bytes,
-            suppress_build=suppress_build,
+            compiler_facts=compiler_facts,
         )
 
     monkeypatch.setattr(publisher, "exchange", observed_exchange)

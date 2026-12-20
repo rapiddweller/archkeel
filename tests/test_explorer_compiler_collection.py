@@ -18,13 +18,18 @@ from archkeel.explorer.http.server import _ExplorerServer
 from archkeel.explorer.mcp.session import _ActiveSession, _live_session, _Mode, rescan_tools
 from archkeel.explorer.publish import current_store as publisher
 from archkeel.explorer.publish.prepare import prepare_snapshot
+from archkeel.explorer.snapshot.runs import Run
 
 
+@pytest.mark.parametrize("env_value", [None, "1"])
 def test_compiler_policy_reaches_both_children_and_freshness_probe(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, env_value: str | None
 ) -> None:
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
+    if env_value is None:
+        monkeypatch.delenv("ARCHKEEL_ALLOW_BUILD", raising=False)
+    else:
+        monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", env_value)
     root, binary = _init_repo(tmp_path)
     project = ProjectRoot.of(root, None)
     calls: list[tuple[str, str]] = []
@@ -35,17 +40,17 @@ def test_compiler_policy_reaches_both_children_and_freshness_probe(
         kind: str,
         request: bytes,
         *,
-        suppress_build: bool,
+        compiler_facts: bool,
         arguments: tuple[str, ...] = (),
         max_output_bytes: int | None = None,
     ) -> tuple[bytes, int]:
-        calls.append((kind, "0" if suppress_build else os.environ["ARCHKEEL_ALLOW_BUILD"]))
-        assert os.environ["ARCHKEEL_ALLOW_BUILD"] == "1"
+        calls.append((kind, "1" if compiler_facts else "0"))
+        assert os.environ.get("ARCHKEEL_ALLOW_BUILD") == env_value
         return exchange(
             binary,
             kind,
             request,
-            suppress_build=suppress_build,
+            compiler_facts=compiler_facts,
             arguments=arguments,
             max_output_bytes=max_output_bytes,
         )
@@ -86,15 +91,12 @@ def test_compiler_policy_reaches_both_children_and_freshness_probe(
     assert calls == [("check-identity", "0")]
 
 
-@pytest.mark.parametrize("env_value", [None, "0"])
+@pytest.mark.parametrize("env_value", ["0", "", "invalid"])
 def test_explicit_collection_cannot_override_the_operator_denial(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, env_value: str | None
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, env_value: str
 ) -> None:
-    if env_value is None:
-        monkeypatch.delenv("ARCHKEEL_ALLOW_BUILD", raising=False)
-    else:
-        monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", env_value)
-    with pytest.raises(CoreError, match="require operator approval"):
+    monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", env_value)
+    with pytest.raises(CoreError, match="operator has disabled"):
         publisher.current_store(
             ProjectRoot.of(tmp_path, None), discovery=False, collect_compiler_facts=True
         )
@@ -118,13 +120,14 @@ def test_only_the_named_mcp_tool_requests_compilation(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
+    monkeypatch.delenv("ARCHKEEL_ALLOW_BUILD", raising=False)
     root, _ = _init_repo(tmp_path)
     with ExitStack() as lease:
         session, root, probe = _live_session(root, None, False, lease)
         ordinary = session.current().path
         tools = {tool.__name__: tool for tool in rescan_tools(session, root, probe)}
         tools["collect_compiler_facts"]()
+        assert "ARCHKEEL_ALLOW_BUILD" not in os.environ
         assert session.current().path != ordinary
         tools["rescan"]()
         assert session.current().path == ordinary
@@ -137,10 +140,20 @@ def test_only_the_named_mcp_tool_requests_compilation(
 
 
 @pytest.mark.usefixtures("studio_assets")
-def test_only_the_local_compiler_post_uses_the_compiler_publisher(tmp_path: Path) -> None:
-    plain = tmp_path / "ordinary.sqlite3"
-    enabled = tmp_path / "explicit.sqlite3"
-    with _ExplorerServer(plain, tmp_path, 0) as server:
+def test_only_the_local_compiler_post_uses_the_compiler_publisher(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("ARCHKEEL_ALLOW_BUILD", raising=False)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    root, binary = _init_repo(tmp_path)
+    project = ProjectRoot.of(root, None)
+    plain, _ = prepare_snapshot(project, binary, observed=False)
+
+    def collect() -> tuple[Path, list[Run]]:
+        path, _ = prepare_snapshot(project, binary, observed=False, collect_compiler_facts=True)
+        return path, []
+
+    with _ExplorerServer(plain, root, 0) as server:
         host = f"127.0.0.1:{server.server_port}"
 
         def post(action: str, origin: str) -> int:
@@ -158,10 +171,15 @@ def test_only_the_local_compiler_post_uses_the_compiler_publisher(tmp_path: Path
         try:
             local = "http://" + host
             assert post("collect-compiler-facts", local) == 409
-            server.set_rescan(lambda: (plain, []), [], lambda: (enabled, []))
+            server.set_rescan(lambda: (plain, []), [], collect)
             assert post("collect-compiler-facts", "https://example.org") == 403
             assert server.snapshot == plain
             assert post("collect-compiler-facts", local) == 200
+            enabled = server.snapshot
+            assert enabled != plain
+            assert "ARCHKEEL_ALLOW_BUILD" not in os.environ
+            monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "0")
+            assert post("collect-compiler-facts", local) == 500
             assert server.snapshot == enabled
             assert post("rescan", local) == 200
             assert server.snapshot == plain

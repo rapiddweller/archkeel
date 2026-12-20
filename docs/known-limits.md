@@ -879,7 +879,8 @@ refuses with `core_binary_not_found`
 
 ### Rust: what the collector does not prove
 
-The compiler type-reach facts (AD-1047, AD-3426) need the operator's permission `ARCHKEEL_ALLOW_BUILD=1`
+Studio and MCP can request compiler facts explicitly for a trusted project unless the operator
+blocks builds. CLI verification requires `ARCHKEEL_ALLOW_BUILD=1`
 (AD-1130). The setting of the scanned repository alone starts no build. Without the permission every trait-impl,
 destructor and receiver gap stays and the scan names the cause `type reach not allowed by the operator`. With the
 permission, the build of the scanned repository runs without a sandbox: allow it only for a repository that you trust

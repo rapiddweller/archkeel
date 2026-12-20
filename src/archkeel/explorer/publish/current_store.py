@@ -131,8 +131,8 @@ _CACHE: dict[_CacheKey, _CachedCheck] = {}
 _CACHE_LOCK = Lock()
 
 
-def _build_allowed() -> bool:
-    return os.environ.get("ARCHKEEL_ALLOW_BUILD") == "1"
+def _explicit_collection_allowed() -> bool:
+    return os.environ.get("ARCHKEEL_ALLOW_BUILD", "1") == "1"
 
 
 def _cache_root(root: Path) -> Path:
@@ -204,7 +204,7 @@ def _call_check_identity(
         "check-identity",
         json.dumps(req).encode(),
         max_output_bytes=_STORE_RESPONSE_BYTES,
-        suppress_build=not allow_build,
+        compiler_facts=allow_build,
     )
     data = _receipt(stdout, code, "check-identity")
     dirty = data.get("dirty")
@@ -265,7 +265,7 @@ def publish_rust_store(
         json.dumps(request).encode(),
         arguments=("--store", str(store_cache)),
         max_output_bytes=_STORE_RESPONSE_BYTES,
-        suppress_build=not allow_build,
+        compiler_facts=allow_build,
     )
     receipt = _receipt(stdout, code, "scan --store")
     if startup is not None:
@@ -359,8 +359,8 @@ def current_store(
     if collect_compiler_facts:
         if discovery or code_layer:
             raise CoreError("Compiler facts require a Verification Base scan.")
-        if not _build_allowed():
-            raise CoreError("Compiler facts require operator approval via ARCHKEEL_ALLOW_BUILD=1.")
+        if not _explicit_collection_allowed():
+            raise CoreError("The operator has disabled compiler facts.")
     core = binary or locate_core()
     store_cache = cache or _cache_root(project.path)
     entry, base_state, code_state = _call_check_identity(
@@ -465,7 +465,7 @@ def check_store_identity(
             not context.discovery
             and context.identity.source == entry.evidence_key
             and context.identity.contract != entry.decision_key
-            and _build_allowed()
+            and _explicit_collection_allowed()
         ):
             enabled, _, _ = _call_check_identity(
                 project,
