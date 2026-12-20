@@ -10,10 +10,7 @@
 
 use archkeel_facts::envelope::Profile;
 use archkeel_facts::protocol::Version;
-use archkeel_facts::request::{
-    DartSettings, JavaSettings, KotlinSettings, PythonPhase, PythonSettings, Request, Resolver,
-    RustSettings, Scope, SourceInput, TypeScriptSettings,
-};
+use archkeel_facts::request::{Request, Scope, SourceInput};
 
 use crate::config::{self, Config};
 use crate::config_scope::{self, DeclaredScan};
@@ -187,34 +184,7 @@ pub(crate) fn request(source_input: SourceInput, config: &Config) -> Request {
         (_, true) => Version::V18,
         (_, false) => Version::V17,
     };
-    let resolver = match config.profile {
-        Profile::Rust => Resolver::Rust(RustSettings::default()),
-        Profile::Python => Resolver::Python(PythonSettings {
-            code_index: false,
-            phase: PythonPhase::Imports,
-            import_roots_ambiguous: config.import_roots_ambiguous,
-            python: config.python.clone(),
-            interpreter: None,
-        }),
-        Profile::Dart => Resolver::Dart(DartSettings {}),
-        Profile::Java => Resolver::Java(JavaSettings {}),
-        Profile::Kotlin => Resolver::Kotlin(KotlinSettings {}),
-        Profile::TypeScript => Resolver::TypeScript(TypeScriptSettings {
-            test_sources: None,
-            tsconfig: config.tsconfig.clone(),
-            bundler: config.bundler,
-            assembly: config
-                .assembly_manifest
-                .as_ref()
-                .zip(config.assembly_page.as_ref())
-                .map(
-                    |(manifest, page)| archkeel_facts::request::TypeScriptAssembly {
-                        manifest: manifest.clone(),
-                        page: page.clone(),
-                    },
-                ),
-        }),
-    };
+    let resolver = (crate::producer::registered(config.profile).resolver)(config);
     Request {
         protocol_version: version,
         source: source_input,
@@ -237,12 +207,8 @@ pub(crate) fn code_index_sources(
     project_dirs: &std::collections::BTreeSet<String>,
     producer: &mut crate::producer::Plan,
 ) -> Result<Vec<String>, Refusal> {
-    let typescript = match config.profile {
-        Profile::Python => false,
-        Profile::TypeScript => true,
-        // Cargo's targets and the Rust module tree own Rust's source set.
-        // The syntax collectors use only explicit roots.
-        Profile::Rust | Profile::Dart | Profile::Java | Profile::Kotlin => return Ok(Vec::new()),
+    let Some(tests) = crate::producer::registered(config.profile).tests else {
+        return Ok(Vec::new());
     };
     let listing = crate::git::files(root.path(), &[], &[])
         .map_err(|why| refused("collector", format!("cannot list test sources: {why}")))?;
@@ -255,13 +221,7 @@ pub(crate) fn code_index_sources(
     let sources: Vec<String> = listing
         .split('\0')
         .filter(|file| archkeel_source::paths::within(scope_dir, file))
-        .filter(|file| {
-            if typescript {
-                archkeel_typescript_collector::is_test_source(file)
-            } else {
-                archkeel_python_collector::is_test_source(file)
-            }
-        })
+        .filter(|file| (tests.matches)(file))
         // Expand only the nearest project. Keep the explicit production roots intact.
         .filter(|file| {
             std::path::Path::new(file)
@@ -285,8 +245,8 @@ pub(crate) fn code_index_sources(
         .cloned()
         .collect();
     roots.extend(additional);
-    if typescript {
-        producer.typescript_index(listing);
+    if let Some(keep) = tests.keep_listing {
+        keep(producer, listing);
     }
     Ok(sources)
 }
