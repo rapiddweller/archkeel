@@ -47,14 +47,15 @@ const REMOVED: [(&str, &str, &str); 2] = [
     (
         "contract",
         "removed in 5.0: the contract tree is found from the root (the node files `.archkeel.json`); \
-         delete the key",
+         archkeel.toml names a 4.x contract, and 5.0 uses a new contract format and refuses it. \
+         Delete the key, then write the new contract by hand. If you need a migration path, \
+         open an issue",
         crate::migration::MIGRATION_HINT,
     ),
 ];
-fn validate_keys(scan: &Table, only_scan: bool) -> Result<(), Refused> {
-    if !only_scan {
-        return Err(invalid("configuration must contain only [scan]"));
-    }
+/// A removed key is final: no contract scope repairs it, so its refusal carries no contract and
+/// comes before the refusal that the contract is missing.
+fn refuse_removed_keys(scan: &Table) -> Result<(), Refused> {
     if let Some((key, why, next)) = REMOVED.iter().find(|(key, ..)| scan.contains_key(*key)) {
         let next = if next.is_empty() {
             String::new()
@@ -64,6 +65,13 @@ fn validate_keys(scan: &Table, only_scan: bool) -> Result<(), Refused> {
         return Err(invalid(&format!(
             "RETIRED FORMAT: scan.{key} was removed; {why}{next}"
         )));
+    }
+    Ok(())
+}
+
+fn validate_keys(scan: &Table, only_scan: bool) -> Result<(), Refused> {
+    if !only_scan {
+        return Err(invalid("configuration must contain only [scan]"));
     }
     let known = |key: &String| REQUIRED.contains(&key.as_str()) || OPTIONAL.contains(&key.as_str());
     if !REQUIRED.iter().all(|key| scan.contains_key(*key)) || !scan.keys().all(known) {
@@ -85,6 +93,7 @@ pub(crate) fn parse(payload: &[u8], name: &str, verification: bool) -> Result<Co
 
 /// Validate a `[scan]` table into a typed `Config`.
 fn from_table(scan: &Table, only_scan: bool, verification: bool) -> Result<Config, Rejected> {
+    refuse_removed_keys(scan)?;
     let contract = verification.then(|| CONTRACT_FILE.to_owned());
     settings(scan, only_scan, &contract).map_err(|reason| Rejected {
         reason,

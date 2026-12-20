@@ -224,13 +224,21 @@ def _decide(options: Options, mode: OutputMode) -> int:
     contract = project.path / CONTRACT_FILE
     no_toml = not options.config_given and not (project.path / project.config).exists()
     if no_toml and not contract.exists() and not contract.is_symlink():
+        reason = _config_reason(options, project, f"No {project.config}")
+        fix = (
+            "Run `archkeel init` to draft a contract, or `archkeel explore --discovery` "
+            "to inspect the repository without a contract."
+        )
+        if (project.path / FOUR_X_CONTRACT).is_file():
+            where = _where(options, project)
+            reason = f"No {project.config}: the file does not exist in {where}. {FOUR_X_WORDS}"
+            fix = "Follow the guide, section 7, or run `archkeel explore --discovery` to inspect."
         return _refused(
             options.command,
             RefusalKind.INVALID_INPUT,
-            _config_reason(options, project, f"No {project.config}"),
+            reason,
             mode,
-            fix="Run `archkeel init` to draft a contract, or `archkeel explore --discovery` "
-            "to inspect the repository without a contract.",
+            fix=fix,
             project=project,
             optional=True,
         )
@@ -349,6 +357,13 @@ def _refusal_fields(refusals: Sequence[_Refusal]) -> dict[str, object]:
 
 
 _NO_CONFIG: Final = "config: cannot read"
+FOUR_X_CONTRACT: Final = "architecture-contract.json"
+FOUR_X_WORDS: Final = (
+    f"Found {FOUR_X_CONTRACT}: a 4.x contract. 5.0 uses a new contract format and refuses it. "
+    "Write the new nodes by hand: follow the guide, section 7. If you need a migration path, "
+    "open an issue. Guide: https://github.com/rapiddweller/archkeel/blob/main/docs/"
+    "migration-4-to-5.md#7-migrate-a-4x-contract-architecture-contractjson"
+)
 
 
 def _config_reason(options: Options, project: ProjectRoot, reason: str) -> str:

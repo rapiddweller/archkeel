@@ -78,7 +78,8 @@ def test_a_retired_format_is_refused_as_retired_with_the_action(
     assert envelope["status"] is None and "frame" not in envelope
     message = envelope["refusal"]["message"]
     assert "RETIRED FORMAT" in message and words in message, (case, message)
-    assert "archkeel init" in message or "delete the key" in message, (case, message)
+    action = ("archkeel init", "delete the key", "migration-4-to-5.md#7-")
+    assert any(words in message for words in action), (case, message)
 
 
 def test_the_same_tree_as_marker_6_gives_a_verdict(release_core: Path, tmp_path: Path) -> None:
