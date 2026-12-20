@@ -141,7 +141,7 @@ impl Engine {
     /// The ruling and section rows from one evaluation of the scan.
     pub(crate) fn rule(
         &mut self,
-        mut inputs: crate::rules::CoreInputs,
+        mut inputs: crate::rules::CoreInputs<'_>,
         file_sizes: &archkeel_facts::data::file_sizes::FileSizeInventory,
         holds: crate::rules::Holds,
         keep_links: bool,
@@ -267,9 +267,11 @@ impl Engine {
     }
 
     /// Derive the model once with an optional monotonic clock and return the time spent in
-    /// `Graph::join` (zero for single-part runs or when no clock is supplied).
-    pub(crate) fn derive_timed(&mut self, clock: Option<&PhaseClock>) -> Duration {
-        self.derived_timed(clock).2
+    /// `Graph::join` and the time of the whole derivation (zero when no clock is supplied).
+    pub(crate) fn derive_timed(&mut self, clock: Option<&PhaseClock>) -> (Duration, Duration) {
+        let deriving = clock.map(PhaseClock::peek);
+        let join = self.derived_timed(clock).2;
+        (join, PhaseClock::peek_elapsed(clock, deriving))
     }
 
     /// The contract and the derivation of the inputs. The derivation is made one time and kept

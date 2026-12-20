@@ -11,6 +11,8 @@ use archkeel_runner::{PhaseClock, Scanned};
 use serde::Serialize;
 use serde_json::{json, Value};
 
+use crate::rules::RuleTimes;
+
 // The wall-clock seconds of the phases of one scan (#659, AD-878): `prepare` (configuration, Git
 // state, survey, inside contracts, provenance documents and compiler preparation), `collect` (the linked collector),
 // `validate` (admission validates the reply once), `evaluate` (rules, topology, explaining rows)
@@ -35,6 +37,9 @@ pub(crate) struct Phases {
     pub(crate) validate: Duration,
     pub(crate) evaluate: Duration,
     pub(crate) render: Duration,
+    pub(crate) model_derivation: Duration,
+    pub(crate) eval_rules: Duration,
+    pub(crate) report_ruling: Duration,
     /// The join of the frames of the parts of a system run; zero for one configuration.
     pub(crate) join: Duration,
     /// The time from the read request to the end of the frame in the core, not the time of the CLI:
@@ -91,6 +96,16 @@ impl Phases {
         }
     }
 
+    /// Add the times of the model derivation, the rule evaluation and the ruling.
+    pub(crate) fn with_stages(self, model_derivation: Duration, rules: RuleTimes) -> Phases {
+        Phases {
+            model_derivation,
+            eval_rules: rules.eval,
+            report_ruling: rules.report,
+            ..self
+        }
+    }
+
     /// The timings line: the phases in the order of the run, in seconds.
     pub(crate) fn line(&self) -> String {
         let seconds = |time: Duration| format!("{:.6}", time.as_secs_f64());
@@ -137,7 +152,9 @@ pub(crate) enum StorePhase {
     VerificationBreakdown,
     DiscoveryFrame,
     RecheckInputs,
+    PrepareBaseProjection,
     ProjectStoreRows,
+    PrepareStoreMetadata,
     PublishStore,
     ProbeHit,
     ProbeMiss,
@@ -147,6 +164,7 @@ pub(crate) enum StorePhase {
     BodyDigests,
     ReadBaseIndex,
     PublishStoreWithInputRecheck,
+    CodePublicationBreakdown,
 }
 
 #[derive(Serialize)]
@@ -192,6 +210,24 @@ impl<'a> StoreTiming<'a> {
         }
     }
 
+    /// The start of the input recheck, which lies inside the interval `publish_store_with_input_recheck`.
+    pub(crate) fn begin_input_recheck(&self) -> Option<Duration> {
+        self.clock.map(PhaseClock::peek)
+    }
+
+    /// Report the input recheck as a breakdown. Do not add it to the layer intervals.
+    pub(crate) fn input_rechecked(&self, started: Option<Duration>) {
+        if self.clock.is_some() {
+            let input_recheck = PhaseClock::peek_elapsed(self.clock, started);
+            emit(json!({
+                "protocol": STORE_PROTOCOL,
+                "layer": self.layer,
+                "phase": StorePhase::CodePublicationBreakdown,
+                "input_recheck_seconds": input_recheck.as_secs_f64(),
+            }));
+        }
+    }
+
     pub(crate) fn part(&self, part: Option<&str>, scanned: &Scanned) {
         if self.clock.is_some() {
             emit(json!({
@@ -221,6 +257,9 @@ impl<'a> StoreTiming<'a> {
                 "evaluate_seconds": phases.evaluate.as_secs_f64(),
                 "join_seconds": phases.join.as_secs_f64(),
                 "render_seconds": phases.render.as_secs_f64(),
+                "model_derivation_seconds": phases.model_derivation.as_secs_f64(),
+                "eval_rules_seconds": phases.eval_rules.as_secs_f64(),
+                "report_ruling_seconds": phases.report_ruling.as_secs_f64(),
             }));
         }
     }
