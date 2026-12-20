@@ -20,6 +20,7 @@ from ...exchange.store_schema import CURRENT_STORE_FORMAT
 _SUFFIX = ".sqlite3"
 _KEY = re.compile(r"[0-9a-f]{64}")
 _SNAPSHOT = re.compile(r"([0-9a-f]{64})(?:-[0-9a-f]{32})?")
+_CODE_SNAPSHOT = re.compile(rf"({_KEY.pattern})--code-({_KEY.pattern})")
 
 
 @dataclass(frozen=True)
@@ -141,7 +142,7 @@ def open_code_store(
         if base is None:
             raise ValueError("invalid Explorer snapshot context")
         code_meta = connection.execute(
-            "SELECT format_version, layer, evidence_key, complete "
+            "SELECT format_version, layer, evidence_key, code_key "
             "FROM code.snapshot_meta WHERE complete=1"
         ).fetchone()
         if (
@@ -151,6 +152,10 @@ def open_code_store(
             or code_meta["evidence_key"] != base.identity.source
         ):
             raise ValueError("Explorer code store does not match Base store")
+        # A Base can serve several Code profiles for the same source.
+        named = _CODE_SNAPSHOT.fullmatch(code_path.stem)
+        if named and named.groups() != (code_meta["evidence_key"], code_meta["code_key"]):
+            raise ValueError("Explorer code store identity mismatch")
         yield connection
 
 

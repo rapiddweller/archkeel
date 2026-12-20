@@ -16,6 +16,9 @@ from archkeel.explorer.source.call_paths import (
 )
 from archkeel.explorer.source.impact_git import EmptyHunk, FileChange
 
+_TEST = "definition:test"
+_RUN = "definition:run"
+
 
 def _cycles(schemas, pairs, missing=""):
     db = _call_db(schemas)
@@ -30,9 +33,15 @@ def _cycles(schemas, pairs, missing=""):
             db.execute(
                 "INSERT INTO element(id,name,kind,parent,part,source_loc_id,is_test,body) "
                 "VALUES (?,?,'function','app',?,?,?,'{}')",
-                (name, f"app.{name}", part, None if name == missing else loc, name == "test"),
+                (
+                    f"definition:{name}",
+                    f"app.{name}",
+                    part,
+                    None if name == missing else loc,
+                    name == "test",
+                ),
             )
-            _call(db, "cycle" + name, name, other, 1, part=part)
+            _call(db, "cycle" + name, f"definition:{name}", f"definition:{other}", 1, part=part)
     return db
 
 
@@ -64,9 +73,10 @@ def test_connector_evidence_cycle_and_qualified_targets(native_schemas, missing:
     ]
     db.execute(
         "INSERT INTO relation(id,source,target,kind,part,resolution,evidence_count,body) "
-        "VALUES ('bridge','run',?,'call','shell',?,?,?)",
+        "VALUES ('bridge',?,?,'call','shell',?,?,?)",
         (
-            None if missing else "main",
+            _RUN,
+            None if missing else "definition:main",
             "unresolved" if missing else "resolved",
             2 if missing else 3,
             json.dumps({"connector": bridge}),
@@ -167,10 +177,13 @@ def test_module_context_is_not_a_caller(native_schemas, module: str) -> None:
         "VALUES (?, 'app', 'module', 'project', 'shell', 1, '{}')",
         (module,),
     )
-    _call(db, "without-caller", module, "run", 2, candidate=True)
-    result = paths(db, symbol="run", inbound=True, depth=1)
+    _call(db, "without-caller", module, _RUN, 2, candidate=True)
+    result = paths(db, symbol=_RUN, inbound=True, depth=1)
     assert "missing_caller" in result["gaps"]
-    assert [row["symbol"]["id"] for row in result["items"] if row["calls"]] == ["test"]
+    assert [row["symbol"]["id"] for row in result["items"] if row["calls"]] == [_TEST]
+    requested = paths(db, symbol=module)
+    assert requested["items"] == [] and "missing_definition_evidence" in requested["gaps"]
+    db.close()
 
 
 @pytest.mark.parametrize("layer", ["base", "code"])
@@ -195,7 +208,7 @@ def test_call_paths_keep_names_from_relation_columns(native_schemas, layer: str,
     (caller,) = answer["items"]
     (step,) = caller["calls"]
     assert (step["caller_name"], step["callee_name"]) == names
-    assert (step["caller"], step["callee"], step["resolution"]) == ("test", "run", "resolved")
+    assert (step["caller"], step["callee"], step["resolution"]) == (_TEST, _RUN, "resolved")
     (location,) = step["locations"]
     expected = ("other.py", 27, "replacement") if layer == "code" else ("test.py", 3, "site")
     assert (location["path"], location["line"], location["reference"]) == expected
@@ -224,7 +237,7 @@ def _gap_snapshot(schemas, span, neighbour=None):
     db.executemany(
         "INSERT INTO element(id,name,kind,parent,part,source_loc_id,is_test,body) "
         "VALUES (?,?,'function','app','shell',?,?,'{}')",
-        [("test", "app.test", 1, 1), ("run", "app.run", 2, 0)],
+        [(_TEST, "app.test", 1, 1), (_RUN, "app.run", 2, 0)],
     )
     if neighbour is not None:
         db.execute(
@@ -233,11 +246,31 @@ def _gap_snapshot(schemas, span, neighbour=None):
         )
         db.execute(
             "INSERT INTO element(id,name,kind,parent,part,source_loc_id,body) "
-            "VALUES ('neighbor','app.neighbor','function','app','shell',6,'{}')"
+            "VALUES ('definition:neighbor','app.neighbor','function','app','shell',6,'{}')"
         )
-    _call(db, "test-run", "test", "run", 3)
-    _call(db, "run-test", "run", "test", 3)
+    _call(db, "test-run", _TEST, _RUN, 3)
+    _call(db, "run-test", _RUN, _TEST, 3)
     return db
+
+
+def test_module_anchor_does_not_cover_changes_outside_definitions(native_schemas):
+    db = _gap_snapshot(native_schemas, 4)
+    db.execute("INSERT INTO location VALUES (6,'module',2,1,1,NULL)")
+    db.execute(
+        "INSERT INTO element(id,name,kind,parent,part,source_loc_id,body) "
+        "VALUES (?, 'main','module','system','shell',6,'{}')",
+        ('module@["shell","main"]',),
+    )
+    first = ChangedLines("main.py", ((1, 1),))
+    result = paths(db, changes=[first])
+    assert result["items"] == []
+    assert "changes_outside_recorded_definitions" in result["gaps"]
+    # A real declaration can share the anchor's line.
+    db.execute("UPDATE location SET line=1 WHERE ref_id='run'")
+    result = paths(db, changes=[first])
+    assert "changes_outside_recorded_definitions" not in result["gaps"]
+    assert [item["symbol"]["id"] for item in result["items"] if item["role"] == "seed"] == [_RUN]
+    db.close()
 
 
 @pytest.mark.parametrize("kind", ["insert", "delete", "replace", "add_function", "remove_function"])
@@ -289,8 +322,8 @@ def test_empty_hunks_only_continue_a_declaration_cut_by_the_other_side(native_sc
 @pytest.mark.parametrize("inbound", [True, False])
 def test_direct_sites_keep_repeated_and_recursive_calls(native_schemas, inbound):
     db = _gap_snapshot(native_schemas, 4)
-    seed = "run" if inbound else "test"
-    _call(db, "second", "test", "run", 4, candidate=True)
+    seed = _RUN if inbound else _TEST
+    _call(db, "second", _TEST, _RUN, 4, candidate=True)
     _call(db, "recursive", seed, seed, 5, candidate=True)
     for depth in (1, 3):
         answer = paths(db, symbol=seed, inbound=inbound, depth=depth)
@@ -310,7 +343,7 @@ def test_direct_sites_keep_repeated_and_recursive_calls(native_schemas, inbound)
 
 def test_resolved_path_wins_an_equal_length_tie(native_schemas):
     db = _gap_snapshot(native_schemas, 4)
-    _call(db, "aaa", "test", "run", 3, candidate=True)
+    _call(db, "aaa", _TEST, _RUN, 3, candidate=True)
     answer = paths(db, changes=[ChangedLines("main.py", ((3, 3),))], tests_only=True)
     (test,) = answer["items"]
     (step,) = test["calls"]
@@ -323,7 +356,7 @@ def test_forward_budget_counts_parallel_edges(native_schemas, monkeypatch):
     from archkeel.explorer.source import call_paths as explorer_call_paths
 
     db = _gap_snapshot(native_schemas, 4)
-    _call(db, "duplicate", "test", "run", 3)
+    _call(db, "duplicate", _TEST, _RUN, 3)
     monkeypatch.setattr(explorer_call_paths, "_MAX_EDGES", 3)
     # Both parallel calls and the cycle spend the budget. A node limit would exclude this seed.
     assert explorer_call_paths._test_candidates(db, ["outside"], True) == ["outside"]

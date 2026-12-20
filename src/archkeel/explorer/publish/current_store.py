@@ -104,6 +104,7 @@ class CurrentStore:
 
 @dataclass(frozen=True, slots=True)
 class _CachedCheck:
+    cache_key: _CacheKey
     base_state: StoreState
     code_state: StoreState
     checked_mono: float
@@ -134,19 +135,6 @@ def _cache_root(root: Path) -> Path:
     if cache.is_relative_to(root.resolve()):
         raise CoreError("the Explorer cache must be outside the project root")
     return cache
-
-
-def _cache_key(
-    project: ProjectRoot,
-    binary: Path,
-    discovery: bool,
-    system: bool,
-    cache_root: Path,
-    allow_build: bool,
-) -> _CacheKey:
-    root = project.path.resolve()
-    core = Path(os.path.abspath(binary))
-    return root, project.config, core, discovery, system, allow_build, cache_root.resolve()
 
 
 def _receipt(stdout: bytes, code: int, command: str) -> dict[str, object]:
@@ -184,7 +172,9 @@ def _call_check_identity(
     compare_snapshot: Path | None = None,
     allow_build: bool = False,
 ) -> tuple[_CachedCheck, StoreState, StoreState]:
-    key = _cache_key(project, binary, discovery, system, cache_root, allow_build)
+    root = project.path.resolve()
+    core = Path(os.path.abspath(binary))
+    key = root, project.config, core, discovery, system, allow_build, cache_root.resolve()
     if cached and compare_snapshot is None:
         now = _monotonic()
         with _CACHE_LOCK:
@@ -192,7 +182,7 @@ def _call_check_identity(
             if entry is not None and now - entry.checked_mono < _FRESHNESS_TTL_SECONDS:
                 return entry, entry.base_state, entry.code_state
     req: dict[str, object] = {
-        "root": str(project.path.resolve()),
+        "root": str(root),
         "config": project.config,
         "config_optional": not (project.path / project.config).exists(),
         "discover_root": project.discover,
@@ -226,6 +216,7 @@ def _call_check_identity(
             raise CoreError("invalid changed input summary")
         changes = ChangedInputs(first, count)
     entry = _CachedCheck(
+        cache_key=key,
         changes=changes,
         base_state=_probe_state(base_probe),
         code_state=_probe_state(code_probe),
@@ -255,6 +246,7 @@ def publish_rust_store(
     lease: ExitStack | None = None,
     startup: SnapshotSession | None = None,
     allow_build: bool = False,
+    probe: _CachedCheck | None = None,
 ) -> tuple[Path, Path | None, SnapshotIdentity]:
     """Run `archkeel-core scan --store` and return `(base_path, code_path, identity)`."""
     store_cache = cache or _cache_root(root)
@@ -291,12 +283,20 @@ def publish_rust_store(
     base_path = _published_path(receipt)
     code_path = None
     if request.get("code_index") is True or "code_store" in receipt:
-        code_path = _published_path(as_object(receipt.get("code_store"), "code_store"))
-    if lease is not None:
-        lease.enter_context(snapshot_lease(base_path))
-        if code_path is not None:
-            lease.enter_context(snapshot_lease(code_path))
-    return base_path, code_path, _snapshot_identity(base_path)
+        layer = as_object(receipt.get("code_store"), "code_store")
+        code_path = _published_path(layer)
+        evidence = _required_text(layer, "evidence_key")
+        key = _required_text(layer, "code_key")
+        if evidence != _required_text(receipt, "evidence_key") or (
+            probe is not None
+            and (
+                (evidence, key) != (probe.evidence_key, probe.code_key)
+                or code_path.name != probe.code_path.name
+                or code_path.parent.resolve() != probe.code_path.parent.resolve()
+            )
+        ):
+            raise CoreError("Code store identity changed during publication")
+    return base_path, code_path, _snapshot_identity(base_path, code_path, lease)
 
 
 def _published_path(receipt: dict[str, object]) -> Path:
@@ -305,7 +305,13 @@ def _published_path(receipt: dict[str, object]) -> Path:
     return Path(_required_text(receipt, "store_path"))
 
 
-def _snapshot_identity(path: Path) -> SnapshotIdentity:
+def _snapshot_identity(
+    path: Path, code_path: Path | None, lease: ExitStack | None
+) -> SnapshotIdentity:
+    if lease is not None:
+        lease.enter_context(snapshot_lease(path))
+        if code_path is not None:
+            lease.enter_context(snapshot_lease(code_path))
     with open_snapshot(path) as db:
         context = read_snapshot_context(db)
     if context is None:
@@ -369,10 +375,7 @@ def current_store(
     need_build = (
         base_state is not StoreState.FRESH
         or not base_path.is_file()
-        or (
-            code_layer
-            and (code_state is not StoreState.FRESH or code_path is None or not code_path.is_file())
-        )
+        or (code_layer and (code_state is not StoreState.FRESH or not entry.code_path.is_file()))
     )
     if need_build:
         request: dict[str, object] = {
@@ -397,19 +400,13 @@ def current_store(
             lease=lease,
             startup=startup,
             allow_build=collect_compiler_facts,
+            probe=entry,
         )
         # Publication changes the probed layers. Only the core can confirm the new state.
         with _CACHE_LOCK:
-            _CACHE.pop(
-                _cache_key(project, core, discovery, system, store_cache, collect_compiler_facts),
-                None,
-            )
+            _CACHE.pop(entry.cache_key, None)
     else:
-        if lease is not None:
-            lease.enter_context(snapshot_lease(base_path))
-            if code_path is not None:
-                lease.enter_context(snapshot_lease(code_path))
-        published = _snapshot_identity(base_path)
+        published = _snapshot_identity(base_path, code_path, lease)
     # A content cache hit can still carry the HEAD of an earlier evaluation.
     if (published.contract, published.source) != (entry.decision_key, entry.evidence_key) or (
         (verify_revision or base_state is not StoreState.FRESH)

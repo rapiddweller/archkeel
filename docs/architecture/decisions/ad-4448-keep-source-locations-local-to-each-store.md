@@ -31,3 +31,11 @@ Store resolves the cache root before it selects a lease. The repository
 directory can still be absent. The existing dunce crate removes the
 Windows extended path prefix when safe. This keeps ordinary paths in
 the same lease slot as the Python reader, including through aliases.
+
+One Base can serve more than one navigation profile. Publish checks
+the Code receipt against the probe. Snapshot checks the stored keys
+against the managed Code file name when it attaches the file.
+
+A module anchor on line one cannot establish a changed definition.
+Source uses the same definition IDs for search, impact and path ends.
+A change outside recorded definitions keeps its coverage warning.

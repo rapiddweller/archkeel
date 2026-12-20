@@ -250,6 +250,83 @@ def test_invalid_publication_receipt_is_refused_before_opening_a_store(
         )
 
 
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"code_key": "b" * 64},
+        {"store_path": "other.sqlite3"},
+        {"evidence_key": "d" * 64},
+    ],
+)
+def test_code_receipt_must_match_the_probe(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, change: dict[str, str]
+) -> None:
+    probe = {
+        "git_head": "",
+        "dirty": False,
+        "evidence_key": "c" * 64,
+        "decision_key": "d" * 64,
+        "code_key": "a" * 64,
+        "base_store": {"status": "missing", "path": "base.sqlite3"},
+        "code_store": {"status": "missing", "path": "code.sqlite3"},
+    }
+    receipt = {
+        "status": "built",
+        "store_path": "base.sqlite3",
+        "evidence_key": probe["evidence_key"],
+        "code_store": {
+            "status": "built",
+            "store_path": "code.sqlite3",
+            "evidence_key": probe["evidence_key"],
+            "code_key": probe["code_key"],
+            **change,
+        },
+    }
+    replies = {"check-identity": probe, "scan": receipt}
+    monkeypatch.setattr(publisher, "confirm", lambda _: None)
+    monkeypatch.setattr(
+        publisher,
+        "exchange",
+        lambda _, command, *args, **kwargs: (json.dumps(replies[command]).encode(), 0),
+    )
+    with pytest.raises(CoreError, match="Code store identity changed"):
+        publisher.current_store(
+            ProjectRoot.of(tmp_path, None),
+            tmp_path / "core",
+            discovery=True,
+            code_layer=True,
+            cache=tmp_path,
+        )
+
+
+def test_managed_code_store_checks_its_own_profile_on_open(
+    tmp_path: Path, shop_project: Path, release_core: Path
+) -> None:
+    published = publisher.current_store(
+        ProjectRoot.of(shop_project, SHOP_PART),
+        release_core,
+        discovery=False,
+        code_layer=True,
+        cache=tmp_path,
+    )
+    code = published.code_path
+    assert code is not None
+    other = "b" * 64
+    assert published.code_key and published.code_key != other
+    with sqlite3.connect(published.base_path) as db:
+        db.execute("UPDATE snapshot_meta SET code_key=?", (other,))
+    with store.open_code_store(published.base_path, code) as db:
+        assert (
+            db.execute("SELECT code_key FROM code.snapshot_meta").fetchone()[0]
+            == published.code_key
+        )
+    with sqlite3.connect(code) as db:
+        db.execute("UPDATE snapshot_meta SET code_key=?", (other,))
+    with pytest.raises(ValueError, match="code store identity mismatch"):
+        with store.open_code_store(published.base_path, code):
+            pytest.fail("the cached file holds another Code profile")
+
+
 def test_one_rust_store_scan_publishes_base_metadata_and_system_edges(
     tmp_path: Path, shop_project: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -60,8 +60,7 @@ def _declarations(db: sqlite3.Connection, files: set[str]) -> Iterator[_Declarat
     ) in db.execute(
         f"WITH {call_evidence.ALL_ELEMENTS_CTE} "
         "SELECT id, name, part, body_end_line, loc_path, loc_line, loc_end_line, loc_ref, body "
-        "FROM all_el WHERE source_loc_id IS NOT NULL "
-        "OR json_type(body,'$.declaration_evidence')='array' ORDER BY id"
+        f"FROM all_el WHERE {call_evidence.LOCATED_DEFINITION} ORDER BY id"
     ):
         body = record_object(json.loads(raw)) if raw else {}
         for place in call_evidence.declaration_locations(
@@ -159,7 +158,8 @@ def _test_candidates(db: sqlite3.Connection, starts: list[str], focused: bool) -
     candidates = {
         str(key)
         for (key,) in db.execute(
-            f"WITH {call_evidence.ALL_ELEMENTS_CTE} SELECT id FROM all_el WHERE is_test=1 LIMIT ?",
+            f"WITH {call_evidence.ALL_ELEMENTS_CTE} SELECT id FROM all_el "
+            f"WHERE is_test=1 AND {call_evidence.DEFINITION_FILTER} LIMIT ?",
             (_MAX_EDGES + 1,),
         )
     }

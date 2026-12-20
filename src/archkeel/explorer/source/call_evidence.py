@@ -14,6 +14,13 @@ from ..records.rows import record_object, row_iter
 
 _SEARCH_LIMIT = 1000
 
+# A module can have a source anchor on line one without declaring a symbol there.
+DEFINITION_FILTER = "id GLOB 'definition[:@]*'"
+LOCATED_DEFINITION = (
+    f"{DEFINITION_FILTER} AND "
+    "(source_loc_id IS NOT NULL OR json_type(body,'$.declaration_evidence')='array')"
+)
+
 # Location numbers belong to the store that recorded the evidence.
 ALL_ELEMENTS_CTE = (
     "all_el AS ("
@@ -134,7 +141,7 @@ def definition(db: sqlite3.Connection, key: str) -> Row | None:
     hit = db.execute(
         f"WITH {ALL_ELEMENTS_CTE} "
         "SELECT name, part, is_test, loc_path, loc_line, loc_end_line, loc_ref, body "
-        "FROM all_el WHERE id=?",
+        f"FROM all_el WHERE id=? AND {DEFINITION_FILTER}",
         (key,),
     ).fetchone()
     if hit is None:
@@ -258,10 +265,7 @@ def read_calls(db: sqlite3.Connection, query: CallQuery) -> CallPage:
 
 def read_definitions(db: sqlite3.Connection, query: DefinitionQuery) -> DefinitionPage:
     """Keep declarations with a source location or explicit declaration evidence."""
-    clauses = [
-        "id GLOB 'definition[:@]*'",
-        "(source_loc_id IS NOT NULL OR json_type(body,'$.declaration_evidence')='array')",
-    ]
+    clauses = [LOCATED_DEFINITION]
     params: list[str | int] = []
     if query.text:
         clauses.append("instr(lower(name),lower(?))>0")
