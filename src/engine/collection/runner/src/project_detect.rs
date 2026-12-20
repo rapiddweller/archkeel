@@ -172,37 +172,59 @@ enum Purpose<'a> {
     },
 }
 
-type Detect =
-    fn(&Root, &mut CargoMetadata, &str, &str, bool) -> Result<Option<DetectedProject>, Refusal>;
+enum Layout {
+    Cargo,
+    TsConfig,
+    Pubspec,
+    PythonPackage,
+}
 
 struct Detector {
-    detect: Detect,
     manifests: &'static [&'static str],
     language: Language,
+    layout: Layout,
 }
 
 const DETECTORS: &[Detector] = &[
     Detector {
         manifests: &["Cargo.toml"],
         language: Language::Rust,
-        detect: |root, cargo, dir, path, _| detect_rust(root, cargo, Some(root.path()), dir, path),
+        layout: Layout::Cargo,
     },
     Detector {
         manifests: &["tsconfig.json"],
         language: Language::TypeScript,
-        detect: |root, _, dir, path, _| detect_typescript(root, dir, path),
+        layout: Layout::TsConfig,
     },
     Detector {
         manifests: &["pubspec.yaml"],
         language: Language::Dart,
-        detect: |root, _, dir, path, _| detect_dart(root, dir, path),
+        layout: Layout::Pubspec,
     },
     Detector {
         manifests: &["pyproject.toml", "setup.py"],
         language: Language::Python,
-        detect: |root, _, dir, path, discovery| detect_python(root, dir, path, discovery),
+        layout: Layout::PythonPackage,
     },
 ];
+
+impl Detector {
+    fn detect(
+        &self,
+        root: &Root,
+        cargo: &mut CargoMetadata,
+        dir: &str,
+        path: &str,
+        discovery: bool,
+    ) -> Result<Option<DetectedProject>, Refusal> {
+        match self.layout {
+            Layout::Cargo => detect_rust(root, cargo, Some(root.path()), dir, path),
+            Layout::TsConfig => detect_typescript(root, dir, path),
+            Layout::Pubspec => detect_dart(root, dir, path),
+            Layout::PythonPackage => detect_python(root, dir, path, discovery),
+        }
+    }
+}
 
 fn probe_directory(
     root: &Root,
@@ -222,7 +244,7 @@ fn probe_directory(
             if !ProjectFiles::is_file(root, &path)? {
                 continue;
             }
-            let result = (detector.detect)(
+            let result = detector.detect(
                 root,
                 cargo,
                 dir,

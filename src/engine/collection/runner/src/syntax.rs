@@ -7,7 +7,7 @@
 mod sites;
 mod symbols;
 
-use crate::producer::{Observations, Production};
+use crate::observations::{Observations, Production};
 use archkeel_facts::envelope::validation::{InterfaceNeed, Registered};
 use archkeel_facts::envelope::{
     CollectionState, CollectorFailure, Input, LimitSupport, Profile, ProfileLimits, Provenance,
@@ -20,23 +20,10 @@ use archkeel_source::SourceTree;
 use archkeel_wire::stream::{Head, SectionSink, Tail};
 use std::path::Path;
 
-pub(super) struct Syntax {
-    profile: Profile,
-    extension: &'static str,
-    declarations: fn(&str) -> Result<Vec<sites::Declaration>, String>,
+pub(super) enum Syntax {
+    Java,
+    Kotlin,
 }
-
-pub(super) const JAVA: Syntax = Syntax {
-    profile: Profile::Java,
-    extension: "java",
-    declarations: sites::java_declarations,
-};
-
-pub(super) const KOTLIN: Syntax = Syntax {
-    profile: Profile::Kotlin,
-    extension: "kt",
-    declarations: sites::kotlin_declarations,
-};
 
 impl Syntax {
     pub(super) fn collect<R>(
@@ -48,8 +35,10 @@ impl Syntax {
         let source = request.source;
         let scope = request.scope;
         let version = request.protocol_version;
-        let profile = self.profile;
-        let extension = self.extension;
+        let (profile, extension) = match self {
+            Self::Java => (Profile::Java, "java"),
+            Self::Kotlin => (Profile::Kotlin, "kt"),
+        };
         let mut tree = SourceTree::open_root(&source.root)?;
         let mut inventory = symbols::Inventory::default();
         let mut inputs = Vec::new();
@@ -59,7 +48,11 @@ impl Syntax {
                 .ok_or_else(|| format!("cannot read {path}"))?;
             let text = std::str::from_utf8(&bytes)
                 .map_err(|_| CollectorFailure::Project(format!("invalid UTF-8 in {path}")))?;
-            inventory.add(&path, &module, text, (self.declarations)(text)?)?;
+            let declarations = match self {
+                Self::Java => sites::java_declarations(text),
+                Self::Kotlin => sites::kotlin_declarations(text),
+            }?;
+            inventory.add(&path, &module, text, declarations)?;
             inputs.push(Input {
                 digest: tree
                     .input_digest(&path)

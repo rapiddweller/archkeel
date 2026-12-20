@@ -34,6 +34,7 @@ mod identity;
 mod implicit_scope;
 mod input_binding;
 pub mod migration;
+mod observations;
 mod outside_reach;
 mod phase_clock;
 #[cfg(feature = "test-prep-count")]
@@ -378,7 +379,8 @@ impl LanguagePrepared {
         )?;
         if let Some(bind) = producer::registered(profile).bind {
             let started = clock.map(PhaseClock::now);
-            bind(&root, reply.reply()).map_err(|why| refused("collector", why))?;
+            bind.verify(&root, reply.reply())
+                .map_err(|why| refused("collector", why))?;
             validated += PhaseClock::elapsed(clock, started);
         }
         Ok(Scanned {
