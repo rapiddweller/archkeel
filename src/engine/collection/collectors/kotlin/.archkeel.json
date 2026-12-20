@@ -1,0 +1,26 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "native-kotlin",
+  "responsibilities": [
+    "Read Kotlin syntax from supplied UTF-8 text. Preserve the byte ranges of written declarations, imports, calls and parser gaps (AD-4450)."
+  ],
+  "forbidden_responsibilities": [
+    "Reading files, starting a JVM or executing project builds.",
+    "Inferring a resolved call target or runtime caller from a written name.",
+    "Deciding rule outcomes or admitting evidence."
+  ],
+  "requires": [],
+  "decided_by": "agent",
+  "layer": "collectors",
+  "provides": [
+    {
+      "id": "public",
+      "operations": [
+        {
+          "name": "collect",
+          "binding": "native.archkeel_kotlin_collector:collect"
+        }
+      ]
+    }
+  ]
+}
