@@ -33,13 +33,16 @@ mod git;
 mod identity;
 mod implicit_scope;
 mod input_binding;
+#[path = "project_detect/layouts.rs"]
+mod layouts;
 pub mod migration;
 mod observations;
 mod outside_reach;
 mod phase_clock;
 #[cfg(feature = "test-prep-count")]
 mod prep_counter;
-mod producer;
+mod producers;
+use producers as producer;
 mod progress;
 mod project_detect;
 mod python;
@@ -284,7 +287,8 @@ impl LanguagePrepared {
         self.config.contract = None;
         self.config.exclude_test_sources = false;
         let mut ask = request(self.request.request.source.clone(), &self.config);
-        self.producer.code_index(&mut ask.resolver, sources);
+        self.producer
+            .code_index(self.config.profile, &mut ask.resolver, sources);
         self.request = Prepared::new(ask);
         Ok(())
     }
@@ -358,9 +362,9 @@ impl LanguagePrepared {
             },
             |facts| producer::check_live(facts, &receipt, config.exclude_test_sources),
         )?;
-        if let Some(bind) = producer::registered(profile).bind {
+        {
             let started = clock.map(PhaseClock::now);
-            bind.verify(&root, reply.reply())?;
+            producer::bind(profile, &root, reply.reply())?;
             validated += PhaseClock::elapsed(clock, started);
         }
         Ok(Scanned {

@@ -72,7 +72,7 @@ If the class is missing, follow these checkpoints in order.
   schema compatibility. Distinguish an absent stream from a complete empty one.
 - Link the crate in [Runner](../src/engine/collection/runner/Cargo.toml).
   Wire explicit roots, settings, [detection](../src/engine/collection/runner/src/project_detect.rs)
-  where supported, and [production](../src/engine/collection/runner/src/producer.rs).
+  where supported, and [production](../src/engine/collection/runner/src/producers/mod.rs).
   Preserve source limits, provenance, claim checks and live binding. Keep
   process permissions in Runner. Reject a changed input before publication.
 - Repeat the example with the candidate wheel and a new fixture. Check a
@@ -82,26 +82,21 @@ If the class is missing, follow these checkpoints in order.
 
 ## Implement the linked producer
 
-Use Dart in [producer.rs](../src/engine/collection/runner/src/producer.rs)
-as a small example. Select the optional detector, checks and readers in `registered`.
-Use `configure` for the protocol and typed settings. Route the validated
-request in `Ready::raw`.
-Use direct calls so the compiler can identify the target of each operation. A linked producer takes prepared inputs, a validated
-`Request` and the navigation choice. Return `Observations` or `CollectorFailure`.
-Keep parser nodes private. The request conversion moves the resolver settings
-into the language request. Supply the following results and checks.
+Use [Dart](../src/engine/collection/runner/src/producers/dart.rs) as an example.
+Create `producers/<language>.rs` and implement the private `Producer` trait.
+Add one row such as `dart: Dart,` to `languages!` in the
+[registry](../src/engine/collection/runner/src/producers/mod.rs).
+The row declares the module and selects its concrete type for each operation.
+The compiler checks that the dispatch covers every FACTS profile.
 
 | Item | What to provide |
 | --- | --- |
-| `detector` | Use `None` for explicit roots. Otherwise add the manifests and layout to `Detector`. Its order defines discovery priority independently of the profile catalog. |
-| `resolver` | Construct the typed resolver from the verified configuration. The request conversion rejects settings for another language. |
-| `entries` | Select a reader for scripts, Cargo targets or package manifests. Use `None` if entry points are unknown. |
-| `tests` | Select the predicate for extra test files and, if required, retain the input listing. Use `None` to stay within the configured roots. |
-| `reply` | Typed facts for the requested profile, source identity, scope and evidence locations |
-| `windows` | Runtime window coverage. Missing evidence cannot imply completeness. |
-| `source_calls` | Navigation coverage. An observed call can still lack a target. |
-| `claims` | Extra checks for claims that only this producer understands. Choose `None` explicitly when common Admission suffices. |
-| `bind` | Any additional live input verification after Admission. An imported reply cannot use this step to gain live trust. |
+| `MANIFESTS`, `PRIORITY`, `detect` | Keep the defaults for explicit roots. For discovery, name the manifests, specify precedence and detect the project layout. |
+| `configure`, `version` | Construct the typed resolver and select a compatible request protocol. |
+| `ENTRIES`, `TESTS` | Select a reader for entry points and specify whether the producer can identify test sources. |
+| `collect` | Convert the request, use prepared inputs and return observations or a collector failure. Keep parser nodes private. |
+| `check` | Check the additional claims that the producer can verify after common Admission. |
+| `bind` | Verify live inputs before publication. An imported reply cannot use this step to gain live trust. |
 
 Return `Observations::new(reply, windows, source_calls)` at the producer
 boundary. Source coverage comes from the measured scope in the reply.
@@ -120,6 +115,24 @@ profile and a changed file. A wrong profile must fail before it can select
 another producer's checks. Keep source-only requests on the existing
 `EvidenceFacts` path. Run the Runner and wire tests from `src/engine` with
 `cargo test --locked --lib -p archkeel-runner -p archkeel-wire`.
+
+### Check the registration
+
+Run `uv run pytest -q tests/test_runner_languages.py`. The test compares
+the FACTS profiles, registry entries and producer module files. It also
+checks direct `Profile::Variant` and `Language::Variant` references outside
+`producers/`. It verifies file and variant pairs. It cannot detect aliases
+or prove that the correct collector ran.
+
+The following Runner files still use specific profiles. Remove each exception
+from the test and this list when its last use moves to a producer.
+
+| File | Profiles | Current use |
+| --- | --- | --- |
+| `config.rs` | Python, TypeScript | Default language and language-specific settings |
+| `config_resolve.rs` | TypeScript | Check that the selected configuration exists |
+| `config_scope.rs` | TypeScript | Compare the effective configuration with the declared scope |
+| `syntax.rs` | Java, Kotlin | Identify the profile in a syntax reply |
 
 ## Decide when to extend Model and Eval
 
