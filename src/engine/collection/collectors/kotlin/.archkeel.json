@@ -1,0 +1,52 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "native-kotlin",
+  "responsibilities": [
+    "Read Kotlin syntax from supplied UTF-8 text. Preserve the byte ranges of written declarations, imports, annotations, calls and parser gaps (AD-4450)."
+  ],
+  "forbidden_responsibilities": [
+    "Reading files, starting a JVM or executing project builds.",
+    "Inferring a resolved call target or runtime caller from a written name.",
+    "Deciding rule outcomes or admitting evidence."
+  ],
+  "requires": [],
+  "decided_by": "agent",
+  "layer": "collectors",
+  "provides": [
+    {
+      "id": "public",
+      "operations": [
+        {
+          "name": "collect",
+          "binding": "native.archkeel_kotlin_collector:collect"
+        }
+      ]
+    }
+  ],
+  "types": [
+    {
+      "kind": "enumeration",
+      "name": "Declaration",
+      "binding": "native.archkeel_kotlin_collector:Declaration",
+      "values": ["Class", "Interface", "Object", "Function", "TypeAlias", "Property", "EnumEntry"]
+    },
+    {
+      "kind": "enumeration",
+      "name": "Syntax",
+      "binding": "native.archkeel_kotlin_collector:Syntax",
+      "values": ["Package", "Annotation", "Import", "Definition", "Call", "Gap"]
+    },
+    {
+      "kind": "record",
+      "name": "Site",
+      "binding": "native.archkeel_kotlin_collector:Site",
+      "projection": []
+    },
+    {
+      "kind": "enumeration",
+      "name": "Failure",
+      "binding": "native.archkeel_kotlin_collector:Failure",
+      "values": ["Grammar", "InputTooLarge", "NoTree"]
+    }
+  ]
+}

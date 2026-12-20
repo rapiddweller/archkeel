@@ -16,6 +16,7 @@ members = [
     "collection/collectors/python",
     "collection/collectors/rust",
     "collection/collectors/typescript",
+    "collection/collectors/kotlin",
     "admission",
     "model",
     "eval",

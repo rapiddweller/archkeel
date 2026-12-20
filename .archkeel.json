@@ -36,6 +36,7 @@
         "native-dart",
         "native-eval",
         "native-facts",
+        "native-kotlin",
         "native-model",
         "native-python",
         "native-report",
@@ -220,11 +221,11 @@
     {
       "kind": "external_dependency_scope",
       "id": "EXTERNAL-TREE-SITTER",
-      "rationale": "Only native-dart owns Tree-sitter runtime parsing of source files.",
+      "rationale": "Only the Dart and Kotlin collectors use the Tree-sitter runtime (AD-4430, AD-4450).",
       "provenance": ["docs/architecture/native.md"],
       "decided_by": "agent",
       "dependency": "tree_sitter",
-      "allowed_sources": ["native.archkeel_dart_collector"]
+      "allowed_sources": ["native.archkeel_dart_collector", "native.archkeel_kotlin_collector"]
     },
     {
       "kind": "external_dependency_scope",
@@ -234,6 +235,15 @@
       "decided_by": "agent",
       "dependency": "tree_sitter_dart",
       "allowed_sources": ["native.archkeel_dart_collector"]
+    },
+    {
+      "kind": "external_dependency_scope",
+      "id": "EXTERNAL-TREE-SITTER-KOTLIN",
+      "rationale": "Only native-kotlin loads the pinned Kotlin grammar (AD-4450).",
+      "provenance": ["docs/architecture/decisions/ad-4450-collect-kotlin-syntax.md"],
+      "decided_by": "agent",
+      "dependency": "tree_sitter_kotlin_ng",
+      "allowed_sources": ["native.archkeel_kotlin_collector"]
     },
     {
       "kind": "external_dependency_scope",

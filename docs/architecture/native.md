@@ -11,7 +11,7 @@ The Cargo workspace lives at `src/engine/`. Its directory contracts use
 | `collection/text/` | Define shared text and line rules |
 | `collection/wire/` | Decode collector requests and encode replies |
 | `collection/collectors/{dart,python,rust,typescript}/` | Measure language evidence |
-| `collection/collectors/dart/grammar/` | Supply the Dart grammar only to the Dart collector |
+| `collection/collectors/kotlin/` | Collect Kotlin syntax from supplied source text |
 | `admission/` | Validate a collector reply once and admit its typed facts |
 | `facts/`, `contract/` | Define evidence and architectural commitments respectively |
 | `model/` | Relate evidence to declared ownership |
@@ -29,7 +29,7 @@ orders the 17 crates. `REQUIRES` checks declared access and
 Adding a Cargo dependency alone does not create an entry. The layers, from low to high, are:
 `foundation`, `collection-input`, `collectors`, `admission`, `runner`,
 `contract`, `model`, `eval`, `report`, `core`.
-Foundation groups build support, Facts, text rules and the Dart grammar.
+Foundation groups build support, Facts and text rules.
 Collection input groups source reads and the wire codec.
 The layer name `eval` matches its directory. A crate can use its own layer or a lower one
 only through a declared grant. The order describes dependencies, not execution time.
@@ -51,6 +51,7 @@ Eval and Report also use Admission in tests only.
 | `archkeel-source` | Check paths, symlinks, size limits and parse budgets. Record digests and line counts. | `archkeel-facts`, `archkeel-text` |
 | `archkeel-wire` | Decode requests and build collector replies. | `archkeel-facts` |
 | `archkeel-dart-collector` | Measure Dart evidence. Parse Dart with the pinned crate `tree-sitter-dart` 0.3.0 (AD-4430). | `archkeel-build-support`, `archkeel-facts`, `archkeel-source`, `archkeel-text`, `archkeel-wire` |
+| `archkeel-kotlin-collector` | Read Kotlin syntax with `tree-sitter-kotlin-ng` 1.1.0 ([AD-4450](decisions/ad-4450-collect-kotlin-syntax.md)). | None |
 | `archkeel-python-collector` | Measure Python evidence. | `archkeel-build-support`, `archkeel-facts`, `archkeel-source`, `archkeel-text`, `archkeel-wire` |
 | `archkeel-rust-collector` | Measure Rust evidence. | `archkeel-build-support`, `archkeel-facts`, `archkeel-source`, `archkeel-wire` |
 | `archkeel-typescript-collector` | Measure TypeScript evidence. | `archkeel-build-support`, `archkeel-facts`, `archkeel-source`, `archkeel-wire` |
