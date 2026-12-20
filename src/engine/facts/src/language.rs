@@ -15,11 +15,22 @@ pub enum Language {
     TypeScript,
     /// Rust.
     Rust,
+    /// Java.
+    Java,
+    /// Kotlin.
+    Kotlin,
 }
 
 impl Language {
     /// The languages in catalogue order.
-    pub const ALL: [Self; 4] = [Self::Python, Self::Dart, Self::TypeScript, Self::Rust];
+    pub const ALL: [Self; 6] = [
+        Self::Python,
+        Self::Dart,
+        Self::TypeScript,
+        Self::Rust,
+        Self::Java,
+        Self::Kotlin,
+    ];
 
     /// The language name for the catalogue.
     pub fn as_str(self) -> &'static str {
@@ -28,6 +39,8 @@ impl Language {
             Self::Dart => "dart",
             Self::TypeScript => "typescript",
             Self::Rust => "rust",
+            Self::Java => "java",
+            Self::Kotlin => "kotlin",
         }
     }
 
@@ -38,6 +51,8 @@ impl Language {
             Self::Dart => "Dart",
             Self::TypeScript => "TypeScript",
             Self::Rust => "Rust",
+            Self::Java => "Java",
+            Self::Kotlin => "Kotlin",
         }
     }
 }

@@ -50,6 +50,8 @@ impl RuleSupport {
 #[derive(Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum ContractLimit {
+    /// Syntax evidence supports inventories and independent file limits only.
+    SyntaxOnly,
     /// Component ports can only name modules.
     SymbolPortsRefused,
     /// The producer does not read symbol-level UML evidence.
@@ -62,6 +64,12 @@ impl Capability {
     /// State what the profile needs to accept this kind.
     pub(crate) fn rule_support(profile: Language, kind: RuleKind) -> RuleSupport {
         use Language::{Dart, Rust, TypeScript};
+        if Self::contract_limits(profile).contains(&ContractLimit::SyntaxOnly) {
+            return match kind {
+                RuleKind::Limit => RuleSupport::Decided,
+                _ => RuleSupport::Refused,
+            };
+        }
         // Qualify RuleKind variants directly so rustc-facts preserves the crate-root facade.
         match (profile, kind) {
             (Rust | Dart | TypeScript, RuleKind::ForbiddenConstruct)
@@ -88,6 +96,7 @@ impl Capability {
         use ContractLimit::{SymbolPortsRefused, SymbolUmlRefused, UmlImportsRequireCompilerFacts};
         match profile {
             Language::Python | Language::TypeScript => &[],
+            Language::Java | Language::Kotlin => &[ContractLimit::SyntaxOnly],
             Language::Dart => &[SymbolPortsRefused, SymbolUmlRefused],
             Language::Rust => &[SymbolUmlRefused, UmlImportsRequireCompilerFacts],
         }
@@ -128,6 +137,9 @@ impl Capability {
                 }
                 _ => {}
             }
+        }
+        if limits.contains(&ContractLimit::SyntaxOnly) && uml().next().is_some() {
+            unsupported.push("UML comparison".to_owned());
         }
         let symbol_uml =
             limits.contains(&ContractLimit::SymbolUmlRefused) && uml_has_symbols(uml());
@@ -295,7 +307,15 @@ pub(crate) struct Catalog {
 impl Catalog {
     pub(crate) fn new() -> Self {
         let builtin = FixedRuntimeLoadRule::Standalone;
-        let decided = Language::ALL.map(|profile| (profile.as_str(), RuleSupport::Decided));
+        let window_support = Language::ALL.map(|profile| {
+            let support =
+                if Capability::contract_limits(profile).contains(&ContractLimit::SyntaxOnly) {
+                    RuleSupport::Refused
+                } else {
+                    RuleSupport::Decided
+                };
+            (profile.as_str(), support)
+        });
         Self {
             version: 2,
             languages: Language::ALL
@@ -321,7 +341,7 @@ impl Catalog {
                     id: builtin.id(),
                     kind: FixedRuntimeLoadRule::KIND,
                     need: "Reject a runtime loader with a proved fixed target.",
-                    status: decided.into(),
+                    status: window_support.into(),
                     decides_doors: true,
                     window_kinds: [WindowKind::RuntimeLoad],
                 },
@@ -329,7 +349,7 @@ impl Catalog {
                     id: builtin.windows_id(),
                     kind: FixedRuntimeLoadRule::WINDOWS_KIND,
                     need: "Require a complete inventory with no unapproved runtime window.",
-                    status: decided.into(),
+                    status: window_support.into(),
                     decides_doors: false,
                     window_kinds: [WindowKind::All],
                 },

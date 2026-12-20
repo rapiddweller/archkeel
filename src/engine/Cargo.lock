@@ -206,8 +206,11 @@ name = "archkeel-runner"
 version = "0.0.0"
 dependencies = [
  "archkeel-admission",
+ "archkeel-build-support",
  "archkeel-dart-collector",
  "archkeel-facts",
+ "archkeel-java-collector",
+ "archkeel-kotlin-collector",
  "archkeel-python-collector",
  "archkeel-rust-collector",
  "archkeel-source",

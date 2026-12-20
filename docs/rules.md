@@ -70,26 +70,28 @@ Every contract rule requires `decided_by`, `id`, `kind`, `provenance`, `rational
 Limits on contract declarations:
 
 - **dart**: symbol ports refused, symbol uml refused.
+- **java**: syntax only.
+- **kotlin**: syntax only.
 - **rust**: symbol uml refused, uml imports require compiler facts.
 
-| Rule kind | Need | python | dart | typescript | rust | Decides doors | Windows | Other required fields | Optional fields |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `limit` | Limit one measured value of each selected file. | decided | decided | decided | decided | yes | — | `metric`, `unit`, `max`, `source` | `applications`, `effect` |
-| `forbidden_dependency` | Reject an import or an import chain across a selected boundary. | decided | without target symbol | without target symbol | compiler facts required | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | `source`, `target`, `include_type_checking` | `target_symbol`, `source_symbol_only`, `allowed_sources`, `source_match`, `target_match`, `target_kind`, `indirect`, `effect` |
-| `forbidden_construct` | Reject selected source constructs. | decided | refused | refused | refused | yes | `pair_dispatch`, `edges`, `symbols`, `modules`, `every_module` | `source`, `constructs` | `allowed_sources`, `exact_sources`, `allowed_type_ignores`, `selector`, `effect` |
-| `external_dependency_scope` | Restrict where an external dependency can be imported. | decided | decided | decided | compiler facts required | yes | `pair_dispatch`, `dynamic_import`, `edges`, `modules`, `every_module` | `dependency` | `allowed_sources`, `exact_sources`, `effect` |
-| `complete_assignment` | Require one owner for each module. | decided | decided | decided | decided | yes | — | `source` | `effect` |
-| `root_layout` | Restrict the immediate children of a root. | decided | decided | decided | decided | yes | — | `root`, `allowed_children` | `effect` |
-| `complete_external_scope` | Reject undeclared external dependencies. | decided | decided | decided | compiler facts required | yes | `dynamic_import`, `edges`, `modules`, `every_module` | `source` | `effect` |
-| `complete_requires` | Require a declared permission for each component dependency. | decided | decided | decided | compiler facts required | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | — | `include_type_checking`, `effect` |
-| `layer_order` | Require declared dependencies to follow layer order. | decided | decided | decided | decided | yes | — | `layers` | `components`, `effect` |
-| `no_component_cycles` | Reject component or module import cycles. | decided | decided | decided | compiler facts required | yes | `pair_dispatch`, `dynamic_import`, `edges`, `modules`, `every_module` | — | `level`, `components`, `effect` |
-| `interface_boundary` | Require imports to use the declared public interface. | decided | decided | decided | compiler facts required | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | — | `include_type_checking`, `module_object_grants`, `effect` |
-| `sibling_isolation` | Prevent peers from importing each other. | decided | decided | decided | compiler facts required | yes | `pair_dispatch`, `dynamic_import`, `edges`, `modules`, `every_module` | `members` | `include_type_checking`, `effect` |
-| `unused_public` | Require each selected public name to have a user outside its component. | decided | refused | decided | compiler facts required | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | `source` | `item_kinds`, `external_users`, `effect` |
-| `signature_conformity` | Require the declared signature of an operation to agree with the measured signature. | decided | decided | decided | compiler facts required | yes | — | — | `effect` |
-| `FIXED-RUNTIME-LOAD` | Reject a runtime loader with a proved fixed target. | decided | decided | decided | decided | yes | `runtime_load` | — | — |
-| `WINDOWS-ACCEPTED` | Require a complete inventory with no unapproved runtime window. | decided | decided | decided | decided | no | `all` | — | — |
+| Rule kind | Need | python | dart | typescript | rust | java | kotlin | Decides doors | Windows | Other required fields | Optional fields |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `limit` | Limit one measured value of each selected file. | decided | decided | decided | decided | decided | decided | yes | — | `metric`, `unit`, `max`, `source` | `applications`, `effect` |
+| `forbidden_dependency` | Reject an import or an import chain across a selected boundary. | decided | without target symbol | without target symbol | compiler facts required | refused | refused | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | `source`, `target`, `include_type_checking` | `target_symbol`, `source_symbol_only`, `allowed_sources`, `source_match`, `target_match`, `target_kind`, `indirect`, `effect` |
+| `forbidden_construct` | Reject selected source constructs. | decided | refused | refused | refused | refused | refused | yes | `pair_dispatch`, `edges`, `symbols`, `modules`, `every_module` | `source`, `constructs` | `allowed_sources`, `exact_sources`, `allowed_type_ignores`, `selector`, `effect` |
+| `external_dependency_scope` | Restrict where an external dependency can be imported. | decided | decided | decided | compiler facts required | refused | refused | yes | `pair_dispatch`, `dynamic_import`, `edges`, `modules`, `every_module` | `dependency` | `allowed_sources`, `exact_sources`, `effect` |
+| `complete_assignment` | Require one owner for each module. | decided | decided | decided | decided | refused | refused | yes | — | `source` | `effect` |
+| `root_layout` | Restrict the immediate children of a root. | decided | decided | decided | decided | refused | refused | yes | — | `root`, `allowed_children` | `effect` |
+| `complete_external_scope` | Reject undeclared external dependencies. | decided | decided | decided | compiler facts required | refused | refused | yes | `dynamic_import`, `edges`, `modules`, `every_module` | `source` | `effect` |
+| `complete_requires` | Require a declared permission for each component dependency. | decided | decided | decided | compiler facts required | refused | refused | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | — | `include_type_checking`, `effect` |
+| `layer_order` | Require declared dependencies to follow layer order. | decided | decided | decided | decided | refused | refused | yes | — | `layers` | `components`, `effect` |
+| `no_component_cycles` | Reject component or module import cycles. | decided | decided | decided | compiler facts required | refused | refused | yes | `pair_dispatch`, `dynamic_import`, `edges`, `modules`, `every_module` | — | `level`, `components`, `effect` |
+| `interface_boundary` | Require imports to use the declared public interface. | decided | decided | decided | compiler facts required | refused | refused | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | — | `include_type_checking`, `module_object_grants`, `effect` |
+| `sibling_isolation` | Prevent peers from importing each other. | decided | decided | decided | compiler facts required | refused | refused | yes | `pair_dispatch`, `dynamic_import`, `edges`, `modules`, `every_module` | `members` | `include_type_checking`, `effect` |
+| `unused_public` | Require each selected public name to have a user outside its component. | decided | refused | decided | compiler facts required | refused | refused | yes | `pair_dispatch`, `dynamic_import`, `edges`, `symbols`, `modules`, `every_module` | `source` | `item_kinds`, `external_users`, `effect` |
+| `signature_conformity` | Require the declared signature of an operation to agree with the measured signature. | decided | decided | decided | compiler facts required | refused | refused | yes | — | — | `effect` |
+| `FIXED-RUNTIME-LOAD` | Reject a runtime loader with a proved fixed target. | decided | decided | decided | decided | refused | refused | yes | `runtime_load` | — | — |
+| `WINDOWS-ACCEPTED` | Require a complete inventory with no unapproved runtime window. | decided | decided | decided | decided | refused | refused | no | `all` | — | — |
 
 ### Class C forms in the catalog
 

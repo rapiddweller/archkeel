@@ -16,12 +16,22 @@ use super::*;
 use crate::repository::tests::scratch;
 
 #[test]
-fn each_collector_profile_names_its_language() {
+fn explicit_roots_select_the_configured_profile_and_language() {
     use archkeel_facts::language::Language;
-    assert_eq!(language(Profile::Python), Language::Python);
-    assert_eq!(language(Profile::Dart), Language::Dart);
-    assert_eq!(language(Profile::TypeScript), Language::TypeScript);
-    assert_eq!(language(Profile::Rust), Language::Rust);
+    for (name, profile, language) in [
+        ("python", Profile::Python, Language::Python),
+        ("dart", Profile::Dart, Language::Dart),
+        ("typescript", Profile::TypeScript, Language::TypeScript),
+        ("rust", Profile::Rust, Language::Rust),
+        ("java", Profile::Java, Language::Java),
+        ("kotlin", Profile::Kotlin, Language::Kotlin),
+    ] {
+        let text = format!("[scan]\nlanguage = '{name}'\nroots = ['src']\nnamespace = 'app'\n");
+        let scan = config::parse(text.as_bytes(), "archkeel.toml", true).unwrap();
+        assert_eq!(scan.roots, ["src"]);
+        assert_eq!(scan.profile, profile);
+        assert_eq!(scan.profile.language(), language);
+    }
 }
 
 #[test]
@@ -31,12 +41,7 @@ fn request_version_and_test_scope_match_the_profile() {
         git_head: "fixture".to_owned(),
         dirty: Dirty::Known(false),
     };
-    for profile in [
-        Profile::Python,
-        Profile::Dart,
-        Profile::Rust,
-        Profile::TypeScript,
-    ] {
+    for &profile in Profile::ALL {
         for excluded in [false, true] {
             let config = config::Config {
                 profile,
@@ -53,6 +58,7 @@ fn request_version_and_test_scope_match_the_profile() {
                 typescript_declarations: false,
             };
             let request = serde_json::to_value(request(source_input.clone(), &config)).unwrap();
+            assert_eq!(request["resolver"]["language"], profile.language_name());
             if profile == Profile::Python {
                 assert_eq!(
                     request["resolver"],

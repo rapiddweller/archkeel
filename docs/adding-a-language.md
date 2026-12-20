@@ -110,3 +110,46 @@ comparison in Eval, specify the required facts and show a positive case,
 a violation and missing evidence. For example, an unresolved call can still
 appear in the inventory. It cannot prove the absence of a forbidden dependency.
 A file-size check on the same file can still reach a decision.
+
+## Repeat the Studio check with Java and Kotlin
+
+Use a separate Git project for each language. Start with this `archkeel.toml`.
+
+```toml
+[scan]
+language = "java"
+roots = ["src"]
+namespace = "shop"
+```
+
+Add `src/Orders.java` and commit both files.
+
+```java
+package shop;
+class PaymentService {
+    void execute() {}
+}
+```
+
+For Kotlin use `language = "kotlin"` and `src/Orders.kt`.
+
+```kotlin
+package shop
+class PaymentService {
+    fun execute() {}
+}
+```
+
+Run `archkeel studio .` with a wheel containing these profiles. In both
+projects look for `shop.Orders.PaymentService.execute` on line 3. The module
+comes from the configured namespace and relative file path. It makes no
+claim about JVM package resolution. Neither example needs a project build.
+The [HTTP test](../tests/test_explorer_jvm_symbols.py) supplies a file limit,
+checks both links, then deletes the file and expects HTTP 409.
+
+The syntax profiles publish top-level classes and their direct methods.
+Kotlin also publishes top-level functions. Member coverage remains partial.
+Runtime windows and call targets are unsupported. A file limit can pass
+while both runtime checks stay unknown. Neither profile accepts replay
+through protocol 15. Use explicit roots. Automatic build discovery, scripts
+and cross-language resolution are outside this example.

@@ -24,7 +24,6 @@ mod cargo_metadata;
 mod config;
 mod config_resolve;
 mod config_scope;
-mod dart;
 mod discovery;
 pub use discovery::{DiscoveryPlan, DiscoveryResult};
 mod entry_points;
@@ -63,6 +62,7 @@ mod rustc_facts_records;
 mod rustc_facts_windowed;
 mod scanned;
 mod source_inventory;
+mod syntax;
 
 use std::collections::BTreeSet;
 use std::time::Duration;
@@ -74,7 +74,7 @@ use archkeel_facts::envelope::{Dirty, Profile};
 use archkeel_facts::request::Request;
 use archkeel_facts::request::{Resolver, Scope, SourceInput};
 
-use crate::config_resolve::{language, request, ResolveError, TomlSource};
+use crate::config_resolve::{request, ResolveError, TomlSource};
 use crate::config_scope::DeclaredScan;
 pub use crate::identity::Identity;
 pub use crate::phase_clock::PhaseClock;
@@ -206,7 +206,7 @@ impl LanguagePrepared {
             ResolveError::Input(refusal) | ResolveError::Configuration { refusal, .. } => refusal,
         })?;
         let source_input = self.request.request.source.clone();
-        self.language = language(config.profile);
+        self.language = config.profile.language();
         self.producer = producer::Plan::new(&config);
         self.request = Prepared::new(request(source_input, &config));
         self.config = config;
@@ -225,7 +225,7 @@ impl LanguagePrepared {
 
     /// Read the language of validated collector facts.
     pub fn language_of(reply: &Ingested) -> archkeel_facts::language::Language {
-        language(reply.facts().profile)
+        reply.facts().profile.language()
     }
 
     /// Read the configuration and contract without running a collector.
@@ -288,7 +288,7 @@ impl LanguagePrepared {
             Resolver::Rust(settings) => settings.code_index = true,
             Resolver::TypeScript(settings) => settings.test_sources = Some(sources),
             Resolver::Python(settings) => settings.code_index = true,
-            Resolver::Dart(_) => {}
+            Resolver::Dart(_) | Resolver::Java(_) | Resolver::Kotlin(_) => {}
         }
         self.request = Prepared::new(ask);
         Ok(())
@@ -446,7 +446,7 @@ fn finish_prepared(
     let producer = producer::Plan::new(&config);
     LanguagePrepared {
         contract,
-        language: language(config.profile),
+        language: config.profile.language(),
         producer,
         root,
         config,

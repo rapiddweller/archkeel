@@ -47,7 +47,7 @@ pub struct SourceInventory {
 /// Normalized collection-affecting settings for one scan part (zero rule content).
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 pub struct PartPolicy {
-    /// Collector profile name (`python`, `dart`, `typescript`, `rust`).
+    /// Collector profile name.
     pub profile: String,
     /// Configured scan roots.
     pub roots: Vec<String>,

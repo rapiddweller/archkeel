@@ -7,7 +7,9 @@
 //!
 //! The types are closed: an unknown field is a decode error. The JSON schema of the request is
 //! generated from them (`schema::request_schema`). A rule that a type cannot hold, such as the
-//! scope roots that must not overlap, is checked below, in the file of the types it checks.
+//! scope roots that must not overlap, is checked when the request is validated.
+
+mod paths;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Deserializer, Serialize};
@@ -19,9 +21,10 @@ pub use crate::cargo::{
 };
 use crate::envelope::source::Dirty;
 pub use crate::envelope::source::SourceKind;
-use crate::identity::{inside, is_identifier};
+use crate::identity::is_identifier;
 use crate::protocol::Version;
 use crate::pyminor::PythonVersion;
+use paths::{check_roots, is_absolute, relative, text};
 
 /// One collection request. `R` is the settings of the language: the whole `Resolver` as the wire
 /// has it, or the settings of one language after the collector has chosen it.
@@ -47,6 +50,10 @@ pub type RustRequest = Request<RustSettings>;
 pub type PythonRequest = Request<PythonSettings>;
 /// A request for the Dart collector (17.0.0 or 18.0.0).
 pub type DartRequest = Request<DartSettings>;
+/// A linked Java syntax request.
+pub type JavaRequest = Request<JavaSettings>;
+/// A linked Kotlin syntax request.
+pub type KotlinRequest = Request<KotlinSettings>;
 
 /// The identity of the source that the collector reads: its root, its commit and its dirty state.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -113,6 +120,14 @@ pub enum Resolver {
     /// The settings of the Dart resolver.
     #[serde(rename = "dart")]
     Dart(DartSettings),
+    /// The linked Java resolver. Serialize for identity only.
+    #[serde(rename = "java", skip_deserializing)]
+    #[schemars(skip)]
+    Java(JavaSettings),
+    /// The linked Kotlin resolver. Serialize for identity only.
+    #[serde(rename = "kotlin", skip_deserializing)]
+    #[schemars(skip)]
+    Kotlin(KotlinSettings),
 }
 
 /// The settings of the TypeScript collector.
@@ -178,6 +193,14 @@ pub struct RustAnalyzer {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DartSettings {}
+
+/// Java syntax collection takes no external resolver settings.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct JavaSettings {}
+
+/// Kotlin syntax collection takes no external resolver settings.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct KotlinSettings {}
 
 /// The settings of the Python collector (AD-334). Only protocol 19.0.0 carries them.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -310,6 +333,22 @@ impl Request {
         })
     }
 
+    /// Select a linked Java request.
+    pub fn java(self) -> Result<JavaRequest, String> {
+        self.try_map(|resolver| match resolver {
+            Resolver::Java(settings) => Ok(settings),
+            _ => Err("Java collector requires the Java resolver".into()),
+        })
+    }
+
+    /// Select a linked Kotlin request.
+    pub fn kotlin(self) -> Result<KotlinRequest, String> {
+        self.try_map(|resolver| match resolver {
+            Resolver::Kotlin(settings) => Ok(settings),
+            _ => Err("Kotlin collector requires the Kotlin resolver".into()),
+        })
+    }
+
     /// Check the request, settings included.
     pub fn validate(&self) -> Result<(), String> {
         self.check()?;
@@ -378,34 +417,6 @@ impl Scope {
     }
 }
 
-fn check_roots(roots: &[String]) -> Result<(), String> {
-    for root in roots {
-        relative(root, "scope.roots")?;
-    }
-    // Linear and sorted, not pairwise: a request may carry some hundred thousand roots.
-    let mut seen = std::collections::HashSet::new();
-    if !roots.iter().all(|root| seen.insert(root)) {
-        return Err("scope.roots must not repeat".to_owned());
-    }
-    let mut parts: Vec<Vec<&str>> = roots.iter().map(|root| path_parts(root)).collect();
-    parts.sort_unstable();
-    // A path sorts directly before its extensions, so an overlap is always a neighbour pair.
-    if parts.windows(2).any(|pair| nested(&pair[0], &pair[1])) {
-        return Err("scope.roots must not overlap".to_owned());
-    }
-    Ok(())
-}
-
-/// Whether one path is a proper prefix of the other.
-fn nested(left: &[&str], right: &[&str]) -> bool {
-    let (short, long) = if left.len() <= right.len() {
-        (left, right)
-    } else {
-        (right, left)
-    };
-    short.len() < long.len() && long.starts_with(short)
-}
-
 impl Resolver {
     /// The language named by the resolver configuration.
     pub fn language(&self) -> crate::language::Language {
@@ -415,6 +426,8 @@ impl Resolver {
             Self::Rust(_) => Language::Rust,
             Self::Python(_) => Language::Python,
             Self::Dart(_) => Language::Dart,
+            Self::Java(_) => Language::Java,
+            Self::Kotlin(_) => Language::Kotlin,
         }
     }
 
@@ -428,7 +441,9 @@ impl Resolver {
                 }
                 Ok(())
             }
-            Resolver::Rust(_) | Resolver::Dart(_) => Ok(()),
+            Resolver::Rust(_) | Resolver::Dart(_) | Resolver::Java(_) | Resolver::Kotlin(_) => {
+                Ok(())
+            }
             Resolver::Python(settings)
                 if settings.python.is_some() && settings.interpreter.is_some() =>
             {
@@ -461,38 +476,4 @@ fn module_names(names: &[String], field: &str) -> Result<(), String> {
         return Err(format!("{label} must be sorted and unique"));
     }
     Ok(())
-}
-
-fn text(value: &str, label: &str) -> Result<(), String> {
-    if value.is_empty() || value.contains('\0') {
-        return Err(format!("{label} must be a nonempty string"));
-    }
-    Ok(())
-}
-
-fn relative(path: &str, label: &str) -> Result<(), String> {
-    text(path, label)?;
-    if !inside(path) {
-        return Err(format!("{label} must stay inside the source tree"));
-    }
-    Ok(())
-}
-
-// The parts PurePosixPath keeps: no empty part and no "." part.
-fn path_parts(path: &str) -> Vec<&str> {
-    path.split('/')
-        .filter(|part| !part.is_empty() && *part != ".")
-        .collect()
-}
-
-fn is_absolute(root: &str) -> bool {
-    let bytes = root.as_bytes();
-    let posix = root.starts_with('/') && !root.contains('\\');
-    let drive = bytes.len() >= 3
-        && bytes[0].is_ascii_alphabetic()
-        && bytes[1] == b':'
-        && matches!(bytes[2], b'/' | b'\\');
-    let unc = root.starts_with("\\\\") || root.starts_with("//");
-    let windows = (drive || unc) && !(root.contains('/') && root.contains('\\'));
-    posix || windows
 }

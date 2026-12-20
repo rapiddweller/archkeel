@@ -57,7 +57,7 @@ Eval and Report also use Admission in tests only.
 | `archkeel-python-collector` | Measure Python evidence. | `archkeel-build-support`, `archkeel-facts`, `archkeel-source`, `archkeel-text`, `archkeel-wire` |
 | `archkeel-rust-collector` | Measure Rust evidence. | `archkeel-build-support`, `archkeel-facts`, `archkeel-source`, `archkeel-wire` |
 | `archkeel-typescript-collector` | Measure TypeScript evidence. | `archkeel-build-support`, `archkeel-facts`, `archkeel-source`, `archkeel-wire` |
-| `archkeel-runner` | Run one collector and submit its typed reply to Admission (AD-406). | `archkeel-admission`, `archkeel-facts`, `archkeel-source`, `archkeel-text`, the four collectors |
+| `archkeel-runner` | Run one collector and submit its typed reply to Admission (AD-406). | `archkeel-admission`, `archkeel-facts`, `archkeel-source`, `archkeel-text`, `archkeel-wire`, `archkeel-build-support`, the six collectors |
 | `archkeel-admission` | Validate replies and provide pinned standard library names (AD-346). | `archkeel-facts` |
 | `archkeel-model` | Derive ownership, relationships and measures from admitted facts. | `archkeel-admission`, `archkeel-contract`, `archkeel-facts` |
 | `archkeel-eval` | Decide rule outcomes. | `archkeel-contract`, `archkeel-facts`, `archkeel-model` |

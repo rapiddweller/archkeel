@@ -282,6 +282,12 @@ fn only_two_accepted_profiles_have_typed_target_marks() {
             let mut encoder = ZlibEncoder::new(Vec::new(), Compression::fast());
             let _ = encoder.write_all(text.as_bytes());
             let bytes = encoder.finish().unwrap_or_default();
+            // Linked syntax profiles have no protocol-15 replay representation.
+            if serde_json::from_value::<Profile>(serde_json::json!(profile)).is_err() {
+                assert!(archkeel_admission::ingest_reply(&bytes, 1 << 30).is_err());
+                assert_eq!(profile.target_marks(), TargetMarks::ByModule);
+                return false;
+            }
             let name = profile.as_str();
             !archkeel_admission::ingest_reply(&bytes, 1 << 30)
                 .err()
