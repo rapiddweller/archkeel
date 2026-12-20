@@ -67,55 +67,7 @@ impl Producer for TypeScript {
         _: Option<&Resolver>,
     ) -> Option<EntryPoints> {
         let mut found = EntryPoints::default();
-        let scope = scope(manifest);
-        let name = "package.json";
-        let mut dirs = BTreeSet::from([scope.unwrap_or_default()]);
-        for (_, file) in files {
-            let mut dir = *file;
-            while let Some((above, _)) = dir.rsplit_once('/') {
-                if scope.is_some_and(|base| !archkeel_source::paths::within(base, above)) {
-                    break;
-                }
-                dirs.insert(above);
-                dir = above;
-            }
-        }
-        let mut manifests = 0;
-        for dir in dirs {
-            let path = if dir.is_empty() {
-                name.to_owned()
-            } else {
-                format!("{dir}/{name}")
-            };
-            if !root.is_file(&path) {
-                continue;
-            }
-            manifests += 1;
-            if manifests > MAX_MANIFESTS {
-                found
-                    .unread
-                    .push(format!("{path}: more than {MAX_MANIFESTS} manifests"));
-                break;
-            }
-            match root.read(&path, MAX_MANIFEST_BYTES) {
-                Ok(Some((identity, bytes))) => match String::from_utf8(bytes) {
-                    Ok(text) => {
-                        if identity == path {
-                            found.manifest_digests.insert(
-                                path.clone(),
-                                archkeel_facts::identity::sha256_hex(text.as_bytes()),
-                            );
-                        }
-                        package(&path, &text, &mut found);
-                    }
-                    Err(_) => found.unread.push(format!("{path}: not UTF-8")),
-                },
-                Ok(None) => found.unread.push(format!("{path}: cannot be read")),
-                Err(_) => found
-                    .unread
-                    .push(format!("{path}: more than {MAX_MANIFEST_BYTES} bytes")),
-            }
-        }
+        each_manifest(root, files, scope(manifest), &mut found);
         Some(found)
     }
     fn detect(
@@ -306,6 +258,63 @@ pub(super) fn prepare(config: &Config, listing: Option<String>, automatic: bool)
         None => ModeState::Verification,
     };
     Prepared { mode, automatic }
+}
+
+/// Stop at the selected project, even when a parent package also declares commands.
+fn each_manifest(
+    root: &Root,
+    files: &[(&str, &str)],
+    scope: Option<&str>,
+    found: &mut EntryPoints,
+) {
+    let name = "package.json";
+    let mut dirs = BTreeSet::from([scope.unwrap_or_default()]);
+    for (_, file) in files {
+        let mut dir = *file;
+        while let Some((above, _)) = dir.rsplit_once('/') {
+            if scope.is_some_and(|base| !archkeel_source::paths::within(base, above)) {
+                break;
+            }
+            dirs.insert(above);
+            dir = above;
+        }
+    }
+    let mut manifests = 0;
+    for dir in dirs {
+        let path = if dir.is_empty() {
+            name.to_owned()
+        } else {
+            format!("{dir}/{name}")
+        };
+        if !root.is_file(&path) {
+            continue;
+        }
+        manifests += 1;
+        if manifests > MAX_MANIFESTS {
+            found
+                .unread
+                .push(format!("{path}: more than {MAX_MANIFESTS} manifests"));
+            break;
+        }
+        match root.read(&path, MAX_MANIFEST_BYTES) {
+            Ok(Some((identity, bytes))) => match String::from_utf8(bytes) {
+                Ok(text) => {
+                    if identity == path {
+                        found.manifest_digests.insert(
+                            path.clone(),
+                            archkeel_facts::identity::sha256_hex(text.as_bytes()),
+                        );
+                    }
+                    package(&path, &text, found);
+                }
+                Err(_) => found.unread.push(format!("{path}: not UTF-8")),
+            },
+            Ok(None) => found.unread.push(format!("{path}: cannot be read")),
+            Err(_) => found
+                .unread
+                .push(format!("{path}: more than {MAX_MANIFEST_BYTES} bytes")),
+        }
+    }
 }
 
 /// The command that npm installs for a name: the part after the last `/`, so `@acme/tool` is `tool`.
