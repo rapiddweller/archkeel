@@ -9,7 +9,8 @@ use archkeel_facts::envelope::{CollectionState, CollectorFailure, Profile, Reply
 // The comparison harness needs the raw reply before common coverage checks.
 pub(crate) struct Observations {
     pub(crate) reply: Reply,
-    pub(crate) states: ScopeStates,
+    windows: CollectionState,
+    source_calls: CollectionState,
 }
 
 impl Observations {
@@ -18,19 +19,31 @@ impl Observations {
         windows: CollectionState,
         source_calls: CollectionState,
     ) -> Self {
-        let source = if reply.facts.coverage.full_scope {
+        Self {
+            reply,
+            windows,
+            source_calls,
+        }
+    }
+
+    /// Build the published states once, after checking the raw evidence.
+    pub(crate) fn finish(mut self, incomplete_windows: bool) -> Reply {
+        let facts = self.reply.collection_mut();
+        let coverage = &mut facts.coverage;
+        let source = if coverage.full_scope {
             CollectionState::Complete
         } else {
             CollectionState::Partial
         };
-        Self {
-            reply,
-            states: ScopeStates {
-                source,
-                windows,
-                source_calls,
-            },
-        }
+        let unread_source = usize::try_from(coverage.files_parsed).ok()
+            != Some(coverage.selected_files.len())
+            || coverage.files_read != coverage.files_parsed;
+        coverage.scope_states = Some(ScopeStates {
+            source,
+            windows: windows_state(self.windows, incomplete_windows, unread_source),
+            source_calls: self.source_calls,
+        });
+        self.reply
     }
 }
 
@@ -61,3 +74,20 @@ pub(crate) fn no_navigation(explorer: bool) -> CollectionState {
         CollectionState::NotRequested
     }
 }
+
+fn windows_state(
+    producer_windows: CollectionState,
+    incomplete_windows: bool,
+    unread_source: bool,
+) -> CollectionState {
+    match producer_windows {
+        CollectionState::Complete if incomplete_windows || unread_source => {
+            CollectionState::Partial
+        }
+        state => state,
+    }
+}
+
+#[cfg(test)]
+#[path = "../tests/unit/observation_tests.rs"]
+mod tests;

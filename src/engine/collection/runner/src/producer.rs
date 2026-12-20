@@ -273,18 +273,9 @@ impl Ready {
         request: Request,
         explorer: bool,
     ) -> Result<Reply, CollectorFailure> {
-        let Observations {
-            mut reply,
-            mut states,
-        } = self.raw(profile, request, explorer)?;
-        let facts = reply.collection_mut();
-        let incomplete_windows = mark_ambiguity(facts);
-        let files_parsed = usize::try_from(facts.coverage.files_parsed).ok();
-        let unread_source = files_parsed != Some(facts.coverage.selected_files.len())
-            || facts.coverage.files_read != facts.coverage.files_parsed;
-        states.windows = windows_state(states.windows, incomplete_windows, unread_source);
-        facts.coverage.scope_states = Some(states);
-        Ok(reply)
+        let mut observations = self.raw(profile, request, explorer)?;
+        let incomplete = mark_ambiguity(observations.reply.collection_mut());
+        Ok(observations.finish(incomplete))
     }
 
     pub(crate) fn raw(self, profile: Profile, request: Request, explorer: bool) -> Production {
@@ -361,19 +352,6 @@ fn ensure_profile(expected: Profile, actual: Profile) -> Result<(), CollectorFai
             .into());
     }
     Ok(())
-}
-
-fn windows_state(
-    producer_windows: CollectionState,
-    incomplete_windows: bool,
-    unread_source: bool,
-) -> CollectionState {
-    match producer_windows {
-        CollectionState::Complete if incomplete_windows || unread_source => {
-            CollectionState::Partial
-        }
-        state => state,
-    }
 }
 
 pub(crate) fn check_live(
