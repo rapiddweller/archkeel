@@ -22,5 +22,31 @@
         }
       ]
     }
+  ],
+  "types": [
+    {
+      "kind": "enumeration",
+      "name": "Declaration",
+      "binding": "native.archkeel_kotlin_collector:Declaration",
+      "values": ["Class", "Interface", "Object", "Function", "TypeAlias", "Property"]
+    },
+    {
+      "kind": "enumeration",
+      "name": "Syntax",
+      "binding": "native.archkeel_kotlin_collector:Syntax",
+      "values": ["Package", "Import", "Definition", "Call", "Gap"]
+    },
+    {
+      "kind": "record",
+      "name": "Site",
+      "binding": "native.archkeel_kotlin_collector:Site",
+      "projection": []
+    },
+    {
+      "kind": "enumeration",
+      "name": "Failure",
+      "binding": "native.archkeel_kotlin_collector:Failure",
+      "values": ["Grammar", "InputTooLarge", "NoTree"]
+    }
   ]
 }
