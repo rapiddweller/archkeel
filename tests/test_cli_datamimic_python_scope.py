@@ -317,3 +317,56 @@ def test_member_unauthorized_internal_import_and_unresolved_controls(
     assert _rule_status(doc_so, "INTERFACE-BOUNDARY") == "PASS"
     assert not doc_so["frame"].get("rule_holds")
     assert doc_so["frame"].get("measures") is not None
+
+
+_IMPORTED_TEST_NAMED_MODULE = {
+    "datamimic_ce/engine/session.py": (
+        "from datamimic_ce.engine.test_result_exporter import export_summary\n\n"
+        "def close() -> int:\n"
+        "    return export_summary()\n"
+    ),
+    "datamimic_ce/engine/test_result_exporter.py": (
+        "from datamimic_ce.interfaces._secret import hidden_hook\n\n"
+        "def export_summary() -> int:\n"
+        "    return hidden_hook()\n"
+    ),
+}
+
+
+def test_declared_test_sources_keep_an_imported_test_named_module_and_its_violation(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _datamimic_like_tree(tmp_path / "declared", extra_files=_IMPORTED_TEST_NAMED_MODULE)
+    _write_datamimic_contract(repo, exclude=["tests_ce"], members=["summary"])
+    code, doc = _cli(release_core, monkeypatch, "validate", "--root", str(repo))
+    assert code == 1, doc
+    assert _rule_status(doc, "INTERFACE-BOUNDARY") == "FAIL"
+    violations = [
+        (item["source"], item["target"]) for item in doc["frame"]["details"]["INTERFACE-BOUNDARY"]
+    ]
+    assert (
+        "datamimic_ce.engine.test_result_exporter",
+        "datamimic_ce.interfaces._secret:hidden_hook",
+    ) in violations, violations
+
+
+def test_an_undeclared_test_named_module_holds_its_importer_and_names_the_remedy(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _datamimic_like_tree(tmp_path / "undeclared", extra_files=_IMPORTED_TEST_NAMED_MODULE)
+    # Without the conftest, the excluded test source is the only cause of the hold.
+    (repo / "tests_ce/conftest.py").unlink()
+    _write_datamimic_contract(repo, exclude=[], members=["summary"])
+    code, doc = _cli(release_core, monkeypatch, "validate", "--root", str(repo))
+    assert code == 3, doc
+    assert _rule_status(doc, "INTERFACE-BOUNDARY") == "UNKNOWN"
+    reasons = [gap["reason"] for gap in doc["frame"]["verification"]["gaps"]]
+    assert (
+        "datamimic_ce.engine.session imports datamimic_ce.engine.test_result_exporter, "
+        "an excluded test source. If datamimic_ce.engine.test_result_exporter is production "
+        "code, declare your test sources in scan.exclude. See excluded_sources for the "
+        "excluded files."
+    ) in reasons, reasons
+    excluded = doc["frame"]["excluded_sources"]
+    assert "datamimic_ce/engine/test_result_exporter.py" in excluded, excluded
+    assert not any("outside_file_withholds_symbols" in reason for reason in reasons), reasons
