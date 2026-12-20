@@ -31,6 +31,15 @@ For an EE or CE gate, follow [docs/migration-4-to-5.md](docs/migration-4-to-5.md
 - Code that the scan does not read can change a verdict. A Python file outside the scan roots that can write a module of the scan holds the rules that read it ([AD-770](docs/architecture/decisions/ad-770-code-of-the-repository-outside-the-scan-that-writes-a-module-of-the-scan-withholds-its-routes.md)). A Rust crate outside the workspace members that can reach a member holds the member ([AD-1097](docs/architecture/decisions/ad-1097-a-crate-that-is-no-workspace-member-is-foreign-code-in-the-rust-scan.md)). Without `ARCHKEEL_ALLOW_BUILD=1` such a crate is not proven and holds.
 - The compiler type-reach facts run `cargo check` only with `ARCHKEEL_ALLOW_BUILD=1` ([AD-1130](docs/architecture/decisions/ad-1130-the-operator-allows-the-build-of-a-scanned-repository.md)). The rules of the contract decide whether a scan needs them. The key `rust_type_reach` in `[scan]`, the premise `rust_type_reach` and the spellings `door_reach` and `door` are removed ([AD-3426](docs/architecture/decisions/ad-3426-one-path-for-the-compiler-evidence-of-a-rust-scan.md)).
 
+## Known limits
+
+Measured on the ArchKeel repository itself, main `2ce60c55`, one Linux host, release core, median of 3 runs, no other build running.
+
+| Limit | Measurement |
+|---|---|
+| After any source change, the stores are rebuilt completely. One changed comment line in one Python or Rust file collects every part again, for the Base and the Code store. | First answer after the change: 31.3 s (Python file), 30.9 s (Rust file). First open from an empty store: 31.9 s. Unchanged restart: 1.5 s. Reuse of unchanged parts is planned after 5.0. |
+| Java and Kotlin (experimental): a file that ArchKeel cannot read or decode stops the collection of its part and of a system run. | See #2967. |
+
 ## Migration
 
 1. Install a platform wheel. Run `archkeel --version`.
