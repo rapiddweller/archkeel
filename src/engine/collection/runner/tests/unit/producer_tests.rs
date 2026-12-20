@@ -38,3 +38,24 @@ fn explicit_complete_requires_clean_windows_and_sources() {
         assert_eq!(windows_state(Some(preserved), false, false), preserved);
     }
 }
+
+#[test]
+fn typescript_requires_inventory_only_for_the_index() {
+    use archkeel_typescript_collector::Mode;
+
+    for automatic in [false, true] {
+        assert_eq!(TypeScript::Exports.inputs(automatic), (Mode::Exports, None));
+        for listing in ["", "src/a.ts\0"] {
+            let index = TypeScript::Index(listing.to_owned());
+            assert_eq!(index.inputs(automatic), (Mode::CodeIndex, Some(listing)));
+        }
+    }
+    assert_eq!(
+        TypeScript::Verification.inputs(true),
+        (Mode::Discovery, None)
+    );
+    assert_eq!(
+        TypeScript::Verification.inputs(false),
+        (Mode::Verification, None)
+    );
+}
