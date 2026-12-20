@@ -3,17 +3,25 @@
 // SPDX-License-Identifier: MIT
 
 //! Rust prepares Cargo inputs and checks claims against scan settings.
+use super::interface::{
+    dir_or_dot, fallback_namespace, sanitize_identifier, DetectedProject, ProjectFiles,
+};
 use super::interface::{Producer, Scan};
 use crate::cargo_metadata::CargoMetadata;
 use crate::config::Config;
-use crate::entry_points::Reader;
-use crate::layouts::DetectedProject;
+use crate::config_scope::DeclaredScan;
+use crate::entry_points::{scope, MAX_MANIFEST_BYTES};
 use crate::observations::{ClaimFailure, Production};
-use crate::refusal::Refusal;
+use crate::refusal::{refused, Refusal};
 use crate::repository::Root;
 use crate::rustc_facts_preparation::{RustInputs, RustPlan};
+use archkeel_facts::cargo::{CargoMetadataState, CargoTargetKind};
+use archkeel_facts::data::entry_points::{
+    EntryBasis, EntryEvidence, EntryKind, EntryPoint, EntryPoints,
+};
 use archkeel_facts::envelope::{Facts, Reply};
 use archkeel_facts::request::{Request, Resolver, RustSettings};
+use std::collections::BTreeSet;
 pub(super) type Planning = RustPlan;
 
 pub(crate) struct Rust;
@@ -25,16 +33,109 @@ impl Producer for Rust {
     const PRIORITY: u8 = 0;
     const WRITTEN_TARGETS: bool = true;
     const FEATURES: &'static [&'static str] = archkeel_rust_collector::TEST_FEATURES;
-    const ENTRIES: Option<Reader> = Some(Reader::CargoTargets);
 
-    fn detect(
+    fn entry_points(
         root: &Root,
+        manifest: Option<&str>,
+        _: &[(&str, &str)],
+        resolver: Option<&Resolver>,
+    ) -> Option<EntryPoints> {
+        let mut found = EntryPoints::default();
+        let scope = scope(manifest);
+        let cargo = match resolver {
+            Some(Resolver::Rust(settings)) => Some(&settings.cargo_metadata),
+            _ => None,
+        };
+        let snapshot = match cargo {
+            Some(CargoMetadataState::Available(snapshot)) => snapshot,
+            Some(CargoMetadataState::Unavailable { cause, next_action }) => {
+                found
+                    .unread
+                    .push(format!("{cause}. Next action: {next_action}"));
+                return Some(found);
+            }
+            Some(CargoMetadataState::NotProvided) | None => {
+                found
+                    .unread
+                    .push("Cargo metadata was not provided".to_owned());
+                return Some(found);
+            }
+        };
+        found.unread.extend(
+            snapshot
+                .unread_configs
+                .iter()
+                .map(|problem| format!("{}: {}", problem.file, problem.reason)),
+        );
+        let mut seen_manifests = BTreeSet::new();
+        let mut seen_entries = BTreeSet::new();
+        for workspace in &snapshot.workspaces {
+            let members: BTreeSet<&str> = workspace
+                .workspace_members
+                .iter()
+                .map(String::as_str)
+                .collect();
+            for pkg in workspace
+                .packages
+                .iter()
+                .filter(|pkg| members.contains(pkg.id.as_str()))
+            {
+                record_package_bins(
+                    root,
+                    scope,
+                    pkg,
+                    &mut seen_manifests,
+                    &mut seen_entries,
+                    &mut found,
+                );
+            }
+        }
+        Some(found)
+    }
+    fn detect(
+        fs: &Root,
         cargo: &mut Self::Detection,
-        dir: &str,
-        path: &str,
+        base_dir: &str,
+        manifest: &str,
         _: bool,
     ) -> Result<Option<DetectedProject>, Refusal> {
-        crate::layouts::detect_rust(root, cargo, Some(root.path()), dir, path)
+        let root_path = fs.path();
+        let manifest_abs = root_path.join(manifest);
+        let canon_manifest = manifest_abs
+            .canonicalize()
+            .map_err(|error| Refusal::project(format!("invalid {manifest}: {error}")))?;
+        let meta = std::fs::metadata(&canon_manifest)
+            .map_err(|error| Refusal::project(format!("invalid {manifest}: {error}")))?;
+        if meta.len() > crate::repository::MAX_CONFIG_BYTES {
+            return Err(refused("config", format!("{manifest} is too large")));
+        }
+        let cached = cargo
+            .read(&canon_manifest, Some(root_path))
+            .map_err(|error| Refusal::project(error.display()))?;
+        let canon_str = canon_manifest.to_string_lossy().replace('\\', "/");
+        let pkg = cached
+            .workspace
+            .packages
+            .iter()
+            .find(|pkg| pkg.manifest_path == canon_str);
+        let namespace = if let Some(pkg) = pkg {
+            sanitize_identifier(&pkg.name)
+        } else if !cached.workspace.root_dir.is_empty() {
+            fallback_namespace(fs.root_name(), base_dir)
+        } else {
+            return Ok(None);
+        };
+        let root = dir_or_dot(base_dir);
+        Ok(Some(DetectedProject {
+            manifest: manifest.to_owned(),
+            scan: DeclaredScan {
+                language: "rust".to_owned(),
+                roots: vec![root.clone()],
+                namespace,
+                tsconfig: None,
+            },
+            owned_roots: vec![root],
+        }))
     }
 
     fn configure(_: &Config) -> Resolver {
@@ -69,4 +170,79 @@ impl Producer for Rust {
             settings.code_index = true;
         }
     }
+}
+
+fn record_package_bins(
+    root: &Root,
+    scope: Option<&str>,
+    pkg: &archkeel_facts::cargo::CargoPackage,
+    seen_manifests: &mut BTreeSet<String>,
+    seen_entries: &mut BTreeSet<(String, String)>,
+    found: &mut EntryPoints,
+) {
+    let Some(dir) = pkg.dir.as_deref() else {
+        return;
+    };
+    if scope.is_some_and(|base| !archkeel_source::paths::within(base, dir)) {
+        return;
+    }
+    let manifest_rel = if dir.is_empty() {
+        "Cargo.toml".to_owned()
+    } else {
+        format!("{dir}/Cargo.toml")
+    };
+    if seen_manifests.insert(manifest_rel.clone()) {
+        record_manifest_digest(root, &manifest_rel, found);
+    }
+    for target in pkg
+        .targets
+        .iter()
+        .filter(|target| target.kinds.contains(&CargoTargetKind::Bin))
+    {
+        if !seen_entries.insert((manifest_rel.clone(), target.name.clone())) {
+            continue;
+        }
+        found.entries.push(EntryPoint {
+            kind: EntryKind::CargoBin,
+            basis: EntryBasis::CargoTarget,
+            name: target.name.clone(),
+            target: target.rel_path.clone(),
+            evidence: EntryEvidence {
+                path: manifest_rel.clone(),
+                key: Some(format!("target.bin={}", target.name)),
+            },
+        });
+    }
+}
+
+fn record_manifest_digest(root: &Root, manifest_rel: &str, found: &mut EntryPoints) {
+    match root.read(manifest_rel, MAX_MANIFEST_BYTES) {
+        Ok(Some((identity, bytes))) if identity == manifest_rel => {
+            found.manifest_digests.insert(
+                manifest_rel.to_owned(),
+                archkeel_facts::identity::sha256_hex(&bytes),
+            );
+        }
+        Ok(Some(_)) => {}
+        Ok(None) => found.unread.push(format!("{manifest_rel}: cannot be read")),
+        Err(_) => found.unread.push(format!(
+            "{manifest_rel}: more than {MAX_MANIFEST_BYTES} bytes"
+        )),
+    }
+}
+
+/// Populate `cargo_metadata` via the single manifest reader and encode a Rust collector reply
+/// for the `rust-facts-oracle` test example (never compiled in default/release builds).
+#[cfg(feature = "oracle")]
+#[doc(hidden)]
+pub fn oracle_encoded_reply(
+    request: &mut archkeel_facts::request::RustRequest,
+    version: archkeel_facts::protocol::Version,
+) -> Result<Vec<u8>, String> {
+    if let Ok(repo_root) = Root::of(&request.source.root) {
+        let mut cargo = CargoMetadata::new();
+        request.resolver.cargo_metadata =
+            cargo.snapshot_for_roots(&repo_root, &request.scope.roots, &[]);
+    }
+    archkeel_rust_collector::encoded_reply(request, archkeel_rust_collector::provenance(), version)
 }

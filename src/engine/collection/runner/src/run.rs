@@ -151,30 +151,18 @@ fn within_scope(roots: &[String], file: &str) -> bool {
 /// The Rust syntax walk needs more stack than the default thread stack.
 const STACK_BYTES: usize = 256 << 20;
 
-#[cfg(test)]
-fn decode_request(request: &[u8]) -> Result<Request, serde_json::Error> {
-    let mut request: Request = serde_json::from_slice(request)?;
-    if let archkeel_facts::request::Resolver::Rust(ref mut settings) = request.resolver {
-        if let Ok(repo_root) = crate::repository::Root::of(&request.source.root) {
-            let mut cargo = crate::cargo_metadata::CargoMetadata::new();
-            settings.cargo_metadata =
-                cargo.snapshot_for_roots(&repo_root, &request.scope.roots, &[]);
-        }
-    }
-    Ok(request)
-}
-
 /// The typed reply of the request bytes, validated by Admission, or why there is none.
 #[cfg(test)]
 pub(crate) fn collect(profile: Profile, request: &[u8]) -> Result<Ingested, Refusal> {
-    let request = decode_request(request).map_err(|why| refused("request", why.to_string()))?;
+    let request = serde_json::from_slice::<Request>(request)
+        .map_err(|why| refused("request", why.to_string()))?;
     let root = request.source.root.clone();
     let exclude_tests = request.scope.exclude_test_sources.unwrap_or(false);
     Prepared::new(request)
         .collect(
             None,
             move |request| {
-                crate::producers::Ready::unprepared(profile)
+                crate::producers::Ready::for_test(profile, &request)
                     .collect(profile, request, false)
                     .map_err(|why| refused("collector", why.to_string()))
             },
@@ -247,11 +235,13 @@ pub(crate) fn isolated<T: Send>(work: impl FnOnce() -> T + Send) -> Result<T, Re
 /// The typed reply without Admission, for the comparison with the bytes of the binary.
 #[cfg(test)]
 pub(crate) fn reply_of(profile: Profile, request: &[u8]) -> Result<Reply, String> {
-    let request = decode_request(request).map_err(|why| why.to_string())?;
-    isolated(move || crate::producers::Ready::unprepared(profile).raw(profile, request, false))
-        .map_err(|why| why.to_string())?
-        .map(|observations| observations.reply)
-        .map_err(|why| why.to_string())
+    let request = serde_json::from_slice::<Request>(request).map_err(|why| why.to_string())?;
+    isolated(move || {
+        crate::producers::Ready::for_test(profile, &request).raw(profile, request, false)
+    })
+    .map_err(|why| why.to_string())?
+    .map(|observations| observations.reply)
+    .map_err(|why| why.to_string())
 }
 
 #[cfg(test)]

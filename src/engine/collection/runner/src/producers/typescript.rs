@@ -3,18 +3,27 @@
 // SPDX-License-Identifier: MIT
 
 //! TypeScript selects the collection mode from the manifest and requested inventory.
+use super::interface::{
+    dir_or_dot, fallback_namespace, join_rel, sanitize_identifier, DetectedProject, ProjectFiles,
+};
 use super::interface::{Producer, Scan};
 use crate::config::Config;
 use crate::config::{flag, invalid, posix, safe_path, Refused};
-use crate::entry_points::Reader;
-use crate::layouts::DetectedProject;
+use crate::config_scope::DeclaredScan;
+use crate::entry_points::{declared, scope, MAX_MANIFEST_BYTES};
 use crate::observations::{no_navigation, ClaimFailure, Observations, Production};
 use crate::refusal::{refused, Refusal};
 use crate::repository::Root;
+use archkeel_facts::data::entry_points::{EntryKind, EntryPoints};
 use archkeel_facts::envelope::{CollectionState, Facts, Profile, Reply};
 use archkeel_facts::protocol::reply_version;
 use archkeel_facts::request::{Request, Resolver, TypeScriptSettings};
+use serde_json::Value;
+use std::collections::BTreeSet;
 use toml::Table;
+
+/// The most manifests that the scan reads in one tree.
+const MAX_MANIFESTS: usize = 500;
 
 #[derive(Default)]
 pub(crate) enum ModeState {
@@ -49,17 +58,49 @@ impl Producer for TypeScript {
     const PRIORITY: u8 = 1;
     const HTTP_GETS: bool = true;
     const FEATURES: &'static [&'static str] = archkeel_typescript_collector::TEST_FEATURES;
-    const ENTRIES: Option<Reader> = Some(Reader::PackageManifests);
     const TESTS: bool = true;
 
-    fn detect(
+    fn entry_points(
         root: &Root,
+        manifest: Option<&str>,
+        files: &[(&str, &str)],
+        _: Option<&Resolver>,
+    ) -> Option<EntryPoints> {
+        let mut found = EntryPoints::default();
+        each_manifest(root, files, scope(manifest), &mut found);
+        Some(found)
+    }
+    fn detect(
+        fs: &Root,
         _: &mut Self::Detection,
-        dir: &str,
-        path: &str,
+        base_dir: &str,
+        tsconfig: &str,
         _: bool,
     ) -> Result<Option<DetectedProject>, Refusal> {
-        crate::layouts::detect_typescript(root, dir, path)
+        let package_name = fs
+            .read_file(&join_rel(base_dir, "package.json"))?
+            .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+            .and_then(|doc| doc.get("name")?.as_str().map(sanitize_identifier));
+        let namespace =
+            package_name.unwrap_or_else(|| fallback_namespace(fs.root_name(), base_dir));
+        // Part ownership separates a conventional src tree from sibling projects.
+        // The compiler can still select other files inside the project boundary.
+        let src = join_rel(base_dir, "src");
+        let owned = if fs.is_dir(&src)? {
+            src
+        } else {
+            dir_or_dot(base_dir)
+        };
+        Ok(Some(DetectedProject {
+            manifest: tsconfig.to_owned(),
+            scan: DeclaredScan {
+                language: "typescript".to_owned(),
+                roots: vec![dir_or_dot(base_dir)],
+                namespace,
+                tsconfig: Some(tsconfig.to_owned()),
+            },
+            owned_roots: vec![owned],
+        }))
     }
 
     fn configure(config: &Config) -> Resolver {
@@ -217,4 +258,118 @@ pub(super) fn prepare(config: &Config, listing: Option<String>, automatic: bool)
         None => ModeState::Verification,
     };
     Prepared { mode, automatic }
+}
+
+/// Stop at the selected project, even when a parent package also declares commands.
+fn each_manifest(
+    root: &Root,
+    files: &[(&str, &str)],
+    scope: Option<&str>,
+    found: &mut EntryPoints,
+) {
+    let name = "package.json";
+    let mut dirs = BTreeSet::from([scope.unwrap_or_default()]);
+    for (_, file) in files {
+        let mut dir = *file;
+        while let Some((above, _)) = dir.rsplit_once('/') {
+            if scope.is_some_and(|base| !archkeel_source::paths::within(base, above)) {
+                break;
+            }
+            dirs.insert(above);
+            dir = above;
+        }
+    }
+    let mut manifests = 0;
+    for dir in dirs {
+        let path = if dir.is_empty() {
+            name.to_owned()
+        } else {
+            format!("{dir}/{name}")
+        };
+        if !root.is_file(&path) {
+            continue;
+        }
+        manifests += 1;
+        if manifests > MAX_MANIFESTS {
+            found
+                .unread
+                .push(format!("{path}: more than {MAX_MANIFESTS} manifests"));
+            break;
+        }
+        match root.read(&path, MAX_MANIFEST_BYTES) {
+            Ok(Some((identity, bytes))) => match String::from_utf8(bytes) {
+                Ok(text) => {
+                    if identity == path {
+                        found.manifest_digests.insert(
+                            path.clone(),
+                            archkeel_facts::identity::sha256_hex(text.as_bytes()),
+                        );
+                    }
+                    package(&path, &text, found);
+                }
+                Err(_) => found.unread.push(format!("{path}: not UTF-8")),
+            },
+            Ok(None) => found.unread.push(format!("{path}: cannot be read")),
+            Err(_) => found
+                .unread
+                .push(format!("{path}: more than {MAX_MANIFEST_BYTES} bytes")),
+        }
+    }
+}
+
+/// The command that npm installs for a name: the part after the last `/`, so `@acme/tool` is `tool`.
+fn command(name: &str) -> &str {
+    name.rsplit('/').next().unwrap_or(name)
+}
+
+/// The `bin` and `main` keys of a `package.json`.
+fn package(path: &str, text: &str, found: &mut EntryPoints) {
+    let Ok(Value::Object(manifest)) = serde_json::from_str::<Value>(text) else {
+        found.unread.push(format!("{path}: cannot be parsed"));
+        return;
+    };
+    let package = manifest.get("name").and_then(Value::as_str);
+    match manifest.get("bin") {
+        None => {}
+        Some(Value::String(file)) => {
+            let name = command(package.unwrap_or(file));
+            found.entries.push(declared(
+                EntryKind::PackageBin,
+                name,
+                Some(file),
+                path,
+                "bin".to_owned(),
+            ));
+        }
+        Some(Value::Object(bins)) => {
+            for (name, file) in bins {
+                match file.as_str() {
+                    Some(file) => found.entries.push(declared(
+                        EntryKind::PackageBin,
+                        command(name),
+                        Some(file),
+                        path,
+                        format!("bin.{name}"),
+                    )),
+                    None => found
+                        .unread
+                        .push(format!("{path}: bin.{name} is not a string")),
+                }
+            }
+        }
+        Some(_) => found
+            .unread
+            .push(format!("{path}: bin is not a string or an object")),
+    }
+    match manifest.get("main") {
+        None => {}
+        Some(Value::String(file)) => found.entries.push(declared(
+            EntryKind::PackageMain,
+            package.unwrap_or(file),
+            Some(file),
+            path,
+            "main".to_owned(),
+        )),
+        Some(_) => found.unread.push(format!("{path}: main is not a string")),
+    }
 }

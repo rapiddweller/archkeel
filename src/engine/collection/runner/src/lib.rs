@@ -35,8 +35,6 @@ mod git;
 mod identity;
 mod implicit_scope;
 mod input_binding;
-#[path = "project_detect/layouts.rs"]
-mod layouts;
 pub mod migration;
 mod observations;
 #[path = "producers/rust/outside_reach.rs"]
@@ -358,11 +356,10 @@ impl LanguagePrepared {
             CollectorFailure::Project(reason) if automatic => Refusal::project(reason),
             other => refused("collector", other.to_string()),
         };
-        let mut request = request;
-        let producer = producer.prepare(&root, &config, &mut request.request)?;
+        let mut receipt = request.request.clone();
+        let producer = producer.prepare(&root, &config, &mut receipt)?;
         let producer_prepared = PhaseClock::elapsed(clock, producer_start);
         let prepared = prepared + producer_prepared;
-        let receipt = request.request.clone();
         let profile = config.profile;
         let (reply, collected, mut validated) = request.collect(
             clock,
@@ -454,21 +451,9 @@ fn finish_prepared(
     }
 }
 
-/// Populate `cargo_metadata` via the single manifest reader and encode a Rust collector reply
-/// for the `rust-facts-oracle` test example (never compiled in default/release builds).
 #[cfg(feature = "oracle")]
 #[doc(hidden)]
-pub fn oracle_encoded_reply(
-    request: &mut archkeel_facts::request::RustRequest,
-    version: archkeel_facts::protocol::Version,
-) -> Result<Vec<u8>, String> {
-    if let Ok(repo_root) = repository::Root::of(&request.source.root) {
-        let mut cargo = cargo_metadata::CargoMetadata::new();
-        request.resolver.cargo_metadata =
-            cargo.snapshot_for_roots(&repo_root, &request.scope.roots, &[]);
-    }
-    archkeel_rust_collector::encoded_reply(request, archkeel_rust_collector::provenance(), version)
-}
+pub use producers::oracle_encoded_reply;
 
 #[cfg(test)]
 #[path = "../tests/unit/lib_tests.rs"]

@@ -4,7 +4,7 @@
 
 //! Static dispatch for linked language producers.
 mod dart;
-mod interface;
+pub(crate) mod interface;
 mod java;
 mod kotlin;
 mod python;
@@ -15,11 +15,12 @@ use dart::Dart;
 use java::Java;
 use kotlin::Kotlin;
 use python::Python;
+#[cfg(feature = "oracle")]
+pub use rust::oracle_encoded_reply;
 use rust::Rust;
 use typescript::TypeScript;
 
 use crate::config::Config;
-use crate::layouts::DetectedProject;
 use crate::observations::{ClaimFailure, Production};
 use crate::refusal::{refused, Refusal};
 use crate::repository::Root;
@@ -29,6 +30,7 @@ use archkeel_facts::page_load::PageLoadTarget;
 use archkeel_facts::protocol::Version;
 use archkeel_facts::request::{Request, Resolver};
 use archkeel_facts::{CallFact, CommonData, IntoSection, Section};
+use interface::DetectedProject;
 pub(crate) use interface::Scan;
 use interface::{Files, Producer, Registration};
 
@@ -45,6 +47,22 @@ pub(crate) fn registered(profile: Profile) -> Registration {
         Profile::TypeScript => TypeScript::registration(),
         Profile::Java => Java::registration(),
         Profile::Kotlin => Kotlin::registration(),
+    }
+}
+pub(crate) fn entry_points(
+    profile: Profile,
+    root: &Root,
+    manifest: Option<&str>,
+    files: &[(&str, &str)],
+    resolver: Option<&Resolver>,
+) -> Option<archkeel_facts::data::entry_points::EntryPoints> {
+    match profile {
+        Profile::Python => Python::entry_points(root, manifest, files, resolver),
+        Profile::Dart => Dart::entry_points(root, manifest, files, resolver),
+        Profile::Rust => Rust::entry_points(root, manifest, files, resolver),
+        Profile::TypeScript => TypeScript::entry_points(root, manifest, files, resolver),
+        Profile::Java => Java::entry_points(root, manifest, files, resolver),
+        Profile::Kotlin => Kotlin::entry_points(root, manifest, files, resolver),
     }
 }
 pub(crate) fn detect(
@@ -182,7 +200,7 @@ impl Plan {
         self,
         root: &Root,
         config: &Config,
-        request: &mut Request,
+        receipt: &mut Request,
     ) -> Result<Ready, Refusal> {
         let files = Files {
             manifest: self.manifest,
@@ -194,7 +212,7 @@ impl Plan {
             Profile::Rust => Ready::Rust(Box::new(
                 self.compiler
                     .ok_or_else(|| refused("collector", "missing compiler preparation"))?
-                    .prepare(root, config, &files.excluded, request),
+                    .prepare(root, config, &files.excluded, receipt),
             )),
             Profile::TypeScript => Ready::TypeScript(typescript::prepare(
                 config,
@@ -216,11 +234,11 @@ pub(crate) enum Ready {
 }
 impl Ready {
     #[cfg(test)]
-    pub(crate) fn unprepared(profile: Profile) -> Self {
+    pub(crate) fn for_test(profile: Profile, request: &Request) -> Self {
         match profile {
             Profile::Python => Self::Python(Default::default()),
             Profile::Dart => Self::Dart,
-            Profile::Rust => Self::Rust(Default::default()),
+            Profile::Rust => Self::Rust(Box::new(<Rust as Producer>::Prepared::for_test(request))),
             Profile::TypeScript => Self::TypeScript(Default::default()),
             Profile::Java => Self::Java(Default::default()),
             Profile::Kotlin => Self::Kotlin(Default::default()),
