@@ -13,6 +13,7 @@ members = [
     "collection/wire",
     "collection/text",
     "collection/collectors/dart",
+    "collection/collectors/java",
     "collection/collectors/python",
     "collection/collectors/rust",
     "collection/collectors/typescript",

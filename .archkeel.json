@@ -36,6 +36,7 @@
         "native-dart",
         "native-eval",
         "native-facts",
+        "native-java",
         "native-kotlin",
         "native-model",
         "native-python",
@@ -221,11 +222,11 @@
     {
       "kind": "external_dependency_scope",
       "id": "EXTERNAL-TREE-SITTER",
-      "rationale": "Only the Dart and Kotlin collectors use the Tree-sitter runtime (AD-4430, AD-4450).",
+      "rationale": "Only the Dart, Java and Kotlin collectors use the Tree-sitter runtime (AD-4430, AD-4450, AD-4451).",
       "provenance": ["docs/architecture/native.md"],
       "decided_by": "agent",
       "dependency": "tree_sitter",
-      "allowed_sources": ["native.archkeel_dart_collector", "native.archkeel_kotlin_collector"]
+      "allowed_sources": ["native.archkeel_dart_collector", "native.archkeel_java_collector", "native.archkeel_kotlin_collector"]
     },
     {
       "kind": "external_dependency_scope",
@@ -235,6 +236,15 @@
       "decided_by": "agent",
       "dependency": "tree_sitter_dart",
       "allowed_sources": ["native.archkeel_dart_collector"]
+    },
+    {
+      "kind": "external_dependency_scope",
+      "id": "EXTERNAL-TREE-SITTER-JAVA",
+      "rationale": "Only native-java loads the pinned Java grammar (AD-4451).",
+      "provenance": ["docs/architecture/decisions/ad-4451-collect-java-syntax.md"],
+      "decided_by": "agent",
+      "dependency": "tree_sitter_java",
+      "allowed_sources": ["native.archkeel_java_collector"]
     },
     {
       "kind": "external_dependency_scope",
