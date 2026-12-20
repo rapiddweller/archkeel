@@ -1,0 +1,68 @@
+{
+  "schema": "archkeel-contract-6",
+  "id": "native-java",
+  "responsibilities": [
+    "Parse one supplied Java source with the pinned Java grammar. Return the written names and byte ranges of declarations, imports and calls. Report syntax recovery."
+  ],
+  "forbidden_responsibilities": [
+    "Reading files, starting a JVM or executing project builds.",
+    "Inferring bindings, deciding coverage for an entire project or issuing architecture verdicts."
+  ],
+  "requires": [],
+  "decided_by": "agent",
+  "layer": "collectors",
+  "types": [
+    {
+      "kind": "enumeration",
+      "name": "Failure",
+      "binding": "native.archkeel_java_collector:Failure",
+      "values": [
+        "Grammar",
+        "Stopped",
+        "SourceTooLarge"
+      ]
+    },
+    {
+      "kind": "enumeration",
+      "name": "Kind",
+      "binding": "native.archkeel_java_collector:Kind",
+      "values": [
+        "Module",
+        "Package",
+        "Import",
+        "Class",
+        "Interface",
+        "Record",
+        "Enum",
+        "Annotation",
+        "Method",
+        "Constructor",
+        "Call",
+        "ConstructorCall"
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "Site",
+      "binding": "native.archkeel_java_collector:Site",
+      "projection": []
+    },
+    {
+      "kind": "record",
+      "name": "Syntax",
+      "binding": "native.archkeel_java_collector:Syntax",
+      "projection": []
+    }
+  ],
+  "provides": [
+    {
+      "id": "public",
+      "operations": [
+        {
+          "name": "collect",
+          "binding": "native.archkeel_java_collector:collect"
+        }
+      ]
+    }
+  ]
+}

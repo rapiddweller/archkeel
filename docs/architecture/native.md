@@ -11,6 +11,7 @@ The Cargo workspace lives at `src/engine/`. Its directory contracts use
 | `collection/text/` | Define shared text and line rules |
 | `collection/wire/` | Decode collector requests and encode replies |
 | `collection/collectors/{dart,python,rust,typescript}/` | Measure language evidence |
+| `collection/collectors/java/` | Collect Java syntax from supplied source text |
 | `collection/collectors/kotlin/` | Collect Kotlin syntax from supplied source text |
 | `admission/` | Validate a collector reply once and admit its typed facts |
 | `facts/`, `contract/` | Define evidence and architectural commitments respectively |
@@ -22,7 +23,7 @@ The Cargo workspace lives at `src/engine/`. Its directory contracts use
 Run `make self-check` at the repository root. Each crate has a local
 `.archkeel.json`. The grouping directories give the contract tree its
 hierarchy. Their presence grants no dependency. The root `LAYERS` rule
-orders the 17 crates. `REQUIRES` checks declared access and
+orders the workspace crates. `REQUIRES` checks declared access and
 `NATIVE-ASSIGNMENT-COMPLETE` checks module ownership.
 
 `LAYERS` checks the direction of `requires` entries in the contract.
@@ -51,6 +52,7 @@ Eval and Report also use Admission in tests only.
 | `archkeel-source` | Check paths, symlinks, size limits and parse budgets. Record digests and line counts. | `archkeel-facts`, `archkeel-text` |
 | `archkeel-wire` | Decode requests and build collector replies. | `archkeel-facts` |
 | `archkeel-dart-collector` | Measure Dart evidence. Parse Dart with the pinned crate `tree-sitter-dart` 0.3.0 (AD-4430). | `archkeel-build-support`, `archkeel-facts`, `archkeel-source`, `archkeel-text`, `archkeel-wire` |
+| `archkeel-java-collector` | Read Java syntax with `tree-sitter-java` 0.23.5 ([AD-4451](decisions/ad-4451-collect-java-syntax.md)). | None |
 | `archkeel-kotlin-collector` | Read Kotlin syntax with `tree-sitter-kotlin-ng` 1.1.0 ([AD-4450](decisions/ad-4450-collect-kotlin-syntax.md)). | None |
 | `archkeel-python-collector` | Measure Python evidence. | `archkeel-build-support`, `archkeel-facts`, `archkeel-source`, `archkeel-text`, `archkeel-wire` |
 | `archkeel-rust-collector` | Measure Rust evidence. | `archkeel-build-support`, `archkeel-facts`, `archkeel-source`, `archkeel-wire` |
