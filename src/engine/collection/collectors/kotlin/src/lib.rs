@@ -146,13 +146,25 @@ fn observe(node: Node<'_>) -> Option<Syntax> {
                 }),
             )
         }
-        "call_expression" | "constructor_invocation" | "constructor_delegation_call" => {
+        "call_expression"
+        | "constructor_invocation"
+        | "constructor_delegation_call"
+        | "infix_expression" => {
             let mut cursor = node.walk();
-            let callee = node
-                .children(&mut cursor)
-                .find(|child| !child.is_extra())
-                .filter(|child| !child.is_missing() && child.kind() != "value_arguments");
-            return Some(callee.map_or(Syntax::Gap, |expr| Syntax::Call(expr.byte_range())));
+            let mut children = node.children(&mut cursor).filter(|child| !child.is_extra());
+            let callee = if node.kind() == "infix_expression" {
+                // Both operands can also be identifiers.
+                children.nth(1).filter(|child| child.kind() == "identifier")
+            } else {
+                children
+                    .next()
+                    .filter(|child| child.kind() != "value_arguments")
+            };
+            return Some(
+                callee
+                    .filter(|child| !child.is_missing())
+                    .map_or(Syntax::Gap, |expr| Syntax::Call(expr.byte_range())),
+            );
         }
         "class_declaration" => {
             let kind = if child(node, "interface").is_some() {

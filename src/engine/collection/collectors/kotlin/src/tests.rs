@@ -128,15 +128,8 @@ fn constructors_keep_callee_and_arguments() -> Result<(), Failure> {
         !sites.iter().any(|site| site.syntax == Syntax::Gap),
         "{sites:?}"
     );
-    let calls: Vec<_> = sites
-        .iter()
-        .filter_map(|site| match &site.syntax {
-            Syntax::Call(callee) => Some((&source[callee.clone()], &source[site.span.clone()])),
-            _ => None,
-        })
-        .collect();
     assert_eq!(
-        calls,
+        calls(source, &sites),
         [
             ("Ann", "Ann(1)"),
             ("pkg.B<Int>", "pkg.B<Int>(load())"),
@@ -146,4 +139,30 @@ fn constructors_keep_callee_and_arguments() -> Result<(), Failure> {
         ]
     );
     Ok(())
+}
+
+#[test]
+fn infix_and_qualified_calls_keep_written_spelling() -> Result<(), Failure> {
+    let source = "fun f() = 1 to 2\nfun g() = 1.to(2)\nfun h() = left /*x*/ join right\n";
+    let sites = collect(source)?;
+
+    assert_eq!(
+        calls(source, &sites),
+        [
+            ("to", "1 to 2"),
+            ("1.to", "1.to(2)"),
+            ("join", "left /*x*/ join right")
+        ]
+    );
+    Ok(())
+}
+
+fn calls<'a>(source: &'a str, sites: &[Site]) -> Vec<(&'a str, &'a str)> {
+    sites
+        .iter()
+        .filter_map(|site| match &site.syntax {
+            Syntax::Call(callee) => Some((&source[callee.clone()], &source[site.span.clone()])),
+            _ => None,
+        })
+        .collect()
 }
