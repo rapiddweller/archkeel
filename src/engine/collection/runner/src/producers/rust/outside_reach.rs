@@ -495,5 +495,5 @@ fn patch_text(meta: &Value) -> Option<String> {
 }
 
 #[cfg(test)]
-#[path = "../tests/unit/outside_reach_tests.rs"]
+#[path = "../../../tests/unit/outside_reach_tests.rs"]
 mod tests;

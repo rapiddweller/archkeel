@@ -19,7 +19,9 @@
 #![forbid(unsafe_code)]
 #![deny(unreachable_pub)]
 
+#[path = "producers/rust/cargo_config.rs"]
 mod cargo_config;
+#[path = "producers/rust/cargo_metadata.rs"]
 mod cargo_metadata;
 mod config;
 mod config_resolve;
@@ -37,6 +39,7 @@ mod input_binding;
 mod layouts;
 pub mod migration;
 mod observations;
+#[path = "producers/rust/outside_reach.rs"]
 mod outside_reach;
 mod phase_clock;
 #[cfg(feature = "test-prep-count")]
@@ -54,15 +57,25 @@ mod repository_directory;
 mod repository_directory_unix;
 mod repository_root;
 mod run;
+#[path = "producers/rust/rust_navigation.rs"]
 pub mod rust_navigation;
+#[path = "producers/rust/rustc_facts.rs"]
 mod rustc_facts;
+#[path = "producers/rust/rustc_facts_analysis_cache.rs"]
 mod rustc_facts_analysis_cache;
+#[path = "producers/rust/rustc_facts_cache.rs"]
 mod rustc_facts_cache;
+#[path = "producers/rust/rustc_facts_command.rs"]
 mod rustc_facts_command;
+#[path = "producers/rust/rustc_facts_job.rs"]
 mod rustc_facts_job;
+#[path = "producers/rust/rustc_facts_members.rs"]
 mod rustc_facts_members;
+#[path = "producers/rust/rustc_facts_preparation.rs"]
 mod rustc_facts_preparation;
+#[path = "producers/rust/rustc_facts_records.rs"]
 mod rustc_facts_records;
+#[path = "producers/rust/rustc_facts_windowed.rs"]
 mod rustc_facts_windowed;
 mod scanned;
 mod source_inventory;

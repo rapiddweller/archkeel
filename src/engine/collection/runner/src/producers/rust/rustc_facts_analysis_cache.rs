@@ -471,5 +471,5 @@ pub(super) fn seal_check_raw(
 }
 
 #[cfg(test)]
-#[path = "../tests/unit/rustc_facts_analysis_cache_tests.rs"]
+#[path = "../../../tests/unit/rustc_facts_analysis_cache_tests.rs"]
 mod tests;

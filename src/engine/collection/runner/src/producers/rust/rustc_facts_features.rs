@@ -123,5 +123,5 @@ pub(super) fn script_preserves_features(row: &Value) -> Option<()> {
 }
 
 #[cfg(test)]
-#[path = "../tests/unit/rustc_facts_features_tests.rs"]
+#[path = "../../../tests/unit/rustc_facts_features_tests.rs"]
 mod tests;
