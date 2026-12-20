@@ -6,6 +6,8 @@ CI runs on pull requests, on each push to `main`, nightly and by hand
 
 ## Before changing a language analyzer
 
+See [Add a language](docs/adding-a-language.md) for a worked example from Dart source to Studio.
+
 Follow [AD-4406](docs/architecture/decisions/ad-4406-measure-deeply-govern-structurally-prove-selectively.md)
 and the [structural decision](docs/architecture/decisions/ad-4107-govern-structural-boundaries.md).
 Classify the work. Evidence acquisition (A) improves a collector and needs no binding rule.

@@ -77,9 +77,8 @@ fn standalone_keeps_detector_order_when_one_manifest_is_invalid() {
     std::fs::write(dir.join("pubspec.yaml"), "version: 1.0.0").unwrap();
     let root = Root::of(dir.to_str().unwrap()).unwrap();
     let mut cargo = CargoMetadata::new();
-    let StandaloneMatch::Ambiguous(languages) = probe_standalone(&root, &mut cargo, ".").unwrap()
-    else {
-        panic!("a bad Dart manifest must not hide a TypeScript project");
-    };
-    assert_eq!(languages, ["typescript", "dart"]);
+    assert!(matches!(
+        probe_standalone(&root, &mut cargo, ".").unwrap(),
+        StandaloneMatch::Ambiguous(languages) if languages == ["typescript", "dart"]
+    ));
 }
