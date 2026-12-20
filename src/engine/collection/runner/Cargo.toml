@@ -36,7 +36,6 @@ required-features = ["oracle"]
 archkeel-facts.workspace = true
 archkeel-text.workspace = true
 archkeel-source.workspace = true
-archkeel-wire.workspace = true
 archkeel-admission.workspace = true
 archkeel-python-collector = { path = "../collectors/python" }
 archkeel-dart-collector = { path = "../collectors/dart" }
@@ -53,10 +52,8 @@ toml_edit = { version = "=0.22.27", default-features = false, features = ["parse
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1.1.6", features = ["fs"] }
 
-[build-dependencies]
-archkeel-build-support.workspace = true
-
 [dev-dependencies]
+archkeel-wire.workspace = true
 archkeel-source = { workspace = true, features = ["test-tree"] }
 flate2.workspace = true
 

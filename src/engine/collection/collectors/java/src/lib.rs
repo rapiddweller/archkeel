@@ -6,7 +6,19 @@
 
 use std::ops::Range;
 
+use archkeel_facts::envelope::{CollectorFailure, Reply};
+use archkeel_facts::request::JavaRequest;
+use archkeel_syntax_inventory::Declaration as Item;
 use tree_sitter::{Node, Parser};
+
+/// Collect file-backed Java declarations from the supplied source inventory.
+pub fn typed_reply(
+    request: JavaRequest,
+    candidates: Vec<String>,
+    excluded: &[String],
+) -> Result<Reply, CollectorFailure> {
+    archkeel_syntax_inventory::java(request, candidates, excluded, declarations)
+}
 
 /// Syntax visible at a source location.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -162,4 +174,71 @@ fn named_kind(kind: &str) -> Option<Kind> {
         "method_invocation" => Kind::Call,
         _ => return None,
     })
+}
+
+fn declarations(source: &str) -> Result<Vec<Item>, String> {
+    let syntax = collect(source).map_err(|error| format!("Java parser: {error:?}"))?;
+    let mut result = Vec::new();
+    if syntax.has_errors {
+        result.push(Item::Gap(0..0));
+    }
+    // A nested type or anonymous class must not contribute methods to the enclosing class.
+    let mut scopes: Vec<(usize, Option<Range<usize>>)> = Vec::new();
+    for site in syntax.sites {
+        while scopes
+            .last()
+            .is_some_and(|(end, _)| *end <= site.extent.start)
+        {
+            scopes.pop();
+        }
+        let name = site.name;
+        let end = site.extent.end;
+        match site.kind {
+            Kind::Class if scopes.is_empty() => {
+                scopes.push((end, Some(name.clone())));
+                result.push(Item::Class(name));
+            }
+            Kind::Method => {
+                result.push(match scopes.last() {
+                    Some((_, Some(owner))) => Item::Method {
+                        name,
+                        owner: owner.clone(),
+                    },
+                    _ => Item::Gap(name),
+                });
+                scopes.push((end, None));
+            }
+            Kind::Class
+            | Kind::Interface
+            | Kind::Record
+            | Kind::Enum
+            | Kind::Annotation
+            | Kind::Constructor => {
+                result.push(Item::Gap(name));
+                scopes.push((end, None));
+            }
+            Kind::ConstructorCall => scopes.push((end, None)),
+            Kind::Import { .. } | Kind::Package | Kind::Module | Kind::Call => {}
+        }
+    }
+    Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn flat_inventory_does_not_attribute_nested_methods_to_an_outer_class() {
+        let source = "class A { class B { void nested() {} } void direct() {} }";
+        let items = declarations(source).unwrap();
+        assert!(
+            matches!(items.as_slice(),
+                [Item::Class(class), Item::Gap(nested_class), Item::Gap(nested_method), Item::Method { name, owner }]
+                if &source[class.clone()] == "A" && owner == class && &source[name.clone()] == "direct"
+                && &source[nested_class.clone()] == "B" && &source[nested_method.clone()] == "nested"
+            ),
+            "{items:?}"
+        );
+    }
 }

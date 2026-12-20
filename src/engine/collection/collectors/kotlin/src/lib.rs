@@ -9,8 +9,20 @@
 //! the absence of dependencies. Gaps record visible parse or extraction failures only.
 //! Names are written spellings. Neither an import nor a call establishes a resolved target.
 
+use archkeel_facts::envelope::{CollectorFailure, Reply};
+use archkeel_facts::request::KotlinRequest;
+use archkeel_syntax_inventory::Declaration as Item;
 use std::ops::Range;
 use tree_sitter::{Node, Parser};
+
+/// Collect file-backed Kotlin declarations from the supplied source inventory.
+pub fn typed_reply(
+    request: KotlinRequest,
+    candidates: Vec<String>,
+    excluded: &[String],
+) -> Result<Reply, CollectorFailure> {
+    archkeel_syntax_inventory::kotlin(request, candidates, excluded, declarations)
+}
 
 /// A written declaration with a name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -210,6 +222,54 @@ fn observe(node: Node<'_>) -> Option<Syntax> {
                 Syntax::Definition(kind, name.byte_range())
             }),
     )
+}
+
+fn declarations(source: &str) -> Result<Vec<Item>, String> {
+    let sites = collect(source).map_err(|error| format!("Kotlin parser: {error:?}"))?;
+    let mut result = Vec::new();
+    // An unnamed companion has no owner index. Its members cannot belong to the outer class.
+    let mut gap_end = 0;
+    for site in &sites {
+        let (kind, name) = match &site.syntax {
+            Syntax::Gap => {
+                gap_end = gap_end.max(site.span.end);
+                result.push(Item::Gap(site.span.clone()));
+                continue;
+            }
+            Syntax::Definition(kind, name) => (*kind, name.clone()),
+            Syntax::Package(_) | Syntax::Annotation | Syntax::Import { .. } | Syntax::Call(_) => {
+                continue
+            }
+        };
+        if site.span.start < gap_end {
+            continue;
+        }
+        result.push(match (kind, site.enclosing) {
+            (Declaration::Class, None) => Item::Class(name),
+            (Declaration::Function, None) => Item::Function(name),
+            (Declaration::Function, Some(index)) => match sites.get(index) {
+                Some(Site {
+                    enclosing: None,
+                    syntax: Syntax::Definition(Declaration::Class, owner),
+                    ..
+                }) => Item::Method {
+                    name,
+                    owner: owner.clone(),
+                },
+                _ => Item::Gap(name),
+            },
+            (Declaration::Class, Some(_))
+            | (
+                Declaration::Interface
+                | Declaration::Object
+                | Declaration::TypeAlias
+                | Declaration::Property
+                | Declaration::EnumEntry,
+                _,
+            ) => Item::Gap(name),
+        });
+    }
+    Ok(result)
 }
 
 #[cfg(test)]

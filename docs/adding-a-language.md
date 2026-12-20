@@ -105,12 +105,13 @@ boundary. Source coverage comes from the measured scope in the reply.
 A missing worker answer is a coverage gap. An examined site with no target
 is still an observation. Neither permits inventing a link.
 
-For a syntax inventory, pair the file extension and declaration reader in
-[syntax.rs](../src/engine/collection/runner/src/syntax.rs). Use the Java entry
-as the example. Use a direct parser argument to the shared file walk. Start with `SyntaxOnly`
+For a syntax inventory, follow [Java](../src/engine/collection/collectors/java/src/lib.rs).
+Runner supplies Git candidates and exclusions. The collector supplies a declaration
+reader to the [shared inventory](../src/engine/collection/syntax-inventory/src/lib.rs),
+which filters by scope, reads through Source and assembles the reply. Start with `SyntaxOnly`
 in [Core](../src/engine/core/src/capability.rs) and run the rule catalog tests.
 
-If the crate exposes test features, include it in the build-wide `test_features` check. Exercise a mismatched
+If the crate exposes test features, set `FEATURES` on its producer. Exercise a mismatched
 profile and a changed file. A wrong profile must fail before it can select
 another producer's checks. Keep source-only requests on the existing
 `EvidenceFacts` path. Run the Runner and wire tests from `src/engine` with
@@ -121,15 +122,8 @@ another producer's checks. Keep source-only requests on the existing
 Run `uv run pytest -q tests/test_runner_languages.py`. The test compares
 the FACTS profiles, registry entries and producer module files. It also
 checks direct `Profile::Variant` and `Language::Variant` references outside
-`producers/`. It verifies file and variant pairs. It cannot detect aliases
+`producers/`. The allowed count is zero. It cannot detect aliases
 or prove that the correct collector ran.
-
-The following Runner files still use specific profiles. Remove each exception
-from the test and this list when its last use moves to a producer.
-
-| File | Profiles | Current use |
-| --- | --- | --- |
-| `syntax.rs` | Java, Kotlin | Identify the profile in a syntax reply |
 
 ## Decide when to extend Model and Eval
 

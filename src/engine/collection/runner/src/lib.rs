@@ -79,7 +79,6 @@ mod rustc_facts_records;
 mod rustc_facts_windowed;
 mod scanned;
 mod source_inventory;
-mod syntax;
 
 use std::collections::BTreeSet;
 use std::time::Duration;

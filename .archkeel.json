@@ -45,6 +45,7 @@
         "native-rust",
         "native-source",
         "native-store",
+        "native-syntax-inventory",
         "native-text",
         "native-typescript",
         "native-wire"
@@ -179,6 +180,7 @@
         "native.archkeel_python_collector",
         "native.archkeel_report",
         "native.archkeel_rust_collector",
+        "native.archkeel_syntax_inventory",
         "native.archkeel_typescript_collector",
         "native.archkeel_wire"
       ]

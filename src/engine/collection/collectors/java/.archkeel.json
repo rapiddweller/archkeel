@@ -2,13 +2,31 @@
   "schema": "archkeel-contract-6",
   "id": "native-java",
   "responsibilities": [
-    "Parse one supplied Java source with the pinned Java grammar. Return the written names and byte ranges of declarations, imports and calls. Report syntax recovery."
+    "Parse one supplied Java source with the pinned Java grammar. Return the written names and byte ranges of declarations, imports and calls. Report syntax recovery.",
+    "Map Java syntax to declaration spans and gaps for a typed reply (AD-4453)."
   ],
   "forbidden_responsibilities": [
     "Reading files, starting a JVM or executing project builds.",
     "Inferring bindings, deciding coverage for an entire project or issuing architecture verdicts."
   ],
-  "requires": [],
+  "requires": [
+    {
+      "component": "native-facts",
+      "rationale": "Pass the Java request and return the typed reply or failure (AD-4453).",
+      "decided_by": "agent",
+      "through": [],
+      "types": ["JavaRequest", "Reply", "CollectorFailure"]
+    },
+    {
+      "component": "native-syntax-inventory",
+      "rationale": "Supply Java declaration spans and gaps for the selected files (AD-4453).",
+      "decided_by": "agent",
+      "through": ["public.java"],
+      "uses": [
+        {"type": "Declaration", "members": ["Class", "Method", "Gap"]}
+      ]
+    }
+  ],
   "decided_by": "agent",
   "layer": "collectors",
   "types": [
@@ -61,6 +79,10 @@
         {
           "name": "collect",
           "binding": "native.archkeel_java_collector:collect"
+        },
+        {
+          "name": "typed_reply",
+          "binding": "native.archkeel_java_collector:typed_reply"
         }
       ]
     }

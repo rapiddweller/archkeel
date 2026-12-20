@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 //! Source anchors and written declarations shared by the two syntax profiles.
-use super::sites::{Declaration, Kind};
+use super::Declaration;
 use archkeel_facts::data::{CallableData, ClassData, Declared, GapData};
 use archkeel_facts::envelope::{Evidence, FileFact};
 use archkeel_facts::identity::{package_of, stable_id, Part};
@@ -61,16 +61,22 @@ impl Inventory {
         starts.extend(text.match_indices('\n').map(|(i, _)| i + 1));
         let mut methods = BTreeMap::<usize, Vec<FactId>>::new();
         for site in &sites {
-            if let (Kind::Method, Some(owner)) = (site.kind, &site.owner) {
+            if let Declaration::Method { name, owner } = site {
                 methods
                     .entry(owner.start)
                     .or_default()
-                    .push(identity(path, site.name.start));
+                    .push(identity(path, name.start));
             }
         }
         for site in sites {
-            let offset = site.name.start;
-            let name = text.get(site.name).ok_or("invalid declaration span")?;
+            let range = match &site {
+                Declaration::Class(name)
+                | Declaration::Method { name, .. }
+                | Declaration::Function(name)
+                | Declaration::Gap(name) => name,
+            };
+            let offset = range.start;
+            let name = text.get(range.clone()).ok_or("invalid declaration span")?;
             let index = starts.partition_point(|i| *i <= offset) - 1;
             let line = i64::try_from(index + 1).map_err(|e| e.to_string())?;
             let col = i64::try_from(offset - starts[index]).map_err(|e| e.to_string())?;
@@ -80,7 +86,7 @@ impl Inventory {
                 .unwrap_or_default()
                 .trim_end();
             let cited = self.cite(Evidence::at(path, line, line, col, excerpt));
-            if site.kind == Kind::Gap {
+            if matches!(site, Declaration::Gap(_)) {
                 let mut data = GapData::at("", "");
                 data.reason = None;
                 data.module = None;
@@ -106,13 +112,14 @@ impl Inventory {
                 });
                 continue;
             }
-            let (parent, lexical_parent_id) = if let Some(range) = site.owner {
-                let id = identity(path, range.start);
-                let owner = text.get(range).ok_or("invalid class span")?;
-                (Some(format!("{module}.{owner}")), Some(id))
-            } else {
-                (None, None)
-            };
+            let (parent, lexical_parent_id) =
+                if let Declaration::Method { owner: range, .. } = &site {
+                    let id = identity(path, range.start);
+                    let owner = text.get(range.clone()).ok_or("invalid class span")?;
+                    (Some(format!("{module}.{owner}")), Some(id))
+                } else {
+                    (None, None)
+                };
             let qualified = format!("{}.{name}", parent.as_deref().unwrap_or(module));
             let header = Declared {
                 module: ModuleName::new(module),
@@ -128,7 +135,7 @@ impl Inventory {
                     spelling: name.to_owned(),
                 },
             };
-            let data = symbol(path, site.kind, header, methods.remove(&offset));
+            let data = symbol(path, site, header, methods.remove(&offset));
             self.symbols.push(Record {
                 id: identity(path, offset),
                 evidence_class: EvidenceClass::Fact,
@@ -146,11 +153,11 @@ impl Inventory {
 
 fn symbol(
     path: &str,
-    kind: Kind,
+    site: Declaration,
     header: Declared,
     mut method_ids: Option<Vec<FactId>>,
 ) -> SymbolFact {
-    if kind == Kind::Class {
+    if matches!(site, Declaration::Class(_)) {
         let mut class = ClassData::declared(header, ClassKind::Class);
         class.source_file = Some(path.to_owned());
         class.class_header_static = false;
@@ -173,7 +180,7 @@ fn symbol(
     } else {
         let mut callable = CallableData::declared(header, None);
         callable.source_file = Some(path.to_owned());
-        if kind == Kind::Method {
+        if matches!(site, Declaration::Method { .. }) {
             callable.symbol_category = SymbolCategory::Method;
             SymbolFact::Method(callable)
         } else {

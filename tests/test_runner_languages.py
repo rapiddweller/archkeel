@@ -29,10 +29,6 @@ def test_each_profile_has_one_registered_producer() -> None:
 
 
 def test_runner_language_sites_outside_producers() -> None:
-    # Remove each exception with its last use. See docs/adding-a-language.md.
-    allowed = {
-        "syntax.rs": {"Profile::Java", "Profile::Kotlin"},
-    }
     site = re.compile(r"\b(Profile|Language)\s*::\s*(" + "|".join(sorted(_profiles())) + r")\b")
     found = {}
     for path in RUNNER.rglob("*.rs"):
@@ -43,4 +39,4 @@ def test_runner_language_sites_outside_producers() -> None:
             found[path.relative_to(RUNNER).as_posix()] = {
                 f"{kind}::{name}" for kind, name in matches
             }
-    assert found == allowed
+    assert not found, found
