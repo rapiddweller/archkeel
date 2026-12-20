@@ -73,12 +73,16 @@ fn discovery_only_probes_git_visible_manifests() {
 #[test]
 fn standalone_keeps_detector_order_when_one_manifest_is_invalid() {
     let dir = crate::repository::tests::scratch("mixed-detectors");
+    std::fs::write(dir.join("Cargo.toml"), "[workspace]").unwrap();
     std::fs::write(dir.join("tsconfig.json"), "{}").unwrap();
+    std::fs::write(dir.join("setup.py"), "").unwrap();
+    std::fs::create_dir(dir.join("pkg")).unwrap();
+    std::fs::write(dir.join("pkg/__init__.py"), "").unwrap();
     std::fs::write(dir.join("pubspec.yaml"), "version: 1.0.0").unwrap();
     let root = Root::of(dir.to_str().unwrap()).unwrap();
     let mut cargo = CargoMetadata::new();
     assert!(matches!(
         probe_standalone(&root, &mut cargo, ".").unwrap(),
-        StandaloneMatch::Ambiguous(languages) if languages == ["typescript", "dart"]
+        StandaloneMatch::Ambiguous(languages) if languages == ["rust", "typescript", "dart", "python"]
     ));
 }

@@ -27,7 +27,7 @@ impl<'m> UmlFacts<'m> {
         let observed = model.graph().observed();
         Self {
             model,
-            language: observed.analysis.language,
+            language: observed.analysis.language.as_str(),
             namespaces: observed.analysis.namespaces,
         }
     }

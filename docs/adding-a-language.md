@@ -83,8 +83,9 @@ If the class is missing, follow these checkpoints in order.
 ## Implement the linked producer
 
 Use Dart in [producer.rs](../src/engine/collection/runner/src/producer.rs)
-as a small example. Wire the resolver in `resolver`, route the validated
-request in `Ready::raw` and select optional checks and readers in `registered`.
+as a small example. Select the optional detector, checks and readers in `registered`.
+Use `configure` for the protocol and typed settings. Route the validated
+request in `Ready::raw`.
 Use direct calls so the compiler can identify the target of each operation. A linked producer takes prepared inputs, a validated
 `Request` and the navigation choice. Return `Observations` or `CollectorFailure`.
 Keep parser nodes private. The request conversion moves the resolver settings
@@ -92,6 +93,7 @@ into the language request. Supply the following results and checks.
 
 | Item | What to provide |
 | --- | --- |
+| `detector` | Use `None` for explicit roots. Otherwise add the manifests and layout to `Detector`. Its order defines discovery priority independently of the profile catalog. |
 | `resolver` | Construct the typed resolver from the verified configuration. The request conversion rejects settings for another language. |
 | `entries` | Select a reader for scripts, Cargo targets or package manifests. Use `None` if entry points are unknown. |
 | `tests` | Select the predicate for extra test files and, if required, retain the input listing. Use `None` to stay within the configured roots. |
@@ -101,9 +103,16 @@ into the language request. Supply the following results and checks.
 | `claims` | Extra checks for claims that only this producer understands. Choose `None` explicitly when common Admission suffices. |
 | `bind` | Any additional live input verification after Admission. An imported reply cannot use this step to gain live trust. |
 
+Return `Observations::new(reply, windows, source_calls)` at the producer
+boundary. Source coverage comes from the measured scope in the reply.
+`Ready::collect` checks ambiguity and unread inputs before publishing
+`ScopeStates`. Keep the raw wire reply available for the comparison harness.
+A missing worker answer is a coverage gap. An examined site with no target
+is still an observation. Neither permits inventing a link.
+
 For a syntax inventory, pair the file extension and declaration reader in
 [syntax.rs](../src/engine/collection/runner/src/syntax.rs). Use the Java entry
-as the example. Keep the two syntax selections exhaustive. Start with `SyntaxOnly`
+as the example. Use a direct parser argument to the shared file walk. Start with `SyntaxOnly`
 in [Core](../src/engine/core/src/capability.rs) and run the rule catalog tests.
 
 If the crate exposes test features, include it in the build-wide `test_features` check. Exercise a mismatched
@@ -115,7 +124,9 @@ another producer's checks. Keep source-only requests on the existing
 ## Decide when to extend Model and Eval
 
 Existing symbol and location facts can populate the inventory without a new
-rule. Add a Model relationship only when the evidence supports it. For a new
+rule. The typed language in `AnalysisCapabilities` selects supported
+signature comparisons. An inventory-only profile needs no Eval edit.
+Add a Model relationship only when the evidence supports it. For a new
 comparison in Eval, specify the required facts and show a positive case,
 a violation and missing evidence. For example, an unresolved call can still
 appear in the inventory. It cannot prove the absence of a forbidden dependency.

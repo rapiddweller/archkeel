@@ -1515,7 +1515,7 @@
       "kind": "record",
       "name": "AnalysisCapabilities",
       "binding": "native.archkeel_facts.profile_traits:AnalysisCapabilities",
-      "projection": ["Layout", "PairGapDrop", "TargetMarks"]
+      "projection": ["Language", "Layout", "PairGapDrop", "TargetMarks"]
     },
     {
       "kind": "record",

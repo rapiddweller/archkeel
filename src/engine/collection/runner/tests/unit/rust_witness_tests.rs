@@ -6,7 +6,7 @@ use std::fs;
 use std::path::Path;
 
 use archkeel_facts::data::{CallData, CallableData};
-use archkeel_facts::envelope::{Evidence, Facts, ProtocolVersion, Reply};
+use archkeel_facts::envelope::{Evidence, Facts, Profile, ProtocolVersion, Reply};
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::nested::{CallOperation, WrittenCallTarget};
@@ -15,6 +15,7 @@ use archkeel_facts::vocab::Status;
 use archkeel_facts::{CallFact, CommonData, Record, Section, SymbolFact};
 
 use super::repository;
+use crate::observations::ClaimFailure;
 use crate::tests::{identity, scan};
 
 fn fixture() -> Reply {
@@ -49,6 +50,20 @@ fn collected(root: &Path) -> Reply {
         .clone();
     crate::run::check(&reply.facts).unwrap();
     reply
+}
+
+#[test]
+fn a_written_target_cannot_change_its_producer() {
+    let mut reply = fixture();
+    reply.facts.profile = Profile::Dart;
+    assert_eq!(
+        crate::producer::check_at(&reply.facts, None),
+        Err(ClaimFailure::UnregisteredWrittenTarget)
+    );
+    assert_eq!(
+        crate::run::check(&reply.facts).unwrap_err(),
+        "unregistered written call target"
+    );
 }
 
 #[test]
@@ -235,14 +250,28 @@ fn rejects_coherent_call_evidence_from_different_file_bytes() {
     let stored = archkeel_admission::ingest_reply(&compress(&alternate), 1 << 26).unwrap();
     assert_eq!(
         check(stored.facts()).unwrap_err(),
-        "Rust call source digest changed: src/lib.rs"
+        ClaimFailure::Producer {
+            profile: Profile::Rust,
+            reason: "Rust call source digest changed: src/lib.rs".to_owned()
+        }
+    );
+    let refusal = crate::run::collect_timed(None, || Ok(alternate.clone()), check)
+        .err()
+        .expect("an admitted reply with a stale source must not reach the caller");
+    assert_eq!(refusal.part, "collector");
+    assert_eq!(
+        refusal.reason,
+        "admission refuses the reply of the collector: Rust call source digest changed: src/lib.rs"
     );
     alternate.facts.inputs = observed.facts.inputs.clone();
     alternate.facts.source.source_digest = observed.facts.source.source_digest.clone();
     let stored = archkeel_admission::ingest_reply(&compress(&alternate), 1 << 26).unwrap();
     assert_eq!(
         check(stored.facts()).unwrap_err(),
-        "Rust call source differs at src/lib.rs:3"
+        ClaimFailure::Producer {
+            profile: Profile::Rust,
+            reason: "Rust call source differs at src/lib.rs:3".to_owned()
+        }
     );
 }
 
@@ -290,7 +319,10 @@ fn rejects_a_rehashed_callee_at_text_inside_a_comment_or_string() {
         assert_eq!(
             crate::producer::check_at(facts, Some((root.to_str().unwrap(), false, false)))
                 .unwrap_err(),
-            "Rust call has no matching syntax at src/lib.rs:2"
+            ClaimFailure::Producer {
+                profile: Profile::Rust,
+                reason: "Rust call has no matching syntax at src/lib.rs:2".to_owned()
+            }
         );
     }
 }

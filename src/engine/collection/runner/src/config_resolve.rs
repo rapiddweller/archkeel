@@ -9,7 +9,6 @@
 //! an ambiguous multi-language directory is never guessed.
 
 use archkeel_facts::envelope::Profile;
-use archkeel_facts::protocol::Version;
 use archkeel_facts::request::{Request, Scope, SourceInput};
 
 use crate::config::{self, Config};
@@ -179,12 +178,7 @@ fn rejected_to_error(
 
 /// Build the collection request and its scope from the verified source input and configuration.
 pub(crate) fn request(source_input: SourceInput, config: &Config) -> Request {
-    let version = match (config.profile, config.exclude_test_sources) {
-        (Profile::Python, _) => Version::V19,
-        (_, true) => Version::V18,
-        (_, false) => Version::V17,
-    };
-    let resolver = crate::producer::resolver(config);
+    let (version, resolver) = crate::producer::configure(config);
     Request {
         protocol_version: version,
         source: source_input,

@@ -60,7 +60,7 @@ mod type_reach_facts;
 mod type_reach_written;
 mod workspace;
 
-use archkeel_facts::envelope::{test_features, Provenance, Reply};
+use archkeel_facts::envelope::{test_features, CollectionState, Provenance, Reply};
 use archkeel_facts::protocol::Version;
 use archkeel_facts::request::RustRequest;
 use archkeel_facts::type_reach::{CompilerReceipts, FactsRefusal};
@@ -86,7 +86,8 @@ pub fn encoded_reply(
     collect::collect(request, provenance, None, None, &[]).encode(version)
 }
 
-/// The same records through the typed sink, without reply bytes from a caller.
+/// The linked reply and measured source-call coverage. Unselected navigation has no measurement.
+/// This state stays outside the frozen wire reply.
 pub fn typed_reply(
     request: &RustRequest,
     provenance: Provenance,
@@ -97,6 +98,8 @@ pub fn typed_reply(
         archkeel_facts::type_reach::Config,
         std::collections::BTreeMap<String, String>,
     )],
-) -> Result<Reply, String> {
-    collect::collect(request, provenance, receipts, members, analysis).typed(version)
+) -> Result<(Reply, Option<CollectionState>), String> {
+    let collected = collect::collect(request, provenance, receipts, members, analysis);
+    let navigation = collected.navigation_state;
+    Ok((collected.typed(version)?, navigation))
 }

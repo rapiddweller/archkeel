@@ -345,7 +345,11 @@ def test_a_change_during_the_scan_labels_the_result_with_the_revision_that_the_c
             ed.wait(f"{shown} === {json.dumps(evaluated['architecture_revision'])}")
             assert ed.page.evaluate(shown) != later["architecture_revision"]
             ed.page.evaluate("window.dispatchEvent(new Event('focus'))")
-            ed.wait("document.getElementById('ce-changed') !== null")
+            # A clean draft refreshes automatically. The change warning can disappear
+            # before the browser samples it. Verification must stay on the evaluated tree.
+            loaded = "document.getElementById('ce-revision')?.dataset.revision"
+            ed.wait(f"{loaded} === {json.dumps(later['revision'])}")
+            assert ed.page.evaluate(shown) == evaluated["architecture_revision"]
 
 
 @pytest.mark.usefixtures("studio_assets")

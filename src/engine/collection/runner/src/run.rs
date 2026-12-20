@@ -10,6 +10,7 @@
 
 use std::time::Duration;
 
+use crate::observations::ClaimFailure;
 use crate::phase_clock::PhaseClock;
 use crate::refusal::{refused, Refusal, RefusalKind};
 use archkeel_admission::{AdmittedFacts, Ingested};
@@ -26,14 +27,14 @@ pub(crate) struct Prepared<R, S> {
 }
 
 pub(crate) trait CollectRequest<S> {
-    fn check(&self) -> Result<(), String>;
+    fn check(&self) -> Result<(), Refusal>;
     fn roots(scope: &S) -> &[String];
     fn scope_matches(requested: &S, scope: &[String]) -> bool;
 }
 
 impl CollectRequest<Scope> for Request {
-    fn check(&self) -> Result<(), String> {
-        self.validate()
+    fn check(&self) -> Result<(), Refusal> {
+        self.validate().map_err(|why| refused("collector", why))
     }
 
     fn roots(scope: &Scope) -> &[String] {
@@ -48,8 +49,8 @@ impl CollectRequest<Scope> for Request {
 impl CollectRequest<archkeel_facts::request::SourceScope>
     for Request<archkeel_facts::request::SourceKind, archkeel_facts::request::SourceScope>
 {
-    fn check(&self) -> Result<(), String> {
-        self.validate()
+    fn check(&self) -> Result<(), Refusal> {
+        self.validate().map_err(|why| refused("collector", why))
     }
 
     fn roots(scope: &archkeel_facts::request::SourceScope) -> &[String] {
@@ -103,14 +104,12 @@ where
         self,
         clock: Option<&PhaseClock>,
         produce: impl FnOnce(Request<R, S>) -> Result<Reply<F>, Refusal> + Send,
-        check: impl FnOnce(&F) -> Result<(), String> + Send,
+        check: impl FnOnce(&F) -> Result<(), ClaimFailure> + Send,
     ) -> Result<(archkeel_admission::Ingested<F>, Duration, Duration), Refusal> {
         collect_timed(
             clock,
             move || {
-                self.request
-                    .check()
-                    .map_err(|why| refused("collector", why))?;
+                self.request.check()?;
                 let git_head = self.request.source.git_head.clone();
                 let dirty = self.request.source.dirty.clone();
                 let scope = self.request.scope.clone();
@@ -152,11 +151,9 @@ fn within_scope(roots: &[String], file: &str) -> bool {
 /// The Rust syntax walk needs more stack than the default thread stack.
 const STACK_BYTES: usize = 256 << 20;
 
-/// The typed reply of the request bytes, validated by Admission, or why there is none.
 #[cfg(test)]
-pub(crate) fn collect(profile: Profile, request: &[u8]) -> Result<Ingested, Refusal> {
-    let mut request: Request =
-        serde_json::from_slice(request).map_err(|why| refused("request", why.to_string()))?;
+fn decode_request(request: &[u8]) -> Result<Request, serde_json::Error> {
+    let mut request: Request = serde_json::from_slice(request)?;
     if let archkeel_facts::request::Resolver::Rust(ref mut settings) = request.resolver {
         if let Ok(repo_root) = crate::repository::Root::of(&request.source.root) {
             let mut cargo = crate::cargo_metadata::CargoMetadata::new();
@@ -164,6 +161,13 @@ pub(crate) fn collect(profile: Profile, request: &[u8]) -> Result<Ingested, Refu
                 cargo.snapshot_for_roots(&repo_root, &request.scope.roots, &[]);
         }
     }
+    Ok(request)
+}
+
+/// The typed reply of the request bytes, validated by Admission, or why there is none.
+#[cfg(test)]
+pub(crate) fn collect(profile: Profile, request: &[u8]) -> Result<Ingested, Refusal> {
+    let request = decode_request(request).map_err(|why| refused("request", why.to_string()))?;
     let root = request.source.root.clone();
     let exclude_tests = request.scope.exclude_test_sources.unwrap_or(false);
     Prepared::new(request)
@@ -171,7 +175,7 @@ pub(crate) fn collect(profile: Profile, request: &[u8]) -> Result<Ingested, Refu
             None,
             move |request| {
                 crate::producer::Ready::default()
-                    .language(profile, request, false)
+                    .collect(profile, request, false)
                     .map_err(|why| refused("collector", why.to_string()))
             },
             |facts| crate::producer::check_at(facts, Some((&root, exclude_tests, false))),
@@ -183,7 +187,7 @@ pub(crate) fn collect(profile: Profile, request: &[u8]) -> Result<Ingested, Refu
 pub(crate) fn collect_timed<F: AdmittedFacts + Send>(
     clock: Option<&PhaseClock>,
     produce: impl FnOnce() -> Result<Reply<F>, Refusal> + Send,
-    check: impl FnOnce(&F) -> Result<(), String> + Send,
+    check: impl FnOnce(&F) -> Result<(), ClaimFailure> + Send,
 ) -> Result<(Ingested<F>, Duration, Duration), Refusal> {
     let started = clock.map(PhaseClock::now);
     crate::progress::step();
@@ -200,9 +204,9 @@ pub(crate) fn collect_timed<F: AdmittedFacts + Send>(
     let ingested = archkeel_admission::ingest_typed(reply).map_err(refusal)?;
     let ingested = isolated(move || {
         check(ingested.facts())?;
-        Ok::<_, String>(ingested)
+        Ok::<_, ClaimFailure>(ingested)
     })?
-    .map_err(refusal)?;
+    .map_err(|failure| refusal(failure.to_string()))?;
     Ok((ingested, collected, PhaseClock::elapsed(clock, validating)))
 }
 
@@ -234,14 +238,7 @@ pub(crate) fn isolated<T: Send>(work: impl FnOnce() -> T + Send) -> Result<T, Re
 /// The typed reply without Admission, for the comparison with the bytes of the binary.
 #[cfg(test)]
 pub(crate) fn reply_of(profile: Profile, request: &[u8]) -> Result<Reply, String> {
-    let mut request: Request = serde_json::from_slice(request).map_err(|why| why.to_string())?;
-    if let archkeel_facts::request::Resolver::Rust(ref mut settings) = request.resolver {
-        if let Ok(repo_root) = crate::repository::Root::of(&request.source.root) {
-            let mut cargo = crate::cargo_metadata::CargoMetadata::new();
-            settings.cargo_metadata =
-                cargo.snapshot_for_roots(&repo_root, &request.scope.roots, &[]);
-        }
-    }
+    let request = decode_request(request).map_err(|why| why.to_string())?;
     isolated(move || crate::producer::Ready::default().raw(profile, request, false))
         .map_err(|why| why.to_string())?
         .map(|observations| observations.reply)

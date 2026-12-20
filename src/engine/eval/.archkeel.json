@@ -1706,11 +1706,15 @@
     },
     {
       "component": "native-facts",
-      "rationale": "Identify records, bind external user reviews and compare module names. Use the canonical reason for an unproven binding (AD-4030). The architect confirmed this grant in the review of #2867. For #2893, Owner Decision #4 of 18 December 2026 approved Binding_type_shape.Unproven to report missing compiler proof.",
+      "rationale": "Identify records, bind external user reviews and compare module names. Use the canonical reason for an unproven binding (AD-4030). The architect confirmed this grant in the review of #2867. For #2893, Owner Decision #4 of 18 December 2026 approved Binding_type_shape.Unproven to report missing compiler proof. Select supported signature dialects and identify unsupported comparisons (owner approval for #2943).",
       "decided_by": "architect",
       "through": ["evidence-identity.stable_id", "digests.sha256_hex", "analysis-profile", "runtime-evidence", "construct-evidence", "structural-evidence", "alias-gap"],
       "types": ["Facts", "GapKind", "Declared", "Fields", "Kind", "OperationAnchor", "Part"],
       "uses": [
+        {
+          "type": "Language",
+          "members": ["Python", "Rust", "TypeScript", "display_name"]
+        },
         {
           "type": "ModuleName",
           "members": ["as_str"]

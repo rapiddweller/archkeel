@@ -24,7 +24,7 @@ pub(super) fn source_facts(dir: &std::path::Path) -> Facts {
         },
         resolver: RustSettings::default(),
     };
-    archkeel_rust_collector::typed_reply(
+    let (reply, navigation) = archkeel_rust_collector::typed_reply(
         &request,
         archkeel_rust_collector::provenance(),
         Version::V17,
@@ -32,8 +32,9 @@ pub(super) fn source_facts(dir: &std::path::Path) -> Facts {
         None,
         &[],
     )
-    .unwrap()
-    .facts
+    .unwrap();
+    assert_eq!(navigation, None);
+    reply.facts
 }
 
 fn assert_partial(

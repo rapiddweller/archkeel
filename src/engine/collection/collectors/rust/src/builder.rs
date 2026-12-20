@@ -135,6 +135,8 @@ pub(crate) struct Builder {
     pub(crate) type_reach: Vec<crate::type_reach_facts::Facts>,
     /// The rust-analyzer navigation candidates of a code index (AD-4412).
     pub(crate) navigation: Vec<archkeel_facts::envelope::SourceCallCandidate>,
+    /// None when the linked request did not select rust-analyzer.
+    pub(crate) navigation_state: Option<archkeel_facts::envelope::CollectionState>,
     /// Why the rust-analyzer navigation is partial, when it is.
     pub(crate) navigation_limitations: Vec<String>,
     /// Why the scan has no compiler facts, when it has none (AD-2260 rule 14).

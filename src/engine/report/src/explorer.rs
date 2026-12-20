@@ -423,7 +423,7 @@ fn project(
     entry_points: Option<EntryPoints>,
     measures: Option<&[FileMeasures]>,
 ) -> ExplorerPart {
-    let language = facts.analysis_capabilities().language;
+    let language = facts.analysis_capabilities().language.as_str();
     let mut part = ExplorerPart {
         part: None,
         language,
