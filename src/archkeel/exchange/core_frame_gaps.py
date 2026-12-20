@@ -21,7 +21,7 @@ from .core_json import (
     as_texts,
     unique_fields,
 )
-from .core_schema import frame_variants
+from .core_schema import frame_variants, refusal_protocol
 
 if set(frame_variants("GapKind")) != {kind.value for kind in GapKind}:
     raise CoreError("the frame schema and the shell gap kinds differ")
@@ -180,6 +180,8 @@ def read_refusal(stderr: bytes) -> Gap | None:
     except (UnicodeDecodeError, ValueError):
         return None
     fields = as_object(value, "refusal")
+    if fields.get("protocol") != refusal_protocol():
+        raise CoreError("the core refusal has an unknown protocol")
     refusal = _word(_CoreRefusalKind, fields.get("kind"), "refusal.kind")
     kind = (
         GapKind.PARSE_WORK_LIMIT

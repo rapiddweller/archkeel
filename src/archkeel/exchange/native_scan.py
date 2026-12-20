@@ -24,7 +24,7 @@ from collections.abc import Iterator
 from contextlib import AbstractContextManager, contextmanager
 from contextvars import ContextVar
 from pathlib import Path
-from time import monotonic, sleep
+from time import monotonic
 from typing import BinaryIO, Final, TextIO
 
 from .core_frame import read_refusal
@@ -162,7 +162,10 @@ def exchange(
                 raise CoreError("the core response exceeds the output byte limit")
             what = f"{_TIMEOUT_SECONDS} s of silence" if silent else f"{_CEILING_SECONDS} s"
             raise CoreError(f"the core did not answer in {what}")
-        sleep(min(0.05, _TIMEOUT_SECONDS / 4))
+        try:
+            process.wait(timeout=min(0.05, _TIMEOUT_SECONDS / 4))
+        except subprocess.TimeoutExpired:
+            continue
     for thread in threads:
         thread.join()
     if oversized.is_set():
