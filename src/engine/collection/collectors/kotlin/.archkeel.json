@@ -28,7 +28,7 @@
       "kind": "enumeration",
       "name": "Declaration",
       "binding": "native.archkeel_kotlin_collector:Declaration",
-      "values": ["Class", "Interface", "Object", "Function", "TypeAlias", "Property"]
+      "values": ["Class", "Interface", "Object", "Function", "TypeAlias", "Property", "EnumEntry"]
     },
     {
       "kind": "enumeration",

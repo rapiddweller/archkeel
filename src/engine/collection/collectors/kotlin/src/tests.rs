@@ -166,3 +166,19 @@ fn calls<'a>(source: &'a str, sites: &[Site]) -> Vec<(&'a str, &'a str)> {
         })
         .collect()
 }
+
+#[test]
+fn enum_entries_have_their_own_sites_and_lexical_scope() -> Result<(), Failure> {
+    let source = "enum class E { A, B {\n fun f() = run()\n } }\n";
+    let sites = collect(source)?;
+    assert_eq!(sites.len(), 5, "{sites:?}");
+    for (index, name) in [(1, "A"), (2, "B")] {
+        assert_eq!(sites[index].enclosing, Some(0));
+        assert!(
+            matches!(&sites[index].syntax, Syntax::Definition(Declaration::EnumEntry, range) if &source[range.clone()] == name)
+        );
+    }
+    assert_eq!(sites[3].enclosing, Some(2));
+    assert_eq!(sites[4].enclosing, Some(3));
+    Ok(())
+}

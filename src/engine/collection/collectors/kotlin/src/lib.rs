@@ -23,6 +23,8 @@ pub enum Declaration {
     TypeAlias,
     /// A single binding in a val or var declaration.
     Property,
+    /// Named entry in an enum class, with or without a body.
+    EnumEntry,
 }
 
 /// Syntax found in a file, in source traversal order.
@@ -166,6 +168,7 @@ fn observe(node: Node<'_>) -> Option<Syntax> {
                     .map_or(Syntax::Gap, |expr| Syntax::Call(expr.byte_range())),
             );
         }
+        "enum_entry" => (Declaration::EnumEntry, child(node, "identifier")),
         "class_declaration" => {
             let kind = if child(node, "interface").is_some() {
                 Declaration::Interface
