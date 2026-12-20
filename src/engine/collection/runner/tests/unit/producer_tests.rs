@@ -59,3 +59,12 @@ fn typescript_requires_inventory_only_for_the_index() {
         (Mode::Verification, None)
     );
 }
+
+#[test]
+fn a_linked_reply_cannot_select_another_profiles_checks() {
+    for &expected in Profile::ALL {
+        for &actual in Profile::ALL {
+            assert_eq!(ensure_profile(expected, actual).is_ok(), expected == actual);
+        }
+    }
+}

@@ -267,47 +267,47 @@ impl<R> Request<R> {
         self.scope.exclude_test_sources.unwrap_or(false)
     }
 
-    fn with<S>(self, resolver: S) -> Request<S> {
-        Request {
+    fn try_map<T>(self, map: impl FnOnce(R) -> Result<T, String>) -> Result<Request<T>, String> {
+        Ok(Request {
             protocol_version: self.protocol_version,
             source: self.source,
             scope: self.scope,
-            resolver,
-        }
+            resolver: map(self.resolver)?,
+        })
     }
 }
 
 impl Request {
     /// The request for the TypeScript collector, or the message when it is for another language.
     pub fn typescript(self) -> Result<TypeScriptRequest, String> {
-        match self.resolver.clone() {
-            Resolver::TypeScript(settings) => Ok(self.with(settings)),
+        self.try_map(|resolver| match resolver {
+            Resolver::TypeScript(settings) => Ok(settings),
             _ => Err("TypeScript collector requires the TypeScript resolver".into()),
-        }
+        })
     }
 
     /// The request for the Rust collector, or the message when it is for another language.
     pub fn rust(self) -> Result<RustRequest, String> {
-        match self.resolver.clone() {
-            Resolver::Rust(settings) => Ok(self.with(settings)),
+        self.try_map(|resolver| match resolver {
+            Resolver::Rust(settings) => Ok(settings),
             _ => Err("Rust collector requires the Rust resolver".into()),
-        }
+        })
     }
 
     /// The request for the Python collector, or the message when it is for another language.
     pub fn python(self) -> Result<PythonRequest, String> {
-        match self.resolver.clone() {
-            Resolver::Python(settings) => Ok(self.with(settings)),
+        self.try_map(|resolver| match resolver {
+            Resolver::Python(settings) => Ok(settings),
             _ => Err("Python collector requires the Python resolver".into()),
-        }
+        })
     }
 
     /// The request for the Dart collector, or the message when it is for another language.
     pub fn dart(self) -> Result<DartRequest, String> {
-        match self.resolver.clone() {
-            Resolver::Dart(settings) => Ok(self.with(settings)),
+        self.try_map(|resolver| match resolver {
+            Resolver::Dart(settings) => Ok(settings),
             _ => Err("Dart collector requires the Dart resolver".into()),
-        }
+        })
     }
 
     /// Check the request, settings included.

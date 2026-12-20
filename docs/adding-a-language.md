@@ -1,0 +1,94 @@
+# Add a language to ArchKeel
+
+Start with one declaration that you can follow from a source file to Studio.
+A parser test proves that the grammar reads the file. It cannot prove that
+the installed Core publishes the declaration or that a rule can use it.
+
+## Follow a Dart class
+
+From the repository root, use an installed ArchKeel wheel that includes Dart.
+Copy the fixture to its own Git repository so the scan sees only the shop.
+
+```sh
+shop=$(mktemp -d)
+cp -R fixtures/G-dart/. "$shop/"
+git -C "$shop" init -q
+git -C "$shop" add .
+git -C "$shop" -c user.name=Example -c user.email=example@example.invalid commit -qm fixture
+(cd "$shop" && archkeel validate --summary)
+archkeel studio "$shop"
+```
+
+Open `shop.domain.entities` in Explore. Find `OrderDraft` at
+[entities.dart line 24](../fixtures/G-dart/lib/domain/entities.dart#L24).
+Open **Members** and find `place` at line 27. The
+[facade](../fixtures/G-dart/lib/domain/domain.dart) exports only `Order` and
+`OrderLine` from this file. Studio can show all three classes. Eval checks
+the commitments in the contract. Visibility in Studio grants no access.
+
+If the class is missing, follow these checkpoints in order.
+
+1. [Dart](../src/engine/collection/collectors/dart/src/symbols.rs) emits a
+   `SymbolFact::Class` with its module, definition ID and source evidence.
+   [Runner](../src/engine/collection/runner/src/lib.rs) checks the request
+   and reply, runs Admission and the registered claims, then binds the inputs.
+2. [Report](../src/engine/report/src/explorer.rs) projects `Section::Symbols`
+   when Explorer requests it. [Base](../src/engine/report/src/base_store/symbol_rows.rs)
+   needs a qualified name and a nonempty module to write the definition.
+   Check its parent and declaration evidence before debugging the UI.
+3. [Explorer](../src/archkeel/explorer/map/views.py) serves the module through
+   `GET /api/v1/map?parent=module%3Ashop.domain.entities&view=contents`.
+   Inspect `items` for `shop.domain.entities.OrderDraft` and its
+   `declaration_evidence`. [Studio](../src/studio/src/whiteboard/StructureInventory.tsx)
+   presents the items and opens the members of a type.
+
+## Connect a new collector
+
+- Register the crate in [Cargo](../src/engine/Cargo.toml). Obtain approval for
+  its exact parser dependencies in the [contract](../.archkeel.json) and
+  [dependency policy](../src/engine/deny.toml). Keep the grammar independent.
+- Add the [language](../src/engine/facts/src/language.rs),
+  [profile](../src/engine/facts/src/envelope_vocab.rs),
+  [resolver](../src/engine/facts/src/request.rs) and
+  [capabilities](../src/engine/facts/src/profile_traits.rs). Check protocol and
+  schema compatibility. Distinguish an absent stream from a complete empty one.
+- Link the crate in [Runner](../src/engine/collection/runner/Cargo.toml).
+  Wire explicit roots, settings, [detection](../src/engine/collection/runner/src/project_detect.rs)
+  where supported, and [production](../src/engine/collection/runner/src/producer.rs).
+  Preserve source limits, provenance, claim checks and live binding. Keep
+  process permissions in Runner. Reject a changed input before publication.
+- Repeat the example with the candidate wheel and a new fixture. Check a
+  duplicate name in another file, a broken file, an unresolved call and a
+  mixed project. Verify that a missing comparison capability holds the affected
+  rule open while an independent structural rule still evaluates.
+
+## Implement the linked producer
+
+Use the Dart entry in [registered](../src/engine/collection/runner/src/producer.rs)
+as a small example. A linked producer takes prepared inputs, a validated
+`Request` and the navigation choice. Return `Observations` or `CollectorFailure`.
+Keep parser nodes private. The request conversion moves the resolver settings
+into the language request. Supply the following results and checks.
+
+| Item | What to provide |
+| --- | --- |
+| `reply` | Typed facts for the requested profile, source identity, scope and evidence locations |
+| `windows` | Runtime window coverage. Missing evidence cannot imply completeness. |
+| `source_calls` | Navigation coverage. An observed call can still lack a target. |
+| `claims` | Extra checks for claims that only this producer understands. Choose `None` explicitly when common Admission suffices. |
+| `bind` | Any additional live input verification after Admission. An imported reply cannot use this step to gain live trust. |
+
+Include the crate in the build-wide `test_features` check. Exercise a mismatched
+profile and a changed file. A wrong profile must fail before it can select
+another producer's checks. Keep source-only requests on the existing
+`EvidenceFacts` path. Run the Runner and wire tests from `src/engine` with
+`cargo test --locked --lib -p archkeel-runner -p archkeel-wire`.
+
+## Decide when to extend Model and Eval
+
+Existing symbol and location facts can populate the inventory without a new
+rule. Add a Model relationship only when the evidence supports it. For a new
+comparison in Eval, specify the required facts and show a positive case,
+a violation and missing evidence. For example, an unresolved call can still
+appear in the inventory. It cannot prove the absence of a forbidden dependency.
+A file-size check on the same file can still reach a decision.

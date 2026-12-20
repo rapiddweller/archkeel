@@ -69,8 +69,7 @@ use std::time::Duration;
 
 use archkeel_admission::Ingested;
 #[cfg(test)]
-use archkeel_facts::envelope::Dirty;
-use archkeel_facts::envelope::Profile;
+use archkeel_facts::envelope::{Dirty, Profile};
 #[cfg(test)]
 use archkeel_facts::request::Request;
 use archkeel_facts::request::{Resolver, Scope, SourceInput};
@@ -359,7 +358,7 @@ impl LanguagePrepared {
         let profile = config.profile;
         let code_index = matches!(&receipt.resolver, archkeel_facts::request::Resolver::Rust(settings)
             if settings.code_index);
-        let (reply, collected, validated) = request.collect(
+        let (reply, collected, mut validated) = request.collect(
             clock,
             move |request| {
                 producer
@@ -377,17 +376,11 @@ impl LanguagePrepared {
                 )
             },
         )?;
-        // Time post-admission binding only for profiles that run it (disjoint from `request.collect`).
-        let binding = matches!(config.profile, Profile::Python | Profile::Dart)
-            .then(|| clock.map(PhaseClock::now))
-            .flatten();
-        match config.profile {
-            Profile::Python => python::bound(&root, reply.reply()),
-            Profile::Dart => dart::bound(&root, reply.reply()),
-            Profile::TypeScript | Profile::Rust => Ok(()),
+        if let Some(bind) = producer::registered(profile).bind {
+            let started = clock.map(PhaseClock::now);
+            bind(&root, reply.reply()).map_err(|why| refused("collector", why))?;
+            validated += PhaseClock::elapsed(clock, started);
         }
-        .map_err(|why| refused("collector", why))?;
-        let validated = validated + PhaseClock::elapsed(clock, binding);
         Ok(Scanned {
             manifest,
             profile: config.profile,
