@@ -26,6 +26,24 @@ Open **Members** and find `place` at line 27. The
 `OrderLine` from this file. Studio can show all three classes. Eval checks
 the commitments in the contract. Visibility in Studio grants no access.
 
+### Verify the boundary
+
+In the temporary copy, add this line beside the imports in
+`lib/presentation/order_page.dart`.
+
+```dart
+import 'package:shop/domain/entities.dart' show OrderDraft;
+```
+
+Run `(cd "$shop" && archkeel validate --summary)` again. The unchanged
+fixture passes all 12 rules. With this import, 10 pass and two fail.
+`INTERFACE-BOUNDARY` reports that Domain has not published `OrderDraft`.
+`REQUIRES-COMPLETE` reports that Presentation has no permission to use this
+port. Remove the added line to restore the baseline. The class was present
+in both scans. Only the dependency changed.
+
+### Trace a missing symbol
+
 If the class is missing, follow these checkpoints in order.
 
 1. [Dart](../src/engine/collection/collectors/dart/src/symbols.rs) emits a
