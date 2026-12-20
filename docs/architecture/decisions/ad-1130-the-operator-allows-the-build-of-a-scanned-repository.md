@@ -9,6 +9,12 @@ and nine `cargo check` configurations on that repository. Cargo runs the `build.
 the repository. `--offline` is no sandbox. A repository cannot give operator trust to itself, so a scan of an
 untrusted repository could run code from that repository.
 
+## Amendment, 20 December 2026
+
+The owner approved an exception to point 1 for the explicit Studio and MCP
+operation in [AD-3426](ad-3426-one-path-for-the-compiler-evidence-of-a-rust-scan.md).
+An unset variable permits that operation alone. Explicit restrictions still apply.
+
 ## Decision
 
 1. The trust boundary: the setting of the repository only asks for compilation. The operator allows it with

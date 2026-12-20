@@ -686,7 +686,9 @@ unresolved calls. Test sources are included even when tsconfig excludes them.
 The architecture scan requires the same compiler. Its [declaration option](reference.md) selects the exported surface.
 
 For Rust call targets, install the pinned driver components with `make type-reach-setup`.
-Set `ARCHKEEL_ALLOW_BUILD=1` only for a trusted workspace. The index uses
+For a trusted verification project, confirm **Collect compiler facts** in Studio
+or call `collect_compiler_facts()` in MCP. No parameter is required. An explicit
+operator denial blocks collection. The separate impact index uses
 the host Cargo check with test targets. Calls without a checked receipt stay
 unresolved. For a local source change with an unchanged manifest, the comparison
 can use the same ignored root Cargo.lock on both sides. The result then includes

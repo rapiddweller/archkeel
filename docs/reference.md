@@ -152,9 +152,13 @@ The requested Rust analysis and the operator's permission select compiler eviden
 An authorized verification scan collects written sites even for a layout-only contract.
 Changing a rule does not change this selection.
 
-To allow a build, the operator sets `ARCHKEEL_ALLOW_BUILD=1` in the environment.
+Only request compiler facts for a trusted project.
+In Studio confirm **Collect compiler facts**. In MCP call `collect_compiler_facts()`.
+Neither requires a parameter or an environment setting. An explicit
+`ARCHKEEL_ALLOW_BUILD=0` blocks both operations. Any set value other than
+`1` also blocks them. Startup and ordinary rescans remain source-only.
+For a separate CLI verification run, set `ARCHKEEL_ALLOW_BUILD=1` to allow a build.
 `cargo check` can run build scripts and procedural macros from the scanned project.
-Studio and MCP require the explicit `collect_compiler_facts` operation.
 Without permission, verification reports `operator_not_allowed`. Rules that need missing
 compiler evidence stay UNKNOWN. The source scan can still prove file layout.
 The `rust_type_reach` key in `[scan]` is refused. See

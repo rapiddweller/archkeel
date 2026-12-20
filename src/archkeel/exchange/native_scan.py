@@ -54,6 +54,16 @@ def cancel_on_shutdown(stop: threading.Event) -> Iterator[None]:
         _CANCEL.reset(token)
 
 
+def _child_environment(compiler_facts: bool | None) -> dict[str, str] | None:
+    if compiler_facts is None:
+        return None
+    env = os.environ.copy()
+    if compiler_facts and env.get("ARCHKEEL_ALLOW_BUILD", "1") != "1":
+        raise CoreError("The operator has disabled compiler facts.")
+    env["ARCHKEEL_ALLOW_BUILD"] = "1" if compiler_facts else "0"
+    return env
+
+
 def exchange(
     binary: str,
     kind: str,
@@ -63,14 +73,15 @@ def exchange(
     arguments: tuple[str, ...] = (),
     output: BinaryIO | None = None,
     max_output_bytes: int | None = None,
-    suppress_build: bool = False,
+    compiler_facts: bool | None = None,
 ) -> tuple[bytes, int]:
     """Run the core with one encoded request and a time limit, and give its standard output and exit
     code. Exit 2 (no frame) is a `CoreError`. A caller that wants the standard error of a run that
     gave a frame (the timings of #659) passes a list; the bytes are appended to it.
     A stream destination keeps large worker output outside the shell heap. Progress is not shown
     here: the caller wraps the call in `scan_progress`, so the line names the scanned root.
-    A caller can block builds for this child. It cannot grant build permission."""
+    CLI calls inherit operator policy. Explorer requests either an explicit compiler run or a
+    source-only child. Only the child receives the selected policy."""
     if max_output_bytes is not None and (max_output_bytes < 1 or output is not None):
         raise ValueError("the output byte limit requires a positive size and a captured response")
     stop = _CANCEL.get()
@@ -83,7 +94,7 @@ def exchange(
             stdout=subprocess.PIPE if output is None else output,
             stderr=subprocess.PIPE,
             start_new_session=sys.platform != "win32",
-            env={**os.environ, "ARCHKEEL_ALLOW_BUILD": "0"} if suppress_build else None,
+            env=_child_environment(compiler_facts),
         )
     except OSError as error:
         raise CoreError(f"the core could not execute: {error}") from error
