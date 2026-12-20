@@ -196,6 +196,9 @@ def fix_for(kind: str, message: str) -> str | None:
         if (edit := _contract_edit(message)) is not None:
             return edit
         part = _refused_part(message)
+        if part is _RefusedPart.CONTRACT and "RETIRED FORMAT" in message:
+            # The refusal names its own next step. A retired contract file is no missing file.
+            return None
         if part is _RefusedPart.CONFIG:
             return _config_fix(message)
         if part in PART_FIXES:

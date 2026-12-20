@@ -54,7 +54,7 @@ RETIRED = {
     "flat file": (
         ".archkeel.json",
         json.dumps({"schema_version": "3.26.0", "components": [], "rules": []}),
-        ("RETIRED FORMAT", "flat contract", "5.0", "archkeel init"),
+        ("RETIRED FORMAT", "flat contract", "5.0", "migration-4-to-5.md#7-"),
     ),
     "contract key": (
         "archkeel.toml",

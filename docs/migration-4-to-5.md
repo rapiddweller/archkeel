@@ -92,21 +92,40 @@ by hand:
 
 1. Keep `architecture-contract.json` in the working tree as a reference. 5.0 ignores it.
 2. Delete the line `contract = "..."` from the `[scan]` table of `archkeel.toml`. The refusal
-   `RETIRED FORMAT: scan.contract was removed` ends with this step.
+   `RETIRED FORMAT: scan.contract was removed` ends with this step. If a 4.x contract was saved
+   as `.archkeel.json`, rename that file too.
 3. Draft the nodes in a new, empty folder: `archkeel init --out /absolute/path/draft`. The path must
    be absolute and canonical. Use `--area FOLDER` when the repository has more than one language
    area (the message `the repository has 2 language areas` names them). `init` replaces no file.
+   `init` drafts Python and Rust only. For TypeScript, Dart or any other project, write the root
+   node by hand (see "Write the root node by hand") and go on with step 5.
 4. Copy the `.archkeel.json` files from the draft folder into the repository, in the same
    relative places. Do not copy its `archkeel.toml` over yours.
 5. Move the intent of the 4.x file into the nodes. Use `archkeel contract edit` or MCP
    `contract_edit` ([onboarding](onboarding.md#3-decide-mcp-first-for-coding-agents)): the
    responsibilities (`add_responsibility`), the allowed dependencies (`add_grant`) and the rules
-   (`add_rule`). The 4.x file lists the old values.
-6. Run `archkeel validate --json`. The first verdict is UNKNOWN until a person has decided each
-   `TODO`.
+   (`add_rule`). The 4.x file lists the old values. The draft of `init` holds the responsibility
+   `TODO`. It stays until `remove_responsibility` removes it.
+6. Run `archkeel validate --json`. A contract that has no rule gives UNKNOWN (exit 3) with the
+   gap `the contract has no rule that the core decides`. It stays so after you add a
+   responsibility or remove the `TODO`. The gap names what is missing: a rule that the core decides (`add_rule`).
 
 Without step 3 and 4, a run says `the core cannot read the contract .archkeel.json`: the root
 node does not exist yet.
+
+### Write the root node by hand
+
+Create `.archkeel.json` in the repository root with this text. Each `responsibilities` entry is
+one sentence that a person has decided. `archkeel contract edit` adds the next ones.
+
+```json
+{
+  "schema": "archkeel-contract-6",
+  "id": "shop",
+  "responsibilities": ["Own the shop."],
+  "contract_mode": "structural"
+}
+```
 
 ## Commands the guide runs
 
