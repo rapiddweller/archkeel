@@ -50,3 +50,27 @@ a project that owns its test code should describe production code only, as Explo
 
 **Check for the update.** `tests/test_source_test_scope.py` runs `report` and `validate` with the
 key on and off on a Python and a TypeScript fixture with a test file in the scan root.
+
+**Amendment 20 December 2026 (owner decision, #2087).** These facts hold now:
+
+- Verification always excludes test sources. `report`, `validate`, Studio and MCP refuse
+  `exclude_test_sources = false`.
+- For Python, the file-name convention (`test_*.py`, `*_test.py`) applies when the contract root
+  sets no `scan.exclude`.
+- A non-empty `scan.exclude` declares the test sources. It replaces the file-name convention. A file
+  under a `test`, `tests` or `__tests__` directory stays a test source.
+- The sentence "This is the scope the project chose" in the update of 2026-11-10 no longer
+  describes the default. A project does not choose the exclusion. It chooses its test sources with
+  `scan.exclude`.
+- The gap of an import from production code into an excluded test source has one text for every
+  cause. It names the importer and the target module, says "If <module> is production code,
+  declare your test sources in scan.exclude" and points to `excluded_sources` for the files.
+
+**Reason for the amendment.** DATAMIMIC CE has the production module
+`engine/io/exporters/diagnostics/test_result_exporter.py`. The file-name convention excluded it, and
+four production imports of it held 26 rules at UNKNOWN. The project knows its test sources. A name
+is only a guess.
+
+**Check for the amendment.** `tests/test_cli_datamimic_python_scope.py` holds two counter-examples:
+a production `test_x.py` that imports a private module FAILs with `scan.exclude`. Without it, the
+importer gives UNKNOWN, the gap gives the remedy and `excluded_sources` names the file.

@@ -95,8 +95,18 @@ Without compiler evidence the declaration cannot prove that the source is test-o
 
 The result names the excluded paths for Python, TypeScript and Dart.
 The rules use test naming conventions, not proof that each file is a test. Check the named paths
-before relying on the verdict. An import from production code into an excluded test source stays
-UNKNOWN. The Explorer `verdict` answer gives `excluded_sources`, `excluded_paths` and a `scope` note.
+before relying on the verdict. The Explorer `verdict` answer gives `excluded_sources`,
+`excluded_paths` and a `scope` note.
+
+For Python, a file under a `test`, `tests` or `__tests__` directory is a test source. A file named
+`test_*.py` or `*_test.py` is a test source too, unless the contract root sets `scan.exclude`.
+A project that sets scan.exclude declares its test sources. The file-name convention then does not apply.
+For example, `"scan": {"exclude": ["tests_ce"]}` keeps the production module
+`engine/test_result_exporter.py` in the scan.
+
+An import from production code into an excluded test source stays UNKNOWN. The gap names the
+importer and the module, and says "If <module> is production code, declare your test sources in
+scan.exclude". `excluded_sources` names the excluded files.
 For Dart, this option excludes `.dart` files under `test` or `tests` within a selected root,
 and files whose names end in `_test.dart`. It also excludes a root named `test` or `tests`,
 unless that root is a Dart package directory.
