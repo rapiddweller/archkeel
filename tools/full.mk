@@ -28,7 +28,7 @@ test: core
 # and the content, then install the wheel alone and read the verdicts of its core. Full
 # verification runs it on each target of the matrix.
 NATIVE_TAG ?=
-native-wheel: studio-ui-assets cargo-auditable-install
+native-wheel: studio-ui-assets cargo-auditable-install cargo-about-install
 	rm -rf dist/native
 	ARCHKEEL_BUNDLE_NATIVE=1 $(UV) build --wheel --no-sources --out-dir dist/native
 	@test -z "$(NATIVE_TAG)" || ls dist/native/archkeel-*-$(NATIVE_TAG).whl
@@ -56,9 +56,9 @@ sdist: studio-ui-assets
 # The installed package with the release core of this checkout: the wheel of this host, then the
 # wheel that an installer builds from the sdist with the same prebuilt core (AD-436).
 SMOKE_CORE = $(abspath src/engine/target/release/archkeel-core)
-smoke: core studio-ui-assets
+smoke: studio-ui-assets cargo-auditable-install cargo-about-install
 	rm -rf build/smoke
-	ARCHKEEL_BUNDLE_NATIVE="$(SMOKE_CORE)" $(UV) build --wheel --no-sources --out-dir build/smoke
+	ARCHKEEL_BUNDLE_NATIVE=1 $(UV) build --wheel --no-sources --out-dir build/smoke
 	$(UV) run --isolated --no-project --with build/smoke/*.whl tests/smoke_test.py
 	ARCHKEEL_BUNDLE_NATIVE="$(SMOKE_CORE)" $(UV) run --isolated --no-project \
 		--refresh-package archkeel --with dist/*.tar.gz tests/smoke_test.py
