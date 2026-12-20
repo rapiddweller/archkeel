@@ -172,7 +172,11 @@ enum Purpose<'a> {
     },
 }
 
+type Detect =
+    fn(&Root, &mut CargoMetadata, &str, &str, bool) -> Result<Option<DetectedProject>, Refusal>;
+
 struct Detector {
+    detect: Detect,
     manifests: &'static [&'static str],
     language: Language,
 }
@@ -181,18 +185,22 @@ const DETECTORS: &[Detector] = &[
     Detector {
         manifests: &["Cargo.toml"],
         language: Language::Rust,
+        detect: |root, cargo, dir, path, _| detect_rust(root, cargo, Some(root.path()), dir, path),
     },
     Detector {
         manifests: &["tsconfig.json"],
         language: Language::TypeScript,
+        detect: |root, _, dir, path, _| detect_typescript(root, dir, path),
     },
     Detector {
         manifests: &["pubspec.yaml"],
         language: Language::Dart,
+        detect: |root, _, dir, path, _| detect_dart(root, dir, path),
     },
     Detector {
         manifests: &["pyproject.toml", "setup.py"],
         language: Language::Python,
+        detect: |root, _, dir, path, discovery| detect_python(root, dir, path, discovery),
     },
 ];
 
@@ -214,17 +222,13 @@ fn probe_directory(
             if !ProjectFiles::is_file(root, &path)? {
                 continue;
             }
-            let result = match detector.language {
-                Language::Rust => detect_rust(root, cargo, Some(root.path()), dir, &path),
-                Language::TypeScript => detect_typescript(root, dir, &path),
-                Language::Dart => detect_dart(root, dir, &path),
-                Language::Python => detect_python(
-                    root,
-                    dir,
-                    &path,
-                    matches!(purpose, Purpose::Discovery { .. }),
-                ),
-            };
+            let result = (detector.detect)(
+                root,
+                cargo,
+                dir,
+                &path,
+                matches!(purpose, Purpose::Discovery { .. }),
+            );
             match result {
                 Ok(Some(project)) => found.push(project),
                 Ok(None) => {}

@@ -145,17 +145,19 @@ impl ComputedIdentity {
             .as_deref()
             .ok_or_else(|| Error::contract("verification needs a contract tree"))
     }
+}
 
-    pub(crate) fn verification_inputs(&self) -> BTreeMap<String, String> {
-        let mut files = self.inventory.entries.clone();
-        if let Some(contract) = &self.verification {
-            files.extend(crate::scan::contract_files(
-                archkeel_contract::policy::NODE_FILE,
-                &contract.usable,
-            ));
-        }
-        files
+pub(crate) fn verification_inputs(
+    mut files: BTreeMap<String, String>,
+    contract: Option<&AuthoritativeTree>,
+) -> BTreeMap<String, String> {
+    if let Some(contract) = contract {
+        files.extend(crate::scan::contract_files(
+            archkeel_contract::policy::NODE_FILE,
+            &contract.usable,
+        ));
     }
+    files
 }
 
 fn identity_inputs(request: &CheckIdentityRequest) -> Result<policy::ComputedInputs<'_>, Error> {
@@ -289,16 +291,15 @@ pub(crate) fn compute_target_keys(
 pub(crate) fn compute(request: &CheckIdentityRequest) -> Result<CheckIdentityResponse, Error> {
     let mut computed = compute_with_inventory(request)?;
     if let Some(snapshot) = &request.compare_snapshot {
-        computed.response.changed_inputs = archkeel_store::changed_inputs(
-            snapshot,
-            &computed.inventory.canonical_root,
-            &computed.verification_inputs(),
-        )
-        .map_err(|error| Error::Request(error.to_string()))?
-        .map(|changes| ChangedPaths {
-            first_path: changes.first_path,
-            count: changes.count,
-        });
+        let files =
+            verification_inputs(computed.inventory.entries, computed.verification.as_deref());
+        computed.response.changed_inputs =
+            archkeel_store::changed_inputs(snapshot, &computed.inventory.canonical_root, &files)
+                .map_err(|error| Error::Request(error.to_string()))?
+                .map(|changes| ChangedPaths {
+                    first_path: changes.first_path,
+                    count: changes.count,
+                });
     }
     Ok(computed.response)
 }

@@ -17,6 +17,42 @@ use archkeel_facts::protocol::reply_version;
 use archkeel_facts::request::Request;
 use archkeel_facts::{CallFact, CommonData, IntoSection, Section};
 
+type ClaimCheck = fn(&Facts, Option<(&str, bool, bool)>) -> Result<(), String>;
+type Bind = fn(&Root, &Reply) -> Result<(), String>;
+
+/// One linked producer. The profile selects the checks before the collector runs.
+/// Replay can check claims, but cannot bind a reply to a live checkout.
+pub(crate) struct Producer {
+    collect: fn(Ready, Request, bool) -> Production,
+    claims: Option<ClaimCheck>,
+    pub(crate) bind: Option<Bind>,
+}
+
+pub(crate) fn registered(profile: Profile) -> Producer {
+    match profile {
+        Profile::Python => Producer {
+            collect: Ready::python,
+            claims: Some(|facts, _| archkeel_python_collector::check(facts)),
+            bind: Some(crate::python::bound),
+        },
+        Profile::Dart => Producer {
+            collect: Ready::dart,
+            claims: Some(|facts, _| archkeel_dart_collector::check(facts)),
+            bind: Some(crate::dart::bound),
+        },
+        Profile::Rust => Producer {
+            collect: Ready::rust,
+            claims: Some(archkeel_rust_collector::check),
+            bind: None,
+        },
+        Profile::TypeScript => Producer {
+            collect: Ready::typescript,
+            claims: None,
+            bind: None,
+        },
+    }
+}
+
 /// The test features of the linked collectors. A build with one cannot give an accepted reply.
 pub(crate) fn test_features() -> &'static [&'static str] {
     [
@@ -49,6 +85,19 @@ enum TypeScript {
     Verification,
     Exports,
     Index(String),
+}
+
+impl TypeScript {
+    fn inputs(&self, automatic: bool) -> (archkeel_typescript_collector::Mode, Option<&str>) {
+        use archkeel_typescript_collector::Mode;
+
+        match self {
+            Self::Index(listing) => (Mode::CodeIndex, Some(listing.as_str())),
+            Self::Exports => (Mode::Exports, None),
+            Self::Verification if automatic => (Mode::Discovery, None),
+            Self::Verification => (Mode::Verification, None),
+        }
+    }
 }
 
 pub(crate) struct Plan {
@@ -133,7 +182,11 @@ impl Ready {
         request: Request,
         explorer: bool,
     ) -> Result<Reply, CollectorFailure> {
-        let (mut reply, producer_windows, source_calls) = self.raw(profile, request, explorer)?;
+        let Observations {
+            mut reply,
+            windows,
+            source_calls,
+        } = self.raw(profile, request, explorer)?;
         let facts = reply.collection_mut();
         let incomplete_windows = mark_ambiguity(facts);
         let source = if facts.coverage.full_scope {
@@ -144,7 +197,7 @@ impl Ready {
         let files_parsed = usize::try_from(facts.coverage.files_parsed).ok();
         let unread_source = files_parsed != Some(facts.coverage.selected_files.len())
             || facts.coverage.files_read != facts.coverage.files_parsed;
-        let windows = windows_state(producer_windows, incomplete_windows, unread_source);
+        let windows = windows_state(windows, incomplete_windows, unread_source);
         facts.coverage.scope_states = Some(ScopeStates {
             source,
             windows,
@@ -153,82 +206,102 @@ impl Ready {
         Ok(reply)
     }
 
-    pub(crate) fn raw(
-        self,
-        profile: Profile,
-        request: Request,
-        explorer: bool,
-    ) -> Result<(Reply, Option<CollectionState>, CollectionState), CollectorFailure> {
+    pub(crate) fn raw(self, profile: Profile, request: Request, explorer: bool) -> Production {
         request.validate()?;
+        let result = (registered(profile).collect)(self, request, explorer)?;
+        ensure_profile(profile, result.reply.facts.profile)?;
+        Ok(result)
+    }
 
+    fn python(self, request: Request, explorer: bool) -> Production {
+        let (reply, navigation) = archkeel_python_collector::typed_reply_with_navigation(
+            &request.python()?,
+            explorer,
+            &self.excluded,
+            self.manifest.as_deref(),
+        )?;
+        Ok(Observations {
+            reply,
+            windows: Some(CollectionState::Complete),
+            source_calls: navigation,
+        })
+    }
+
+    fn dart(self, request: Request, explorer: bool) -> Production {
         let version = reply_version(request.protocol_version);
-        let no_navigation = if explorer {
-            CollectionState::Unsupported
+        let reply = archkeel_dart_collector::typed_reply(
+            &request.dart()?,
+            archkeel_dart_collector::provenance(),
+            version,
+            explorer,
+        )?;
+        Ok(Observations {
+            reply,
+            windows: Some(CollectionState::Complete),
+            source_calls: no_navigation(explorer),
+        })
+    }
+
+    fn rust(self, request: Request, explorer: bool) -> Production {
+        let version = reply_version(request.protocol_version);
+        let request = request.rust()?;
+        let analyzer = request.resolver.analyzer.is_some();
+        let (reply, windows) = self.rust.unwrap_or_default().collect(&request, version)?;
+        let navigation = rust_navigation(&reply, analyzer).unwrap_or(no_navigation(explorer));
+        Ok(Observations {
+            reply,
+            windows: Some(windows),
+            source_calls: navigation,
+        })
+    }
+
+    fn typescript(self, request: Request, explorer: bool) -> Production {
+        let version = reply_version(request.protocol_version);
+        let request = request.typescript()?;
+        let (mode, inventory) = self.typescript.inputs(self.manifest.is_some());
+        let reply = archkeel_typescript_collector::typed_reply(
+            &request,
+            archkeel_typescript_collector::provenance(),
+            version,
+            mode,
+            inventory,
+        )?;
+        let navigation = if inventory.is_some() {
+            CollectionState::Partial
         } else {
-            CollectionState::NotRequested
+            no_navigation(explorer)
         };
-        match profile {
-            Profile::Python => {
-                let request = request.python()?;
-                archkeel_python_collector::typed_reply_with_navigation(
-                    &request,
-                    explorer,
-                    &self.excluded,
-                    self.manifest.as_deref(),
-                )
-                .map(|(reply, navigation)| (reply, Some(CollectionState::Complete), navigation))
-            }
-            Profile::Dart => archkeel_dart_collector::typed_reply(
-                &request.dart()?,
-                archkeel_dart_collector::provenance(),
-                version,
-                explorer,
-            )
-            .map(|reply| (reply, Some(CollectionState::Complete), no_navigation))
-            .map_err(Into::into),
-            Profile::Rust => {
-                let request = request.rust()?;
-                let analyzer = request.resolver.analyzer.is_some();
-                self.rust
-                    .unwrap_or_default()
-                    .collect(&request, version)
-                    .map(|(reply, state)| {
-                        let navigation = rust_navigation(&reply, analyzer).unwrap_or(no_navigation);
-                        (reply, Some(state), navigation)
-                    })
-                    .map_err(Into::into)
-            }
-            Profile::TypeScript => {
-                let request = request.typescript()?;
-                let inventory = match &self.typescript {
-                    TypeScript::Index(listing) => Some(listing.as_str()),
-                    _ => None,
-                };
-                let index = inventory.is_some();
-                let navigation = if index {
-                    CollectionState::Partial
-                } else {
-                    no_navigation
-                };
-                let reply = archkeel_typescript_collector::typed_reply(
-                    &request,
-                    archkeel_typescript_collector::provenance(),
-                    version,
-                    match self.typescript {
-                        TypeScript::Index(_) => archkeel_typescript_collector::Mode::CodeIndex,
-                        TypeScript::Exports => archkeel_typescript_collector::Mode::Exports,
-                        TypeScript::Verification if self.manifest.is_some() => {
-                            archkeel_typescript_collector::Mode::Discovery
-                        }
-                        TypeScript::Verification => {
-                            archkeel_typescript_collector::Mode::Verification
-                        }
-                    },
-                    inventory,
-                )?;
-                Ok((reply, Some(CollectionState::Complete), navigation))
-            }
-        }
+        Ok(Observations {
+            reply,
+            windows: Some(CollectionState::Complete),
+            source_calls: navigation,
+        })
+    }
+}
+
+// The comparison harness needs the raw reply before common coverage checks.
+pub(crate) struct Observations {
+    pub(crate) reply: Reply,
+    windows: Option<CollectionState>,
+    source_calls: CollectionState,
+}
+
+type Production = Result<Observations, CollectorFailure>;
+
+fn ensure_profile(expected: Profile, actual: Profile) -> Result<(), CollectorFailure> {
+    if expected != actual {
+        return Err("the collector replied for another profile"
+            .to_owned()
+            .into());
+    }
+    Ok(())
+}
+
+fn no_navigation(explorer: bool) -> CollectionState {
+    if explorer {
+        CollectionState::Unsupported
+    } else {
+        CollectionState::NotRequested
     }
 }
 
@@ -274,12 +347,10 @@ pub(crate) fn check_at(facts: &Facts, scanned: Option<(&str, bool, bool)>) -> Re
     {
         return Err("unregistered written call target".to_owned());
     }
-    match facts.profile {
-        Profile::Python => archkeel_python_collector::check(facts),
-        Profile::Dart => archkeel_dart_collector::check(facts),
-        Profile::Rust => archkeel_rust_collector::check(facts, scanned),
-        Profile::TypeScript => Ok(()),
+    if let Some(check) = registered(facts.profile).claims {
+        check(facts, scanned)?;
     }
+    Ok(())
 }
 
 /// The state of a selected rust-analyzer navigation: it asked for every written call unless it

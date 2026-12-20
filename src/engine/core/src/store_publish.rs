@@ -25,8 +25,8 @@ use crate::scan::{
     ScanMode, ScanRequest, MAX_BYTES,
 };
 use crate::store_identity::{
-    compute_target_keys, compute_with_inventory, probe_base, BaseUse, CheckIdentityRequest,
-    ComputedIdentity,
+    compute_target_keys, compute_with_inventory, probe_base, verification_inputs, BaseUse,
+    CheckIdentityRequest, ComputedIdentity,
 };
 use crate::store_publish_code::publish_code_layer;
 use crate::store_publish_context::{
@@ -215,7 +215,8 @@ fn publish_verification(
     let sys_id = contract_meta.sys_id;
     let sys_name = contract_meta.sys_name;
     let context = BaseStoreContext {
-        file_digests: pre.verification_inputs(),
+        // Code still needs the original inventory without the contract documents.
+        file_digests: verification_inputs(post.inventory.entries, Some(auth)),
         contract_documents: contract_meta.documents,
         contract_components: contract_meta.components,
         contract_revision: contract_meta.revision,
@@ -317,7 +318,7 @@ fn publish_discovery(
         .and_then(Value::as_bool)
         .unwrap_or(false);
     let context = DiscoveryStoreContext {
-        file_digests: pre.inventory.entries.clone(),
+        file_digests: post.inventory.entries,
         frame: frame_map,
     };
     let tables = prepare_discovery_base_store(&context).map_err(|e| (2, e))?;

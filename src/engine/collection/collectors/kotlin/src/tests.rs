@@ -119,3 +119,82 @@ fn named_companion_owns_functions() -> Result<(), Failure> {
     assert_eq!(sites[3].enclosing, Some(2));
     Ok(())
 }
+
+#[test]
+fn constructors_keep_callee_and_arguments() -> Result<(), Failure> {
+    let source = "@Ann(1)\nclass C : pkg.B<Int>(load())\nclass D : Base {\n constructor(i: Int) : super(i)\n constructor() : this(0)\n}\n";
+    let sites = collect(source)?;
+    assert!(
+        !sites.iter().any(|site| site.syntax == Syntax::Gap),
+        "{sites:?}"
+    );
+    assert_eq!(
+        calls(source, &sites),
+        [
+            ("Ann", "Ann(1)"),
+            ("pkg.B<Int>", "pkg.B<Int>(load())"),
+            ("load", "load()"),
+            ("super", "super(i)"),
+            ("this", "this(0)")
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn infix_and_qualified_calls_keep_written_spelling() -> Result<(), Failure> {
+    let source = "fun f() = 1 to 2\nfun g() = 1.to(2)\nfun h() = left /*x*/ join right\n";
+    let sites = collect(source)?;
+
+    assert_eq!(
+        calls(source, &sites),
+        [
+            ("to", "1 to 2"),
+            ("1.to", "1.to(2)"),
+            ("join", "left /*x*/ join right")
+        ]
+    );
+    Ok(())
+}
+
+fn calls<'a>(source: &'a str, sites: &[Site]) -> Vec<(&'a str, &'a str)> {
+    sites
+        .iter()
+        .filter_map(|site| match &site.syntax {
+            Syntax::Call(callee) => Some((&source[callee.clone()], &source[site.span.clone()])),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn enum_entries_have_their_own_sites_and_lexical_scope() -> Result<(), Failure> {
+    let source = "enum class E { A, B {\n fun f() = run()\n } }\n";
+    let sites = collect(source)?;
+    assert_eq!(sites.len(), 5, "{sites:?}");
+    for (index, name) in [(1, "A"), (2, "B")] {
+        assert_eq!(sites[index].enclosing, Some(0));
+        assert!(
+            matches!(&sites[index].syntax, Syntax::Definition(Declaration::EnumEntry, range) if &source[range.clone()] == name)
+        );
+    }
+    assert_eq!(sites[3].enclosing, Some(2));
+    assert_eq!(sites[4].enclosing, Some(3));
+    Ok(())
+}
+
+#[test]
+fn annotation_types_are_distinct_from_constructor_invocations() -> Result<(), Failure> {
+    let source = "@file:Mark\npackage p\n@Ann class A\n@pkg.Other class B\n@Named(1)\nclass C\n";
+    let sites = collect(source)?;
+    let names: Vec<_> = sites
+        .iter()
+        .filter_map(|site| match site.syntax {
+            Syntax::Annotation => Some(&source[site.span.clone()]),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(names, ["Mark", "Ann", "pkg.Other"]);
+    assert_eq!(calls(source, &sites), [("Named", "Named(1)")]);
+    Ok(())
+}

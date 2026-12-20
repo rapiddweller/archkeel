@@ -244,7 +244,7 @@ pub(crate) fn reply_of(profile: Profile, request: &[u8]) -> Result<Reply, String
     }
     isolated(move || crate::producer::Ready::default().raw(profile, request, false))
         .map_err(|why| why.to_string())?
-        .map(|(reply, _, _)| reply)
+        .map(|observations| observations.reply)
         .map_err(|why| why.to_string())
 }
 

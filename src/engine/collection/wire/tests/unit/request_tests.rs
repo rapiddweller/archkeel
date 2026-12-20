@@ -190,6 +190,32 @@ fn accepts_windows_roots_and_the_unknown_dirty_state() {
 }
 
 #[test]
+fn selecting_rust_transfers_the_prepared_workspace_inventory() -> Result<(), &'static str> {
+    use archkeel_facts::request::{
+        CargoMetadataSnapshot, CargoMetadataState, CargoWorkspace, Resolver,
+    };
+
+    let mut value = request("17.0.0");
+    value["resolver"] = json!({"language": "rust"});
+    let mut input: Request = serde_json::from_value(value).unwrap();
+    let Resolver::Rust(settings) = &mut input.resolver else {
+        return Err("expected Rust settings");
+    };
+    let workspaces = vec![CargoWorkspace::default()];
+    let allocation = workspaces.as_ptr();
+    settings.cargo_metadata = CargoMetadataState::Available(CargoMetadataSnapshot {
+        workspaces,
+        ..Default::default()
+    });
+    let typed = input.rust().unwrap();
+    let CargoMetadataState::Available(metadata) = typed.resolver.cargo_metadata else {
+        return Err("lost prepared Cargo metadata");
+    };
+    assert_eq!(metadata.workspaces.as_ptr(), allocation);
+    Ok(())
+}
+
+#[test]
 fn a_rust_request_has_a_resolver_with_one_field() {
     let mut value = request("17.0.0");
     value["resolver"] = json!({"language": "rust"});

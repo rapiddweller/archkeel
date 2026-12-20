@@ -2,7 +2,7 @@
   "schema": "archkeel-contract-6",
   "id": "native-kotlin",
   "responsibilities": [
-    "Read Kotlin syntax from supplied UTF-8 text. Preserve the byte ranges of written declarations, imports, calls and parser gaps (AD-4450)."
+    "Read Kotlin syntax from supplied UTF-8 text. Preserve the byte ranges of written declarations, imports, annotations, calls and parser gaps (AD-4450)."
   ],
   "forbidden_responsibilities": [
     "Reading files, starting a JVM or executing project builds.",
@@ -28,13 +28,13 @@
       "kind": "enumeration",
       "name": "Declaration",
       "binding": "native.archkeel_kotlin_collector:Declaration",
-      "values": ["Class", "Interface", "Object", "Function", "TypeAlias", "Property"]
+      "values": ["Class", "Interface", "Object", "Function", "TypeAlias", "Property", "EnumEntry"]
     },
     {
       "kind": "enumeration",
       "name": "Syntax",
       "binding": "native.archkeel_kotlin_collector:Syntax",
-      "values": ["Package", "Import", "Definition", "Call", "Gap"]
+      "values": ["Package", "Annotation", "Import", "Definition", "Call", "Gap"]
     },
     {
       "kind": "record",
