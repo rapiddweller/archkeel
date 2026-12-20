@@ -128,36 +128,7 @@ impl Inventory {
                     spelling: name.to_owned(),
                 },
             };
-            let data = if site.kind == Kind::Class {
-                let mut class = ClassData::declared(header, ClassKind::Class);
-                class.source_file = Some(path.to_owned());
-                class.class_header_static = false;
-                class.source_member_binding_static = false;
-                class.member_inventories = [MemberKind::Attribute, MemberKind::Method]
-                    .into_iter()
-                    .map(|kind| MemberInventory {
-                        definition_ids: if kind == MemberKind::Method {
-                            methods.remove(&offset).unwrap_or_default()
-                        } else {
-                            vec![]
-                        },
-                        kind,
-                        reason: Some("Only selected written declarations are collected".into()),
-                        schema_version: "1.0.0".into(),
-                        status: InventoryStatus::Partial,
-                    })
-                    .collect();
-                SymbolFact::Class(class)
-            } else {
-                let mut callable = CallableData::declared(header, None);
-                callable.source_file = Some(path.to_owned());
-                if site.kind == Kind::Method {
-                    callable.symbol_category = SymbolCategory::Method;
-                    SymbolFact::Method(callable)
-                } else {
-                    SymbolFact::Function(callable)
-                }
-            };
+            let data = symbol(path, site.kind, header, methods.remove(&offset));
             self.symbols.push(Record {
                 id: identity(path, offset),
                 evidence_class: EvidenceClass::Fact,
@@ -170,5 +141,43 @@ impl Inventory {
             });
         }
         Ok(())
+    }
+}
+
+fn symbol(
+    path: &str,
+    kind: Kind,
+    header: Declared,
+    mut method_ids: Option<Vec<FactId>>,
+) -> SymbolFact {
+    if kind == Kind::Class {
+        let mut class = ClassData::declared(header, ClassKind::Class);
+        class.source_file = Some(path.to_owned());
+        class.class_header_static = false;
+        class.source_member_binding_static = false;
+        class.member_inventories = [MemberKind::Attribute, MemberKind::Method]
+            .into_iter()
+            .map(|kind| MemberInventory {
+                definition_ids: if kind == MemberKind::Method {
+                    method_ids.take().unwrap_or_default()
+                } else {
+                    vec![]
+                },
+                kind,
+                reason: Some("Only selected written declarations are collected".into()),
+                schema_version: "1.0.0".into(),
+                status: InventoryStatus::Partial,
+            })
+            .collect();
+        SymbolFact::Class(class)
+    } else {
+        let mut callable = CallableData::declared(header, None);
+        callable.source_file = Some(path.to_owned());
+        if kind == Kind::Method {
+            callable.symbol_category = SymbolCategory::Method;
+            SymbolFact::Method(callable)
+        } else {
+            SymbolFact::Function(callable)
+        }
     }
 }
