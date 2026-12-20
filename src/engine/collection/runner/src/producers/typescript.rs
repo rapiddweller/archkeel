@@ -4,7 +4,8 @@
 
 //! TypeScript selects the collection mode from the manifest and requested inventory.
 use super::interface::{
-    dir_or_dot, fallback_namespace, join_rel, sanitize_identifier, DetectedProject, ProjectFiles,
+    dir_or_dot, fallback_namespace, join_rel, sanitize_identifier, DetectedProject, DetectionInput,
+    ProjectFiles,
 };
 use super::interface::{Producer, Scan};
 use crate::config::Config;
@@ -73,9 +74,11 @@ impl Producer for TypeScript {
     fn detect(
         fs: &Root,
         _: &mut Self::Detection,
-        base_dir: &str,
-        tsconfig: &str,
-        _: bool,
+        DetectionInput {
+            base_dir,
+            manifest: tsconfig,
+            ..
+        }: DetectionInput<'_>,
     ) -> Result<Option<DetectedProject>, Refusal> {
         let package_name = fs
             .read_file(&join_rel(base_dir, "package.json"))?

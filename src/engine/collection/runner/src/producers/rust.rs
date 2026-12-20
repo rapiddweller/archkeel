@@ -4,7 +4,8 @@
 
 //! Rust prepares Cargo inputs and checks claims against scan settings.
 use super::interface::{
-    dir_or_dot, fallback_namespace, sanitize_identifier, DetectedProject, ProjectFiles,
+    dir_or_dot, fallback_namespace, sanitize_identifier, DetectedProject, DetectionInput,
+    ProjectFiles,
 };
 use super::interface::{Producer, Scan};
 use crate::cargo_metadata::CargoMetadata;
@@ -95,9 +96,9 @@ impl Producer for Rust {
     fn detect(
         fs: &Root,
         cargo: &mut Self::Detection,
-        base_dir: &str,
-        manifest: &str,
-        _: bool,
+        DetectionInput {
+            base_dir, manifest, ..
+        }: DetectionInput<'_>,
     ) -> Result<Option<DetectedProject>, Refusal> {
         let root_path = fs.path();
         let manifest_abs = root_path.join(manifest);

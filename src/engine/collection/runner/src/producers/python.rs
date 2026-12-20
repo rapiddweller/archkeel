@@ -3,7 +3,9 @@
 // SPDX-License-Identifier: MIT
 
 //! Python reports navigation coverage and binds ordered source bytes.
-use super::interface::{dir_or_dot, join_rel, DetectedProject, ProjectFiles, IGNORED_DIRS};
+use super::interface::{
+    dir_or_dot, join_rel, DetectedProject, DetectionInput, ProjectFiles, IGNORED_DIRS,
+};
 use super::interface::{Files, Producer, Scan};
 use crate::config::Config;
 use crate::config::{flag, invalid, namespace, Refused};
@@ -63,9 +65,11 @@ impl Producer for Python {
     fn detect(
         fs: &Root,
         _: &mut Self::Detection,
-        base_dir: &str,
-        manifest: &str,
-        discovery: bool,
+        DetectionInput {
+            base_dir,
+            manifest,
+            discovery,
+        }: DetectionInput<'_>,
     ) -> Result<Option<DetectedProject>, Refusal> {
         let declared = if manifest.ends_with("setup.py") {
             None

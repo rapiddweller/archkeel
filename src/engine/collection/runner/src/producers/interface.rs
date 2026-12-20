@@ -68,9 +68,7 @@ pub(crate) trait Producer {
     fn detect(
         _: &Root,
         _: &mut Self::Detection,
-        _: &str,
-        _: &str,
-        _: bool,
+        _: DetectionInput<'_>,
     ) -> Result<Option<DetectedProject>, Refusal> {
         Ok(None)
     }
@@ -103,6 +101,12 @@ pub(crate) trait ProjectFiles {
     fn is_file(&self, path: &str) -> Result<bool, Refusal>;
     fn is_dir(&self, path: &str) -> Result<bool, Refusal>;
     fn child_names(&self, dir: &str) -> Result<Vec<String>, Refusal>;
+}
+
+pub(crate) struct DetectionInput<'a> {
+    pub(crate) base_dir: &'a str,
+    pub(crate) manifest: &'a str,
+    pub(crate) discovery: bool,
 }
 
 pub(crate) struct DetectedProject {
