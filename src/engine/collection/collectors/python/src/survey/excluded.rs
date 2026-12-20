@@ -237,7 +237,11 @@ fn import_gap(import: &Record<ImportFact>, source_module: &str, excluded: &str) 
     let head = (
         stable_id("UNKNOWN", &parts),
         Area::Source,
-        format!("Production import targets excluded test source {excluded}"),
+        format!(
+            "{source_module} imports {excluded}, an excluded test source. If {excluded} is \
+             production code, declare your test sources in scan.exclude. See excluded_sources \
+             for the excluded files."
+        ),
     );
     let fact_ids = vec![FactId::new(import.fact_id().as_str())];
     let gap = GapFact::SourceResolutionGap(data);
