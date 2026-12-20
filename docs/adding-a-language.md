@@ -90,13 +90,21 @@ into the language request. Supply the following results and checks.
 
 | Item | What to provide |
 | --- | --- |
+| `resolver` | Construct the typed resolver from the verified configuration. The request conversion rejects settings for another language. |
+| `entries` | Select a reader for scripts, Cargo targets or package manifests. Use `None` if entry points are unknown. |
+| `tests` | Select the predicate for extra test files and, if required, retain the input listing. Use `None` to stay within the configured roots. |
 | `reply` | Typed facts for the requested profile, source identity, scope and evidence locations |
 | `windows` | Runtime window coverage. Missing evidence cannot imply completeness. |
 | `source_calls` | Navigation coverage. An observed call can still lack a target. |
 | `claims` | Extra checks for claims that only this producer understands. Choose `None` explicitly when common Admission suffices. |
 | `bind` | Any additional live input verification after Admission. An imported reply cannot use this step to gain live trust. |
 
-Include the crate in the build-wide `test_features` check. Exercise a mismatched
+For a syntax inventory, pair the file extension and declaration reader in
+[syntax.rs](../src/engine/collection/runner/src/syntax.rs). Use the Java entry
+as the example. There is no per-file profile switch. Start with `SyntaxOnly`
+in [Core](../src/engine/core/src/capability.rs) and run the rule catalog tests.
+
+If the crate exposes test features, include it in the build-wide `test_features` check. Exercise a mismatched
 profile and a changed file. A wrong profile must fail before it can select
 another producer's checks. Keep source-only requests on the existing
 `EvidenceFacts` path. Run the Runner and wire tests from `src/engine` with

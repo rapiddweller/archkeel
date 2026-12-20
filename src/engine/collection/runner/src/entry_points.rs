@@ -23,6 +23,13 @@ const MAX_MANIFEST_BYTES: u64 = 1 << 20;
 /// The most manifests that the scan reads in one tree.
 const MAX_MANIFESTS: usize = 500;
 
+/// How this profile discovers executable entry points.
+pub(crate) enum Reader {
+    Scripts,
+    CargoTargets,
+    PackageManifests,
+}
+
 /// The entry points of the scan, or `None` when no reader exists for its language.
 /// `files` holds the module and the path of each scanned file.
 pub(crate) fn read(
@@ -34,16 +41,15 @@ pub(crate) fn read(
 ) -> Option<EntryPoints> {
     let mut found = EntryPoints::default();
     let scope = manifest.and_then(|path| path.rsplit_once('/').map(|(dir, _)| dir));
-    match profile {
-        Profile::Python => python(
+    match crate::producer::registered(profile).entries? {
+        Reader::Scripts => python(
             root,
             manifest.unwrap_or("pyproject.toml"),
             files,
             &mut found,
         ),
-        Profile::Rust => cargo_targets(root, scope, cargo, &mut found),
-        Profile::TypeScript => each_manifest(root, files, scope, &mut found),
-        Profile::Dart | Profile::Java | Profile::Kotlin => return None,
+        Reader::CargoTargets => cargo_targets(root, scope, cargo, &mut found),
+        Reader::PackageManifests => each_manifest(root, files, scope, &mut found),
     }
     Some(found)
 }

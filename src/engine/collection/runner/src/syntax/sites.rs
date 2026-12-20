@@ -6,7 +6,6 @@
 
 use std::ops::Range;
 
-use archkeel_facts::envelope::Profile;
 use archkeel_java_collector as java;
 use archkeel_kotlin_collector as kotlin;
 
@@ -34,15 +33,7 @@ impl Declaration {
     }
 }
 
-pub(super) fn declarations(profile: Profile, source: &str) -> Result<Vec<Declaration>, String> {
-    match profile {
-        Profile::Java => java_declarations(source),
-        Profile::Kotlin => kotlin_declarations(source),
-        _ => Err("expected a Java or Kotlin profile".to_owned()),
-    }
-}
-
-fn java_declarations(source: &str) -> Result<Vec<Declaration>, String> {
+pub(super) fn java_declarations(source: &str) -> Result<Vec<Declaration>, String> {
     use java::Kind as J;
 
     let syntax = java::collect(source).map_err(|error| format!("Java parser: {error:?}"))?;
@@ -94,7 +85,7 @@ fn java_declarations(source: &str) -> Result<Vec<Declaration>, String> {
     Ok(result)
 }
 
-fn kotlin_declarations(source: &str) -> Result<Vec<Declaration>, String> {
+pub(super) fn kotlin_declarations(source: &str) -> Result<Vec<Declaration>, String> {
     use kotlin::{Declaration as K, Syntax};
 
     let sites = kotlin::collect(source).map_err(|error| format!("Kotlin parser: {error:?}"))?;

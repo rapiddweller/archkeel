@@ -5,6 +5,7 @@
 //! Select a linked language producer and set its measured scope states.
 
 use crate::config::Config;
+use crate::entry_points::Reader;
 use crate::refusal::{refused, Refusal};
 use crate::repository::Root;
 use crate::rustc_facts_preparation::{RustInputs, RustPlan};
@@ -14,15 +15,26 @@ use archkeel_facts::envelope::CollectorFailure;
 use archkeel_facts::envelope::{CollectionState, Facts, Profile, Reply, ScopeStates};
 use archkeel_facts::page_load::PageLoadTarget;
 use archkeel_facts::protocol::reply_version;
-use archkeel_facts::request::Request;
+use archkeel_facts::request::{
+    DartSettings, JavaSettings, KotlinSettings, PythonPhase, PythonSettings, Request, Resolver,
+    RustSettings, TypeScriptSettings,
+};
 use archkeel_facts::{CallFact, CommonData, IntoSection, Section};
 
 type ClaimCheck = fn(&Facts, Option<(&str, bool, bool)>) -> Result<(), String>;
 type Bind = fn(&Root, &Reply) -> Result<(), String>;
 
+pub(crate) struct TestSources {
+    pub(crate) matches: fn(&str) -> bool,
+    pub(crate) keep_listing: Option<fn(&mut Plan, String)>,
+}
+
 /// One linked producer. The profile selects the checks before the collector runs.
 /// Replay can check claims, but cannot bind a reply to a live checkout.
 pub(crate) struct Producer {
+    pub(crate) entries: Option<Reader>,
+    pub(crate) tests: Option<TestSources>,
+    pub(crate) resolver: fn(&Config) -> Resolver,
     collect: fn(Ready, Request, bool) -> Production,
     claims: Option<ClaimCheck>,
     pub(crate) bind: Option<Bind>,
@@ -31,35 +43,83 @@ pub(crate) struct Producer {
 pub(crate) fn registered(profile: Profile) -> Producer {
     match profile {
         Profile::Python => Producer {
+            entries: Some(Reader::Scripts),
+            tests: Some(TestSources {
+                matches: archkeel_python_collector::is_test_source,
+                keep_listing: None,
+            }),
+            resolver: |config| {
+                Resolver::Python(PythonSettings {
+                    code_index: false,
+                    phase: PythonPhase::Imports,
+                    import_roots_ambiguous: config.import_roots_ambiguous,
+                    python: config.python.clone(),
+                    interpreter: None,
+                })
+            },
             collect: Ready::python,
             claims: Some(|facts, _| archkeel_python_collector::check(facts)),
             bind: Some(crate::python::bound),
         },
         Profile::Dart => Producer {
+            entries: None,
+            tests: None,
+            resolver: |_| Resolver::Dart(DartSettings {}),
             collect: Ready::dart,
             claims: Some(|facts, _| archkeel_dart_collector::check(facts)),
             bind: Some(crate::input_binding::bound),
         },
         Profile::Java => Producer {
+            entries: None,
+            tests: None,
+            resolver: |_| Resolver::Java(JavaSettings {}),
             collect: |ready, request, explorer| {
-                crate::syntax::collect(Profile::Java, request, explorer, &ready.excluded)
+                crate::syntax::JAVA.collect(request.java()?, explorer, &ready.excluded)
             },
             claims: None,
             bind: Some(crate::input_binding::bound),
         },
         Profile::Kotlin => Producer {
+            entries: None,
+            tests: None,
+            resolver: |_| Resolver::Kotlin(KotlinSettings {}),
             collect: |ready, request, explorer| {
-                crate::syntax::collect(Profile::Kotlin, request, explorer, &ready.excluded)
+                crate::syntax::KOTLIN.collect(request.kotlin()?, explorer, &ready.excluded)
             },
             claims: None,
             bind: Some(crate::input_binding::bound),
         },
         Profile::Rust => Producer {
+            entries: Some(Reader::CargoTargets),
+            tests: None,
+            resolver: |_| Resolver::Rust(RustSettings::default()),
             collect: Ready::rust,
             claims: Some(archkeel_rust_collector::check),
             bind: None,
         },
         Profile::TypeScript => Producer {
+            entries: Some(Reader::PackageManifests),
+            tests: Some(TestSources {
+                matches: archkeel_typescript_collector::is_test_source,
+                keep_listing: Some(Plan::typescript_index),
+            }),
+            resolver: |config| {
+                Resolver::TypeScript(TypeScriptSettings {
+                    test_sources: None,
+                    tsconfig: config.tsconfig.clone(),
+                    bundler: config.bundler,
+                    assembly: config
+                        .assembly_manifest
+                        .as_ref()
+                        .zip(config.assembly_page.as_ref())
+                        .map(
+                            |(manifest, page)| archkeel_facts::request::TypeScriptAssembly {
+                                manifest: manifest.clone(),
+                                page: page.clone(),
+                            },
+                        ),
+                })
+            },
             collect: Ready::typescript,
             claims: None,
             bind: None,
@@ -141,7 +201,7 @@ impl Plan {
         }
     }
 
-    pub(crate) fn typescript_index(&mut self, listing: String) {
+    fn typescript_index(&mut self, listing: String) {
         self.typescript = TypeScript::Index(listing);
     }
 

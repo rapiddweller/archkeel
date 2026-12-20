@@ -20,108 +20,118 @@ use archkeel_source::SourceTree;
 use archkeel_wire::stream::{Head, SectionSink, Tail};
 use std::path::Path;
 
-pub(super) fn collect(
+pub(super) struct Syntax {
     profile: Profile,
-    request: Request,
-    explorer: bool,
-    excluded: &[String],
-) -> Production {
-    let (extension, source, scope, version) = match profile {
-        Profile::Java => {
-            let r = request.java()?;
-            ("java", r.source, r.scope, r.protocol_version)
+    extension: &'static str,
+    declarations: fn(&str) -> Result<Vec<sites::Declaration>, String>,
+}
+
+pub(super) const JAVA: Syntax = Syntax {
+    profile: Profile::Java,
+    extension: "java",
+    declarations: sites::java_declarations,
+};
+
+pub(super) const KOTLIN: Syntax = Syntax {
+    profile: Profile::Kotlin,
+    extension: "kt",
+    declarations: sites::kotlin_declarations,
+};
+
+impl Syntax {
+    pub(super) fn collect<R>(
+        &self,
+        request: Request<R>,
+        explorer: bool,
+        excluded: &[String],
+    ) -> Production {
+        let source = request.source;
+        let scope = request.scope;
+        let version = request.protocol_version;
+        let profile = self.profile;
+        let extension = self.extension;
+        let mut tree = SourceTree::open_root(&source.root)?;
+        let mut inventory = symbols::Inventory::default();
+        let mut inputs = Vec::new();
+        for (path, module) in selected(&source.root, &scope, extension, excluded)? {
+            let bytes = tree
+                .read(&path)
+                .ok_or_else(|| format!("cannot read {path}"))?;
+            let text = std::str::from_utf8(&bytes)
+                .map_err(|_| CollectorFailure::Project(format!("invalid UTF-8 in {path}")))?;
+            inventory.add(&path, &module, text, (self.declarations)(text)?)?;
+            inputs.push(Input {
+                digest: tree
+                    .input_digest(&path)
+                    .ok_or_else(|| format!("missing digest for {path}"))?
+                    .to_owned(),
+                path,
+                role: Role::Selected,
+            });
         }
-        Profile::Kotlin => {
-            let r = request.kotlin()?;
-            ("kt", r.source, r.scope, r.protocol_version)
+        if inputs.is_empty() {
+            return Err(CollectorFailure::Project(format!(
+                "no .{extension} files in the requested roots"
+            )));
         }
-        _ => {
-            return Err(CollectorFailure::Invalid(
-                "expected a syntax profile".into(),
-            ))
-        }
-    };
-    let mut tree = SourceTree::open_root(&source.root)?;
-    let mut inventory = symbols::Inventory::default();
-    let mut inputs = Vec::new();
-    for (path, module) in selected(&source.root, &scope, extension, excluded)? {
-        let bytes = tree
-            .read(&path)
-            .ok_or_else(|| format!("cannot read {path}"))?;
-        let text = std::str::from_utf8(&bytes)
-            .map_err(|_| CollectorFailure::Project(format!("invalid UTF-8 in {path}")))?;
-        inventory.add(&path, &module, text, sites::declarations(profile, text)?)?;
-        inputs.push(Input {
-            digest: tree
-                .input_digest(&path)
-                .ok_or_else(|| format!("missing digest for {path}"))?
-                .to_owned(),
-            path,
-            role: Role::Selected,
-        });
-    }
-    if inputs.is_empty() {
-        return Err(CollectorFailure::Project(format!(
-            "no .{extension} files in the requested roots"
-        )));
-    }
-    tree.measure_files(&mut inventory.files);
-    let sections = [SectionName::Symbols, SectionName::Unknowns];
-    let tail = Tail {
-        measures: None,
-        selected_files: inputs.iter().map(|i| i.path.clone()).collect(),
-        files_read: inputs.len(),
-        gaps: inventory.gaps,
-        evidence: inventory.evidence.into_values().collect(),
-    };
-    let head = Head {
-        provenance: Provenance::native(
-            profile,
-            (env!("ARCHKEEL_VERSION"), env!("ARCHKEEL_CODE_DIGEST")),
-            (
-                env!("ARCHKEEL_RUSTC_VERSION"),
-                env!("CARGO_PKG_RUST_VERSION"),
+        tree.measure_files(&mut inventory.files);
+        let sections = [SectionName::Symbols, SectionName::Unknowns];
+        let tail = Tail {
+            measures: None,
+            selected_files: inputs.iter().map(|i| i.path.clone()).collect(),
+            files_read: inputs.len(),
+            gaps: inventory.gaps,
+            evidence: inventory.evidence.into_values().collect(),
+        };
+        let head = Head {
+            provenance: Provenance::native(
+                profile,
+                (env!("ARCHKEEL_VERSION"), env!("ARCHKEEL_CODE_DIGEST")),
+                (
+                    env!("ARCHKEEL_RUSTC_VERSION"),
+                    env!("CARGO_PKG_RUST_VERSION"),
+                ),
             ),
-        ),
-        git_head: source.git_head,
-        dirty: serde_json::to_value(source.dirty).map_err(|e| e.to_string())?,
-        scope: scope.roots,
-        sections: sections.iter().copied().map(SectionName::as_str).collect(),
-        features: vec![],
-        constructs: vec![],
-        inputs,
-        source_digest: None,
-        files: inventory.files,
-        imports: vec![],
-        validation: Validation {
-            registered: vec![Registered::of(&sections, &[])],
-            interface: InterfaceNeed::Nothing,
-            standard_library: profile.as_str().to_owned(),
-        },
-    };
-    let mut reply = archkeel_wire::typed::assemble(reply_version(version), head, |writer| {
-        writer.write_typed_section::<SymbolFact>(|out| out.write_all(&inventory.symbols))?;
-        writer.write_typed_section::<GapFact>(|out| out.write_all(&tail.gaps))?;
-        Ok(tail)
-    })?;
-    reply.facts.profile_limits = Some(ProfileLimits {
-        dependency_symbols: LimitSupport::Unsupported,
-        interface_boundary: LimitSupport::Unsupported,
-        publication_surface: LimitSupport::Unsupported,
-    });
-    reply.facts.scope_premise = Some(
+            git_head: source.git_head,
+            dirty: serde_json::to_value(source.dirty).map_err(|e| e.to_string())?,
+            scope: scope.roots,
+            sections: sections.iter().copied().map(SectionName::as_str).collect(),
+            features: vec![],
+            constructs: vec![],
+            inputs,
+            source_digest: None,
+            files: inventory.files,
+            imports: vec![],
+            validation: Validation {
+                registered: vec![Registered::of(&sections, &[])],
+                interface: InterfaceNeed::Nothing,
+                standard_library: profile.as_str().to_owned(),
+            },
+        };
+        let mut reply = archkeel_wire::typed::assemble(reply_version(version), head, |writer| {
+            writer.write_typed_section::<SymbolFact>(|out| out.write_all(&inventory.symbols))?;
+            writer.write_typed_section::<GapFact>(|out| out.write_all(&tail.gaps))?;
+            Ok(tail)
+        })?;
+        reply.facts.profile_limits = Some(ProfileLimits {
+            dependency_symbols: LimitSupport::Unsupported,
+            interface_boundary: LimitSupport::Unsupported,
+            publication_surface: LimitSupport::Unsupported,
+        });
+        reply.facts.scope_premise = Some(
         "File-based syntax inventory only. Imports, visibility and call targets are not resolved."
             .into(),
     );
-    Ok(Observations {
-        reply,
-        windows: Some(CollectionState::Unsupported),
-        source_calls: if explorer {
-            CollectionState::Unsupported
-        } else {
-            CollectionState::NotRequested
-        },
-    })
+        Ok(Observations {
+            reply,
+            windows: Some(CollectionState::Unsupported),
+            source_calls: if explorer {
+                CollectionState::Unsupported
+            } else {
+                CollectionState::NotRequested
+            },
+        })
+    }
 }
 
 fn selected(

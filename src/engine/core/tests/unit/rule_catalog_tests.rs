@@ -34,14 +34,26 @@ fn catalog_covers_every_language_for_each_rule_and_limit() {
         let name = profile.as_str();
         assert!(catalog.languages.contains(&name));
         assert!(catalog.contract_limits.contains_key(name));
+        let verified = matches!(
+            profile,
+            Language::Python | Language::Dart | Language::Rust | Language::TypeScript
+        );
         for entry in &catalog.rules {
+            let expected = match (verified, entry.form.kind) {
+                (true, kind) => Capability::rule_support(profile, kind),
+                (false, RuleKind::Limit) => RuleSupport::Decided,
+                (false, _) => RuleSupport::Refused,
+            };
             assert!(
-                entry.status.get(name) == Some(&Capability::rule_support(profile, entry.form.kind))
+                entry.status.get(name) == Some(&expected),
+                "{name}: {:?}",
+                entry.form.kind
             );
         }
-        let expected = match profile {
-            Language::Java | Language::Kotlin => RuleSupport::Refused,
-            _ => RuleSupport::Decided,
+        let expected = if verified {
+            RuleSupport::Decided
+        } else {
+            RuleSupport::Refused
         };
         for entry in &catalog.built_in {
             assert!(entry.status.get(name) == Some(&expected));
