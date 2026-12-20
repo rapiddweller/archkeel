@@ -26,6 +26,16 @@ pub(crate) enum Refused {
     Unsupported(&'static str, String),
 }
 
+impl Refused {
+    /// The refusal that the caller reports for this configuration.
+    pub(crate) fn refusal(self) -> crate::refusal::Refusal {
+        match self {
+            Self::Invalid(why) => crate::refusal::refused("config", why),
+            Self::Unsupported(part, why) => crate::refusal::refused(part, why),
+        }
+    }
+}
+
 #[derive(Debug)]
 pub(crate) struct Rejected {
     pub(crate) reason: Refused,

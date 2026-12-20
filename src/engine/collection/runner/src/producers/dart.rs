@@ -13,6 +13,7 @@ use crate::observations::{no_navigation, Observations, Production};
 use crate::refusal::{refused, Refusal};
 use crate::repository::Root;
 use archkeel_facts::envelope::{CollectionState, Facts, Reply};
+use archkeel_facts::language::Language;
 use archkeel_facts::protocol::reply_version;
 use archkeel_facts::request::{DartSettings, Request, Resolver};
 
@@ -55,7 +56,7 @@ impl Producer for Dart {
         Ok(Some(DetectedProject {
             manifest: pubspec.to_owned(),
             scan: DeclaredScan {
-                language: "dart".to_owned(),
+                language: Language::Dart,
                 roots: vec![scan_root.clone()],
                 namespace,
                 tsconfig: None,

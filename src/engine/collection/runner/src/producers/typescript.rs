@@ -15,6 +15,7 @@ use crate::refusal::{refused, Refusal};
 use crate::repository::Root;
 use archkeel_facts::data::entry_points::{EntryKind, EntryPoints};
 use archkeel_facts::envelope::{CollectionState, Facts, Profile, Reply};
+use archkeel_facts::language::Language;
 use archkeel_facts::protocol::reply_version;
 use archkeel_facts::request::{Request, Resolver, TypeScriptSettings};
 use serde_json::Value;
@@ -95,7 +96,7 @@ impl Producer for TypeScript {
         Ok(Some(DetectedProject {
             manifest: tsconfig.to_owned(),
             scan: DeclaredScan {
-                language: "typescript".to_owned(),
+                language: Language::TypeScript,
                 roots: vec![dir_or_dot(base_dir)],
                 namespace,
                 tsconfig: Some(tsconfig.to_owned()),

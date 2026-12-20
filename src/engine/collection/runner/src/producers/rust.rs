@@ -19,6 +19,7 @@ use archkeel_facts::data::entry_points::{
     EntryBasis, EntryEvidence, EntryKind, EntryPoint, EntryPoints,
 };
 use archkeel_facts::envelope::{Facts, Reply};
+use archkeel_facts::language::Language;
 use archkeel_facts::request::{Request, Resolver, RustSettings};
 use std::collections::BTreeSet;
 pub(super) type Planning = RustPlan;
@@ -128,7 +129,7 @@ impl Producer for Rust {
         Ok(Some(DetectedProject {
             manifest: manifest.to_owned(),
             scan: DeclaredScan {
-                language: "rust".to_owned(),
+                language: Language::Rust,
                 roots: vec![root.clone()],
                 namespace,
                 tsconfig: None,

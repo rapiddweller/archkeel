@@ -306,7 +306,7 @@ fn toml_cannot_override_contract_declared_scan_scope() {
     use crate::producers::settings::parse_with_defaults;
 
     let py_declared = DeclaredScan {
-        language: "python".to_owned(),
+        language: archkeel_facts::language::Language::Python,
         roots: vec!["src".to_owned(), "lib".to_owned()],
         namespace: "app".to_owned(),
         tsconfig: None,
@@ -347,7 +347,7 @@ fn toml_cannot_override_contract_declared_scan_scope() {
     // TypeScript tsconfig conflict (both explicit and defaulted) is refused.
     for declared_tsconfig in [Some("tsconfig.json".to_owned()), None] {
         let ts_declared = DeclaredScan {
-            language: "typescript".to_owned(),
+            language: archkeel_facts::language::Language::TypeScript,
             roots: vec!["src".to_owned()],
             namespace: "shop".to_owned(),
             tsconfig: declared_tsconfig,

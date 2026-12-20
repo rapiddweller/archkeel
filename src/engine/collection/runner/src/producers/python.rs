@@ -17,6 +17,7 @@ use archkeel_facts::data::entry_points::{
     EntryBasis, EntryEvidence, EntryKind, EntryPoint, EntryPoints,
 };
 use archkeel_facts::envelope::{CollectionState, Facts, Profile, Reply};
+use archkeel_facts::language::Language;
 use archkeel_facts::protocol::Version;
 use archkeel_facts::request::{PythonPhase, PythonSettings, Request, Resolver};
 use archkeel_python_collector::{Script, ScriptTable};
@@ -131,7 +132,7 @@ impl Producer for Python {
         Ok(Some(DetectedProject {
             manifest: manifest.to_owned(),
             scan: DeclaredScan {
-                language: "python".to_owned(),
+                language: Language::Python,
                 roots: if !discovery || namespace.is_empty() {
                     vec![scan_root]
                 } else {
