@@ -17,7 +17,7 @@ from functools import cache
 from pathlib import Path
 from typing import Final
 
-from .core_json import CoreError, as_object
+from .core_json import CoreError, as_object, as_text_list
 
 _SCHEMA_NAME: Final = "archkeel-core-frame-2.schema.json"
 _REFUSAL_NAME: Final = "archkeel-core-refusal-1.schema.json"
@@ -88,6 +88,16 @@ def frame_variants(name: str) -> tuple[str, ...]:
     if not words or any(not word for word in words) or len(set(words)) != len(words):
         raise CoreError(f"the frame schema has empty or repeated words in {name}")
     return tuple(words)
+
+
+def refusal_protocol() -> str:
+    """Read the single protocol word from the Rust refusal schema."""
+    definitions = as_object(_schema(_REFUSAL_NAME).get("$defs"), "$defs")
+    protocol = as_object(definitions.get("Protocol"), "Protocol")
+    words = as_text_list(protocol.get("enum"), "Protocol.enum")
+    if len(words) != 1 or not words[0]:
+        raise CoreError("the refusal schema must specify one protocol")
+    return words[0]
 
 
 def contract_version() -> str:

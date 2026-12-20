@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 from core_support import HONEST, ROOT, SUFFIX, case_root, ensure_target_dir, run
 from filelock import FileLock
+from test_cli_core_heartbeat import _core
 
 from archkeel.cli import core_only
 from archkeel.exchange import native_scan
@@ -365,17 +366,35 @@ def test_the_shell_refuses_a_stopped_frame_without_a_verdict(
     [
         b"parse_work_limit: planted text",
         b'{"kind":"parse_work_limit"}',
+        b'{"kind":"parse_work_limit","subject":"scan","reason":"x"}',
+        b'{"protocol":"archkeel-core-refusal-1","kind":"unsupported","subject":"s"}',
+        b'{"protocol":"archkeel-core-refusal-1","kind":"unsupported","subject":"s","reason":"x","reason":"y"}',
         b'{"protocol":"wrong","kind":"parse_work_limit","subject":"scan","reason":"x"}',
         b'{"protocol":"archkeel-core-refusal-1","kind":"other","subject":"scan","reason":"x"}',
     ],
 )
 def test_a_text_prefix_or_an_incomplete_object_cannot_set_the_kind(
-    monkeypatch: pytest.MonkeyPatch, stderr: bytes
+    tmp_path: Path, stderr: bytes
 ) -> None:
-    def refused(*args: object, **kwargs: object) -> subprocess.CompletedProcess[bytes]:
-        return subprocess.CompletedProcess([], 2, b"", stderr)
-
-    monkeypatch.setattr(native_scan.subprocess, "run", refused)
+    core = _core(tmp_path, f"sys.stderr.buffer.write({stderr!r}); sys.exit(2)")
+    received: list[bytes] = []
     with pytest.raises(CoreError) as error:
-        native_scan.exchange("core", "scan", b"{}")
+        native_scan.exchange(core, "scan", b"{}", received)
+    assert received == [stderr]
     assert error.value.gap is None
+
+
+@pytest.mark.parametrize(
+    "kind, expected",
+    [("parse_work_limit", GapKind.PARSE_WORK_LIMIT), ("unsupported", GapKind.COLLECT)],
+)
+def test_core_refusal_preserves_the_typed_gap(tmp_path: Path, kind: str, expected: GapKind) -> None:
+    stderr = json.dumps(
+        {"protocol": "archkeel-core-refusal-1", "kind": kind, "subject": "scan", "reason": "x"}
+    )
+    core = _core(tmp_path, f"sys.stderr.write({stderr!r}); sys.exit(2)")
+    with pytest.raises(CoreRefused) as refused:
+        native_scan.exchange(core, "scan", b"{}")
+    gap = refused.value.gap
+    assert gap is not None
+    assert (gap.kind, gap.subject, gap.reason) == (expected, "scan", "x")

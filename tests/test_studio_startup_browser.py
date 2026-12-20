@@ -4,6 +4,7 @@
 """The browser can see progress before the first live snapshot exists."""
 
 import json
+import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from http.client import HTTPConnection
@@ -19,7 +20,6 @@ from test_explorer_identity_freshness import _init_repo, _verification_frame
 
 from archkeel.cli import core_explorer
 from archkeel.cli.core_arguments import Options, OutputMode
-from archkeel.exchange import native_scan
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.exchange.core_frame import CoreError
 from archkeel.explorer.http.server import _ExplorerServer
@@ -76,18 +76,17 @@ def test_studio_reports_published_paths(
 def test_shutdown_cancels_the_live_core(tmp_path: Path, monkeypatch, capsys) -> None:
     root, _ = _init_repo(tmp_path)
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    child = _core(tmp_path, "time.sleep(15)")
-    running = Event()
-    sleep = native_scan.sleep
-
-    def observe(seconds):
-        running.set()
-        sleep(seconds)
+    running = tmp_path / "running"
+    child = _core(
+        tmp_path, f"from pathlib import Path; Path({str(running)!r}).touch(); time.sleep(15)"
+    )
 
     def stop(_server):
-        assert running.wait(5)
+        deadline = time.monotonic() + 5
+        while not running.exists():
+            assert time.monotonic() < deadline
+            time.sleep(0.01)
 
-    monkeypatch.setattr(native_scan, "sleep", observe)
     monkeypatch.setattr(current_store, "confirm", lambda _: None)
     monkeypatch.setattr(_ExplorerServer, "serve_forever", stop)
     code = core_explorer.launch(
