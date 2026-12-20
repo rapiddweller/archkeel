@@ -193,10 +193,10 @@ fn write_code_artifact(
             tables: code_tables,
         },
         || {
-            let started = request.timings.then(|| clock.now());
+            let started = timing.begin_input_recheck();
             let post = compute_with_inventory(&id_req)
                 .map_err(|e| StoreError::InvalidInput(e.to_string()))?;
-            timing.elapsed(StorePhase::CodeInputRecheck, started);
+            timing.input_rechecked(started);
             if post.inventory.digest != pre.inventory.digest
                 || post.response.evidence_key != pre.response.evidence_key
                 || post.response.code_key != pre.response.code_key

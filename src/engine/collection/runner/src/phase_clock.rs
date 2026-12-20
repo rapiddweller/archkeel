@@ -45,6 +45,23 @@ impl PhaseClock {
         })
     }
 
+    /// Read the time like `now`, but never as a phase boundary: a stepping clock does not advance.
+    /// A stage that lies inside a phase uses it, so the phase tick counts stay those of the phases.
+    pub fn peek(&self) -> Duration {
+        #[cfg(any(test, feature = "test-phase-clock"))]
+        if let Some(ticks) = &self.ticks {
+            return Duration::from_millis(ticks.get());
+        }
+        self.origin.get_or_init(Instant::now).elapsed()
+    }
+
+    /// Measure a stage from a `peek` start time. Read the clock only when both inputs are present.
+    pub fn peek_elapsed(clock: Option<&Self>, start: Option<Duration>) -> Duration {
+        clock.zip(start).map_or(Duration::ZERO, |(clock, start)| {
+            clock.peek().saturating_sub(start)
+        })
+    }
+
     /// Create a test clock that advances by one millisecond on each read.
     #[cfg(any(test, feature = "test-phase-clock"))]
     pub const fn stepping() -> Self {
@@ -60,3 +77,7 @@ impl PhaseClock {
         self.ticks.as_ref().map(Cell::get)
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/phase_clock_tests.rs"]
+mod tests;

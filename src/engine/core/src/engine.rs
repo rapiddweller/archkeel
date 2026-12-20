@@ -269,9 +269,9 @@ impl Engine {
     /// Derive the model once with an optional monotonic clock and return the time spent in
     /// `Graph::join` and the time of the whole derivation (zero when no clock is supplied).
     pub(crate) fn derive_timed(&mut self, clock: Option<&PhaseClock>) -> (Duration, Duration) {
-        let deriving = clock.map(PhaseClock::now);
+        let deriving = clock.map(PhaseClock::peek);
         let join = self.derived_timed(clock).2;
-        (join, PhaseClock::elapsed(clock, deriving))
+        (join, PhaseClock::peek_elapsed(clock, deriving))
     }
 
     /// The contract and the derivation of the inputs. The derivation is made one time and kept

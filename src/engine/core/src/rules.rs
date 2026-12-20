@@ -76,7 +76,7 @@ pub(crate) fn ruling(
         reason
     });
     let uml = inputs.uml.take();
-    let evaluating = inputs.clock.map(PhaseClock::now);
+    let evaluating = inputs.clock.map(PhaseClock::peek);
     let rows = archkeel_eval::evaluate_verification(archkeel_eval::VerificationRequest {
         model: model.map_err(|reason| (reason, scan)),
         tree_hold: inputs.hold.as_ref(),
@@ -100,8 +100,8 @@ pub(crate) fn ruling(
         test_scope: test_scope.as_ref(),
     })
     .map_err(|gap| format!("eval could not prove the passing run: {gap:?}"))?;
-    let eval_time = PhaseClock::elapsed(inputs.clock, evaluating);
-    let reporting = inputs.clock.map(PhaseClock::now);
+    let eval_time = PhaseClock::peek_elapsed(inputs.clock, evaluating);
+    let reporting = inputs.clock.map(PhaseClock::peek);
     let named = Named {
         rules: inputs.rules,
         notes: inputs.notes,
@@ -121,7 +121,7 @@ pub(crate) fn ruling(
         sections,
         times: RuleTimes {
             eval: eval_time,
-            report: PhaseClock::elapsed(inputs.clock, reporting),
+            report: PhaseClock::peek_elapsed(inputs.clock, reporting),
         },
     })
 }

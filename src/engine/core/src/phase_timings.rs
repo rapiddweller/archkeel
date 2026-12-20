@@ -164,7 +164,7 @@ pub(crate) enum StorePhase {
     BodyDigests,
     ReadBaseIndex,
     PublishStoreWithInputRecheck,
-    CodeInputRecheck,
+    CodePublicationBreakdown,
 }
 
 #[derive(Serialize)]
@@ -210,13 +210,20 @@ impl<'a> StoreTiming<'a> {
         }
     }
 
-    pub(crate) fn elapsed(&self, phase: StorePhase, started: Option<Duration>) {
-        if let Some(clock) = self.clock {
-            emit(json!(StoreWallSample {
-                protocol: STORE_PROTOCOL,
-                layer: self.layer,
-                phase,
-                wall_seconds: PhaseClock::elapsed(Some(clock), started).as_secs_f64(),
+    /// The start of the input recheck, which lies inside the interval `publish_store_with_input_recheck`.
+    pub(crate) fn begin_input_recheck(&self) -> Option<Duration> {
+        self.clock.map(PhaseClock::peek)
+    }
+
+    /// Report the input recheck as a breakdown. Do not add it to the layer intervals.
+    pub(crate) fn input_rechecked(&self, started: Option<Duration>) {
+        if self.clock.is_some() {
+            let input_recheck = PhaseClock::peek_elapsed(self.clock, started);
+            emit(json!({
+                "protocol": STORE_PROTOCOL,
+                "layer": self.layer,
+                "phase": StorePhase::CodePublicationBreakdown,
+                "input_recheck_seconds": input_recheck.as_secs_f64(),
             }));
         }
     }
