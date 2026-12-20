@@ -32,6 +32,8 @@ def test_rust_navigation_preserves_both_call_sites_without_a_build(
     with ExitStack() as lease:
         api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
         helper = api.code_search("helper")
+        assert helper["coverage"]["statically_resolved_calls"] == 2
+        assert helper["coverage"]["source_candidates"] == 0
         (target,) = helper["items"]
         (source,) = api.code_search("execute")["items"]
         for symbol, direction in [(target, "in"), (source, "out")]:

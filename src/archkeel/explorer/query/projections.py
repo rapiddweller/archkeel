@@ -19,7 +19,6 @@ from ..review.engineering import EngineeringPages
 from ..verification.projection import (
     VerificationProjection,
     read_gaps,
-    read_target_holds,
 )
 
 
@@ -141,7 +140,7 @@ def _load_verification_projection(db: sqlite3.Connection) -> VerificationProject
         "ON m.complete=1 AND m.artifact_kind='verification' LIMIT 1"
     ).fetchone()
     if summary is None:
-        return VerificationProjection(None, None, None)
+        return VerificationProjection(None, None)
     (
         kind,
         mode,
@@ -238,7 +237,7 @@ def _load_verification_projection(db: sqlite3.Connection) -> VerificationProject
     stated: Row = {
         str(rule): str(text) for rule, text in db.execute("SELECT rule, text FROM rationale")
     }
-    return VerificationProjection(published, stated or None, read_target_holds(db))
+    return VerificationProjection(published, stated or None)
 
 
 @dataclass(slots=True)

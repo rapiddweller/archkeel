@@ -15,15 +15,14 @@ from ..records.locations import Row, indexed_location_reference
 
 
 class VerificationProjection(NamedTuple):
-    """Keep the published result, rule reasons and target holds from one snapshot together."""
+    """Keep the published result and rule reasons from one snapshot together."""
 
     published: Row | None
     rationales: Row | None
-    holds: TargetHolds | None
 
 
-def read_target_holds(db: sqlite3.Connection) -> TargetHolds | None:
-    """Read topology target holds from `topology_target_hold` and `verification_summary`."""
+def read_target_holds(db: sqlite3.Connection, page: range) -> TargetHolds | None:
+    """Read a page of holds with the total and coverage reported by the producer."""
     summary = db.execute(
         "SELECT json_extract(verdict_view_json, '$.target_holds.total'),"
         "json_extract(verdict_view_json, '$.target_holds.truncated') "
@@ -34,7 +33,8 @@ def read_target_holds(db: sqlite3.Connection) -> TargetHolds | None:
     total, truncated = summary
     rows = db.execute(
         "SELECT fact_id, source, part, evidence_total, evidence_truncated, evidence_json "
-        "FROM topology_target_hold ORDER BY seq"
+        "FROM topology_target_hold ORDER BY seq LIMIT ? OFFSET ?",
+        (len(page), page.start),
     ).fetchall()
     items: list[TargetHold] = []
     for fact_id, source, part, ev_total, ev_truncated, ev_json in rows:

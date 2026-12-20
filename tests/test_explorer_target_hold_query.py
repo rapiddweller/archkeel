@@ -17,6 +17,7 @@ from test_topology_target_holds import frame, hold
 
 from archkeel.explorer.http.server import _ExplorerServer
 from archkeel.explorer.records.locations import location_reference
+from archkeel.explorer.verification.projection import read_target_holds
 
 
 def _holds_snapshot(tmp_path: Path, native_schema: str) -> Scan:
@@ -65,6 +66,15 @@ def _holds_snapshot(tmp_path: Path, native_schema: str) -> Scan:
         )
         db.execute("INSERT INTO location(ref_id,file_id,line) VALUES (?,1,4)", (ref,))
     return scan
+
+
+def test_hold_reader_bounds_the_rows_it_decodes(tmp_path: Path, native_schema: str) -> None:
+    scan = _holds_snapshot(tmp_path, native_schema)
+    with sqlite3.connect(scan.snapshot) as db:
+        page = read_target_holds(db, range(1, 3))
+    assert page is not None
+    assert [item.part for item in page.items] == ["one", "two"]
+    assert page.total == 4 and not page.truncated
 
 
 def test_paged_target_holds_keep_occurrences_and_link_only_qualified_indexed_sites(

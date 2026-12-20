@@ -35,7 +35,6 @@
         {"name": "read_rule_premises", "binding": "archkeel.explorer.verification.projection:read_rule_premises"},
         {"name": "read_rule_windows", "binding": "archkeel.explorer.verification.projection:read_rule_windows"},
         {"name": "read_rust_indirect_calls", "binding": "archkeel.explorer.verification.projection:read_rust_indirect_calls"},
-        {"name": "read_target_holds", "binding": "archkeel.explorer.verification.projection:read_target_holds"},
         {"name": "read_windows_map", "binding": "archkeel.explorer.verification.projection:read_windows_map"},
         {"name": "grouped_findings", "binding": "archkeel.explorer.verification.results:grouped_findings"},
         {"name": "read_verification", "binding": "archkeel.explorer.verification.results:read_verification"},
@@ -66,8 +65,7 @@
       "binding": "archkeel.explorer.verification.projection:VerificationProjection",
       "fields": [
         {"name": "published", "type": {"optional": "shell-records.Row"}},
-        {"name": "rationales", "type": {"optional": "shell-records.Row"}},
-        {"name": "holds", "type": {"optional": "shell-exchange.TargetHolds"}}
+        {"name": "rationales", "type": {"optional": "shell-records.Row"}}
       ]
     }
   ],

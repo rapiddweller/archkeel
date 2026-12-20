@@ -31,6 +31,7 @@ from .projection import (
     read_rule_premises,
     read_rule_windows,
     read_rust_indirect_calls,
+    read_target_holds,
     read_windows_map,
     result_rows,
     result_slots,
@@ -60,7 +61,7 @@ def read_verification(
     projection: VerificationProjection,
 ) -> Row:
     """Page the stored verification and link matching diagnostics. Eval owns verdicts and totals."""
-    published, stated, holds = projection
+    published, stated = projection
     freshness = snapshot_freshness(db, root, current, digests)
     if published is None:
         return {"snapshot": snapshot, "kind": "discovery", "verification": None} | freshness
@@ -75,6 +76,9 @@ def read_verification(
             "gaps": sorted(gaps, key=lambda gap: not record_object(gap).get("locations"))
         }
     slots: list[tuple[str, str | None] | None] = list(result_slots(published))
+    stop = start + (1 if offset else limit)
+    page = range(start, stop + 1)
+    holds = read_target_holds(db, page)
     if holds:
         slots.append(None)
     revision = published.get("revision")
@@ -84,12 +88,11 @@ def read_verification(
     kind = "current" if fresh and identity_known else "historical"
 
     elements: dict[tuple[str, str], str | None] = {}
-    stop = start + (1 if offset else limit)
 
     def rows_of(slot: tuple[str, str | None] | None) -> list[Any]:
         if slot is None:
             assert holds is not None
-            return [target_row(db, hold) for hold in holds.items[start:stop]]
+            return [target_row(db, hold) for hold in holds.items[: stop - start]]
         found = result_rows(published, slot)[start:stop]
         if slot in {("gaps", None), ("access_causes", None)}:
             return [
@@ -101,7 +104,7 @@ def read_verification(
 
     prepared = {slot: rows_of(slot) for slot in slots}
     # One extra decision tells us if another page exists without loading the complete audit.
-    accesses = read_access_rows(db, page=range(start, stop + 1))
+    accesses = read_access_rows(db, page=page)
     prepared["access_conformance", "items"] = [
         {k: v for k, v in item.items() if k != "locations"} for item in accesses[: stop - start]
     ]
@@ -146,7 +149,7 @@ def read_verification(
         taken = start + (1 if size else rows)
         more = (
             len(accesses) > taken - start
-            or (holds is not None and len(holds.items) > taken)
+            or (holds is not None and len(holds.items) > taken - start)
             or any(len(result_rows(published, slot)) > taken for slot in slots if slot is not None)
         )
         return {

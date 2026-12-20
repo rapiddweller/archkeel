@@ -287,7 +287,8 @@ fn lease_path_uses_256_slots_at_cache_root_matching_python_store() {
     let tmp = TempRoot::new("lease").expect("create temp dir");
     let repo_hash = "a".repeat(64);
     let key = "b".repeat(64);
-    let store = tmp.path().join(&repo_hash).join(format!("{key}.sqlite3"));
+    let root = tmp.path().canonicalize().expect("physical cache root");
+    let store = root.join(&repo_hash).join(format!("{key}.sqlite3"));
     let lease = lease_path(&store).expect("lease path");
     let abs = std::path::absolute(&store).expect("abs");
     #[cfg(unix)]
@@ -297,7 +298,7 @@ fn lease_path_uses_256_slots_at_cache_root_matching_python_store() {
     #[cfg(not(unix))]
     let bytes = owned.as_slice();
     let expected_slot = &sha256_hex(bytes)[..2];
-    assert_eq!(lease, tmp.path().join(format!(".lease-{expected_slot}")));
+    assert_eq!(lease, root.join(format!(".lease-{expected_slot}")));
 }
 
 #[test]
