@@ -392,14 +392,21 @@ fn disabled_verification_keeps_the_compiler_cause_without_rule_input() {
     );
     assert_eq!(
         facts.coverage.scope_states.map(|s| s.windows),
-        Some(CollectionState::NotRequested)
+        Some(CollectionState::Partial)
     );
     assert!(facts
         .coverage
         .gaps
         .iter()
         .any(|gap| gap.subjects.iter().any(|s| s == "rust_type_reach")));
-    assert!(facts.indirect_calls.is_none());
+    let calls = facts
+        .indirect_calls
+        .as_ref()
+        .expect("explicit coverage gap");
+    assert!(!calls.complete);
+    assert!(calls.sites.is_empty());
+    assert!(calls.provenance.is_none());
+    assert!(calls.milliseconds.is_none());
 }
 
 #[test]

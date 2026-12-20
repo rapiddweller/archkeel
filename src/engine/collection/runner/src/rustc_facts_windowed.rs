@@ -16,6 +16,9 @@ pub(super) fn drop_windowed(
     calls: &IndirectCalls,
     configured: &BTreeMap<String, BTreeSet<IndirectSite>>,
 ) {
+    if configured.is_empty() || calls.sites.is_empty() {
+        return;
+    }
     let locations: BTreeMap<_, _> = evidence
         .iter()
         .filter_map(|entry| {

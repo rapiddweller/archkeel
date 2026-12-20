@@ -5,6 +5,7 @@
 
 import json
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from http.client import HTTPConnection
 from pathlib import Path
 from queue import Queue
@@ -127,9 +128,11 @@ def test_studio_shows_the_first_scan_before_publication(
                 raise CoreError("Cannot read project files")
         return real_exchange(binary_path, command, payload, **kwargs)
 
-    def gated_identity(store_path: Path) -> SnapshotIdentity:
+    def gated_identity(
+        path: Path, code_path: Path | None, lease: ExitStack | None
+    ) -> SnapshotIdentity:
         assert publish.wait(30)
-        return snapshot_identity(store_path)
+        return snapshot_identity(path, code_path, lease)
 
     monkeypatch.setattr(_ExplorerServer, "serve_forever", serving)
     monkeypatch.setattr(current_store, "exchange", gated_exchange)

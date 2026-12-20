@@ -63,6 +63,16 @@ pub(crate) struct ScanReceipts {
     pub(crate) check_refusal: Option<FactsRefusal>,
 }
 
+impl ScanReceipts {
+    fn refused(reason: FactsRefusal) -> Self {
+        Self {
+            directory: None,
+            receipts: None,
+            check_refusal: Some(reason),
+        }
+    }
+}
+
 impl Drop for ScanReceipts {
     fn drop(&mut self) {
         if let Some(directory) = &self.directory {
@@ -74,7 +84,6 @@ impl Drop for ScanReceipts {
 #[derive(Default)]
 pub(crate) struct RustInputs {
     receipts: Option<ScanReceipts>,
-    blocked: Option<FactsRefusal>,
     members: Option<Result<WorkspaceMembers, String>>,
     single_workspace: bool,
     pub(crate) cargo_metadata: CargoMetadataState,
@@ -112,17 +121,25 @@ impl RustPlan {
         let roots = &config.roots;
         let exclude_tests = config.exclude_test_sources;
         let cargo_metadata = metadata.snapshot_for_roots(root, roots, excluded);
-        let receipts = self.build.then(|| {
-            prepare_compiler_receipts(root, roots, exclude_tests, self.navigation, metadata)
-                .unwrap_or_else(|failure| ScanReceipts {
-                    directory: None,
-                    receipts: None,
-                    check_refusal: Some(FactsRefusal::new(
-                        RefusalCause::FactsUnreadable,
-                        failure.reason,
-                    )),
-                })
-        });
+        let receipts = if self.build {
+            Some(
+                prepare_compiler_receipts(root, roots, exclude_tests, self.navigation, metadata)
+                    .unwrap_or_else(|failure| {
+                        ScanReceipts::refused(FactsRefusal::new(
+                            RefusalCause::FactsUnreadable,
+                            failure.reason,
+                        ))
+                    }),
+            )
+        } else {
+            // Verification needs an explicit gap. Discovery requested no compiler inventory.
+            config.contract.as_ref().map(|_| {
+                ScanReceipts::refused(FactsRefusal::new(
+                    RefusalCause::OperatorNotAllowed,
+                    NOT_ALLOWED,
+                ))
+            })
+        };
         let (members, single_workspace) = match rustc_facts_members::for_scan(
             root.path(),
             roots,
@@ -135,9 +152,6 @@ impl RustPlan {
         };
         RustInputs {
             receipts,
-            // Discovery requests no compiler facts when builds are disabled.
-            blocked: (!self.build && config.contract.is_some())
-                .then(|| FactsRefusal::new(RefusalCause::OperatorNotAllowed, NOT_ALLOWED)),
             members: Some(members),
             single_workspace,
             cargo_metadata,
@@ -191,7 +205,7 @@ impl RustInputs {
             request,
             archkeel_rust_collector::provenance(),
             version,
-            check_receipts.or_else(|| self.blocked.as_ref().map(Err)),
+            check_receipts,
             self.members,
             &verified_analysis,
         )?;

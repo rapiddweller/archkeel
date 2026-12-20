@@ -9,7 +9,7 @@ import hashlib
 import json
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import ExitStack
+from contextlib import ExitStack, closing
 from http.client import HTTPConnection
 from pathlib import Path
 from typing import Any
@@ -477,22 +477,24 @@ def test_verification_projection_cache_key_includes_device_and_inode(
     second = tmp_path / "snap-replacement.sqlite3"
     for target, status in ((first, "PASS"), (second, "FAIL")):
         shutil.copyfile(store.base_path, target)
-        with sqlite3.connect(target) as db:
+        with closing(sqlite3.connect(target)) as db:
             db.execute("UPDATE verification_summary SET status=?", (status,))
-    # Force identical mtime_ns (and same byte length: PASS vs FAIL are both 4 chars) to prove
-    # (st_dev, st_ino) distinguishes replaced files.
+            db.commit()
+    # Keep path, size and mtime identical so only file identity distinguishes the replacement.
     st1 = first.stat()
     os.utime(second, ns=(st1.st_atime_ns, st1.st_mtime_ns))
     assert second.stat().st_size == st1.st_size
     assert second.stat().st_mtime_ns == st1.st_mtime_ns
 
     cache = ProjectionCache()
-    with sqlite3.connect(first) as db1:
-        proj1, _, _ = cache.for_snapshot(first).verification(db1)
-    assert proj1["status"] == "PASS"
+    with open_snapshot(first) as db:
+        original = cache.for_snapshot(first)
+        published = original.verification(db).published
+    assert published is not None and published["status"] == "PASS"
+    assert cache.for_snapshot(first) is original
 
     os.replace(second, first)
     assert first.stat().st_ino != st1.st_ino
-    with sqlite3.connect(first) as db2:
-        proj2, _, _ = cache.for_snapshot(first).verification(db2)
-    assert proj2["status"] == "FAIL"
+    with open_snapshot(first) as db:
+        replaced = cache.for_snapshot(first).verification(db).published
+    assert replaced is not None and replaced["status"] == "FAIL"
