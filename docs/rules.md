@@ -51,6 +51,7 @@ from the open snapshot.
 
 A rule that the profile admits still needs evidence for a verdict. Missing evidence can give UNKNOWN.
 Symbol ports are symbol-level `public` entries and `requires.through` ports.
+A granted type also grants the types that its projection names, transitively ([AD-4114](architecture/decisions/ad-4114-publish-a-record-projection.md)): code can name such a type, but its members stay denied.
 
 Open window rows carry one `diagnosis` in JSON and text. The rule catalog lists these values:
 
