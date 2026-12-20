@@ -146,11 +146,12 @@ fn observe(node: Node<'_>) -> Option<Syntax> {
                 }),
             )
         }
-        "call_expression" => {
+        "call_expression" | "constructor_invocation" | "constructor_delegation_call" => {
             let mut cursor = node.walk();
             let callee = node
-                .named_children(&mut cursor)
-                .find(|child| !child.is_extra());
+                .children(&mut cursor)
+                .find(|child| !child.is_extra())
+                .filter(|child| !child.is_missing() && child.kind() != "value_arguments");
             return Some(callee.map_or(Syntax::Gap, |expr| Syntax::Call(expr.byte_range())));
         }
         "class_declaration" => {

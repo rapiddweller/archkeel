@@ -119,3 +119,31 @@ fn named_companion_owns_functions() -> Result<(), Failure> {
     assert_eq!(sites[3].enclosing, Some(2));
     Ok(())
 }
+
+#[test]
+fn constructors_keep_callee_and_arguments() -> Result<(), Failure> {
+    let source = "@Ann(1)\nclass C : pkg.B<Int>(load())\nclass D : Base {\n constructor(i: Int) : super(i)\n constructor() : this(0)\n}\n";
+    let sites = collect(source)?;
+    assert!(
+        !sites.iter().any(|site| site.syntax == Syntax::Gap),
+        "{sites:?}"
+    );
+    let calls: Vec<_> = sites
+        .iter()
+        .filter_map(|site| match &site.syntax {
+            Syntax::Call(callee) => Some((&source[callee.clone()], &source[site.span.clone()])),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        calls,
+        [
+            ("Ann", "Ann(1)"),
+            ("pkg.B<Int>", "pkg.B<Int>(load())"),
+            ("load", "load()"),
+            ("super", "super(i)"),
+            ("this", "this(0)")
+        ]
+    );
+    Ok(())
+}
