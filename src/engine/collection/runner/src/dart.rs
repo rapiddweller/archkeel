@@ -6,14 +6,14 @@
 
 use archkeel_facts::envelope::{source_digest, Reply};
 
-use crate::python::reread;
+use crate::input_binding::reread;
 use crate::repository::Root;
 
-/// Read each input of the reply again (`python::reread`). The source digest of a Dart reply is
-/// the digest of its input listing, so it must agree with the inputs that were read again.
+/// Dart binds the listing digest after each input matches the live tree.
 pub(crate) fn bound(root: &Root, reply: &Reply) -> Result<(), String> {
-    reread(root, reply, None)?;
-    if reply.observations().source.source_digest != source_digest(&reply.observations().inputs) {
+    let inputs = &reply.observations().inputs;
+    reread(root, inputs, |_, _| {})?;
+    if reply.observations().source.source_digest != source_digest(inputs) {
         return Err("the source digest differs from the inputs".to_owned());
     }
     Ok(())

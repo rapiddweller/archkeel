@@ -69,6 +69,14 @@ fn a_reply_of_the_snapshot_is_bound_to_it() {
 }
 
 #[test]
+fn binding_uses_path_order_even_when_the_reply_lists_inputs_in_reverse() {
+    let tree = project();
+    let mut reply = reply(&tree);
+    reply.facts.inputs.reverse();
+    assert_eq!(bound(&root(&tree), &reply), Ok(()));
+}
+
+#[test]
 fn a_constructed_receiver_keeps_its_written_call_without_a_runtime_target() {
     use archkeel_facts::{CallFact, Section};
 
