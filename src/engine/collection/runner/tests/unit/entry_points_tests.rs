@@ -7,7 +7,7 @@
 use std::fs;
 
 use crate::cargo_metadata::CargoMetadata;
-use crate::producers::entry_points;
+use crate::producers::{entry_points, ScannedFile};
 use crate::repository::tests::{scratch, Scratch};
 use crate::repository::Root;
 use archkeel_facts::cargo::CargoMetadataState;
@@ -27,8 +27,11 @@ fn tree(files: &[(&str, &str)]) -> (Scratch, Root) {
 }
 
 /// The scanned files with a module name that the tests do not read.
-fn scanned<'a>(paths: &[&'a str]) -> Vec<(&'a str, &'a str)> {
-    paths.iter().map(|path| ("m", *path)).collect()
+fn scanned<'a>(paths: &[&'a str]) -> Vec<ScannedFile<'a>> {
+    paths
+        .iter()
+        .map(|path| ScannedFile { module: "m", path })
+        .collect()
 }
 
 fn names(found: &EntryPoints) -> Vec<(EntryKind, EntryBasis, &str)> {
@@ -39,7 +42,7 @@ fn names(found: &EntryPoints) -> Vec<(EntryKind, EntryBasis, &str)> {
         .collect()
 }
 
-fn read_rust(root: &Root, files: &[(&str, &str)]) -> EntryPoints {
+fn read_rust(root: &Root, files: &[ScannedFile<'_>]) -> EntryPoints {
     let mut cargo = CargoMetadata::new();
     let state = cargo.snapshot_for_roots(root, &[".".to_owned()], &[]);
     entry_points(
@@ -69,8 +72,14 @@ fn python_scripts_and_a_main_module_each_carry_their_evidence() {
         &root,
         None,
         &[
-            ("pkg.__main__", "pkg/__main__.py"),
-            ("pkg.cli", "pkg/cli.py"),
+            ScannedFile {
+                module: "pkg.__main__",
+                path: "pkg/__main__.py",
+            },
+            ScannedFile {
+                module: "pkg.cli",
+                path: "pkg/cli.py",
+            },
         ],
         None,
     )

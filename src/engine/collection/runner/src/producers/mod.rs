@@ -31,9 +31,9 @@ use archkeel_facts::page_load::PageLoadTarget;
 use archkeel_facts::protocol::Version;
 use archkeel_facts::request::{Request, Resolver};
 use archkeel_facts::{CallFact, CommonData, IntoSection, Section};
-pub(crate) use interface::Scan;
 use interface::{DetectedProject, DetectionInput};
 use interface::{Files, Producer, Registration};
+pub(crate) use interface::{Scan, ScannedFile};
 
 #[derive(Default)]
 pub(crate) struct Detection {
@@ -54,7 +54,7 @@ pub(crate) fn entry_points(
     profile: Profile,
     root: &Root,
     manifest: Option<&str>,
-    files: &[(&str, &str)],
+    files: &[ScannedFile<'_>],
     resolver: Option<&Resolver>,
 ) -> Option<archkeel_facts::data::entry_points::EntryPoints> {
     match profile {

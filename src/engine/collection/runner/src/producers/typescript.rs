@@ -4,7 +4,7 @@
 
 //! TypeScript selects the collection mode from the manifest and requested inventory.
 use super::interface::{DetectedProject, DetectionInput, ProjectFiles};
-use super::interface::{Producer, Scan};
+use super::interface::{Producer, Scan, ScannedFile};
 use super::project_files::{dir_or_dot, fallback_namespace, join_rel, sanitize_identifier};
 use crate::config::Config;
 use crate::config::{flag, invalid, posix, safe_path, Refused};
@@ -63,7 +63,7 @@ impl Producer for TypeScript {
     fn entry_points(
         root: &Root,
         manifest: Option<&str>,
-        files: &[(&str, &str)],
+        files: &[ScannedFile<'_>],
         _: Option<&Resolver>,
     ) -> Option<EntryPoints> {
         let mut found = EntryPoints::default();
@@ -265,14 +265,14 @@ pub(super) fn prepare(config: &Config, listing: Option<String>, automatic: bool)
 /// Stop at the selected project, even when a parent package also declares commands.
 fn each_manifest(
     root: &Root,
-    files: &[(&str, &str)],
+    files: &[ScannedFile<'_>],
     scope: Option<&str>,
     found: &mut EntryPoints,
 ) {
     let name = "package.json";
     let mut dirs = BTreeSet::from([scope.unwrap_or_default()]);
-    for (_, file) in files {
-        let mut dir = *file;
+    for file in files {
+        let mut dir = file.path;
         while let Some((above, _)) = dir.rsplit_once('/') {
             if scope.is_some_and(|base| !archkeel_source::paths::within(base, above)) {
                 break;

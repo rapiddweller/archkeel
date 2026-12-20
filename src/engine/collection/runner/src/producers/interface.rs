@@ -32,6 +32,15 @@ pub(crate) struct Registration {
     pub(crate) tests: bool,
 }
 
+/// One file of the scan that a producer reads for entry points.
+#[derive(Clone, Copy)]
+pub(crate) struct ScannedFile<'a> {
+    /// The module identity of the file in the reply.
+    pub(crate) module: &'a str,
+    /// The repository-relative path of the file.
+    pub(crate) path: &'a str,
+}
+
 pub(crate) trait Producer {
     type Detection;
     type Prepared;
@@ -40,7 +49,7 @@ pub(crate) trait Producer {
     fn entry_points(
         _: &Root,
         _: Option<&str>,
-        _: &[(&str, &str)],
+        _: &[ScannedFile<'_>],
         _: Option<&Resolver>,
     ) -> Option<EntryPoints> {
         None

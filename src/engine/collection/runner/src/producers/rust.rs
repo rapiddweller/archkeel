@@ -4,7 +4,7 @@
 
 //! Rust prepares Cargo inputs and checks claims against scan settings.
 use super::interface::{DetectedProject, DetectionInput, ProjectFiles};
-use super::interface::{Producer, Scan};
+use super::interface::{Producer, Scan, ScannedFile};
 use super::project_files::{dir_or_dot, fallback_namespace, sanitize_identifier};
 use crate::cargo_metadata::CargoMetadata;
 use crate::config::Config;
@@ -37,7 +37,7 @@ impl Producer for Rust {
     fn entry_points(
         root: &Root,
         manifest: Option<&str>,
-        _: &[(&str, &str)],
+        _: &[ScannedFile<'_>],
         resolver: Option<&Resolver>,
     ) -> Option<EntryPoints> {
         let mut found = EntryPoints::default();

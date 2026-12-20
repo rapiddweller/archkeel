@@ -12,6 +12,7 @@ use archkeel_facts::data::file_sizes::FileSizeInventory;
 use archkeel_facts::envelope::Profile;
 use archkeel_facts::request::Request;
 
+use crate::producers::ScannedFile;
 use crate::repository::{Over, Root};
 use crate::{file_sizes, implicit_scope};
 
@@ -62,8 +63,11 @@ impl Scanned {
     /// The entry points that the manifests and the files of the scan prove (#2040); `None` when no
     /// reader exists for the language of the scan.
     pub fn entry_points(&self) -> Option<EntryPoints> {
-        let files: Vec<(&str, &str)> = (self.reply.facts().files.iter())
-            .map(|file| (file.module.as_str(), file.rel_path.as_str()))
+        let files: Vec<ScannedFile<'_>> = (self.reply.facts().files.iter())
+            .map(|file| ScannedFile {
+                module: file.module.as_str(),
+                path: file.rel_path.as_str(),
+            })
             .collect();
         crate::producers::entry_points(
             self.profile,
