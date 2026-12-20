@@ -28,6 +28,10 @@ Classify the work first.
 - **C. Semantic completeness.** The goal is to remove every unresolved reference or to copy compiler
   work by heuristics. Stop and challenge.
 
+A new capability needs a consumer that exists today, a measured cost and a stage
+([AD-4454](docs/architecture/decisions/ad-4454-budget-evidence-collection-by-consumer-and-cost.md), B).
+Compiler and semantic analysis run only on request. Syntax inventory is the default (AD-4454, C).
+
 **Hydra stop rule.** After two failed approaches on one edge case, stop. Restate the requirement,
 name the decision that benefits, evaluate established tools, and decide if an explicit limit is
 acceptable. Record the limit. Sunk cost is never a reason to continue.

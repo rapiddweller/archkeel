@@ -4,6 +4,7 @@
 [AD-4107](ad-4107-govern-structural-boundaries.md). Supersedes the analyzer-extension gate wording
 (the "Cost boundary" paragraph of AD-4107, and the matching steps in `AGENTS.md` and `CONTRIBUTING.md`)
 where that wording requires a binding rule before collector work.
+Amended by [AD-4454](ad-4454-budget-evidence-collection-by-consumer-and-cost.md).
 
 **Decision.** The contract defines what we govern. It does not define the limits of what we can observe.
 
