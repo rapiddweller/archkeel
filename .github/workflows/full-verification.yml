@@ -38,27 +38,9 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Install Node
-        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
-        with:
-          node-version: "22"
-
-      - name: Install uv and Python
-        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
-        with:
-          enable-cache: true
-          python-version: "3.11.12"
-          version: "0.12.13"
-
-      - name: Install supported runtimes
-        run: uv python install 3.11.12 3.12.10
-
-      - name: Install locked dependencies
-        run: uv sync --locked
-
-      # AD-1047: the system check reads compiler facts and needs rustc-dev and llvm-tools.
-      - name: Install the pinned Rust toolchain once, before any parallel step
-        run: make type-reach-setup
+      - name: Set up toolchain
+        uses: ./.github/actions/setup
+        with: { node: "true", python-set: "gate", rust: "true", rust-compiler: "true" }
 
       # AD-1380: the one system run reads src/engine/ with compiler facts. This job only reads the work
       # that main saved (AD-1350); without it the run starts cold and meets the 600 s limit of the core.
@@ -90,6 +72,10 @@ jobs:
           if-no-files-found: warn
           retention-days: 1
 
+      - name: Failure footer
+        if: failure()
+        run: "printf 'FAIL: full-suite-and-reports\\nReproduce: make ci-core-check self-check SKIP_TESTS=1\\n'"
+
   tests:
     name: "Tests: ${{ matrix.area }}"
     runs-on: ubuntu-24.04
@@ -115,37 +101,26 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Install Node
-        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+      - name: Compute area flags
+        id: flags
+        env: { AREA: "${{ matrix.area }}" }
+        run: |
+          extra=""; rust_compiler="false"
+          case "$AREA" in
+            "CLI and core"|"reports") extra="mcp"; rust_compiler="true" ;;
+            "core scans"|"collectors"|"native collector evidence") rust_compiler="true" ;;
+          esac
+          printf 'extra=%s\nrust_compiler=%s\n' "$extra" "$rust_compiler" >> "$GITHUB_OUTPUT"
+
+      - name: Set up toolchain
+        uses: ./.github/actions/setup
         with:
-          node-version: "22"
-
-      - name: Install the Dart SDK for the oracle tests
-        uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
-        with:
-          sdk: "3.12.2"
-
-      - name: Install uv and Python
-        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
-        with:
-          enable-cache: true
-          python-version: "3.11.12"
-          version: "0.12.13"
-
-      - name: Install supported runtimes
-        run: uv python install 3.11.12 3.12.10 3.13.15 3.14.7
-
-      - name: Install locked dependencies
-        run: uv sync --locked ${{ (matrix.area == 'CLI and core' || matrix.area == 'reports') && '--extra mcp' || '' }}
-
-      - name: Install the pinned Rust toolchain once, before any parallel step
-        working-directory: src/engine
-        run: rustup toolchain install
-
-      # AD-1047: these tests read compiler facts and need rustc-dev and llvm-tools.
-      - name: Install the compiler type-reach components
-        if: matrix.area == 'CLI and core' || matrix.area == 'core scans' || matrix.area == 'collectors' || matrix.area == 'native collector evidence' || matrix.area == 'reports'
-        run: make type-reach-setup
+          node: "true"
+          dart: "true"
+          python-set: "all"
+          python-extra: ${{ steps.flags.outputs.extra }}
+          rust: "true"
+          rust-compiler: ${{ steps.flags.outputs.rust_compiler }}
 
       - name: Show the runner CPU
         run: lscpu | grep -E '^(Model name|CPU\(s\)):'
@@ -193,43 +168,35 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
+      - name: Failure footer
+        if: failure()
+        env: { AREA: "${{ matrix.area }}" }
+        run: "printf 'FAIL: full-test %s\\nReproduce: make full-test AREA=\"%s\"\\n' \"$AREA\" \"$AREA\""
+
   shell-compat:
     name: "Linux: shell and package on Python 3.12"
     runs-on: ubuntu-24.04
     # A hang guard, not a budget (AD-341): about twice the slowest measured job. A slow job never fails a PR.
     timeout-minutes: 40
     # Python 3.11 is covered by the full Linux suite; repeat the shell tests on 3.12 only.
-    env:
-      UV_PYTHON: "3.12.10"
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Install uv and Python
-        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
-        with:
-          python-version: "3.12.10"
-          version: "0.12.13"
-
-      - name: Install Node
-        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
-        with:
-          node-version: "22"
+      - name: Set up toolchain
+        id: setup
+        uses: ./.github/actions/setup
+        with: { node: "true", python-set: "all", uv-sync: "false", rust: "true", rust-compiler: "true" }
 
       - name: Install locked package
-        run: uv sync --locked --python 3.12.10
-
-      - name: Install the pinned Rust toolchain once, before any parallel step
-        working-directory: src/engine
-        run: rustup toolchain install
-
-      - name: Install the compiler type-reach components
-        run: make type-reach-setup
+        env: { PY312: "${{ steps.setup.outputs.python-312 }}" }
+        run: uv sync --locked --python "$PY312"
 
       - name: Verify the shell of the core on this Python
         shell: bash
+        env: { UV_PYTHON: "${{ steps.setup.outputs.python-312 }}" }
         run: make shell-compat TEST_WORKERS=4 SHELL=bash
 
       - name: Build the Studio assets
@@ -237,20 +204,23 @@ jobs:
 
       - name: Verify package build and installed CLI
         shell: bash
+        env: { UV_PYTHON: "${{ steps.setup.outputs.python-312 }}" }
         run: make sdist smoke SHELL=bash
 
       # #1756, #1757: the classifiers name 3.13 and 3.14, so the installed CLI runs on them too.
       - name: Verify the installed CLI on Python 3.13
         shell: bash
-        env:
-          UV_PYTHON: "3.13.15"
-        run: uv python install 3.13.15 && make smoke SHELL=bash
+        env: { UV_PYTHON: "${{ steps.setup.outputs.python-313 }}" }
+        run: make smoke SHELL=bash
 
       - name: Verify the installed CLI on Python 3.14
         shell: bash
-        env:
-          UV_PYTHON: "3.14.7"
-        run: uv python install 3.14.7 && make smoke SHELL=bash
+        env: { UV_PYTHON: "${{ steps.setup.outputs.python-314 }}" }
+        run: make smoke SHELL=bash
+
+      - name: Failure footer
+        if: failure()
+        run: "printf 'FAIL: shell-compat\\nReproduce: make shell-compat && make sdist smoke\\n'"
 
   # #2923: macos-15-intel is non-blocking on scheduled/manual Full runs until 5.0 is stable
   # (candidate fix cross-compile on arm64); release.yml calls Full with default false so releases stay strict.
