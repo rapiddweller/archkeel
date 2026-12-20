@@ -174,7 +174,7 @@ def test_conditional_aggregate_does_not_hide_an_unaccepted_rule(evidence, status
     assert check(evidence)
 
 
-@pytest.mark.parametrize("case", ["absent", "repeated", "foreign", "no_config"])
+@pytest.mark.parametrize("case", ["absent", "repeated", "foreign"])
 def test_a_missing_repeated_or_foreign_part_is_refused(evidence, case):
     root, wheel, result = evidence
     coverage = result["frame"]["coverage"]
@@ -184,14 +184,31 @@ def test_a_missing_repeated_or_foreign_part_is_refused(evidence, case):
         coverage.append(dict(coverage[0], part="two"))
     elif case == "foreign":
         coverage.append(dict(coverage[0], part="three"))
-    else:
-        (root / "two" / "archkeel.toml").unlink()
-    expected = (
-        "the reported parts differ from the parts of the checkout"
-        if case == "no_config"
-        else "the core coverage does not include each requested scan unit once"
-    )
+    expected = "the core coverage does not include each requested scan unit once"
     assert release_system.check(result, root, wheel, "a" * 40) == [expected]
+
+
+def test_three_reported_parts_are_accepted(evidence):
+    root, wheel, result = evidence
+    frame = result["frame"]
+    frame["coverage"].append(dict(frame["coverage"][0], part="three", roots=["three"]))
+    frame["verification"]["coverage"].append(dict(part="three", states=None))
+    parts = frame["self_test"]["parts"]
+    request = dict(
+        parts[0]["collect"]["request"],
+        scope=dict(parts[0]["collect"]["request"]["scope"], roots=["three"]),
+    )
+    parts.append(dict(parts[0], part="three", collect=dict(parts[0]["collect"], request=request)))
+    assert release_system.check(result, root, wheel, "a" * 40) == []
+
+
+def test_an_empty_coverage_is_refused(evidence):
+    root, wheel, result = evidence
+    result["frame"]["coverage"] = []
+    result["frame"]["self_test"]["parts"] = []
+    assert release_system.check(result, root, wheel, "a" * 40) == [
+        "the core coverage does not include each requested scan unit once"
+    ]
 
 
 def test_a_real_dirty_checkout_is_refused(evidence):
@@ -350,10 +367,6 @@ def test_candidate_run_keeps_the_frame_and_uses_an_isolated_install(
 
     def run(command, **kwargs):
         commands.append((command, kwargs))
-        if command[:2] == ["git", "ls-files"]:
-            return subprocess.CompletedProcess(
-                command, 0, stdout="one/archkeel.toml\0two/archkeel.toml\0"
-            )
         if command[0] == "git":
             return subprocess.CompletedProcess(command, 0, stdout="a" * 40)
         if command[0] == "rustup":
