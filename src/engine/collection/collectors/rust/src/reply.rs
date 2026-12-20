@@ -67,6 +67,7 @@ pub(crate) struct Collected {
     pub written_sites: Option<archkeel_facts::door::WrittenSites>,
     pub navigation: Vec<archkeel_facts::envelope::SourceCallCandidate>,
     pub navigation_limitations: Vec<String>,
+    pub navigation_state: Option<archkeel_facts::envelope::CollectionState>,
 }
 
 impl Collected {
@@ -133,6 +134,7 @@ impl Collected {
             written_sites: _,
             navigation: _,
             navigation_limitations: _,
+            navigation_state: _,
         } = self;
         (
             head,
@@ -200,6 +202,7 @@ impl Builder {
             lock_premise,
             navigation,
             navigation_limitations,
+            navigation_state,
             ..
         } = self;
         files.sort_by(|a, b| a.rel_path.cmp(&b.rel_path));
@@ -237,6 +240,7 @@ impl Builder {
             written_sites: None,
             navigation,
             navigation_limitations,
+            navigation_state,
         }
     }
 }

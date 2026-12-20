@@ -25,6 +25,10 @@ fn unreadable_source_limits_navigation() {
     )
     .unwrap();
     let facts = index_after_walk(root, NO_SYSROOT, |_| {});
+    assert_eq!(
+        facts.navigation_state,
+        Some(archkeel_facts::envelope::CollectionState::Partial)
+    );
     assert!(facts
         .navigation_limitations
         .iter()
@@ -246,4 +250,142 @@ fn visit() {
     );
     let base = crate::collect::tests::run(&files, false);
     assert!(!base.symbols.iter().any(|row| matches!(row.payload(), SymbolFact::Function(data) if data.qualified_name.contains(" as Work>.run") || data.qualified_name.contains(" as Other>.run"))));
+}
+
+#[test]
+fn answered_sites_measure_attempts_even_without_targets() {
+    use super::super::{query::Answer, Worked};
+    use crate::builder::Builder;
+    use archkeel_facts::envelope::CollectionState::{Complete, Partial};
+
+    let facts = index(
+        &[
+            ("crates/Cargo.toml", BASE),
+            ("crates/src/lib.rs", "fn demo() { first(); second(); }"),
+        ],
+        None,
+    );
+    assert_eq!(facts.navigation_state, None);
+    assert_eq!(facts.calls.len(), 2);
+    let mut builder = Builder::default();
+    builder.calls.extend(facts.calls);
+    for evidence in facts.evidence {
+        builder
+            .evidence
+            .insert(evidence.id.as_str().to_owned(), evidence);
+    }
+    let unresolved = |site| Answer {
+        site,
+        local: Vec::new(),
+        outside: 0,
+    };
+    let (sites, expected) = builder.written_call_index();
+    assert_eq!((sites.len(), expected), (2, 2));
+    let worked = |answers| {
+        Ok(Worked {
+            library: true,
+            answers,
+        })
+    };
+    let all = sites.keys().cloned().map(unresolved).collect();
+    assert_eq!(builder.measure_navigation(worked(all)), Complete);
+    assert!(builder.navigation.is_empty());
+    let first = sites.keys().next().unwrap();
+    let repeated = vec![unresolved(first.clone()), unresolved(first.clone())];
+    assert_eq!(builder.measure_navigation(worked(repeated)), Partial);
+    assert!(builder
+        .navigation_limitations
+        .iter()
+        .any(|why| why.contains("did not examine 1")));
+}
+
+#[test]
+fn an_empty_inventory_requires_a_successful_analyzer() {
+    use super::super::Worked;
+    use crate::builder::Builder;
+    use archkeel_facts::envelope::CollectionState::{Complete, Partial};
+
+    let mut builder = Builder::default();
+    assert_eq!(
+        builder.measure_navigation(Ok(Worked {
+            library: true,
+            answers: Vec::new()
+        })),
+        Complete
+    );
+    assert_eq!(
+        builder.measure_navigation(Err("worker stopped".into())),
+        Partial
+    );
+}
+
+#[test]
+fn ambiguous_call_locations_and_repeated_answers_never_choose_a_target() {
+    use super::super::{query::Answer, Worked};
+    use crate::builder::Builder;
+    use archkeel_facts::envelope::CollectionState::{Complete, Partial};
+
+    let facts = index(
+        &[
+            ("crates/Cargo.toml", BASE),
+            (
+                "crates/src/lib.rs",
+                "fn target() {} fn demo() { target(); }",
+            ),
+        ],
+        None,
+    );
+    let mut builder = Builder::default();
+    builder.calls.extend(facts.calls);
+    builder.symbols.extend(facts.symbols);
+    for evidence in facts.evidence {
+        builder
+            .evidence
+            .insert(evidence.id.as_str().to_owned(), evidence);
+    }
+    let (sites, expected) = builder.written_call_index();
+    assert_eq!(expected, 1);
+    let site = sites.into_keys().next().unwrap();
+    let anchors = builder.definition_anchors();
+    let &(file, line, column, name) = anchors.keys().find(|key| key.3 == "target").unwrap();
+    let target = ((file.to_owned(), line, column), name.to_owned());
+    drop(anchors);
+    let answer = |linked| Answer {
+        site: site.clone(),
+        local: if linked {
+            vec![target.clone()]
+        } else {
+            Vec::new()
+        },
+        outside: 0,
+    };
+    let worked = |answers| {
+        Ok(Worked {
+            library: true,
+            answers,
+        })
+    };
+    assert_eq!(
+        builder.measure_navigation(worked(vec![answer(true)])),
+        Complete
+    );
+    assert_eq!(builder.navigation.len(), 1);
+    for first in [true, false] {
+        builder.navigation_limitations.clear();
+        let duplicate = vec![answer(first), answer(!first)];
+        assert_eq!(builder.measure_navigation(worked(duplicate)), Partial);
+        assert!(builder.navigation.is_empty());
+        assert!(builder.navigation_limitations[0].contains("multiple answers for 1"));
+    }
+    for count in [2, 3] {
+        builder.navigation_limitations.clear();
+        builder.calls.push(builder.calls[0].clone());
+        assert_eq!(
+            builder.measure_navigation(worked(vec![answer(true)])),
+            Partial
+        );
+        assert!(builder.navigation.is_empty());
+        assert!(builder.navigation_limitations[0]
+            .contains(&format!("cannot distinguish {count} written calls")));
+    }
 }

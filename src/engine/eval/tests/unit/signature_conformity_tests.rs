@@ -95,10 +95,10 @@ fn missing_or_mismatched_receiver_evidence_reports_receiver_not_measured() {
 }
 
 #[test]
-fn rust_unmeasured_signature_hold_uses_rust_wording_not_python() {
+fn missing_signatures_keep_the_source_language_even_without_a_comparison_dialect() {
     use archkeel_contract::testing::{node, tree};
     use archkeel_facts::envelope::Profile;
-    use archkeel_model::{Model, Producer, Settings};
+    use archkeel_model::{Producer, Settings};
     use serde_json::json;
 
     use crate::evidence_scope_tests::{base_reply, CONTRACT_PATH};
@@ -110,31 +110,41 @@ fn rust_unmeasured_signature_hold_uses_rust_wording_not_python() {
     provider["provides"] = json!([{"id": "api", "operations": [{"name": "charge", "binding": "native.provider:charge", "signature": {"parameters": [], "returns": "bool"}}]}]);
     let root_bytes = root.to_string().into_bytes();
     let built = tree(&[("", root), ("crates/provider", provider)]).expect("tree");
-    let files = [(
-        "FILE-lib",
-        "crates/provider/src/lib.rs",
-        "native.provider",
-        "native",
-    )];
-    let reply = base_reply(Profile::Rust, "crates", &files);
-    let ingested = archkeel_admission::ingest_typed(reply).expect("rust reply ingests");
-    let settings = Settings::new(
-        "native".to_owned(),
-        Profile::Rust.as_str().to_owned(),
-        Vec::new(),
-    )
-    .with_roots(vec!["crates".to_owned()])
-    .with_producer(Producer::Trusted)
-    .with_contract_source(CONTRACT_PATH, &root_bytes);
-    let graph = crate::tests::derive_graph(&ingested, settings).expect("graph");
-    let model = Model::of_directories(built.comparison(), graph, None)
-        .map_err(|r| r.1)
-        .expect("model");
-    let checked = super::check(&model.contract().rules()[0], &model);
-    assert_eq!(checked.holds.len(), 1);
-    let text = checked.holds[0].to_string();
-    assert!(text.contains("Rust signature text not compared"), "{text}");
-    assert!(!text.contains("Python"), "{text}");
+    for (profile, file, name, dialect) in [
+        (Profile::Rust, "lib.rs", "Rust", Some(super::Language::Rust)),
+        (Profile::Dart, "lib.dart", "Dart", None),
+        (Profile::Java, "Lib.java", "Java", None),
+        (Profile::Kotlin, "Lib.kt", "Kotlin", None),
+    ] {
+        let path = format!("crates/provider/src/{file}");
+        let files = [("FILE-lib", path.as_str(), "native.provider", "native")];
+        let reply = base_reply(profile, "crates", &files);
+        let ingested = archkeel_admission::ingest_typed(reply).expect("reply ingests");
+        let settings = Settings::new("native".to_owned(), profile.as_str().to_owned(), Vec::new())
+            .with_roots(vec!["crates".to_owned()])
+            .with_producer(Producer::Trusted)
+            .with_contract_source(CONTRACT_PATH, &root_bytes);
+        let model =
+            crate::tests::derive_model(built.comparison(), &ingested, settings).expect("model");
+        let names = super::Names::of(&model);
+        let binding = model.declared_signatures()[0].binding.as_deref();
+        assert_eq!(
+            super::binding_language(&model, binding, &names).map(|d| d.language),
+            dialect
+        );
+        let checked = super::check(&model.contract().rules()[0], &model);
+        assert_eq!(checked.holds.len(), 1);
+        assert_eq!(
+            archkeel_model::gap_kind(&checked.holds[0]),
+            GapKind::SignatureUnmeasured
+        );
+        let text = checked.holds[0].to_string();
+        assert!(
+            text.contains(&format!("{name} signature text not compared")),
+            "{text}"
+        );
+        assert!(!text.contains("Python"), "{text}");
+    }
 }
 
 #[test]

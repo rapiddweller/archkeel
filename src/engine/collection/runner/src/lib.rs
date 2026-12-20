@@ -283,14 +283,8 @@ impl LanguagePrepared {
         // System Discovery starts from the same part configuration as verification.
         self.config.contract = None;
         self.config.exclude_test_sources = false;
-        self.producer.code_index();
         let mut ask = request(self.request.request.source.clone(), &self.config);
-        match &mut ask.resolver {
-            Resolver::Rust(settings) => settings.code_index = true,
-            Resolver::TypeScript(settings) => settings.test_sources = Some(sources),
-            Resolver::Python(settings) => settings.code_index = true,
-            Resolver::Dart(_) | Resolver::Java(_) | Resolver::Kotlin(_) => {}
-        }
+        self.producer.code_index(&mut ask.resolver, sources);
         self.request = Prepared::new(ask);
         Ok(())
     }
@@ -349,38 +343,24 @@ impl LanguagePrepared {
             CollectorFailure::Project(reason) if automatic => Refusal::project(reason),
             other => refused("collector", other.to_string()),
         };
-        let mut cargo = cargo_metadata::CargoMetadata::new();
-        let producer = producer.prepare(&root, &config, &mut cargo);
+        let mut request = request;
+        let producer = producer.prepare(&root, &config, &mut request.request);
         let producer_prepared = PhaseClock::elapsed(clock, producer_start);
         let prepared = prepared + producer_prepared;
-        let mut request = request;
-        producer.attach_cargo(&mut request.request);
         let receipt = request.request.clone();
         let profile = config.profile;
-        let code_index = matches!(&receipt.resolver, archkeel_facts::request::Resolver::Rust(settings)
-            if settings.code_index);
         let (reply, collected, mut validated) = request.collect(
             clock,
             move |request| {
                 producer
-                    .language(profile, request, explorer)
+                    .collect(profile, request, explorer)
                     .map_err(failure)
             },
-            |facts| {
-                crate::producer::check_at(
-                    facts,
-                    Some((
-                        &receipt.source.root,
-                        config.exclude_test_sources,
-                        code_index,
-                    )),
-                )
-            },
+            |facts| producer::check_live(facts, &receipt, config.exclude_test_sources),
         )?;
         if let Some(bind) = producer::registered(profile).bind {
             let started = clock.map(PhaseClock::now);
-            bind.verify(&root, reply.reply())
-                .map_err(|why| refused("collector", why))?;
+            bind.verify(&root, reply.reply())?;
             validated += PhaseClock::elapsed(clock, started);
         }
         Ok(Scanned {

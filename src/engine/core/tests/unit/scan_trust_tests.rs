@@ -195,7 +195,7 @@ fn check_linked_compiler_inventory(
             )
         })
         .collect();
-    let reply = archkeel_rust_collector::typed_reply(
+    let (reply, _) = archkeel_rust_collector::typed_reply(
         request,
         archkeel_rust_collector::provenance(),
         request.protocol_version,

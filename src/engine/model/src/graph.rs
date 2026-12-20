@@ -324,7 +324,7 @@ impl Graph {
     /// The language name of the collector that read the modules, as the collector states it
     /// (AD-494). The model compares no name and maps none.
     pub fn language(&self) -> &'static str {
-        self.observed.analysis.language
+        self.observed.analysis.language.as_str()
     }
 
     /// True only when Admission validated the output of a linked evidence producer.

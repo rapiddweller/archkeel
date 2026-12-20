@@ -12,7 +12,7 @@ mod worker;
 
 use std::collections::BTreeMap;
 
-use archkeel_facts::envelope::SourceCallCandidate;
+use archkeel_facts::envelope::{CollectionState, SourceCallCandidate};
 use archkeel_facts::nested::{NavigationBinding, NavigationTrust};
 use archkeel_facts::request::RustRequest;
 use archkeel_facts::{CallFact, CommonData};
@@ -92,28 +92,47 @@ impl Builder {
             Some(command) => worker::run(command, &plan),
             None => analyze(&plan),
         });
-        match worked {
-            Ok(worked) => {
-                if !worked.library {
-                    self.navigation_limitations.push(NO_LIBRARY.to_owned());
-                }
-                self.link(&worked.answers);
-            }
-            Err(cause) => self
-                .navigation_limitations
-                .push(format!("Rust navigation failed: {cause}")),
-        }
+        self.navigation_state = Some(self.measure_navigation(worked));
     }
 
-    fn link(&mut self, answers: &[query::Answer]) {
-        let mut calls = self.written_call_index();
+    fn measure_navigation(&mut self, worked: Result<Worked, String>) -> CollectionState {
+        let mut worked = match worked {
+            Ok(worked) => worked,
+            Err(cause) => {
+                self.navigation_limitations
+                    .push(format!("Rust navigation failed: {cause}"));
+                return CollectionState::Partial;
+            }
+        };
+        if !worked.library {
+            self.navigation_limitations.push(NO_LIBRARY.to_owned());
+        }
+        let (mut calls, expected) = self.written_call_index();
+        // Keep collisions poisoned through the entire indexing pass, including a third record.
+        calls.retain(|_, row| row.is_some());
+        let indexed = calls.len();
+        if indexed < expected {
+            self.navigation_limitations.push(format!(
+                "{PRODUCER} cannot distinguish {} written calls without unique locations",
+                expected - indexed
+            ));
+        }
         let anchors = self.definition_anchors();
         let mut candidates = Vec::new();
         let mut outcomes = Vec::new();
-        for answer in answers {
-            let Some(row) = calls.remove(&answer.site) else {
+        // Process a site only after all of its answers are known.
+        worked.answers.sort_unstable_by(|a, b| a.site.cmp(&b.site));
+        let mut examined = 0;
+        let mut repeated = 0;
+        for group in worked.answers.chunk_by(|a, b| a.site == b.site) {
+            let Some(Some(row)) = calls.remove(&group[0].site) else {
                 continue;
             };
+            let [answer] = group else {
+                repeated += 1;
+                continue;
+            };
+            examined += 1;
             let found: Vec<&Endpoint> = answer
                 .local
                 .iter()
@@ -134,6 +153,11 @@ impl Builder {
             }
         }
         drop(anchors);
+        if repeated > 0 {
+            self.navigation_limitations.push(format!(
+                "{PRODUCER} returned multiple answers for {repeated} written call sites"
+            ));
+        }
         if let Some((file, line, column)) = calls.keys().next() {
             self.navigation_limitations.push(format!(
                 "{PRODUCER} did not examine {} written call sites; first: {file}:{line}:{column}",
@@ -156,24 +180,38 @@ impl Builder {
             .sort_by(|a, b| (&a.call_id, &a.declaration_id).cmp(&(&b.call_id, &b.declaration_id)));
         candidates.dedup_by(|a, b| a.call_id == b.call_id && a.declaration_id == b.declaration_id);
         self.navigation = candidates;
+        // An unresolved answer still examines the site. Extra answers never cover a missing one.
+        if examined == expected && self.navigation_limitations.is_empty() {
+            CollectionState::Complete
+        } else {
+            CollectionState::Partial
+        }
     }
 
     /// The written call records without a compiler binding, by the place of their first evidence.
-    fn written_call_index(&self) -> BTreeMap<query::Place, usize> {
+    fn written_call_index(&self) -> (BTreeMap<query::Place, Option<usize>>, usize) {
+        let mut expected = 0;
         let mut index = BTreeMap::new();
         for (row, record) in self.calls.iter().enumerate() {
             let CallFact::Calls(data) = &record.data else {
                 continue;
             };
+            if data.compiler_target.is_some() {
+                continue;
+            }
+            expected += 1;
             let place = record
                 .evidence_ids
                 .first()
                 .and_then(|id| self.evidence.get(id.as_str()));
-            if let (None, Some(place)) = (&data.compiler_target, place) {
-                index.insert((place.file.clone(), place.line, place.column), row);
+            if let Some(place) = place {
+                index
+                    .entry((place.file.clone(), place.line, place.column))
+                    .and_modify(|entry| *entry = None)
+                    .or_insert(Some(row));
             }
         }
-        index
+        (index, expected)
     }
 
     fn candidate(&self, row: usize, target: &Endpoint) -> SourceCallCandidate {

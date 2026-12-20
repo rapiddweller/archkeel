@@ -6,16 +6,16 @@
 
 use crate::config::Config;
 use crate::entry_points::Reader;
-use crate::observations::{Observations, Production};
+use crate::observations::{no_navigation, ClaimFailure, Observations, Production};
 use crate::refusal::{refused, Refusal};
 use crate::repository::Root;
 use crate::rustc_facts_preparation::{RustInputs, RustPlan};
 
 use archkeel_facts::data::{RuntimeSite, RuntimeSiteKind};
 use archkeel_facts::envelope::CollectorFailure;
-use archkeel_facts::envelope::{CollectionState, Facts, Profile, Reply, ScopeStates};
+use archkeel_facts::envelope::{CollectionState, Facts, Profile, Reply};
 use archkeel_facts::page_load::PageLoadTarget;
-use archkeel_facts::protocol::reply_version;
+use archkeel_facts::protocol::{reply_version, Version};
 use archkeel_facts::request::{
     DartSettings, JavaSettings, KotlinSettings, PythonPhase, PythonSettings, Request, Resolver,
     RustSettings, TypeScriptSettings,
@@ -48,11 +48,12 @@ pub(crate) enum Bind {
 }
 
 impl Bind {
-    pub(crate) fn verify(self, root: &Root, reply: &Reply) -> Result<(), String> {
+    pub(crate) fn verify(self, root: &Root, reply: &Reply) -> Result<(), Refusal> {
         match self {
             Self::OrderedBytes => crate::python::bound(root, reply),
             Self::Listing => crate::input_binding::bound(root, reply),
         }
+        .map_err(|why| refused("collector", why))
     }
 }
 
@@ -62,8 +63,18 @@ enum Claims {
     Rust,
 }
 
+/// Manifest precedence within one directory, independent of profile catalog order.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Detector {
+    Cargo,
+    TsConfig,
+    Pubspec,
+    PythonPackage,
+}
+
 /// Replay checks claims but cannot bind a reply to a live checkout.
 pub(crate) struct Producer {
+    pub(crate) detector: Option<Detector>,
     pub(crate) entries: Option<Reader>,
     pub(crate) tests: Option<TestSources>,
     claims: Option<Claims>,
@@ -73,30 +84,35 @@ pub(crate) struct Producer {
 pub(crate) fn registered(profile: Profile) -> Producer {
     match profile {
         Profile::Python => Producer {
+            detector: Some(Detector::PythonPackage),
             entries: Some(Reader::Scripts),
             tests: Some(TestSources::Python),
             claims: Some(Claims::Python),
             bind: Some(Bind::OrderedBytes),
         },
         Profile::Dart => Producer {
+            detector: Some(Detector::Pubspec),
             entries: None,
             tests: None,
             claims: Some(Claims::Dart),
             bind: Some(Bind::Listing),
         },
         Profile::Java | Profile::Kotlin => Producer {
+            detector: None,
             entries: None,
             tests: None,
             claims: None,
             bind: Some(Bind::Listing),
         },
         Profile::Rust => Producer {
+            detector: Some(Detector::Cargo),
             entries: Some(Reader::CargoTargets),
             tests: None,
             claims: Some(Claims::Rust),
             bind: None,
         },
         Profile::TypeScript => Producer {
+            detector: Some(Detector::TsConfig),
             entries: Some(Reader::PackageManifests),
             tests: Some(TestSources::TypeScript),
             claims: None,
@@ -105,8 +121,13 @@ pub(crate) fn registered(profile: Profile) -> Producer {
     }
 }
 
-pub(crate) fn resolver(config: &Config) -> Resolver {
-    match config.profile {
+pub(crate) fn configure(config: &Config) -> (Version, Resolver) {
+    let version = match (config.profile, config.exclude_test_sources) {
+        (Profile::Python, _) => Version::V19,
+        (_, true) => Version::V18,
+        (_, false) => Version::V17,
+    };
+    let resolver = match config.profile {
         Profile::Python => Resolver::Python(PythonSettings {
             code_index: false,
             phase: PythonPhase::Imports,
@@ -133,7 +154,8 @@ pub(crate) fn resolver(config: &Config) -> Resolver {
                     },
                 ),
         }),
-    }
+    };
+    (version, resolver)
 }
 
 /// The test features of the linked collectors. A build with one cannot give an accepted reply.
@@ -183,8 +205,13 @@ impl TypeScript {
     }
 }
 
-pub(crate) struct Plan {
-    rust: Option<RustPlan>,
+/// Only the Rust inputs change type when preparation consumes the plan.
+pub(crate) type Plan = Inputs<RustPlan>;
+pub(crate) type Ready = Inputs<RustInputs>;
+
+#[derive(Default)]
+pub(crate) struct Inputs<R> {
+    rust: Option<R>,
     typescript: TypeScript,
     excluded: Vec<String>,
     pub(crate) manifest: Option<String>,
@@ -204,7 +231,13 @@ impl Plan {
         }
     }
 
-    pub(crate) fn code_index(&mut self) {
+    pub(crate) fn code_index(&mut self, resolver: &mut Resolver, sources: Vec<String>) {
+        match resolver {
+            Resolver::Rust(settings) => settings.code_index = true,
+            Resolver::TypeScript(settings) => settings.test_sources = Some(sources),
+            Resolver::Python(settings) => settings.code_index = true,
+            Resolver::Dart(_) | Resolver::Java(_) | Resolver::Kotlin(_) => {}
+        }
         if let Some(plan) = &mut self.rust {
             plan.code_index();
         }
@@ -220,16 +253,12 @@ impl Plan {
         self.excluded = excluded;
     }
 
-    pub(crate) fn prepare(
-        self,
-        root: &Root,
-        config: &Config,
-        cargo: &mut crate::cargo_metadata::CargoMetadata,
-    ) -> Ready {
+    pub(crate) fn prepare(self, root: &Root, config: &Config, request: &mut Request) -> Ready {
+        let rust = self
+            .rust
+            .map(|plan| plan.prepare(root, config, &self.excluded, request));
         Ready {
-            rust: self
-                .rust
-                .map(|plan| plan.prepare(root, config, &self.excluded, cargo)),
+            rust,
             typescript: self.typescript,
             excluded: self.excluded,
             manifest: self.manifest,
@@ -237,25 +266,8 @@ impl Plan {
     }
 }
 
-/// Inputs prepared by the selected producer, kept opaque to the scan orchestration.
-#[derive(Default)]
-pub(crate) struct Ready {
-    rust: Option<RustInputs>,
-    typescript: TypeScript,
-    excluded: Vec<String>,
-    pub(crate) manifest: Option<String>,
-}
-
 impl Ready {
-    pub(crate) fn attach_cargo(&self, request: &mut Request) {
-        if let (Some(rust), archkeel_facts::request::Resolver::Rust(settings)) =
-            (&self.rust, &mut request.resolver)
-        {
-            settings.cargo_metadata = rust.cargo_metadata.clone();
-        }
-    }
-
-    pub(crate) fn language(
+    pub(crate) fn collect(
         self,
         profile: Profile,
         request: Request,
@@ -263,25 +275,15 @@ impl Ready {
     ) -> Result<Reply, CollectorFailure> {
         let Observations {
             mut reply,
-            windows,
-            source_calls,
+            mut states,
         } = self.raw(profile, request, explorer)?;
         let facts = reply.collection_mut();
         let incomplete_windows = mark_ambiguity(facts);
-        let source = if facts.coverage.full_scope {
-            CollectionState::Complete
-        } else {
-            CollectionState::Partial
-        };
         let files_parsed = usize::try_from(facts.coverage.files_parsed).ok();
         let unread_source = files_parsed != Some(facts.coverage.selected_files.len())
             || facts.coverage.files_read != facts.coverage.files_parsed;
-        let windows = windows_state(windows, incomplete_windows, unread_source);
-        facts.coverage.scope_states = Some(ScopeStates {
-            source,
-            windows,
-            source_calls,
-        });
+        states.windows = windows_state(states.windows, incomplete_windows, unread_source);
+        facts.coverage.scope_states = Some(states);
         Ok(reply)
     }
 
@@ -290,14 +292,10 @@ impl Ready {
         let result = match profile {
             Profile::Python => self.python(request, explorer),
             Profile::Dart => self.dart(request, explorer),
-            Profile::Rust => self.rust(request, explorer),
+            Profile::Rust => self.rust.unwrap_or_default().collect(request, explorer),
             Profile::TypeScript => self.typescript(request, explorer),
-            Profile::Java => {
-                crate::syntax::Syntax::Java.collect(request.java()?, explorer, &self.excluded)
-            }
-            Profile::Kotlin => {
-                crate::syntax::Syntax::Kotlin.collect(request.kotlin()?, explorer, &self.excluded)
-            }
+            Profile::Java => crate::syntax::java(request, explorer, &self.excluded),
+            Profile::Kotlin => crate::syntax::kotlin(request, explorer, &self.excluded),
         }?;
         ensure_profile(profile, result.reply.facts.profile)?;
         Ok(result)
@@ -310,11 +308,11 @@ impl Ready {
             &self.excluded,
             self.manifest.as_deref(),
         )?;
-        Ok(Observations {
+        Ok(Observations::new(
             reply,
-            windows: Some(CollectionState::Complete),
-            source_calls: navigation,
-        })
+            CollectionState::Complete,
+            navigation,
+        ))
     }
 
     fn dart(self, request: Request, explorer: bool) -> Production {
@@ -325,24 +323,11 @@ impl Ready {
             version,
             explorer,
         )?;
-        Ok(Observations {
+        Ok(Observations::new(
             reply,
-            windows: Some(CollectionState::Complete),
-            source_calls: no_navigation(explorer),
-        })
-    }
-
-    fn rust(self, request: Request, explorer: bool) -> Production {
-        let version = reply_version(request.protocol_version);
-        let request = request.rust()?;
-        let analyzer = request.resolver.analyzer.is_some();
-        let (reply, windows) = self.rust.unwrap_or_default().collect(&request, version)?;
-        let navigation = rust_navigation(&reply, analyzer).unwrap_or(no_navigation(explorer));
-        Ok(Observations {
-            reply,
-            windows: Some(windows),
-            source_calls: navigation,
-        })
+            CollectionState::Complete,
+            no_navigation(explorer),
+        ))
     }
 
     fn typescript(self, request: Request, explorer: bool) -> Production {
@@ -361,11 +346,11 @@ impl Ready {
         } else {
             no_navigation(explorer)
         };
-        Ok(Observations {
+        Ok(Observations::new(
             reply,
-            windows: Some(CollectionState::Complete),
-            source_calls: navigation,
-        })
+            CollectionState::Complete,
+            navigation,
+        ))
     }
 }
 
@@ -378,45 +363,42 @@ fn ensure_profile(expected: Profile, actual: Profile) -> Result<(), CollectorFai
     Ok(())
 }
 
-fn no_navigation(explorer: bool) -> CollectionState {
-    if explorer {
-        CollectionState::Unsupported
-    } else {
-        CollectionState::NotRequested
-    }
-}
-
 fn windows_state(
-    producer_windows: Option<CollectionState>,
+    producer_windows: CollectionState,
     incomplete_windows: bool,
     unread_source: bool,
 ) -> CollectionState {
     match producer_windows {
-        Some(
-            state @ (CollectionState::NotRequested
-            | CollectionState::Unsupported
-            | CollectionState::Partial),
-        ) => state,
-        // Absence of positive completeness evidence must never claim Complete.
-        None => CollectionState::Partial,
-        Some(CollectionState::Complete) if incomplete_windows || unread_source => {
+        CollectionState::Complete if incomplete_windows || unread_source => {
             CollectionState::Partial
         }
-        Some(CollectionState::Complete) => CollectionState::Complete,
+        state => state,
     }
+}
+
+pub(crate) fn check_live(
+    facts: &Facts,
+    receipt: &Request,
+    exclude_tests: bool,
+) -> Result<(), ClaimFailure> {
+    let index = matches!(&receipt.resolver, Resolver::Rust(settings) if settings.code_index);
+    check_at(facts, Some((&receipt.source.root, exclude_tests, index)))
 }
 
 /// Run the checks that only the collector of the reply profile knows (AD-688).
 pub fn check(facts: &Facts) -> Result<(), String> {
-    check_at(facts, None)
+    check_at(facts, None).map_err(|why| why.to_string())
 }
 
-pub(crate) fn check_at(facts: &Facts, scanned: Option<(&str, bool, bool)>) -> Result<(), String> {
+pub(crate) fn check_at(
+    facts: &Facts,
+    scanned: Option<(&str, bool, bool)>,
+) -> Result<(), ClaimFailure> {
     if (facts.profile != Profile::Python
         && (!facts.http_get_routes.is_empty() || !facts.process_launches.is_empty()))
         || (facts.profile != Profile::TypeScript && !facts.http_gets.is_empty())
     {
-        return Err("unregistered connector facts".to_owned());
+        return Err(ClaimFailure::UnregisteredConnector);
     }
     if facts.profile != Profile::Rust
         && facts
@@ -426,7 +408,7 @@ pub(crate) fn check_at(facts: &Facts, scanned: Option<(&str, bool, bool)>) -> Re
             .flatten()
             .any(|row| row.payload().data().written_target.is_some())
     {
-        return Err("unregistered written call target".to_owned());
+        return Err(ClaimFailure::UnregisteredWrittenTarget);
     }
     match registered(facts.profile).claims {
         Some(Claims::Python) => archkeel_python_collector::check(facts),
@@ -434,16 +416,9 @@ pub(crate) fn check_at(facts: &Facts, scanned: Option<(&str, bool, bool)>) -> Re
         Some(Claims::Rust) => archkeel_rust_collector::check(facts, scanned),
         None => Ok(()),
     }
-}
-
-/// The state of a selected rust-analyzer navigation: it asked for every written call unless it
-/// names a limitation (AD-4412).
-fn rust_navigation(reply: &Reply, selected: bool) -> Option<CollectionState> {
-    let limited = !reply.facts.coverage.source_call_limitations.is_empty();
-    selected.then_some(if limited {
-        CollectionState::Partial
-    } else {
-        CollectionState::Complete
+    .map_err(|reason| ClaimFailure::Producer {
+        profile: facts.profile,
+        reason,
     })
 }
 

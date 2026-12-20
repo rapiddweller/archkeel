@@ -5,16 +5,16 @@
 //! Prepare compiler facts for a Rust scan.
 
 use crate::cargo_metadata::CargoMetadata;
+use crate::observations::{no_navigation, Observations, Production};
 use crate::refusal::{refused, Refusal};
 use crate::repository_root::Root;
 use crate::rustc_facts_analysis_cache::{read_index_receipts, VerificationCache};
 use crate::{rustc_facts, rustc_facts_cache, rustc_facts_members};
-use archkeel_facts::cargo::CargoMetadataState;
 use archkeel_facts::data::{RuntimeSite, RuntimeSiteKind};
-use archkeel_facts::envelope::{CollectionState, Reply};
+use archkeel_facts::envelope::CollectionState;
 use archkeel_facts::identity::sha256_hex;
-use archkeel_facts::protocol::Version;
-use archkeel_facts::request::RustRequest;
+use archkeel_facts::protocol::reply_version;
+use archkeel_facts::request::Request;
 use archkeel_facts::type_reach::{CompilerReceipts, Config, FactsRefusal, RefusalCause};
 use archkeel_rust_collector::WorkspaceMembers;
 use std::collections::BTreeMap;
@@ -86,7 +86,6 @@ pub(crate) struct RustInputs {
     receipts: Option<ScanReceipts>,
     members: Option<Result<WorkspaceMembers, String>>,
     single_workspace: bool,
-    pub(crate) cargo_metadata: CargoMetadataState,
 }
 
 /// Analysis scope and operator permission select compiler evidence (AD-4406).
@@ -116,11 +115,14 @@ impl RustPlan {
         root: &Root,
         config: &crate::config::Config,
         excluded: &[String],
-        metadata: &mut CargoMetadata,
+        request: &mut Request,
     ) -> RustInputs {
+        let metadata = &mut CargoMetadata::new();
         let roots = &config.roots;
         let exclude_tests = config.exclude_test_sources;
-        let cargo_metadata = metadata.snapshot_for_roots(root, roots, excluded);
+        if let archkeel_facts::request::Resolver::Rust(settings) = &mut request.resolver {
+            settings.cargo_metadata = metadata.snapshot_for_roots(root, roots, excluded);
+        }
         let receipts = if self.build {
             Some(
                 prepare_compiler_receipts(root, roots, exclude_tests, self.navigation, metadata)
@@ -154,17 +156,14 @@ impl RustPlan {
             receipts,
             members: Some(members),
             single_workspace,
-            cargo_metadata,
         }
     }
 }
 
 impl RustInputs {
-    pub(crate) fn collect(
-        mut self,
-        request: &RustRequest,
-        version: Version,
-    ) -> Result<(Reply, CollectionState), String> {
+    pub(crate) fn collect(mut self, request: Request, explorer: bool) -> Production {
+        let version = reply_version(request.protocol_version);
+        let request = request.rust()?;
         let verified_analysis = if let Some(receipts) = self
             .receipts
             .as_mut()
@@ -201,16 +200,21 @@ impl RustInputs {
                 members.test_features.clear();
             }
         }
-        let mut reply = archkeel_rust_collector::typed_reply(
-            request,
+        let (mut reply, navigation) = archkeel_rust_collector::typed_reply(
+            &request,
             archkeel_rust_collector::provenance(),
             version,
             check_receipts,
             self.members,
             &verified_analysis,
         )?;
+        let navigation = navigation.unwrap_or_else(|| no_navigation(explorer));
         let Some(facts) = facts else {
-            return Ok((reply, CollectionState::NotRequested));
+            return Ok(Observations::new(
+                reply,
+                CollectionState::NotRequested,
+                navigation,
+            ));
         };
         let collection = reply.collection_mut();
         let (mut calls, configured) = rustc_facts::read_indirect(
@@ -242,7 +246,7 @@ impl RustInputs {
             CollectionState::Partial
         };
         collection.indirect_calls = Some(calls);
-        Ok((reply, windows))
+        Ok(Observations::new(reply, windows, navigation))
     }
 }
 

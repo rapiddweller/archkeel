@@ -196,7 +196,7 @@ fn module_rows(model: &Model) -> Vec<Module> {
                 language: model
                     .graph()
                     .analysis_of(module.name())
-                    .map(|analysis| analysis.language),
+                    .map(|analysis| analysis.language.as_str()),
             }
         })
         .collect();

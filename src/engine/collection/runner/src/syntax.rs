@@ -7,7 +7,7 @@
 mod sites;
 mod symbols;
 
-use crate::observations::{Observations, Production};
+use crate::observations::{no_navigation, Observations, Production};
 use archkeel_facts::envelope::validation::{InterfaceNeed, Registered};
 use archkeel_facts::envelope::{
     CollectionState, CollectorFailure, Input, LimitSupport, Profile, ProfileLimits, Provenance,
@@ -20,111 +20,116 @@ use archkeel_source::SourceTree;
 use archkeel_wire::stream::{Head, SectionSink, Tail};
 use std::path::Path;
 
-pub(super) enum Syntax {
-    Java,
-    Kotlin,
+pub(super) fn java(request: Request, explorer: bool, excluded: &[String]) -> Production {
+    collect(
+        request.java()?,
+        explorer,
+        excluded,
+        Profile::Java,
+        "java",
+        sites::java_declarations,
+    )
 }
 
-impl Syntax {
-    pub(super) fn collect<R>(
-        &self,
-        request: Request<R>,
-        explorer: bool,
-        excluded: &[String],
-    ) -> Production {
-        let source = request.source;
-        let scope = request.scope;
-        let version = request.protocol_version;
-        let (profile, extension) = match self {
-            Self::Java => (Profile::Java, "java"),
-            Self::Kotlin => (Profile::Kotlin, "kt"),
-        };
-        let mut tree = SourceTree::open_root(&source.root)?;
-        let mut inventory = symbols::Inventory::default();
-        let mut inputs = Vec::new();
-        for (path, module) in selected(&source.root, &scope, extension, excluded)? {
-            let bytes = tree
-                .read(&path)
-                .ok_or_else(|| format!("cannot read {path}"))?;
-            let text = std::str::from_utf8(&bytes)
-                .map_err(|_| CollectorFailure::Project(format!("invalid UTF-8 in {path}")))?;
-            let declarations = match self {
-                Self::Java => sites::java_declarations(text),
-                Self::Kotlin => sites::kotlin_declarations(text),
-            }?;
-            inventory.add(&path, &module, text, declarations)?;
-            inputs.push(Input {
-                digest: tree
-                    .input_digest(&path)
-                    .ok_or_else(|| format!("missing digest for {path}"))?
-                    .to_owned(),
-                path,
-                role: Role::Selected,
-            });
-        }
-        if inputs.is_empty() {
-            return Err(CollectorFailure::Project(format!(
-                "no .{extension} files in the requested roots"
-            )));
-        }
-        tree.measure_files(&mut inventory.files);
-        let sections = [SectionName::Symbols, SectionName::Unknowns];
-        let tail = Tail {
-            measures: None,
-            selected_files: inputs.iter().map(|i| i.path.clone()).collect(),
-            files_read: inputs.len(),
-            gaps: inventory.gaps,
-            evidence: inventory.evidence.into_values().collect(),
-        };
-        let head = Head {
-            provenance: Provenance::native(
-                profile,
-                (env!("ARCHKEEL_VERSION"), env!("ARCHKEEL_CODE_DIGEST")),
-                (
-                    env!("ARCHKEEL_RUSTC_VERSION"),
-                    env!("CARGO_PKG_RUST_VERSION"),
-                ),
-            ),
-            git_head: source.git_head,
-            dirty: serde_json::to_value(source.dirty).map_err(|e| e.to_string())?,
-            scope: scope.roots,
-            sections: sections.iter().copied().map(SectionName::as_str).collect(),
-            features: vec![],
-            constructs: vec![],
-            inputs,
-            source_digest: None,
-            files: inventory.files,
-            imports: vec![],
-            validation: Validation {
-                registered: vec![Registered::of(&sections, &[])],
-                interface: InterfaceNeed::Nothing,
-                standard_library: profile.as_str().to_owned(),
-            },
-        };
-        let mut reply = archkeel_wire::typed::assemble(reply_version(version), head, |writer| {
-            writer.write_typed_section::<SymbolFact>(|out| out.write_all(&inventory.symbols))?;
-            writer.write_typed_section::<GapFact>(|out| out.write_all(&tail.gaps))?;
-            Ok(tail)
-        })?;
-        reply.facts.profile_limits = Some(ProfileLimits {
-            dependency_symbols: LimitSupport::Unsupported,
-            interface_boundary: LimitSupport::Unsupported,
-            publication_surface: LimitSupport::Unsupported,
+pub(super) fn kotlin(request: Request, explorer: bool, excluded: &[String]) -> Production {
+    collect(
+        request.kotlin()?,
+        explorer,
+        excluded,
+        Profile::Kotlin,
+        "kt",
+        sites::kotlin_declarations,
+    )
+}
+
+fn collect<R>(
+    request: Request<R>,
+    explorer: bool,
+    excluded: &[String],
+    profile: Profile,
+    extension: &str,
+    parse: impl Fn(&str) -> Result<Vec<sites::Declaration>, String>,
+) -> Production {
+    let source = request.source;
+    let scope = request.scope;
+    let version = request.protocol_version;
+    let mut tree = SourceTree::open_root(&source.root)?;
+    let mut inventory = symbols::Inventory::default();
+    let mut inputs = Vec::new();
+    for (path, module) in selected(&source.root, &scope, extension, excluded)? {
+        let bytes = tree
+            .read(&path)
+            .ok_or_else(|| format!("cannot read {path}"))?;
+        let text = std::str::from_utf8(&bytes)
+            .map_err(|_| CollectorFailure::Project(format!("invalid UTF-8 in {path}")))?;
+        inventory.add(&path, &module, text, parse(text)?)?;
+        inputs.push(Input {
+            digest: tree
+                .input_digest(&path)
+                .ok_or_else(|| format!("missing digest for {path}"))?
+                .to_owned(),
+            path,
+            role: Role::Selected,
         });
-        reply.facts.scope_premise = Some(
+    }
+    if inputs.is_empty() {
+        return Err(CollectorFailure::Project(format!(
+            "no .{extension} files in the requested roots"
+        )));
+    }
+    tree.measure_files(&mut inventory.files);
+    let sections = [SectionName::Symbols, SectionName::Unknowns];
+    let tail = Tail {
+        measures: None,
+        selected_files: inputs.iter().map(|i| i.path.clone()).collect(),
+        files_read: inputs.len(),
+        gaps: inventory.gaps,
+        evidence: inventory.evidence.into_values().collect(),
+    };
+    let head = Head {
+        provenance: Provenance::native(
+            profile,
+            (env!("ARCHKEEL_VERSION"), env!("ARCHKEEL_CODE_DIGEST")),
+            (
+                env!("ARCHKEEL_RUSTC_VERSION"),
+                env!("CARGO_PKG_RUST_VERSION"),
+            ),
+        ),
+        git_head: source.git_head,
+        dirty: serde_json::to_value(source.dirty).map_err(|e| e.to_string())?,
+        scope: scope.roots,
+        sections: sections.iter().copied().map(SectionName::as_str).collect(),
+        features: vec![],
+        constructs: vec![],
+        inputs,
+        source_digest: None,
+        files: inventory.files,
+        imports: vec![],
+        validation: Validation {
+            registered: vec![Registered::of(&sections, &[])],
+            interface: InterfaceNeed::Nothing,
+            standard_library: profile.as_str().to_owned(),
+        },
+    };
+    let mut reply = archkeel_wire::typed::assemble(reply_version(version), head, |writer| {
+        writer.write_typed_section::<SymbolFact>(|out| out.write_all(&inventory.symbols))?;
+        writer.write_typed_section::<GapFact>(|out| out.write_all(&tail.gaps))?;
+        Ok(tail)
+    })?;
+    reply.facts.profile_limits = Some(ProfileLimits {
+        dependency_symbols: LimitSupport::Unsupported,
+        interface_boundary: LimitSupport::Unsupported,
+        publication_surface: LimitSupport::Unsupported,
+    });
+    reply.facts.scope_premise = Some(
         "File-based syntax inventory only. Imports, visibility and call targets are not resolved."
             .into(),
     );
-        Ok(Observations {
-            reply,
-            windows: Some(CollectionState::Unsupported),
-            source_calls: if explorer {
-                CollectionState::Unsupported
-            } else {
-                CollectionState::NotRequested
-            },
-        })
-    }
+    Ok(Observations::new(
+        reply,
+        CollectionState::Unsupported,
+        no_navigation(explorer),
+    ))
 }
 
 fn selected(

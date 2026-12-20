@@ -9,6 +9,7 @@ use archkeel_contract::{
     DeclaredConstant, DeclaredTypeKind, DeclaredTypeSpec, EntityKind, VisibilityKind,
 };
 use archkeel_facts::identity::{stable_id, Part};
+use archkeel_facts::language::Language as SourceLanguage;
 use archkeel_facts::reason::GapKind;
 use archkeel_model::{
     Cause, Graph, Hygiene, Model, Reason, SignatureRelation, SymbolEntity, Symbols,
@@ -120,16 +121,17 @@ pub(super) fn binding_language<'a>(
     names: &'a Names<'a>,
 ) -> Option<Dialect<'a>> {
     let language = match binding_analysis(model, binding)?.language {
-        "python" => Language::Python,
-        "rust" => Language::Rust,
-        "typescript" => Language::TypeScript,
+        SourceLanguage::Python => Language::Python,
+        SourceLanguage::Rust => Language::Rust,
+        SourceLanguage::TypeScript => Language::TypeScript,
+        // New inventory-only languages cannot opt into signature comparison by default.
         _ => return None,
     };
     Some(Dialect { language, names })
 }
 
 pub(super) fn unmeasured_prefix(model: &Model, binding: Option<&str>) -> String {
-    match binding_analysis(model, binding).map(|analysis| analysis.display_name) {
+    match binding_analysis(model, binding).map(|analysis| analysis.language.display_name()) {
         Some(name) => format!("{name} signature text not compared"),
         None => "Signature text not compared".to_owned(),
     }

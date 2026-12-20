@@ -49,7 +49,7 @@ fn code(root: &Path, receipts: Option<&CompilerReceipts>, metadata: &mut CargoMe
             cargo_metadata,
         },
     };
-    archkeel_rust_collector::typed_reply(
+    let (reply, navigation) = archkeel_rust_collector::typed_reply(
         &request,
         archkeel_rust_collector::provenance(),
         Version::V17,
@@ -57,8 +57,9 @@ fn code(root: &Path, receipts: Option<&CompilerReceipts>, metadata: &mut CargoMe
         Some(Ok(members)),
         &[],
     )
-    .unwrap()
-    .facts
+    .unwrap();
+    assert_eq!(navigation, None);
+    reply.facts
 }
 
 fn write_fixture(dir: &Path) {
