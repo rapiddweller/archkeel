@@ -12,7 +12,7 @@ use std::collections::{HashMap, HashSet};
 
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{
-    Expr, ExprCall, ExprContext, ExprName, Parameter, Stmt, StmtFunctionDef, TypeParam,
+    Expr, ExprCall, ExprContext, ExprLambda, ExprName, Parameter, Stmt, StmtFunctionDef, TypeParam,
 };
 use ruff_text_size::{Ranged, TextSize};
 
@@ -73,6 +73,14 @@ impl<'a> Visitor<'a> for Params {
     }
 }
 
+pub(super) enum Nested<'a> {
+    Function(&'a StmtFunctionDef),
+    Lambda(&'a ExprLambda),
+}
+
+pub(super) const DEAD_CALL: &str =
+    "the call is under a constant-false test or after a statement that leaves";
+
 /// The calls and the names that a function body reads, outside the defs, classes and lambdas
 /// inside it, in source order. A site is `dead` under a constant-false test or after a statement
 /// that leaves the block: Python never runs it, so the survey never states it as met (AD-520).
@@ -80,6 +88,7 @@ impl<'a> Visitor<'a> for Params {
 pub(in crate::survey) struct Uses<'a> {
     pub calls: Vec<(&'a ExprCall, bool)>,
     pub names: Vec<(&'a ExprName, bool)>,
+    pub(super) nested: Option<Vec<(Nested<'a>, bool)>>,
     callees: HashSet<usize>,
     dead: bool,
 }
@@ -90,9 +99,17 @@ impl<'a> Uses<'a> {
     }
 
     pub(super) fn in_body(body: &'a [Stmt]) -> Self {
-        let mut found = Uses::default();
+        let mut found = Self::default();
         found.visit_body(body);
         found
+    }
+
+    pub(super) fn for_code(dead: bool) -> Self {
+        Self {
+            nested: Some(Vec::new()),
+            dead,
+            ..Self::default()
+        }
     }
 
     /// Visit `body` as dead when `dead` is true.
@@ -143,7 +160,12 @@ impl<'a> Visitor<'a> for Uses<'a> {
 
     fn visit_stmt(&mut self, stmt: &'a Stmt) {
         match stmt {
-            Stmt::FunctionDef(_) | Stmt::ClassDef(_) => {}
+            Stmt::FunctionDef(node) => {
+                if let Some(children) = &mut self.nested {
+                    children.push((Nested::Function(node), self.dead));
+                }
+            }
+            Stmt::ClassDef(_) => {}
             Stmt::If(node) => {
                 self.visit_expr(&node.test);
                 self.within(never(&node.test), &node.body);
@@ -164,7 +186,12 @@ impl<'a> Visitor<'a> for Uses<'a> {
 
     fn visit_expr(&mut self, expr: &'a Expr) {
         match expr {
-            Expr::Lambda(_) => return,
+            Expr::Lambda(node) => {
+                if let Some(children) = &mut self.nested {
+                    children.push((Nested::Lambda(node), self.dead));
+                }
+                return;
+            }
             Expr::Call(call) => {
                 self.calls.push((call, self.dead));
                 if let Expr::Name(callee) = &*call.func {

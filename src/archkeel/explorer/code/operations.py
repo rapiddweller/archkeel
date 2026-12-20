@@ -19,11 +19,12 @@ from ..query.dispatch import query
 from ..records.locations import Row
 from ..records.pages import ANSWER_BYTES
 from ..records.rows import row_iter
-from ..snapshot.store import open_snapshot
+from ..snapshot.store import open_code_store
+from ..source.call_evidence import CallQuery, DefinitionQuery, read_calls, read_definitions
 from ..source.call_paths import inventory, paths
 from ..source.files import check_index_coverage, search_code
+from ..source.graph import GraphQuery, graph_schema, query_graph
 from ..source.impact_git import ImpactMode
-from .graph import graph_schema, query_graph
 from .impact import open_code_index
 
 _INBOUND = "in"
@@ -150,58 +151,23 @@ class _CodeTools:
         scope = SearchScope(scope)
 
         def search() -> Row:
-            path, checked_at = self.index.current(include_checked_at=True)
+            base_path, code_path, checked_at = self.index.current(include_checked_at=True)
             checked = {"freshness_checked_at": checked_at} if checked_at is not None else {}
-            with open_snapshot(path) as db:
-                if scope == SearchScope.CALLS:
-                    rows = db.execute(
-                        "SELECT id,json_extract(body,'$.expression') AS expression,kind,"
-                        "source AS caller,target AS callee,"
-                        "json_extract(body,'$.resolution') AS resolution,"
-                        "json_extract(body,'$.reason') AS reason,"
-                        "json_extract(body,'$.evidence[0].reference') AS reference,"
-                        "json_extract(body,'$.evidence[0].path') AS path,"
-                        "json_extract(body,'$.evidence[0].line') AS line,"
-                        "json_extract(body,'$.part') AS part FROM relation WHERE kind='call' "
-                        "AND instr(lower(expression),lower(?))>0 "
-                        "AND (?='' OR path=?) ORDER BY path,line,id LIMIT 1001",
-                        (text, file, file),
-                    ).fetchall()
-                else:
-                    clauses = ["json_type(body,'$.declaration_evidence')='array'"]
-                    params: list[object] = []
-                    if text:
-                        clauses.append("instr(lower(name),lower(?))>0")
-                        params.append(text)
-                    if file:
-                        clauses.append("json_extract(body,'$.declaration_evidence[0].path')=?")
-                        params.append(file)
-                    if scope == SearchScope.TESTS:
-                        clauses.append("json_extract(body,'$.is_test')=1")
-                    rows = db.execute(
-                        "SELECT id,name,kind,json_extract(body,'$.source') AS reference,"
-                        "json_extract(body,'$.is_test') AS is_test,"
-                        "json_extract(body,'$.part') AS part,"
-                        "json_extract(body,'$.declaration_evidence[0].path') AS path,"
-                        "json_extract(body,'$.declaration_evidence[0].line') AS line,"
-                        "coalesce(json_extract(body,'$.body_end_line'),"
-                        "json_extract(body,'$.declaration_evidence[0].end_line')) AS end_line "
-                        f"FROM element WHERE {' AND '.join(clauses)} "
-                        "ORDER BY json_extract(body,'$.declaration_evidence[0].path'),"
-                        "json_extract(body,'$.declaration_evidence[0].line'),id LIMIT 1001",
-                        params,
-                    ).fetchall()
-                items: list[Row] = [dict(row) for row in rows[:1000]]
-                for item in items:
-                    if item.get("is_test") is not None:
-                        item["is_test"] = bool(item["is_test"])
+            with open_code_store(base_path, code_path) as db:
+                result = (
+                    read_calls(db, CallQuery(text, file or None))
+                    if scope == SearchScope.CALLS
+                    else read_definitions(
+                        db,
+                        DefinitionQuery(text, file or None, tests_only=scope == SearchScope.TESTS),
+                    )
+                )
                 gaps: set[str] = set()
                 coverage = inventory(db, gaps)
                 return {
-                    "snapshot": path.stem,
+                    "snapshot": self.index.handle(base_path, code_path),
                     **checked,
-                    "items": items,
-                    "truncated": len(rows) > 1000,
+                    **result,
                     "coverage": coverage,
                     "gaps": sorted(gaps),
                 }
@@ -213,15 +179,17 @@ class _CodeTools:
     ) -> Row:
         """Read a hash-checked excerpt using a reference from code_search or call_paths."""
         with self._lock:
-            path, checked_at = self.index.current(include_checked_at=True)
-            if snapshot != path.stem:
+            base_path, code_path, checked_at = self.index.current(include_checked_at=True)
+            if snapshot != self.index.handle(base_path, code_path):
                 raise ValueError("code snapshot changed; search again")
             args: Row = {"reference": reference, "limit": limit}
             if start is not None:
                 args["start"] = start
             checked = {"freshness_checked_at": checked_at} if checked_at is not None else {}
             result = (
-                query(path, self.index.project.path, "source", args) | checked | {"untrusted": True}
+                query(base_path, self.index.project.path, "source", args, code_path=code_path)
+                | checked
+                | {"untrusted": True, "snapshot": snapshot}
             )
             if len(json.dumps(result).encode()) > ANSWER_BYTES:
                 raise ValueError("excerpt exceeds the MCP byte limit; reduce limit")
@@ -244,13 +212,13 @@ class _CodeTools:
         def trace() -> Row:
             if direction not in _DIRECTIONS or not symbol:
                 raise ValueError("use a definition ID and direction in or out")
-            path, checked_at = self.index.current(include_checked_at=True)
-            if snapshot != path.stem:
+            base_path, code_path, checked_at = self.index.current(include_checked_at=True)
+            if snapshot != self.index.handle(base_path, code_path):
                 raise ValueError("code snapshot changed; search again")
             checked = {"freshness_checked_at": checked_at} if checked_at is not None else {}
-            with open_snapshot(path) as db:
+            with open_code_store(base_path, code_path) as db:
                 return {
-                    "snapshot": path.stem,
+                    "snapshot": snapshot,
                     **checked,
                     **paths(db, symbol=symbol, inbound=direction == _INBOUND, depth=depth),
                 }
@@ -284,17 +252,15 @@ class _CodeTools:
             limit,
         )
 
-    def _live(self, operation: Callable[[sqlite3.Connection, str], Row], expected: str = "") -> Row:
-        path, checked_at = self.index.current(include_checked_at=True)
-        if expected and expected != path.stem:
-            raise ValueError("code snapshot changed; search again")
+    def _live(self, operation: Callable[[sqlite3.Connection], Row]) -> Row:
+        base_path, code_path, checked_at = self.index.current(include_checked_at=True)
         checked = {"freshness_checked_at": checked_at} if checked_at is not None else {}
-        with open_snapshot(path) as db:
-            result = operation(db, path.stem.split("-", 1)[0])
+        with open_code_store(base_path, code_path) as db:
+            result = operation(db)
             gaps: set[str] = set()
             coverage = inventory(db, gaps)
             return {
-                "snapshot": path.stem,
+                "snapshot": self.index.handle(base_path, code_path),
                 **checked,
                 "coverage": coverage,
                 "gaps": sorted(gaps),
@@ -312,7 +278,7 @@ class _CodeTools:
         return self._page(
             ("check_index_coverage", paths, scopes),
             lambda: self._live(
-                lambda db, _: check_index_coverage(
+                lambda db: check_index_coverage(
                     db, self.index.project.path, paths or [], scopes or []
                 )
             ),
@@ -333,7 +299,7 @@ class _CodeTools:
     ) -> Row:
         """Find text in local project files. Use code_search for indexed names and calls."""
 
-        def search(db: sqlite3.Connection, _: str) -> Row:
+        def search(db: sqlite3.Connection) -> Row:
             return search_code(
                 db,
                 self.index.project.path,
@@ -354,15 +320,19 @@ class _CodeTools:
 
     def get_graph_schema(self) -> Row:
         """List the supported read-only graph patterns, properties and evidence kinds."""
-        return graph_schema()
+        return {**graph_schema()}
 
     def query_graph(
-        self, query: str, parameters: Row | None = None, cursor: str = "", limit: int = 25
+        self,
+        query: str,
+        parameters: dict[str, str | int | float | bool | None] | None = None,
+        cursor: str = "",
+        limit: int = 25,
     ) -> Row:
         """Run a bounded read-only Cypher pattern."""
 
-        def read(db: sqlite3.Connection, _: str) -> Row:
-            return query_graph(db, query, parameters or {})
+        def read(db: sqlite3.Connection) -> Row:
+            return {**query_graph(db, GraphQuery(query, parameters or {}))}
 
         return self._page(
             ("query_graph", query, parameters), lambda: self._live(read), cursor, limit

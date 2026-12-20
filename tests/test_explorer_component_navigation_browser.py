@@ -3,16 +3,18 @@
 # SPDX-License-Identifier: MIT
 """The tree lists components. Modules, operations, data types and source are reachable from one."""
 
+import hashlib
+import json
+import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
 from explorer_support import browser
-from studio_dataset import READY
+from studio_dataset import READY, _new_studio_store
 
 from archkeel.explorer.http.server import _ExplorerServer
-from archkeel.explorer.query.dispatch import populate
-from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
+from archkeel.explorer.records.locations import location_reference
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
 
@@ -20,50 +22,52 @@ CODE = "def run(value):\n    return Result(value)\n\n\nclass Result:\n    pass\n
 
 
 def test_module_operation_data_type_and_source_are_reachable_from_a_component(
-    tmp_path: Path,
+    tmp_path: Path, native_schema: str
 ) -> None:
-    (tmp_path / "core").mkdir()
-    (tmp_path / "core/api.py").write_text(CODE)
-    topology = {
-        "version": 1,
-        "components": [
-            {"id": "core", "name": "Core", "parent": None, "public": ["pkg.core.api.run"]}
-        ],
-        "modules": [{"name": "pkg.core.api", "component": "core", "path": "core/api.py"}],
-        "edges": [],
-        "locations": {
-            "E1": {"path": "core/api.py", "line": 1},
-            "E2": {"path": "core/api.py", "line": 5},
-        },
-        "explorer": [
-            {
-                "language": "python",
-                "symbols": [
-                    {
-                        "id": "run",
-                        "module": "pkg.core.api",
-                        "kind": "function",
-                        "qualified_name": "pkg.core.api.run",
-                        "evidence_ids": ["E1"],
-                    },
-                    {
-                        "id": "Result",
-                        "module": "pkg.core.api",
-                        "kind": "class",
-                        "qualified_name": "pkg.core.api.Result",
-                        "evidence_ids": ["E2"],
-                    },
-                ],
-            }
-        ],
-    }
+    file = "core/api.py"
+    (tmp_path / file).parent.mkdir()
+    (tmp_path / file).write_text(CODE)
     snapshot = tmp_path / "navigation.sqlite"
-    publish_snapshot(
-        snapshot,
-        SnapshotIdentity("revision", "contract", "source"),
-        lambda db: populate(db, topology, tmp_path),
-        "UNKNOWN",
-    )
+    with sqlite3.connect(snapshot) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        db.execute(
+            "INSERT INTO source_file(file_id,path,digest) VALUES (1,?,?)",
+            (file, hashlib.sha256(CODE.encode()).hexdigest()),
+        )
+        db.executemany(
+            "INSERT INTO location(loc_id,ref_id,file_id,line) VALUES (?,?,1,?)",
+            [(key, location_reference(file, line), line) for key, line in ((1, 1), (2, 5))],
+        )
+        db.execute(
+            "INSERT INTO element(id,name,kind,parent,body) "
+            "VALUES ('component:core','Core','component','system',?)",
+            ('{"public":["pkg.core.api.run"]}',),
+        )
+        db.execute(
+            "INSERT INTO element(id,name,kind,parent,path,source_loc_id,body) "
+            "VALUES ('module:pkg.core.api','pkg.core.api','module','component:core',?,1,'{}')",
+            (file,),
+        )
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,source_loc_id,body) "
+            "VALUES (?,?,?,'module:pkg.core.api',?,?)",
+            [
+                (
+                    "definition:run",
+                    "pkg.core.api.run",
+                    "function",
+                    1,
+                    '{"module":"pkg.core.api","display_name":"run"}',
+                ),
+                (
+                    "definition:Result",
+                    "pkg.core.api.Result",
+                    "class",
+                    2,
+                    '{"module":"pkg.core.api","display_name":"Result"}',
+                ),
+            ],
+        )
     with _ExplorerServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)
         try:
@@ -116,40 +120,50 @@ def test_module_operation_data_type_and_source_are_reachable_from_a_component(
             running.result(timeout=5)
 
 
-def test_module_groups_symbols_and_opens_members_at_their_source(tmp_path: Path) -> None:
-    from studio_dataset import open_studio, publish, studio
+def test_module_groups_symbols_and_opens_members_at_their_source(
+    tmp_path: Path, native_schema: str
+) -> None:
+    from studio_dataset import open_studio, studio
 
-    (tmp_path / "api.ts").write_text("interface Port {\n  send(): void\n}\nconst LIMIT = 7\n")
-    symbols = [
-        {"id": "Port", "kind": "class", "class_kind": "protocol"},
-        {"id": "Port.send", "kind": "method", "lexical_parent_id": "Port"},
-        {"id": "LIMIT", "kind": "constant"},
-    ]
-    data = {
-        "version": 1,
-        "components": [{"id": "api", "name": "API", "parent": None}],
-        "modules": [{"name": "api", "component": "api", "path": "api.ts"}],
-        "edges": [],
-        "locations": {
-            name: {"path": "api.ts", "line": line}
-            for name, line in [("Port", 1), ("Port.send", 2), ("LIMIT", 4)]
-        },
-        "explorer": [
-            {
-                "language": "typescript",
-                "symbols": [
-                    dict(
-                        row,
-                        module="api",
-                        qualified_name=f"api.{row['id']}",
-                        evidence_ids=[row["id"]],
-                    )
-                    for row in symbols
-                ],
-            }
-        ],
-    }
-    with studio(tmp_path, publish(tmp_path, data)) as (page, url):
+    code = "interface Port {\n  send(): void\n}\nconst LIMIT = 7\n"
+    (tmp_path / "api.ts").write_text(code)
+    snapshot = tmp_path / "snapshot.sqlite"
+    with sqlite3.connect(snapshot) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        db.execute(
+            "INSERT INTO source_file(file_id,path,digest) VALUES (1,'api.ts',?)",
+            (hashlib.sha256(code.encode()).hexdigest(),),
+        )
+        db.executemany(
+            "INSERT INTO location(loc_id,ref_id,file_id,line) VALUES (?,?,1,?)",
+            [(line, location_reference("api.ts", line), line) for line in (1, 2, 4)],
+        )
+        db.execute(
+            "INSERT INTO element(id,name,kind,parent,body) "
+            "VALUES ('component:api','API','component','system','{}')"
+        )
+        db.execute(
+            "INSERT INTO element(id,name,kind,parent,path,language,body) "
+            "VALUES ('module:api','api','module','component:api','api.ts','typescript','{}')"
+        )
+        for name, kind, owner, line, details in [
+            ("Port", "class", "module:api", 1, {"class_kind": "protocol"}),
+            ("Port.send", "method", "definition:Port", 2, {"lexical_parent_id": "Port"}),
+            ("LIMIT", "constant", "module:api", 4, {}),
+        ]:
+            db.execute(
+                "INSERT INTO element(id,name,kind,parent,language,source_loc_id,body) "
+                "VALUES (?,?,?,?, 'typescript',?,?)",
+                (
+                    f"definition:{name}",
+                    f"api.{name}",
+                    kind,
+                    owner,
+                    line,
+                    json.dumps({"module": "api", "display_name": name.split(".")[-1], **details}),
+                ),
+            )
+    with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         for selector in (".ak-card-open", "[data-kind=module] .ak-wb-card-button"):
             page.wait(f"!!document.querySelector('{selector}')")
@@ -180,27 +194,37 @@ def test_module_groups_symbols_and_opens_members_at_their_source(tmp_path: Path)
         page.wait(f"!!{port}")
 
 
-def test_mixed_owner_separates_layers_and_files_and_restores_the_route(tmp_path: Path) -> None:
-    from studio_dataset import open_studio, publish, studio
+def test_mixed_owner_separates_layers_and_files_and_restores_the_route(
+    tmp_path: Path, native_schema: str
+) -> None:
+    from studio_dataset import open_studio, studio
 
-    data = {
-        "version": 1,
-        "components": [
-            {"id": "shell", "name": "Shell", "parent": None},
-            {"id": "api", "name": "API", "parent": "shell", "layer": "presentation"},
-        ],
-        "modules": [
-            {"name": "pkg.read", "component": "shell", "path": "pkg/read.py"},
-            {"name": "pkg.cli.run", "component": "shell", "path": "pkg/cli/run.py"},
-            {"name": "api", "component": "api", "path": "api.py"},
-        ],
-        "edges": [],
-    }
-    for module in data["modules"]:
-        path = tmp_path / module["path"]
+    modules = [
+        ("pkg.read", "shell", "pkg/read.py"),
+        ("pkg.cli.run", "shell", "pkg/cli/run.py"),
+        ("api", "api", "api.py"),
+    ]
+    for _, _, file in modules:
+        path = tmp_path / file
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("pass\n")
-    with studio(tmp_path, publish(tmp_path, data)) as (page, url):
+    snapshot = tmp_path / "snapshot.sqlite"
+    with sqlite3.connect(snapshot) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        db.execute(
+            "INSERT INTO element(id,name,kind,parent,body) "
+            "VALUES ('component:shell','Shell','component','system','{}')"
+        )
+        db.execute(
+            "INSERT INTO element(id,name,kind,parent,layer,body) "
+            "VALUES ('component:api','API','component','component:shell','presentation','{}')"
+        )
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,path,language,body) "
+            "VALUES (?,?,'module',?,?,'python','{}')",
+            [(f"module:{name}", name, f"component:{owner}", file) for name, owner, file in modules],
+        )
+    with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
 
         def click(selector: str) -> None:
@@ -228,22 +252,34 @@ def test_mixed_owner_separates_layers_and_files_and_restores_the_route(tmp_path:
         assert page.evaluate("document.querySelectorAll('[data-kind=module]').length") == 2
 
 
-def test_language_marks_follow_all_descendants_and_system_reads_in_one_row(tmp_path: Path) -> None:
-    from studio_dataset import open_studio, publish, studio
+def test_language_marks_follow_all_descendants_and_system_reads_in_one_row(
+    tmp_path: Path, native_schema: str
+) -> None:
+    from studio_dataset import open_studio, studio
 
     languages = {"core": "rust", "shell": "python", "ui": "typescript"}
-    components, modules = [], []
-    for owner, language in languages.items():
-        child = f"{owner}-child"
-        components.extend(
-            [
-                {"id": child, "name": "Child", "parent": owner},
-                {"id": owner, "name": owner, "parent": None},
-            ]
-        )
-        modules.append({"name": owner, "component": child, "language": language, "path": owner})
-    data = {"version": 1, "components": components, "modules": modules, "edges": []}
-    with studio(tmp_path, publish(tmp_path, data)) as (page, url):
+    snapshot = tmp_path / "snapshot.sqlite"
+    with sqlite3.connect(snapshot) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        for owner, language in languages.items():
+            db.execute(
+                "INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,'component','system',?)",
+                (
+                    f"component:{owner}",
+                    owner,
+                    json.dumps({"languages": [language], "language_unknown": False}),
+                ),
+            )
+            db.execute(
+                "INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,'component',?,'{}')",
+                (f"component:{owner}-child", "Child", f"component:{owner}"),
+            )
+            db.execute(
+                "INSERT INTO element(id,name,kind,parent,path,language,body) "
+                "VALUES (?,?,'module',?,?,?,'{}')",
+                (f"module:{owner}", owner, f"component:{owner}-child", owner, language),
+            )
+    with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         page.wait("document.querySelectorAll('.ak-wb-card').length === 3", timeout=10)
         for owner, language in languages.items():
@@ -264,9 +300,9 @@ def test_language_marks_follow_all_descendants_and_system_reads_in_one_row(tmp_p
 
 
 def test_relationship_without_a_drawable_target_shows_its_evidence(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, native_schema: str
 ) -> None:
-    from studio_dataset import open_studio, publish, studio, topology
+    from studio_dataset import layered_snapshot, open_studio, studio
 
     from archkeel.explorer.http import server as core_explorer_http
 
@@ -283,7 +319,7 @@ def test_relationship_without_a_drawable_target_shows_its_evidence(
         return response
 
     monkeypatch.setattr(core_explorer_http, "query", boundary)
-    snapshot = publish(tmp_path, topology(["Edge", "Core"], 1, part=False))
+    snapshot = layered_snapshot(tmp_path, native_schema, ["Edge", "Core"], 1, part=False)
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         page.facet("declared")
@@ -296,52 +332,69 @@ def test_relationship_without_a_drawable_target_shows_its_evidence(
         page.wait("document.querySelector('#selection-details h2') !== null", timeout=5)
 
 
-def test_component_uses_its_own_card_to_reach_files_and_declarations(tmp_path: Path) -> None:
-    from studio_dataset import open_studio, publish, studio
+def test_component_uses_its_own_card_to_reach_files_and_declarations(
+    tmp_path: Path, native_schema: str
+) -> None:
+    from studio_dataset import open_studio, studio
 
     code = "from enum import Enum\nclass Status(Enum):\n    OPEN = 1\nLIMIT = 3\n"
     (tmp_path / "order.py").write_text(code)
-    data = {
-        "version": 1,
-        "components": [
-            {"id": "shop", "name": "Shop", "parent": None},
-            {"id": "catalog", "name": "Catalog", "parent": "shop"},
-            {"id": "web", "name": "Web", "parent": None, "layer": "view"},
-        ],
-        "requires": [
-            {"source": "web", "target": "shop", "through": []},
-            {"source": "shop", "target": "catalog", "through": []},
-        ],
-        "modules": [{"name": "order", "component": "shop", "path": "order.py"}],
-        "edges": [],
-        "locations": {
-            "Status": {"path": "order.py", "line": 2},
-            "LIMIT": {"path": "order.py", "line": 4},
-        },
-        "explorer": [
-            {
-                "language": "python",
-                "symbols": [
-                    {
-                        "id": "Status",
-                        "module": "order",
-                        "qualified_name": "order.Status",
-                        "kind": "class",
-                        "class_kind": "enum",
-                        "evidence_ids": ["Status"],
-                    },
-                    {
-                        "id": "LIMIT",
-                        "module": "order",
-                        "qualified_name": "order.LIMIT",
-                        "kind": "constant",
-                        "evidence_ids": ["LIMIT"],
-                    },
-                ],
-            }
-        ],
-    }
-    with studio(tmp_path, publish(tmp_path, data)) as (page, url):
+    snapshot = tmp_path / "snapshot.sqlite"
+    with sqlite3.connect(snapshot) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        db.execute(
+            "INSERT INTO source_file(file_id,path,digest) VALUES (1,'order.py',?)",
+            (hashlib.sha256(code.encode()).hexdigest(),),
+        )
+        db.executemany(
+            "INSERT INTO location(loc_id,ref_id,file_id,line) VALUES (?,?,1,?)",
+            [(line, location_reference("order.py", line), line) for line in (2, 4)],
+        )
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,layer,body) VALUES (?,?,'component',?,?,'{}')",
+            [
+                ("component:shop", "Shop", "system", None),
+                ("component:catalog", "Catalog", "component:shop", None),
+                ("component:web", "Web", "system", "view"),
+            ],
+        )
+        db.execute(
+            "INSERT INTO element(id,name,kind,parent,path,language,body) "
+            "VALUES ('module:order','order','module','component:shop','order.py','python','{}')"
+        )
+        for name, kind, line, details in [
+            ("Status", "class", 2, {"class_kind": "enum"}),
+            ("LIMIT", "constant", 4, {}),
+        ]:
+            db.execute(
+                "INSERT INTO element(id,name,kind,parent,language,source_loc_id,body) "
+                "VALUES (?,?,?,'module:order','python',?,?)",
+                (
+                    f"definition:{name}",
+                    f"order.{name}",
+                    kind,
+                    line,
+                    json.dumps({"module": "order", "display_name": name, **details}),
+                ),
+            )
+        for seq, (source, target) in enumerate((("web", "shop"), ("shop", "catalog"))):
+            relation = f"req-{seq}"
+            db.execute(
+                "INSERT INTO relation(id,source,target,kind,resolution,body) "
+                "VALUES (?,?,?,'requires','declared',?)",
+                (
+                    relation,
+                    f"component:{source}",
+                    f"component:{target}",
+                    '{"origin":"declared","through":[]}',
+                ),
+            )
+            db.execute(
+                "INSERT INTO system_map_edge(seq,source,target,kind,resolution,count,"
+                "aggregate,relation_id,aggregate_id) VALUES (?,?,?,'requires','declared',1,0,?,'')",
+                (seq, f"component:{source}", f"component:{target}", relation),
+            )
+    with studio(tmp_path, snapshot) as (page, url):
         page.send(
             "Page.addScriptToEvaluateOnNewDocument",
             source="""{
@@ -357,13 +410,23 @@ def test_component_uses_its_own_card_to_reach_files_and_declarations(tmp_path: P
         owner = """document.querySelector('[data-id="component:shop"] .ak-card-open')"""
         page.wait(f"!!{owner}")
         page.evaluate(f"{owner}.click()")
-        page.wait("document.querySelectorAll('.react-flow__edge').length === 2", timeout=8)
+        # Both maps have the same edges. Only Shop shows Catalog as an openable child.
+        child = """document.querySelector('[data-id="component:catalog"] .ak-card-open')"""
+        page.wait(
+            f"{child} && {owner} && document.querySelectorAll('.react-flow__edge').length === 2",
+            timeout=8,
+        )
         assert page.evaluate(
-            "[...document.querySelectorAll('.react-flow__node')].map(n => n.dataset.id).sort()"
+            "[...document.querySelectorAll('.react-flow__node')]"
+            ".filter(n => n.querySelector('.ak-wb-card[data-kind=component]'))"
+            ".map(n => n.dataset.id).sort()"
         ) == ["component:catalog", "component:shop", "component:web"]
         page.evaluate(f"{owner}.click()")
+        files = "document.querySelector('.ak-levels button:last-child')"
+        page.wait(f"!!{files}", timeout=10)
+        page.evaluate(f"{files}.click()")
         module = "document.querySelector('[data-kind=module] .ak-wb-card-button')"
-        page.wait(f"!!{module}")
+        page.wait(f"!!{module}", timeout=10)
         assert "order.py" in page.evaluate(f"{module}.innerText")
         page.evaluate(f"{module}.click()")
         for kind, declaration in [("enum", "class Status(Enum):"), ("constant", "LIMIT = 3")]:

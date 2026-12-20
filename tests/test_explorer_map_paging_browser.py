@@ -3,16 +3,16 @@
 # SPDX-License-Identifier: MIT
 """Check scope paging and request order through the browser."""
 
+import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
 from explorer_support import browser
+from studio_dataset import _new_studio_store
 
 from archkeel.explorer.http.server import _ExplorerServer
 from archkeel.explorer.map import views as explorer_map
-from archkeel.explorer.query.dispatch import populate
-from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
 
@@ -20,6 +20,7 @@ pytestmark = pytest.mark.usefixtures("studio_assets")
 def test_map_waits_for_all_pages_and_retries_without_committing_stale_scopes(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    native_schema: str,
 ) -> None:
     projected = []
     project = explorer_map.map_project
@@ -30,18 +31,17 @@ def test_map_waits_for_all_pages_and_retries_without_committing_stale_scopes(
 
     monkeypatch.setattr(explorer_map, "map_project", count_projection)
     snapshot = tmp_path / "paged.sqlite"
-    topology = {
-        "version": 1,
-        "components": [{"id": name, "name": name, "parent": None} for name in ("A", "B")],
-        "modules": [{"name": name, "component": "A", "path": name + ".rs"} for name in ("a", "b")],
-        "edges": [],
-    }
-    publish_snapshot(
-        snapshot,
-        SnapshotIdentity("rev", "contract", "tree"),
-        lambda db: populate(db, topology, tmp_path),
-        "UNKNOWN",
-    )
+    with sqlite3.connect(snapshot) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=True)
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,'component','system','{}')",
+            [(f"component:{name}", name) for name in ("A", "B")],
+        )
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,path,body) "
+            "VALUES (?,?,'module','component:A',?,'{}')",
+            [(f"module:{name}", name, name + ".rs") for name in ("a", "b")],
+        )
     with _ExplorerServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)
         try:

@@ -239,4 +239,6 @@ def test_a_workspace_dependency_that_the_workspace_does_not_list_gives_a_gap(
 
     # The edge stays (the source is not known), and the crate has a named gap: never PASS.
     assert result["status"] != "PASS", claims(result)
-    assert any("has no entry in [workspace.dependencies]: base-crate" in c for c in claims(result))
+    assert any("base-crate" in c and "workspace.dependencies" in c for c in claims(result)), claims(
+        result
+    )

@@ -1,53 +1,67 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""The `unknowns` answer states the scan premise, and names a snapshot that has no frame."""
+"""The unknowns query distinguishes a missing premise from a missing verdict."""
 
-import json
+import shutil
 import sqlite3
+from collections.abc import Iterator
 from pathlib import Path
 
-from archkeel.explorer.verification.verdict import _scan_premise, read_unknowns
+import pytest
+from corpus_support import Case, materialized
+
+from archkeel.exchange.core_binding import ProjectRoot
+from archkeel.explorer.publish.current_store import current_store
+from archkeel.explorer.query.dispatch import query
 
 
-def _snapshot(*, frame: dict | None) -> sqlite3.Connection:
-    db = sqlite3.connect(":memory:")
-    db.execute(
-        "CREATE TABLE verdict(status TEXT,exit_code INT,rules_violated INT,unknown INT,"
-        "contract_digest TEXT)"
-    )
-    db.execute("INSERT INTO verdict VALUES ('PASS',0,0,0,NULL)")
-    db.execute("CREATE TABLE gap(id TEXT PRIMARY KEY,kind TEXT,body TEXT)")
-    db.execute(
-        "INSERT INTO gap VALUES ('G-1','collection_gap',?)",
-        (json.dumps({"scope": "scope", "rule": "R", "reason": "a gap", "where": "a.py:1"}),),
-    )
-    if frame is not None:
-        db.execute("CREATE TABLE frame(document TEXT)")
-        db.execute("INSERT INTO frame VALUES (?)", (json.dumps(frame),))
-    return db
+@pytest.fixture(scope="module")
+def verification(
+    tmp_path_factory: pytest.TempPathFactory, release_core: Path
+) -> Iterator[tuple[Path, Path]]:
+    source = 'import type { Thing } from "missing-package";\nexport const wrong: number = "text";\n'
+    case = Case("premise", "fixtures/H-typescript-checkout", files={"src/domain/broken.ts": source})
+    with materialized(case) as root:
+        store = current_store(
+            ProjectRoot.of(root, None),
+            release_core,
+            discovery=False,
+            cache=tmp_path_factory.mktemp("scope-premise"),
+        )
+        yield store.base_path, root
 
 
-def _ask(db: sqlite3.Connection) -> dict:
-    return read_unknowns(db, Path("."), {}, "snapshot", None)
-
-
-def test_the_unknowns_answer_carries_the_premise_of_the_frame() -> None:
-    answer = _ask(_snapshot(frame={"premise": "typescript_diagnostics: TS2322"}))
-    assert answer["scope_premise"]["text"] == "typescript_diagnostics: TS2322"
-    assert answer["scope_premise"]["frame"] is True
-    assert len(answer["items"]) == 1
-
-
-def test_the_unknowns_answer_of_a_snapshot_without_a_frame_still_answers_and_says_so() -> None:
-    answer = _ask(_snapshot(frame=None))
-    assert len(answer["items"]) == 1  # the recorded unknowns are still given
+def test_unknowns_carry_the_recorded_scan_premise(verification: tuple[Path, Path]) -> None:
+    snapshot, root = verification
+    answer = query(snapshot, root, "unknowns", {"kind": "source_resolution_gap"})
     premise = answer["scope_premise"]
-    assert premise["text"] == "" and premise["frame"] is False
-    # The same keys as with a frame: a consumer reads `text` in both cases.
-    assert premise.keys() == _ask(_snapshot(frame={"premise": "x"}))["scope_premise"].keys()
+    assert "typescript_diagnostics" in premise["text"] and "TS2322" in premise["text"]
+    assert premise["frame"] is True
+    [gap] = answer["items"]
+    assert "missing-package" in gap["reason"]["text"]
 
 
-def test_a_frame_without_a_premise_is_an_empty_premise_not_a_missing_frame() -> None:
-    assert _scan_premise(_snapshot(frame={})) == ""
-    assert _scan_premise(_snapshot(frame=None)) is None
+@pytest.mark.parametrize("premise", [None, ""])
+def test_a_verdict_without_premise_text_keeps_its_unknowns(
+    verification: tuple[Path, Path], tmp_path: Path, premise: str | None
+) -> None:
+    snapshot, root = verification
+    original = query(snapshot, root, "unknowns", {})
+    copy = shutil.copyfile(snapshot, tmp_path / snapshot.name)
+    with sqlite3.connect(copy) as db:
+        db.execute("UPDATE verification_summary SET premise=?", (premise,))
+    answer = query(copy, root, "unknowns", {})
+    assert answer["items"] == original["items"]
+    assert answer["scope_premise"] == original["scope_premise"] | {"text": ""}
+
+
+def test_gaps_alone_cannot_replace_the_verification_summary(
+    verification: tuple[Path, Path], tmp_path: Path
+) -> None:
+    snapshot, root = verification
+    copy = shutil.copyfile(snapshot, tmp_path / snapshot.name)
+    with sqlite3.connect(copy) as db:
+        db.execute("DELETE FROM verification_summary")
+    with pytest.raises(ValueError, match="no contract verdict"):
+        query(copy, root, "unknowns", {})

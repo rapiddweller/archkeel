@@ -61,16 +61,64 @@ impl Builder {
         });
     }
 
-    pub(super) fn closure_symbols<'a>(
+    fn body_symbol(
+        &mut self,
+        module: &Module,
+        name: &str,
+        qualified: &str,
+        site: &Site,
+        parent: Option<(&String, &FactId)>,
+        is_async: bool,
+    ) -> FactId {
+        let id = FactId::new(site_id(&module.module, qualified, site));
+        let header = Declared {
+            module: ModuleName::new(&module.module),
+            package: PackageName::new(module.package()),
+            name: name.to_owned(),
+            qualified_name: qualified.to_owned(),
+            parent: parent.map(|(holder, _)| holder.clone()),
+            lexical_parent_id: parent.map(|(_, id)| id.clone()),
+            unique: true,
+            visibility: visibility_detail(&Access::Private, name),
+        };
+        let mut data = CallableData::declared(header, None);
+        data.body_end_line = Some(site.end_line);
+        data.is_async = is_async.then_some(true);
+        let evidence = self.cite(&module.rel, site);
+        self.declaration(id.clone(), qualified, evidence, SymbolFact::Function(data));
+        id
+    }
+
+    pub(super) fn callable_bodies<'a>(
         &mut self,
         module: &Module,
         named: impl Iterator<Item = (&'a Definition, &'a str, &'a str)>,
     ) {
         let closures = &module.scan.calls.closures;
+        let mut parents = BTreeMap::new();
+        for body in &module.scan.calls.trait_bodies {
+            let crate::definitions::TraitBody {
+                scope,
+                name,
+                label,
+                site,
+                is_async,
+            } = body;
+            let scope = std::iter::once(module.module.as_str())
+                .chain(scope.iter().map(String::as_str))
+                .collect::<Vec<_>>()
+                .join(".");
+            let qualified = format!("{scope}.{label}.{name}");
+            let id = self.body_symbol(module, name, &qualified, site, None, *is_async);
+            self.body_callers.insert(id.clone());
+            parents
+                .entry((site.line, site.column, name.as_str()))
+                .and_modify(|entry| *entry = None)
+                .or_insert(Some((qualified, id)));
+        }
         if closures.is_empty() {
             return;
         }
-        let mut parents = BTreeMap::new();
         for (def, qualified, id) in named {
             if def.form == Form::Function {
                 parents
@@ -88,22 +136,17 @@ impl Builder {
             };
             let (name, site) = &closure.anchor;
             let qualified = format!("{holder}.{name}");
-            let id = FactId::new(site_id(&module.module, &qualified, site));
-            let header = Declared {
-                module: ModuleName::new(&module.module),
-                package: PackageName::new(module.package()),
-                name: name.clone(),
-                qualified_name: qualified.clone(),
-                parent: Some(holder.clone()),
-                lexical_parent_id: Some(lexical.clone()),
-                unique: true,
-                visibility: visibility_detail(&Access::Private, name),
-            };
-            let mut data = CallableData::declared(header, None);
-            data.body_end_line = Some(site.end_line);
-            data.is_async = closure.is_async.then_some(true);
-            let evidence = self.cite(&module.rel, site);
-            self.declaration(id.clone(), &qualified, evidence, SymbolFact::Function(data));
+            let id = self.body_symbol(
+                module,
+                name,
+                &qualified,
+                site,
+                Some((holder, lexical)),
+                closure.is_async,
+            );
+            if self.body_callers.contains(lexical) {
+                self.body_callers.insert(id.clone());
+            }
             parents.insert(
                 (site.line, site.column, name.as_str()),
                 Some((qualified, id)),

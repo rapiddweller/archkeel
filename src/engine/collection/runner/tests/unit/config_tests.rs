@@ -254,7 +254,6 @@ fn a_stated_root_is_a_folder_that_holds_the_file_and_changes_no_setting() {
 
 #[test]
 fn the_removed_type_reach_key_is_refused() {
-    // AD-3426: the contract derives the compiler need; the operator allows the build. No key asks for it.
     let rust = |extra: &str| parsed(&format!("{BASE}language = \"rust\"\n{extra}"));
     assert!(rust("").is_ok());
     for bad in [
@@ -269,6 +268,7 @@ fn the_removed_type_reach_key_is_refused() {
             "{message}"
         );
         assert!(message.contains("AD-3426"), "{message}");
+        assert!(message.contains("AD-4406"), "{message}");
     }
 }
 

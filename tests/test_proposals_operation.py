@@ -10,7 +10,6 @@ import copy
 import json
 import os
 import sqlite3
-import subprocess
 import tracemalloc
 from dataclasses import fields
 from pathlib import Path
@@ -19,11 +18,14 @@ from typing import Any, get_type_hints
 
 import jsonschema
 import pytest
+from corpus_support import commit_tree
 
 from archkeel.exchange.core_binding import ProjectRoot
+from archkeel.exchange.store_schema import CURRENT_STORE_FORMAT
 from archkeel.explorer.http import server as core_explorer_http
+from archkeel.explorer.publish.current_store import _call_check_identity
 from archkeel.explorer.query import proposals as explorer_proposals
-from archkeel.explorer.query.dispatch import populate, query
+from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.query.proposals import (
     SIDECAR,
     OpenGap,
@@ -31,8 +33,7 @@ from archkeel.explorer.query.proposals import (
     ProposedGrant,
     ProposedOperation,
 )
-from archkeel.explorer.snapshot.core_explorer_identity import fingerprint
-from archkeel.explorer.snapshot.store import SnapshotIdentity, open_snapshot, publish_snapshot
+from archkeel.explorer.snapshot.store import SnapshotIdentity, open_snapshot
 
 SCHEMA = json.loads(
     (Path(__file__).parents[1] / "schema" / "studio-proposals.schema.json").read_text("utf-8")
@@ -68,40 +69,41 @@ def _contract_changed() -> dict[str, Any]:
     return document
 
 
-def _snapshot(tmp_path: Path, *, declared: bool = False) -> Path:
-    topology = {
-        "version": 1,
-        "components": [{"id": "a", "name": "a", "parent": None}],
-        "modules": [],
-        "edges": [],
-    }
-
-    def build(db: sqlite3.Connection) -> None:
-        populate(db, topology, tmp_path)
-        if declared:
-            db.execute("CREATE TABLE declared_document(path TEXT PRIMARY KEY,body TEXT NOT NULL)")
-            db.execute("INSERT INTO declared_document VALUES ('.archkeel.json','{}')")
-            db.execute("CREATE TABLE declared_hold(body TEXT NOT NULL)")
-
-    path = tmp_path / "snapshot.sqlite3"
-    publish_snapshot(path, IDENTITY, build, "UNKNOWN")
-    return path
+@pytest.fixture
+def proposal_root(tmp_path: Path, native_schema: str) -> Path:
+    with sqlite3.connect(tmp_path / "snapshot.sqlite3") as db:
+        db.executescript(native_schema)
+        db.execute(
+            "INSERT INTO snapshot_meta(format_version,layer,artifact_kind,evidence_key,"
+            "decision_key,built_at_head,root,complete) VALUES (?,'base','verification',?,?,?,?,1)",
+            (
+                CURRENT_STORE_FORMAT,
+                IDENTITY.source,
+                IDENTITY.contract,
+                IDENTITY.revision,
+                str(tmp_path),
+            ),
+        )
+        db.execute("INSERT INTO declared_document VALUES ('.archkeel.json',NULL,'{}')")
+    return tmp_path
 
 
 def _ask(
-    tmp_path: Path, document: object | None, current: SnapshotIdentity | None = IDENTITY
+    proposal_root: Path, document: object | None, current: SnapshotIdentity | None = IDENTITY
 ) -> dict[str, Any]:
     if document is not None:
-        (tmp_path / SIDECAR).write_text(
+        (proposal_root / SIDECAR).write_text(
             document if isinstance(document, str) else json.dumps(document), encoding="utf-8"
         )
-    reply = query(_snapshot(tmp_path), tmp_path, "proposals", {}, current=current)
+    reply = query(
+        proposal_root / "snapshot.sqlite3", proposal_root, "proposals", {}, current=current
+    )
     VALIDATOR.validate(reply)
     return reply
 
 
-def test_a_sidecar_of_this_measurement_is_served_as_proposed(tmp_path: Path) -> None:
-    reply = _ask(tmp_path, _sidecar(), current=IDENTITY)
+def test_a_sidecar_of_this_measurement_is_served_as_proposed(proposal_root: Path) -> None:
+    reply = _ask(proposal_root, _sidecar(), current=IDENTITY)
     assert reply["status"] == "proposed" and reply["authority"] == "proposed"
     assert reply["reason"] is None
     assert [(g["consumer"], g["provider"], g["status"]) for g in reply["grants"]] == [
@@ -113,68 +115,72 @@ def test_a_sidecar_of_this_measurement_is_served_as_proposed(tmp_path: Path) -> 
     ]
 
 
-def test_a_sidecar_of_another_measurement_is_refused_by_name(tmp_path: Path) -> None:
-    reply = _ask(tmp_path, _sidecar(source="older-source"))
+def test_a_sidecar_of_another_measurement_is_refused_by_name(proposal_root: Path) -> None:
+    reply = _ask(proposal_root, _sidecar(source="older-source"))
     assert (reply["status"], reply["reason"]) == ("refused", "identity_mismatch")
     assert reply["grants"] == reply["operations"] == reply["gaps"] == []
     assert reply["recorded"]["source"] == "older-source"
-    assert _ask(tmp_path, _contract_changed())["reason"] == "identity_mismatch"
-    assert _ask(tmp_path, _sidecar(revision="older"))["reason"] == "identity_mismatch"
+    assert _ask(proposal_root, _contract_changed())["reason"] == "identity_mismatch"
+    assert _ask(proposal_root, _sidecar(revision="older"))["reason"] == "identity_mismatch"
 
 
-def test_a_tree_that_changed_after_the_snapshot_refuses_the_sidecar(tmp_path: Path) -> None:
+def test_a_tree_that_changed_after_the_snapshot_refuses_the_sidecar(proposal_root: Path) -> None:
     changed = SnapshotIdentity("rev-1", "contract-1", "source-2")
-    reply = _ask(tmp_path, _sidecar(), current=changed)
+    reply = _ask(proposal_root, _sidecar(), current=changed)
     assert (reply["status"], reply["reason"]) == ("refused", "tree_changed")
     assert reply["grants"] == []
 
 
-def test_a_tree_that_cannot_be_measured_refuses_the_sidecar_by_name(tmp_path: Path) -> None:
-    reply = _ask(tmp_path, _sidecar(), current=None)
+def test_a_tree_that_cannot_be_measured_refuses_the_sidecar_by_name(proposal_root: Path) -> None:
+    reply = _ask(proposal_root, _sidecar(), current=None)
     assert (reply["status"], reply["reason"]) == ("refused", "tree_unknown")
     assert reply["grants"] == reply["operations"] == reply["gaps"] == []
     # A missing sidecar stays an empty answer, whatever the tree.
-    (tmp_path / SIDECAR).unlink()
-    assert _ask(tmp_path, None, current=None)["status"] == "none"
+    (proposal_root / SIDECAR).unlink()
+    assert _ask(proposal_root, None, current=None)["status"] == "none"
 
 
 def test_a_sidecar_over_the_limit_or_not_a_plain_file_is_refused_as_unreadable(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    proposal_root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(explorer_proposals, "_LIMIT", 64)
-    reply = _ask(tmp_path, json.dumps(_sidecar()))
+    reply = _ask(proposal_root, json.dumps(_sidecar()))
     assert (reply["status"], reply["reason"]) == ("refused", "unreadable")
     assert "larger than the limit" in reply["detail"]
-    (tmp_path / SIDECAR).unlink()
-    target = tmp_path / "elsewhere.json"
+    (proposal_root / SIDECAR).unlink()
+    target = proposal_root / "elsewhere.json"
     target.write_text("{}")
-    (tmp_path / SIDECAR).symlink_to(target)
-    assert _ask(tmp_path, None)["reason"] == "unreadable"
-    (tmp_path / SIDECAR).unlink()
-    os.mkfifo(tmp_path / SIDECAR)
+    (proposal_root / SIDECAR).symlink_to(target)
+    assert _ask(proposal_root, None)["reason"] == "unreadable"
+    (proposal_root / SIDECAR).unlink()
+    os.mkfifo(proposal_root / SIDECAR)
     answers: list[str] = []
     # A FIFO opened without O_NONBLOCK blocks for ever: the test fails by time, it does not hang.
-    thread = Thread(target=lambda: answers.append(_ask(tmp_path, None)["reason"]), daemon=True)
+    thread = Thread(target=lambda: answers.append(_ask(proposal_root, None)["reason"]), daemon=True)
     thread.start()
     thread.join(timeout=10)
     assert answers == ["unreadable"], "the read of a FIFO blocked"
 
 
-def test_a_deeply_nested_sidecar_is_refused_as_invalid_and_does_not_raise(tmp_path: Path) -> None:
-    (tmp_path / SIDECAR).write_text("[" * 200_000 + "]" * 200_000, encoding="utf-8")
-    reply = query(_snapshot(tmp_path), tmp_path, "proposals", {}, current=IDENTITY)
+def test_a_deeply_nested_sidecar_is_refused_as_invalid_and_does_not_raise(
+    proposal_root: Path,
+) -> None:
+    (proposal_root / SIDECAR).write_text("[" * 200_000 + "]" * 200_000, encoding="utf-8")
+    reply = query(
+        proposal_root / "snapshot.sqlite3", proposal_root, "proposals", {}, current=IDENTITY
+    )
     VALIDATOR.validate(reply)
     assert (reply["status"], reply["reason"]) == ("refused", "invalid")
 
 
 def test_a_reply_larger_than_the_limit_is_refused(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    proposal_root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     document = _sidecar()
     document["proposed_grants"] = document["proposed_grants"] * 40
     text = json.dumps(document)
     monkeypatch.setattr(explorer_proposals, "_LIMIT", len(text) + 1)
-    reply = _ask(tmp_path, text)
+    reply = _ask(proposal_root, text)
     assert (reply["status"], reply["reason"]) == ("refused", "invalid")
     assert "larger than the limit" in reply["detail"]
     assert reply["grants"] == []
@@ -185,12 +191,12 @@ def test_the_limit_has_ten_times_the_room_of_the_real_sidecar() -> None:
     assert 213_057 * 9 < explorer_proposals._LIMIT < 213_057 * 10
 
 
-def test_a_huge_sidecar_is_not_read_into_memory(tmp_path: Path) -> None:
-    with (tmp_path / SIDECAR).open("wb") as sparse:
+def test_a_huge_sidecar_is_not_read_into_memory(proposal_root: Path) -> None:
+    with (proposal_root / SIDECAR).open("wb") as sparse:
         sparse.truncate(512 << 20)
     tracemalloc.start()
     try:
-        reply = _ask(tmp_path, None)
+        reply = _ask(proposal_root, None)
         peak = tracemalloc.get_traced_memory()[1]
     finally:
         tracemalloc.stop()
@@ -198,15 +204,17 @@ def test_a_huge_sidecar_is_not_read_into_memory(tmp_path: Path) -> None:
     assert peak < 8 << 20
 
 
-def test_a_sidecar_that_is_not_text_is_refused_as_invalid(tmp_path: Path) -> None:
-    (tmp_path / SIDECAR).write_bytes(b"\xff\xfe{")
-    reply = query(_snapshot(tmp_path), tmp_path, "proposals", {}, current=IDENTITY)
+def test_a_sidecar_that_is_not_text_is_refused_as_invalid(proposal_root: Path) -> None:
+    (proposal_root / SIDECAR).write_bytes(b"\xff\xfe{")
+    reply = query(
+        proposal_root / "snapshot.sqlite3", proposal_root, "proposals", {}, current=IDENTITY
+    )
     VALIDATOR.validate(reply)
     assert (reply["status"], reply["reason"]) == ("refused", "invalid")
 
 
-def test_a_missing_sidecar_is_an_empty_answer_and_no_error(tmp_path: Path) -> None:
-    reply = _ask(tmp_path, None)
+def test_a_missing_sidecar_is_an_empty_answer_and_no_error(proposal_root: Path) -> None:
+    reply = _ask(proposal_root, None)
     assert reply["status"] == "none" and reply["reason"] is None
     assert reply["grants"] == reply["operations"] == reply["gaps"] == []
 
@@ -221,21 +229,25 @@ def test_a_missing_sidecar_is_an_empty_answer_and_no_error(tmp_path: Path) -> No
         [],
     ],
 )
-def test_a_sidecar_that_is_not_one_is_refused_as_invalid(tmp_path: Path, document: object) -> None:
-    reply = _ask(tmp_path, document if isinstance(document, str) else json.dumps(document))
+def test_a_sidecar_that_is_not_one_is_refused_as_invalid(
+    proposal_root: Path, document: object
+) -> None:
+    reply = _ask(proposal_root, document if isinstance(document, str) else json.dumps(document))
     assert (reply["status"], reply["reason"]) == ("refused", "invalid")
     assert reply["grants"] == []
 
 
-def test_a_sidecar_that_is_not_a_regular_file_is_refused_as_unreadable(tmp_path: Path) -> None:
-    (tmp_path / SIDECAR).mkdir()
-    reply = _ask(tmp_path, None)
+def test_a_sidecar_that_is_not_a_regular_file_is_refused_as_unreadable(proposal_root: Path) -> None:
+    (proposal_root / SIDECAR).mkdir()
+    reply = _ask(proposal_root, None)
     assert (reply["status"], reply["reason"]) == ("refused", "unreadable")
 
 
-def test_a_proposal_never_enters_a_declared_table_or_the_declared_overview(tmp_path: Path) -> None:
-    (tmp_path / SIDECAR).write_text(json.dumps(_sidecar()), encoding="utf-8")
-    path = _snapshot(tmp_path, declared=True)
+def test_a_proposal_never_enters_a_declared_table_or_the_declared_overview(
+    proposal_root: Path,
+) -> None:
+    (proposal_root / SIDECAR).write_text(json.dumps(_sidecar()), encoding="utf-8")
+    path = proposal_root / "snapshot.sqlite3"
 
     def tables() -> dict[str, list[tuple[Any, ...]]]:
         with open_snapshot(path) as db:
@@ -243,13 +255,13 @@ def test_a_proposal_never_enters_a_declared_table_or_the_declared_overview(tmp_p
             return {n: [tuple(r) for r in db.execute(f"SELECT * FROM {n}")] for n in names}
 
     before = tables()
-    reply = query(path, tmp_path, "proposals", {}, current=None)
+    reply = query(path, proposal_root, "proposals", {}, current=None)
     assert reply["status"] in {"proposed", "refused"}
     assert tables() == before
     declared = {name: rows for name, rows in before.items() if name.startswith("declared_")}
     assert declared and "proposed" not in json.dumps(declared)
     assert "m:run" not in json.dumps(declared)
-    overview = query(path, tmp_path, "overview", {})
+    overview = query(path, proposal_root, "overview", {})
     assert "m:run" not in json.dumps(overview)
 
 
@@ -271,8 +283,8 @@ def test_the_reply_types_are_the_schema() -> None:
     assert set(recorded["required"]) == set(recorded["properties"])
 
 
-def test_the_schema_refuses_a_reply_that_declares_a_proposal(tmp_path: Path) -> None:
-    reply = _ask(tmp_path, _sidecar(), current=IDENTITY)
+def test_the_schema_refuses_a_reply_that_declares_a_proposal(proposal_root: Path) -> None:
+    reply = _ask(proposal_root, _sidecar(), current=IDENTITY)
     for mutate in (
         lambda r: r["grants"][0].__setitem__("status", "declared"),
         lambda r: r.__setitem__("authority", "declared"),
@@ -288,36 +300,44 @@ def test_the_operation_is_served_over_http() -> None:
     assert "proposals" in core_explorer_http._OPERATIONS
 
 
-def test_the_sidecar_is_not_an_input_of_the_snapshot_identity(tmp_path: Path) -> None:
+def _rust_project(repo: Path) -> ProjectRoot:
+    (repo / "archkeel.toml").write_text(
+        '[scan]\nlanguage = "rust"\nroots = ["."]\nnamespace = "app"\n'
+    )
+    (repo / "a.rs").write_text("fn a() {}\n")
+    commit_tree(repo)
+    return ProjectRoot.of(repo, "archkeel.toml")
+
+
+def _probe_identity(project: ProjectRoot, core: Path, cache: Path) -> SnapshotIdentity:
+    entry, _, _ = _call_check_identity(
+        project, core, discovery=True, system=False, cache_root=cache, cached=False
+    )
+    return SnapshotIdentity(entry.git_head, entry.decision_key, entry.evidence_key)
+
+
+def test_the_sidecar_is_not_an_input_of_the_snapshot_identity(
+    tmp_path: Path, release_core: Path
+) -> None:
     repo = tmp_path / "repo"
     repo.mkdir()
-    (repo / "a.rs").write_text("fn a() {}\n")
-    for command in (
-        ["init", "-q"],
-        ["add", "."],
-        ["-c", "user.name=t", "-c", "user.email=t@e.x", "commit", "-qm", "x"],
-    ):
-        subprocess.run(["git", *command], cwd=repo, check=True)
-    project = ProjectRoot.of(repo, "archkeel.toml")
-    before = fingerprint(project, Path(__file__))[0]
+    project = _rust_project(repo)
+    cache = tmp_path / "cache"
+    before = _probe_identity(project, release_core, cache)
     (repo / SIDECAR).write_text(json.dumps(_sidecar()), encoding="utf-8")
-    assert fingerprint(project, Path(__file__))[0] == before
+    assert _probe_identity(project, release_core, cache) == before
     (repo / "b.rs").write_text("fn b() {}\n")
-    assert fingerprint(project, Path(__file__))[0] != before
+    assert _probe_identity(project, release_core, cache) != before
 
 
-def test_only_the_sidecar_at_the_project_root_is_no_input_of_the_identity(tmp_path: Path) -> None:
+def test_only_the_sidecar_at_the_project_root_is_no_input_of_the_identity(
+    tmp_path: Path, release_core: Path
+) -> None:
     """The exclusion is the exact root path, not the base name: a nested sidecar is an input."""
     repo = tmp_path / "repo"
     (repo / "sub").mkdir(parents=True)
-    (repo / "a.rs").write_text("fn a() {}\n")
-    for command in (
-        ["init", "-q"],
-        ["add", "."],
-        ["-c", "user.name=t", "-c", "user.email=t@e.x", "commit", "-qm", "x"],
-    ):
-        subprocess.run(["git", *command], cwd=repo, check=True)
-    project = ProjectRoot.of(repo, "archkeel.toml")
-    before = fingerprint(project, Path(__file__))[0]
+    project = _rust_project(repo)
+    cache = tmp_path / "cache"
+    before = _probe_identity(project, release_core, cache)
     (repo / "sub" / SIDECAR).write_text("{}", encoding="utf-8")
-    assert fingerprint(project, Path(__file__))[0] != before
+    assert _probe_identity(project, release_core, cache) != before

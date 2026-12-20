@@ -11,6 +11,7 @@ use archkeel_store::{
 use serde_json::{Map, Value};
 
 use super::location_index::{compact_json, opt_text, text_or};
+use super::verdict_views::rule_premises_map;
 
 pub(crate) fn populate_window_and_premise_tables(
     doc: &Map<String, Value>,
@@ -21,7 +22,8 @@ pub(crate) fn populate_window_and_premise_tables(
     populate_window_patterns(doc, &mut tables.window_pattern)?;
     populate_window_inventory(doc, &mut tables.window_inventory)?;
     populate_rule_premises(doc, &mut tables.rule_premise)?;
-    populate_engineering(doc, &mut tables.engineering_observation)?;
+    let locations = doc.get("locations").and_then(Value::as_object);
+    populate_engineering(doc, locations, &mut tables.engineering_observation)?;
     Ok(())
 }
 
@@ -141,41 +143,25 @@ fn populate_rule_premises(
     doc: &Map<String, Value>,
     out: &mut Vec<RulePremiseRow>,
 ) -> Result<(), String> {
-    let mut seq = 0i64;
-    if let Some(items) = doc
-        .get("verification")
-        .and_then(|v| v.get("premises"))
-        .and_then(Value::as_array)
-    {
-        for item in items {
-            let obj = item.as_object();
-            let rule = obj.map_or_else(String::new, |o| text_or(o.get("rule"), ""));
+    // Contract review needs each decision, including its pattern or external review.
+    let Some(by_rule) = rule_premises_map(doc) else {
+        return Ok(());
+    };
+    for (rule, items) in by_rule {
+        let rows = items
+            .as_array()
+            .ok_or_else(|| format!("invalid premises for rule {rule}"))?;
+        for (index, item) in rows.iter().enumerate() {
+            let id = item
+                .pointer("/approval/premise_id")
+                .or_else(|| item.pointer("/external_review/digest"));
             out.push(RulePremiseRow {
-                rule,
-                seq,
-                premise_id: obj.and_then(|o| opt_text(o.get("premise_id"))),
-                kind: obj.and_then(|o| opt_text(o.get("kind"))),
+                rule: rule.clone(),
+                seq: i64::try_from(index).map_err(|error| error.to_string())?,
+                premise_id: opt_text(id),
+                kind: opt_text(item.get("kind")),
                 body_json: compact_json(item)?,
             });
-            seq += 1;
-        }
-        return Ok(());
-    }
-    if let Some(map) = doc.get("approvals").and_then(Value::as_object) {
-        for (rule, items) in map {
-            let Some(arr) = items.as_array() else {
-                continue;
-            };
-            for (idx, item) in arr.iter().enumerate() {
-                let obj = item.as_object();
-                out.push(RulePremiseRow {
-                    rule: rule.clone(),
-                    seq: i64::try_from(idx).unwrap_or(i64::MAX),
-                    premise_id: obj.and_then(|o| opt_text(o.get("premise_id"))),
-                    kind: obj.and_then(|o| opt_text(o.get("kind"))),
-                    body_json: compact_json(item)?,
-                });
-            }
         }
     }
     Ok(())
@@ -183,6 +169,7 @@ fn populate_rule_premises(
 
 fn populate_engineering(
     doc: &Map<String, Value>,
+    locations: Option<&Map<String, Value>>,
     out: &mut Vec<EngineeringObservationRow>,
 ) -> Result<(), String> {
     let Some(map) = doc.get("engineering").and_then(Value::as_object) else {
@@ -190,6 +177,21 @@ fn populate_engineering(
     };
     for (rule, body) in map {
         let obj = body.as_object();
+        let mut enriched = body.clone();
+        let sites = enriched.get_mut("sites").and_then(Value::as_array_mut);
+        for sobj in sites.into_iter().flatten().filter_map(Value::as_object_mut) {
+            let resolved: Vec<Value> = sobj
+                .get("evidence")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .filter_map(|eid| locations?.get(eid).cloned())
+                .collect();
+            if !resolved.is_empty() {
+                sobj.insert("locations".to_owned(), Value::Array(resolved));
+            }
+        }
         out.push(EngineeringObservationRow {
             id: rule.clone(),
             rule: rule.clone(),
@@ -198,7 +200,7 @@ fn populate_engineering(
                 .and_then(|o| o.get("complete"))
                 .and_then(Value::as_bool)
                 .unwrap_or(false),
-            body_json: compact_json(body)?,
+            body_json: compact_json(&enriched)?,
         });
     }
     Ok(())

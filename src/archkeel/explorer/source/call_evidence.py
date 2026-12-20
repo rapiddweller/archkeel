@@ -1,13 +1,75 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""Read the published definition and site evidence for a call path."""
+"""Read the attached Base + Code delta elements, relations, and locations."""
 
 import json
 import sqlite3
+from dataclasses import dataclass
+from typing import Literal, NamedTuple, TypedDict
 
+from ...exchange.store_schema import RelationResolution
 from ..records.locations import Row
 from ..records.rows import record_object, row_iter
+
+_SEARCH_LIMIT = 1000
+
+# A module can have a source anchor on line one without declaring a symbol there.
+DEFINITION_FILTER = "id GLOB 'definition[:@]*'"
+LOCATED_DEFINITION = (
+    f"{DEFINITION_FILTER} AND "
+    "(source_loc_id IS NOT NULL OR json_type(body,'$.declaration_evidence')='array')"
+)
+
+# Location numbers belong to the store that recorded the evidence.
+ALL_ELEMENTS_CTE = (
+    "all_el AS ("
+    "SELECT e.id, e.name, e.kind, e.parent, e.part, e.language, e.path, e.fact_id, "
+    "e.source_loc_id, e.body_end_line, e.is_test, e.body, "
+    "sf.path AS loc_path, l.line AS loc_line, l.end_line AS loc_end_line, "
+    "l.col AS loc_col, l.ref_id AS loc_ref "
+    "FROM main.element e "
+    "LEFT JOIN main.location l ON l.loc_id=e.source_loc_id "
+    "LEFT JOIN main.source_file sf ON sf.file_id=l.file_id "
+    "UNION ALL "
+    "SELECT e.id, e.name, e.kind, e.parent, e.part, e.language, e.path, e.fact_id, "
+    "e.source_loc_id, e.body_end_line, e.is_test, e.body, "
+    "sf.path, l.line, l.end_line, l.col, l.ref_id "
+    "FROM code.code_element e "
+    "LEFT JOIN code.location l ON l.loc_id=e.source_loc_id "
+    "LEFT JOIN code.source_file sf ON sf.file_id=l.file_id)"
+)
+
+# A module locates an unowned call. Only a callable can start a path.
+_RELATION_COLUMNS = (
+    "SELECT r.id, r.source AS source_key, CASE WHEN r.kind='call' AND "
+    "(r.source='' OR r.source GLOB 'module[:@]*') THEN NULL ELSE r.source END AS source, "
+    "r.target, r.kind, r.part, r.resolution, r.fact_id, "
+    "r.edge_id, r.loc_id, r.count, r.evidence_count, r.source_name, r.target_name, r.body "
+)
+ALL_RELATIONS_CTE = (
+    f"all_rel AS ({_RELATION_COLUMNS}"
+    "FROM main.relation r "
+    "WHERE NOT EXISTS (SELECT 1 FROM code.code_superseded_relation s WHERE s.id=r.id) "
+    f"UNION ALL {_RELATION_COLUMNS}"
+    "FROM code.code_relation r)"
+)
+
+ALL_REL_EVIDENCE_CTE = (
+    "all_rel_ev AS ("
+    "SELECT re.relation_id, re.seq, re.role, re.part, re.evidence_id, "
+    "sf.path, l.line, l.end_line, l.col, l.ref_id "
+    "FROM main.relation_evidence re "
+    "JOIN main.location l ON l.loc_id=re.loc_id "
+    "JOIN main.source_file sf ON sf.file_id=l.file_id "
+    "WHERE NOT EXISTS (SELECT 1 FROM code.code_superseded_relation s WHERE s.id=re.relation_id) "
+    "UNION ALL "
+    "SELECT re.relation_id, re.seq, re.role, re.part, re.evidence_id, "
+    "sf.path, l.line, l.end_line, l.col, l.ref_id "
+    "FROM code.code_relation_evidence re "
+    "JOIN code.location l ON l.loc_id=re.loc_id "
+    "JOIN code.source_file sf ON sf.file_id=l.file_id)"
+)
 
 
 def locations(body: Row, field: str) -> list[Row]:
@@ -23,18 +85,257 @@ def locations(body: Row, field: str) -> list[Row]:
     ]
 
 
+def declaration_locations(
+    loc_path: object,
+    loc_line: object,
+    loc_end_line: object,
+    loc_ref: object,
+    part: object,
+    body: Row,
+) -> list[Row]:
+    """Return ordered declaration locations from typed columns or multi-site `body`."""
+    explicit = locations(body, "declaration_evidence")
+    if explicit:
+        return explicit
+    if isinstance(loc_path, str) and isinstance(loc_line, int) and isinstance(loc_ref, str):
+        item: Row = {"path": loc_path, "line": loc_line, "reference": loc_ref}
+        if isinstance(loc_end_line, int):
+            item["end_line"] = loc_end_line
+        if isinstance(part, str):
+            item["part"] = part
+        return [item]
+    return []
+
+
+def code_relation_evidence(db: sqlite3.Connection, rel_ids: list[str]) -> dict[str, list[Row]]:
+    """Batch-load ordered evidence sites for Base + Code relations."""
+    if not rel_ids:
+        return {}
+    found: dict[str, list[Row]] = {}
+    for start in range(0, len(rel_ids), 900):
+        chunk = rel_ids[start : start + 900]
+        marks = ",".join("?" * len(chunk))
+        for rel_id, role, part, ev_id, path, line, end_line, col, ref_id in db.execute(
+            f"WITH {ALL_REL_EVIDENCE_CTE} "
+            "SELECT relation_id, role, part, evidence_id, path, line, end_line, col, ref_id "
+            f"FROM all_rel_ev WHERE relation_id IN ({marks}) ORDER BY relation_id, seq",
+            chunk,
+        ):
+            item: Row = {"path": str(path), "line": int(line), "reference": str(ref_id)}
+            if end_line is not None:
+                item["end_line"] = int(end_line)
+            if col is not None:
+                item["column"] = int(col)
+            if role is not None:
+                item["role"] = str(role)
+            if part is not None:
+                item["part"] = str(part)
+            if ev_id is not None:
+                item["evidence_id"] = str(ev_id)
+            found.setdefault(str(rel_id), []).append(item)
+    return found
+
+
 def definition(db: sqlite3.Connection, key: str) -> Row | None:
     """Require a declaration location before a definition can appear in a path."""
-    if not (hit := db.execute("SELECT body FROM element WHERE id=?", (key,)).fetchone()):
+    hit = db.execute(
+        f"WITH {ALL_ELEMENTS_CTE} "
+        "SELECT name, part, is_test, loc_path, loc_line, loc_end_line, loc_ref, body "
+        f"FROM all_el WHERE id=? AND {DEFINITION_FILTER}",
+        (key,),
+    ).fetchone()
+    if hit is None:
         return None
-    item = record_object(json.loads(hit[0]))
-    places = locations(item, "declaration_evidence")
+    name, part, is_test, loc_path, loc_line, loc_end_line, loc_ref, raw = hit
+    body = record_object(json.loads(raw)) if raw else {}
+    places = declaration_locations(loc_path, loc_line, loc_end_line, loc_ref, part, body)
     if not places:
         return None
     return {
         "id": key,
-        "name": item["name"],
-        "part": item.get("part"),
-        "is_test": item.get("is_test"),
+        "name": str(name),
+        "part": str(part) if part is not None else None,
+        "is_test": bool(is_test) if is_test is not None else None,
         "location": places[0],
     }
+
+
+@dataclass(frozen=True, slots=True)
+class CallQuery:
+    """Find written expressions, optionally in one exact file."""
+
+    text: str
+    file: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class DefinitionQuery:
+    """Find declarations by name, file or known test status."""
+
+    text: str
+    file: str | None = None
+    tests_only: bool = False
+
+
+class _Call(TypedDict):
+    id: str
+    expression: str
+    kind: Literal["call"]
+    caller: str | None
+    callee: str | None
+    resolution: RelationResolution | None
+    reason: str | None
+    reference: str | None
+    path: str | None
+    line: int | None
+    part: str | None
+
+
+class _Definition(TypedDict):
+    id: str
+    name: str
+    kind: str
+    reference: str | None
+    is_test: bool | None
+    part: str | None
+    path: str | None
+    line: int | None
+    end_line: int | None
+
+
+class CallPage(TypedDict):
+    """Ordered sites, including calls with no known caller or target."""
+
+    items: list[_Call]
+    truncated: bool
+
+
+class DefinitionPage(TypedDict):
+    """Ordered declarations with their published locations."""
+
+    items: list[_Definition]
+    truncated: bool
+
+
+def read_calls(db: sqlite3.Connection, query: CallQuery) -> CallPage:
+    """Select the first evidence site of each indexed call."""
+    rows = db.execute(
+        f"WITH {ALL_RELATIONS_CTE}, {ALL_REL_EVIDENCE_CTE} "
+        "SELECT r.id, json_extract(r.body,'$.expression') AS expression, r.kind, "
+        "r.source AS caller, r.target AS callee, r.resolution, "
+        "json_extract(r.body,'$.reason') AS reason, "
+        "fe.ref_id AS reference, fe.path, fe.line, r.part FROM all_rel r "
+        "LEFT JOIN all_rel_ev fe ON fe.relation_id=r.id AND fe.seq=0 "
+        "WHERE r.kind='call' AND instr(lower(expression),lower(?))>0 "
+        "AND (? IS NULL OR fe.path=?) ORDER BY fe.path, fe.line, r.id LIMIT ?",
+        (query.text, query.file, query.file, _SEARCH_LIMIT + 1),
+    ).fetchall()
+    return {
+        "items": [
+            _Call(
+                id=key,
+                expression=expression,
+                kind=kind,
+                caller=caller,
+                callee=callee,
+                resolution=RelationResolution(resolution) if resolution is not None else None,
+                reason=reason,
+                reference=reference,
+                path=path,
+                line=line,
+                part=part,
+            )
+            for (
+                key,
+                expression,
+                kind,
+                caller,
+                callee,
+                resolution,
+                reason,
+                reference,
+                path,
+                line,
+                part,
+            ) in rows[:_SEARCH_LIMIT]
+        ],
+        "truncated": len(rows) > _SEARCH_LIMIT,
+    }
+
+
+def read_definitions(db: sqlite3.Connection, query: DefinitionQuery) -> DefinitionPage:
+    """Keep declarations with a source location or explicit declaration evidence."""
+    clauses = [LOCATED_DEFINITION]
+    params: list[str | int] = []
+    if query.text:
+        clauses.append("instr(lower(name),lower(?))>0")
+        params.append(query.text)
+    if query.file is not None:
+        clauses.append("coalesce(loc_path, json_extract(body,'$.declaration_evidence[0].path'))=?")
+        params.append(query.file)
+    if query.tests_only:
+        clauses.append("is_test=1")
+    rows = db.execute(
+        f"WITH {ALL_ELEMENTS_CTE} "
+        "SELECT id, name, kind, "
+        "coalesce(loc_ref, json_extract(body,'$.declaration_evidence[0].reference')) AS reference, "
+        "is_test, part, "
+        "coalesce(loc_path, json_extract(body,'$.declaration_evidence[0].path')) AS path, "
+        "coalesce(loc_line, json_extract(body,'$.declaration_evidence[0].line')) AS line, "
+        "coalesce(body_end_line, loc_end_line, "
+        "json_extract(body,'$.declaration_evidence[0].end_line')) AS end_line "
+        f"FROM all_el WHERE {' AND '.join(clauses)} "
+        "ORDER BY path, line, id LIMIT ?",
+        (*params, _SEARCH_LIMIT + 1),
+    ).fetchall()
+    return {
+        "items": [
+            _Definition(
+                id=key,
+                name=name,
+                kind=kind,
+                reference=reference,
+                is_test=bool(is_test) if is_test is not None else None,
+                part=part,
+                path=path,
+                line=line,
+                end_line=end_line,
+            )
+            for (key, name, kind, reference, is_test, part, path, line, end_line) in rows[
+                :_SEARCH_LIMIT
+            ]
+        ],
+        "truncated": len(rows) > _SEARCH_LIMIT,
+    }
+
+
+def _connector_bindings(db: sqlite3.Connection) -> dict[str, tuple[str, str]]:
+    """Compare only Core-measured deployments. Do not bind a deployment in the shell."""
+    return {
+        key: (target, json.dumps(json.loads(binding), sort_keys=True))
+        for key, target, binding in db.execute(
+            f"WITH {ALL_RELATIONS_CTE} "
+            "SELECT id, target, json_extract(body,'$.connector.binding') FROM all_rel "
+            "WHERE kind='call' AND target IS NOT NULL "
+            "AND json_type(body,'$.connector.binding')='object'"
+        )
+    }
+
+
+class BindingChanges(NamedTuple):
+    """Call IDs grouped by the target they lost or gained on each side."""
+
+    removed: dict[str, set[str]]
+    added: dict[str, set[str]]
+
+
+def binding_changes(before: sqlite3.Connection, after: sqlite3.Connection) -> BindingChanges:
+    """Compare published connector bindings by call identity and target."""
+    left, right = _connector_bindings(before), _connector_bindings(after)
+    removed: dict[str, set[str]] = {}
+    added: dict[str, set[str]] = {}
+    for key, (target, _) in left.items() - right.items():
+        removed.setdefault(target, set()).add(key)
+    for key, (target, _) in right.items() - left.items():
+        added.setdefault(target, set()).add(key)
+    return BindingChanges(removed, added)

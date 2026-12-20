@@ -10,7 +10,9 @@ fn a_repository_without_a_commit_says_so_and_what_to_do() {
     let root = crate::repository::tests::scratch("nocommit");
     fs::create_dir_all(root.join(".git")).unwrap();
     fs::write(root.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
-    let why = head(&root).unwrap_err();
+    let refusal = head(&root).unwrap_err();
+    assert_eq!(refusal.kind, RefusalKind::GitHeadUnavailable);
+    let why = refusal.reason;
     assert!(
         why.starts_with("this Git repository has no commit yet"),
         "{why}"

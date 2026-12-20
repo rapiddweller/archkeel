@@ -3,7 +3,8 @@
   "id": "native-store",
   "responsibilities": [
     "Own persistent SQLite evidence store DDL, PRAGMAs, format version, and schema export to the shell.",
-    "Probe, lock, evict, and atomically publish immutable Base and Code layer SQLite files (#2913, Owner pre-approval (19 December 2026))."
+    "Probe, lock, evict, and atomically publish immutable Base and Code layer SQLite files (#2913, Owner pre-approval (19 December 2026)).",
+    "Compare live input digests supplied by the runner with the source inventory in a complete Base snapshot."
   ],
   "forbidden_responsibilities": [
     "Deciding rules, evaluating models, counting, grouping, or interpreting Facts or Contract.",
@@ -15,9 +16,10 @@
     {
       "id": "public",
       "operations": [
+        { "name": "changed_inputs", "binding": "native.archkeel_store:changed_inputs" },
         { "name": "lease_path", "binding": "native.archkeel_store:lease_path" },
         { "name": "probe_store", "binding": "native.archkeel_store:probe_store" },
-        { "name": "read_base_delta_refs", "binding": "native.archkeel_store:read_base_delta_refs" },
+        { "name": "read_base_index", "binding": "native.archkeel_store:read_base_index" },
         { "name": "schema_python_module", "binding": "native.archkeel_store:schema_python_module" },
         { "name": "write_base_store", "binding": "native.archkeel_store:write_base_store" },
         { "name": "write_code_store", "binding": "native.archkeel_store:write_code_store" }
@@ -51,6 +53,7 @@
         { "name": "rule_hold", "type": { "list": "RuleHoldRow" } },
         { "name": "violation", "type": { "list": "ViolationRow" } },
         { "name": "gap", "type": { "list": "GapRow" } },
+        { "name": "gap_location", "type": { "list": "GapLocationRow" } },
         { "name": "limitation", "type": { "list": "LimitationRow" } },
         { "name": "access_conformance", "type": { "list": "AccessConformanceRow" } },
         { "name": "verification_window", "type": { "list": "VerificationWindowRow" } },
@@ -190,11 +193,25 @@
         { "name": "fact_id", "type": { "optional": "text" } },
         { "name": "source_loc_id", "type": { "optional": "integer" } },
         { "name": "body_end_line", "type": { "optional": "integer" } },
-        { "name": "is_test", "type": "bool" },
+        { "name": "is_test", "type": { "optional": "bool" } },
         { "name": "layer", "type": { "optional": "text" } },
         { "name": "ownership", "type": { "optional": "text" } },
         { "name": "body", "type": "text" }
       ]
+    },
+    {
+      "kind": "enumeration",
+      "name": "RelationKind",
+      "binding": "native.archkeel_store:RelationKind",
+      "methods": [{"name": "as_str"}],
+      "values": ["Requires", "Interface", "Import", "ImportSite", "Call", "SourceCall", "InferredReceiver"]
+    },
+    {
+      "kind": "enumeration",
+      "name": "RelationResolution",
+      "binding": "native.archkeel_store:RelationResolution",
+      "methods": [{"name": "as_str"}],
+      "values": ["Resolved", "PartiallyResolved", "Unresolved", "Unknown", "Decided", "Local", "External", "Builtin", "Candidate", "Declared", "SourceCandidate"]
     },
     {
       "kind": "record",
@@ -204,9 +221,9 @@
         { "name": "id", "type": "text" },
         { "name": "source", "type": "text" },
         { "name": "target", "type": { "optional": "text" } },
-        { "name": "kind", "type": "text" },
+        { "name": "kind", "type": "RelationKind" },
         { "name": "part", "type": { "optional": "text" } },
-        { "name": "resolution", "type": { "optional": "text" } },
+        { "name": "resolution", "type": { "optional": "RelationResolution" } },
         { "name": "fact_id", "type": { "optional": "text" } },
         { "name": "edge_id", "type": { "optional": "text" } },
         { "name": "loc_id", "type": { "optional": "integer" } },
@@ -219,6 +236,16 @@
       ]
     },
     { "kind": "opaque", "name": "RelationEvidenceRow", "binding": "native.archkeel_store:RelationEvidenceRow" },
+    { "kind": "opaque", "name": "GapLocationRow", "binding": "native.archkeel_store:GapLocationRow" },
+    {
+      "kind": "record",
+      "name": "ChangedInputs",
+      "binding": "native.archkeel_store:ChangedInputs",
+      "fields": [
+        { "name": "first_path", "type": "text" },
+        { "name": "count", "type": "integer" }
+      ]
+    },
     {
       "kind": "record",
       "name": "CodeStoreInput",
@@ -299,6 +326,7 @@
         { "name": "test_definitions", "type": "integer" },
         { "name": "unlinked_calls", "type": "integer" },
         { "name": "source_candidates", "type": "integer" },
+        { "name": "statically_resolved_calls", "type": "integer" },
         { "name": "call_coverage_partial", "type": "bool" },
         { "name": "call_coverage_limitations_json", "type": { "optional": "text" } }
       ]
@@ -323,14 +351,12 @@
     },
     {
       "kind": "record",
-      "name": "BaseDeltaRefs",
-      "binding": "native.archkeel_store:BaseDeltaRefs",
+      "name": "BaseIndex",
+      "binding": "native.archkeel_store:BaseIndex",
+      "methods": [{"name": "resolved_target"}, {"name": "matches_call"}],
       "fields": [
         { "name": "element_ids", "type": { "list": "text" } },
-        { "name": "relation_ids", "type": { "list": "text" } },
-        { "name": "resolved_relation_ids", "type": { "list": "text" } },
-        { "name": "location_refs", "type": { "list": "text" } },
-        { "name": "max_file_id", "type": "integer" }
+        { "name": "relation_ids", "type": { "list": "text" } }
       ]
     },
     {
@@ -379,7 +405,9 @@
         { "name": "built_dirty", "type": { "optional": "bool" } },
         { "name": "system_id", "type": { "optional": "text" } },
         { "name": "system_name", "type": { "optional": "text" } },
-        { "name": "limitations_recorded", "type": "bool" }
+        { "name": "limitations_recorded", "type": "bool" },
+        { "name": "config_path", "type": "text" },
+        { "name": "system_mode", "type": "bool" }
       ]
     },
     {

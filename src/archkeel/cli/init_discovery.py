@@ -29,7 +29,6 @@ typed Contract Writer (`run_edit`), rolling back partial files on any failure. `
 
 from __future__ import annotations
 
-import hashlib
 import json
 import re
 import sqlite3
@@ -37,20 +36,21 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
+from archkeel.explorer.publish.current_store import check_store_identity
 from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.records.rows import (
     ArtifactKind,
+    DiscoveryFacts,
     ImportResolution,
-    import_resolution,
     read_artifact,
+    read_discovery_facts,
 )
-from archkeel.explorer.snapshot.store import SnapshotIdentity, open_snapshot
+from archkeel.explorer.snapshot.store import open_snapshot, read_snapshot_context
 
 from ..exchange.core_binary import locate_core
 from ..exchange.core_binding import CONTRACT_FILE
 from ..exchange.core_contract import run_edit
 from ..exchange.core_json import CoreError
-from ..git.repository import tracked_and_unignored, tracked_at
 from .init_areas import Layout, NothingToDraft
 from .init_draft import CONFIG, DOCUMENT, File, _detect, write_missing
 
@@ -200,68 +200,6 @@ def skeleton(repo: Path, area: str | None) -> Skeleton:
     return Skeleton(config, root_id, components, layout.language, layout.namespace)
 
 
-def _object(value: object) -> dict[str, object]:
-    return value if isinstance(value, dict) else {}
-
-
-def _body(text: str) -> dict[str, object]:
-    return _object(json.loads(text))
-
-
-def _places(body: dict[str, object]) -> tuple[str, ...]:
-    evidence = body.get("evidence")
-    found = []
-    for item in evidence if isinstance(evidence, list) else []:
-        place = _object(item)
-        if isinstance(place.get("path"), str) and isinstance(place.get("line"), int):
-            found.append(f"{place['path']}:{place['line']}")
-    return tuple(found)
-
-
-def _stale(db: sqlite3.Connection, repo: Path, paths: set[str], head: object) -> None:
-    """Refuse a snapshot that no longer matches the tree: a source file changed or was added."""
-    rows = [
-        (row["path"], row["digest"])
-        for row in db.execute("SELECT DISTINCT path,digest FROM location WHERE digest IS NOT NULL")
-    ]
-    missing = paths - {name for name, _ in rows}
-    if missing:
-        raise SnapshotRefused(
-            f"the snapshot has no source digest for {min(missing)}; run `archkeel explore` again"
-        )
-    changed = []
-    for name, digest in rows:
-        try:
-            with (repo / name).open("rb") as stream:
-                now = hashlib.file_digest(stream, "sha256").hexdigest()
-        except OSError:
-            now = "missing"
-        if now != digest:
-            changed.append(name)
-    if changed:
-        raise SnapshotRefused(
-            f"the snapshot does not match the tree of {repo}: {len(changed)} of {len(rows)} "
-            f"source files differ (first: {changed[0]}); run `archkeel explore` again"
-        )
-    # A file that the snapshot does not hold is added when it is new since the commit of the
-    # measurement. An older file may be a test source that the scan left out.
-    known = tracked_at(repo, head) if isinstance(head, str) else set()
-    # A new file of a scanned language below a scanned top folder counts, also in a new folder:
-    # a new crate adds a component that the snapshot does not know.
-    tops = {Path(path).parts[0] for path in paths}
-    suffixes = {Path(path).suffix for path in paths}
-    added = sorted(
-        file.as_posix()
-        for file in tracked_and_unignored(repo, pathspec=("--", ".")) - known
-        if file.as_posix() not in paths and file.parts[0] in tops and file.suffix in suffixes
-    )
-    if added:
-        raise SnapshotRefused(
-            f"the snapshot does not match the tree of {repo}: {len(added)} source files are "
-            f"not in it (first: {added[0]}); run `archkeel explore` again"
-        )
-
-
 def derive(snapshot: Path, repo: Path) -> Derived:
     """Derive the proposals from the published verification snapshot of `repo`; read only."""
     try:
@@ -270,15 +208,45 @@ def derive(snapshot: Path, repo: Path) -> Derived:
             # table is still a Target.
             if read_artifact(db)["kind"] is ArtifactKind.TARGET:
                 raise SnapshotRefused("a target snapshot holds no source facts")
-            row = db.execute(
-                "SELECT revision,contract,source FROM snapshot WHERE complete=1"
-            ).fetchone()
-            if row is None:
+            context = read_snapshot_context(db)
+            if context is None:
                 raise SnapshotRefused("the snapshot is not complete")
-            identity = SnapshotIdentity(row["revision"], row["contract"], row["source"])
+            identity = context.identity
+            facts = read_discovery_facts(db)
+            if not facts.components:
+                raise SnapshotRefused(
+                    "the snapshot has no Core-attributed owner (a Discovery snapshot has none): "
+                    "adopt the skeleton, run `archkeel explore`, and use that snapshot"
+                )
+            if facts.missing_digest is not None:
+                raise SnapshotRefused(
+                    f"the snapshot has no source digest for {facts.missing_digest}"
+                )
+            current = check_store_identity(snapshot, repo, describe_changes=True)
+            if current is None:
+                raise SnapshotRefused(
+                    "the snapshot is from another repository or cannot be checked"
+                )
+            changes = current.changed_inputs()
+            if changes is not None:
+                unit = "path" if changes.count == 1 else "paths"
+                raise SnapshotRefused(
+                    f"the snapshot does not match the tree of {repo}: "
+                    f"{changes.count} changed {unit} (first: {changes.first_path}). "
+                    "Run `archkeel explore` again"
+                )
+            if current.identity() != identity:
+                reason = (
+                    "Git HEAD changed"
+                    if current.identity().revision != identity.revision
+                    else "the scan identity changed"
+                )
+                raise SnapshotRefused(
+                    f"{reason} with 0 changed paths. Run `archkeel explore` again"
+                )
             measured = query(snapshot, repo, "overview", {}).get("identity")
-            result = _derive(db, repo, _object(measured).get("git_head"))
-    except (ValueError, sqlite3.Error) as error:
+            result = _derive(facts)
+    except (OSError, ValueError, sqlite3.Error) as error:
         if isinstance(error, SnapshotRefused):
             raise
         raise SnapshotRefused(f"{snapshot}: {error}") from error
@@ -294,69 +262,41 @@ def derive(snapshot: Path, repo: Path) -> Derived:
     )
 
 
-def _derive(db: sqlite3.Connection, repo: Path, head: object) -> Derived:
-    # The Core attributed each module to a component in the run that made the snapshot: the
-    # parent of the module row is its owner. A module under `system` has none.
-    names = {
-        str(row["id"]): str(row["name"])
-        for row in db.execute("SELECT id,name FROM element WHERE kind='component'")
-    }
-    if not names:
-        raise SnapshotRefused(
-            "the snapshot has no Core-attributed owner (a Discovery snapshot has none): adopt the "
-            "skeleton as the contract, run `archkeel explore`, and use that snapshot"
-        )
-    modules = {
-        str(row["name"]): (names.get(str(row["parent"])), str(_body(row["body"]).get("path")))
-        for row in db.execute("SELECT name,parent,body FROM element WHERE kind='module'")
-    }
-    _stale(db, repo, {path for _, path in modules.values()}, head)
-    components = sorted(names.values())
-    gaps: list[Gap] = []
-    owned = {owner for owner, _ in modules.values()}
-    for name in components:
-        if name not in owned:
-            gaps.append(Gap(name, "no_source_evidence", name))
-    functions: dict[str, tuple[str | None, str]] = {}
-    for row in db.execute("SELECT name,body FROM element WHERE kind='function'"):
-        body = _body(row["body"])
-        public = _object(body.get("visibility_detail")).get("kind") == "public"
-        if public and not body.get("lexical_parent_id"):
-            module = str(body.get("module"))
-            owner = modules.get(module, (None, ""))[0]
-            functions[str(row["name"])] = (owner, f"{module}:{body.get('display_name')}")
+def _derive(facts: DiscoveryFacts) -> Derived:
+    components = list(facts.components)
+    owned = set(facts.modules.values())
+    gaps = [Gap(name, "no_source_evidence", name) for name in components if name not in owned]
     edges: dict[tuple[str, str], set[str]] = defaultdict(set)
     consumers: dict[tuple[str, str], set[str]] = defaultdict(set)
-    for row in db.execute("SELECT body FROM relation WHERE kind='import_site'"):
-        body = _body(row["body"])
-        resolution = import_resolution(body.get("resolution"))
+    for site in facts.imports:
+        resolution = site.resolution
         if resolution in {ImportResolution.EXTERNAL, ImportResolution.BUILTIN}:
             continue
-        source, target = str(body.get("source_module")), str(body.get("target_module"))
-        consumer, provider = modules.get(source, (None, ""))[0], modules.get(target, (None, ""))[0]
+        consumer = facts.modules.get(site.source)
         if consumer is None:
-            gaps.append(Gap("(no owner)", "unowned_module", source))
+            gaps.append(Gap("(no owner)", "unowned_module", site.source))
             continue
         if resolution is not ImportResolution.LOCAL:
-            gaps.append(Gap(consumer, "unresolved_import", str(body.get("specifier"))))
+            gaps.append(Gap(consumer, "unresolved_import", site.specifier))
             continue
+        provider = facts.modules.get(site.target) if site.target is not None else None
         if provider is None:
-            gaps.append(Gap(consumer, "unowned_module", target))
+            gaps.append(Gap(consumer, "unowned_module", site.target or site.specifier))
             continue
         if provider == consumer:
             continue
-        edges[(consumer, provider)].update(_places(body))
-        symbol, chain = body.get("symbol"), body.get("reexport_chain")
-        if not isinstance(symbol, str):
+        edges[(consumer, provider)].update(site.evidence)
+        if site.symbol is None:
             continue
-        # The route is proven only when the collector says so and the last hop is a public
-        # function of the provider that the snapshot defines. A name match proves nothing.
-        last = chain[-1] if isinstance(chain, list) and chain else None
-        found = functions.get(str(last))
-        if body.get("route_complete") is True and found is not None and found[0] == provider:
-            consumers[(provider, found[1])].add(consumer)
+        binding = (
+            facts.functions.get(provider, {}).get(site.last_hop)
+            if site.route_complete and site.last_hop is not None
+            else None
+        )
+        if binding is not None:
+            consumers[(provider, binding)].add(consumer)
         else:
-            gaps.append(Gap(consumer, "route_not_proven", f"{provider}:{symbol}"))
+            gaps.append(Gap(consumer, "route_not_proven", f"{provider}:{site.symbol}"))
     return Derived(
         edges=[
             Edge(consumer, provider, tuple(sorted(places)))

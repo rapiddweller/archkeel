@@ -74,8 +74,9 @@ def _distinct_store_paths(repo_dir: Path) -> tuple[Path, Path, Path]:
     raise AssertionError("could not find 3 distinct lease slots")
 
 
+@pytest.mark.parametrize("alias", [False, True] if os.name == "posix" else [False])
 def test_rust_eviction_skips_python_leased_store_and_evicts_unleased_store(
-    tmp_path: Path, store_evict_probe: Path
+    tmp_path: Path, store_evict_probe: Path, alias: bool
 ) -> None:
     cache_root = tmp_path / "cache"
     repo_dir = cache_root / _REPO_HASH
@@ -100,6 +101,12 @@ def test_rust_eviction_skips_python_leased_store_and_evicts_unleased_store(
         decision_key=store_b.stem,
     )
     assert res_b.returncode == 0, res_b.stderr
+
+    if alias:
+        link = tmp_path / "cache-alias"
+        link.symlink_to(cache_root, target_is_directory=True)
+        cache_root = link
+        store_c = link / _REPO_HASH / store_c.name
 
     now = time.time()
     os.utime(store_a, (now - 120, now - 120))

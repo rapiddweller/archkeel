@@ -21,8 +21,9 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 mod files;
+pub(crate) use files::FileReference;
 pub use files::ObservedFile;
-use files::{file_reference, FileReference, Files};
+use files::{file_reference, Files};
 
 /// The Explorer records that one collection supplies.
 #[derive(Serialize, JsonSchema)]
@@ -32,9 +33,9 @@ pub struct ExplorerPart {
     pub(crate) language: &'static str,
     pub(crate) files: Vec<ObservedFile>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    measures: Option<Vec<FileMeasures>>,
-    symbols: Option<Vec<Symbol>>,
-    calls: Option<Vec<Call>>,
+    pub(crate) measures: Option<Vec<FileMeasures>>,
+    pub(crate) symbols: Option<Vec<Symbol>>,
+    pub(crate) calls: Option<Vec<Call>>,
     pub(crate) imports: Option<Vec<Import>>,
     /// The entry points that manifests and files prove; null when the language has no reader.
     entry_points: Option<EntryPoints>,
@@ -50,13 +51,13 @@ impl ExplorerPart {
 }
 
 #[derive(Serialize, JsonSchema)]
-struct Symbol {
-    id: FactId,
+pub(crate) struct Symbol {
+    pub(crate) id: FactId,
     kind: String,
-    evidence_ids: Vec<EvidenceId>,
-    module: Option<String>,
+    pub(crate) evidence_ids: Vec<EvidenceId>,
+    pub(crate) module: Option<String>,
     module_file: Option<FileReference>,
-    qualified_name: Option<String>,
+    pub(crate) qualified_name: Option<String>,
     lexical_parent_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(with = "VisibilityDetail")]
@@ -73,7 +74,7 @@ struct Symbol {
     #[serde(skip_serializing_if = "Option::is_none")]
     is_test: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    body_end_line: Option<i64>,
+    pub(crate) body_end_line: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     parameters: Option<Vec<Parameter>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -265,15 +266,15 @@ enum RelationProvenance {
 }
 
 #[derive(Serialize, JsonSchema)]
-struct Call {
-    id: FactId,
+pub(crate) struct Call {
+    pub(crate) id: FactId,
     provenance: RelationProvenance,
     evidence_class: &'static str,
-    source_module: String,
-    source_file: FileReference,
+    pub(crate) source_module: String,
+    pub(crate) source_file: FileReference,
     #[serde(skip_serializing_if = "Nullable::is_absent")]
-    source_definition_id: Nullable<FactId>,
-    target_definition_id: Option<FactId>,
+    pub(crate) source_definition_id: Nullable<FactId>,
+    pub(crate) target_definition_id: Option<FactId>,
     #[serde(skip_serializing_if = "Option::is_none")]
     written_operation: Option<CallOperation>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -282,13 +283,14 @@ struct Call {
     written_source_root: Option<ModuleName>,
     #[serde(skip_serializing_if = "Nullable::is_absent")]
     binding_import_id: Nullable<FactId>,
-    expression: String,
-    targets: Vec<String>,
-    status: &'static str,
-    reason: Option<String>,
+    pub(crate) expression: String,
+    pub(crate) targets: Vec<String>,
+    #[schemars(with = "String")]
+    pub(crate) status: Status,
+    pub(crate) reason: Option<String>,
     candidates_truncated: bool,
     candidate_count: i64,
-    evidence_ids: Vec<EvidenceId>,
+    pub(crate) evidence_ids: Vec<EvidenceId>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -354,7 +356,7 @@ fn call(
         },
         expression: d.expression.clone(),
         targets: d.targets.clone(),
-        status: Status::as_str(d.status),
+        status: d.status,
         reason: d.reason.clone(),
         candidates_truncated: d.candidates_truncated,
         candidate_count: d.candidate_count,

@@ -16,14 +16,10 @@
       "operations": [
         {"name": "canonical_finding_fields", "binding": "archkeel.explorer.verification.finding:canonical_finding_fields"},
         {"name": "dict_list", "binding": "archkeel.explorer.verification.finding:dict_list"},
-        {"name": "finding_at", "binding": "archkeel.explorer.verification.finding:finding_at"},
-        {"name": "finding_basis", "binding": "archkeel.explorer.verification.finding:finding_basis"},
         {"name": "finding_components", "binding": "archkeel.explorer.verification.finding:finding_components"},
-        {"name": "finding_subject", "binding": "archkeel.explorer.verification.finding:finding_subject"},
         {"name": "is_sha256_text", "binding": "archkeel.explorer.verification.finding:is_sha256_text"},
         {"name": "present_finding", "binding": "archkeel.explorer.verification.finding:present_finding"},
         {"name": "str_list", "binding": "archkeel.explorer.verification.finding:str_list"},
-        {"name": "unknown_rule_row", "binding": "archkeel.explorer.verification.finding:unknown_rule_row"},
         {"name": "with_source_references", "binding": "archkeel.explorer.verification.finding:with_source_references"},
         {"name": "finding_where", "binding": "archkeel.explorer.verification.verdict:finding_where"},
         {"name": "scoped_gaps", "binding": "archkeel.explorer.verification.results:scoped_gaps"}
@@ -32,7 +28,14 @@
     {
       "id": "history",
       "operations": [
-        {"name": "read_target_holds", "binding": "archkeel.explorer.verification.projection:read_target_holds"},
+        {"name": "read_access_rows", "binding": "archkeel.explorer.verification.projection:read_access_rows"},
+        {"name": "read_collection_gaps", "binding": "archkeel.explorer.verification.projection:read_collection_gaps"},
+        {"name": "read_gaps", "binding": "archkeel.explorer.verification.projection:read_gaps"},
+        {"name": "read_rule_holds", "binding": "archkeel.explorer.verification.projection:read_rule_holds"},
+        {"name": "read_rule_premises", "binding": "archkeel.explorer.verification.projection:read_rule_premises"},
+        {"name": "read_rule_windows", "binding": "archkeel.explorer.verification.projection:read_rule_windows"},
+        {"name": "read_rust_indirect_calls", "binding": "archkeel.explorer.verification.projection:read_rust_indirect_calls"},
+        {"name": "read_windows_map", "binding": "archkeel.explorer.verification.projection:read_windows_map"},
         {"name": "grouped_findings", "binding": "archkeel.explorer.verification.results:grouped_findings"},
         {"name": "read_verification", "binding": "archkeel.explorer.verification.results:read_verification"},
         {"name": "read_windows", "binding": "archkeel.explorer.verification.results:read_windows"},
@@ -42,7 +45,6 @@
         {"name": "read_limitations", "binding": "archkeel.explorer.verification.limitations:read_limitations"},
         {"name": "read_verdict", "binding": "archkeel.explorer.verification.verdict:read_verdict"},
         {"name": "snapshot_freshness", "binding": "archkeel.explorer.verification.verdict:snapshot_freshness"},
-        {"name": "store_verdict", "binding": "archkeel.explorer.verification.verdict:store_verdict"},
         {"name": "verify_snapshot", "binding": "archkeel.explorer.verification.verdict:verify_snapshot"}
       ]
     }
@@ -63,8 +65,7 @@
       "binding": "archkeel.explorer.verification.projection:VerificationProjection",
       "fields": [
         {"name": "published", "type": {"optional": "shell-records.Row"}},
-        {"name": "rationales", "type": {"optional": "shell-records.Row"}},
-        {"name": "holds", "type": {"optional": "shell-exchange.TargetHolds"}}
+        {"name": "rationales", "type": {"optional": "shell-records.Row"}}
       ]
     }
   ],

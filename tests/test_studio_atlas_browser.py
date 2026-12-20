@@ -4,12 +4,13 @@
 """Exercise the Atlas views against the Studio HTTP server."""
 
 import os
+import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
 from explorer_support import chrome
-from studio_dataset import publish, topology
+from studio_dataset import flat_snapshot
 from test_explorer_atlas import atlas_snapshot
 from test_studio_token_contrast import TEXT_COLORS, _ratio
 
@@ -20,8 +21,8 @@ playwright = pytest.importorskip("playwright.sync_api")
 
 
 @pytest.mark.usefixtures("studio_assets")
-def test_studio_atlas(tmp_path: Path) -> None:
-    snapshot = atlas_snapshot(tmp_path, 12)
+def test_studio_atlas(tmp_path: Path, native_schema: str) -> None:
+    snapshot = atlas_snapshot(tmp_path, native_schema, 12)
     with _ExplorerServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)
         try:
@@ -281,39 +282,48 @@ groups => groups.every((group, i) => {
             running.result(timeout=5)
 
 
+def _discovery_imports(
+    root: Path,
+    schema: str,
+    files: list[tuple[str, str]],
+    imports: list[tuple[str, str]],
+) -> Path:
+    path = flat_snapshot(root, schema, 0, part=False, verified=False)
+    with sqlite3.connect(path) as db:
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,language,path,is_test,body) "
+            "VALUES (?,?,'module','system','python',?,?,'{}')",
+            [
+                (f"module:{name}", name, file, int(file.startswith("tests/")))
+                for name, file in files
+            ],
+        )
+        db.executemany(
+            "INSERT INTO relation(id,source,target,kind,resolution,fact_id,body) "
+            "VALUES (?,?,?,'import_site','local',?,'{}')",
+            [
+                (f"relation:import_site:i{i}", f"module:{source}", f"module:{target}", f"i{i}")
+                for i, (source, target) in enumerate(imports)
+            ],
+        )
+    return path
+
+
 @pytest.mark.usefixtures("studio_assets")
-def test_discovery_wheel_and_module_focus_share_selection(tmp_path: Path) -> None:
-    data = topology([], 0, part=False)
-    data["observed_only"] = True
-    data["explorer"] = [
-        {
-            "language": "python",
-            "files": [
-                {"module": "reader", "path": "io/read.py"},
-                {"module": "writer", "path": "io/write.py"},
-                {"module": "main", "path": "main.py"},
-                {"module": "alone", "path": "alone.py"},
-            ],
-            "imports": [
-                {
-                    "id": f"i{i}",
-                    "source_module": source,
-                    "target_module": target,
-                    "resolution": "local",
-                    "evidence_ids": [],
-                }
-                for i, (source, target) in enumerate(
-                    [
-                        ("reader", "writer"),
-                        ("reader", "writer"),
-                        ("writer", "main"),
-                        ("main", "writer"),
-                    ]
-                )
-            ],
-        }
-    ]
-    snapshot = publish(tmp_path, data, verified=False)
+def test_discovery_wheel_and_module_focus_share_selection(
+    tmp_path: Path, native_schema: str
+) -> None:
+    snapshot = _discovery_imports(
+        tmp_path,
+        native_schema,
+        [
+            ("reader", "io/read.py"),
+            ("writer", "io/write.py"),
+            ("main", "main.py"),
+            ("alone", "alone.py"),
+        ],
+        [("reader", "writer"), ("reader", "writer"), ("writer", "main"), ("main", "writer")],
+    )
     overview = query(snapshot, tmp_path, "map", {"view": "hierarchy"})
     ids = {card["path"]: card["id"] for card in overview["items"]}
     with _ExplorerServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
@@ -397,29 +407,15 @@ def test_discovery_wheel_and_module_focus_share_selection(tmp_path: Path) -> Non
 
 
 @pytest.mark.usefixtures("studio_assets")
-def test_hide_last_consumer_keeps_the_center_and_zero_count(tmp_path: Path) -> None:
-    data = topology([], 0, part=False)
-    data["observed_only"] = True
-    data["explorer"] = [
-        {
-            "language": "python",
-            "files": [
-                {"module": "a", "path": "tests/a.py"},
-                {"module": "b", "path": "app.py"},
-                {"module": "c", "path": "aaa.py"},
-            ],
-            "imports": [
-                {
-                    "id": "i1",
-                    "source_module": "a",
-                    "target_module": "b",
-                    "resolution": "local",
-                    "evidence_ids": [],
-                }
-            ],
-        }
-    ]
-    snapshot = publish(tmp_path, data, verified=False)
+def test_hide_last_consumer_keeps_the_center_and_zero_count(
+    tmp_path: Path, native_schema: str
+) -> None:
+    snapshot = _discovery_imports(
+        tmp_path,
+        native_schema,
+        [("a", "tests/a.py"), ("b", "app.py"), ("c", "aaa.py")],
+        [("a", "b")],
+    )
     with _ExplorerServer(snapshot, tmp_path, 0) as server, ThreadPoolExecutor() as pool:
         running = pool.submit(server.serve_forever)
         try:
@@ -452,9 +448,9 @@ def test_hide_last_consumer_keeps_the_center_and_zero_count(tmp_path: Path) -> N
 
 @pytest.mark.usefixtures("studio_assets")
 def test_cancelled_read_does_not_send_a_second_reply(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, native_schema: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    snapshot = atlas_snapshot(tmp_path)
+    snapshot = atlas_snapshot(tmp_path, native_schema)
     end_headers = _Browse.end_headers
     attempts = []
 

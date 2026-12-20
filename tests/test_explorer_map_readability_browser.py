@@ -3,10 +3,20 @@
 # SPDX-License-Identifier: MIT
 """The map keeps its card text readable and its frames apart when the system is large."""
 
+import json
+import sqlite3
 from pathlib import Path
 
 import pytest
-from studio_dataset import open_studio, publish, studio, topology, two_folder_snapshot
+from studio_dataset import (
+    _new_studio_store,
+    layered_snapshot,
+    open_studio,
+    studio,
+    two_folder_snapshot,
+)
+
+from archkeel.explorer.records.rows import record_key
 
 pytestmark = pytest.mark.usefixtures("studio_assets")
 
@@ -16,32 +26,34 @@ READABLE_PX = 10
 
 
 @pytest.mark.parametrize("with_gap", [False, True])
-def test_discovery_opens_at_system_and_finds_a_language(tmp_path: Path, with_gap: bool) -> None:
-    snapshot = publish(
-        tmp_path,
-        {
-            "version": 1,
-            "observed_only": True,
-            "complete": not with_gap,
-            "gaps": ["Missing web project: web/tsconfig.json"] if with_gap else [],
-            "components": [],
-            "modules": [],
-            "edges": [],
-            "explorer": [
-                {
-                    "part": "service",
-                    "language": "python",
-                    "files": [{"module": f"m{i}", "path": f"src/f{i}.py"} for i in range(8)],
-                },
-                {
-                    "part": "client",
-                    "language": "typescript",
-                    "files": [{"module": "entry", "path": "web/main.ts"}],
-                },
+def test_discovery_opens_at_system_and_finds_a_language(
+    tmp_path: Path, with_gap: bool, native_schema: str
+) -> None:
+    snapshot = tmp_path / "snapshot.sqlite"
+    with sqlite3.connect(snapshot) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=False)
+        db.executemany(
+            "INSERT INTO coverage_part(part,language,files_indexed) VALUES (?,?,?)",
+            [("service", "python", 8), ("client", "typescript", 1)],
+        )
+        files = [("service", "python", f"m{i}", f"src/f{i}.py") for i in range(8)]
+        files.append(("client", "typescript", "entry", "web/main.ts"))
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,part,language,path,ownership,body) "
+            "VALUES (?,?,'module','system',?,?,?,'unknown','{}')",
+            [
+                (record_key("module", name, part), name, part, language, path)
+                for part, language, name, path in files
             ],
-        },
-        verified=False,
-    )
+        )
+        if with_gap:
+            reason = "Missing web project: web/tsconfig.json"
+            db.execute("UPDATE verification_summary SET complete=0")
+            db.execute(
+                "INSERT INTO collection_gap(seq,kind,reason,evidence_json,body_json) "
+                "VALUES (0,'project_gap',?,'[]',?)",
+                (reason, json.dumps({"reason": reason})),
+            )
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         overview = """document.querySelector('[aria-label="System overview"]')"""
@@ -78,8 +90,10 @@ def test_discovery_opens_at_system_and_finds_a_language(tmp_path: Path, with_gap
         page.wait(f"{overview} !== null")
 
 
-def test_discovery_draws_directory_imports_and_keeps_internal_evidence(tmp_path: Path) -> None:
-    snapshot = two_folder_snapshot(tmp_path)
+def test_discovery_draws_directory_imports_and_keeps_internal_evidence(
+    tmp_path: Path, native_schema: str
+) -> None:
+    snapshot = two_folder_snapshot(tmp_path, native_schema)
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         overview = "document.querySelector('.ak-discovery')"
@@ -171,53 +185,55 @@ def test_discovery_draws_directory_imports_and_keeps_internal_evidence(tmp_path:
 
 
 @pytest.mark.parametrize("sparse", [False, True])
-def test_import_columns_fit_at_readable_zoom(tmp_path: Path, sparse: bool) -> None:
+def test_import_columns_fit_at_readable_zoom(
+    tmp_path: Path, sparse: bool, native_schema: str
+) -> None:
     folders = ["interfaces", "authoring", "engine", "domains", "randomness", "errors"]
     if sparse:
         folders.extend(f"isolated{i}" for i in range(9))
-    snapshot = publish(
-        tmp_path,
-        {
-            "version": 1,
-            "observed_only": True,
-            "complete": True,
-            "components": [],
-            "modules": [],
-            "edges": [],
-            "explorer": [
-                {
-                    "language": "python",
-                    "files": [{"module": name, "path": f"src/{name}/main.py"} for name in folders]
-                    + [
-                        {"module": "native", "path": "src/engine.py"},
-                        {"module": "src", "path": "src/__init__.py"},
-                    ],
-                    "imports": [
-                        {
-                            "id": f"link-{i}",
-                            "source_module": source,
-                            "target_module": target,
-                            "resolution": "local",
-                            "evidence_ids": [],
-                        }
-                        for i, (source, target) in enumerate(
-                            [
-                                ("interfaces", "authoring"),
-                                ("authoring", "engine"),
-                                ("engine", "domains"),
-                                ("domains", "randomness"),
-                                ("randomness", "native"),
-                                ("engine", "errors"),
-                                ("interfaces", "native"),
-                            ]
-                        )
-                        if not sparse or i == 0
-                    ],
-                }
-            ],
-        },
-        verified=False,
-    )
+    snapshot = tmp_path / "snapshot.sqlite"
+    files = [(name, f"src/{name}/main.py") for name in folders]
+    files += [("native", "src/engine.py"), ("src", "src/__init__.py")]
+    pairs = [
+        ("interfaces", "authoring"),
+        ("authoring", "engine"),
+        ("engine", "domains"),
+        ("domains", "randomness"),
+        ("randomness", "native"),
+        ("engine", "errors"),
+        ("interfaces", "native"),
+    ]
+    with sqlite3.connect(snapshot) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=False)
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,path,language,ownership,body) "
+            "VALUES (?,?,'module','system',?,'python','unknown','{}')",
+            [(f"module:{name}", name, path) for name, path in files],
+        )
+        for i, (source, target) in enumerate(pairs[:1] if sparse else pairs):
+            source_id, target_id = f"module:{source}", f"module:{target}"
+            relation = f"relation:import_site:link-{i}"
+            db.execute(
+                "INSERT INTO relation(id,source,target,kind,resolution,fact_id,body) "
+                "VALUES (?,?,?,'import_site','local',?,?)",
+                (
+                    relation,
+                    source_id,
+                    target_id,
+                    f"link-{i}",
+                    json.dumps({"source_module": source, "target_module": target}),
+                ),
+            )
+            aggregate = json.dumps(
+                ["system", "components", "", source_id, target_id, "import_site", "local", False],
+                separators=(",", ":"),
+            )
+            db.execute(
+                "INSERT INTO system_map_edge(seq,source,target,kind,resolution,count,"
+                "aggregate,relation_id,aggregate_id,origin,target_name) "
+                "VALUES (?,?,?,'import_site','local',1,1,?,?,'observed_static',?)",
+                (i, source_id, target_id, relation, aggregate, target),
+            )
     with studio(tmp_path, snapshot, width=1440, height=900) as (page, url):
         open_studio(page, url)
         page.wait(f"document.querySelectorAll('.react-flow__edge').length === {1 if sparse else 7}")
@@ -231,25 +247,17 @@ def test_import_columns_fit_at_readable_zoom(tmp_path: Path, sparse: bool) -> No
 
 
 @pytest.mark.parametrize("count", [12, 72])
-def test_flat_discovery_offers_every_module_or_range(tmp_path: Path, count: int) -> None:
-    snapshot = publish(
-        tmp_path,
-        {
-            "version": 1,
-            "observed_only": True,
-            "complete": True,
-            "components": [],
-            "modules": [],
-            "edges": [],
-            "explorer": [
-                {
-                    "language": "python",
-                    "files": [{"module": f"m{i:02}", "path": f"m{i:02}.py"} for i in range(count)],
-                }
-            ],
-        },
-        verified=False,
-    )
+def test_flat_discovery_offers_every_module_or_range(
+    tmp_path: Path, count: int, native_schema: str
+) -> None:
+    snapshot = tmp_path / "snapshot.sqlite"
+    with sqlite3.connect(snapshot) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=False)
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,path,language,ownership,body) "
+            "VALUES (?,?,'module','system',?,'python','unknown','{}')",
+            [(f"module:m{i:02}", f"m{i:02}", f"m{i:02}.py") for i in range(count)],
+        )
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         overview = "document.querySelector('.ak-discovery')"
@@ -302,8 +310,10 @@ PROBE = """(() => {
 })()"""
 
 
-def test_a_large_system_map_keeps_card_text_readable_and_frames_apart(tmp_path: Path) -> None:
-    snapshot = publish(tmp_path, topology(["Top", "Mid", "Low"], 12))
+def test_a_large_system_map_keeps_card_text_readable_and_frames_apart(
+    tmp_path: Path, native_schema: str
+) -> None:
+    snapshot = layered_snapshot(tmp_path, native_schema, ["Top", "Mid", "Low"], 12)
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         part = "document.querySelector('[data-id=\"part:main\"] .ak-wb-card-button')"
@@ -326,8 +336,8 @@ def test_a_large_system_map_keeps_card_text_readable_and_frames_apart(tmp_path: 
         assert view["startsInside"], view
 
 
-def test_facets_restore_their_own_viewport(tmp_path: Path) -> None:
-    snapshot = publish(tmp_path, topology(["Top", "Low"], 3))
+def test_facets_restore_their_own_viewport(tmp_path: Path, native_schema: str) -> None:
+    snapshot = layered_snapshot(tmp_path, native_schema, ["Top", "Low"], 3)
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         page.wait("document.querySelector('[data-id=\"part:main\"] .ak-wb-card-button') !== null")

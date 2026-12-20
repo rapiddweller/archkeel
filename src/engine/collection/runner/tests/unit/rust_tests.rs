@@ -9,7 +9,9 @@ use std::path::Path;
 
 use super::*;
 use crate::tests::{commit, copy, identity, scan};
+use archkeel_facts::door::Unavailability;
 use archkeel_facts::envelope::{CollectionState, LimitSupport};
+use archkeel_facts::type_reach::RefusalCause;
 use serde_json::Value;
 
 #[path = "rust_signature_tests.rs"]
@@ -38,8 +40,13 @@ pub(super) fn repository() -> crate::repository::tests::Scratch {
 }
 
 pub(super) fn public_reply(request: &[u8]) -> archkeel_admission::Ingested {
-    let request: Request = serde_json::from_slice(request).unwrap();
+    let mut request: Request = serde_json::from_slice(request).unwrap();
     request.validate().unwrap();
+    if let Resolver::Rust(ref mut settings) = request.resolver {
+        let root = crate::repository::Root::of(&request.source.root).unwrap();
+        let mut cargo = crate::cargo_metadata::CargoMetadata::new();
+        settings.cargo_metadata = cargo.snapshot_for_roots(&root, &request.scope.roots, &[]);
+    }
     let request = request.rust().unwrap();
     let bytes = run::isolated(move || {
         archkeel_rust_collector::encoded_reply(
@@ -322,22 +329,107 @@ fn the_table_of_the_rust_collector_registers_its_sections_and_binds_the_interfac
 }
 
 #[test]
-fn disable_rustc_facts_prevents_compiler_fact_builds_after_binding_requirements() {
+fn ignored_rust_inputs_cannot_hide_a_target_or_create_a_gap() {
+    let root = repository();
+    fs::write(root.join(".gitignore"), "alias\nscratch/\n").unwrap();
+    let collect = || {
+        let mut prepared = LanguagePrepared::prepare(
+            &identity(root.to_str().unwrap()),
+            Some(1 << 26),
+            None,
+            false,
+        )
+        .unwrap();
+        prepared.disable_rustc_facts();
+        let scanned = prepared.collect(None, false).unwrap();
+        scanned.reply.reply().clone()
+    };
+    let before = collect();
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink("src", root.join("alias")).unwrap();
+        assert_eq!(before, collect(), "ignored alias must not hide src/lib.rs");
+    }
+    fs::create_dir_all(root.join("scratch/src")).unwrap();
+    fs::write(root.join("scratch/Cargo.toml"), "[package\n").unwrap();
+    fs::write(root.join("scratch/src/lib.rs"), "pub fn visible() {}").unwrap();
+    let deep = vec!["d"; 130].join("/");
+    fs::create_dir_all(root.join("scratch").join(deep)).unwrap();
+    assert_eq!(before, collect());
+    fs::write(
+        root.join("src/lib.rs"),
+        "#[path = \"../scratch/src/lib.rs\"] pub mod generated;",
+    )
+    .unwrap();
+    let after = collect();
+    assert!(after
+        .facts
+        .coverage
+        .selected_files
+        .iter()
+        .any(|file| file == "scratch/src/lib.rs"));
+}
+
+#[test]
+fn disabled_verification_keeps_the_compiler_cause_without_rule_input() {
     let root = repository();
     let mut prepared =
         LanguagePrepared::prepare(&identity(root.to_str().unwrap()), Some(1 << 26), None, true)
             .expect("prepare rust repo");
-    prepared.include_tests("").expect("include_tests succeeds");
-    prepared.bind_contract(&["interface_boundary".to_owned()]);
     prepared.disable_rustc_facts();
 
     let scanned = prepared
         .collect(None, true)
         .expect("collect with rustc facts disabled");
     let facts = scanned.reply.facts();
+    let written = facts.written_sites.as_ref().unwrap();
+    assert!(!written.complete);
+    assert_eq!(
+        written.unavailable,
+        Some(Unavailability::Failed {
+            cause: RefusalCause::OperatorNotAllowed,
+        })
+    );
+    assert_eq!(
+        facts.coverage.scope_states.map(|s| s.windows),
+        Some(CollectionState::Partial)
+    );
+    assert!(facts
+        .coverage
+        .gaps
+        .iter()
+        .any(|gap| gap.subjects.iter().any(|s| s == "rust_type_reach")));
+    let calls = facts
+        .indirect_calls
+        .as_ref()
+        .expect("explicit coverage gap");
+    assert!(!calls.complete);
+    assert!(calls.sites.is_empty());
+    assert!(calls.provenance.is_none());
+    assert!(calls.milliseconds.is_none());
+}
+
+#[test]
+fn disabled_code_index_does_not_report_an_unrequested_compiler_run_as_failed() {
+    let root = repository();
+    let mut prepared =
+        LanguagePrepared::prepare(&identity(root.to_str().unwrap()), Some(1 << 26), None, true)
+            .unwrap();
+    prepared.include_tests("").unwrap();
+    prepared.disable_rustc_facts();
+    let scanned = prepared.collect(None, true).unwrap();
+    let facts = scanned.reply.facts();
+    let written = facts.written_sites.as_ref().unwrap();
+    assert!(!written.complete);
+    assert_eq!(written.unavailable, Some(Unavailability::NotConfigured));
     assert_eq!(
         facts.coverage.scope_states.map(|s| s.windows),
         Some(CollectionState::NotRequested)
     );
     assert!(facts.indirect_calls.is_none());
+    assert!(!facts
+        .coverage
+        .gaps
+        .iter()
+        .any(|gap| gap.subjects.iter().any(|s| s == "rust_type_reach")));
 }

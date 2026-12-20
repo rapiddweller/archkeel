@@ -9,7 +9,6 @@ import asyncio
 import importlib
 import json
 import os
-import sqlite3
 import subprocess
 import sys
 from collections.abc import Callable
@@ -22,9 +21,6 @@ from mcp_support import wait_for_snapshot
 from archkeel.exchange import core_binary
 from archkeel.explorer.mcp import server as explorer_mcp
 from archkeel.explorer.mcp.session import _ActiveSession
-from archkeel.explorer.query.dispatch import populate, query
-from archkeel.explorer.records.pages import ANSWER_BYTES
-from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
 
 
 class _ToolRegistry:
@@ -231,7 +227,7 @@ def test_live_mcp_session_fail_to_pass_rescan_and_failure_preservation(
     """Exercise FAIL -> edit/fix -> rescan -> PASS and failed-rescan preservation in one session."""
     from contextlib import ExitStack
 
-    from archkeel.explorer.snapshot import core_explorer_identity as identity
+    from archkeel.explorer.publish import current_store as identity
 
     now_mono = [100.0]
     monkeypatch.setattr(identity, "_monotonic", lambda: now_mono[0])
@@ -361,98 +357,6 @@ def test_rescan_refusal_for_pinned_snapshot_and_busy_lock(tmp_path: Path) -> Non
     with active.rescan_lock:
         busy = busy_server.tools["rescan"]()
     assert busy["outcome"] == "busy" and busy["authorized"] is False
-
-
-def test_windows_query_bounds_locations_and_scoped_coverage(tmp_path: Path) -> None:
-    root = tmp_path / "repo"
-    root.mkdir()
-    locations = {
-        f"LOC-{index:05d}": {"path": f"src/mod_{index % 50}.py", "line": index + 1}
-        for index in range(3000)
-    }
-    windows = [
-        {
-            "id": f"WIN-{index:03d}",
-            "cause": "dynamic_import",
-            "action": "replace with static import to make the dependency a closed door",
-            "component": {"kind": "assigned", "component_id": "core"},
-            "evidence": [f"LOC-{index:05d}"],
-            "file": f"src/mod_{index}.py",
-            "line": index + 1,
-        }
-        for index in range(80)
-    ]
-    huge_frame = {
-        "mode": "verification",
-        "status": "FAIL",
-        "windows": {"WINDOWS-ACCEPTED": windows},
-        "locations": locations,
-        "coverage": [
-            {
-                "part": "core",
-                "producer": {"name": "python", "version": "1"},
-                "snapshot": {"git_head": "a" * 40, "dirty": False},
-                "source_digest": "b" * 64,
-                "roots": ["src"],
-                "inputs": [{"path": f"src/f_{i}.py"} for i in range(1500)],
-                "selected_files": [f"src/f_{i}.py" for i in range(1500)],
-                "gap_ids": [f"WIN-{i:03d}" for i in range(80)] + [f"GAP-{i}" for i in range(420)],
-                "linked": True,
-                "source_observations": {"files": [{"path": f"src/f_{i}.py"} for i in range(2000)]},
-            }
-        ],
-        "collection_gaps": [
-            {"id": f"GAP-{i}", "kind": "dynamic", "reason": "x" * 100} for i in range(200)
-        ],
-        "premises": {"approvals": [{"id": f"P-{i}", "note": "n" * 100} for i in range(100)]},
-        "rust_indirect_calls": None,
-    }
-    topology = {
-        "version": 1,
-        "complete": True,
-        "truncated": False,
-        "gaps": [],
-        "components": [],
-        "modules": [],
-        "edges": [],
-    }
-
-    def build(db: sqlite3.Connection) -> None:
-        populate(db, topology, root)
-        db.execute("CREATE TABLE frame(document TEXT NOT NULL)")
-        db.execute("INSERT INTO frame VALUES (?)", (json.dumps(huge_frame),))
-
-    snap = tmp_path / "huge-windows.sqlite3"
-    publish_snapshot(snap, SnapshotIdentity("rev", "contract", "src"), build, "complete")
-
-    page1 = query(snap, root, "windows", {"limit": 80})
-    encoded = json.dumps(page1).encode()
-    assert len(encoded) <= ANSWER_BYTES, f"windows response exceeded budget: {len(encoded)} bytes"
-    assert page1["items"]
-    assert page1["total"] == 80
-    assert page1["truncated"] is True and page1["next_cursor"] is not None
-
-    expected_locs = {loc for item in page1["items"] for loc in item["window"]["evidence"]}
-    assert set(page1["locations"]) == expected_locs
-    assert len(page1["locations"]) < 80  # excludes the ~2920+ unrelated locations
-
-    [cov] = page1["scoped_coverage"]
-    assert "source_observations" not in cov and "selected_files" not in cov and "inputs" not in cov
-    assert cov["selected_files_count"] == 1500
-    assert cov["inputs_count"] == 1500
-    assert cov["gap_count"] == 500
-    expected_ids = [item["window"]["id"] for item in page1["items"]]
-    assert cov["gap_ids"] == expected_ids
-    assert page1["collection_gaps_total"] == 200
-    assert page1["collection_gaps"] == []
-
-    # Next cursor continues cleanly without overlap.
-    page2 = query(snap, root, "windows", {"limit": 50, "cursor": page1["next_cursor"]})
-    assert page2["total"] == page1["total"]
-    assert len(json.dumps(page2).encode()) <= ANSWER_BYTES
-    ids1 = {item["window"]["id"] for item in page1["items"]}
-    ids2 = {item["window"]["id"] for item in page2["items"]}
-    assert ids2 and ids1.isdisjoint(ids2)
 
 
 def test_mcp_cli_system_flag_and_mutual_exclusions(

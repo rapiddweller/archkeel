@@ -5,6 +5,7 @@
 
 import json
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from http.client import HTTPConnection
 from pathlib import Path
 from queue import Queue
@@ -22,8 +23,9 @@ from archkeel.exchange import native_scan
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.exchange.core_frame import CoreError
 from archkeel.explorer.http.server import _ExplorerServer
-from archkeel.explorer.publish import prepare as publisher
+from archkeel.explorer.publish import current_store
 from archkeel.explorer.query.dispatch import query
+from archkeel.explorer.snapshot.store import SnapshotIdentity
 
 
 @pytest.mark.parametrize("mode", [OutputMode.TEXT, OutputMode.JSON])
@@ -41,6 +43,7 @@ def test_studio_reports_published_paths(
         if server.state.startup is not None:
             assert server.state.startup.result(timeout=10) is None
         paths.append(server.snapshot)
+        (root / "src" / "b.py").write_text("value = 99\n", encoding="utf-8")
         server.state.run_rescan()
         paths.append(server.snapshot)
 
@@ -71,7 +74,7 @@ def test_studio_reports_published_paths(
 
 @pytest.mark.usefixtures("studio_assets")
 def test_shutdown_cancels_the_live_core(tmp_path: Path, monkeypatch, capsys) -> None:
-    root, binary = _init_repo(tmp_path)
+    root, _ = _init_repo(tmp_path)
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     child = _core(tmp_path, "time.sleep(15)")
     running = Event()
@@ -81,21 +84,18 @@ def test_shutdown_cancels_the_live_core(tmp_path: Path, monkeypatch, capsys) -> 
         running.set()
         sleep(seconds)
 
-    def scan(_project):
-        native_scan.exchange(child, "scan", b"{}")
-        pytest.fail("The Core ran to completion after shutdown")
-
     def stop(_server):
         assert running.wait(5)
 
     monkeypatch.setattr(native_scan, "sleep", observe)
+    monkeypatch.setattr(current_store, "confirm", lambda _: None)
     monkeypatch.setattr(_ExplorerServer, "serve_forever", stop)
     code = core_explorer.launch(
         Options(port=0, no_open=True),
         OutputMode.TEXT,
         ProjectRoot.of(root, None),
-        binary,
-        scan,
+        Path(child),
+        lambda _p: (b"", {}),
         True,
     )
     assert code == 2
@@ -112,26 +112,31 @@ def test_studio_shows_the_first_scan_before_publication(
     servers: Queue[_ExplorerServer] = Queue()
     collect, publish = Event(), Event()
     serve = _ExplorerServer.serve_forever
-    populate = publisher.populate
+    real_exchange = current_store.exchange
+    snapshot_identity = current_store._snapshot_identity
 
     def serving(server):
         servers.put(server)
         serve(server)
 
-    def scan(project):
+    def gated_exchange(binary_path, command, payload, **kwargs):
         nonlocal fail
-        assert collect.wait(30)
-        if fail:
-            fail = False
-            raise CoreError("Cannot read project files")
-        return b"", _verification_frame(project.path)
+        if command == "scan":
+            assert collect.wait(30)
+            if fail:
+                fail = False
+                raise CoreError("Cannot read project files")
+        return real_exchange(binary_path, command, payload, **kwargs)
 
-    def build(*args, **kwargs):
+    def gated_identity(
+        path: Path, code_path: Path | None, lease: ExitStack | None
+    ) -> SnapshotIdentity:
         assert publish.wait(30)
-        populate(*args, **kwargs)
+        return snapshot_identity(path, code_path, lease)
 
     monkeypatch.setattr(_ExplorerServer, "serve_forever", serving)
-    monkeypatch.setattr(publisher, "populate", build)
+    monkeypatch.setattr(current_store, "exchange", gated_exchange)
+    monkeypatch.setattr(current_store, "_snapshot_identity", gated_identity)
     with ThreadPoolExecutor() as pool:
         running = pool.submit(
             core_explorer.launch,
@@ -139,7 +144,7 @@ def test_studio_shows_the_first_scan_before_publication(
             OutputMode.TEXT,
             ProjectRoot.of(root, None),
             binary,
-            scan,
+            lambda _p: (b"", _verification_frame(root)),
             True,
         )
         server = servers.get(timeout=5)

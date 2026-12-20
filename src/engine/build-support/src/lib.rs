@@ -41,12 +41,17 @@ use std::{fs, io};
 
 use sha2::{Digest, Sha256};
 
+fn engine_root(crate_dir: &Path) -> Option<&Path> {
+    crate_dir
+        .ancestors()
+        .find(|path| path.ends_with("src/engine"))
+}
+
 /// Print the `cargo:` lines from a native crate's `build.rs`.
 pub fn emit() {
-    // Anchor the build inputs at build-support, independent of the caller's depth.
-    let native = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .expect("build-support is a direct child of the engine workspace");
+    // Cargo can reuse this helper across worktrees. Only the running build script knows its crate.
+    let crate_dir = std::env::var_os("CARGO_MANIFEST_DIR").expect("Cargo sets the crate directory");
+    let native = engine_root(Path::new(&crate_dir)).expect("native crates are under src/engine");
     let tree = Tree::read(native).expect("the native build inputs are readable");
     for path in &tree.inputs {
         println!("cargo:rerun-if-changed={}", path.display());

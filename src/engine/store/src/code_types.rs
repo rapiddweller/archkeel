@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Typed row payloads for Code-layer SQLite tables and Base delta reference sets.
+//! Typed row payloads for Code-layer SQLite tables and the Base index.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -109,18 +109,20 @@ pub struct CodeCoverageRow {
     pub unlinked_calls: i64,
     /// Count of `call` relations upgraded or marked `source_candidate` with a target.
     pub source_candidates: i64,
+    /// Calls with one static navigation target, including verified source links.
+    pub statically_resolved_calls: i64,
     /// True when any part's `source_calls` state is not `complete`.
     pub call_coverage_partial: bool,
-    /// Optional compact JSON array of `source_call_limitations` strings.
+    /// Optional array of call limitations with the originating part of each observation.
     pub call_coverage_limitations_json: Option<String>,
 }
 
 /// Typed rows for all Code-layer tables excluding `snapshot_meta`.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct CodeTables {
-    /// New `source_file` rows referenced by `location` rows absent from Base.
+    /// Source files referenced by this store.
     pub source_file: Vec<SourceFileRow>,
-    /// New `location` rows absent from Base (`ref_id` disjoint from Base `main.location`).
+    /// All locations used by Code. Only the stable reference can be shared across stores.
     pub location: Vec<LocationRow>,
     /// Rows for `code.code_file`.
     pub code_file: Vec<CodeFileRow>,
@@ -142,17 +144,92 @@ pub struct CodeTables {
     pub code_coverage: Option<CodeCoverageRow>,
 }
 
-/// Existing Base-layer identifiers read or extracted to compute a minimal Code-layer delta.
+/// Identifiers already present in Base when the Code store is built.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct BaseDeltaRefs {
+pub struct BaseIndex {
     /// Element IDs already present in Base `main.element`.
     pub element_ids: BTreeSet<String>,
     /// Relation IDs already present in Base `main.relation`.
     pub relation_ids: BTreeSet<String>,
-    /// Relation IDs already `resolved` in Base `main.relation` (never downgraded by navigation).
-    pub resolved_relation_ids: BTreeSet<String>,
-    /// Mapping from Base `location.ref_id` to `location.loc_id`.
-    pub location_refs: BTreeMap<String, i64>,
-    /// Highest `source_file.file_id` in Base so Code-layer `file_id` values stay disjoint.
-    pub max_file_id: i64,
+    /// Base calls indexed by the part-qualified relation key.
+    pub(crate) calls: BTreeMap<String, BaseCall>,
 }
+
+/// The stable part of a Base call. Numeric location IDs belong to one store only.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(crate) struct BaseCall {
+    /// Indexed caller or module.
+    pub(crate) source: String,
+    /// Indexed declaration.
+    pub(crate) target: Option<String>,
+    /// Status of the original evidence.
+    pub(crate) resolution: Option<crate::RelationResolution>,
+    /// Ordered evidence identities. An absent identity prevents reuse.
+    pub(crate) evidence: Vec<Option<String>>,
+    /// Additional evidence of a direct written call.
+    pub(crate) expression_proof: Option<String>,
+}
+
+impl BaseIndex {
+    /// The resolved endpoint against which Report checks for conflicting profiles.
+    pub fn resolved_target(&self, id: &str) -> Option<&str> {
+        let base = self.calls.get(id)?;
+        if base.resolution != Some(crate::RelationResolution::Resolved) {
+            return None;
+        }
+        base.target.as_deref()
+    }
+
+    /// Compare endpoints and stable evidence. A navigation link can confirm a written
+    /// call at the same site, but cannot supply the written proof.
+    pub fn matches_call<'a>(
+        &self,
+        id: &str,
+        source: &str,
+        target: &str,
+        resolution: crate::RelationResolution,
+        evidence: impl Iterator<Item = &'a str>,
+    ) -> bool {
+        use crate::RelationResolution::{Resolved, SourceCandidate};
+        let Some(base) = self.calls.get(id) else {
+            return false;
+        };
+        if base.source != source
+            || self.resolved_target(id) != Some(target)
+            || base.evidence.is_empty()
+            || base.evidence.iter().any(Option::is_none)
+        {
+            return false;
+        }
+        let mut ids = base.evidence.iter().filter_map(Option::as_deref);
+        match resolution {
+            Resolved => ids.eq(evidence),
+            SourceCandidate => base.expression_proof.as_deref().is_some_and(|proof| {
+                ids.next().into_iter().eq(evidence) && ids.any(|id| id == proof)
+            }),
+            _ => false,
+        }
+    }
+}
+
+#[cfg(feature = "test-support")]
+impl BaseIndex {
+    /// Build a resolved Base call for a Report projection fixture.
+    pub fn insert_test_call(&mut self, id: &str, source: &str, target: &str, evidence: &str) {
+        self.relation_ids.insert(id.into());
+        self.calls.insert(
+            id.into(),
+            BaseCall {
+                source: source.into(),
+                target: Some(target.into()),
+                resolution: Some(crate::RelationResolution::Resolved),
+                evidence: vec![Some(evidence.into())],
+                expression_proof: None,
+            },
+        );
+    }
+}
+
+#[cfg(test)]
+#[path = "../tests/unit/call_index_tests.rs"]
+mod tests;

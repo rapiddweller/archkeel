@@ -4,13 +4,13 @@
 
 import hashlib
 import importlib.util
+import json
 import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
-from archkeel.explorer.query.dispatch import populate
 from archkeel.explorer.source.files import check_index_coverage, search_code
 
 needs_regex = pytest.mark.skipif(
@@ -19,7 +19,23 @@ needs_regex = pytest.mark.skipif(
 
 
 @pytest.fixture
-def project(tmp_path: Path) -> Iterator[sqlite3.Connection]:
+def file_index(native_schemas: tuple[str, str]) -> Iterator[sqlite3.Connection]:
+    base_schema, code_schema = native_schemas
+    db = sqlite3.connect(":memory:")
+    db.row_factory = sqlite3.Row
+    db.executescript(base_schema)
+    with sqlite3.connect(":memory:") as code:
+        code.executescript(code_schema)
+        db.execute("ATTACH ':memory:' AS code")
+        db.deserialize(code.serialize(), name="code")
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+@pytest.fixture
+def project(tmp_path: Path, file_index: sqlite3.Connection) -> sqlite3.Connection:
     texts = {
         "src/test.py": b"def test_text():\r\n    run('Foo.bar(')\r\n",
         "src/empty.py": b"",
@@ -33,71 +49,31 @@ def project(tmp_path: Path) -> Iterator[sqlite3.Connection]:
         dest.parent.mkdir(exist_ok=True)
         dest.write_bytes(data)
     digests = {key: hashlib.sha256(data).hexdigest() for key, data in texts.items()}
-    files = [
-        {"module": "test", "path": "src/test.py", "id": "test"},
-        {"module": "empty", "path": "src/empty.py", "id": "empty"},
-    ]
-    doc = {
-        "version": 1,
-        "observed_only": True,
-        "code_index": True,
-        "components": [],
-        "modules": [],
-        "edges": [],
-        "explorer": [
-            {
-                "part": "pkg",
-                "language": "python",
-                "files": files,
-                "imports": [],
-                "symbols": [
-                    {
-                        "id": "a",
-                        "module": "test",
-                        "qualified_name": "test.test_text",
-                        "kind": "function",
-                        "is_test": True,
-                        "evidence_ids": ["def"],
-                    }
-                ],
-                "calls": [
-                    {
-                        "id": "call",
-                        "source_definition_id": "a",
-                        "expression": "run",
-                        "status": "unknown",
-                        "targets": [],
-                        "evidence_ids": ["site"],
-                    }
-                ],
-            }
-        ],
-        "coverage": [
-            {
-                "part": "pkg",
-                "states": {"source": "complete", "source_calls": "complete"},
-                "selected_files": [file["path"] for file in files],
-            }
-        ],
-        "locations": {
-            "def": {"path": "src/test.py", "line": 1, "end_line": 2},
-            "site": {"path": "src/test.py", "line": 2, "column": 5},
-        },
-        "collection_gaps": [
-            {
-                "id": "g",
-                "part": "pkg",
-                "kind": "source_resolution_gap",
-                "evidence": ["site"],
-                "reason": "missing target",
-            }
-        ],
-    }
-    db = sqlite3.connect(":memory:")
-    db.row_factory = sqlite3.Row
-    populate(db, doc, tmp_path, file_digests=digests)
-    yield db
-    db.close()
+    db = file_index
+    db.executemany(
+        "INSERT INTO code.code_file(path,digest,status) VALUES (?,?,'excluded')", digests.items()
+    )
+    db.execute(
+        "UPDATE code.code_file SET part='pkg',status='indexed',definitions=0 "
+        "WHERE path='src/empty.py'"
+    )
+    db.execute(
+        "UPDATE code.code_file SET part='pkg',status='partial',definitions=1,tests=1,"
+        "calls=1,unlinked_calls=1 WHERE path='src/test.py'"
+    )
+    db.execute(
+        "INSERT INTO code.code_file_gap(seq,path,part,kind,reason,body) "
+        "VALUES (0,'src/test.py','pkg','source_resolution_gap','missing target',?)",
+        (json.dumps({"id": "g", "line": 2, "reason": "missing target"}),),
+    )
+    db.execute("INSERT INTO source_file(file_id,path) VALUES (1,'src/test.py')")
+    db.execute("INSERT INTO location VALUES (1,'ref',1,1,2,1)")
+    db.execute(
+        "INSERT INTO element(id,name,kind,parent,source_loc_id,is_test,body) "
+        "VALUES ('a','test.test_text','function','test',1,1,?)",
+        (json.dumps({"declaration_evidence": [{"line": 1, "end_line": 2}]}),),
+    )
+    return db
 
 
 def test_coverage_keeps_empty_file_and_call_gap(
@@ -151,34 +127,20 @@ def test_replaced_link_cannot_expand_scope(project: sqlite3.Connection, tmp_path
         search_code(project, tmp_path, "intro", False, [], "", True, 0)
 
 
-def test_unknown_capabilities_and_unlocated_gap(tmp_path: Path) -> None:
-    doc = {
-        "version": 1,
-        "observed_only": True,
-        "code_index": True,
-        "components": [],
-        "modules": [],
-        "edges": [],
-        "explorer": [
-            {
-                "part": None,
-                "language": "python",
-                "files": [{"module": "a", "path": "a.py"}],
-                "imports": [],
-                "symbols": [],
-            }
-        ],
-        "coverage": [{"part": None, "states": None, "selected_files": ["a.py", "missing.py"]}],
-        "collection_gaps": [
-            {"id": "unknown", "kind": "unsupported", "evidence": [], "reason": "unlocated"}
-        ],
-    }
-    db = sqlite3.connect(":memory:")
-    try:
-        populate(db, doc, tmp_path, file_digests={"a.py": "0" * 64, "missing.py": "missing"})
-        answer = check_index_coverage(db, tmp_path, [], [])
-    finally:
-        db.close()
+def test_unknown_capabilities_and_unlocated_gap(
+    tmp_path: Path, file_index: sqlite3.Connection
+) -> None:
+    db = file_index
+    db.execute(
+        "INSERT INTO code.code_file(path,status,digest) VALUES ('a.py','unknown',?),"
+        "('missing.py','missing',NULL)",
+        ("0" * 64,),
+    )
+    db.execute(
+        "INSERT INTO code.code_file_gap(seq,kind,reason,body) "
+        "VALUES (0,'unsupported','unlocated','{}')"
+    )
+    answer = check_index_coverage(db, tmp_path, [], [])
     unknown, missing = answer["items"]
     assert unknown["status"] == "unknown"
     assert unknown["calls"] is None

@@ -353,6 +353,11 @@ fn registry_override_and_inheritance_plants_keep_their_proof_boundaries() {
                     "crates/app/src/lib.rs",
                     "#[derive(serde::Serialize)] struct S;",
                 ),
+                (
+                    "vendor/Cargo.toml",
+                    "[package]\nname = \"serde\"\nversion = \"1.0.230\"\nedition = \"2021\"\n",
+                ),
+                ("vendor/src/lib.rs", ""),
             ],
             false,
         );
@@ -394,28 +399,6 @@ fn shadowed_schemars_and_a_foreign_attribute_keep_expansion_gaps() {
         .gaps
         .iter()
         .any(|gap| gap.title.contains("attribute macro mac::schemars")));
-}
-
-#[test]
-fn a_config_search_past_the_depth_bound_withholds_the_model() {
-    let path = format!("crates/{}file", "d/".repeat(130));
-    let tree = archkeel_source::test_tree::Tree::new(&[(&path, "")]);
-    let mut source_tree = archkeel_source::SourceTree::new(&tree.path());
-    assert!(crate::registry_overrides::configs(&mut source_tree)
-        .all
-        .is_some());
-}
-
-#[cfg(unix)]
-#[test]
-fn a_config_symlink_withholds_the_model_without_following_it() {
-    let tree = archkeel_source::test_tree::Tree::new(&[("crates/file", "")]);
-    std::os::unix::fs::symlink("/does-not-exist", tree.root.join("crates/.cargo")).unwrap();
-    let mut source_tree = archkeel_source::SourceTree::new(&tree.path());
-    assert!(crate::registry_overrides::configs(&mut source_tree)
-        .all
-        .is_some());
-    assert!(source_tree.problems.is_empty());
 }
 
 #[test]

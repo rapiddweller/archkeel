@@ -146,7 +146,8 @@ fn a_system_run_aggregates_all_parts_and_join_without_double_counting() {
 
     let plain = answer(plain_req.to_string().as_bytes()).unwrap();
     assert!(!plain.timings_asked);
-    assert!(plain.timings.is_some());
+    let untimed = plain.timings.expect("the system scan completed");
+    assert_eq!(sum_phases(&untimed), Duration::ZERO);
 
     let timed = answer(timed_req.to_string().as_bytes()).unwrap();
     assert_eq!(timed.frame.json(), plain.frame.json());
@@ -169,7 +170,8 @@ fn a_system_run_aggregates_all_parts_and_join_without_double_counting() {
     assert_eq!(stepped_phases.collect, Duration::from_millis(2));
     assert_eq!(stepped_phases.validate, Duration::from_millis(4));
     assert_eq!(stepped_phases.join, Duration::from_millis(2));
-    assert!(stepped_phases.evaluate > Duration::ZERO);
+    // Five ticks span evaluation. The two joins already account for two of them.
+    assert_eq!(stepped_phases.evaluate, Duration::from_millis(3));
     assert_eq!(stepped_phases.render, Duration::from_millis(1));
     assert_protocol_line(&stepped_phases);
 }

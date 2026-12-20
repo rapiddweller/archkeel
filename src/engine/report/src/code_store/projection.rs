@@ -10,7 +10,7 @@ use archkeel_store::{CodeBodyRow, CodeTables};
 use serde_json::{Map, Value};
 
 use super::files::{build_code_coverage, build_code_files};
-use super::navigation::{build_navigation_and_gaps, collect_locations};
+use super::navigation::build_navigation_and_gaps;
 use super::relations::project_code_relations;
 use super::types::{CodePartInput, CodeStoreContext, DefinitionBodyTarget, PartInventoryCounts};
 use crate::base_store::location_index::{
@@ -37,62 +37,39 @@ pub(crate) fn collect_spans(
     code_parts: &[CodePartInput<'_>],
     file_digests: &BTreeMap<String, String>,
 ) -> Result<Vec<DefinitionBodyTarget>, String> {
-    let locations = collect_locations(code_parts);
     let mut targets = Vec::new();
     for part in code_parts {
-        let val = serde_json::to_value(part.explorer).map_err(|e| e.to_string())?;
-        let Some(exp) = val.as_object() else {
-            continue;
-        };
-        let scope = part
-            .part_id
-            .map(str::to_owned)
-            .or_else(|| opt_text(exp.get("part")));
-        for sym in array_objs(exp.get("symbols")) {
-            let Some(_) = sym.get("qualified_name").and_then(Value::as_str) else {
+        let Some(facts) = part.facts else { continue };
+        let locations: BTreeMap<_, _> = facts.evidence.iter().map(|ev| (&ev.id, ev)).collect();
+        for sym in part.explorer.symbols.iter().flatten() {
+            if sym.qualified_name.is_none() || sym.module.as_deref().is_none_or(str::is_empty) {
+                continue;
+            }
+            let [id] = sym.evidence_ids.as_slice() else {
                 continue;
             };
-            let Some(_) = sym
-                .get("module")
-                .and_then(Value::as_str)
-                .filter(|s| !s.is_empty())
+            let Some(site) = locations.get(id) else {
+                continue;
+            };
+            if site.line <= 0
+                || !file_digests
+                    .get(&site.file)
+                    .is_some_and(|d| is_sha256_hex(d))
+            {
+                continue;
+            }
+            let end = site
+                .line
+                .max(site.end_line)
+                .max(sym.body_end_line.unwrap_or(site.line));
+            let (Ok(start_line), Ok(end_line)) = (usize::try_from(site.line), usize::try_from(end))
             else {
                 continue;
             };
-            let Some(ev_ids) = sym.get("evidence_ids").and_then(Value::as_array) else {
-                continue;
-            };
-            let valid: Vec<_> = ev_ids
-                .iter()
-                .filter_map(Value::as_str)
-                .filter_map(|eid| extract_site_coords(locations.get(eid)))
-                .collect();
-            if valid.len() != 1 {
-                continue;
-            }
-            let (path, start, end_opt, _) = &valid[0];
-            if !file_digests.get(path).is_some_and(|d| is_sha256_hex(d)) {
-                continue;
-            }
-            let Ok(start_line) = usize::try_from(*start) else {
-                continue;
-            };
-            let mut end = end_opt.filter(|&e| e >= 1).unwrap_or(*start).max(*start);
-            if let Some(bel) = sym
-                .get("body_end_line")
-                .and_then(Value::as_i64)
-                .filter(|&b| b > 0)
-            {
-                end = end.max(bel);
-            }
-            let Ok(end_line) = usize::try_from(end) else {
-                continue;
-            };
-            let sym_id = text_or(sym.get("id"), "");
-            let id = record_key("definition", &sym_id, scope.as_deref())?;
+            let id = record_key("definition", sym.id.as_str(), part.scope())?;
             targets.push(DefinitionBodyTarget {
                 id,
-                path: path.clone(),
+                path: site.file.clone(),
                 start_line,
                 end_line,
             });
@@ -106,21 +83,12 @@ pub(crate) fn build_code_tables(
     context: &CodeStoreContext<'_>,
 ) -> Result<CodeTables, String> {
     let nav = build_navigation_and_gaps(code_parts, context.project_gaps)?;
-    let exp_maps = serialize_explorers(code_parts)?;
-    let mut topo_stub = Map::new();
-    topo_stub.insert(
-        "explorer".to_owned(),
-        Value::Array(exp_maps.iter().cloned().map(Value::Object).collect()),
-    );
-    topo_stub.insert("locations".to_owned(), Value::Object(nav.locations.clone()));
-
-    let lines = line_counts(&topo_stub);
-    let measures = measure_map(&topo_stub)?;
-    let mut index = LocationIndex::with_base(
-        context.file_digests.clone(),
-        context.base_delta.location_refs.clone(),
-        context.base_delta.max_file_id,
-    );
+    let topology = code_topology(code_parts).map_err(|error| error.to_string())?;
+    let explorers = array_objs(topology.get("explorer"));
+    let lines = line_counts(&topology);
+    let measures = measure_map(&topology)?;
+    // A contract edit can replace Base without rebuilding Code.
+    let mut index = LocationIndex::new(context.file_digests.clone());
     let mut ctx = BuiltGraphContext {
         elements: Vec::new(),
         elem_meta: BTreeMap::new(),
@@ -130,17 +98,17 @@ pub(crate) fn build_code_tables(
     let mut counts = PartInventoryCounts::default();
 
     project_code_modules(
-        &exp_maps,
+        &explorers,
         &measures,
         &lines,
-        &context.base_delta.element_ids,
+        &context.base_index.element_ids,
         &mut index,
         &mut ctx,
     )?;
     project_code_symbols(
-        &exp_maps,
+        &explorers,
         &nav.locations,
-        &context.base_delta.element_ids,
+        &context.base_index.element_ids,
         &mut index,
         &mut ctx,
         &mut counts,
@@ -148,8 +116,7 @@ pub(crate) fn build_code_tables(
 
     let (code_relations, code_evidence, superseded) = project_code_relations(
         code_parts,
-        &exp_maps,
-        &topo_stub,
+        &topology,
         &nav.locations,
         &nav.links_by_part,
         context,
@@ -159,7 +126,7 @@ pub(crate) fn build_code_tables(
     )?;
 
     let (source_file, location) = index.into_rows();
-    let code_file = build_code_files(code_parts, &exp_maps, &counts, &nav.gapped_paths, context);
+    let code_file = build_code_files(code_parts, &counts, &nav.gapped_paths, context);
     let code_body = context
         .body_digests
         .iter()
@@ -185,25 +152,34 @@ pub(crate) fn build_code_tables(
     })
 }
 
-fn serialize_explorers(
-    code_parts: &[CodePartInput<'_>],
-) -> Result<Vec<Map<String, Value>>, String> {
-    let mut out = Vec::with_capacity(code_parts.len());
+fn code_topology(code_parts: &[CodePartInput<'_>]) -> serde_json::Result<Map<String, Value>> {
+    use serde_json::to_value;
+
+    // Calls use the typed records directly. Locations come from navigation.
+    let mut explorers = Vec::with_capacity(code_parts.len());
     for part in code_parts {
-        let mut obj = match serde_json::to_value(part.explorer).map_err(|e| e.to_string())? {
-            Value::Object(m) => m,
-            _ => return Err("explorer part did not serialize to a JSON object".to_owned()),
-        };
-        if let Some(pid) = part.part_id {
-            obj.insert("part".to_owned(), Value::String(pid.to_owned()));
-        }
-        out.push(obj);
+        let data = part.explorer;
+        explorers.push(Value::Object(Map::from_iter([
+            ("part".into(), to_value(part.scope())?),
+            ("language".into(), to_value(data.language)?),
+            ("files".into(), to_value(&data.files)?),
+            ("measures".into(), to_value(&data.measures)?),
+            ("symbols".into(), to_value(&data.symbols)?),
+            ("imports".into(), to_value(&data.imports)?),
+            (
+                "source_call_candidates".into(),
+                to_value(&data.source_call_candidates)?,
+            ),
+        ])));
     }
-    Ok(out)
+    Ok(Map::from_iter([(
+        "explorer".into(),
+        Value::Array(explorers),
+    )]))
 }
 
 fn project_code_modules(
-    exp_maps: &[Map<String, Value>],
+    explorers: &[&Map<String, Value>],
     measures: &MeasureMap,
     lines: &BTreeMap<String, i64>,
     base_element_ids: &BTreeSet<String>,
@@ -211,7 +187,7 @@ fn project_code_modules(
     ctx: &mut BuiltGraphContext,
 ) -> Result<(), String> {
     let mut seen_keys = BTreeSet::new();
-    for part_obj in exp_maps {
+    for part_obj in explorers {
         let scope = opt_text(part_obj.get("part"));
         let mut observed = BTreeSet::new();
         for file in array_objs(part_obj.get("files")) {
@@ -259,7 +235,7 @@ fn project_code_modules(
 }
 
 fn project_code_symbols(
-    exp_maps: &[Map<String, Value>],
+    explorers: &[&Map<String, Value>],
     locations: &Map<String, Value>,
     base_element_ids: &BTreeSet<String>,
     index: &mut LocationIndex,
@@ -267,7 +243,7 @@ fn project_code_symbols(
     counts: &mut PartInventoryCounts,
 ) -> Result<(), String> {
     let mut seen_keys = BTreeSet::new();
-    for part_obj in exp_maps {
+    for part_obj in explorers {
         let scope = opt_text(part_obj.get("part"));
         let language = part_obj.get("language");
         for sym in array_objs(part_obj.get("symbols")) {

@@ -17,9 +17,6 @@ type PendingLocation = (i64, String, i64, i64, Option<i64>, Option<i64>);
 /// Deduplicated source files and `(path, line)` locations for one Base or Code store build.
 pub(crate) struct LocationIndex {
     file_digests: BTreeMap<String, String>,
-    base_locations: BTreeMap<String, i64>,
-    file_offset: i64,
-    loc_offset: i64,
     files: BTreeMap<String, i64>,
     file_rows: Vec<SourceFileRow>,
     locations: BTreeMap<(String, i64), (i64, String)>,
@@ -28,21 +25,8 @@ pub(crate) struct LocationIndex {
 
 impl LocationIndex {
     pub(crate) fn new(file_digests: BTreeMap<String, String>) -> Self {
-        Self::with_base(file_digests, BTreeMap::new(), 0)
-    }
-
-    /// Index only locations absent from `base_locations`, offsetting new IDs past Base.
-    pub(crate) fn with_base(
-        file_digests: BTreeMap<String, String>,
-        base_locations: BTreeMap<String, i64>,
-        max_base_file_id: i64,
-    ) -> Self {
-        let loc_offset = base_locations.values().copied().max().unwrap_or(0);
         Self {
             file_digests,
-            base_locations,
-            file_offset: max_base_file_id,
-            loc_offset,
             files: BTreeMap::new(),
             file_rows: Vec::new(),
             locations: BTreeMap::new(),
@@ -67,8 +51,7 @@ impl LocationIndex {
         if let Some(&id) = self.files.get(path) {
             return id;
         }
-        let next = i64::try_from(self.file_rows.len() + 1).unwrap_or(i64::MAX);
-        let id = self.file_offset.saturating_add(next);
+        let id = i64::try_from(self.file_rows.len() + 1).unwrap_or(i64::MAX);
         let digest = self
             .file_digests
             .get(path)
@@ -94,7 +77,7 @@ impl LocationIndex {
     ) -> (i64, String) {
         let key = (path.to_owned(), line);
         if let Some((loc_id, ref_id)) = self.locations.get(&key).cloned() {
-            let idx_val = loc_id.saturating_sub(self.loc_offset).saturating_sub(1);
+            let idx_val = loc_id.saturating_sub(1);
             if let Some(row) = usize::try_from(idx_val)
                 .ok()
                 .and_then(|idx| self.location_rows.get_mut(idx))
@@ -105,16 +88,45 @@ impl LocationIndex {
             return (loc_id, ref_id);
         }
         let ref_id = location_reference(path, line);
-        if let Some(&base_loc_id) = self.base_locations.get(&ref_id) {
-            return (base_loc_id, ref_id);
-        }
-        let file_id = self.register_file(path, None, None);
-        let next = i64::try_from(self.location_rows.len() + 1).unwrap_or(i64::MAX);
-        let loc_id = self.loc_offset.saturating_add(next);
+        let loc_id = self.append_location(ref_id.clone(), path, line, end_line, col);
         self.locations.insert(key, (loc_id, ref_id.clone()));
-        self.location_rows
-            .push((loc_id, ref_id.clone(), file_id, line, end_line, col));
         (loc_id, ref_id)
+    }
+
+    fn append_location(
+        &mut self,
+        ref_id: String,
+        path: &str,
+        line: i64,
+        end_line: Option<i64>,
+        col: Option<i64>,
+    ) -> i64 {
+        let file_id = self.register_file(path, None, None);
+        let loc_id = i64::try_from(self.location_rows.len() + 1).unwrap_or(i64::MAX);
+        self.location_rows
+            .push((loc_id, ref_id, file_id, line, end_line, col));
+        loc_id
+    }
+
+    // Window evidence names a specific span. Two IDs on one line can have different columns.
+    pub(crate) fn register_window_evidence(
+        &mut self,
+        windows: &Map<String, Value>,
+        locations: &Map<String, Value>,
+    ) {
+        let ids: std::collections::BTreeSet<_> = windows
+            .values()
+            .filter_map(Value::as_array)
+            .flatten()
+            .filter_map(|window| window.get("evidence")?.as_array())
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
+        for id in ids {
+            if let Some((path, line, end, col)) = extract_site_coords(locations.get(id)) {
+                self.append_location(id.to_owned(), &path, line, end, col);
+            }
+        }
     }
 
     pub(crate) fn into_rows(self) -> (Vec<SourceFileRow>, Vec<LocationRow>) {
@@ -299,4 +311,36 @@ pub(crate) fn extract_site_coords(
         .or_else(|| obj.get("col"))
         .and_then(Value::as_i64);
     Some((path.to_owned(), line, end_line, col))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn window_references_preserve_distinct_spans_and_skip_missing_evidence(
+    ) -> Result<(), &'static str> {
+        let mut index = LocationIndex::new(BTreeMap::new());
+        let windows = json!({"rule": [
+            {"evidence": ["a", "b"]},
+            {"evidence": ["a", "missing"], "file": "other", "line": 2}
+        ]});
+        let locations = json!({
+            "a": {"path": "app.rs", "line": 1, "column": 4},
+            "b": {"path": "app.rs", "line": 1, "column": 9}
+        });
+        index.register_window_evidence(
+            windows.as_object().ok_or("expected an object")?,
+            locations.as_object().ok_or("expected an object")?,
+        );
+        index.register_location("app.rs", 1, None, None);
+        let (files, rows) = index.into_rows();
+        assert_eq!(files.len(), 1);
+        assert_eq!(rows.len(), 3);
+        assert_eq!((rows[0].ref_id.as_str(), rows[0].col), ("a", Some(4)));
+        assert_eq!((rows[1].ref_id.as_str(), rows[1].col), ("b", Some(9)));
+        assert_eq!(rows[2].ref_id, location_reference("app.rs", 1));
+        Ok(())
+    }
 }

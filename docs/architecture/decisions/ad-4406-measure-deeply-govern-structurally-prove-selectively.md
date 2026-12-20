@@ -82,10 +82,12 @@ observation about evidence limits. It is not a defect or a task by itself.
 
 ## Amendments to earlier decisions
 
-1. **[AD-3426](ad-3426-one-path-for-the-compiler-evidence-of-a-rust-scan.md).** Today the contract rule
-   kinds decide whether a Rust scan acquires compiler evidence (`needed` follows the requirements). This
-   is amended. Acquisition is decided by the operator permission and by the requested analysis. The rule
-   set does not decide it. AD-3426 carries an "Amended by" note. The code change is a separate PR.
+1. **[AD-3426](ad-3426-one-path-for-the-compiler-evidence-of-a-rust-scan.md).** Operator permission
+   and the requested analysis decide which compiler evidence a Rust scan collects. Rule edits
+   preserve that selection. Eval determines which decisions need the missing evidence.
+   If verification cannot run the compiler, indirect call coverage is partial.
+   No compiler provenance or elapsed time is available. Discovery and Code scans
+   without a compiler request keep the inventory absent.
 2. **[AD-4107](ad-4107-govern-structural-boundaries.md), "Cost boundary".** Refined, not removed. Cost
    still limits language analysis: the A/B/C classification and the Hydra stop rule apply. A binding
    rule is needed only for Eval work (class B), not for evidence acquisition (class A). Do not fix the

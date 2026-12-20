@@ -45,6 +45,12 @@ from .sites import (
 _CANDIDATE_SITE_KEYS = ("relation_id", "binding", "symbol", "condition", "evidence_id", "locations")
 
 
+def _evidence_keys(row: Row) -> set[tuple[str | None, str]]:
+    part = row.get("part")
+    scope = part if isinstance(part, str) else None
+    return {(scope, eid) for eid in str_list(row.get("evidence_ids"))}
+
+
 def _classify_sites(
     sites: list[Row],
     grants: list[Row],
@@ -56,10 +62,10 @@ def _classify_sites(
     *,
     compact: bool = False,
 ) -> tuple[list[Row], list[Row], set[str], dict[str, int]]:
-    gap_by_ev: dict[str, list[str]] = {}
+    gap_by_ev: dict[tuple[str | None, str], list[str]] = {}
     for gap in gaps:
         gid = str(gap.get("fact_id") or gap.get("gap_row_id") or "")
-        for eid in str_list(gap.get("evidence_ids")):
+        for eid in _evidence_keys(gap):
             gap_by_ev.setdefault(eid, []).append(gid)
     grant_by_decl = grant_declaration_index(grants)
     classified: list[Row] = []
@@ -72,9 +78,7 @@ def _classify_sites(
         is_unres = res in {"unresolved", "unknown", "candidate"} or (
             site["target_module"] is None and site["kind"] != WRITTEN_ACCESS
         )
-        mgaps = sorted(
-            {gid for eid in str_list(site["evidence_ids"]) for gid in gap_by_ev.get(eid, [])}
-        )
+        mgaps = sorted({gid for eid in _evidence_keys(site) for gid in gap_by_ev.get(eid, [])})
         if not is_unres and isinstance(tmod := site.get("target_module"), str) and tmod:
             known_targets.add(tmod)
         mf = match_indexed_findings(site, finding_index) if is_verified else []
@@ -156,11 +160,7 @@ def _enforcement_scope(
         for key in dict.fromkeys(focus)
         if (doc := docs.get(key)) is not None
     ]
-    statuses = (
-        dict(db.execute("SELECT id,json_extract(body,'$.status') FROM rule_verdict"))
-        if has_table(db, "rule_verdict")
-        else {}
-    )
+    statuses = dict(db.execute("SELECT id,status FROM rule_verdict"))
     selectors: list[Row] = []
     for doc in docs.values():
         rules = doc.get("rules")
@@ -214,17 +214,20 @@ def _scoped_findings(
         selection.component,
         selection.direction,
         selection.scope_only,
-        "json_extract(body,'$.source_component')",
-        "json_extract(body,'$.target_component')",
-        "EXISTS (SELECT 1 FROM json_each(body,'$.components') WHERE value=?)",
+        "source_component",
+        "target_component",
+        "EXISTS (SELECT 1 FROM json_each(body_json,'$.components') WHERE value=?)",
     )
     where = " AND ".join(clauses) if clauses else "1=1"
-    rows = db.execute(f"SELECT body FROM violation WHERE {where} ORDER BY id", params).fetchall()
+    rows = db.execute(
+        f"SELECT body_json FROM violation WHERE {where} ORDER BY id", params
+    ).fetchall()
+    parsed = [json.loads(raw) for (raw,) in rows]
     if selection.compact:
         # Site locations already have the snapshot source references.
-        return [json.loads(raw) for (raw,) in rows]
+        return parsed
     element_cache: dict[tuple[str, str], str | None] = {}
-    return [present_finding(db, json.loads(raw), cache=element_cache) for (raw,) in rows]
+    return [present_finding(db, item, cache=element_cache) for item in parsed]
 
 
 def _compact_access(site: Row) -> Row:
@@ -261,31 +264,25 @@ def _review_scope_data(
     scope_tup = (consumer, provider, component, direction, scope_only)
     findings = _scoped_findings(db, selection) if is_verified else []
     scope_sites = (
-        _collect_sites(db, comp_names, comp_ids_by_name, *scope_tup)
+        _collect_sites(db, comp_names, comp_ids_by_name, *scope_tup, components=comp_bodies)
         if has_scan
-        else ReviewSites([], set(), None)
+        else ReviewSites([], {}, None)
     )
     ac_rows = load_access_conformance(db, *scope_tup) if is_verified else []
     sites = scope_sites.accesses
     imports: list[Row] = []
     if scope_sites.rust or ac_rows:
         sites, imports = _written_accesses(db, scope_sites, ac_rows, findings)
-    ev_ids = {eid for s in sites for eid in str_list(s["evidence_ids"])}
-    gaps = (
-        scoped_gaps(db, ev_ids, scope_sites.source_modules, component, consumer)
+    ev_ids = {eid for site in sites for eid in _evidence_keys(site)}
+    selected = {component, consumer, provider} - {""}
+    gaps, unattributed = (
+        scoped_gaps(db, ev_ids, scope_sites.subject_owners, selected or None)
         if is_verified
-        else []
+        else ([], None)
     )
-    ac_index = build_access_conformance_index(ac_rows)
+    index = build_access_conformance_index(ac_rows)
     classified, unresolved_sites, known_targets, cond_counts = _classify_sites(
-        sites,
-        grants,
-        findings,
-        gaps,
-        is_verified,
-        len(planned),
-        ac_index,
-        compact=selection.compact,
+        sites, grants, findings, gaps, is_verified, len(planned), index, compact=selection.compact
     )
     targets = (
         {provider}
@@ -329,6 +326,8 @@ def _review_scope_data(
                 else None
             ),
             unresolved_sites=unresolved_sites,
+            coverage_gap_count=len(gaps) if is_verified else None,
+            unattributed_gap_count=unattributed,
             condition_counts=cond_counts,
             import_observations=len(imports),
             imports_only=selection.imports_only,
@@ -340,7 +339,6 @@ def _review_scope_data(
             compact=True,
             finding_count=len(findings) if is_verified else None,
             matched_finding_count=len(matched) if is_verified else None,
-            coverage_gap_count=len(gaps) if is_verified else None,
         )
         if provider:
             public = comp_bodies.get(f"component:{provider}", {}).get("public")
@@ -391,6 +389,7 @@ def relationship_review(
     kind: str,
     coverage: Row | None,
     pages: EngineeringPages,
+    budget: int,
 ) -> Row:
     """Compare the selected declared grants with their observed access sites."""
     consumer, provider = _selector(args, "consumer"), _selector(args, "provider")
@@ -475,6 +474,7 @@ def relationship_review(
     answer: Row = base | {"observed_accesses": page}
     return fit_review_answer(
         answer,
+        budget=budget,
         has_scan=has_scan,
         grant_count=grant_count,
         total=total,

@@ -4,8 +4,8 @@
 """AD-3426: one production path for the compiler evidence of a Rust scan, through `archkeel
 validate`.
 
-The rules of the contract derive the need for compiler facts. The operator only allows the
-compiler to run (`ARCHKEEL_ALLOW_BUILD`). `fixtures/P-rust-story` has a marker-6 root contract. The
+The requested analysis selects compiler facts. Only the operator can allow a build
+(`ARCHKEEL_ALLOW_BUILD`). `fixtures/P-rust-story` has a marker-6 root contract. The
 premise `rust_type_reach` of the old mode is gone (AD-3426), so the verdict classes are: a proven
 violation is FAIL at its site, a clean tree is decided, and a run without the permission is UNKNOWN
 with its cause, never PASS. Each control has a mutation: the same check, run on a changed fixture,

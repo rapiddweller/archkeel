@@ -148,13 +148,18 @@ The collector deadline defaults to 300 seconds. A large repository that times ou
 than the platform's thread timeout limit. It changes only how long a collector may run; a
 timeout still exits without a complete observation.
 
-A Rust scan needs compiler facts when the rules of the contract need them (for example `complete_requires`,
-`interface_boundary` or a UML import relationship). The contract decides this; no key in `[scan]` asks for it. Producing
-the facts runs `cargo check` on the scanned repository, and so its build scripts and procedural macros. The repository
-cannot allow that for itself: the operator must set `ARCHKEEL_ALLOW_BUILD=1` in the environment of the run. Without it
-no cargo command starts, each rule that needs the facts is UNKNOWN with the cause `type reach not allowed by the
-operator`, and no such rule gives PASS. A key `rust_type_reach` in `[scan]` is refused. See
-[AD-1130](architecture/decisions/ad-1130-the-operator-allows-the-build-of-a-scanned-repository.md) and AD-3426.
+The requested Rust analysis and the operator's permission select compiler evidence.
+An authorized verification scan collects written sites even for a layout-only contract.
+Changing a rule does not change this selection.
+
+To allow a build, the operator sets `ARCHKEEL_ALLOW_BUILD=1` in the environment.
+`cargo check` can run build scripts and procedural macros from the scanned project.
+Studio and MCP require the explicit `collect_compiler_facts` operation.
+Without permission, verification reports `operator_not_allowed`. Rules that need missing
+compiler evidence stay UNKNOWN. The source scan can still prove file layout.
+The `rust_type_reach` key in `[scan]` is refused. See
+[AD-1130](architecture/decisions/ad-1130-the-operator-allows-the-build-of-a-scanned-repository.md)
+and [AD-3426](architecture/decisions/ad-3426-one-path-for-the-compiler-evidence-of-a-rust-scan.md).
 
 TypeScript scans and the [code index](explorer.md#find-callers-and-tests-for-a-change)
 use the embedded TypeScript 7 compiler and its standard library. No Node installation

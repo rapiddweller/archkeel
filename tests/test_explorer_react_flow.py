@@ -11,7 +11,7 @@ from threading import Thread
 
 import pytest
 from explorer_support import browser
-from studio_dataset import READY, open_studio, publish, show_measured_fixture, studio, topology
+from studio_dataset import READY, layered_snapshot, open_studio, show_measured_fixture, studio
 
 from archkeel.explorer.http import server as core_explorer_http
 
@@ -26,8 +26,8 @@ def mount_with(page, port: str) -> None:
 
 
 @pytest.mark.usefixtures("studio_assets")
-def test_whiteboard_keyboard_opens_component(tmp_path: Path) -> None:
-    snapshot = publish(tmp_path, topology(["Edge", "Core"], 2, part=False))
+def test_whiteboard_keyboard_opens_component(tmp_path: Path, native_schema: str) -> None:
+    snapshot = layered_snapshot(tmp_path, native_schema, ["Edge", "Core"], 2, part=False)
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         page.wait("document.querySelectorAll('.ak-wb-card').length === 4")
@@ -50,8 +50,8 @@ def test_whiteboard_keyboard_opens_component(tmp_path: Path) -> None:
 
 
 @pytest.mark.usefixtures("studio_assets")
-def test_whiteboard_scope_waits_for_layout(tmp_path: Path) -> None:
-    snapshot = publish(tmp_path, topology(["Edge", "Core"], 2, part=False))
+def test_whiteboard_scope_waits_for_layout(tmp_path: Path, native_schema: str) -> None:
+    snapshot = layered_snapshot(tmp_path, native_schema, ["Edge", "Core"], 2, part=False)
     with studio(tmp_path, snapshot) as (page, url):
         page.send("Page.navigate", url=url)
         mount_with(
@@ -71,9 +71,9 @@ def test_whiteboard_scope_waits_for_layout(tmp_path: Path) -> None:
 
 @pytest.mark.usefixtures("studio_assets")
 def test_whiteboard_relation_list_marks_not_drawn(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, native_schema: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    snapshot = publish(tmp_path, topology(["Edge", "Core"], 2, part=False))
+    snapshot = layered_snapshot(tmp_path, native_schema, ["Edge", "Core"], 2, part=False)
     query = core_explorer_http.query
 
     def boundary(*args, **kwargs):
@@ -106,8 +106,8 @@ def test_whiteboard_relation_list_marks_not_drawn(
 
 
 @pytest.mark.usefixtures("studio_assets")
-def test_whiteboard_layout_failure_can_retry(tmp_path: Path) -> None:
-    snapshot = publish(tmp_path, topology(["Edge", "Core"], 2, part=False))
+def test_whiteboard_layout_failure_can_retry(tmp_path: Path, native_schema: str) -> None:
+    snapshot = layered_snapshot(tmp_path, native_schema, ["Edge", "Core"], 2, part=False)
     with studio(tmp_path, snapshot) as (page, url):
         page.send("Page.navigate", url=url)
         mount_with(
@@ -134,9 +134,10 @@ def test_the_bundle_holds_the_layout_engine_exactly_once() -> None:
 
 
 @pytest.mark.usefixtures("studio_assets")
-def test_whiteboard_diagram_uses_published_components(tmp_path: Path) -> None:
-    data = topology(["Edge", "Core"], 2, part=False, planned=True)
-    snapshot = publish(tmp_path, data)
+def test_whiteboard_diagram_uses_published_components(tmp_path: Path, native_schema: str) -> None:
+    snapshot = layered_snapshot(
+        tmp_path, native_schema, ["Edge", "Core"], 2, part=False, planned=True
+    )
     with studio(tmp_path, snapshot) as (page, url):
         open_studio(page, url)
         page.wait("document.querySelectorAll('.ak-wb-card').length === 4")

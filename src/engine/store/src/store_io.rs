@@ -4,6 +4,7 @@
 
 //! SQLite store probing, atomic building, and publication.
 
+use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -13,7 +14,7 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension, ToSql, Transaction};
 
 use crate::base_types::BaseTables;
 use crate::base_write::write_base_rows;
-use crate::code_types::{BaseDeltaRefs, CodeTables};
+use crate::code_types::{BaseIndex, CodeTables};
 use crate::code_write::write_code_rows;
 use crate::error::StoreError;
 use crate::locks::{
@@ -25,8 +26,8 @@ use crate::schema::{
     CODE_INDEXES, CODE_TABLES, CURRENT_STORE_FORMAT, PUBLISHER_LOCK, STORE_PAGE_SIZE,
 };
 use crate::types::{
-    BaseStoreInput, CodeStoreInput, ProbeOutcome, SnapshotMeta, StoreIdentityCheck, StorePlan,
-    StoreReceipt,
+    BaseStoreInput, ChangedInputs, CodeStoreInput, ProbeOutcome, SnapshotMeta, StoreIdentityCheck,
+    StorePlan, StoreReceipt,
 };
 
 static BUILD_NONCE: AtomicU64 = AtomicU64::new(1);
@@ -125,6 +126,69 @@ pub fn probe_store(
     })
 }
 
+/// Compare live source digests with a complete Base snapshot for the same repository.
+///
+/// An unchanged inventory returns `Ok(None)`. An invalid or unreadable snapshot returns an error.
+pub fn changed_inputs(
+    path: &Path,
+    root: &str,
+    live: &BTreeMap<String, String>,
+) -> Result<Option<ChangedInputs>, StoreError> {
+    let _guard = SqlLock::acquire(&lease_path(path)?, false, READER_TIMEOUT_MS)?;
+    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let mut conn = Connection::open_with_flags(path, flags)?;
+    let tx = conn.transaction()?;
+    let version = tx.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))?;
+    if version != CURRENT_STORE_FORMAT {
+        return Err(StoreError::InvalidInput(format!(
+            "unsupported store format {version}"
+        )));
+    }
+    let valid = tx
+        .prepare(
+            "SELECT format_version = ?1 AND layer = ?2 AND root = ?3 AND complete = 1 \
+             FROM snapshot_meta",
+        )?
+        .query_one((version, LayerKind::Base.as_str(), root), |row| {
+            row.get::<_, bool>(0)
+        })?;
+    if !valid {
+        return Err(StoreError::InvalidInput(
+            "snapshot is not a complete Base store for this repository".to_owned(),
+        ));
+    }
+
+    // The merge needs the same UTF-8 byte order as the live BTreeMap.
+    let mut stored = tx.prepare("SELECT path, digest FROM source ORDER BY path COLLATE BINARY")?;
+    let mut rows = stored.query([])?;
+    let mut live = live.iter().peekable();
+    let mut first_path = None;
+    let mut count = 0;
+    let mut record = |path: &str| {
+        first_path.get_or_insert_with(|| path.to_owned());
+        count += 1;
+    };
+    while let Some(row) = rows.next()? {
+        let path: String = row.get(0)?;
+        let digest: String = row.get(1)?;
+        while let Some((added, _)) =
+            live.next_if(|(candidate, _)| candidate.as_str() < path.as_str())
+        {
+            record(added);
+        }
+        if live
+            .next_if(|(candidate, _)| candidate.as_str() == path.as_str())
+            .is_none_or(|(_, current)| current != &digest)
+        {
+            record(&path);
+        }
+    }
+    for (added, _) in live {
+        record(added);
+    }
+    Ok(first_path.map(|first_path| ChangedInputs { first_path, count }))
+}
+
 enum StorePayload<'a> {
     Base(&'a BaseTables),
     Code(&'a CodeTables),
@@ -139,44 +203,56 @@ impl StorePayload<'_> {
     }
 }
 
-/// Read Base-layer `element`, `relation`, `location`, and `source_file` reference keys under lease.
-pub fn read_base_delta_refs(plan: &StorePlan) -> Result<BaseDeltaRefs, StoreError> {
+/// Read Base element and relation keys with their stable call evidence under lease.
+pub fn read_base_index(plan: &StorePlan) -> Result<BaseIndex, StoreError> {
     validate_store_plan_dir(&plan.cache_root, &plan.repo_hash, &plan.final_path)?;
     let _guard = SqlLock::acquire(&lease_path(&plan.final_path)?, false, READER_TIMEOUT_MS)?;
     let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
     let conn = Connection::open_with_flags(&plan.final_path, flags)?;
-    let mut refs = BaseDeltaRefs::default();
+    let mut index = BaseIndex::default();
 
     let mut stmt = conn.prepare("SELECT id FROM element")?;
     let mut rows = stmt.query([])?;
     while let Some(row) = rows.next()? {
-        refs.element_ids.insert(row.get::<_, String>(0)?);
+        index.element_ids.insert(row.get::<_, String>(0)?);
     }
 
-    let mut stmt = conn.prepare("SELECT id, resolution FROM relation")?;
+    let mut stmt = conn.prepare(
+        "SELECT id, resolution, target, source, kind, json_extract(body, '$.expression_evidence_id')
+         FROM relation")?;
     let mut rows = stmt.query([])?;
     while let Some(row) = rows.next()? {
         let id = row.get::<_, String>(0)?;
-        let res = row.get::<_, Option<String>>(1)?;
-        if res.as_deref() == Some("resolved") {
-            refs.resolved_relation_ids.insert(id.clone());
+        let resolution = row
+            .get::<_, Option<String>>(1)?
+            .as_deref()
+            .map(crate::RelationResolution::try_from)
+            .transpose()?;
+        if row.get::<_, String>(4)? == crate::RelationKind::Call.as_str() {
+            index.calls.insert(
+                id.clone(),
+                crate::code_types::BaseCall {
+                    source: row.get(3)?,
+                    target: row.get(2)?,
+                    resolution,
+                    expression_proof: row.get(5)?,
+                    evidence: Vec::new(),
+                },
+            );
         }
-        refs.relation_ids.insert(id);
+        index.relation_ids.insert(id);
     }
-
-    let mut stmt = conn.prepare("SELECT ref_id, loc_id FROM location")?;
+    let mut stmt = conn.prepare(
+        "SELECT relation_id, evidence_id FROM relation_evidence ORDER BY relation_id, seq",
+    )?;
     let mut rows = stmt.query([])?;
     while let Some(row) = rows.next()? {
-        refs.location_refs
-            .insert(row.get::<_, String>(0)?, row.get::<_, i64>(1)?);
+        if let Some(call) = index.calls.get_mut(&row.get::<_, String>(0)?) {
+            call.evidence.push(row.get(1)?);
+        }
     }
 
-    refs.max_file_id = conn.query_row(
-        "SELECT COALESCE(MAX(file_id), 0) FROM source_file",
-        [],
-        |r| r.get::<_, i64>(0),
-    )?;
-    Ok(refs)
+    Ok(index)
 }
 
 /// Build and atomically publish a Base-layer store (`<decision_key>.sqlite3`).
@@ -338,7 +414,8 @@ fn insert_snapshot_meta(
     let kind_word = m.artifact_kind.as_str();
     let dirty = m.built_dirty.map(i64::from);
     let lims = i64::from(m.limitations_recorded);
-    let values: [&dyn ToSql; 16] = [
+    let sys_mode = i64::from(m.system_mode);
+    let values: [&dyn ToSql; 18] = [
         &CURRENT_STORE_FORMAT,
         &layer_word,
         &kind_word,
@@ -355,9 +432,11 @@ fn insert_snapshot_meta(
         &m.system_id,
         &m.system_name,
         &lims,
+        &m.config_path,
+        &sys_mode,
     ];
     tx.execute(
-        "INSERT INTO snapshot_meta VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, 1)",
+        "INSERT INTO snapshot_meta VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, 1)",
         values.as_slice(),
     )?;
     Ok(())

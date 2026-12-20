@@ -1,11 +1,10 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""AD-1450: a saved self-scan result is reused only when every input of the scan has its content.
+"""The cache CLI copies a saved result only for matching inputs (AD-1450).
 
-Each case runs `tools/self_scan_cache.py` on a small Git repository with a result of the shape that
-the core writes. A hit needs the same static inputs and the same documents. Any other case is a miss
-(exit 1) and the caller scans. A result that does not show its inputs covered is never saved.
+Each case runs `tools/self_scan_cache.py` on a small Git repository. A hit needs the same static
+inputs and documents. A miss returns exit 1. The live self-check runs separately.
 """
 
 from __future__ import annotations
@@ -127,6 +126,7 @@ def test_a_changed_static_input_is_a_miss(repo: Path, name: str) -> None:
     with (repo / name).open("a") as out:
         out.write("\n")
     assert reuse(repo, directory).returncode == 1
+    assert not (repo.parent / "out.json").exists()
 
 
 @pytest.mark.parametrize(
@@ -223,16 +223,31 @@ def test_a_result_that_does_not_show_its_inputs_covered_is_never_saved(
     assert done.returncode == 1 and not directory.exists(), done.stdout
 
 
-def test_every_failure_to_read_the_entry_is_a_miss(repo: Path, tmp_path: Path) -> None:
+def test_a_missing_result_is_a_miss(repo: Path) -> None:
     directory = saved(repo)
     (directory / "result.json").unlink()
     assert reuse(repo, directory).returncode == 1
+
+
+def test_a_damaged_entry_is_a_miss(repo: Path) -> None:
+    directory = saved(repo)
     (directory / "entry.json").write_text("{not json")
     assert reuse(repo, directory).returncode == 1
-    assert reuse(repo, tmp_path / "absent").returncode == 1
-    entry = {"version": 99, "static": "x", "documents": {}}
-    (directory / "entry.json").write_text(json.dumps(entry))
+    assert not (repo.parent / "out.json").exists()
+
+
+def test_an_unknown_entry_version_is_a_miss(repo: Path) -> None:
+    directory = saved(repo)
+    metadata = directory / "entry.json"
+    entry = json.loads(metadata.read_text())
+    entry["version"] += 1
+    metadata.write_text(json.dumps(entry))
     assert reuse(repo, directory).returncode == 1
+
+
+def test_a_missing_directory_or_repository_is_a_miss(repo: Path, tmp_path: Path) -> None:
+    directory = saved(repo)
+    assert reuse(repo, tmp_path / "absent").returncode == 1
     outside = tmp_path / "not-a-repo"
     outside.mkdir()
     assert reuse(outside, directory).returncode == 1

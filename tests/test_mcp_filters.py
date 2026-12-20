@@ -8,44 +8,49 @@ import sqlite3
 from pathlib import Path
 
 import pytest
+from mcp_support import _git, make_repo
 
-from archkeel.explorer.query.dispatch import populate, query
+from archkeel.explorer.publish.current_store import publish_rust_store
+from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.records.filters import require_component, require_rule, require_window_cursor
 from archkeel.explorer.records.pages import ANSWER_BYTES, fit_page
 from archkeel.explorer.records.rows import has_table
-from archkeel.explorer.snapshot.store import SnapshotIdentity, publish_snapshot
 from archkeel.explorer.verification.rule_causes import with_causes
 from archkeel.explorer.verification.window_guidance import PAGE_GUIDANCE, guided
 
 MODULES = 60
 
 
-def _snapshot(tmp_path: Path) -> Path:
-    topology = {
-        "version": 1,
-        "components": [{"id": "core", "name": "Core", "parent": None, "public": []}],
-        "modules": [
-            {"name": f"pkg.module_{n}_{'x' * 1500}", "component": "core", "path": f"m{n}.py"}
-            for n in range(MODULES)
-        ],
-        "edges": [],
-    }
-    path = tmp_path / "filters.sqlite"
-    publish_snapshot(
-        path,
-        SnapshotIdentity("revision", "contract", "source"),
-        lambda db: populate(db, topology, tmp_path),
-        "UNKNOWN",
+def _snapshot(tmp_path: Path, release_core: Path) -> Path:
+    root = tmp_path / "repo"
+    make_repo(root)
+    source = root / "src" / "app" / "many.py"
+    source.write_text("\n".join(f"def module_{n}_{'x' * 1500}(): pass" for n in range(MODULES)))
+    _git(root, "add", ".")
+    _git(root, "commit", "-qm", "add modules")
+    path, _, _ = publish_rust_store(
+        root,
+        release_core,
+        {
+            "protocol": "archkeel-core-scan-2",
+            "mode": "verification",
+            "root": str(root),
+            "config": "archkeel.toml",
+            "explorer": True,
+        },
+        cache=tmp_path / "cache",
     )
     return path
 
 
-def test_search_page_stays_within_the_answer_bound_and_pages_everything(tmp_path: Path) -> None:
-    snapshot = _snapshot(tmp_path)
+def test_search_page_stays_within_the_answer_bound_and_pages_everything(
+    tmp_path: Path, release_core: Path
+) -> None:
+    snapshot = _snapshot(tmp_path, release_core)
     found: set[str] = set()
     cursor = ""
     while True:
-        page = query(snapshot, tmp_path, "search", {"text": "module_", "cursor": cursor})
+        page = query(snapshot, tmp_path / "repo", "search", {"text": "module_", "cursor": cursor})
         assert len(json.dumps(page["items"]).encode()) <= ANSWER_BYTES
         found |= {item["id"] for item in page["items"]}
         cursor = page["next_cursor"] or ""
@@ -62,18 +67,20 @@ def test_snapshot_table_requires_a_table_not_an_index() -> None:
         assert not has_table(db, "frame")
 
 
-def test_search_accepts_http_and_mcp_limits_and_rejects_malformed_arguments(tmp_path: Path) -> None:
-    snapshot = _snapshot(tmp_path)
+def test_search_accepts_http_and_mcp_limits_and_rejects_malformed_arguments(
+    tmp_path: Path, release_core: Path
+) -> None:
+    snapshot = _snapshot(tmp_path, release_core)
     args = {"text": "module_"}
-    page = query(snapshot, tmp_path, "search", args | {"limit": 1})
+    page = query(snapshot, tmp_path / "repo", "search", args | {"limit": 1})
     assert len(page["items"]) == 1
-    assert query(snapshot, tmp_path, "search", args | {"limit": "1"}) == page
+    assert query(snapshot, tmp_path / "repo", "search", args | {"limit": "1"}) == page
     for limit in (True, "١", "0", "201", " 1"):
         with pytest.raises(ValueError, match="invalid limit"):
-            query(snapshot, tmp_path, "search", args | {"limit": limit})
+            query(snapshot, tmp_path / "repo", "search", args | {"limit": limit})
     for cursor in (None, "x" * 4097):
         with pytest.raises(ValueError, match="invalid cursor"):
-            query(snapshot, tmp_path, "search", args | {"cursor": cursor})
+            query(snapshot, tmp_path / "repo", "search", args | {"cursor": cursor})
 
 
 def test_unknown_component_and_rule_are_refused_not_answered_empty() -> None:
@@ -141,15 +148,27 @@ def test_window_guidance_explains_a_rejected_approval_without_a_draft() -> None:
     assert "independent human review" in existing["meaning"]
 
 
-def test_rule_cause_is_named_from_the_frame() -> None:
+def test_rule_cause_is_read_from_the_published_verdict() -> None:
     db = sqlite3.connect(":memory:")
+    db.execute(
+        "CREATE TABLE rule_verdict(id TEXT PRIMARY KEY, kind TEXT NOT NULL, status TEXT NOT NULL, "
+        "reason TEXT, why_undecided TEXT, fail_from_declared_reach_json TEXT, "
+        "body_json TEXT NOT NULL)"
+    )
+    db.execute(
+        "CREATE TABLE rule_hold(rule TEXT NOT NULL, seq INTEGER NOT NULL, cause TEXT NOT NULL, "
+        "detail TEXT, gap_ids_json TEXT NOT NULL, gap_ids_total INTEGER NOT NULL, "
+        "PRIMARY KEY (rule, seq))"
+    )
     assert with_causes(db, [{"rule": "R"}]) == [{"rule": "R"}]
-    frame = {
-        "explained": {"R": "incomplete scope: 46 imports"},
-        "rule_holds": {"R": [{"k": n} for n in range(7)]},
-    }
-    db.execute("CREATE TABLE frame(document TEXT)")
-    db.execute("INSERT INTO frame VALUES (?)", (json.dumps(frame),))
+    db.execute(
+        "INSERT INTO rule_verdict(id,kind,status,why_undecided,body_json) VALUES (?,?,?,?,?)",
+        ("R", "REQUIRES", "UNKNOWN", "incomplete scope: 46 imports", "{}"),
+    )
+    db.executemany(
+        "INSERT INTO rule_hold VALUES (?,?,?,?,?,?)",
+        [("R", seq, "other", None, "[]", 0) for seq in range(7)],
+    )
     [shown, plain] = with_causes(db, [{"rule": "R"}, {"rule": "PASS-RULE"}])
     assert shown["why_undecided"] == "incomplete scope: 46 imports"
     assert len(shown["holds"]) == 5 and shown["holds_total"] == 7
@@ -191,9 +210,20 @@ def test_a_stale_approval_leaves_the_window_open_and_says_why() -> None:
 def test_a_hold_with_many_gap_ids_stays_bounded_and_reports_the_total() -> None:
     db = sqlite3.connect(":memory:")
     ids = [f"UNKNOWN-{n:016x}" for n in range(300)]
-    frame = {"explained": {}, "rule_holds": {"R": [{"kind": "k", "reason": "r", "gap_ids": ids}]}}
-    db.execute("CREATE TABLE frame(document TEXT)")
-    db.execute("INSERT INTO frame VALUES (?)", (json.dumps(frame),))
+    db.execute(
+        "CREATE TABLE rule_verdict(id TEXT PRIMARY KEY, kind TEXT NOT NULL, status TEXT NOT NULL, "
+        "reason TEXT, why_undecided TEXT, fail_from_declared_reach_json TEXT, "
+        "body_json TEXT NOT NULL)"
+    )
+    db.execute(
+        "CREATE TABLE rule_hold(rule TEXT NOT NULL, seq INTEGER NOT NULL, cause TEXT NOT NULL, "
+        "detail TEXT, gap_ids_json TEXT NOT NULL, gap_ids_total INTEGER NOT NULL, "
+        "PRIMARY KEY (rule, seq))"
+    )
+    db.execute(
+        "INSERT INTO rule_hold VALUES (?,?,?,?,?,?)",
+        ("R", 0, "k", "r", json.dumps(ids), len(ids)),
+    )
     [item] = with_causes(db, [{"rule": "R"}])
     [hold] = item["holds"]
     assert hold["gap_ids"] == ids[:5]

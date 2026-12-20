@@ -5,11 +5,10 @@
 
 import asyncio
 import json
-from collections.abc import Iterator
+import re
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack
 from pathlib import Path
-from unittest.mock import patch
 
 import pytest
 from mcp_support import PYTHON_LOGIC, client_for, python_project, wait_for_snapshot
@@ -18,8 +17,7 @@ from rustc_dev_support import use_worker_facts_cache
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.exchange.core_json import CoreRefused
 from archkeel.explorer.code.operations import open_code_tools
-from archkeel.explorer.publish import prepare as publisher
-from archkeel.explorer.snapshot import core_explorer_identity as identity
+from archkeel.explorer.publish import current_store as identity
 from archkeel.git.repository import prepare_disposable_git
 
 
@@ -277,6 +275,7 @@ def test_compiler_binding_requires_current_configuration(
         for text in ("x.run", "local", "make"):
             lookup = api.code_search(text, scope="calls")
             assert lookup["coverage"]["source_candidates"] == 3
+            assert lookup["coverage"]["statically_resolved_calls"] == 3
             assert lookup["coverage"]["unlinked_calls"] == 0
             (site,) = lookup["items"]
             assert site["resolution"] == "source_candidate", site
@@ -403,26 +402,59 @@ def test_compiler_gap_is_stable_across_git_copies(tmp_path: Path, release_core: 
         assert delta["after"]["coverage"]["collection_gaps"] == [gap]
 
 
-def test_cargo_refusal_reaches_code_tools(
+def test_code_tools_do_not_compile_even_when_builds_are_allowed(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = tmp_path / "repo"
     (root / "src").mkdir(parents=True)
-    (root / "src/lib.rs").write_text("pub fn entry() {}")
+    (root / "src/lib.rs").write_text("pub fn entry() {}\n")
+    (root / "Cargo.toml").write_text(
+        '[package]\nname="app"\nversion="0.1.0"\nedition="2024"\n'
+        '[dev-dependencies]\nno-such-crate = "99.0.0"\n'
+    )
+    prepare_disposable_git(root)
+    monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
+    cache = tmp_path / "compiler-cache"
+    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(cache))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    with ExitStack() as lease:
+        api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
+        found = api.code_search("entry")
+        (item,) = found["items"]
+        traced = api.call_paths(item["id"], found["snapshot"])
+        # Cargo rejects this manifest on check. Ordinary queries must never request that check.
+        for reply in (found, traced):
+            assert not any(
+                "cargo check failed" in gap["reason"]
+                for gap in reply["coverage"].get("collection_gaps", [])
+            )
+        assert not cache.exists()
+
+
+def test_cargo_metadata_refusal_gives_unknown_gap_not_scan_refusal(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "repo"
+    (root / "src").mkdir(parents=True)
+    (root / "src/lib.rs").write_text("pub fn entry() {}\n")
     (root / "Cargo.toml").write_text(
         '[package]\nname="app"\nversion="0.1.0"\nedition="2024"\n[dev_dependencies]\n'
     )
+    (root / "archkeel.toml").write_text('[scan]\nlanguage="rust"\nnamespace="app"\nroots=["."]\n')
     prepare_disposable_git(root)
     monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "1")
     use_worker_facts_cache(tmp_path, monkeypatch)
     with ExitStack() as lease:
         api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
         found = api.code_search("entry")
-        (item,) = found["items"]
-        gap = found["coverage"]["collection_gaps"][0]
-        assert gap["id"] and "cargo check failed" in gap["reason"] and "part" in gap
-        traced = api.call_paths(item["id"], found["snapshot"])
-        assert traced["coverage"]["collection_gaps"] == [gap]
+        gaps = found["coverage"]["collection_gaps"]
+        assert gaps, found
+        assert any(
+            re.search(r"\(cargo \d+\.", g["reason"])
+            and "failed to parse manifest" in g["reason"]
+            and "dev_dependencies" in g["reason"]
+            for g in gaps
+        ), gaps
 
 
 def test_code_index_hashes_inputs_at_publication_and_reuse(
@@ -430,32 +462,39 @@ def test_code_index_hashes_inputs_at_publication_and_reuse(
 ) -> None:
     root = tmp_path / "repo"
     logic = python_project(root)
-    # The digest cache would hide the reads that this test counts.
-    monkeypatch.setattr(identity, "_DIGESTS", {})
-    monkeypatch.setattr(identity, "_POSIX", False)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     now_mono = [100.0]
     monkeypatch.setattr(identity, "_monotonic", lambda: now_mono[0])
+    check_calls = 0
+    real_exchange = identity.exchange
+
+    def spy_exchange(binary: str, command: str, payload: bytes, **kwargs):
+        nonlocal check_calls
+        if command == "check-identity":
+            check_calls += 1
+        return real_exchange(binary, command, payload, **kwargs)
+
+    monkeypatch.setattr(identity, "exchange", spy_exchange)
     with ExitStack() as lease:
-        digest = patch.object(identity, "_file_digest", wraps=identity._file_digest)
-        reads = lease.enter_context(digest).call_args_list
         api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
         first = api.code_search("calculate")
-        assert sum(c.args[0] == release_core for c in reads) == 2
+        # Check once before publication and again before issuing the snapshot.
+        assert check_calls == 2
         assert api.code_search("helper")["snapshot"] == first["snapshot"]
-        assert sum(c.args[0] == release_core for c in reads) == 2
+        assert check_calls == 2
         now_mono[0] += 2.1
         assert api.code_search("helper")["snapshot"] == first["snapshot"]
-        assert sum(c.args[0] == release_core for c in reads) == 3
-        writer = publisher.repository_writer
+        assert check_calls == 3
 
-        @contextmanager
-        def change(path: Path) -> Iterator[None]:
-            with writer(path):
-                yield
+        real_publish = identity.publish_rust_store
+
+        def change_after_publish(*args, **kwargs):
+            res = real_publish(*args, **kwargs)
             logic.write_text("def latest(): pass")
+            return res
 
-        monkeypatch.setattr(publisher, "repository_writer", change)
+        monkeypatch.setattr(identity, "publish_rust_store", change_after_publish)
         logic.write_text("def changed(): pass")
         now_mono[0] += 2.1
-        with pytest.raises(ValueError, match="sources changed"):
-            api.code_search("changed")
+        with pytest.raises(ValueError, match="changed"):
+            api.search_code("changed")

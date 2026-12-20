@@ -9,11 +9,12 @@
 //! same evidence and the same module give one record.
 
 use crate::data::gap_data::GapData;
+use crate::data::GapEffect;
 use crate::identity::{stable_id, Part};
 use crate::ids::{EvidenceId, FactId, ModuleName};
 use crate::record::Record;
 use crate::sections::GapFact;
-use crate::type_reach::FactsRefusal;
+use crate::type_reach::{FactsRefusal, RefusalCause};
 use crate::vocab::{Area, EvidenceClass, ResolutionDimension};
 
 impl GapData {
@@ -100,7 +101,13 @@ impl Record<GapFact> {
         ];
         parts.extend(refusal.site.as_deref().map(Part::Text));
         let id = stable_id("UNKNOWN", &parts);
-        let gap = GapFact::collection(cause, "");
+        let mut data = GapData::at(cause, "");
+        // A denied build leaves module code and edges unproven. The source scan
+        // measures file layout independently and reports its own gaps (AD-4406).
+        if refusal.cause == RefusalCause::OperatorNotAllowed {
+            data.effect = Some(GapEffect::EveryModule);
+        }
+        let gap = GapFact::CollectionGap(data);
         let title = format!(
             "The compiler type-reach facts are unavailable: {}. Each trait-impl, destructor and receiver gap stays (AD-1047).",
             refusal.message

@@ -105,36 +105,24 @@ fn catalog_conditions_match_contract_admission() {
     assert_eq!(statuses["typescript"], "without_target_symbol");
     assert_eq!(catalog["contract_limits"]["typescript"], json!([]));
     let ts_refused =
-        Capability::requirements(Language::TypeScript, &[&symbol.root], "").unwrap_err();
+        Capability::validate_support(Language::TypeScript, &[&symbol.root], "").unwrap_err();
     assert!(ts_refused.contains("BOUNDARY"), "{ts_refused}");
-    assert!(
-        Capability::requirements(Language::TypeScript, &[&import.root], "")
-            .unwrap()
-            .is_empty()
-    );
+    Capability::validate_support(Language::TypeScript, &[&import.root], "").unwrap();
 
     assert_eq!(statuses["dart"], "without_target_symbol");
     assert_eq!(
         catalog["contract_limits"]["dart"],
         json!(["symbol_ports_refused", "symbol_uml_refused"])
     );
-    let refused = Capability::requirements(Language::Dart, &[&symbol.root], "").unwrap_err();
+    let refused = Capability::validate_support(Language::Dart, &[&symbol.root], "").unwrap_err();
     assert!(refused.contains("BOUNDARY"), "{refused}");
-    assert!(
-        Capability::requirements(Language::Dart, &[&import.root], "")
-            .unwrap()
-            .is_empty()
-    );
+    Capability::validate_support(Language::Dart, &[&import.root], "").unwrap();
     assert_eq!(statuses["rust"], "compiler_facts_required");
     assert_eq!(
         catalog["contract_limits"]["rust"],
         json!(["symbol_uml_refused", "uml_imports_require_compiler_facts"])
     );
-    let required = Capability::requirements(Language::Rust, &[&import.root], "").unwrap();
-    assert!(
-        required.iter().any(|label| label.contains("BOUNDARY")),
-        "{required:?}"
-    );
+    Capability::validate_support(Language::Rust, &[&import.root], "").unwrap();
 
     let mut text = Vec::new();
     write(true, &mut text).unwrap();
@@ -150,25 +138,4 @@ fn catalog_conditions_match_contract_admission() {
     ] {
         assert!(row.contains(condition), "{row}");
     }
-}
-
-#[test]
-fn compiler_requirements_keep_contract_order() {
-    let contract = |id| {
-        let mut root = archkeel_contract::testing::node("shop");
-        root["rules"] = json!([{
-            "id": id, "kind": "forbidden_dependency", "source": "shop.a",
-            "target": "shop.b", "include_type_checking": true,
-            "rationale": "Keep the boundary.", "provenance": ["README.md"],
-            "decided_by": "architect"
-        }]);
-        crate::contract::load(nodes_of(&[("", root)])).unwrap()
-    };
-    let root = contract("ROOT");
-    let second = contract("SECOND");
-    let requirements =
-        Capability::requirements(Language::Rust, &[&root.root, &second.root], "").unwrap();
-    assert_eq!(requirements.len(), 2);
-    assert!(requirements[0].contains("ROOT"));
-    assert!(requirements[1].contains("SECOND"));
 }

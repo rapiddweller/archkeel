@@ -103,7 +103,6 @@
             "prepare",
             "prepare_part",
             "collect",
-            "bind_contract",
             "check_inputs",
             "disable_rustc_facts",
             "include_tests",
@@ -255,9 +254,6 @@
           "name": "collect"
         },
         {
-          "name": "bind_contract"
-        },
-        {
           "name": "check_inputs"
         },
         {
@@ -376,7 +372,7 @@
       "kind": "enumeration",
       "name": "RefusalKind",
       "binding": "native.archkeel_runner:RefusalKind",
-      "values": ["Unsupported", "Project", "Contract", "ParseWork"]
+      "values": ["Unsupported", "Project", "Contract", "ParseWork", "GitHeadUnavailable"]
     },
     {
       "kind": "record",

@@ -9,7 +9,7 @@ use std::cell::Cell;
 use std::cell::RefCell;
 
 use archkeel_contract::policy::{
-    assemble_directory_tree, ReadFailure, TreeError, TreeReader, NODE_FILE,
+    assemble_directory_tree, ContractTree, ReadFailure, TreeError, TreeReader, NODE_FILE,
 };
 use archkeel_contract::{Rule, ScanScope};
 use archkeel_facts::data::file_sizes::FileSizeInventory;
@@ -35,6 +35,7 @@ pub(crate) type Preflight = Result<PreparedScan, Refusal>;
 /// One validated contract tree, its verified root bytes, and its discovered parts from a single
 /// guarded directory assembly.
 pub(crate) struct AuthoritativeTree {
+    pub(crate) tree: ContractTree,
     pub(crate) usable: Usable,
     pub(crate) root_bytes: Vec<u8>,
     pub(crate) parts: Vec<Part>,
@@ -103,9 +104,10 @@ fn format_assembly_error(error: TreeError, root_bytes: Option<Vec<u8>>) -> Strin
 }
 
 /// Load and validate one authoritative contract tree, verify the digest of its root bytes, and
-/// discover all system parts under `ContractDirectories::guarded()`.
+/// optionally discover all system parts under `ContractDirectories::guarded()`.
 pub(crate) fn load_authoritative_tree(
     directories: ContractDirectories,
+    discover_parts: bool,
 ) -> Result<(ContractDirectories, AuthoritativeTree), Error> {
     let reader = RepositoryReader(directories);
     let outcome = reader.0.guarded(|| {
@@ -124,8 +126,13 @@ pub(crate) fn load_authoritative_tree(
             .components()
             .first()
             .and_then(|component| component.scan().clone());
-        let parts = crate::part::parts_of(&tree, &reader)?;
+        let parts = if discover_parts {
+            crate::part::parts_of(&tree, &reader, Some(&reader.0))?
+        } else {
+            Vec::new()
+        };
         Ok(AuthoritativeTree {
+            tree,
             usable,
             root_bytes,
             parts,
@@ -141,8 +148,7 @@ pub(crate) fn load_authoritative_tree(
     }
 }
 
-/// Check capability requirements for one prepared collector against the validated contract tree
-/// and bind compiler requirements before collection.
+/// Validate rule support without selecting evidence by rule.
 pub(crate) fn bind_part_capabilities(
     collector: &mut LanguagePrepared,
     usable: &Usable,
@@ -150,13 +156,12 @@ pub(crate) fn bind_part_capabilities(
     let intent = usable.collection_intent();
     #[cfg(test)]
     CAPABILITY_DECISIONS.with(|count| count.set(count.get() + 1));
-    let requirements = crate::capability::Capability::requirements(
+    crate::capability::Capability::validate_support(
         collector.language,
         &intent,
         collector.namespace(),
     )
     .map_err(Error::contract)?;
-    collector.bind_contract(&requirements);
     // Forward `scan.exclude` out-of-band so Option B keeps the frozen 10.0.0 request schema intact.
     collector.set_excluded(usable.node_walk.excluded.clone());
     Ok(())
@@ -202,8 +207,8 @@ pub(crate) fn preflight_single(
         Ok(directories) => directories,
         Err(refusal) => return map_input_refusal(refusal),
     };
-    let (directories, auth) = load_authoritative_tree(directories)?;
     let config_dir = identity.config.rsplit_once('/').map_or("", |(dir, _)| dir);
+    let (directories, auth) = load_authoritative_tree(directories, !config_dir.is_empty())?;
     let part_scan = if config_dir.is_empty() {
         auth.root_scan.as_ref()
     } else {
@@ -325,7 +330,9 @@ fn try_merge_contract_scan(
 
 pub(crate) fn map_input_refusal(refusal: Refusal) -> Result<Preflight, Error> {
     match refusal.kind {
-        RefusalKind::Contract | RefusalKind::ParseWork => Err(Error::Refused(refusal)),
+        RefusalKind::Contract | RefusalKind::ParseWork | RefusalKind::GitHeadUnavailable => {
+            Err(Error::Refused(refusal))
+        }
         RefusalKind::Project | RefusalKind::Unsupported => Ok(Err(refusal)),
     }
 }
@@ -372,8 +379,8 @@ fn prepared_authoritative(
     let directories = files
         .directories(max_bytes)
         .map_err(|refusal| Error::contract(refusal.to_string()))?;
-    let (directories, auth) = load_authoritative_tree(directories)?;
     let config_dir = config.rsplit_once('/').map_or("", |(dir, _)| dir);
+    let (directories, auth) = load_authoritative_tree(directories, !config_dir.is_empty())?;
     if !config_dir.is_empty() {
         crate::part::part_at(&auth.parts, config_dir).map_err(Error::contract)?;
     }

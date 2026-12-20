@@ -7,18 +7,19 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_facts::envelope::CollectionState;
-use archkeel_store::{RelationEvidenceRow, RelationRow};
+use archkeel_store::{RelationEvidenceRow, RelationKind, RelationResolution, RelationRow};
 use serde_json::{Map, Value};
 
-use super::call_upgrade::{fact_locations, project_code_call};
+use super::call_upgrade::{fact_locations, project_code_call, NavigationContext};
 use super::navigation::UpgradedCallLink;
 use super::types::{CodePartInput, CodeStoreContext, PartInventoryCounts};
 use crate::base_store::location_index::{array_objs, opt_text, LocationIndex};
 use crate::base_store::metrics::BuiltGraphContext;
 use crate::base_store::relation_body::{build_relation_with_evidence, SectionKind};
-use crate::base_store::relation_records::{build_source_call_rows, update_import_targets};
+use crate::base_store::relation_records::build_source_call_rows;
 use crate::base_store::relation_rows::{
-    compute_relation_key, is_known_resolution, resolve_endpoints, DomainKind,
+    compute_relation_key, is_known_resolution, published_kind, relation_key, resolve_endpoints,
+    DomainKind, ImportCoverage,
 };
 
 pub(super) type ProjectedCodeRelations = (Vec<RelationRow>, Vec<RelationEvidenceRow>, Vec<String>);
@@ -43,8 +44,7 @@ struct CodeRelationState<'a> {
 )]
 pub(crate) fn project_code_relations(
     code_parts: &[CodePartInput<'_>],
-    exp_maps: &[Map<String, Value>],
-    topo_stub: &Map<String, Value>,
+    topology: &Map<String, Value>,
     locations: &Map<String, Value>,
     links_by_part: &[BTreeMap<String, UpgradedCallLink>],
     context: &CodeStoreContext<'_>,
@@ -52,9 +52,9 @@ pub(crate) fn project_code_relations(
     ctx: &mut BuiltGraphContext,
     counts: &mut PartInventoryCounts,
 ) -> Result<ProjectedCodeRelations, String> {
-    let ids: BTreeSet<String> = exp_maps
+    let ids: BTreeSet<String> = code_parts
         .iter()
-        .filter_map(|p| opt_text(p.get("part")))
+        .filter_map(|part| part.scope().map(str::to_owned))
         .collect();
     let mut state = CodeRelationState {
         part_ids: (!ids.is_empty()).then_some(ids),
@@ -70,17 +70,10 @@ pub(crate) fn project_code_relations(
         declarations: BTreeMap::new(),
     };
 
-    project_calls_delta(exp_maps, links_by_part, &mut state)?;
-    project_source_calls_delta(topo_stub, &mut state)?;
-    let (import_targets, partial_modules, complete_parts) =
-        project_imports_delta(code_parts, exp_maps, &mut state)?;
-    update_import_targets(
-        topo_stub,
-        state.ctx,
-        &import_targets,
-        &partial_modules,
-        &complete_parts,
-    )?;
+    project_calls_delta(code_parts, links_by_part, &mut state)?;
+    project_source_calls_delta(topology, &mut state)?;
+    let imports = project_imports_delta(code_parts, topology, &mut state)?;
+    imports.apply(topology, state.ctx)?;
 
     Ok((
         state.relations,
@@ -90,55 +83,71 @@ pub(crate) fn project_code_relations(
 }
 
 fn project_calls_delta(
-    exp_maps: &[Map<String, Value>],
+    parts: &[CodePartInput<'_>],
     links_by_part: &[BTreeMap<String, UpgradedCallLink>],
     state: &mut CodeRelationState<'_>,
 ) -> Result<(), String> {
-    for (part_idx, part_obj) in exp_maps.iter().enumerate() {
-        let scope = opt_text(part_obj.get("part"));
-        let is_ts = part_obj.get("language").and_then(Value::as_str) == Some("typescript");
-        let links = &links_by_part[part_idx];
-        for call in array_objs(part_obj.get("calls")) {
-            let (row, upgraded) = project_code_call(
-                call,
-                scope.as_deref(),
-                is_ts,
-                links,
-                state.locations,
-                state.ctx,
-            )?;
-            let source = opt_text(row.get("source"));
-            let target = opt_text(row.get("target"));
-            let res = opt_text(row.get("resolution"));
-            let key = compute_relation_key(
+    for (part, links) in parts.iter().zip(links_by_part) {
+        let scope = part.scope().map(str::to_owned);
+        for call in part.explorer.calls.iter().flatten() {
+            let key = relation_key(
                 SectionKind::Call,
-                &row,
-                source.as_deref(),
-                target.as_deref(),
+                call.id.as_str().to_owned(),
                 scope.as_deref(),
-                &mut state.declarations,
             )?;
-
-            record_call_counts(&row, scope.as_ref(), &target, &res, state.counts);
-
-            let in_base = state.context.base_delta.relation_ids.contains(&key);
-            let emit = !in_base
-                || (upgraded
-                    && !state
-                        .context
-                        .base_delta
-                        .resolved_relation_ids
-                        .contains(&key));
-            if !emit || !state.seen_rel_ids.insert(key.clone()) {
+            if !state.seen_rel_ids.insert(key.clone()) {
+                return Err(format!("duplicate written call {key}"));
+            }
+            let base = state.context.base_index;
+            let base_target = base.resolved_target(&key);
+            let navigation = NavigationContext {
+                scope: scope.as_deref(),
+                base_target,
+                links,
+                graph: state.ctx,
+                locations: state.locations,
+                typescript: part.explorer.language == "typescript",
+            };
+            let projected = project_code_call(call, &navigation).map_err(|e| e.to_string())?;
+            let row = projected.relation_body(&navigation);
+            let indexed =
+                indexed_resolution(projected.project_target().is_some(), projected.resolution);
+            let in_base = base.relation_ids.contains(&key);
+            let reuse = match (
+                projected.source.as_deref(),
+                projected.project_target(),
+                indexed,
+            ) {
+                (Some(source), Some(target), Some(status)) => base.matches_call(
+                    &key,
+                    source,
+                    target,
+                    status,
+                    call.evidence_ids.iter().map(|id| id.as_str()),
+                ),
+                _ => false,
+            };
+            if reuse {
+                record_call_counts(
+                    &row,
+                    scope.as_ref(),
+                    Some(RelationResolution::Resolved),
+                    state.counts,
+                );
                 continue;
             }
+            record_call_counts(&row, scope.as_ref(), indexed, state.counts);
             if in_base {
                 state.superseded.insert(key.clone());
             }
+            let source = projected
+                .relation_source(&navigation)
+                .map_err(|e| e.to_string())?;
+            let target = projected.project_target().map(str::to_owned);
             let (rel, ev) = build_relation_with_evidence(
                 SectionKind::Call,
-                "call",
-                "call",
+                RelationKind::Call,
+                RelationKind::Call,
                 false,
                 key,
                 &row,
@@ -159,20 +168,29 @@ fn project_calls_delta(
     Ok(())
 }
 
+fn indexed_resolution(
+    has_target: bool,
+    resolution: RelationResolution,
+) -> Option<RelationResolution> {
+    match resolution {
+        RelationResolution::Resolved | RelationResolution::SourceCandidate if has_target => {
+            Some(resolution)
+        }
+        _ => None,
+    }
+}
+
 fn record_call_counts(
     row: &Map<String, Value>,
     scope: Option<&String>,
-    target: &Option<String>,
-    res: &Option<String>,
+    indexed: Option<RelationResolution>,
     counts: &mut PartInventoryCounts,
 ) {
-    let linked =
-        target.is_some() && matches!(res.as_deref(), Some("resolved" | "source_candidate"));
-    if !linked {
+    if let Some(resolution) = indexed {
+        counts.statically_resolved_calls += 1;
+        counts.source_candidates += i64::from(resolution == RelationResolution::SourceCandidate);
+    } else {
         counts.unlinked_calls += 1;
-    }
-    if target.is_some() && res.as_deref() == Some("source_candidate") {
-        counts.source_candidates += 1;
     }
     let Some(ev_path) = first_row_evidence_path(row) else {
         return;
@@ -182,20 +200,20 @@ fn record_call_counts(
         .entry((scope.cloned(), ev_path))
         .or_insert((0, 0, 0));
     entry.1 += 1;
-    entry.2 += i64::from(!linked);
+    entry.2 += i64::from(indexed.is_none());
 }
 
 fn project_source_calls_delta(
-    topo_stub: &Map<String, Value>,
+    topology: &Map<String, Value>,
     state: &mut CodeRelationState<'_>,
 ) -> Result<(), String> {
-    for row in build_source_call_rows(topo_stub, state.locations)? {
+    for row in build_source_call_rows(topology, state.locations)? {
         let raw_source = opt_text(row.get("source"));
         let raw_target = opt_text(row.get("target"));
         let part = opt_text(row.get("part"));
         let (source, target) = resolve_endpoints(
             Some(DomainKind::Module),
-            "source_call",
+            RelationKind::SourceCall,
             None,
             raw_source.as_deref(),
             raw_target.as_deref(),
@@ -212,15 +230,15 @@ fn project_source_calls_delta(
             part.as_deref(),
             &mut state.declarations,
         )?;
-        if state.context.base_delta.relation_ids.contains(&key)
+        if state.context.base_index.relation_ids.contains(&key)
             || !state.seen_rel_ids.insert(key.clone())
         {
             continue;
         }
         let (rel, ev) = build_relation_with_evidence(
             SectionKind::SourceCall,
-            "source_call",
-            "source_call",
+            RelationKind::SourceCall,
+            RelationKind::SourceCall,
             true,
             key,
             &row,
@@ -240,17 +258,11 @@ fn project_source_calls_delta(
     Ok(())
 }
 
-type ImportTargetsState = (
-    BTreeMap<String, BTreeSet<String>>,
-    BTreeSet<String>,
-    BTreeSet<Option<String>>,
-);
-
 fn project_imports_delta(
     code_parts: &[CodePartInput<'_>],
-    exp_maps: &[Map<String, Value>],
+    topology: &Map<String, Value>,
     state: &mut CodeRelationState<'_>,
-) -> Result<ImportTargetsState, String> {
+) -> Result<ImportCoverage, String> {
     let mut complete_parts = BTreeSet::new();
     for part in code_parts {
         if part
@@ -261,19 +273,13 @@ fn project_imports_delta(
             complete_parts.insert(part.part_id.map(str::to_owned));
         }
     }
-    let mut import_targets: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    let mut partial_modules = BTreeSet::new();
+    let mut imports = ImportCoverage::new(complete_parts);
 
-    for part_obj in exp_maps {
+    for part_obj in array_objs(topology.get("explorer")) {
         let scope = opt_text(part_obj.get("part"));
         for imp in array_objs(part_obj.get("imports")) {
             let row = build_import_row(imp, scope.as_ref(), state.locations);
-            let relation_kind =
-                if row.get("inferred_receiver").and_then(Value::as_bool) == Some(true) {
-                    "inferred_receiver"
-                } else {
-                    "import_site"
-                };
+            let relation_kind = published_kind(RelationKind::ImportSite, &row);
             let raw_source = opt_text(row.get("source"));
             let raw_target = opt_text(row.get("target"));
             let res = opt_text(row.get("resolution")).filter(|r| is_known_resolution(r));
@@ -289,26 +295,13 @@ fn project_imports_delta(
                 &state.ctx.module_fact_ids,
             )?;
 
-            match (
+            imports.record(
                 relation_kind,
                 source.as_deref(),
                 target.as_deref(),
                 res.as_deref(),
-            ) {
-                ("import_site", None, _, _) => {
-                    complete_parts.remove(&scope);
-                }
-                ("import_site", Some(s), Some(t), Some("local" | "builtin" | "external")) => {
-                    import_targets
-                        .entry(s.to_owned())
-                        .or_default()
-                        .insert(t.to_owned());
-                }
-                ("import_site", Some(s), _, _) => {
-                    partial_modules.insert(s.to_owned());
-                }
-                _ => {}
-            }
+                &scope,
+            );
 
             if let Some(ev_path) = first_row_evidence_path(&row) {
                 state
@@ -327,14 +320,14 @@ fn project_imports_delta(
                 scope.as_deref(),
                 &mut state.declarations,
             )?;
-            if state.context.base_delta.relation_ids.contains(&key)
+            if state.context.base_index.relation_ids.contains(&key)
                 || !state.seen_rel_ids.insert(key.clone())
             {
                 continue;
             }
             let (rel, ev) = build_relation_with_evidence(
                 SectionKind::ImportSite,
-                "import_site",
+                RelationKind::ImportSite,
                 relation_kind,
                 true,
                 key,
@@ -353,7 +346,7 @@ fn project_imports_delta(
             state.evidence_rows.extend(ev);
         }
     }
-    Ok((import_targets, partial_modules, complete_parts))
+    Ok(imports)
 }
 
 fn build_import_row(
@@ -395,4 +388,30 @@ fn first_row_evidence_path(row: &Map<String, Value>) -> Option<String> {
         .get("path")?
         .as_str()
         .map(str::to_owned)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        indexed_resolution, record_call_counts, Map, PartInventoryCounts, RelationResolution,
+    };
+
+    #[test]
+    fn navigation_counts_require_one_target_but_no_file_position() {
+        let mut counts = PartInventoryCounts::default();
+        for (target, status) in [
+            (true, RelationResolution::Resolved),
+            (true, RelationResolution::SourceCandidate),
+            (false, RelationResolution::Resolved),
+            (false, RelationResolution::SourceCandidate),
+            (true, RelationResolution::PartiallyResolved),
+        ] {
+            let indexed = indexed_resolution(target, status);
+            record_call_counts(&Map::new(), None, indexed, &mut counts);
+        }
+        assert_eq!(counts.statically_resolved_calls, 2);
+        assert_eq!(counts.source_candidates, 1);
+        assert_eq!(counts.unlinked_calls, 3);
+        assert!(counts.relations.is_empty());
+    }
 }

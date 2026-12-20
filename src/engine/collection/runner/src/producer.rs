@@ -82,12 +82,6 @@ impl Plan {
         self.typescript = TypeScript::Index(listing);
     }
 
-    pub(crate) fn bind(&mut self, requirements: &[String]) {
-        if let Some(plan) = &mut self.rust {
-            plan.bind(requirements);
-        }
-    }
-
     pub(crate) fn disable_rustc_facts(&mut self) {
         if let Some(plan) = &mut self.rust {
             plan.disable_rustc_facts();
@@ -98,11 +92,16 @@ impl Plan {
         self.excluded = excluded;
     }
 
-    pub(crate) fn prepare(self, root: &Root, config: &Config) -> Ready {
+    pub(crate) fn prepare(
+        self,
+        root: &Root,
+        config: &Config,
+        cargo: &mut crate::cargo_metadata::CargoMetadata,
+    ) -> Ready {
         Ready {
             rust: self
                 .rust
-                .map(|plan| plan.prepare(root, &config.roots, config.exclude_test_sources)),
+                .map(|plan| plan.prepare(root, config, &self.excluded, cargo)),
             typescript: self.typescript,
             excluded: self.excluded,
             manifest: self.manifest,
@@ -120,6 +119,14 @@ pub(crate) struct Ready {
 }
 
 impl Ready {
+    pub(crate) fn attach_cargo(&self, request: &mut Request) {
+        if let (Some(rust), archkeel_facts::request::Resolver::Rust(settings)) =
+            (&self.rust, &mut request.resolver)
+        {
+            settings.cargo_metadata = rust.cargo_metadata.clone();
+        }
+    }
+
     pub(crate) fn language(
         self,
         profile: Profile,

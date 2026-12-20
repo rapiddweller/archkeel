@@ -58,13 +58,18 @@ pub enum RefusalKind {
     Contract,
     /// The parse of the input exceeds the work limit.
     ParseWork,
+    /// A snapshot requires a readable Git commit.
+    GitHeadUnavailable,
 }
 
 impl std::fmt::Display for Refusal {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self.kind {
             RefusalKind::ParseWork => write!(out, "{REFUSED}: {}", self.reason),
-            RefusalKind::Project | RefusalKind::Unsupported | RefusalKind::Contract => write!(
+            RefusalKind::Project
+            | RefusalKind::Unsupported
+            | RefusalKind::Contract
+            | RefusalKind::GitHeadUnavailable => write!(
                 out,
                 "{REFUSED}: unsupported: {}: {}",
                 self.part, self.reason

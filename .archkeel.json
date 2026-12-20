@@ -95,6 +95,15 @@
     },
     {
       "kind": "external_dependency_scope",
+      "id": "EXTERNAL-DUNCE",
+      "rationale": "Only Store locks normalize Windows cache paths to match Python reader leases.",
+      "provenance": ["docs/architecture/decisions/ad-4448-keep-source-locations-local-to-each-store.md"],
+      "decided_by": "architect",
+      "dependency": "dunce",
+      "allowed_sources": ["native.archkeel_store.locks"]
+    },
+    {
+      "kind": "external_dependency_scope",
       "id": "EXTERNAL-RUSQLITE",
       "rationale": "Only native-store opens and writes persistent SQLite stores via rusqlite (AD-3245). The owner approved PR 1 on 18 December 2026.",
       "provenance": ["docs/architecture/native.md"],
@@ -198,6 +207,15 @@
       "decided_by": "agent",
       "dependency": "toml",
       "allowed_sources": ["native.archkeel_runner", "native.archkeel_python_collector"]
+    },
+    {
+      "kind": "external_dependency_scope",
+      "id": "EXTERNAL-TOML-EDIT",
+      "rationale": "Only the Cargo override reader needs source positions for patch and replace entries.",
+      "provenance": ["docs/architecture/native.md"],
+      "decided_by": "architect",
+      "dependency": "toml_edit",
+      "allowed_sources": ["native.archkeel_runner.cargo_config.manifest_overrides"]
     },
     {
       "kind": "external_dependency_scope",
@@ -721,7 +739,7 @@
       "provenance": ["docs/architecture/decisions/ad-3631-keep-compiler-upgrades-separate-from-code-queries.md"],
       "decided_by": "architect",
       "dependency": "antlr4",
-      "exact_sources": ["archkeel.explorer.code._cypher"]
+      "exact_sources": ["archkeel.explorer.source._cypher"]
     },
     {
       "kind": "external_dependency_scope",
@@ -730,7 +748,7 @@
       "provenance": ["docs/architecture/decisions/ad-3631-keep-compiler-upgrades-separate-from-code-queries.md"],
       "decided_by": "architect",
       "dependency": "antlr4_cypher",
-      "exact_sources": ["archkeel.explorer.code._cypher"]
+      "exact_sources": ["archkeel.explorer.source._cypher"]
     },
     {
       "kind": "external_dependency_scope",

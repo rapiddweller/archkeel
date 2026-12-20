@@ -100,8 +100,7 @@ def test_warm_compiler_receipts_keep_the_cold_frame_coverage_and_verdict(
 def test_without_a_premise_the_complete_facts_decide_and_a_violation_is_a_fail(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # AD-3426: no key asks for the facts and no premise is needed: the rules derive the need.
-    # A clean crate is decided on complete facts; without the grant of `app` it is a proven FAIL.
+    # AD-4406: both scans collect compiler evidence. Only the grant changes the verdict.
     _facts_run(tmp_path, monkeypatch)
     base = component("base", "base_crate")
     base["public"] = ["native.base_crate:make"]  # a grant gives the public list of the provider

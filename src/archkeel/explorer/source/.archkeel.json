@@ -12,24 +12,19 @@
   "layer": "source",
   "provides": [
     {
-      "id": "index",
-      "operations": [
-        {"name": "code_projection", "binding": "archkeel.explorer.source.call_paths:code_projection"},
-        {"name": "connector_calls", "binding": "archkeel.explorer.source.call_paths:connector_calls"},
-        {"name": "store_inventory", "binding": "archkeel.explorer.source.call_paths:store_inventory"},
-        {"name": "store_definition_digests", "binding": "archkeel.explorer.source.compare:store_definition_digests"},
-        {"name": "store_files", "binding": "archkeel.explorer.source.files:store_files"}
-      ]
-    },
-    {
       "id": "inspection",
       "operations": [
+        {"name": "binding_changes", "binding": "archkeel.explorer.source.call_evidence:binding_changes"},
+        {"name": "read_calls", "binding": "archkeel.explorer.source.call_evidence:read_calls"},
+        {"name": "read_definitions", "binding": "archkeel.explorer.source.call_evidence:read_definitions"},
         {"name": "continued_definitions", "binding": "archkeel.explorer.source.call_paths:continued_definitions"},
         {"name": "inventory", "binding": "archkeel.explorer.source.call_paths:inventory"},
         {"name": "paths", "binding": "archkeel.explorer.source.call_paths:paths"},
         {"name": "compare", "binding": "archkeel.explorer.source.compare:compare"},
         {"name": "check_index_coverage", "binding": "archkeel.explorer.source.files:check_index_coverage"},
         {"name": "search_code", "binding": "archkeel.explorer.source.files:search_code"},
+        {"name": "graph_schema", "binding": "archkeel.explorer.source.graph:graph_schema"},
+        {"name": "query_graph", "binding": "archkeel.explorer.source.graph:query_graph"},
         {"name": "dependency_impact", "binding": "archkeel.explorer.source.impact_dependency:dependency_impact"},
         {"name": "open_regular", "binding": "archkeel.explorer.source.impact_git:open_regular"},
         {"name": "prepare_impact", "binding": "archkeel.explorer.source.impact_git:prepare_impact"}
@@ -37,9 +32,12 @@
     }
   ],
   "types": [
+    {"kind": "opaque", "name": "CallQuery", "binding": "archkeel.explorer.source.call_evidence:CallQuery"},
     {"kind": "opaque", "name": "ChangedLines", "binding": "archkeel.explorer.source.call_paths:ChangedLines"},
+    {"kind": "opaque", "name": "DefinitionQuery", "binding": "archkeel.explorer.source.call_evidence:DefinitionQuery"},
     {"kind": "opaque", "name": "DependencyImpact", "binding": "archkeel.explorer.source.impact_dependency:DependencyImpact"},
     {"kind": "opaque", "name": "FileChange", "binding": "archkeel.explorer.source.impact_git:FileChange"},
+    {"kind": "opaque", "name": "GraphQuery", "binding": "archkeel.explorer.source.graph:GraphQuery"},
     {
       "kind": "enumeration",
       "name": "ImpactMode",
@@ -52,10 +50,10 @@
   "requires": [
     {
       "component": "shell-exchange",
-      "rationale": "Read scan configuration and propagate Core errors; architect approved shell components, December 2026.",
+      "rationale": "Read scan configuration, propagate Core errors and decode the resolution published by the store.",
       "decided_by": "agent",
       "through": ["project.parse_scan_toml"],
-      "types": ["CoreError"]
+      "types": ["CoreError", "RelationResolution"]
     },
     {
       "component": "shell-records",
@@ -85,13 +83,6 @@
       "rationale": "architect approved shell components, December 2026",
       "decided_by": "agent",
       "through": ["repository.prepare_disposable_git", "repository.read_git", "repository.tracked_and_unignored"]
-    },
-    {
-      "component": "shell-snapshot",
-      "rationale": "architect approved shell components, December 2026",
-      "decided_by": "agent",
-      "through": ["identity.settled", "identity.stamp"],
-      "uses": [{"type": "Stamp", "members": []}]
     }
   ]
 }

@@ -4,11 +4,12 @@
 
 //! Prepare compiler facts for a Rust scan.
 
+use crate::cargo_metadata::CargoMetadata;
 use crate::refusal::{refused, Refusal};
 use crate::repository_root::Root;
 use crate::rustc_facts_analysis_cache::{read_index_receipts, VerificationCache};
-use crate::rustc_facts_command::WorkspaceMetadata;
 use crate::{rustc_facts, rustc_facts_cache, rustc_facts_members};
+use archkeel_facts::cargo::CargoMetadataState;
 use archkeel_facts::data::{RuntimeSite, RuntimeSiteKind};
 use archkeel_facts::envelope::{CollectionState, Reply};
 use archkeel_facts::identity::sha256_hex;
@@ -24,7 +25,7 @@ use std::time::SystemTime;
 /// environment can grant it. No file of the repository can, and the sealed Cargo run does not inherit it.
 pub(crate) const ALLOW_BUILD: &str = "ARCHKEEL_ALLOW_BUILD";
 
-/// The typed gap when the repository asks for compilation and the operator did not allow it.
+/// The typed gap when verification cannot use the compiler.
 const NOT_ALLOWED: &str = "type reach not allowed by the operator";
 
 pub(crate) fn build_allowed() -> bool {
@@ -62,6 +63,16 @@ pub(crate) struct ScanReceipts {
     pub(crate) check_refusal: Option<FactsRefusal>,
 }
 
+impl ScanReceipts {
+    fn refused(reason: FactsRefusal) -> Self {
+        Self {
+            directory: None,
+            receipts: None,
+            check_refusal: Some(reason),
+        }
+    }
+}
+
 impl Drop for ScanReceipts {
     fn drop(&mut self) {
         if let Some(directory) = &self.directory {
@@ -75,69 +86,66 @@ pub(crate) struct RustInputs {
     receipts: Option<ScanReceipts>,
     members: Option<Result<WorkspaceMembers, String>>,
     single_workspace: bool,
+    pub(crate) cargo_metadata: CargoMetadataState,
 }
 
-/// The one plan of a Rust scan. The contract decides which evidence the scan needs; the operator decides
-/// only whether the compiler may run (AD-3426).
+/// Analysis scope and operator permission select compiler evidence (AD-4406).
 pub(crate) struct RustPlan {
-    /// The operator allows the compiler to run.
     build: bool,
-    /// The rules of the contract need compiler facts.
-    needed: bool,
-    written: bool,
     navigation: bool,
 }
 
 impl RustPlan {
     pub(crate) fn new() -> Self {
-        let build = build_allowed();
         Self {
-            build,
-            needed: false,
-            // Discovery has no contract to request the compiler positions.
-            written: build,
+            build: build_allowed(),
             navigation: false,
         }
-    }
-
-    /// Bind the compiler requirements that the rules of the contract derive. Without the permission to
-    /// build, the rules that need them stay UNKNOWN with the typed cause `OperatorNotAllowed`.
-    pub(crate) fn bind(&mut self, requirements: &[String]) {
-        self.needed = !requirements.is_empty();
-        self.written = self.needed;
     }
 
     pub(crate) fn code_index(&mut self) {
         self.navigation = true;
     }
 
-    /// Clear compiler-fact requirements and build permission so Code-layer scans never run `rustc`.
     pub(crate) fn disable_rustc_facts(&mut self) {
         self.build = false;
-        self.needed = false;
-        self.written = false;
     }
 
-    pub(crate) fn prepare(self, root: &Root, roots: &[String], exclude_tests: bool) -> RustInputs {
-        let tools = rustc_facts::FactsTools::system();
-        let mut metadata = WorkspaceMetadata::new(&tools.rustup, rustc_facts::channel());
-        let receipts = (self.needed || self.build).then(|| {
-            prepare_compiler_receipts(root, roots, exclude_tests, &self, &tools, &mut metadata)
-                .unwrap_or_else(|failure| ScanReceipts {
-                    directory: None,
-                    receipts: None,
-                    check_refusal: Some(FactsRefusal::new(
-                        RefusalCause::FactsUnreadable,
-                        failure.reason,
-                    )),
-                })
-        });
+    pub(crate) fn prepare(
+        self,
+        root: &Root,
+        config: &crate::config::Config,
+        excluded: &[String],
+        metadata: &mut CargoMetadata,
+    ) -> RustInputs {
+        let roots = &config.roots;
+        let exclude_tests = config.exclude_test_sources;
+        let cargo_metadata = metadata.snapshot_for_roots(root, roots, excluded);
+        let receipts = if self.build {
+            Some(
+                prepare_compiler_receipts(root, roots, exclude_tests, self.navigation, metadata)
+                    .unwrap_or_else(|failure| {
+                        ScanReceipts::refused(FactsRefusal::new(
+                            RefusalCause::FactsUnreadable,
+                            failure.reason,
+                        ))
+                    }),
+            )
+        } else {
+            // Verification needs an explicit gap. Discovery requested no compiler inventory.
+            config.contract.as_ref().map(|_| {
+                ScanReceipts::refused(FactsRefusal::new(
+                    RefusalCause::OperatorNotAllowed,
+                    NOT_ALLOWED,
+                ))
+            })
+        };
         let (members, single_workspace) = match rustc_facts_members::for_scan(
             root.path(),
             roots,
             self.build,
             exclude_tests,
-            &mut metadata,
+            metadata,
         ) {
             Ok((members, single_workspace)) => (Ok(members), single_workspace),
             Err(reason) => (Err(reason), false),
@@ -146,6 +154,7 @@ impl RustPlan {
             receipts,
             members: Some(members),
             single_workspace,
+            cargo_metadata,
         }
     }
 }
@@ -241,9 +250,8 @@ fn prepare_compiler_receipts(
     root: &Root,
     roots: &[String],
     exclude_tests: bool,
-    plan: &RustPlan,
-    tools: &rustc_facts::FactsTools,
-    metadata: &mut WorkspaceMetadata<'_>,
+    navigation: bool,
+    metadata: &mut CargoMetadata,
 ) -> Result<ScanReceipts, Refusal> {
     let base = facts_cache()?;
     let directory = rustc_facts_cache::receipt_dir(&base)
@@ -253,35 +261,23 @@ fn prepare_compiler_receipts(
         .map(|r| root.path().join(r).join("Cargo.toml"))
         .find(|m| m.is_file())
         .unwrap_or_else(|| root.path().join("Cargo.toml"));
-    let written_excludes_tests = (plan.written || plan.navigation).then_some(exclude_tests);
-    let (receipts, check_refusal) = if plan.build {
-        let produced = rustc_facts::produce_for_scan(
-            tools,
-            root.path(),
-            &manifest,
-            &base,
-            &directory,
-            (written_excludes_tests, plan.navigation),
-            metadata,
-        );
-        let (receipts, failure) = match produced {
-            Ok((made, failure)) => (Some(made), failure),
-            Err(cause) => (None, Some(cause)),
-        };
-        (receipts, failure.map(|cause| cause.refusal()))
-    } else {
-        (
-            None,
-            Some(FactsRefusal::new(
-                RefusalCause::OperatorNotAllowed,
-                NOT_ALLOWED,
-            )),
-        )
+    let produced = rustc_facts::produce_for_scan(
+        &rustc_facts::FactsTools::system(),
+        root.path(),
+        &manifest,
+        &base,
+        &directory,
+        (Some(exclude_tests), navigation),
+        metadata,
+    );
+    let (receipts, failure) = match produced {
+        Ok((made, failure)) => (Some(made), failure),
+        Err(cause) => (None, Some(cause)),
     };
     Ok(ScanReceipts {
         directory: Some(directory),
         receipts,
-        check_refusal,
+        check_refusal: failure.map(|cause| cause.refusal()),
     })
 }
 

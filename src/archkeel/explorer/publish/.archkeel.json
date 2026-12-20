@@ -15,12 +15,28 @@
       "id": "prepare",
       "operations": [
         {"name": "prepare_snapshot", "binding": "archkeel.explorer.publish.prepare:prepare_snapshot"},
-        {"name": "prepare_target", "binding": "archkeel.explorer.publish.prepare:prepare_target"}
+        {"name": "prepare_target", "binding": "archkeel.explorer.publish.prepare:prepare_target"},
+        {"name": "current_store", "binding": "archkeel.explorer.publish.current_store:current_store"},
+        {"name": "probe_identity", "binding": "archkeel.explorer.publish.current_store:probe_identity"},
+        {"name": "check_store_identity", "binding": "archkeel.explorer.publish.current_store:check_store_identity"}
       ]
     }
   ],
   "types": [
-    {"kind": "opaque", "name": "TargetRefused", "binding": "archkeel.explorer.publish.target:TargetRefused"}
+    {
+      "kind": "record",
+      "name": "ChangedInputs",
+      "binding": "archkeel.explorer.publish.current_store:ChangedInputs",
+      "fields": [{"name": "first_path", "type": "text"}, {"name": "count", "type": "integer"}]
+    },
+    {
+      "kind": "record",
+      "name": "CodeIdentity",
+      "binding": "archkeel.explorer.publish.current_store:CodeIdentity",
+      "fields": [{"name": "base", "type": "shell-snapshot.SnapshotIdentity"}, {"name": "code_key", "type": "text"}]
+    },
+    {"kind": "opaque", "name": "CurrentStore", "binding": "archkeel.explorer.publish.current_store:CurrentStore", "methods": [{"name": "identity"}, {"name": "changed_inputs"}]},
+    {"kind": "opaque", "name": "TargetRefused", "binding": "archkeel.explorer.publish.current_store:TargetRefused"}
   ],
   "requires": [
     {
@@ -49,54 +65,25 @@
     },
     {
       "component": "shell-query",
-      "rationale": "Populate a snapshot and report its publication phase; architect approved shell components, December 2026.",
+      "rationale": "Report snapshot publication phase; architect approved shell components, December 2026.",
       "decided_by": "agent",
-      "through": ["publication.populate", "publication.system_map_edges"],
+      "through": [],
       "uses": [{"type": "ScanPhase", "members": ["PUBLISH", "SCAN"]}],
       "types": ["SnapshotSession"]
     },
     {
-      "component": "shell-records",
-      "rationale": "Use the snapshot record identities, selection and page bounds; architect approved shell components, December 2026.",
-      "decided_by": "agent",
-      "through": [],
-      "types": ["ContractRevision"],
-      "uses": [{"type": "Row", "members": []}],
-      "constants": ["ANSWER_BYTES"]
-    },
-    {
       "component": "shell-snapshot",
-      "rationale": "Use immutable snapshot identity and lifetime operations; architect approved shell components, December 2026.",
+      "rationale": "Use the typed snapshot context and leases to check freshness. The architect approved these five members on 19 December 2026.",
       "decided_by": "agent",
       "through": [
-        "identity.fingerprint",
-        "snapshots.cache_path",
-        "snapshots.publish_snapshot",
-        "snapshots.repository_writer",
+        "snapshots.open_snapshot",
+        "snapshots.read_snapshot_context",
         "snapshots.snapshot_lease"
       ],
-      "types": ["SnapshotIdentity"]
-    },
-    {
-      "component": "shell-verification",
-      "rationale": "Project canonical finding rows from the checked frame; architect approved shell components, December 2026.",
-      "decided_by": "agent",
-      "through": [
-        "findings.canonical_finding_fields",
-        "findings.finding_at",
-        "findings.finding_basis",
-        "findings.finding_components",
-        "findings.finding_subject",
-        "findings.unknown_rule_row"
-      ],
-      "types": ["Finding", "Unknown", "VerdictRows"]
-    },
-    {
-      "component": "shell-delivery",
-      "rationale": "architect approved shell components, December 2026",
-      "decided_by": "agent",
-      "through": ["result.exit_for", "result.rule_views", "result.verdict_view"],
-      "uses": [{"type": "Outcome", "members": ["VERDICT"]}]
+      "types": ["SnapshotIdentity"],
+      "uses": [
+        {"type": "SnapshotContext", "members": ["config_path", "discovery", "system_mode", "identity", "code_key"]}
+      ]
     }
   ]
 }

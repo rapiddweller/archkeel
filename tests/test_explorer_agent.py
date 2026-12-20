@@ -9,21 +9,18 @@ from contextlib import nullcontext
 from pathlib import Path
 
 import pytest
+from test_explorer_identity import _store
 
 from archkeel.explorer.stories import agent as explorer_agent
 
 
 def test_facts_find_prompt_and_follow_calls(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, native_schema: str
 ) -> None:
     db = sqlite3.connect(":memory:")
-    db.execute("CREATE TABLE analysis(root TEXT)")
-    db.execute("INSERT INTO analysis VALUES (?)", (str(tmp_path),))
-    db.execute("CREATE TABLE snapshot(source TEXT,contract TEXT,complete INTEGER)")
-    db.execute("INSERT INTO snapshot VALUES ('s','c',1)")
-    db.execute("CREATE TABLE element(id TEXT,name TEXT,kind TEXT,parent TEXT)")
+    _store(db, native_schema, root=tmp_path)
     db.executemany(
-        "INSERT INTO element VALUES (?,?,?,?)",
+        "INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,?,?,'{}')",
         [
             ("mod", "demo", "module", "system"),
             ("a", "demo.order", "function", "mod"),
@@ -31,7 +28,6 @@ def test_facts_find_prompt_and_follow_calls(
             ("c", "demo.save", "function", "mod"),
         ],
     )
-    db.execute("CREATE TABLE relation(id TEXT,source TEXT,target TEXT,kind TEXT,body TEXT)")
     for source, target in (("a", "b"), ("b", "c")):
         body = {
             "id": source,
@@ -42,8 +38,8 @@ def test_facts_find_prompt_and_follow_calls(
             "secret": "must not leave",
         }
         db.execute(
-            "INSERT INTO relation VALUES (?,?,?,?,?)",
-            (source, source, target, "call", json.dumps(body)),
+            "INSERT INTO relation(id,source,target,kind,resolution,body) VALUES (?,?,?,?,?,?)",
+            (source, source, target, "call", "resolved", json.dumps(body)),
         )
     monkeypatch.setattr(explorer_agent, "open_snapshot", lambda path: nullcontext(db))
     _, nodes, calls = explorer_agent._facts(tmp_path, tmp_path / "snap", "", "Explain order")
@@ -94,35 +90,26 @@ def test_template_rejects_symlink(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("transport_fails", [False, True])
 def test_mcp_registers_story_storage_and_holds_session_lease(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, transport_fails: bool
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, transport_fails: bool, native_schema: str
 ) -> None:
     import sys
 
     from mcp_recording import record_server
 
     from archkeel.explorer.mcp import server as explorer_mcp
-    from archkeel.explorer.query.dispatch import populate
-    from archkeel.explorer.snapshot.store import SnapshotIdentity, cache_path, publish_snapshot
+    from archkeel.explorer.snapshot import store
 
-    active = SnapshotIdentity("old", "policy", "source")
-    replacement = SnapshotIdentity("new", "policy", "source")
-    snapshot = cache_path(tmp_path, tmp_path / "first", active)
-    other = cache_path(tmp_path, tmp_path / "second", replacement)
-
-    def build(db: sqlite3.Connection) -> None:
-        topology = {
-            "version": 1,
-            "components": [{"id": "shell", "name": "shell", "parent": None}],
-            "modules": [
-                {"name": "display", "path": "display.py", "component": "shell"},
-                {"name": "other_display", "path": "other_display.py", "component": None},
+    snapshot = tmp_path / "snapshot.sqlite"
+    with sqlite3.connect(snapshot) as db:
+        _store(db, native_schema, root=tmp_path)
+        db.executemany(
+            "INSERT INTO element(id,name,kind,parent,body) VALUES (?,?,?,?, '{}')",
+            [
+                ("component:shell", "shell", "component", "system"),
+                ("module:display", "display", "module", "component:shell"),
+                ("module:other_display", "other_display", "module", "system"),
             ],
-            "edges": [],
-        }
-        populate(db, topology, tmp_path)
-
-    publish_snapshot(snapshot, active, build, "UNKNOWN")
-    cap = snapshot.stat().st_size
+        )
 
     def during_run() -> None:
         assert registered["overview"]()["snapshot"] == snapshot.stem
@@ -133,9 +120,9 @@ def test_mcp_registers_story_storage_and_holds_session_lease(
         result = registered["search"]("display", parent="component:shell")
         assert [row["id"] for row in result["items"]] == ["module:display"]
         assert result["next_cursor"] is None
-        with pytest.raises(ValueError, match="budget"):
-            publish_snapshot(other, replacement, build, "UNKNOWN", max_bytes=cap)
-        assert snapshot.exists() and not other.exists()
+        with pytest.raises(sqlite3.OperationalError, match="locked"):
+            with store._lock(store._lease(snapshot), exclusive=True):
+                pytest.fail("the active session must hold a lease")
         if transport_fails:
             raise RuntimeError("transport failed")
 
@@ -150,8 +137,8 @@ def test_mcp_registers_story_storage_and_holds_session_lease(
             explorer_mcp.main()
     else:
         explorer_mcp.main()
-    publish_snapshot(other, replacement, build, "UNKNOWN", max_bytes=cap)
-    assert other.exists() and not snapshot.exists()
+    with store._lock(store._lease(snapshot), exclusive=True):
+        assert snapshot.exists()
 
 
 def test_followup_sends_bounded_context_and_converts_chapters(

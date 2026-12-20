@@ -32,6 +32,8 @@ def test_rust_navigation_preserves_both_call_sites_without_a_build(
     with ExitStack() as lease:
         api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
         helper = api.code_search("helper")
+        assert helper["coverage"]["statically_resolved_calls"] == 2
+        assert helper["coverage"]["source_candidates"] == 0
         (target,) = helper["items"]
         (source,) = api.code_search("execute")["items"]
         for symbol, direction in [(target, "in"), (source, "out")]:
@@ -42,7 +44,7 @@ def test_rust_navigation_preserves_both_call_sites_without_a_build(
             for step in sites:
                 assert step["caller"] == source["id"]
                 assert step["callee"] == target["id"]
-                assert step["resolution"] == "source_candidate"
+                assert step["resolution"] == "resolved"
 
 
 def test_rust_closure_callers_round_trip(
@@ -62,6 +64,66 @@ def test_rust_closure_callers_round_trip(
         (outer,) = [row["id"] for row in found if row["name"].endswith(".execute")]
         assert [s["locations"][0]["line"] for s in calls if s["caller"] == outer] == [4]
         for step in calls:
-            assert step["resolution"] == "source_candidate" and step["callee"] == target["id"]
+            expected = "resolved" if step["caller"] == outer else "source_candidate"
+            assert step["resolution"] == expected and step["callee"] == target["id"]
             out = api.call_paths(step["caller"], helper["snapshot"], direction="out")
             assert [call for row in out["items"] for call in row["calls"]] == [step]
+
+
+def test_rust_method_candidate_stays_distinct_from_a_written_call(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = rust_navigation_repo(tmp_path, monkeypatch, "    helper();\n    S.helper();")
+    source = root / "src/lib.rs"
+    source.write_text("struct S;\nimpl S {fn helper(&self) {}}\n" + source.read_text())
+    with ExitStack() as lease:
+        api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
+        result = api.code_search("execute")
+        (execute,) = result["items"]
+        out = api.call_paths(execute["id"], result["snapshot"], direction="out")
+        assert sorted(
+            (step["locations"][0]["line"], step["callee_name"], step["resolution"])
+            for row in out["items"]
+            for step in row["calls"]
+        ) == [(5, "app.app.helper", "resolved"), (6, "app.app.S.helper", "source_candidate")]
+
+
+@pytest.mark.parametrize("staged", [False, True])
+def test_changed_navigation_inputs_replace_only_code(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, staged: bool
+) -> None:
+    from archkeel.explorer.publish import current_store
+
+    root = rust_navigation_repo(tmp_path, monkeypatch, "    helper();")
+    (root / ".gitignore").write_text("/Cargo.lock\n")
+    lock = root / "Cargo.lock"
+    lock.write_text('version = 4\n\n[[package]]\nname = "app"\nversion = "0.1.0"\n')
+    monkeypatch.setattr(current_store, "_FRESHNESS_TTL_SECONDS", 0)
+    project = ProjectRoot.of(root, None)
+    with ExitStack() as lease:
+        api = open_code_tools(project, release_core, False, None, lease)
+        analysis = api.index
+
+        def files() -> tuple[Path, Path]:
+            if staged:
+                return analysis._staged_index(project, lease, False, "before", "local", "rev").files
+            return analysis.current()
+
+        base, code = files()
+        if not staged:
+            old = api.code_search("execute")["snapshot"]
+        lock.write_text(lock.read_text() + "# revised lock\n")
+        new_base, new_code = files()
+        assert new_base == base
+        assert new_code != code
+        assert files() == (new_base, new_code)
+        if not staged:
+            result = api.code_search("execute")
+            new = result["snapshot"]
+            assert old != new
+            assert analysis._bound(old) == (base, code)
+            assert analysis._bound(new) == (new_base, new_code)
+            symbol = result["items"][0]["id"]
+            with pytest.raises(ValueError, match="code snapshot changed"):
+                api.call_paths(symbol, old)
+            assert api.call_paths(symbol, new)["snapshot"] == new

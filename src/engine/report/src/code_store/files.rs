@@ -8,14 +8,13 @@ use std::collections::BTreeSet;
 
 use archkeel_facts::envelope::CollectionState;
 use archkeel_store::{CodeCoverageRow, CodeFileRow};
-use serde_json::{Map, Value};
+use serde::Serialize;
 
 use super::types::{CodePartInput, CodeStoreContext, PartInventoryCounts};
-use crate::base_store::location_index::{array_objs, compact_json, is_sha256_hex, opt_text};
+use crate::base_store::location_index::{compact_json, is_sha256_hex};
 
 pub(crate) fn build_code_files(
     code_parts: &[CodePartInput<'_>],
-    exp_maps: &[Map<String, Value>],
     counts: &PartInventoryCounts,
     gapped_paths: &BTreeSet<(Option<String>, String)>,
     context: &CodeStoreContext<'_>,
@@ -23,13 +22,10 @@ pub(crate) fn build_code_files(
     let mut rows = Vec::new();
     let mut remaining: BTreeSet<String> = context.file_digests.keys().cloned().collect();
 
-    for (part_in, exp_obj) in code_parts.iter().zip(exp_maps) {
-        let scope = opt_text(exp_obj.get("part"));
-        let lang = opt_text(exp_obj.get("language"));
-        let observed: BTreeSet<String> = array_objs(exp_obj.get("files"))
-            .into_iter()
-            .filter_map(|f| opt_text(f.get("path")))
-            .collect();
+    for part_in in code_parts {
+        let scope = part_in.scope().map(str::to_owned);
+        let explorer = part_in.explorer;
+        let observed: BTreeSet<String> = explorer.files.iter().map(|f| f.path.clone()).collect();
         let selected: BTreeSet<String> = part_in
             .facts
             .map(|f| f.coverage.selected_files.iter().cloned().collect())
@@ -37,9 +33,9 @@ pub(crate) fn build_code_files(
         let states = part_in.facts.and_then(|f| f.coverage.scope_states);
         let state_source = states.map(|s| state_word(s.source).to_owned());
         let state_calls = states.map(|s| state_word(s.source_calls).to_owned());
-        let has_symbols = exp_obj.get("symbols").is_some_and(|v| !v.is_null());
-        let has_imports = exp_obj.get("imports").is_some_and(|v| !v.is_null());
-        let has_calls = exp_obj.get("calls").is_some_and(|v| !v.is_null());
+        let has_symbols = explorer.symbols.is_some();
+        let has_imports = explorer.imports.is_some();
+        let has_calls = explorer.calls.is_some();
 
         let all_paths: BTreeSet<String> = observed.union(&selected).cloned().collect();
         for path in all_paths {
@@ -67,7 +63,7 @@ pub(crate) fn build_code_files(
             rows.push(CodeFileRow {
                 path,
                 part: scope.clone(),
-                language: lang.clone(),
+                language: Some(explorer.language.to_owned()),
                 digest: raw_digest.filter(|d| is_sha256_hex(d)).map(str::to_owned),
                 status: status.to_owned(),
                 reason: reason.map(str::to_owned),
@@ -139,6 +135,12 @@ fn classify_part_file(
     }
 }
 
+#[derive(Serialize)]
+struct CallLimitation<'a> {
+    part: Option<&'a str>,
+    reason: &'a str,
+}
+
 pub(crate) fn build_code_coverage(
     code_parts: &[CodePartInput<'_>],
     counts: &PartInventoryCounts,
@@ -152,7 +154,12 @@ pub(crate) fn build_code_coverage(
     let mut limitations = Vec::new();
     for part in code_parts {
         if let Some(facts) = part.facts {
-            limitations.extend(facts.coverage.source_call_limitations.iter().cloned());
+            for reason in &facts.coverage.source_call_limitations {
+                limitations.push(CallLimitation {
+                    part: part.scope(),
+                    reason,
+                });
+            }
         }
     }
     let limitations_json = (!limitations.is_empty())
@@ -162,6 +169,7 @@ pub(crate) fn build_code_coverage(
         test_definitions: counts.test_definitions,
         unlinked_calls: counts.unlinked_calls,
         source_candidates: counts.source_candidates,
+        statically_resolved_calls: counts.statically_resolved_calls,
         call_coverage_partial: partial,
         call_coverage_limitations_json: limitations_json,
     })

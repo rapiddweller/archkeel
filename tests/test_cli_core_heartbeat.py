@@ -95,8 +95,11 @@ def test_an_oversized_response_stops_a_writer(tmp_path: Path) -> None:
 def test_partial_oversized_response_with_heartbeats_is_stopped(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, target: bool
 ) -> None:
+    from contextlib import ExitStack
+
     from archkeel.cli import core_only
-    from archkeel.explorer.publish import target as core_target
+    from archkeel.explorer.publish import current_store
+    from archkeel.explorer.publish.prepare import prepare_target
 
     pid_file = tmp_path / "pid"
     body = (
@@ -107,16 +110,18 @@ def test_partial_oversized_response_with_heartbeats_is_stopped(
         "    sys.stderr.write('archkeel-core-heartbeat\\n'); sys.stderr.flush(); time.sleep(0.05)\n"
     )
     binary = Path(_core(tmp_path, body))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path.parent / f"cache-{tmp_path.name}"))
     monkeypatch.setattr(native_scan, "_CEILING_SECONDS", 5)
     monkeypatch.setattr(scan_request, "SCAN_RESPONSE_BYTES", 1024)
-    monkeypatch.setattr(core_target, "_CONTRACT_RESPONSE_BYTES", 1024)
+    monkeypatch.setattr(current_store, "_STORE_RESPONSE_BYTES", 1024)
     monkeypatch.setattr(scan_request, "confirm", lambda binary: None)
-    monkeypatch.setattr(core_target, "confirm", lambda binary: None)
+    monkeypatch.setattr(current_store, "confirm", lambda binary: None)
     started = time.monotonic()
     try:
         with pytest.raises(CoreError, match="output byte limit"):
             if target:
-                core_target.read_contract(tmp_path, binary)
+                with ExitStack() as lease:
+                    prepare_target(tmp_path, lease, binary)
             else:
                 project = core_only.ProjectRoot.of(tmp_path, None)
                 options = scan_request.ScanOptions()
@@ -152,8 +157,11 @@ def test_a_frame_larger_than_the_largest_measured_one_is_accepted(tmp_path: Path
 def test_a_verification_scan_and_a_target_read_use_the_same_reader(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    from contextlib import ExitStack
+
     from archkeel.cli import core_only
-    from archkeel.explorer.publish import target as core_target
+    from archkeel.explorer.publish import current_store
+    from archkeel.explorer.publish.prepare import prepare_target
 
     seen: list[int | None] = []
 
@@ -161,11 +169,15 @@ def test_a_verification_scan_and_a_target_read_use_the_same_reader(
         seen.append(max_output_bytes)
         return b"", 2
 
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path.parent / f"cache-reader-{tmp_path.name}"))
     monkeypatch.setattr(scan_request, "exchange", exchange)
-    monkeypatch.setattr(core_target, "exchange", exchange)
+    monkeypatch.setattr(current_store, "exchange", exchange)
     monkeypatch.setattr(scan_request, "confirm", lambda binary: None)
+    monkeypatch.setattr(current_store, "confirm", lambda binary: None)
     project = core_only.ProjectRoot.of(tmp_path, None)
     options = scan_request.ScanOptions()
     with pytest.raises(CoreError):  # the empty reply is refused after the call
         scan_request.exchange_scan(options, project, tmp_path / "core", [])
-    assert seen == [native_scan.SCAN_RESPONSE_BYTES]
+    with pytest.raises(CoreError), ExitStack() as lease:
+        prepare_target(tmp_path, lease, tmp_path / "core")
+    assert seen == [native_scan.SCAN_RESPONSE_BYTES, current_store._STORE_RESPONSE_BYTES]

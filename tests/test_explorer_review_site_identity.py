@@ -298,11 +298,11 @@ def test_compiler_site_cannot_inherit_an_evidence_only_result() -> None:
         assert match_access_conformance(site, build_access_conformance_index(rows)) == held
 
 
-def test_rust_imports_never_replace_missing_eval_accesses() -> None:
+def test_rust_imports_never_replace_missing_eval_accesses(native_schema: str) -> None:
     from archkeel.explorer.review.sites import ReviewSites, _written_accesses
 
     db = sqlite3.connect(":memory:")
-    db.execute("CREATE TABLE rule_verdict (id TEXT, body TEXT)")
+    db.executescript(native_schema)
     raw: dict[str, object] = {
         "source_component": "a",
         "target_component": "b",
@@ -311,19 +311,20 @@ def test_rust_imports_never_replace_missing_eval_accesses() -> None:
         "binding": "pkg:first",
         "relation_id": "I",
     }
-    sites, imports = _written_accesses(
-        db, ReviewSites([raw], set(), None, frozenset({"a"})), [], []
-    )
+    sites, imports = _written_accesses(db, ReviewSites([raw], {}, None, frozenset({"a"})), [], [])
     assert sites == []
     assert imports == [raw]
 
 
-def test_conflicting_written_bindings_are_rejected_in_both_orders() -> None:
+def test_conflicting_written_bindings_are_rejected_in_both_orders(native_schema: str) -> None:
     from archkeel.explorer.review.sites import ReviewSites, _written_accesses
 
     db = sqlite3.connect(":memory:")
-    db.execute("CREATE TABLE rule_verdict (id TEXT, body TEXT)")
-    db.execute("INSERT INTO rule_verdict VALUES ('R', '{\"kind\":\"complete_requires\"}')")
+    db.executescript(native_schema)
+    db.execute(
+        "INSERT INTO rule_verdict(id,kind,status,body_json) "
+        "VALUES ('R','complete_requires','FAIL','{}')"
+    )
     row: dict[str, object] = {
         "rule": "R",
         "source_component": "a",
@@ -334,4 +335,4 @@ def test_conflicting_written_bindings_are_rejected_in_both_orders() -> None:
     other = row | {"observed_binding": "pkg:second"}
     for rows in ([row, other], [other, row]):
         with pytest.raises(ValueError, match="conflicting bindings"):
-            _written_accesses(db, ReviewSites([], set(), None, frozenset({"a"})), rows, [])
+            _written_accesses(db, ReviewSites([], {}, None, frozenset({"a"})), rows, [])

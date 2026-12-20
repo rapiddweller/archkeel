@@ -49,7 +49,7 @@ fn git_cmd(root: &Path, args: &[&str]) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-fn write_python_repo_with_tests(root: &Path, max_lines: usize) -> Result<(), Box<dyn Error>> {
+fn write_python_repo_with_tests(root: &Path) -> Result<(), Box<dyn Error>> {
     fs::write(
         root.join("archkeel.toml"),
         "[scan]\nlanguage = \"python\"\nroots = [\"src\"]\nnamespace = \"app\"\npython = \"3.11\"\n",
@@ -76,10 +76,20 @@ fn write_python_repo_with_tests(root: &Path, max_lines: usize) -> Result<(), Box
             "schema": "archkeel-contract-6",
             "id": "demo",
             "decided_by": "architect",
-            "responsibilities": [format!("Own core app ({max_lines})")],
+            "responsibilities": ["Own core app"],
             "forbidden_responsibilities": [],
             "modules": ["app", "app.core", "app.helper"],
-            "rules": []
+            "rules": [{
+                "kind": "limit",
+                "id": "FILE-LIMIT",
+                "rationale": "Limit the size of each source file.",
+                "provenance": ["archkeel.toml"],
+                "decided_by": "architect",
+                "metric": "physical_lines",
+                "unit": "file",
+                "max": 500,
+                "source": { "include": ["src/app/*.py"] }
+            }]
         }))?,
     )?;
     git_cmd(root, &["init", "-q"])?;
@@ -196,6 +206,7 @@ fn assert_base_isolation_and_code_union(
     base_only: &Value,
     built: &Value,
     code_path: &str,
+    expected_findings: usize,
 ) -> Result<(), Box<dyn Error>> {
     // Counter-example: Base tables (element, relation) must be identical whether code_index was false or true,
     // and attached Code layer must pass PRAGMA foreign_key_check and isolate test entities/bodies/navigation.
@@ -215,21 +226,34 @@ cb.execute("ATTACH DATABASE ? AS code", (code_db,))
 fk = cb.execute("PRAGMA code.foreign_key_check").fetchall()
 assert not fk, f"code FK violations: {fk}"
 code_elems = [r[0] for r in cb.execute("SELECT name FROM code.code_element ORDER BY id").fetchall()]
-code_rels = [r[0] for r in cb.execute("SELECT kind FROM code.code_relation ORDER BY id").fetchall()]
 bodies = cb.execute("SELECT COUNT(*) FROM code.code_body").fetchone()[0]
 files = cb.execute("SELECT COUNT(*) FROM code.code_file").fetchone()[0]
 gaps = cb.execute("SELECT path, kind, reason FROM code.code_file_gap").fetchall()
 cov = cb.execute("SELECT test_definitions FROM code.code_coverage").fetchone()[0]
-max_base_file = cb.execute("SELECT COALESCE(MAX(file_id), 0) FROM main.source_file").fetchone()[0]
-min_code_file = cb.execute("SELECT COALESCE(MIN(file_id), 0) FROM code.source_file").fetchone()[0]
+# File and location numbers only have meaning within their own store.
+definition = cb.execute("""
+    SELECT f.path, l.line FROM code.code_element e
+    JOIN code.location l ON l.loc_id=e.source_loc_id
+    JOIN code.source_file f ON f.file_id=l.file_id
+    WHERE e.name='tests.test_core.test_ok'
+""").fetchall()
+calls = cb.execute("""
+    SELECT f.path, l.line FROM code.code_relation r
+    JOIN code.code_element e ON e.id=r.source
+    JOIN code.code_relation_evidence ev ON ev.relation_id=r.id
+    JOIN code.location l ON l.loc_id=ev.loc_id
+    JOIN code.source_file f ON f.file_id=l.file_id
+    WHERE e.name='tests.test_core.test_ok' AND r.kind='call'
+""").fetchall()
+assert definition == [('tests/test_core.py', 3)], definition
+assert ('tests/test_core.py', 4) in calls, calls
 print(json.dumps({
     "code_elems": code_elems,
-    "code_rels": code_rels,
+    "findings": cb.execute("SELECT COUNT(*) FROM violation WHERE rule='FILE-LIMIT'").fetchone()[0],
     "bodies": bodies,
     "files": files,
     "gaps": gaps,
     "cov_tests": cov,
-    "disjoint_files": min_code_file > max_base_file or min_code_file == 0,
 }))
 "#,
         &[
@@ -238,10 +262,10 @@ print(json.dumps({
             code_path,
         ],
     )?;
-    assert_eq!(inspect["disjoint_files"], true);
     assert!(inspect["bodies"].as_i64().unwrap_or(0) >= 3);
     assert!(inspect["files"].as_i64().unwrap_or(0) >= 4);
     assert_eq!(inspect["cov_tests"], 1);
+    assert_eq!(inspect["findings"], expected_findings);
     let code_elems = inspect["code_elems"].as_array().ok_or("code_elems")?;
     assert!(code_elems.iter().any(|v| v == "tests.test_core.test_ok"));
     Ok(())
@@ -254,25 +278,30 @@ fn assert_rule_only_edit_reuses_code(
     built: &Value,
     code_key: &Value,
 ) -> Result<(), Box<dyn Error>> {
-    // Rule-only contract edit rebuilds Base (`decision_key` changes), while Code hits (`code_key` unchanged)!
-    fs::write(
-        repo.join(".archkeel.json"),
-        serde_json::to_string_pretty(&json!({
-            "schema": "archkeel-contract-6",
-            "id": "demo",
-            "decided_by": "architect",
-            "responsibilities": ["Own core app (400)"],
-            "forbidden_responsibilities": [],
-            "modules": ["app", "app.core", "app.helper"],
-            "rules": []
-        }))?,
-    )?;
+    let path = repo.join(".archkeel.json");
+    let mut contract: Value = serde_json::from_slice(&fs::read(&path)?)?;
+    contract["rules"][0]["max"] = json!(3);
+    fs::write(path, serde_json::to_string_pretty(&contract)?)?;
     let after_edit = run_scan_store_with_env(cache_dir, with_code_req, &[])?;
     assert_eq!(after_edit["status"], "built");
     assert_ne!(after_edit["decision_key"], built["decision_key"]);
     assert_eq!(after_edit["evidence_key"], built["evidence_key"]);
     assert_eq!(after_edit["code_store"]["status"], "hit");
     assert_eq!(&after_edit["code_store"]["code_key"], code_key);
+    let reused_path = after_edit["code_store"]["store_path"]
+        .as_str()
+        .ok_or("reused Code path")?;
+    assert_base_isolation_and_code_union(built, &after_edit, reused_path, 1)?;
+
+    fs::write(
+        repo.join("src/app/helper.py"),
+        "def compute() -> int:\n    return 43\n",
+    )?;
+    let changed = run_scan_store_with_env(cache_dir, with_code_req, &[])?;
+    assert_eq!(changed["status"], "built");
+    assert_ne!(changed["evidence_key"], built["evidence_key"]);
+    assert_eq!(changed["code_store"]["status"], "built");
+    assert_ne!(&changed["code_store"]["code_key"], code_key);
     Ok(())
 }
 
@@ -281,7 +310,7 @@ fn code_store_verification_hit_miss_rule_edit_and_eval_isolation() -> Result<(),
     let repo = TempDir::new("py-iso")?;
     let cache_base_only = TempDir::new("cache-base")?;
     let cache_with_code = TempDir::new("cache-code")?;
-    write_python_repo_with_tests(repo.path(), 500)?;
+    write_python_repo_with_tests(repo.path())?;
 
     let root_str = repo.path().to_str().ok_or("utf8")?;
     let base_only_req = json!({
@@ -315,7 +344,7 @@ fn code_store_verification_hit_miss_rule_edit_and_eval_isolation() -> Result<(),
     assert!(code_path.contains("--code-"));
     assert!(Path::new(code_path).is_file());
 
-    assert_base_isolation_and_code_union(&base_only, &built, code_path)?;
+    assert_base_isolation_and_code_union(&base_only, &built, code_path, 0)?;
 
     // Second run: both Base and Code hit.
     let hit = run_scan_store_with_env(cache_with_code.path(), &with_code_req, &[])?;

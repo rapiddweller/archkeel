@@ -79,7 +79,7 @@ def _observe_cargo(
 
 
 @pytest.mark.parametrize(
-    ("configured", "release_fault"),
+    ("door_rules", "release_fault"),
     [
         (True, ""),
         (False, ""),
@@ -89,13 +89,13 @@ def _observe_cargo(
         (True, "unknown-kind"),
         (True, "partial"),
     ],
-    ids=["written", "windows-only", "missing", "failed", "corrupt", "unknown-kind", "partial"],
+    ids=["written", "layout-only", "missing", "failed", "corrupt", "unknown-kind", "partial"],
 )
 def test_release_door_coverage_requires_verified_receipts(
     tmp_path: Path,
     release_core: Path,
     monkeypatch: pytest.MonkeyPatch,
-    configured: bool,
+    door_rules: bool,
     release_fault: str,
 ) -> None:
     use_worker_facts_cache(tmp_path, monkeypatch)
@@ -137,12 +137,12 @@ def test_release_door_coverage_requires_verified_receipts(
             "pub fn run() { base_crate::make(); }\n",
         },
         rules=(CRATE_RULES[0], forbidden, check_door, release_feature, reverse)
-        if configured
+        if door_rules
         else (CRATE_RULES[0],),
     )
     trace = _observe_cargo(tmp_path, monkeypatch, release_fault)
     frame = validate(root)["frame"]
-    if configured:
+    if door_rules:
         assert frame["rules"]["CHECK-DOOR"][1] == "FAIL", frame["rules"]
         assert frame["rules"]["REVERSE"][1] == ("UNKNOWN" if release_fault else "PASS")
     if release_fault:
@@ -158,7 +158,7 @@ def test_release_door_coverage_requires_verified_receipts(
         row["site"]["file"] == "crates/app/src/lib.rs" and "fn_pointer" in row["kinds"]
         for row in frame["rust_indirect_calls"]["windows"]
     )
-    if configured:
+    if door_rules:
         assert frame["rules"]["RELEASE-DOOR"][1] == "FAIL", frame["rules"]
         assert frame["rules"]["FEATURE-DOOR"][1] == "FAIL", frame["rules"]
         assert any(
@@ -173,21 +173,16 @@ def test_release_door_coverage_requires_verified_receipts(
             _, stage, config, *kinds = line.split()
             records.setdefault((stage, config), set()).update(kinds)
     configs = ("default", "no-default-features", "all-features", "feature:app/slot")
-    stages = ("check", "release") if configured else ("release",)
+    stages = ("check", "release")
     assert set(records) == {(stage, config) for stage in stages for config in configs}
     window_rows = {"build", "str", "end", "indirect_inventory", "indirect_call"}
     door_rows = {"door_bindings", "door_site"}
+    extra = {"door_unlocated", "signature_type"}
+    release_rows = window_rows | door_rows
+    check_rows = {"build", "str", "end", "cfg_gate"} | door_rows
     for config in configs:
-        kinds = records["release", config]
-        if configured:
-            # `signature_type` rows (type shapes of signatures) are in every receipt.
-            extra = {"door_unlocated", "signature_type"}
-            allowed = window_rows | door_rows | extra
-            assert window_rows | door_rows <= kinds <= allowed
-            check_rows = {"build", "str", "end", "cfg_gate"} | door_rows
-            assert check_rows <= records["check", config] <= check_rows | extra
-        else:
-            assert kinds == window_rows
+        assert release_rows <= records["release", config] <= release_rows | extra
+        assert check_rows <= records["check", config] <= check_rows | extra
 
 
 def test_unbuilt_workspace_keeps_its_door_unknown(

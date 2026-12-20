@@ -10,11 +10,14 @@ import json
 import os
 import subprocess
 import sys
+from contextlib import ExitStack
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
 
+from archkeel.explorer.publish.current_store import TargetRefused
+from archkeel.explorer.publish.prepare import prepare_target
 from archkeel.git.repository import prepare_disposable_git
 
 if TYPE_CHECKING:
@@ -51,6 +54,19 @@ def client_for(root: Path, cache: Path, *flags: str) -> Client:
     }
     args = ["-m", "archkeel.explorer.mcp", *flags, "--root", str(root)]
     return Client(StdioTransport(sys.executable, args, cwd=str(root), env=env))
+
+
+def refused_target(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> tuple[Path, TargetRefused]:
+    """Use the same native refusal as the reference for CLI and MCP."""
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    root = tmp_path / "bad-target"
+    root.mkdir()
+    (root / ".archkeel.json").write_text('{"schema": "not-a-contract"}\n', encoding="utf-8")
+    with ExitStack() as lease, pytest.raises(TargetRefused) as caught:
+        prepare_target(root, lease, release_core)
+    return root, caught.value
 
 
 def _git(root: Path, *args: str) -> None:

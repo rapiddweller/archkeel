@@ -5,8 +5,35 @@ It supersedes the refusal part of [AD-2400](ad-2400-rust-door-rules-need-compile
 permission, and it removes the legacy mode that [AD-1047](ad-1047-rust-dispatch-gaps-use-compiler-type-reach.md)
 and [AD-1130](ad-1130-the-operator-allows-the-build-of-a-scanned-repository.md) left beside the derived path.
 
-Amended by [AD-4406](ad-4406-measure-deeply-govern-structurally-prove-selectively.md): the operator permission
-and the requested analysis decide the acquisition of compiler evidence, not the contract rule kinds.
+## Current selection under [AD-4406](ad-4406-measure-deeply-govern-structurally-prove-selectively.md)
+
+The requested analysis and operator permission select compiler evidence. This replaces
+points 1 and 4 of the original decision below. Core checks rule support before collection.
+It does not send rule requirements to the Runner or add them to the collection key.
+
+An authorized verification scan requests written sites and indirect calls even when
+the contract only checks layout. Without permission, the Runner skips compiler receipts
+and records `operator_not_allowed`. The source scan can still prove module layout.
+Missing compiler bindings still hold rules that need them. Discovery and Code scans
+with builds disabled record the compiler inventory as unrequested.
+
+`test_cli_native_rust_compiler_inputs.py` checks the same receipt kinds for layout and
+dependency rules. `test_cli_native_rust_capability.py` checks that adding a rule preserves
+collection gaps and that the new rule stays UNKNOWN without the evidence it needs.
+
+## Studio and MCP amendment, 19 December 2026
+
+The owner approved one explicit operation, `collect_compiler_facts()`, for a live
+verification project. Studio sends `POST /api/v1/contract/collect-compiler-facts`.
+MCP exposes the same operation as a tool. Neither takes a build parameter.
+
+Startup, Discovery, Code indexing and ordinary rescans do not start a compiler
+for the project. Missing compiler evidence keeps the affected decision UNKNOWN.
+
+The explicit operation uses the same publisher, leases and rescan lock.
+The operator's build restrictions still apply (AD-1130). The request cannot
+grant permission to run Cargo. A failed publication keeps the previous view.
+An identity check may reuse an approved snapshot without running the compiler.
 
 ## Context
 
@@ -21,7 +48,7 @@ A Rust scan had two ways to ask for compiler facts:
 A premise that a person declares is not an authorization (AD-2665). So the premise must not decide which
 evidence a scan collects.
 
-## Decision
+## Original decision before AD-4406
 
 1. **The contract derives the evidence.** The rules decide whether the scan needs compiler facts. No key and no
    premise asks for them.
@@ -39,7 +66,7 @@ evidence a scan collects.
    no approved decision (AD-2665). That reader, the contract grammar and the Facts enum value `MissingPremise` stay
    until the Contract owner removes the premise name (AD-3423). The collector no longer produces `MissingPremise`.
 
-## Production path
+## Original production path
 
 The owner extended this decision for Rust signature checks (AD-4030).
 `Capability::requirements` includes the explicit rule and the default rule
@@ -57,7 +84,7 @@ definition cannot prove the absence of a public re-export.
 | Facts and coverage | The same producer | The same producer |
 | Eval | Holds on missing coverage and on an unapproved declared premise | Unchanged |
 
-## Claim for the review (soundness)
+## Original claim for the review (soundness)
 
 **Removing the premise never turns a FAIL or an UNKNOWN into a PASS.**
 

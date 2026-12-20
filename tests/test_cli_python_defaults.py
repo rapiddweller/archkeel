@@ -13,6 +13,7 @@ from test_cli_native_python_imports import edit_json, rows, verdict
 from test_explorer_review_query import make_repo, provider_ops, req, scan_repo
 
 from archkeel.explorer.query.dispatch import query
+from archkeel.explorer.snapshot.core_explorer_identity import unpack_fingerprint
 
 PAGE = "src/app/page.py"
 LITERALS = "PYTHON-DEFAULT/app/string_literal_compare"
@@ -217,7 +218,7 @@ def test_structural_observations_reach_cli_and_explorer(
     text = command(release_core, root, "--text").stdout
     assert "Engineering observations" in text and f"{PAGE}:2" in text
     snap, identity = scan_repo(root, tmp_path / "cache", release_core, monkeypatch)
-    current, digests = identity() or (None, None)
+    current, digests = unpack_fingerprint(identity)
     page = query(
         snap,
         root,

@@ -146,12 +146,13 @@ fn write_code_coverage(tx: &Transaction<'_>, tables: &CodeTables) -> Result<(), 
     let partial = i64::from(cov.call_coverage_partial);
     tx.execute(
         "INSERT INTO code_coverage (singleton, test_definitions, unlinked_calls, \
-         source_candidates, call_coverage_partial, call_coverage_limitations_json) \
-         VALUES (1, ?1, ?2, ?3, ?4, ?5)",
+         source_candidates, statically_resolved_calls, call_coverage_partial, call_coverage_limitations_json) \
+         VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6)",
         [
             &cov.test_definitions as &dyn ToSql,
             &cov.unlinked_calls,
             &cov.source_candidates,
+            &cov.statically_resolved_calls,
             &partial,
             &cov.call_coverage_limitations_json,
         ]

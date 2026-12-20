@@ -88,6 +88,12 @@ After adopting the skeleton and running `archkeel studio`, run
 `archkeel init --from-snapshot <SNAPSHOT> --out <FOLDER>` to write `.archkeel.draft.json` with
 proposed grants, proven operations, and gaps.
 
+`init` checks the Rust store identity for the whole repository. It refuses changes to tracked
+or unignored files, including files outside the scan roots. The message gives the number of
+changed paths and the first path in sort order. Run Studio again to refresh the snapshot.
+Git-ignored untracked files and the root file `.archkeel.draft.json` do not affect this check.
+A file with the same name in a subdirectory counts as a repository input.
+
 ### A mixed repository: a system
 
 If the repository has several language areas (a Python backend and a Dart app; a Python platform

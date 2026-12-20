@@ -400,6 +400,17 @@ pub struct Provenance {
 }
 
 impl Provenance {
+    /// Record the Cargo version only when the scan observed one.
+    #[must_use]
+    pub fn with_cargo_metadata(mut self, metadata: &crate::cargo::CargoMetadataState) -> Self {
+        if let crate::cargo::CargoMetadataState::Available(snapshot) = metadata {
+            if let Some(version) = &snapshot.cargo_version {
+                self.runtime.target_description = Some(version.clone());
+            }
+        }
+        self
+    }
+
     /// The provenance of a native collector that is written in Rust. The build script gives the
     /// version, the digest and the compiler; `rust_version` is the minimum of the crate.
     pub fn native(

@@ -12,9 +12,11 @@ from studio_dataset import open_studio, studio, two_folder_snapshot
 pytestmark = pytest.mark.usefixtures("studio_assets")
 
 
-def test_a_history_jump_during_a_scope_load_keeps_its_focus(tmp_path: Path) -> None:
+def test_a_history_jump_during_a_scope_load_keeps_its_focus(
+    tmp_path: Path, native_schema: str
+) -> None:
     """A jump that arrives between a scope load and the effects of that load must still restore."""
-    with studio(tmp_path, two_folder_snapshot(tmp_path)) as (page, url):
+    with studio(tmp_path, two_folder_snapshot(tmp_path, native_schema)) as (page, url):
         open_studio(page, url)
         overview = "document.querySelector('.ak-discovery')"
         page.wait(f"{overview} !== null")
@@ -53,9 +55,11 @@ def test_a_history_jump_during_a_scope_load_keeps_its_focus(tmp_path: Path) -> N
         page.wait("document.querySelector('.ak-focus-card')?.innerText.includes('m6.py')")
 
 
-def test_a_history_jump_before_a_visit_is_recorded_replaces_that_record(tmp_path: Path) -> None:
+def test_a_history_jump_before_a_visit_is_recorded_replaces_that_record(
+    tmp_path: Path, native_schema: str
+) -> None:
     """A jump that arrives between the commit of a scope and its record must not add an entry."""
-    with studio(tmp_path, two_folder_snapshot(tmp_path)) as (page, url):
+    with studio(tmp_path, two_folder_snapshot(tmp_path, native_schema)) as (page, url):
         open_studio(page, url)
         overview = "document.querySelector('.ak-discovery')"
         page.wait(f"{overview} !== null")

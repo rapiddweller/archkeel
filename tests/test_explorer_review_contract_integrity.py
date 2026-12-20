@@ -23,6 +23,7 @@ from archkeel.exchange import core_contract
 from archkeel.explorer.query import dispatch
 from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.query.projections import ProjectionCache
+from archkeel.explorer.snapshot.core_explorer_identity import unpack_fingerprint
 
 
 @pytest.fixture(scope="session")
@@ -159,7 +160,7 @@ def test_review_separates_intent_from_import_evidence(
     )
     path.write_text(json.dumps(contract))
     snap, fp = scan_repo(root, tmp_path / "cache", core_bin, monkeypatch)
-    current, digests = fp() or (None, None)
+    current, digests = unpack_fingerprint(fp)
     review = query(
         snap,
         root,

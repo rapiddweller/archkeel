@@ -136,7 +136,7 @@ fn finding_names_an_unused_required_grant() {
             source_component: "checkout".to_owned(),
             target_component: "billing".to_owned(),
             cause: archkeel_eval::RequiresCause::UnusedRequiredGrant,
-            symbol: Some("required obligation: zero observed usage".to_owned()),
+            symbol: None,
         },
     );
     assert_eq!(

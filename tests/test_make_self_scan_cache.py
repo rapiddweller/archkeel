@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""The self-check uses exact-input cache hits and rejects failed scans."""
+"""Only the current self-check can deliver a passing result."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from self_check_support import fake_live_gate
+from self_check_support import fake_live_gate, write_gate_project
 from timeout_support import run_bounded
 
 ROOT = Path(__file__).parents[1]
@@ -78,6 +78,7 @@ def repo(tmp_path: Path) -> Path:
         f'FAKE_UV="$0" exec "{sys.executable}" "{runner}" "$@";;\n'
         '  *archkeel\\ report*) echo scan >> "$SCAN_LOG"; for a in "$@"; do '
         '[ "$prev" = --output ] && out=$a; prev=$a; done; '
+        '[ -z "$INTERRUPT_SCAN" ] || exit 2; '
         '[ -z "$MUTATE_INPUT" ] || printf changed > src/engine/lib.rs; '
         f"printf '%s' '{scan}' > \"$out\"; "
         '[ -z "$MISMATCH_FRAME" ] || printf "{}" > "$out"; '
@@ -89,18 +90,7 @@ def repo(tmp_path: Path) -> Path:
         "esac\n"
     )
     uv.chmod(0o755)
-    for name in ("tools/self_check_gate.py", "tools/self_scan_cache.py", "tools/system_parts.py"):
-        (root / name).parent.mkdir(parents=True, exist_ok=True)
-        (root / name).write_bytes((ROOT / name).read_bytes())
-    for name, text in {
-        ".gitignore": "__pycache__/\ntest-artifacts/\n",
-        "src/engine/lib.rs": "// one\n",
-        "src/engine/archkeel.toml": "[scan]\n",
-        ".archkeel.json": '{"id": "archkeel"}',
-        "src/engine/.archkeel.json": '{"id": "core"}',
-    }.items():
-        (root / name).parent.mkdir(parents=True, exist_ok=True)
-        (root / name).write_text(text)
+    write_gate_project(root)
     for step in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "base"]):
         subprocess.run(["git", *step], cwd=root, env=environment(), check=True, capture_output=True)
     return root
@@ -122,7 +112,7 @@ def make(
         env["ARCHKEEL_SELFSCAN_CACHE"] = str(cache)
     return run_bounded(
         ["make", "-f", str(ROOT / "Makefile"), "-o", "core", "self-check"]
-        + [f"UV={repo.parent / 'uv'}"],
+        + [f"UV={repo.parent / 'uv'}", "ARCHKEEL_ALLOW_BUILD=0"],
         cwd=repo,
         env=env,
         capture_output=True,
@@ -175,7 +165,20 @@ def test_an_unbound_cached_failure_also_triggers_a_scan(repo: Path) -> None:
 def test_a_failed_delivery_cannot_pass_with_a_valid_saved_frame(repo: Path) -> None:
     done = make(repo, None, scan_exit=2)
     assert done.returncode != 0
+    assert "command exit 2 differs from the frame status" in gate_log(repo)
     assert scans(repo) == 1
+
+
+def test_a_previous_success_cannot_mask_an_interrupted_scan(repo: Path) -> None:
+    result = repo / "test-artifacts/validation-system/result.json"
+    assert make(repo, None).returncode == 0
+    assert json.loads(result.read_text())["status"] == "PASS"
+    failed = make(repo, None, INTERRUPT_SCAN="1")
+    assert failed.returncode != 0
+    assert scans(repo) == 2
+    assert not result.exists()
+    assert "verification command failed with exit 2" in gate_log(repo)
+    assert "GREEN" not in gate_log(repo)
 
 
 def test_a_passing_frame_alone_does_not_prove_a_current_run(repo: Path) -> None:
@@ -191,8 +194,8 @@ def test_a_passing_frame_alone_does_not_prove_a_current_run(repo: Path) -> None:
         capture_output=True,
         text=True,
     )
-    assert done.returncode != 0
-    assert "GREEN" not in done.stdout
+    assert done.returncode == 2
+    assert "HISTORICAL" in done.stdout and "GREEN" not in done.stdout
 
 
 @pytest.mark.parametrize(
@@ -240,7 +243,8 @@ def test_a_nonverification_outcome_cannot_pass(repo: Path, mode: str, outcome: s
         capture_output=True,
         text=True,
     )
-    assert done.returncode != 0
+    assert done.returncode == 1
+    assert "not a completed verification" in done.stdout
 
 
 def test_a_changed_input_or_a_damaged_entry_runs_the_scan(repo: Path) -> None:

@@ -100,9 +100,15 @@ pub(crate) fn cache_root_of(path: &Path) -> PathBuf {
     }
 }
 
-/// Compute `<cache-root>/.lease-<slot>` (`sha256(abs_path)[:2]`), matching `store.py:52-55`.
+/// Hash the physical cache path so aliases share the Python reader’s lease slot.
 pub fn lease_path(path: &Path) -> Result<PathBuf, StoreError> {
-    let abs = std::path::absolute(path)?;
+    let absolute = std::path::absolute(path)?;
+    // The repository directory and snapshot may not exist when the slot is selected.
+    let root = cache_root_of(&absolute);
+    let relative = absolute
+        .strip_prefix(&root)
+        .map_err(|error| StoreError::InvalidInput(error.to_string()))?;
+    let abs = dunce::canonicalize(&root)?.join(relative);
     #[cfg(unix)]
     let bytes = std::os::unix::ffi::OsStrExt::as_bytes(abs.as_os_str());
     #[cfg(not(unix))]

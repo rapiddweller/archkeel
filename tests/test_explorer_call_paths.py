@@ -5,54 +5,57 @@
 
 import json
 import sqlite3
-from pathlib import Path
 
 import pytest
 
-from archkeel.explorer.query.dispatch import populate
-from archkeel.explorer.source.call_paths import ChangedLines, continued_definitions, paths
+from archkeel.explorer.source.call_paths import (
+    ChangedLines,
+    continued_definitions,
+    inventory,
+    paths,
+)
 from archkeel.explorer.source.impact_git import EmptyHunk, FileChange
 
+_TEST = "definition:test"
+_RUN = "definition:run"
 
-def _part(part, own, target):
-    return {
-        "part": part,
-        "language": "python",
-        "files": [],
-        "symbols": [
-            {
-                "kind": "function",
-                "id": name,
-                "module": "app",
-                "qualified_name": f"app.{name}",
-                "evidence_ids": [name],
-                "is_test": name == "test",
-            }
-            for name in (own, target)
-        ],
-        "calls": [
-            {
-                "id": "cycle" + name,
-                "source_definition_id": name,
-                "target_definition_id": other,
-                "status": "resolved",
-                "expression": other,
-                "targets": [other],
-                "evidence_ids": ["site"],
-            }
-            for name, other in ((own, target), (target, own))
-        ],
-    }
+
+def _cycles(schemas, pairs, missing=""):
+    db = _call_db(schemas)
+    for index, name in enumerate(("site", "launch", "import"), 1):
+        if name != missing:
+            _location(db, index, name)
+    for index, (part, own, target) in enumerate(pairs):
+        for offset, (name, other) in enumerate(((own, target), (target, own))):
+            loc = 4 + 2 * index + offset
+            if name != missing:
+                _location(db, loc, name)
+            db.execute(
+                "INSERT INTO element(id,name,kind,parent,part,source_loc_id,is_test,body) "
+                "VALUES (?,?,'function','app',?,?,?,'{}')",
+                (
+                    f"definition:{name}",
+                    f"app.{name}",
+                    part,
+                    None if name == missing else loc,
+                    name == "test",
+                ),
+            )
+            _call(db, "cycle" + name, f"definition:{name}", f"definition:{other}", 1, part=part)
+    return db
+
+
+def _location(db, loc, name):
+    db.execute("INSERT INTO source_file(file_id,path) VALUES (?,?)", (loc, f"{name}.py"))
+    db.execute(
+        "INSERT INTO location(loc_id,ref_id,file_id,line,end_line) VALUES (?,?,?,2,4)",
+        (loc, name, loc),
+    )
 
 
 @pytest.mark.parametrize("missing", ["", "launch", "main", "import"])
-def test_connector_evidence_cycle_and_qualified_targets(tmp_path: Path, missing: str) -> None:
-    db = sqlite3.connect(":memory:")
-    locations = {
-        key: {"path": f"{key}.py", "line": 2, "end_line": 4}
-        for key in ["test", "run", "import", "launch", "main", "other", "site"]
-        if key != missing
-    }
+def test_connector_evidence_cycle_and_qualified_targets(native_schemas, missing: str) -> None:
+    db = _cycles(native_schemas, [("shell", "test", "run"), ("core", "main", "other")], missing)
     bridge = {
         "kind": "process",
         "state": "measured",
@@ -63,18 +66,30 @@ def test_connector_evidence_cycle_and_qualified_targets(tmp_path: Path, missing:
         "binding": {"part": "core"},
         "target": {"part": "core", "definition_id": "main", "definition_evidence": "main"},
     }
-    topology = {
-        "observed_only": True,
-        "code_index": True,
-        "version": 1,
-        "components": [],
-        "modules": [],
-        "edges": [],
-        "explorer": [_part("shell", "test", "run"), _part("core", "main", "other")],
-        "locations": locations,
-        "connectors": [bridge],
-    }
-    populate(db, topology, tmp_path)
+    sites = [
+        (2, "shell", "call_evidence", "launch"),
+        (3, "shell", "import_evidence", "import"),
+        (6, "core", "definition_evidence", "main"),
+    ]
+    db.execute(
+        "INSERT INTO relation(id,source,target,kind,part,resolution,evidence_count,body) "
+        "VALUES ('bridge',?,?,'call','shell',?,?,?)",
+        (
+            _RUN,
+            None if missing else "definition:main",
+            "unresolved" if missing else "resolved",
+            2 if missing else 3,
+            json.dumps({"connector": bridge}),
+        ),
+    )
+    for seq, (loc, part, role, name) in enumerate(sites):
+        if name != missing:
+            db.execute(
+                "INSERT INTO relation_evidence VALUES ('bridge',?,?,?,?,?)",
+                (seq, loc, role, part, name),
+            )
+    if missing:
+        db.execute("UPDATE code.code_coverage SET unlinked_calls=1")
     answer = paths(db, changes=[ChangedLines("main.py", ((3, 3),))])
     focused = paths(db, changes=[ChangedLines("main.py", ((3, 3),))], tests_only=True)
     mixed = paths(db, changes=[ChangedLines("main.py", ((1, 1), (3, 3)))])
@@ -95,21 +110,10 @@ def test_connector_evidence_cycle_and_qualified_targets(tmp_path: Path, missing:
         assert [ref["part"] for ref in connector["locations"]] == ["shell", "shell", "core"]
 
 
-def test_large_change_prioritizes_test_paths(tmp_path: Path, monkeypatch) -> None:
+def test_large_change_prioritizes_test_paths(native_schemas, monkeypatch) -> None:
     monkeypatch.setattr("archkeel.explorer.source.call_paths._MAX_PATHS", 2)
-    db = sqlite3.connect(":memory:")
     names = ("aaa", "bbb", "test", "run")
-    topology = {
-        "observed_only": True,
-        "code_index": True,
-        "version": 1,
-        "components": [],
-        "modules": [],
-        "edges": [],
-        "explorer": [_part("a", "aaa", "bbb"), _part("z", "test", "run")],
-        "locations": {k: {"path": f"{k}.py", "line": 2} for k in (*names, "site")},
-    }
-    populate(db, topology, tmp_path)
+    db = _cycles(native_schemas, [("a", "aaa", "bbb"), ("z", "test", "run")])
     changes = [ChangedLines(f"{k}.py", ((2, 2),)) for k in names if k != "test"]
     answer = paths(db, changes=changes)
     focused = paths(db, changes=changes, tests_only=True)
@@ -122,7 +126,7 @@ def test_large_change_prioritizes_test_paths(tmp_path: Path, monkeypatch) -> Non
     assert edited_test["items"][0]["calls"] == []
     # The candidate set cannot fit even the test definitions. The reverse
     # search must still find a caller outside the forward query's limit.
-    db.execute("UPDATE element SET body=json_set(body,'$.is_test',1) WHERE id!=?", (test["seed"],))
+    db.execute("UPDATE element SET is_test=1 WHERE id!=?", (test["seed"],))
     monkeypatch.setattr("archkeel.explorer.source.call_paths._MAX_EDGES", 1)
     limited = paths(db, changes=[changes[-1]], tests_only=True)
     assert limited["items"] == [test]
@@ -135,43 +139,142 @@ def test_large_change_prioritizes_test_paths(tmp_path: Path, monkeypatch) -> Non
     assert caller["calls"][0]["callee"] == seed["symbol"]["id"]
 
 
-def _gap_snapshot(tmp_path, span, neighbour=None):
-    topology = {
-        "observed_only": True,
-        "code_index": True,
-        "version": 1,
-        "components": [],
-        "modules": [],
-        "edges": [],
-        "explorer": [_part("shell", "test", "run")],
-        "locations": {
-            "test": {"path": "test.py", "line": 2, "end_line": 4},
-            "site": {"path": "test.py", "line": 3, "end_line": 3},
-            "run": {"path": "main.py", "line": 2, "end_line": span},
-        },
-    }
-    if neighbour is not None:
-        topology["explorer"][0]["symbols"].append(
-            {
-                "kind": "function",
-                "id": "neighbor",
-                "module": "app",
-                "qualified_name": "app.neighbor",
-                "evidence_ids": ["neighbor"],
-            }
-        )
-        topology["locations"]["neighbor"] = {
-            "path": "main.py",
-            "line": neighbour,
-            "end_line": neighbour + 1,
-        }
+def _call(db, key, source, target, loc, *, candidate: bool = False, part="shell"):
+    resolution = "source_candidate" if candidate else "resolved"
+    body = {"binding": {"kind": "module"}, "reason": "written only"} if candidate else {}
+    db.execute(
+        "INSERT INTO relation(id,source,target,kind,part,resolution,loc_id,evidence_count,body) "
+        "VALUES (?,?,?,'call',?,?,?,1,?)",
+        (key, source, target, part, resolution, loc, json.dumps(body)),
+    )
+    db.execute(
+        "INSERT INTO relation_evidence(relation_id,seq,loc_id,part) VALUES (?,0,?,?)",
+        (key, loc, part),
+    )
+
+
+def _call_db(schemas):
+    base_schema, code_schema = schemas
     db = sqlite3.connect(":memory:")
-    populate(db, topology, tmp_path)
+    db.executescript(base_schema)
+    with sqlite3.connect(":memory:") as code:
+        code.executescript(code_schema)
+        db.execute("ATTACH ':memory:' AS code")
+        db.deserialize(code.serialize(), name="code")
+    db.execute(
+        "INSERT INTO code.code_coverage"
+        "(singleton,test_definitions,unlinked_calls,source_candidates,statically_resolved_calls) "
+        "VALUES (1,1,0,0,0)"
+    )
     return db
 
 
+@pytest.mark.parametrize("module", ["module:app", 'module@["shell","app"]'])
+def test_module_context_is_not_a_caller(native_schemas, module: str) -> None:
+    db = _cycles(native_schemas, [("shell", "test", "run")])
+    db.execute(
+        "INSERT INTO element(id,name,kind,parent,part,source_loc_id,body) "
+        "VALUES (?, 'app', 'module', 'project', 'shell', 1, '{}')",
+        (module,),
+    )
+    _call(db, "without-caller", module, _RUN, 2, candidate=True)
+    result = paths(db, symbol=_RUN, inbound=True, depth=1)
+    assert "missing_caller" in result["gaps"]
+    assert [row["symbol"]["id"] for row in result["items"] if row["calls"]] == [_TEST]
+    requested = paths(db, symbol=module)
+    assert requested["items"] == [] and "missing_definition_evidence" in requested["gaps"]
+    db.close()
+
+
+@pytest.mark.parametrize("layer", ["base", "code"])
+@pytest.mark.parametrize("names", [("app.test", "app.run"), (None, None)])
+def test_call_paths_keep_names_from_relation_columns(native_schemas, layer: str, names) -> None:
+    db = _gap_snapshot(native_schemas, 4)
+    db.execute(
+        "UPDATE relation SET source_name=?, target_name=?, body=? WHERE id='test-run'",
+        (*names, json.dumps({"source_name": "stale", "target_name": "stale"})),
+    )
+    if layer == "code":
+        # Both stores have location 3. Only Code knows the site of this replacement.
+        db.execute("INSERT INTO code.source_file(file_id,path) VALUES (1,'other.py')")
+        db.execute("INSERT INTO code.location VALUES (3,'replacement',1,27,NULL,NULL)")
+        db.execute("INSERT INTO code.code_relation SELECT * FROM relation WHERE id='test-run'")
+        db.execute(
+            "INSERT INTO code.code_relation_evidence SELECT * FROM relation_evidence "
+            "WHERE relation_id='test-run'"
+        )
+        db.execute("INSERT INTO code.code_superseded_relation(id) VALUES ('test-run')")
+    answer = paths(db, changes=[ChangedLines("main.py", ((3, 3),))], tests_only=True)
+    (caller,) = answer["items"]
+    (step,) = caller["calls"]
+    assert (step["caller_name"], step["callee_name"]) == names
+    assert (step["caller"], step["callee"], step["resolution"]) == (_TEST, _RUN, "resolved")
+    (location,) = step["locations"]
+    expected = ("other.py", 27, "replacement") if layer == "code" else ("test.py", 3, "site")
+    assert (location["path"], location["line"], location["reference"]) == expected
+    db.close()
+
+
+def _gap_snapshot(schemas, span, neighbour=None):
+    db = _call_db(schemas)
+    db.execute(
+        "INSERT INTO coverage_part(part,state_source,state_windows,state_source_calls,calls_count) "
+        "VALUES ('shell','complete','complete','complete',2)"
+    )
+    db.executemany(
+        "INSERT INTO source_file(file_id,path) VALUES (?,?)", [(1, "test.py"), (2, "main.py")]
+    )
+    db.executemany(
+        "INSERT INTO location(loc_id,ref_id,file_id,line,end_line) VALUES (?,?,?,?,?)",
+        [
+            (1, "test", 1, 2, 4),
+            (2, "run", 2, 2, span),
+            (3, "site", 1, 3, 3),
+            (4, "second", 1, 4, 4),
+            (5, "recursive", 1, 5, 5),
+        ],
+    )
+    db.executemany(
+        "INSERT INTO element(id,name,kind,parent,part,source_loc_id,is_test,body) "
+        "VALUES (?,?,'function','app','shell',?,?,'{}')",
+        [(_TEST, "app.test", 1, 1), (_RUN, "app.run", 2, 0)],
+    )
+    if neighbour is not None:
+        db.execute(
+            "INSERT INTO location(loc_id,ref_id,file_id,line,end_line) VALUES (6,'neighbor',2,?,?)",
+            (neighbour, neighbour + 1),
+        )
+        db.execute(
+            "INSERT INTO element(id,name,kind,parent,part,source_loc_id,body) "
+            "VALUES ('definition:neighbor','app.neighbor','function','app','shell',6,'{}')"
+        )
+    _call(db, "test-run", _TEST, _RUN, 3)
+    _call(db, "run-test", _RUN, _TEST, 3)
+    return db
+
+
+def test_module_anchor_does_not_cover_changes_outside_definitions(native_schemas):
+    db = _gap_snapshot(native_schemas, 4)
+    db.execute("INSERT INTO location VALUES (6,'module',2,1,1,NULL)")
+    db.execute(
+        "INSERT INTO element(id,name,kind,parent,part,source_loc_id,body) "
+        "VALUES (?, 'main','module','system','shell',6,'{}')",
+        ('module@["shell","main"]',),
+    )
+    first = ChangedLines("main.py", ((1, 1),))
+    result = paths(db, changes=[first])
+    assert result["items"] == []
+    assert "changes_outside_recorded_definitions" in result["gaps"]
+    # A real declaration can share the anchor's line.
+    db.execute("UPDATE location SET line=1 WHERE ref_id='run'")
+    result = paths(db, changes=[first])
+    assert "changes_outside_recorded_definitions" not in result["gaps"]
+    assert [item["symbol"]["id"] for item in result["items"] if item["role"] == "seed"] == [_RUN]
+    db.close()
+
+
 @pytest.mark.parametrize("kind", ["insert", "delete", "replace", "add_function", "remove_function"])
-def test_empty_hunks_only_continue_a_declaration_cut_by_the_other_side(tmp_path, kind):
+def test_empty_hunks_only_continue_a_declaration_cut_by_the_other_side(native_schemas, kind):
     old, new = {
         "insert": (4, 5),
         "delete": (5, 4),
@@ -179,8 +282,8 @@ def test_empty_hunks_only_continue_a_declaration_cut_by_the_other_side(tmp_path,
         "add_function": (4, 4),
         "remove_function": (4, 4),
     }[kind]
-    before = _gap_snapshot(tmp_path, old, 5 if kind == "remove_function" else None)
-    after = _gap_snapshot(tmp_path, new, 5 if kind == "add_function" else None)
+    before = _gap_snapshot(native_schemas, old, 5 if kind == "remove_function" else None)
+    after = _gap_snapshot(native_schemas, new, 5 if kind == "add_function" else None)
     old_ranges = () if kind in ("insert", "add_function") else ((5, 5),)
     new_ranges = () if kind in ("delete", "remove_function") else ((5, 5),)
     diff = FileChange(
@@ -217,25 +320,11 @@ def test_empty_hunks_only_continue_a_declaration_cut_by_the_other_side(tmp_path,
 
 
 @pytest.mark.parametrize("inbound", [True, False])
-def test_direct_sites_keep_repeated_and_recursive_calls(tmp_path, inbound):
-    db = _gap_snapshot(tmp_path, 4)
-    caller, target = db.execute(
-        "SELECT source,target FROM relation WHERE json_extract(body,'$.expression')='run'"
-    ).fetchone()
-    seed = target if inbound else caller
-    db.execute(
-        """INSERT INTO relation SELECT 'second',source,target,kind,
-        json_set(body,'$.resolution','source_candidate','$.id','second',
-        '$.binding',json('{"kind":"module"}'),'$.reason','written only','$.evidence[0].line',4)
-        FROM relation WHERE source=? AND target=?""",
-        (caller, target),
-    )
-    db.execute(
-        """INSERT INTO relation SELECT 'recursive',?,?,kind,
-        json_set(body,'$.source',?,'$.target',?,'$.id','recursive','$.evidence[0].line',5)
-        FROM relation WHERE id='second'""",
-        (seed, seed, seed, seed),
-    )
+def test_direct_sites_keep_repeated_and_recursive_calls(native_schemas, inbound):
+    db = _gap_snapshot(native_schemas, 4)
+    seed = _RUN if inbound else _TEST
+    _call(db, "second", _TEST, _RUN, 4, candidate=True)
+    _call(db, "recursive", seed, seed, 5, candidate=True)
     for depth in (1, 3):
         answer = paths(db, symbol=seed, inbound=inbound, depth=depth)
         steps = [step for item in answer["items"] for step in item["calls"]]
@@ -252,14 +341,9 @@ def test_direct_sites_keep_repeated_and_recursive_calls(tmp_path, inbound):
     db.close()
 
 
-def test_resolved_path_wins_an_equal_length_tie(tmp_path):
-    db = _gap_snapshot(tmp_path, 4)
-    db.execute(
-        """INSERT INTO relation SELECT 'aaa',source,target,kind,
-        json_set(body,'$.resolution','source_candidate','$.id','aaa','$.binding',json('{}'))
-        FROM relation WHERE kind='call' AND json_extract(body,'$.expression')='run'"""
-    )
-    assert db.execute("SELECT changes()").fetchone()[0] == 1
+def test_resolved_path_wins_an_equal_length_tie(native_schemas):
+    db = _gap_snapshot(native_schemas, 4)
+    _call(db, "aaa", _TEST, _RUN, 3, candidate=True)
     answer = paths(db, changes=[ChangedLines("main.py", ((3, 3),))], tests_only=True)
     (test,) = answer["items"]
     (step,) = test["calls"]
@@ -268,42 +352,86 @@ def test_resolved_path_wins_an_equal_length_tie(tmp_path):
     db.close()
 
 
-def test_forward_budget_counts_parallel_edges(tmp_path, monkeypatch):
+def test_forward_budget_counts_parallel_edges(native_schemas, monkeypatch):
     from archkeel.explorer.source import call_paths as explorer_call_paths
 
-    db = _gap_snapshot(tmp_path, 4)
-    db.execute(
-        """INSERT INTO relation SELECT 'duplicate',source,target,kind,body
-        FROM relation WHERE kind='call' AND json_extract(body,'$.expression')='run'"""
-    )
-    assert db.execute("SELECT changes()").fetchone()[0] == 1
+    db = _gap_snapshot(native_schemas, 4)
+    _call(db, "duplicate", _TEST, _RUN, 3)
     monkeypatch.setattr(explorer_call_paths, "_MAX_EDGES", 3)
     # Both parallel calls and the cycle spend the budget. A node limit would exclude this seed.
     assert explorer_call_paths._test_candidates(db, ["outside"], True) == ["outside"]
     db.close()
 
 
-def test_a_navigation_limitation_reaches_the_answer(tmp_path):
-    db = sqlite3.connect(":memory:")
-    failed = "Rust navigation failed: the worker stopped (signal: 6)"
-    topology = {
-        "observed_only": True,
-        "code_index": True,
-        "version": 1,
-        "components": [],
-        "modules": [],
-        "edges": [],
-        "explorer": [_part("core", "main", "other")],
-        "locations": {"main": {"path": "main.py", "line": 2, "end_line": 4}},
-        "coverage": [
-            {"states": {"source_calls": "partial"}, "source_call_limitations": [failed]},
-            {"states": {"source_calls": "complete"}},
-        ],
-    }
-    populate(db, topology, tmp_path)
-    # Each Explorer answer returns this stored coverage next to its items.
-    stored = json.loads(db.execute("SELECT coverage FROM analysis").fetchone()[0])
+def test_a_navigation_limitation_reaches_the_answer(native_schemas):
+    db = _gap_snapshot(native_schemas, 4)
+    limits = [
+        {"part": "shell", "reason": "Rust navigation failed: the worker stopped (signal: 6)"},
+        {"part": None, "reason": "Rust standard library sources are missing"},
+    ]
+    db.execute(
+        "UPDATE code.code_coverage SET call_coverage_partial=1,call_coverage_limitations_json=?",
+        (json.dumps(limits),),
+    )
     answer = paths(db, changes=[ChangedLines("main.py", ((3, 3),))])
     db.close()
-    assert stored["call_coverage_limitations"] == [failed]
+    assert answer["coverage"]["call_coverage_limitations"] == limits
+    assert answer["coverage"]["call_coverage_limitations_total"] == 2
+    assert answer["coverage"]["call_coverage_limitations_truncated"] is False
     assert "partial_or_unknown_call_coverage" in answer["gaps"]
+
+
+def test_an_omitted_navigation_reason_still_counts(native_schemas):
+    db = _gap_snapshot(native_schemas, 4)
+    db.execute(
+        "UPDATE code.code_coverage SET call_coverage_partial=1,call_coverage_limitations_json=?",
+        (json.dumps([{"part": "shell", "reason": "x" * 4096}]),),
+    )
+    coverage = inventory(db, set())
+    db.close()
+    assert coverage["call_coverage_limitations"] == []
+    assert coverage["call_coverage_limitations_total"] == 1
+    assert coverage["call_coverage_limitations_truncated"] is True
+
+
+def test_call_inventory_uses_code_measurements_per_part(native_schemas):
+    db = _gap_snapshot(native_schemas, 4)
+    db.execute("UPDATE coverage_part SET calls_count=NULL")
+    db.execute(
+        "INSERT INTO code.code_file(path,part,status,calls) VALUES ('main.py','shell','indexed',0)"
+    )
+    db.execute("INSERT INTO code.code_file(path,part,status) VALUES ('doc','shell','excluded')")
+    db.execute(
+        "INSERT INTO verification_summary(kind,mode,status,exit_code,rules_violated,"
+        "unknown_rules,findings_count,gaps_count,count_pass,count_fail,count_unknown,"
+        "count_conditional_pass,complete,truncated) "
+        "VALUES ('verification','current','pass',0,0,0,0,0,0,0,0,0,1,0)"
+    )
+    gaps: set[str] = set()
+    assert inventory(db, gaps)["parts"] == 1
+    assert not gaps
+    db.execute("UPDATE verification_summary SET complete=0,truncated=1")
+    inventory(db, gaps)
+    assert not gaps
+    db.execute("INSERT INTO code.code_file(path,part,status) VALUES ('other.py','shell','partial')")
+    inventory(db, gaps)
+    assert gaps == {"missing_call_inventory", "incomplete_or_unknown_inventory"}
+    db.close()
+
+
+def test_code_coverage_counts_only_the_code_scan_gaps(native_schemas):
+    db = _gap_snapshot(native_schemas, 4)
+    db.executemany(
+        "INSERT INTO collection_gap(seq,id,part,kind,reason,evidence_json) "
+        "VALUES (?,?,'shell','collection_gap',?,'[]')",
+        [(1, "a", "production proof unavailable"), (2, "b", "shared")],
+    )
+    db.execute(
+        "INSERT INTO code.code_file_gap(seq,part,kind,reason,body) "
+        "VALUES (0,'shell','collection_gap','shared',?)",
+        (json.dumps({"id": "b"}),),
+    )
+    answer = inventory(db, set())
+    assert answer["collection_gaps_total"] == 1
+    assert {gap["id"] for gap in answer["collection_gaps"]} == {"b"}
+    db.close()

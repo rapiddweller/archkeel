@@ -3,30 +3,68 @@
 # SPDX-License-Identifier: MIT
 """Check review signals at the same map boundary that serves Studio and MCP."""
 
+import json
+import sqlite3
 from pathlib import Path
 
 import pytest
-from studio_dataset import open_studio, publish, studio
+from corpus_support import commit_tree
+from studio_dataset import _new_studio_store, open_studio, studio
+from test_explorer_atlas import _observed_imports, _observed_modules
 from test_explorer_mcp_workflow import _ToolRegistry
 
+from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.explorer.mcp import server as explorer_mcp
+from archkeel.explorer.publish.current_store import current_store
 from archkeel.explorer.query.dispatch import query
+from archkeel.explorer.records.locations import location_reference
 
 
-def test_discovery_uses_observed_lines_without_a_size_rule(tmp_path: Path) -> None:
-    data = _inventory(100, 1, 0)
-    data.update(components=[], documents={}, modules=[], file_sizes={}, observed_only=True)
-    data["explorer"][0]["files"][0]["physical_lines"] = 17
-    data["explorer"][0]["measures"] = [
-        {
-            "module": "reader",
-            "file": "reader.py",
+def _reader_snapshot(
+    root: Path,
+    schema: str,
+    *,
+    module_metrics: dict[str, object],
+    component_metrics: dict[str, object] | None = None,
+    part: str | None = None,
+) -> Path:
+    snapshot = root / "snapshot.sqlite"
+    with sqlite3.connect(snapshot) as db:
+        _new_studio_store(db, schema, root, verified=component_metrics is not None)
+        parent = "system"
+        if component_metrics is not None:
+            parent = "component:io"
+            db.execute(
+                "INSERT INTO element(id,name,kind,parent,body) "
+                "VALUES ('component:io','IO','component','system',?)",
+                (json.dumps(component_metrics),),
+            )
+        db.execute("INSERT INTO source_file(file_id,path) VALUES (1,'reader.py')")
+        db.execute(
+            "INSERT INTO location(loc_id,ref_id,file_id,line) VALUES (1,?,1,1)",
+            (location_reference("reader.py", 1),),
+        )
+        db.execute(
+            "INSERT INTO element(id,name,kind,parent,part,path,language,source_loc_id,body) "
+            "VALUES ('module:reader','reader','module',?,?,'reader.py','python',1,?)",
+            (parent, part, json.dumps(module_metrics)),
+        )
+    return snapshot
+
+
+def test_discovery_uses_observed_lines_without_a_size_rule(
+    tmp_path: Path, native_schema: str
+) -> None:
+    snapshot = _reader_snapshot(
+        tmp_path,
+        native_schema,
+        module_metrics={
+            "physical_lines": {"count": 17, "level": "normal", "lower_bound": False},
             "calls_total": 7,
             "typing_positions": 3,
             "untyped_private_accesses": 0,
-        }
-    ]
-    snapshot = publish(tmp_path, data, verified=False)
+        },
+    )
     file = query(snapshot, tmp_path, "atlas", {})["modules"][0]
     assert file["physical_lines"] == 17
     assert file["calls_total"] == 7
@@ -38,40 +76,47 @@ def test_discovery_uses_observed_lines_without_a_size_rule(tmp_path: Path) -> No
     assert module["untyped_private_accesses"] == file["untyped_private_accesses"]
 
 
-def _inventory(lines: int, targets: int, interfaces: int) -> dict[str, object]:
-    return {
-        "version": 1,
-        "components": [{"id": "io", "name": "IO", "parent": None}],
-        "documents": {
-            "io/.archkeel.json": {
-                "id": "io",
-                "provides": [{"id": f"api{i}"} for i in range(interfaces)],
-            }
-        },
-        "modules": [{"name": "reader", "path": "reader.py", "component": "io"}],
-        "file_sizes": {"size": {"lines": {"reader.py": lines}, "unreadable": []}},
-        "coverage": [{"part": None, "states": {"source": "complete"}}],
-        "edges": [],
-        "explorer": [
+def _measured_project(root: Path, core: Path, size: int, imports: int, apis: int) -> Path:
+    project = root / "project"
+    package = project / "io"
+    package.mkdir(parents=True)
+    (project / "archkeel.toml").write_text(
+        "[scan]\nlanguage='python'\nroots=['io']\nnamespace='io'\n"
+    )
+    (project / ".archkeel.json").write_text(
+        json.dumps(
             {
-                "language": "python",
-                "files": [{"module": "reader", "path": "reader.py", "id": "R"}],
-                "imports": [
+                "schema": "archkeel-contract-6",
+                "id": "sample",
+                "responsibilities": ["Own the project."],
+            }
+        )
+    )
+    (package / ".archkeel.json").write_text(
+        json.dumps(
+            {
+                "schema": "archkeel-contract-6",
+                "id": "io",
+                "responsibilities": ["Read input."],
+                "provides": [
                     {
-                        "id": f"site{i}",
-                        "source_module": "reader",
-                        "target_module": target,
-                        "resolution": "external",
-                        "inferred_receiver": target == "inferred",
-                        "evidence_ids": [],
+                        "id": f"api{i}",
+                        "operations": [{"name": f"read_{i}", "binding": f"io.reader:read_{i}"}],
                     }
-                    for i, target in enumerate(
-                        [*(f"lib{j}" for j in range(targets)), "lib0", "inferred"]
-                    )
+                    for i in range(apis)
                 ],
             }
-        ],
-    }
+        )
+    )
+    lines = [f"import external_package_{i}" for i in range(imports)]
+    lines.append("import external_package_0")
+    lines.extend(f"def read_{i}(): pass" for i in range(apis))
+    lines.extend("# line" for _ in range(size - len(lines)))
+    (package / "reader.py").write_text("\n".join(lines) + "\n")
+    commit_tree(project)
+    return current_store(
+        ProjectRoot.of(project, None), core, discovery=False, cache=root / "cache"
+    ).base_path
 
 
 @pytest.mark.parametrize(
@@ -93,10 +138,12 @@ def test_map_hints_are_independent_of_page_size(
     size_level: str,
     import_level: str,
     api_level: str,
+    release_core: Path,
 ) -> None:
-    snapshot = publish(tmp_path, _inventory(size, imports, apis))
+    snapshot = _measured_project(tmp_path, release_core, size, imports, apis)
+    root = tmp_path / "project"
     server = _ToolRegistry()
-    explorer_mcp._query_tools(server, snapshot, tmp_path)
+    explorer_mcp._query_tools(server, snapshot, root)
     page = server.tools["map"](limit=1)
     assert page["items"][0]["declared_interfaces"] == {
         "count": apis,
@@ -105,7 +152,7 @@ def test_map_hints_are_independent_of_page_size(
     }
     args = {"parent": "component:io", "view": "contents", "limit": 1}
     module = server.tools["map"](**args)["items"][0]
-    assert module == query(snapshot, tmp_path, "map", args)["items"][0]
+    assert module == query(snapshot, root, "map", args)["items"][0]
     assert module["import_targets"] == {
         "count": imports,
         "level": import_level,
@@ -118,16 +165,18 @@ def test_map_hints_are_independent_of_page_size(
     "coverage", [{"part": None, "states": {"source": "partial"}}, {"part": None}]
 )
 def test_incomplete_measurements_never_imply_a_small_file_or_api(
-    tmp_path: Path, coverage: dict[str, object]
+    tmp_path: Path, coverage: dict[str, object], native_schema: str
 ) -> None:
-    data = _inventory(100, 14, 1)
-    del data["documents"]
-    data["file_sizes"] = {
-        "one": {"lines": {"reader.py": 100}, "unreadable": []},
-        "two": {"lines": {"reader.py": 800}, "unreadable": []},
-    }
-    data["coverage"] = [coverage]
-    snap = publish(tmp_path, data)
+    snap = _reader_snapshot(
+        tmp_path,
+        native_schema,
+        component_metrics={},
+        module_metrics={"import_targets": {"count": 14, "lower_bound": True, "level": "unknown"}},
+    )
+    with sqlite3.connect(snap) as db:
+        states = coverage.get("states")
+        source = states.get("source") if isinstance(states, dict) else None
+        db.execute("INSERT INTO coverage_part(part,state_source) VALUES ('',?)", (source,))
     assert (
         "declared_interfaces"
         not in query(snap, tmp_path, "map", {"parent": "system", "view": "components"})["items"][0]
@@ -138,32 +187,52 @@ def test_incomplete_measurements_never_imply_a_small_file_or_api(
     assert module["import_targets"] == {"count": 14, "lower_bound": True, "level": "unknown"}
 
 
-def test_unresolved_site_and_wrong_file_identity_do_not_inflate_imports(tmp_path: Path) -> None:
-    data = _inventory(100, 14, 1)
-    inventory = data["explorer"]
-    assert isinstance(inventory, list)
-    sites = inventory[0]["imports"]
-    sites.extend(
-        [
-            dict(sites[0], id="unresolved", target_module="other", resolution="unresolved"),
-            dict(
-                sites[0],
-                id="mismatch",
-                target_module="extra",
-                source_file={"kind": "observed", "id": "X"},
-            ),
-        ]
+def test_unresolved_site_and_wrong_file_identity_do_not_inflate_imports(
+    tmp_path: Path, native_schema: str
+) -> None:
+    snap = _reader_snapshot(
+        tmp_path,
+        native_schema,
+        component_metrics={},
+        module_metrics={"import_targets": {"count": 14, "lower_bound": True, "level": "unknown"}},
     )
+    with sqlite3.connect(snap) as db:
+        db.executemany(
+            "INSERT INTO relation(id,source,kind,resolution,target_name,body) "
+            "VALUES (?,?,'import_site',?,?,?)",
+            [
+                ("unresolved", "module:reader", "unresolved", "other", "{}"),
+                (
+                    "mismatch",
+                    "unowned:reader",
+                    "external",
+                    "extra",
+                    '{"source_file":{"kind":"observed","id":"X"}}',
+                ),
+            ],
+        )
     args = {"parent": "component:io", "view": "contents"}
-    module = query(publish(tmp_path, data), tmp_path, "map", args)["items"][0]
+    module = query(snap, tmp_path, "map", args)["items"][0]
     assert module["import_targets"] == {"count": 14, "lower_bound": True, "level": "unknown"}
 
 
+def _review_snapshot(tmp_path: Path, native_schema: str) -> Path:
+    return _reader_snapshot(
+        tmp_path,
+        native_schema,
+        module_metrics={
+            "physical_lines": {"count": 501, "level": "high", "lower_bound": False},
+            "import_targets": {"count": 30, "level": "critical", "lower_bound": True},
+        },
+        component_metrics={
+            "declared_interfaces": {"count": 5, "level": "warning", "lower_bound": False}
+        },
+    )
+
+
 @pytest.mark.usefixtures("studio_assets")
-def test_diagram_shows_measured_counts_and_lower_bounds(tmp_path: Path) -> None:
-    data = _inventory(501, 30, 5)
-    data["coverage"] = []
-    with studio(tmp_path, publish(tmp_path, data)) as (page, url):
+def test_diagram_shows_measured_counts_and_lower_bounds(tmp_path: Path, native_schema: str) -> None:
+    with studio(tmp_path, _review_snapshot(tmp_path, native_schema)) as (page, url):
         open_studio(page, url)
         page.wait(
             "document.querySelector('.ak-measures [data-level=warning]')?.textContent"
@@ -182,10 +251,17 @@ def test_diagram_shows_measured_counts_and_lower_bounds(tmp_path: Path) -> None:
         )
 
 
-def test_atlas_reuses_map_metrics_and_distinguishes_no_measurement(tmp_path: Path) -> None:
-    data = _inventory(100, 30, 0)
-    data["coverage"] = []
-    snap = publish(tmp_path, data)
+def test_atlas_reuses_map_metrics_and_distinguishes_no_measurement(
+    tmp_path: Path, native_schema: str
+) -> None:
+    snap = _reader_snapshot(
+        tmp_path,
+        native_schema,
+        module_metrics={"import_targets": {"count": 30, "level": "critical", "lower_bound": True}},
+        component_metrics={
+            "declared_interfaces": {"count": 0, "level": "normal", "lower_bound": False}
+        },
+    )
     atlas = query(snap, tmp_path, "atlas", {})
     assert atlas["components"][0]["declared_interfaces"] == {
         "count": 0,
@@ -195,18 +271,28 @@ def test_atlas_reuses_map_metrics_and_distinguishes_no_measurement(tmp_path: Pat
     module = query(snap, tmp_path, "map", {"parent": "component:io", "view": "contents"})
     assert atlas["modules"][0]["import_targets"] == module["items"][0]["import_targets"]
     assert atlas["modules"][0]["import_targets"]["lower_bound"]
-    del data["documents"]
-    del data["explorer"]
-    empty = query(publish(tmp_path, data, "missing"), tmp_path, "atlas", {})
+    missing = tmp_path / "missing"
+    missing.mkdir()
+    empty = query(
+        _reader_snapshot(missing, native_schema, module_metrics={}, component_metrics={}),
+        missing,
+        "atlas",
+        {},
+    )
     assert "declared_interfaces" not in empty["components"][0]
     assert "import_targets" not in empty["modules"][0]
 
 
-def test_discovery_atlas_groups_by_part_without_claiming_ownership(tmp_path: Path) -> None:
-    data = _inventory(501, 30, 5)
-    data.update(components=[], documents={}, modules=[], file_sizes={}, observed_only=True)
-    data["explorer"][0]["part"] = "service"
-    with studio(tmp_path, publish(tmp_path, data, verified=False)) as (page, url):
+def test_discovery_atlas_groups_by_part_without_claiming_ownership(
+    tmp_path: Path, native_schema: str
+) -> None:
+    snap = _reader_snapshot(
+        tmp_path,
+        native_schema,
+        part="service",
+        module_metrics={"import_targets": {"count": 30, "level": "critical", "lower_bound": True}},
+    )
+    with studio(tmp_path, snap) as (page, url):
         open_studio(page, url)
         page.evaluate(
             "[...document.querySelectorAll('button')].find(b => b.innerText==='Atlas').click()"
@@ -227,22 +313,22 @@ def test_discovery_atlas_groups_by_part_without_claiming_ownership(tmp_path: Pat
 
 
 @pytest.mark.usefixtures("studio_assets")
-def test_module_currents_keep_internal_records_out_of_neighbours(tmp_path: Path) -> None:
-    data = _inventory(0, 0, 0)
-    data.update(components=[], documents={}, modules=[], file_sizes={}, observed_only=True)
-    part = data["explorer"][0]
-    part["files"].append({"module": "writer", "path": "writer.py", "id": "W"})
-    part["imports"] = [
-        {
-            "id": f"site{i}",
-            "source_module": "reader",
-            "target_module": target,
-            "resolution": "local",
-            "evidence_ids": [],
-        }
-        for i, target in enumerate(("reader", "writer", "writer"))
-    ]
-    with studio(tmp_path, publish(tmp_path, data, verified=False)) as (page, url):
+def test_module_currents_keep_internal_records_out_of_neighbours(
+    tmp_path: Path, native_schema: str
+) -> None:
+    snap = tmp_path / "snapshot.sqlite"
+    with sqlite3.connect(snap) as db:
+        _new_studio_store(db, native_schema, tmp_path, verified=False)
+        _observed_modules(
+            db,
+            [
+                ("module:reader", "reader", "reader.py", False),
+                ("module:writer", "writer", "writer.py", False),
+            ],
+            "python",
+        )
+        _observed_imports(db, [("reader", "reader"), ("reader", "writer"), ("reader", "writer")])
+    with studio(tmp_path, snap) as (page, url):
         open_studio(page, url)
         button = "[...document.querySelectorAll('button')].find(b => b.innerText==="
         page.evaluate(f"{button}'Atlas').click()")
@@ -265,10 +351,8 @@ def test_module_currents_keep_internal_records_out_of_neighbours(tmp_path: Path)
         assert page.evaluate("document.querySelector('.atlas aside code').innerText") == "writer.py"
 
 
-def test_atlas_layers_keep_module_and_component_units(tmp_path: Path) -> None:
-    data = _inventory(501, 30, 5)
-    data["coverage"] = []
-    with studio(tmp_path, publish(tmp_path, data)) as (page, url):
+def test_atlas_layers_keep_module_and_component_units(tmp_path: Path, native_schema: str) -> None:
+    with studio(tmp_path, _review_snapshot(tmp_path, native_schema)) as (page, url):
         open_studio(page, url)
         for label in ("Atlas", "Fingerprint", "Coupling", "API surface"):
             button = (

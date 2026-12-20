@@ -8,6 +8,7 @@ use std::collections::{HashMap, HashSet};
 
 use archkeel_contract::Component;
 use archkeel_facts::identity::{stable_id, Part};
+use archkeel_facts::reason::GapKind;
 use archkeel_model::{Cause, ComponentId, Graph, Model, Reason};
 
 #[path = "requires_uses.rs"]
@@ -110,6 +111,7 @@ fn check_obligations(
         let Some(reqs) = source.requires() else {
             continue;
         };
+        let mut complete = None;
         for req in reqs {
             if !req.required() {
                 continue;
@@ -124,35 +126,31 @@ fn check_obligations(
             {
                 continue;
             }
-            let source_mods = owned_by_comp.get(&source_id).map_or(&[][..], Vec::as_slice);
-            if consumer_coverage_complete(model, source_id, source_mods) {
-                violations.push(obligation_violation(
-                    rule_id,
-                    model,
-                    source,
-                    target,
-                    source_mods.first().copied(),
-                ));
+            let covered = complete.get_or_insert_with(|| {
+                let modules = owned_by_comp.get(&source_id).map_or(&[][..], Vec::as_slice);
+                consumer_coverage_complete(model, source_id, modules)
+            });
+            if *covered {
+                violations.push(obligation_violation(rule_id, source, target));
             } else {
                 holds.push(
-                    Cause::Receipt("consumer coverage is incomplete for required grant").into(),
+                    Cause::InputHold(
+                        GapKind::Other,
+                        format!(
+                            "consumer coverage is incomplete for required grant {} -> {}",
+                            source.id().as_text(),
+                            target.id().as_text()
+                        ),
+                    )
+                    .into(),
                 );
             }
         }
     }
 }
 
-fn obligation_violation(
-    rule_id: &str,
-    model: &Model,
-    source: &Component,
-    target: &Component,
-    first_mod: Option<&str>,
-) -> Violation {
-    let evidence = first_mod
-        .and_then(|m| model.graph().module_rows().find(|(_, r)| r.name() == m))
-        .map(|(_, r)| vec![r.evidence().to_owned()])
-        .unwrap_or_default();
+fn obligation_violation(rule_id: &str, source: &Component, target: &Component) -> Violation {
+    // The declaration is the subject. No particular module proves an absent access.
     Violation::Unrequired {
         id: stable_id(
             "VIO",
@@ -165,20 +163,18 @@ fn obligation_violation(
         ),
         rule: rule_id.to_owned(),
         cited: Cited {
-            possible: false,
+            possible: true,
             import: None,
-            source_module: first_mod
-                .unwrap_or_else(|| source.label().as_text())
-                .to_owned(),
+            source_module: source.label().as_text().to_owned(),
             target_module: target.label().as_text().to_owned(),
             source_component: Some(source.label().as_text().to_owned()),
             target_component: Some(target.label().as_text().to_owned()),
-            evidence,
+            evidence: Vec::new(),
         },
         source_component: source.label().as_text().to_owned(),
         target_component: target.label().as_text().to_owned(),
         cause: RequiresCause::UnusedRequiredGrant,
-        symbol: Some("required obligation: zero observed usage".to_owned()),
+        symbol: None,
     }
 }
 
@@ -223,16 +219,16 @@ fn consumer_coverage_complete(model: &Model, source_id: ComponentId, source_mods
         return false;
     }
     let mod_set: HashSet<&str> = source_mods.iter().copied().collect();
-    let mut graphs: Vec<&Graph> = source_mods
-        .iter()
-        .filter_map(|m| model.graph().evidence_of(m))
-        .collect();
-    if graphs.is_empty() {
-        graphs = model.graph().evidence_all();
+    let graph = model.graph();
+    if !graph.is_mixed() {
+        return profile_complete_for(model, graph, &mod_set);
     }
-    graphs
-        .into_iter()
-        .all(|graph| profile_complete_for(model, graph, &mod_set))
+    let profiles: HashSet<_> = source_mods.iter().map(|m| graph.profile_of(m)).collect();
+    profiles.into_iter().all(|profile| {
+        profile
+            .and_then(|name| graph.profile_graph(name))
+            .is_some_and(|g| profile_complete_for(model, g, &mod_set))
+    })
 }
 
 fn profile_complete_for(model: &Model, graph: &Graph, mod_set: &HashSet<&str>) -> bool {
