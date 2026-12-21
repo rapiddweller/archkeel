@@ -6,7 +6,6 @@ use super::*;
 use crate::capability::Capability;
 use crate::engine::tests::nodes_of;
 use archkeel_facts::language::Language;
-use archkeel_runner::{evidence, Evidence};
 use serde_json::{json, Value};
 
 #[test]
@@ -30,31 +29,55 @@ fn a_kind_word_outside_the_grammar_has_no_retirement_or_catalog_entry() {
 
 #[test]
 fn catalog_covers_every_language_for_each_rule_and_limit() {
+    use RuleKind::*;
+    use RuleSupport::{
+        CompilerFactsRequired as C, Decided as D, DirectModuleImportsOnly as I, Refused as R,
+        WithoutTargetSymbol as W,
+    };
+    // Independent snapshot of main e52989a0. Java direct imports are the only delta.
+    let languages = [
+        Language::Python,
+        Language::Dart,
+        Language::TypeScript,
+        Language::Rust,
+        Language::Java,
+        Language::Kotlin,
+    ];
+    #[rustfmt::skip]
+    let expected = [
+        (Limit,                   [D,D,D,D,D,D]),
+        (ForbiddenDependency,     [D,W,W,C,I,R]),
+        (ForbiddenConstruct,      [D,R,R,R,R,R]),
+        (ExternalDependencyScope,[D,D,D,C,R,R]),
+        (CompleteAssignment,      [D,D,D,D,R,R]),
+        (RootLayout,              [D,D,D,D,R,R]),
+        (CompleteExternalScope,   [D,D,D,C,R,R]),
+        (CompleteRequires,        [D,D,D,C,R,R]),
+        (LayerOrder,              [D,D,D,D,R,R]),
+        (NoComponentCycles,       [D,D,D,C,R,R]),
+        (InterfaceBoundary,       [D,D,D,C,R,R]),
+        (SiblingIsolation,        [D,D,D,C,R,R]),
+        (UnusedPublic,            [D,R,D,C,R,R]),
+        (SignatureConformity,     [D,D,D,C,R,R]),
+    ];
     let catalog = Catalog::new();
-    for profile in Language::ALL {
+    assert_eq!(catalog.languages.len(), languages.len());
+    assert_eq!(catalog.rules.len(), expected.len());
+    for (profile, builtin) in languages.into_iter().zip([D, D, D, D, R, R]) {
         let name = profile.as_str();
         assert!(catalog.languages.contains(&name));
         assert!(catalog.contract_limits.contains_key(name));
-        let inventory_only = evidence(profile) == [Evidence::Inventory];
-        for entry in &catalog.rules {
-            let expected = match (!inventory_only, entry.form.kind) {
-                (true, kind) => Capability::rule_support(profile, kind),
-                (false, RuleKind::Limit) => RuleSupport::Decided,
-                (false, _) => RuleSupport::Refused,
-            };
-            assert!(
-                entry.status.get(name) == Some(&expected),
-                "{name}: {:?}",
-                entry.form.kind
-            );
-        }
-        let expected = if evidence(profile).contains(&Evidence::Windows) {
-            RuleSupport::Decided
-        } else {
-            RuleSupport::Refused
-        };
         for entry in &catalog.built_in {
-            assert!(entry.status.get(name) == Some(&expected));
+            assert!(entry.status.get(name) == Some(&builtin));
+        }
+    }
+    for (kind, row) in expected {
+        let entry = catalog.rules.iter().find(|r| r.form.kind == kind).unwrap();
+        for (profile, want) in languages.into_iter().zip(row) {
+            assert!(
+                entry.status.get(profile.as_str()) == Some(&want),
+                "{profile:?} {kind:?}"
+            );
         }
     }
 }
@@ -138,10 +161,7 @@ fn catalog_conditions_match_contract_admission() {
     );
     Capability::validate_support(Language::Rust, &[&import.root], "").unwrap();
 
-    for profile in Language::ALL
-        .into_iter()
-        .filter(|&p| evidence(p) == [Evidence::Inventory])
-    {
+    for profile in [Language::Kotlin] {
         assert_eq!(statuses[profile.as_str()], "refused");
         for unsupported in [&import.root, &symbol.root] {
             let why = Capability::validate_support(profile, &[unsupported], "shop").unwrap_err();
@@ -180,10 +200,7 @@ fn syntax_only_profiles_allow_inventory_and_file_limits_but_refuse_signature_che
         "provenance": ["README.md"], "decided_by": "architect"
     }]);
     let signatures = crate::contract::load(nodes_of(&[("", root)])).unwrap();
-    for profile in Language::ALL
-        .into_iter()
-        .filter(|&p| evidence(p) == [Evidence::Inventory])
-    {
+    for profile in [Language::Java, Language::Kotlin] {
         Capability::validate_support(profile, &[&inventory.root], "").unwrap();
         Capability::validate_support(profile, &[&limited.root], "").unwrap();
         let why = Capability::validate_support(profile, &[&signatures.root], "").unwrap_err();

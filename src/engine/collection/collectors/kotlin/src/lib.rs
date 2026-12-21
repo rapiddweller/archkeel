@@ -24,7 +24,7 @@ pub fn typed_reply(
     let syntax = InventorySyntax {
         profile: Profile::Kotlin,
         extension: "kt",
-        imports: false,
+        layout: archkeel_facts::profile_traits::Layout::Other,
     };
     archkeel_syntax_inventory::collect(request, candidates, excluded, syntax, declarations)
 }

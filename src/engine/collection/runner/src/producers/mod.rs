@@ -6,7 +6,6 @@
 mod dart;
 pub(crate) mod declared;
 pub(crate) mod interface;
-#[path = "rust/inventory.rs"]
 pub(crate) mod inventory;
 mod java;
 mod kotlin;
@@ -29,18 +28,14 @@ use archkeel_facts::protocol::Version;
 use archkeel_facts::request::{Request, Resolver};
 use archkeel_facts::{CallFact, CommonData, IntoSection, Section};
 use interface::{DetectedProject, DetectionInput};
+pub(crate) use interface::{Detection, Plan, Scan, ScannedFile};
 use interface::{Files, Producer, Registration};
-pub(crate) use interface::{Scan, ScannedFile};
 
-pub use interface::Evidence;
+pub use interface::{Availability, Evidence};
 use interface::{Prepare, Scope};
 
 use archkeel_facts::language::Language;
 use interface::{Contribution, Permissions};
-use std::collections::BTreeMap;
-
-type Detector =
-    Box<dyn FnMut(&Root, DetectionInput<'_>) -> Result<Option<DetectedProject>, Refusal>>;
 type Entries = fn(
     &Root,
     Option<&str>,
@@ -51,10 +46,12 @@ type Entries = fn(
 /// Only function pointers are shared. Each scan owns detection and preparation state.
 struct Linked {
     evidence: &'static [Evidence],
-    features: &'static [&'static str],
+    with_compiler: &'static [Evidence],
+    build: interface::Build,
     registration: fn() -> Registration,
     permissions: fn() -> Permissions,
-    detector: fn() -> Detector,
+    detector:
+        fn(&Root, &mut Detection, DetectionInput<'_>) -> Result<Option<DetectedProject>, Refusal>,
     entry_points: Entries,
     configure: fn(&Config) -> (Version, Resolver),
     toolchain: fn(&Scope<'_>) -> Result<Option<Contribution>, Refusal>,
@@ -71,13 +68,11 @@ impl Linked {
     const fn of<P: Producer>() -> Self {
         Self {
             evidence: P::EVIDENCE,
-            features: P::FEATURES,
+            with_compiler: P::WITH_COMPILER,
+            build: P::BUILD,
             registration: P::registration,
             permissions: P::permissions,
-            detector: || {
-                let mut state = P::Detection::default();
-                Box::new(move |root, input| P::detect(root, &mut state, input))
-            },
+            detector: P::detect,
             entry_points: P::entry_points,
             configure: |config| (P::version(config), P::configure(config)),
             toolchain: P::toolchain,
@@ -106,20 +101,13 @@ fn linked(language: Language) -> &'static Linked {
     }
 }
 
-#[derive(Default)]
-pub(crate) struct Detection(BTreeMap<Profile, Detector>);
-
 pub(crate) fn detect(
     profile: Profile,
     root: &Root,
     state: &mut Detection,
     input: DetectionInput<'_>,
 ) -> Result<Option<DetectedProject>, Refusal> {
-    let detect = state
-        .0
-        .entry(profile)
-        .or_insert_with(linked(profile.language()).detector);
-    detect(root, input)
+    (linked(profile.language()).detector)(root, state, input)
 }
 
 pub(crate) struct Ready(Box<dyn FnOnce(Request, bool) -> Production + Send>);
@@ -152,8 +140,15 @@ pub use interface::{CodeIndex, ToolchainIdentity};
 pub use rust::run_collection_command;
 
 /// Evidence the selected language can provide before collection.
-pub fn evidence(language: Language) -> &'static [Evidence] {
-    linked(language).evidence
+pub fn evidence(language: Language, kind: Evidence) -> Availability {
+    let producer = linked(language);
+    if producer.evidence.contains(&kind) {
+        Availability::Always
+    } else if producer.with_compiler.contains(&kind) {
+        Availability::WithCompiler
+    } else {
+        Availability::Unsupported
+    }
 }
 
 /// Finalize file evidence and collect tool inputs once per selected producer.
@@ -237,9 +232,9 @@ pub(crate) fn bind(profile: Profile, root: &Root, reply: &Reply) -> Result<(), R
 pub(crate) fn test_features() -> &'static [&'static str] {
     Profile::ALL
         .iter()
-        .find_map(|profile| {
-            let features = linked(profile.language()).features;
-            (!features.is_empty()).then_some(features)
+        .find_map(|profile| match &linked(profile.language()).build {
+            interface::Build::Production => None,
+            interface::Build::Test(feature) => Some(std::slice::from_ref(feature)),
         })
         .unwrap_or_default()
 }
@@ -253,15 +248,6 @@ pub(crate) fn built(features: &[&str]) -> Result<(), Refusal> {
             format!("the linked collector has the test feature {feature}"),
         )),
     }
-}
-
-#[derive(Default)]
-pub(crate) struct Plan {
-    pub(crate) manifest: Option<String>,
-    excluded: Vec<String>,
-    listing: Option<String>,
-    source_only: bool,
-    navigation: bool,
 }
 
 impl Plan {

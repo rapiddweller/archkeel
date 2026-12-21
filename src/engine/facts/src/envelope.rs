@@ -121,7 +121,7 @@ object! {
         pub profile_limits: Option<ProfileLimits>,
         /// The linked collector covers project-file imports or records gaps for missing edges.
         #[serde(skip)]
-        pub project_file_imports: bool,
+        pub live_layout: Option<crate::profile_traits::Layout>,
         /// Live process observations. An archive cannot supply these facts.
         #[serde(skip)]
         pub process_launches: Vec<ProcessLaunch>,
@@ -261,9 +261,7 @@ pub use validation::Validation;
 const SCOPE_PROOF_RUNTIME: &str = "python";
 
 impl Runtime {
-    /// True when the host can accept a dependency scope proof of `complete_requires` from a
-    /// reply of this runtime (`_native_scope_runtime_valid`, AD-418). The host checks more; a
-    /// `false` here is enough to say that it accepts none.
+    /// Whether this runtime can supply a dependency scope proof for complete_requires (AD-418).
     pub fn carries_scope_proof(&self) -> bool {
         self.name == SCOPE_PROOF_RUNTIME
     }

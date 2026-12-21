@@ -98,8 +98,12 @@
       "types": ["DirectoryReadError", "Over", "PartPolicy", "PrepareError"],
       "uses": [
         {
+          "type": "Availability",
+          "members": ["Unsupported", "WithCompiler"]
+        },
+        {
           "type": "Evidence",
-          "members": ["Inventory", "ModuleImports", "ImportSymbols", "CompilerBindings", "Constructs", "PublicUses", "ModuleLayout", "DependencyGraph", "Signatures", "SymbolPorts", "SymbolUml", "Windows"]
+          "members": ["Inventory", "ModuleImports", "ImportSymbols", "Constructs", "PublicUses", "ModuleLayout", "DependencyGraph", "Signatures", "SymbolPorts", "SymbolUml", "Windows"]
         },
         {
           "type": "DefinitionBodySpan",

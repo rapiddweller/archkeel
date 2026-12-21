@@ -16,7 +16,7 @@ use archkeel_contract::{
 use archkeel_eval::{rule_window_kinds, WindowKind};
 use archkeel_facts::language::Language;
 use archkeel_model::WindowDiagnosis;
-use archkeel_runner::{evidence, Evidence};
+use archkeel_runner::{evidence, Availability, Evidence};
 use serde::Serialize;
 
 /// Capability registration of the linked producers.
@@ -68,12 +68,16 @@ pub(crate) enum ContractLimit {
 impl Capability {
     /// State what the profile needs to accept this kind.
     pub(crate) fn rule_support(profile: Language, kind: RuleKind) -> RuleSupport {
-        Self::support(evidence(profile), kind)
+        Self::support(
+            kind,
+            evidence(profile, Self::need(kind)),
+            evidence(profile, Evidence::DependencyGraph),
+            evidence(profile, Evidence::ImportSymbols),
+        )
     }
 
-    fn support(available: &[Evidence], kind: RuleKind) -> RuleSupport {
-        let has = |item| available.contains(&item);
-        let needed = match kind {
+    fn need(kind: RuleKind) -> Evidence {
+        match kind {
             RuleKind::Limit => Evidence::Inventory,
             RuleKind::ForbiddenConstruct => Evidence::Constructs,
             RuleKind::RootLayout | RuleKind::CompleteAssignment | RuleKind::LayerOrder => {
@@ -88,25 +92,25 @@ impl Capability {
             | RuleKind::InterfaceBoundary
             | RuleKind::ExternalDependencyScope
             | RuleKind::CompleteExternalScope => Evidence::DependencyGraph,
-        };
-        if !has(needed) {
+        }
+    }
+
+    fn support(
+        kind: RuleKind,
+        required: Availability,
+        graph: Availability,
+        symbols: Availability,
+    ) -> RuleSupport {
+        if required == Availability::Unsupported {
             return RuleSupport::Refused;
         }
-        if kind == RuleKind::ForbiddenDependency && !has(Evidence::DependencyGraph) {
+        if kind == RuleKind::ForbiddenDependency && graph == Availability::Unsupported {
             return RuleSupport::DirectModuleImportsOnly;
         }
-        if has(Evidence::CompilerBindings)
-            && matches!(
-                needed,
-                Evidence::ModuleImports
-                    | Evidence::DependencyGraph
-                    | Evidence::Signatures
-                    | Evidence::PublicUses
-            )
-        {
+        if required == Availability::WithCompiler {
             return RuleSupport::CompilerFactsRequired;
         }
-        if kind == RuleKind::ForbiddenDependency && !has(Evidence::ImportSymbols) {
+        if kind == RuleKind::ForbiddenDependency && symbols == Availability::Unsupported {
             return RuleSupport::WithoutTargetSymbol;
         }
         RuleSupport::Decided
@@ -114,20 +118,20 @@ impl Capability {
 
     /// The declaration limits of the selected producer.
     pub(crate) fn contract_limits(profile: Language) -> Vec<ContractLimit> {
-        let available = evidence(profile);
-        if !available.contains(&Evidence::ModuleImports) {
+        let has = |item| evidence(profile, item) != Availability::Unsupported;
+        if !has(Evidence::ModuleImports) {
             return vec![ContractLimit::SyntaxOnly];
         }
         let mut limits = Vec::new();
-        if !available.contains(&Evidence::SymbolPorts) {
+        if !has(Evidence::SymbolPorts) {
             limits.push(ContractLimit::SymbolPortsRefused);
         }
-        if !available.contains(&Evidence::DependencyGraph) {
+        if !has(Evidence::DependencyGraph) {
             limits.push(ContractLimit::UmlRefused);
-        } else if !available.contains(&Evidence::SymbolUml) {
+        } else if !has(Evidence::SymbolUml) {
             limits.push(ContractLimit::SymbolUmlRefused);
         }
-        if available.contains(&Evidence::CompilerBindings) {
+        if evidence(profile, Evidence::ModuleImports) == Availability::WithCompiler {
             limits.push(ContractLimit::UmlImportsRequireCompilerFacts);
         }
         limits
@@ -350,7 +354,7 @@ impl Catalog {
     pub(crate) fn new() -> Self {
         let builtin = FixedRuntimeLoadRule::Standalone;
         let window_support = Language::ALL.map(|profile| {
-            let support = if !evidence(profile).contains(&Evidence::Windows) {
+            let support = if evidence(profile, Evidence::Windows) == Availability::Unsupported {
                 RuleSupport::Refused
             } else {
                 RuleSupport::Decided
@@ -407,11 +411,26 @@ mod tests {
 
     #[test]
     fn adding_module_imports_changes_only_the_dependency_rule() {
+        fn declared(items: &[Evidence], kind: RuleKind) -> RuleSupport {
+            let at = |item| {
+                if items.contains(&item) {
+                    Availability::Always
+                } else {
+                    Availability::Unsupported
+                }
+            };
+            Capability::support(
+                kind,
+                at(Capability::need(kind)),
+                at(Evidence::DependencyGraph),
+                at(Evidence::ImportSymbols),
+            )
+        }
         let inventory = &[Evidence::Inventory];
         let imports = &[Evidence::Inventory, Evidence::ModuleImports];
         for form in rule_forms() {
-            let before = Capability::support(inventory, form.kind);
-            let after = Capability::support(imports, form.kind);
+            let before = declared(inventory, form.kind);
+            let after = declared(imports, form.kind);
             if form.kind == RuleKind::ForbiddenDependency {
                 assert!(before == RuleSupport::Refused);
                 assert!(after == RuleSupport::DirectModuleImportsOnly);
@@ -420,7 +439,7 @@ mod tests {
             }
         }
         assert!(
-            Capability::support(&[Evidence::ImportSymbols], RuleKind::ForbiddenDependency)
+            declared(&[Evidence::ImportSymbols], RuleKind::ForbiddenDependency)
                 == RuleSupport::Refused
         );
     }

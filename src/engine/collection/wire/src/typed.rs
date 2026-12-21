@@ -84,7 +84,7 @@ pub fn assemble(
             source_call_candidates: Vec::new(),
             limitations: None,
             scope_premise: None,
-            project_file_imports: false,
+            live_layout: None,
             page_loads: None,
             excluded_sources: Vec::new(),
             namespace_packages: Vec::new(),

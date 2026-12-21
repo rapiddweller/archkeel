@@ -27,7 +27,7 @@
       "fields": [
         {"name": "profile", "type": "native-facts.Profile"},
         {"name": "extension", "type": "text"},
-        {"name": "imports", "type": "bool"}
+        {"name": "layout", "type": "native-facts.Layout"}
       ]
     },
     {
@@ -70,6 +70,7 @@
       "through": ["evidence-identity.stable_id", "public.reply_version", "public.package_of"],
       "types": ["Provenance"],
       "uses": [
+        {"type": "Layout", "members": ["ProjectFiles"]},
         {"type": "Request", "members": ["protocol_version", "source", "scope"]},
         {"type": "SourceInput", "projection": true},
         {"type": "Scope", "projection": true},
@@ -104,7 +105,7 @@
         {"type": "LimitSupport", "members": ["Unsupported"]},
         {"type": "ProfileLimits", "projection": true},
         {"type": "Reply", "members": ["facts"]},
-        {"type": "Facts", "members": ["profile_limits", "project_file_imports", "scope_premise"]}
+        {"type": "Facts", "members": ["profile_limits", "live_layout", "scope_premise"]}
       ]
     }
   ]

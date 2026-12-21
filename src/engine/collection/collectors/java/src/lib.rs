@@ -20,7 +20,7 @@ pub fn typed_reply(
     let syntax = InventorySyntax {
         profile: Profile::Java,
         extension: "java",
-        imports: true,
+        layout: archkeel_facts::profile_traits::Layout::ProjectFiles,
     };
     archkeel_syntax_inventory::collect(request, candidates, excluded, syntax, declarations)
 }

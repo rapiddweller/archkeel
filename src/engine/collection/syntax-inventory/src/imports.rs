@@ -45,24 +45,7 @@ impl Imports {
                 .as_ref()
                 .and_then(|name| self.files.get(name)?.as_ref().map(|file| (name, file)));
             let Some((module, file)) = local else {
-                let reason = if name.is_some() {
-                    "Written import has no unique matching local file module"
-                } else {
-                    "The syntax inventory cannot establish the import target"
-                };
-                let mut data = GapData::at(reason, &source);
-                data.effect = Some(GapEffect::Edges {
-                    sources: vec![ModuleName::new(&source)],
-                });
-                gaps.push(
-                    Record::unknown_gap(
-                        reason,
-                        Some(site.as_str()),
-                        &source,
-                        GapFact::CollectionGap(data),
-                    )
-                    .1,
-                );
+                gaps.push(import_gap(&source, name.as_deref(), site));
                 continue;
             };
             let id = FactId::new(stable_id(
@@ -104,4 +87,24 @@ impl Imports {
         }
         (records, targets)
     }
+}
+
+fn import_gap(source: &str, name: Option<&str>, site: EvidenceId) -> Record<GapFact> {
+    let reason = if name.is_some() {
+        "Written import has no unique matching local file module"
+    } else {
+        "The syntax inventory cannot establish the import target"
+    };
+    let mut data = GapData::at(reason, source);
+    data.effect = Some(GapEffect::Edges {
+        sources: vec![ModuleName::new(source)],
+    });
+
+    Record::unknown_gap(
+        reason,
+        Some(site.as_str()),
+        source,
+        GapFact::CollectionGap(data),
+    )
+    .1
 }

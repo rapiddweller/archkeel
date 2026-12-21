@@ -86,8 +86,8 @@ impl crate::envelope::Facts {
     /// Project the fixed capabilities. Producer trust and reply validation are separate checks.
     pub fn analysis_capabilities(&self) -> AnalysisCapabilities {
         let mut analysis = self.profile.analysis_capabilities();
-        if self.project_file_imports {
-            analysis.layout = Layout::ProjectFiles;
+        if let Some(layout) = self.live_layout {
+            analysis.layout = layout;
         }
         analysis
     }

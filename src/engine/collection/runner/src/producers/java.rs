@@ -14,9 +14,10 @@ use archkeel_facts::request::{JavaSettings, Request, Resolver};
 pub(crate) struct Java;
 
 impl Producer for Java {
-    const EVIDENCE: &'static [super::Evidence] =
-        &[super::Evidence::Inventory, super::Evidence::ModuleImports];
-    type Detection = ();
+    const EVIDENCE: &'static [super::interface::Evidence] = &[
+        super::interface::Evidence::Inventory,
+        super::interface::Evidence::ModuleImports,
+    ];
     type Prepared = Files;
     fn configure(_: &Config) -> Resolver {
         Resolver::Java(JavaSettings {})

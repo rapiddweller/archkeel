@@ -203,9 +203,15 @@
     },
     {
       "kind": "enumeration",
+      "name": "Availability",
+      "binding": "native.archkeel_runner:Availability",
+      "values": ["Unsupported", "Always", "WithCompiler"]
+    },
+    {
+      "kind": "enumeration",
       "name": "Evidence",
       "binding": "native.archkeel_runner:Evidence",
-      "values": ["Inventory", "ModuleImports", "ImportSymbols", "CompilerBindings", "Constructs", "PublicUses", "ModuleLayout", "DependencyGraph", "Signatures", "SymbolPorts", "SymbolUml", "Windows"]
+      "values": ["Inventory", "ModuleImports", "ImportSymbols", "Constructs", "PublicUses", "ModuleLayout", "DependencyGraph", "Signatures", "SymbolPorts", "SymbolUml", "Windows"]
     },
     {
       "kind": "enumeration",

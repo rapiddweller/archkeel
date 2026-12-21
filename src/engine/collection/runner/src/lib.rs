@@ -109,7 +109,7 @@ pub use crate::source_inventory::{
 
 use crate::producers::{built, test_features};
 pub use crate::producers::{
-    evidence, run_collection_command, scope_toolchain_identity, CodeIndex, Evidence,
+    evidence, run_collection_command, scope_toolchain_identity, Availability, CodeIndex, Evidence,
     ToolchainIdentity,
 };
 

@@ -3499,8 +3499,8 @@
           "type": "Validation"
         },
         {
-          "name": "project_file_imports",
-          "type": "bool"
+          "name": "live_layout",
+          "type": {"optional": "Layout"}
         },
         {
           "name": "profile_limits",

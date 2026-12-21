@@ -21,23 +21,23 @@ use archkeel_facts::request::{DartSettings, Request, Resolver};
 pub(crate) struct Dart;
 
 impl Producer for Dart {
-    const EVIDENCE: &'static [super::Evidence] = &[
-        super::Evidence::Inventory,
-        super::Evidence::ModuleLayout,
-        super::Evidence::ModuleImports,
-        super::Evidence::DependencyGraph,
-        super::Evidence::Signatures,
-        super::Evidence::Windows,
+    const EVIDENCE: &'static [super::interface::Evidence] = &[
+        super::interface::Evidence::Inventory,
+        super::interface::Evidence::ModuleLayout,
+        super::interface::Evidence::ModuleImports,
+        super::interface::Evidence::DependencyGraph,
+        super::interface::Evidence::Signatures,
+        super::interface::Evidence::Windows,
     ];
-    type Detection = ();
     type Prepared = ();
     const MANIFESTS: &'static [&'static str] = &["pubspec.yaml"];
 
     const PRIORITY: u8 = 2;
-    const FEATURES: &'static [&'static str] = archkeel_dart_collector::TEST_FEATURES;
+    const BUILD: super::interface::Build =
+        super::interface::Build::linked(archkeel_dart_collector::TEST_FEATURES);
     fn detect(
         fs: &Root,
-        _: &mut Self::Detection,
+        _: &mut super::interface::Detection,
         DetectionInput {
             base_dir,
             manifest: pubspec,

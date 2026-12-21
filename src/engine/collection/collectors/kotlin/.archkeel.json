@@ -16,7 +16,7 @@
       "rationale": "Pass the Kotlin request and return the typed reply or failure (AD-4453).",
       "decided_by": "agent",
       "through": [],
-      "uses": [{"type": "Profile", "members": ["Kotlin"]}],
+      "uses": [{"type": "Profile", "members": ["Kotlin"]}, {"type": "Layout", "members": ["Other"]}],
       "types": ["KotlinRequest", "Reply", "CollectorFailure"]
     },
     {
@@ -25,7 +25,7 @@
       "decided_by": "agent",
       "through": ["public.collect"],
       "uses": [
-        {"type": "Syntax", "members": ["profile", "extension", "imports"]},
+        {"type": "Syntax", "members": ["profile", "extension", "layout"]},
         {"type": "Declaration", "members": ["Class", "Method", "Gap", "Function"]}
       ]
     }

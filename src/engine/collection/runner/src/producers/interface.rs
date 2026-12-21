@@ -76,8 +76,7 @@ pub enum Evidence {
     ModuleImports,
     /// Symbols selected at import sites.
     ImportSymbols,
-    /// Compiler-backed dependency and signature evidence.
-    CompilerBindings,
+
     /// Source constructs.
     Constructs,
     /// Uses of public declarations.
@@ -96,9 +95,23 @@ pub enum Evidence {
     Windows,
 }
 
+#[derive(Default)]
+pub(crate) struct Plan {
+    pub(crate) manifest: Option<String>,
+    pub(super) excluded: Vec<String>,
+    pub(super) listing: Option<String>,
+    pub(super) source_only: bool,
+    pub(super) navigation: bool,
+}
+
+#[derive(Default)]
+pub(crate) struct Detection {
+    pub(super) rust: crate::cargo_metadata::CargoMetadata,
+}
+
 pub(crate) trait Prepare: Sized + Default {
     fn prepare(
-        plan: super::Plan,
+        plan: Plan,
         root: &Root,
         config: &Config,
         receipt: &mut Request,
@@ -110,8 +123,32 @@ pub(crate) trait Prepare: Sized + Default {
     }
 }
 
+pub(crate) enum Build {
+    Production,
+    Test(&'static str),
+}
+impl Build {
+    pub(crate) const fn linked(features: &'static [&'static str]) -> Self {
+        match features {
+            [] => Self::Production,
+            [first, ..] => Self::Test(first),
+        }
+    }
+}
+
+/// When a producer supplies one family of observations.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Availability {
+    /// No support for this family.
+    Unsupported,
+    /// Available without a compiler.
+    Always,
+    /// Requires compiler facts.
+    WithCompiler,
+}
+
 pub(crate) trait Producer {
-    type Detection: Default + 'static;
+    const WITH_COMPILER: &'static [Evidence] = &[];
     type Prepared: Prepare + Send + 'static;
     const EVIDENCE: &'static [Evidence];
     const MANIFESTS: &'static [&'static str] = &[];
@@ -125,7 +162,7 @@ pub(crate) trait Producer {
         None
     }
     const TESTS: bool = false;
-    const FEATURES: &'static [&'static str] = &[];
+    const BUILD: Build = Build::Production;
     // Admission permissions for specific evidence, independent of rule capabilities.
     const ROUTES: bool = false;
     const HTTP_GETS: bool = false;
@@ -146,7 +183,7 @@ pub(crate) trait Producer {
     }
     fn detect(
         _: &Root,
-        _: &mut Self::Detection,
+        _: &mut Detection,
         _: DetectionInput<'_>,
     ) -> Result<Option<DetectedProject>, Refusal> {
         Ok(None)

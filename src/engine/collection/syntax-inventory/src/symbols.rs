@@ -43,6 +43,32 @@ impl Inventory {
         id
     }
 
+    fn declaration_gap(&mut self, path: &str, line: i64, col: i64, cited: EvidenceId) {
+        let mut data = GapData::at("", "");
+        data.reason = None;
+        data.module = None;
+        data.file = Some(path.to_owned());
+        data.line = Some(line);
+        data.message =
+            Some("The parser recovered or the declaration has no supported owner".into());
+        self.gaps.push(Record {
+            id: FactId::new(stable_id(
+                "COVERAGE",
+                &[Part::Text(path), Part::Number(line), Part::Number(col)],
+            )),
+            evidence_class: EvidenceClass::Unknown,
+            area: Area::AnalysisCoverage,
+            title: format!("{path}:{line} incomplete declaration"),
+            subjects: vec![format!("{path}:{line}")],
+            evidence_ids: vec![cited],
+            fact_ids: vec![],
+            data: GapFact::ExceptionGap {
+                exception: ExceptionName::UnsupportedDeclaration,
+                data,
+            },
+        });
+    }
+
     pub(super) fn add(
         &mut self,
         path: &str,
@@ -99,29 +125,7 @@ impl Inventory {
                 continue;
             }
             if matches!(site, Declaration::Gap(_)) {
-                let mut data = GapData::at("", "");
-                data.reason = None;
-                data.module = None;
-                data.file = Some(path.to_owned());
-                data.line = Some(line);
-                data.message =
-                    Some("The parser recovered or the declaration has no supported owner".into());
-                self.gaps.push(Record {
-                    id: FactId::new(stable_id(
-                        "COVERAGE",
-                        &[Part::Text(path), Part::Number(line), Part::Number(col)],
-                    )),
-                    evidence_class: EvidenceClass::Unknown,
-                    area: Area::AnalysisCoverage,
-                    title: format!("{path}:{line} incomplete declaration"),
-                    subjects: vec![format!("{path}:{line}")],
-                    evidence_ids: vec![cited],
-                    fact_ids: vec![],
-                    data: GapFact::ExceptionGap {
-                        exception: ExceptionName::UnsupportedDeclaration,
-                        data,
-                    },
-                });
+                self.declaration_gap(path, line, col, cited);
                 continue;
             }
             let (parent, lexical_parent_id) =

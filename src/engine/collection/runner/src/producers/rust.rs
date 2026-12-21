@@ -7,6 +7,7 @@ use super::declared::DeclaredLanguage;
 use super::interface::{CodeIndex, DetectedProject, DetectionInput, ProjectFiles};
 use super::interface::{Producer, Scan, ScannedFile};
 use super::project_files::{dir_or_dot, fallback_namespace, sanitize_identifier};
+#[cfg(feature = "oracle")]
 use crate::cargo_metadata::CargoMetadata;
 use crate::config::Config;
 use crate::config_scope::DeclaredScan;
@@ -24,9 +25,9 @@ use archkeel_facts::language::Language;
 use archkeel_facts::request::{Request, Resolver, RustSettings};
 use std::collections::BTreeSet;
 
-impl super::Prepare for RustInputs {
+impl super::interface::Prepare for RustInputs {
     fn prepare(
-        plan: super::Plan,
+        plan: super::interface::Plan,
         root: &Root,
         config: &Config,
         receipt: &mut Request,
@@ -76,24 +77,25 @@ impl Producer for Rust {
     ) -> Result<Option<super::interface::Contribution>, crate::refusal::Refusal> {
         toolchain::contribute(scope).map(Some)
     }
-    const EVIDENCE: &'static [super::Evidence] = &[
-        super::Evidence::Inventory,
-        super::Evidence::ModuleLayout,
-        super::Evidence::ModuleImports,
-        super::Evidence::DependencyGraph,
-        super::Evidence::Signatures,
-        super::Evidence::Windows,
-        super::Evidence::PublicUses,
-        super::Evidence::SymbolPorts,
-        super::Evidence::CompilerBindings,
-        super::Evidence::ImportSymbols,
+    const EVIDENCE: &'static [super::interface::Evidence] = &[
+        super::interface::Evidence::Inventory,
+        super::interface::Evidence::ModuleLayout,
+        super::interface::Evidence::Windows,
+        super::interface::Evidence::SymbolPorts,
     ];
-    type Detection = CargoMetadata;
+    const WITH_COMPILER: &'static [super::interface::Evidence] = &[
+        super::interface::Evidence::ModuleImports,
+        super::interface::Evidence::DependencyGraph,
+        super::interface::Evidence::Signatures,
+        super::interface::Evidence::PublicUses,
+        super::interface::Evidence::ImportSymbols,
+    ];
     type Prepared = RustInputs;
     const MANIFESTS: &'static [&'static str] = &["Cargo.toml"];
     const PRIORITY: u8 = 0;
     const WRITTEN_TARGETS: bool = true;
-    const FEATURES: &'static [&'static str] = archkeel_rust_collector::TEST_FEATURES;
+    const BUILD: super::interface::Build =
+        super::interface::Build::linked(archkeel_rust_collector::TEST_FEATURES);
 
     fn entry_points(
         root: &Root,
@@ -155,7 +157,7 @@ impl Producer for Rust {
     }
     fn detect(
         fs: &Root,
-        cargo: &mut Self::Detection,
+        cargo: &mut super::interface::Detection,
         DetectionInput {
             base_dir, manifest, ..
         }: DetectionInput<'_>,
@@ -171,6 +173,7 @@ impl Producer for Rust {
             return Err(refused("config", format!("{manifest} is too large")));
         }
         let cached = cargo
+            .rust
             .read(&canon_manifest, Some(root_path))
             .map_err(|error| Refusal::project(error.display()))?;
         let canon_str = canon_manifest.to_string_lossy().replace('\\', "/");

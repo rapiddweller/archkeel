@@ -128,7 +128,7 @@ and the catalogue read the same declaration. Extend the producer when it
 can supply another existing family. Keep a gap for every relevant observation
 that a particular scan cannot establish. Eval decides the result from that scan.
 
-If the crate exposes test features, set `FEATURES` on its producer and include it
+If the crate exposes test features, set `BUILD` with `Build::linked` on its producer and include it
 in the linked build check. Exercise a mismatched profile and a changed file.
 A wrong profile must fail before it can select another producer's checks.
 Keep source-only requests on the existing

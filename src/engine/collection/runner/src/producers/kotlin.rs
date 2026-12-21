@@ -14,8 +14,8 @@ use archkeel_facts::request::{KotlinSettings, Request, Resolver};
 pub(crate) struct Kotlin;
 
 impl Producer for Kotlin {
-    const EVIDENCE: &'static [super::Evidence] = &[super::Evidence::Inventory];
-    type Detection = ();
+    const EVIDENCE: &'static [super::interface::Evidence] =
+        &[super::interface::Evidence::Inventory];
     type Prepared = Files;
     fn configure(_: &Config) -> Resolver {
         Resolver::Kotlin(KotlinSettings {})

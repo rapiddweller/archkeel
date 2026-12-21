@@ -27,25 +27,25 @@ use toml::{Table, Value};
 pub(crate) struct Python;
 
 impl Producer for Python {
-    const EVIDENCE: &'static [super::Evidence] = &[
-        super::Evidence::Inventory,
-        super::Evidence::ModuleLayout,
-        super::Evidence::ModuleImports,
-        super::Evidence::DependencyGraph,
-        super::Evidence::Signatures,
-        super::Evidence::Windows,
-        super::Evidence::ImportSymbols,
-        super::Evidence::Constructs,
-        super::Evidence::PublicUses,
-        super::Evidence::SymbolPorts,
-        super::Evidence::SymbolUml,
+    const EVIDENCE: &'static [super::interface::Evidence] = &[
+        super::interface::Evidence::Inventory,
+        super::interface::Evidence::ModuleLayout,
+        super::interface::Evidence::ModuleImports,
+        super::interface::Evidence::DependencyGraph,
+        super::interface::Evidence::Signatures,
+        super::interface::Evidence::Windows,
+        super::interface::Evidence::ImportSymbols,
+        super::interface::Evidence::Constructs,
+        super::interface::Evidence::PublicUses,
+        super::interface::Evidence::SymbolPorts,
+        super::interface::Evidence::SymbolUml,
     ];
-    type Detection = ();
     type Prepared = Files;
     const MANIFESTS: &'static [&'static str] = &["pyproject.toml", "setup.py"];
     const PRIORITY: u8 = 3;
     const ROUTES: bool = true;
-    const FEATURES: &'static [&'static str] = archkeel_python_collector::TEST_FEATURES;
+    const BUILD: super::interface::Build =
+        super::interface::Build::linked(archkeel_python_collector::TEST_FEATURES);
     const TESTS: bool = true;
 
     fn entry_points(
@@ -78,7 +78,7 @@ impl Producer for Python {
     }
     fn detect(
         fs: &Root,
-        _: &mut Self::Detection,
+        _: &mut super::interface::Detection,
         DetectionInput {
             base_dir,
             manifest,

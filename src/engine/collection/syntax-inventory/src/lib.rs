@@ -29,7 +29,7 @@ pub struct Syntax {
     /// File extension without a leading dot.
     pub extension: &'static str,
     /// The grammar reports written imports and gaps, including an empty inventory.
-    pub imports: bool,
+    pub layout: archkeel_facts::profile_traits::Layout,
 }
 
 /// Read each file once and assemble a typed reply from its syntax observations.
@@ -43,8 +43,9 @@ pub fn collect<R>(
     let Syntax {
         profile,
         extension,
-        imports,
+        layout,
     } = syntax;
+    let imports = layout == archkeel_facts::profile_traits::Layout::ProjectFiles;
     let source = request.source;
     let scope = request.scope;
     let version = request.protocol_version;
@@ -123,7 +124,7 @@ pub fn collect<R>(
         writer.write_typed_section::<GapFact>(|out| out.write_all(&tail.gaps))?;
         Ok(tail)
     })?;
-    reply.facts.project_file_imports = imports;
+    reply.facts.live_layout = Some(layout);
     reply.facts.profile_limits = Some(ProfileLimits {
         dependency_symbols: LimitSupport::Unsupported,
         interface_boundary: LimitSupport::Unsupported,

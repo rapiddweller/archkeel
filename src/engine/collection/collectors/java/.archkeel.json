@@ -15,7 +15,7 @@
       "rationale": "Pass the Java request and return the typed reply or failure (AD-4453).",
       "decided_by": "agent",
       "through": [],
-      "uses": [{"type": "Profile", "members": ["Java"]}],
+      "uses": [{"type": "Profile", "members": ["Java"]}, {"type": "Layout", "members": ["ProjectFiles"]}],
       "types": ["JavaRequest", "Reply", "CollectorFailure"]
     },
     {
@@ -24,7 +24,7 @@
       "decided_by": "agent",
       "through": ["public.collect"],
       "uses": [
-        {"type": "Syntax", "members": ["profile", "extension", "imports"]},
+        {"type": "Syntax", "members": ["profile", "extension", "layout"]},
         {"type": "Declaration", "members": ["Class", "Method", "Gap", "ModuleName", "Import", "ImportGap"]}
       ]
     }
