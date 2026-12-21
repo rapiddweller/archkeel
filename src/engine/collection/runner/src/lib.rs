@@ -107,9 +107,8 @@ pub use crate::source_inventory::{
     definition_body_digests, snapshot_digests, DefinitionBodySpan, PartPolicy, SourceInventory,
 };
 
-pub(crate) use crate::producers::rust_navigation_available;
 use crate::producers::{built, test_features};
-pub use crate::producers::{scope_toolchain_identity, ToolchainIdentity};
+pub use crate::producers::{scope_toolchain_identity, CodeIndex, ToolchainIdentity};
 
 /// The configuration and contract read before the collector runs.
 pub struct LanguagePrepared {
@@ -283,14 +282,15 @@ impl LanguagePrepared {
     }
 
     /// Expand the prepared scope for Discovery code indexing within the part directory.
-    pub fn include_tests(&mut self, part_dir: &str) -> Result<(), Refusal> {
-        self.include_project_tests(part_dir, &BTreeSet::new())
+    pub fn include_tests(&mut self, part_dir: &str, index: CodeIndex) -> Result<(), Refusal> {
+        self.include_project_tests(part_dir, &BTreeSet::new(), index)
     }
 
     fn include_project_tests(
         &mut self,
         part_dir: &str,
         project_dirs: &BTreeSet<String>,
+        index: CodeIndex,
     ) -> Result<(), Refusal> {
         let sources = config_resolve::code_index_sources(
             &self.root,
@@ -304,7 +304,7 @@ impl LanguagePrepared {
         self.config.exclude_test_sources = false;
         let mut ask = request(self.request.request.source.clone(), &self.config);
         self.producer
-            .code_index(self.config.profile, &mut ask.resolver, sources);
+            .code_index(self.config.profile, &mut ask.resolver, sources, index);
         self.request = Prepared::new(ask);
         Ok(())
     }

@@ -229,10 +229,10 @@ fn collect_code_scans(
     if artifact_kind == ArtifactKind::Discovery {
         // Discovery Base always runs `prepare_discovery` (never `.archkeel.json` system parts),
         // so Code Discovery must use the same discovery part scheme to keep delta IDs aligned.
-        let mut prepared = LanguagePrepared::prepare_discovery(
+        let prepared = LanguagePrepared::prepare_discovery(
             scan_id,
             request.is_config_optional(),
-            true,
+            Some(request.index_options()),
             Some(clock),
         )
         .map_err(|err| {
@@ -241,9 +241,6 @@ fn collect_code_scans(
             };
             (2, refusal.to_string())
         })?;
-        if request.navigates_rust() {
-            prepared.navigate_rust();
-        }
         let result = prepared
             .collect_code(Some(clock))
             .map_err(|e| (2, e.to_string()))?;
@@ -281,11 +278,8 @@ fn collect_code_scans(
         .map_or(".", |(d, _)| if d.is_empty() { "." } else { d });
     ready
         .collector
-        .include_tests(config_dir)
+        .include_tests(config_dir, request.index_options())
         .map_err(|r| (2, r.to_string()))?;
-    if request.navigates_rust() {
-        ready.collector.navigate_rust();
-    }
     let scanned = ready
         .collector
         .collect_code(Some(clock))

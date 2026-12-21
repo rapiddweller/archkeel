@@ -71,7 +71,7 @@
         },
         {
           "type": "DiscoveryPlan",
-          "members": ["collect", "collect_code", "navigate_rust"]
+          "members": ["collect", "collect_code"]
         },
         {
           "type": "DiscoveryResult",
@@ -83,6 +83,10 @@
       "id": "scan-inputs",
       "operations": [],
       "uses": [
+        {
+          "type": "CodeIndex",
+          "members": ["navigation"]
+        },
         {
           "type": "ContractDirectories",
           "members": ["open", "directory", "git_state", "root_name", "child_dirs", "exclusive", "guarded", "read", "write"]
@@ -107,7 +111,6 @@
             "collect_code",
             "include_tests",
             "namespace",
-            "navigate_rust",
             "policy",
             "prepare_discovery",
             "prepare_discovery_policies",
@@ -264,9 +267,6 @@
         },
         {
           "name": "namespace"
-        },
-        {
-          "name": "navigate_rust"
         },
         {
           "name": "policy"
@@ -502,6 +502,14 @@
     },
     {
       "kind": "record",
+      "name": "CodeIndex",
+      "binding": "native.archkeel_runner:CodeIndex",
+      "fields": [
+        { "name": "navigation", "type": { "optional": "bool" } }
+      ]
+    },
+    {
+      "kind": "record",
       "name": "ToolchainIdentity",
       "binding": "native.archkeel_runner:ToolchainIdentity",
       "fields": [
@@ -563,9 +571,6 @@
         },
         {
           "name": "collect_code"
-        },
-        {
-          "name": "navigate_rust"
         }
       ]
     }

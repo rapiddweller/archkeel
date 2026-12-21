@@ -86,11 +86,8 @@ fn prepare_system_parts(
         })?;
         if request.code_index {
             collector
-                .include_tests(&part.dir)
+                .include_tests(&part.dir, request.index_options())
                 .map_err(|why| format!("part {}: {why}", part.id))?;
-        }
-        if request.navigates_rust() {
-            collector.navigate_rust();
         }
         scan_contracts::bind_part_capabilities(&mut collector, usable)
             .map_err(|error| format!("part {}: {}", part.id, error.reason()))?;

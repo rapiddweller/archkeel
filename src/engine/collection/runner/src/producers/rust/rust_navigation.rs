@@ -2,36 +2,16 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Select rust-analyzer navigation for a Rust code index, find its standard library sources and
-//! serve the worker process that runs the analyzer (AD-4412).
+//! Run the rust-analyzer navigation worker (AD-4412).
 
 use std::io::{Read, Write};
-
-use archkeel_facts::request::{Resolver, RustAnalyzer};
-
-use crate::LanguagePrepared;
 
 /// The argument that starts the core as the rust-analyzer worker.
 pub const RUST_NAVIGATION_WORKER: &str = "rust-navigation";
 
-impl LanguagePrepared {
-    /// Select the analyzer for a Rust code index. Another language or a verification scan keeps
-    /// its request: navigation evidence never enters a binding decision (AD-4412).
-    pub fn navigate_rust(&mut self) {
-        if let Resolver::Rust(settings) = &mut self.request.request.resolver {
-            if settings.code_index {
-                settings.analyzer = Some(RustAnalyzer {
-                    library: crate::rust_navigation_available(),
-                    worker: Some(worker_command()),
-                });
-            }
-        }
-    }
-}
-
 /// This executable with the worker argument. Without its path the command is empty, and the
 /// collector names the failure.
-fn worker_command() -> Vec<String> {
+pub(crate) fn worker_command() -> Vec<String> {
     std::env::current_exe()
         .map(|path| {
             vec![

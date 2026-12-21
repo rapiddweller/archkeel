@@ -35,21 +35,16 @@ use interface::{DetectedProject, DetectionInput};
 use interface::{Files, Producer, Registration};
 pub(crate) use interface::{Scan, ScannedFile};
 
-pub(crate) use rust::rust_navigation_available;
-
 use interface::Scope;
-pub use interface::ToolchainIdentity;
+pub use interface::{CodeIndex, ToolchainIdentity};
 
 /// Finalize file evidence and collect tool inputs once per selected producer.
 pub fn scope_toolchain_identity<'a>(
     parts: impl Iterator<Item = &'a crate::source_inventory::PartPolicy>,
     inventory: &mut crate::source_inventory::SourceInventory,
-    navigation: Option<bool>,
+    index: CodeIndex,
 ) -> Result<ToolchainIdentity, Refusal> {
-    let scope = Scope {
-        inventory,
-        navigation,
-    };
+    let scope = Scope { inventory, index };
     let mut contributions = std::collections::BTreeMap::new();
     let mut seen = Vec::new();
     for part in parts {
@@ -247,14 +242,15 @@ impl Plan {
         profile: Profile,
         resolver: &mut Resolver,
         sources: Vec<String>,
+        index: CodeIndex,
     ) {
         match profile {
-            Profile::Python => Python::code_index(resolver, sources),
-            Profile::Dart => Dart::code_index(resolver, sources),
-            Profile::Rust => Rust::code_index(resolver, sources),
-            Profile::TypeScript => TypeScript::code_index(resolver, sources),
-            Profile::Java => Java::code_index(resolver, sources),
-            Profile::Kotlin => Kotlin::code_index(resolver, sources),
+            Profile::Python => Python::code_index(resolver, sources, index),
+            Profile::Dart => Dart::code_index(resolver, sources, index),
+            Profile::Rust => Rust::code_index(resolver, sources, index),
+            Profile::TypeScript => TypeScript::code_index(resolver, sources, index),
+            Profile::Java => Java::code_index(resolver, sources, index),
+            Profile::Kotlin => Kotlin::code_index(resolver, sources, index),
         }
         if let Some(plan) = &mut self.compiler {
             plan.code_index();

@@ -97,7 +97,7 @@ impl LanguagePrepared {
     pub fn prepare_discovery(
         identity: &Identity<'_>,
         config_optional: bool,
-        code_index: bool,
+        code_index: Option<crate::CodeIndex>,
         clock: Option<&PhaseClock>,
     ) -> Result<DiscoveryPlan, PrepareError> {
         let started = clock.map(PhaseClock::now);
@@ -125,8 +125,8 @@ impl LanguagePrepared {
             if automatic {
                 prepared.producer.manifest = Some(manifest.clone());
             }
-            if code_index {
-                prepared.include_project_tests(&dir, &dirs)?;
+            if let Some(index) = code_index {
+                prepared.include_project_tests(&dir, &dirs, index)?;
             }
             projects.push(Project {
                 id,
@@ -176,13 +176,6 @@ impl LanguagePrepared {
 }
 
 impl DiscoveryPlan {
-    /// Select rust-analyzer navigation for each Rust project of the plan (AD-4412).
-    pub fn navigate_rust(&mut self) {
-        for project in &mut self.projects {
-            project.prepared.navigate_rust();
-        }
-    }
-
     /// Collect Code for each project without compiler builds.
     pub fn collect_code(mut self, clock: Option<&PhaseClock>) -> Result<DiscoveryResult, Refusal> {
         for project in &mut self.projects {
