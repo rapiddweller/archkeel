@@ -12,13 +12,15 @@ use archkeel_store::{LocationRow, SourceFileRow};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
+type PendingLocation = (i64, String, i64, i64, Option<i64>, Option<i64>);
+
 /// File and location numbers belong to one Base or Code store build.
 pub(crate) struct LocationIndex {
     file_digests: BTreeMap<String, String>,
     files: BTreeMap<String, i64>,
     file_rows: Vec<SourceFileRow>,
     locations: BTreeMap<String, usize>,
-    location_rows: Vec<LocationRow>,
+    location_rows: Vec<PendingLocation>,
 }
 
 impl LocationIndex {
@@ -97,14 +99,14 @@ impl LocationIndex {
         end_line: Option<i64>,
         col: Option<i64>,
     ) -> (i64, String) {
-        if let Some(row) = self
+        if let Some((id, _, _, _, end, column)) = self
             .locations
             .get(&reference)
             .and_then(|i| self.location_rows.get_mut(*i))
         {
-            row.end_line = row.end_line.or(end_line);
-            row.col = row.col.or(col);
-            return (row.loc_id, reference);
+            *end = end.or(end_line);
+            *column = column.or(col);
+            return (*id, reference);
         }
         self.locations
             .insert(reference.clone(), self.location_rows.len());
@@ -122,14 +124,8 @@ impl LocationIndex {
     ) -> i64 {
         let file_id = self.register_file(path, None, None);
         let loc_id = i64::try_from(self.location_rows.len() + 1).unwrap_or(i64::MAX);
-        self.location_rows.push(LocationRow {
-            loc_id,
-            ref_id,
-            file_id,
-            line,
-            end_line,
-            col,
-        });
+        self.location_rows
+            .push((loc_id, ref_id, file_id, line, end_line, col));
         loc_id
     }
 
@@ -155,7 +151,21 @@ impl LocationIndex {
     }
 
     pub(crate) fn into_rows(self) -> (Vec<SourceFileRow>, Vec<LocationRow>) {
-        (self.file_rows, self.location_rows)
+        let locs = self
+            .location_rows
+            .into_iter()
+            .map(
+                |(loc_id, ref_id, file_id, line, end_line, col)| LocationRow {
+                    loc_id,
+                    ref_id,
+                    file_id,
+                    line,
+                    end_line,
+                    col,
+                },
+            )
+            .collect();
+        (self.file_rows, locs)
     }
 }
 
