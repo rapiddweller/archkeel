@@ -350,13 +350,13 @@ fn counter_examples_rust_navigation_discovery_mode_and_file_edits() {
 
     let base = compute(&ident_req(r, None)).unwrap();
 
-    // Toggling rust_navigation changes ONLY code_key.
+    // Rust navigation has no inputs in this Python-only scope.
     let mut no_nav = ident_req(r, None);
     no_nav.rust_navigation = Some(false);
     let no_nav_res = compute(&no_nav).unwrap();
     assert_eq!(base.evidence_key, no_nav_res.evidence_key);
     assert_eq!(base.decision_key, no_nav_res.decision_key);
-    assert_ne!(base.code_key, no_nav_res.code_key);
+    assert_eq!(base.code_key, no_nav_res.code_key);
 
     // Switching verification -> discovery isolates keys.
     let mut disc = ident_req(r, None);

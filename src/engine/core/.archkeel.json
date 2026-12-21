@@ -86,10 +86,9 @@
       "constants": ["MIGRATION_HINT", "RUST_NAVIGATION_WORKER"],
       "through": [
         "public.check",
-        "public.compiler_evidence_key",
+        "public.scope_toolchain_identity",
         "public.definition_body_digests",
         "public.prepare_rustc_facts",
-        "public.rust_navigation_available",
         "public.rust_navigation_worker",
         "public.snapshot_digests",
         "public.steps",
@@ -107,8 +106,12 @@
           "members": ["monotonic", "now", "elapsed"]
         },
         {
+          "type": "ToolchainIdentity",
+          "members": ["code", "compiler"]
+        },
+        {
           "type": "SourceInventory",
-          "members": ["canonical_root", "git_head", "dirty", "digest", "file_count", "entries", "cargo_lock_digests"]
+          "members": ["canonical_root", "git_head", "dirty", "digest", "file_count", "entries"]
         }
       ]
     },

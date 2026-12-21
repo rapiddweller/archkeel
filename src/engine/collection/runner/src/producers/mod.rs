@@ -35,6 +35,57 @@ use interface::{DetectedProject, DetectionInput};
 use interface::{Files, Producer, Registration};
 pub(crate) use interface::{Scan, ScannedFile};
 
+pub(crate) use rust::rust_navigation_available;
+
+/// Optional tool inputs for the Code and decision layers.
+#[derive(Default)]
+pub struct ToolchainIdentity {
+    /// Digest of navigation inputs for this scope.
+    pub code: Option<String>,
+    /// Digest of authorized compiler inputs for this scope.
+    pub compiler: Option<String>,
+}
+
+pub(crate) struct Scope<'a> {
+    pub inventory: &'a mut crate::SourceInventory,
+    pub navigation: Option<bool>,
+    pub identity: ToolchainIdentity,
+}
+
+/// Finalize file evidence and collect tool inputs once per selected producer.
+pub fn scope_toolchain_identity<'a>(
+    parts: impl Iterator<Item = &'a crate::PartPolicy>,
+    inventory: &mut crate::SourceInventory,
+    navigation: Option<bool>,
+) -> Result<ToolchainIdentity, Refusal> {
+    let mut scope = Scope {
+        inventory,
+        navigation,
+        identity: ToolchainIdentity::default(),
+    };
+    let mut seen = Vec::new();
+    for part in parts {
+        let profile = Profile::ALL
+            .iter()
+            .copied()
+            .find(|p| p.as_str() == part.profile)
+            .ok_or_else(|| refused("collector", "unknown part profile"))?;
+        if seen.contains(&profile) {
+            continue;
+        }
+        seen.push(profile);
+        match profile {
+            Profile::Python => Python::toolchain(&mut scope),
+            Profile::Rust => Rust::toolchain(&mut scope),
+            Profile::Dart => Dart::toolchain(&mut scope),
+            Profile::Java => Java::toolchain(&mut scope),
+            Profile::Kotlin => Kotlin::toolchain(&mut scope),
+            Profile::TypeScript => TypeScript::toolchain(&mut scope),
+        }?;
+    }
+    Ok(scope.identity)
+}
+
 #[derive(Default)]
 pub(crate) struct Detection {
     rust: <Rust as Producer>::Detection,

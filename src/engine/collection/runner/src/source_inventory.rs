@@ -8,7 +8,6 @@
 mod hash;
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
 
 use archkeel_facts::identity::{inside, sha256_hex};
 use serde::Serialize;
@@ -16,8 +15,8 @@ use serde::Serialize;
 use crate::identity::Identity;
 use crate::refusal::{refused, Refusal};
 use crate::repository;
-use crate::rustc_facts::{self, channel, output_of, FactsTools};
-use crate::{git, rustc_facts_preparation};
+
+use crate::git;
 
 const STORY_EXCLUDE: &str = ".archkeel/stories/*.story.json";
 const DRAFT_PATH: &str = ".archkeel.draft.json";
@@ -32,7 +31,7 @@ pub struct SourceInventory {
     /// Live Git working-tree dirty state.
     pub dirty: bool,
     /// SHA-256 over sorted `(path, state_or_digest)` excluding `.archkeel.json` nodes;
-    /// repositories with `Cargo.toml` also hash `cargo --version`.
+    /// the selected producers finalize this digest with their toolchain inputs.
     pub digest: String,
     /// Number of source entries hashed in `digest`.
     pub file_count: usize,
@@ -108,18 +107,6 @@ pub fn snapshot_digests(
         }
         let tracked = collect_tracked_paths(&listing.stdout, identity.config, extra_paths)?;
         let (lock_paths, manifest_paths) = cargo_sibling_paths(&tracked);
-        let version = (!manifest_paths.is_empty())
-            .then(|| {
-                std::thread::Builder::new()
-                    .spawn_scoped(scope, crate::cargo_metadata::cargo_version)
-            })
-            .transpose()
-            .map_err(|why| {
-                refused(
-                    "collector",
-                    format!("cannot start Cargo version check: {why}"),
-                )
-            })?;
         let all_paths: Vec<String> = tracked.union(&lock_paths).cloned().collect();
         let mut hashed = hash::hash_all_paths(&root, &all_paths)?;
         let mut entries = BTreeMap::new();
@@ -140,17 +127,8 @@ pub fn snapshot_digests(
             .filter_map(|p| hashed.remove(&p).map(|d| (p, d)))
             .collect();
         let file_count = entries.len();
-        let serialized = match version {
-            Some(worker) => {
-                let cargo_ver = worker
-                    .join()
-                    .map_err(|_| refused("collector", "Cargo version check panicked"))?
-                    .unwrap_or_else(|why| format!("cargo --version unavailable: {why}"));
-                serde_json::to_vec(&(&entries, cargo_ver))
-            }
-            None => serde_json::to_vec(&entries),
-        }
-        .map_err(|why| refused("collector", format!("cannot encode inventory: {why}")))?;
+        let serialized = serde_json::to_vec(&entries)
+            .map_err(|why| refused("collector", format!("cannot encode inventory: {why}")))?;
         let digest = sha256_hex(&serialized);
         let dirty = status
             .join()
@@ -167,38 +145,6 @@ pub fn snapshot_digests(
             cargo_manifest_digests,
         })
     })
-}
-
-/// Compute `compiler_evidence_key` (`"none"` when `ARCHKEEL_ALLOW_BUILD != "1"`).
-pub fn compiler_evidence_key(inventory: &SourceInventory) -> String {
-    if !rustc_facts_preparation::build_allowed() {
-        return "none".to_owned();
-    }
-    let driver = rustc_facts::sha256();
-    let channel = rustc_facts::channel().unwrap_or("none");
-    let host = format!("{}-{}", std::env::consts::ARCH, std::env::consts::OS);
-    let payload = serde_json::to_vec(&(
-        driver,
-        channel,
-        &inventory.cargo_lock_digests,
-        &inventory.cargo_manifest_digests,
-        host,
-    ))
-    .unwrap_or_default();
-    sha256_hex(&payload)
-}
-
-/// Return the `rust-src` standard library path when installed for the pinned toolchain.
-pub fn rust_navigation_available() -> Option<String> {
-    let sysroot = output_of(
-        &FactsTools::system(),
-        &["run", channel()?, "rustc", "--print", "sysroot"],
-    )
-    .ok()??;
-    let path = Path::new(sysroot.trim()).join("lib/rustlib/src/rust/library");
-    path.join("std/src/lib.rs")
-        .is_file()
-        .then(|| path.to_string_lossy().into_owned())
 }
 
 /// Compute SHA-256 body digests for single-location definitions within `root`.

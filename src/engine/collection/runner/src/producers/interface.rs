@@ -82,6 +82,9 @@ pub(crate) trait Producer {
         Ok(None)
     }
     fn configure(config: &Config) -> Resolver;
+    fn toolchain(_: &mut super::Scope<'_>) -> Result<(), Refusal> {
+        Ok(())
+    }
     fn version(config: &Config) -> Version {
         if config.exclude_test_sources {
             Version::V18
