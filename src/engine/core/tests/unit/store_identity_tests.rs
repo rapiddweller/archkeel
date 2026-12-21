@@ -402,7 +402,7 @@ fn store_documents_belong_to_the_checked_contract_even_after_an_edit() {
 }
 
 #[test]
-fn code_publication_refuses_a_source_edit_after_base_publication() {
+fn code_publication_refuses_a_source_edit_after_base_publication() -> Result<(), &'static str> {
     use crate::store_publish::{publish_base_from_request, StorePublishOutput};
     use crate::store_publish_context::INPUTS_CHANGED;
     use archkeel_runner::PhaseClock;
@@ -430,7 +430,7 @@ fn code_publication_refuses_a_source_edit_after_base_publication() {
     )
     .unwrap();
     let StorePublishOutput::Published(receipt) = base else {
-        panic!("the initial Base must be available");
+        return Err("the initial Base must be available");
     };
     let pre = super::compute_with_inventory(&ident_req(root, Some(cache.path()))).unwrap();
     let id = &pre.response;
@@ -465,4 +465,5 @@ fn code_publication_refuses_a_source_edit_after_base_publication() {
     let (_, stale_path) =
         super::make_code_plan(cache.path(), &id.repo_hash, &id.evidence_key, &id.code_key);
     assert!(!stale_path.exists());
+    Ok(())
 }
