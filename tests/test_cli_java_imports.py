@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 from corpus_support import commit_tree
 from test_cli_core_only_scan import command
+from test_cli_native_core_scan_work import input_measurement
 
 
 def project(
@@ -53,6 +54,17 @@ def project(
     }
     (root / ".archkeel.json").write_text(json.dumps(contract), encoding="utf-8")
     commit_tree(root)
+
+
+def test_input_measurement_accepts_a_linked_request(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "shop"
+    project(root, "import shop.stock.Stock;")
+    monkeypatch.setenv("RUST_TEST_THREADS", "1")
+    measured = input_measurement(root, tmp_path / "roots.json")
+    assert measured["files"] == measured["inputs"] == 3
+    assert measured["charged"] == sum(path.stat().st_size for path in root.rglob("*.java"))
 
 
 @pytest.mark.parametrize(
