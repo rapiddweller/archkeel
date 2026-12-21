@@ -189,11 +189,8 @@ def test_call_evidence_uses_only_the_owning_store(graph: sqlite3.Connection) -> 
     graph.execute("INSERT INTO code.location VALUES (2,?,1,19,NULL,NULL)", (ref,))
     graph.execute("INSERT INTO code.code_superseded_relation VALUES (?)", (key,))
     graph.execute("INSERT INTO code.code_relation SELECT * FROM relation WHERE id=?", (key,))
-    graph.execute(
-        "INSERT INTO code.code_relation_evidence SELECT * FROM relation_evidence "
-        "WHERE relation_id=?",
-        (key,),
-    )
+    copy_site = "INSERT INTO code.code_relation_evidence SELECT * FROM relation_evidence "
+    graph.execute(copy_site + "WHERE relation_id=?", (key,))
     query = GraphQuery("MATCH (a)-[r:CALLS]->(b) WHERE r.id=$id RETURN r.evidence", {"id": key})
     (row,) = query_graph(graph, query)["items"]
     assert row["r.evidence"] == [{"path": "extra.ts", "line": 19, "reference": ref, "part": "demo"}]
@@ -202,6 +199,11 @@ def test_call_evidence_uses_only_the_owning_store(graph: sqlite3.Connection) -> 
     assert matches[0]["id"] == key and matches[0]["reference"] == ref
     assert read_calls(graph, CallQuery("INTEGER", "extra.ts"))["items"] == [matches[0]]
     assert read_calls(graph, CallQuery("INTEGER", "lib.ts"))["items"] == [matches[1]]
+    graph.execute("UPDATE code.code_relation_evidence SET seq=1")
+    missing = read_calls(graph, CallQuery("INTEGER"))["items"][0]
+    assert missing["id"] == key
+    assert missing["path"] is missing["line"] is missing["reference"] is None
+    assert not read_calls(graph, CallQuery("INTEGER", "extra.ts"))["items"]
 
 
 def test_call_target_survives_without_a_caller(graph: sqlite3.Connection) -> None:
@@ -223,18 +225,14 @@ def test_unknown_test_status_stays_unknown(graph: sqlite3.Connection) -> None:
 
 
 def test_call_budget_needs_one_more_match_to_mark_truncation(graph: sqlite3.Connection) -> None:
-    graph.executemany(
-        "INSERT INTO relation(id,source,kind,body) VALUES (?, 'module:lib', 'call', ?)",
-        ((f"site:{n:04d}", '{"expression":"pending"}') for n in range(1000)),
-    )
+    insert = "INSERT INTO relation(id,source,kind,body) VALUES (?, 'module:lib', 'call', ?)"
+    body = '{"expression":"pending"}'
+    graph.executemany(insert, ((f"site:{n:04d}", body) for n in range(1000)))
     query = CallQuery("pending")
     page = read_calls(graph, query)
     assert len(page["items"]) == 1000 and not page["truncated"]
     assert page["items"][0]["reference"] is None
-    graph.execute(
-        "INSERT INTO relation(id,source,kind,body) VALUES ('site:1000', 'module:lib', 'call', ?)",
-        ('{"expression":"pending"}',),
-    )
+    graph.execute(insert, ("site:1000", body))
     assert read_calls(graph, query) == {"items": page["items"], "truncated": True}
 
 

@@ -6,7 +6,7 @@
 import json
 import sqlite3
 from dataclasses import dataclass
-from typing import Literal, NamedTuple, TypedDict
+from typing import Literal, LiteralString, NamedTuple, TypedDict
 
 from ...exchange.store_schema import RelationResolution
 from ..records.locations import Row
@@ -45,30 +45,43 @@ _RELATION_COLUMNS = (
     "SELECT r.id, r.source AS source_key, CASE WHEN r.kind='call' AND "
     "(r.source='' OR r.source GLOB 'module[:@]*') THEN NULL ELSE r.source END AS source, "
     "r.target, r.kind, r.part, r.resolution, r.fact_id, "
-    "r.edge_id, r.loc_id, r.count, r.evidence_count, r.source_name, r.target_name, r.body "
-)
-ALL_RELATIONS_CTE = (
-    f"all_rel AS ({_RELATION_COLUMNS}"
-    "FROM main.relation r "
-    "WHERE NOT EXISTS (SELECT 1 FROM code.code_superseded_relation s WHERE s.id=r.id) "
-    f"UNION ALL {_RELATION_COLUMNS}"
-    "FROM code.code_relation r)"
+    "r.edge_id, r.loc_id, r.count, r.evidence_count, r.source_name, r.target_name, r.body"
 )
 
+
+def _visible_rows(select: LiteralString, *, key: LiteralString) -> str:
+    # Code supersedes a relation and all its evidence by relation ID.
+    return (
+        select.format(store="main", relation="main.relation")
+        + f" WHERE NOT EXISTS (SELECT 1 FROM code.code_superseded_relation s WHERE s.id={key}) "
+        + "UNION ALL "
+        + select.format(store="code", relation="code.code_relation")
+    )
+
+
+ALL_RELATIONS_CTE = (
+    "all_rel AS (" + _visible_rows(_RELATION_COLUMNS + " FROM {relation} r", key="r.id") + ")"
+)
 ALL_REL_EVIDENCE_CTE = (
     "all_rel_ev AS ("
-    "SELECT re.relation_id, re.seq, re.role, re.part, re.evidence_id, "
-    "sf.path, l.line, l.end_line, l.col, l.ref_id "
-    "FROM main.relation_evidence re "
-    "JOIN main.location l ON l.loc_id=re.loc_id "
-    "JOIN main.source_file sf ON sf.file_id=l.file_id "
-    "WHERE NOT EXISTS (SELECT 1 FROM code.code_superseded_relation s WHERE s.id=re.relation_id) "
-    "UNION ALL "
-    "SELECT re.relation_id, re.seq, re.role, re.part, re.evidence_id, "
-    "sf.path, l.line, l.end_line, l.col, l.ref_id "
-    "FROM code.code_relation_evidence re "
-    "JOIN code.location l ON l.loc_id=re.loc_id "
-    "JOIN code.source_file sf ON sf.file_id=l.file_id)"
+    + _visible_rows(
+        "SELECT re.relation_id, re.seq, re.role, re.part, re.evidence_id, "
+        "sf.path, l.line, l.end_line, l.col, l.ref_id "
+        "FROM {relation}_evidence re "
+        "JOIN {store}.location l ON l.loc_id=re.loc_id "
+        "JOIN {store}.source_file sf ON sf.file_id=l.file_id",
+        key="re.relation_id",
+    )
+    + ")"
+)
+# Join before UNION ALL so SQLite can use each store's (relation_id, seq) key.
+_CALL_SITES = _visible_rows(
+    _RELATION_COLUMNS + ", sf.path, l.ref_id, l.line, l.end_line, l.col "
+    "FROM {relation} r "
+    "LEFT JOIN {relation}_evidence re ON re.relation_id=r.id AND re.seq=0 "
+    "LEFT JOIN {store}.location l ON l.loc_id=re.loc_id "
+    "LEFT JOIN {store}.source_file sf ON sf.file_id=l.file_id",
+    key="r.id",
 )
 
 
@@ -221,17 +234,16 @@ class DefinitionPage(TypedDict):
 
 def read_calls(db: sqlite3.Connection, query: CallQuery) -> CallPage:
     """Select the first evidence site of each indexed call."""
-    # A nullable path condition makes SQLite materialize both stores' evidence.
-    file_filter = "AND fe.path=:file " if query.file is not None else ""
+    # A nullable condition prevents SQLite from using the path index for missing files.
+    file_filter = "AND r.path=:file " if query.file is not None else ""
     rows = db.execute(
-        f"WITH {ALL_RELATIONS_CTE}, {ALL_REL_EVIDENCE_CTE} "
+        f"WITH sites AS ({_CALL_SITES}) "
         "SELECT r.id, json_extract(r.body,'$.expression') AS expression, r.kind, "
         "r.source AS caller, r.target AS callee, r.resolution, "
         "json_extract(r.body,'$.reason') AS reason, "
-        "fe.ref_id AS reference, fe.path, fe.line, fe.end_line, fe.col, r.part FROM all_rel r "
-        "LEFT JOIN all_rel_ev fe ON fe.relation_id=r.id AND fe.seq=0 "
+        "r.ref_id AS reference, r.path, r.line, r.end_line, r.col, r.part FROM sites r "
         "WHERE r.kind='call' AND instr(lower(expression),lower(:text))>0 "
-        f"{file_filter}ORDER BY fe.path, fe.line, r.id LIMIT :limit",
+        f"{file_filter}ORDER BY r.path, r.line, r.id LIMIT :limit",
         {"text": query.text, "file": query.file, "limit": _SEARCH_LIMIT + 1},
     ).fetchall()
     return {
