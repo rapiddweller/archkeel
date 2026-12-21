@@ -12,15 +12,13 @@ use archkeel_store::{LocationRow, SourceFileRow};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
-type PendingLocation = (i64, String, i64, i64, Option<i64>, Option<i64>);
-
-/// Deduplicated source files and `(path, line)` locations for one Base or Code store build.
+/// File and location numbers belong to one Base or Code store build.
 pub(crate) struct LocationIndex {
     file_digests: BTreeMap<String, String>,
     files: BTreeMap<String, i64>,
     file_rows: Vec<SourceFileRow>,
-    locations: BTreeMap<(String, i64), (i64, String)>,
-    location_rows: Vec<PendingLocation>,
+    locations: BTreeMap<String, usize>,
+    location_rows: Vec<LocationRow>,
 }
 
 impl LocationIndex {
@@ -75,22 +73,43 @@ impl LocationIndex {
         end_line: Option<i64>,
         col: Option<i64>,
     ) -> (i64, String) {
-        let key = (path.to_owned(), line);
-        if let Some((loc_id, ref_id)) = self.locations.get(&key).cloned() {
-            let idx_val = loc_id.saturating_sub(1);
-            if let Some(row) = usize::try_from(idx_val)
-                .ok()
-                .and_then(|idx| self.location_rows.get_mut(idx))
-            {
-                row.4 = row.4.or(end_line);
-                row.5 = row.5.or(col);
-            }
-            return (loc_id, ref_id);
+        self.register(location_reference(path, line), path, line, end_line, col)
+    }
+
+    // A definition keeps its line link after a body edit. Relation evidence needs the full span.
+    pub(super) fn register_site(
+        &mut self,
+        path: &str,
+        line: i64,
+        end_line: Option<i64>,
+        col: Option<i64>,
+    ) -> (i64, String) {
+        let position = serde_json::json!([path, line, end_line, col]);
+        let reference = sha256_hex(position.to_string().as_bytes());
+        self.register(reference, path, line, end_line, col)
+    }
+
+    fn register(
+        &mut self,
+        reference: String,
+        path: &str,
+        line: i64,
+        end_line: Option<i64>,
+        col: Option<i64>,
+    ) -> (i64, String) {
+        if let Some(row) = self
+            .locations
+            .get(&reference)
+            .and_then(|i| self.location_rows.get_mut(*i))
+        {
+            row.end_line = row.end_line.or(end_line);
+            row.col = row.col.or(col);
+            return (row.loc_id, reference);
         }
-        let ref_id = location_reference(path, line);
-        let loc_id = self.append_location(ref_id.clone(), path, line, end_line, col);
-        self.locations.insert(key, (loc_id, ref_id.clone()));
-        (loc_id, ref_id)
+        self.locations
+            .insert(reference.clone(), self.location_rows.len());
+        let id = self.append_location(reference.clone(), path, line, end_line, col);
+        (id, reference)
     }
 
     fn append_location(
@@ -103,8 +122,14 @@ impl LocationIndex {
     ) -> i64 {
         let file_id = self.register_file(path, None, None);
         let loc_id = i64::try_from(self.location_rows.len() + 1).unwrap_or(i64::MAX);
-        self.location_rows
-            .push((loc_id, ref_id, file_id, line, end_line, col));
+        self.location_rows.push(LocationRow {
+            loc_id,
+            ref_id,
+            file_id,
+            line,
+            end_line,
+            col,
+        });
         loc_id
     }
 
@@ -130,21 +155,7 @@ impl LocationIndex {
     }
 
     pub(crate) fn into_rows(self) -> (Vec<SourceFileRow>, Vec<LocationRow>) {
-        let locs = self
-            .location_rows
-            .into_iter()
-            .map(
-                |(loc_id, ref_id, file_id, line, end_line, col)| LocationRow {
-                    loc_id,
-                    ref_id,
-                    file_id,
-                    line,
-                    end_line,
-                    col,
-                },
-            )
-            .collect();
-        (self.file_rows, locs)
+        (self.file_rows, self.location_rows)
     }
 }
 
@@ -317,6 +328,35 @@ pub(crate) fn extract_site_coords(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn same_line_sites_keep_their_own_coordinates_in_either_order() {
+        let positions = [
+            (None, Some(4)),
+            (None, Some(9)),
+            (Some(2), Some(4)),
+            (None, None),
+        ];
+        let mut first = LocationIndex::new(BTreeMap::new());
+        let mut second = LocationIndex::new(BTreeMap::new());
+        second.register_file("first.rs", None, None);
+        for (end, col) in positions.into_iter().rev() {
+            second.register_site("app.rs", 1, end, col);
+        }
+        for (end, col) in positions {
+            let site = first.register_site("app.rs", 1, end, col);
+            assert_eq!(first.register_site("app.rs", 1, end, col), site);
+            assert_eq!(second.register_site("app.rs", 1, end, col).1, site.1);
+        }
+        let (_, line) = second.register_location("app.rs", 1, Some(8), Some(3));
+        assert_eq!(line, location_reference("app.rs", 1));
+        let (_, rows) = first.into_rows();
+        assert!(rows.iter().all(|row| row.ref_id != line));
+        assert_eq!(rows.len(), positions.len());
+        for (row, position) in rows.iter().zip(positions) {
+            assert_eq!((row.end_line, row.col), position);
+        }
+    }
 
     #[test]
     fn window_references_preserve_distinct_spans_and_skip_missing_evidence(

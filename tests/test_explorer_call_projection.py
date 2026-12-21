@@ -6,19 +6,49 @@
 import json
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from http.client import HTTPConnection
 from pathlib import Path
 
 import pytest
 from explorer_support import browser
+from mcp_support import python_project
 from schema_oracle import FRAME, validator
 from test_explorer_verdict import SHOP_PART, _plants, _scan
 
+from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.exchange.native_scan import SCAN_PROTOCOL, exchange
+from archkeel.explorer.code.operations import open_code_tools
 from archkeel.explorer.http.server import _ExplorerServer
 from archkeel.explorer.mcp import server as explorer_mcp
 from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.stories.library import read_story, save_story
+
+
+def test_two_calls_on_one_line_keep_distinct_source_references(
+    tmp_path: Path, release_core: Path
+) -> None:
+    root = tmp_path / "repo"
+    logic = python_project(root)
+    line = "    return calculate(), calculate()"
+    logic.write_text(f"def calculate(): return 1\ndef pair():\n{line}\n")
+    with ExitStack() as lease:
+        api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
+        calls = api.code_search("calculate", scope="calls", file="src/app/logic.py")
+        first, second = calls["items"]
+        assert first["reference"] != second["reference"]
+        assert {first["column"], second["column"]} == {
+            line.index("calculate"),
+            line.rindex("calculate"),
+        }
+        for site in (first, second):
+            assert (site["line"], site["end_line"]) == (3, 3)
+            source = api.code_source(calls["snapshot"], site["reference"], start=3, limit=1)
+            assert (source["path"], source["line"], source["lines"]) == (
+                "src/app/logic.py",
+                3,
+                [line],
+            )
 
 
 def _frame(core: Path, root: Path) -> dict:

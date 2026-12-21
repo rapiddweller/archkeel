@@ -205,7 +205,7 @@ fn add_origin_evidence(
             ok = false;
             continue;
         };
-        let (loc_id, ref_id) = index.register_location(&path, line, end_line, col);
+        let (loc_id, ref_id) = index.register_site(&path, line, end_line, col);
         origins.insert(
             (part.map(str::to_owned), ev_id.to_owned()),
             EvidenceSite {
