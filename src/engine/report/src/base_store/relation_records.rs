@@ -9,9 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use archkeel_store::RelationKind;
 use serde_json::{Map, Value};
 
-use super::location_index::{
-    array_objs, extract_site_coords, opt_text, record_key, text_or, LocationIndex,
-};
+use super::location_index::{array_objs, extract_site_coords, opt_text, record_key, text_or};
 use super::metrics::{metric_hint, resolve_module_endpoint, BuiltGraphContext};
 use super::origin_sites::{resolve_origin_sites, EvidenceSite};
 
@@ -330,35 +328,35 @@ pub(crate) fn update_import_targets(
     Ok(())
 }
 
-pub(crate) fn build_evidence_sites(
+pub(super) fn build_evidence_sites(
     row: &Map<String, Value>,
     part: Option<&str>,
     locations: &Map<String, Value>,
     part_ids: Option<&BTreeSet<String>>,
-    index: &mut LocationIndex,
 ) -> (Vec<EvidenceSite>, bool) {
     let mut refs = Vec::new();
-    for ev in array_objs(row.get("evidence")) {
-        if let Some((path, line, end_line, col)) =
-            extract_site_coords(Some(&Value::Object(ev.clone())))
-        {
-            let (loc_id, ref_id) = index.register_site(&path, line, end_line, col);
+    for ev in row
+        .get("evidence")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        if let Some((path, line, end_line, col)) = extract_site_coords(Some(ev)) {
             let ev_part = opt_text(ev.get("part")).or_else(|| part.map(str::to_owned));
             let role = opt_text(ev.get("role"));
             let ev_id = opt_text(ev.get("evidence_id"));
             refs.push(EvidenceSite {
-                loc_id,
-                ref_id,
                 path,
                 line,
+                end_line,
+                col,
                 role,
                 part: ev_part,
                 evidence_id: ev_id,
             });
         }
     }
-    let parts_opt = part_ids.map(|s| s.iter().cloned().collect());
-    resolve_origin_sites(row, refs, locations, parts_opt.as_ref(), index)
+    resolve_origin_sites(row, refs, locations, part_ids)
 }
 
 pub(crate) fn resolve_display_names(
@@ -389,7 +387,36 @@ pub(crate) fn resolve_display_names(
 mod tests {
     use super::*;
     use crate::base_store::graph_rows::build_elements;
+    use crate::base_store::location_index::LocationIndex;
     use serde_json::json;
+
+    #[test]
+    fn line_previews_keep_both_original_sites_and_report_a_missing_origin() {
+        let row = json!({
+            "evidence": [
+                {"path": "m.rs", "line": 4, "evidence_id": "one"},
+                {"path": "m.rs", "line": 4, "evidence_id": "two"}
+            ],
+            "origin_facts_complete": true,
+            "origin_facts": [{"id": "fact", "evidence_ids": ["one", "two", "missing"]}]
+        });
+        let locations = json!({
+            "one": {"path": "m.rs", "line": 4, "column": 3},
+            "two": {"path": "m.rs", "line": 4, "column": 9}
+        });
+        let (sites, incomplete) = build_evidence_sites(
+            row.as_object().unwrap(),
+            None,
+            locations.as_object().unwrap(),
+            None,
+        );
+        assert!(incomplete);
+        let pairs: Vec<_> = sites
+            .iter()
+            .map(|s| (s.evidence_id.as_deref(), s.col))
+            .collect();
+        assert_eq!(pairs, [(Some("one"), Some(3)), (Some("two"), Some(9))]);
+    }
 
     #[test]
     fn missing_declaration_does_not_create_a_source_site() {
