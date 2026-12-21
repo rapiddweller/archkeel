@@ -188,6 +188,8 @@ class _Call(TypedDict):
     reference: str | None
     path: str | None
     line: int | None
+    end_line: int | None
+    column: int | None
     part: str | None
 
 
@@ -226,7 +228,7 @@ def read_calls(db: sqlite3.Connection, query: CallQuery) -> CallPage:
         "SELECT r.id, json_extract(r.body,'$.expression') AS expression, r.kind, "
         "r.source AS caller, r.target AS callee, r.resolution, "
         "json_extract(r.body,'$.reason') AS reason, "
-        "fe.ref_id AS reference, fe.path, fe.line, r.part FROM all_rel r "
+        "fe.ref_id AS reference, fe.path, fe.line, fe.end_line, fe.col, r.part FROM all_rel r "
         "LEFT JOIN all_rel_ev fe ON fe.relation_id=r.id AND fe.seq=0 "
         "WHERE r.kind='call' AND instr(lower(expression),lower(:text))>0 "
         f"{file_filter}ORDER BY fe.path, fe.line, r.id LIMIT :limit",
@@ -245,6 +247,8 @@ def read_calls(db: sqlite3.Connection, query: CallQuery) -> CallPage:
                 reference=reference,
                 path=path,
                 line=line,
+                end_line=end_line,
+                column=column,
                 part=part,
             )
             for (
@@ -258,6 +262,8 @@ def read_calls(db: sqlite3.Connection, query: CallQuery) -> CallPage:
                 reference,
                 path,
                 line,
+                end_line,
+                column,
                 part,
             ) in rows[:_SEARCH_LIMIT]
         ],

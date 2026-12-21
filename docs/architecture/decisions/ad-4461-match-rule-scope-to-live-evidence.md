@@ -23,6 +23,11 @@ needs its coverage, but a new scan must establish its own coverage.
   section have different meanings. Model derives relations. A joined profile
   needs coverage from every part. Eval owns the rule scope and the verdict.
   Core uses the same scope test at admission.
+- Report indexes relation evidence by file, line, end line and column.
+  The first call on a line could change a second call's location.
+  Each store keeps its own local numbers. Symbols and review links
+  retain their line keys, even when a function body changes length.
+  Window evidence retains its own IDs.
 - Base and Code use the same Python test selection for plain definitions.
   Code reuses these rows and adds marker evidence. Independent selection
   made the reported count disagree with the searchable tests in HTTPX.

@@ -629,6 +629,9 @@ Parameter sets and runtime registration can change the number of test cases.
 Use `scope="calls"` to inspect written expressions, their locations and
 unresolved reasons. A text match does not prove a call target. Use the
 `caller` definition ID with `call_paths` to trace the enclosing code.
+Call rows include `column` and `end_line` when the collector supplies
+them. Two calls on one line can have different source references. Use
+the site ID to distinguish calls that start at the same position.
 Use `code_source` with `start` and `limit` to read another range in the same file.
 For a comparison, check `code_source_available` first. Only the live side
 can supply excerpts. Temporary comparison sources expire after the scan.

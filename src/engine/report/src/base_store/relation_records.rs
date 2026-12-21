@@ -346,7 +346,7 @@ pub(crate) fn build_evidence_sites(
         if let Some((path, line, end_line, col)) =
             extract_site_coords(Some(&Value::Object(ev.clone())))
         {
-            let (loc_id, ref_id) = index.register_location(&path, line, end_line, col);
+            let (loc_id, ref_id) = index.register_site(&path, line, end_line, col);
             let ev_part = opt_text(ev.get("part")).or_else(|| part.map(str::to_owned));
             let role = opt_text(ev.get("role"));
             let ev_id = opt_text(ev.get("evidence_id"));
