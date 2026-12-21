@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 //! Python reports navigation coverage and binds ordered source bytes.
-use super::interface::{DetectedProject, DetectionInput, ProjectFiles};
+use super::interface::{CodeIndex, DetectedProject, DetectionInput, ProjectFiles};
 use super::interface::{Files, Producer, Scan, ScannedFile};
 use super::project_files::{dir_or_dot, join_rel, IGNORED_DIRS};
 use crate::config::Config;
@@ -188,7 +188,7 @@ impl Producer for Python {
         archkeel_python_collector::is_test_source(file)
     }
 
-    fn code_index(resolver: &mut Resolver, _: Vec<String>) {
+    fn code_index(resolver: &mut Resolver, _: Vec<String>, _: CodeIndex) {
         if let Resolver::Python(settings) = resolver {
             settings.code_index = true;
         }

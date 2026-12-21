@@ -76,10 +76,10 @@ pub(crate) struct ScanRequest {
 }
 
 impl ScanRequest {
-    /// A Rust code index of Studio, MCP and Discovery navigates with rust-analyzer by default. A
-    /// verification scan does not: no rule reads navigation evidence (AD-4412, AD-4406).
-    pub(crate) fn navigates_rust(&self) -> bool {
-        self.code_index && self.rust_navigation != Some(false)
+    pub(crate) fn index_options(&self) -> archkeel_runner::CodeIndex {
+        archkeel_runner::CodeIndex {
+            navigation: self.rust_navigation,
+        }
     }
 
     /// Effective configuration path string, defaulting to `archkeel.toml` when omitted or empty.

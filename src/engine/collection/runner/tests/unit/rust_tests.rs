@@ -415,7 +415,14 @@ fn disabled_code_index_does_not_report_an_unrequested_compiler_run_as_failed() {
     let mut prepared =
         LanguagePrepared::prepare(&identity(root.to_str().unwrap()), Some(1 << 26), None, true)
             .unwrap();
-    prepared.include_tests("").unwrap();
+    prepared
+        .include_tests(
+            "",
+            crate::CodeIndex {
+                navigation: Some(false),
+            },
+        )
+        .unwrap();
     let scanned = prepared.collect_code(None).unwrap();
     let facts = scanned.reply.facts();
     let written = facts.written_sites.as_ref().unwrap();

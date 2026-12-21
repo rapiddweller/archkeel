@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 //! Rust prepares Cargo inputs and checks claims against scan settings.
-use super::interface::{DetectedProject, DetectionInput, ProjectFiles};
+use super::interface::{CodeIndex, DetectedProject, DetectionInput, ProjectFiles};
 use super::interface::{Producer, Scan, ScannedFile};
 use super::project_files::{dir_or_dot, fallback_namespace, sanitize_identifier};
 use crate::cargo_metadata::CargoMetadata;
@@ -25,7 +25,6 @@ use std::collections::BTreeSet;
 pub(super) type Planning = RustPlan;
 
 mod toolchain;
-pub(crate) use toolchain::rust_navigation_available;
 
 pub(crate) struct Rust;
 
@@ -173,9 +172,15 @@ impl Producer for Rust {
         Ok(())
     }
 
-    fn code_index(resolver: &mut Resolver, _: Vec<String>) {
+    fn code_index(resolver: &mut Resolver, _: Vec<String>, index: CodeIndex) {
         if let Resolver::Rust(settings) = resolver {
             settings.code_index = true;
+            settings.analyzer = toolchain::navigation_enabled(index).then(|| {
+                archkeel_facts::request::RustAnalyzer {
+                    library: toolchain::rust_navigation_available(),
+                    worker: Some(crate::rust_navigation::worker_command()),
+                }
+            });
         }
     }
 }

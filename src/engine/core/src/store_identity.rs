@@ -197,7 +197,9 @@ pub(crate) fn compute_with_inventory(
     let tools = scope_toolchain_identity(
         collection_policy.parts.iter().map(|part| &part.policy),
         &mut inventory,
-        request.rust_navigation,
+        archkeel_runner::CodeIndex {
+            navigation: request.rust_navigation,
+        },
     )
     .map_err(Error::Refused)?;
     let build_id = build_digest();

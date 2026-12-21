@@ -3,11 +3,15 @@
 // SPDX-License-Identifier: MIT
 
 //! Rust tool inputs for the selected scope.
-use crate::producers::interface::{Contribution, Scope, ToolchainIdentity};
+use crate::producers::interface::{CodeIndex, Contribution, Scope, ToolchainIdentity};
 use crate::refusal::{refused, Refusal};
 use crate::rustc_facts::{self, channel, output_of, FactsTools};
 use archkeel_facts::identity::sha256_hex;
 use std::path::Path;
+
+pub(super) fn navigation_enabled(index: CodeIndex) -> bool {
+    index.navigation != Some(false)
+}
 
 fn digest(value: &impl serde::Serialize) -> Result<String, Refusal> {
     serde_json::to_vec(value)
@@ -21,7 +25,7 @@ pub(super) fn contribute(scope: &Scope<'_>) -> Result<Contribution, Refusal> {
         crate::cargo_metadata::cargo_version()
             .unwrap_or_else(|why| format!("cargo --version unavailable: {why}"))
     });
-    let enabled = scope.navigation != Some(false);
+    let enabled = navigation_enabled(scope.index);
     let library = enabled.then(rust_navigation_available).flatten();
     let code = Some(digest(&(enabled, library, &inventory.cargo_lock_digests))?);
     let compiler = if crate::rustc_facts_preparation::build_allowed() {
@@ -42,7 +46,7 @@ pub(super) fn contribute(scope: &Scope<'_>) -> Result<Contribution, Refusal> {
 }
 
 /// Return the `rust-src` standard library path when installed for the pinned toolchain.
-pub(crate) fn rust_navigation_available() -> Option<String> {
+pub(super) fn rust_navigation_available() -> Option<String> {
     let sysroot = output_of(
         &FactsTools::system(),
         &["run", channel()?, "rustc", "--print", "sysroot"],

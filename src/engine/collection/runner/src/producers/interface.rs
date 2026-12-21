@@ -13,6 +13,13 @@ use archkeel_facts::envelope::{Facts, Reply};
 use archkeel_facts::protocol::Version;
 use archkeel_facts::request::{Request, Resolver};
 
+/// Preferences for a requested Code index. Each producer applies its own default.
+#[derive(Clone, Copy)]
+pub struct CodeIndex {
+    /// An omitted preference keeps the producer default.
+    pub navigation: Option<bool>,
+}
+
 /// Optional tool inputs for the Code and decision layers.
 #[derive(Default)]
 pub struct ToolchainIdentity {
@@ -24,7 +31,7 @@ pub struct ToolchainIdentity {
 
 pub(crate) struct Scope<'a> {
     pub inventory: &'a crate::source_inventory::SourceInventory,
-    pub navigation: Option<bool>,
+    pub index: CodeIndex,
 }
 
 pub(crate) struct Contribution {
@@ -117,7 +124,7 @@ pub(crate) trait Producer {
     fn is_test(_: &str) -> bool {
         false
     }
-    fn code_index(_: &mut Resolver, _: Vec<String>) {}
+    fn code_index(_: &mut Resolver, _: Vec<String>, _: CodeIndex) {}
 }
 
 pub(crate) struct Permissions {

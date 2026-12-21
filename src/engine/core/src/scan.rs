@@ -193,10 +193,10 @@ fn discover(
     clock: Option<&PhaseClock>,
     store_timings: bool,
 ) -> Result<Answered, crate::refusal::Error> {
-    let mut prepared = archkeel_runner::LanguagePrepared::prepare_discovery(
+    let prepared = archkeel_runner::LanguagePrepared::prepare_discovery(
         identity,
         request.is_config_optional(),
-        request.code_index,
+        request.code_index.then(|| request.index_options()),
         clock,
     )
     .map_err(|error| {
@@ -206,9 +206,6 @@ fn discover(
         };
         crate::refusal::Error::Refused(refusal)
     })?;
-    if request.navigates_rust() {
-        prepared.navigate_rust();
-    }
     #[cfg(test)]
     COLLECTION_STARTS.with(|count| count.set(count.get() + 1));
     let result = prepared

@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 //! TypeScript selects the collection mode from the manifest and requested inventory.
-use super::interface::{DetectedProject, DetectionInput, ProjectFiles};
+use super::interface::{CodeIndex, DetectedProject, DetectionInput, ProjectFiles};
 use super::interface::{Producer, Scan, ScannedFile};
 use super::project_files::{dir_or_dot, fallback_namespace, join_rel, sanitize_identifier};
 use crate::config::Config;
@@ -158,7 +158,7 @@ impl Producer for TypeScript {
         archkeel_typescript_collector::is_test_source(file)
     }
 
-    fn code_index(resolver: &mut Resolver, sources: Vec<String>) {
+    fn code_index(resolver: &mut Resolver, sources: Vec<String>, _: CodeIndex) {
         if let Resolver::TypeScript(settings) = resolver {
             settings.test_sources = Some(sources);
         }
