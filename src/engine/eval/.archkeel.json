@@ -63,6 +63,10 @@
         {
           "name": "rule_window_kinds",
           "binding": "native.archkeel_eval:rule_window_kinds"
+        },
+        {
+          "name": "reads_direct_module_imports",
+          "binding": "native.archkeel_eval:reads_direct_module_imports"
         }
       ]
     },

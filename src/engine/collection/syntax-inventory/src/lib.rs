@@ -5,6 +5,7 @@
 //! Publish file-backed declarations for explicit syntax profiles. A file module
 //! describes the path under its root. It does not assert a JVM package or export.
 mod declaration;
+mod imports;
 mod symbols;
 
 pub use declaration::Declaration;
@@ -14,9 +15,10 @@ use archkeel_facts::envelope::{
     CollectorFailure, Input, LimitSupport, Profile, ProfileLimits, Provenance, Reply, Role,
     SectionName, Validation,
 };
+use archkeel_facts::language::ImportEvidence;
 use archkeel_facts::protocol::reply_version;
 use archkeel_facts::request::{JavaRequest, KotlinRequest, Request, Scope};
-use archkeel_facts::{GapFact, SymbolFact};
+use archkeel_facts::{GapFact, ImportFact, SymbolFact};
 use archkeel_source::SourceTree;
 use archkeel_wire::stream::{Head, SectionSink, Tail};
 use std::path::Path;
@@ -77,7 +79,17 @@ fn collect<R>(
         )));
     }
     tree.measure_files(&mut inventory.files);
-    let sections = [SectionName::Symbols, SectionName::Unknowns];
+    let direct = profile.language().imports() == ImportEvidence::DirectModules;
+    let mut sections = vec![SectionName::Symbols];
+    if direct {
+        sections.push(SectionName::Imports);
+    } else if !inventory.imports.is_empty() {
+        return Err("unexpected import evidence for this syntax profile"
+            .to_owned()
+            .into());
+    }
+    sections.push(SectionName::Unknowns);
+    let (imports, targets) = inventory.imports.finish(&mut inventory.gaps);
     let tail = Tail {
         measures: None,
         selected_files: inputs.iter().map(|i| i.path.clone()).collect(),
@@ -103,7 +115,7 @@ fn collect<R>(
         inputs,
         source_digest: None,
         files: inventory.files,
-        imports: vec![],
+        imports: targets,
         validation: Validation {
             registered: vec![Registered::of(&sections, &[])],
             interface: InterfaceNeed::Nothing,
@@ -112,6 +124,9 @@ fn collect<R>(
     };
     let mut reply = archkeel_wire::typed::assemble(reply_version(version), head, |writer| {
         writer.write_typed_section::<SymbolFact>(|out| out.write_all(&inventory.symbols))?;
+        if direct {
+            writer.write_typed_section::<ImportFact>(|out| out.write_all(&imports))?;
+        }
         writer.write_typed_section::<GapFact>(|out| out.write_all(&tail.gaps))?;
         Ok(tail)
     })?;
@@ -120,10 +135,13 @@ fn collect<R>(
         interface_boundary: LimitSupport::Unsupported,
         publication_surface: LimitSupport::Unsupported,
     });
-    reply.facts.scope_premise = Some(
+    reply.facts.scope_premise = Some(if direct {
+        "File modules and direct written imports only. No type, visibility or call resolution."
+            .into()
+    } else {
         "File-based syntax inventory only. Imports, visibility and call targets are not resolved."
-            .into(),
-    );
+            .into()
+    });
     Ok(reply)
 }
 

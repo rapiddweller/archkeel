@@ -14,7 +14,7 @@ use archkeel_contract::{
     declaration_forms, head_of, kind_of, rule_forms, Contract, DeclarationForm, EntityKind,
     RelationshipKind, Rule, RuleForm, RuleKind, Target,
 };
-use archkeel_eval::{rule_window_kinds, WindowKind};
+use archkeel_eval::{reads_direct_module_imports, rule_window_kinds, WindowKind};
 use archkeel_facts::language::{ImportEvidence, Language};
 use archkeel_facts::profile_traits::Layout;
 use archkeel_model::WindowDiagnosis;
@@ -33,6 +33,8 @@ pub(crate) enum RuleSupport {
     Refused,
     /// The rule supports only a module target.
     WithoutTargetSymbol,
+    /// Only a direct dependency between file modules can be decided.
+    DirectModuleImportsOnly,
     /// The rule needs the compiler inventory.
     CompilerFactsRequired,
 }
@@ -47,11 +49,12 @@ impl RuleSupport {
     }
 
     /// The values used in the public rule catalogue.
-    pub(crate) const ALL: [Self; 4] = [
+    pub(crate) const ALL: [Self; 5] = [
         Self::Decided,
         Self::Refused,
         Self::WithoutTargetSymbol,
         Self::CompilerFactsRequired,
+        Self::DirectModuleImportsOnly,
     ];
 }
 
@@ -59,7 +62,7 @@ impl RuleSupport {
 #[derive(Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum ContractLimit {
-    /// Syntax evidence supports inventories and independent file limits only.
+    /// File syntax cannot verify UML declarations.
     SyntaxOnly,
     /// Component ports can only name modules.
     SymbolPortsRefused,
@@ -81,6 +84,7 @@ impl Capability {
             RuleKind::ForbiddenConstruct => RuleSupport::when(language.construct_defaults()),
             RuleKind::ForbiddenDependency => match language.imports() {
                 ImportEvidence::None => Refused,
+                ImportEvidence::DirectModules => RuleSupport::DirectModuleImportsOnly,
                 ImportEvidence::Modules => WithoutTargetSymbol,
                 ImportEvidence::Symbols => Decided,
                 ImportEvidence::CompilerSites => CompilerFactsRequired,
@@ -94,7 +98,7 @@ impl Capability {
             | RuleKind::NoComponentCycles
             | RuleKind::ExternalDependencyScope
             | RuleKind::CompleteExternalScope => match language.imports() {
-                ImportEvidence::None => Refused,
+                ImportEvidence::None | ImportEvidence::DirectModules => Refused,
                 ImportEvidence::Modules | ImportEvidence::Symbols => Decided,
                 ImportEvidence::CompilerSites => CompilerFactsRequired,
             },
@@ -105,7 +109,7 @@ impl Capability {
     fn contract_limits(language: Language) -> &'static [ContractLimit] {
         use ContractLimit::{SymbolPortsRefused, SymbolUmlRefused, UmlImportsRequireCompilerFacts};
         match language.imports() {
-            ImportEvidence::None => &[ContractLimit::SyntaxOnly],
+            ImportEvidence::None | ImportEvidence::DirectModules => &[ContractLimit::SyntaxOnly],
             ImportEvidence::Modules if !language.public_symbols() => {
                 &[SymbolPortsRefused, SymbolUmlRefused]
             }
@@ -143,6 +147,9 @@ impl Capability {
         {
             match Self::rule_support(profile, kind_of(rule)) {
                 RuleSupport::Refused => unsupported.push(rule_label(rule)),
+                RuleSupport::DirectModuleImportsOnly if !reads_direct_module_imports(rule) => {
+                    unsupported.push(format!("{} (direct module imports only)", rule_label(rule)));
+                }
                 RuleSupport::WithoutTargetSymbol if matches!(rule, Rule::ForbiddenDependency(r) if r.target_symbol().is_some()) =>
                 {
                     unsupported.push(rule_label(rule));
@@ -308,7 +315,7 @@ pub(crate) struct BuiltIn {
 pub(crate) struct Catalog {
     pub(crate) version: u8,
     pub(crate) languages: Vec<&'static str>,
-    pub(crate) statuses: [RuleSupport; 4],
+    pub(crate) statuses: [RuleSupport; 5],
     pub(crate) contract_limits: BTreeMap<&'static str, &'static [ContractLimit]>,
     pub(crate) rules: Vec<RuleEntry>,
     pub(crate) built_in: [BuiltIn; 2],

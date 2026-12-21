@@ -15,6 +15,8 @@ pub enum Layout {
     /// The collector proves the import closure of the project, and the directory of a package
     /// is the parent directory of a file of a direct module (the parent rule).
     ProjectFiles,
+    /// The linked scan inventoried direct imports under its file roots, without closure.
+    DirectImports,
     /// The reference engine maps the files of the profile by another rule, or proves no closure.
     Other,
 }
@@ -40,7 +42,7 @@ pub enum TargetMarks {
     ByModule,
 }
 
-/// Fixed analysis capabilities of the profile of a validated reply.
+/// Analysis capabilities of a validated reply.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AnalysisCapabilities {
     /// The layout of modules under the scan roots.
@@ -83,9 +85,23 @@ pub struct AnalysisCapabilities {
 }
 
 impl crate::envelope::Facts {
-    /// Project the fixed capabilities. Producer trust and reply validation are separate checks.
+    /// Only a linked inventory with both sections can establish empty direct import evidence.
     pub fn analysis_capabilities(&self) -> AnalysisCapabilities {
-        self.profile.analysis_capabilities()
+        let mut analysis = self.profile.analysis_capabilities();
+        if analysis.language.imports() == ImportEvidence::DirectModules
+            && self.profile_limits.is_some()
+            && self
+                .sections
+                .iter()
+                .any(|s| matches!(s, crate::Section::Imports(_)))
+            && self
+                .sections
+                .iter()
+                .any(|s| matches!(s, crate::Section::Unknowns(_)))
+        {
+            analysis.layout = Layout::DirectImports;
+        }
+        analysis
     }
 }
 

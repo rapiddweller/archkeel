@@ -9,6 +9,12 @@ use std::ops::Range;
 /// UTF-8 byte ranges of the written names in a single source file.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Declaration {
+    /// Canonical written name to compare with the file module.
+    ModuleName(String),
+    /// A written direct import of one module.
+    Import(Range<usize>),
+    /// A directive whose target the grammar cannot supply.
+    ImportGap(Range<usize>),
     /// A top-level class.
     Class(Range<usize>),
     /// A method directly inside a supported class.

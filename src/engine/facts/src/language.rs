@@ -9,6 +9,8 @@
 pub enum ImportEvidence {
     /// No import inventory.
     None,
+    /// Direct written imports of local file modules, without a closure claim.
+    DirectModules,
     /// Dependencies between modules, without the imported names.
     Modules,
     /// Dependencies with imported names.
@@ -51,7 +53,8 @@ impl Language {
             Self::Python => ImportEvidence::Symbols,
             Self::Dart | Self::TypeScript => ImportEvidence::Modules,
             Self::Rust => ImportEvidence::CompilerSites,
-            Self::Java | Self::Kotlin => ImportEvidence::None,
+            Self::Java => ImportEvidence::DirectModules,
+            Self::Kotlin => ImportEvidence::None,
         }
     }
 

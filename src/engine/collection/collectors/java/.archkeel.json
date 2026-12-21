@@ -19,11 +19,11 @@
     },
     {
       "component": "native-syntax-inventory",
-      "rationale": "Supply Java declaration spans and gaps for the selected files (AD-4453).",
+      "rationale": "Supply Java declaration names, direct imports and gaps from the existing parser.",
       "decided_by": "agent",
       "through": ["public.java"],
       "uses": [
-        {"type": "Declaration", "members": ["Class", "Method", "Gap"]}
+        {"type": "Declaration", "members": ["Class", "Method", "Gap", "ModuleName", "Import", "ImportGap"]}
       ]
     }
   ],

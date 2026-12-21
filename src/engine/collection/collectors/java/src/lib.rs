@@ -181,7 +181,15 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
     let mut result = Vec::new();
     if syntax.has_errors {
         result.push(Item::Gap(0..0));
+        result.push(Item::ImportGap(0..0));
     }
+    // Java processes Unicode escapes before it recognizes comments and imports.
+    // An escape can change later syntax, but cannot hide an earlier intact import.
+    let first_escape = source.find(r"\u");
+    if let Some(start) = first_escape {
+        result.push(Item::ImportGap(start..start + 2));
+    }
+    let mut package = None;
     // A nested type or anonymous class must not contribute methods to the enclosing class.
     let mut scopes: Vec<(usize, Option<Range<usize>>)> = Vec::new();
     for site in syntax.sites {
@@ -193,6 +201,21 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
         }
         let name = site.name;
         let end = site.extent.end;
+        let intact = first_escape.is_none_or(|offset| name.end <= offset);
+        if scopes.is_empty()
+            && intact
+            && matches!(
+                site.kind,
+                Kind::Class | Kind::Interface | Kind::Record | Kind::Enum | Kind::Annotation
+            )
+        {
+            if let Some(prefix) = package {
+                result.push(Item::ModuleName(format!(
+                    "{prefix}.{}",
+                    &source[name.clone()]
+                )));
+            }
+        }
         match site.kind {
             Kind::Class if scopes.is_empty() => {
                 scopes.push((end, Some(name.clone())));
@@ -218,7 +241,13 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
                 scopes.push((end, None));
             }
             Kind::ConstructorCall => scopes.push((end, None)),
-            Kind::Import { .. } | Kind::Package | Kind::Module | Kind::Call => {}
+            Kind::Package if intact => package = Some(&source[name]),
+            Kind::Import {
+                is_static: false,
+                wildcard: false,
+            } if first_escape.is_none_or(|offset| end <= offset) => result.push(Item::Import(name)),
+            Kind::Import { .. } | Kind::Module => result.push(Item::ImportGap(name)),
+            Kind::Package | Kind::Call => {}
         }
     }
     Ok(result)

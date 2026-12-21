@@ -4866,7 +4866,7 @@
       "kind": "enumeration",
       "name": "Layout",
       "binding": "native.archkeel_facts.profile_traits:Layout",
-      "values": ["ProjectFiles", "Other"]
+      "values": ["ProjectFiles", "DirectImports", "Other"]
     },
     {
       "kind": "record",
@@ -7625,7 +7625,7 @@
       "kind": "enumeration",
       "name": "ImportEvidence",
       "binding": "native.archkeel_facts.language:ImportEvidence",
-      "values": ["None", "Modules", "Symbols", "CompilerSites"]
+      "values": ["None", "DirectModules", "Modules", "Symbols", "CompilerSites"]
     }
   ],
   "constants": [

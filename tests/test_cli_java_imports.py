@@ -1,0 +1,167 @@
+# Archkeel
+# Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+# SPDX-License-Identifier: MIT
+"""Decide direct written imports with a linked parser and no Java build."""
+
+import json
+from pathlib import Path
+
+import pytest
+from corpus_support import commit_tree
+from test_cli_core_only_scan import command
+
+
+def project(
+    root: Path,
+    directive: str,
+    *,
+    language: str = "java",
+    stock_source: str = "package shop.stock;\npublic class Stock {}",
+    catalog_source: str = "package shop.api; public class Catalog {}",
+    **options: object,
+) -> None:
+    for folder, name, text in (
+        ("orders", "Order", f"package shop.orders;\n{directive}\nclass Order {{}}"),
+        ("stock", "Stock", stock_source),
+        ("api", "Catalog", catalog_source),
+    ):
+        src = root / "src" / folder
+        src.mkdir(parents=True)
+        extension = "kt" if language == "kotlin" else "java"
+        (src / f"{name}.{extension}").write_text(text, encoding="utf-8")
+    (root / "archkeel.toml").write_text(
+        f'[scan]\nlanguage = "{language}"\nroots = ["src"]\nnamespace = "shop"\n', encoding="utf-8"
+    )
+    rule = {
+        "id": "BOUNDARY",
+        "kind": "forbidden_dependency",
+        "source": "shop.orders",
+        "target": "shop.stock",
+        "include_type_checking": True,
+        "decided_by": "architect",
+        "rationale": "Order code must import the public catalogue.",
+        "provenance": ["archkeel.toml"],
+        **options,
+    }
+    contract = {
+        "schema": "archkeel-contract-6",
+        "id": "shop",
+        "decided_by": "architect",
+        "responsibilities": ["Process orders."],
+        "modules": ["shop.orders.Order", "shop.stock.Stock", "shop.api.Catalog"],
+        "rules": [rule],
+    }
+    (root / ".archkeel.json").write_text(json.dumps(contract), encoding="utf-8")
+    commit_tree(root)
+
+
+@pytest.mark.parametrize(
+    ("directive", "expected"),
+    [
+        ("import shop.stock.Stock;", "FAIL"),
+        ("import shop.stock.Stock;\nclass Broken { void f( }", "FAIL"),
+        ("import shop.stock.Stock;\nimport java.util.List;", "FAIL"),
+        ("import shop.api.Catalog;", "PASS"),
+        ("", "PASS"),
+        ("// import shop.stock.Stock;", "PASS"),
+        ("import shop.stock.*;", "UNKNOWN"),
+        ("import static shop.stock.Stock.value;", "UNKNOWN"),
+        ("import shop.stock.Missing;", "UNKNOWN"),
+        ("import java.util.List;", "UNKNOWN"),
+        (r"// \u000a import shop.stock.Stock;", "UNKNOWN"),
+        ("import shop.stock.;", "UNKNOWN"),
+    ],
+)
+def test_direct_imports(release_core: Path, tmp_path: Path, directive: str, expected: str) -> None:
+    project(tmp_path, directive)
+    result = json.loads(command(release_core, tmp_path, "--json").stdout)
+    assert "frame" in result, result
+    frame = result["frame"]
+    assert frame["rules"]["BOUNDARY"][1] == expected, frame["rules"]
+    if expected == "UNKNOWN":
+        assert any(
+            site["path"] == "src/orders/Order.java"
+            for gap in frame["verification"]["gaps"]
+            for site in gap["locations"]
+        )
+    if expected == "FAIL":
+        sites = [
+            frame["locations"][site]
+            for detail in frame["details"]["BOUNDARY"]
+            for site in detail["evidence"]
+        ]
+        assert [(site["path"], site["line"]) for site in sites] == [("src/orders/Order.java", 2)]
+
+
+def test_a_matching_path_alone_cannot_prove_the_target(release_core: Path, tmp_path: Path) -> None:
+    project(
+        tmp_path, "import shop.stock.Stock;", stock_source="package other; public class Stock {}"
+    )
+    frame = json.loads(command(release_core, tmp_path, "--json").stdout)["frame"]
+    assert frame["rules"]["BOUNDARY"][1] == "UNKNOWN"
+
+
+@pytest.mark.parametrize(
+    "option", [{"target_symbol": "value"}, {"indirect": True}, {"target_kind": "import_namespace"}]
+)
+def test_unsupported_selectors_are_refused(
+    release_core: Path, tmp_path: Path, option: dict
+) -> None:
+    project(tmp_path, "import shop.stock.Stock;", **option)
+    result = json.loads(command(release_core, tmp_path, "--json").stdout)
+    assert result["outcome"] == "command_refused"
+    assert "BOUNDARY" in result["refusal"]["message"]
+    assert "direct module imports only" in result["refusal"]["message"]
+
+
+def test_duplicate_declaration_is_ambiguous(release_core: Path, tmp_path: Path) -> None:
+    project(
+        tmp_path,
+        "import shop.stock.Stock;",
+        stock_source="package shop.stock; class Stock {} class Stock {}",
+    )
+    frame = json.loads(command(release_core, tmp_path, "--json").stdout)["frame"]
+    assert frame["rules"]["BOUNDARY"][1] == "UNKNOWN"
+
+
+def test_kotlin_still_refuses_dependency_rules(release_core: Path, tmp_path: Path) -> None:
+    project(tmp_path, "import shop.stock.Stock", language="kotlin")
+    result = json.loads(command(release_core, tmp_path, "--json").stdout)
+    assert "Kotlin does not support these rule kinds: BOUNDARY" in result["refusal"]["message"]
+
+
+def test_a_second_file_claiming_the_name_blocks_a_link(release_core: Path, tmp_path: Path) -> None:
+    project(
+        tmp_path, "import shop.stock.Stock;", catalog_source="package shop.stock; class Stock {}"
+    )
+    result = json.loads(command(release_core, tmp_path, "--json").stdout)
+    assert result["frame"]["rules"]["BOUNDARY"][1] == "UNKNOWN"
+
+
+def test_unrelated_import_gap_is_visible_but_outside_the_rule(
+    release_core: Path, tmp_path: Path
+) -> None:
+    project(
+        tmp_path,
+        "import shop.api.Catalog;",
+        catalog_source="package shop.api;\nimport java.util.List;\npublic class Catalog {}",
+    )
+    frame = json.loads(command(release_core, tmp_path, "--json").stdout)["frame"]
+    assert frame["rules"]["BOUNDARY"][1] == "PASS"
+    assert any(
+        site["path"] == "src/api/Catalog.java" and site["line"] == 2
+        for gap in frame["verification"]["gaps"]
+        for site in gap["locations"]
+    )
+
+
+def test_repeated_imports_keep_both_locations(release_core: Path, tmp_path: Path) -> None:
+    project(tmp_path, "import shop.stock.Stock;\nimport shop.stock.Stock;")
+    frame = json.loads(command(release_core, tmp_path, "--json").stdout)["frame"]
+    assert frame["rules"]["BOUNDARY"][1] == "FAIL"
+    sites = [
+        frame["locations"][site]
+        for detail in frame["details"]["BOUNDARY"]
+        for site in detail["evidence"]
+    ]
+    assert sorted(site["line"] for site in sites) == [2, 3]

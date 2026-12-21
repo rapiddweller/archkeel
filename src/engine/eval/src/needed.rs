@@ -7,6 +7,13 @@
 use archkeel_contract::{Rule, RuleKind, SelectorMatch, TargetKind};
 use archkeel_model::Authority;
 
+/// True when the rule can use direct module imports without names or transitive paths.
+pub fn reads_direct_module_imports(rule: &Rule) -> bool {
+    matches!(rule, Rule::ForbiddenDependency(spec)
+        if !*spec.indirect() && *spec.target_kind() == TargetKind::Module
+            && spec.target_symbol().is_none())
+}
+
 /// Contract types enter grants, signatures and the provider's public surface (AD-3930).
 /// Only rules select their evidence. `Subject::Run` always keeps both module and type binding holds.
 pub(crate) fn reads_type_bindings(kind: RuleKind) -> bool {

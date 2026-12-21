@@ -5,7 +5,8 @@
   "layer": "collectors",
   "responsibilities": [
     "Select Java or Kotlin files from the supplied candidates and read them through Source (AD-4453).",
-    "Map declaration spans to file modules, source locations and partial member inventories. Assemble a typed reply with input digests, provenance and coverage gaps."
+    "Map declaration spans to file modules, source locations and partial member inventories. Assemble a typed reply with input digests, provenance and coverage gaps.",
+    "Link a written import to a unique matching file module. Keep other sites as gaps with their source locations."
   ],
   "forbidden_responsibilities": [
     "Listing Git files, starting a process, parsing a language or resolving names.",
@@ -25,7 +26,7 @@
       "kind": "enumeration",
       "name": "Declaration",
       "binding": "native.archkeel_syntax_inventory:Declaration",
-      "values": ["Class", "Method", "Function", "Gap"]
+      "values": ["Class", "Method", "Function", "Gap", "ModuleName", "Import", "ImportGap"]
     }
   ],
   "requires": [
@@ -46,7 +47,7 @@
     },
     {
       "component": "native-wire",
-      "rationale": "Assemble the symbol and gap sections of the typed reply (AD-4453).",
+      "rationale": "Assemble typed sections for symbols, imports and gaps.",
       "decided_by": "agent",
       "through": ["public.assemble", "header", "trailer", "stream-sections"],
       "types": ["TypedSections"],
@@ -56,7 +57,7 @@
     },
     {
       "component": "native-facts",
-      "rationale": "Read the requested scope and source. Bind declarations and gaps to their files and report the limits of syntax evidence (AD-4453).",
+      "rationale": "Read the selected scope. Bind declarations, direct imports and gaps to the measured files. Report the limits of syntax evidence.",
       "decided_by": "agent",
       "through": ["evidence-identity.stable_id", "public.reply_version", "public.package_of"],
       "types": ["JavaRequest", "KotlinRequest", "Provenance"],
@@ -64,14 +65,14 @@
         {"type": "Request", "members": ["protocol_version", "source", "scope"]},
         {"type": "SourceInput", "projection": true},
         {"type": "Scope", "projection": true},
-        {"type": "Profile", "members": ["as_str", "Java", "Kotlin"]},
+        {"type": "Profile", "members": ["as_str", "Java", "Kotlin", "language"]},
         {"type": "CollectorFailure", "members": ["Project"]},
         {"type": "Part", "members": ["Text", "Number"]},
         {"type": "FileFact", "members": ["of"]},
         {"type": "Input", "members": ["digest", "path", "role"]},
         {"type": "Evidence", "projection": true, "members": ["at"]},
         {"type": "EvidenceId", "members": ["as_str"]},
-        {"type": "Record", "members": ["id", "evidence_class", "area", "title", "subjects", "evidence_ids", "fact_ids", "data"]},
+        {"type": "Record", "members": ["id", "evidence_class", "area", "title", "subjects", "evidence_ids", "fact_ids", "data", "unknown_gap", "gap_site_mut", "fact"]},
         {"type": "SymbolFact", "members": ["Class", "Method", "Function"]},
         {"type": "Declared", "members": ["module", "package", "name", "qualified_name", "parent", "lexical_parent_id", "unique", "visibility"]},
         {"type": "VisibilityDetail", "projection": true},
@@ -82,8 +83,8 @@
         {"type": "SymbolCategory", "members": ["Method"]},
         {"type": "ClassKind", "members": ["Class"]},
         {"type": "MemberInventory", "projection": true},
-        {"type": "GapFact", "members": ["ExceptionGap"]},
-        {"type": "GapData", "members": ["at", "reason", "module", "file", "line", "message"]},
+        {"type": "GapFact", "members": ["ExceptionGap", "CollectionGap", "resolution"]},
+        {"type": "GapData", "members": ["at", "reason", "module", "file", "line", "message", "effect"]},
         {"type": "SectionName", "members": ["as_str"]},
         {"type": "Registered", "projection": true},
         {"type": "Validation", "projection": true},
@@ -91,7 +92,13 @@
         {"type": "LimitSupport", "members": ["Unsupported"]},
         {"type": "ProfileLimits", "projection": true},
         {"type": "Reply", "members": ["facts"]},
-        {"type": "Facts", "members": ["profile_limits", "scope_premise"]}
+        {"type": "Facts", "members": ["profile_limits", "scope_premise"]},
+        {"type": "Language", "members": ["imports"]},
+        {"type": "ImportEvidence", "members": ["DirectModules"]},
+        {"type": "ImportFact", "members": ["Import"]},
+        {"type": "ImportData", "members": ["statement", "source_module", "source_package", "target_module", "target_package", "module_level_import", "specifier", "type_only"]},
+        {"type": "Target", "members": ["Local", "Unresolved"]},
+        {"type": "GapEffect", "members": ["Edges", "Modules"]}
       ]
     }
   ]

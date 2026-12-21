@@ -17,6 +17,7 @@ use std::collections::BTreeMap;
 
 #[derive(Default)]
 pub(super) struct Inventory {
+    pub(super) imports: super::imports::Imports,
     pub(super) files: Vec<FileFact>,
     pub(super) symbols: Vec<Record<SymbolFact>>,
     pub(super) gaps: Vec<Record<GapFact>>,
@@ -40,6 +41,32 @@ impl Inventory {
             .entry(id.as_str().to_owned())
             .or_insert(evidence);
         id
+    }
+
+    fn declaration_gap(&mut self, path: &str, line: i64, col: i64, cited: EvidenceId) {
+        let mut data = GapData::at("", "");
+        data.reason = None;
+        data.module = None;
+        data.file = Some(path.to_owned());
+        data.line = Some(line);
+        data.message =
+            Some("The parser recovered or the declaration has no supported owner".into());
+        self.gaps.push(Record {
+            id: FactId::new(stable_id(
+                "COVERAGE",
+                &[Part::Text(path), Part::Number(line), Part::Number(col)],
+            )),
+            evidence_class: EvidenceClass::Unknown,
+            area: Area::AnalysisCoverage,
+            title: format!("{path}:{line} incomplete declaration"),
+            subjects: vec![format!("{path}:{line}")],
+            evidence_ids: vec![cited],
+            fact_ids: vec![],
+            data: GapFact::ExceptionGap {
+                exception: ExceptionName::UnsupportedDeclaration,
+                data,
+            },
+        });
     }
 
     pub(super) fn add(
@@ -70,7 +97,13 @@ impl Inventory {
         }
         for site in sites {
             let range = match &site {
-                Declaration::Class(name)
+                Declaration::ModuleName(name) => {
+                    self.imports.declare(name, module, path);
+                    continue;
+                }
+                Declaration::Import(name)
+                | Declaration::ImportGap(name)
+                | Declaration::Class(name)
                 | Declaration::Method { name, .. }
                 | Declaration::Function(name)
                 | Declaration::Gap(name) => name,
@@ -86,30 +119,13 @@ impl Inventory {
                 .unwrap_or_default()
                 .trim_end();
             let cited = self.cite(Evidence::at(path, line, line, col, excerpt));
+            if matches!(site, Declaration::Import(_) | Declaration::ImportGap(_)) {
+                let target = matches!(site, Declaration::Import(_)).then_some(name);
+                self.imports.observe(module, target, cited);
+                continue;
+            }
             if matches!(site, Declaration::Gap(_)) {
-                let mut data = GapData::at("", "");
-                data.reason = None;
-                data.module = None;
-                data.file = Some(path.to_owned());
-                data.line = Some(line);
-                data.message =
-                    Some("The parser recovered or the declaration has no supported owner".into());
-                self.gaps.push(Record {
-                    id: FactId::new(stable_id(
-                        "COVERAGE",
-                        &[Part::Text(path), Part::Number(line), Part::Number(col)],
-                    )),
-                    evidence_class: EvidenceClass::Unknown,
-                    area: Area::AnalysisCoverage,
-                    title: format!("{path}:{line} incomplete declaration"),
-                    subjects: vec![format!("{path}:{line}")],
-                    evidence_ids: vec![cited],
-                    fact_ids: vec![],
-                    data: GapFact::ExceptionGap {
-                        exception: ExceptionName::UnsupportedDeclaration,
-                        data,
-                    },
-                });
+                self.declaration_gap(path, line, col, cited);
                 continue;
             }
             let (parent, lexical_parent_id) =

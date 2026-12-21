@@ -30,11 +30,11 @@ fn a_kind_word_outside_the_grammar_has_no_retirement_or_catalog_entry() {
 #[test]
 fn rule_support_matches_the_public_catalog() {
     use RuleSupport::{
-        CompilerFactsRequired as Compiler, Decided as Yes, Refused as No,
-        WithoutTargetSymbol as Modules,
+        CompilerFactsRequired as Compiler, Decided as Yes, DirectModuleImportsOnly as Direct,
+        Refused as No, WithoutTargetSymbol as Modules,
     };
 
-    // The columns come from the CLI on e52989a0, independent of admission.
+    // CLI baseline e52989a0, plus direct Java imports. Independent of admission.
     let languages = ["python", "dart", "typescript", "rust", "java", "kotlin"];
     let inventory = [Yes, Yes, Yes, Yes, No, No];
     let graph = [Yes, Yes, Yes, Compiler, No, No];
@@ -42,7 +42,7 @@ fn rule_support_matches_the_public_catalog() {
         (RuleKind::Limit, [Yes; 6]),
         (
             RuleKind::ForbiddenDependency,
-            [Yes, Modules, Modules, Compiler, No, No],
+            [Yes, Modules, Modules, Compiler, Direct, No],
         ),
         (RuleKind::ForbiddenConstruct, [Yes, No, No, No, No, No]),
         (RuleKind::ExternalDependencyScope, graph),
@@ -127,14 +127,20 @@ fn catalog_conditions_match_contract_admission() {
     );
     Capability::validate_support(Language::Rust, &[&import.root], "").unwrap();
 
-    for profile in [Language::Java, Language::Kotlin] {
-        assert_eq!(statuses[profile.as_str()], "refused");
-        for unsupported in [&import.root, &symbol.root] {
-            let why = Capability::validate_support(profile, &[unsupported], "shop").unwrap_err();
-            assert!(why.contains("BOUNDARY"), "{why}");
-        }
+    assert_eq!(statuses["java"], "direct_module_imports_only");
+    Capability::validate_support(Language::Java, &[&import.root], "shop").unwrap();
+    let why = Capability::validate_support(Language::Java, &[&symbol.root], "shop").unwrap_err();
+    assert!(why.contains("BOUNDARY"), "{why}");
+    assert_eq!(statuses["kotlin"], "refused");
+    for unsupported in [&import.root, &symbol.root] {
+        let why =
+            Capability::validate_support(Language::Kotlin, &[unsupported], "shop").unwrap_err();
+        assert!(why.contains("BOUNDARY"), "{why}");
     }
+}
 
+#[test]
+fn text_catalog_states_the_dependency_conditions() {
     let mut text = Vec::new();
     write(true, &mut text).unwrap();
     let text = String::from_utf8(text).unwrap();
@@ -146,6 +152,7 @@ fn catalog_conditions_match_contract_admission() {
         "typescript without target_symbol",
         "dart without target_symbol",
         "rust with compiler facts configured",
+        "java direct module imports only",
     ] {
         assert!(row.contains(condition), "{row}");
     }
