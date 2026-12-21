@@ -22,3 +22,14 @@ the interface check under [AD-2210](ad-2210-python-doors-read-written-bindings.m
 
 `tests/test_cli_python_imported_escapes.py` runs the examples in CPython and checks the frame.
 `uses_scope_tests.rs` checks a long chain. `uses_tests.rs` checks the root and child writes.
+
+## Not done (owner decision, 21 December 2026)
+
+The hold stays at module granularity. A module object that is handed on exposes every attribute
+and every child module, so the hold cannot be limited to the one name. Example that must stay held:
+`from P import sub; register(sub)` in one module and `m.inner.handler = fake` in another affect
+a rule about `P.sub.inner.handler`. Eval already limits each hold to the modules that a rule reads.
+The mechanism that #2106 describes (anchor the package when the callable proof fails) was removed
+by #2805 and #2826. "Prove the origin of every name" is rejected (class C). A re-measurement of the
+escape holds on DATAMIMIC EE is #2980. A module that `possible_escape` withholds has no gap record of
+its own: #2988.

@@ -20,7 +20,7 @@ For an EE or CE gate, follow [docs/migration-4-to-5.md](docs/migration-4-to-5.md
 | JSON result | Result schema 7.0 and 8.0. | Starts with `command`, `outcome`, `status`, `exit_code`. A run that decides has a core `frame`. A command refusal has `refusal` and no frame. A collection refusal or a failed file write keeps its frame and also has `refusal`. |
 | Removed schemas | `architecture-graph`, `architecture-report`, `architecture-comparison`, `source-member-inventory` | Not written. |
 | Python API | `archkeel.api`, `archkeel.analyzer`, `archkeel.check`, `archkeel.ir`, `archkeel.host` | Not in the package. Run `archkeel` as a subprocess and read the JSON. |
-| Install | One pure wheel with six runtime dependencies. | Six platform wheels (macOS x86_64 and arm64, manylinux x86_64 and aarch64, musllinux x86_64, Windows x86_64). Optional `mcp` extra for `archkeel-mcp`. Other platforms need a native build. |
+| Install | One pure wheel with six runtime dependencies. | Four platform wheels: manylinux x86_64, manylinux aarch64, musllinux x86_64 and macOS arm64. Optional `mcp` extra for `archkeel-mcp`. Other platforms need a native build. |
 | Commands | `check`, `init`, `report`, `skill`, `validate` | `validate`, `report`, `rules`, `init`, `contract`, `skill` and `studio` (`explore` is an alias). `check`, `guide`, `story` and `view` are unknown commands. |
 | Rust main binary | No Rust collector. | A package without a library names its main binary (the bin named like the package, else the bin of `src/main.rs`) with the package module name, `<namespace>.<package>`. A contract that named it `bin_<name>` must rename those modules (AD-1410). |
 
@@ -46,11 +46,13 @@ Measured on the ArchKeel repository itself, main `2ce60c55`, one Linux host, rel
 | `find_spec(name)` over a loop of module names stays an import-system site. Approve a window or write one literal probe per name, or `try: import`. | AD-2231 |
 | `importlib.metadata.version(...)` keeps its import gap. Approve a window. | AD-716 |
 | `import a.b as m` with `files(m)` stays an import-system site. Approve a window or write `files("a.b")`. | AD-2231 |
+| Two identical call sites in one function share one approval key and cannot be approved one by one. | See #2831. |
+| A Python module that hands on a module object (a bare use, a call argument, a union of a module) keeps UNKNOWN on the rules that read the runtime namespace of that package. Import the names that you need instead of the module object, or approve the window. | AD-2106. EE re-measurement: #2980. |
 
 ## Release verification
 
 1. Run `npm ci --prefix src/studio` on the candidate checkout first. Without the Studio dependencies, the system check reports 87 unresolved modules and UNKNOWN verdicts (#2976).
-2. The system check of ArchKeel on itself gives zero UNKNOWN under `static_structure` ([AD-4112](docs/architecture/decisions/ad-4112-static-component-contract.md)). 134 runtime windows and 3,882 undecided accesses remain open observations; they decide no rule.
+2. The system check of ArchKeel on itself gives zero UNKNOWN under `static_structure` ([AD-4112](docs/architecture/decisions/ad-4112-static-component-contract.md)). On main `7ca02d0e` (21 December 2026, installed wheel, compiler facts on), 134 evidence gaps, 168 runtime windows and 3,886 undecided accesses remain open observations; they decide no rule. 134 of the windows come from the evidence gaps and 34 from compiler indirect calls, so do not add the two counts.
 
 ## Migration
 
