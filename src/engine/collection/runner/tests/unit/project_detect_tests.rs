@@ -72,6 +72,53 @@ fn discovery_only_probes_git_visible_manifests() {
 }
 
 #[test]
+fn workspace_names_are_local_to_one_discovery() {
+    use std::fs;
+
+    let dir = crate::repository::tests::scratch("cargo-discovery");
+    fs::write(
+        dir.join("Cargo.toml"),
+        "[workspace]\nmembers=['a','b']\nexclude=['independent','broken']\n",
+    )
+    .unwrap();
+    for member in ["a", "b", "independent"] {
+        let folder = dir.join(member);
+        fs::create_dir_all(folder.join("src")).unwrap();
+        fs::write(folder.join("src/lib.rs"), "").unwrap();
+        fs::write(
+            folder.join("Cargo.toml"),
+            format!("[package]\nname='lib_{member}'\nversion='1.0.0'\n"),
+        )
+        .unwrap();
+    }
+    fs::create_dir(dir.join("broken")).unwrap();
+    fs::write(dir.join("broken/Cargo.toml"), "[").unwrap();
+    crate::tests::commit(&dir);
+    let root = Root::of(dir.to_str().unwrap()).unwrap();
+    let discover = || {
+        let mut failures = Vec::new();
+        let projects = discovery_projects(&root, &mut Detection::default(), &mut failures).unwrap();
+        assert_eq!(failures.len(), 1);
+        assert_eq!(failures[0].manifest, "broken/Cargo.toml");
+        projects
+            .into_iter()
+            .map(|(dir, _, scan)| (dir, scan.namespace))
+            .collect::<BTreeMap<_, _>>()
+    };
+    let projects = discover();
+    assert_eq!(projects.len(), 4);
+    assert_eq!(projects["a"], "lib_a");
+    assert_eq!(projects["b"], "lib_b");
+    assert_eq!(projects["independent"], "lib_independent");
+    fs::write(
+        dir.join("b/Cargo.toml"),
+        "[package]\nname='new_b'\nversion='1.0.0'\n",
+    )
+    .unwrap();
+    assert_eq!(discover()["b"], "new_b");
+}
+
+#[test]
 fn standalone_keeps_detector_order_when_one_manifest_is_invalid() {
     let dir = crate::repository::tests::scratch("mixed-detectors");
     std::fs::write(dir.join("Cargo.toml"), "[workspace]").unwrap();

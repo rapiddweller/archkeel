@@ -15,14 +15,15 @@ use crate::observations::{ClaimFailure, Production};
 use crate::refusal::{refused, Refusal};
 use crate::repository::Root;
 use crate::rustc_facts_preparation::{RustInputs, RustPlan};
-use archkeel_facts::cargo::{CargoMetadataState, CargoTargetKind};
+use archkeel_facts::cargo::{CargoMetadataState, CargoPackage, CargoTargetKind, CargoWorkspace};
 use archkeel_facts::data::entry_points::{
     EntryBasis, EntryEvidence, EntryKind, EntryPoint, EntryPoints,
 };
 use archkeel_facts::envelope::{Facts, Reply};
 use archkeel_facts::language::Language;
 use archkeel_facts::request::{Request, Resolver, RustSettings};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 pub(super) type Planning = RustPlan;
 
 mod toolchain;
@@ -55,7 +56,7 @@ impl Producer for Rust {
     ) -> Result<Option<super::interface::Contribution>, crate::refusal::Refusal> {
         toolchain::contribute(scope).map(Some)
     }
-    type Detection = CargoMetadata;
+    type Detection = BTreeMap<PathBuf, String>;
     type Prepared = RustInputs;
     const MANIFESTS: &'static [&'static str] = &["Cargo.toml"];
     const PRIORITY: u8 = 0;
@@ -98,16 +99,7 @@ impl Producer for Rust {
         let mut seen_manifests = BTreeSet::new();
         let mut seen_entries = BTreeSet::new();
         for workspace in &snapshot.workspaces {
-            let members: BTreeSet<&str> = workspace
-                .workspace_members
-                .iter()
-                .map(String::as_str)
-                .collect();
-            for pkg in workspace
-                .packages
-                .iter()
-                .filter(|pkg| members.contains(pkg.id.as_str()))
-            {
+            for pkg in member_packages(workspace) {
                 record_package_bins(
                     root,
                     scope,
@@ -122,7 +114,7 @@ impl Producer for Rust {
     }
     fn detect(
         fs: &Root,
-        cargo: &mut Self::Detection,
+        names: &mut Self::Detection,
         DetectionInput {
             base_dir, manifest, ..
         }: DetectionInput<'_>,
@@ -137,22 +129,24 @@ impl Producer for Rust {
         if meta.len() > crate::repository::MAX_CONFIG_BYTES {
             return Err(refused("config", format!("{manifest} is too large")));
         }
-        let cached = cargo
-            .read(&canon_manifest, Some(root_path))
-            .map_err(|error| Refusal::project(error.display()))?;
-        let canon_str = canon_manifest.to_string_lossy().replace('\\', "/");
-        let pkg = cached
-            .workspace
-            .packages
-            .iter()
-            .find(|pkg| pkg.manifest_path == canon_str);
-        let namespace = if let Some(pkg) = pkg {
-            sanitize_identifier(&pkg.name)
-        } else if !cached.workspace.root_dir.is_empty() {
-            fallback_namespace(fs.root_name(), base_dir)
-        } else {
-            return Ok(None);
-        };
+        if !names.contains_key(&canon_manifest) {
+            let mut cargo = CargoMetadata::new();
+            let workspace = &cargo
+                .read(&canon_manifest, Some(root_path))
+                .map_err(|error| Refusal::project(error.display()))?
+                .workspace;
+            // Discovery needs only the names Cargo confirmed in this pass.
+            for pkg in member_packages(workspace) {
+                names.insert(PathBuf::from(&pkg.manifest_path), pkg.name.clone());
+            }
+            if workspace.root_dir.is_empty() && !names.contains_key(&canon_manifest) {
+                return Ok(None);
+            }
+        }
+        let namespace = names.get(&canon_manifest).map_or_else(
+            || fallback_namespace(fs.root_name(), base_dir),
+            |name| sanitize_identifier(name),
+        );
         let root = dir_or_dot(base_dir);
         Ok(Some(DetectedProject {
             manifest: manifest.to_owned(),
@@ -205,10 +199,18 @@ impl Producer for Rust {
     }
 }
 
+fn member_packages(workspace: &CargoWorkspace) -> impl Iterator<Item = &CargoPackage> {
+    let members: BTreeSet<_> = workspace.workspace_members.iter().collect();
+    workspace
+        .packages
+        .iter()
+        .filter(move |pkg| members.contains(&pkg.id))
+}
+
 fn record_package_bins(
     root: &Root,
     scope: Option<&str>,
-    pkg: &archkeel_facts::cargo::CargoPackage,
+    pkg: &CargoPackage,
     seen_manifests: &mut BTreeSet<String>,
     seen_entries: &mut BTreeSet<(String, String)>,
     found: &mut EntryPoints,
