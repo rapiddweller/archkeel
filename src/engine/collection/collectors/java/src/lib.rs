@@ -20,7 +20,7 @@ pub fn typed_reply(
     let syntax = InventorySyntax {
         profile: Profile::Java,
         extension: "java",
-        imports: false,
+        imports: true,
     };
     archkeel_syntax_inventory::collect(request, candidates, excluded, syntax, declarations)
 }
@@ -187,6 +187,13 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
     if syntax.has_errors {
         result.push(Item::Gap(0..0));
     }
+    // Java processes Unicode escapes before it recognizes comments or directives.
+    // The grammar reads the original bytes. Keep uncertain imports open.
+    let reliable = !syntax.has_errors && !source.contains(r"\u");
+    if !reliable {
+        result.push(Item::ImportGap(0..0));
+    }
+    let mut package = None;
     // A nested type or anonymous class must not contribute methods to the enclosing class.
     let mut scopes: Vec<(usize, Option<Range<usize>>)> = Vec::new();
     for site in syntax.sites {
@@ -201,6 +208,12 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
         match site.kind {
             Kind::Class if scopes.is_empty() => {
                 scopes.push((end, Some(name.clone())));
+                if let Some(prefix) = package {
+                    result.push(Item::ModuleName(format!(
+                        "{prefix}.{}",
+                        &source[name.clone()]
+                    )));
+                }
                 result.push(Item::Class(name));
             }
             Kind::Method => {
@@ -223,7 +236,16 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
                 scopes.push((end, None));
             }
             Kind::ConstructorCall => scopes.push((end, None)),
-            Kind::Import { .. } | Kind::Package | Kind::Module | Kind::Call => {}
+            Kind::Package if reliable => package = Some(&source[name]),
+            Kind::Import {
+                is_static: false,
+                wildcard: false,
+            } if reliable => {
+                result.push(Item::Import(name));
+            }
+            Kind::Import { .. } if reliable => result.push(Item::ImportGap(name)),
+            Kind::Module => result.push(Item::ImportGap(name)),
+            Kind::Import { .. } | Kind::Package | Kind::Call => {}
         }
     }
     Ok(result)

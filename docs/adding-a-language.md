@@ -201,3 +201,18 @@ Runtime windows and call targets are unsupported. A file limit can pass
 while both runtime checks stay unknown. Neither profile accepts replay
 through protocol 15. Use explicit roots. Automatic build discovery, scripts
 and cross-language resolution are outside this example.
+
+### Check a written Java import
+
+The [CLI example](../tests/test_cli_java_imports.py) checks a direct
+`forbidden_dependency` from `shop.orders` to `shop.stock`. An ordinary
+`import shop.stock.Stock;` supplies an edge when exactly one top-level
+class declares that qualified name and its file module agrees. The
+import site is the witness, even if the class is never used. This rule
+covers written imports only. A fully qualified reference in a method or
+a same-package reference without an import is outside its scope.
+
+Static and wildcard imports, external or ambiguous targets, parser recovery
+and Unicode escapes leave gaps. An unresolved import in scope prevents a
+clean pass. Indirect paths, import namespace selectors and target symbols
+are refused. Kotlin continues to supply inventory alone.

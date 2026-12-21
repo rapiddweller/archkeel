@@ -3,7 +3,7 @@
   "id": "native-java",
   "responsibilities": [
     "Parse one supplied Java source with the pinned Java grammar. Return the written names and byte ranges of declarations, imports and calls. Report syntax recovery.",
-    "Map Java syntax to declaration spans and gaps for a typed reply (AD-4453)."
+    "Map Java syntax to declaration spans, direct written imports and gaps for a typed reply (AD-4453)."
   ],
   "forbidden_responsibilities": [
     "Reading files, starting a JVM or executing project builds.",
@@ -25,7 +25,7 @@
       "through": ["public.collect"],
       "uses": [
         {"type": "Syntax", "members": ["profile", "extension", "imports"]},
-        {"type": "Declaration", "members": ["Class", "Method", "Gap"]}
+        {"type": "Declaration", "members": ["Class", "Method", "Gap", "ModuleName", "Import", "ImportGap"]}
       ]
     }
   ],
