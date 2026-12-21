@@ -37,25 +37,13 @@ pub(crate) use interface::{Scan, ScannedFile};
 
 pub(crate) use rust::rust_navigation_available;
 
-/// Optional tool inputs for the Code and decision layers.
-#[derive(Default)]
-pub struct ToolchainIdentity {
-    /// Digest of navigation inputs for this scope.
-    pub code: Option<String>,
-    /// Digest of authorized compiler inputs for this scope.
-    pub compiler: Option<String>,
-}
-
-pub(crate) struct Scope<'a> {
-    pub inventory: &'a mut crate::SourceInventory,
-    pub navigation: Option<bool>,
-    pub identity: ToolchainIdentity,
-}
+use interface::Scope;
+pub use interface::ToolchainIdentity;
 
 /// Finalize file evidence and collect tool inputs once per selected producer.
 pub fn scope_toolchain_identity<'a>(
-    parts: impl Iterator<Item = &'a crate::PartPolicy>,
-    inventory: &mut crate::SourceInventory,
+    parts: impl Iterator<Item = &'a crate::source_inventory::PartPolicy>,
+    inventory: &mut crate::source_inventory::SourceInventory,
     navigation: Option<bool>,
 ) -> Result<ToolchainIdentity, Refusal> {
     let mut scope = Scope {

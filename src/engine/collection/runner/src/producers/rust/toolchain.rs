@@ -14,7 +14,9 @@ fn digest(value: &impl serde::Serialize) -> Result<String, Refusal> {
         .map_err(|why| refused("collector", format!("cannot encode Rust identity: {why}")))
 }
 
-pub(super) fn contribute(scope: &mut crate::producers::Scope<'_>) -> Result<(), Refusal> {
+pub(super) fn contribute(
+    scope: &mut crate::producers::interface::Scope<'_>,
+) -> Result<(), Refusal> {
     let inventory = &mut scope.inventory;
     if !inventory.cargo_manifest_digests.is_empty() {
         let version = crate::cargo_metadata::cargo_version()

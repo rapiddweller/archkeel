@@ -30,7 +30,7 @@ pub(crate) use toolchain::rust_navigation_available;
 pub(crate) struct Rust;
 
 impl Producer for Rust {
-    fn toolchain(scope: &mut super::Scope<'_>) -> Result<(), crate::refusal::Refusal> {
+    fn toolchain(scope: &mut super::interface::Scope<'_>) -> Result<(), crate::refusal::Refusal> {
         toolchain::contribute(scope)
     }
     type Detection = CargoMetadata;

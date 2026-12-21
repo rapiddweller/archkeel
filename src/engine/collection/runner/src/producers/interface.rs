@@ -13,6 +13,21 @@ use archkeel_facts::envelope::{Facts, Reply};
 use archkeel_facts::protocol::Version;
 use archkeel_facts::request::{Request, Resolver};
 
+/// Optional tool inputs for the Code and decision layers.
+#[derive(Default)]
+pub struct ToolchainIdentity {
+    /// Digest of navigation inputs for this scope.
+    pub code: Option<String>,
+    /// Digest of authorized compiler inputs for this scope.
+    pub compiler: Option<String>,
+}
+
+pub(crate) struct Scope<'a> {
+    pub inventory: &'a mut crate::source_inventory::SourceInventory,
+    pub navigation: Option<bool>,
+    pub identity: ToolchainIdentity,
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct Scan<'a> {
     pub(crate) root: &'a str,
@@ -82,7 +97,7 @@ pub(crate) trait Producer {
         Ok(None)
     }
     fn configure(config: &Config) -> Resolver;
-    fn toolchain(_: &mut super::Scope<'_>) -> Result<(), Refusal> {
+    fn toolchain(_: &mut Scope<'_>) -> Result<(), Refusal> {
         Ok(())
     }
     fn version(config: &Config) -> Version {
