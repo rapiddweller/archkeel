@@ -31,6 +31,7 @@ from archkeel.exchange.core_binary import INSTALL_COMMAND
 
 ROOT = Path(__file__).parents[1]
 MEMBER = "archkeel/_native/archkeel-core"
+NOTICES = "archkeel/THIRD_PARTY_NOTICES"
 VERSION = "0.0.0"
 
 
@@ -143,6 +144,8 @@ def _executable(path: Path, content: bytes = b"binary") -> Path:
 
 def test_a_prebuilt_binary_goes_into_the_package_data(tmp_path: Path) -> None:
     binary = _executable(tmp_path / "core")
+    notices = tmp_path / "THIRD_PARTY_NOTICES"
+    notices.write_text("Notices for the prebuilt core.\n", encoding="utf-8")
     _executable(tmp_path / "archkeel-rust-collector", b"stale build output")
     data = _data()
     hook.bundle(tmp_path, VERSION, str(binary), data, platform="manylinux_2_17_x86_64")
@@ -154,6 +157,7 @@ def test_a_prebuilt_binary_goes_into_the_package_data(tmp_path: Path) -> None:
         "force_include": {
             str(binary): MEMBER,
             str(record): f"{MEMBER}.sha256",
+            str(notices): NOTICES,
         },
     }
     # The shell starts a binary only when its file has the digest that the wheel records (AD-432).
@@ -163,7 +167,14 @@ def test_a_prebuilt_binary_goes_into_the_package_data(tmp_path: Path) -> None:
     assert data["force_include"] == {
         str(binary): f"{MEMBER}.exe",
         str(record): f"{MEMBER}.exe.sha256",
+        str(notices): NOTICES,
     }
+
+
+def test_a_prebuilt_binary_without_notices_refuses_the_wheel(tmp_path: Path) -> None:
+    binary = _executable(tmp_path / "core")
+    with pytest.raises(ValueError, match="needs THIRD_PARTY_NOTICES next to the core"):
+        hook.bundle(tmp_path, VERSION, str(binary), _data(), platform="manylinux_2_17_x86_64")
 
 
 @pytest.mark.skipif(os.name == "nt", reason="Windows has no executable bit")
@@ -389,6 +400,7 @@ def _bundled_wheel(output: Path) -> Path:
         return Path(given).resolve()
     _tool("cargo")
     _tool("cargo-auditable")
+    _tool("cargo-about")
     built = _build(output, "--wheel", str(ROOT), ARCHKEEL_BUNDLE_NATIVE="1")
     assert built.returncode == 0, built.stderr
     (wheel,) = output.glob("*.whl")
@@ -436,6 +448,8 @@ def test_a_bundled_wheel_carries_the_core_its_digest_and_its_sbom(
         core = json.loads(archive.read(sboms[0]))
         record = archive.read(f"{dist_info}/RECORD").decode()
         assert f"{sboms[0]}," in record
+        assert [name for name in names if name.endswith("/THIRD_PARTY_NOTICES")] == [NOTICES]
+        assert f"{NOTICES}," in record
     # cargo auditable puts the dependency list into a section of the binary.
     assert b".dep-v0" in binary
     assert b"dump request is not JSON" not in binary

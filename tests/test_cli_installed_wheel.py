@@ -60,6 +60,10 @@ def reference(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathF
     # A copy under the build lock: a build of another test session can replace the file.
     with FileLock(str(NATIVE / "target" / ".pytest-native-build.lock")):
         directory = tmp_path_factory.mktemp("core")
+        # The installed-wheel test uses a prebuilt fixture; native-wheel checks real notices.
+        (directory / "THIRD_PARTY_NOTICES").write_text(
+            "Prebuilt test core notices.\n", encoding="utf-8"
+        )
         return Path(shutil.copy2(built, directory / NAME))
 
 
@@ -158,6 +162,25 @@ class Installed:
 @pytest.fixture(scope="module")
 def installed(wheel: Path, tmp_path_factory: pytest.TempPathFactory) -> Installed:
     return Installed(wheel, tmp_path_factory.mktemp("installed"))
+
+
+@pytest.mark.native_wheel
+@pytest.mark.skipif(not os.environ.get("ARCHKEEL_NATIVE_WHEEL"), reason="needs the native wheel")
+def test_installed_wheel_carries_notices_and_source_links(installed: Installed) -> None:
+    notices = (installed.core.parents[1] / "THIRD_PARTY_NOTICES").read_text(encoding="utf-8")
+    assert "crates used only to build" in notices
+    assert "serde_derive " in notices
+    for crate, release in (
+        ("colored", "3.1.1"),
+        ("option-ext", "0.2.0"),
+        ("version-ranges", "0.1.3"),
+    ):
+        assert f"{crate}/{crate}-{release}.crate" in notices
+    lock = json.loads((ROOT / "src/studio/package-lock.json").read_text(encoding="utf-8"))
+    elkjs = lock["packages"]["node_modules/elkjs"]["version"]
+    assert f"https://github.com/kieler/elkjs/archive/refs/tags/{elkjs}.tar.gz" in notices
+    assert "Copyright © 1991-2022 Unicode, Inc." in notices
+    assert "Copyright 2026 Max Schwenk and the tsrs contributors" in notices
 
 
 def test_installed_wheel_reads_the_test_patterns(installed: Installed) -> None:

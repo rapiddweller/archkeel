@@ -156,7 +156,7 @@ allow = ["Apache-2.0 WITH LLVM-exception"]
 
 # AD-4408: smallest license exceptions for transitive dependencies of ty 1.5.0 (ruff rev 650cd513d4cb3f50c2694b68a895e2a5e86854f1).
 [[licenses.exceptions]]
-crate = "colored@=3.1.1" # transitive UI coloring crate pulled by ruff_db/ty_project; permissive MPL-2.0
+crate = "colored@=3.1.1" # UI coloring via ruff_db/ty_project; MPL-2.0 is file-level weak copyleft.
 allow = ["MPL-2.0"]
 
 [[licenses.exceptions]]

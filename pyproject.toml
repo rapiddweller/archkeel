@@ -97,7 +97,7 @@ path = "src/engine/hatch_build.py"
 # Distributors rebuild from the Git tag. README.md is the declared readme source, so the
 # tarball carries it rather than leaning on the description hatchling froze into PKG-INFO.
 # The wheel hook is a build input; the native sources are not, so an sdist never runs cargo.
-# A wheel from the sdist needs a prebuilt core in ARCHKEEL_BUNDLE_NATIVE (AD-436).
+# A wheel from the sdist needs a prebuilt core in ARCHKEEL_BUNDLE_NATIVE and its notices (AD-4455).
 only-include = [
     "src/archkeel", "schema", "data", "README.md", "skills", "src/engine/hatch_build.py",
     "src/studio",

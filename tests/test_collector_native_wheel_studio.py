@@ -119,6 +119,7 @@ def test_a_missing_node_refuses_the_wheel_with_the_remedy(
 def test_a_wheel_from_a_clean_checkout_carries_the_four_studio_assets(tmp_path: Path) -> None:
     root, tools = _studio_checkout(tmp_path / "project", assets=False)
     core = _executable(tmp_path / "core")
+    (tmp_path / "THIRD_PARTY_NOTICES").write_text("Prebuilt test core notices.\n", encoding="utf-8")
     built = _build(
         tmp_path / "out",
         "--wheel",

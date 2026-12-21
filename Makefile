@@ -12,7 +12,7 @@ export CARGO_TERM_PROGRESS_WHEN := never
 export CARGO_TERM_QUIET := true
 endif
 
-.PHONY: native-test-compiler type-reach-setup gate full-test ci ci-check ci-core-check ci-pr-check ci-pr-static decision-index fast-test pr-native-lint pr-gate pr-gate-report pr-precheck pr-selected-test ci-artifacts-clean check test typescript-compiler-check lint typecheck flutter-demo-check compass-pinned-build plugin plugin-release build sdist smoke release-check studio-ui-install studio-typecheck studio-ui-generate studio-ui-check studio-ui-assets core core-run runner-tests native-check native-test native-fmt native-driver-fmt native-clippy native-clippy-min native-clippy-features native-deny self-check self-check-run native-report rustc-facts-e2e rustc-facts-clippy native-tools cargo-deny-install cargo-auditable-install native-wheel report-gallery
+.PHONY: native-test-compiler type-reach-setup gate full-test ci ci-check ci-core-check ci-pr-check ci-pr-static decision-index fast-test pr-native-lint pr-gate pr-gate-report pr-precheck pr-selected-test ci-artifacts-clean check test typescript-compiler-check lint typecheck flutter-demo-check compass-pinned-build plugin plugin-release build sdist smoke release-check studio-ui-install studio-typecheck studio-ui-generate studio-ui-check studio-ui-assets core core-run runner-tests native-check native-test native-fmt native-driver-fmt native-clippy native-clippy-min native-clippy-features native-deny self-check self-check-run native-report rustc-facts-e2e rustc-facts-clippy native-tools cargo-deny-install cargo-auditable-install cargo-about-install native-wheel report-gallery
 
 # These stages consume the previous stage's success, even with make -j.
 .NOTPARALLEL: gate full-test release-check ci ci-check ci-core-check ci-pr-check ci-pr-static pr-gate schemas
@@ -170,6 +170,7 @@ CARGO_DENY_VERSION := 0.20.2
 # SHA-256 of the x86_64-unknown-linux-musl release archive of cargo-deny that CI installs.
 CARGO_DENY_SHA256 := 9f12ed4c49936e09b48bf862b595cde2fe64fcbd9d74dfacac6131ca824c8d5f
 CARGO_AUDITABLE_VERSION := 0.7.7
+CARGO_ABOUT_VERSION := 0.9.3
 
 # AD-674: the Python tests of src/engine/ (tools/areas.py) run in the area jobs of the main tier, so native-check
 # holds the Rust checks only. The system check runs through self-check: with
@@ -350,6 +351,14 @@ cargo-auditable-install:
 		cargo install --locked cargo-auditable@$(CARGO_AUDITABLE_VERSION); \
 	fi
 
+# Cargo verifies the registry checksum and uses the tool's locked dependencies.
+cargo-about-install:
+	@cd src/engine && if ! cargo-about --version 2>/dev/null | grep -qx "cargo-about $(CARGO_ABOUT_VERSION)"; then \
+		cargo install --locked --features cli cargo-about@$(CARGO_ABOUT_VERSION); \
+	fi
+	@cargo-about --version | grep -qx "cargo-about $(CARGO_ABOUT_VERSION)" || \
+		{ echo "Wheel packaging needs cargo-about $(CARGO_ABOUT_VERSION) on PATH"; exit 2; }
+
 LINT_PATHS := src tests tools/package_plugin.py \
 	tools/publish_release.py tools/ci_budget.py tools/ci_daily.py tools/phase_timings.py tools/pr_report.py tools/self_check_gate.py tools/self_check_summary.py tools/file_size.py tools/release_core.py tools/release_system.py tools/release_inputs.py tools/fixture_tree.py tools/fixture_source.py tools/compass_build.py tools/studio_ui.py \
  src/engine/hatch_build.py
@@ -381,10 +390,9 @@ COMPASS_BUILD_OUT ?= test-artifacts/compass-pinned-build
 compass-pinned-build:
 	$(UV) run --locked python -m tools.compass_build --flutter "$(FLUTTER_EXECUTABLE)" --out "$(COMPASS_BUILD_OUT)"
 
-# #1313: what a user runs on a checkout. The sdist cannot be installed alone (it has no core), so
-# this also builds the platform wheel of this host with the core in `dist/`. It installs
-# cargo-auditable when missing or at another version; `make native-wheel` adds the full checks.
-build: sdist cargo-auditable-install
+# #1313: build an sdist and a platform wheel with the core in `dist/`.
+# `make native-wheel` adds the installed-wheel checks.
+build: sdist cargo-auditable-install cargo-about-install
 	ARCHKEEL_BUNDLE_NATIVE=1 $(UV) build --wheel --no-sources --out-dir dist
 	$(UV) tool run --from twine==7.0.0 twine check --strict dist/*
 
