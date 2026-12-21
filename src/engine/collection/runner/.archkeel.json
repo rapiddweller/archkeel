@@ -18,12 +18,8 @@
           "binding": "native.archkeel_runner:check"
         },
         {
-          "name": "rust_navigation_worker",
-          "binding": "native.archkeel_runner.rust_navigation:rust_navigation_worker"
-        },
-        {
-          "name": "prepare_rustc_facts",
-          "binding": "native.archkeel_runner:prepare_rustc_facts"
+          "name": "run_collection_command",
+          "binding": "native.archkeel_runner:run_collection_command"
         },
         {
           "name": "steps",
@@ -580,11 +576,6 @@
       "name": "MIGRATION_HINT",
       "type": "text",
       "binding": "native.archkeel_runner.migration:MIGRATION_HINT"
-    },
-    {
-      "name": "RUST_NAVIGATION_WORKER",
-      "type": "text",
-      "binding": "native.archkeel_runner.rust_navigation:RUST_NAVIGATION_WORKER"
     }
   ],
   "decided_by": "architect",

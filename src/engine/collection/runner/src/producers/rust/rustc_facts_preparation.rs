@@ -46,7 +46,7 @@ pub(crate) fn facts_cache() -> Result<PathBuf, Refusal> {
 }
 
 /// Build the embedded compiler driver before a scan and return its source digest.
-pub fn prepare_rustc_facts() -> Result<String, Refusal> {
+pub(crate) fn prepare_rustc_facts() -> Result<String, Refusal> {
     let base = facts_cache()?;
     let tools = rustc_facts::FactsTools::system();
     let channel = rustc_facts::channel()

@@ -81,15 +81,14 @@
     },
     {
       "component": "native-runner",
-      "rationale": "Core invokes the runner, prepares Rust compiler facts, suppresses compiler-fact builds on Code-layer scans (#2913, Owner pre-approval (19 December 2026)), hashes definition body spans, serves the rust-analyzer worker process (AD-4412), tracks progress and reads the monotonic phase clock. MIGRATION_HINT is the one text of the 4.x migration step that Core's missing-root refusal repeats.",
+      "rationale": "Core invokes the runner, dispatches collection commands (AD-4412, AD-3426), suppresses compiler-fact builds on Code-layer scans (#2913, Owner pre-approval (19 December 2026)), hashes definition body spans, tracks progress and reads the monotonic phase clock. MIGRATION_HINT is the one text of the 4.x migration step that Core's missing-root refusal repeats.",
       "decided_by": "architect",
-      "constants": ["MIGRATION_HINT", "RUST_NAVIGATION_WORKER"],
+      "constants": ["MIGRATION_HINT"],
       "through": [
         "public.check",
         "public.scope_toolchain_identity",
         "public.definition_body_digests",
-        "public.prepare_rustc_facts",
-        "public.rust_navigation_worker",
+        "public.run_collection_command",
         "public.snapshot_digests",
         "public.steps",
         "discovery",

@@ -37,6 +37,7 @@ pub(crate) use interface::{Scan, ScannedFile};
 
 use interface::Scope;
 pub use interface::{CodeIndex, ToolchainIdentity};
+pub use rust::run_collection_command;
 
 /// Finalize file evidence and collect tool inputs once per selected producer.
 pub fn scope_toolchain_identity<'a>(

@@ -26,6 +26,26 @@ pub(super) type Planning = RustPlan;
 
 mod toolchain;
 
+/// Handle one collection subprocess. Leave other command lines to Core.
+pub fn run_collection_command(
+    args: &[String],
+    limit_memory: impl FnOnce(usize) -> std::io::Result<()>,
+) -> Option<std::io::Result<()>> {
+    use std::io::{self, Write};
+    let [command] = args else { return None };
+    match command.as_str() {
+        crate::rust_navigation::RUST_NAVIGATION_WORKER => {
+            Some(crate::rust_navigation::rust_navigation_worker(limit_memory))
+        }
+        "prepare-rustc-facts" => Some(
+            crate::rustc_facts_preparation::prepare_rustc_facts()
+                .map_err(|why| io::Error::other(why.to_string()))
+                .and_then(|digest| writeln!(io::stdout().lock(), "{digest}")),
+        ),
+        _ => None,
+    }
+}
+
 pub(crate) struct Rust;
 
 impl Producer for Rust {

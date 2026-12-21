@@ -439,3 +439,32 @@ fn disabled_code_index_does_not_report_an_unrequested_compiler_run_as_failed() {
         .iter()
         .any(|gap| gap.subjects.iter().any(|s| s == "rust_type_reach")));
 }
+
+#[test]
+fn collection_commands_leave_other_arguments_to_core() {
+    for args in [
+        vec![],
+        vec!["scan"],
+        vec!["rust-navigation", "extra"],
+        vec!["prepare-rustc-facts", "extra"],
+    ] {
+        let args: Vec<_> = args.into_iter().map(String::from).collect();
+        let mut called = false;
+        let result = crate::run_collection_command(&args, |_| {
+            called = true;
+            Err(std::io::ErrorKind::PermissionDenied.into())
+        });
+        assert!(result.is_none());
+        assert!(!called);
+    }
+}
+
+#[test]
+fn a_refused_worker_limit_is_a_handled_error_before_input() {
+    let result = crate::run_collection_command(&["rust-navigation".to_owned()], |bytes| {
+        assert_eq!(bytes, archkeel_rust_collector::NAVIGATION_MEMORY_BYTES);
+        Err(std::io::ErrorKind::PermissionDenied.into())
+    });
+    let error = result.expect("worker command").expect_err("limit refused");
+    assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
+}
