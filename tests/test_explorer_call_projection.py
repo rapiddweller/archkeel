@@ -77,6 +77,16 @@ def test_real_explorer_frame_accepts_linked_source_call_trust(
         candidates = [row for part in frame["explorer"] for row in part["source_call_candidates"]]
         assert candidates
         assert all(row["trust"] == "linked" for row in candidates)
+        with sqlite3.connect(scan.snapshot) as db:
+            relations = db.execute("SELECT id FROM relation WHERE kind='source_call'").fetchall()
+        expected = {(c["call_evidence"], c["declaration_evidence"]) for c in candidates}
+        assert len(relations) == len(expected)
+        for (relation,) in relations:
+            evidence = query(scan.snapshot, scan.root, "evidence", {"relation": relation})
+            call, declaration = evidence["items"]
+            assert (call["role"], declaration["role"]) == ("call_site", "declaration")
+            expected.remove((call["evidence_id"], declaration["evidence_id"]))
+        assert not expected
         oracle = validator(FRAME)
         oracle.validate(frame)
         candidates[0].pop("trust")

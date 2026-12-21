@@ -184,18 +184,16 @@ fn collect_connector_evidence(
         let Some(r) = receipt else {
             continue;
         };
-        let Some(place) = locations.get(r).and_then(Value::as_object) else {
+        let Some(mut item) = evidence_location(locations, r) else {
             continue;
         };
-        if place
+        if item
             .get("line")
             .and_then(Value::as_i64)
             .is_some_and(|l| l > 0)
         {
-            let mut item = place.clone();
             item.insert("part".to_owned(), Value::String(part.clone()));
             item.insert("role".to_owned(), Value::String((*role).to_owned()));
-            item.insert("evidence_id".to_owned(), Value::String(r.clone()));
             evidence.push(Value::Object(item));
         }
     }
@@ -218,16 +216,14 @@ pub(crate) fn build_source_call_rows(
                 serde_json::to_string(&site).map_err(|e| e.to_string())?,
                 serde_json::to_string(&decl).map_err(|e| e.to_string())?
             );
-            let mut ev = Vec::new();
-            for (k, role) in [(site, "call_site"), (decl, "declaration")] {
-                let mut item = locations
-                    .get(&k)
-                    .and_then(Value::as_object)
-                    .cloned()
-                    .unwrap_or_default();
-                item.insert("role".to_owned(), Value::String(role.to_owned()));
-                ev.push(Value::Object(item));
-            }
+            let ev = [(site, "call_site"), (decl, "declaration")]
+                .into_iter()
+                .filter_map(|(key, role)| {
+                    let mut item = evidence_location(locations, &key)?;
+                    item.insert("role".to_owned(), Value::String(role.to_owned()));
+                    Some(Value::Object(item))
+                })
+                .collect();
             let mut row = (*sc).clone();
             row.insert("id".to_owned(), Value::String(id));
             row.insert("part".to_owned(), scope.clone());
@@ -292,14 +288,14 @@ fn fact_locations(record: &Map<String, Value>, locations: &Map<String, Value>) -
     };
     ids.iter()
         .filter_map(Value::as_str)
-        .filter_map(|id| {
-            let mut loc = locations.get(id)?.clone();
-            if let Some(obj) = loc.as_object_mut() {
-                obj.insert("evidence_id".to_owned(), Value::String(id.to_owned()));
-            }
-            Some(loc)
-        })
+        .filter_map(|id| evidence_location(locations, id).map(Value::Object))
         .collect()
+}
+
+fn evidence_location(locations: &Map<String, Value>, id: &str) -> Option<Map<String, Value>> {
+    let mut site = locations.get(id)?.as_object()?.clone();
+    site.insert("evidence_id".to_owned(), Value::String(id.to_owned()));
+    Some(site)
 }
 
 pub(crate) fn update_import_targets(
@@ -394,6 +390,26 @@ mod tests {
     use super::*;
     use crate::base_store::graph_rows::build_elements;
     use serde_json::json;
+
+    #[test]
+    fn missing_declaration_does_not_create_a_source_site() {
+        let topology = json!({"explorer": [{"source_call_candidates": [{
+            "call_evidence": "call", "declaration_evidence": "missing"
+        }]}]});
+        let locations = json!({"call": {"path": "app.py", "line": 4}});
+        let rows = build_source_call_rows(
+            topology.as_object().unwrap(),
+            locations.as_object().unwrap(),
+        )
+        .unwrap();
+        assert_eq!(rows[0]["resolution"], "candidate");
+        assert_eq!(
+            rows[0]["evidence"],
+            json!([{
+                "path": "app.py", "line": 4, "role": "call_site", "evidence_id": "call"
+            }])
+        );
+    }
 
     #[test]
     fn call_name_resolution_does_not_bind_a_target_endpoint() {
