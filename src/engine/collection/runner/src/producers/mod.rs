@@ -42,7 +42,7 @@ pub use rust::run_collection_command;
 
 /// Finalize file evidence and collect tool inputs once per selected producer.
 pub fn scope_toolchain_identity<'a>(
-    parts: impl Iterator<Item = &'a crate::source_inventory::PartPolicy>,
+    parts: impl Iterator<Item = &'a settings::PartPolicy>,
     inventory: &mut crate::source_inventory::SourceInventory,
     index: CodeIndex,
 ) -> Result<ToolchainIdentity, Refusal> {
@@ -50,11 +50,7 @@ pub fn scope_toolchain_identity<'a>(
     let mut contributions = std::collections::BTreeMap::new();
     let mut seen = Vec::new();
     for part in parts {
-        let profile = Profile::ALL
-            .iter()
-            .copied()
-            .find(|p| p.as_str() == part.profile)
-            .ok_or_else(|| refused("collector", "unknown part profile"))?;
+        let profile = part.profile;
         if seen.contains(&profile) {
             continue;
         }

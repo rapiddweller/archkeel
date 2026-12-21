@@ -10,7 +10,6 @@ mod hash;
 use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_facts::identity::{inside, sha256_hex};
-use serde::Serialize;
 
 use crate::identity::Identity;
 use crate::refusal::{refused, Refusal};
@@ -41,33 +40,6 @@ pub struct SourceInventory {
     pub cargo_lock_digests: BTreeMap<String, String>,
     /// Sorted `(path, sha256_or_status)` for `Cargo.toml` manifests in the inventory.
     pub cargo_manifest_digests: BTreeMap<String, String>,
-}
-
-/// Normalized collection-affecting settings for one scan part (zero rule content).
-#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
-pub struct PartPolicy {
-    /// Collector profile name.
-    pub profile: String,
-    /// Configured scan roots.
-    pub roots: Vec<String>,
-    /// Target namespace.
-    pub namespace: String,
-    /// TypeScript config path.
-    pub tsconfig: String,
-    /// TypeScript bundler flag.
-    pub bundler: bool,
-    /// TypeScript assembly manifest path.
-    pub assembly_manifest: Option<String>,
-    /// TypeScript assembly page path.
-    pub assembly_page: Option<String>,
-    /// Whether test sources are excluded.
-    pub exclude_test_sources: bool,
-    /// Target Python version override.
-    pub python: Option<String>,
-    /// Ambiguous Python import roots flag.
-    pub import_roots_ambiguous: bool,
-    /// TypeScript declarations flag.
-    pub typescript_declarations: bool,
 }
 
 /// One single-location definition span for body digest calculation.
