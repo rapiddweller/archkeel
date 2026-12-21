@@ -70,26 +70,14 @@ static ALLOCATOR: cap::Cap<std::alloc::System> = cap::Cap::new(std::alloc::Syste
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
-    if arguments == [archkeel_runner::rust_navigation::RUST_NAVIGATION_WORKER] {
-        let limit = |bytes| {
-            ALLOCATOR
-                .set_limit(bytes)
-                .map_err(|()| format!("cannot set the memory limit of {bytes} bytes"))
-        };
-        return match archkeel_runner::rust_navigation::rust_navigation_worker(limit) {
+    let limit = |bytes| {
+        ALLOCATOR.set_limit(bytes).map_err(|()| {
+            std::io::Error::other(format!("cannot set the memory limit of {bytes} bytes"))
+        })
+    };
+    if let Some(result) = archkeel_runner::run_collection_command(&arguments, limit) {
+        return match result {
             Ok(()) => ExitCode::SUCCESS,
-            Err(error) => {
-                eprintln!("archkeel-core: {error}");
-                ExitCode::FAILURE
-            }
-        };
-    }
-    if arguments == ["prepare-rustc-facts"] {
-        return match archkeel_runner::prepare_rustc_facts() {
-            Ok(digest) => {
-                println!("{digest}");
-                ExitCode::SUCCESS
-            }
             Err(error) => {
                 eprintln!("archkeel-core: {error}");
                 ExitCode::FAILURE

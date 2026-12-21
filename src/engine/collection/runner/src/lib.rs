@@ -55,7 +55,7 @@ mod repository_directory_unix;
 mod repository_root;
 mod run;
 #[path = "producers/rust/rust_navigation.rs"]
-pub mod rust_navigation;
+mod rust_navigation;
 #[path = "producers/rust/rustc_facts.rs"]
 mod rustc_facts;
 #[path = "producers/rust/rustc_facts_analysis_cache.rs"]
@@ -99,7 +99,6 @@ pub use crate::run::check;
 #[cfg(test)]
 pub(crate) use crate::run::reply_of;
 pub(crate) use crate::run::Prepared;
-pub use crate::rustc_facts_preparation::prepare_rustc_facts;
 #[cfg(test)]
 pub(crate) use crate::rustc_facts_preparation::ALLOW_BUILD;
 pub use crate::scanned::Scanned;
@@ -108,7 +107,9 @@ pub use crate::source_inventory::{
 };
 
 use crate::producers::{built, test_features};
-pub use crate::producers::{scope_toolchain_identity, CodeIndex, ToolchainIdentity};
+pub use crate::producers::{
+    run_collection_command, scope_toolchain_identity, CodeIndex, ToolchainIdentity,
+};
 
 /// The configuration and contract read before the collector runs.
 pub struct LanguagePrepared {
