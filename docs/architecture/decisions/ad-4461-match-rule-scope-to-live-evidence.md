@@ -1,0 +1,51 @@
+# AD-4461 Match rule scope to live evidence
+
+**Status.** Proposal for owner review. Amends [AD-4453](ad-4453-return-typed-syntax-replies.md).
+The evidence budget in [AD-4454](ad-4454-budget-evidence-collection-by-consumer-and-cost.md) applies.
+
+## Reason
+
+The language tables mixed three questions. Can a producer supply a fact?
+Did this scan collect it? Does the rule need it? Java already read import
+directives. A dependency rule could use some of them without a compiler.
+The same separation matters for cost. A second query on one snapshot
+needs its coverage, but a new scan must establish its own coverage.
+
+## Decision
+
+- Runner keeps build features, discovery settings and accepted claims with
+  each producer. Keep the exhaustive Rust dispatch for different behavior.
+  The typed syntax request supplies the extension to both Git selection and
+  the shared inventory. The selected collector supplies its parser.
+- FACTS describes possible evidence in `Language`. Core uses it for the rule
+  catalog and admission. A linked scan must supply both import and gap
+  sections to establish a direct inventory. An empty section and a missing
+  section have different meanings. Model derives relations. Eval owns the
+  rule scope and the verdict. Core uses the same scope test at admission.
+- For explicit Java roots, collect direct imports during the syntax pass.
+  Keep each intact site, including sites in a file with other syntax errors.
+  A link requires one top-level declaration whose package and name equal the
+  imported name and its file module. Keep other names unresolved. Static and
+  wildcard imports, parser recovery and raw Unicode escapes can leave gaps.
+  Only a direct module `forbidden_dependency` can use this inventory.
+  A proven violation suffices for FAIL. A relevant gap blocks PASS.
+- Reuse only the Cargo member names that Cargo confirmed during this discovery.
+  A live Explorer connection keeps one coverage summary for its current
+  immutable Base and Code store pair. Each query gets its own gaps. Input
+  validation, snapshot handles, paging and store leases keep their owners.
+
+## Alternatives and limits
+
+Separate language tables would require coordinated edits for each new
+capability. A dynamic registry would hide typed call sites. A Java compiler
+would answer a broader question at extra cost. The rule covers written
+imports. It cannot prove the absence of qualified uses or runtime calls.
+An edit can still require collection of the entire project. Revisit reuse
+if store contents can change under an existing key.
+
+## Checks
+
+Use the independent rule matrix in `rule_catalog_tests.rs`, the linked and
+incomplete replies in `producer_tests.rs`, and `test_cli_java_imports.py`.
+`project_detect_tests.rs` changes a workspace between passes.
+`test_fingerprint_freshness_ttl.py` changes a source between queries.

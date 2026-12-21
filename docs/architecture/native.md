@@ -10,8 +10,9 @@ The Cargo workspace lives at `src/engine/`. Its directory contracts use
 | `collection/source/` | Read source files within the scan root and record input digests |
 | `collection/text/` | Define shared text and line rules |
 | `collection/wire/` | Decode collector requests and encode replies |
+| `collection/syntax-inventory/` | Select files and assemble typed replies from syntax evidence |
 | `collection/collectors/{dart,python,rust,typescript}/` | Measure language evidence |
-| `collection/collectors/java/` | Collect Java syntax from supplied source text |
+| `collection/collectors/java/` | Collect Java declarations and direct imports |
 | `collection/collectors/kotlin/` | Collect Kotlin syntax from supplied source text |
 | `admission/` | Validate a collector reply once and admit its typed facts |
 | `facts/`, `contract/` | Define evidence and architectural commitments respectively |
@@ -52,8 +53,9 @@ Eval and Report also use Admission in tests only.
 | `archkeel-source` | Check paths, symlinks, size limits and parse budgets. Record digests and line counts. | `archkeel-facts`, `archkeel-text` |
 | `archkeel-wire` | Decode requests and build collector replies. | `archkeel-facts` |
 | `archkeel-dart-collector` | Measure Dart evidence. Parse Dart with the pinned crate `tree-sitter-dart` 0.3.0 (AD-4430). | `archkeel-build-support`, `archkeel-facts`, `archkeel-source`, `archkeel-text`, `archkeel-wire` |
-| `archkeel-java-collector` | Read Java syntax with `tree-sitter-java` 0.23.5 ([AD-4451](decisions/ad-4451-collect-java-syntax.md)). | None |
-| `archkeel-kotlin-collector` | Read Kotlin syntax with `tree-sitter-kotlin-ng` 1.1.0 ([AD-4450](decisions/ad-4450-collect-kotlin-syntax.md)). | None |
+| `archkeel-java-collector` | Read declarations and direct imports with `tree-sitter-java` 0.23.5 ([AD-4451](decisions/ad-4451-collect-java-syntax.md)). | `archkeel-facts`, `archkeel-syntax-inventory` |
+| `archkeel-kotlin-collector` | Read declarations with `tree-sitter-kotlin-ng` 1.1.0 ([AD-4450](decisions/ad-4450-collect-kotlin-syntax.md)). | `archkeel-facts`, `archkeel-syntax-inventory` |
+| `archkeel-syntax-inventory` | Bind parser evidence to selected files, source locations and input digests. | `archkeel-build-support`, `archkeel-facts`, `archkeel-source`, `archkeel-wire` |
 | `archkeel-python-collector` | Measure Python evidence. | `archkeel-build-support`, `archkeel-facts`, `archkeel-source`, `archkeel-text`, `archkeel-wire` |
 | `archkeel-rust-collector` | Measure Rust evidence. | `archkeel-build-support`, `archkeel-facts`, `archkeel-source`, `archkeel-wire` |
 | `archkeel-typescript-collector` | Measure TypeScript evidence. | `archkeel-build-support`, `archkeel-facts`, `archkeel-source`, `archkeel-wire` |

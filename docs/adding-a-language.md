@@ -103,9 +103,9 @@ a macro. Keep the generic Runner outside `producers/` free of language branches.
 | Item | What to provide |
 | --- | --- |
 | `Detection` | Use `()` for stateless detection. Keep any shared discovery state local to one scan. |
-| `MANIFESTS`, `PRIORITY`, `detect` | Keep the defaults for explicit roots. For discovery, name the manifests, specify precedence and detect the project layout. |
+| `REGISTRATION`, `detect` | Keep the defaults for explicit roots. For discovery, set `manifests` and `priority`. Declare only the claims the producer can supply. |
 | `configure`, `version` | Construct the typed resolver and select a compatible request protocol. |
-| `ENTRIES`, `TESTS` | Select a reader for entry points and specify whether the producer can identify test sources. |
+| `entry_points`, `is_test` | Supply entry point evidence when available. Set `REGISTRATION.tests` if the producer can identify test sources. |
 | `Prepared` | Carry the inputs needed by `collect` in the matching `Ready` variant. Dart uses `()`. |
 | `code_index` | Supply the resolver with navigation inputs when needed. Preserve the difference between an empty inventory and a missing inventory. |
 | `collect` | Convert the request, use prepared inputs and return observations or a collector failure. Keep parser nodes private. |
@@ -120,12 +120,15 @@ A missing worker answer is a coverage gap. An examined site with no target
 is still an observation. Neither permits inventing a link.
 
 For a syntax inventory, follow [Java](../src/engine/collection/collectors/java/src/lib.rs).
-Runner supplies Git candidates and exclusions. The collector supplies a declaration
-reader to the [shared inventory](../src/engine/collection/syntax-inventory/src/lib.rs),
-which filters by scope, reads through Source and assembles the reply. Start with `SyntaxOnly`
-in [Core](../src/engine/core/src/capability.rs) and run the rule catalog tests.
+Implement [`SyntaxSettings`](../src/engine/facts/src/request.rs) for the typed request settings.
+Runner and the [shared inventory](../src/engine/collection/syntax-inventory/src/lib.rs)
+use the same extension. Runner lists Git candidates. The inventory reads files in
+scope through Source and calls the supplied parser. Set the import evidence in
+[`Language`](../src/engine/facts/src/language.rs). Use `ImportEvidence::None`
+until the collector supplies an inventory. Check the independent rule catalog
+expectations and a real scan with missing evidence.
 
-If the crate exposes test features, set `FEATURES` on its producer and include it
+If the crate exposes test features, set `REGISTRATION.features` and include the crate
 in the linked build check. Exercise a mismatched profile and a changed file.
 A wrong profile must fail before it can select another producer's checks.
 Keep source-only requests on the existing
@@ -198,3 +201,12 @@ Runtime windows and call targets are unsupported. A file limit can pass
 while both runtime checks stay unknown. Neither profile accepts replay
 through protocol 15. Use explicit roots. Automatic build discovery, scripts
 and cross-language resolution are outside this example.
+
+Java also supplies [direct imports](architecture/decisions/ad-4461-match-rule-scope-to-live-evidence.md)
+for `forbidden_dependency` with a module
+target, no symbol and no indirect paths. A written import must match a unique
+top-level declaration whose package and name match its file module. Static
+imports, wildcards and unresolved names leave gaps. An intact forbidden import
+can prove FAIL even if another site is unknown. A gap in the selected source
+can prevent PASS. The rule covers written imports only. It does not cover
+qualified uses, implicit dependencies or runtime calls.
