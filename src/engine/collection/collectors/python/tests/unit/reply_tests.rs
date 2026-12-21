@@ -345,9 +345,14 @@ fn a_file_that_changes_after_its_parse_gives_no_reply() {
 }
 
 #[test]
-fn code_index_keeps_pytest_marker_bodies_and_default_class_tests() {
+fn both_scans_agree_on_plain_tests_and_only_code_adds_pytest_markers() {
     let tree = Tree::new(&[
         ("src/app/tests/helpers.py", "def test_helper(): pass\n"),
+        ("src/app/logic_test.py", "def test_plain(): pass\n"),
+        (
+            "src/app/test_disabled.py",
+            "__test__ = False\nclass TestDisabled:\n    def test_disabled(self): pass\n",
+        ),
         (
             "src/app/test_shadow.py",
             "import pytest\npytest = fake\n@pytest.mark.anyio\ndef test_shadow(): pass\n",
@@ -432,21 +437,23 @@ class Helper:
                 _ => None,
             })
             .collect();
-        names.sort_unstable();
+        let mut expected = vec!["test_method", "test_plain"];
         if code_index {
-            assert_eq!(
-                names,
-                [
-                    "test_alias",
-                    "test_custom",
-                    "test_marked",
-                    "test_marked_method",
-                    "test_method"
-                ]
-            );
-        } else {
-            assert_eq!(names, ["test_helper"]);
+            expected.extend([
+                "test_alias",
+                "test_custom",
+                "test_marked",
+                "test_marked_method",
+            ]);
         }
+        expected.sort_unstable();
+        names.sort_unstable();
+        assert_eq!(names, expected);
+        assert!(reply
+            .symbols
+            .iter()
+            .any(|row| matches!(row.payload(), SymbolFact::Function(data)
+                if data.name == "test_helper" && data.is_test.is_none())));
         assert_marker_body(&reply, "test_marked", code_index);
         assert_marker_body(&reply, "test_marked_method", code_index);
     }

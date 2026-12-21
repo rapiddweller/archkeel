@@ -70,13 +70,16 @@ pub(super) struct ModuleTests<'a> {
 }
 
 impl<'a> ModuleTests<'a> {
-    pub(super) fn of(module: &'a Module, bound: &Bound, imports: &Imports<'_>) -> Option<Self> {
+    pub(super) fn of(
+        module: &'a Module,
+        bound: &Bound,
+        imports: Option<&Imports<'_>>,
+    ) -> Option<Self> {
         if !crate::discover::is_test_module(&module.rel) || !bound.unbound("__test__") {
             return None;
         }
         let mut markers = imports
-            .0
-            .get(module.name.as_str())
+            .and_then(|imports| imports.0.get(module.name.as_str()))
             .map_or_else(HashMap::new, |resolved| {
                 marker_roots(&module.tree.body, bound, resolved)
             });

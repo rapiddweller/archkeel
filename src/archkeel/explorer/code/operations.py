@@ -149,6 +149,8 @@ class _CodeTools:
 
         Use empty text and a file for an outline in line order. A matching call
         expression alone does not establish a target. Check resolution and reason.
+        After an edit, check freshness_checked_at. Live queries can reuse an
+        input check for two seconds. Start a new search after that interval.
         """
         scope = SearchScope(scope)
 

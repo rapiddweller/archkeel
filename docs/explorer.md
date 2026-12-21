@@ -733,6 +733,10 @@ Use `--code` to start only the code tools and `session_info`. The server
 then scans on the first query. It does not open a verification snapshot or
 offer contract edits. A full source query still has the Core work limits.
 
+Live code queries can reuse an input check for two seconds. After an edit,
+check `freshness_checked_at`. If it precedes the edit, wait for this interval
+and start a new search. A changed snapshot ID alone can refer to an earlier edit.
+
 For `dependency`, use `--root /abs/path/to/consumer --code --dependency-root
 /abs/path/to/producer`. This scans the consumer sources and tests with each
 producer package. It does not require a separate full scan at startup.
