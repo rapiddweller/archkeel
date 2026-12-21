@@ -340,7 +340,7 @@ fn ignored_rust_inputs_cannot_hide_a_target_or_create_a_gap() {
             false,
         )
         .unwrap();
-        prepared.disable_rustc_facts();
+        prepared.producer.disable_rustc_facts();
         let scanned = prepared.collect(None, false).unwrap();
         scanned.reply.reply().clone()
     };
@@ -376,7 +376,7 @@ fn disabled_verification_keeps_the_compiler_cause_without_rule_input() {
     let mut prepared =
         LanguagePrepared::prepare(&identity(root.to_str().unwrap()), Some(1 << 26), None, true)
             .expect("prepare rust repo");
-    prepared.disable_rustc_facts();
+    prepared.producer.disable_rustc_facts();
 
     let scanned = prepared
         .collect(None, true)
@@ -410,14 +410,13 @@ fn disabled_verification_keeps_the_compiler_cause_without_rule_input() {
 }
 
 #[test]
-fn disabled_code_index_does_not_report_an_unrequested_compiler_run_as_failed() {
+fn code_store_does_not_report_an_unrequested_compiler_run_as_failed() {
     let root = repository();
     let mut prepared =
         LanguagePrepared::prepare(&identity(root.to_str().unwrap()), Some(1 << 26), None, true)
             .unwrap();
     prepared.include_tests("").unwrap();
-    prepared.disable_rustc_facts();
-    let scanned = prepared.collect(None, true).unwrap();
+    let scanned = prepared.collect_code(None).unwrap();
     let facts = scanned.reply.facts();
     let written = facts.written_sites.as_ref().unwrap();
     assert!(!written.complete);

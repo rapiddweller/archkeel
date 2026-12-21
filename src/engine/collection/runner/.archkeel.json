@@ -71,7 +71,7 @@
         },
         {
           "type": "DiscoveryPlan",
-          "members": ["collect", "disable_rustc_facts", "navigate_rust"]
+          "members": ["collect", "collect_code", "navigate_rust"]
         },
         {
           "type": "DiscoveryResult",
@@ -104,7 +104,7 @@
             "prepare_part",
             "collect",
             "check_inputs",
-            "disable_rustc_facts",
+            "collect_code",
             "include_tests",
             "namespace",
             "navigate_rust",
@@ -257,7 +257,7 @@
           "name": "check_inputs"
         },
         {
-          "name": "disable_rustc_facts"
+          "name": "collect_code"
         },
         {
           "name": "include_tests"
@@ -553,7 +553,7 @@
           "name": "collect"
         },
         {
-          "name": "disable_rustc_facts"
+          "name": "collect_code"
         },
         {
           "name": "navigate_rust"

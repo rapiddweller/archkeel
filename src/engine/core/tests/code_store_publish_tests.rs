@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 //! Integration tests for `archkeel-core scan --store` Code-layer projection, eval isolation,
-//! `disable_rustc_facts`, and rule-only contract edit reuse.
+//! build isolation, and rule-only contract edit reuse.
 
 use std::error::Error;
 use std::fs;
@@ -375,7 +375,7 @@ fn code_store_discovery_never_builds_rustc_facts_even_with_allow_build(
         "code_index": true,
         "rust_navigation": true
     });
-    // Without `disable_rustc_facts()`, ARCHKEEL_ALLOW_BUILD=1 + broken ARCHKEEL_FACTS_CACHE/RUSTUP_HOME
+    // Without the Code collection policy, ARCHKEEL_ALLOW_BUILD=1 + broken ARCHKEEL_FACTS_CACHE/RUSTUP_HOME
     // would fail attempting to build/run rustc_facts during Discovery code indexing.
     let res = run_scan_store_with_env(
         cache.path(),
@@ -402,5 +402,49 @@ fn code_store_discovery_never_builds_rustc_facts_even_with_allow_build(
     )?;
     assert_eq!(hit["status"], "hit");
     assert_eq!(hit["code_store"]["status"], "hit");
+    Ok(())
+}
+
+#[test]
+fn adding_code_to_a_warm_base_never_opens_the_compiler_cache() -> Result<(), Box<dyn Error>> {
+    let repo = TempDir::new("rs-warm")?;
+    write_rust_repo_with_tests(repo.path())?;
+    for (mode, system) in [
+        ("discovery", false),
+        ("verification", false),
+        ("verification", true),
+    ] {
+        let cache = TempDir::new("warm-base")?;
+        let scratch = TempDir::new("compiler")?;
+        let facts = scratch.path().join("facts");
+        let env = [
+            ("ARCHKEEL_ALLOW_BUILD", "1"),
+            ("ARCHKEEL_FACTS_CACHE", facts.to_str().ok_or("utf8")?),
+            ("RUSTUP_HOME", scratch.path().to_str().ok_or("utf8")?),
+        ];
+        let mut req = json!({
+            "protocol": "archkeel-core-scan-2",
+            "mode": mode,
+            "root": repo.path(),
+            "config": "archkeel.toml",
+            "system": system,
+            "code_index": false
+        });
+        let base = run_scan_store_with_env(cache.path(), &req, &env)?;
+        assert_eq!(base["status"], "built");
+        // Base may request compiler receipts. Only observe the subsequent Code build.
+        if facts.exists() {
+            fs::remove_dir_all(&facts)?;
+        }
+        req["code_index"] = json!(true);
+        let code = run_scan_store_with_env(cache.path(), &req, &env)?;
+        assert_eq!(code["status"], "hit");
+        assert_eq!(code["code_store"]["status"], "built");
+        assert_eq!(code["decision_key"], base["decision_key"]);
+        assert!(
+            !facts.exists(),
+            "compiler cache opened for {mode}, system={system}"
+        );
+    }
     Ok(())
 }

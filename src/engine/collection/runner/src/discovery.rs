@@ -183,18 +183,24 @@ impl DiscoveryPlan {
         }
     }
 
-    /// Disable compiler builds for every project in this plan.
-    pub fn disable_rustc_facts(&mut self) {
-        for project in &mut self.projects {
-            project.prepared.disable_rustc_facts();
-        }
+    /// Apply the same Code collection policy to each selected project.
+    pub fn collect_code(self, clock: Option<&PhaseClock>) -> Result<DiscoveryResult, Refusal> {
+        self.collect_with(|prepared| prepared.collect_code(clock))
     }
 
-    /// A workspace can already own a nested manifest. Reject duplicate source claims.
+    /// Collect the projects and retain failures for incomplete siblings.
     pub fn collect(
         self,
         clock: Option<&PhaseClock>,
         explorer: bool,
+    ) -> Result<DiscoveryResult, Refusal> {
+        self.collect_with(|prepared| prepared.collect(clock, explorer))
+    }
+
+    // A workspace can already own a nested manifest. Reject duplicate source claims.
+    fn collect_with(
+        self,
+        collect: impl Fn(LanguagePrepared) -> Result<Scanned, Refusal>,
     ) -> Result<DiscoveryResult, Refusal> {
         let mut owners = BTreeMap::new();
         let mut scans = Vec::new();
@@ -208,7 +214,7 @@ impl DiscoveryPlan {
             if owners.contains_key(&manifest) {
                 continue;
             }
-            let scanned = match prepared.collect(clock, explorer) {
+            let scanned = match collect(prepared) {
                 Ok(scan) => scan,
                 Err(error) if error.kind == super::RefusalKind::Project => {
                     failures.push(ProjectFailure {

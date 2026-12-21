@@ -244,9 +244,8 @@ fn collect_code_scans(
         if request.navigates_rust() {
             prepared.navigate_rust();
         }
-        prepared.disable_rustc_facts();
         let result = prepared
-            .collect(Some(clock), true)
+            .collect_code(Some(clock))
             .map_err(|e| (2, e.to_string()))?;
         let gaps = result
             .failures
@@ -287,14 +286,9 @@ fn collect_code_scans(
     if request.navigates_rust() {
         ready.collector.navigate_rust();
     }
-    ready.collector.disable_rustc_facts();
-    ready
-        .collector
-        .check_inputs()
-        .map_err(|r| (2, r.to_string()))?;
     let scanned = ready
         .collector
-        .collect(Some(clock), true)
+        .collect_code(Some(clock))
         .map_err(|r| (2, r.to_string()))?;
     Ok((vec![(String::new(), scanned)], false, Vec::new()))
 }
