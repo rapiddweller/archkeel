@@ -219,6 +219,8 @@ class DefinitionPage(TypedDict):
 
 def read_calls(db: sqlite3.Connection, query: CallQuery) -> CallPage:
     """Select the first evidence site of each indexed call."""
+    # A nullable path condition makes SQLite materialize both stores' evidence.
+    file_filter = "AND fe.path=:file " if query.file is not None else ""
     rows = db.execute(
         f"WITH {ALL_RELATIONS_CTE}, {ALL_REL_EVIDENCE_CTE} "
         "SELECT r.id, json_extract(r.body,'$.expression') AS expression, r.kind, "
@@ -226,9 +228,9 @@ def read_calls(db: sqlite3.Connection, query: CallQuery) -> CallPage:
         "json_extract(r.body,'$.reason') AS reason, "
         "fe.ref_id AS reference, fe.path, fe.line, r.part FROM all_rel r "
         "LEFT JOIN all_rel_ev fe ON fe.relation_id=r.id AND fe.seq=0 "
-        "WHERE r.kind='call' AND instr(lower(expression),lower(?))>0 "
-        "AND (? IS NULL OR fe.path=?) ORDER BY fe.path, fe.line, r.id LIMIT ?",
-        (query.text, query.file, query.file, _SEARCH_LIMIT + 1),
+        "WHERE r.kind='call' AND instr(lower(expression),lower(:text))>0 "
+        f"{file_filter}ORDER BY fe.path, fe.line, r.id LIMIT :limit",
+        {"text": query.text, "file": query.file, "limit": _SEARCH_LIMIT + 1},
     ).fetchall()
     return {
         "items": [
