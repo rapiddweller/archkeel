@@ -56,6 +56,13 @@ Measured on the ArchKeel repository itself, main `2ce60c55`, one Linux host, rel
 
 ## Migration
 
+When you upgrade from an earlier 5.0 build, ArchKeel rebuilds existing stores
+once because the store keys changed (#2997). You do not need to delete them.
+For a Python-only project, a change to the host Rust toolchain no longer
+invalidates the store. For Rust and mixed projects with Rust navigation
+enabled, a change to the Rust standard library source path still invalidates
+the Code store.
+
 1. Install a platform wheel. Run `archkeel --version`.
 2. Replace each removed command and option in your scripts with the table above. Keep 4.0.1 for `check`, amendments and `--against`.
 3. Read `status`, `outcome` and `exit_code` of the JSON. Exit 1 is FAIL. Exit 2 is a refusal. Exit 3 is UNKNOWN.
