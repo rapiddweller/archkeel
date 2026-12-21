@@ -626,9 +626,12 @@ Use `code_search(text="", file="src/app.py")` for a file outline in line order.
 Use `scope="tests"` to search only test definitions, including supported
 pytest markers and methods of plain `Test*` classes. This counts definitions.
 Parameter sets and runtime registration can change the number of test cases.
-Use `scope="calls"` to inspect written expressions, their locations and
-unresolved reasons. A text match does not prove a call target. Use the
-`caller` definition ID with `call_paths` to trace the enclosing code.
+Use `scope="calls"` to inspect indexed expressions, their locations and
+unresolved reasons. Python keeps non-local calls in function bodies for
+this search. A `source_candidate` can help navigation. It cannot prove
+the runtime target or an architecture decision. Use the `caller` definition
+ID with `call_paths` when available. If a definition or caller is missing,
+check file coverage and use `search_code` to inspect the source.
 Call rows include `column` and `end_line` when the collector supplies
 them. Two calls on one line can have different source references. Use
 the site ID to distinguish calls that start at the same position.

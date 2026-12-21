@@ -98,6 +98,36 @@ fn callers<'a>(found: &'a Survey, target: &str) -> Vec<&'a str> {
 }
 
 #[test]
+fn code_keeps_external_sites_without_a_verification_target() -> Result<(), &'static str> {
+    let text = "from vendor import send
+import transport
+def run(items):
+    send(items)
+    transport.emit(items)
+    return len(items)
+";
+    let base = collect(text, false);
+    let code = collect(text, true);
+    assert!(base.calls.is_empty());
+    assert_eq!(base.coverage.measures, code.coverage.measures);
+    assert_eq!(base.direct_calls, code.direct_calls);
+    assert!(code.source_call_candidates.is_empty());
+    let mut expressions = Vec::new();
+    for row in &code.calls {
+        let CallFact::Calls(data) = row.payload() else {
+            return Err("expected a written call");
+        };
+        assert_eq!(data.source_scope, "app.module.run");
+        assert_eq!(data.status, Status::Unresolved);
+        assert!(data.targets.is_empty());
+        assert_eq!(row.evidence_ids.len(), 1);
+        expressions.push(data.expression.as_str());
+    }
+    assert_eq!(expressions, ["send", "transport.emit", "len"]);
+    Ok(())
+}
+
+#[test]
 fn nested_body_has_a_lexical_parent_and_no_verification_witness() {
     let text = "def work(): pass
 def outer():
