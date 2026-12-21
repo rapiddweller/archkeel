@@ -91,6 +91,7 @@ use crate::config_resolve::{request, ResolveError, TomlSource};
 use crate::config_scope::DeclaredScan;
 pub use crate::identity::Identity;
 pub use crate::phase_clock::PhaseClock;
+pub use crate::producers::settings::PartPolicy;
 pub use crate::progress::steps;
 use crate::refusal::refused;
 pub use crate::refusal::{ProjectFailure, Refusal, RefusalKind};
@@ -103,7 +104,7 @@ pub(crate) use crate::run::Prepared;
 pub(crate) use crate::rustc_facts_preparation::ALLOW_BUILD;
 pub use crate::scanned::Scanned;
 pub use crate::source_inventory::{
-    definition_body_digests, snapshot_digests, DefinitionBodySpan, PartPolicy, SourceInventory,
+    definition_body_digests, snapshot_digests, DefinitionBodySpan, SourceInventory,
 };
 
 use crate::producers::{built, test_features};
@@ -164,19 +165,7 @@ impl LanguagePrepared {
 
     /// Normalized collection-affecting settings for this prepared part.
     pub fn policy(&self) -> PartPolicy {
-        PartPolicy {
-            profile: self.config.profile.as_str().to_owned(),
-            roots: self.config.roots.clone(),
-            namespace: self.config.namespace.clone(),
-            tsconfig: self.config.tsconfig.clone(),
-            bundler: self.config.bundler,
-            assembly_manifest: self.config.assembly_manifest.clone(),
-            assembly_page: self.config.assembly_page.clone(),
-            exclude_test_sources: self.config.exclude_test_sources,
-            python: self.config.python.clone(),
-            import_roots_ambiguous: self.config.import_roots_ambiguous,
-            typescript_declarations: self.config.typescript_declarations,
-        }
+        PartPolicy::from_config(&self.config)
     }
 
     /// Check the collector inputs after the contract has been validated.

@@ -13,8 +13,43 @@ use crate::config_scope::DeclaredScan;
 use crate::refusal::{refused, Refusal};
 use crate::repository::Root;
 use archkeel_facts::envelope::Profile;
+use serde::Serialize;
 use std::collections::BTreeSet;
 use toml::{Table, Value};
+
+/// Normalized collection-affecting settings for one scan part (zero rule content).
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+pub struct PartPolicy {
+    pub(super) profile: Profile,
+    roots: Vec<String>,
+    namespace: String,
+    tsconfig: String,
+    bundler: bool,
+    assembly_manifest: Option<String>,
+    assembly_page: Option<String>,
+    exclude_test_sources: bool,
+    python: Option<String>,
+    import_roots_ambiguous: bool,
+    typescript_declarations: bool,
+}
+
+impl PartPolicy {
+    pub(crate) fn from_config(config: &Config) -> Self {
+        PartPolicy {
+            profile: config.profile,
+            roots: config.roots.clone(),
+            namespace: config.namespace.clone(),
+            tsconfig: config.tsconfig.clone(),
+            bundler: config.bundler,
+            assembly_manifest: config.assembly_manifest.clone(),
+            assembly_page: config.assembly_page.clone(),
+            exclude_test_sources: config.exclude_test_sources,
+            python: config.python.clone(),
+            import_roots_ambiguous: config.import_roots_ambiguous,
+            typescript_declarations: config.typescript_declarations,
+        }
+    }
+}
 
 /// The fields that `[scan]` must have and may have (`_REQUIRED_SCAN`, `_OPTIONAL_SCAN`).
 const REQUIRED: [&str; 2] = ["roots", "namespace"];

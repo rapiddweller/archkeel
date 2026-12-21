@@ -48,10 +48,6 @@
           "members": ["canonical_root", "git_head", "dirty", "digest", "file_count", "entries", "cargo_lock_digests", "cargo_manifest_digests"]
         },
         {
-          "type": "PartPolicy",
-          "members": ["profile", "roots", "namespace", "tsconfig", "bundler", "assembly_manifest", "assembly_page", "exclude_test_sources", "python", "import_roots_ambiguous", "typescript_declarations"]
-        },
-        {
           "type": "DefinitionBodySpan",
           "members": ["id", "path", "start_line", "end_line"]
         }
@@ -529,22 +525,9 @@
       ]
     },
     {
-      "kind": "record",
+      "kind": "opaque",
       "name": "PartPolicy",
-      "binding": "native.archkeel_runner:PartPolicy",
-      "fields": [
-        { "name": "profile", "type": "text" },
-        { "name": "roots", "type": { "list": "text" } },
-        { "name": "namespace", "type": "text" },
-        { "name": "tsconfig", "type": "text" },
-        { "name": "bundler", "type": "bool" },
-        { "name": "assembly_manifest", "type": { "optional": "text" } },
-        { "name": "assembly_page", "type": { "optional": "text" } },
-        { "name": "exclude_test_sources", "type": "bool" },
-        { "name": "python", "type": { "optional": "text" } },
-        { "name": "import_roots_ambiguous", "type": "bool" },
-        { "name": "typescript_declarations", "type": "bool" }
-      ]
+      "binding": "native.archkeel_runner:PartPolicy"
     },
     {
       "kind": "record",

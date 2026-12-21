@@ -143,7 +143,7 @@ impl LanguagePrepared {
         identity: &Identity<'_>,
         config_optional: bool,
         inventory: &crate::source_inventory::SourceInventory,
-    ) -> Result<Vec<(String, crate::source_inventory::PartPolicy)>, PrepareError> {
+    ) -> Result<Vec<(String, crate::producers::settings::PartPolicy)>, PrepareError> {
         let DiscoveryConfigs {
             root,
             configs,
