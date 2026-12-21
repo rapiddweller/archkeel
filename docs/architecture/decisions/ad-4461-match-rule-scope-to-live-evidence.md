@@ -27,7 +27,8 @@ needs its coverage, but a new scan must establish its own coverage.
   The first call on a line could change a second call's location.
   Each store keeps its own local numbers. Symbols and review links
   retain their line keys, even when a function body changes length.
-  Window evidence retains its own IDs.
+  Each source candidate keeps the producer's evidence IDs for the call
+  and declaration. Window evidence retains its own IDs.
 - Base and Code use the same Python test selection for plain definitions.
   Code reuses these rows and adds marker evidence. Independent selection
   made the reported count disagree with the searchable tests in HTTPX.
