@@ -72,7 +72,7 @@ class _CodeTools:
         self._args: tuple[object, ...] = ()
         self._result: Row = {}
         self._items: list[Row] = []
-        self._inventory: tuple[tuple[Path, Path], Row, set[str]] | None = None
+        self._inventory: tuple[tuple[Path, Path], Row, frozenset[str]] | None = None
 
     def operations(self) -> tuple[Callable[..., Row], ...]:
         """Only these operations are available on a live connection."""
@@ -246,14 +246,15 @@ class _CodeTools:
             limit,
         )
 
-    def _summary(self, db: sqlite3.Connection, pair: tuple[Path, Path]) -> tuple[Row, set[str]]:
-        # Each traversal can add gaps. Only the immutable pair's coverage is shared.
+    def _summary(
+        self, db: sqlite3.Connection, pair: tuple[Path, Path]
+    ) -> tuple[Row, frozenset[str]]:
         if self._inventory is None or self._inventory[0] != pair:
             gaps: set[str] = set()
             coverage = inventory(db, gaps)
-            self._inventory = pair, coverage, gaps
-        _, coverage, gaps = self._inventory
-        return deepcopy(coverage), gaps.copy()
+            self._inventory = pair, coverage, frozenset(gaps)
+        _, coverage, observed = self._inventory
+        return deepcopy(coverage), observed
 
     def _live(self, operation: Callable[[sqlite3.Connection], Row]) -> Row:
         base_path, code_path, checked_at = self.index.current(include_checked_at=True)

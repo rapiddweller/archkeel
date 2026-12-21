@@ -169,6 +169,19 @@ def _call_db(schemas):
     return db
 
 
+def test_repeated_traversals_keep_query_gaps_local(native_schemas) -> None:
+    db = _cycles(native_schemas, [("shell", "test", "run")])
+    observed: set[str] = set()
+    coverage = inventory(db, observed)
+    summary = coverage, frozenset(observed)
+    missing = paths(db, symbol="missing", summary=summary)
+    valid = paths(db, symbol=_RUN, summary=summary)
+    assert "missing_definition_evidence" in missing["gaps"]
+    assert "missing_definition_evidence" not in valid["gaps"]
+    assert any(row["symbol"]["id"] == _TEST for row in valid["items"])
+    db.close()
+
+
 @pytest.mark.parametrize("module", ["module:app", 'module@["shell","app"]'])
 def test_module_context_is_not_a_caller(native_schemas, module: str) -> None:
     db = _cycles(native_schemas, [("shell", "test", "run")])
