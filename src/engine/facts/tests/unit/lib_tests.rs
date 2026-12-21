@@ -33,7 +33,7 @@ fn syntax_profiles_have_distinct_identities_without_wire_replay_or_closure_proof
         assert_eq!(id, profile.as_str());
         assert!(serde_json::from_value::<Profile>(id).is_err());
         assert!(!proves_cycle_scope(profile));
-        assert_eq!(profile.layout(), Layout::Other);
+        assert_eq!(profile.language().layout(), Layout::Other);
         assert_eq!(profile.pair_gap_drop(), PairGapDrop::Never);
         assert!(!profile.language().public_symbols());
 

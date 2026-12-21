@@ -53,7 +53,7 @@ pub struct AnalysisCapabilities {
     pub language: Language,
     /// Whether types and values have separate namespaces.
     pub namespaces: bool,
-    /// Whether the reply can state symbol declarations.
+    /// Whether symbol evidence supports comparison of declared entities (AD-512).
     pub symbol_facts: bool,
     /// Whether the reply can inventory public items.
     pub public_symbols: bool,
@@ -108,13 +108,14 @@ impl crate::envelope::Facts {
 impl Profile {
     fn analysis_capabilities(self) -> AnalysisCapabilities {
         let language = self.language();
+        let public_symbols = language.public_symbols();
         AnalysisCapabilities {
-            layout: self.layout(),
+            layout: language.layout(),
             cycle_scope: crate::envelope::cycle::proves_cycle_scope(self),
             language,
             namespaces: self.separates_type_namespace(),
-            symbol_facts: language.public_symbols(),
-            public_symbols: language.public_symbols(),
+            symbol_facts: public_symbols,
+            public_symbols,
             signatures_need_public_types: self.signatures_need_public_types(),
             symbol_sites: self.symbol_sites(),
             live_call_facts: matches!(self, Self::Python),
@@ -206,17 +207,11 @@ impl Profile {
     pub fn namespace_uses_recorded(self) -> bool {
         self == Self::Rust
     }
-
-    /// How the modules of this profile lie in the scan roots. A Python module that is not its
-    /// path below a scan root is a gap of the survey, so the parent rule holds (AD-450). A Dart
-    /// module is the namespace and the path below its scan root (AD-468).
-    pub fn layout(self) -> Layout {
-        self.language().layout()
-    }
 }
 
 impl Language {
-    /// The module layout available for structural proof, independent of a single reply.
+    /// The layout available for structural proof. Python reports a gap when the
+    /// path differs from the module (AD-450). Dart adds the namespace (AD-468).
     pub fn layout(self) -> Layout {
         match self {
             Self::TypeScript | Self::Rust | Self::Python | Self::Dart => Layout::ProjectFiles,

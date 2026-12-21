@@ -20,13 +20,15 @@ needs its coverage, but a new scan must establish its own coverage.
 - FACTS describes possible evidence in `Language`. Core uses it for the rule
   catalog and admission. A linked scan must supply both import and gap
   sections to establish a direct inventory. An empty section and a missing
-  section have different meanings. Model derives relations. Eval owns the
-  rule scope and the verdict. Core uses the same scope test at admission.
+  section have different meanings. Model derives relations. A joined profile
+  needs coverage from every part. Eval owns the rule scope and the verdict.
+  Core uses the same scope test at admission.
 - For explicit Java roots, collect direct imports during the syntax pass.
   Keep each intact site, including sites in a file with other syntax errors.
-  A link requires one top-level declaration whose package and name equal the
-  imported name and its file module. Keep other names unresolved. Static and
-  wildcard imports, parser recovery and raw Unicode escapes can leave gaps.
+  A link requires a unique top-level declaration. Its qualified name, the
+  import and the file module must match exactly. Keep other names unresolved.
+  Static and wildcard imports, raw Unicode escapes, spaces in names and
+  parser recovery can leave gaps.
   Only a direct module `forbidden_dependency` can use this inventory.
   A proven violation suffices for FAIL. A relevant gap blocks PASS.
 - Reuse only the Cargo member names that Cargo confirmed during this discovery.
@@ -46,6 +48,7 @@ if store contents can change under an existing key.
 ## Checks
 
 Use the independent rule matrix in `rule_catalog_tests.rs`, the linked and
-incomplete replies in `producer_tests.rs`, and `test_cli_java_imports.py`.
+incomplete replies in `producer_tests.rs` and `test_cli_java_imports.py`.
+`join_tests.rs` reverses two parts with different coverage.
 `project_detect_tests.rs` changes a workspace between passes.
 `test_fingerprint_freshness_ttl.py` changes a source between queries.
