@@ -59,7 +59,10 @@ Add no new category. Show a nonbinding result with the existing contract mode.
 
 ## Process
 
-The full implementation review starts after release 5.0. Its list:
+The full implementation review precedes release 5.0. Release requires the
+owner-approved architecture criteria in #2632 section B to pass on the
+release candidate. Record the revision, commands and results. An unmeasured
+criterion remains open. Review the following areas:
 
 - collectors coupled to rules
 - discarded evidence
@@ -72,10 +75,10 @@ The full implementation review starts after release 5.0. Its list:
 - obscured ownership
 - cost of new rules and languages
 
-Until then, the A/B/C classification ("Before extending language analysis" in AD-4406) is a gate
-for new work only. Do not rework existing code for it before 5.0.
+Apply the A/B/C classification ("Before extending language analysis" in AD-4406) to new work
+and to existing code in the approved review scope.
 
 ## Limit
 
-This decision adds no code, test, contract or workflow change. The budget numbers of an existing
-capability are not measured yet. The review after 5.0 measures them.
+This decision adds no code, test, contract or workflow change. Record the consumer, cost and stage
+for each capability under review.
