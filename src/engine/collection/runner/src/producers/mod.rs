@@ -46,11 +46,11 @@ pub fn scope_toolchain_identity<'a>(
     inventory: &mut crate::source_inventory::SourceInventory,
     navigation: Option<bool>,
 ) -> Result<ToolchainIdentity, Refusal> {
-    let mut scope = Scope {
+    let scope = Scope {
         inventory,
         navigation,
-        identity: ToolchainIdentity::default(),
     };
+    let mut contributions = std::collections::BTreeMap::new();
     let mut seen = Vec::new();
     for part in parts {
         let profile = Profile::ALL
@@ -62,16 +62,48 @@ pub fn scope_toolchain_identity<'a>(
             continue;
         }
         seen.push(profile);
-        match profile {
-            Profile::Python => Python::toolchain(&mut scope),
-            Profile::Rust => Rust::toolchain(&mut scope),
-            Profile::Dart => Dart::toolchain(&mut scope),
-            Profile::Java => Java::toolchain(&mut scope),
-            Profile::Kotlin => Kotlin::toolchain(&mut scope),
-            Profile::TypeScript => TypeScript::toolchain(&mut scope),
+        let next = match profile {
+            Profile::Python => Python::toolchain(&scope),
+            Profile::Rust => Rust::toolchain(&scope),
+            Profile::Dart => Dart::toolchain(&scope),
+            Profile::Java => Java::toolchain(&scope),
+            Profile::Kotlin => Kotlin::toolchain(&scope),
+            Profile::TypeScript => TypeScript::toolchain(&scope),
         }?;
+        if let Some(next) = next {
+            contributions.insert(profile.as_str(), next);
+        }
     }
-    Ok(scope.identity)
+    let version = fold_inputs(&contributions, |c| c.inventory_version.as_ref())?;
+    if let Some(version) = version {
+        inventory.digest = digest(&(&inventory.entries, version))?;
+    }
+    Ok(ToolchainIdentity {
+        code: fold_inputs(&contributions, |c| c.identity.code.as_ref())?,
+        compiler: fold_inputs(&contributions, |c| c.identity.compiler.as_ref())?,
+    })
+}
+
+// Preserve single-producer keys. Multiple inputs are ordered and tagged by profile.
+fn fold_inputs(
+    contributions: &std::collections::BTreeMap<&str, interface::Contribution>,
+    select: fn(&interface::Contribution) -> Option<&String>,
+) -> Result<Option<String>, Refusal> {
+    let inputs: Vec<_> = contributions
+        .iter()
+        .filter_map(|(profile, c)| select(c).map(|value| (*profile, value)))
+        .collect();
+    match inputs.as_slice() {
+        [] => Ok(None),
+        [(_, value)] => Ok(Some((*value).clone())),
+        _ => digest(&inputs).map(Some),
+    }
+}
+
+fn digest(value: &impl serde::Serialize) -> Result<String, Refusal> {
+    serde_json::to_vec(value)
+        .map(|bytes| archkeel_facts::identity::sha256_hex(&bytes))
+        .map_err(|why| refused("collector", format!("cannot encode toolchain input: {why}")))
 }
 
 #[derive(Default)]

@@ -110,3 +110,11 @@ def materialized(case: Case) -> Iterator[Path]:
         commit_tree(root, *(["node_modules"] if modules else []))
         _apply(root, case.files)
         yield root
+
+
+def rust_compiler_repo(tmp_path: Path) -> Path:
+    """A committed Rust scope for compiler permission and freshness checks."""
+    root = tmp_path / "repo"
+    shutil.copytree(REPOSITORY / "fixtures/P-rust-story", root)
+    commit_tree(root)
+    return root.resolve()

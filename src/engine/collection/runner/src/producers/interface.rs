@@ -23,8 +23,12 @@ pub struct ToolchainIdentity {
 }
 
 pub(crate) struct Scope<'a> {
-    pub inventory: &'a mut crate::source_inventory::SourceInventory,
+    pub inventory: &'a crate::source_inventory::SourceInventory,
     pub navigation: Option<bool>,
+}
+
+pub(crate) struct Contribution {
+    pub inventory_version: Option<String>,
     pub identity: ToolchainIdentity,
 }
 
@@ -97,8 +101,8 @@ pub(crate) trait Producer {
         Ok(None)
     }
     fn configure(config: &Config) -> Resolver;
-    fn toolchain(_: &mut Scope<'_>) -> Result<(), Refusal> {
-        Ok(())
+    fn toolchain(_: &Scope<'_>) -> Result<Option<Contribution>, Refusal> {
+        Ok(None)
     }
     fn version(config: &Config) -> Version {
         if config.exclude_test_sources {

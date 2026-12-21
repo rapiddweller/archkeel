@@ -10,8 +10,9 @@ from pathlib import Path
 from threading import Thread
 
 import pytest
-from test_explorer_identity_freshness import _init_repo
+from corpus_support import rust_compiler_repo
 
+from archkeel.exchange.core_binary import locate_core
 from archkeel.exchange.core_binding import ProjectRoot
 from archkeel.exchange.core_json import CoreError
 from archkeel.explorer.http.server import _ExplorerServer
@@ -30,7 +31,7 @@ def test_compiler_policy_reaches_both_children_and_freshness_probe(
         monkeypatch.delenv("ARCHKEEL_ALLOW_BUILD", raising=False)
     else:
         monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", env_value)
-    root, binary = _init_repo(tmp_path)
+    root, binary = rust_compiler_repo(tmp_path), locate_core()
     project = ProjectRoot.of(root, None)
     calls: list[tuple[str, str]] = []
     exchange = publisher.exchange
@@ -83,7 +84,7 @@ def test_compiler_policy_reaches_both_children_and_freshness_probe(
     assert fresh_ordinary.state is publisher.StoreState.FRESH
     assert calls == []
 
-    (root / "src/a.py").write_text("value = 3\n")
+    (root / "src/lib.rs").write_text("pub fn changed() {}\n", encoding="utf-8")
     stale_explicit = publisher.check_store_identity(explicit, root, binary)
     assert stale_explicit is not None
     assert stale_explicit.state is not publisher.StoreState.FRESH
@@ -121,7 +122,7 @@ def test_only_the_named_mcp_tool_requests_compilation(
 ) -> None:
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     monkeypatch.delenv("ARCHKEEL_ALLOW_BUILD", raising=False)
-    root, _ = _init_repo(tmp_path)
+    root = rust_compiler_repo(tmp_path)
     with ExitStack() as lease:
         session, root, probe = _live_session(root, None, False, lease)
         ordinary = session.current().path
@@ -145,7 +146,7 @@ def test_only_the_local_compiler_post_uses_the_compiler_publisher(
 ) -> None:
     monkeypatch.delenv("ARCHKEEL_ALLOW_BUILD", raising=False)
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    root, binary = _init_repo(tmp_path)
+    root, binary = rust_compiler_repo(tmp_path), locate_core()
     project = ProjectRoot.of(root, None)
     plain, _ = prepare_snapshot(project, binary, observed=False)
 
