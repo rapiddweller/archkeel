@@ -4,6 +4,19 @@
 
 //! The language key of a scan.
 
+/// Import evidence a linked producer can supply. Each run must still prove its scope.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ImportEvidence {
+    /// No import inventory.
+    None,
+    /// Dependencies between modules, without the imported names.
+    Modules,
+    /// Dependencies with imported names.
+    Symbols,
+    /// The compiler must supply the written sites for the dependency graph.
+    CompilerSites,
+}
+
 /// The language of a scan, independent of the collector that produced its facts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Language {
@@ -31,6 +44,34 @@ impl Language {
         Self::Java,
         Self::Kotlin,
     ];
+
+    /// The kind of import inventory the producer can supply.
+    pub fn imports(self) -> ImportEvidence {
+        match self {
+            Self::Python => ImportEvidence::Symbols,
+            Self::Dart | Self::TypeScript => ImportEvidence::Modules,
+            Self::Rust => ImportEvidence::CompilerSites,
+            Self::Java | Self::Kotlin => ImportEvidence::None,
+        }
+    }
+
+    /// The producer can inventory public declarations and report missing names.
+    pub fn public_symbols(self) -> bool {
+        matches!(self, Self::Python | Self::TypeScript | Self::Rust)
+    }
+
+    /// The producer covers the default set of written constructs.
+    pub fn construct_defaults(self) -> bool {
+        self == Self::Python
+    }
+
+    /// The producer can report runtime windows, including gaps in that inventory.
+    pub fn runtime_windows(self) -> bool {
+        matches!(
+            self,
+            Self::Python | Self::Dart | Self::TypeScript | Self::Rust
+        )
+    }
 
     /// The language name for the catalogue.
     pub fn as_str(self) -> &'static str {

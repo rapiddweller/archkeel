@@ -5,7 +5,7 @@
 //! The capability check of the contract load: the one place that refuses a rule that the
 //! configured collector cannot check in principle (AD-2260 rule 14). Missing evidence is no
 //! refusal: a rule whose evidence is missing is UNKNOWN. Each branch names its profile
-//! capability; a new profile limit is one more branch here, never a second refusal path.
+//! capability. The catalogue and contract admission read the same conditions.
 
 use std::collections::BTreeMap;
 
@@ -15,7 +15,8 @@ use archkeel_contract::{
     RelationshipKind, Rule, RuleForm, RuleKind, Target,
 };
 use archkeel_eval::{rule_window_kinds, WindowKind};
-use archkeel_facts::language::Language;
+use archkeel_facts::language::{ImportEvidence, Language};
+use archkeel_facts::profile_traits::Layout;
 use archkeel_model::WindowDiagnosis;
 use serde::Serialize;
 
@@ -37,6 +38,14 @@ pub(crate) enum RuleSupport {
 }
 
 impl RuleSupport {
+    fn when(supported: bool) -> Self {
+        if supported {
+            Self::Decided
+        } else {
+            Self::Refused
+        }
+    }
+
     /// The values used in the public rule catalogue.
     pub(crate) const ALL: [Self; 4] = [
         Self::Decided,
@@ -61,44 +70,47 @@ pub(crate) enum ContractLimit {
 }
 
 impl Capability {
-    /// State what the profile needs to accept this kind.
-    pub(crate) fn rule_support(profile: Language, kind: RuleKind) -> RuleSupport {
-        use Language::{Dart, Rust, TypeScript};
-        if Self::contract_limits(profile).contains(&ContractLimit::SyntaxOnly) {
-            return match kind {
-                RuleKind::Limit => RuleSupport::Decided,
-                _ => RuleSupport::Refused,
-            };
-        }
-        // Qualify RuleKind variants directly so rustc-facts preserves the crate-root facade.
-        match (profile, kind) {
-            (Rust | Dart | TypeScript, RuleKind::ForbiddenConstruct)
-            | (Dart, RuleKind::UnusedPublic) => RuleSupport::Refused,
-            (Dart | TypeScript, RuleKind::ForbiddenDependency) => RuleSupport::WithoutTargetSymbol,
-            (
-                Rust,
-                RuleKind::CompleteRequires
-                | RuleKind::SignatureConformity
-                | RuleKind::InterfaceBoundary
-                | RuleKind::ForbiddenDependency
-                | RuleKind::SiblingIsolation
-                | RuleKind::NoComponentCycles
-                | RuleKind::UnusedPublic
-                | RuleKind::ExternalDependencyScope
-                | RuleKind::CompleteExternalScope,
-            ) => RuleSupport::CompilerFactsRequired,
-            _ => RuleSupport::Decided,
+    /// A new rule must name the evidence it reads. This does not decide a verdict.
+    pub(crate) fn rule_support(language: Language, kind: RuleKind) -> RuleSupport {
+        use RuleSupport::{CompilerFactsRequired, Decided, Refused, WithoutTargetSymbol};
+        match kind {
+            RuleKind::Limit => Decided,
+            RuleKind::RootLayout | RuleKind::CompleteAssignment | RuleKind::LayerOrder => {
+                RuleSupport::when(language.layout() == Layout::ProjectFiles)
+            }
+            RuleKind::ForbiddenConstruct => RuleSupport::when(language.construct_defaults()),
+            RuleKind::ForbiddenDependency => match language.imports() {
+                ImportEvidence::None => Refused,
+                ImportEvidence::Modules => WithoutTargetSymbol,
+                ImportEvidence::Symbols => Decided,
+                ImportEvidence::CompilerSites => CompilerFactsRequired,
+            },
+            RuleKind::UnusedPublic if !language.public_symbols() => Refused,
+            RuleKind::UnusedPublic
+            | RuleKind::CompleteRequires
+            | RuleKind::SignatureConformity
+            | RuleKind::InterfaceBoundary
+            | RuleKind::SiblingIsolation
+            | RuleKind::NoComponentCycles
+            | RuleKind::ExternalDependencyScope
+            | RuleKind::CompleteExternalScope => match language.imports() {
+                ImportEvidence::None => Refused,
+                ImportEvidence::Modules | ImportEvidence::Symbols => Decided,
+                ImportEvidence::CompilerSites => CompilerFactsRequired,
+            },
         }
     }
 
     /// The declaration limits of the selected producer.
-    pub(crate) fn contract_limits(profile: Language) -> &'static [ContractLimit] {
+    fn contract_limits(language: Language) -> &'static [ContractLimit] {
         use ContractLimit::{SymbolPortsRefused, SymbolUmlRefused, UmlImportsRequireCompilerFacts};
-        match profile {
-            Language::Python | Language::TypeScript => &[],
-            Language::Java | Language::Kotlin => &[ContractLimit::SyntaxOnly],
-            Language::Dart => &[SymbolPortsRefused, SymbolUmlRefused],
-            Language::Rust => &[SymbolUmlRefused, UmlImportsRequireCompilerFacts],
+        match language.imports() {
+            ImportEvidence::None => &[ContractLimit::SyntaxOnly],
+            ImportEvidence::Modules if !language.public_symbols() => {
+                &[SymbolPortsRefused, SymbolUmlRefused]
+            }
+            ImportEvidence::CompilerSites => &[SymbolUmlRefused, UmlImportsRequireCompilerFacts],
+            ImportEvidence::Modules | ImportEvidence::Symbols => &[],
         }
     }
 
@@ -307,14 +319,11 @@ pub(crate) struct Catalog {
 impl Catalog {
     pub(crate) fn new() -> Self {
         let builtin = FixedRuntimeLoadRule::Standalone;
-        let window_support = Language::ALL.map(|profile| {
-            let support =
-                if Capability::contract_limits(profile).contains(&ContractLimit::SyntaxOnly) {
-                    RuleSupport::Refused
-                } else {
-                    RuleSupport::Decided
-                };
-            (profile.as_str(), support)
+        let window_support = Language::ALL.map(|language| {
+            (
+                language.as_str(),
+                RuleSupport::when(language.runtime_windows()),
+            )
         });
         Self {
             version: 2,

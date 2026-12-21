@@ -274,7 +274,7 @@
     },
     {
       "component": "native-facts",
-      "rationale": "core builds or reads typed evidence with the shared kernel: evidence_id, library_family, sha256_hex. The architect approved access to ProcessLaunch, HttpGetRoute, HttpGet to read connector evidence in 5.0 (AD-2415). Read identifier text for evidence references. The architect approved Core reading Facts.limitations to publish admitted records in Discovery without a verification model (AD-4421, #2892).",
+      "rationale": "core builds or reads typed evidence with the shared kernel: evidence_id, library_family, sha256_hex. The architect approved access to ProcessLaunch, HttpGetRoute, HttpGet to read connector evidence in 5.0 (AD-2415). Read identifier text for evidence references. The architect approved Core reading Facts.limitations to publish admitted records in Discovery without a verification model (AD-4421, #2892). Match rule requirements to the evidence a linked language can supply (AD-4461).",
       "decided_by": "agent",
       "through": [
         "identifiers",
@@ -286,7 +286,6 @@
         "publication",
         "launch-evidence",
         "entry-points",
-        "language-identity",
         "evidence-identity.stable_id",
         "file-evidence"
       ],
@@ -350,6 +349,22 @@
         {
           "type": "Request",
           "members": ["source"]
+        },
+        {
+          "type": "Language",
+          "members": ["as_str", "display_name", "imports", "public_symbols", "construct_defaults", "runtime_windows", "layout"]
+        },
+        {
+          "type": "ImportEvidence",
+          "members": ["None", "Modules", "Symbols", "CompilerSites"]
+        },
+        {
+          "type": "Layout",
+          "members": ["ProjectFiles"]
+        },
+        {
+          "type": "Kind",
+          "members": ["as_str"]
         }
       ]
     },

@@ -6,7 +6,7 @@
 //! way it drops a pair gap, the marks of an import target, and the facts of its language.
 
 use crate::envelope::Profile;
-use crate::language::Language;
+use crate::language::{ImportEvidence, Language};
 
 /// How the modules of a profile lie in the scan roots (`ir/profiles.py`
 /// `project_import_closure` and `source_suffix`, `ir/coverage.py` `_package_paths`).
@@ -101,9 +101,9 @@ impl Profile {
             signatures_need_public_types: self.signatures_need_public_types(),
             symbol_sites: self.symbol_sites(),
             live_call_facts: matches!(self, Self::Python),
-            written_sites_required: matches!(self, Self::Rust),
+            written_sites_required: self.language().imports() == ImportEvidence::CompilerSites,
             construct_facts: matches!(self, Self::Python | Self::TypeScript),
-            construct_defaults: self == Self::Python,
+            construct_defaults: self.language().construct_defaults(),
             namespace_uses: self.namespace_uses_recorded(),
             import_call_names_namespace: matches!(self, Self::TypeScript),
             explicit_item_route_end: self == Self::Rust,
@@ -162,7 +162,7 @@ impl Profile {
     /// reads. For any other profile the symbol part of a UML target is a named gap: the core
     /// never reads a missing section as an empty one (AD-512).
     pub fn symbol_facts(self) -> bool {
-        matches!(self, Self::Python | Self::Rust | Self::TypeScript)
+        self.language().public_symbols()
     }
 
     /// True when the collector of this profile states each public module-level item that it reads
@@ -214,10 +214,15 @@ impl Profile {
     /// path below a scan root is a gap of the survey, so the parent rule holds (AD-450). A Dart
     /// module is the namespace and the path below its scan root (AD-468).
     pub fn layout(self) -> Layout {
+        self.language().layout()
+    }
+}
+
+impl Language {
+    /// The module layout available for structural proof, independent of a single reply.
+    pub fn layout(self) -> Layout {
         match self {
-            Profile::TypeScript | Profile::Rust | Profile::Python | Profile::Dart => {
-                Layout::ProjectFiles
-            }
+            Self::TypeScript | Self::Rust | Self::Python | Self::Dart => Layout::ProjectFiles,
             Self::Java | Self::Kotlin => Layout::Other,
         }
     }

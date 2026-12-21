@@ -4844,6 +4844,21 @@
         },
         {
           "name": "display_name"
+        },
+        {
+          "name": "imports"
+        },
+        {
+          "name": "public_symbols"
+        },
+        {
+          "name": "construct_defaults"
+        },
+        {
+          "name": "runtime_windows"
+        },
+        {
+          "name": "layout"
         }
       ]
     },
@@ -7605,6 +7620,12 @@
       "kind": "record",
       "binding": "native.archkeel_facts.envelope:HttpGet",
       "projection": ["EvidenceId", "FactId"]
+    },
+    {
+      "kind": "enumeration",
+      "name": "ImportEvidence",
+      "binding": "native.archkeel_facts.language:ImportEvidence",
+      "values": ["None", "Modules", "Symbols", "CompilerSites"]
     }
   ],
   "constants": [
