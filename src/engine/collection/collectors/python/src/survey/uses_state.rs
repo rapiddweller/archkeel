@@ -44,6 +44,7 @@ pub(super) struct Affected {
     targets: BTreeSet<String>,
     pub(super) operation: Option<statement::AnchoredStatement>,
     own_state_reason: Option<String>,
+    possible_cause: Option<&'static str>,
 }
 
 fn exposed_roots(targets: &BTreeSet<String>) -> String {
@@ -63,6 +64,28 @@ impl Escapes {
         kind: RouteWithheld,
         affected: Vec<String>,
     ) {
+        self.record_with_cause(source, site, kind, affected, None);
+    }
+
+    pub(super) fn record_possible(
+        &mut self,
+        source: &str,
+        site: Site,
+        kind: RouteWithheld,
+        affected: Vec<String>,
+        cause: &'static str,
+    ) {
+        self.record_with_cause(source, site, kind, affected, Some(cause));
+    }
+
+    fn record_with_cause(
+        &mut self,
+        source: &str,
+        site: Site,
+        kind: RouteWithheld,
+        affected: Vec<String>,
+        possible_cause: Option<&'static str>,
+    ) {
         self.modules.extend(affected.iter().cloned());
         let found = self
             .sites
@@ -72,6 +95,7 @@ impl Escapes {
                 targets: BTreeSet::new(),
                 operation: site.operation,
                 own_state_reason: site.own_state_reason,
+                possible_cause,
             });
         found.targets.extend(affected);
     }
@@ -91,7 +115,12 @@ impl Escapes {
                     targets,
                     operation,
                     own_state_reason,
+                    possible_cause,
                 } = affected;
+                // Outside files already emit `Withheld` gaps from `unmeasured` in outside.rs.
+                if possible_cause.is_some() && outside_caller.is_some() {
+                    return None;
+                }
                 let enclosed = span.is_some_and(|span| {
                     covered
                         .get(source.as_str())
@@ -99,7 +128,12 @@ impl Escapes {
                         .flatten()
                         .any(|outer| outer.start <= span.start && outer.end >= span.end)
                 });
-                if enclosed && (kind != RouteWithheld::EscapedWrite || !targets.is_empty()) {
+                // Do not suppress a `possible_escape` gap: the enclosing loader gap does not name
+                // the withheld module (#2988).
+                if possible_cause.is_none()
+                    && enclosed
+                    && (kind != RouteWithheld::EscapedWrite || !targets.is_empty())
+                {
                     return None;
                 }
                 if let Some(location) = cited.remove(&id) {
@@ -113,7 +147,13 @@ impl Escapes {
                     &source,
                     &id,
                 );
-                if matches!(
+                if let Some(cause) = possible_cause {
+                    gap.title.push_str(&format!(
+                        "; possible escape via {cause} withholds module evidence; exposed: "
+                    ));
+                    gap.title.push_str(&exposed_roots(&targets));
+                    gap.gap_site_mut().1.reason = Some(gap.title.clone());
+                } else if matches!(
                     kind,
                     RouteWithheld::EscapedName | RouteWithheld::EscapedValue
                 ) {
@@ -124,9 +164,12 @@ impl Escapes {
                     gap.gap_site_mut().1.reason = Some(gap.title.clone());
                 }
                 let (_, data) = gap.gap_site_mut();
-                if let (Some(operation), Some(location)) = (operation, evidence.get(&id)) {
+                let location = evidence.get(&id);
+                if let Some(location) = location {
                     data.file = Some(location.file.clone());
                     data.line = Some(location.line);
+                }
+                if let (Some(operation), Some(location)) = (operation, location) {
                     let (site_kind, site) = statement::namespace_site(
                         kind == RouteWithheld::EscapedWrite && outside_caller.is_none(),
                         &location.file,

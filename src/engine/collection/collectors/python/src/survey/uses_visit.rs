@@ -100,6 +100,34 @@ impl Uses<'_, '_> {
         }
     }
 
+    /// Record a gap naming each module withheld by a store `possible_escape` (#2988).
+    /// Proven literal calls (`Expr::Call(_)`) keep their existing local-edge contract until
+    /// the conflict with `targets_tests::a_proven_literal_call_is_a_local_edge_without_a_gap`
+    /// is decided by the owner.
+    fn record_possible_store_escape(&mut self, names: &[String], kind: RouteWithheld, expr: &Expr) {
+        let affected: Vec<_> = names
+            .iter()
+            .flat_map(|name| self.scan.below(name))
+            .collect();
+        if affected.is_empty() {
+            return;
+        }
+        self.found.unmeasured.extend(affected.iter().cloned());
+        let id = self.module.evidence(&mut self.found.evidence, expr);
+        self.found.record_possible(
+            &self.module.name,
+            Site {
+                id,
+                span: Some(Module::span(expr)),
+                operation: None,
+                own_state_reason: None,
+            },
+            kind,
+            affected,
+            "store",
+        );
+    }
+
     fn escape(&mut self, exact: &[String], kind: RouteWithheld, expr: &Expr) {
         let affected: Vec<_> = exact
             .iter()
@@ -339,10 +367,11 @@ impl<'a> Visitor<'a> for Uses<'_, '_> {
                 RouteWithheld::EscapedValue
             };
             // A load alone does not hand its result on; the loader has its own receipt.
-            if matches!(expr, Expr::Call(_))
-                || matches!(expr, Expr::Name(node) if !node.ctx.is_load())
-            {
+            // Store sites withhold modules without any receipt, so record a gap naming them (#2988).
+            if matches!(expr, Expr::Call(_)) {
                 self.possible_escape(&bare, expr);
+            } else if matches!(expr, Expr::Name(node) if !node.ctx.is_load()) {
+                self.record_possible_store_escape(&bare, kind, expr);
             } else {
                 self.escape(&bare, kind, expr);
             }
