@@ -15,6 +15,7 @@ from test_explorer_map_browser import published_import_fixture
 
 from archkeel.exchange.store_schema import CURRENT_STORE_FORMAT
 from archkeel.explorer.map.nodes import StructuralKind
+from archkeel.explorer.map.views import MapScopePages
 from archkeel.explorer.query.dispatch import query
 from archkeel.explorer.records.locations import Row
 
@@ -253,6 +254,36 @@ def test_overlapping_imports_keep_separate_counts_and_evidence(
     [site] = query(path, tmp_path, "relations", {"aggregate": site["aggregate_id"]})["items"]
     assert site["evidence_ids"] == ["E1"]
     assert query(path, tmp_path, "evidence", {"relation": site["id"]})["items"][0]["path"] == "a.rs"
+
+
+def test_overlapping_loads_of_one_scope_never_expire_each_other(
+    tmp_path: Path, native_schema: str
+) -> None:
+    """The last page of one load must not remove the pending scope of another load (#2990)."""
+    path = published_import_fixture(tmp_path, native_schema, model=True)
+    pages = MapScopePages()
+
+    def read(cursor: str) -> Row:
+        return query(path, tmp_path, "map", {"limit": 1, "cursor": cursor}, map_pages=pages)
+
+    loads = [[read("")], [read("")]]
+    while cursors := [load[-1]["next_cursor"] for load in loads if load[-1]["next_cursor"]]:
+        assert len(cursors) == 2
+        for load, cursor in zip(loads, cursors, strict=True):
+            load.append(read(cursor))
+    assert len(loads[0]) >= 2
+    assert loads[0] == loads[1]
+    assert len([edge for page in loads[0] for edge in page["edges"]]) == loads[0][0]["edge_total"]
+
+    finished = loads[0][-2]["next_cursor"]
+    unknown = finished.rpartition(":")[0] + ":99"
+    for cursor in (finished, unknown):
+        with pytest.raises(ValueError, match="map scope expired"):
+            read(cursor)
+    live = read("")
+    with pytest.raises(ValueError, match="map scope expired"):
+        read(unknown)
+    assert [read(live["next_cursor"])] == loads[0][1:2]
 
 
 def test_part_layers_follow_declared_order_and_open_direct_components(

@@ -5,7 +5,6 @@
 
 import json
 import sqlite3
-from collections import OrderedDict
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -67,7 +66,8 @@ class _MapProjection(NamedTuple):
 class MapScopePages:
     """Keep unfinished map projections for one pinned Explorer session."""
 
-    _pending: OrderedDict[str, _MapProjection] = field(default_factory=OrderedDict)
+    # One (scope, next offset, projection) per unfinished load; (scope, 0) is for new loads.
+    _pending: list[tuple[str, int, _MapProjection]] = field(default_factory=list)
     _orders: list[dict[str, list[str]]] = field(default_factory=list)
     _lock: Lock = field(default_factory=Lock)
 
@@ -81,15 +81,16 @@ class MapScopePages:
         self, scope: str, offset: int, end: int, project: Callable[[], _MapProjection]
     ) -> _MapProjection:
         with self._lock:
-            result = self._pending.pop(scope, None)
-            if result is None:
-                if offset:
-                    raise ValueError("map scope expired; start again without a cursor")
-                result = project()
+            pending = self._pending
+            found = [i for i, item in enumerate(pending) if item[:2] == (scope, offset)]
+            if offset and not found:
+                raise ValueError("map scope expired; start again without a cursor")
+            result = pending.pop(found[-1])[2] if found else project()
             if end < result.length:
-                self._pending[scope] = result
-                if len(self._pending) > 4:
-                    self._pending.popitem(last=False)
+                pending.extend((scope, at, result) for at in ((end,) if offset else (0, end)))
+                del pending[:-8]
+            else:
+                pending[:] = [item for item in pending if item[1] or item[2] is not result]
             return result
 
 
