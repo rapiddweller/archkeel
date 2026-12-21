@@ -194,14 +194,14 @@ def test_call_evidence_uses_only_the_owning_store(graph: sqlite3.Connection) -> 
         "WHERE relation_id=?",
         (key,),
     )
-    (row,) = query_graph(
-        graph,
-        GraphQuery("MATCH (a)-[r:CALLS]->(b) WHERE r.id=$id RETURN r.evidence", {"id": key}),
-    )["items"]
+    query = GraphQuery("MATCH (a)-[r:CALLS]->(b) WHERE r.id=$id RETURN r.evidence", {"id": key})
+    (row,) = query_graph(graph, query)["items"]
     assert row["r.evidence"] == [{"path": "extra.ts", "line": 19, "reference": ref, "part": "demo"}]
     matches = read_calls(graph, CallQuery("INTEGER"))["items"]
     assert [(hit["path"], hit["line"]) for hit in matches] == [("extra.ts", 19), ("lib.ts", 2)]
     assert matches[0]["id"] == key and matches[0]["reference"] == ref
+    assert read_calls(graph, CallQuery("INTEGER", "extra.ts"))["items"] == [matches[0]]
+    assert read_calls(graph, CallQuery("INTEGER", "lib.ts"))["items"] == [matches[1]]
 
 
 def test_call_target_survives_without_a_caller(graph: sqlite3.Connection) -> None:

@@ -194,6 +194,7 @@ class _CodeTools:
     ) -> Row:
         """List direct call sites and one shortest path per indirect caller or callee.
 
+        For missing_caller, use code_search with scope="calls" to see written sites.
         Check the resolution, binding and gaps. A source candidate is not a runtime proof.
         """
 

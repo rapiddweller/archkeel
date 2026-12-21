@@ -604,7 +604,10 @@ Target and pinned sessions do not expose these tools.
 1. Call `code_search(text="calculate")`. Keep the snapshot and definition ID.
 2. Call `call_paths(symbol=id, snapshot=snapshot, direction="in")` for callers.
    Use `direction="out"` for callees. A row with `symbol.is_test=true` identifies
-   a test. Each direct call gets a row, including a recursive call.
+   a test. Each linked direct call gets a row, including a recursive call.
+   If `gaps` contains `missing_caller`, search for the written name with
+   `code_search(text="name", scope="calls")`. A site can name the target
+   even when the collector cannot identify the enclosing function.
    For indirect calls, read one shortest path per definition. Check the
    resolution of each step. A source candidate does not prove a runtime call.
 3. Call `code_source(snapshot=snapshot, reference=reference)` for a checked
