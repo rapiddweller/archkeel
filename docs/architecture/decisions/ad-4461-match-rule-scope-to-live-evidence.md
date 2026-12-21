@@ -23,6 +23,9 @@ needs its coverage, but a new scan must establish its own coverage.
   section have different meanings. Model derives relations. A joined profile
   needs coverage from every part. Eval owns the rule scope and the verdict.
   Core uses the same scope test at admission.
+- Base and Code use the same Python test selection for plain definitions.
+  Code reuses these rows and adds marker evidence. Independent selection
+  made the reported count disagree with the searchable tests in HTTPX.
 - For explicit Java roots, collect direct imports during the syntax pass.
   Keep each intact site, including sites in a file with other syntax errors.
   A link requires a unique top-level declaration. Its qualified name, the
@@ -52,3 +55,4 @@ incomplete replies in `producer_tests.rs` and `test_cli_java_imports.py`.
 `join_tests.rs` reverses two parts with different coverage.
 `project_detect_tests.rs` changes a workspace between passes.
 `test_fingerprint_freshness_ttl.py` changes a source between queries.
+`test_mcp_httpx.py` compares all test names with the Python syntax tree.
