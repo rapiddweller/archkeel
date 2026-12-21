@@ -74,30 +74,35 @@ pub fn scope_toolchain_identity<'a>(
             contributions.insert(profile.as_str(), next);
         }
     }
-    let version = fold_inputs(&contributions, |c| c.inventory_version.as_ref())?;
-    if let Some(version) = version {
+    let mut versions = Vec::new();
+    let mut code = Vec::new();
+    let mut compiler = Vec::new();
+    for (profile, contribution) in contributions {
+        if let Some(version) = contribution.inventory_version {
+            versions.push((profile, version));
+        }
+        if let Some(input) = contribution.identity.code {
+            code.push((profile, input));
+        }
+        if let Some(input) = contribution.identity.compiler {
+            compiler.push((profile, input));
+        }
+    }
+    if let Some(version) = fold_inputs(versions)? {
         inventory.digest = digest(&(&inventory.entries, version))?;
     }
     Ok(ToolchainIdentity {
-        code: fold_inputs(&contributions, |c| c.identity.code.as_ref())?,
-        compiler: fold_inputs(&contributions, |c| c.identity.compiler.as_ref())?,
+        code: fold_inputs(code)?,
+        compiler: fold_inputs(compiler)?,
     })
 }
 
 // Preserve single-producer keys. Multiple inputs are ordered and tagged by profile.
-fn fold_inputs(
-    contributions: &std::collections::BTreeMap<&str, interface::Contribution>,
-    select: fn(&interface::Contribution) -> Option<&String>,
-) -> Result<Option<String>, Refusal> {
-    let inputs: Vec<_> = contributions
-        .iter()
-        .filter_map(|(profile, c)| select(c).map(|value| (*profile, value)))
-        .collect();
-    match inputs.as_slice() {
-        [] => Ok(None),
-        [(_, value)] => Ok(Some((*value).clone())),
-        _ => digest(&inputs).map(Some),
+fn fold_inputs(mut inputs: Vec<(&str, String)>) -> Result<Option<String>, Refusal> {
+    if inputs.len() <= 1 {
+        return Ok(inputs.pop().map(|(_, value)| value));
     }
+    digest(&inputs).map(Some)
 }
 
 fn digest(value: &impl serde::Serialize) -> Result<String, Refusal> {
