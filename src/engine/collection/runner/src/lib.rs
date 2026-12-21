@@ -229,8 +229,12 @@ impl LanguagePrepared {
 
     /// Collect the Code layer without starting a compiler build, even if verification allows it.
     pub fn collect_code(mut self, clock: Option<&PhaseClock>) -> Result<Scanned, Refusal> {
-        self.producer.disable_rustc_facts();
+        self.disable_rustc_facts();
         self.collect(clock, true)
+    }
+
+    fn disable_rustc_facts(&mut self) {
+        self.producer.disable_rustc_facts();
     }
 
     /// Forward contract `scan.exclude` paths to the collector producer without changing request schema.
