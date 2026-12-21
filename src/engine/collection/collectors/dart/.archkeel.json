@@ -24,7 +24,7 @@
     },
     {
       "component": "native-facts",
-      "rationale": "dart builds or reads typed evidence with the shared kernel: gaps_are_unknowns, package_of, sha256_hex, stable_id. Use ClassKind.Mixin for named mixins and ValueData.declared, SymbolCategory.TypeAlias and SymbolFact.TypeAlias for named function typedefs (AD-796). Read identifier text for import targets and source sites. Build Function and Method symbols with CallableData and unresolved call records with CallData for the written call sites (AD-2883).",
+      "rationale": "dart builds or reads typed evidence with the shared kernel: gaps_are_unknowns, package_of, sha256_hex, stable_id. Use ClassKind.Mixin for named mixins and ValueData.declared, SymbolCategory.TypeAlias and SymbolFact.TypeAlias for named function typedefs (AD-796). Read identifier text for import targets and source sites. Build Function and Method symbols with CallableData and unresolved call records with CallData for the written call sites (AD-2883). Keep the target package of a module import. Bind its names and check its route.",
       "through": [
         "identifiers",
         "public.gaps_are_unknowns",
@@ -43,7 +43,6 @@
         "class-header",
         "source-record",
         "module-path",
-        "import-route",
         "gap-location"
       ],
       "decided_by": "agent",
@@ -92,6 +91,10 @@
         {
           "type": "Request",
           "members": ["protocol_version", "resolver", "scope", "source", "excludes_test_sources"]
+        },
+        {
+          "type": "ImportData",
+          "members": ["module_level", "binding", "published_as", "reexport", "reexport_chain", "route_complete", "source_module", "specifier", "symbol", "symbols_known", "target_module", "type_only"]
         }
       ]
     },

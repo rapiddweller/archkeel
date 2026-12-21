@@ -10,7 +10,7 @@ use archkeel_facts::identity::{package_of, stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
 use archkeel_facts::nested::{MemberInventory, VisibilityDetail};
 use archkeel_facts::vocab::{
-    Area, ClassKind, EvidenceClass, ExceptionName, InventoryStatus, MemberKind, SymbolCategory,
+    Area, ClassKind, ExceptionName, InventoryStatus, MemberKind, SymbolCategory,
 };
 use archkeel_facts::{GapFact, Record, SymbolFact};
 use std::collections::BTreeMap;
@@ -51,22 +51,21 @@ impl Inventory {
         data.line = Some(line);
         data.message =
             Some("The parser recovered or the declaration has no supported owner".into());
-        self.gaps.push(Record {
-            id: FactId::new(stable_id(
+        self.gaps.push(Record::linked_gap(
+            FactId::new(stable_id(
                 "COVERAGE",
                 &[Part::Text(path), Part::Number(line), Part::Number(col)],
             )),
-            evidence_class: EvidenceClass::Unknown,
-            area: Area::AnalysisCoverage,
-            title: format!("{path}:{line} incomplete declaration"),
-            subjects: vec![format!("{path}:{line}")],
-            evidence_ids: vec![cited],
-            fact_ids: vec![],
-            data: GapFact::ExceptionGap {
+            Area::AnalysisCoverage,
+            format!("{path}:{line} incomplete declaration"),
+            vec![format!("{path}:{line}")],
+            vec![cited],
+            vec![],
+            GapFact::ExceptionGap {
                 exception: ExceptionName::UnsupportedDeclaration,
                 data,
             },
-        });
+        ));
     }
 
     pub(super) fn add(
@@ -156,16 +155,14 @@ impl Inventory {
                 },
             };
             let data = symbol(path, site, header, methods.remove(&offset));
-            self.symbols.push(Record {
-                id: identity(path, offset),
-                evidence_class: EvidenceClass::Fact,
-                area: Area::Source,
-                title: format!("{qualified} declaration"),
-                subjects: vec![qualified],
-                evidence_ids: vec![cited],
-                fact_ids: vec![],
+            self.symbols.push(Record::fact(
+                identity(path, offset),
+                Area::Source,
+                format!("{qualified} declaration"),
+                vec![qualified],
+                vec![cited],
                 data,
-            });
+            ));
         }
         Ok(())
     }

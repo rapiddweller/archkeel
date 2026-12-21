@@ -69,15 +69,8 @@ impl Imports {
                     Part::Text(evidence.as_str()),
                 ],
             ));
-            let mut data = ImportData::statement();
-            data.specifier = None;
-            data.type_only = None;
-            data.source_module = ModuleName::new(&source);
-            data.source_package = PackageName::new(package_of(&source));
-            data.target_module = ModuleName::new(module);
             let package = package_of(module);
-            data.target_package = PackageName::new(package);
-            data.module_level_import = true;
+            let data = ImportData::module_level(&source, module, PackageName::new(package));
             let incomplete = !self.incomplete_packages.is_empty()
                 && (self.incomplete_packages.contains(&None)
                     || self.incomplete_packages.contains(&Some(package.to_owned())));

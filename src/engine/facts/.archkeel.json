@@ -4380,6 +4380,9 @@
         },
         {
           "name": "statement"
+        },
+        {
+          "name": "module_level"
         }
       ],
       "fields": [

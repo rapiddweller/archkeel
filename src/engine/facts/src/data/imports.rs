@@ -4,6 +4,7 @@
 
 //! The data of the imports section and of the gaps.
 
+use crate::identity::package_of;
 use crate::ids::{ModuleName, PackageName};
 use crate::nullable::Nullable;
 use crate::vocab::{RouteWithheld, Visibility};
@@ -102,8 +103,22 @@ impl ImportData {
         self.route_withheld.map(|cause| (cause, at))
     }
 
-    /// An import with the fields of a statement import (TypeScript, Rust) and empty values. The
-    /// fields that only Python and Dart write are absent. A producer sets each statement field.
+    /// A module-level import without a specifier or a type flag. The producer knows
+    /// the target package, which can differ from the prefix of an external name.
+    pub fn module_level(source: &str, target: &str, target_package: PackageName) -> Self {
+        Self {
+            source_module: ModuleName::new(source),
+            source_package: PackageName::new(package_of(source)),
+            target_module: ModuleName::new(target),
+            target_package,
+            module_level_import: true,
+            specifier: None,
+            type_only: None,
+            ..Self::statement()
+        }
+    }
+
+    /// A statement import with empty names. The producer sets the statement fields.
     pub fn statement() -> Self {
         ImportData {
             source_module: ModuleName::default(),

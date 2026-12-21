@@ -269,20 +269,14 @@ fn record(
         ),
     };
     let export = directive.kind == DirectiveKind::Export;
-    let mut data = ImportData::statement();
-    data.specifier = None;
-    data.type_only = None;
-    data.source_module = ModuleName::new(module);
-    data.source_package = PackageName::new(package_of(module));
-    data.target_module = ModuleName::new(&target_module);
-    data.target_package = PackageName::new(target_package);
+    let mut data =
+        ImportData::module_level(module, &target_module, PackageName::new(target_package));
     data.binding = if export {
         None
     } else {
         directive.prefix.clone()
     };
     data.reexport = export;
-    data.module_level_import = true;
     named
         .binding
         .state(&mut data, named.name, &target_module, named.complete);

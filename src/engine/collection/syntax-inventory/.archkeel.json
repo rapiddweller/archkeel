@@ -71,7 +71,7 @@
         {"type": "Input", "members": ["digest", "path", "role"]},
         {"type": "Evidence", "projection": true, "members": ["at"]},
         {"type": "EvidenceId", "members": ["as_str"]},
-        {"type": "Record", "members": ["id", "evidence_class", "area", "title", "subjects", "evidence_ids", "fact_ids", "data", "unknown_gap", "gap_site_mut", "fact"]},
+        {"type": "Record", "members": ["fact", "linked_gap", "unknown_gap", "gap_site_mut"]},
         {"type": "SymbolFact", "members": ["Class", "Method", "Function"]},
         {"type": "Declared", "members": ["module", "package", "name", "qualified_name", "parent", "lexical_parent_id", "unique", "visibility"]},
         {"type": "VisibilityDetail", "projection": true},
@@ -95,7 +95,7 @@
         {"type": "Language", "members": ["imports"]},
         {"type": "ImportEvidence", "members": ["DirectModules"]},
         {"type": "ImportFact", "members": ["Import"]},
-        {"type": "ImportData", "members": ["statement", "source_module", "source_package", "target_module", "target_package", "module_level_import", "specifier", "type_only"]},
+        {"type": "ImportData", "members": ["module_level"]},
         {"type": "Target", "members": ["Local", "Unresolved"]},
         {"type": "GapEffect", "members": ["Edges", "Modules"]},
         {"type": "SyntaxSettings", "members": ["profile", "extension"]}

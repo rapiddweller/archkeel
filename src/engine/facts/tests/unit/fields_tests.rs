@@ -38,11 +38,20 @@ fn a_gap_gives_the_module_the_dimension_and_nothing_else() {
 
 #[test]
 fn an_import_gives_its_four_names() {
-    let mut data = ImportData::statement();
-    data.source_module = ModuleName::new("a");
-    data.target_package = PackageName::new("p");
+    let data = ImportData::module_level(
+        "shop.orders.User",
+        "payments.cards.Card",
+        PackageName::new("payments"),
+    );
     let fields = data.fields();
     let value = serde_json::to_value(&data).unwrap();
+    assert_eq!(value["source_module"], "shop.orders.User");
+    assert_eq!(value["source_package"], "shop.orders");
+    assert_eq!(value["target_module"], "payments.cards.Card");
+    assert_eq!(value["target_package"], "payments");
+    assert_eq!(value["module_level_import"], true);
+    assert!(value.get("specifier").is_none());
+    assert!(value.get("type_only").is_none());
     assert_eq!(fields.source_module, Some(value["source_module"].as_str()));
     assert_eq!(fields.source_package, value["source_package"].as_str());
     assert_eq!(fields.target_module, value["target_module"].as_str());
