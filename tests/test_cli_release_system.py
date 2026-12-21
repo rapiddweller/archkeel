@@ -174,7 +174,7 @@ def test_conditional_aggregate_does_not_hide_an_unaccepted_rule(evidence, status
     assert check(evidence)
 
 
-@pytest.mark.parametrize("case", ["absent", "repeated", "foreign", "no_config"])
+@pytest.mark.parametrize("case", ["absent", "repeated", "foreign"])
 def test_a_missing_repeated_or_foreign_part_is_refused(evidence, case):
     root, wheel, result = evidence
     coverage = result["frame"]["coverage"]
@@ -184,13 +184,7 @@ def test_a_missing_repeated_or_foreign_part_is_refused(evidence, case):
         coverage.append(dict(coverage[0], part="two"))
     elif case == "foreign":
         coverage.append(dict(coverage[0], part="three"))
-    else:
-        (root / "two" / "archkeel.toml").unlink()
-    expected = (
-        "the reported parts differ from the parts of the checkout"
-        if case == "no_config"
-        else "the core coverage does not include each requested scan unit once"
-    )
+    expected = "the core coverage does not include each requested scan unit once"
     assert release_system.check(result, root, wheel, "a" * 40) == [expected]
 
 
@@ -350,10 +344,6 @@ def test_candidate_run_keeps_the_frame_and_uses_an_isolated_install(
 
     def run(command, **kwargs):
         commands.append((command, kwargs))
-        if command[:2] == ["git", "ls-files"]:
-            return subprocess.CompletedProcess(
-                command, 0, stdout="one/archkeel.toml\0two/archkeel.toml\0"
-            )
         if command[0] == "git":
             return subprocess.CompletedProcess(command, 0, stdout="a" * 40)
         if command[0] == "rustup":

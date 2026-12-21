@@ -15,12 +15,17 @@ import tempfile
 import tomllib
 import zipfile
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from archkeel.delivery.core_exit import ACCEPTED_STATUSES, EXIT_TABLE, Outcome, exit_for
 from archkeel.exchange.core_contract import read_tree
 from archkeel.exchange.core_frame import CoreError, Status, read_frame
 from tools.release_inputs import Object, array, loads, obj, require, text
-from tools.system_parts import part_nodes
+
+if TYPE_CHECKING:  # mypy checks `tools/self_check_gate.py` as a top-level module
+    from self_check_gate import SELF_CONFIG
+else:
+    from tools.self_check_gate import SELF_CONFIG
 
 # The two rules that every system reports once, with their kinds.
 BUILT_IN_RULES = {
@@ -82,9 +87,7 @@ def _external_digest(commit: str, rule: str, user: Object) -> str:
     return digest.hexdigest()
 
 
-def check(
-    result: object, root: Path, wheel: Path, commit: str, *, system: bool = True
-) -> list[str]:
+def check(result: object, root: Path, wheel: Path, commit: str) -> list[str]:
     """Read decisions, not a badge or exit code. A malformed or unbound frame is refused."""
     try:
         envelope = obj(result)
@@ -128,14 +131,6 @@ def check(
         require(NODE in files, "the root contract node is not bound")
         node = obj(loads((root / NODE).read_bytes().decode()))
         require(frame["contract_digest"] == files[NODE], "contract digest differs")
-        if system:
-            parts = part_nodes(root)
-            require(bool(parts), "no part holds an archkeel.toml and a contract node")
-            reported = [text(obj(row)["part"]) for row in array(frame["coverage"])]
-            require(
-                len(reported) == len(set(reported)) and set(reported) == set(parts.values()),
-                "the reported parts differ from the parts of the checkout",
-            )
         tree = read_tree(root, core)
         require(
             tree["issues"] == [] and tree["architecture_revision"] == frame["contract_revision"],
@@ -273,10 +268,7 @@ def main(wheel: Path, commit: str) -> int:
     wheel_sha256 = hashlib.sha256(wheel.read_bytes()).hexdigest()
     print(f"release commit: {commit}; wheel sha256: {wheel_sha256}")
     try:
-        configs = part_nodes(root)
-        require(bool(configs), "no part holds an archkeel.toml and a contract node")
-        # Any part configuration names the whole system (`validate --system`).
-        result = _capture(wheel, root, next(iter(configs)))
+        result = _capture(wheel, root, SELF_CONFIG)
         evidence = root / "test-artifacts" / "release-system.json"
         evidence.parent.mkdir(parents=True, exist_ok=True)
         frame = result.get("frame") if isinstance(result, dict) else None
@@ -312,7 +304,7 @@ def verify_ce(wheel: Path, commit: str, root: Path) -> int:
         require(commit == head, "CE checkout differs from the pinned commit")
         evidence.parent.mkdir(parents=True, exist_ok=True)
         result = _capture(wheel, root, "archkeel.toml", ce_evidence=evidence)
-        problems = check(result, root, wheel, commit, system=False)
+        problems = check(result, root, wheel, commit)
     except (*INVALID_EVIDENCE, CoreError, subprocess.CalledProcessError) as error:
         problems = [str(error)]
     for problem in problems:
