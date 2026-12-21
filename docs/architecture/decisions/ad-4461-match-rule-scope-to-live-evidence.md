@@ -29,6 +29,8 @@ needs its coverage, but a new scan must establish its own coverage.
   retain their line keys, even when a function body changes length.
   Each source candidate keeps the producer's evidence IDs for the call
   and declaration. Window evidence retains its own IDs.
+  Report joins a line preview to its original by evidence ID, file and line
+  before it assigns a store number. A preview must not add a second site.
 - Base and Code use the same Python test selection for plain definitions.
   Code reuses these rows and adds marker evidence. Independent selection
   made the reported count disagree with the searchable tests in HTTPX.
