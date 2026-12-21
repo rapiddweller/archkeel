@@ -9,8 +9,8 @@
     "Select files by the extension of the typed syntax request and read them through Source (AD-4453)."
   ],
   "forbidden_responsibilities": [
-    "Listing Git files, starting a process, parsing a language or resolving names.",
-    "Admitting evidence, verifying live inputs or deciding a rule."
+    "Admitting evidence, verifying live inputs or deciding a rule.",
+    "Listing Git files, starting a process, parsing a language, searching namespaces or resolving types."
   ],
   "provides": [
     {
@@ -25,7 +25,7 @@
       "kind": "enumeration",
       "name": "Declaration",
       "binding": "native.archkeel_syntax_inventory:Declaration",
-      "values": ["Class", "Method", "Function", "Gap", "ModuleName", "Import", "ImportGap"]
+      "values": ["Class", "Method", "Function", "Gap", "ModuleName", "Import", "ImportGap", "IncompleteNames"]
     }
   ],
   "requires": [

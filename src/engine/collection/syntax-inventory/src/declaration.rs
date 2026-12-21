@@ -11,6 +11,8 @@ use std::ops::Range;
 pub enum Declaration {
     /// Canonical written name to compare with the file module.
     ModuleName(String),
+    /// A hidden declaration can affect this package, or any package if unknown.
+    IncompleteNames(Option<String>),
     /// A written direct import of one module.
     Import(Range<usize>),
     /// A directive whose target the grammar cannot supply.

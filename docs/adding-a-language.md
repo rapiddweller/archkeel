@@ -207,7 +207,9 @@ for `forbidden_dependency` with a module
 target, no symbol and no indirect paths. A written import must match a unique
 top-level declaration whose package and name match its file module. Static
 imports, wildcards and unresolved names leave gaps. Comments or spaces inside
-a qualified name can prevent a match. An intact forbidden import
+an import can prevent a match. The parser reads package declarations by
+identifier. If a gap can hide a second declaration in the target package,
+the import stays unresolved. An intact forbidden import
 can prove FAIL even if another site is unknown. A gap in the selected source
 can prevent PASS. The rule covers written imports only. It does not cover
 qualified uses, implicit dependencies or runtime calls.

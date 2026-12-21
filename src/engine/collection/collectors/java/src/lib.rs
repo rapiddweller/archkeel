@@ -9,7 +9,7 @@ use std::ops::Range;
 use archkeel_facts::envelope::{CollectorFailure, Reply};
 use archkeel_facts::request::JavaRequest;
 use archkeel_syntax_inventory::Declaration as Item;
-use tree_sitter::{Node, Parser};
+use tree_sitter::{Node, Parser, Tree};
 
 /// Collect file-backed Java declarations from the supplied source inventory.
 pub fn typed_reply(
@@ -87,12 +87,19 @@ pub enum Failure {
 
 /// Parse one UTF-8 source. Keep intact observations even if another region is invalid.
 pub fn collect(source: &str) -> Result<Syntax, Failure> {
+    Ok(observations(&parse(source)?))
+}
+
+fn parse(source: &str) -> Result<Tree, Failure> {
     u32::try_from(source.len()).map_err(|_| Failure::SourceTooLarge)?;
     let mut parser = Parser::new();
     parser
         .set_language(&tree_sitter_java::LANGUAGE.into())
         .map_err(|_| Failure::Grammar)?;
-    let tree = parser.parse(source, None).ok_or(Failure::Stopped)?;
+    parser.parse(source, None).ok_or(Failure::Stopped)
+}
+
+fn observations(tree: &Tree) -> Syntax {
     let mut syntax = Syntax {
         has_errors: tree.root_node().has_error(),
         sites: Vec::new(),
@@ -108,7 +115,7 @@ pub fn collect(source: &str) -> Result<Syntax, Failure> {
         }
         while !cursor.goto_next_sibling() {
             if !cursor.goto_parent() {
-                return Ok(syntax);
+                return syntax;
             }
         }
     }
@@ -161,6 +168,21 @@ fn qualified_name(node: Node<'_>) -> Option<Node<'_>> {
     name
 }
 
+// A package can contain comments and spaces between identifiers.
+fn package_name(tree: &Tree, span: Range<usize>, source: &str) -> Option<String> {
+    let mut node = tree
+        .root_node()
+        .named_descendant_for_byte_range(span.start, span.end)?;
+    let mut parts = Vec::new();
+    while let Some(scope) = node.child_by_field_name("scope") {
+        parts.push(&source[node.child_by_field_name("name")?.byte_range()]);
+        node = scope;
+    }
+    parts.push(&source[node.byte_range()]);
+    parts.reverse();
+    Some(parts.join("."))
+}
+
 fn named_kind(kind: &str) -> Option<Kind> {
     Some(match kind {
         "module_declaration" => Kind::Module,
@@ -177,18 +199,23 @@ fn named_kind(kind: &str) -> Option<Kind> {
 }
 
 fn declarations(source: &str) -> Result<Vec<Item>, String> {
-    let syntax = collect(source).map_err(|error| format!("Java parser: {error:?}"))?;
+    let tree = parse(source).map_err(|error| format!("Java parser: {error:?}"))?;
+    let syntax = observations(&tree);
     let mut result = Vec::new();
     if syntax.has_errors {
         result.push(Item::Gap(0..0));
         result.push(Item::ImportGap(0..0));
     }
-    // Java processes Unicode escapes before it recognizes comments and imports.
-    // An escape can change later syntax, but cannot hide an earlier intact import.
-    let first_escape = source.find(r"\u");
-    if let Some(start) = first_escape {
-        result.push(Item::ImportGap(start..start + 2));
+    // Java translates Unicode escapes and ends line comments at a bare CR.
+    // The grammar can miss imports and declarations after either one.
+    let uncertain = source
+        .as_bytes()
+        .windows(2)
+        .position(|pair| pair == br"\u" || (pair[0] == b'\r' && pair[1] != b'\n'));
+    if let Some(start) = uncertain {
+        result.push(Item::ImportGap(start..start + 1));
     }
+    let intact = |end| uncertain.is_none_or(|offset| end <= offset);
     let mut package = None;
     // A nested type or anonymous class must not contribute methods to the enclosing class.
     let mut scopes: Vec<(usize, Option<Range<usize>>)> = Vec::new();
@@ -201,15 +228,14 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
         }
         let name = site.name;
         let end = site.extent.end;
-        let intact = first_escape.is_none_or(|offset| name.end <= offset);
         if scopes.is_empty()
-            && intact
+            && intact(name.end)
             && matches!(
                 site.kind,
                 Kind::Class | Kind::Interface | Kind::Record | Kind::Enum | Kind::Annotation
             )
         {
-            if let Some(prefix) = package {
+            if let Some(prefix) = &package {
                 result.push(Item::ModuleName(format!(
                     "{prefix}.{}",
                     &source[name.clone()]
@@ -241,14 +267,23 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
                 scopes.push((end, None));
             }
             Kind::ConstructorCall => scopes.push((end, None)),
-            Kind::Package if intact => package = Some(&source[name]),
+            Kind::Package if intact(end) => {
+                package = package_name(&tree, name.clone(), source);
+                if package.is_none() {
+                    result.push(Item::Gap(name));
+                    result.push(Item::IncompleteNames(None));
+                }
+            }
             Kind::Import {
                 is_static: false,
                 wildcard: false,
-            } if first_escape.is_none_or(|offset| end <= offset) => result.push(Item::Import(name)),
+            } if intact(end) => result.push(Item::Import(name)),
             Kind::Import { .. } | Kind::Module => result.push(Item::ImportGap(name)),
             Kind::Package | Kind::Call => {}
         }
+    }
+    if uncertain.is_some() || syntax.has_errors {
+        result.push(Item::IncompleteNames(package));
     }
     Ok(result)
 }

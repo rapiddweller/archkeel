@@ -9,7 +9,7 @@ use archkeel_facts::identity::{package_of, stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
 use archkeel_facts::vocab::Area;
 use archkeel_facts::{GapFact, ImportFact, Record};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 struct Site {
     source: String,
@@ -21,6 +21,7 @@ struct Site {
 pub(super) struct Imports {
     // A second declaration, even in a different file module, invalidates the link.
     files: BTreeMap<String, Option<String>>,
+    pub(super) incomplete_packages: BTreeSet<Option<String>>,
     sites: Vec<Site>,
 }
 
@@ -41,7 +42,7 @@ impl Imports {
     }
 
     pub(super) fn is_empty(&self) -> bool {
-        self.files.is_empty() && self.sites.is_empty()
+        self.files.is_empty() && self.sites.is_empty() && self.incomplete_packages.is_empty()
     }
 
     pub(super) fn finish(
@@ -74,32 +75,43 @@ impl Imports {
             data.source_module = ModuleName::new(&source);
             data.source_package = PackageName::new(package_of(&source));
             data.target_module = ModuleName::new(module);
-            data.target_package = PackageName::new(package_of(module));
+            let package = package_of(module);
+            data.target_package = PackageName::new(package);
             data.module_level_import = true;
-            let target = if let Some(Some(file)) = self.files.get(module) {
-                Target::Local {
+            let incomplete = !self.incomplete_packages.is_empty()
+                && (self.incomplete_packages.contains(&None)
+                    || self.incomplete_packages.contains(&Some(package.to_owned())));
+            let target = if incomplete {
+                Err("A gap can hide a declaration in the imported package")
+            } else {
+                self.files
+                    .get(module)
+                    .and_then(Option::as_ref)
+                    .ok_or("Written import has no unique matching local file module")
+            };
+            targets.push(match target {
+                Ok(file) => Target::Local {
                     import_id: id.clone(),
                     module: ModuleName::new(module),
                     file: file.clone(),
                     runtime_file: None,
                     declaration_file: None,
+                },
+                Err(reason) => {
+                    let fact = GapFact::resolution(reason, &source);
+                    let (_, mut gap) =
+                        Record::unknown_gap(reason, Some(evidence.as_str()), &source, fact);
+                    gap.gap_site_mut().1.effect = Some(GapEffect::Modules {
+                        modules: vec![ModuleName::new(&source)],
+                    });
+                    gaps.push(gap);
+                    Target::Unresolved {
+                        import_id: id.clone(),
+                        specifier: module.to_owned(),
+                        reason: reason.to_owned(),
+                    }
                 }
-            } else {
-                let reason = "Written import has no unique matching local file module";
-                let fact = GapFact::resolution(reason, &source);
-                let (_, mut gap) =
-                    Record::unknown_gap(reason, Some(evidence.as_str()), &source, fact);
-                gap.gap_site_mut().1.effect = Some(GapEffect::Modules {
-                    modules: vec![ModuleName::new(&source)],
-                });
-                gaps.push(gap);
-                Target::Unresolved {
-                    import_id: id.clone(),
-                    specifier: module.to_owned(),
-                    reason: reason.to_owned(),
-                }
-            };
-            targets.push(target);
+            });
             let mut subjects = vec![source.clone(), module.to_owned()];
             subjects.sort();
             subjects.dedup();

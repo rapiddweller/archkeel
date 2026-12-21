@@ -30,8 +30,10 @@ needs its coverage, but a new scan must establish its own coverage.
   Keep each intact site, including sites in a file with other syntax errors.
   A link requires a unique top-level declaration. Its qualified name, the
   import and the file module must match exactly. Keep other names unresolved.
-  Static and wildcard imports, raw Unicode escapes, spaces in names and
-  parser recovery can leave gaps.
+  Use the grammar identifiers for package names. Spaces and comments inside
+  an import, static imports and wildcards can leave gaps. A bare CR, a raw
+  Unicode escape or parser recovery can hide another declaration. Withhold
+  links into that package, or all links if the package is unknown.
   Only a direct module `forbidden_dependency` can use this inventory.
   A proven violation suffices for FAIL. A relevant gap blocks PASS.
 - Reuse only the Cargo member names that Cargo confirmed during this discovery.

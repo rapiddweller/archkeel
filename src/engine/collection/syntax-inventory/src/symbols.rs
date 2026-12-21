@@ -101,6 +101,10 @@ impl Inventory {
                     self.imports.declare(name, module, path);
                     continue;
                 }
+                Declaration::IncompleteNames(package) => {
+                    self.imports.incomplete_packages.insert(package.clone());
+                    continue;
+                }
                 Declaration::Import(name)
                 | Declaration::ImportGap(name)
                 | Declaration::Class(name)

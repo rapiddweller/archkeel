@@ -64,7 +64,10 @@ def project(
         ("import shop.api.Catalog;", "PASS"),
         ("", "PASS"),
         ("// import shop.stock.Stock;", "PASS"),
+        ("// comment\rimport shop.stock.Stock;", "UNKNOWN"),
+        ("import shop.stock.Stock;\n// other\rclass Hidden {}", "FAIL"),
         ("import shop.stock.*;", "UNKNOWN"),
+        ("import shop./* comment */stock.Stock;", "UNKNOWN"),
         ("import static shop.stock.Stock.value;", "UNKNOWN"),
         ("import shop.stock.Missing;", "UNKNOWN"),
         ("import java.util.List;", "UNKNOWN"),
@@ -130,12 +133,72 @@ def test_kotlin_still_refuses_dependency_rules(release_core: Path, tmp_path: Pat
     assert "Kotlin does not support these rule kinds: BOUNDARY" in result["refusal"]["message"]
 
 
-def test_a_second_file_claiming_the_name_blocks_a_link(release_core: Path, tmp_path: Path) -> None:
+@pytest.mark.parametrize("package", ["shop.stock", "shop .stock"])
+def test_a_second_file_claiming_the_name_blocks_a_link(
+    release_core: Path, tmp_path: Path, package: str
+) -> None:
     project(
-        tmp_path, "import shop.stock.Stock;", catalog_source="package shop.stock; class Stock {}"
+        tmp_path, "import shop.stock.Stock;", catalog_source=f"package {package}; class Stock {{}}"
     )
     result = json.loads(command(release_core, tmp_path, "--json").stdout)
     assert result["frame"]["rules"]["BOUNDARY"][1] == "UNKNOWN"
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        "package shop.api; class Catalog {}",
+        "package shop. api; class Catalog {}",
+        "package shop./* note */api; class Catalog {}",
+        r"package shop.api; // \u000aclass Catalog {}",
+        "package shop.api; // comment\rclass Catalog {}",
+        r"// \u000apackage shop.api; class Catalog {}",
+        "package shop.api; class Broken { void f( }",
+    ],
+)
+def test_an_obscured_duplicate_cannot_prove_an_allowed_import(
+    release_core: Path, tmp_path: Path, other: str
+) -> None:
+    project(tmp_path, "import shop.api.Catalog;", stock_source=other)
+    frame = json.loads(command(release_core, tmp_path, "--json").stdout)["frame"]
+    assert frame["rules"]["BOUNDARY"][1] == "UNKNOWN"
+    assert any(
+        site["path"] == "src/orders/Order.java" and site["line"] == 2
+        for gap in frame["verification"]["gaps"]
+        for site in gap["locations"]
+    )
+
+
+def test_crlf_and_package_comments_keep_the_link_and_line(
+    release_core: Path, tmp_path: Path
+) -> None:
+    project(
+        tmp_path,
+        "// comment\r\nimport shop.stock.Stock;",
+        stock_source="package shop./* note */stock; class Stock {}",
+    )
+    frame = json.loads(command(release_core, tmp_path, "--json").stdout)["frame"]
+    assert frame["rules"]["BOUNDARY"][1] == "FAIL"
+    (detail,) = frame["details"]["BOUNDARY"]
+    (site,) = detail["evidence"]
+    assert frame["locations"][site]["line"] == 3
+
+
+def test_a_hidden_declaration_in_another_package_cannot_duplicate_the_target(
+    release_core: Path, tmp_path: Path
+) -> None:
+    project(
+        tmp_path,
+        "import shop.api.Catalog;",
+        stock_source=r"package shop.stock; // \u000aclass Catalog {}",
+    )
+    frame = json.loads(command(release_core, tmp_path, "--json").stdout)["frame"]
+    assert frame["rules"]["BOUNDARY"][1] == "PASS"
+    assert any(
+        site["path"] == "src/stock/Stock.java"
+        for gap in frame["verification"]["gaps"]
+        for site in gap["locations"]
+    )
 
 
 def test_unrelated_import_gap_is_visible_but_outside_the_rule(
