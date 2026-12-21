@@ -36,10 +36,8 @@ pub struct SourceInventory {
     pub file_count: usize,
     /// Sorted `(path, state_or_digest)` for non-contract files in the inventory.
     pub entries: BTreeMap<String, String>,
-    /// Sorted `(path, sha256_or_status)` for `Cargo.lock` siblings of `Cargo.toml` manifests.
-    pub cargo_lock_digests: BTreeMap<String, String>,
-    /// Sorted `(path, sha256_or_status)` for `Cargo.toml` manifests in the inventory.
-    pub cargo_manifest_digests: BTreeMap<String, String>,
+    /// Producer-requested paths absent from the source listing, outside the Base digest.
+    pub(crate) supplemental: BTreeMap<String, String>,
 }
 
 /// One single-location definition span for body digest calculation.
@@ -78,26 +76,18 @@ pub fn snapshot_digests(
             return Err(refused("collector", "cannot list source files with Git"));
         }
         let tracked = collect_tracked_paths(&listing.stdout, identity.config, extra_paths)?;
-        let (lock_paths, manifest_paths) = cargo_sibling_paths(&tracked);
-        let all_paths: Vec<String> = tracked.union(&lock_paths).cloned().collect();
+        let additional = crate::producers::inventory::supplemental_paths(&tracked);
+        let all_paths: Vec<_> = tracked.union(&additional).cloned().collect();
         let mut hashed = hash::hash_all_paths(&root, &all_paths)?;
         let mut entries = BTreeMap::new();
         for path in tracked {
-            if is_contract_node(&path) {
+            let Some(digest) = hashed.remove(&path) else {
                 continue;
-            }
-            if let Some(digest) = hashed.get(&path) {
-                entries.insert(path, digest.clone());
+            };
+            if !is_contract_node(&path) {
+                entries.insert(path, digest);
             }
         }
-        let cargo_lock_digests = lock_paths
-            .into_iter()
-            .filter_map(|p| hashed.get(&p).map(|d| (p, d.clone())))
-            .collect();
-        let cargo_manifest_digests: BTreeMap<String, String> = manifest_paths
-            .into_iter()
-            .filter_map(|p| hashed.remove(&p).map(|d| (p, d)))
-            .collect();
         let file_count = entries.len();
         let serialized = serde_json::to_vec(&entries)
             .map_err(|why| refused("collector", format!("cannot encode inventory: {why}")))?;
@@ -113,8 +103,7 @@ pub fn snapshot_digests(
             digest,
             file_count,
             entries,
-            cargo_lock_digests,
-            cargo_manifest_digests,
+            supplemental: hashed.into_iter().collect(),
         })
     })
 }
@@ -231,21 +220,6 @@ fn collect_tracked_paths(
         paths.insert(extra.to_owned());
     }
     Ok(paths)
-}
-
-fn cargo_sibling_paths(tracked: &BTreeSet<String>) -> (BTreeSet<String>, BTreeSet<String>) {
-    let mut locks = BTreeSet::new();
-    let mut manifests = BTreeSet::new();
-    for path in tracked {
-        if path == "Cargo.toml" {
-            manifests.insert(path.clone());
-            locks.insert("Cargo.lock".to_owned());
-        } else if let Some(prefix) = path.strip_suffix("/Cargo.toml") {
-            manifests.insert(path.clone());
-            locks.insert(format!("{prefix}/Cargo.lock"));
-        }
-    }
-    (locks, manifests)
 }
 
 #[cfg(test)]

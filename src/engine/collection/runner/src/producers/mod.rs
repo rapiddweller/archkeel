@@ -6,6 +6,8 @@
 mod dart;
 pub(crate) mod declared;
 pub(crate) mod interface;
+#[path = "rust/inventory.rs"]
+pub(crate) mod inventory;
 mod java;
 mod kotlin;
 pub(crate) mod project_files;

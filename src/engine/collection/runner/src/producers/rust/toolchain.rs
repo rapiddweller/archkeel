@@ -4,9 +4,11 @@
 
 //! Rust tool inputs for the selected scope.
 use crate::producers::interface::{CodeIndex, Contribution, Scope, ToolchainIdentity};
+use crate::producers::inventory::sibling_lock;
 use crate::refusal::{refused, Refusal};
 use crate::rustc_facts::{self, channel, output_of, FactsTools};
 use archkeel_facts::identity::sha256_hex;
+use std::collections::BTreeMap;
 use std::path::Path;
 
 pub(super) fn navigation_enabled(index: CodeIndex) -> bool {
@@ -21,19 +23,33 @@ fn digest(value: &impl serde::Serialize) -> Result<String, Refusal> {
 
 pub(super) fn contribute(scope: &Scope<'_>) -> Result<Contribution, Refusal> {
     let inventory = scope.inventory;
-    let inventory_version = (!inventory.cargo_manifest_digests.is_empty()).then(|| {
+    let mut manifests = BTreeMap::new();
+    let mut locks = BTreeMap::new();
+    for (path, hash) in &inventory.entries {
+        if let Some(lock) = sibling_lock(path) {
+            manifests.insert(path, hash);
+            if let Some(value) = inventory
+                .entries
+                .get(&lock)
+                .or_else(|| inventory.supplemental.get(&lock))
+            {
+                locks.insert(lock, value);
+            }
+        }
+    }
+    let inventory_version = (!manifests.is_empty()).then(|| {
         crate::cargo_metadata::cargo_version()
             .unwrap_or_else(|why| format!("cargo --version unavailable: {why}"))
     });
     let enabled = navigation_enabled(scope.index);
     let library = enabled.then(rust_navigation_available).flatten();
-    let code = Some(digest(&(enabled, library, &inventory.cargo_lock_digests))?);
+    let code = Some(digest(&(enabled, library, &locks))?);
     let compiler = if crate::rustc_facts_preparation::build_allowed() {
         Some(digest(&(
             rustc_facts::sha256(),
             channel(),
-            &inventory.cargo_lock_digests,
-            &inventory.cargo_manifest_digests,
+            &locks,
+            &manifests,
             format!("{}-{}", std::env::consts::ARCH, std::env::consts::OS),
         ))?)
     } else {

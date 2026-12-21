@@ -116,7 +116,7 @@ fn snapshot_digests_excludes_contract_nodes_and_story_sidecars_and_hashes_cargo_
         Some(&sha256_hex(b"pub fn a() {}\n"))
     );
     assert_eq!(
-        inv1.cargo_lock_digests.get("Cargo.lock"),
+        inv1.entries.get("Cargo.lock"),
         Some(&sha256_hex(b"version = 4\n"))
     );
 
@@ -282,4 +282,63 @@ fn snapshot_digests_distinguishes_symlinks_with_invalid_utf8_targets() {
         Some("link-hex:fe01")
     );
     assert_ne!(inv.entries.get("lnk_a"), inv.entries.get("lnk_b"));
+}
+
+#[test]
+fn rust_identity_tracks_ignored_sibling_locks_without_changing_base_entries() {
+    use crate::{scope_toolchain_identity, CodeIndex, PartPolicy};
+    let repo = TempGitRepo::new("lock-scope");
+    let r = repo.path();
+    git(r, &["init", "-q"]);
+    fs::create_dir(r.join("nested")).unwrap();
+    fs::write(r.join(".gitignore"), "Cargo.lock\n").unwrap();
+    for manifest in ["Cargo.toml", "nested/Cargo.toml"] {
+        fs::write(r.join(manifest), "[workspace]\n").unwrap();
+    }
+    commit_all(r, "init");
+    let ident = crate::tests::identity(r.to_str().unwrap());
+    let policy = |language| {
+        let config =
+            format!("[scan]\nlanguage = '{language}'\nroots = ['src']\nnamespace = 'app'\n");
+        PartPolicy::from_config(
+            &crate::producers::settings::parse(config.as_bytes(), "archkeel.toml", true).unwrap(),
+        )
+    };
+    let rust = policy("rust");
+    let python = policy("python");
+    let keys = || {
+        let inventory = snapshot_digests(&ident, &[]).unwrap();
+        let scoped = |parts: &[&PartPolicy]| {
+            let mut inv = inventory.clone();
+            let tools = scope_toolchain_identity(
+                parts.iter().copied(),
+                &mut inv,
+                CodeIndex {
+                    navigation: Some(false),
+                },
+            )
+            .unwrap();
+            (inv.digest, tools.code)
+        };
+        let (base, code) = scoped(&[&rust]);
+        assert_eq!(scoped(&[&python, &rust]), (base.clone(), code.clone()));
+        assert_eq!(scoped(&[&python]), (inventory.digest, None));
+        (base, code.unwrap())
+    };
+    let (base, mut last) = keys();
+    for (name, bytes) in [
+        ("Cargo.lock", "version = 3\n"),
+        ("nested/Cargo.lock", "version = 3\n"),
+        ("nested/Cargo.lock", "version = 4\n"),
+    ] {
+        fs::write(r.join(name), bytes).unwrap();
+        let (next_base, next) = keys();
+        assert_eq!(base, next_base);
+        assert_ne!(last, next);
+        last = next;
+    }
+    git(r, &["add", "-f", "Cargo.lock"]);
+    let (tracked, same) = keys();
+    assert_ne!(base, tracked);
+    assert_eq!(last, same);
 }
