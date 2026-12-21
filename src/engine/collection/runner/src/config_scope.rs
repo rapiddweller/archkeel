@@ -5,29 +5,27 @@
 //! Declared scan scope and empty configuration stubs (OD-4).
 
 use crate::config::{invalid, Refused};
+use crate::producers::declared::DeclaredLanguage;
 use archkeel_facts::envelope::Profile;
-use archkeel_facts::language::Language;
 use toml::{Table, Value};
 
 /// Scan settings declared in a contract node or derived from deterministic project evidence.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct DeclaredScan {
-    pub(crate) language: Language,
+    pub(crate) language: DeclaredLanguage,
     pub(crate) roots: Vec<String>,
     pub(crate) namespace: String,
-    pub(crate) tsconfig: Option<String>,
 }
 
 impl DeclaredScan {
     pub(crate) fn from_tuple(
         scan: Option<(&str, &[String], &str, Option<&str>)>,
     ) -> Result<Option<DeclaredScan>, Refused> {
-        scan.map(|(language, roots, namespace, tsconfig)| {
+        scan.map(|(language, roots, namespace, project)| {
             Ok(DeclaredScan {
-                language: scan_profile(language)?.language(),
+                language: DeclaredLanguage::new(scan_profile(language)?.language(), project)?,
                 roots: roots.to_vec(),
                 namespace: namespace.to_owned(),
-                tsconfig: tsconfig.map(str::to_owned),
             })
         })
         .transpose()

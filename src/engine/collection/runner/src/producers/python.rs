@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 //! Python reports navigation coverage and binds ordered source bytes.
+use super::declared::DeclaredLanguage;
 use super::interface::{CodeIndex, DetectedProject, DetectionInput, ProjectFiles};
 use super::interface::{Files, Producer, Scan, ScannedFile};
 use super::project_files::{dir_or_dot, join_rel, IGNORED_DIRS};
@@ -132,14 +133,13 @@ impl Producer for Python {
         Ok(Some(DetectedProject {
             manifest: manifest.to_owned(),
             scan: DeclaredScan {
-                language: Language::Python,
+                language: DeclaredLanguage::Default(Language::Python),
                 roots: if !discovery || namespace.is_empty() {
                     vec![scan_root]
                 } else {
                     owned_roots.clone()
                 },
                 namespace,
-                tsconfig: None,
             },
             owned_roots,
         }))

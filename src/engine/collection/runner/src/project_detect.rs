@@ -116,7 +116,7 @@ fn probe_standalone(
             let name = profile.language_name();
             (found
                 .iter()
-                .any(|item| item.scan.language == profile.language())
+                .any(|item| item.scan.language.as_language() == profile.language())
                 || errors.iter().any(|(failed, _)| *failed == profile))
             .then_some(name)
         })

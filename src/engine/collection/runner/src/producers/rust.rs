@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 //! Rust prepares Cargo inputs and checks claims against scan settings.
+use super::declared::DeclaredLanguage;
 use super::interface::{CodeIndex, DetectedProject, DetectionInput, ProjectFiles};
 use super::interface::{Producer, Scan, ScannedFile};
 use super::project_files::{dir_or_dot, fallback_namespace, sanitize_identifier};
@@ -156,10 +157,9 @@ impl Producer for Rust {
         Ok(Some(DetectedProject {
             manifest: manifest.to_owned(),
             scan: DeclaredScan {
-                language: Language::Rust,
+                language: DeclaredLanguage::Default(Language::Rust),
                 roots: vec![root.clone()],
                 namespace,
-                tsconfig: None,
             },
             owned_roots: vec![root],
         }))

@@ -306,10 +306,11 @@ fn toml_cannot_override_contract_declared_scan_scope() {
     use crate::producers::settings::parse_with_defaults;
 
     let py_declared = DeclaredScan {
-        language: archkeel_facts::language::Language::Python,
+        language: crate::producers::declared::DeclaredLanguage::Default(
+            archkeel_facts::language::Language::Python,
+        ),
         roots: vec!["src".to_owned(), "lib".to_owned()],
         namespace: "app".to_owned(),
-        tsconfig: None,
     };
 
     // Narrowing roots, dropping a root, changing language, or changing namespace is refused.
@@ -347,10 +348,13 @@ fn toml_cannot_override_contract_declared_scan_scope() {
     // TypeScript tsconfig conflict (both explicit and defaulted) is refused.
     for declared_tsconfig in [Some("tsconfig.json".to_owned()), None] {
         let ts_declared = DeclaredScan {
-            language: archkeel_facts::language::Language::TypeScript,
+            language: crate::producers::declared::DeclaredLanguage::new(
+                archkeel_facts::language::Language::TypeScript,
+                declared_tsconfig.as_deref(),
+            )
+            .unwrap(),
             roots: vec!["src".to_owned()],
             namespace: "shop".to_owned(),
-            tsconfig: declared_tsconfig,
         };
         let toml = "[scan]\nlanguage = \"typescript\"\nroots = [\"src\"]\nnamespace = \"shop\"\ntsconfig = \"tsconfig.clean.json\"\n";
         let err = parse_with_defaults(toml.as_bytes(), "archkeel.toml", true, Some(&ts_declared))
