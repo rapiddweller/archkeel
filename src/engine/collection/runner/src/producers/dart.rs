@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 //! Dart uses a package manifest and binds the live source listing.
+use super::declared::DeclaredLanguage;
 use super::interface::{DetectedProject, DetectionInput, ProjectFiles};
 use super::interface::{Producer, Scan};
 use super::project_files::{dir_or_dot, join_rel, sanitize_identifier};
@@ -56,10 +57,9 @@ impl Producer for Dart {
         Ok(Some(DetectedProject {
             manifest: pubspec.to_owned(),
             scan: DeclaredScan {
-                language: Language::Dart,
+                language: DeclaredLanguage::Default(Language::Dart),
                 roots: vec![scan_root.clone()],
                 namespace,
-                tsconfig: None,
             },
             owned_roots: vec![scan_root],
         }))

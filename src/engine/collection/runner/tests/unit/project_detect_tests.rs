@@ -87,3 +87,71 @@ fn standalone_keeps_detector_order_when_one_manifest_is_invalid() {
         StandaloneMatch::Ambiguous(languages) if languages == ["rust", "typescript", "dart", "python"]
     ));
 }
+
+#[test]
+fn declared_and_explicit_scans_have_the_same_policy() {
+    use crate::{ContractFiles, LanguagePrepared};
+    let root = crate::repository::tests::scratch("declared-policy");
+    std::fs::write(root.join(".archkeel.json"), "{}").unwrap();
+    crate::tests::commit(&root);
+    let id = crate::tests::identity(root.to_str().unwrap());
+    let dirs = ContractFiles::directory(&id, 1 << 26).unwrap();
+    let repo =
+        ContractFiles::prepare_repository(&dirs, &id, (".archkeel.json".into(), vec![])).unwrap();
+    let roots = ["src".to_owned()];
+    for (name, project) in Profile::ALL
+        .iter()
+        .map(|p| (p.language_name(), None))
+        .chain([("typescript", Some("config/app.json"))])
+    {
+        let declared = LanguagePrepared::prepare_part(
+            &repo,
+            "",
+            None,
+            Some((name, &roots, "app", project)),
+            false,
+            None,
+        )
+        .unwrap();
+        let mut toml = format!("[scan]\nlanguage = '{name}'\nroots = ['src']\nnamespace = 'app'\n");
+        if let Some(path) = project {
+            toml.push_str(&format!("tsconfig = '{path}'\n"));
+        }
+        std::fs::write(root.join("archkeel.toml"), toml).unwrap();
+        let explicit = LanguagePrepared::prepare_part(
+            &repo,
+            "",
+            Some(("archkeel.toml", false)),
+            None,
+            false,
+            None,
+        )
+        .unwrap();
+        let bytes = serde_json::to_vec(&declared.policy()).unwrap();
+        assert_eq!(
+            bytes,
+            serde_json::to_vec(&explicit.policy()).unwrap(),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn a_foreign_project_file_is_refused_at_the_declaration() {
+    let roots = ["src".to_owned()];
+    for &profile in Profile::ALL {
+        if profile == Profile::TypeScript {
+            continue;
+        }
+        let scan = (
+            profile.language_name(),
+            roots.as_slice(),
+            "app",
+            Some("config/app.json"),
+        );
+        assert_eq!(
+            DeclaredScan::from_tuple(Some(scan)).unwrap_err(),
+            crate::config::invalid("scan.tsconfig is only valid when scan.language is typescript")
+        );
+    }
+}

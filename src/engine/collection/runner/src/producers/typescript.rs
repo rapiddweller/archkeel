@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 //! TypeScript selects the collection mode from the manifest and requested inventory.
+use super::declared::DeclaredLanguage;
 use super::interface::{CodeIndex, DetectedProject, DetectionInput, ProjectFiles};
 use super::interface::{Producer, Scan, ScannedFile};
 use super::project_files::{dir_or_dot, fallback_namespace, join_rel, sanitize_identifier};
@@ -15,7 +16,6 @@ use crate::refusal::{refused, Refusal};
 use crate::repository::Root;
 use archkeel_facts::data::entry_points::{EntryKind, EntryPoints};
 use archkeel_facts::envelope::{CollectionState, Facts, Profile, Reply};
-use archkeel_facts::language::Language;
 use archkeel_facts::protocol::reply_version;
 use archkeel_facts::request::{Request, Resolver, TypeScriptSettings};
 use serde_json::Value;
@@ -96,10 +96,9 @@ impl Producer for TypeScript {
         Ok(Some(DetectedProject {
             manifest: tsconfig.to_owned(),
             scan: DeclaredScan {
-                language: Language::TypeScript,
+                language: DeclaredLanguage::TypeScriptProject(tsconfig.to_owned()),
                 roots: vec![dir_or_dot(base_dir)],
                 namespace,
-                tsconfig: Some(tsconfig.to_owned()),
             },
             owned_roots: vec![owned],
         }))
@@ -165,12 +164,18 @@ impl Producer for TypeScript {
     }
 }
 
+pub(super) fn inherit_project_file(table: &mut Table, language: &DeclaredLanguage) {
+    if let DeclaredLanguage::TypeScriptProject(path) = language {
+        table
+            .entry("tsconfig")
+            .or_insert_with(|| toml::Value::String(path.clone()));
+    }
+}
+
 pub(crate) fn project_file(scan: &Table, profile: Profile) -> Result<String, Refused> {
     match scan.get("tsconfig") {
         None => Ok("tsconfig.json".to_owned()),
-        Some(_) if profile != Profile::TypeScript => Err(invalid(
-            "scan.tsconfig is only valid when scan.language is typescript",
-        )),
+        Some(_) if profile != Profile::TypeScript => Err(super::declared::foreign_project_file()),
         Some(value) => safe_path(value, "scan.tsconfig", false),
     }
 }

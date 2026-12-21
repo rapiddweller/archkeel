@@ -4,6 +4,7 @@
 
 //! Static dispatch for linked language producers.
 mod dart;
+pub(crate) mod declared;
 pub(crate) mod interface;
 mod java;
 mod kotlin;

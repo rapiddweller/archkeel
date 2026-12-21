@@ -202,11 +202,7 @@ fn merge_defaults(overrides: &Table, base: &DeclaredScan) -> Table {
     ] {
         table.entry(key).or_insert(value);
     }
-    if let Some(tsconfig) = &base.tsconfig {
-        table
-            .entry("tsconfig")
-            .or_insert_with(|| Value::String(tsconfig.clone()));
-    }
+    typescript::inherit_project_file(&mut table, &base.language);
     table
 }
 
