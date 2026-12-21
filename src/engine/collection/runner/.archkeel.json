@@ -14,6 +14,10 @@
       "id": "public",
       "operations": [
         {
+          "name": "evidence",
+          "binding": "native.archkeel_runner:evidence"
+        },
+        {
           "name": "check",
           "binding": "native.archkeel_runner:check"
         },
@@ -196,6 +200,12 @@
           }
         }
       ]
+    },
+    {
+      "kind": "enumeration",
+      "name": "Evidence",
+      "binding": "native.archkeel_runner:Evidence",
+      "values": ["Inventory", "ModuleImports", "ImportSymbols", "CompilerBindings", "Constructs", "PublicUses", "ModuleLayout", "DependencyGraph", "Signatures", "SymbolPorts", "SymbolUml", "Windows"]
     },
     {
       "kind": "enumeration",

@@ -9,8 +9,8 @@
 //! shell read. It reads the configuration itself, derives the profile, the scan roots, the
 //! namespace, the test scope and the resolver settings. It runs the collector for that profile.
 //! It gives Admission the typed reply and returns the validated
-//! reply and the contract bytes, or a `Refusal` that names the part it cannot run. No plugin, no
-//! trait: one function selects the collector.
+//! reply and the contract bytes, or a `Refusal` that names the part it cannot run.
+//! One static registry links each producer to its profile.
 //!
 //! Trust: the core trusts the reply because it ran the collector itself; no digest and no reply
 //! bytes come from the caller. The caller still chooses the root and the configuration file, and
@@ -109,7 +109,8 @@ pub use crate::source_inventory::{
 
 use crate::producers::{built, test_features};
 pub use crate::producers::{
-    run_collection_command, scope_toolchain_identity, CodeIndex, ToolchainIdentity,
+    evidence, run_collection_command, scope_toolchain_identity, CodeIndex, Evidence,
+    ToolchainIdentity,
 };
 
 /// The configuration and contract read before the collector runs.
@@ -211,7 +212,7 @@ impl LanguagePrepared {
         })?;
         let source_input = self.request.request.source.clone();
         self.language = config.profile.language();
-        self.producer = producers::Plan::new(&config);
+        self.producer = producers::Plan::default();
         self.request = Prepared::new(request(source_input, &config));
         self.config = config;
         Ok(())
@@ -438,7 +439,7 @@ fn finish_prepared(
     prepared: Duration,
 ) -> LanguagePrepared {
     let request = request(source_input, &config);
-    let producer = producers::Plan::new(&config);
+    let producer = producers::Plan::default();
     LanguagePrepared {
         contract,
         language: config.profile.language(),

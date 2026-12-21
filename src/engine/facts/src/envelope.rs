@@ -119,6 +119,9 @@ object! {
         /// The linked collector's scope statements. Wire replies carry no live authority.
         #[serde(skip)]
         pub profile_limits: Option<ProfileLimits>,
+        /// The linked collector covers project-file imports or records gaps for missing edges.
+        #[serde(skip)]
+        pub project_file_imports: bool,
         /// Live process observations. An archive cannot supply these facts.
         #[serde(skip)]
         pub process_launches: Vec<ProcessLaunch>,

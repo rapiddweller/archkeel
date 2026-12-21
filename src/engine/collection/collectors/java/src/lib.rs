@@ -6,9 +6,9 @@
 
 use std::ops::Range;
 
-use archkeel_facts::envelope::{CollectorFailure, Reply};
+use archkeel_facts::envelope::{CollectorFailure, Profile, Reply};
 use archkeel_facts::request::JavaRequest;
-use archkeel_syntax_inventory::Declaration as Item;
+use archkeel_syntax_inventory::{Declaration as Item, Syntax as InventorySyntax};
 use tree_sitter::{Node, Parser};
 
 /// Collect file-backed Java declarations from the supplied source inventory.
@@ -17,7 +17,12 @@ pub fn typed_reply(
     candidates: Vec<String>,
     excluded: &[String],
 ) -> Result<Reply, CollectorFailure> {
-    archkeel_syntax_inventory::java(request, candidates, excluded, declarations)
+    let syntax = InventorySyntax {
+        profile: Profile::Java,
+        extension: "java",
+        imports: false,
+    };
+    archkeel_syntax_inventory::collect(request, candidates, excluded, syntax, declarations)
 }
 
 /// Syntax visible at a source location.

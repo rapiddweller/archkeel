@@ -3,20 +3,20 @@
 // SPDX-License-Identifier: MIT
 
 //! The capability check of the contract load: the one place that refuses a rule that the
-//! configured collector cannot check in principle (AD-2260 rule 14). Missing evidence is no
-//! refusal: a rule whose evidence is missing is UNKNOWN. Each branch names its profile
-//! capability; a new profile limit is one more branch here, never a second refusal path.
+//! configured collector cannot check in principle (AD-2260 rule 14). A missing observation
+//! in an admitted scan can still produce UNKNOWN.
 
 use std::collections::BTreeMap;
 
 use archkeel_contract::fixed_runtime_load::FixedRuntimeLoadRule;
 use archkeel_contract::{
     declaration_forms, head_of, kind_of, rule_forms, Contract, DeclarationForm, EntityKind,
-    RelationshipKind, Rule, RuleForm, RuleKind, Target,
+    RelationshipKind, Rule, RuleForm, RuleKind, Target, TargetKind,
 };
 use archkeel_eval::{rule_window_kinds, WindowKind};
 use archkeel_facts::language::Language;
 use archkeel_model::WindowDiagnosis;
+use archkeel_runner::{evidence, Evidence};
 use serde::Serialize;
 
 /// Capability registration of the linked producers.
@@ -32,16 +32,19 @@ pub(crate) enum RuleSupport {
     Refused,
     /// The rule supports only a module target.
     WithoutTargetSymbol,
+    /// A written direct module import only.
+    DirectModuleImportsOnly,
     /// The rule needs the compiler inventory.
     CompilerFactsRequired,
 }
 
 impl RuleSupport {
     /// The values used in the public rule catalogue.
-    pub(crate) const ALL: [Self; 4] = [
+    pub(crate) const ALL: [Self; 5] = [
         Self::Decided,
         Self::Refused,
         Self::WithoutTargetSymbol,
+        Self::DirectModuleImportsOnly,
         Self::CompilerFactsRequired,
     ];
 }
@@ -56,6 +59,8 @@ pub(crate) enum ContractLimit {
     SymbolPortsRefused,
     /// The producer does not read symbol-level UML evidence.
     SymbolUmlRefused,
+    /// The producer provides no complete relationship graph.
+    UmlRefused,
     /// UML import relationships need the compiler inventory.
     UmlImportsRequireCompilerFacts,
 }
@@ -63,43 +68,69 @@ pub(crate) enum ContractLimit {
 impl Capability {
     /// State what the profile needs to accept this kind.
     pub(crate) fn rule_support(profile: Language, kind: RuleKind) -> RuleSupport {
-        use Language::{Dart, Rust, TypeScript};
-        if Self::contract_limits(profile).contains(&ContractLimit::SyntaxOnly) {
-            return match kind {
-                RuleKind::Limit => RuleSupport::Decided,
-                _ => RuleSupport::Refused,
-            };
+        Self::support(evidence(profile), kind)
+    }
+
+    fn support(available: &[Evidence], kind: RuleKind) -> RuleSupport {
+        let has = |item| available.contains(&item);
+        let needed = match kind {
+            RuleKind::Limit => Evidence::Inventory,
+            RuleKind::ForbiddenConstruct => Evidence::Constructs,
+            RuleKind::RootLayout | RuleKind::CompleteAssignment | RuleKind::LayerOrder => {
+                Evidence::ModuleLayout
+            }
+            RuleKind::ForbiddenDependency => Evidence::ModuleImports,
+            RuleKind::SignatureConformity => Evidence::Signatures,
+            RuleKind::UnusedPublic => Evidence::PublicUses,
+            RuleKind::CompleteRequires
+            | RuleKind::SiblingIsolation
+            | RuleKind::NoComponentCycles
+            | RuleKind::InterfaceBoundary
+            | RuleKind::ExternalDependencyScope
+            | RuleKind::CompleteExternalScope => Evidence::DependencyGraph,
+        };
+        if !has(needed) {
+            return RuleSupport::Refused;
         }
-        // Qualify RuleKind variants directly so rustc-facts preserves the crate-root facade.
-        match (profile, kind) {
-            (Rust | Dart | TypeScript, RuleKind::ForbiddenConstruct)
-            | (Dart, RuleKind::UnusedPublic) => RuleSupport::Refused,
-            (Dart | TypeScript, RuleKind::ForbiddenDependency) => RuleSupport::WithoutTargetSymbol,
-            (
-                Rust,
-                RuleKind::CompleteRequires
-                | RuleKind::SignatureConformity
-                | RuleKind::InterfaceBoundary
-                | RuleKind::ForbiddenDependency
-                | RuleKind::SiblingIsolation
-                | RuleKind::NoComponentCycles
-                | RuleKind::UnusedPublic
-                | RuleKind::ExternalDependencyScope
-                | RuleKind::CompleteExternalScope,
-            ) => RuleSupport::CompilerFactsRequired,
-            _ => RuleSupport::Decided,
+        if kind == RuleKind::ForbiddenDependency && !has(Evidence::DependencyGraph) {
+            return RuleSupport::DirectModuleImportsOnly;
         }
+        if has(Evidence::CompilerBindings)
+            && matches!(
+                needed,
+                Evidence::ModuleImports
+                    | Evidence::DependencyGraph
+                    | Evidence::Signatures
+                    | Evidence::PublicUses
+            )
+        {
+            return RuleSupport::CompilerFactsRequired;
+        }
+        if kind == RuleKind::ForbiddenDependency && !has(Evidence::ImportSymbols) {
+            return RuleSupport::WithoutTargetSymbol;
+        }
+        RuleSupport::Decided
     }
 
     /// The declaration limits of the selected producer.
-    pub(crate) fn contract_limits(profile: Language) -> &'static [ContractLimit] {
-        use ContractLimit::{SymbolPortsRefused, SymbolUmlRefused, UmlImportsRequireCompilerFacts};
-        match profile {
-            Language::Python | Language::TypeScript => &[],
-            Language::Java | Language::Kotlin => &[ContractLimit::SyntaxOnly],
-            Language::Dart => &[SymbolPortsRefused, SymbolUmlRefused],
-            Language::Rust => &[SymbolUmlRefused, UmlImportsRequireCompilerFacts],
+    pub(crate) fn contract_limits(profile: Language) -> Vec<ContractLimit> {
+        let available = evidence(profile);
+        if !available.contains(&Evidence::ModuleImports) {
+            return vec![ContractLimit::SyntaxOnly];
         }
+        let mut limits = Vec::new();
+        if !available.contains(&Evidence::SymbolPorts) {
+            limits.push(ContractLimit::SymbolPortsRefused);
+        }
+        if !available.contains(&Evidence::DependencyGraph) {
+            limits.push(ContractLimit::UmlRefused);
+        } else if !available.contains(&Evidence::SymbolUml) {
+            limits.push(ContractLimit::SymbolUmlRefused);
+        }
+        if available.contains(&Evidence::CompilerBindings) {
+            limits.push(ContractLimit::UmlImportsRequireCompilerFacts);
+        }
+        limits
     }
 
     /// Refuse unsupported intent independently of the selected evidence.
@@ -131,6 +162,10 @@ impl Capability {
         {
             match Self::rule_support(profile, kind_of(rule)) {
                 RuleSupport::Refused => unsupported.push(rule_label(rule)),
+                RuleSupport::DirectModuleImportsOnly if matches!(rule, Rule::ForbiddenDependency(r) if r.target_symbol().is_some() || *r.indirect() || *r.target_kind() != TargetKind::Module) =>
+                {
+                    unsupported.push(format!("{} (direct module imports only)", rule_label(rule)));
+                }
                 RuleSupport::WithoutTargetSymbol if matches!(rule, Rule::ForbiddenDependency(r) if r.target_symbol().is_some()) =>
                 {
                     unsupported.push(rule_label(rule));
@@ -138,13 +173,20 @@ impl Capability {
                 _ => {}
             }
         }
-        if limits.contains(&ContractLimit::SyntaxOnly) && uml().next().is_some() {
+        if (limits.contains(&ContractLimit::SyntaxOnly)
+            || limits.contains(&ContractLimit::UmlRefused))
+            && uml().next().is_some()
+        {
             unsupported.push("UML comparison".to_owned());
+        }
+        if limits.contains(&ContractLimit::SymbolPortsRefused) {
+            unsupported.extend(symbol_ports(contracts, namespace));
         }
         let symbol_uml =
             limits.contains(&ContractLimit::SymbolUmlRefused) && uml_has_symbols(uml());
-        if limits.contains(&ContractLimit::SymbolPortsRefused) {
-            unsupported.extend(symbol_ports(contracts, namespace));
+        if limits.contains(&ContractLimit::SymbolPortsRefused)
+            && !limits.contains(&ContractLimit::UmlRefused)
+        {
             if symbol_uml {
                 unsupported.push("symbol-level UML target".to_owned());
             }
@@ -296,8 +338,8 @@ pub(crate) struct BuiltIn {
 pub(crate) struct Catalog {
     pub(crate) version: u8,
     pub(crate) languages: Vec<&'static str>,
-    pub(crate) statuses: [RuleSupport; 4],
-    pub(crate) contract_limits: BTreeMap<&'static str, &'static [ContractLimit]>,
+    pub(crate) statuses: [RuleSupport; 5],
+    pub(crate) contract_limits: BTreeMap<&'static str, Vec<ContractLimit>>,
     pub(crate) rules: Vec<RuleEntry>,
     pub(crate) built_in: [BuiltIn; 2],
     pub(crate) declarations: Vec<DeclarationForm>,
@@ -308,12 +350,11 @@ impl Catalog {
     pub(crate) fn new() -> Self {
         let builtin = FixedRuntimeLoadRule::Standalone;
         let window_support = Language::ALL.map(|profile| {
-            let support =
-                if Capability::contract_limits(profile).contains(&ContractLimit::SyntaxOnly) {
-                    RuleSupport::Refused
-                } else {
-                    RuleSupport::Decided
-                };
+            let support = if !evidence(profile).contains(&Evidence::Windows) {
+                RuleSupport::Refused
+            } else {
+                RuleSupport::Decided
+            };
             (profile.as_str(), support)
         });
         Self {
@@ -357,5 +398,30 @@ impl Catalog {
             declarations: declaration_forms(),
             window_diagnoses: WindowDiagnosis::ALL,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn adding_module_imports_changes_only_the_dependency_rule() {
+        let inventory = &[Evidence::Inventory];
+        let imports = &[Evidence::Inventory, Evidence::ModuleImports];
+        for form in rule_forms() {
+            let before = Capability::support(inventory, form.kind);
+            let after = Capability::support(imports, form.kind);
+            if form.kind == RuleKind::ForbiddenDependency {
+                assert!(before == RuleSupport::Refused);
+                assert!(after == RuleSupport::DirectModuleImportsOnly);
+            } else {
+                assert!(before == after, "{:?}", form.kind);
+            }
+        }
+        assert!(
+            Capability::support(&[Evidence::ImportSymbols], RuleKind::ForbiddenDependency)
+                == RuleSupport::Refused
+        );
     }
 }

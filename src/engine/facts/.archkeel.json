@@ -3499,6 +3499,10 @@
           "type": "Validation"
         },
         {
+          "name": "project_file_imports",
+          "type": "bool"
+        },
+        {
           "name": "profile_limits",
           "type": {
             "optional": "ProfileLimits"

@@ -5,6 +5,7 @@
 //! Publish file-backed declarations for explicit syntax profiles. A file module
 //! describes the path under its root. It does not assert a JVM package or export.
 mod declaration;
+mod imports;
 mod symbols;
 
 pub use declaration::Declaration;
@@ -15,40 +16,35 @@ use archkeel_facts::envelope::{
     SectionName, Validation,
 };
 use archkeel_facts::protocol::reply_version;
-use archkeel_facts::request::{JavaRequest, KotlinRequest, Request, Scope};
-use archkeel_facts::{GapFact, SymbolFact};
+use archkeel_facts::request::{Request, Scope};
+use archkeel_facts::{GapFact, ImportFact, SymbolFact};
 use archkeel_source::SourceTree;
 use archkeel_wire::stream::{Head, SectionSink, Tail};
 use std::path::Path;
 
-/// Collect declarations from Java files within the requested source roots.
-pub fn java(
-    request: JavaRequest,
-    candidates: Vec<String>,
-    excluded: &[String],
-    parse: impl Fn(&str) -> Result<Vec<Declaration>, String>,
-) -> Result<Reply, CollectorFailure> {
-    collect(request, candidates, excluded, Profile::Java, "java", parse)
+/// Syntax facts supplied by the grammar for the selected file set.
+pub struct Syntax {
+    /// Identity of the linked collector.
+    pub profile: Profile,
+    /// File extension without a leading dot.
+    pub extension: &'static str,
+    /// The grammar reports written imports and gaps, including an empty inventory.
+    pub imports: bool,
 }
 
-/// Collect declarations from Kotlin files within the requested source roots.
-pub fn kotlin(
-    request: KotlinRequest,
-    candidates: Vec<String>,
-    excluded: &[String],
-    parse: impl Fn(&str) -> Result<Vec<Declaration>, String>,
-) -> Result<Reply, CollectorFailure> {
-    collect(request, candidates, excluded, Profile::Kotlin, "kt", parse)
-}
-
-fn collect<R>(
+/// Read each file once and assemble a typed reply from its syntax observations.
+pub fn collect<R>(
     request: Request<R>,
     candidates: Vec<String>,
     excluded: &[String],
-    profile: Profile,
-    extension: &str,
+    syntax: Syntax,
     parse: impl Fn(&str) -> Result<Vec<Declaration>, String>,
 ) -> Result<Reply, CollectorFailure> {
+    let Syntax {
+        profile,
+        extension,
+        imports,
+    } = syntax;
     let source = request.source;
     let scope = request.scope;
     let version = request.protocol_version;
@@ -77,7 +73,16 @@ fn collect<R>(
         )));
     }
     tree.measure_files(&mut inventory.files);
-    let sections = [SectionName::Symbols, SectionName::Unknowns];
+    let mut sections = vec![SectionName::Symbols];
+    if imports {
+        sections.push(SectionName::Imports);
+    } else if !inventory.imports.is_empty() {
+        return Err(CollectorFailure::Project(
+            "undeclared import evidence".into(),
+        ));
+    }
+    sections.push(SectionName::Unknowns);
+    let (records, targets) = inventory.imports.finish(&mut inventory.gaps);
     let tail = Tail {
         measures: None,
         selected_files: inputs.iter().map(|i| i.path.clone()).collect(),
@@ -103,7 +108,7 @@ fn collect<R>(
         inputs,
         source_digest: None,
         files: inventory.files,
-        imports: vec![],
+        imports: targets,
         validation: Validation {
             registered: vec![Registered::of(&sections, &[])],
             interface: InterfaceNeed::Nothing,
@@ -112,18 +117,23 @@ fn collect<R>(
     };
     let mut reply = archkeel_wire::typed::assemble(reply_version(version), head, |writer| {
         writer.write_typed_section::<SymbolFact>(|out| out.write_all(&inventory.symbols))?;
+        if imports {
+            writer.write_typed_section::<ImportFact>(|out| out.write_all(&records))?;
+        }
         writer.write_typed_section::<GapFact>(|out| out.write_all(&tail.gaps))?;
         Ok(tail)
     })?;
+    reply.facts.project_file_imports = imports;
     reply.facts.profile_limits = Some(ProfileLimits {
         dependency_symbols: LimitSupport::Unsupported,
         interface_boundary: LimitSupport::Unsupported,
         publication_surface: LimitSupport::Unsupported,
     });
-    reply.facts.scope_premise = Some(
+    reply.facts.scope_premise = Some(if imports {
+        "Written imports with exact local file names only. No type, visibility or call resolution."
+    } else {
         "File-based syntax inventory only. Imports, visibility and call targets are not resolved."
-            .into(),
-    );
+    }.into());
     Ok(reply)
 }
 
@@ -186,7 +196,7 @@ mod tests {
         };
         let candidates = [
             "src/Z.java",
-            "src/A.kt",
+            "src/A.other",
             "src/test/X.java",
             "src/tests/X.java",
             "other/B.java",
@@ -212,9 +222,9 @@ mod tests {
             namespace: String::new(),
             exclude_test_sources: None,
         };
-        let candidates = vec!["one/A.kt".into(), "two/A.kt".into()];
+        let candidates = vec!["one/A.other".into(), "two/A.other".into()];
         assert_eq!(
-            selected(candidates, &scope, "kt", &[]).unwrap_err(),
+            selected(candidates, &scope, "other", &[]).unwrap_err(),
             "ambiguous file module A"
         );
     }

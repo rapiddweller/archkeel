@@ -17,6 +17,7 @@ use std::collections::BTreeMap;
 
 #[derive(Default)]
 pub(super) struct Inventory {
+    pub(super) imports: super::imports::Imports,
     pub(super) files: Vec<FileFact>,
     pub(super) symbols: Vec<Record<SymbolFact>>,
     pub(super) gaps: Vec<Record<GapFact>>,
@@ -70,7 +71,13 @@ impl Inventory {
         }
         for site in sites {
             let range = match &site {
-                Declaration::Class(name)
+                Declaration::ModuleName(name) => {
+                    self.imports.declare(name, module, path);
+                    continue;
+                }
+                Declaration::Import(name)
+                | Declaration::ImportGap(name)
+                | Declaration::Class(name)
                 | Declaration::Method { name, .. }
                 | Declaration::Function(name)
                 | Declaration::Gap(name) => name,
@@ -86,6 +93,11 @@ impl Inventory {
                 .unwrap_or_default()
                 .trim_end();
             let cited = self.cite(Evidence::at(path, line, line, col, excerpt));
+            if matches!(site, Declaration::Import(_) | Declaration::ImportGap(_)) {
+                let target = matches!(site, Declaration::Import(_)).then_some(name);
+                self.imports.observe(module, target, cited);
+                continue;
+            }
             if matches!(site, Declaration::Gap(_)) {
                 let mut data = GapData::at("", "");
                 data.reason = None;

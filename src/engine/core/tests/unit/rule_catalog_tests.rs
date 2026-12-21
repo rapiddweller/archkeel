@@ -6,6 +6,7 @@ use super::*;
 use crate::capability::Capability;
 use crate::engine::tests::nodes_of;
 use archkeel_facts::language::Language;
+use archkeel_runner::{evidence, Evidence};
 use serde_json::{json, Value};
 
 #[test]
@@ -34,12 +35,9 @@ fn catalog_covers_every_language_for_each_rule_and_limit() {
         let name = profile.as_str();
         assert!(catalog.languages.contains(&name));
         assert!(catalog.contract_limits.contains_key(name));
-        let verified = matches!(
-            profile,
-            Language::Python | Language::Dart | Language::Rust | Language::TypeScript
-        );
+        let inventory_only = evidence(profile) == [Evidence::Inventory];
         for entry in &catalog.rules {
-            let expected = match (verified, entry.form.kind) {
+            let expected = match (!inventory_only, entry.form.kind) {
                 (true, kind) => Capability::rule_support(profile, kind),
                 (false, RuleKind::Limit) => RuleSupport::Decided,
                 (false, _) => RuleSupport::Refused,
@@ -50,7 +48,7 @@ fn catalog_covers_every_language_for_each_rule_and_limit() {
                 entry.form.kind
             );
         }
-        let expected = if verified {
+        let expected = if evidence(profile).contains(&Evidence::Windows) {
             RuleSupport::Decided
         } else {
             RuleSupport::Refused
@@ -140,7 +138,10 @@ fn catalog_conditions_match_contract_admission() {
     );
     Capability::validate_support(Language::Rust, &[&import.root], "").unwrap();
 
-    for profile in [Language::Java, Language::Kotlin] {
+    for profile in Language::ALL
+        .into_iter()
+        .filter(|&p| evidence(p) == [Evidence::Inventory])
+    {
         assert_eq!(statuses[profile.as_str()], "refused");
         for unsupported in [&import.root, &symbol.root] {
             let why = Capability::validate_support(profile, &[unsupported], "shop").unwrap_err();
@@ -179,7 +180,10 @@ fn syntax_only_profiles_allow_inventory_and_file_limits_but_refuse_signature_che
         "provenance": ["README.md"], "decided_by": "architect"
     }]);
     let signatures = crate::contract::load(nodes_of(&[("", root)])).unwrap();
-    for profile in [Language::Java, Language::Kotlin] {
+    for profile in Language::ALL
+        .into_iter()
+        .filter(|&p| evidence(p) == [Evidence::Inventory])
+    {
         Capability::validate_support(profile, &[&inventory.root], "").unwrap();
         Capability::validate_support(profile, &[&limited.root], "").unwrap();
         let why = Capability::validate_support(profile, &[&signatures.root], "").unwrap_err();

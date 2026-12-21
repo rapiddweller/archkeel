@@ -81,10 +81,11 @@
     },
     {
       "component": "native-runner",
-      "rationale": "Core invokes the runner, dispatches collection commands (AD-4412, AD-3426), suppresses compiler-fact builds on Code-layer scans (#2913, Owner pre-approval (19 December 2026)), hashes definition body spans, tracks progress and reads the monotonic phase clock. MIGRATION_HINT is the one text of the 4.x migration step that Core's missing-root refusal repeats.",
+      "rationale": "Core reads the evidence families each linked producer supplies for contract admission and the catalogue. It invokes the runner, dispatches collection commands (AD-4412, AD-3426), suppresses compiler-fact builds on Code-layer scans (#2913, Owner pre-approval (19 December 2026)), hashes definition body spans, tracks progress and reads the monotonic phase clock. MIGRATION_HINT is the one text of the 4.x migration step that Core's missing-root refusal repeats.",
       "decided_by": "architect",
       "constants": ["MIGRATION_HINT"],
       "through": [
+        "public.evidence",
         "public.check",
         "public.scope_toolchain_identity",
         "public.definition_body_digests",
@@ -96,6 +97,10 @@
       ],
       "types": ["DirectoryReadError", "Over", "PartPolicy", "PrepareError"],
       "uses": [
+        {
+          "type": "Evidence",
+          "members": ["Inventory", "ModuleImports", "ImportSymbols", "CompilerBindings", "Constructs", "PublicUses", "ModuleLayout", "DependencyGraph", "Signatures", "SymbolPorts", "SymbolUml", "Windows"]
+        },
         {
           "type": "DefinitionBodySpan",
           "members": ["id", "path", "start_line", "end_line"]
@@ -156,6 +161,7 @@
         "Rule",
         "SelectorRole",
         "Signature",
+        "TargetKind",
         "TreeError",
         "TypeIgnore",
         "Visibility",
@@ -201,7 +207,7 @@
         },
         {
           "type": "ForbiddenDependency",
-          "members": ["source", "target_symbol"]
+          "members": ["indirect", "source", "target_kind", "target_symbol"]
         },
         {
           "type": "InsideMount",

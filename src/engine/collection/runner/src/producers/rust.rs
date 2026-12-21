@@ -23,7 +23,28 @@ use archkeel_facts::envelope::{Facts, Reply};
 use archkeel_facts::language::Language;
 use archkeel_facts::request::{Request, Resolver, RustSettings};
 use std::collections::BTreeSet;
-pub(super) type Planning = RustPlan;
+
+impl super::Prepare for RustInputs {
+    fn prepare(
+        plan: super::Plan,
+        root: &Root,
+        config: &Config,
+        receipt: &mut Request,
+    ) -> Result<Self, crate::refusal::Refusal> {
+        let mut rust = RustPlan::new();
+        if plan.navigation {
+            rust.code_index();
+        }
+        if plan.source_only {
+            rust.disable_rustc_facts();
+        }
+        Ok(rust.prepare(root, config, &plan.excluded, receipt))
+    }
+    #[cfg(test)]
+    fn for_test(request: &Request) -> Self {
+        RustInputs::for_test(request)
+    }
+}
 
 mod toolchain;
 
@@ -55,6 +76,18 @@ impl Producer for Rust {
     ) -> Result<Option<super::interface::Contribution>, crate::refusal::Refusal> {
         toolchain::contribute(scope).map(Some)
     }
+    const EVIDENCE: &'static [super::Evidence] = &[
+        super::Evidence::Inventory,
+        super::Evidence::ModuleLayout,
+        super::Evidence::ModuleImports,
+        super::Evidence::DependencyGraph,
+        super::Evidence::Signatures,
+        super::Evidence::Windows,
+        super::Evidence::PublicUses,
+        super::Evidence::SymbolPorts,
+        super::Evidence::CompilerBindings,
+        super::Evidence::ImportSymbols,
+    ];
     type Detection = CargoMetadata;
     type Prepared = RustInputs;
     const MANIFESTS: &'static [&'static str] = &["Cargo.toml"];

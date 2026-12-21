@@ -52,6 +52,17 @@ impl ModeState {
 pub(crate) struct TypeScript;
 
 impl Producer for TypeScript {
+    const EVIDENCE: &'static [super::Evidence] = &[
+        super::Evidence::Inventory,
+        super::Evidence::ModuleLayout,
+        super::Evidence::ModuleImports,
+        super::Evidence::DependencyGraph,
+        super::Evidence::Signatures,
+        super::Evidence::Windows,
+        super::Evidence::PublicUses,
+        super::Evidence::SymbolPorts,
+        super::Evidence::SymbolUml,
+    ];
     type Detection = ();
     type Prepared = Prepared;
     const MANIFESTS: &'static [&'static str] = &["tsconfig.json"];
@@ -258,13 +269,22 @@ pub(crate) struct Prepared {
     mode: ModeState,
     automatic: bool,
 }
-pub(super) fn prepare(config: &Config, listing: Option<String>, automatic: bool) -> Prepared {
-    let mode = match listing {
-        Some(paths) => ModeState::Index(paths),
-        None if config.typescript_declarations => ModeState::Exports,
-        None => ModeState::Verification,
-    };
-    Prepared { mode, automatic }
+impl super::Prepare for Prepared {
+    fn prepare(
+        plan: super::Plan,
+        _: &Root,
+        config: &Config,
+        _: &mut Request,
+    ) -> Result<Self, Refusal> {
+        let listing = plan.listing;
+        let automatic = plan.manifest.is_some();
+        let mode = match listing {
+            Some(paths) => ModeState::Index(paths),
+            None if config.typescript_declarations => ModeState::Exports,
+            None => ModeState::Verification,
+        };
+        Ok(Prepared { mode, automatic })
+    }
 }
 
 /// Stop at the selected project, even when a parent package also declares commands.

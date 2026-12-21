@@ -27,6 +27,19 @@ use toml::{Table, Value};
 pub(crate) struct Python;
 
 impl Producer for Python {
+    const EVIDENCE: &'static [super::Evidence] = &[
+        super::Evidence::Inventory,
+        super::Evidence::ModuleLayout,
+        super::Evidence::ModuleImports,
+        super::Evidence::DependencyGraph,
+        super::Evidence::Signatures,
+        super::Evidence::Windows,
+        super::Evidence::ImportSymbols,
+        super::Evidence::Constructs,
+        super::Evidence::PublicUses,
+        super::Evidence::SymbolPorts,
+        super::Evidence::SymbolUml,
+    ];
     type Detection = ();
     type Prepared = Files;
     const MANIFESTS: &'static [&'static str] = &["pyproject.toml", "setup.py"];

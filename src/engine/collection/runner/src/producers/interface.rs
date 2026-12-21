@@ -67,9 +67,53 @@ pub(crate) struct ScannedFile<'a> {
     pub(crate) path: &'a str,
 }
 
+/// Evidence families available from a linked producer, independent of rule names.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Evidence {
+    /// File measurements and declaration inventory.
+    Inventory,
+    /// Names of imported modules.
+    ModuleImports,
+    /// Symbols selected at import sites.
+    ImportSymbols,
+    /// Compiler-backed dependency and signature evidence.
+    CompilerBindings,
+    /// Source constructs.
+    Constructs,
+    /// Uses of public declarations.
+    PublicUses,
+    /// Ownership, layout and layer membership.
+    ModuleLayout,
+    /// Dependency paths and component relationships.
+    DependencyGraph,
+    /// Declared signatures.
+    Signatures,
+    /// Symbol-level component ports.
+    SymbolPorts,
+    /// Symbol-level UML relationships.
+    SymbolUml,
+    /// Runtime window observations.
+    Windows,
+}
+
+pub(crate) trait Prepare: Sized + Default {
+    fn prepare(
+        plan: super::Plan,
+        root: &Root,
+        config: &Config,
+        receipt: &mut Request,
+    ) -> Result<Self, Refusal>;
+
+    #[cfg(test)]
+    fn for_test(_: &Request) -> Self {
+        Self::default()
+    }
+}
+
 pub(crate) trait Producer {
-    type Detection;
-    type Prepared;
+    type Detection: Default + 'static;
+    type Prepared: Prepare + Send + 'static;
+    const EVIDENCE: &'static [Evidence];
     const MANIFESTS: &'static [&'static str] = &[];
     const PRIORITY: u8 = 255;
     fn entry_points(

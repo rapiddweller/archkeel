@@ -93,12 +93,11 @@ If the language needs a new scan key, register it in
 and validate its value in the language module. Test a valid setting and a
 setting applied to the wrong profile.
 
-Extend the exhaustive matches in `producers/mod.rs` for the new FACTS profile
-and its `Ready` variant. Follow the existing Dart arms for registration, discovery, configuration,
-test selection, preparation, collection, claim checks and input binding.
-Use exhaustive Rust matches. A missing arm then gives a compiler error when a
-profile is added. Do not generate the module list or the selection code with
-a macro. Keep the generic Runner outside `producers/` free of language branches.
+Add one arm to the exhaustive `linked` function. For example,
+`Language::Dart => const { &Linked::of::<dart::Dart>() }`.
+The registry holds function pointers. Detection state belongs to one scan.
+The prepared inputs and the collection function move together into a single-use
+`Ready`. Keep the module declarations and the selection code visible to Rust tools.
 
 | Item | What to provide |
 | --- | --- |
@@ -106,7 +105,8 @@ a macro. Keep the generic Runner outside `producers/` free of language branches.
 | `MANIFESTS`, `PRIORITY`, `detect` | Keep the defaults for explicit roots. For discovery, name the manifests, specify precedence and detect the project layout. |
 | `configure`, `version` | Construct the typed resolver and select a compatible request protocol. |
 | `ENTRIES`, `TESTS` | Select a reader for entry points and specify whether the producer can identify test sources. |
-| `Prepared` | Carry the inputs needed by `collect` in the matching `Ready` variant. Dart uses `()`. |
+| `Prepared` | Use `Files` or `()`, or implement `Prepare` for private inputs. |
+| `EVIDENCE` | List evidence families the producer can supply. The contract loader maps them to rules. |
 | `code_index` | Supply the resolver with navigation inputs when needed. Preserve the difference between an empty inventory and a missing inventory. |
 | `collect` | Convert the request, use prepared inputs and return observations or a collector failure. Keep parser nodes private. |
 | `check` | Check the additional claims that the producer can verify after common Admission. |
@@ -122,8 +122,11 @@ is still an observation. Neither permits inventing a link.
 For a syntax inventory, follow [Java](../src/engine/collection/collectors/java/src/lib.rs).
 Runner supplies Git candidates and exclusions. The collector supplies a declaration
 reader to the [shared inventory](../src/engine/collection/syntax-inventory/src/lib.rs),
-which filters by scope, reads through Source and assembles the reply. Start with `SyntaxOnly`
-in [Core](../src/engine/core/src/capability.rs) and run the rule catalog tests.
+which filters by scope, reads through Source and assembles the reply. Start with
+`Evidence::Inventory`. The [contract loader](../src/engine/core/src/capability.rs)
+and the catalogue read the same declaration. Extend the producer when it
+can supply another existing family. Keep a gap for every relevant observation
+that a particular scan cannot establish. Eval decides the result from that scan.
 
 If the crate exposes test features, set `FEATURES` on its producer and include it
 in the linked build check. Exercise a mismatched profile and a changed file.

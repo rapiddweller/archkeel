@@ -21,6 +21,14 @@ use archkeel_facts::request::{DartSettings, Request, Resolver};
 pub(crate) struct Dart;
 
 impl Producer for Dart {
+    const EVIDENCE: &'static [super::Evidence] = &[
+        super::Evidence::Inventory,
+        super::Evidence::ModuleLayout,
+        super::Evidence::ModuleImports,
+        super::Evidence::DependencyGraph,
+        super::Evidence::Signatures,
+        super::Evidence::Windows,
+    ];
     type Detection = ();
     type Prepared = ();
     const MANIFESTS: &'static [&'static str] = &["pubspec.yaml"];

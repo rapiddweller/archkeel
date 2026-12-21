@@ -15,14 +15,16 @@
       "rationale": "Pass the Java request and return the typed reply or failure (AD-4453).",
       "decided_by": "agent",
       "through": [],
+      "uses": [{"type": "Profile", "members": ["Java"]}],
       "types": ["JavaRequest", "Reply", "CollectorFailure"]
     },
     {
       "component": "native-syntax-inventory",
       "rationale": "Supply Java declaration spans and gaps for the selected files (AD-4453).",
       "decided_by": "agent",
-      "through": ["public.java"],
+      "through": ["public.collect"],
       "uses": [
+        {"type": "Syntax", "members": ["profile", "extension", "imports"]},
         {"type": "Declaration", "members": ["Class", "Method", "Gap"]}
       ]
     }

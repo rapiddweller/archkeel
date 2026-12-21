@@ -16,14 +16,16 @@
       "rationale": "Pass the Kotlin request and return the typed reply or failure (AD-4453).",
       "decided_by": "agent",
       "through": [],
+      "uses": [{"type": "Profile", "members": ["Kotlin"]}],
       "types": ["KotlinRequest", "Reply", "CollectorFailure"]
     },
     {
       "component": "native-syntax-inventory",
       "rationale": "Supply Kotlin declaration spans and gaps for the selected files (AD-4453).",
       "decided_by": "agent",
-      "through": ["public.kotlin"],
+      "through": ["public.collect"],
       "uses": [
+        {"type": "Syntax", "members": ["profile", "extension", "imports"]},
         {"type": "Declaration", "members": ["Class", "Method", "Gap", "Function"]}
       ]
     }

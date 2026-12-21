@@ -9,9 +9,9 @@
 //! the absence of dependencies. Gaps record visible parse or extraction failures only.
 //! Names are written spellings. Neither an import nor a call establishes a resolved target.
 
-use archkeel_facts::envelope::{CollectorFailure, Reply};
+use archkeel_facts::envelope::{CollectorFailure, Profile, Reply};
 use archkeel_facts::request::KotlinRequest;
-use archkeel_syntax_inventory::Declaration as Item;
+use archkeel_syntax_inventory::{Declaration as Item, Syntax as InventorySyntax};
 use std::ops::Range;
 use tree_sitter::{Node, Parser};
 
@@ -21,7 +21,12 @@ pub fn typed_reply(
     candidates: Vec<String>,
     excluded: &[String],
 ) -> Result<Reply, CollectorFailure> {
-    archkeel_syntax_inventory::kotlin(request, candidates, excluded, declarations)
+    let syntax = InventorySyntax {
+        profile: Profile::Kotlin,
+        extension: "kt",
+        imports: false,
+    };
+    archkeel_syntax_inventory::collect(request, candidates, excluded, syntax, declarations)
 }
 
 /// A written declaration with a name.
