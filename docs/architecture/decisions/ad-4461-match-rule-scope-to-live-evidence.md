@@ -31,6 +31,8 @@ needs its coverage, but a new scan must establish its own coverage.
   and declaration. Window evidence retains its own IDs.
   Report joins a line preview to its original by evidence ID, file and line
   before it assigns a store number. A preview must not add a second site.
+  Explorer reads the first site of each call in its own store before it
+  combines the results. A missing site leaves the call without a location.
 - Base and Code use the same Python test selection for plain definitions.
   Code reuses these rows and adds marker evidence. Independent selection
   made the reported count disagree with the searchable tests in HTTPX.
