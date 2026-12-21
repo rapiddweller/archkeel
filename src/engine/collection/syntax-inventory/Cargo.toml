@@ -4,7 +4,7 @@
 
 [package]
 name = "archkeel-syntax-inventory"
-description = "File selection and declaration evidence for Java and Kotlin"
+description = "File selection and evidence for syntax collectors"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

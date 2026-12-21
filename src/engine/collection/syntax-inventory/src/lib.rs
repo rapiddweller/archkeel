@@ -12,45 +12,26 @@ pub use declaration::Declaration;
 
 use archkeel_facts::envelope::validation::{InterfaceNeed, Registered};
 use archkeel_facts::envelope::{
-    CollectorFailure, Input, LimitSupport, Profile, ProfileLimits, Provenance, Reply, Role,
-    SectionName, Validation,
+    CollectorFailure, Input, LimitSupport, ProfileLimits, Provenance, Reply, Role, SectionName,
+    Validation,
 };
 use archkeel_facts::language::ImportEvidence;
 use archkeel_facts::protocol::reply_version;
-use archkeel_facts::request::{JavaRequest, KotlinRequest, Request, Scope};
+use archkeel_facts::request::{Request, Scope, SyntaxSettings};
 use archkeel_facts::{GapFact, ImportFact, SymbolFact};
 use archkeel_source::SourceTree;
 use archkeel_wire::stream::{Head, SectionSink, Tail};
 use std::path::Path;
 
-/// Collect declarations from Java files within the requested source roots.
-pub fn java(
-    request: JavaRequest,
-    candidates: Vec<String>,
-    excluded: &[String],
-    parse: impl Fn(&str) -> Result<Vec<Declaration>, String>,
-) -> Result<Reply, CollectorFailure> {
-    collect(request, candidates, excluded, Profile::Java, "java", parse)
-}
-
-/// Collect declarations from Kotlin files within the requested source roots.
-pub fn kotlin(
-    request: KotlinRequest,
-    candidates: Vec<String>,
-    excluded: &[String],
-    parse: impl Fn(&str) -> Result<Vec<Declaration>, String>,
-) -> Result<Reply, CollectorFailure> {
-    collect(request, candidates, excluded, Profile::Kotlin, "kt", parse)
-}
-
-fn collect<R>(
+/// Read the selected files and bind the parser evidence to their digests.
+pub fn collect<R: SyntaxSettings>(
     request: Request<R>,
     candidates: Vec<String>,
     excluded: &[String],
-    profile: Profile,
-    extension: &str,
     parse: impl Fn(&str) -> Result<Vec<Declaration>, String>,
 ) -> Result<Reply, CollectorFailure> {
+    let profile = R::profile();
+    let extension = R::extension();
     let source = request.source;
     let scope = request.scope;
     let version = request.protocol_version;

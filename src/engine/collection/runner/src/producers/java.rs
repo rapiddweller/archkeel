@@ -20,11 +20,7 @@ impl Producer for Java {
 
     fn collect(inputs: Self::Prepared, request: Request, explorer: bool) -> Production {
         let request = request.java()?;
-        let candidates = crate::git::project_files(
-            std::path::Path::new(&request.source.root),
-            &["**/*.java".into()],
-        )
-        .map_err(|why| why.to_string())?;
+        let candidates = super::project_files::syntax_candidates(&request)?;
         let reply = archkeel_java_collector::typed_reply(request, candidates, &inputs.excluded)?;
         Ok(Observations::new(
             reply,

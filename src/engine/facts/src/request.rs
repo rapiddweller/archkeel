@@ -2,12 +2,8 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! The collection request that the host writes and a native collector reads (17.0.0, 18.0.0,
-//! 19.0.0).
-//!
-//! The types are closed: an unknown field is a decode error. The JSON schema of the request is
-//! generated from them (`schema::request_schema`). A rule that a type cannot hold, such as the
-//! scope roots that must not overlap, is checked when the request is validated.
+//! Typed collection requests for protocols 17 to 19. The wire schema rejects unknown fields.
+//! Validation also checks constraints across fields, such as overlapping roots.
 
 mod paths;
 
@@ -21,6 +17,7 @@ pub use crate::cargo::{
 };
 use crate::envelope::source::Dirty;
 pub use crate::envelope::source::SourceKind;
+use crate::envelope::Profile;
 use crate::identity::is_identifier;
 use crate::protocol::Version;
 use crate::pyminor::PythonVersion;
@@ -202,6 +199,32 @@ pub struct JavaSettings {}
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct KotlinSettings {}
 
+/// Keep the Git selection and the reply tied to the same request type.
+pub trait SyntaxSettings {
+    /// The profile of the linked parser.
+    fn profile() -> Profile;
+    /// File extension without the dot.
+    fn extension() -> &'static str;
+}
+
+impl SyntaxSettings for JavaSettings {
+    fn profile() -> Profile {
+        Profile::Java
+    }
+    fn extension() -> &'static str {
+        "java"
+    }
+}
+
+impl SyntaxSettings for KotlinSettings {
+    fn profile() -> Profile {
+        Profile::Kotlin
+    }
+    fn extension() -> &'static str {
+        "kt"
+    }
+}
+
 /// The settings of the Python collector (AD-334). Only protocol 19.0.0 carries them.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -285,6 +308,12 @@ fn only_true<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Erro
 }
 
 impl<R> Request<R> {
+    /// Check the source and the scope. Each language checks its settings separately.
+    pub fn check(&self) -> Result<(), String> {
+        self.source.check()?;
+        self.scope.check(self.protocol_version)
+    }
+
     /// Whether the collector leaves the test sources out.
     pub fn excludes_test_sources(&self) -> bool {
         self.scope.exclude_test_sources.unwrap_or(false)
@@ -364,17 +393,6 @@ impl Request {
             }
         }
         self.resolver.check()
-    }
-}
-
-// The rules of a collection request that a type cannot hold: the messages name the first field
-// that is not valid, as `facts_codec.decode_request` does.
-
-impl<R> Request<R> {
-    /// Check the source and the scope. The settings of a language check themselves.
-    pub fn check(&self) -> Result<(), String> {
-        self.source.check()?;
-        self.scope.check(self.protocol_version)
     }
 }
 

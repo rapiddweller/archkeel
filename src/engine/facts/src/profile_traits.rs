@@ -107,19 +107,20 @@ impl crate::envelope::Facts {
 
 impl Profile {
     fn analysis_capabilities(self) -> AnalysisCapabilities {
+        let language = self.language();
         AnalysisCapabilities {
             layout: self.layout(),
             cycle_scope: crate::envelope::cycle::proves_cycle_scope(self),
-            language: self.language(),
+            language,
             namespaces: self.separates_type_namespace(),
-            symbol_facts: self.symbol_facts(),
-            public_symbols: self.public_symbols(),
+            symbol_facts: language.public_symbols(),
+            public_symbols: language.public_symbols(),
             signatures_need_public_types: self.signatures_need_public_types(),
             symbol_sites: self.symbol_sites(),
             live_call_facts: matches!(self, Self::Python),
-            written_sites_required: self.language().imports() == ImportEvidence::CompilerSites,
+            written_sites_required: language.imports() == ImportEvidence::CompilerSites,
             construct_facts: matches!(self, Self::Python | Self::TypeScript),
-            construct_defaults: self.language().construct_defaults(),
+            construct_defaults: language.construct_defaults(),
             namespace_uses: self.namespace_uses_recorded(),
             import_call_names_namespace: matches!(self, Self::TypeScript),
             explicit_item_route_end: self == Self::Rust,
@@ -172,26 +173,6 @@ impl Profile {
     /// target entity of a type kind never matches a value and the other way (AD-512).
     pub fn separates_type_namespace(self) -> bool {
         self == Self::TypeScript
-    }
-
-    /// True when the collector of this profile states the symbol facts of the modules that it
-    /// reads. For any other profile the symbol part of a UML target is a named gap: the core
-    /// never reads a missing section as an empty one (AD-512).
-    pub fn symbol_facts(self) -> bool {
-        self.language().public_symbols()
-    }
-
-    /// True when the collector of this profile states each public module-level item that it reads
-    /// as a symbol record, and gives a gap or a record with an unread name for each one that it
-    /// cannot read (AD-670, AD-718). `unused_public` needs it for a PASS.
-    pub fn public_symbols(self) -> bool {
-        self.symbol_facts()
-    }
-
-    /// True when 5.0 supports this language at import level only: its collector states imports
-    /// and no symbol facts, so the core refuses each rule that needs symbols at contract load.
-    pub fn import_level_only(self) -> bool {
-        !self.symbol_facts()
     }
 
     /// The name of the language in a message to a person.

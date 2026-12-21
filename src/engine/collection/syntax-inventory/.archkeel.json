@@ -4,9 +4,9 @@
   "decided_by": "agent",
   "layer": "collectors",
   "responsibilities": [
-    "Select Java or Kotlin files from the supplied candidates and read them through Source (AD-4453).",
     "Map declaration spans to file modules, source locations and partial member inventories. Assemble a typed reply with input digests, provenance and coverage gaps.",
-    "Link a written import to a unique matching file module. Keep other sites as gaps with their source locations."
+    "Link a written import to a unique matching file module. Keep other sites as gaps with their source locations.",
+    "Select files by the extension of the typed syntax request and read them through Source (AD-4453)."
   ],
   "forbidden_responsibilities": [
     "Listing Git files, starting a process, parsing a language or resolving names.",
@@ -16,8 +16,7 @@
     {
       "id": "public",
       "operations": [
-        {"name": "java", "binding": "native.archkeel_syntax_inventory:java"},
-        {"name": "kotlin", "binding": "native.archkeel_syntax_inventory:kotlin"}
+        {"name": "collect", "binding": "native.archkeel_syntax_inventory:collect"}
       ]
     }
   ],
@@ -60,12 +59,12 @@
       "rationale": "Read the selected scope. Bind declarations, direct imports and gaps to the measured files. Report the limits of syntax evidence.",
       "decided_by": "agent",
       "through": ["evidence-identity.stable_id", "public.reply_version", "public.package_of"],
-      "types": ["JavaRequest", "KotlinRequest", "Provenance"],
+      "types": ["Provenance"],
       "uses": [
         {"type": "Request", "members": ["protocol_version", "source", "scope"]},
         {"type": "SourceInput", "projection": true},
         {"type": "Scope", "projection": true},
-        {"type": "Profile", "members": ["as_str", "Java", "Kotlin", "language"]},
+        {"type": "Profile", "members": ["as_str", "language"]},
         {"type": "CollectorFailure", "members": ["Project"]},
         {"type": "Part", "members": ["Text", "Number"]},
         {"type": "FileFact", "members": ["of"]},
@@ -98,7 +97,8 @@
         {"type": "ImportFact", "members": ["Import"]},
         {"type": "ImportData", "members": ["statement", "source_module", "source_package", "target_module", "target_package", "module_level_import", "specifier", "type_only"]},
         {"type": "Target", "members": ["Local", "Unresolved"]},
-        {"type": "GapEffect", "members": ["Edges", "Modules"]}
+        {"type": "GapEffect", "members": ["Edges", "Modules"]},
+        {"type": "SyntaxSettings", "members": ["profile", "extension"]}
       ]
     }
   ]

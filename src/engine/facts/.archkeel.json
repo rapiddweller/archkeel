@@ -7626,6 +7626,19 @@
       "name": "ImportEvidence",
       "binding": "native.archkeel_facts.language:ImportEvidence",
       "values": ["None", "DirectModules", "Modules", "Symbols", "CompilerSites"]
+    },
+    {
+      "kind": "opaque",
+      "name": "SyntaxSettings",
+      "binding": "native.archkeel_facts.request:SyntaxSettings",
+      "methods": [
+        {
+          "name": "profile"
+        },
+        {
+          "name": "extension"
+        }
+      ]
     }
   ],
   "constants": [

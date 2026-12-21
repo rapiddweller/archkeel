@@ -21,7 +21,7 @@
       "component": "native-syntax-inventory",
       "rationale": "Supply Java declaration names, direct imports and gaps from the existing parser.",
       "decided_by": "agent",
-      "through": ["public.java"],
+      "through": ["public.collect"],
       "uses": [
         {"type": "Declaration", "members": ["Class", "Method", "Gap", "ModuleName", "Import", "ImportGap"]}
       ]

@@ -22,7 +22,7 @@
       "component": "native-syntax-inventory",
       "rationale": "Supply Kotlin declaration spans and gaps for the selected files (AD-4453).",
       "decided_by": "agent",
-      "through": ["public.kotlin"],
+      "through": ["public.collect"],
       "uses": [
         {"type": "Declaration", "members": ["Class", "Method", "Gap", "Function"]}
       ]

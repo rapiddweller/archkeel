@@ -35,7 +35,7 @@ fn syntax_profiles_have_distinct_identities_without_wire_replay_or_closure_proof
         assert!(!proves_cycle_scope(profile));
         assert_eq!(profile.layout(), Layout::Other);
         assert_eq!(profile.pair_gap_drop(), PairGapDrop::Never);
-        assert!(!profile.public_symbols());
+        assert!(!profile.language().public_symbols());
 
         let mut request = Request {
             protocol_version: Version::V18,

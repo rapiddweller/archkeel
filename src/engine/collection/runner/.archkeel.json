@@ -569,7 +569,7 @@
     },
     {
       "component": "native-facts",
-      "rationale": "Name the identities of a collection with the one owner of digests and ids: the content digest (`sha256_hex`, `source_digest`), the stable id of a gap or site (`stable_id`) and the reply version that the scan asks for (`reply_version`) (AD-345, AD-406). DRAFT by intent; the architect decides. Read identifier text for source and call checks. Mark duplicate sites before admission. Select typed Java and Kotlin requests and read their source roots for the Git listing (AD-4453).",
+      "rationale": "Name the identities of a collection with the one owner of digests and ids: the content digest (`sha256_hex`, `source_digest`), the stable id of a gap or site (`stable_id`) and the reply version that the scan asks for (`reply_version`) (AD-345, AD-406). DRAFT by intent; the architect decides. Read identifier text for source and call checks. Mark duplicate sites before admission. Use the extension of the typed syntax request for the Git listing (AD-4453).",
       "decided_by": "agent",
       "through": [
         "identifiers",
@@ -656,20 +656,16 @@
           "members": ["protocol_version", "resolver", "scope", "source", "excludes_test_sources", "validate", "check", "python", "rust", "dart", "typescript", "java", "kotlin"]
         },
         {
-          "type": "JavaRequest",
-          "members": ["source"]
-        },
-        {
-          "type": "KotlinRequest",
-          "members": ["source"]
-        },
-        {
           "type": "Resolver",
           "members": ["Java", "Kotlin"]
         },
         {
           "type": "Profile",
           "members": ["as_str", "language", "language_name", "Java", "Kotlin"]
+        },
+        {
+          "type": "SyntaxSettings",
+          "members": ["extension"]
         }
       ],
       "constants": ["MAX_FEATURES"]

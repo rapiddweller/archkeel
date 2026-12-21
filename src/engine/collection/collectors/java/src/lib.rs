@@ -17,7 +17,7 @@ pub fn typed_reply(
     candidates: Vec<String>,
     excluded: &[String],
 ) -> Result<Reply, CollectorFailure> {
-    archkeel_syntax_inventory::java(request, candidates, excluded, declarations)
+    archkeel_syntax_inventory::collect(request, candidates, excluded, declarations)
 }
 
 /// Syntax visible at a source location.
