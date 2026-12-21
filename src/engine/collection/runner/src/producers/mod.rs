@@ -113,12 +113,12 @@ pub(crate) struct Detection {
 
 pub(crate) fn registered(profile: Profile) -> Registration {
     match profile {
-        Profile::Python => Python::registration(),
-        Profile::Dart => Dart::registration(),
-        Profile::Rust => Rust::registration(),
-        Profile::TypeScript => TypeScript::registration(),
-        Profile::Java => Java::registration(),
-        Profile::Kotlin => Kotlin::registration(),
+        Profile::Python => Python::REGISTRATION,
+        Profile::Dart => Dart::REGISTRATION,
+        Profile::Rust => Rust::REGISTRATION,
+        Profile::TypeScript => TypeScript::REGISTRATION,
+        Profile::Java => Java::REGISTRATION,
+        Profile::Kotlin => Kotlin::REGISTRATION,
     }
 }
 pub(crate) fn entry_points(
@@ -185,17 +185,8 @@ pub(crate) fn bind(profile: Profile, root: &Root, reply: &Reply) -> Result<(), R
 pub(crate) fn test_features() -> &'static [&'static str] {
     Profile::ALL
         .iter()
-        .find_map(|profile| {
-            let features = match profile {
-                Profile::Python => Python::FEATURES,
-                Profile::Dart => Dart::FEATURES,
-                Profile::Rust => Rust::FEATURES,
-                Profile::TypeScript => TypeScript::FEATURES,
-                Profile::Java => Java::FEATURES,
-                Profile::Kotlin => Kotlin::FEATURES,
-            };
-            (!features.is_empty()).then_some(features)
-        })
+        .map(|&profile| registered(profile).features)
+        .find(|features| !features.is_empty())
         .unwrap_or_default()
 }
 /// A build of a collector with a test feature reads planted faults from the environment
@@ -219,16 +210,8 @@ pub(crate) struct Plan {
 
 impl Plan {
     pub(crate) fn new(config: &Config) -> Self {
-        let compiler = match config.profile {
-            Profile::Rust => Some(rust::Planning::new()),
-            Profile::Python
-            | Profile::Dart
-            | Profile::Java
-            | Profile::Kotlin
-            | Profile::TypeScript => None,
-        };
         Self {
-            compiler,
+            compiler: (config.profile == Profile::Rust).then(rust::Planning::new),
             manifest: None,
             listing: None,
             excluded: Vec::new(),
@@ -371,14 +354,7 @@ pub fn check(facts: &Facts) -> Result<(), String> {
 }
 
 pub(crate) fn check_at(facts: &Facts, scanned: Option<Scan<'_>>) -> Result<(), ClaimFailure> {
-    let permissions = match facts.profile {
-        Profile::Python => Python::permissions(),
-        Profile::Dart => Dart::permissions(),
-        Profile::Rust => Rust::permissions(),
-        Profile::TypeScript => TypeScript::permissions(),
-        Profile::Java => Java::permissions(),
-        Profile::Kotlin => Kotlin::permissions(),
-    };
+    let permissions = registered(facts.profile);
     if (!permissions.routes
         && (!facts.http_get_routes.is_empty() || !facts.process_launches.is_empty()))
         || (!permissions.http_gets && !facts.http_gets.is_empty())

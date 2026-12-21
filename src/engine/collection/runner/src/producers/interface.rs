@@ -6,7 +6,7 @@
 use crate::config::Config;
 use crate::config_scope::DeclaredScan;
 use crate::observations::{ClaimFailure, Production};
-use crate::refusal::Refusal;
+use crate::refusal::{refused, Refusal};
 use crate::repository::Root;
 use archkeel_facts::data::entry_points::EntryPoints;
 use archkeel_facts::envelope::{Facts, Reply};
@@ -52,10 +52,27 @@ pub(crate) struct Files {
     pub(super) manifest: Option<String>,
 }
 
+/// Discovery settings and accepted claims. These grant no architecture rule.
 pub(crate) struct Registration {
     pub(crate) manifests: &'static [&'static str],
     pub(crate) priority: u8,
     pub(crate) tests: bool,
+    pub(super) features: &'static [&'static str],
+    pub(super) routes: bool,
+    pub(super) http_gets: bool,
+    pub(super) written_targets: bool,
+}
+
+impl Registration {
+    pub(super) const EXPLICIT_ROOTS: Self = Self {
+        manifests: &[],
+        priority: u8::MAX,
+        tests: false,
+        features: &[],
+        routes: false,
+        http_gets: false,
+        written_targets: false,
+    };
 }
 
 /// One file of the scan that a producer reads for entry points.
@@ -70,8 +87,7 @@ pub(crate) struct ScannedFile<'a> {
 pub(crate) trait Producer {
     type Detection;
     type Prepared;
-    const MANIFESTS: &'static [&'static str] = &[];
-    const PRIORITY: u8 = 255;
+    const REGISTRATION: Registration = Registration::EXPLICIT_ROOTS;
     fn entry_points(
         _: &Root,
         _: Option<&str>,
@@ -79,26 +95,6 @@ pub(crate) trait Producer {
         _: Option<&Resolver>,
     ) -> Option<EntryPoints> {
         None
-    }
-    const TESTS: bool = false;
-    const FEATURES: &'static [&'static str] = &[];
-    // Admission permissions for specific evidence, independent of rule capabilities.
-    const ROUTES: bool = false;
-    const HTTP_GETS: bool = false;
-    const WRITTEN_TARGETS: bool = false;
-    fn permissions() -> Permissions {
-        Permissions {
-            routes: Self::ROUTES,
-            http_gets: Self::HTTP_GETS,
-            written_targets: Self::WRITTEN_TARGETS,
-        }
-    }
-    fn registration() -> Registration {
-        Registration {
-            manifests: Self::MANIFESTS,
-            priority: Self::PRIORITY,
-            tests: Self::TESTS,
-        }
     }
     fn detect(
         _: &Root,
@@ -120,17 +116,13 @@ pub(crate) trait Producer {
     }
     fn collect(inputs: Self::Prepared, request: Request, explorer: bool) -> Production;
     fn check(facts: &Facts, scanned: Option<Scan<'_>>) -> Result<(), ClaimFailure>;
-    fn bind(root: &Root, reply: &Reply) -> Result<(), Refusal>;
+    fn bind(root: &Root, reply: &Reply) -> Result<(), Refusal> {
+        crate::input_binding::bound(root, reply).map_err(|why| refused("collector", why))
+    }
     fn is_test(_: &str) -> bool {
         false
     }
     fn code_index(_: &mut Resolver, _: Vec<String>, _: CodeIndex) {}
-}
-
-pub(crate) struct Permissions {
-    pub(super) routes: bool,
-    pub(super) http_gets: bool,
-    pub(super) written_targets: bool,
 }
 
 pub(crate) trait ProjectFiles {

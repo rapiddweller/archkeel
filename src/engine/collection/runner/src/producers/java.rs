@@ -6,9 +6,7 @@
 use super::interface::{Files, Producer, Scan};
 use crate::config::Config;
 use crate::observations::{no_navigation, ClaimFailure, Observations, Production};
-use crate::refusal::{refused, Refusal};
-use crate::repository::Root;
-use archkeel_facts::envelope::{CollectionState, Facts, Reply};
+use archkeel_facts::envelope::{CollectionState, Facts};
 use archkeel_facts::request::{JavaSettings, Request, Resolver};
 
 pub(crate) struct Java;
@@ -37,9 +35,5 @@ impl Producer for Java {
 
     fn check(_: &Facts, _: Option<Scan<'_>>) -> Result<(), ClaimFailure> {
         Ok(())
-    }
-
-    fn bind(root: &Root, reply: &Reply) -> Result<(), Refusal> {
-        crate::input_binding::bound(root, reply).map_err(|why| refused("collector", why))
     }
 }

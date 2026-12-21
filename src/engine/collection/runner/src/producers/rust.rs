@@ -5,7 +5,7 @@
 //! Rust prepares Cargo inputs and checks claims against scan settings.
 use super::declared::DeclaredLanguage;
 use super::interface::{CodeIndex, DetectedProject, DetectionInput, ProjectFiles};
-use super::interface::{Producer, Scan, ScannedFile};
+use super::interface::{Producer, Registration, Scan, ScannedFile};
 use super::project_files::{dir_or_dot, fallback_namespace, sanitize_identifier};
 use crate::cargo_metadata::CargoMetadata;
 use crate::config::Config;
@@ -58,10 +58,13 @@ impl Producer for Rust {
     }
     type Detection = BTreeMap<PathBuf, String>;
     type Prepared = RustInputs;
-    const MANIFESTS: &'static [&'static str] = &["Cargo.toml"];
-    const PRIORITY: u8 = 0;
-    const WRITTEN_TARGETS: bool = true;
-    const FEATURES: &'static [&'static str] = archkeel_rust_collector::TEST_FEATURES;
+    const REGISTRATION: Registration = Registration {
+        manifests: &["Cargo.toml"],
+        priority: 0,
+        written_targets: true,
+        features: archkeel_rust_collector::TEST_FEATURES,
+        ..Registration::EXPLICIT_ROOTS
+    };
 
     fn entry_points(
         root: &Root,

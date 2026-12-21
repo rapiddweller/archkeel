@@ -5,15 +5,15 @@
 //! Dart uses a package manifest and binds the live source listing.
 use super::declared::DeclaredLanguage;
 use super::interface::{DetectedProject, DetectionInput, ProjectFiles};
-use super::interface::{Producer, Scan};
+use super::interface::{Producer, Registration, Scan};
 use super::project_files::{dir_or_dot, join_rel, sanitize_identifier};
 use crate::config::Config;
 use crate::config_scope::DeclaredScan;
 use crate::observations::ClaimFailure;
 use crate::observations::{no_navigation, Observations, Production};
-use crate::refusal::{refused, Refusal};
+use crate::refusal::Refusal;
 use crate::repository::Root;
-use archkeel_facts::envelope::{CollectionState, Facts, Reply};
+use archkeel_facts::envelope::{CollectionState, Facts};
 use archkeel_facts::language::Language;
 use archkeel_facts::protocol::reply_version;
 use archkeel_facts::request::{DartSettings, Request, Resolver};
@@ -23,10 +23,13 @@ pub(crate) struct Dart;
 impl Producer for Dart {
     type Detection = ();
     type Prepared = ();
-    const MANIFESTS: &'static [&'static str] = &["pubspec.yaml"];
+    const REGISTRATION: Registration = Registration {
+        manifests: &["pubspec.yaml"],
+        priority: 2,
+        features: archkeel_dart_collector::TEST_FEATURES,
+        ..Registration::EXPLICIT_ROOTS
+    };
 
-    const PRIORITY: u8 = 2;
-    const FEATURES: &'static [&'static str] = archkeel_dart_collector::TEST_FEATURES;
     fn detect(
         fs: &Root,
         _: &mut Self::Detection,
@@ -88,9 +91,5 @@ impl Producer for Dart {
             profile: facts.profile,
             reason,
         })
-    }
-
-    fn bind(root: &Root, reply: &Reply) -> Result<(), Refusal> {
-        crate::input_binding::bound(root, reply).map_err(|why| refused("collector", why))
     }
 }

@@ -5,7 +5,7 @@
 //! Python reports navigation coverage and binds ordered source bytes.
 use super::declared::DeclaredLanguage;
 use super::interface::{CodeIndex, DetectedProject, DetectionInput, ProjectFiles};
-use super::interface::{Files, Producer, Scan, ScannedFile};
+use super::interface::{Files, Producer, Registration, Scan, ScannedFile};
 use super::project_files::{dir_or_dot, join_rel, IGNORED_DIRS};
 use crate::config::Config;
 use crate::config::{flag, invalid, namespace, Refused};
@@ -29,11 +29,14 @@ pub(crate) struct Python;
 impl Producer for Python {
     type Detection = ();
     type Prepared = Files;
-    const MANIFESTS: &'static [&'static str] = &["pyproject.toml", "setup.py"];
-    const PRIORITY: u8 = 3;
-    const ROUTES: bool = true;
-    const FEATURES: &'static [&'static str] = archkeel_python_collector::TEST_FEATURES;
-    const TESTS: bool = true;
+    const REGISTRATION: Registration = Registration {
+        manifests: &["pyproject.toml", "setup.py"],
+        priority: 3,
+        routes: true,
+        features: archkeel_python_collector::TEST_FEATURES,
+        tests: true,
+        ..Registration::EXPLICIT_ROOTS
+    };
 
     fn entry_points(
         root: &Root,
