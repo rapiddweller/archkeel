@@ -20,7 +20,7 @@ use archkeel_runner::{
 };
 
 use crate::contract::{self, Usable};
-use crate::contract_operation::RepositoryReader;
+use crate::contract_operation::{tree_error_text, RepositoryReader};
 use crate::part::Part;
 use crate::refusal::Error;
 
@@ -106,7 +106,7 @@ fn format_assembly_error(error: TreeError, root_bytes: Option<Vec<u8>>) -> Strin
     if root_bytes.as_deref().is_some_and(contract::is_flat) {
         return retired_flat_contract();
     }
-    format!("directory contract: {error}")
+    format!("directory contract: {}", tree_error_text(&error))
 }
 
 /// Load and validate one authoritative contract tree, verify the digest of its root bytes, and

@@ -296,7 +296,8 @@ fn a_json_system_document_is_refused_as_a_retired_format() {
         let refused = parse(b"{\"system\": {}}", "system.json", verification).unwrap_err();
         let message = format!("{:?}", refused.reason);
         assert!(message.contains("RETIRED FORMAT: system.json"), "{message}");
-        assert!(message.contains("archkeel init"), "{message}");
+        assert!(!message.contains("archkeel init"), "{message}");
+        assert!(message.contains("migration-4-to-5.md#7-"), "{message}");
     }
 }
 

@@ -156,6 +156,11 @@ pub enum TreeError {
 }
 
 impl TreeError {
+    /// A node holds a retired contract generation or no schema marker: the 4.x guide applies.
+    pub fn is_retired_generation(&self) -> bool {
+        matches!(self, TreeError::Node { error, .. } if error.kind == ErrorKind::Version)
+    }
+
     /// A mounted contract names a retired field.
     #[cfg(any(test, feature = "test-support"))]
     pub fn is_retired(&self) -> bool {

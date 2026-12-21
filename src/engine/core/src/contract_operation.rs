@@ -8,6 +8,7 @@ use archkeel_contract::policy::{
     assemble_directory_tree, ContractTree, ReadFailure, TreeError, TreeReader, NODE_FILE,
 };
 use archkeel_contract::{head_of, kind_of, rule_components, Lifecycle, Rule, Selector};
+use archkeel_runner::migration::MIGRATION_HINT;
 use archkeel_runner::{ContractDirectories, ContractFiles, DirectoryReadError, Identity};
 
 use crate::contract_result::{
@@ -243,8 +244,17 @@ fn refused(issue: Issue) -> ContractResult {
     }
 }
 
+/// The refusal text of a tree error. A retired contract generation also names the 4.x guide.
+pub(crate) fn tree_error_text(error: &TreeError) -> String {
+    if error.is_retired_generation() {
+        format!("{error}. {MIGRATION_HINT}")
+    } else {
+        error.to_string()
+    }
+}
+
 fn issue(error: TreeError) -> Issue {
-    let message = error.to_string();
+    let message = tree_error_text(&error);
     let (kind, path, component_id) = match error {
         TreeError::MissingRoot => (IssueKind::MissingRoot, NODE_FILE.to_owned(), None),
         TreeError::Read { path, failure } => {

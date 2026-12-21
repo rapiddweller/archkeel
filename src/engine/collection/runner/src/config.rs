@@ -79,7 +79,9 @@ pub(crate) fn parse_raw_scan(payload: &[u8], name: &str) -> Result<(Table, bool)
     if text.trim_start().starts_with('{') {
         return Err(invalid(&format!(
             "RETIRED FORMAT: {name} is a JSON system document, which was removed in 5.0; the system is the contract \
-             tree and each part has its own `archkeel.toml`. Run `archkeel init` or write the configuration as TOML"
+             tree and each part has its own `archkeel.toml`. 5.0 uses a new contract format and refuses a \
+             4.x document. Write the configuration as TOML by hand. {}",
+            crate::migration::MIGRATION_HINT
         ))
         .into());
     }

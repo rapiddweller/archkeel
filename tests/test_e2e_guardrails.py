@@ -49,7 +49,7 @@ RETIRED = {
     "marker-5 node": (
         ".archkeel.json",
         json.dumps({"schema": "archkeel-contract-5", "id": "app", "responsibilities": ["x"]}),
-        ("RETIRED FORMAT", "archkeel-contract-5", "5.0", "archkeel init"),
+        ("RETIRED FORMAT", "archkeel-contract-5", "5.0", "migration-4-to-5.md#7-"),
     ),
     "flat file": (
         ".archkeel.json",
@@ -64,7 +64,7 @@ RETIRED = {
     "json system document": (
         "archkeel.toml",
         json.dumps({"parts": []}),
-        ("RETIRED FORMAT", "JSON system document", "5.0", "archkeel init"),
+        ("RETIRED FORMAT", "JSON system document", "5.0", "migration-4-to-5.md#7-"),
     ),
 }
 

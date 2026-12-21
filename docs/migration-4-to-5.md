@@ -93,7 +93,12 @@ by hand:
 1. Keep `architecture-contract.json` in the working tree as a reference. 5.0 ignores it.
 2. Delete the line `contract = "..."` from the `[scan]` table of `archkeel.toml`. The refusal
    `RETIRED FORMAT: scan.contract was removed` ends with this step. If a 4.x contract was saved
-   as `.archkeel.json`, rename that file too.
+   as `.archkeel.json`, rename that file too. A node that holds the marker `archkeel-contract-5`
+   (or no `schema` marker) gives `RETIRED FORMAT: ... was removed in 5.0`: write that node again
+   by hand with the marker `archkeel-contract-6` (see "Write the root node by hand"). A JSON
+   system document (a file that starts with `{`) gives `RETIRED FORMAT: ... is a JSON system
+   document`: the contract tree replaces it, and each part has its own `archkeel.toml`. Write the
+   configuration as TOML by hand.
 3. Draft the nodes in a new, empty folder: `archkeel init --out /absolute/path/draft`. The path must
    be absolute and canonical. Use `--area FOLDER` when the repository has more than one language
    area (the message `the repository has 2 language areas` names them). `init` replaces no file.
