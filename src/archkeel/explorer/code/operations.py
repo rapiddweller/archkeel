@@ -72,7 +72,7 @@ class _CodeTools:
         self._args: tuple[object, ...] = ()
         self._result: Row = {}
         self._items: list[Row] = []
-        self._inventory: tuple[tuple[Path, Path], Row] | None = None
+        self._inventory: tuple[tuple[Path, Path], Row, set[str]] | None = None
 
     def operations(self) -> tuple[Callable[..., Row], ...]:
         """Only these operations are available on a live connection."""
@@ -208,7 +208,13 @@ class _CodeTools:
                 return {
                     "snapshot": snapshot,
                     **checked,
-                    **paths(db, symbol=symbol, inbound=direction == _INBOUND, depth=depth),
+                    **paths(
+                        db,
+                        symbol=symbol,
+                        inbound=direction == _INBOUND,
+                        depth=depth,
+                        summary=self._summary(db, (base_path, code_path)),
+                    ),
                 }
 
         return self._page(("call_paths", symbol, snapshot, direction, depth), trace, cursor, limit)
@@ -240,22 +246,27 @@ class _CodeTools:
             limit,
         )
 
+    def _summary(self, db: sqlite3.Connection, pair: tuple[Path, Path]) -> tuple[Row, set[str]]:
+        # Each traversal can add gaps. Only the immutable pair's coverage is shared.
+        if self._inventory is None or self._inventory[0] != pair:
+            gaps: set[str] = set()
+            coverage = inventory(db, gaps)
+            self._inventory = pair, coverage, gaps
+        _, coverage, gaps = self._inventory
+        return deepcopy(coverage), gaps.copy()
+
     def _live(self, operation: Callable[[sqlite3.Connection], Row]) -> Row:
         base_path, code_path, checked_at = self.index.current(include_checked_at=True)
         checked = {"freshness_checked_at": checked_at} if checked_at is not None else {}
         with open_code_store(base_path, code_path) as db:
             result = operation(db)
-            # Coverage depends on both immutable stores. Freshness belongs to this request.
-            pair = base_path, code_path
-            if self._inventory is None or self._inventory[0] != pair:
-                gaps: set[str] = set()
-                coverage = inventory(db, gaps)
-                self._inventory = pair, {"coverage": coverage, "gaps": sorted(gaps)}
+            coverage, gaps = self._summary(db, (base_path, code_path))
             return {
                 "snapshot": self.index.handle(base_path, code_path),
                 **checked,
-                **deepcopy(self._inventory[1]),
                 **result,
+                "coverage": coverage,
+                "gaps": sorted(gaps),
             }
 
     def check_index_coverage(

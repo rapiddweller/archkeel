@@ -28,6 +28,7 @@ from archkeel.explorer.mcp import session as explorer_session
 from archkeel.explorer.publish import current_store as identity
 from archkeel.explorer.snapshot.core_explorer_identity import unpack_fingerprint
 from archkeel.explorer.snapshot.store import SnapshotIdentity
+from archkeel.explorer.source import call_paths
 
 
 def _fake_clock(
@@ -140,6 +141,7 @@ def test_live_queries_share_only_the_current_pair_inventory(
     with (
         ExitStack() as lease,
         patch.object(operations, "inventory", wraps=operations.inventory) as reads,
+        patch.object(call_paths, "inventory", reads),
     ):
         code = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
         first = code.code_search("value")
@@ -147,12 +149,17 @@ def test_live_queries_share_only_the_current_pair_inventory(
         assert "no_test_definitions_observed" in first["gaps"]
         first["coverage"].clear()
         first["gaps"].clear()
+        missing = code.call_paths("missing", first["snapshot"])
+        assert "missing_definition_evidence" in missing["gaps"]
+        assert "no_test_definitions_observed" in missing["gaps"]
+        assert missing["coverage"]["test_definitions"] == 0
         advance(2.1)
         again = code.check_index_coverage(paths=["src/app/a/__init__.py"])
         assert again["snapshot"] == first["snapshot"]
         assert again["freshness_checked_at"] != first["freshness_checked_at"]
         assert again["coverage"]["test_definitions"] == 0
         assert "no_test_definitions_observed" in again["gaps"]
+        assert "missing_definition_evidence" not in again["gaps"]
         assert reads.call_count == 1
 
         (root / "src/app/test_value.py").write_text("def test_value(): pass\n", encoding="utf-8")
