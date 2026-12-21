@@ -183,11 +183,12 @@ impl DiscoveryPlan {
         }
     }
 
-    /// Disable compiler builds for every project in this plan.
-    pub fn disable_rustc_facts(&mut self) {
+    /// Collect Code for each project without compiler builds.
+    pub fn collect_code(mut self, clock: Option<&PhaseClock>) -> Result<DiscoveryResult, Refusal> {
         for project in &mut self.projects {
             project.prepared.disable_rustc_facts();
         }
+        self.collect(clock, true)
     }
 
     /// A workspace can already own a nested manifest. Reject duplicate source claims.

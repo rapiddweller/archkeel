@@ -400,3 +400,70 @@ fn store_documents_belong_to_the_checked_contract_even_after_an_edit() {
     let edited = super::compute_with_inventory(&request).unwrap();
     assert!(crate::store_publish_context::ensure_inventory_unchanged(&checked, &edited,).is_err());
 }
+
+#[test]
+fn code_publication_refuses_a_source_edit_after_base_publication() -> Result<(), &'static str> {
+    use crate::store_publish::{publish_base_from_request, StorePublishOutput};
+    use crate::store_publish_context::INPUTS_CHANGED;
+    use archkeel_runner::PhaseClock;
+
+    let repo = TempRepo::new("edited-before-code");
+    let cache = TempRepo::new("base-cache");
+    let root = repo.path();
+    git_cmd(root, &["init", "-q"]);
+    write_python_fixture(root, 500, "pkg.b", "Check the package.", "pkg/*.py");
+    commit(root, "init");
+
+    // Keep Git dirty throughout so that only the inventory can expose the second edit.
+    fs::write(root.join("pkg/a.py"), "def alpha() -> int:\n    return 2\n").unwrap();
+    let clock = PhaseClock::monotonic();
+    let mut request = serde_json::json!({
+        "protocol": "archkeel-core-scan-2",
+        "mode": "verification",
+        "root": root,
+        "config": "archkeel.toml"
+    });
+    let base = publish_base_from_request(
+        &serde_json::to_vec(&request).unwrap(),
+        Some(cache.path()),
+        &clock,
+    )
+    .unwrap();
+    let StorePublishOutput::Published(receipt) = base else {
+        return Err("the initial Base must be available");
+    };
+    let pre = super::compute_with_inventory(&ident_req(root, Some(cache.path()))).unwrap();
+    let id = &pre.response;
+    let base = super::probe_base(
+        cache.path(),
+        &id.repo_hash,
+        &id.canonical_root,
+        &id.evidence_key,
+        &id.decision_key,
+        &id.eval_build,
+        super::BaseUse::Content,
+    )
+    .unwrap();
+    assert_eq!(base.path, Path::new(&receipt.store_path));
+
+    // Keep the path and length. Only the source bytes differ from the published Base.
+    fs::write(root.join("pkg/a.py"), "def alpha() -> int:\n    return 3\n").unwrap();
+    request["code_index"] = serde_json::json!(true);
+    let code =
+        crate::scan::decode_store_scan_request(&serde_json::to_vec(&request).unwrap()).unwrap();
+    let (exit, reason) = crate::store_publish_code::publish_code_layer(
+        &code,
+        ArtifactKind::Verification,
+        cache.path(),
+        &pre,
+        &base.plan,
+        &clock,
+    )
+    .unwrap_err();
+    assert_eq!(exit, 2);
+    assert!(reason.contains(INPUTS_CHANGED), "{reason}");
+    let (_, stale_path) =
+        super::make_code_plan(cache.path(), &id.repo_hash, &id.evidence_key, &id.code_key);
+    assert!(!stale_path.exists());
+    Ok(())
+}
