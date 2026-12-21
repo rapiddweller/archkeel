@@ -139,3 +139,40 @@ fn encode_link_target_preserves_utf8_and_distinguishes_invalid_utf8_bytes() {
         encode_link_target(b"\xfe\x01")
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn hash_all_paths_records_permission_denied_state_and_detects_recovery() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = TempDir::new("permission-denied");
+    let root = Root::of(dir.path().to_str().unwrap()).unwrap();
+    fs::create_dir_all(dir.path().join("docs")).unwrap();
+    fs::create_dir_all(dir.path().join("src")).unwrap();
+    let blocked = dir.path().join("docs/notes.md");
+    let readable = dir.path().join("src/app.py");
+    fs::write(&blocked, b"notes\n").unwrap();
+    fs::write(&readable, b"value = 1\n").unwrap();
+    fs::set_permissions(&blocked, fs::Permissions::from_mode(0o000)).unwrap();
+    if File::open(&blocked).is_ok() {
+        // Running as root ignores mode 000; restore mode before exiting.
+        fs::set_permissions(&blocked, fs::Permissions::from_mode(0o644)).unwrap();
+        return;
+    }
+
+    let paths = vec!["docs/notes.md".to_owned(), "src/app.py".to_owned()];
+    let hashed = hash_all_paths(&root, &paths).unwrap();
+    assert_eq!(
+        hashed.get("docs/notes.md").map(String::as_str),
+        Some("unreadable:permission-denied")
+    );
+    assert_eq!(hashed.get("src/app.py"), Some(&sha256_hex(b"value = 1\n")));
+
+    fs::set_permissions(&blocked, fs::Permissions::from_mode(0o644)).unwrap();
+    let recovered = hash_all_paths(&root, &paths).unwrap();
+    assert_eq!(
+        recovered.get("docs/notes.md"),
+        Some(&sha256_hex(b"notes\n"))
+    );
+    assert_ne!(recovered.get("docs/notes.md"), hashed.get("docs/notes.md"));
+}
