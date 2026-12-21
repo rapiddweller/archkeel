@@ -10,8 +10,8 @@ use archkeel_contract::policy::NODE_FILE;
 use archkeel_contract::Rule;
 use archkeel_facts::identity::sha256_hex;
 use archkeel_runner::{
-    rust_navigation_available, snapshot_digests, ContractDirectories, ContractFiles,
-    DirectoryReadError, Identity, LanguagePrepared, PartPolicy, PrepareError, SourceInventory,
+    snapshot_digests, ContractDirectories, ContractFiles, DirectoryReadError, Identity,
+    LanguagePrepared, PartPolicy, PrepareError, SourceInventory,
 };
 use serde::Serialize;
 
@@ -25,7 +25,6 @@ use crate::scan_contracts::{
 pub(super) struct PolicyQuery<'a> {
     pub(super) system: bool,
     pub(super) discover_root: bool,
-    pub(super) rust_navigation: Option<bool>,
     pub(super) config_path: &'a str,
     pub(super) config_optional: bool,
 }
@@ -54,7 +53,6 @@ pub(super) struct CollectionPolicy<'a> {
 
 pub(super) struct ComputedInputs<'a> {
     pub inventory: SourceInventory,
-    pub rust_src: Option<String>,
     pub collection_policy: CollectionPolicy<'a>,
     pub contract_revision: Option<String>,
     pub provenance_digest: String,
@@ -67,25 +65,6 @@ pub(super) fn hash_json<T: Serialize>(value: &T) -> Result<String, Error> {
     Ok(sha256_hex(&encoded))
 }
 
-fn collect_inventory_and_rust_src(
-    identity: &Identity<'_>,
-    extra_paths: &[String],
-    rust_navigation: Option<bool>,
-) -> Result<(SourceInventory, Option<String>), Error> {
-    let check_rust = rust_navigation != Some(false);
-    let (inv_res, rust_src) = std::thread::scope(|scope| {
-        let inv_h = scope.spawn(|| snapshot_digests(identity, extra_paths));
-        let rust_h = check_rust.then(|| scope.spawn(rust_navigation_available));
-        let inv = inv_h.join();
-        let src = rust_h.and_then(|h| h.join().ok().flatten());
-        (inv, src)
-    });
-    let inventory = inv_res
-        .map_err(|_| Error::Request("snapshot_digests worker panicked".to_owned()))?
-        .map_err(Error::Refused)?;
-    Ok((inventory, rust_src))
-}
-
 pub(super) fn compute_discovery_inputs<'a>(
     query: &PolicyQuery<'a>,
     identity: &Identity<'_>,
@@ -95,8 +74,7 @@ pub(super) fn compute_discovery_inputs<'a>(
     } else {
         Vec::new()
     };
-    let (inventory, rust_src) =
-        collect_inventory_and_rust_src(identity, &extra, query.rust_navigation)?;
+    let inventory = snapshot_digests(identity, &extra).map_err(Error::Refused)?;
     let policies =
         LanguagePrepared::prepare_discovery_policies(identity, query.config_optional, &inventory)
             .map_err(|err| match err {
@@ -129,7 +107,6 @@ pub(super) fn compute_discovery_inputs<'a>(
     };
     Ok(ComputedInputs {
         inventory,
-        rust_src,
         collection_policy: policy,
         contract_revision: None,
         provenance_digest: "none".to_owned(),
@@ -146,19 +123,16 @@ pub(super) fn compute_verification_inputs<'a>(
     } else {
         vec![query.config_path.to_owned()]
     };
-    let check_rust = query.rust_navigation != Some(false);
-    let (tree_res, inv_res, rust_src) = std::thread::scope(|scope| {
+    let (tree_res, inv_res) = std::thread::scope(|scope| {
         let tree_h = scope.spawn(|| {
             let directories =
                 ContractFiles::directory(identity, MAX_BYTES).map_err(Error::Refused)?;
             load_authoritative_tree(directories, true)
         });
         let inv_h = scope.spawn(|| snapshot_digests(identity, &initial_extra));
-        let rust_h = check_rust.then(|| scope.spawn(rust_navigation_available));
         let tree = tree_h.join();
         let inv = inv_h.join();
-        let src = rust_h.and_then(|h| h.join().ok().flatten());
-        (tree, inv, src)
+        (tree, inv)
     });
     let (directories, auth) =
         tree_res.map_err(|_| Error::Request("contract tree worker panicked".to_owned()))??;
@@ -202,7 +176,6 @@ pub(super) fn compute_verification_inputs<'a>(
     };
     Ok(ComputedInputs {
         inventory,
-        rust_src,
         collection_policy: policy,
         contract_revision: revision,
         provenance_digest: prov_digest,

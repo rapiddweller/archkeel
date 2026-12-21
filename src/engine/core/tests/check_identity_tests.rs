@@ -319,3 +319,69 @@ fn same_tree_with_two_cargo_versions_misses_the_store_probe() -> Result<(), Box<
     assert_eq!(res_b["base_store"]["status"], "missing");
     assert_probe_incompatible(cache.path(), seeded_path, &res_b)
 }
+
+#[cfg(unix)]
+#[test]
+fn sysroot_only_invalidates_code_for_scopes_with_rust() -> Result<(), Box<dyn Error>> {
+    use std::os::unix::fs::PermissionsExt;
+    let repo = TempDir::new("tools")?;
+    let a = TempDir::new("root-a")?;
+    let b = TempDir::new("root-b")?;
+    let root = repo.path();
+    seed_rust_repo(root)?;
+    for dir in [a.path(), b.path()] {
+        let std = dir.join("lib/rustlib/src/rust/library/std/src");
+        fs::create_dir_all(&std)?;
+        fs::write(std.join("lib.rs"), "")?;
+        let stub = dir.join("rustup");
+        fs::write(
+            &stub,
+            "#!/bin/sh\nroot=$(dirname \"$0\")\necho \"$@\" >> \"$root/probes\"\necho \"$root\"\n",
+        )?;
+        fs::set_permissions(stub, fs::Permissions::from_mode(0o755))?;
+    }
+    let path = std::env::var("PATH")?;
+    let check = |req: &Value, dir: &Path| {
+        run_check_identity_with_path(req, false, Some(&format!("{}:{path}", dir.display())))
+    };
+    let rust = json!({"root":root,"config":"archkeel.toml"});
+    let discovery =
+        json!({"root":root,"config":"missing.toml","discovery":true,"config_optional":true});
+    for request in [&rust, &discovery] {
+        if request == &discovery {
+            fs::create_dir_all(root.join("python"))?;
+            fs::write(
+                root.join("python/pyproject.toml"),
+                "[project]\nname='app'\nversion='1'\n",
+            )?;
+            fs::write(root.join("python/app.py"), "x = 1\n")?;
+            git_cmd(root, &["add", "python"])?;
+        }
+        let first = check(request, a.path())?;
+        let second = check(request, b.path())?;
+        assert_eq!(first["evidence_key"], second["evidence_key"]);
+        assert_eq!(first["decision_key"], second["decision_key"]);
+        assert_ne!(first["code_key"], second["code_key"]);
+        assert_eq!(first["code_key"], check(request, a.path())?["code_key"]);
+        let mut disabled = request.clone();
+        disabled["rust_navigation"] = json!(false);
+        assert_ne!(first["code_key"], check(&disabled, a.path())?["code_key"]);
+    }
+    fs::write(
+        root.join("archkeel.toml"),
+        "[scan]\nlanguage='python'\nroots=['python']\nnamespace='app'\n",
+    )?;
+    for dir in [a.path(), b.path()] {
+        fs::remove_file(dir.join("probes"))?;
+        let cargo = dir.join("cargo");
+        fs::copy(dir.join("rustup"), cargo)?;
+    }
+    let python = check(&rust, a.path())?;
+    let other = check(&rust, b.path())?;
+    for key in ["evidence_key", "code_key", "decision_key"] {
+        assert_eq!(python[key], other[key]);
+    }
+    assert!(!a.path().join("probes").exists());
+    assert!(!b.path().join("probes").exists());
+    Ok(())
+}

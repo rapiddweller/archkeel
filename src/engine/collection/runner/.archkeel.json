@@ -38,15 +38,15 @@
           "binding": "native.archkeel_runner:definition_body_digests"
         },
         {
-          "name": "compiler_evidence_key",
-          "binding": "native.archkeel_runner:compiler_evidence_key"
-        },
-        {
-          "name": "rust_navigation_available",
-          "binding": "native.archkeel_runner:rust_navigation_available"
+          "name": "scope_toolchain_identity",
+          "binding": "native.archkeel_runner:scope_toolchain_identity"
         }
       ],
       "uses": [
+        {
+          "type": "ToolchainIdentity",
+          "members": ["code", "compiler"]
+        },
         {
           "type": "SourceInventory",
           "members": ["canonical_root", "git_head", "dirty", "digest", "file_count", "entries", "cargo_lock_digests", "cargo_manifest_digests"]
@@ -498,6 +498,15 @@
           "name": "scoped",
           "type": "bool"
         }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "ToolchainIdentity",
+      "binding": "native.archkeel_runner:ToolchainIdentity",
+      "fields": [
+        { "name": "code", "type": { "optional": "text" } },
+        { "name": "compiler", "type": { "optional": "text" } }
       ]
     },
     {
