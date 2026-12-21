@@ -1,0 +1,42 @@
+THIRD-PARTY NOTICES
+
+This file lists Rust dependencies of archkeel-core across the supported wheel
+targets. It also lists crates used only to build. It excludes test dependencies.
+
+Source access
+-------------
+{{#each crates}}
+{{#if package.source}}
+{{#if (eq license "MPL-2.0")}}
+{{package.name}} {{package.version}} (MPL-2.0): https://static.crates.io/crates/{{package.name}}/{{package.name}}-{{package.version}}.crate
+{{/if}}
+{{/if}}
+{{/each}}
+elkjs 0.12.0 (EPL-2.0): https://github.com/kieler/elkjs/archive/refs/tags/0.12.0.tar.gz
+The EPL-2.0 text is in archkeel/cli/assets/explorer-react-flow-licenses.txt.
+
+Rust crates
+-----------
+{{#each crates}}
+{{#if package.source}}
+{{package.name}} {{package.version}} — {{#if package.license}}{{{package.license}}}{{else}}{{{license}}}{{/if}}
+{{/if}}
+{{/each}}
+
+License and notice texts
+------------------------
+{{#each licenses}}
+{{#if source_path}}
+----- {{id}} -----
+{{else}}
+----- {{id}} (standard SPDX text) -----
+{{/if}}
+{{#each used_by}}
+{{#if crate.source}}
+{{crate.name}} {{crate.version}}
+{{/if}}
+{{/each}}
+
+{{{text}}}
+
+{{/each}}

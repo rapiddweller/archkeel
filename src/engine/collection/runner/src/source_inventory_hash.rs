@@ -27,6 +27,7 @@ use crate::repository_root::Root;
 
 const MAX_HASH_BYTES: u64 = 2 << 30;
 const REUSED_BUF_BYTES: usize = 65_536;
+const UNREADABLE_PERMISSION_DENIED: &str = "unreadable:permission-denied";
 
 pub(super) fn hash_all_paths(
     root: &Root,
@@ -258,6 +259,9 @@ fn hash_entry_unix(
             hash_regular_file(file, full_path, total_bytes, buf)
         }
         Err(Errno::NOENT) => Ok("missing".to_owned()),
+        // Record permission denial as a fixed state so an unrelated unreadable file does not
+        // block readable scopes; producers that need the bytes still report their own gap (#2972).
+        Err(Errno::ACCESS | Errno::PERM) => Ok(UNREADABLE_PERMISSION_DENIED.to_owned()),
         Err(Errno::ISDIR) => Ok("directory".to_owned()),
         Err(Errno::LOOP) => {
             let st = statat(dir_fd, name, AtFlags::SYMLINK_NOFOLLOW)
@@ -315,9 +319,15 @@ fn hash_all_paths_fallback(
         } else if meta.is_dir() {
             "directory".to_owned()
         } else if meta.is_file() {
-            let file = File::open(&target)
-                .map_err(|err| refused("collector", format!("cannot open {path}: {err}")))?;
-            hash_regular_file(file, path, &total_bytes, &mut buf)?
+            match File::open(&target) {
+                Ok(file) => hash_regular_file(file, path, &total_bytes, &mut buf)?,
+                Err(err) if err.kind() == std::io::ErrorKind::PermissionDenied => {
+                    UNREADABLE_PERMISSION_DENIED.to_owned()
+                }
+                Err(err) => {
+                    return Err(refused("collector", format!("cannot open {path}: {err}")));
+                }
+            }
         } else {
             return Err(refused(
                 "collector",

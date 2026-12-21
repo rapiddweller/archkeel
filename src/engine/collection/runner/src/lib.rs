@@ -104,11 +104,12 @@ pub use crate::rustc_facts_preparation::prepare_rustc_facts;
 pub(crate) use crate::rustc_facts_preparation::ALLOW_BUILD;
 pub use crate::scanned::Scanned;
 pub use crate::source_inventory::{
-    compiler_evidence_key, definition_body_digests, rust_navigation_available, snapshot_digests,
-    DefinitionBodySpan, PartPolicy, SourceInventory,
+    definition_body_digests, snapshot_digests, DefinitionBodySpan, PartPolicy, SourceInventory,
 };
 
+pub(crate) use crate::producers::rust_navigation_available;
 use crate::producers::{built, test_features};
+pub use crate::producers::{scope_toolchain_identity, ToolchainIdentity};
 
 /// The configuration and contract read before the collector runs.
 pub struct LanguagePrepared {
@@ -227,8 +228,13 @@ impl LanguagePrepared {
         Ok(())
     }
 
-    /// Disable builds for this scan. Verification keeps the cause of the missing facts.
-    pub fn disable_rustc_facts(&mut self) {
+    /// Collect the Code layer without starting a compiler build, even if verification allows it.
+    pub fn collect_code(mut self, clock: Option<&PhaseClock>) -> Result<Scanned, Refusal> {
+        self.disable_rustc_facts();
+        self.collect(clock, true)
+    }
+
+    fn disable_rustc_facts(&mut self) {
         self.producer.disable_rustc_facts();
     }
 

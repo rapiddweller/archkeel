@@ -303,12 +303,11 @@ pub(crate) fn parts_code_scans(
 }
 
 fn collect_code_part(
-    (part, mut collector): (String, LanguagePrepared),
+    (part, collector): (String, LanguagePrepared),
     clock: Option<&PhaseClock>,
 ) -> Result<(String, Scanned), crate::refusal::Error> {
-    collector.disable_rustc_facts();
     let scanned = collector
-        .collect(clock, true)
+        .collect_code(clock)
         .map_err(crate::refusal::Error::Refused)?;
     Ok((part, scanned))
 }

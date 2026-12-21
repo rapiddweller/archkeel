@@ -35,6 +35,82 @@ use interface::{DetectedProject, DetectionInput};
 use interface::{Files, Producer, Registration};
 pub(crate) use interface::{Scan, ScannedFile};
 
+pub(crate) use rust::rust_navigation_available;
+
+use interface::Scope;
+pub use interface::ToolchainIdentity;
+
+/// Finalize file evidence and collect tool inputs once per selected producer.
+pub fn scope_toolchain_identity<'a>(
+    parts: impl Iterator<Item = &'a crate::source_inventory::PartPolicy>,
+    inventory: &mut crate::source_inventory::SourceInventory,
+    navigation: Option<bool>,
+) -> Result<ToolchainIdentity, Refusal> {
+    let scope = Scope {
+        inventory,
+        navigation,
+    };
+    let mut contributions = std::collections::BTreeMap::new();
+    let mut seen = Vec::new();
+    for part in parts {
+        let profile = Profile::ALL
+            .iter()
+            .copied()
+            .find(|p| p.as_str() == part.profile)
+            .ok_or_else(|| refused("collector", "unknown part profile"))?;
+        if seen.contains(&profile) {
+            continue;
+        }
+        seen.push(profile);
+        let next = match profile {
+            Profile::Python => Python::toolchain(&scope),
+            Profile::Rust => Rust::toolchain(&scope),
+            Profile::Dart => Dart::toolchain(&scope),
+            Profile::Java => Java::toolchain(&scope),
+            Profile::Kotlin => Kotlin::toolchain(&scope),
+            Profile::TypeScript => TypeScript::toolchain(&scope),
+        }?;
+        if let Some(next) = next {
+            contributions.insert(profile.as_str(), next);
+        }
+    }
+    let mut versions = Vec::new();
+    let mut code = Vec::new();
+    let mut compiler = Vec::new();
+    for (profile, contribution) in contributions {
+        if let Some(version) = contribution.inventory_version {
+            versions.push((profile, version));
+        }
+        if let Some(input) = contribution.identity.code {
+            code.push((profile, input));
+        }
+        if let Some(input) = contribution.identity.compiler {
+            compiler.push((profile, input));
+        }
+    }
+    if let Some(version) = fold_inputs(versions)? {
+        inventory.digest = digest(&(&inventory.entries, version))?;
+    }
+    Ok(ToolchainIdentity {
+        code: fold_inputs(code)?,
+        compiler: fold_inputs(compiler)?,
+    })
+}
+
+// Preserve single-producer keys. Multiple inputs are ordered and tagged by profile.
+fn fold_inputs(mut inputs: Vec<(&str, String)>) -> Result<Option<String>, Refusal> {
+    if inputs.len() <= 1 {
+        return Ok(inputs.pop().map(|(_, value)| value));
+    }
+    digest(&inputs).map(Some)
+}
+
+fn digest(value: &impl serde::Serialize) -> Result<String, Refusal> {
+    serde_json::to_vec(value)
+        .map(|bytes| archkeel_facts::identity::sha256_hex(&bytes))
+        .map_err(|why| refused("collector", format!("cannot encode toolchain input: {why}")))
+}
+
 #[derive(Default)]
 pub(crate) struct Detection {
     rust: <Rust as Producer>::Detection,

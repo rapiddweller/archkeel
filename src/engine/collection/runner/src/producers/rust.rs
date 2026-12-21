@@ -24,9 +24,17 @@ use archkeel_facts::request::{Request, Resolver, RustSettings};
 use std::collections::BTreeSet;
 pub(super) type Planning = RustPlan;
 
+mod toolchain;
+pub(crate) use toolchain::rust_navigation_available;
+
 pub(crate) struct Rust;
 
 impl Producer for Rust {
+    fn toolchain(
+        scope: &super::interface::Scope<'_>,
+    ) -> Result<Option<super::interface::Contribution>, crate::refusal::Refusal> {
+        toolchain::contribute(scope).map(Some)
+    }
     type Detection = CargoMetadata;
     type Prepared = RustInputs;
     const MANIFESTS: &'static [&'static str] = &["Cargo.toml"];

@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from corpus_support import commit_tree
+from corpus_support import commit_tree, rust_compiler_repo
 from test_explorer_mcp_workflow import _make_live_repo
 
 from archkeel.cli import core_explorer
@@ -436,7 +436,7 @@ def test_explicit_compiler_permission_changes_decision_key(
 ) -> None:
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     monkeypatch.delenv("ARCHKEEL_ALLOW_BUILD", raising=False)
-    root, binary = _init_repo(tmp_path)
+    root, binary = rust_compiler_repo(tmp_path), locate_core()
     project = ProjectRoot.of(root, None)
     cache_root = tmp_path / "cache"
     e_without, _, _ = current_store._call_check_identity(

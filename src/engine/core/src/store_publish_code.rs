@@ -98,6 +98,7 @@ pub(crate) fn publish_code_layer(
         &plan,
         &code_tables,
         limitations_recorded,
+        clock,
     );
     timing.record(StorePhase::PublishStoreWithInputRecheck);
     result
@@ -163,6 +164,7 @@ fn write_code_artifact(
     plan: &StorePlan,
     code_tables: &archkeel_store::CodeTables,
     limitations_recorded: bool,
+    clock: &PhaseClock,
 ) -> Result<CodeStorePublishReceipt, (u8, String)> {
     let meta = SnapshotMeta {
         artifact_kind,
@@ -183,6 +185,7 @@ fn write_code_artifact(
         system_mode: request.system,
     };
     let id_req = identity_request(request, artifact_kind == ArtifactKind::Discovery);
+    let timing = StoreTiming::new(request.timings.then_some(clock), StoreLayer::Code);
     let receipt = write_code_store(
         plan,
         CodeStoreInput {
@@ -190,8 +193,10 @@ fn write_code_artifact(
             tables: code_tables,
         },
         || {
+            let started = timing.begin_input_recheck();
             let post = compute_with_inventory(&id_req)
                 .map_err(|e| StoreError::InvalidInput(e.to_string()))?;
+            timing.input_rechecked(started);
             if post.inventory.digest != pre.inventory.digest
                 || post.response.evidence_key != pre.response.evidence_key
                 || post.response.code_key != pre.response.code_key
@@ -239,9 +244,8 @@ fn collect_code_scans(
         if request.navigates_rust() {
             prepared.navigate_rust();
         }
-        prepared.disable_rustc_facts();
         let result = prepared
-            .collect(Some(clock), true)
+            .collect_code(Some(clock))
             .map_err(|e| (2, e.to_string()))?;
         let gaps = result
             .failures
@@ -282,14 +286,9 @@ fn collect_code_scans(
     if request.navigates_rust() {
         ready.collector.navigate_rust();
     }
-    ready.collector.disable_rustc_facts();
-    ready
-        .collector
-        .check_inputs()
-        .map_err(|r| (2, r.to_string()))?;
     let scanned = ready
         .collector
-        .collect(Some(clock), true)
+        .collect_code(Some(clock))
         .map_err(|r| (2, r.to_string()))?;
     Ok((vec![(String::new(), scanned)], false, Vec::new()))
 }

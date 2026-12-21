@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use archkeel_facts::identity::sha256_hex;
-use archkeel_runner::{compiler_evidence_key, Identity, SourceInventory};
+use archkeel_runner::{scope_toolchain_identity, Identity, SourceInventory};
 use archkeel_store::{
     probe_store, LayerKind, ProbeOutcome, StoreIdentityCheck, StorePlan, CURRENT_STORE_FORMAT,
 };
@@ -173,7 +173,6 @@ fn identity_inputs(request: &CheckIdentityRequest) -> Result<policy::ComputedInp
     let query = PolicyQuery {
         system: request.system,
         discover_root: request.discover_root,
-        rust_navigation: request.rust_navigation,
         config_path,
         config_optional,
     };
@@ -189,13 +188,18 @@ pub(crate) fn compute_with_inventory(
     request: &CheckIdentityRequest,
 ) -> Result<ComputedIdentity, Error> {
     let policy::ComputedInputs {
-        inventory,
-        rust_src,
+        mut inventory,
         collection_policy,
         contract_revision,
         provenance_digest,
         verification,
     } = identity_inputs(request)?;
+    let tools = scope_toolchain_identity(
+        collection_policy.parts.iter().map(|part| &part.policy),
+        &mut inventory,
+        request.rust_navigation,
+    )
+    .map_err(Error::Refused)?;
     let build_id = build_digest();
     let evidence_key = hash_json(&(
         CURRENT_STORE_FORMAT,
@@ -203,16 +207,7 @@ pub(crate) fn compute_with_inventory(
         &inventory.digest,
         &collection_policy,
     ))?;
-    let navigates_rust = request.rust_navigation != Some(false);
-    let code_key = hash_json(&(
-        CURRENT_STORE_FORMAT,
-        &evidence_key,
-        &build_id,
-        navigates_rust,
-        &rust_src,
-        &inventory.cargo_lock_digests,
-    ))?;
-    let comp_key = compiler_evidence_key(&inventory);
+    let code_key = hash_json(&(CURRENT_STORE_FORMAT, &evidence_key, &build_id, &tools.code))?;
     let win_digest = window_reviews_env_digest();
     let decision_key = hash_json(&(
         CURRENT_STORE_FORMAT,
@@ -221,7 +216,7 @@ pub(crate) fn compute_with_inventory(
         &contract_revision,
         &provenance_digest,
         &win_digest,
-        &comp_key,
+        &tools.compiler,
     ))?;
     let repo_hash = sha256_hex(inventory.canonical_root.as_bytes());
     let (base_store, code_store) = match request.cache_root.as_deref() {
@@ -255,7 +250,8 @@ pub(crate) fn compute_with_inventory(
         evidence_key,
         code_key,
         decision_key,
-        compiler_evidence_key: comp_key,
+        // Preserve the existing check-identity wire encoding at the boundary.
+        compiler_evidence_key: tools.compiler.unwrap_or_else(|| "none".to_owned()),
         eval_build: build_id,
         git_head: inventory.git_head.clone(),
         dirty: inventory.dirty,

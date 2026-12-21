@@ -416,8 +416,7 @@ fn disabled_code_index_does_not_report_an_unrequested_compiler_run_as_failed() {
         LanguagePrepared::prepare(&identity(root.to_str().unwrap()), Some(1 << 26), None, true)
             .unwrap();
     prepared.include_tests("").unwrap();
-    prepared.disable_rustc_facts();
-    let scanned = prepared.collect(None, true).unwrap();
+    let scanned = prepared.collect_code(None).unwrap();
     let facts = scanned.reply.facts();
     let written = facts.written_sites.as_ref().unwrap();
     assert!(!written.complete);

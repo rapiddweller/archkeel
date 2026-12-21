@@ -130,6 +130,7 @@ fn page_scripts(
     let State::Observed {
         loads: scripts,
         gaps,
+        documents,
         other_code,
         ..
     } = &input.state
@@ -138,6 +139,13 @@ fn page_scripts(
     };
     for &line in gaps {
         push(line, unresolved("uncertain HTML script context"))
+    }
+    // AD-4460: the collector does not follow the document, so its scripts stay unmeasured.
+    for &line in documents {
+        push(
+            line,
+            unresolved("the HTML page loads another document that can reach its scripts"),
+        )
     }
     for script in scripts {
         let line = script.line;

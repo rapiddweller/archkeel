@@ -90,15 +90,21 @@ impl TreeReader for RootCapturingReader<'_> {
     }
 }
 
+/// A flat 4.x contract in the root node: the cause and the guide.
+fn retired_flat_contract() -> String {
+    format!(
+        "RETIRED FORMAT: {NODE_FILE} holds a 4.x flat contract. 5.0 uses a new contract format \
+         and refuses it. Rename the file, then write the new nodes by hand. If you need a \
+         migration path, open an issue. {MIGRATION_HINT}"
+    )
+}
+
 fn format_assembly_error(error: TreeError, root_bytes: Option<Vec<u8>>) -> String {
     if matches!(error, TreeError::MissingRoot) {
         return format!("the core cannot read the contract {NODE_FILE}; {MIGRATION_HINT}");
     }
     if root_bytes.as_deref().is_some_and(contract::is_flat) {
-        return format!(
-            "RETIRED FORMAT: {NODE_FILE}: not a marker-6 contract node (the flat contract file was removed in 5.0). \
-             Run `archkeel init` to draft `.archkeel.json` nodes, or rewrite the contract as nodes by hand"
-        );
+        return retired_flat_contract();
     }
     format!("directory contract: {error}")
 }
@@ -369,12 +375,8 @@ fn prepared_authoritative(
     max_bytes: u64,
     config: &str,
 ) -> Result<(ContractDirectories, AuthoritativeTree), Error> {
-    let (path, bytes) = &files.file;
-    if contract::is_flat(bytes) {
-        return Err(Error::contract(format!(
-            "RETIRED FORMAT: {path}: not a marker-6 contract node (the flat contract file was removed in 5.0). \
-             Run `archkeel init` to draft `.archkeel.json` nodes, or rewrite the contract as nodes by hand"
-        )));
+    if contract::is_flat(&files.file.1) {
+        return Err(Error::contract(retired_flat_contract()));
     }
     let directories = files
         .directories(max_bytes)

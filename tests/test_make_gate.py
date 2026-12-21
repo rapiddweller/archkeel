@@ -460,7 +460,8 @@ def test_native_wheel_installs_cargo_auditable_only_when_missing_or_stale(
     uv.write_text("#!/bin/sh\nmkdir -p dist/native\ntouch dist/native/stub.whl\n")
     uv.chmod(0o755)
     override = tmp_path / "override.mk"
-    override.write_text(".PHONY: studio-ui-assets\nstudio-ui-assets:\n\t@:\n")
+    stub_targets = "studio-ui-assets cargo-about-install"
+    override.write_text(f".PHONY: {stub_targets}\n{stub_targets}:\n\t@:\n")
     env = {
         **os.environ,
         "PATH": f"{tools}{os.pathsep}/usr/bin{os.pathsep}/bin",

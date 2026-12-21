@@ -4,7 +4,8 @@
 """Put the core into a platform wheel, and refuse a wheel without it (AD-436).
 
 `ARCHKEEL_BUNDLE_NATIVE` selects the binary. `1` builds `archkeel-core` with `cargo auditable`
-from `src/engine/` and adds its CycloneDX SBOM. An absolute path bundles that prebuilt core.
+from `src/engine/` and adds its CycloneDX SBOM and third-party notices. An absolute path
+bundles that prebuilt core and the notices supplied next to it.
 Without the variable the hook refuses the build: a package without the core refuses each run.
 An editable install bundles nothing, because the shell finds the build output of the checkout.
 """
@@ -18,6 +19,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import tomllib
 from collections.abc import Iterable, Iterator
 from pathlib import Path
@@ -29,6 +31,7 @@ Checksums = dict[tuple[str, str], str]
 REQUEST = "ARCHKEEL_BUNDLE_NATIVE"
 BINARY = "archkeel-core"
 PACKAGE_DATA = "archkeel/_native"
+NOTICES = "THIRD_PARTY_NOTICES"
 # The minimum macOS of a binary is the default deployment target of Rust for its architecture.
 MACOS = {"x86_64": "10.12", "arm64": "11.0"}
 LINUX = re.compile(r"(manylinux_\d+_\d+_(?:x86_64|aarch64)|musllinux_\d+_\d+_x86_64)")
@@ -40,7 +43,8 @@ NO_CORE = (
     "--find-links https://github.com/rapiddweller/archkeel/releases/expanded_assets/main-build "
     "'archkeel[mcp]>=5.0.0.dev0'`. "
     "To build a wheel in a source checkout, run `make build` there. "
-    f"On a supported host, set {REQUEST} to the absolute path of a prebuilt core. "
+    f"On a supported host, set {REQUEST} to the absolute path of a prebuilt core "
+    f"with {NOTICES} next to it. "
     f"Platform wheels exist for {SUPPORTED}."
 )
 
@@ -153,15 +157,22 @@ def bundle(
         raise ValueError(NO_CORE)
     tag = wheel_tag(platform or host_platform(_platform_tags()))
     name = BINARY + (".exe" if tag.endswith("win_amd64") else "")
+    native = root / "src" / "engine"
     if request == "1":
         binary = _cargo_build(root, version, tag) / name
     else:
         binary = _prebuilt(request)
+    notices = binary.with_name(NOTICES)
+    if request == "1":
+        _write_notices(native, notices)
+    elif not notices.is_file() or notices.stat().st_size == 0:
+        raise ValueError(f"A prebuilt wheel needs {NOTICES} next to the core: {notices}")
     build_data["pure_python"] = False
     build_data["tag"] = tag
     if request == "1":
-        build_data["sbom_files"].append(str(_write_sbom(root / "src" / "engine", binary, version)))
+        build_data["sbom_files"].append(str(_write_sbom(native, binary, version)))
     build_data["force_include"][str(binary)] = f"{PACKAGE_DATA}/{name}"
+    build_data["force_include"][str(notices)] = f"archkeel/{NOTICES}"
     # The shell starts the core only when its file has this digest (AD-432).
     digest = _write_digest(root, binary)
     build_data["force_include"][str(digest)] = f"{PACKAGE_DATA}/{name}.sha256"
@@ -214,6 +225,8 @@ def _cargo_build(root: Path, version: str, tag: str) -> Path:
         raise ValueError(f"{REQUEST}=1 needs cargo. Install Rust or give a prebuilt core.")
     if shutil.which("cargo-auditable") is None:
         raise ValueError(f"{REQUEST}=1 needs cargo-auditable. Run make native-tools.")
+    if shutil.which("cargo-about") is None:
+        raise ValueError(f"{REQUEST}=1 needs cargo-about. Run make cargo-about-install.")
     environment = build_environment(version, tag)
     target = native / "target"
     # The working directory selects the toolchain that src/engine/rust-toolchain.toml pins.
@@ -236,6 +249,33 @@ def _cargo_build(root: Path, version: str, tag: str) -> Path:
         check=True,
     )
     return target / "release"
+
+
+def _write_notices(native: Path, notices: Path) -> None:
+    """Render the locked dependency notices for all supported wheel targets."""
+    cargo = shutil.which("cargo") or "cargo"
+    targets = tomllib.loads((native / "deny.toml").read_text(encoding="utf-8"))["graph"]["targets"]
+    # Cargo fetches source archives. Cargo-about then reads only the resulting local files.
+    subprocess.run([cargo, "fetch", "--locked"], cwd=native, stdout=sys.stderr, check=True)
+    with tempfile.TemporaryDirectory(dir=notices.parent) as directory:
+        output = Path(directory) / NOTICES
+        command = [
+            cargo,
+            "about",
+            "generate",
+            "--frozen",
+            "--fail",
+            "--manifest-path",
+            str(native / "core" / "Cargo.toml"),
+            "--config",
+            "about.toml",
+            "--output-file",
+            str(output),
+        ]
+        for target in targets:
+            command.extend(("--target", target))
+        subprocess.run([*command, "notices.hbs"], cwd=native, stdout=sys.stderr, check=True)
+        output.replace(notices)
 
 
 def _write_sbom(native: Path, binary: Path, version: str) -> Path:

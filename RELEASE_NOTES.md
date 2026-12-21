@@ -20,16 +20,39 @@ For an EE or CE gate, follow [docs/migration-4-to-5.md](docs/migration-4-to-5.md
 | JSON result | Result schema 7.0 and 8.0. | Starts with `command`, `outcome`, `status`, `exit_code`. A run that decides has a core `frame`. A command refusal has `refusal` and no frame. A collection refusal or a failed file write keeps its frame and also has `refusal`. |
 | Removed schemas | `architecture-graph`, `architecture-report`, `architecture-comparison`, `source-member-inventory` | Not written. |
 | Python API | `archkeel.api`, `archkeel.analyzer`, `archkeel.check`, `archkeel.ir`, `archkeel.host` | Not in the package. Run `archkeel` as a subprocess and read the JSON. |
-| Install | One pure wheel with six runtime dependencies. | Six platform wheels (macOS x86_64 and arm64, manylinux x86_64 and aarch64, musllinux x86_64, Windows x86_64). Optional `mcp` extra for `archkeel-mcp`. Other platforms need a native build. |
+| Install | One pure wheel with six runtime dependencies. | Four platform wheels: manylinux x86_64, manylinux aarch64, musllinux x86_64 and macOS arm64. Optional `mcp` extra for `archkeel-mcp`. Other platforms need a native build. |
 | Commands | `check`, `init`, `report`, `skill`, `validate` | `validate`, `report`, `rules`, `init`, `contract`, `skill` and `studio` (`explore` is an alias). `check`, `guide`, `story` and `view` are unknown commands. |
 | Rust main binary | No Rust collector. | A package without a library names its main binary (the bin named like the package, else the bin of `src/main.rs`) with the package module name, `<namespace>.<package>`. A contract that named it `bin_<name>` must rename those modules (AD-1410). |
 
 ## Verdict changes
 
+- 5.0 denies a name that starts with `_` as a port ([AD-9](docs/architecture/decisions/ad-09-components-declare-their-interface.md)). A project that passed in 4.0.1 can fail.
 - The core says UNKNOWN when its evidence is not complete, and it names the cause in `frame.gaps`. Some rules that read PASS on 4.0.1 now read UNKNOWN. A proven violation stays FAIL.
 - A rule kind that the core does not decide is UNKNOWN with the gap `rule_kind_not_ported`. These kinds are `catalog_argument`, `catalog_use`, `forbidden_effect_under_condition`, `source_ownership` and `bounded_numeric_operand`: 4.0.1 has none of them. No rule kind of 4.0.1 is removed.
 - Code that the scan does not read can change a verdict. A Python file outside the scan roots that can write a module of the scan holds the rules that read it ([AD-770](docs/architecture/decisions/ad-770-code-of-the-repository-outside-the-scan-that-writes-a-module-of-the-scan-withholds-its-routes.md)). A Rust crate outside the workspace members that can reach a member holds the member ([AD-1097](docs/architecture/decisions/ad-1097-a-crate-that-is-no-workspace-member-is-foreign-code-in-the-rust-scan.md)). Without `ARCHKEEL_ALLOW_BUILD=1` such a crate is not proven and holds.
 - The compiler type-reach facts run `cargo check` only with `ARCHKEEL_ALLOW_BUILD=1` ([AD-1130](docs/architecture/decisions/ad-1130-the-operator-allows-the-build-of-a-scanned-repository.md)). The rules of the contract decide whether a scan needs them. The key `rust_type_reach` in `[scan]`, the premise `rust_type_reach` and the spellings `door_reach` and `door` are removed ([AD-3426](docs/architecture/decisions/ad-3426-one-path-for-the-compiler-evidence-of-a-rust-scan.md)).
+
+## Known limits
+
+Measured on the ArchKeel repository itself, main `2ce60c55`, one Linux host, release core, no other build running. Median of 3 runs per case; the first open from an empty store is the median of 6 runs.
+
+| Limit | Measurement |
+|---|---|
+| After any source change, the stores are rebuilt completely. One changed comment line in one Python or Rust file collects every part again, for the Base and the Code store. | First answer after the change: 31.3 s (Python file), 30.9 s (Rust file). First open from an empty store: 31.9 s. Unchanged restart: 1.5 s. Reuse of unchanged parts is planned after 5.0. |
+| Java and Kotlin (experimental): a file that ArchKeel cannot read or decode stops the collection of its part and of a system run. | See #2967. |
+| When the cache is at its budget, a publication can be refused if a store in use shares a lock slot with the store to evict. Start the command again. | See #2974. |
+| On macOS, a TypeScript scan of 64 MiB of source can exceed 300 MiB of resident memory (317 MB measured locally). No hosted job checks memory on macOS. | See #2743. |
+| `import importlib.util` with `importlib.util.find_spec("x")` stays an import-system site. Approve a window or write `from importlib.util import find_spec`. | AD-2231 |
+| `find_spec(name)` over a loop of module names stays an import-system site. Approve a window or write one literal probe per name, or `try: import`. | AD-2231 |
+| `importlib.metadata.version(...)` keeps its import gap. Approve a window. | AD-716 |
+| `import a.b as m` with `files(m)` stays an import-system site. Approve a window or write `files("a.b")`. | AD-2231 |
+| Two identical call sites in one function share one approval key and cannot be approved one by one. | See #2831. |
+| A Python module that hands on a module object (a bare use, a call argument, a union of a module) keeps UNKNOWN on the rules that read the runtime namespace of that package. Import the names that you need instead of the module object, or approve the window. | AD-2106. EE re-measurement: #2980. |
+
+## Release verification
+
+1. Run `npm ci --prefix src/studio` on the candidate checkout first. Without the Studio dependencies, the system check reports 87 unresolved modules and UNKNOWN verdicts (#2976).
+2. The system check of ArchKeel on itself gives zero UNKNOWN under `static_structure` ([AD-4112](docs/architecture/decisions/ad-4112-static-component-contract.md)). On main `7ca02d0e` (21 December 2026, installed wheel, compiler facts on), 134 evidence gaps, 168 runtime windows and 3,886 undecided accesses remain open observations; they decide no rule. 134 of the windows come from the evidence gaps and 34 from compiler indirect calls, so do not add the two counts.
 
 ## Migration
 
