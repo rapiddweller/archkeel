@@ -45,7 +45,7 @@
         },
         {
           "type": "SourceInventory",
-          "members": ["canonical_root", "git_head", "dirty", "digest", "file_count", "entries", "cargo_lock_digests", "cargo_manifest_digests"]
+          "members": ["canonical_root", "git_head", "dirty", "digest", "file_count", "entries"]
         },
         {
           "type": "DefinitionBodySpan",
@@ -519,9 +519,7 @@
         { "name": "dirty", "type": "bool" },
         { "name": "digest", "type": "text" },
         { "name": "file_count", "type": "integer" },
-        { "name": "entries", "type": { "map": ["text", "text"] } },
-        { "name": "cargo_lock_digests", "type": { "map": ["text", "text"] } },
-        { "name": "cargo_manifest_digests", "type": { "map": ["text", "text"] } }
+        { "name": "entries", "type": { "map": ["text", "text"] } }
       ]
     },
     {
