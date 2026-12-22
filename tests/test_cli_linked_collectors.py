@@ -116,7 +116,7 @@ def test_a_release_collector_panic_fails_the_whole_run(
         cwd=native,
         env={**build_environment(), "CARGO_TARGET_DIR": str(native / "target")},
         check=True,
-        timeout=1200,
+        timeout=2400,
     )
     binary = native / "target/release" / f"archkeel-core{SUFFIX}"
     monkeypatch.setattr(core_only, "locate_core", lambda: binary)

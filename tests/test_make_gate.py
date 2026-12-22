@@ -484,8 +484,8 @@ def test_native_wheel_installs_cargo_auditable_only_when_missing_or_stale(
 def test_native_wheels_timeouts_and_caches_cover_every_platform() -> None:
     jobs = _jobs("native-wheels.yml")
     macos = jobs["native-wheel-macos"]
-    match = re.search(r"^    timeout-minutes: (\d+)\n", macos, re.MULTILINE)
-    assert match is not None and int(match[1]) >= 45
+    match = re.search(r"^    timeout-minutes: .* && (\d+) \|\| (\d+) }}$", macos, re.MULTILINE)
+    assert match is not None and min(map(int, match.groups())) >= 45
     assert "Swatinem/rust-cache@" in macos
     assert 'cache-bin: "true"' in macos
     linux = jobs["native-wheel-linux"]
