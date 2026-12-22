@@ -8,8 +8,6 @@ The evidence budget in [AD-4454](ad-4454-budget-evidence-collection-by-consumer-
 The language tables mixed three questions. Can a producer supply a fact?
 Did this scan collect it? Does the rule need it? Java already read import
 directives. A dependency rule could use some of them without a compiler.
-The same separation matters for cost. A second query on one snapshot
-needs its coverage, but a new scan must establish its own coverage.
 
 ## Decision
 
@@ -42,23 +40,6 @@ needs its coverage, but a new scan must establish its own coverage.
   Missing bindings leave these checks open. Layout checks can still decide.
 - Core selects file size limits in one place. The collection key must
   cover the same inputs that the scan measures.
-- Report indexes relation evidence by file, line, end line and column.
-  The first call on a line could change a second call's location.
-  Each store keeps its own local numbers. Symbols and review links
-  retain their line keys, even when a function body changes length.
-  Each source candidate keeps the producer's evidence IDs for the call
-  and declaration. Window evidence retains its own IDs.
-  Report joins a line preview to its original by evidence ID, file and line
-  before it assigns a store number. A preview must not add a second site.
-  Explorer reads the first site of each call in its own store before it
-  combines the results. A missing site leaves the call without a location.
-- Base and Code use the same Python test selection for plain definitions.
-  Code reuses these rows and adds marker evidence. Independent selection
-  made the reported count disagree with the searchable tests in HTTPX.
-- Code search also needs non-local Python calls in function bodies.
-  Keep their exact sites with the navigation-only bodies. A source
-  candidate can name a declaration. Keep these sites out of the verified
-  call index and direct call proof. Base retains its existing counts.
 - For explicit Java roots, collect direct imports during the syntax pass.
   Keep each intact site, including sites in a file with other syntax errors.
   A link requires a unique top-level declaration. Its qualified name, the
@@ -75,9 +56,6 @@ needs its coverage, but a new scan must establish its own coverage.
   Only a direct module `forbidden_dependency` can use this inventory.
   A proven violation suffices for FAIL. A relevant gap blocks PASS.
 - Reuse only the Cargo member names that Cargo confirmed during this discovery.
-  A live Explorer connection keeps one coverage summary for its current
-  immutable Base and Code store pair. Each query gets its own gaps. Input
-  validation, snapshot handles, paging and store leases keep their owners.
 
 ## Alternatives and limits
 
@@ -87,8 +65,6 @@ would answer a broader question at extra cost. A name can denote a value
 or a type. Syntax alone cannot choose between them. The rule checks written
 imports and withholds PASS for possible references. It cannot prove the
 absence of runtime calls.
-An edit can still require collection of the entire project. Revisit reuse
-if store contents can change under an existing key.
 
 ## Checks
 
@@ -96,7 +72,3 @@ Use the independent rule matrix in `rule_catalog_tests.rs`, the linked and
 incomplete replies in `producer_tests.rs` and `test_cli_java_imports.py`.
 `join_tests.rs` reverses two parts with different coverage.
 `project_detect_tests.rs` changes a workspace between passes.
-`test_fingerprint_freshness_ttl.py` changes a source between queries.
-`test_mcp_httpx.py` compares all test names with the Python syntax tree.
-`nested_call_tests.rs` checks imported names, member calls and built-ins
-with and without the Code index.
