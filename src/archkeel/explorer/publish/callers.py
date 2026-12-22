@@ -16,9 +16,11 @@ from ...exchange.native_scan import exchange
 _ANSWER_BYTES = 1 << 20
 
 
-def who_calls(project: ProjectRoot, binary: Path, name: str) -> dict[str, object]:
+def who_calls(
+    project: ProjectRoot, binary: Path, name: str, answer_bytes: int
+) -> dict[str, object]:
     """Run `archkeel-core who-calls`. It reads syntax only and publishes no store."""
-    request = {"root": str(project.path.resolve()), "name": name}
+    request = {"root": str(project.path.resolve()), "name": name, "answer_bytes": answer_bytes}
     errors: list[bytes] = []
     confirm(binary)
     stdout, code = exchange(

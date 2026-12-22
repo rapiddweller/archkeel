@@ -22,9 +22,12 @@ use crate::repository_root::Root;
 const REQUEST_BYTES: u64 = 1 << 16;
 /// A larger source file is named as not read.
 const FILE_BYTES: u64 = 8 << 20;
-/// These limits keep one answer below the MCP answer size.
+/// Row limits. The byte limit of the request can cut further.
 const ITEMS: usize = 80;
 const OPEN_ROWS: usize = 10;
+const SUFFIX_ROWS: usize = 30;
+/// A longer text is no function name, and the answer repeats it.
+const NAME_BYTES: usize = 256;
 const REASON_CHARS: usize = 120;
 /// AD-738: one data file owns the source suffixes.
 const SUFFIXES: &str = include_str!("../../../../../data/archkeel-source-suffixes.txt");
@@ -32,15 +35,16 @@ const PARTIAL: &str = "syntax errors: calls can be missing";
 
 const NOTICE: &str = "Syntax only. Each item is a written call of this name. It is a candidate, \
     not resolved to a definition, and no evidence for a verdict. Zero items do not prove that no \
-    caller exists. A language that `searched` does not count was not searched.";
+    caller exists. A language that `searched` does not count was not searched. `skipped` counts \
+    the other files by suffix.";
 const NOT_FOLLOWED: [&str; 5] = [
     "A rename is followed only for an import with `as` in the same file (Python, Rust, \
      TypeScript, Kotlin). Default imports and renames in another file are not followed.",
     "Calls through a variable, a callback, a method reference, getattr or reflection are not seen. \
      A decorator without parentheses and a JSX element are not calls.",
     "A name that is written with Unicode escapes or compatibility characters is not seen.",
-    "Kotlin: the parser reads `name<T>(x)` and `name<T> { }` as a comparison, so it does not see \
-     that call.",
+    "Kotlin: the parser can read a call with one type argument, such as `name<T>(x)` or \
+     `name<T> { }`, as a comparison, so it does not see that call.",
     "`scan.exclude` and the scan roots do not apply: all tracked and unignored files are read, \
      test files included.",
 ];
@@ -49,6 +53,8 @@ const NOT_FOLLOWED: [&str; 5] = [
 struct Request {
     root: String,
     name: String,
+    /// The answer limit of the caller.
+    answer_bytes: usize,
 }
 
 #[derive(Serialize)]
@@ -71,6 +77,12 @@ struct Unread {
 }
 
 #[derive(Serialize)]
+struct Skipped {
+    suffix: String,
+    files: usize,
+}
+
+#[derive(Serialize)]
 struct Capped<T> {
     total: usize,
     truncated: bool,
@@ -87,6 +99,12 @@ impl<T> Capped<T> {
             items,
         }
     }
+
+    fn drop_last(&mut self) -> bool {
+        let dropped = self.items.pop().is_some();
+        self.truncated |= dropped;
+        dropped
+    }
 }
 
 #[derive(Serialize)]
@@ -99,6 +117,8 @@ struct Answer {
     searched: BTreeMap<&'static str, usize>,
     /// Files of each language that has no caller search.
     unsupported: BTreeMap<&'static str, usize>,
+    /// Files with a suffix that no language owns: they were not searched.
+    skipped: Capped<Skipped>,
     unread_macros_naming_it: Capped<MacroSite>,
     unread_files: Capped<Unread>,
     not_followed: [&'static str; 5],
@@ -112,16 +132,18 @@ pub(crate) fn run() -> io::Result<()> {
         .take(REQUEST_BYTES)
         .read_to_end(&mut input)?;
     let request: Request = serde_json::from_slice(&input).map_err(io::Error::other)?;
-    let found = crate::run::isolated(|| answer(&request.root, request.name))
+    let found = crate::run::isolated(|| answer(&request.root, request.name, request.answer_bytes))
         .and_then(|found| found)
         .map_err(|why| io::Error::other(why.to_string()))?;
     serde_json::to_writer(io::stdout().lock(), &found)?;
     io::stdout().flush()
 }
 
-fn answer(root: &str, name: String) -> Result<Answer, Refusal> {
+fn answer(root: &str, name: String, answer_bytes: usize) -> Result<Answer, Refusal> {
     let part = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
-    let bare = name.chars().all(part) && name.chars().next().is_some_and(|c| !c.is_numeric());
+    let bare = name.len() <= NAME_BYTES
+        && name.chars().all(part)
+        && name.chars().next().is_some_and(|c| !c.is_numeric());
     if !bare {
         return Err(refused(
             "request",
@@ -136,6 +158,7 @@ fn answer(root: &str, name: String) -> Result<Answer, Refusal> {
     let mut unread = Vec::new();
     let mut searched = BTreeMap::new();
     let mut unsupported = BTreeMap::new();
+    let mut skipped = BTreeMap::new();
     for file in files {
         // Git lists a submodule, a nested repository and a linked directory as one entry.
         if root.contained(&file).is_some_and(|path| path.is_dir()) {
@@ -145,13 +168,14 @@ fn answer(root: &str, name: String) -> Result<Answer, Refusal> {
             });
             continue;
         }
-        let Some(profile) = language(&file) else {
-            continue;
-        };
         // A tracked file that was deleted has no calls.
         if root.absent(&file) {
             continue;
         }
+        let Some(profile) = language(&file) else {
+            *skipped.entry(suffix(&file)).or_insert(0) += 1;
+            continue;
+        };
         let Some(search) = registered(profile).callers else {
             *unsupported.entry(profile.language_name()).or_insert(0) += 1;
             continue;
@@ -193,24 +217,61 @@ fn answer(root: &str, name: String) -> Result<Answer, Refusal> {
             }),
         }
     }
-    Ok(Answer {
+    let mut skipped: Vec<_> = skipped
+        .into_iter()
+        .map(|(suffix, files)| Skipped { suffix, files })
+        .collect();
+    skipped.sort_by_key(|row| std::cmp::Reverse(row.files));
+    let mut found = Answer {
         name,
         notice: NOTICE,
         calls: Capped::of(calls, ITEMS),
         searched,
         unsupported,
+        skipped: Capped::of(skipped, SUFFIX_ROWS),
         unread_macros_naming_it: Capped::of(macros, OPEN_ROWS),
         unread_files: Capped::of(unread, OPEN_ROWS),
         not_followed: NOT_FOLLOWED,
+    };
+    // The calls go first: `total` keeps their number, and the other rows say what stays open.
+    while wire_bytes(&found) > answer_bytes
+        && (found.calls.drop_last()
+            || found.unread_files.drop_last()
+            || found.unread_macros_naming_it.drop_last()
+            || found.skipped.drop_last())
+    {}
+    Ok(found)
+}
+
+/// Not less than the bytes that Python's `json.dumps` writes for the answer: it puts a space after
+/// each `,` and `:` and escapes each character outside ASCII.
+fn wire_bytes(answer: &Answer) -> usize {
+    serde_json::to_vec(answer).map_or(usize::MAX, |bytes| {
+        bytes
+            .iter()
+            .map(|byte| match byte {
+                b',' | b':' => 2,
+                0x7f => 6,
+                0x80.. => 3,
+                _ => 1,
+            })
+            .sum()
     })
 }
 
+fn suffix(file: &str) -> String {
+    Path::new(file).extension().map_or_else(
+        || "(none)".to_owned(),
+        |s| s.to_string_lossy().to_lowercase(),
+    )
+}
+
 fn language(file: &str) -> Option<Profile> {
-    let suffix = Path::new(file).extension()?.to_str()?;
+    let suffix = suffix(file);
     let (language, _) = SUFFIXES
         .lines()
         .filter_map(|row| row.split_once(" ."))
-        .find(|(_, known)| known.eq_ignore_ascii_case(suffix))?;
+        .find(|(_, known)| *known == suffix)?;
     Profile::ALL
         .iter()
         .copied()

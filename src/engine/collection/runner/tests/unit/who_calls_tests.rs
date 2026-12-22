@@ -4,6 +4,8 @@ use std::path::Path;
 
 use super::{answer, ITEMS};
 
+const LIMIT: usize = 16_000;
+
 fn tree(files: &[(&str, &[u8])]) -> tempfile::TempDir {
     let folder = tempfile::tempdir().unwrap();
     for (name, text) in files {
@@ -23,7 +25,7 @@ fn tree(files: &[(&str, &[u8])]) -> tempfile::TempDir {
 fn asked(folder: &Path, name: &str) -> serde_json::Value {
     // The core takes a canonical root only.
     let folder = folder.canonicalize().unwrap();
-    let found = answer(folder.to_str().unwrap(), name.to_owned()).unwrap();
+    let found = answer(folder.to_str().unwrap(), name.to_owned(), LIMIT).unwrap();
     serde_json::to_value(found).unwrap()
 }
 
@@ -85,6 +87,13 @@ fn every_language_answers_and_ignored_folders_are_not_read() {
         )
     );
     assert_eq!(found["unsupported"], serde_json::json!({}));
+    assert_eq!(
+        found["skipped"]["items"],
+        serde_json::json!([
+            {"suffix": "(none)", "files": 1},
+            {"suffix": "md", "files": 1}
+        ])
+    );
 }
 
 #[test]
@@ -133,7 +142,24 @@ fn a_large_answer_states_the_total_and_the_truncation() {
 #[test]
 fn only_a_bare_name_is_a_request() {
     let folder = tree(&[]);
-    for name in ["", "a.wanted", "a::wanted", "wanted()", "1x"] {
-        assert!(answer(folder.path().to_str().unwrap(), name.to_owned()).is_err());
+    let root = folder.path().canonicalize().unwrap();
+    let long = "a".repeat(300);
+    for name in ["", "a.wanted", "a::wanted", "wanted()", "1x", &long] {
+        let refused = answer(root.to_str().unwrap(), name.to_owned(), LIMIT).err();
+        assert!(refused.unwrap().to_string().contains("bare function name"));
     }
+}
+
+#[test]
+fn the_byte_limit_cuts_rows_and_keeps_the_total() {
+    // Each character of the path is longer for Python than in the file system.
+    let name = format!("{}.py", "é".repeat(100));
+    let text = "wanted()\n".repeat(ITEMS);
+    let folder = tree(&[(&name, text.as_bytes())]);
+    let found = asked(folder.path(), "wanted");
+    assert_eq!(found["total"], ITEMS);
+    assert_eq!(found["truncated"], true);
+    let shown = found["items"].as_array().unwrap().len();
+    // Python writes six bytes for each `é`.
+    assert!(shown > 0 && shown * 600 < LIMIT, "{shown}");
 }

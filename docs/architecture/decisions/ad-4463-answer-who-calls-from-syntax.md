@@ -33,17 +33,22 @@ but it must first build a store. The written calls need only a parse of the sour
 - A rename is followed only for an import with `as` in the same file (Python, Rust,
   TypeScript, Kotlin).
 - Calls through a variable, a callback, a method reference, `getattr` or reflection are not seen.
-- The Kotlin parser reads `name<T>(x)` and `name<T> { }` as a comparison. Such a call is not seen.
+- The Kotlin parser can read a call with one type argument, such as `name<T>(x)` or
+  `name<T> { }`, as a comparison. Such a call is not seen.
 - A macro with arguments that are not Rust syntax stays unread. The answer names it.
 - A nested repository is named as unread.
-- A source file of more than 8 MiB is named as unread.
+- A source file of more than 8 MiB is named as unread. A Python file of more than 2 MB is
+  also unread, and a smaller one with many tokens (from about 1 MB) can be.
+- A file with a suffix that the suffix file does not list is not searched, for example
+  `.vue`, `.svelte`, `.astro`, `.mdx`, `.es6` or `.gradle.kts`. `skipped` counts these files.
 - The parse work bound of
   [AD-420](ad-420-bound-parse-work-before-an-in-process-collector-reads-bytes.md) does not apply.
   The Python and Rust parsers refuse deep bracket nesting. The other parsers passed a test with
   200,000 levels. A Rust expression with more than 100,000 operators can stop the process.
   The tool then fails; it gives no partial answer.
   To apply the bound, the runner needs a new grant on the source reader.
-- An answer holds at most 80 items. It states the total.
+- An answer holds at most 80 items and fits the MCP answer limit. To fit, it drops rows,
+  sets `truncated` and keeps `total`.
 
 ## Alternatives
 

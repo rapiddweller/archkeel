@@ -57,3 +57,26 @@ fn the_scan_still_reads_no_macro_arguments() {
         .collect();
     assert_eq!(written, ["assert!"]);
 }
+
+#[test]
+fn a_callee_with_generics_or_a_qualified_path_is_found() {
+    let text = "fn run() {\n    from_str::<Value>(s);\n    Vec::<u8>::new();\n    \
+                ::std::mem::take(x);\n    <Vec<u8>>::new();\n    <T as Default>::default();\n}\n";
+    for (name, lines) in [
+        ("from_str", vec![2]),
+        ("new", vec![3, 5]),
+        ("take", vec![4]),
+        ("default", vec![6]),
+    ] {
+        let (found, _) = written(text, name).unwrap();
+        let found: Vec<_> = found.iter().map(|(line, _)| *line).collect();
+        assert_eq!(found, lines, "{name}");
+    }
+}
+
+#[test]
+fn a_qualified_path_does_not_use_the_name_of_a_use() {
+    let text = "use a::wanted as other;\nfn run() {\n    ::other();\n    other::<u8>();\n}\n";
+    let (found, _) = written(text, "wanted").unwrap();
+    assert_eq!(found, [(4, "run".to_owned())]);
+}

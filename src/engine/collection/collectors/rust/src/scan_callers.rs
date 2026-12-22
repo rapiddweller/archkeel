@@ -7,7 +7,7 @@ use syn::punctuated::Punctuated;
 use syn::spanned::Spanned;
 use syn::token::Comma;
 use syn::visit_mut::{self, VisitMut};
-use syn::{Block, Expr, ExprBlock, Macro, Stmt};
+use syn::{Block, Expr, ExprBlock, ExprCall, Macro, PathArguments, Stmt};
 
 use crate::attrs::Scope;
 
@@ -106,6 +106,29 @@ impl VisitMut for Expand<'_> {
     fn visit_use_rename_mut(&mut self, rename: &mut syn::UseRename) {
         if rename.ident == self.name {
             self.renamed.push(rename.rename.to_string());
+        }
+    }
+
+    // The scan's call reader names a plain path only, so give it one.
+    fn visit_expr_call_mut(&mut self, call: &mut ExprCall) {
+        visit_mut::visit_expr_call_mut(self, call);
+        let Expr::Path(callee) = call.func.as_mut() else {
+            return;
+        };
+        let qualified = callee.qself.is_some() || callee.path.leading_colon.is_some();
+        let named = callee
+            .path
+            .segments
+            .last()
+            .is_some_and(|last| last.ident == self.name);
+        // A qualified path never uses the name of a `use`, so it must write the name itself.
+        if qualified && !named {
+            return;
+        }
+        callee.qself = None;
+        callee.path.leading_colon = None;
+        for segment in &mut callee.path.segments {
+            segment.arguments = PathArguments::None;
         }
     }
 

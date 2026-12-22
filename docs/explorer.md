@@ -649,8 +649,9 @@ It reads the files that Git tracks or does not ignore. Dart has no caller search
 Each item is a candidate with file, line and function. No target is resolved.
 Zero items do not prove that no caller exists. Check these fields:
 
-- `total` and `truncated`: the answer holds at most 80 items.
+- `total` and `truncated`: the answer holds at most 80 items and fits the MCP answer limit.
 - `searched` and `unsupported`: the number of files for each language.
+- `skipped`: the number of files for each suffix that no language owns, such as `.vue`.
 - `unread_files`: files that were not read, or were read with syntax errors.
 - `unread_macros_naming_it`: Rust macros that write the name and were not read.
 - `not_followed`: forms of a call that the search does not see.

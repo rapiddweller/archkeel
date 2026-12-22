@@ -96,9 +96,12 @@ class _CodeTools:
 
         Give the bare name. Use it first for a caller question. Each item is a candidate that is
         not resolved: a same name elsewhere also matches. Zero items do not prove that no caller
-        exists. Read notice, unsupported, unread_files and not_followed before you rely on it.
+        exists. Read notice, unsupported, skipped, unread_files and not_followed before you rely
+        on it.
         """
-        return who_calls(self.index.project, self.index.binary, name) | {"untrusted": True}
+        flag: Row = {"untrusted": True}
+        room = ANSWER_BYTES - len(json.dumps(flag))
+        return who_calls(self.index.project, self.index.binary, name, room) | flag
 
     def _page(
         self, args: tuple[object, ...], run: Callable[[], Row], cursor: str, limit: int
