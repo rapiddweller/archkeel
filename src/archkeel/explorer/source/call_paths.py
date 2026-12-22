@@ -325,17 +325,12 @@ def paths(
     tests_only: bool = False,
     continued: Iterable[str] = (),
     bindings: dict[str, set[str]] | None = None,
-    summary: tuple[Row, frozenset[str]] | None = None,
 ) -> Row:
     """Keep each direct site of a symbol and one shortest path for each further definition."""
     if not 1 <= depth <= 32:
         raise ValueError("depth must be between 1 and 32")
     gaps: set[str] = set()
-    if summary is None:
-        coverage = inventory(db, gaps)
-    else:
-        coverage, observed = summary
-        gaps.update(observed)
+    coverage = inventory(db, gaps)
     definitions = {symbol} if symbol else set(_changed_symbols(db, changes, gaps)) | set(continued)
     starts = sorted(definitions | set(bindings or ()))
     if inbound:

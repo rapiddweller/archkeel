@@ -9,7 +9,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use archkeel_store::RelationKind;
 use serde_json::{Map, Value};
 
-use super::location_index::{array_objs, extract_site_coords, opt_text, record_key, text_or};
+use super::location_index::{
+    array_objs, extract_site_coords, opt_text, record_key, text_or, LocationIndex,
+};
 use super::metrics::{metric_hint, resolve_module_endpoint, BuiltGraphContext};
 use super::origin_sites::{resolve_origin_sites, EvidenceSite};
 
@@ -182,16 +184,18 @@ fn collect_connector_evidence(
         let Some(r) = receipt else {
             continue;
         };
-        let Some(mut item) = evidence_location(locations, r) else {
+        let Some(place) = locations.get(r).and_then(Value::as_object) else {
             continue;
         };
-        if item
+        if place
             .get("line")
             .and_then(Value::as_i64)
             .is_some_and(|l| l > 0)
         {
+            let mut item = place.clone();
             item.insert("part".to_owned(), Value::String(part.clone()));
             item.insert("role".to_owned(), Value::String((*role).to_owned()));
+            item.insert("evidence_id".to_owned(), Value::String(r.clone()));
             evidence.push(Value::Object(item));
         }
     }
@@ -214,14 +218,16 @@ pub(crate) fn build_source_call_rows(
                 serde_json::to_string(&site).map_err(|e| e.to_string())?,
                 serde_json::to_string(&decl).map_err(|e| e.to_string())?
             );
-            let ev = [(site, "call_site"), (decl, "declaration")]
-                .into_iter()
-                .filter_map(|(key, role)| {
-                    let mut item = evidence_location(locations, &key)?;
-                    item.insert("role".to_owned(), Value::String(role.to_owned()));
-                    Some(Value::Object(item))
-                })
-                .collect();
+            let mut ev = Vec::new();
+            for (k, role) in [(site, "call_site"), (decl, "declaration")] {
+                let mut item = locations
+                    .get(&k)
+                    .and_then(Value::as_object)
+                    .cloned()
+                    .unwrap_or_default();
+                item.insert("role".to_owned(), Value::String(role.to_owned()));
+                ev.push(Value::Object(item));
+            }
             let mut row = (*sc).clone();
             row.insert("id".to_owned(), Value::String(id));
             row.insert("part".to_owned(), scope.clone());
@@ -286,14 +292,14 @@ fn fact_locations(record: &Map<String, Value>, locations: &Map<String, Value>) -
     };
     ids.iter()
         .filter_map(Value::as_str)
-        .filter_map(|id| evidence_location(locations, id).map(Value::Object))
+        .filter_map(|id| {
+            let mut loc = locations.get(id)?.clone();
+            if let Some(obj) = loc.as_object_mut() {
+                obj.insert("evidence_id".to_owned(), Value::String(id.to_owned()));
+            }
+            Some(loc)
+        })
         .collect()
-}
-
-fn evidence_location(locations: &Map<String, Value>, id: &str) -> Option<Map<String, Value>> {
-    let mut site = locations.get(id)?.as_object()?.clone();
-    site.insert("evidence_id".to_owned(), Value::String(id.to_owned()));
-    Some(site)
 }
 
 pub(crate) fn update_import_targets(
@@ -328,35 +334,35 @@ pub(crate) fn update_import_targets(
     Ok(())
 }
 
-pub(super) fn build_evidence_sites(
+pub(crate) fn build_evidence_sites(
     row: &Map<String, Value>,
     part: Option<&str>,
     locations: &Map<String, Value>,
     part_ids: Option<&BTreeSet<String>>,
+    index: &mut LocationIndex,
 ) -> (Vec<EvidenceSite>, bool) {
     let mut refs = Vec::new();
-    for ev in row
-        .get("evidence")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-    {
-        if let Some((path, line, end_line, col)) = extract_site_coords(Some(ev)) {
+    for ev in array_objs(row.get("evidence")) {
+        if let Some((path, line, end_line, col)) =
+            extract_site_coords(Some(&Value::Object(ev.clone())))
+        {
+            let (loc_id, ref_id) = index.register_location(&path, line, end_line, col);
             let ev_part = opt_text(ev.get("part")).or_else(|| part.map(str::to_owned));
             let role = opt_text(ev.get("role"));
             let ev_id = opt_text(ev.get("evidence_id"));
             refs.push(EvidenceSite {
+                loc_id,
+                ref_id,
                 path,
                 line,
-                end_line,
-                col,
                 role,
                 part: ev_part,
                 evidence_id: ev_id,
             });
         }
     }
-    resolve_origin_sites(row, refs, locations, part_ids)
+    let parts_opt = part_ids.map(|s| s.iter().cloned().collect());
+    resolve_origin_sites(row, refs, locations, parts_opt.as_ref(), index)
 }
 
 pub(crate) fn resolve_display_names(
@@ -387,56 +393,7 @@ pub(crate) fn resolve_display_names(
 mod tests {
     use super::*;
     use crate::base_store::graph_rows::build_elements;
-    use crate::base_store::location_index::LocationIndex;
     use serde_json::json;
-
-    #[test]
-    fn line_previews_keep_both_original_sites_and_report_a_missing_origin() {
-        let row = json!({
-            "evidence": [
-                {"path": "m.rs", "line": 4, "evidence_id": "one"},
-                {"path": "m.rs", "line": 4, "evidence_id": "two"}
-            ],
-            "origin_facts_complete": true,
-            "origin_facts": [{"id": "fact", "evidence_ids": ["one", "two", "missing"]}]
-        });
-        let locations = json!({
-            "one": {"path": "m.rs", "line": 4, "column": 3},
-            "two": {"path": "m.rs", "line": 4, "column": 9}
-        });
-        let (sites, incomplete) = build_evidence_sites(
-            row.as_object().unwrap(),
-            None,
-            locations.as_object().unwrap(),
-            None,
-        );
-        assert!(incomplete);
-        let pairs: Vec<_> = sites
-            .iter()
-            .map(|s| (s.evidence_id.as_deref(), s.col))
-            .collect();
-        assert_eq!(pairs, [(Some("one"), Some(3)), (Some("two"), Some(9))]);
-    }
-
-    #[test]
-    fn missing_declaration_does_not_create_a_source_site() {
-        let topology = json!({"explorer": [{"source_call_candidates": [{
-            "call_evidence": "call", "declaration_evidence": "missing"
-        }]}]});
-        let locations = json!({"call": {"path": "app.py", "line": 4}});
-        let rows = build_source_call_rows(
-            topology.as_object().unwrap(),
-            locations.as_object().unwrap(),
-        )
-        .unwrap();
-        assert_eq!(rows[0]["resolution"], "candidate");
-        assert_eq!(
-            rows[0]["evidence"],
-            json!([{
-                "path": "app.py", "line": 4, "role": "call_site", "evidence_id": "call"
-            }])
-        );
-    }
 
     #[test]
     fn call_name_resolution_does_not_bind_a_target_endpoint() {

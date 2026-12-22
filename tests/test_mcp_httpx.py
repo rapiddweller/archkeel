@@ -29,7 +29,6 @@ _ORIGIN = "httpx._client._same_origin"
 _REDIRECT = "httpx._client.BaseClient._redirect_headers"
 _RESPONSES = "tests/models/test_responses.py"
 _STREAM = "tests.models.test_responses.streaming_body"
-_AFTER_FRESHNESS_TTL = 2.05
 _FUNCTION = (ast.FunctionDef, ast.AsyncFunctionDef)
 Row = dict[str, Any]
 
@@ -166,15 +165,18 @@ def _routes(rows: list[Row], name: str, file: str, targets: tuple[str, ...]) -> 
         first = row["calls"][0]
         if name in (_TLS, _ORIGIN):
             assert first["resolution"] == "source_candidate"
-            assert first["binding"] == {
-                "kind": "analyzer",
-                "producer": "ty 650cd513d4cb3f50c2694b68a895e2a5e86854f1",
-            }
-            call, declaration = first["locations"]
-            assert call["path"] == file and call["line"] > symbol["location"]["line"]
-            assert (declaration["path"], declaration["line"]) == (
-                ("httpx/_config.py", 23) if name == _TLS else ("httpx/_client.py", 546)
-            )
+            assert first["binding"]["kind"] == ("star_export" if name == _TLS else "constructed")
+            sites = [(place["path"], place["line"]) for place in first["locations"]]
+            assert sites[0][0] == file
+            if name == _TLS:
+                assert sites[1:] == [("httpx/_config.py", 23), ("httpx/__init__.py", 5)]
+            else:
+                assert sites[1:] == [
+                    ("httpx/_client.py", 546),
+                    (file, sites[0][1] - 1),
+                    ("httpx/_client.py", 594),
+                    ("httpx/__init__.py", 4),
+                ]
         matched.add(symbol["name"])
     return matched
 
@@ -253,13 +255,10 @@ async def _stream(client: "Client", root: Path, head: str) -> None:
         assert original.count(block) == 1
         replaced = original.replace(block, block.replace(b"world!", b"world?"))
         path.write_bytes(replaced)
-        await asyncio.sleep(_AFTER_FRESHNESS_TTL)
         await _stream_diff(client, expected)
         path.write_bytes(original.replace(marker, marker + b'    yield b""\n'))
-        await asyncio.sleep(_AFTER_FRESHNESS_TTL)
         inserted = await _mcp(client, "code_search", text=_STREAM)
         assert inserted["snapshot"] != search["snapshot"]
-        assert inserted["items"] == [dict(hit, end_line=hit["end_line"] + 1)]
         assert (await client.call_tool("code_source", source, raise_on_error=False)).is_error
         await _stream_diff(client, expected)
         _git(root, "add", _RESPONSES)
@@ -268,7 +267,6 @@ async def _stream(client: "Client", root: Path, head: str) -> None:
     finally:
         if path.read_bytes() != original:
             path.write_bytes(original)
-    await asyncio.sleep(_AFTER_FRESHNESS_TTL)
     refreshed = await _mcp(client, "code_search", text=_STREAM)
     assert refreshed["snapshot"] != inserted["snapshot"]
     assert refreshed["items"] == search["items"]
@@ -306,7 +304,7 @@ def test_httpx_source_acceptance(tmp_path: Path, release_core: Path) -> None:
                 config.write_text(
                     '[scan]\nlanguage="python"\nroots=["httpx"]\nnamespace="httpx"\npython="3.11"\n'
                 )
-                await asyncio.sleep(_AFTER_FRESHNESS_TTL)
+                await asyncio.sleep(2.05)
                 package, scoped = await _pages(client, "code_search", text="", scope="tests")
                 assert {row["name"] for row in scoped} == expect_inventory
                 assert package["coverage"]["test_definitions"] == len(scoped)

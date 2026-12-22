@@ -2,29 +2,32 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Join topology previews to their original evidence before assigning store locations.
+//! Explicit origin-evidence site deduplication matching Python `origin_locations`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value};
 
-use super::location_index::extract_site_coords;
+use super::location_index::{extract_site_coords, LocationIndex};
 
-pub(super) struct EvidenceSite {
-    pub(super) path: String,
-    pub(super) line: i64,
-    pub(super) end_line: Option<i64>,
-    pub(super) col: Option<i64>,
-    pub(super) role: Option<String>,
-    pub(super) part: Option<String>,
-    pub(super) evidence_id: Option<String>,
+#[derive(Clone, Debug)]
+pub(crate) struct EvidenceSite {
+    pub(crate) loc_id: i64,
+    pub(crate) ref_id: String,
+    pub(crate) path: String,
+    pub(crate) line: i64,
+    pub(crate) role: Option<String>,
+    pub(crate) part: Option<String>,
+    pub(crate) evidence_id: Option<String>,
 }
 
-pub(super) fn resolve_origin_sites(
+/// Resolve and deduplicate explicit origin evidence matching Python `origin_locations`.
+pub(crate) fn resolve_origin_sites(
     row: &Map<String, Value>,
     mut refs: Vec<EvidenceSite>,
     locations: &Map<String, Value>,
     parts: Option<&BTreeSet<String>>,
+    index: &mut LocationIndex,
 ) -> (Vec<EvidenceSite>, bool) {
     if !row.contains_key("origin_facts") && !row.contains_key("origin_facts_complete") {
         return (refs, false);
@@ -39,7 +42,7 @@ pub(super) fn resolve_origin_sites(
         }
     };
 
-    let scan = scan_origins(origin_rows);
+    let (fact_counts, evidence_parts, uncertain_evidence) = scan_origins(origin_rows);
     let row_part = row.get("part").and_then(Value::as_str);
     let mut origins: BTreeMap<(Option<String>, String), EvidenceSite> = BTreeMap::new();
 
@@ -48,25 +51,31 @@ pub(super) fn resolve_origin_sites(
             incomplete = true;
             continue;
         };
-        if !add_origin_evidence(obj, row_part, parts, &scan, locations, &mut origins) {
+        if !add_origin_evidence(
+            obj,
+            row_part,
+            parts,
+            &fact_counts,
+            &evidence_parts,
+            &uncertain_evidence,
+            locations,
+            index,
+            &mut origins,
+        ) {
             incomplete = true;
         }
     }
 
-    // The topology preview has a line and ID. Only its original has the full span.
-    let found: BTreeSet<_> = origins
+    let found: BTreeSet<(Option<String>, String)> = origins
         .values()
-        .map(|s| (s.evidence_id.as_deref(), s.path.as_str(), s.line))
+        .map(|s| (s.evidence_id.clone(), s.ref_id.clone()))
         .collect();
     refs.retain(|item| {
         let ev_ok = item.evidence_id.as_deref().is_none_or(|ev_id| {
-            !scan.uncertain.contains(ev_id)
-                && scan
-                    .evidence_parts
-                    .get(ev_id)
-                    .is_none_or(|ps| ps.len() <= 1)
+            !uncertain_evidence.contains(ev_id)
+                && evidence_parts.get(ev_id).is_none_or(|ps| ps.len() <= 1)
         });
-        ev_ok && !found.contains(&(item.evidence_id.as_deref(), item.path.as_str(), item.line))
+        ev_ok && !found.contains(&(item.evidence_id.clone(), item.ref_id.clone()))
     });
     refs.extend(origins.into_values());
     refs.sort_by(|a, b| {
@@ -83,11 +92,11 @@ pub(super) fn resolve_origin_sites(
     (refs, incomplete || !complete)
 }
 
-struct OriginScan {
-    fact_counts: BTreeMap<String, usize>,
-    evidence_parts: BTreeMap<String, BTreeSet<Option<String>>>,
-    uncertain: BTreeSet<String>,
-}
+pub(crate) type OriginScan = (
+    BTreeMap<String, usize>,
+    BTreeMap<String, BTreeSet<Option<String>>>,
+    BTreeSet<String>,
+);
 
 fn scan_origins(origin_rows: &[Value]) -> OriginScan {
     let mut fact_counts: BTreeMap<String, usize> = BTreeMap::new();
@@ -133,19 +142,22 @@ fn scan_origins(origin_rows: &[Value]) -> OriginScan {
             uncertain.extend(ev_ids.iter().filter_map(Value::as_str).map(str::to_owned));
         }
     }
-    OriginScan {
-        fact_counts,
-        evidence_parts,
-        uncertain,
-    }
+    (fact_counts, evidence_parts, uncertain)
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "internal deduplication helper matching origin.py"
+)]
 fn add_origin_evidence(
     obj: &Map<String, Value>,
     row_part: Option<&str>,
     parts: Option<&BTreeSet<String>>,
-    scan: &OriginScan,
+    fact_counts: &BTreeMap<String, usize>,
+    evidence_parts: &BTreeMap<String, BTreeSet<Option<String>>>,
+    uncertain: &BTreeSet<String>,
     locations: &Map<String, Value>,
+    index: &mut LocationIndex,
     origins: &mut BTreeMap<(Option<String>, String), EvidenceSite>,
 ) -> bool {
     let Some(fid) = obj
@@ -155,7 +167,7 @@ fn add_origin_evidence(
     else {
         return false;
     };
-    if scan.fact_counts.get(fid) != Some(&1) {
+    if fact_counts.get(fid) != Some(&1) {
         return false;
     }
     let part = match obj.get("part") {
@@ -185,12 +197,7 @@ fn add_origin_evidence(
             ok = false;
             continue;
         };
-        if scan.uncertain.contains(ev_id)
-            || scan
-                .evidence_parts
-                .get(ev_id)
-                .is_none_or(|ps| ps.len() != 1)
-        {
+        if uncertain.contains(ev_id) || evidence_parts.get(ev_id).is_none_or(|ps| ps.len() != 1) {
             ok = false;
             continue;
         }
@@ -198,13 +205,14 @@ fn add_origin_evidence(
             ok = false;
             continue;
         };
+        let (loc_id, ref_id) = index.register_location(&path, line, end_line, col);
         origins.insert(
             (part.map(str::to_owned), ev_id.to_owned()),
             EvidenceSite {
+                loc_id,
+                ref_id,
                 path,
                 line,
-                end_line,
-                col,
                 role: None,
                 part: part.map(str::to_owned),
                 evidence_id: Some(ev_id.to_owned()),

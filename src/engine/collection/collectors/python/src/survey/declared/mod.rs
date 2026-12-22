@@ -78,8 +78,7 @@ pub(crate) fn records<'m>(
         binders,
         bound,
         project,
-        // Code reuses Base declarations. Plain tests must agree before marker analysis.
-        tests: pytest::ModuleTests::of(module, bound, pytest),
+        tests: pytest.and_then(|imports| pytest::ModuleTests::of(module, bound, imports)),
         code: pytest.map(|_| found::CodeBodies::default()),
         out: Vec::new(),
         fields: Vec::new(),
@@ -214,7 +213,10 @@ impl<'m> Writer<'m, '_> {
         let is_test = self
             .tests
             .as_ref()
-            .is_some_and(|tests| tests.function(node, None));
+            .is_some_and(|tests| tests.function(node, None))
+            || (self.code.is_none()
+                && node.name.as_str().starts_with("test_")
+                && crate::discover::is_test_source(&self.scan.module.rel));
         if !node.decorator_list.is_empty() && (self.code.is_none() || !is_test) {
             self.decorated(node, None);
             return;

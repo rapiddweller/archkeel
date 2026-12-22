@@ -13,7 +13,6 @@ from contextlib import ExitStack
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
-from unittest.mock import patch
 
 import pytest
 from corpus_support import commit_tree
@@ -21,14 +20,12 @@ from test_explorer_mcp_workflow import _make_live_repo, _ToolRegistry
 
 from archkeel.exchange import core_binary
 from archkeel.exchange.core_binding import ProjectRoot
-from archkeel.explorer.code import operations
 from archkeel.explorer.code.operations import open_code_tools
 from archkeel.explorer.mcp import server as explorer_mcp
 from archkeel.explorer.mcp import session as explorer_session
 from archkeel.explorer.publish import current_store as identity
 from archkeel.explorer.snapshot.core_explorer_identity import unpack_fingerprint
 from archkeel.explorer.snapshot.store import SnapshotIdentity
-from archkeel.explorer.source import call_paths
 
 
 def _fake_clock(
@@ -128,47 +125,6 @@ def test_call_burst_50_checks_each_mode_once(
         # proposals and overview never attach freshness_checked_at.
         assert "freshness_checked_at" not in tools["proposals"]()
         assert "freshness_checked_at" not in tools["overview"]()
-
-
-def test_live_queries_share_only_the_current_pair_inventory(
-    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    root = tmp_path / "repo"
-    _make_live_repo(root, violated=False)
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
-    monkeypatch.setenv("ARCHKEEL_ALLOW_BUILD", "0")
-    advance = _fake_clock(monkeypatch)
-    with (
-        ExitStack() as lease,
-        patch.object(operations, "inventory", wraps=operations.inventory) as reads,
-        patch.object(call_paths, "inventory", reads),
-    ):
-        code = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
-        first = code.code_search("value")
-        assert first["coverage"]["test_definitions"] == 0
-        assert "no_test_definitions_observed" in first["gaps"]
-        first["coverage"].clear()
-        first["gaps"].clear()
-        missing = code.call_paths("missing", first["snapshot"])
-        assert "missing_definition_evidence" in missing["gaps"]
-        assert "no_test_definitions_observed" in missing["gaps"]
-        assert missing["coverage"]["test_definitions"] == 0
-        advance(2.1)
-        again = code.check_index_coverage(paths=["src/app/a/__init__.py"])
-        assert again["snapshot"] == first["snapshot"]
-        assert again["freshness_checked_at"] != first["freshness_checked_at"]
-        assert again["coverage"]["test_definitions"] == 0
-        assert "no_test_definitions_observed" in again["gaps"]
-        assert "missing_definition_evidence" not in again["gaps"]
-        assert reads.call_count == 1
-
-        (root / "src/app/test_value.py").write_text("def test_value(): pass\n", encoding="utf-8")
-        advance(2.1)
-        changed = code.code_search("test_value")
-        assert changed["snapshot"] != first["snapshot"]
-        assert changed["coverage"]["test_definitions"] == 1
-        assert "no_test_definitions_observed" not in changed["gaps"]
-        assert reads.call_count == 2
 
 
 def test_edit_delete_contract_and_branch_counter_examples(

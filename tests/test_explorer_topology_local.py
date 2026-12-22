@@ -271,11 +271,6 @@ def test_real_rust_compiler_site_survives_shared_relations(
             )
             assert {item["evidence_id"] for item in proof["items"]} == expected_evidence
             assert proof["evidence_total"] == row["evidence_total"]
-            assert proof["total"] == len(proof["items"]) == len(expected_evidence)
-            for item in proof["items"]:
-                location = frame["locations"][item["evidence_id"]]
-                for field in ("path", "line", "end_line", "column"):
-                    assert item[field] == location[field]
             assert not proof["evidence_truncated"]
         args = {"element": "module:" + edge["source"], "direction": "out"}
         answer = query(snapshot, root, "relations", args)

@@ -8,6 +8,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
+use std::time::Duration;
 
 use archkeel_facts::identity::sha256_hex;
 use archkeel_store::{
@@ -52,22 +53,6 @@ fn plan_for(cache_root: &Path, repo_hash: &str, name: &str, max_cache: u64) -> S
         max_cache_bytes: max_cache,
         max_generation_bytes: max_cache,
     }
-}
-
-fn plan_on_another_lease(
-    first: &StorePlan,
-) -> Result<(StorePlan, String), Box<dyn std::error::Error>> {
-    // A lease protects a slot. Different file names can share it.
-    let slot = lease_path(&first.final_path)?;
-    let mut second = first.clone();
-    for index in 0..=u8::MAX {
-        let key = format!("b{index:063x}");
-        second.final_path.set_file_name(format!("{key}.sqlite3"));
-        if lease_path(&second.final_path)? != slot {
-            return Ok((second, key));
-        }
-    }
-    Err("could not find two distinct lease slots".into())
 }
 
 fn sample_meta<'a>(ev: &'a str, dec: Option<&'a str>, code: Option<&'a str>) -> SnapshotMeta<'a> {
@@ -325,6 +310,7 @@ fn eviction_skips_leased_store_and_evicts_oldest_unleased_store() {
     let repo_hash = "7".repeat(64);
     let ev = "8".repeat(64);
     let key_a = "a".repeat(64);
+    let key_b = "b".repeat(64);
     let key_c = "c".repeat(64);
 
     let plan_a = plan_for(
@@ -334,8 +320,16 @@ fn eviction_skips_leased_store_and_evicts_oldest_unleased_store() {
         16 << 20,
     );
     let receipt_a = write_empty_base(&plan_a, &ev, Some(&key_a)).expect("write store_a");
-    let (plan_b, key_b) = plan_on_another_lease(&plan_a).expect("independent lease for store_b");
+    thread::sleep(Duration::from_millis(20));
+
+    let plan_b = plan_for(
+        tmp.path(),
+        &repo_hash,
+        &format!("{key_b}.sqlite3"),
+        16 << 20,
+    );
     let receipt_b = write_empty_base(&plan_b, &ev, Some(&key_b)).expect("write store_b");
+    thread::sleep(Duration::from_millis(20));
 
     let _lease_a = acquire_shared_lease(&plan_a.final_path).expect("acquire lease");
 
@@ -450,6 +444,7 @@ fn eviction_budget_exhausted_does_not_delete_earlier_unleased_stores() {
     let repo_hash = "8".repeat(64);
     let ev = "0".repeat(64);
     let key_a = "a".repeat(64);
+    let key_b = "b".repeat(64);
     let key_c = "c".repeat(64);
 
     let plan_a = plan_for(
@@ -460,7 +455,10 @@ fn eviction_budget_exhausted_does_not_delete_earlier_unleased_stores() {
     );
     let receipt_a = write_empty_base(&plan_a, &ev, Some(&key_a)).expect("write unleased store_a");
 
-    let (plan_b, key_b) = plan_on_another_lease(&plan_a).expect("independent lease for store_b");
+    let plan_b = StorePlan {
+        final_path: tmp.path().join(&repo_hash).join(format!("{key_b}.sqlite3")),
+        ..plan_a.clone()
+    };
     let receipt_b = write_empty_base(&plan_b, &ev, Some(&key_b)).expect("write leased store_b");
     let _lease_b = acquire_shared_lease(&plan_b.final_path).expect("hold shared lease on store_b");
 

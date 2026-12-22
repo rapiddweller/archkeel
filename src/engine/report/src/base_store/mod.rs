@@ -481,6 +481,7 @@ mod tests {
 
     #[test]
     fn origin_sites_skip_empty_evidence_ids_and_resolve_valid_ones() {
+        let mut index = LocationIndex::new(BTreeMap::new());
         let locs: Map<String, Value> = serde_json::from_value(serde_json::json!({
             "EV1": { "path": "src/b.py", "line": 9, "end_line": 9, "column": 1 }
         }))
@@ -490,7 +491,7 @@ mod tests {
             "origin_facts": [{ "id": "F1", "evidence_ids": ["", "EV1"] }]
         }))
         .expect("row");
-        let (sites, incomplete) = resolve_origin_sites(&row, Vec::new(), &locs, None);
+        let (sites, incomplete) = resolve_origin_sites(&row, Vec::new(), &locs, None, &mut index);
         assert!(incomplete);
         assert_eq!(sites.len(), 1);
         assert_eq!(sites[0].evidence_id.as_deref(), Some("EV1"));
