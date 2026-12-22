@@ -118,13 +118,12 @@ def _inventory(root: Path) -> set[str]:
     return expected
 
 
-def _calls(root: Path, file: str, callee: str) -> set[str]:
+def _calls(root: Path, file: str, callee: str) -> set[tuple[str, int]]:
     return {
-        name
+        (name, expr.lineno)
         for name, fn in _tests(_defs(root, file), ".".join(Path(file).with_suffix("").parts))
-        if any(
-            isinstance(expr, ast.Call) and ast.unparse(expr.func) == callee for expr in ast.walk(fn)
-        )
+        for expr in ast.walk(fn)
+        if isinstance(expr, ast.Call) and ast.unparse(expr.func) == callee
     }
 
 
@@ -155,7 +154,9 @@ async def _trace(client: "Client", name: str) -> tuple[Row, Row, list[Row]]:
     return search, hit, rows
 
 
-def _routes(rows: list[Row], name: str, file: str, targets: tuple[str, ...]) -> set[str]:
+def _routes(
+    rows: list[Row], name: str, file: str, targets: tuple[str, ...]
+) -> set[tuple[str, int]]:
     matched = set()
     for row in rows:
         symbol = row["symbol"]
@@ -164,33 +165,30 @@ def _routes(rows: list[Row], name: str, file: str, targets: tuple[str, ...]) -> 
         if tuple(step["callee_name"] for step in row["calls"]) != targets + (name,):
             continue
         first = row["calls"][0]
+        call = first["locations"][0]
+        assert call["path"] == file and call["line"] > symbol["location"]["line"]
         if name in (_TLS, _ORIGIN):
             assert first["resolution"] == "source_candidate"
             assert first["binding"] == {
                 "kind": "analyzer",
                 "producer": "ty 650cd513d4cb3f50c2694b68a895e2a5e86854f1",
             }
-            call, declaration = first["locations"]
-            assert call["path"] == file and call["line"] > symbol["location"]["line"]
+            _, declaration = first["locations"]
             assert (declaration["path"], declaration["line"]) == (
                 ("httpx/_config.py", 23) if name == _TLS else ("httpx/_client.py", 546)
             )
-        matched.add(symbol["name"])
+        matched.add((symbol["name"], call["line"]))
     return matched
 
 
 async def _tls(client: "Client", root: Path, base: str) -> None:
     expected = _calls(root, "tests/test_config.py", "httpx.create_ssl_context")
-    assert len(expected) == 11
+    assert len({name for name, _ in expected}) == len(expected) == 11
     _, sites = await _pages(
         client, "code_search", text="create_ssl_context", scope="calls", file="tests/test_config.py"
     )
     assert len(sites) == len(expected)
-    assert {site["line"] for site in sites} == {
-        node.lineno
-        for node in ast.walk(ast.parse((root / "tests/test_config.py").read_bytes()))
-        if isinstance(node, ast.Call) and ast.unparse(node.func) == "httpx.create_ssl_context"
-    }
+    assert {site["line"] for site in sites} == {line for _, line in expected}
     _, _, rows = await _trace(client, _TLS)
     assert _routes(rows, _TLS, "tests/test_config.py", ()) == expected
     assert not any(row["symbol"]["name"].endswith(".test_limits_eq") for row in rows)
@@ -215,7 +213,7 @@ async def _tls(client: "Client", root: Path, base: str) -> None:
 
 async def _redirect(client: "Client", root: Path) -> None:
     expected = _calls(root, "tests/client/test_headers.py", "client._redirect_headers")
-    assert len(expected) == 5
+    assert len({name for name, _ in expected}) == len(expected) == 5
     _, _, rows = await _trace(client, _ORIGIN)
     assert _routes(rows, _ORIGIN, "tests/client/test_headers.py", (_REDIRECT,)) == expected
     assert not any(row["symbol"]["name"].endswith(".test_request_auto_headers") for row in rows)
@@ -231,14 +229,15 @@ async def _stream_diff(client: "Client", expected: set[str], **comparison: objec
     for side in ("before", "after"):
         selected = [row for row in rows if row["side"] == side]
         assert result[side]["affected_tests"] == len(selected) == len(expected)
-        assert _routes(selected, _STREAM, _RESPONSES, ()) == expected
+        assert {name for name, _ in _routes(selected, _STREAM, _RESPONSES, ())} == expected
 
 
 async def _stream(client: "Client", root: Path, head: str) -> None:
-    expected = _calls(root, _RESPONSES, "streaming_body")
+    calls = _calls(root, _RESPONSES, "streaming_body")
+    expected = {name for name, _ in calls}
     assert len(expected) == 9
     search, hit, rows = await _trace(client, _STREAM)
-    assert _routes(rows, _STREAM, _RESPONSES, ()) == expected
+    assert _routes(rows, _STREAM, _RESPONSES, ()) == calls
     assert {row["symbol"]["name"] for row in rows if row["symbol"]["is_test"]} == expected
 
     source = {"snapshot": search["snapshot"], "reference": hit["reference"]}
