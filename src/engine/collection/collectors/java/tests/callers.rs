@@ -51,3 +51,13 @@ fn a_broken_file_is_partial() {
     assert_eq!(found, [at(1, "run")]);
     assert!(partial);
 }
+
+#[test]
+fn the_line_is_the_line_of_the_name() {
+    let source = "class A { void run() {\n  builder\n    .a()\n    .wanted()\n    .b();\n  \
+                  x = new p.q\n    .wanted<\n      A>();\n  wanted\n    (1);\n} }\n";
+    assert_eq!(
+        written_callers(source, "wanted").unwrap(),
+        (vec![at(4, "run"), at(7, "run"), at(9, "run")], false)
+    );
+}

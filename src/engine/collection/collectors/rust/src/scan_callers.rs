@@ -5,7 +5,7 @@ use proc_macro2::{TokenStream, TokenTree};
 use syn::parse::Parser;
 use syn::punctuated::Punctuated;
 use syn::spanned::Spanned;
-use syn::token::Comma;
+use syn::token::{Comma, Paren};
 use syn::visit_mut::{self, VisitMut};
 use syn::{Block, Expr, ExprBlock, ExprCall, Macro, PathArguments, Stmt};
 
@@ -129,6 +129,10 @@ impl VisitMut for Expand<'_> {
         callee.path.leading_colon = None;
         for segment in &mut callee.path.segments {
             segment.arguments = PathArguments::None;
+        }
+        // The call reader takes the line of the `(`. A long turbofish puts it below the name.
+        if let Some(last) = callee.path.segments.last() {
+            call.paren_token = Paren(last.ident.span());
         }
     }
 

@@ -41,8 +41,9 @@ fn calls(tree: &Tree, source: &str, name: &str) -> Vec<(i64, String)> {
             "object_creation_expression" => node.child_by_field_name("type").and_then(type_name),
             _ => None,
         };
-        if callee.and_then(text) == Some(name) {
-            let line = node.start_position().row + 1;
+        if let Some(written) = callee.filter(|&callee| text(callee) == Some(name)) {
+            // A chain starts its call lines earlier than the name.
+            let line = written.start_position().row + 1;
             let owner = owners.last().map_or("<module>", |&(_, owner)| owner);
             found.push((i64::try_from(line).unwrap_or(i64::MAX), owner.to_owned()));
         }

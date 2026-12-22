@@ -38,14 +38,15 @@ pub(crate) fn written(path: &str, text: &str, name: &str) -> Result<Callers, Str
             Kind::TaggedTemplateExpression => Some(node.as_tagged_template_expression().tag),
             _ => None,
         };
-        let Some((named, bare)) = callee.and_then(callee_name) else {
+        let Some((written, named, bare)) = callee.and_then(callee_name) else {
             return;
         };
         // An imported name is never a property, so `list.other()` is not the renamed function.
         if named != name && !(bare && renamed.contains(&named)) {
             return;
         }
-        let start = get_token_pos_of_node(node, source, false);
+        // A chain starts its call lines earlier than the name.
+        let start = get_token_pos_of_node(written, source, false);
         match i64::try_from(get_ecma_line_of_position(&*source, start)) {
             Ok(line) => calls.push((line + 1, owner.to_owned())),
             Err(why) => failed = Some(why.to_string()),
@@ -70,9 +71,9 @@ fn parse(path: &str, text: &str) -> Result<P<SourceFile>, String> {
         .ok_or_else(|| "the TypeScript parser returned no tree".to_owned())
 }
 
-/// The last written name of a callee, `name`, `a.name`, `a?.name`, `(name)` or `name!`, and true
-/// when it has no receiver.
-fn callee_name<'a>(mut callee: P<Node>) -> Option<(&'a str, bool)> {
+/// The last written name of a callee, `name`, `a.name`, `a?.name`, `(name)` or `name!`: its node,
+/// its text, and true when it has no receiver.
+fn callee_name<'a>(mut callee: P<Node>) -> Option<(P<Node>, &'a str, bool)> {
     while matches!(
         callee.kind(),
         Kind::ParenthesizedExpression | Kind::NonNullExpression
@@ -80,9 +81,10 @@ fn callee_name<'a>(mut callee: P<Node>) -> Option<(&'a str, bool)> {
         callee = callee.expression()?;
     }
     if callee.kind() == Kind::PropertyAccessExpression {
-        return Some((written_name(callee.name()?)?, false));
+        let name = callee.name()?;
+        return Some((name, written_name(name)?, false));
     }
-    Some((written_name(callee)?, true))
+    Some((callee, written_name(callee)?, true))
 }
 
 /// `Node::text` panics on a node without a text, such as a computed name or a binding pattern.

@@ -80,3 +80,14 @@ fn a_qualified_path_does_not_use_the_name_of_a_use() {
     let (found, _) = written(text, "wanted").unwrap();
     assert_eq!(found, [(4, "run".to_owned())]);
 }
+
+#[test]
+fn the_line_is_the_line_of_the_name() {
+    let text = "fn run() {\n    builder\n        .a()\n        .wanted()\n        .b();\n    \
+                module::\n        wanted();\n    wanted::<\n        u8,\n    >();\n    \
+                assert!(x\n        .wanted());\n}\n";
+    let (found, _) = written(text, "wanted").unwrap();
+    let mut lines: Vec<_> = found.iter().map(|(line, _)| *line).collect();
+    lines.sort_unstable();
+    assert_eq!(lines, [4, 7, 8, 12]);
+}

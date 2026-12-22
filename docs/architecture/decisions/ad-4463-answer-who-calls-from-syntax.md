@@ -20,7 +20,9 @@ but it must first build a store. The written calls need only a parse of the sour
   Dart is named as unsupported.
 - The suffix file of [AD-738](ad-738-one-data-file-owns-the-source-suffixes-of-both-languages.md)
   selects the collector. It has new rows for Rust, Java and Kotlin.
-- The Shell passes the request to the core and passes the answer back.
+- The core lists every call, ordered by file and line. The Shell pages them as the other code
+  tools do, with `cursor`, `limit` and `next_cursor`. All pages come from one search.
+- The line of an item is the line of the called name, also in a chain over several lines.
 - The architect approved one export for each collector (`written_callers`) and one export
   of Publish (`who_calls`).
 - The architect approved the grants of the runner to the five collectors
@@ -47,8 +49,13 @@ but it must first build a store. The written calls need only a parse of the sour
   200,000 levels. A Rust expression with more than 100,000 operators can stop the process.
   The tool then fails; it gives no partial answer.
   To apply the bound, the runner needs a new grant on the source reader.
-- An answer holds at most 80 items and fits the MCP answer limit. To fit, it drops rows,
-  sets `truncated` and keeps `total`.
+- A page holds 80 items, or at most 100 with `limit`, and fits the MCP answer limit.
+  `total` counts all items. The other lists are capped: they set `truncated` and keep `total`.
+- The connection keeps one paged answer. A new request of another paged code tool ends the
+  pages of `who_calls`. The cursor is then refused, and the caller starts again.
+- The Kotlin grammar fails on a nested class whose constructor starts on the next line.
+  The file is then named in `unread_files`.
+- Rust calls inside derive attributes and `macro_rules!` bodies are not found.
 
 ### Other limits from the review
 
@@ -57,7 +64,8 @@ These come from code reading. No test in the repository verifies them.
 - A linked directory that points outside the root is not read and not named.
   `skipped` counts it as a file of its suffix, or of `(none)`, if it has no known language.
 - A sparse checkout can leave out a file whose parent folder exists. The tool drops it silently.
-- Collection has no total byte or hit bound. It stores every hit before it applies the limit.
+- Collection has no hit bound. The Shell takes at most 16 MiB from the core; a larger answer
+  fails.
 - The core sends no heartbeat. The silence timeout can stop a large run.
 - Long operator chains can be a risk for TypeScript too. A manual run with 200,000 `+`
   operators passed. Python refused the same file and named it as unread.

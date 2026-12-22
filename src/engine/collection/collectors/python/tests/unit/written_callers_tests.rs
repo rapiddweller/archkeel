@@ -27,3 +27,15 @@ fn a_byte_order_mark_is_no_syntax_error() {
 fn a_file_without_a_tree_is_an_error() {
     assert!(written("def (:\n", "wanted").is_err());
 }
+
+#[test]
+fn the_line_is_the_line_of_the_name() {
+    let text = "(builder\n    .a()\n    .wanted()\n    .b())\nx = builder.a(\n).wanted()\n\
+                wanted(\n)\n(y.\n    wanted)()\n";
+    let lines: Vec<_> = written(text, "wanted")
+        .unwrap()
+        .iter()
+        .map(|(line, _)| *line)
+        .collect();
+    assert_eq!(lines, [3, 6, 7, 10]);
+}

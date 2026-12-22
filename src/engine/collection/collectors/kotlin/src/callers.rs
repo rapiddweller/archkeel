@@ -41,9 +41,12 @@ pub fn written_callers(source: &str, name: &str) -> Result<Callers, String> {
                 owners.push((node.end_byte(), declared));
             }
         }
-        let callee = callee(node).and_then(last_name).and_then(text);
-        if callee.is_some_and(|callee| followed.contains(&callee)) {
-            let line = node.start_position().row + 1;
+        let written = callee(node)
+            .and_then(last_name)
+            .filter(|&written| text(written).is_some_and(|callee| followed.contains(&callee)));
+        if let Some(written) = written {
+            // A chain starts its call lines earlier than the name.
+            let line = written.start_position().row + 1;
             let owner = owners.last().map_or("<module>", |&(_, owner)| owner);
             found.push((i64::try_from(line).unwrap_or(i64::MAX), owner.to_owned()));
         }
@@ -64,10 +67,12 @@ fn callee(node: Node<'_>) -> Option<Node<'_>> {
 }
 
 /// The last name of `name`, `a.b.name`, `a?.name`, `name<T>` or a constructor type.
+/// The grammar reads `!name()` as a call of `!name`, so look through the operator.
 fn last_name(node: Node<'_>) -> Option<Node<'_>> {
     let mut cursor = node.walk();
     match node.kind() {
         "identifier" => Some(node),
+        "unary_expression" => node.child_by_field_name("argument").and_then(last_name),
         "navigation_expression" | "qualified_identifier" | "user_type" => node
             .named_children(&mut cursor)
             .filter(|child| child.kind() == "identifier")

@@ -22,12 +22,13 @@ use crate::repository_root::Root;
 const REQUEST_BYTES: u64 = 1 << 16;
 /// A larger source file is named as not read.
 const FILE_BYTES: u64 = 8 << 20;
-/// Row limits. The byte limit of the request can cut further.
-const ITEMS: usize = 80;
+/// Row limits of the lists beside the calls. The caller pages the calls.
 const OPEN_ROWS: usize = 10;
 const SUFFIX_ROWS: usize = 30;
 /// A longer text is no function name, and the answer repeats it.
 const NAME_BYTES: usize = 256;
+/// The fields beside the calls stay below this, so one MCP answer keeps room for calls.
+const FRAME_BYTES: usize = 8 << 10;
 const REASON_CHARS: usize = 120;
 /// AD-738: one data file owns the source suffixes.
 const SUFFIXES: &str = include_str!("../../../../../data/archkeel-source-suffixes.txt");
@@ -53,8 +54,6 @@ const NOT_FOLLOWED: [&str; 5] = [
 struct Request {
     root: String,
     name: String,
-    /// The answer limit of the caller.
-    answer_bytes: usize,
 }
 
 #[derive(Serialize)]
@@ -111,8 +110,9 @@ impl<T> Capped<T> {
 struct Answer {
     name: String,
     notice: &'static str,
-    #[serde(flatten)]
-    calls: Capped<Item>,
+    /// Every call: the number of `items`.
+    total: usize,
+    items: Vec<Item>,
     /// Files of each language that were searched.
     searched: BTreeMap<&'static str, usize>,
     /// Files of each language that has no caller search.
@@ -132,14 +132,14 @@ pub(crate) fn run() -> io::Result<()> {
         .take(REQUEST_BYTES)
         .read_to_end(&mut input)?;
     let request: Request = serde_json::from_slice(&input).map_err(io::Error::other)?;
-    let found = crate::run::isolated(|| answer(&request.root, request.name, request.answer_bytes))
+    let found = crate::run::isolated(|| answer(&request.root, request.name))
         .and_then(|found| found)
         .map_err(|why| io::Error::other(why.to_string()))?;
     serde_json::to_writer(io::stdout().lock(), &found)?;
     io::stdout().flush()
 }
 
-fn answer(root: &str, name: String, answer_bytes: usize) -> Result<Answer, Refusal> {
+fn answer(root: &str, name: String) -> Result<Answer, Refusal> {
     let part = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
     let bare = name.len() <= NAME_BYTES
         && name.chars().all(part)
@@ -225,7 +225,8 @@ fn answer(root: &str, name: String, answer_bytes: usize) -> Result<Answer, Refus
     let mut found = Answer {
         name,
         notice: NOTICE,
-        calls: Capped::of(calls, ITEMS),
+        total: calls.len(),
+        items: Vec::new(),
         searched,
         unsupported,
         skipped: Capped::of(skipped, SUFFIX_ROWS),
@@ -233,13 +234,13 @@ fn answer(root: &str, name: String, answer_bytes: usize) -> Result<Answer, Refus
         unread_files: Capped::of(unread, OPEN_ROWS),
         not_followed: NOT_FOLLOWED,
     };
-    // The calls go first: `total` keeps their number, and the other rows say what stays open.
-    while wire_bytes(&found) > answer_bytes
-        && (found.calls.drop_last()
-            || found.unread_files.drop_last()
+    while wire_bytes(&found) > FRAME_BYTES
+        && (found.unread_files.drop_last()
             || found.unread_macros_naming_it.drop_last()
             || found.skipped.drop_last())
     {}
+    // The order is stable: by file, then by line. So pages neither overlap nor skip.
+    found.items = calls;
     Ok(found)
 }
 

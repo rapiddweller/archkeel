@@ -2,9 +2,7 @@
 
 use std::path::Path;
 
-use super::{answer, ITEMS};
-
-const LIMIT: usize = 16_000;
+use super::answer;
 
 fn tree(files: &[(&str, &[u8])]) -> tempfile::TempDir {
     let folder = tempfile::tempdir().unwrap();
@@ -25,7 +23,7 @@ fn tree(files: &[(&str, &[u8])]) -> tempfile::TempDir {
 fn asked(folder: &Path, name: &str) -> serde_json::Value {
     // The core takes a canonical root only.
     let folder = folder.canonicalize().unwrap();
-    let found = answer(folder.to_str().unwrap(), name.to_owned(), LIMIT).unwrap();
+    let found = answer(folder.to_str().unwrap(), name.to_owned()).unwrap();
     serde_json::to_value(found).unwrap()
 }
 
@@ -79,7 +77,6 @@ fn every_language_answers_and_ignored_folders_are_not_read() {
         ]
     );
     assert_eq!(found["total"], 7);
-    assert_eq!(found["truncated"], false);
     assert_eq!(
         found["searched"],
         serde_json::json!(
@@ -130,13 +127,14 @@ fn zero_items_name_what_stays_open() {
 }
 
 #[test]
-fn a_large_answer_states_the_total_and_the_truncation() {
-    let text = "wanted()\n".repeat(ITEMS + 1);
-    let folder = tree(&[("a.py", text.as_bytes())]);
+fn every_call_is_listed_by_file_and_line() {
+    let text = "wanted()\n".repeat(200);
+    let folder = tree(&[("b.py", text.as_bytes()), ("a.py", text.as_bytes())]);
     let found = asked(folder.path(), "wanted");
-    assert_eq!(found["total"], ITEMS + 1);
-    assert_eq!(found["items"].as_array().unwrap().len(), ITEMS);
-    assert_eq!(found["truncated"], true);
+    assert_eq!(found["total"], 400);
+    let listed = places(&found);
+    assert_eq!(listed.len(), 400);
+    assert!(listed.windows(2).all(|pair| pair[0] < pair[1]));
 }
 
 #[test]
@@ -145,21 +143,27 @@ fn only_a_bare_name_is_a_request() {
     let root = folder.path().canonicalize().unwrap();
     let long = "a".repeat(300);
     for name in ["", "a.wanted", "a::wanted", "wanted()", "1x", &long] {
-        let refused = answer(root.to_str().unwrap(), name.to_owned(), LIMIT).err();
+        let refused = answer(root.to_str().unwrap(), name.to_owned()).err();
         assert!(refused.unwrap().to_string().contains("bare function name"));
     }
 }
 
 #[test]
-fn the_byte_limit_cuts_rows_and_keeps_the_total() {
-    // Each character of the path is longer for Python than in the file system.
-    let name = format!("{}.py", "é".repeat(100));
-    let text = "wanted()\n".repeat(ITEMS);
-    let folder = tree(&[(&name, text.as_bytes())]);
-    let found = asked(folder.path(), "wanted");
-    assert_eq!(found["total"], ITEMS);
-    assert_eq!(found["truncated"], true);
-    let shown = found["items"].as_array().unwrap().len();
+fn long_rows_beside_the_calls_are_cut_and_keep_their_total() {
     // Python writes six bytes for each `é`.
-    assert!(shown > 0 && shown * 600 < LIMIT, "{shown}");
+    let names: Vec<_> = (0..20)
+        .map(|at| format!("{}{at}.py", "é".repeat(120)))
+        .collect();
+    let mut files: Vec<(&str, &[u8])> = names
+        .iter()
+        .map(|name| (name.as_str(), b"def wanted(:\n".as_slice()))
+        .collect();
+    files.push(("a.py", b"wanted()\n"));
+    let folder = tree(&files);
+    let found = asked(folder.path(), "wanted");
+    assert_eq!(found["total"], 1);
+    assert_eq!(places(&found), [("a.py", 1)]);
+    assert_eq!(found["unread_files"]["total"], 20);
+    assert_eq!(found["unread_files"]["truncated"], true);
+    assert!(unread(&found).len() < 10);
 }

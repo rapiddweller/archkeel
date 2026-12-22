@@ -77,16 +77,20 @@ impl<'a> Visitor<'a> for Calls<'_> {
 
     fn visit_expr(&mut self, expr: &'a Expr) {
         if let Expr::Call(call) = expr {
-            let named = match &*call.func {
+            // Where the name starts: a chain starts its call lines earlier.
+            let written = match &*call.func {
                 Expr::Name(callee) => {
-                    let callee = callee.id.as_str();
-                    callee == self.name || self.aliases.iter().any(|other| other == callee)
+                    let named = callee.id.as_str();
+                    (named == self.name || self.aliases.iter().any(|other| other == named))
+                        .then(|| callee.start())
                 }
-                Expr::Attribute(callee) => callee.attr.as_str() == self.name,
-                _ => false,
+                Expr::Attribute(callee) => {
+                    (callee.attr.as_str() == self.name).then(|| callee.attr.start())
+                }
+                _ => None,
             };
-            if named {
-                let start = call.start().to_usize();
+            if let Some(start) = written {
+                let start = start.to_usize();
                 let line = self.breaks.partition_point(|at| *at < start) + 1;
                 let owner = self
                     .owner

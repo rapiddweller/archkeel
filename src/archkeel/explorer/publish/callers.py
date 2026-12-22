@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""Ask the Core for the written callers of one name. The Core decides the whole answer."""
+"""Ask the Core for the written callers of one name. The Core decides the rows and their order."""
 
 from __future__ import annotations
 
@@ -13,14 +13,13 @@ from ...exchange.core_binding import ProjectRoot
 from ...exchange.core_json import CoreError, as_object, unique_fields
 from ...exchange.native_scan import exchange
 
-_ANSWER_BYTES = 1 << 20
+# Every call of a common name, before the Explorer pages them.
+_OUTPUT_BYTES = 16 << 20
 
 
-def who_calls(
-    project: ProjectRoot, binary: Path, name: str, answer_bytes: int
-) -> dict[str, object]:
+def who_calls(project: ProjectRoot, binary: Path, name: str) -> dict[str, object]:
     """Run `archkeel-core who-calls`. It reads syntax only and publishes no store."""
-    request = {"root": str(project.path.resolve()), "name": name, "answer_bytes": answer_bytes}
+    request = {"root": str(project.path.resolve()), "name": name}
     errors: list[bytes] = []
     confirm(binary)
     stdout, code = exchange(
@@ -28,7 +27,7 @@ def who_calls(
         "who-calls",
         json.dumps(request).encode(),
         errors,
-        max_output_bytes=_ANSWER_BYTES,
+        max_output_bytes=_OUTPUT_BYTES,
     )
     if code != 0:
         why = b"".join(errors).decode(errors="replace").strip()[-2000:]

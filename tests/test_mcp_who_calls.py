@@ -32,15 +32,29 @@ def test_who_calls_answers_without_an_index(tmp_path: Path, release_core: Path) 
     asyncio.run(drive())
 
 
-def test_a_large_answer_fits_the_mcp_limit(tmp_path: Path, release_core: Path) -> None:
+def test_pages_list_every_call_once_within_the_mcp_limit(
+    tmp_path: Path, release_core: Path
+) -> None:
     root = tmp_path / "repo"
     python_project(root)
-    (root / f"src/app/{'é' * 100}.py").write_text("wanted()\n" * 90, encoding="utf-8")
+    name = f"src/app/{'é' * 100}.py"
+    (root / name).write_text("wanted()\n" * 90, encoding="utf-8")
 
     async def drive() -> None:
         async with client_for(root, tmp_path / "cache", "--code") as client:
-            found = (await client.call_tool("who_calls", {"name": "wanted"})).structured_content
-            assert len(json.dumps(found).encode()) <= ANSWER_BYTES
-            assert found["total"] == 90 and found["truncated"] is True and found["items"]
+            lines: list[int] = []
+            cursor = ""
+            while True:
+                reply = await client.call_tool("who_calls", {"name": "wanted", "cursor": cursor})
+                page = reply.structured_content
+                assert len(json.dumps(page).encode()) <= ANSWER_BYTES
+                assert page["total"] == 90 and page["returned"] == len(page["items"]) > 0
+                lines += [item["line"] for item in page["items"]]
+                cursor = page["next_cursor"]
+                if cursor is None:
+                    break
+                # The pages come from one search: a later edit does not move a row.
+                (root / name).write_text("wanted()\n", encoding="utf-8")
+            assert lines == list(range(1, 91))
 
     asyncio.run(drive())

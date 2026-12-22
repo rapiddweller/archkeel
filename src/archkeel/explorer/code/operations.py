@@ -90,18 +90,21 @@ class _CodeTools:
             self.who_calls,
         )
 
-    def who_calls(self, name: str) -> Row:
+    def who_calls(self, name: str, cursor: str = "", limit: int = 80) -> Row:
         """Who calls this function name? A fast syntax search without an index, in Python, Rust,
         TypeScript, JavaScript, Java and Kotlin.
 
         Give the bare name. Use it first for a caller question. Each item is a candidate that is
         not resolved: a same name elsewhere also matches. Zero items do not prove that no caller
         exists. Read notice, unsupported, skipped, unread_files and not_followed before you rely
-        on it.
+        on it. total counts all items: pass next_cursor to get the rest of this search.
         """
-        flag: Row = {"untrusted": True}
-        room = ANSWER_BYTES - len(json.dumps(flag))
-        return who_calls(self.index.project, self.index.binary, name, room) | flag
+        return self._page(
+            ("who_calls", name),
+            lambda: who_calls(self.index.project, self.index.binary, name),
+            cursor,
+            limit,
+        )
 
     def _page(
         self, args: tuple[object, ...], run: Callable[[], Row], cursor: str, limit: int

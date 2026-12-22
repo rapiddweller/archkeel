@@ -63,3 +63,12 @@ fn the_suffix_selects_jsx_and_a_broken_file_is_partial() {
     assert_eq!(found, [(1, "<module>".to_owned())]);
     assert!(partial);
 }
+
+#[test]
+fn the_line_is_the_line_of_the_name() {
+    let text = "builder\n  .a()\n  .wanted()\n  .b();\nnew ns\n  .wanted();\nns\n  \
+                .wanted`x`;\nx\n  ?.wanted!(1);\n(y\n  .wanted)(2);\n";
+    let (found, partial) = written("x.ts", text, "wanted").unwrap();
+    let lines: Vec<_> = found.iter().map(|(line, _)| *line).collect();
+    assert_eq!((lines, partial), (vec![3, 6, 8, 10, 12], false));
+}

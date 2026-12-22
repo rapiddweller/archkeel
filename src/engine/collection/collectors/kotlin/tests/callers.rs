@@ -56,3 +56,31 @@ fn a_broken_file_is_partial() {
     assert_eq!(found, [at(1, "run")]);
     assert!(partial);
 }
+
+#[test]
+fn the_line_is_the_line_of_the_name() {
+    let source = "fun run() {\n    builder\n        .a()\n        .wanted()\n        .b()\n    \
+                  x\n        ?.wanted<A, B>(1)\n    y\n        .z.wanted { it }\n    (a +\n        \
+                  b) wanted c\n}\n";
+    assert_eq!(
+        written_callers(source, "wanted").unwrap(),
+        (
+            vec![at(4, "run"), at(7, "run"), at(9, "run"), at(11, "run")],
+            false
+        )
+    );
+}
+
+#[test]
+fn a_unary_operator_hides_no_call() {
+    let source = "fun run() {\n    !wanted()\n    -wanted()\n    +wanted()\n    !wanted { }\n    return !wanted()\n    a ?: !wanted()\n    !!wanted()\n    !wanted<T>()\n    go(!wanted(), -wanted())\n    val x = !wanted()\n    x && !wanted()\n    !wanted().ok\n    !a.wanted()\n    !this.wanted()\n    !(wanted())\n}\n";
+    let (found, partial) = written_callers(source, "wanted").unwrap();
+    let lines: Vec<_> = found.iter().map(|(line, _)| *line).collect();
+    assert_eq!(
+        (lines, partial),
+        (
+            vec![2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 11, 12, 13, 14, 15, 16],
+            false
+        )
+    );
+}
