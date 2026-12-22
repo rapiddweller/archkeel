@@ -326,27 +326,26 @@ pub(crate) struct Catalog {
 impl Catalog {
     pub(crate) fn new() -> Self {
         let builtin = FixedRuntimeLoadRule::Standalone;
-        let window_support = Language::ALL.map(|language| {
-            (
-                language.as_str(),
-                RuleSupport::when(language.runtime_windows()),
-            )
-        });
+        let window_support: BTreeMap<_, _> = Language::all()
+            .map(|language| {
+                (
+                    language.as_str(),
+                    RuleSupport::when(language.runtime_windows()),
+                )
+            })
+            .collect();
         Self {
             version: 2,
-            languages: Language::ALL
-                .iter()
-                .map(|profile| profile.as_str())
-                .collect(),
+            languages: Language::all().map(|language| language.as_str()).collect(),
             statuses: RuleSupport::ALL,
-            contract_limits: Language::ALL
+            contract_limits: Language::all()
                 .map(|p| (p.as_str(), Capability::contract_limits(p)))
-                .into(),
+                .collect(),
             rules: rule_forms()
                 .map(|form| RuleEntry {
-                    status: Language::ALL
+                    status: Language::all()
                         .map(|p| (p.as_str(), Capability::rule_support(p, form.kind)))
-                        .into(),
+                        .collect(),
                     decides_doors: true,
                     window_kinds: rule_window_kinds(form.kind),
                     form,
@@ -357,7 +356,7 @@ impl Catalog {
                     id: builtin.id(),
                     kind: FixedRuntimeLoadRule::KIND,
                     need: "Reject a runtime loader with a proved fixed target.",
-                    status: window_support.into(),
+                    status: window_support.clone(),
                     decides_doors: true,
                     window_kinds: [WindowKind::RuntimeLoad],
                 },
@@ -365,7 +364,7 @@ impl Catalog {
                     id: builtin.windows_id(),
                     kind: FixedRuntimeLoadRule::WINDOWS_KIND,
                     need: "Require a complete inventory with no unapproved runtime window.",
-                    status: window_support.into(),
+                    status: window_support,
                     decides_doors: false,
                     window_kinds: [WindowKind::All],
                 },

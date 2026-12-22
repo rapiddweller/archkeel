@@ -17,12 +17,18 @@ needs its coverage, but a new scan must establish its own coverage.
   each producer. Keep the exhaustive Rust dispatch for different behavior.
   The typed syntax request supplies the extension to both Git selection and
   the shared inventory. The selected collector supplies its parser.
+- Discovery and the catalog read the same list of linked profiles.
+  Each profile maps to a language. Keep the enum and its methods explicit.
+  The Rust syntax inventory cannot see methods that a macro generates.
+  Protocol 15 still refuses saved Java and Kotlin replies.
 - FACTS describes possible evidence in `Language`. Core uses it for the rule
   catalog and admission. A linked scan must supply both import and gap
   sections to establish a direct inventory. An empty section and a missing
   section have different meanings. Model derives relations. A joined profile
   needs coverage from every part. Eval owns the rule scope and the verdict.
   Core uses the same scope test at admission.
+- Core selects file size limits in one place. The collection key must
+  cover the same inputs that the scan measures.
 - Report indexes relation evidence by file, line, end line and column.
   The first call on a line could change a second call's location.
   Each store keeps its own local numbers. Symbols and review links

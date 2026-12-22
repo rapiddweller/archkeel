@@ -153,18 +153,6 @@ impl Profile {
         }
     }
 
-    /// The source language of the registered collector.
-    pub fn language(self) -> Language {
-        match self {
-            Self::Python => Language::Python,
-            Self::Dart => Language::Dart,
-            Self::TypeScript => Language::TypeScript,
-            Self::Rust => Language::Rust,
-            Self::Java => Language::Java,
-            Self::Kotlin => Language::Kotlin,
-        }
-    }
-
     /// The language name that a UML target entity gives for a fact of this profile (AD-494).
     pub fn language_name(self) -> &'static str {
         self.language().as_str()

@@ -68,8 +68,10 @@ If the class is missing, follow these checkpoints in order.
 - Add the [language](../src/engine/facts/src/language.rs),
   [profile](../src/engine/facts/src/envelope_vocab.rs),
   [resolver](../src/engine/facts/src/request.rs) and
-  [capabilities](../src/engine/facts/src/profile_traits.rs). Check protocol and
-  schema compatibility. Distinguish an absent stream from a complete empty one.
+  [capabilities](../src/engine/facts/src/profile_traits.rs). Map the profile to
+  its language. The profile vocabulary supplies the discovery list and the
+  catalog order. Check protocol and schema compatibility. Distinguish an
+  absent stream from a complete empty one.
 - Link the crate in [Runner](../src/engine/collection/runner/Cargo.toml).
   Wire explicit roots, settings, [detection](../src/engine/collection/runner/src/project_detect.rs)
   where supported, and [production](../src/engine/collection/runner/src/producers/mod.rs).

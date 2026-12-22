@@ -4843,6 +4843,9 @@
       "values": ["Python", "Dart", "TypeScript", "Rust", "Java", "Kotlin"],
       "methods": [
         {
+          "name": "all"
+        },
+        {
           "name": "as_str"
         },
         {

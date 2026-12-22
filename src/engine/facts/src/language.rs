@@ -4,6 +4,8 @@
 
 //! The language key of a scan.
 
+use crate::envelope_vocab::Profile;
+
 /// Import evidence a linked producer can supply. Each run must still prove its scope.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ImportEvidence {
@@ -36,16 +38,25 @@ pub enum Language {
     Kotlin,
 }
 
+impl Profile {
+    /// The source language of the registered collector.
+    pub fn language(self) -> Language {
+        match self {
+            Self::Python => Language::Python,
+            Self::Dart => Language::Dart,
+            Self::TypeScript => Language::TypeScript,
+            Self::Rust => Language::Rust,
+            Self::Java => Language::Java,
+            Self::Kotlin => Language::Kotlin,
+        }
+    }
+}
+
 impl Language {
-    /// The languages in catalogue order.
-    pub const ALL: [Self; 6] = [
-        Self::Python,
-        Self::Dart,
-        Self::TypeScript,
-        Self::Rust,
-        Self::Java,
-        Self::Kotlin,
-    ];
+    /// The linked languages, in profile registration order.
+    pub fn all() -> impl Iterator<Item = Self> {
+        Profile::ALL.iter().map(|profile| profile.language())
+    }
 
     /// The kind of import inventory the producer can supply.
     pub fn imports(self) -> ImportEvidence {
