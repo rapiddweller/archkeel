@@ -10,6 +10,7 @@ use crate::survey::value::assignment_parts;
 use archkeel_facts::{ImportFact, Record};
 use ruff_python_ast::visitor::{self, Visitor};
 use ruff_python_ast::{Arguments, Expr, Stmt};
+use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 
 #[derive(Default)]
@@ -31,21 +32,30 @@ pub(super) struct Receivers {
 #[derive(Default)]
 struct Projection {
     aliases: HashSet<String>,
-    origins: HashSet<String>,
+    projected: HashSet<String>,
+    origins: OnceCell<HashSet<String>>,
 }
 
 impl Projection {
     fn add(&mut self, inputs: &Inputs) {
         self.aliases.extend(inputs.names.iter().cloned());
-        self.origins.extend(inputs.projected.iter().cloned());
+        self.projected.extend(inputs.projected.iter().cloned());
     }
 
-    fn resolve(&mut self, sources: &HashMap<String, Inputs>) {
-        follow_names(sources, &mut self.aliases, |inputs| {
-            self.origins.extend(inputs.projected.iter().cloned());
-        });
-        expand(sources, &mut self.origins);
-        self.aliases.clear();
+    // Most string arguments never name a member read. The survey finishes
+    // collecting aliases before the first member lookup.
+    fn contains(&self, class: &str, sources: &HashMap<String, Inputs>) -> bool {
+        self.origins
+            .get_or_init(|| {
+                let mut origins = self.projected.clone();
+                let mut aliases = self.aliases.clone();
+                follow_names(sources, &mut aliases, |inputs| {
+                    origins.extend(inputs.projected.iter().cloned());
+                });
+                expand(sources, &mut origins);
+                origins
+            })
+            .contains(class)
     }
 }
 
@@ -198,11 +208,11 @@ impl Receivers {
     }
 
     pub(super) fn projected_write(&self, class: &str, member: &str) -> bool {
-        self.computed_writes.origins.contains(class)
+        self.computed_writes.contains(class, &self.sources)
             || self
                 .named_writes
                 .get(member)
-                .is_some_and(|p| p.origins.contains(class))
+                .is_some_and(|p| p.contains(class, &self.sources))
     }
 
     fn subscription_key(&mut self, expr: &Expr, binders: &Binders, application: Option<&str>) {
@@ -336,11 +346,6 @@ impl Receivers {
         expand(&self.sources, &mut self.library_values);
         expand(&self.sources, &mut self.pending_keys);
         self.escaped.names.extend(self.returned.names.drain());
-        self.computed_writes.resolve(&self.sources);
-        for projection in self.named_writes.values_mut() {
-            projection.resolve(&self.sources);
-        }
-        self.sources.clear();
     }
 
     pub(super) fn contains(&self, name: &str) -> bool {
