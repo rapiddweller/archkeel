@@ -4,12 +4,15 @@
 
 //! Source evidence for a direct stdlib process launch.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-use archkeel_facts::envelope::Target;
-use archkeel_facts::ids::EvidenceId;
+use archkeel_facts::envelope::{ProcessLaunch, Target};
+use archkeel_facts::ids::{EvidenceId, FactId};
 use archkeel_facts::{ImportFact, Record};
 use ruff_python_ast::{Expr, ExprCall};
+
+use super::super::found::Source;
+use super::super::reader::Reader;
 
 pub(super) fn remember(
     runs: &mut HashMap<String, HashMap<String, EvidenceId>>,
@@ -34,7 +37,27 @@ pub(super) fn remember(
     }
 }
 
-pub(super) fn absolute_program(call: &ExprCall) -> Option<String> {
+pub(super) fn observe(
+    reader: &mut Reader<'_, '_>,
+    call: &ExprCall,
+    runs: &HashMap<String, EvidenceId>,
+    source: Option<&Source<'_>>,
+    hidden: &HashSet<String>,
+) -> Option<ProcessLaunch> {
+    let name = call.func.as_name_expr()?.id.as_str();
+    if hidden.contains(name) {
+        return None;
+    }
+    let import = runs.get(name)?;
+    Some(ProcessLaunch {
+        source: source.map(|s| FactId::new(s.id.as_str())),
+        call: EvidenceId::new(reader.evidence(call)),
+        import: import.clone(),
+        executable: absolute_program(call),
+    })
+}
+
+fn absolute_program(call: &ExprCall) -> Option<String> {
     let ([Expr::List(argv)], []) = (
         call.arguments.args.as_ref(),
         call.arguments.keywords.as_ref(),

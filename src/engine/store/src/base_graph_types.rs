@@ -72,7 +72,7 @@ pub struct SourceFileRow {
 pub struct LocationRow {
     /// Surrogate primary key referenced by `element.source_loc_id`, `relation.loc_id`, and `relation_evidence.loc_id`.
     pub loc_id: i64,
-    /// Deterministic `sha256_hex(json([path, line]))` reference identifier.
+    /// Stable reference to a line, an exact span or a window evidence ID.
     pub ref_id: String,
     /// Foreign key into `source_file.file_id`.
     pub file_id: i64,

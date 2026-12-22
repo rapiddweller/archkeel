@@ -10,6 +10,7 @@ import json
 import sqlite3
 from collections.abc import Callable
 from contextlib import ExitStack
+from copy import deepcopy
 from enum import StrEnum
 from pathlib import Path
 from threading import Lock
@@ -71,6 +72,7 @@ class _CodeTools:
         self._args: tuple[object, ...] = ()
         self._result: Row = {}
         self._items: list[Row] = []
+        self._inventory: tuple[tuple[Path, Path], Row, frozenset[str]] | None = None
 
     def operations(self) -> tuple[Callable[..., Row], ...]:
         """Only these operations are available on a live connection."""
@@ -147,32 +149,20 @@ class _CodeTools:
 
         Use empty text and a file for an outline in line order. A matching call
         expression alone does not establish a target. Check resolution and reason.
+        After an edit, check freshness_checked_at. Live queries can reuse an
+        input check for two seconds. Start a new search after that interval.
         """
         scope = SearchScope(scope)
 
-        def search() -> Row:
-            base_path, code_path, checked_at = self.index.current(include_checked_at=True)
-            checked = {"freshness_checked_at": checked_at} if checked_at is not None else {}
-            with open_code_store(base_path, code_path) as db:
-                result = (
-                    read_calls(db, CallQuery(text, file or None))
-                    if scope == SearchScope.CALLS
-                    else read_definitions(
-                        db,
-                        DefinitionQuery(text, file or None, tests_only=scope == SearchScope.TESTS),
-                    )
-                )
-                gaps: set[str] = set()
-                coverage = inventory(db, gaps)
-                return {
-                    "snapshot": self.index.handle(base_path, code_path),
-                    **checked,
-                    **result,
-                    "coverage": coverage,
-                    "gaps": sorted(gaps),
-                }
+        def search(db: sqlite3.Connection) -> Row:
+            if scope == SearchScope.CALLS:
+                return {**read_calls(db, CallQuery(text, file or None))}
+            request = DefinitionQuery(text, file or None, tests_only=scope == SearchScope.TESTS)
+            return {**read_definitions(db, request)}
 
-        return self._page(("code_search", text, file, scope), search, cursor, limit)
+        return self._page(
+            ("code_search", text, file, scope), lambda: self._live(search), cursor, limit
+        )
 
     def code_source(
         self, snapshot: str, reference: str, limit: int = 20, start: int | None = None
@@ -206,6 +196,7 @@ class _CodeTools:
     ) -> Row:
         """List direct call sites and one shortest path per indirect caller or callee.
 
+        For missing_caller, use code_search with scope="calls" to see written sites.
         Check the resolution, binding and gaps. A source candidate is not a runtime proof.
         """
 
@@ -220,7 +211,13 @@ class _CodeTools:
                 return {
                     "snapshot": snapshot,
                     **checked,
-                    **paths(db, symbol=symbol, inbound=direction == _INBOUND, depth=depth),
+                    **paths(
+                        db,
+                        symbol=symbol,
+                        inbound=direction == _INBOUND,
+                        depth=depth,
+                        summary=self._summary(db, (base_path, code_path)),
+                    ),
                 }
 
         return self._page(("call_paths", symbol, snapshot, direction, depth), trace, cursor, limit)
@@ -252,19 +249,28 @@ class _CodeTools:
             limit,
         )
 
+    def _summary(
+        self, db: sqlite3.Connection, pair: tuple[Path, Path]
+    ) -> tuple[Row, frozenset[str]]:
+        if self._inventory is None or self._inventory[0] != pair:
+            gaps: set[str] = set()
+            coverage = inventory(db, gaps)
+            self._inventory = pair, coverage, frozenset(gaps)
+        _, coverage, observed = self._inventory
+        return deepcopy(coverage), observed
+
     def _live(self, operation: Callable[[sqlite3.Connection], Row]) -> Row:
         base_path, code_path, checked_at = self.index.current(include_checked_at=True)
         checked = {"freshness_checked_at": checked_at} if checked_at is not None else {}
         with open_code_store(base_path, code_path) as db:
             result = operation(db)
-            gaps: set[str] = set()
-            coverage = inventory(db, gaps)
+            coverage, gaps = self._summary(db, (base_path, code_path))
             return {
                 "snapshot": self.index.handle(base_path, code_path),
                 **checked,
+                **result,
                 "coverage": coverage,
                 "gaps": sorted(gaps),
-                **result,
             }
 
     def check_index_coverage(

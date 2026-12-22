@@ -178,8 +178,7 @@ pub(crate) fn build_relation_with_evidence(
     part_ids: Option<&BTreeSet<String>>,
     index: &mut LocationIndex,
 ) -> Result<(RelationRow, Vec<RelationEvidenceRow>), String> {
-    let (refs, incomplete) = build_evidence_sites(row, part.as_deref(), locations, part_ids, index);
-    let primary_loc_id = refs.first().map(|r| r.loc_id);
+    let (refs, incomplete) = build_evidence_sites(row, part.as_deref(), locations, part_ids);
     let strip_source_file = can_reconstruct_source_file(
         row,
         relation_kind,
@@ -188,18 +187,20 @@ pub(crate) fn build_relation_with_evidence(
         ctx,
     );
     let ev_count = i64::try_from(refs.len()).unwrap_or(i64::MAX);
-    let evidence_rows: Vec<RelationEvidenceRow> = refs
-        .into_iter()
-        .enumerate()
-        .map(|(seq, r)| RelationEvidenceRow {
+    let mut primary_loc_id = None;
+    let mut evidence_rows = Vec::with_capacity(refs.len());
+    for (seq, r) in refs.into_iter().enumerate() {
+        let loc_id = index.register_site(&r.path, r.line, r.end_line, r.col)?;
+        primary_loc_id.get_or_insert(loc_id);
+        evidence_rows.push(RelationEvidenceRow {
             relation_id: key.clone(),
             seq: i64::try_from(seq).unwrap_or(i64::MAX),
-            loc_id: r.loc_id,
+            loc_id,
             role: r.role,
             part: r.part,
             evidence_id: r.evidence_id,
-        })
-        .collect();
+        });
+    }
 
     let (source_name, target_name) = resolve_display_names(
         has_domain,

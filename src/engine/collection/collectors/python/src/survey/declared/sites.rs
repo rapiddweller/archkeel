@@ -13,7 +13,7 @@
 use std::collections::{HashMap, HashSet};
 
 use archkeel_facts::data::{CallData, ReferenceData};
-use archkeel_facts::envelope::{DirectCall, ProcessLaunch};
+use archkeel_facts::envelope::DirectCall;
 use archkeel_facts::{
     ids::{FactId, ModuleName},
     nested::Construction,
@@ -68,6 +68,7 @@ pub(crate) fn site_records(
     };
     let mut sites = Sites::default();
     let stable = stable_namespace && !binders.accesses_namespace;
+    let launches = context.process_runs.get(&module.name).filter(|_| stable);
     // At module scope keep local members and uncertain accesses through module bindings. The inventory counts
     // other top-level calls. A module has no enclosing function or hidden module imports.
     let writers = context.writes.writer_aliases.get(&module.name);
@@ -106,27 +107,31 @@ pub(crate) fn site_records(
             .map(|s| scope::stored(s.node, &reader, &params))
             .unwrap_or_default();
         for (call, dead) in &uses.calls {
-            sites
-                .launches
-                .extend(observe_launch(&reading, &mut reader, (call, *dead), stable));
-            let target = match &*call.func {
-                Expr::Attribute(attr) if !dead => {
-                    match reading.resolve_member(attr, stable, Access::Call) {
-                        Ok(ResolvedAttr::Local(target)) => Some(Ok(target)),
-                        Err(why) if reading.keeps_unknown(attr, &bound) => Some(Err(why)),
-                        _ => continue,
-                    }
-                }
-                _ if source.is_none() || reading.non_local_call(call, *dead, binders) => continue,
-                _ => None,
+            if let Some(runs) = launches.filter(|_| !dead) {
+                sites.launches.extend(process_launch::observe(
+                    &mut reader,
+                    call,
+                    runs,
+                    source,
+                    &hidden,
+                ));
+            }
+            let Some(target) = reading.callee((call, *dead), binders, &bound, stable) else {
+                continue;
             };
+            // Only the Code index consumes non-local calls in function bodies.
+            let sink = match (&target, code.as_deref_mut()) {
+                (Callee::NonLocal, Some(extra)) => &mut extra.sites,
+                (Callee::NonLocal, None) => continue,
+                _ => &mut sites,
+            };
+            let direct = stable && !dead && matches!(target, Callee::Expression);
             let record = call_record(&mut reader, &reading, (call, *dead), &stored, target);
-            if let (false, true, Expr::Name(name)) = (*dead, stable, call.func.as_ref()) {
-                sites
-                    .direct
+            if let (true, Expr::Name(name)) = (direct, call.func.as_ref()) {
+                sink.direct
                     .extend(reading.direct_call(name.id.as_str(), record.fact_id()));
             }
-            sites.record_call(&module.rel, call, record, *dead);
+            sink.record_call(&module.rel, call, record, *dead);
         }
         if source.is_some() {
             for (name, _) in uses.names.iter().filter(|(_, dead)| !dead) {
@@ -216,15 +221,35 @@ struct Reading<'a> {
 }
 
 impl Reading<'_> {
-    fn non_local_call(&self, call: &ExprCall, dead: bool, binders: &Binders) -> bool {
-        let Some(name) = call.func.as_name_expr() else {
-            return false;
-        };
-        let id = name.id.as_str();
-        !dead
-            && !self.hidden.contains(id)
-            && self.lookup(id, self.hidden).is_none()
-            && self.context.non_local_name(self.module, id, binders)
+    fn callee(
+        &self,
+        (call, dead): (&ExprCall, bool),
+        binders: &Binders,
+        bound: &Bound,
+        stable: bool,
+    ) -> Option<Callee> {
+        match &*call.func {
+            Expr::Attribute(attr) if !dead => match self.resolve_member(attr, stable, Access::Call)
+            {
+                Ok(ResolvedAttr::Local(target)) => Some(Callee::Member(target)),
+                Ok(ResolvedAttr::NonLocal(_)) => self.source.map(|_| Callee::NonLocal),
+                Err(why) if self.keeps_unknown(attr, bound) => Some(Callee::Unknown(why)),
+                Err(_) => None,
+            },
+            _ if self.source.is_none() => None,
+            Expr::Name(name) if !dead => {
+                let id = name.id.as_str();
+                if !self.hidden.contains(id)
+                    && self.lookup(id, self.hidden).is_none()
+                    && self.context.non_local_name(self.module, id, binders)
+                {
+                    Some(Callee::NonLocal)
+                } else {
+                    Some(Callee::Expression)
+                }
+            }
+            _ => Some(Callee::Expression),
+        }
     }
 
     fn keeps_unknown(&self, attr: &ExprAttribute, bound: &Bound) -> bool {
@@ -307,34 +332,23 @@ impl Reading<'_> {
     }
 }
 
+enum Callee {
+    Expression,
+    Member(String),
+    Unknown(&'static str),
+    NonLocal,
+}
+
 fn call_record(
     reader: &mut Reader<'_, '_>,
     reading: &Reading<'_>,
     (call, dead): (&ExprCall, bool),
     stored: &HashMap<ruff_text_size::TextSize, Stored<'_>>,
-    local: Option<Result<String, &'static str>>,
+    callee: Callee,
 ) -> Record<CallFact> {
     let expression = reader.call_expression(call);
-    // A call that Python never runs is no met edge (AD-520).
-    let (targets, attr_target, callee_reason) = match (local, &*call.func) {
-        (Some(Ok(target)), _) => (
-            vec![target],
-            false,
-            Some("member call with a deterministic receiver type or binding"),
-        ),
-        (Some(Err(why)), _) => (Vec::new(), false, Some(why)),
-        (None, Expr::Name(name)) if !dead => {
-            let found = reading
-                .lookup(name.id.as_str(), reading.hidden)
-                .filter(|(_, sym)| sym.class || sym.function);
-            let is_class = found.as_ref().is_some_and(|(_, sym)| sym.class);
-            let names: Vec<String> = found.into_iter().map(|(target, _)| target).collect();
-            (names, is_class, None)
-        }
-        _ => (Vec::new(), false, None),
-    };
-    let local_function = match &*call.func {
-        Expr::Name(name) if !dead => {
+    let local_function = match (&callee, &*call.func) {
+        (Callee::Expression, Expr::Name(name)) if !dead => {
             let unhidden = HashSet::new();
             reading
                 .context
@@ -345,6 +359,25 @@ fn call_record(
                     .is_some_and(|s| scope::direct_local_function(s.node, name.id.as_str()))
         }
         _ => false,
+    };
+    // A call that Python never runs is no met edge (AD-520).
+    let (targets, attr_target, callee_reason) = match (callee, &*call.func) {
+        (Callee::Member(target), _) => (
+            vec![target],
+            false,
+            Some("member call with a deterministic receiver type or binding"),
+        ),
+        (Callee::Unknown(why), _) => (Vec::new(), false, Some(why)),
+        (Callee::NonLocal, _) => (Vec::new(), false, Some("no verified local target")),
+        (Callee::Expression, Expr::Name(name)) if !dead => {
+            let found = reading
+                .lookup(name.id.as_str(), reading.hidden)
+                .filter(|(_, sym)| sym.class || sym.function);
+            let is_class = found.as_ref().is_some_and(|(_, sym)| sym.class);
+            let names: Vec<String> = found.into_iter().map(|(target, _)| target).collect();
+            (names, is_class, None)
+        }
+        _ => (Vec::new(), false, None),
     };
     let status = if local_function {
         Status::Decided
@@ -461,38 +494,4 @@ fn annotations(
         found.push(site(reader, reading, name, context, target));
     }
     found
-}
-
-fn observe_launch(
-    reading: &Reading<'_>,
-    reader: &mut Reader<'_, '_>,
-    (call, dead): (&ExprCall, bool),
-    stable: bool,
-) -> Option<ProcessLaunch> {
-    if dead || !stable {
-        return None;
-    }
-    let Expr::Name(name) = &*call.func else {
-        return None;
-    };
-    let name = name.id.as_str();
-    if reading.hidden.contains(name) {
-        return None;
-    }
-    let import = reading
-        .context
-        .process_runs
-        .get(reading.module)?
-        .get(name)?;
-    Some(ProcessLaunch {
-        source: match reading.definition() {
-            Nullable::Value(id) => Some(id),
-            Nullable::Null | Nullable::Absent => None,
-        },
-        call: archkeel_facts::ids::EvidenceId::new(
-            reader.module.evidence(reader.evidence_map, call),
-        ),
-        import: import.clone(),
-        executable: process_launch::absolute_program(call),
-    })
 }

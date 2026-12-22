@@ -604,7 +604,10 @@ Target and pinned sessions do not expose these tools.
 1. Call `code_search(text="calculate")`. Keep the snapshot and definition ID.
 2. Call `call_paths(symbol=id, snapshot=snapshot, direction="in")` for callers.
    Use `direction="out"` for callees. A row with `symbol.is_test=true` identifies
-   a test. Each direct call gets a row, including a recursive call.
+   a test. Each linked direct call gets a row, including a recursive call.
+   If `gaps` contains `missing_caller`, search for the written name with
+   `code_search(text="name", scope="calls")`. A site can name the target
+   even when the collector cannot identify the enclosing function.
    For indirect calls, read one shortest path per definition. Check the
    resolution of each step. A source candidate does not prove a runtime call.
 3. Call `code_source(snapshot=snapshot, reference=reference)` for a checked
@@ -623,9 +626,17 @@ Use `code_search(text="", file="src/app.py")` for a file outline in line order.
 Use `scope="tests"` to search only test definitions, including supported
 pytest markers and methods of plain `Test*` classes. This counts definitions.
 Parameter sets and runtime registration can change the number of test cases.
-Use `scope="calls"` to inspect written expressions, their locations and
-unresolved reasons. A text match does not prove a call target. Use the
-`caller` definition ID with `call_paths` to trace the enclosing code.
+Use `scope="calls"` to inspect indexed expressions, their locations and
+unresolved reasons. Python keeps non-local calls in function bodies for
+this search. A `source_candidate` can help navigation. It cannot prove
+the runtime target or an architecture decision. Use the `caller` definition
+ID with `call_paths` when available. If a definition or caller is missing,
+check file coverage and use `search_code` to inspect the source.
+Call rows include `column` and `end_line` when the collector supplies
+them. Two calls on one line can have different source references. Use
+the site ID to distinguish calls that start at the same position.
+See [AD-4462](architecture/decisions/ad-4462-reuse-code-evidence-within-one-snapshot.md)
+for the evidence that Base and Code can share.
 Use `code_source` with `start` and `limit` to read another range in the same file.
 For a comparison, check `code_source_available` first. Only the live side
 can supply excerpts. Temporary comparison sources expire after the scan.
@@ -729,6 +740,10 @@ limit, it only sets the search order. Each path still needs source evidence.
 Use `--code` to start only the code tools and `session_info`. The server
 then scans on the first query. It does not open a verification snapshot or
 offer contract edits. A full source query still has the Core work limits.
+
+Live code queries can reuse an input check for two seconds. After an edit,
+check `freshness_checked_at`. If it precedes the edit, wait for this interval
+and start a new search. A changed snapshot ID alone can refer to an earlier edit.
 
 For `dependency`, use `--root /abs/path/to/consumer --code --dependency-root
 /abs/path/to/producer`. This scans the consumer sources and tests with each
