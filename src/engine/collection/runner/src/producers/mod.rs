@@ -145,17 +145,41 @@ pub(crate) struct Plan {
     excluded: Vec<String>,
     listing: Option<String>,
     compiler: Option<rust::Planning>,
+    java_part: Option<Box<Reply>>,
 }
 
 impl Plan {
     pub(crate) fn new(config: &Config) -> Self {
         Self {
             compiler: (config.profile == Profile::Rust).then(rust::Planning::new),
+            java_part: None,
             manifest: None,
             listing: None,
             excluded: Vec::new(),
         }
     }
+    pub(crate) fn shares_declarations(request: &Request) -> bool {
+        matches!(request.resolver, Resolver::Java(_))
+    }
+
+    pub(crate) fn prepare_shared_inputs(parts: Vec<(&Request, &mut Self)>) -> Result<(), String> {
+        let requests = parts
+            .iter()
+            .map(|(request, plan)| {
+                request.validate()?;
+                Ok(((*request).clone(), plan.excluded.as_slice()))
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        let replies = java::collect_parts(requests).map_err(|why| why.to_string())?;
+        if replies.len() != parts.len() {
+            return Err("incomplete Java part inventory".to_owned());
+        }
+        for ((_, plan), reply) in parts.into_iter().zip(replies) {
+            plan.java_part = Some(Box::new(reply));
+        }
+        Ok(())
+    }
+
     pub(crate) fn keep_listing(&mut self, listing: String) {
         self.listing = Some(listing)
     }
@@ -209,7 +233,10 @@ impl Plan {
                 self.listing,
                 files.manifest.is_some(),
             )),
-            Profile::Java => Ready::Java(files),
+            Profile::Java => Ready::Java(match self.java_part {
+                Some(reply) => java::Inputs::Joint(reply),
+                None => java::Inputs::Single(files),
+            }),
             Profile::Kotlin => Ready::Kotlin(files),
         })
     }
@@ -219,7 +246,7 @@ pub(crate) enum Ready {
     Dart,
     Rust(Box<<Rust as Producer>::Prepared>),
     TypeScript(<TypeScript as Producer>::Prepared),
-    Java(Files),
+    Java(<Java as Producer>::Prepared),
     Kotlin(Files),
 }
 impl Ready {
@@ -230,7 +257,7 @@ impl Ready {
             Profile::Dart => Self::Dart,
             Profile::Rust => Self::Rust(Box::new(<Rust as Producer>::Prepared::for_test(request))),
             Profile::TypeScript => Self::TypeScript(Default::default()),
-            Profile::Java => Self::Java(Default::default()),
+            Profile::Java => Self::Java(java::Inputs::Single(Default::default())),
             Profile::Kotlin => Self::Kotlin(Default::default()),
         }
     }

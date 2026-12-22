@@ -61,6 +61,13 @@ directives. A dependency rule could use some of them without a compiler.
   cannot represent a declaration or its owner. Mark that limit with the
   [symbol effect](ad-1118-a-file-outside-the-scan-that-withholds-symbols-is-named-by-a-symbols-gap.md).
   Keep parser recovery and an unreadable package unscoped.
+- Check declarations across the selected Java parts before each reply
+  enters Admission. Keep one selected file owner. Bind the other inputs
+  used for this check as resolution inputs. A declaration in another
+  part can invalidate a link or prevent proof of absence. It cannot
+  establish a new link. An unexamined file can still contain the target
+  of a simple name. Preserve the site with the existing source gap.
+  A shared inventory uses one bounded collection and one Git listing.
 - Reuse only the Cargo member names that Cargo confirmed during this discovery.
 
 ## Alternatives and limits
@@ -77,4 +84,6 @@ absence of runtime calls.
 Use the independent rule matrix in `rule_catalog_tests.rs`, the linked and
 incomplete replies in `producer_tests.rs` and `test_cli_java_imports.py`.
 `join_tests.rs` reverses two parts with different coverage.
+`test_cli_java_parts.py` checks ambiguity, absence and independent rules
+in both part orders.
 `project_detect_tests.rs` changes a workspace between passes.

@@ -5888,7 +5888,8 @@
     {
       "kind": "opaque",
       "name": "Role",
-      "binding": "native.archkeel_facts.envelope:Role"
+      "binding": "native.archkeel_facts.envelope:Role",
+      "methods": [{"name": "of_read"}]
     },
     {
       "kind": "opaque",

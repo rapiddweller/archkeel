@@ -38,53 +38,115 @@ pub fn collect<R: SyntaxSettings>(
     excluded: &[String],
     parse: impl Fn(&str) -> Result<Vec<Declaration>, String>,
 ) -> Result<Reply, CollectorFailure> {
+    let mut replies = collect_parts(vec![(request, excluded)], candidates, parse)?;
+    replies
+        .pop()
+        .ok_or_else(|| "missing syntax inventory".to_owned().into())
+}
+
+/// Read each selected file once. Check the declaration scope before binding each part.
+pub fn collect_parts<R: SyntaxSettings>(
+    requests: Vec<(Request<R>, &[String])>,
+    candidates: Vec<String>,
+    parse: impl Fn(&str) -> Result<Vec<Declaration>, String>,
+) -> Result<Vec<Reply>, CollectorFailure> {
+    let source = &requests
+        .first()
+        .ok_or_else(|| "empty syntax scope".to_owned())?
+        .0
+        .source;
+    let mut tree = SourceTree::open_root(&source.root)?;
+    let mut names = imports::Names::default();
+    let mut digests = BTreeMap::new();
+    let mut inventories = Vec::with_capacity(requests.len());
+    let suffix = format!(".{}", R::extension());
+    let files = language_files(candidates, &suffix);
+    for (index, (request, excluded)) in requests.iter().enumerate() {
+        if request.source != *source {
+            return Err("syntax parts name different snapshots".to_owned().into());
+        }
+        let mut inventory = symbols::Inventory::default();
+        let selection = selected(&files, &request.scope, excluded)?;
+        if selection.is_empty() {
+            return Err(CollectorFailure::Project(format!(
+                "no {suffix} files in the requested roots"
+            )));
+        }
+        for (path, module) in selection {
+            if digests.contains_key(path) {
+                return Err(format!("overlapping syntax parts at {path}").into());
+            }
+            let bytes = tree
+                .read(path)
+                .ok_or_else(|| format!("cannot read {path}"))?;
+            let text = std::str::from_utf8(&bytes)
+                .map_err(|_| CollectorFailure::Project(format!("invalid UTF-8 in {path}")))?;
+            inventory.add(path, &module, text, parse(text)?, &mut names)?;
+            let digest = tree
+                .input_digest(path)
+                .ok_or_else(|| format!("missing digest for {path}"))?;
+            digests.insert(path, (index, digest.to_owned()));
+        }
+        tree.measure_files(&mut inventory.files);
+        inventories.push(inventory);
+    }
+    names.complete = digests.len() == files.len();
+    requests
+        .into_iter()
+        .zip(inventories)
+        .enumerate()
+        .map(|(index, ((request, _), inventory))| {
+            let mut selected_files = Vec::new();
+            let mut inputs = Vec::new();
+            for (&path, (owner, digest)) in &digests {
+                let selected = index == *owner;
+                if selected {
+                    selected_files.push(path.to_owned());
+                } else if inventory.imports.is_empty() {
+                    continue;
+                }
+                inputs.push(Input {
+                    path: path.to_owned(),
+                    digest: digest.clone(),
+                    role: Role::of_read(selected),
+                });
+            }
+            assemble(request, inventory, &names, selected_files, inputs)
+        })
+        .collect()
+}
+
+fn assemble<R: SyntaxSettings>(
+    request: Request<R>,
+    mut inventory: symbols::Inventory,
+    names: &imports::Names,
+    selected_files: Vec<String>,
+    inputs: Vec<Input>,
+) -> Result<Reply, CollectorFailure> {
     let profile = R::profile();
-    let extension = R::extension();
     let source = request.source;
     let scope = request.scope;
     let version = request.protocol_version;
-    let mut tree = SourceTree::open_root(&source.root)?;
-    let mut inventory = symbols::Inventory::default();
-    let mut inputs = Vec::new();
-    for (path, module) in selected(candidates, &scope, extension, excluded)? {
-        let bytes = tree
-            .read(&path)
-            .ok_or_else(|| format!("cannot read {path}"))?;
-        let text = std::str::from_utf8(&bytes)
-            .map_err(|_| CollectorFailure::Project(format!("invalid UTF-8 in {path}")))?;
-        inventory.add(&path, &module, text, parse(text)?)?;
-        inputs.push(Input {
-            digest: tree
-                .input_digest(&path)
-                .ok_or_else(|| format!("missing digest for {path}"))?
-                .to_owned(),
-            path,
-            role: Role::Selected,
-        });
-    }
-    if inputs.is_empty() {
-        return Err(CollectorFailure::Project(format!(
-            "no .{extension} files in the requested roots"
-        )));
-    }
-    tree.measure_files(&mut inventory.files);
     let direct = profile.language().imports() == ImportEvidence::DirectModules;
     let mut sections = vec![SectionName::Symbols];
     if direct {
         sections.push(SectionName::Imports);
-    } else if !inventory.imports.is_empty() {
+    } else if !inventory.imports.is_empty() || !names.is_empty() {
         return Err("unexpected import evidence for this syntax profile"
             .to_owned()
             .into());
     }
     sections.push(SectionName::Unknowns);
-    let (imports, targets) = inventory
-        .imports
-        .finish(&mut inventory.gaps, &mut inventory.evidence);
+    let (imports, targets) = inventory.imports.finish(
+        names,
+        &selected_files,
+        &mut inventory.gaps,
+        &mut inventory.evidence,
+    );
     let tail = Tail {
         measures: None,
-        selected_files: inputs.iter().map(|i| i.path.clone()).collect(),
-        files_read: inputs.len(),
+        files_read: selected_files.len(),
+        selected_files,
         gaps: inventory.gaps,
         evidence: inventory.evidence.into_values().collect(),
     };
@@ -136,18 +198,21 @@ pub fn collect<R: SyntaxSettings>(
     Ok(reply)
 }
 
-fn selected(
-    names: Vec<String>,
+fn language_files(mut candidates: Vec<String>, suffix: &str) -> Vec<String> {
+    candidates.retain(|name| name.ends_with(suffix));
+    candidates
+}
+
+fn selected<'a>(
+    names: &'a [String],
     scope: &Scope,
-    extension: &str,
     excluded: &[String],
-) -> Result<Vec<(String, String)>, String> {
-    let suffix = format!(".{extension}");
+) -> Result<Vec<(&'a str, String)>, String> {
     let mut selected = Vec::new();
     let mut modules = std::collections::BTreeSet::new();
     for name in names {
-        let path = Path::new(&name);
-        if !name.ends_with(&suffix) || excluded.iter().any(|dir| path.starts_with(dir)) {
+        let path = Path::new(name);
+        if excluded.iter().any(|dir| path.starts_with(dir)) {
             continue;
         }
         let Some(relative) = scope.roots.iter().find_map(|dir| {
@@ -176,7 +241,7 @@ fn selected(
         if !modules.insert(module.clone()) {
             return Err(format!("ambiguous file module {module}"));
         }
-        selected.push((name, module));
+        selected.push((name.as_str(), module));
     }
     selected.sort();
     Ok(selected)
@@ -204,12 +269,13 @@ mod tests {
         ]
         .map(String::from)
         .to_vec();
-        let selected = selected(candidates, &scope, "java", &["src/generated".into()]).unwrap();
+        let candidates = language_files(candidates, ".java");
+        let selected = selected(&candidates, &scope, &["src/generated".into()]).unwrap();
         assert_eq!(
             selected,
             [
-                ("src/A.java".into(), "demo.A".into()),
-                ("src/Z.java".into(), "demo.Z".into()),
+                ("src/A.java", "demo.A".into()),
+                ("src/Z.java", "demo.Z".into()),
             ]
         );
     }
@@ -223,7 +289,7 @@ mod tests {
         };
         let candidates = vec!["one/A.kt".into(), "two/A.kt".into()];
         assert_eq!(
-            selected(candidates, &scope, "kt", &[]).unwrap_err(),
+            selected(&candidates, &scope, &[]).unwrap_err(),
             "ambiguous file module A"
         );
     }

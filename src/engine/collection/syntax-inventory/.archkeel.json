@@ -16,7 +16,8 @@
     {
       "id": "public",
       "operations": [
-        {"name": "collect", "binding": "native.archkeel_syntax_inventory:collect"}
+        {"name": "collect", "binding": "native.archkeel_syntax_inventory:collect"},
+        {"name": "collect_parts", "binding": "native.archkeel_syntax_inventory:collect_parts"}
       ]
     }
   ],
@@ -56,7 +57,7 @@
     },
     {
       "component": "native-facts",
-      "rationale": "Read the selected scope. Bind declarations, direct imports and gaps to the measured files. Report the limits of syntax evidence.",
+      "rationale": "Bind each part to its selected files and to the other inputs used to check declaration names. Report the limits of syntax evidence (AD-4461).",
       "decided_by": "agent",
       "through": ["evidence-identity.stable_id", "public.reply_version", "public.package_of"],
       "types": ["Provenance"],
@@ -69,6 +70,7 @@
         {"type": "Part", "members": ["Text", "Number"]},
         {"type": "FileFact", "members": ["of"]},
         {"type": "Input", "members": ["digest", "path", "role"]},
+        {"type": "Role", "members": ["of_read"]},
         {"type": "Evidence", "projection": true, "members": ["at"]},
         {"type": "EvidenceId", "members": ["as_str"]},
         {"type": "Record", "members": ["fact", "linked_gap", "unknown_gap", "gap_site_mut"]},

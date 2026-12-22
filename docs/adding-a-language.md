@@ -224,7 +224,11 @@ the whole scope unknown.
 Java code can name a type without an import. For example,
 `new shop.stock.Stock()` gives a located gap. A simple name such as
 `Stock` can also refer to a declaration in another file of the same
-package. These observations can make the direct rule UNKNOWN.
+package. A system scan checks written names across its Java parts.
+Only a unique match in the importing part can prove a local link.
+A duplicate name or an incomplete target package can prevent that link.
+If Java files remain outside the selection, a simple name can still
+refer to one of them. These observations can make the direct rule UNKNOWN.
 Comments and strings do not count as uses. The parser does not prove
 type bindings or runtime calls. See `unknowns` in MCP for the written
 site and `relations` for imports, even without a dependency rule.

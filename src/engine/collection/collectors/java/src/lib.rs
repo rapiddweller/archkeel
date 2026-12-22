@@ -11,13 +11,12 @@ use archkeel_facts::request::JavaRequest;
 use archkeel_syntax_inventory::Declaration as Item;
 use tree_sitter::{Node, Parser, Tree};
 
-/// Collect file-backed Java declarations from the supplied source inventory.
-pub fn typed_reply(
-    request: JavaRequest,
+/// Keep each part's evidence separate while checking names across its source inventory.
+pub fn typed_replies(
+    requests: Vec<(JavaRequest, &[String])>,
     candidates: Vec<String>,
-    excluded: &[String],
-) -> Result<Reply, CollectorFailure> {
-    archkeel_syntax_inventory::collect(request, candidates, excluded, declarations)
+) -> Result<Vec<Reply>, CollectorFailure> {
+    archkeel_syntax_inventory::collect_parts(requests, candidates, declarations)
 }
 
 /// Syntax visible at a source location.

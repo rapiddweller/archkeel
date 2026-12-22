@@ -111,6 +111,7 @@ impl Inventory {
         module: &str,
         text: &str,
         sites: Vec<Declaration>,
+        names: &mut super::imports::Names,
     ) -> Result<(), String> {
         self.register_file(path, module, text);
         let mut starts = vec![0];
@@ -127,11 +128,11 @@ impl Inventory {
         for site in sites {
             let range = match &site {
                 Declaration::ModuleName(name) => {
-                    self.imports.declare(name, module, path);
+                    names.declare(name, module, path);
                     continue;
                 }
                 Declaration::IncompleteNames(package) => {
-                    self.imports.incomplete_packages.insert(package.clone());
+                    names.incomplete_packages.insert(package.clone());
                     continue;
                 }
                 Declaration::Import(name)

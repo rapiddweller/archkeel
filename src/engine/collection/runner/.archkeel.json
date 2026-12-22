@@ -98,6 +98,7 @@
             "language",
             "prepare",
             "prepare_part",
+            "prepare_system_inputs",
             "collect",
             "check_inputs",
             "collect_code",
@@ -244,6 +245,9 @@
         },
         {
           "name": "prepare_part"
+        },
+        {
+          "name": "prepare_system_inputs"
         },
         {
           "name": "collect"
@@ -672,9 +676,9 @@
     },
     {
       "component": "native-java",
-      "rationale": "Pass the typed Java request, Git candidates and exclusions to the linked collector (AD-4453).",
+      "rationale": "Submit the Java scopes together so each direct import uses the selected declarations of the system (AD-4461).",
       "decided_by": "agent",
-      "through": ["public.typed_reply"]
+      "through": ["public.typed_replies"]
     },
     {
       "component": "native-kotlin",

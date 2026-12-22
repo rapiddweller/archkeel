@@ -93,11 +93,7 @@ fn prepare_system_parts(
             .map_err(|error| format!("part {}: {}", part.id, error.reason()))?;
         prepared.push((part.id.clone(), collector));
     }
-    for (id, collector) in &prepared {
-        if let Err(error) = collector.check_inputs() {
-            return Err(format!("part {id}: {error}"));
-        }
-    }
+    LanguagePrepared::prepare_system_inputs(&mut prepared)?;
     Ok(prepared)
 }
 

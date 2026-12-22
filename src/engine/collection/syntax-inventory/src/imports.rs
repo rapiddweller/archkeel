@@ -24,14 +24,14 @@ pub(super) enum Reference {
 }
 
 #[derive(Default)]
-pub(super) struct Imports {
+pub(super) struct Names {
     // A second declaration, even in a different file module, invalidates the link.
     files: BTreeMap<String, Option<String>>,
     pub(super) incomplete_packages: BTreeSet<Option<String>>,
-    sites: Vec<Site>,
+    pub(super) complete: bool,
 }
 
-impl Imports {
+impl Names {
     pub(super) fn declare(&mut self, name: &str, module: &str, path: &str) {
         self.files
             .entry(name.to_owned())
@@ -39,6 +39,17 @@ impl Imports {
             .or_insert_with(|| (name == module).then(|| path.to_owned()));
     }
 
+    pub(super) fn is_empty(&self) -> bool {
+        self.files.is_empty() && self.incomplete_packages.is_empty()
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Imports {
+    sites: Vec<Site>,
+}
+
+impl Imports {
     pub(super) fn observe(&mut self, source: &str, reference: Reference, evidence: Evidence) {
         self.sites.push(Site {
             source: source.to_owned(),
@@ -48,20 +59,24 @@ impl Imports {
     }
 
     pub(super) fn is_empty(&self) -> bool {
-        self.files.is_empty() && self.sites.is_empty() && self.incomplete_packages.is_empty()
+        self.sites.is_empty()
     }
 
     pub(super) fn finish(
         self,
+        names: &Names,
+        selected: &[String],
         gaps: &mut Vec<Record<GapFact>>,
         sites: &mut BTreeMap<String, Evidence>,
     ) -> (Vec<Record<ImportFact>>, Vec<Target>) {
         let mut records = Vec::new();
         let mut targets = Vec::new();
         let incomplete = |package: &str| {
-            !self.incomplete_packages.is_empty()
-                && (self.incomplete_packages.contains(&None)
-                    || self.incomplete_packages.contains(&Some(package.to_owned())))
+            !names.incomplete_packages.is_empty()
+                && (names.incomplete_packages.contains(&None)
+                    || names
+                        .incomplete_packages
+                        .contains(&Some(package.to_owned())))
         };
         for Site {
             source,
@@ -75,10 +90,11 @@ impl Imports {
                     gaps.push(import_gap(&source, &super::cite(sites, evidence), reason));
                     continue;
                 }
-                // A matching spelling can block absence. It cannot prove a dependency.
+                // A package can span scan parts. File paths do not prove package membership.
                 Reference::Implicit(name)
-                    if incomplete(package_of(name))
-                        || self
+                    if !names.complete
+                        || incomplete(package_of(name))
+                        || names
                             .files
                             .get(name)
                             .is_some_and(|path| path.as_ref() != Some(&evidence.file)) =>
@@ -103,9 +119,11 @@ impl Imports {
             let target = if incomplete(package) {
                 Err("A gap can hide a declaration in the imported package")
             } else {
-                self.files
+                names
+                    .files
                     .get(module)
                     .and_then(Option::as_ref)
+                    .filter(|path| selected.binary_search(path).is_ok())
                     .ok_or("Written import has no unique matching local file module")
             };
             targets.push(match target {

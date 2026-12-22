@@ -6,22 +6,44 @@
 use super::interface::{Files, Producer, Scan};
 use crate::config::Config;
 use crate::observations::{no_navigation, ClaimFailure, Observations, Production};
-use archkeel_facts::envelope::{CollectionState, Facts};
+use archkeel_facts::envelope::{CollectionState, CollectorFailure, Facts, Reply};
 use archkeel_facts::request::{JavaSettings, Request, Resolver};
 
 pub(crate) struct Java;
 
+pub(crate) enum Inputs {
+    Single(Files),
+    Joint(Box<Reply>),
+}
+
+pub(super) fn collect_parts(
+    parts: Vec<(Request, &[String])>,
+) -> Result<Vec<Reply>, CollectorFailure> {
+    let requests = parts
+        .into_iter()
+        .map(|(request, excluded)| request.java().map(|typed| (typed, excluded)))
+        .collect::<Result<Vec<_>, _>>()?;
+    let first = requests
+        .first()
+        .ok_or_else(|| "missing Java request".to_owned())?;
+    let candidates = super::project_files::syntax_candidates(&first.0)?;
+    archkeel_java_collector::typed_replies(requests, candidates)
+}
+
 impl Producer for Java {
     type Detection = ();
-    type Prepared = Files;
+    type Prepared = Inputs;
     fn configure(_: &Config) -> Resolver {
         Resolver::Java(JavaSettings {})
     }
 
     fn collect(inputs: Self::Prepared, request: Request, explorer: bool) -> Production {
-        let request = request.java()?;
-        let candidates = super::project_files::syntax_candidates(&request)?;
-        let reply = archkeel_java_collector::typed_reply(request, candidates, &inputs.excluded)?;
+        let reply = match inputs {
+            Inputs::Single(files) => collect_parts(vec![(request, &files.excluded)])?
+                .pop()
+                .ok_or_else(|| "missing Java reply".to_owned())?,
+            Inputs::Joint(reply) => *reply,
+        };
         Ok(Observations::new(
             reply,
             CollectionState::Unsupported,
