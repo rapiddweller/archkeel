@@ -27,6 +27,8 @@ needs its coverage, but a new scan must establish its own coverage.
 - Discovery and the catalog read the same list of linked profiles.
   Each profile maps to a language. Keep the enum and its methods explicit.
   The Rust syntax inventory cannot see methods that a macro generates.
+  The FACTS tests compare the output schema of the enum with the list.
+  This detects an omitted profile even if all matches compile.
   Protocol 15 still refuses saved Java and Kotlin replies.
 - FACTS describes possible evidence in `Language`. Core uses it for the rule
   catalog and admission. A linked scan must supply both import and gap

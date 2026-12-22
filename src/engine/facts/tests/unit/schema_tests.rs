@@ -90,6 +90,23 @@ fn the_request_schema_lists_the_versions_of_the_one_list() {
 }
 
 #[test]
+fn discovery_lists_every_profile_the_collectors_can_write() {
+    use crate::envelope::Profile;
+    use schemars::generate::SchemaSettings;
+
+    // Linked profiles have an output identity even when replay is forbidden.
+    let output = SchemaSettings::default()
+        .for_serialize()
+        .into_generator()
+        .into_root_schema_for::<Profile>();
+    let listed: Vec<_> = Profile::ALL
+        .iter()
+        .map(|profile| profile.as_str())
+        .collect();
+    assert_eq!(words(output.as_value()), listed);
+}
+
+#[test]
 fn every_request_version_gets_the_current_collection_reply() {
     use crate::envelope::ProtocolVersion;
     use crate::protocol::reply_version;

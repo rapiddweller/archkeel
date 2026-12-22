@@ -140,7 +140,9 @@ Keep source-only requests on the existing
 ### Check the registration
 
 Build the Runner with the new FACTS profile. Rust checks every exhaustive
-match in the registry. Run the fixture through the installed Core and
+match in the registry. Run the FACTS tests. They compare the output schema
+with `Profile::ALL`, including linked profiles that reject replay.
+Run the fixture through the installed Core and
 inspect its profile, declaration and source link in Studio. Change a source
 file and verify that the old link is rejected.
 
