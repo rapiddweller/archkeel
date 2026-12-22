@@ -50,6 +50,23 @@ but it must first build a store. The written calls need only a parse of the sour
 - An answer holds at most 80 items and fits the MCP answer limit. To fit, it drops rows,
   sets `truncated` and keeps `total`.
 
+### Other limits from the review
+
+These come from code reading. No test in the repository verifies them.
+
+- A linked directory that points outside the root is not read and not named.
+  `skipped` counts it as a file of its suffix, or of `(none)`, if it has no known language.
+- A sparse checkout can leave out a file whose parent folder exists. The tool drops it silently.
+- Collection has no total byte or hit bound. It stores every hit before it applies the limit.
+- The core sends no heartbeat. The silence timeout can stop a large run.
+- Long operator chains can be a risk for TypeScript too. A manual run with 200,000 `+`
+  operators passed. Python refused the same file and named it as unread.
+- False hits: Rust `matches!(e, Wanted(_))` and the content of `quote!` count as calls.
+  A Python decorator call is attributed to the decorated function.
+- Missed or mislabelled: Java `this(...)`, `super(...)` and enum constant arguments;
+  TypeScript `(0, f)()` and `(f as F)()`; a Rust `wanted!()` macro invocation.
+  A call in a Kotlin secondary constructor reports `<module>`.
+
 ## Alternatives
 
 - Use the code index. It resolves more, but its first answer waits for a scan.
