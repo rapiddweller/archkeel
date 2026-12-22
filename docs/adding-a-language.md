@@ -209,7 +209,13 @@ top-level declaration whose package and name match its file module. Static
 imports, wildcards and unresolved names leave gaps. Comments or spaces inside
 an import can prevent a match. The parser reads package declarations by
 identifier. If a gap can hide a second declaration in the target package,
-the import stays unresolved. An intact forbidden import
-can prove FAIL even if another site is unknown. A gap in the selected source
-can prevent PASS. The rule covers written imports only. It does not cover
-qualified uses, implicit dependencies or runtime calls.
+the import stays unresolved. An intact forbidden import proves FAIL even
+if another site is unknown.
+
+Java code can name a type without an import. For example,
+`new shop.stock.Stock()` gives a located gap. A simple name such as
+`Stock` can also refer to a declaration in another file of the same
+package. These observations can make the direct rule UNKNOWN.
+Comments and strings do not count as uses. The parser does not prove
+type bindings or runtime calls. See `unknowns` in MCP for the written
+site and `relations` for imports, even without a dependency rule.

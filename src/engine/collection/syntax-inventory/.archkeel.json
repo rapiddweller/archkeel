@@ -25,7 +25,7 @@
       "kind": "enumeration",
       "name": "Declaration",
       "binding": "native.archkeel_syntax_inventory:Declaration",
-      "values": ["Class", "Method", "Function", "Gap", "ModuleName", "Import", "ImportGap", "IncompleteNames"]
+      "values": ["Class", "Method", "Function", "Gap", "ModuleName", "Import", "ImportGap", "IncompleteNames", "ImplicitName"]
     }
   ],
   "requires": [

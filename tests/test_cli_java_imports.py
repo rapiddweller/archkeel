@@ -1,7 +1,7 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""Decide direct written imports with a linked parser and no Java build."""
+"""Check written imports and guard unproved Java references without a build."""
 
 import json
 from pathlib import Path
@@ -17,12 +17,13 @@ def project(
     directive: str,
     *,
     language: str = "java",
+    order_source: str = "class Order {}",
     stock_source: str = "package shop.stock;\npublic class Stock {}",
     catalog_source: str = "package shop.api; public class Catalog {}",
     **options: object,
 ) -> None:
     for folder, name, text in (
-        ("orders", "Order", f"package shop.orders;\n{directive}\nclass Order {{}}"),
+        ("orders", "Order", f"package shop.orders;\n{directive}\n{order_source}"),
         ("stock", "Stock", stock_source),
         ("api", "Catalog", catalog_source),
     ):
@@ -106,6 +107,99 @@ def test_direct_imports(release_core: Path, tmp_path: Path, directive: str, expe
             for site in detail["evidence"]
         ]
         assert [(site["path"], site["line"]) for site in sites] == [("src/orders/Order.java", 2)]
+
+
+@pytest.mark.parametrize(
+    "order_source",
+    [
+        "class Order { Object s = new shop.stock.Stock(); }",
+        "class Order { shop.stock.Stock s; }",
+        "class Order extends shop.stock.Stock {}",
+        "class Order { void f() { shop.stock.Stock.create(); } }",
+        "@shop.stock.Stock class Order {}",
+    ],
+)
+@pytest.mark.parametrize("directive", ["", "import shop.api.Catalog;"])
+def test_a_qualified_use_needs_no_import(
+    release_core: Path, tmp_path: Path, directive: str, order_source: str
+) -> None:
+    project(tmp_path, directive, order_source=order_source)
+    frame = json.loads(command(release_core, tmp_path, "--json").stdout)["frame"]
+    assert frame["rules"]["BOUNDARY"][1] == "UNKNOWN"
+    assert any(
+        "shop.stock.Stock" in gap["reason"]
+        and site["path"] == "src/orders/Order.java"
+        and site["line"] == 3
+        and site["column"] == order_source.index("shop.stock.Stock")
+        for gap in frame["verification"]["gaps"]
+        for site in gap["locations"]
+    )
+
+
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        ("Stock s;", "UNKNOWN"),
+        ("void f() { Stock.create(); }", "UNKNOWN"),
+        ("String s;", "PASS"),
+    ],
+)
+def test_a_package_can_cross_a_file_boundary(
+    release_core: Path, tmp_path: Path, body: str, expected: str
+) -> None:
+    project(
+        tmp_path,
+        "",
+        order_source=f"class Order {{ {body} }}",
+        stock_source="package shop.orders; public class Stock {}",
+    )
+    frame = json.loads(command(release_core, tmp_path, "--json").stdout)["frame"]
+    assert frame["rules"]["BOUNDARY"][1] == expected
+    if expected == "UNKNOWN":
+        (gap,) = frame["verification"]["gaps"]
+        assert "shop.orders.Stock" in gap["reason"]
+        assert gap["locations"][0]["line"] == 3
+
+
+def test_text_and_comments_are_not_dependencies(release_core: Path, tmp_path: Path) -> None:
+    project(
+        tmp_path,
+        "/* @shop.stock.Stock */",
+        order_source='class Order { String s = "shop.stock.Stock"; } // shop.stock.Stock.create()',
+    )
+    frame = json.loads(command(release_core, tmp_path, "--json").stdout)["frame"]
+    assert frame["rules"]["BOUNDARY"][1] == "PASS"
+    assert not frame["verification"]["gaps"]
+
+
+def test_each_unproved_directive_and_parser_error_has_its_own_site(
+    release_core: Path, tmp_path: Path
+) -> None:
+    first = "import static shop.stock.Stock.create;"
+    second = "import shop.stock.*;"
+    project(tmp_path, f"{first}\n{second}\nclass Broken {{ void f( }}")
+    frame = json.loads(command(release_core, tmp_path, "--json").stdout)["frame"]
+    assert frame["rules"]["BOUNDARY"][1] == "UNKNOWN"
+    gaps = frame["verification"]["gaps"]
+    for line, written in [(2, first), (3, second), (4, "Parser recovery")]:
+        assert any(
+            written in gap["reason"] and site["line"] == line
+            for gap in gaps
+            for site in gap["locations"]
+        )
+
+
+def test_a_known_violation_survives_an_unproved_multiline_reference(
+    release_core: Path, tmp_path: Path
+) -> None:
+    project(
+        tmp_path, "import shop.stock.Stock;", order_source="class Order { shop.stock.\nStock s; }"
+    )
+    frame = json.loads(command(release_core, tmp_path, "--json").stdout)["frame"]
+    assert frame["rules"]["BOUNDARY"][1] == "FAIL"
+    (gap,) = frame["verification"]["gaps"]
+    (position,) = gap["locations"]
+    assert (position["line"], position["end_line"], position["column"]) == (3, 4, 14)
 
 
 def test_a_matching_path_alone_cannot_prove_the_target(release_core: Path, tmp_path: Path) -> None:

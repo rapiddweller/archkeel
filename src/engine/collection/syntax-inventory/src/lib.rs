@@ -12,16 +12,24 @@ pub use declaration::Declaration;
 
 use archkeel_facts::envelope::validation::{InterfaceNeed, Registered};
 use archkeel_facts::envelope::{
-    CollectorFailure, Input, LimitSupport, ProfileLimits, Provenance, Reply, Role, SectionName,
-    Validation,
+    CollectorFailure, Evidence, Input, LimitSupport, ProfileLimits, Provenance, Reply, Role,
+    SectionName, Validation,
 };
+use archkeel_facts::ids::EvidenceId;
 use archkeel_facts::language::ImportEvidence;
 use archkeel_facts::protocol::reply_version;
 use archkeel_facts::request::{Request, Scope, SyntaxSettings};
 use archkeel_facts::{GapFact, ImportFact, SymbolFact};
 use archkeel_source::SourceTree;
 use archkeel_wire::stream::{Head, SectionSink, Tail};
+use std::collections::BTreeMap;
 use std::path::Path;
+
+fn cite(sites: &mut BTreeMap<String, Evidence>, evidence: Evidence) -> EvidenceId {
+    let id = evidence.id.clone();
+    sites.entry(id.as_str().to_owned()).or_insert(evidence);
+    id
+}
 
 /// Read the selected files and bind the parser evidence to their digests.
 pub fn collect<R: SyntaxSettings>(
@@ -70,7 +78,9 @@ pub fn collect<R: SyntaxSettings>(
             .into());
     }
     sections.push(SectionName::Unknowns);
-    let (imports, targets) = inventory.imports.finish(&mut inventory.gaps);
+    let (imports, targets) = inventory
+        .imports
+        .finish(&mut inventory.gaps, &mut inventory.evidence);
     let tail = Tail {
         measures: None,
         selected_files: inputs.iter().map(|i| i.path.clone()).collect(),

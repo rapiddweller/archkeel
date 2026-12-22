@@ -15,8 +15,10 @@ pub enum Declaration {
     IncompleteNames(Option<String>),
     /// A written direct import of one module.
     Import(Range<usize>),
-    /// A directive whose target the grammar cannot supply.
-    ImportGap(Range<usize>),
+    /// An observation that can hide a dependency. The grammar supplies the explanation.
+    ImportGap(Range<usize>, String),
+    /// A simple name that can refer to a declaration without an import.
+    ImplicitName(Range<usize>, String),
     /// A top-level class.
     Class(Range<usize>),
     /// A method directly inside a supported class.

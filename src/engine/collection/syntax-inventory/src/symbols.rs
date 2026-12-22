@@ -4,6 +4,7 @@
 
 //! Source anchors and written declarations shared by the two syntax profiles.
 use super::declaration::Declaration;
+use super::imports::Reference;
 use archkeel_facts::data::{CallableData, ClassData, Declared, GapData};
 use archkeel_facts::envelope::{Evidence, FileFact};
 use archkeel_facts::identity::{package_of, stable_id, Part};
@@ -34,15 +35,28 @@ fn identity(path: &str, offset: usize) -> FactId {
     ))
 }
 
-impl Inventory {
-    fn cite(&mut self, evidence: Evidence) -> EvidenceId {
-        let id = evidence.id.clone();
-        self.evidence
-            .entry(id.as_str().to_owned())
-            .or_insert(evidence);
-        id
-    }
+fn anchor(
+    path: &str,
+    text: &str,
+    starts: &[usize],
+    span: &std::ops::Range<usize>,
+) -> Result<Evidence, String> {
+    let row = starts.partition_point(|&i| i <= span.start);
+    // A missing token is a point, even at the start of a new line.
+    let last = starts.partition_point(|&i| i < span.end).max(row);
+    let start = starts[row - 1];
+    let excerpt = text[start..].lines().next().unwrap_or_default().trim_end();
+    let number = |n: usize| i64::try_from(n).map_err(|e| e.to_string());
+    Ok(Evidence::at(
+        path,
+        number(row)?,
+        number(last)?,
+        number(span.start - start)?,
+        excerpt,
+    ))
+}
 
+impl Inventory {
     fn declaration_gap(&mut self, path: &str, line: i64, col: i64, cited: EvidenceId) {
         let mut data = GapData::at("", "");
         data.reason = None;
@@ -68,6 +82,20 @@ impl Inventory {
         ));
     }
 
+    fn register_file(&mut self, path: &str, module: &str, text: &str) {
+        let first = text.lines().next().unwrap_or_default().trim_end();
+        let start = i64::from(!first.is_empty());
+        let file_id = super::cite(
+            &mut self.evidence,
+            Evidence::at(path, start, start, 0, first),
+        );
+        self.files.push(FileFact::of(
+            (path, module),
+            text.trim().is_empty(),
+            file_id.as_str().to_owned(),
+        ));
+    }
+
     pub(super) fn add(
         &mut self,
         path: &str,
@@ -75,14 +103,7 @@ impl Inventory {
         text: &str,
         sites: Vec<Declaration>,
     ) -> Result<(), String> {
-        let first = text.lines().next().unwrap_or_default().trim_end();
-        let start = i64::from(!first.is_empty());
-        let file_id = self.cite(Evidence::at(path, start, start, 0, first));
-        self.files.push(FileFact::of(
-            (path, module),
-            text.trim().is_empty(),
-            file_id.as_str().to_owned(),
-        ));
+        self.register_file(path, module, text);
         let mut starts = vec![0];
         starts.extend(text.match_indices('\n').map(|(i, _)| i + 1));
         let mut methods = BTreeMap::<usize, Vec<FactId>>::new();
@@ -105,7 +126,8 @@ impl Inventory {
                     continue;
                 }
                 Declaration::Import(name)
-                | Declaration::ImportGap(name)
+                | Declaration::ImportGap(name, _)
+                | Declaration::ImplicitName(name, _)
                 | Declaration::Class(name)
                 | Declaration::Method { name, .. }
                 | Declaration::Function(name)
@@ -113,20 +135,27 @@ impl Inventory {
             };
             let offset = range.start;
             let name = text.get(range.clone()).ok_or("invalid declaration span")?;
-            let index = starts.partition_point(|i| *i <= offset) - 1;
-            let line = i64::try_from(index + 1).map_err(|e| e.to_string())?;
-            let col = i64::try_from(offset - starts[index]).map_err(|e| e.to_string())?;
-            let excerpt = text[starts[index]..]
-                .lines()
-                .next()
-                .unwrap_or_default()
-                .trim_end();
-            let cited = self.cite(Evidence::at(path, line, line, col, excerpt));
-            if matches!(site, Declaration::Import(_) | Declaration::ImportGap(_)) {
-                let target = matches!(site, Declaration::Import(_)).then_some(name);
-                self.imports.observe(module, target, cited);
-                continue;
+            let evidence = anchor(path, text, &starts, range)?;
+            match site {
+                Declaration::Import(_) => {
+                    self.imports
+                        .observe(module, Reference::Import(name.to_owned()), evidence);
+                    continue;
+                }
+                Declaration::ImplicitName(_, candidate) => {
+                    self.imports
+                        .observe(module, Reference::Implicit(candidate), evidence);
+                    continue;
+                }
+                Declaration::ImportGap(_, reason) => {
+                    self.imports
+                        .observe(module, Reference::Gap(reason), evidence);
+                    continue;
+                }
+                _ => {}
             }
+            let (line, col) = (evidence.line, evidence.column);
+            let cited = super::cite(&mut self.evidence, evidence);
             if matches!(site, Declaration::Gap(_)) {
                 self.declaration_gap(path, line, col, cited);
                 continue;

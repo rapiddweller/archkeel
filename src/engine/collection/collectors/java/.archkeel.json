@@ -19,11 +19,11 @@
     },
     {
       "component": "native-syntax-inventory",
-      "rationale": "Supply Java declaration names, direct imports and gaps from the existing parser.",
+      "rationale": "Supply declarations, direct imports and gaps. A simple name can refer to another file in the same package without an import.",
       "decided_by": "agent",
       "through": ["public.collect"],
       "uses": [
-        {"type": "Declaration", "members": ["Class", "Method", "Gap", "ModuleName", "Import", "ImportGap", "IncompleteNames"]}
+        {"type": "Declaration", "members": ["Class", "Method", "Gap", "ModuleName", "Import", "ImportGap", "IncompleteNames", "ImplicitName"]}
       ]
     }
   ],

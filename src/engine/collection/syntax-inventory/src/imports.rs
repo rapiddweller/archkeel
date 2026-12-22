@@ -4,7 +4,7 @@
 
 //! Join written import names to exact file modules. No namespace search or type lookup.
 use archkeel_facts::data::{GapData, GapEffect, ImportData};
-use archkeel_facts::envelope::Target;
+use archkeel_facts::envelope::{Evidence, Target};
 use archkeel_facts::identity::{package_of, stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
 use archkeel_facts::vocab::Area;
@@ -13,8 +13,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 struct Site {
     source: String,
-    name: Option<String>,
-    evidence: EvidenceId,
+    reference: Reference,
+    evidence: Evidence,
+}
+
+pub(super) enum Reference {
+    Import(String),
+    Implicit(String),
+    Gap(String),
 }
 
 #[derive(Default)]
@@ -33,10 +39,10 @@ impl Imports {
             .or_insert_with(|| (name == module).then(|| path.to_owned()));
     }
 
-    pub(super) fn observe(&mut self, source: &str, target: Option<&str>, evidence: EvidenceId) {
+    pub(super) fn observe(&mut self, source: &str, reference: Reference, evidence: Evidence) {
         self.sites.push(Site {
             source: source.to_owned(),
-            name: target.map(str::to_owned),
+            reference,
             evidence,
         });
     }
@@ -48,19 +54,42 @@ impl Imports {
     pub(super) fn finish(
         self,
         gaps: &mut Vec<Record<GapFact>>,
+        sites: &mut BTreeMap<String, Evidence>,
     ) -> (Vec<Record<ImportFact>>, Vec<Target>) {
         let mut records = Vec::new();
         let mut targets = Vec::new();
+        let incomplete = |package: &str| {
+            !self.incomplete_packages.is_empty()
+                && (self.incomplete_packages.contains(&None)
+                    || self.incomplete_packages.contains(&Some(package.to_owned())))
+        };
         for Site {
             source,
-            name,
+            reference,
             evidence,
         } in self.sites
         {
-            let Some(module) = name.as_deref() else {
-                gaps.push(import_gap(&source, &evidence));
-                continue;
+            let module = match &reference {
+                Reference::Import(name) => name.as_str(),
+                Reference::Gap(reason) => {
+                    gaps.push(import_gap(&source, &super::cite(sites, evidence), reason));
+                    continue;
+                }
+                // A matching spelling can block absence. It cannot prove a dependency.
+                Reference::Implicit(name)
+                    if incomplete(package_of(name))
+                        || self
+                            .files
+                            .get(name)
+                            .is_some_and(|path| path.as_ref() != Some(&evidence.file)) =>
+                {
+                    let reason = format!("A simple name can refer to {name} without an import");
+                    gaps.push(import_gap(&source, &super::cite(sites, evidence), &reason));
+                    continue;
+                }
+                Reference::Implicit(_) => continue,
             };
+            let evidence = super::cite(sites, evidence);
             let id = FactId::new(stable_id(
                 "IMPORT",
                 &[
@@ -71,10 +100,7 @@ impl Imports {
             ));
             let package = package_of(module);
             let data = ImportData::module_level(&source, module, PackageName::new(package));
-            let incomplete = !self.incomplete_packages.is_empty()
-                && (self.incomplete_packages.contains(&None)
-                    || self.incomplete_packages.contains(&Some(package.to_owned())));
-            let target = if incomplete {
+            let target = if incomplete(package) {
                 Err("A gap can hide a declaration in the imported package")
             } else {
                 self.files
@@ -121,8 +147,7 @@ impl Imports {
     }
 }
 
-fn import_gap(source: &str, site: &EvidenceId) -> Record<GapFact> {
-    let reason = "The syntax inventory cannot establish the import target";
+fn import_gap(source: &str, site: &EvidenceId, reason: &str) -> Record<GapFact> {
     let mut data = GapData::at(reason, source);
     data.effect = Some(GapEffect::Edges {
         sources: vec![ModuleName::new(source)],

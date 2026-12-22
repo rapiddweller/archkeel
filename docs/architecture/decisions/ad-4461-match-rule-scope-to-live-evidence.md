@@ -48,6 +48,11 @@ needs its coverage, but a new scan must establish its own coverage.
   an import, static imports and wildcards can leave gaps. A bare CR, a raw
   Unicode escape or parser recovery can hide another declaration. Withhold
   links into that package, or all links if the package is unknown.
+  A Java file can use a type without an import. Preserve the source and
+  location of a qualified type, annotation or possible qualified receiver.
+  A simple name can also match a declaration in another file of the same
+  package. Keep this possibility open when a gap can hide the declaration.
+  These sites limit the proof of absence. They supply no proven edge.
   Only a direct module `forbidden_dependency` can use this inventory.
   A proven violation suffices for FAIL. A relevant gap blocks PASS.
 - Reuse only the Cargo member names that Cargo confirmed during this discovery.
@@ -59,8 +64,10 @@ needs its coverage, but a new scan must establish its own coverage.
 
 Separate language tables would require coordinated edits for each new
 capability. A dynamic registry would hide typed call sites. A Java compiler
-would answer a broader question at extra cost. The rule covers written
-imports. It cannot prove the absence of qualified uses or runtime calls.
+would answer a broader question at extra cost. A name can denote a value
+or a type. Syntax alone cannot choose between them. The rule checks written
+imports and withholds PASS for possible references. It cannot prove the
+absence of runtime calls.
 An edit can still require collection of the entire project. Revisit reuse
 if store contents can change under an existing key.
 

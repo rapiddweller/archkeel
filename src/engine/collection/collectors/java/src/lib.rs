@@ -87,7 +87,13 @@ pub enum Failure {
 
 /// Parse one UTF-8 source. Keep intact observations even if another region is invalid.
 pub fn collect(source: &str) -> Result<Syntax, Failure> {
-    Ok(observations(&parse(source)?))
+    let tree = parse(source)?;
+    let mut sites = Vec::new();
+    walk(&tree, |node| sites.extend(observe(node)));
+    Ok(Syntax {
+        has_errors: tree.root_node().has_error(),
+        sites,
+    })
 }
 
 fn parse(source: &str) -> Result<Tree, Failure> {
@@ -99,23 +105,17 @@ fn parse(source: &str) -> Result<Tree, Failure> {
     parser.parse(source, None).ok_or(Failure::Stopped)
 }
 
-fn observations(tree: &Tree) -> Syntax {
-    let mut syntax = Syntax {
-        has_errors: tree.root_node().has_error(),
-        sites: Vec::new(),
-    };
+fn walk(tree: &Tree, mut visit: impl FnMut(Node<'_>)) {
     // A cursor keeps the Rust stack independent of expression nesting.
     let mut cursor = tree.walk();
     loop {
-        if let Some(site) = observe(cursor.node()) {
-            syntax.sites.push(site);
-        }
+        visit(cursor.node());
         if cursor.goto_first_child() {
             continue;
         }
         while !cursor.goto_next_sibling() {
             if !cursor.goto_parent() {
-                return syntax;
+                return;
             }
         }
     }
@@ -198,14 +198,57 @@ fn named_kind(kind: &str) -> Option<Kind> {
     })
 }
 
+fn in_package(package: Option<&str>, name: &str) -> String {
+    match package {
+        Some(prefix) => format!("{prefix}.{name}"),
+        None => name.to_owned(),
+    }
+}
+
+// Neither a qualified name nor a receiver proves a type binding.
+fn reference(node: Node<'_>, source: &str, package: Option<&str>) -> Option<Item> {
+    let span = node.byte_range();
+    let qualified = match node.kind() {
+        "scoped_type_identifier" if node.parent()?.kind() != "scoped_type_identifier" => true,
+        "field_access"
+            if node.parent()?.kind() != "field_access"
+                && matches!(
+                    node.child_by_field_name("object")?.kind(),
+                    "identifier" | "field_access"
+                ) =>
+        {
+            true
+        }
+        "scoped_identifier"
+            if matches!(node.parent()?.kind(), "annotation" | "marker_annotation") =>
+        {
+            true
+        }
+        "type_identifier" if node.parent()?.kind() != "scoped_type_identifier" => false,
+        "identifier" => {
+            let parent = node.parent()?;
+            match parent.kind() {
+                "annotation" | "marker_annotation" | "method_reference" => false,
+                "method_invocation" if parent.child_by_field_name("object") == Some(node) => false,
+                _ => return None,
+            }
+        }
+        _ => return None,
+    };
+    let text = &source[span.clone()];
+    Some(if qualified {
+        Item::ImportGap(
+            span,
+            format!("Qualified reference {text} has no proven target"),
+        )
+    } else {
+        Item::ImplicitName(span, in_package(package, text))
+    })
+}
+
 fn declarations(source: &str) -> Result<Vec<Item>, String> {
     let tree = parse(source).map_err(|error| format!("Java parser: {error:?}"))?;
-    let syntax = observations(&tree);
     let mut result = Vec::new();
-    if syntax.has_errors {
-        result.push(Item::Gap(0..0));
-        result.push(Item::ImportGap(0..0));
-    }
     // Java translates Unicode escapes and ends line comments at a bare CR.
     // The grammar can miss imports and declarations after either one.
     let uncertain = source
@@ -213,13 +256,28 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
         .windows(2)
         .position(|pair| pair == br"\u" || (pair[0] == b'\r' && pair[1] != b'\n'));
     if let Some(start) = uncertain {
-        result.push(Item::ImportGap(start..start + 1));
+        result.push(Item::ImportGap(
+            start..start + 1,
+            "A Java escape or line ending can hide a dependency".into(),
+        ));
     }
     let intact = |end| uncertain.is_none_or(|offset| end <= offset);
     let mut package = None;
     // A nested type or anonymous class must not contribute methods to the enclosing class.
     let mut scopes: Vec<(usize, Option<Range<usize>>)> = Vec::new();
-    for site in syntax.sites {
+    walk(&tree, |node| {
+        if node.is_error() || node.is_missing() {
+            result.push(Item::Gap(node.byte_range()));
+            result.push(Item::ImportGap(
+                node.byte_range(),
+                "Parser recovery can hide a dependency".into(),
+            ));
+            return;
+        }
+        if let Some(use_site) = reference(node, source, package.as_deref()) {
+            result.push(use_site);
+        }
+        let Some(site) = observe(node) else { return };
         while scopes
             .last()
             .is_some_and(|(end, _)| *end <= site.extent.start)
@@ -235,12 +293,10 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
                 Kind::Class | Kind::Interface | Kind::Record | Kind::Enum | Kind::Annotation
             )
         {
-            if let Some(prefix) = &package {
-                result.push(Item::ModuleName(format!(
-                    "{prefix}.{}",
-                    &source[name.clone()]
-                )));
-            }
+            result.push(Item::ModuleName(in_package(
+                package.as_deref(),
+                &source[name.clone()],
+            )));
         }
         match site.kind {
             Kind::Class if scopes.is_empty() => {
@@ -277,12 +333,19 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
             Kind::Import {
                 is_static: false,
                 wildcard: false,
-            } if intact(end) => result.push(Item::Import(name)),
-            Kind::Import { .. } | Kind::Module => result.push(Item::ImportGap(name)),
+            } if intact(end)
+                && qualified_name(node).is_some_and(|n| n.kind() == "scoped_identifier") =>
+            {
+                result.push(Item::Import(name))
+            }
+            Kind::Import { .. } | Kind::Module => result.push(Item::ImportGap(
+                name,
+                format!("Unresolved directive {}", &source[site.extent]),
+            )),
             Kind::Package | Kind::Call => {}
         }
-    }
-    if uncertain.is_some() || syntax.has_errors {
+    });
+    if uncertain.is_some() || tree.root_node().has_error() {
         result.push(Item::IncompleteNames(package));
     }
     Ok(result)
@@ -298,8 +361,8 @@ mod tests {
         let items = declarations(source).unwrap();
         assert!(
             matches!(items.as_slice(),
-                [Item::Class(class), Item::Gap(nested_class), Item::Gap(nested_method), Item::Method { name, owner }]
-                if &source[class.clone()] == "A" && owner == class && &source[name.clone()] == "direct"
+                [Item::ModuleName(module), Item::Class(class), Item::Gap(nested_class), Item::Gap(nested_method), Item::Method { name, owner }]
+                if module == "A" && &source[class.clone()] == "A" && owner == class && &source[name.clone()] == "direct"
                 && &source[nested_class.clone()] == "B" && &source[nested_method.clone()] == "nested"
             ),
             "{items:?}"
