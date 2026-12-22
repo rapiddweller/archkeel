@@ -131,3 +131,38 @@ fn a_written_owner_does_not_prove_a_stable_inventory() {
         assert!(!writes.stable_owner("Page"), "{body}");
     }
 }
+
+#[test]
+fn projected_writes_follow_cycles_and_stay_with_the_requested_name() {
+    let module = crate::test_module(
+        "a = project(Page)\nb = a\na = b\nchange(b, 'read')\nchange(project(Book), 'save')",
+        12,
+    );
+    let mut writes = ClassWrites::default();
+    writes.add_module(
+        &module.tree,
+        Some((&module, &super::Binders::of(&module.tree))),
+    );
+    writes.receivers.propagate();
+
+    assert!(!writes.projected_write("shop.Book", "read"));
+    assert!(writes.projected_write("shop.Page", "read"));
+    assert!(!writes.projected_write("shop.Page", "save"));
+    assert!(writes.projected_write("shop.Book", "save"));
+    assert!(!writes.projected_write("shop.Page", "other"));
+}
+
+#[test]
+fn a_computed_member_can_replace_any_name_on_its_receiver() {
+    let module = crate::test_module("value = project(Page)\nchange(value, key)", 12);
+    let mut writes = ClassWrites::default();
+    writes.add_module(
+        &module.tree,
+        Some((&module, &super::Binders::of(&module.tree))),
+    );
+    writes.receivers.propagate();
+
+    assert!(writes.projected_write("shop.Page", "read"));
+    assert!(writes.projected_write("shop.Page", "save"));
+    assert!(!writes.projected_write("shop.Book", "read"));
+}
