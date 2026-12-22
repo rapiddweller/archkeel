@@ -635,6 +635,8 @@ check file coverage and use `search_code` to inspect the source.
 Call rows include `column` and `end_line` when the collector supplies
 them. Two calls on one line can have different source references. Use
 the site ID to distinguish calls that start at the same position.
+See [AD-4462](architecture/decisions/ad-4462-reuse-code-evidence-within-one-snapshot.md)
+for the evidence that Base and Code can share.
 Use `code_source` with `start` and `limit` to read another range in the same file.
 For a comparison, check `code_source_available` first. Only the live side
 can supply excerpts. Temporary comparison sources expire after the scan.
