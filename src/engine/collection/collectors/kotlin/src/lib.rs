@@ -13,7 +13,10 @@ use archkeel_facts::envelope::{CollectorFailure, Reply};
 use archkeel_facts::request::KotlinRequest;
 use archkeel_syntax_inventory::Declaration as Item;
 use std::ops::Range;
-use tree_sitter::{Node, Parser};
+use tree_sitter::{Node, Parser, Tree};
+
+mod callers;
+pub use callers::written_callers;
 
 /// Collect file-backed Kotlin declarations from the supplied source inventory.
 pub fn typed_reply(
@@ -91,14 +94,7 @@ pub enum Failure {
 
 /// Collect syntax from source text already read by the caller.
 pub fn collect(source: &str) -> Result<Vec<Site>, Failure> {
-    if u32::try_from(source.len()).is_err() {
-        return Err(Failure::InputTooLarge);
-    }
-    let mut parser = Parser::new();
-    parser
-        .set_language(&tree_sitter_kotlin_ng::LANGUAGE.into())
-        .map_err(|_| Failure::Grammar)?;
-    let tree = parser.parse(source, None).ok_or(Failure::NoTree)?;
+    let tree = parse(source)?;
     let mut cursor = tree.walk();
     let mut sites = Vec::new();
     let mut owners = Vec::new();
@@ -133,6 +129,17 @@ pub fn collect(source: &str) -> Result<Vec<Site>, Failure> {
             }
         }
     }
+}
+
+fn parse(source: &str) -> Result<Tree, Failure> {
+    if u32::try_from(source.len()).is_err() {
+        return Err(Failure::InputTooLarge);
+    }
+    let mut parser = Parser::new();
+    parser
+        .set_language(&tree_sitter_kotlin_ng::LANGUAGE.into())
+        .map_err(|_| Failure::Grammar)?;
+    parser.parse(source, None).ok_or(Failure::NoTree)
 }
 
 fn child<'tree>(node: Node<'tree>, kind: &str) -> Option<Node<'tree>> {

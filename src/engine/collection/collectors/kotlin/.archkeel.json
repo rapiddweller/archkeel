@@ -35,6 +35,10 @@
       "id": "public",
       "operations": [
         {
+          "name": "written_callers",
+          "binding": "native.archkeel_kotlin_collector:written_callers"
+        },
+        {
           "name": "collect",
           "binding": "native.archkeel_kotlin_collector:collect"
         },

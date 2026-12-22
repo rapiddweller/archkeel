@@ -57,6 +57,55 @@ impl TestSources {
     }
 }
 
+/// The written calls of one name in one file. No call is resolved.
+#[derive(Default)]
+pub(crate) struct Callers {
+    /// Line and function of each call.
+    pub(crate) calls: Vec<(i64, String)>,
+    /// Lines of unread macros that write the name.
+    pub(crate) open_macros: Vec<i64>,
+    /// The parser recovered from a syntax error, so calls can be missing.
+    pub(crate) partial: bool,
+}
+
+/// The collector that reads the written callers of its language.
+#[derive(Clone, Copy)]
+pub(crate) enum CallerSearch {
+    Python,
+    Rust,
+    TypeScript,
+    Java,
+    Kotlin,
+}
+
+impl CallerSearch {
+    /// The written calls of `name` in one file. The path gives the TypeScript script kind.
+    pub(crate) fn read(self, path: &str, text: &str, name: &str) -> Result<Callers, String> {
+        let (calls, partial) = match self {
+            Self::Python => (
+                archkeel_python_collector::written_callers(text, name)?,
+                false,
+            ),
+            Self::Rust => {
+                let (calls, open_macros) = archkeel_rust_collector::written_callers(text, name)?;
+                return Ok(Callers {
+                    calls,
+                    open_macros,
+                    partial: false,
+                });
+            }
+            Self::TypeScript => archkeel_typescript_collector::written_callers(path, text, name)?,
+            Self::Java => archkeel_java_collector::written_callers(text, name)?,
+            Self::Kotlin => archkeel_kotlin_collector::written_callers(text, name)?,
+        };
+        Ok(Callers {
+            calls,
+            partial,
+            ..Callers::default()
+        })
+    }
+}
+
 /// Discovery settings and accepted claims. These grant no architecture rule.
 pub(crate) struct Registration {
     pub(crate) manifests: &'static [&'static str],
@@ -67,6 +116,8 @@ pub(crate) struct Registration {
     pub(super) process_launches: bool,
     pub(super) http_gets: bool,
     pub(super) written_targets: bool,
+    /// `None` when the producer has no caller search.
+    pub(crate) callers: Option<CallerSearch>,
 }
 
 impl Registration {
@@ -79,6 +130,7 @@ impl Registration {
         process_launches: false,
         http_gets: false,
         written_targets: false,
+        callers: None,
     };
 }
 

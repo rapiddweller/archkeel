@@ -7,6 +7,7 @@
 #[cfg(test)]
 #[path = "../tests/unit/compiler/call_owners.rs"]
 mod call_owners;
+pub(crate) mod callers;
 #[cfg(test)]
 #[path = "../tests/unit/compiler/current.rs"]
 mod current;

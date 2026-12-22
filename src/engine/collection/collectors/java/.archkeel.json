@@ -77,6 +77,10 @@
       "id": "public",
       "operations": [
         {
+          "name": "written_callers",
+          "binding": "native.archkeel_java_collector:written_callers"
+        },
+        {
           "name": "collect",
           "binding": "native.archkeel_java_collector:collect"
         },

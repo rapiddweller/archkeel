@@ -114,6 +114,9 @@ pub(crate) fn written_calls(
     .sites)
 }
 
+#[path = "scan_callers.rs"]
+pub(crate) mod callers;
+
 #[path = "scan_path_safety.rs"]
 mod path_safety;
 

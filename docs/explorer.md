@@ -641,6 +641,23 @@ Use `code_source` with `start` and `limit` to read another range in the same fil
 For a comparison, check `code_source_available` first. Only the live side
 can supply excerpts. Temporary comparison sources expire after the scan.
 
+### Ask for the written callers of a name
+
+Call `who_calls(name="package_of")` with one bare name. It needs no index and no snapshot.
+It reads the syntax of Python, Rust, TypeScript, JavaScript, Java and Kotlin files.
+It reads the files that Git tracks or does not ignore. Dart has no caller search.
+Each item is a candidate with file, line and function. No target is resolved.
+Zero items do not prove that no caller exists. Check these fields:
+
+- `total` and `truncated`: the answer holds at most 80 items.
+- `searched` and `unsupported`: the number of files for each language.
+- `unread_files`: files that were not read, or were read with syntax errors.
+- `unread_macros_naming_it`: Rust macros that write the name and were not read.
+- `not_followed`: forms of a call that the search does not see.
+
+`scan.exclude` and the scan roots do not apply to this tool.
+Use `code_search` and `call_paths` for calls with a resolution.
+
 ### Search files and query the code graph
 
 Use `check_index_coverage(paths=["src/app.py"], scopes=["tests"])` to check

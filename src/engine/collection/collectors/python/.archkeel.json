@@ -20,6 +20,10 @@
       "id": "public",
       "operations": [
         {
+          "name": "written_callers",
+          "binding": "native.archkeel_python_collector:written_callers"
+        },
+        {
           "name": "check",
           "binding": "native.archkeel_python_collector:check"
         },

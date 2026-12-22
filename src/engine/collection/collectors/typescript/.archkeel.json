@@ -16,6 +16,10 @@
       "id": "public",
       "operations": [
         {
+          "name": "written_callers",
+          "binding": "native.archkeel_typescript_collector:written_callers"
+        },
+        {
           "name": "reply",
           "binding": "native.archkeel_typescript_collector:reply"
         },

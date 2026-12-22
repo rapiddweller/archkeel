@@ -4,8 +4,8 @@
 
 //! TypeScript selects the collection mode from the manifest and requested inventory.
 use super::declared::DeclaredLanguage;
+use super::interface::{CallerSearch, Producer, Registration, Scan, ScannedFile};
 use super::interface::{DetectedProject, DetectionInput, ProjectFiles, TestSources};
-use super::interface::{Producer, Registration, Scan, ScannedFile};
 use super::project_files::{dir_or_dot, fallback_namespace, join_rel, sanitize_identifier};
 use crate::config::Config;
 use crate::config::{flag, invalid, posix, safe_path, Refused};
@@ -60,6 +60,7 @@ impl Producer for TypeScript {
         http_gets: true,
         features: archkeel_typescript_collector::TEST_FEATURES,
         tests: Some(TestSources::TypeScript),
+        callers: Some(CallerSearch::TypeScript),
         ..Registration::EXPLICIT_ROOTS
     };
 

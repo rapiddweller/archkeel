@@ -77,6 +77,12 @@ pub fn provenance() -> Provenance {
     archkeel_facts::native_provenance!(Rust)
 }
 
+/// The written callers of one name in one file: line and function of each call, and the lines of
+/// the unread macros that write the name. Syntax only: nothing is resolved.
+pub fn written_callers(text: &str, name: &str) -> Result<scan::callers::Callers, String> {
+    scan::callers::written(text, name)
+}
+
 /// The compressed reply of the subprocess path.
 pub fn encoded_reply(
     request: &RustRequest,

@@ -32,6 +32,14 @@ pub use crate::claims::check;
 
 mod source;
 
+mod callers;
+
+/// Line and function of each written call of one name in one file. Syntax only: nothing is
+/// resolved.
+pub fn written_callers(text: &str, name: &str) -> Result<Vec<(i64, String)>, String> {
+    callers::written(text, name)
+}
+
 use archkeel_facts::envelope::CollectorFailure;
 use archkeel_facts::envelope::{LimitSupport, ProfileLimits, Reply};
 use archkeel_facts::request::PythonRequest;

@@ -1,0 +1,52 @@
+# AD-4463 Answer "who calls" from syntax
+
+**Status.** Approved by the owner (architect), December 2026.
+The [evidence budget](ad-4454-budget-evidence-collection-by-consumer-and-cost.md) applies.
+
+## Reason
+
+An agent asks "who calls this name?" often. The code index answers with a resolution,
+but it must first build a store. The written calls need only a parse of the sources.
+
+## Decision
+
+- The MCP tool `who_calls(name)` reads syntax only. It uses no store, resolver or type checker.
+- The consumer is an agent in a live MCP connection. The stage is on request.
+  A release core answers in less than 1 s for this repository.
+- Every item is a candidate. It is no evidence for a verdict.
+  Report, Store, Admission, Model, Eval and the rules do not read it.
+- The runner lists the files and asks the collector of each language.
+  Python, Rust, TypeScript, JavaScript, Java and Kotlin search, each with the parser of its collector.
+  Dart is named as unsupported.
+- The suffix file of [AD-738](ad-738-one-data-file-owns-the-source-suffixes-of-both-languages.md)
+  selects the collector. It has new rows for Rust, Java and Kotlin.
+- The Shell passes the request to the core and passes the answer back.
+- The architect approved one export for each collector (`written_callers`) and one export
+  of Publish (`who_calls`).
+- The architect approved the grants of the runner to the five collectors
+  and of Code operations to Publish.
+
+## Limits
+
+- The core reads no contract for this tool. `scan.exclude` and the scan roots do not apply.
+  All files that Git tracks or does not ignore are read, tests included.
+- A rename is followed only for an import with `as` in the same file (Python, Rust,
+  TypeScript, Kotlin).
+- Calls through a variable, a callback, a method reference, `getattr` or reflection are not seen.
+- The Kotlin parser reads `name<T>(x)` and `name<T> { }` as a comparison. Such a call is not seen.
+- A macro with arguments that are not Rust syntax stays unread. The answer names it.
+- A nested repository is named as unread.
+- A source file of more than 8 MiB is named as unread.
+- The parse work bound of
+  [AD-420](ad-420-bound-parse-work-before-an-in-process-collector-reads-bytes.md) does not apply.
+  The Python and Rust parsers refuse deep bracket nesting. The other parsers passed a test with
+  200,000 levels. A Rust expression with more than 100,000 operators can stop the process.
+  The tool then fails; it gives no partial answer.
+  To apply the bound, the runner needs a new grant on the source reader.
+- An answer holds at most 80 items. It states the total.
+
+## Alternatives
+
+- Use the code index. It resolves more, but its first answer waits for a scan.
+- Use text search. It also matches definitions, strings and comments,
+  and it cannot name the calling function.

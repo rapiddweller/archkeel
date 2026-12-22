@@ -36,6 +36,15 @@ pub fn provenance() -> Provenance {
     archkeel_facts::native_provenance!(TypeScript)
 }
 
+/// Syntax only: no program is checked and nothing is resolved. The path gives the script kind.
+pub fn written_callers(
+    path: &str,
+    text: &str,
+    name: &str,
+) -> Result<compiler::callers::Callers, String> {
+    compiler::callers::written(path, text, name)
+}
+
 /// Git supplies test candidates. The compiler selects supported sources.
 pub fn is_test_source(path: &str) -> bool {
     test_sources::is_test_source(path)

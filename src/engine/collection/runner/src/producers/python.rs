@@ -4,7 +4,7 @@
 
 //! Python reports navigation coverage and binds ordered source bytes.
 use super::declared::DeclaredLanguage;
-use super::interface::{DetectedProject, DetectionInput, ProjectFiles, TestSources};
+use super::interface::{CallerSearch, DetectedProject, DetectionInput, ProjectFiles, TestSources};
 use super::interface::{Files, Producer, Registration, Scan, ScannedFile};
 use super::project_files::{dir_or_dot, join_rel, IGNORED_DIRS};
 use crate::config::Config;
@@ -36,6 +36,7 @@ impl Producer for Python {
         process_launches: true,
         features: archkeel_python_collector::TEST_FEATURES,
         tests: Some(TestSources::Python),
+        callers: Some(CallerSearch::Python),
         ..Registration::EXPLICIT_ROOTS
     };
 

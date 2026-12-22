@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 //! Java uses explicit roots and binds the live source listing.
-use super::interface::{Files, Producer, Scan};
+use super::interface::{CallerSearch, Files, Producer, Registration, Scan};
 use crate::config::Config;
 use crate::observations::{no_navigation, ClaimFailure, Observations, Production};
 use archkeel_facts::envelope::{CollectionState, CollectorFailure, Facts, Reply};
@@ -33,6 +33,10 @@ pub(super) fn collect_parts(
 impl Producer for Java {
     type Detection = ();
     type Prepared = Inputs;
+    const REGISTRATION: Registration = Registration {
+        callers: Some(CallerSearch::Java),
+        ..Registration::EXPLICIT_ROOTS
+    };
     fn configure(_: &Config) -> Resolver {
         Resolver::Java(JavaSettings {})
     }

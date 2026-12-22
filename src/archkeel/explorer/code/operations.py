@@ -16,6 +16,7 @@ from pathlib import Path
 from threading import Lock
 
 from ...exchange.core_binding import ProjectRoot
+from ..publish.callers import who_calls
 from ..query.dispatch import query
 from ..records.locations import Row
 from ..records.pages import ANSWER_BYTES
@@ -86,7 +87,18 @@ class _CodeTools:
             self.get_graph_schema,
             self.query_graph,
             self.compare_graphs,
+            self.who_calls,
         )
+
+    def who_calls(self, name: str) -> Row:
+        """Who calls this function name? A fast syntax search without an index, in Python, Rust,
+        TypeScript, JavaScript, Java and Kotlin.
+
+        Give the bare name. Use it first for a caller question. Each item is a candidate that is
+        not resolved: a same name elsewhere also matches. Zero items do not prove that no caller
+        exists. Read notice, unsupported, unread_files and not_followed before you rely on it.
+        """
+        return who_calls(self.index.project, self.index.binary, name) | {"untrusted": True}
 
     def _page(
         self, args: tuple[object, ...], run: Callable[[], Row], cursor: str, limit: int

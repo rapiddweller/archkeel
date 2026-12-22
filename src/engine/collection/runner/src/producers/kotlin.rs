@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 //! Kotlin uses explicit roots and binds the live source listing.
-use super::interface::{Files, Producer, Scan};
+use super::interface::{CallerSearch, Files, Producer, Registration, Scan};
 use crate::config::Config;
 use crate::observations::{no_navigation, ClaimFailure, Observations, Production};
 use archkeel_facts::envelope::{CollectionState, Facts};
@@ -14,6 +14,10 @@ pub(crate) struct Kotlin;
 impl Producer for Kotlin {
     type Detection = ();
     type Prepared = Files;
+    const REGISTRATION: Registration = Registration {
+        callers: Some(CallerSearch::Kotlin),
+        ..Registration::EXPLICIT_ROOTS
+    };
     fn configure(_: &Config) -> Resolver {
         Resolver::Kotlin(KotlinSettings {})
     }

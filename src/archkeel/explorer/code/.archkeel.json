@@ -23,9 +23,9 @@
     },
     {
       "component": "shell-publish",
-      "rationale": "Match both the Base inputs and the Code profile before reuse. The architect approved both identity fields.",
+      "rationale": "Match both the Base inputs and the Code profile before reuse. The architect approved both identity fields. The architect approved who_calls for the caller search (AD-4463).",
       "decided_by": "architect",
-      "through": ["prepare.current_store", "prepare.probe_identity"],
+      "through": ["prepare.current_store", "prepare.probe_identity", "prepare.who_calls"],
       "types": ["CurrentStore"],
       "uses": [{"type": "CodeIdentity", "members": ["base", "code_key"]}]
     },

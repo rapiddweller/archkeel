@@ -76,6 +76,7 @@ mod rustc_facts_records;
 mod rustc_facts_windowed;
 mod scanned;
 mod source_inventory;
+mod who_calls;
 
 use std::collections::BTreeSet;
 use std::time::Duration;
@@ -108,9 +109,18 @@ pub use crate::source_inventory::{
 };
 
 use crate::producers::{built, test_features};
-pub use crate::producers::{
-    run_collection_command, scope_toolchain_identity, CodeIndex, ToolchainIdentity,
-};
+pub use crate::producers::{scope_toolchain_identity, CodeIndex, ToolchainIdentity};
+
+/// Handle one collection subprocess. Leave other command lines to Core.
+pub fn run_collection_command(
+    args: &[String],
+    limit_memory: impl FnOnce(usize) -> std::io::Result<()>,
+) -> Option<std::io::Result<()>> {
+    if matches!(args, [command] if command == "who-calls") {
+        return Some(who_calls::run());
+    }
+    crate::producers::run_collection_command(args, limit_memory)
+}
 
 /// The configuration and contract read before the collector runs.
 pub struct LanguagePrepared {

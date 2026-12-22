@@ -11,6 +11,9 @@ use archkeel_facts::request::JavaRequest;
 use archkeel_syntax_inventory::Declaration as Item;
 use tree_sitter::{Node, Parser, Tree};
 
+mod callers;
+pub use callers::written_callers;
+
 /// Keep each part's evidence separate while checking names across its source inventory.
 pub fn typed_replies(
     requests: Vec<(JavaRequest, &[String])>,

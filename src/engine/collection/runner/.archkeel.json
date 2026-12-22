@@ -676,15 +676,15 @@
     },
     {
       "component": "native-java",
-      "rationale": "Submit the Java scopes together so each direct import uses the selected declarations of the system (AD-4461).",
+      "rationale": "Submit the Java scopes together so each direct import uses the selected declarations of the system (AD-4461). The architect approved written_callers for the caller search (AD-4463).",
       "decided_by": "agent",
-      "through": ["public.typed_replies"]
+      "through": ["public.written_callers", "public.typed_replies"]
     },
     {
       "component": "native-kotlin",
-      "rationale": "Pass the typed Kotlin request, Git candidates and exclusions to the linked collector (AD-4453).",
+      "rationale": "Pass the typed Kotlin request, Git candidates and exclusions to the linked collector (AD-4453). The architect approved written_callers for the caller search (AD-4463).",
       "decided_by": "agent",
-      "through": ["public.typed_reply"]
+      "through": ["public.written_callers", "public.typed_reply"]
     },
     {
       "component": "native-text",
@@ -694,17 +694,17 @@
     },
     {
       "component": "native-python",
-      "rationale": "Run the Python survey with navigation and check its claims (AD-450). Read the build scripts and the Maturin source directory for project discovery. Identify test sources for the code index (AD-3626).",
+      "rationale": "Run the Python survey with navigation and check its claims (AD-450). Read the build scripts and the Maturin source directory for project discovery. Identify test sources for the code index (AD-3626). The architect approved written_callers for the caller search (AD-4463).",
       "decided_by": "architect",
-      "through": ["public.typed_reply_with_navigation", "public.check", "public.scripts", "public.python_source", "public.is_test_source", "scripts-view"],
+      "through": ["public.written_callers", "public.typed_reply_with_navigation", "public.check", "public.scripts", "public.python_source", "public.is_test_source", "scripts-view"],
       "types": ["ScriptTable"],
       "constants": ["TEST_FEATURES"]
     },
     {
       "component": "native-rust",
-      "rationale": "Run the Rust collector and check its claims (AD-406). Supply the live root, test exclusion and code index selection to check (#2943). Pass the checked test features of each Cargo member to the syntax walk (AD-4100). AD-4412 worker isolation: navigation_worker and NAVIGATION_MEMORY_BYTES, so that the core can serve the rust-analyzer worker process with its memory limit. The architect confirmed this in the review of AD-4412, 17 December 2026.",
+      "rationale": "Run the Rust collector and check its claims (AD-406). Supply the live root, test exclusion and code index selection to check (#2943). Pass the checked test features of each Cargo member to the syntax walk (AD-4100). AD-4412 worker isolation: navigation_worker and NAVIGATION_MEMORY_BYTES, so that the core can serve the rust-analyzer worker process with its memory limit. The architect confirmed this in the review of AD-4412, 17 December 2026. The architect approved written_callers for the caller search (AD-4463).",
       "decided_by": "architect",
-      "through": ["public.typed_reply", "public.provenance", "public.check", "public.navigation_worker"],
+      "through": ["public.written_callers", "public.typed_reply", "public.provenance", "public.check", "public.navigation_worker"],
       "uses": [
         {
           "type": "LiveScan",
@@ -739,9 +739,9 @@
     },
     {
       "component": "native-typescript",
-      "rationale": "Run the TypeScript collector of a scan: its typed reply and its provenance (AD-406). DRAFT by intent; the architect decides. The architect approved is_test_source for the 5.0 code index (AD-3626).",
+      "rationale": "Run the TypeScript collector of a scan: its typed reply and its provenance (AD-406). DRAFT by intent; the architect decides. The architect approved is_test_source for the 5.0 code index (AD-3626). The architect approved written_callers for the caller search (AD-4463).",
       "decided_by": "architect",
-      "through": ["public.typed_reply", "public.provenance", "public.is_test_source"],
+      "through": ["public.written_callers", "public.typed_reply", "public.provenance", "public.is_test_source"],
       "constants": ["TEST_FEATURES"],
       "types": ["Mode"]
     }

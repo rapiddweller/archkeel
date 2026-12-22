@@ -14,6 +14,7 @@
     {
       "id": "prepare",
       "operations": [
+        {"name": "who_calls", "binding": "archkeel.explorer.publish.callers:who_calls"},
         {"name": "prepare_snapshot", "binding": "archkeel.explorer.publish.prepare:prepare_snapshot"},
         {"name": "prepare_target", "binding": "archkeel.explorer.publish.prepare:prepare_target"},
         {"name": "current_store", "binding": "archkeel.explorer.publish.current_store:current_store"},

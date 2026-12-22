@@ -26,7 +26,7 @@ ra_ap_syntax.workspace = true
 triomphe.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-syn = { workspace = true, features = ["printing"] }
+syn = { workspace = true, features = ["printing", "visit-mut"] }
 
 [package.metadata.archkeel]
 test-features = ["dump"]

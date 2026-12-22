@@ -40,7 +40,7 @@ use interface::{Files, Producer, Registration};
 pub(crate) use interface::{Scan, ScannedFile};
 
 pub use interface::{CodeIndex, ToolchainIdentity};
-pub use rust::run_collection_command;
+pub(crate) use rust::run_collection_command;
 
 /// Only the linked Rust producer reads external tool inputs for a selected scope.
 pub fn scope_toolchain_identity<'a>(

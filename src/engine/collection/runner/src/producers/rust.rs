@@ -4,7 +4,7 @@
 
 //! Rust prepares Cargo inputs and checks claims against scan settings.
 use super::declared::DeclaredLanguage;
-use super::interface::{CodeIndex, DetectedProject, DetectionInput, ProjectFiles};
+use super::interface::{CallerSearch, CodeIndex, DetectedProject, DetectionInput, ProjectFiles};
 use super::interface::{Producer, Registration, Scan, ScannedFile};
 use super::project_files::{dir_or_dot, fallback_namespace, sanitize_identifier};
 use crate::cargo_metadata::CargoMetadata;
@@ -29,7 +29,7 @@ pub(super) type Planning = RustPlan;
 pub(super) mod toolchain;
 
 /// Handle one collection subprocess. Leave other command lines to Core.
-pub fn run_collection_command(
+pub(crate) fn run_collection_command(
     args: &[String],
     limit_memory: impl FnOnce(usize) -> std::io::Result<()>,
 ) -> Option<std::io::Result<()>> {
@@ -58,6 +58,7 @@ impl Producer for Rust {
         priority: 0,
         written_targets: true,
         features: archkeel_rust_collector::TEST_FEATURES,
+        callers: Some(CallerSearch::Rust),
         ..Registration::EXPLICIT_ROOTS
     };
 
