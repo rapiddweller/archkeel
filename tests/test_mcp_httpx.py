@@ -118,13 +118,13 @@ def _inventory(root: Path) -> set[str]:
     return expected
 
 
-def _calls(root: Path, file: str, callee: str) -> set[tuple[str, int]]:
-    return {
+def _calls(root: Path, file: str, callee: str) -> list[tuple[str, int]]:
+    return sorted(
         (name, expr.lineno)
         for name, fn in _tests(_defs(root, file), ".".join(Path(file).with_suffix("").parts))
         for expr in ast.walk(fn)
         if isinstance(expr, ast.Call) and ast.unparse(expr.func) == callee
-    }
+    )
 
 
 async def _mcp(client: "Client", tool: str, **args: object) -> Row:
@@ -156,8 +156,8 @@ async def _trace(client: "Client", name: str) -> tuple[Row, Row, list[Row]]:
 
 def _routes(
     rows: list[Row], name: str, file: str, targets: tuple[str, ...]
-) -> set[tuple[str, int]]:
-    matched = set()
+) -> list[tuple[str, int]]:
+    matched = []
     for row in rows:
         symbol = row["symbol"]
         if not symbol.get("is_test") or symbol["location"]["path"] != file:
@@ -177,8 +177,8 @@ def _routes(
             assert (declaration["path"], declaration["line"]) == (
                 ("httpx/_config.py", 23) if name == _TLS else ("httpx/_client.py", 546)
             )
-        matched.add((symbol["name"], call["line"]))
-    return matched
+        matched.append((symbol["name"], call["line"]))
+    return sorted(matched)
 
 
 async def _tls(client: "Client", root: Path, base: str) -> None:
