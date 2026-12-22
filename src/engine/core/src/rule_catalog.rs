@@ -25,6 +25,9 @@ impl Catalog {
                 .filter_map(|name| match rule.status.get(name)? {
                     RuleSupport::Decided => Some(name.to_owned()),
                     RuleSupport::Refused => None,
+                    RuleSupport::DirectModuleImportsOnly => {
+                        Some(format!("{name} direct module imports only"))
+                    }
                     RuleSupport::WithoutTargetSymbol => {
                         Some(format!("{name} without target_symbol"))
                     }

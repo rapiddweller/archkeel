@@ -132,11 +132,11 @@ fn open_sites<'m>(
         })
 }
 
-/// The scan proof of the model, checking `Layout::ProjectFiles` only on `evidence` (or every
-/// profile when `evidence` is empty, e.g. `LayerOrder`).
+/// Check the scope the rule needs in each contributing profile.
 pub(crate) fn scan_roots_for<'m>(
     model: &'m Model,
     evidence: &[&Graph],
+    rule: &Rule,
 ) -> Result<Roots<'m>, Vec<Reason>> {
     let graph = model.graph();
     let roots = graph.settings().roots();
@@ -144,12 +144,15 @@ pub(crate) fn scan_roots_for<'m>(
     if roots.is_none() {
         holds.push(Part::ScanRoots.into());
     }
+    let covers = |graph: &Graph| match graph.observed().analysis().layout {
+        Layout::ProjectFiles => true,
+        Layout::DirectImports => crate::needed::reads_direct_module_imports(rule),
+        Layout::Other => false,
+    };
     let project_files = if evidence.is_empty() {
-        graph.every_profile(|graph| graph.observed().analysis().layout == Layout::ProjectFiles)
+        graph.every_profile(covers)
     } else {
-        evidence
-            .iter()
-            .all(|graph| graph.observed().analysis().layout == Layout::ProjectFiles)
+        evidence.iter().all(|graph| covers(graph))
     };
     if !project_files {
         holds.push(Part::ScanLayout.into());

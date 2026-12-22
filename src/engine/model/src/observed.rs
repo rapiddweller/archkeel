@@ -27,7 +27,7 @@ use archkeel_facts::envelope::{
     ConstructSupport, Dirty, ExcludedSource, Facts, ProfileLimits, RequirementState, Role,
     Runtime as RuntimeFact, ScopeStates, TargetSource,
 };
-use archkeel_facts::profile_traits::AnalysisCapabilities;
+use archkeel_facts::profile_traits::{AnalysisCapabilities, Layout};
 use archkeel_facts::vocab::{Kind, ResolutionDimension};
 use archkeel_facts::{GapFact, Section};
 
@@ -36,6 +36,9 @@ use crate::gap_class::{Class, EffectGap};
 impl Observed {
     /// A join can use only the evidence capabilities shared by all contributing parts.
     pub(crate) fn intersect_capabilities(&mut self, other: &Self) {
+        if self.analysis.layout != other.analysis.layout {
+            self.analysis.layout = Layout::Other;
+        }
         if self.profile_limits != other.profile_limits {
             self.profile_limits = None;
         }

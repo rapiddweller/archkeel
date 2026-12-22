@@ -173,6 +173,24 @@ impl LanguagePrepared {
         producers::settings::check_inputs(&self.root, &self.config)
     }
 
+    /// Check all parts before a producer reads evidence shared by the system.
+    pub fn prepare_system_inputs(parts: &mut [(String, Self)]) -> Result<(), String> {
+        let mut group = Vec::new();
+        for (id, part) in parts {
+            part.check_inputs()
+                .map_err(|why| format!("part {id}: {why}"))?;
+            let request = &part.request.request;
+            if producers::Plan::shares_declarations(request) {
+                group.push((request, &mut part.producer));
+            }
+        }
+        if group.len() > 1 {
+            run::isolated(move || producers::Plan::prepare_shared_inputs(group))
+                .map_err(|why| why.to_string())??;
+        }
+        Ok(())
+    }
+
     /// True when `payload` is a valid TOML file containing only an empty `[scan]` stub (or only
     /// the shell's `root` locator) with no measurement settings.
     pub fn is_empty_scan_stub(payload: &[u8]) -> bool {
@@ -293,8 +311,7 @@ impl LanguagePrepared {
         self.config.contract = None;
         self.config.exclude_test_sources = false;
         let mut ask = request(self.request.request.source.clone(), &self.config);
-        self.producer
-            .code_index(self.config.profile, &mut ask.resolver, sources, index);
+        self.producer.code_index(&mut ask.resolver, sources, index);
         self.request = Prepared::new(ask);
         Ok(())
     }

@@ -9,15 +9,14 @@ use std::ops::Range;
 use archkeel_facts::envelope::{CollectorFailure, Reply};
 use archkeel_facts::request::JavaRequest;
 use archkeel_syntax_inventory::Declaration as Item;
-use tree_sitter::{Node, Parser};
+use tree_sitter::{Node, Parser, Tree};
 
-/// Collect file-backed Java declarations from the supplied source inventory.
-pub fn typed_reply(
-    request: JavaRequest,
+/// Keep each part's evidence separate while checking names across its source inventory.
+pub fn typed_replies(
+    requests: Vec<(JavaRequest, &[String])>,
     candidates: Vec<String>,
-    excluded: &[String],
-) -> Result<Reply, CollectorFailure> {
-    archkeel_syntax_inventory::java(request, candidates, excluded, declarations)
+) -> Result<Vec<Reply>, CollectorFailure> {
+    archkeel_syntax_inventory::collect_parts(requests, candidates, declarations)
 }
 
 /// Syntax visible at a source location.
@@ -87,28 +86,35 @@ pub enum Failure {
 
 /// Parse one UTF-8 source. Keep intact observations even if another region is invalid.
 pub fn collect(source: &str) -> Result<Syntax, Failure> {
+    let tree = parse(source)?;
+    let mut sites = Vec::new();
+    walk(&tree, |node| sites.extend(observe(node)));
+    Ok(Syntax {
+        has_errors: tree.root_node().has_error(),
+        sites,
+    })
+}
+
+fn parse(source: &str) -> Result<Tree, Failure> {
     u32::try_from(source.len()).map_err(|_| Failure::SourceTooLarge)?;
     let mut parser = Parser::new();
     parser
         .set_language(&tree_sitter_java::LANGUAGE.into())
         .map_err(|_| Failure::Grammar)?;
-    let tree = parser.parse(source, None).ok_or(Failure::Stopped)?;
-    let mut syntax = Syntax {
-        has_errors: tree.root_node().has_error(),
-        sites: Vec::new(),
-    };
+    parser.parse(source, None).ok_or(Failure::Stopped)
+}
+
+fn walk(tree: &Tree, mut visit: impl FnMut(Node<'_>)) {
     // A cursor keeps the Rust stack independent of expression nesting.
     let mut cursor = tree.walk();
     loop {
-        if let Some(site) = observe(cursor.node()) {
-            syntax.sites.push(site);
-        }
+        visit(cursor.node());
         if cursor.goto_first_child() {
             continue;
         }
         while !cursor.goto_next_sibling() {
             if !cursor.goto_parent() {
-                return Ok(syntax);
+                return;
             }
         }
     }
@@ -161,6 +167,21 @@ fn qualified_name(node: Node<'_>) -> Option<Node<'_>> {
     name
 }
 
+// A package can contain comments and spaces between identifiers.
+fn package_name(tree: &Tree, span: Range<usize>, source: &str) -> Option<String> {
+    let mut node = tree
+        .root_node()
+        .named_descendant_for_byte_range(span.start, span.end)?;
+    let mut parts = Vec::new();
+    while let Some(scope) = node.child_by_field_name("scope") {
+        parts.push(&source[node.child_by_field_name("name")?.byte_range()]);
+        node = scope;
+    }
+    parts.push(&source[node.byte_range()]);
+    parts.reverse();
+    Some(parts.join("."))
+}
+
 fn named_kind(kind: &str) -> Option<Kind> {
     Some(match kind {
         "module_declaration" => Kind::Module,
@@ -176,15 +197,86 @@ fn named_kind(kind: &str) -> Option<Kind> {
     })
 }
 
-fn declarations(source: &str) -> Result<Vec<Item>, String> {
-    let syntax = collect(source).map_err(|error| format!("Java parser: {error:?}"))?;
-    let mut result = Vec::new();
-    if syntax.has_errors {
-        result.push(Item::Gap(0..0));
+fn in_package(package: Option<&str>, name: &str) -> String {
+    match package {
+        Some(prefix) => format!("{prefix}.{name}"),
+        None => name.to_owned(),
     }
+}
+
+// Neither a qualified name nor a receiver proves a type binding.
+fn reference(node: Node<'_>, source: &str, package: Option<&str>) -> Option<Item> {
+    let span = node.byte_range();
+    let qualified = match node.kind() {
+        "scoped_type_identifier" if node.parent()?.kind() != "scoped_type_identifier" => true,
+        "field_access"
+            if node.parent()?.kind() != "field_access"
+                && matches!(
+                    node.child_by_field_name("object")?.kind(),
+                    "identifier" | "field_access"
+                ) =>
+        {
+            true
+        }
+        "scoped_identifier"
+            if matches!(node.parent()?.kind(), "annotation" | "marker_annotation") =>
+        {
+            true
+        }
+        "type_identifier" if node.parent()?.kind() != "scoped_type_identifier" => false,
+        "identifier" => {
+            let parent = node.parent()?;
+            match parent.kind() {
+                "annotation" | "marker_annotation" | "method_reference" => false,
+                "method_invocation" if parent.child_by_field_name("object") == Some(node) => false,
+                _ => return None,
+            }
+        }
+        _ => return None,
+    };
+    let text = &source[span.clone()];
+    Some(if qualified {
+        Item::ImportGap(
+            span,
+            format!("Qualified reference {text} has no proven target"),
+        )
+    } else {
+        Item::ImplicitName(span, in_package(package, text))
+    })
+}
+
+fn declarations(source: &str) -> Result<Vec<Item>, String> {
+    let tree = parse(source).map_err(|error| format!("Java parser: {error:?}"))?;
+    let mut result = Vec::new();
+    // Java translates Unicode escapes and ends line comments at a bare CR.
+    // The grammar can miss imports and declarations after either one.
+    let uncertain = source
+        .as_bytes()
+        .windows(2)
+        .position(|pair| pair == br"\u" || (pair[0] == b'\r' && pair[1] != b'\n'));
+    if let Some(start) = uncertain {
+        result.push(Item::ImportGap(
+            start..start + 1,
+            "A Java escape or line ending can hide a dependency".into(),
+        ));
+    }
+    let intact = |end| uncertain.is_none_or(|offset| end <= offset);
+    let mut package = None;
     // A nested type or anonymous class must not contribute methods to the enclosing class.
     let mut scopes: Vec<(usize, Option<Range<usize>>)> = Vec::new();
-    for site in syntax.sites {
+    walk(&tree, |node| {
+        if node.is_error() || node.is_missing() {
+            result.push(Item::Gap(node.byte_range()));
+            result.push(Item::ImportGap(
+                node.byte_range(),
+                "Parser recovery can hide a dependency".into(),
+            ));
+            return;
+        }
+        if let Some(use_site) = reference(node, source, package.as_deref()) {
+            result.push(use_site);
+        }
+        let Some(site) = observe(node) else { return };
         while scopes
             .last()
             .is_some_and(|(end, _)| *end <= site.extent.start)
@@ -193,6 +285,18 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
         }
         let name = site.name;
         let end = site.extent.end;
+        if scopes.is_empty()
+            && intact(name.end)
+            && matches!(
+                site.kind,
+                Kind::Class | Kind::Interface | Kind::Record | Kind::Enum | Kind::Annotation
+            )
+        {
+            result.push(Item::ModuleName(in_package(
+                package.as_deref(),
+                &source[name.clone()],
+            )));
+        }
         match site.kind {
             Kind::Class if scopes.is_empty() => {
                 scopes.push((end, Some(name.clone())));
@@ -204,7 +308,7 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
                         name,
                         owner: owner.clone(),
                     },
-                    _ => Item::Gap(name),
+                    _ => Item::SymbolGap(name),
                 });
                 scopes.push((end, None));
             }
@@ -214,12 +318,34 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
             | Kind::Enum
             | Kind::Annotation
             | Kind::Constructor => {
-                result.push(Item::Gap(name));
+                result.push(Item::SymbolGap(name));
                 scopes.push((end, None));
             }
             Kind::ConstructorCall => scopes.push((end, None)),
-            Kind::Import { .. } | Kind::Package | Kind::Module | Kind::Call => {}
+            Kind::Package if intact(end) => {
+                package = package_name(&tree, name.clone(), source);
+                if package.is_none() {
+                    result.push(Item::Gap(name));
+                    result.push(Item::IncompleteNames(None));
+                }
+            }
+            Kind::Import {
+                is_static: false,
+                wildcard: false,
+            } if intact(end)
+                && qualified_name(node).is_some_and(|n| n.kind() == "scoped_identifier") =>
+            {
+                result.push(Item::Import(name))
+            }
+            Kind::Import { .. } | Kind::Module => result.push(Item::ImportGap(
+                name,
+                format!("Unresolved directive {}", &source[site.extent]),
+            )),
+            Kind::Package | Kind::Call => {}
         }
+    });
+    if uncertain.is_some() || tree.root_node().has_error() {
+        result.push(Item::IncompleteNames(package));
     }
     Ok(result)
 }
@@ -234,8 +360,8 @@ mod tests {
         let items = declarations(source).unwrap();
         assert!(
             matches!(items.as_slice(),
-                [Item::Class(class), Item::Gap(nested_class), Item::Gap(nested_method), Item::Method { name, owner }]
-                if &source[class.clone()] == "A" && owner == class && &source[name.clone()] == "direct"
+                [Item::ModuleName(module), Item::Class(class), Item::SymbolGap(nested_class), Item::SymbolGap(nested_method), Item::Method { name, owner }]
+                if module == "A" && &source[class.clone()] == "A" && owner == class && &source[name.clone()] == "direct"
                 && &source[nested_class.clone()] == "B" && &source[nested_method.clone()] == "nested"
             ),
             "{items:?}"

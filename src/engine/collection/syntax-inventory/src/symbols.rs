@@ -4,19 +4,21 @@
 
 //! Source anchors and written declarations shared by the two syntax profiles.
 use super::declaration::Declaration;
-use archkeel_facts::data::{CallableData, ClassData, Declared, GapData};
+use super::imports::Reference;
+use archkeel_facts::data::{CallableData, ClassData, Declared, GapData, GapEffect};
 use archkeel_facts::envelope::{Evidence, FileFact};
 use archkeel_facts::identity::{package_of, stable_id, Part};
-use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
+use archkeel_facts::ids::{FactId, ModuleName, PackageName};
 use archkeel_facts::nested::{MemberInventory, VisibilityDetail};
 use archkeel_facts::vocab::{
-    Area, ClassKind, EvidenceClass, ExceptionName, InventoryStatus, MemberKind, SymbolCategory,
+    Area, ClassKind, ExceptionName, InventoryStatus, MemberKind, SymbolCategory,
 };
 use archkeel_facts::{GapFact, Record, SymbolFact};
 use std::collections::BTreeMap;
 
 #[derive(Default)]
 pub(super) struct Inventory {
+    pub(super) imports: super::imports::Imports,
     pub(super) files: Vec<FileFact>,
     pub(super) symbols: Vec<Record<SymbolFact>>,
     pub(super) gaps: Vec<Record<GapFact>>,
@@ -33,13 +35,74 @@ fn identity(path: &str, offset: usize) -> FactId {
     ))
 }
 
+fn anchor(
+    path: &str,
+    text: &str,
+    starts: &[usize],
+    span: &std::ops::Range<usize>,
+) -> Result<Evidence, String> {
+    let row = starts.partition_point(|&i| i <= span.start);
+    // A missing token is a point, even at the start of a new line.
+    let last = starts.partition_point(|&i| i < span.end).max(row);
+    let start = starts[row - 1];
+    let excerpt = text[start..].lines().next().unwrap_or_default().trim_end();
+    let number = |n: usize| i64::try_from(n).map_err(|e| e.to_string());
+    Ok(Evidence::at(
+        path,
+        number(row)?,
+        number(last)?,
+        number(span.start - start)?,
+        excerpt,
+    ))
+}
+
 impl Inventory {
-    fn cite(&mut self, evidence: Evidence) -> EvidenceId {
-        let id = evidence.id.clone();
-        self.evidence
-            .entry(id.as_str().to_owned())
-            .or_insert(evidence);
-        id
+    fn declaration_gap(&mut self, path: &str, evidence: Evidence, symbols_in: Option<&str>) {
+        let (line, col) = (evidence.line, evidence.column);
+        let cited = super::cite(&mut self.evidence, evidence);
+        let mut data = GapData::at("", "");
+        data.reason = None;
+        data.module = None;
+        data.file = Some(path.to_owned());
+        data.line = Some(line);
+        data.message = Some(match symbols_in {
+            Some(module) => {
+                data.effect = Some(GapEffect::Symbols {
+                    modules: vec![ModuleName::new(module)],
+                });
+                "The symbol inventory cannot represent this declaration or its owner".into()
+            }
+            None => "The parser recovered or the declaration has no supported owner".into(),
+        });
+        self.gaps.push(Record::linked_gap(
+            FactId::new(stable_id(
+                "COVERAGE",
+                &[Part::Text(path), Part::Number(line), Part::Number(col)],
+            )),
+            Area::AnalysisCoverage,
+            format!("{path}:{line} incomplete declaration"),
+            vec![format!("{path}:{line}")],
+            vec![cited],
+            vec![],
+            GapFact::ExceptionGap {
+                exception: ExceptionName::UnsupportedDeclaration,
+                data,
+            },
+        ));
+    }
+
+    fn register_file(&mut self, path: &str, module: &str, text: &str) {
+        let first = text.lines().next().unwrap_or_default().trim_end();
+        let start = i64::from(!first.is_empty());
+        let file_id = super::cite(
+            &mut self.evidence,
+            Evidence::at(path, start, start, 0, first),
+        );
+        self.files.push(FileFact::of(
+            (path, module),
+            text.trim().is_empty(),
+            file_id.as_str().to_owned(),
+        ));
     }
 
     pub(super) fn add(
@@ -48,15 +111,9 @@ impl Inventory {
         module: &str,
         text: &str,
         sites: Vec<Declaration>,
+        names: &mut super::imports::Names,
     ) -> Result<(), String> {
-        let first = text.lines().next().unwrap_or_default().trim_end();
-        let start = i64::from(!first.is_empty());
-        let file_id = self.cite(Evidence::at(path, start, start, 0, first));
-        self.files.push(FileFact::of(
-            (path, module),
-            text.trim().is_empty(),
-            file_id.as_str().to_owned(),
-        ));
+        self.register_file(path, module, text);
         let mut starts = vec![0];
         starts.extend(text.match_indices('\n').map(|(i, _)| i + 1));
         let mut methods = BTreeMap::<usize, Vec<FactId>>::new();
@@ -70,48 +127,53 @@ impl Inventory {
         }
         for site in sites {
             let range = match &site {
-                Declaration::Class(name)
+                Declaration::ModuleName(name) => {
+                    names.declare(name, module, path);
+                    continue;
+                }
+                Declaration::IncompleteNames(package) => {
+                    names.incomplete_packages.insert(package.clone());
+                    continue;
+                }
+                Declaration::Import(name)
+                | Declaration::ImportGap(name, _)
+                | Declaration::ImplicitName(name, _)
+                | Declaration::Class(name)
                 | Declaration::Method { name, .. }
                 | Declaration::Function(name)
+                | Declaration::SymbolGap(name)
                 | Declaration::Gap(name) => name,
             };
             let offset = range.start;
             let name = text.get(range.clone()).ok_or("invalid declaration span")?;
-            let index = starts.partition_point(|i| *i <= offset) - 1;
-            let line = i64::try_from(index + 1).map_err(|e| e.to_string())?;
-            let col = i64::try_from(offset - starts[index]).map_err(|e| e.to_string())?;
-            let excerpt = text[starts[index]..]
-                .lines()
-                .next()
-                .unwrap_or_default()
-                .trim_end();
-            let cited = self.cite(Evidence::at(path, line, line, col, excerpt));
-            if matches!(site, Declaration::Gap(_)) {
-                let mut data = GapData::at("", "");
-                data.reason = None;
-                data.module = None;
-                data.file = Some(path.to_owned());
-                data.line = Some(line);
-                data.message =
-                    Some("The parser recovered or the declaration has no supported owner".into());
-                self.gaps.push(Record {
-                    id: FactId::new(stable_id(
-                        "COVERAGE",
-                        &[Part::Text(path), Part::Number(line), Part::Number(col)],
-                    )),
-                    evidence_class: EvidenceClass::Unknown,
-                    area: Area::AnalysisCoverage,
-                    title: format!("{path}:{line} incomplete declaration"),
-                    subjects: vec![format!("{path}:{line}")],
-                    evidence_ids: vec![cited],
-                    fact_ids: vec![],
-                    data: GapFact::ExceptionGap {
-                        exception: ExceptionName::UnsupportedDeclaration,
-                        data,
-                    },
-                });
-                continue;
+            let evidence = anchor(path, text, &starts, range)?;
+            match site {
+                Declaration::Import(_) => {
+                    self.imports
+                        .observe(module, Reference::Import(name.to_owned()), evidence);
+                    continue;
+                }
+                Declaration::ImplicitName(_, candidate) => {
+                    self.imports
+                        .observe(module, Reference::Implicit(candidate), evidence);
+                    continue;
+                }
+                Declaration::ImportGap(_, reason) => {
+                    self.imports
+                        .observe(module, Reference::Gap(reason), evidence);
+                    continue;
+                }
+                Declaration::SymbolGap(_) => {
+                    self.declaration_gap(path, evidence, Some(module));
+                    continue;
+                }
+                Declaration::Gap(_) => {
+                    self.declaration_gap(path, evidence, None);
+                    continue;
+                }
+                _ => {}
             }
+            let cited = super::cite(&mut self.evidence, evidence);
             let (parent, lexical_parent_id) =
                 if let Declaration::Method { owner: range, .. } = &site {
                     let id = identity(path, range.start);
@@ -136,16 +198,14 @@ impl Inventory {
                 },
             };
             let data = symbol(path, site, header, methods.remove(&offset));
-            self.symbols.push(Record {
-                id: identity(path, offset),
-                evidence_class: EvidenceClass::Fact,
-                area: Area::Source,
-                title: format!("{qualified} declaration"),
-                subjects: vec![qualified],
-                evidence_ids: vec![cited],
-                fact_ids: vec![],
+            self.symbols.push(Record::fact(
+                identity(path, offset),
+                Area::Source,
+                format!("{qualified} declaration"),
+                vec![qualified],
+                vec![cited],
                 data,
-            });
+            ));
         }
         Ok(())
     }

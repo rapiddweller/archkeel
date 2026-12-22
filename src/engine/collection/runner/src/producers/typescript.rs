@@ -4,8 +4,8 @@
 
 //! TypeScript selects the collection mode from the manifest and requested inventory.
 use super::declared::DeclaredLanguage;
-use super::interface::{CodeIndex, DetectedProject, DetectionInput, ProjectFiles};
-use super::interface::{Producer, Scan, ScannedFile};
+use super::interface::{DetectedProject, DetectionInput, ProjectFiles, TestSources};
+use super::interface::{Producer, Registration, Scan, ScannedFile};
 use super::project_files::{dir_or_dot, fallback_namespace, join_rel, sanitize_identifier};
 use crate::config::Config;
 use crate::config::{flag, invalid, posix, safe_path, Refused};
@@ -54,11 +54,14 @@ pub(crate) struct TypeScript;
 impl Producer for TypeScript {
     type Detection = ();
     type Prepared = Prepared;
-    const MANIFESTS: &'static [&'static str] = &["tsconfig.json"];
-    const PRIORITY: u8 = 1;
-    const HTTP_GETS: bool = true;
-    const FEATURES: &'static [&'static str] = archkeel_typescript_collector::TEST_FEATURES;
-    const TESTS: bool = true;
+    const REGISTRATION: Registration = Registration {
+        manifests: &["tsconfig.json"],
+        priority: 1,
+        http_gets: true,
+        features: archkeel_typescript_collector::TEST_FEATURES,
+        tests: Some(TestSources::TypeScript),
+        ..Registration::EXPLICIT_ROOTS
+    };
 
     fn entry_points(
         root: &Root,
@@ -151,16 +154,6 @@ impl Producer for TypeScript {
 
     fn bind(_: &Root, _: &Reply) -> Result<(), Refusal> {
         Ok(())
-    }
-
-    fn is_test(file: &str) -> bool {
-        archkeel_typescript_collector::is_test_source(file)
-    }
-
-    fn code_index(resolver: &mut Resolver, sources: Vec<String>, _: CodeIndex) {
-        if let Resolver::TypeScript(settings) = resolver {
-            settings.test_sources = Some(sources);
-        }
     }
 }
 

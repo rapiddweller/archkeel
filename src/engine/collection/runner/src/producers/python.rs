@@ -4,8 +4,8 @@
 
 //! Python reports navigation coverage and binds ordered source bytes.
 use super::declared::DeclaredLanguage;
-use super::interface::{CodeIndex, DetectedProject, DetectionInput, ProjectFiles};
-use super::interface::{Files, Producer, Scan, ScannedFile};
+use super::interface::{DetectedProject, DetectionInput, ProjectFiles, TestSources};
+use super::interface::{Files, Producer, Registration, Scan, ScannedFile};
 use super::project_files::{dir_or_dot, join_rel, IGNORED_DIRS};
 use crate::config::Config;
 use crate::config::{flag, invalid, namespace, Refused};
@@ -29,11 +29,15 @@ pub(crate) struct Python;
 impl Producer for Python {
     type Detection = ();
     type Prepared = Files;
-    const MANIFESTS: &'static [&'static str] = &["pyproject.toml", "setup.py"];
-    const PRIORITY: u8 = 3;
-    const ROUTES: bool = true;
-    const FEATURES: &'static [&'static str] = archkeel_python_collector::TEST_FEATURES;
-    const TESTS: bool = true;
+    const REGISTRATION: Registration = Registration {
+        manifests: &["pyproject.toml", "setup.py"],
+        priority: 3,
+        http_get_routes: true,
+        process_launches: true,
+        features: archkeel_python_collector::TEST_FEATURES,
+        tests: Some(TestSources::Python),
+        ..Registration::EXPLICIT_ROOTS
+    };
 
     fn entry_points(
         root: &Root,
@@ -182,16 +186,6 @@ impl Producer for Python {
 
     fn bind(root: &Root, reply: &Reply) -> Result<(), Refusal> {
         crate::python::bound(root, reply).map_err(|why| refused("collector", why))
-    }
-
-    fn is_test(file: &str) -> bool {
-        archkeel_python_collector::is_test_source(file)
-    }
-
-    fn code_index(resolver: &mut Resolver, _: Vec<String>, _: CodeIndex) {
-        if let Resolver::Python(settings) = resolver {
-            settings.code_index = true;
-        }
     }
 }
 

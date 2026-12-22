@@ -27,6 +27,23 @@ pub(crate) fn second() -> Graph {
     part
 }
 
+#[test]
+fn direct_import_coverage_needs_every_part_in_either_order() {
+    use archkeel_facts::profile_traits::Layout::{DirectImports, Other};
+
+    for (left, right, expected) in [
+        (DirectImports, Other, Other),
+        (Other, DirectImports, Other),
+        (DirectImports, DirectImports, DirectImports),
+    ] {
+        let (mut one, mut two) = (first(), second());
+        one.observed.analysis.layout = left;
+        two.observed.analysis.layout = right;
+        let joined = Graph::join(vec![one, two]).expect("the parts join");
+        assert_eq!(joined.observed().analysis().layout, expected);
+    }
+}
+
 fn runtime_of(a: Runtime, b: Runtime) -> Runtime {
     let (mut one, mut two) = (first(), second());
     one.observed.runtime = a;

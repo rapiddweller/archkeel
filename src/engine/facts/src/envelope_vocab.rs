@@ -43,11 +43,9 @@ pub enum Profile {
     Rust,
     /// Linked Java syntax evidence. Protocol 15 cannot replay this profile.
     #[serde(rename = "archkeel-java-syntax", skip_deserializing)]
-    #[schemars(skip)]
     Java,
     /// Linked Kotlin syntax evidence. Protocol 15 cannot replay this profile.
     #[serde(rename = "archkeel-kotlin-syntax", skip_deserializing)]
-    #[schemars(skip)]
     Kotlin,
 }
 
@@ -137,13 +135,6 @@ closed! {
         Unsupported = "unsupported",
         /// The collector decides the construct by its own rule.
         Decided = "decided",
-    }
-}
-
-impl Profile {
-    /// Whether the collector of this profile emits nominal construct selectors.
-    pub fn construct_selectors(self) -> bool {
-        matches!(self, Self::Python)
     }
 }
 

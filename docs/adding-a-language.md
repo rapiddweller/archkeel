@@ -68,8 +68,10 @@ If the class is missing, follow these checkpoints in order.
 - Add the [language](../src/engine/facts/src/language.rs),
   [profile](../src/engine/facts/src/envelope_vocab.rs),
   [resolver](../src/engine/facts/src/request.rs) and
-  [capabilities](../src/engine/facts/src/profile_traits.rs). Check protocol and
-  schema compatibility. Distinguish an absent stream from a complete empty one.
+  [capabilities](../src/engine/facts/src/profile_traits.rs). Map the profile to
+  its language. The profile vocabulary supplies the discovery list and the
+  catalog order. Check protocol and schema compatibility. Distinguish an
+  absent stream from a complete empty one.
 - Link the crate in [Runner](../src/engine/collection/runner/Cargo.toml).
   Wire explicit roots, settings, [detection](../src/engine/collection/runner/src/project_detect.rs)
   where supported, and [production](../src/engine/collection/runner/src/producers/mod.rs).
@@ -95,7 +97,7 @@ setting applied to the wrong profile.
 
 Extend the exhaustive matches in `producers/mod.rs` for the new FACTS profile
 and its `Ready` variant. Follow the existing Dart arms for registration, discovery, configuration,
-test selection, preparation, collection, claim checks and input binding.
+preparation, collection, claim checks and input binding.
 Use exhaustive Rust matches. A missing arm then gives a compiler error when a
 profile is added. Do not generate the module list or the selection code with
 a macro. Keep the generic Runner outside `producers/` free of language branches.
@@ -103,11 +105,11 @@ a macro. Keep the generic Runner outside `producers/` free of language branches.
 | Item | What to provide |
 | --- | --- |
 | `Detection` | Use `()` for stateless detection. Keep any shared discovery state local to one scan. |
-| `MANIFESTS`, `PRIORITY`, `detect` | Keep the defaults for explicit roots. For discovery, name the manifests, specify precedence and detect the project layout. |
+| `REGISTRATION`, `detect` | Keep the defaults for explicit roots. For discovery, set `manifests` and `priority`. Declare only the claims the producer can supply. |
 | `configure`, `version` | Construct the typed resolver and select a compatible request protocol. |
-| `ENTRIES`, `TESTS` | Select a reader for entry points and specify whether the producer can identify test sources. |
+| `entry_points`, `REGISTRATION.tests` | Supply entry point evidence when available. Register a test source selector only if the collector supplies one. |
 | `Prepared` | Carry the inputs needed by `collect` in the matching `Ready` variant. Dart uses `()`. |
-| `code_index` | Supply the resolver with navigation inputs when needed. Preserve the difference between an empty inventory and a missing inventory. |
+| `Plan::code_index` | Supply the typed resolver with navigation inputs when needed. Preserve the difference between an empty inventory and a missing inventory. |
 | `collect` | Convert the request, use prepared inputs and return observations or a collector failure. Keep parser nodes private. |
 | `check` | Check the additional claims that the producer can verify after common Admission. |
 | `bind` | Verify live inputs before publication. An imported reply cannot use this step to gain live trust. |
@@ -120,12 +122,15 @@ A missing worker answer is a coverage gap. An examined site with no target
 is still an observation. Neither permits inventing a link.
 
 For a syntax inventory, follow [Java](../src/engine/collection/collectors/java/src/lib.rs).
-Runner supplies Git candidates and exclusions. The collector supplies a declaration
-reader to the [shared inventory](../src/engine/collection/syntax-inventory/src/lib.rs),
-which filters by scope, reads through Source and assembles the reply. Start with `SyntaxOnly`
-in [Core](../src/engine/core/src/capability.rs) and run the rule catalog tests.
+Implement [`SyntaxSettings`](../src/engine/facts/src/request.rs) for the typed request settings.
+Runner and the [shared inventory](../src/engine/collection/syntax-inventory/src/lib.rs)
+use the same extension. Runner lists Git candidates. The inventory reads files in
+scope through Source and calls the supplied parser. Set the import evidence in
+[`Language`](../src/engine/facts/src/language.rs). Use `ImportEvidence::None`
+until the collector supplies an inventory. Check the independent rule catalog
+expectations and a real scan with missing evidence.
 
-If the crate exposes test features, set `FEATURES` on its producer and include it
+If the crate exposes test features, set `REGISTRATION.features` and include the crate
 in the linked build check. Exercise a mismatched profile and a changed file.
 A wrong profile must fail before it can select another producer's checks.
 Keep source-only requests on the existing
@@ -135,7 +140,9 @@ Keep source-only requests on the existing
 ### Check the registration
 
 Build the Runner with the new FACTS profile. Rust checks every exhaustive
-match in the registry. Run the fixture through the installed Core and
+match in the registry. Run the FACTS tests. They compare the output schema
+with `Profile::ALL`, including linked profiles that reject replay.
+Run the fixture through the installed Core and
 inspect its profile, declaration and source link in Studio. Change a source
 file and verify that the old link is rejected.
 
@@ -198,3 +205,30 @@ Runtime windows and call targets are unsupported. A file limit can pass
 while both runtime checks stay unknown. Neither profile accepts replay
 through protocol 15. Use explicit roots. Automatic build discovery, scripts
 and cross-language resolution are outside this example.
+
+Java also supplies [direct imports](architecture/decisions/ad-4461-match-rule-scope-to-live-evidence.md)
+for `forbidden_dependency` with a module
+target, no symbol and no indirect paths. A written import must match a unique
+top-level declaration whose package and name match its file module. Static
+imports, wildcards and unresolved names leave gaps. Comments or spaces inside
+an import can prevent a match. The parser reads package declarations by
+identifier. If a gap can hide a second declaration in the target package,
+the import stays unresolved. An intact forbidden import proves FAIL even
+if another site is unknown.
+
+An unsupported symbol, such as an interface method, keeps its gap and
+location. The parser still visits the imports and references in that file.
+The gap affects checks that need the symbol. Parser recovery can leave
+the whole scope unknown.
+
+Java code can name a type without an import. For example,
+`new shop.stock.Stock()` gives a located gap. A simple name such as
+`Stock` can also refer to a declaration in another file of the same
+package. A system scan checks written names across its Java parts.
+Only a unique match in the importing part can prove a local link.
+A duplicate name or an incomplete target package can prevent that link.
+If Java files remain outside the selection, a simple name can still
+refer to one of them. These observations can make the direct rule UNKNOWN.
+Comments and strings do not count as uses. The parser does not prove
+type bindings or runtime calls. See `unknowns` in MCP for the written
+site and `relations` for imports, even without a dependency rule.

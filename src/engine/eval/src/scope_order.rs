@@ -422,7 +422,7 @@ fn rule_receipt(model: &Model, subject: Subject<'_>, carry: &mut Carry) {
             .then(|| Cause::Receipt(archkeel_model::Authority::TrojanHorseReach.hold()).into()),
         )
         .collect();
-    let roots = || scan_roots_for(model, &evidence);
+    let roots = || scan_roots_for(model, &evidence, rule);
     let outside = crate::needed::needed(rule)
         .map(|needed| receipts::coverage(model, roots(), needed))
         .unwrap_or_default();

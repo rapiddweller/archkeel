@@ -19,11 +19,11 @@
     },
     {
       "component": "native-syntax-inventory",
-      "rationale": "Supply Java declaration spans and gaps for the selected files (AD-4453).",
+      "rationale": "Supply declarations, direct imports and gaps. A simple name can refer to another file in the same package without an import.",
       "decided_by": "agent",
-      "through": ["public.java"],
+      "through": ["public.collect_parts"],
       "uses": [
-        {"type": "Declaration", "members": ["Class", "Method", "Gap"]}
+        {"type": "Declaration", "members": ["Class", "Method", "Gap", "SymbolGap", "ModuleName", "Import", "ImportGap", "IncompleteNames", "ImplicitName"]}
       ]
     }
   ],
@@ -81,8 +81,8 @@
           "binding": "native.archkeel_java_collector:collect"
         },
         {
-          "name": "typed_reply",
-          "binding": "native.archkeel_java_collector:typed_reply"
+          "name": "typed_replies",
+          "binding": "native.archkeel_java_collector:typed_replies"
         }
       ]
     }

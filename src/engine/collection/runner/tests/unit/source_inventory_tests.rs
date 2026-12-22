@@ -322,6 +322,10 @@ fn rust_identity_tracks_ignored_sibling_locks_without_changing_base_entries() {
         };
         let (base, code) = scoped(&[&rust]);
         assert_eq!(scoped(&[&python, &rust]), (base.clone(), code.clone()));
+        assert_eq!(
+            scoped(&[&rust, &python, &rust]),
+            (base.clone(), code.clone())
+        );
         assert_eq!(scoped(&[&python]), (inventory.digest, None));
         (base, code.unwrap())
     };

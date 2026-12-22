@@ -5,6 +5,7 @@
 //! The binding of a directive by its combinators, and the libraries that publish (AD-749).
 
 use archkeel_facts::data::ImportData;
+use archkeel_facts::ids::PackageName;
 
 use super::{published, Binding};
 use crate::syntax::{Combinator, Directive, DirectiveKind, Span};
@@ -61,10 +62,18 @@ fn the_combinators_apply_in_their_order() {
     );
 }
 
+fn model_import() -> ImportData {
+    ImportData::module_level(
+        "shop.app",
+        "shop.domain.model",
+        PackageName::new("shop.domain"),
+    )
+}
+
 #[test]
 fn a_named_record_has_its_first_hop_and_an_open_route_through_an_export() {
     let binding = names(&["Public"]);
-    let mut open = ImportData::statement();
+    let mut open = model_import();
     binding.state(&mut open, Some("Public"), "shop.domain.model", false);
     assert_eq!(open.symbol.as_deref(), Some("Public"));
     assert!(open.symbols_known);
@@ -73,18 +82,18 @@ fn a_named_record_has_its_first_hop_and_an_open_route_through_an_export() {
         Some(vec!["shop.domain.model.Public".to_owned()])
     );
     assert_eq!(open.route_complete, Some(false));
-    let mut closed = ImportData::statement();
+    let mut closed = model_import();
     binding.state(&mut closed, Some("Public"), "shop.domain.model", true);
     assert_eq!(closed.route_complete, None);
 }
 
 #[test]
 fn a_namespace_has_no_name_and_states_its_route() {
-    let mut whole = ImportData::statement();
+    let mut whole = model_import();
     Binding::Namespace.state(&mut whole, None, "shop.domain.model", true);
     assert!(!whole.symbols_known && whole.symbol.is_none() && whole.reexport_chain.is_none());
     assert_eq!(whole.route_complete, None);
-    let mut open = ImportData::statement();
+    let mut open = model_import();
     Binding::Namespace.state(&mut open, None, "shop.domain.model", false);
     assert_eq!(open.route_complete, Some(false));
 }

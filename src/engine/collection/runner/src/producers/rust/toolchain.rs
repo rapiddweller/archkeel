@@ -3,10 +3,11 @@
 // SPDX-License-Identifier: MIT
 
 //! Rust tool inputs for the selected scope.
-use crate::producers::interface::{CodeIndex, Contribution, Scope, ToolchainIdentity};
+use crate::producers::interface::{CodeIndex, ToolchainIdentity};
 use crate::producers::inventory::sibling_lock;
 use crate::refusal::{refused, Refusal};
 use crate::rustc_facts::{self, channel, output_of, FactsTools};
+use crate::source_inventory::SourceInventory;
 use archkeel_facts::identity::sha256_hex;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -21,8 +22,10 @@ fn digest(value: &impl serde::Serialize) -> Result<String, Refusal> {
         .map_err(|why| refused("collector", format!("cannot encode Rust identity: {why}")))
 }
 
-pub(super) fn contribute(scope: &Scope<'_>) -> Result<Contribution, Refusal> {
-    let inventory = scope.inventory;
+pub(in crate::producers) fn identity(
+    inventory: &mut SourceInventory,
+    index: CodeIndex,
+) -> Result<ToolchainIdentity, Refusal> {
     let mut manifests = BTreeMap::new();
     let mut locks = BTreeMap::new();
     for (path, hash) in &inventory.entries {
@@ -41,7 +44,7 @@ pub(super) fn contribute(scope: &Scope<'_>) -> Result<Contribution, Refusal> {
         crate::cargo_metadata::cargo_version()
             .unwrap_or_else(|why| format!("cargo --version unavailable: {why}"))
     });
-    let enabled = navigation_enabled(scope.index);
+    let enabled = navigation_enabled(index);
     let library = enabled.then(rust_navigation_available).flatten();
     let code = Some(digest(&(enabled, library, &locks))?);
     let compiler = if crate::rustc_facts_preparation::build_allowed() {
@@ -55,10 +58,10 @@ pub(super) fn contribute(scope: &Scope<'_>) -> Result<Contribution, Refusal> {
     } else {
         None
     };
-    Ok(Contribution {
-        inventory_version,
-        identity: ToolchainIdentity { code, compiler },
-    })
+    if let Some(version) = inventory_version {
+        inventory.digest = digest(&(&inventory.entries, version))?;
+    }
+    Ok(ToolchainIdentity { code, compiler })
 }
 
 /// Return the `rust-src` standard library path when installed for the pinned toolchain.

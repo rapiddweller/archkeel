@@ -11,8 +11,21 @@ from pathlib import Path
 
 import pytest
 from smoke_test import assert_clean_frame, clean_typescript_project, cli
+from test_cli_java_imports import project as java_project
+from test_cli_native_core_scan_work import input_measurement
 
 NATIVE = Path(__file__).resolve().parents[1] / "src" / "engine"
+
+
+def test_input_measurement_accepts_a_linked_request(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "shop"
+    java_project(root, "import shop.stock.Stock;")
+    monkeypatch.setenv("RUST_TEST_THREADS", "1")
+    measured = input_measurement(root, tmp_path / "roots.json")
+    assert measured["files"] == measured["inputs"] == 3
+    assert measured["charged"] == sum(path.stat().st_size for path in root.rglob("*.java"))
 
 
 def test_clean_typescript_scan_has_the_exact_rule_set(release_core: Path, tmp_path: Path) -> None:

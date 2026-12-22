@@ -21,7 +21,7 @@ pub fn typed_reply(
     candidates: Vec<String>,
     excluded: &[String],
 ) -> Result<Reply, CollectorFailure> {
-    archkeel_syntax_inventory::kotlin(request, candidates, excluded, declarations)
+    archkeel_syntax_inventory::collect(request, candidates, excluded, declarations)
 }
 
 /// A written declaration with a name.

@@ -6,6 +6,18 @@
 use super::interface::ProjectFiles;
 use crate::refusal::{refused, Refusal};
 use crate::repository::{self, Root};
+use archkeel_facts::envelope::CollectorFailure;
+use archkeel_facts::request::{Request, SyntaxSettings};
+
+pub(super) fn syntax_candidates<S: SyntaxSettings>(
+    request: &Request<S>,
+) -> Result<Vec<String>, CollectorFailure> {
+    crate::git::project_files(
+        std::path::Path::new(&request.source.root),
+        &[format!("**/*.{}", S::extension())],
+    )
+    .map_err(|why| why.to_string().into())
+}
 
 pub(crate) fn join_rel(base_dir: &str, child: &str) -> String {
     if base_dir.is_empty() || base_dir == "." {

@@ -6,7 +6,7 @@
 use crate::config::Config;
 use crate::config_scope::DeclaredScan;
 use crate::observations::{ClaimFailure, Production};
-use crate::refusal::Refusal;
+use crate::refusal::{refused, Refusal};
 use crate::repository::Root;
 use archkeel_facts::data::entry_points::EntryPoints;
 use archkeel_facts::envelope::{Facts, Reply};
@@ -29,16 +29,6 @@ pub struct ToolchainIdentity {
     pub compiler: Option<String>,
 }
 
-pub(crate) struct Scope<'a> {
-    pub inventory: &'a crate::source_inventory::SourceInventory,
-    pub index: CodeIndex,
-}
-
-pub(crate) struct Contribution {
-    pub inventory_version: Option<String>,
-    pub identity: ToolchainIdentity,
-}
-
 #[derive(Clone, Copy)]
 pub(crate) struct Scan<'a> {
     pub(crate) root: &'a str,
@@ -52,10 +42,44 @@ pub(crate) struct Files {
     pub(super) manifest: Option<String>,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum TestSources {
+    Python,
+    TypeScript,
+}
+
+impl TestSources {
+    pub(crate) fn contains(self, path: &str) -> bool {
+        match self {
+            Self::Python => archkeel_python_collector::is_test_source(path),
+            Self::TypeScript => archkeel_typescript_collector::is_test_source(path),
+        }
+    }
+}
+
+/// Discovery settings and accepted claims. These grant no architecture rule.
 pub(crate) struct Registration {
     pub(crate) manifests: &'static [&'static str],
     pub(crate) priority: u8,
-    pub(crate) tests: bool,
+    pub(crate) tests: Option<TestSources>,
+    pub(super) features: &'static [&'static str],
+    pub(super) http_get_routes: bool,
+    pub(super) process_launches: bool,
+    pub(super) http_gets: bool,
+    pub(super) written_targets: bool,
+}
+
+impl Registration {
+    pub(super) const EXPLICIT_ROOTS: Self = Self {
+        manifests: &[],
+        priority: u8::MAX,
+        tests: None,
+        features: &[],
+        http_get_routes: false,
+        process_launches: false,
+        http_gets: false,
+        written_targets: false,
+    };
 }
 
 /// One file of the scan that a producer reads for entry points.
@@ -70,8 +94,7 @@ pub(crate) struct ScannedFile<'a> {
 pub(crate) trait Producer {
     type Detection;
     type Prepared;
-    const MANIFESTS: &'static [&'static str] = &[];
-    const PRIORITY: u8 = 255;
+    const REGISTRATION: Registration = Registration::EXPLICIT_ROOTS;
     fn entry_points(
         _: &Root,
         _: Option<&str>,
@@ -79,26 +102,6 @@ pub(crate) trait Producer {
         _: Option<&Resolver>,
     ) -> Option<EntryPoints> {
         None
-    }
-    const TESTS: bool = false;
-    const FEATURES: &'static [&'static str] = &[];
-    // Admission permissions for specific evidence, independent of rule capabilities.
-    const ROUTES: bool = false;
-    const HTTP_GETS: bool = false;
-    const WRITTEN_TARGETS: bool = false;
-    fn permissions() -> Permissions {
-        Permissions {
-            routes: Self::ROUTES,
-            http_gets: Self::HTTP_GETS,
-            written_targets: Self::WRITTEN_TARGETS,
-        }
-    }
-    fn registration() -> Registration {
-        Registration {
-            manifests: Self::MANIFESTS,
-            priority: Self::PRIORITY,
-            tests: Self::TESTS,
-        }
     }
     fn detect(
         _: &Root,
@@ -108,9 +111,6 @@ pub(crate) trait Producer {
         Ok(None)
     }
     fn configure(config: &Config) -> Resolver;
-    fn toolchain(_: &Scope<'_>) -> Result<Option<Contribution>, Refusal> {
-        Ok(None)
-    }
     fn version(config: &Config) -> Version {
         if config.exclude_test_sources {
             Version::V18
@@ -120,17 +120,9 @@ pub(crate) trait Producer {
     }
     fn collect(inputs: Self::Prepared, request: Request, explorer: bool) -> Production;
     fn check(facts: &Facts, scanned: Option<Scan<'_>>) -> Result<(), ClaimFailure>;
-    fn bind(root: &Root, reply: &Reply) -> Result<(), Refusal>;
-    fn is_test(_: &str) -> bool {
-        false
+    fn bind(root: &Root, reply: &Reply) -> Result<(), Refusal> {
+        crate::input_binding::bound(root, reply).map_err(|why| refused("collector", why))
     }
-    fn code_index(_: &mut Resolver, _: Vec<String>, _: CodeIndex) {}
-}
-
-pub(crate) struct Permissions {
-    pub(super) routes: bool,
-    pub(super) http_gets: bool,
-    pub(super) written_targets: bool,
 }
 
 pub(crate) trait ProjectFiles {

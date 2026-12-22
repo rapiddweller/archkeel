@@ -28,68 +28,55 @@ fn a_kind_word_outside_the_grammar_has_no_retirement_or_catalog_entry() {
 }
 
 #[test]
-fn catalog_covers_every_language_for_each_rule_and_limit() {
+fn rule_support_matches_the_public_catalog() {
+    use RuleSupport::{
+        CompilerFactsRequired as Compiler, Decided as Yes, DirectModuleImportsOnly as Direct,
+        Refused as No, WithoutTargetSymbol as Modules,
+    };
+
+    // CLI baseline e52989a0, plus direct Java imports. Independent of admission.
+    let languages = ["python", "dart", "typescript", "rust", "java", "kotlin"];
+    let inventory = [Yes, Yes, Yes, Yes, No, No];
+    let graph = [Yes, Yes, Yes, Compiler, No, No];
+    let expected = [
+        (RuleKind::Limit, [Yes; 6]),
+        (
+            RuleKind::ForbiddenDependency,
+            [Yes, Modules, Modules, Compiler, Direct, No],
+        ),
+        (RuleKind::ForbiddenConstruct, [Yes, No, No, No, No, No]),
+        (RuleKind::ExternalDependencyScope, graph),
+        (RuleKind::CompleteAssignment, inventory),
+        (RuleKind::RootLayout, inventory),
+        (RuleKind::CompleteExternalScope, graph),
+        (RuleKind::CompleteRequires, graph),
+        (RuleKind::LayerOrder, inventory),
+        (RuleKind::NoComponentCycles, graph),
+        (RuleKind::InterfaceBoundary, graph),
+        (RuleKind::SiblingIsolation, graph),
+        (RuleKind::UnusedPublic, [Yes, No, Yes, Compiler, No, No]),
+        (RuleKind::SignatureConformity, graph),
+    ];
     let catalog = Catalog::new();
-    for profile in Language::ALL {
-        let name = profile.as_str();
-        assert!(catalog.languages.contains(&name));
-        assert!(catalog.contract_limits.contains_key(name));
-        let verified = matches!(
-            profile,
-            Language::Python | Language::Dart | Language::Rust | Language::TypeScript
-        );
-        for entry in &catalog.rules {
-            let expected = match (verified, entry.form.kind) {
-                (true, kind) => Capability::rule_support(profile, kind),
-                (false, RuleKind::Limit) => RuleSupport::Decided,
-                (false, _) => RuleSupport::Refused,
-            };
+    assert_eq!(catalog.languages, languages);
+    assert_eq!(catalog.rules.len(), expected.len());
+    for (kind, row) in expected {
+        let entry = catalog.rules.iter().find(|r| r.form.kind == kind).unwrap();
+        assert_eq!(entry.status.len(), languages.len());
+        for (language, support) in languages.into_iter().zip(row) {
+            assert!(entry.status[language] == support, "{language} {kind:?}");
+        }
+    }
+    for (language, support) in languages.into_iter().zip(inventory) {
+        assert!(catalog.contract_limits.contains_key(language));
+        for entry in &catalog.built_in {
             assert!(
-                entry.status.get(name) == Some(&expected),
-                "{name}: {:?}",
-                entry.form.kind
+                entry.status[language] == support,
+                "{language} {}",
+                entry.kind
             );
         }
-        let expected = if verified {
-            RuleSupport::Decided
-        } else {
-            RuleSupport::Refused
-        };
-        for entry in &catalog.built_in {
-            assert!(entry.status.get(name) == Some(&expected));
-        }
     }
-}
-
-#[test]
-fn catalog_reports_the_committed_import_and_symbol_boundaries() {
-    let catalog = Catalog::new();
-    let rule = |kind| {
-        catalog
-            .rules
-            .iter()
-            .find(|entry| entry.form.kind == kind)
-            .expect("the rule form exists")
-    };
-    assert!(rule(RuleKind::ForbiddenDependency).status["python"] == RuleSupport::Decided);
-    assert!(
-        rule(RuleKind::ForbiddenDependency).status["typescript"]
-            == RuleSupport::WithoutTargetSymbol
-    );
-    assert!(rule(RuleKind::ForbiddenDependency).status["dart"] == RuleSupport::WithoutTargetSymbol);
-    for language in ["typescript", "dart"] {
-        assert!(rule(RuleKind::ForbiddenConstruct).status[language] == RuleSupport::Refused);
-    }
-    assert!(rule(RuleKind::ForbiddenConstruct).status["python"] == RuleSupport::Decided);
-    assert!(rule(RuleKind::UnusedPublic).status["python"] == RuleSupport::Decided);
-    assert!(rule(RuleKind::UnusedPublic).status["typescript"] == RuleSupport::Decided);
-    assert!(rule(RuleKind::UnusedPublic).status["dart"] == RuleSupport::Refused);
-    assert!(rule(RuleKind::UnusedPublic).status["rust"] == RuleSupport::CompilerFactsRequired);
-    assert!(rule(RuleKind::ForbiddenConstruct).status["rust"] == RuleSupport::Refused);
-    assert!(catalog.rules.iter().all(|entry| entry
-        .status
-        .values()
-        .any(|status| *status != RuleSupport::Refused)));
 }
 
 #[test]
@@ -133,6 +120,11 @@ fn catalog_conditions_match_contract_admission() {
     let refused = Capability::validate_support(Language::Dart, &[&symbol.root], "").unwrap_err();
     assert!(refused.contains("BOUNDARY"), "{refused}");
     Capability::validate_support(Language::Dart, &[&import.root], "").unwrap();
+    // A written Rust import names the symbol even when compiler bindings are absent.
+    assert_eq!(
+        Language::Rust.imports(),
+        archkeel_facts::language::ImportEvidence::Symbols
+    );
     assert_eq!(statuses["rust"], "compiler_facts_required");
     assert_eq!(
         catalog["contract_limits"]["rust"],
@@ -140,14 +132,20 @@ fn catalog_conditions_match_contract_admission() {
     );
     Capability::validate_support(Language::Rust, &[&import.root], "").unwrap();
 
-    for profile in [Language::Java, Language::Kotlin] {
-        assert_eq!(statuses[profile.as_str()], "refused");
-        for unsupported in [&import.root, &symbol.root] {
-            let why = Capability::validate_support(profile, &[unsupported], "shop").unwrap_err();
-            assert!(why.contains("BOUNDARY"), "{why}");
-        }
+    assert_eq!(statuses["java"], "direct_module_imports_only");
+    Capability::validate_support(Language::Java, &[&import.root], "shop").unwrap();
+    let why = Capability::validate_support(Language::Java, &[&symbol.root], "shop").unwrap_err();
+    assert!(why.contains("BOUNDARY"), "{why}");
+    assert_eq!(statuses["kotlin"], "refused");
+    for unsupported in [&import.root, &symbol.root] {
+        let why =
+            Capability::validate_support(Language::Kotlin, &[unsupported], "shop").unwrap_err();
+        assert!(why.contains("BOUNDARY"), "{why}");
     }
+}
 
+#[test]
+fn text_catalog_states_the_dependency_conditions() {
     let mut text = Vec::new();
     write(true, &mut text).unwrap();
     let text = String::from_utf8(text).unwrap();
@@ -159,6 +157,7 @@ fn catalog_conditions_match_contract_admission() {
         "typescript without target_symbol",
         "dart without target_symbol",
         "rust with compiler facts configured",
+        "java direct module imports only",
     ] {
         assert!(row.contains(condition), "{row}");
     }

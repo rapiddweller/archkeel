@@ -4,6 +4,21 @@
 
 //! The language key of a scan.
 
+use crate::envelope_vocab::Profile;
+
+/// Import evidence a linked producer can supply. Each run must still prove its scope.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ImportEvidence {
+    /// No import inventory.
+    None,
+    /// Direct written imports of local file modules, without a closure claim.
+    DirectModules,
+    /// Dependencies between modules, without the imported names.
+    Modules,
+    /// Dependencies with imported names.
+    Symbols,
+}
+
 /// The language of a scan, independent of the collector that produced its facts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Language {
@@ -21,16 +36,58 @@ pub enum Language {
     Kotlin,
 }
 
+impl Profile {
+    /// The source language of the registered collector.
+    pub fn language(self) -> Language {
+        match self {
+            Self::Python => Language::Python,
+            Self::Dart => Language::Dart,
+            Self::TypeScript => Language::TypeScript,
+            Self::Rust => Language::Rust,
+            Self::Java => Language::Java,
+            Self::Kotlin => Language::Kotlin,
+        }
+    }
+}
+
 impl Language {
-    /// The languages in catalogue order.
-    pub const ALL: [Self; 6] = [
-        Self::Python,
-        Self::Dart,
-        Self::TypeScript,
-        Self::Rust,
-        Self::Java,
-        Self::Kotlin,
-    ];
+    /// The linked languages, in profile registration order.
+    pub fn all() -> impl Iterator<Item = Self> {
+        Profile::ALL.iter().map(|profile| profile.language())
+    }
+
+    /// The kind of import inventory the producer can supply.
+    pub fn imports(self) -> ImportEvidence {
+        match self {
+            Self::Python | Self::Rust => ImportEvidence::Symbols,
+            Self::Dart | Self::TypeScript => ImportEvidence::Modules,
+            Self::Java => ImportEvidence::DirectModules,
+            Self::Kotlin => ImportEvidence::None,
+        }
+    }
+
+    /// Boundary proofs need compiler bindings in addition to the source inventory.
+    pub fn written_sites_required(self) -> bool {
+        self == Self::Rust
+    }
+
+    /// The producer can inventory public declarations and report missing names.
+    pub fn public_symbols(self) -> bool {
+        matches!(self, Self::Python | Self::TypeScript | Self::Rust)
+    }
+
+    /// The producer covers the default set of written constructs.
+    pub fn construct_defaults(self) -> bool {
+        self == Self::Python
+    }
+
+    /// The producer can report runtime windows, including gaps in that inventory.
+    pub fn runtime_windows(self) -> bool {
+        matches!(
+            self,
+            Self::Python | Self::Dart | Self::TypeScript | Self::Rust
+        )
+    }
 
     /// The language name for the catalogue.
     pub fn as_str(self) -> &'static str {

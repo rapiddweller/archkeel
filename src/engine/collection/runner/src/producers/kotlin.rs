@@ -6,9 +6,7 @@
 use super::interface::{Files, Producer, Scan};
 use crate::config::Config;
 use crate::observations::{no_navigation, ClaimFailure, Observations, Production};
-use crate::refusal::{refused, Refusal};
-use crate::repository::Root;
-use archkeel_facts::envelope::{CollectionState, Facts, Reply};
+use archkeel_facts::envelope::{CollectionState, Facts};
 use archkeel_facts::request::{KotlinSettings, Request, Resolver};
 
 pub(crate) struct Kotlin;
@@ -22,11 +20,7 @@ impl Producer for Kotlin {
 
     fn collect(inputs: Self::Prepared, request: Request, explorer: bool) -> Production {
         let request = request.kotlin()?;
-        let candidates = crate::git::project_files(
-            std::path::Path::new(&request.source.root),
-            &["**/*.kt".into()],
-        )
-        .map_err(|why| why.to_string())?;
+        let candidates = super::project_files::syntax_candidates(&request)?;
         let reply = archkeel_kotlin_collector::typed_reply(request, candidates, &inputs.excluded)?;
         Ok(Observations::new(
             reply,
@@ -37,9 +31,5 @@ impl Producer for Kotlin {
 
     fn check(_: &Facts, _: Option<Scan<'_>>) -> Result<(), ClaimFailure> {
         Ok(())
-    }
-
-    fn bind(root: &Root, reply: &Reply) -> Result<(), Refusal> {
-        crate::input_binding::bound(root, reply).map_err(|why| refused("collector", why))
     }
 }
