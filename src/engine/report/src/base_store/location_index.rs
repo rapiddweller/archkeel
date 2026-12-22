@@ -14,12 +14,18 @@ use serde_json::{Map, Value};
 
 type PendingLocation = (i64, String, i64, i64, Option<i64>, Option<i64>);
 
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum LocationKey {
+    Line(i64, i64),
+    Site(i64, i64, Option<i64>, Option<i64>),
+}
+
 /// File and location numbers belong to one Base or Code store build.
 pub(crate) struct LocationIndex {
     file_digests: BTreeMap<String, String>,
     files: BTreeMap<String, i64>,
     file_rows: Vec<SourceFileRow>,
-    locations: BTreeMap<String, usize>,
+    locations: BTreeMap<LocationKey, usize>,
     location_rows: Vec<PendingLocation>,
 }
 
@@ -75,7 +81,21 @@ impl LocationIndex {
         end_line: Option<i64>,
         col: Option<i64>,
     ) -> (i64, String) {
-        self.register(location_reference(path, line), path, line, end_line, col)
+        let file = self.register_file(path, None, None);
+        let key = LocationKey::Line(file, line);
+        if let Some((id, reference, _, _, end, column)) = self
+            .locations
+            .get(&key)
+            .and_then(|i| self.location_rows.get_mut(*i))
+        {
+            *end = end.or(end_line);
+            *column = column.or(col);
+            return (*id, reference.clone());
+        }
+        let reference = location_reference(path, line);
+        self.locations.insert(key, self.location_rows.len());
+        let id = self.append_location(reference.clone(), file, line, end_line, col);
+        (id, reference)
     }
 
     // A definition keeps its line link after a body edit. Relation evidence needs the full span.
@@ -85,44 +105,30 @@ impl LocationIndex {
         line: i64,
         end_line: Option<i64>,
         col: Option<i64>,
-    ) -> (i64, String) {
-        let position = serde_json::json!([path, line, end_line, col]);
-        let reference = sha256_hex(position.to_string().as_bytes());
-        self.register(reference, path, line, end_line, col)
-    }
-
-    fn register(
-        &mut self,
-        reference: String,
-        path: &str,
-        line: i64,
-        end_line: Option<i64>,
-        col: Option<i64>,
-    ) -> (i64, String) {
-        if let Some((id, _, _, _, end, column)) = self
+    ) -> Result<i64, String> {
+        let file = self.register_file(path, None, None);
+        let key = LocationKey::Site(file, line, end_line, col);
+        if let Some((id, ..)) = self
             .locations
-            .get(&reference)
-            .and_then(|i| self.location_rows.get_mut(*i))
+            .get(&key)
+            .and_then(|i| self.location_rows.get(*i))
         {
-            *end = end.or(end_line);
-            *column = column.or(col);
-            return (*id, reference);
+            return Ok(*id);
         }
-        self.locations
-            .insert(reference.clone(), self.location_rows.len());
-        let id = self.append_location(reference.clone(), path, line, end_line, col);
-        (id, reference)
+        let position = serde_json::to_vec(&(path, line, end_line, col))
+            .map_err(|why| format!("cannot encode the location of {path}: {why}"))?;
+        self.locations.insert(key, self.location_rows.len());
+        Ok(self.append_location(sha256_hex(&position), file, line, end_line, col))
     }
 
     fn append_location(
         &mut self,
         ref_id: String,
-        path: &str,
+        file_id: i64,
         line: i64,
         end_line: Option<i64>,
         col: Option<i64>,
     ) -> i64 {
-        let file_id = self.register_file(path, None, None);
         let loc_id = i64::try_from(self.location_rows.len() + 1).unwrap_or(i64::MAX);
         self.location_rows
             .push((loc_id, ref_id, file_id, line, end_line, col));
@@ -145,7 +151,8 @@ impl LocationIndex {
             .collect();
         for id in ids {
             if let Some((path, line, end, col)) = extract_site_coords(locations.get(id)) {
-                self.append_location(id.to_owned(), &path, line, end, col);
+                let file = self.register_file(&path, None, None);
+                self.append_location(id.to_owned(), file, line, end, col);
             }
         }
     }
@@ -340,7 +347,8 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn same_line_sites_keep_their_own_coordinates_in_either_order() {
+    fn same_line_sites_keep_their_own_coordinates_in_either_order() -> Result<(), String> {
+        let path = "src/größe.rs";
         let positions = [
             (None, Some(4)),
             (None, Some(9)),
@@ -350,22 +358,32 @@ mod tests {
         let mut first = LocationIndex::new(BTreeMap::new());
         let mut second = LocationIndex::new(BTreeMap::new());
         second.register_file("first.rs", None, None);
+        let (line_id, line) = second.register_location(path, 1, None, None);
         for (end, col) in positions.into_iter().rev() {
-            second.register_site("app.rs", 1, end, col);
+            assert_ne!(second.register_site(path, 1, end, col)?, line_id);
         }
         for (end, col) in positions {
-            let site = first.register_site("app.rs", 1, end, col);
-            assert_eq!(first.register_site("app.rs", 1, end, col), site);
-            assert_eq!(second.register_site("app.rs", 1, end, col).1, site.1);
+            let site = first.register_site(path, 1, end, col)?;
+            assert_eq!(first.register_site(path, 1, end, col)?, site);
         }
-        let (_, line) = second.register_location("app.rs", 1, Some(8), Some(3));
-        assert_eq!(line, location_reference("app.rs", 1));
+        assert_eq!(
+            second.register_location(path, 1, Some(8), Some(3)),
+            (line_id, line.clone())
+        );
+        assert_eq!(line, location_reference(path, 1));
         let (_, rows) = first.into_rows();
-        assert!(rows.iter().all(|row| row.ref_id != line));
+        let (_, reversed) = second.into_rows();
         assert_eq!(rows.len(), positions.len());
-        for (row, position) in rows.iter().zip(positions) {
-            assert_eq!((row.end_line, row.col), position);
+        assert_eq!(reversed.len(), positions.len() + 1);
+        assert_eq!((reversed[0].end_line, reversed[0].col), (Some(8), Some(3)));
+        for ((row, other), (end, col)) in rows.iter().zip(reversed.iter().rev()).zip(positions) {
+            assert_eq!((row.end_line, row.col), (end, col));
+            assert_eq!(row.ref_id, other.ref_id);
+            assert_ne!(row.ref_id, line);
+            let position = json!([path, 1, end, col]);
+            assert_eq!(row.ref_id, sha256_hex(position.to_string().as_bytes()));
         }
+        Ok(())
     }
 
     #[test]

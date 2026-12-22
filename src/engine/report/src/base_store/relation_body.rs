@@ -190,7 +190,7 @@ pub(crate) fn build_relation_with_evidence(
     let mut primary_loc_id = None;
     let mut evidence_rows = Vec::with_capacity(refs.len());
     for (seq, r) in refs.into_iter().enumerate() {
-        let (loc_id, _) = index.register_site(&r.path, r.line, r.end_line, r.col);
+        let loc_id = index.register_site(&r.path, r.line, r.end_line, r.col)?;
         primary_loc_id.get_or_insert(loc_id);
         evidence_rows.push(RelationEvidenceRow {
             relation_id: key.clone(),
