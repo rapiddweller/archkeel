@@ -32,7 +32,7 @@ jobs:
   native-wheel-linux:
     name: "Native wheel: ${{ matrix.target }}"
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 35
+    timeout-minutes: ${{ matrix.artifact == 'musllinux-x86_64' && 70 || 35 }}
     strategy:
       fail-fast: false
       matrix:
@@ -168,7 +168,7 @@ jobs:
     if: ${{ !inputs.linux_x86_64_only }}
     name: "Native wheel: ${{ matrix.target }}"
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
+    timeout-minutes: ${{ matrix.artifact == 'macos-x86_64' && 90 || 45 }}
     # #2923: macos-15-intel is non-blocking until 5.0 is stable; candidate fix is cross-compile on arm64.
     continue-on-error: ${{ matrix.artifact == 'macos-x86_64' && inputs.allow_macos_x86_64_failure }}
     strategy:
