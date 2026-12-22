@@ -7,7 +7,6 @@
 use std::collections::BTreeMap;
 
 use archkeel_contract::policy::NODE_FILE;
-use archkeel_contract::Rule;
 use archkeel_facts::identity::sha256_hex;
 use archkeel_runner::{
     snapshot_digests, ContractDirectories, ContractFiles, DirectoryReadError, Identity,
@@ -19,7 +18,7 @@ use crate::contract::Usable;
 use crate::provenance;
 use crate::refusal::Error;
 use crate::scan_contracts::{
-    load_authoritative_tree, map_input_refusal, scan_tuple, AuthoritativeTree,
+    file_size_limits, load_authoritative_tree, map_input_refusal, scan_tuple, AuthoritativeTree,
 };
 
 pub(super) struct PolicyQuery<'a> {
@@ -238,16 +237,12 @@ fn provenance_docs_digest(
 }
 
 fn normalized_limit_globs(usable: &Usable) -> Vec<(Vec<String>, Vec<String>)> {
-    let mut globs: Vec<(Vec<String>, Vec<String>)> = usable
-        .root
-        .rules()
-        .iter()
-        .filter_map(|rule| match rule {
-            Rule::Limit(limit) => Some((
+    let mut globs: Vec<_> = file_size_limits(usable)
+        .map(|limit| {
+            (
                 limit.source().include().clone(),
                 limit.source().exclude().clone(),
-            )),
-            _ => None,
+            )
         })
         .collect();
     globs.sort();

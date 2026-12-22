@@ -11,7 +11,7 @@ use std::cell::RefCell;
 use archkeel_contract::policy::{
     assemble_directory_tree, ContractTree, ReadFailure, TreeError, TreeReader, NODE_FILE,
 };
-use archkeel_contract::{Rule, ScanScope};
+use archkeel_contract::{Limit, Rule, ScanScope};
 use archkeel_facts::data::file_sizes::FileSizeInventory;
 use archkeel_runner::migration::MIGRATION_HINT;
 use archkeel_runner::{
@@ -343,24 +343,27 @@ pub(crate) fn map_input_refusal(refusal: Refusal) -> Result<Preflight, Error> {
     }
 }
 
-/// Batch-measure every `limit` rule of the validated contract once, sharing listings and file
-/// reads across overlapping rules.
+/// The collection key and the scan must select the same file measurements.
+pub(crate) fn file_size_limits(contract: &Usable) -> impl Iterator<Item = &Limit> {
+    contract.root.rules().iter().filter_map(|rule| match rule {
+        Rule::Limit(limit) => Some(limit),
+        _ => None,
+    })
+}
+
+/// Share listings and file reads across overlapping rules.
 pub(crate) fn file_sizes(
     scanned: &Scanned,
     contract: &Usable,
     max_bytes: u64,
 ) -> FileSizeInventory {
-    let rules: Vec<(&str, &[String], &[String])> = contract
-        .root
-        .rules()
-        .iter()
-        .filter_map(|rule| match rule {
-            Rule::Limit(rule) => Some((
+    let rules: Vec<_> = file_size_limits(contract)
+        .map(|rule| {
+            (
                 rule.head().id().as_text(),
                 rule.source().include().as_slice(),
                 rule.source().exclude().as_slice(),
-            )),
-            _ => None,
+            )
         })
         .collect();
     if rules.is_empty() {
