@@ -57,6 +57,10 @@ directives. A dependency rule could use some of them without a compiler.
   These sites limit the proof of absence. They supply no proven edge.
   Only a direct module `forbidden_dependency` can use this inventory.
   A proven violation suffices for FAIL. A relevant gap blocks PASS.
+  The grammar visits imports and references even when the symbol inventory
+  cannot represent a declaration or its owner. Mark that limit with the
+  [symbol effect](ad-1118-a-file-outside-the-scan-that-withholds-symbols-is-named-by-a-symbols-gap.md).
+  Keep parser recovery and an unreadable package unscoped.
 - Reuse only the Cargo member names that Cargo confirmed during this discovery.
 
 ## Alternatives and limits

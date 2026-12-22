@@ -5,10 +5,10 @@
 //! Source anchors and written declarations shared by the two syntax profiles.
 use super::declaration::Declaration;
 use super::imports::Reference;
-use archkeel_facts::data::{CallableData, ClassData, Declared, GapData};
+use archkeel_facts::data::{CallableData, ClassData, Declared, GapData, GapEffect};
 use archkeel_facts::envelope::{Evidence, FileFact};
 use archkeel_facts::identity::{package_of, stable_id, Part};
-use archkeel_facts::ids::{EvidenceId, FactId, ModuleName, PackageName};
+use archkeel_facts::ids::{FactId, ModuleName, PackageName};
 use archkeel_facts::nested::{MemberInventory, VisibilityDetail};
 use archkeel_facts::vocab::{
     Area, ClassKind, ExceptionName, InventoryStatus, MemberKind, SymbolCategory,
@@ -57,14 +57,23 @@ fn anchor(
 }
 
 impl Inventory {
-    fn declaration_gap(&mut self, path: &str, line: i64, col: i64, cited: EvidenceId) {
+    fn declaration_gap(&mut self, path: &str, evidence: Evidence, symbols_in: Option<&str>) {
+        let (line, col) = (evidence.line, evidence.column);
+        let cited = super::cite(&mut self.evidence, evidence);
         let mut data = GapData::at("", "");
         data.reason = None;
         data.module = None;
         data.file = Some(path.to_owned());
         data.line = Some(line);
-        data.message =
-            Some("The parser recovered or the declaration has no supported owner".into());
+        data.message = Some(match symbols_in {
+            Some(module) => {
+                data.effect = Some(GapEffect::Symbols {
+                    modules: vec![ModuleName::new(module)],
+                });
+                "The symbol inventory cannot represent this declaration or its owner".into()
+            }
+            None => "The parser recovered or the declaration has no supported owner".into(),
+        });
         self.gaps.push(Record::linked_gap(
             FactId::new(stable_id(
                 "COVERAGE",
@@ -131,6 +140,7 @@ impl Inventory {
                 | Declaration::Class(name)
                 | Declaration::Method { name, .. }
                 | Declaration::Function(name)
+                | Declaration::SymbolGap(name)
                 | Declaration::Gap(name) => name,
             };
             let offset = range.start;
@@ -152,14 +162,17 @@ impl Inventory {
                         .observe(module, Reference::Gap(reason), evidence);
                     continue;
                 }
+                Declaration::SymbolGap(_) => {
+                    self.declaration_gap(path, evidence, Some(module));
+                    continue;
+                }
+                Declaration::Gap(_) => {
+                    self.declaration_gap(path, evidence, None);
+                    continue;
+                }
                 _ => {}
             }
-            let (line, col) = (evidence.line, evidence.column);
             let cited = super::cite(&mut self.evidence, evidence);
-            if matches!(site, Declaration::Gap(_)) {
-                self.declaration_gap(path, line, col, cited);
-                continue;
-            }
             let (parent, lexical_parent_id) =
                 if let Declaration::Method { owner: range, .. } = &site {
                     let id = identity(path, range.start);

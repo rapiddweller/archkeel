@@ -309,7 +309,7 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
                         name,
                         owner: owner.clone(),
                     },
-                    _ => Item::Gap(name),
+                    _ => Item::SymbolGap(name),
                 });
                 scopes.push((end, None));
             }
@@ -319,7 +319,7 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
             | Kind::Enum
             | Kind::Annotation
             | Kind::Constructor => {
-                result.push(Item::Gap(name));
+                result.push(Item::SymbolGap(name));
                 scopes.push((end, None));
             }
             Kind::ConstructorCall => scopes.push((end, None)),
@@ -361,7 +361,7 @@ mod tests {
         let items = declarations(source).unwrap();
         assert!(
             matches!(items.as_slice(),
-                [Item::ModuleName(module), Item::Class(class), Item::Gap(nested_class), Item::Gap(nested_method), Item::Method { name, owner }]
+                [Item::ModuleName(module), Item::Class(class), Item::SymbolGap(nested_class), Item::SymbolGap(nested_method), Item::Method { name, owner }]
                 if module == "A" && &source[class.clone()] == "A" && owner == class && &source[name.clone()] == "direct"
                 && &source[nested_class.clone()] == "B" && &source[nested_method.clone()] == "nested"
             ),

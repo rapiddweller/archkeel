@@ -161,6 +161,37 @@ def test_a_package_can_cross_a_file_boundary(
         assert gap["locations"][0]["line"] == 3
 
 
+@pytest.mark.parametrize(
+    ("declaration", "expected"),
+    [
+        ("interface Order { String value(); }", "PASS"),
+        ("class Order { Order() {} }", "PASS"),
+        ("interface Order { shop.stock.Stock value(); }", "UNKNOWN"),
+        ("class Order { Order() { new shop.stock.Stock(); } }", "UNKNOWN"),
+        ("interface Order { void broken( }", "UNKNOWN"),
+    ],
+)
+def test_symbol_coverage_is_independent_of_written_dependencies(
+    release_core: Path, tmp_path: Path, declaration: str, expected: str
+) -> None:
+    project(tmp_path, "", order_source=declaration)
+    frame = json.loads(command(release_core, tmp_path, "--json").stdout)["frame"]
+    assert frame["rules"]["BOUNDARY"][1] == expected
+    assert frame["rules"]["FIXED-RUNTIME-LOAD"][1] == "UNKNOWN"
+    assert frame["rules"]["WINDOWS-ACCEPTED"][1] == "UNKNOWN"
+    gaps = frame["verification"]["gaps"]
+    assert any(
+        gap["kind"] == "exception_gap"
+        and gap["evidence"]
+        and site["path"] == "src/orders/Order.java"
+        and site["line"] == 3
+        for gap in gaps
+        for site in gap["locations"]
+    )
+    if expected == "UNKNOWN":
+        assert any("BOUNDARY" in gap.get("affected_rules", ()) for gap in gaps)
+
+
 def test_text_and_comments_are_not_dependencies(release_core: Path, tmp_path: Path) -> None:
     project(
         tmp_path,

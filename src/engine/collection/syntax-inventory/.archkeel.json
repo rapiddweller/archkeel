@@ -25,7 +25,7 @@
       "kind": "enumeration",
       "name": "Declaration",
       "binding": "native.archkeel_syntax_inventory:Declaration",
-      "values": ["Class", "Method", "Function", "Gap", "ModuleName", "Import", "ImportGap", "IncompleteNames", "ImplicitName"]
+      "values": ["Class", "Method", "Function", "Gap", "SymbolGap", "ModuleName", "Import", "ImportGap", "IncompleteNames", "ImplicitName"]
     }
   ],
   "requires": [
@@ -97,7 +97,7 @@
         {"type": "ImportFact", "members": ["Import"]},
         {"type": "ImportData", "members": ["module_level"]},
         {"type": "Target", "members": ["Local", "Unresolved"]},
-        {"type": "GapEffect", "members": ["Edges", "Modules"]},
+        {"type": "GapEffect", "members": ["Edges", "Modules", "Symbols"]},
         {"type": "SyntaxSettings", "members": ["profile", "extension"]}
       ]
     }

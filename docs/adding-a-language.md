@@ -216,6 +216,11 @@ identifier. If a gap can hide a second declaration in the target package,
 the import stays unresolved. An intact forbidden import proves FAIL even
 if another site is unknown.
 
+An unsupported symbol, such as an interface method, keeps its gap and
+location. The parser still visits the imports and references in that file.
+The gap affects checks that need the symbol. Parser recovery can leave
+the whole scope unknown.
+
 Java code can name a type without an import. For example,
 `new shop.stock.Stock()` gives a located gap. A simple name such as
 `Stock` can also refer to a declaration in another file of the same

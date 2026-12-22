@@ -30,6 +30,8 @@ pub enum Declaration {
     },
     /// A top-level function.
     Function(Range<usize>),
-    /// Parser recovery or an unsupported declaration at this location.
+    /// The grammar saw the declaration but cannot report the symbol or its owner.
+    SymbolGap(Range<usize>),
+    /// The grammar cannot bound the effect of this gap.
     Gap(Range<usize>),
 }
