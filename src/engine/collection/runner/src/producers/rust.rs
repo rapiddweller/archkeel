@@ -26,7 +26,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 pub(super) type Planning = RustPlan;
 
-mod toolchain;
+pub(super) mod toolchain;
 
 /// Handle one collection subprocess. Leave other command lines to Core.
 pub fn run_collection_command(
@@ -51,11 +51,6 @@ pub fn run_collection_command(
 pub(crate) struct Rust;
 
 impl Producer for Rust {
-    fn toolchain(
-        scope: &super::interface::Scope<'_>,
-    ) -> Result<Option<super::interface::Contribution>, crate::refusal::Refusal> {
-        toolchain::contribute(scope).map(Some)
-    }
     type Detection = BTreeMap<PathBuf, String>;
     type Prepared = RustInputs;
     const REGISTRATION: Registration = Registration {
@@ -188,18 +183,15 @@ impl Producer for Rust {
     fn bind(_: &Root, _: &Reply) -> Result<(), Refusal> {
         Ok(())
     }
+}
 
-    fn code_index(resolver: &mut Resolver, _: Vec<String>, index: CodeIndex) {
-        if let Resolver::Rust(settings) = resolver {
-            settings.code_index = true;
-            settings.analyzer = toolchain::navigation_enabled(index).then(|| {
-                archkeel_facts::request::RustAnalyzer {
-                    library: toolchain::rust_navigation_available(),
-                    worker: Some(crate::rust_navigation::worker_command()),
-                }
-            });
-        }
-    }
+pub(super) fn code_index(settings: &mut RustSettings, index: CodeIndex) {
+    settings.code_index = true;
+    settings.analyzer =
+        toolchain::navigation_enabled(index).then(|| archkeel_facts::request::RustAnalyzer {
+            library: toolchain::rust_navigation_available(),
+            worker: Some(crate::rust_navigation::worker_command()),
+        });
 }
 
 fn member_packages(workspace: &CargoWorkspace) -> impl Iterator<Item = &CargoPackage> {

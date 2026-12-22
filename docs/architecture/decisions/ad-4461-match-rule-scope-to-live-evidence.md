@@ -15,6 +15,13 @@ needs its coverage, but a new scan must establish its own coverage.
 
 - Runner keeps build features, discovery settings and accepted claims with
   each producer. Keep the exhaustive Rust dispatch for different behavior.
+  Register a test source selector instead of a flag and a separate check.
+  A process launch and an HTTP route need separate permissions.
+  Apply Code settings to the typed resolver. Only the Rust producer reads
+  extra tool inputs. Read them once when the scope includes Rust.
+  Keep Rust lock path selection in an independent module. Source inventory
+  calls it before toolchain identity can read that inventory. A re-export
+  through the producer introduces a module cycle.
   The typed syntax request supplies the extension to both Git selection and
   the shared inventory. The selected collector supplies its parser.
 - Discovery and the catalog read the same list of linked profiles.

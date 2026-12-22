@@ -6,6 +6,7 @@
 mod dart;
 pub(crate) mod declared;
 pub(crate) mod interface;
+// Source inventory needs the extra paths before a producer can read the inventory.
 #[path = "rust/inventory.rs"]
 pub(crate) mod inventory;
 mod java;
@@ -38,72 +39,20 @@ use interface::{DetectedProject, DetectionInput};
 use interface::{Files, Producer, Registration};
 pub(crate) use interface::{Scan, ScannedFile};
 
-use interface::Scope;
 pub use interface::{CodeIndex, ToolchainIdentity};
 pub use rust::run_collection_command;
 
-/// Finalize file evidence and collect tool inputs once per selected producer.
+/// Only the linked Rust producer reads external tool inputs for a selected scope.
 pub fn scope_toolchain_identity<'a>(
-    parts: impl Iterator<Item = &'a settings::PartPolicy>,
+    mut parts: impl Iterator<Item = &'a settings::PartPolicy>,
     inventory: &mut crate::source_inventory::SourceInventory,
     index: CodeIndex,
 ) -> Result<ToolchainIdentity, Refusal> {
-    let scope = Scope { inventory, index };
-    let mut contributions = std::collections::BTreeMap::new();
-    let mut seen = Vec::new();
-    for part in parts {
-        let profile = part.profile;
-        if seen.contains(&profile) {
-            continue;
-        }
-        seen.push(profile);
-        let next = match profile {
-            Profile::Python => Python::toolchain(&scope),
-            Profile::Rust => Rust::toolchain(&scope),
-            Profile::Dart => Dart::toolchain(&scope),
-            Profile::Java => Java::toolchain(&scope),
-            Profile::Kotlin => Kotlin::toolchain(&scope),
-            Profile::TypeScript => TypeScript::toolchain(&scope),
-        }?;
-        if let Some(next) = next {
-            contributions.insert(profile.as_str(), next);
-        }
+    if parts.any(|part| part.profile == Profile::Rust) {
+        rust::toolchain::identity(inventory, index)
+    } else {
+        Ok(ToolchainIdentity::default())
     }
-    let mut versions = Vec::new();
-    let mut code = Vec::new();
-    let mut compiler = Vec::new();
-    for (profile, contribution) in contributions {
-        if let Some(version) = contribution.inventory_version {
-            versions.push((profile, version));
-        }
-        if let Some(input) = contribution.identity.code {
-            code.push((profile, input));
-        }
-        if let Some(input) = contribution.identity.compiler {
-            compiler.push((profile, input));
-        }
-    }
-    if let Some(version) = fold_inputs(versions)? {
-        inventory.digest = digest(&(&inventory.entries, version))?;
-    }
-    Ok(ToolchainIdentity {
-        code: fold_inputs(code)?,
-        compiler: fold_inputs(compiler)?,
-    })
-}
-
-// Preserve single-producer keys. Multiple inputs are ordered and tagged by profile.
-fn fold_inputs(mut inputs: Vec<(&str, String)>) -> Result<Option<String>, Refusal> {
-    if inputs.len() <= 1 {
-        return Ok(inputs.pop().map(|(_, value)| value));
-    }
-    digest(&inputs).map(Some)
-}
-
-fn digest(value: &impl serde::Serialize) -> Result<String, Refusal> {
-    serde_json::to_vec(value)
-        .map(|bytes| archkeel_facts::identity::sha256_hex(&bytes))
-        .map_err(|why| refused("collector", format!("cannot encode toolchain input: {why}")))
 }
 
 #[derive(Default)]
@@ -162,16 +111,6 @@ pub(crate) fn configure(config: &Config) -> (Version, Resolver) {
         Profile::Kotlin => (Kotlin::version(config), Kotlin::configure(config)),
     }
 }
-pub(crate) fn is_test(profile: Profile, file: &str) -> bool {
-    match profile {
-        Profile::Python => Python::is_test(file),
-        Profile::Dart => Dart::is_test(file),
-        Profile::Rust => Rust::is_test(file),
-        Profile::TypeScript => TypeScript::is_test(file),
-        Profile::Java => Java::is_test(file),
-        Profile::Kotlin => Kotlin::is_test(file),
-    }
-}
 pub(crate) fn bind(profile: Profile, root: &Root, reply: &Reply) -> Result<(), Refusal> {
     match profile {
         Profile::Python => Python::bind(root, reply),
@@ -222,18 +161,15 @@ impl Plan {
     }
     pub(crate) fn code_index(
         &mut self,
-        profile: Profile,
         resolver: &mut Resolver,
         sources: Vec<String>,
         index: CodeIndex,
     ) {
-        match profile {
-            Profile::Python => Python::code_index(resolver, sources, index),
-            Profile::Dart => Dart::code_index(resolver, sources, index),
-            Profile::Rust => Rust::code_index(resolver, sources, index),
-            Profile::TypeScript => TypeScript::code_index(resolver, sources, index),
-            Profile::Java => Java::code_index(resolver, sources, index),
-            Profile::Kotlin => Kotlin::code_index(resolver, sources, index),
+        match resolver {
+            Resolver::Python(settings) => settings.code_index = true,
+            Resolver::Rust(settings) => rust::code_index(settings, index),
+            Resolver::TypeScript(settings) => settings.test_sources = Some(sources),
+            Resolver::Dart(_) | Resolver::Java(_) | Resolver::Kotlin(_) => {}
         }
         if let Some(plan) = &mut self.compiler {
             plan.code_index();
@@ -355,8 +291,8 @@ pub fn check(facts: &Facts) -> Result<(), String> {
 
 pub(crate) fn check_at(facts: &Facts, scanned: Option<Scan<'_>>) -> Result<(), ClaimFailure> {
     let permissions = registered(facts.profile);
-    if (!permissions.routes
-        && (!facts.http_get_routes.is_empty() || !facts.process_launches.is_empty()))
+    if (!permissions.http_get_routes && !facts.http_get_routes.is_empty())
+        || (!permissions.process_launches && !facts.process_launches.is_empty())
         || (!permissions.http_gets && !facts.http_gets.is_empty())
     {
         return Err(ClaimFailure::UnregisteredConnector);

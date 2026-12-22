@@ -97,7 +97,7 @@ setting applied to the wrong profile.
 
 Extend the exhaustive matches in `producers/mod.rs` for the new FACTS profile
 and its `Ready` variant. Follow the existing Dart arms for registration, discovery, configuration,
-test selection, preparation, collection, claim checks and input binding.
+preparation, collection, claim checks and input binding.
 Use exhaustive Rust matches. A missing arm then gives a compiler error when a
 profile is added. Do not generate the module list or the selection code with
 a macro. Keep the generic Runner outside `producers/` free of language branches.
@@ -107,9 +107,9 @@ a macro. Keep the generic Runner outside `producers/` free of language branches.
 | `Detection` | Use `()` for stateless detection. Keep any shared discovery state local to one scan. |
 | `REGISTRATION`, `detect` | Keep the defaults for explicit roots. For discovery, set `manifests` and `priority`. Declare only the claims the producer can supply. |
 | `configure`, `version` | Construct the typed resolver and select a compatible request protocol. |
-| `entry_points`, `is_test` | Supply entry point evidence when available. Set `REGISTRATION.tests` if the producer can identify test sources. |
+| `entry_points`, `REGISTRATION.tests` | Supply entry point evidence when available. Register a test source selector only if the collector supplies one. |
 | `Prepared` | Carry the inputs needed by `collect` in the matching `Ready` variant. Dart uses `()`. |
-| `code_index` | Supply the resolver with navigation inputs when needed. Preserve the difference between an empty inventory and a missing inventory. |
+| `Plan::code_index` | Supply the typed resolver with navigation inputs when needed. Preserve the difference between an empty inventory and a missing inventory. |
 | `collect` | Convert the request, use prepared inputs and return observations or a collector failure. Keep parser nodes private. |
 | `check` | Check the additional claims that the producer can verify after common Admission. |
 | `bind` | Verify live inputs before publication. An imported reply cannot use this step to gain live trust. |

@@ -29,16 +29,6 @@ pub struct ToolchainIdentity {
     pub compiler: Option<String>,
 }
 
-pub(crate) struct Scope<'a> {
-    pub inventory: &'a crate::source_inventory::SourceInventory,
-    pub index: CodeIndex,
-}
-
-pub(crate) struct Contribution {
-    pub inventory_version: Option<String>,
-    pub identity: ToolchainIdentity,
-}
-
 #[derive(Clone, Copy)]
 pub(crate) struct Scan<'a> {
     pub(crate) root: &'a str,
@@ -52,13 +42,29 @@ pub(crate) struct Files {
     pub(super) manifest: Option<String>,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum TestSources {
+    Python,
+    TypeScript,
+}
+
+impl TestSources {
+    pub(crate) fn contains(self, path: &str) -> bool {
+        match self {
+            Self::Python => archkeel_python_collector::is_test_source(path),
+            Self::TypeScript => archkeel_typescript_collector::is_test_source(path),
+        }
+    }
+}
+
 /// Discovery settings and accepted claims. These grant no architecture rule.
 pub(crate) struct Registration {
     pub(crate) manifests: &'static [&'static str],
     pub(crate) priority: u8,
-    pub(crate) tests: bool,
+    pub(crate) tests: Option<TestSources>,
     pub(super) features: &'static [&'static str],
-    pub(super) routes: bool,
+    pub(super) http_get_routes: bool,
+    pub(super) process_launches: bool,
     pub(super) http_gets: bool,
     pub(super) written_targets: bool,
 }
@@ -67,9 +73,10 @@ impl Registration {
     pub(super) const EXPLICIT_ROOTS: Self = Self {
         manifests: &[],
         priority: u8::MAX,
-        tests: false,
+        tests: None,
         features: &[],
-        routes: false,
+        http_get_routes: false,
+        process_launches: false,
         http_gets: false,
         written_targets: false,
     };
@@ -104,9 +111,6 @@ pub(crate) trait Producer {
         Ok(None)
     }
     fn configure(config: &Config) -> Resolver;
-    fn toolchain(_: &Scope<'_>) -> Result<Option<Contribution>, Refusal> {
-        Ok(None)
-    }
     fn version(config: &Config) -> Version {
         if config.exclude_test_sources {
             Version::V18
@@ -119,10 +123,6 @@ pub(crate) trait Producer {
     fn bind(root: &Root, reply: &Reply) -> Result<(), Refusal> {
         crate::input_binding::bound(root, reply).map_err(|why| refused("collector", why))
     }
-    fn is_test(_: &str) -> bool {
-        false
-    }
-    fn code_index(_: &mut Resolver, _: Vec<String>, _: CodeIndex) {}
 }
 
 pub(crate) trait ProjectFiles {

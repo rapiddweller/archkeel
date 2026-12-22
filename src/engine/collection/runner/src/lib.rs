@@ -293,8 +293,7 @@ impl LanguagePrepared {
         self.config.contract = None;
         self.config.exclude_test_sources = false;
         let mut ask = request(self.request.request.source.clone(), &self.config);
-        self.producer
-            .code_index(self.config.profile, &mut ask.resolver, sources, index);
+        self.producer.code_index(&mut ask.resolver, sources, index);
         self.request = Prepared::new(ask);
         Ok(())
     }

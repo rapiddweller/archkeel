@@ -198,7 +198,7 @@ pub(crate) fn code_index_sources(
     project_dirs: &std::collections::BTreeSet<String>,
     producer: &mut crate::producers::Plan,
 ) -> Result<Vec<String>, Refusal> {
-    if !crate::producers::registered(config.profile).tests {
+    let Some(tests) = crate::producers::registered(config.profile).tests else {
         return Ok(Vec::new());
     };
     let listing = crate::git::files(root.path(), &[], &[])
@@ -212,7 +212,7 @@ pub(crate) fn code_index_sources(
     let sources: Vec<String> = listing
         .split('\0')
         .filter(|file| archkeel_source::paths::within(scope_dir, file))
-        .filter(|file| crate::producers::is_test(config.profile, file))
+        .filter(|file| tests.contains(file))
         // Expand only the nearest project. Keep the explicit production roots intact.
         .filter(|file| {
             std::path::Path::new(file)
