@@ -352,11 +352,11 @@
         },
         {
           "type": "Language",
-          "members": ["all", "as_str", "display_name", "imports", "public_symbols", "construct_defaults", "runtime_windows", "layout"]
+          "members": ["all", "as_str", "display_name", "imports", "written_sites_required", "public_symbols", "construct_defaults", "runtime_windows", "layout"]
         },
         {
           "type": "ImportEvidence",
-          "members": ["None", "DirectModules", "Modules", "Symbols", "CompilerSites"]
+          "members": ["None", "DirectModules", "Modules", "Symbols"]
         },
         {
           "type": "Layout",

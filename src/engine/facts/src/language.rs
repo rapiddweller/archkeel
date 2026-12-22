@@ -17,8 +17,6 @@ pub enum ImportEvidence {
     Modules,
     /// Dependencies with imported names.
     Symbols,
-    /// The compiler must supply the written sites for the dependency graph.
-    CompilerSites,
 }
 
 /// The language of a scan, independent of the collector that produced its facts.
@@ -61,12 +59,16 @@ impl Language {
     /// The kind of import inventory the producer can supply.
     pub fn imports(self) -> ImportEvidence {
         match self {
-            Self::Python => ImportEvidence::Symbols,
+            Self::Python | Self::Rust => ImportEvidence::Symbols,
             Self::Dart | Self::TypeScript => ImportEvidence::Modules,
-            Self::Rust => ImportEvidence::CompilerSites,
             Self::Java => ImportEvidence::DirectModules,
             Self::Kotlin => ImportEvidence::None,
         }
+    }
+
+    /// Boundary proofs need compiler bindings in addition to the source inventory.
+    pub fn written_sites_required(self) -> bool {
+        self == Self::Rust
     }
 
     /// The producer can inventory public declarations and report missing names.

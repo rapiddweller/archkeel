@@ -27,6 +27,10 @@ needs its coverage, but a new scan must establish its own coverage.
   section have different meanings. Model derives relations. A joined profile
   needs coverage from every part. Eval owns the rule scope and the verdict.
   Core uses the same scope test at admission.
+- A Rust source import can name a symbol even when the compiler did not
+  run. Keep that observation. Boundary checks still require the compiler
+  bindings in [AD-3426](ad-3426-one-path-for-the-compiler-evidence-of-a-rust-scan.md).
+  Missing bindings leave these checks open. Layout checks can still decide.
 - Core selects file size limits in one place. The collection key must
   cover the same inputs that the scan measures.
 - Report indexes relation evidence by file, line, end line and column.

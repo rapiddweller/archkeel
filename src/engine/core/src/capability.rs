@@ -82,15 +82,9 @@ impl Capability {
                 RuleSupport::when(language.layout() == Layout::ProjectFiles)
             }
             RuleKind::ForbiddenConstruct => RuleSupport::when(language.construct_defaults()),
-            RuleKind::ForbiddenDependency => match language.imports() {
-                ImportEvidence::None => Refused,
-                ImportEvidence::DirectModules => RuleSupport::DirectModuleImportsOnly,
-                ImportEvidence::Modules => WithoutTargetSymbol,
-                ImportEvidence::Symbols => Decided,
-                ImportEvidence::CompilerSites => CompilerFactsRequired,
-            },
             RuleKind::UnusedPublic if !language.public_symbols() => Refused,
-            RuleKind::UnusedPublic
+            RuleKind::ForbiddenDependency
+            | RuleKind::UnusedPublic
             | RuleKind::CompleteRequires
             | RuleKind::SignatureConformity
             | RuleKind::InterfaceBoundary
@@ -98,9 +92,15 @@ impl Capability {
             | RuleKind::NoComponentCycles
             | RuleKind::ExternalDependencyScope
             | RuleKind::CompleteExternalScope => match language.imports() {
+                ImportEvidence::DirectModules if kind == RuleKind::ForbiddenDependency => {
+                    RuleSupport::DirectModuleImportsOnly
+                }
                 ImportEvidence::None | ImportEvidence::DirectModules => Refused,
+                _ if language.written_sites_required() => CompilerFactsRequired,
+                ImportEvidence::Modules if kind == RuleKind::ForbiddenDependency => {
+                    WithoutTargetSymbol
+                }
                 ImportEvidence::Modules | ImportEvidence::Symbols => Decided,
-                ImportEvidence::CompilerSites => CompilerFactsRequired,
             },
         }
     }
@@ -113,7 +113,9 @@ impl Capability {
             ImportEvidence::Modules if !language.public_symbols() => {
                 &[SymbolPortsRefused, SymbolUmlRefused]
             }
-            ImportEvidence::CompilerSites => &[SymbolUmlRefused, UmlImportsRequireCompilerFacts],
+            _ if language.written_sites_required() => {
+                &[SymbolUmlRefused, UmlImportsRequireCompilerFacts]
+            }
             ImportEvidence::Modules | ImportEvidence::Symbols => &[],
         }
     }

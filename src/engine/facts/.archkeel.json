@@ -4855,6 +4855,9 @@
           "name": "imports"
         },
         {
+          "name": "written_sites_required"
+        },
+        {
           "name": "public_symbols"
         },
         {
@@ -7631,7 +7634,7 @@
       "kind": "enumeration",
       "name": "ImportEvidence",
       "binding": "native.archkeel_facts.language:ImportEvidence",
-      "values": ["None", "DirectModules", "Modules", "Symbols", "CompilerSites"]
+      "values": ["None", "DirectModules", "Modules", "Symbols"]
     },
     {
       "kind": "opaque",

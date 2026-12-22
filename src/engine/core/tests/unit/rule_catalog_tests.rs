@@ -120,6 +120,11 @@ fn catalog_conditions_match_contract_admission() {
     let refused = Capability::validate_support(Language::Dart, &[&symbol.root], "").unwrap_err();
     assert!(refused.contains("BOUNDARY"), "{refused}");
     Capability::validate_support(Language::Dart, &[&import.root], "").unwrap();
+    // A written Rust import names the symbol even when compiler bindings are absent.
+    assert_eq!(
+        Language::Rust.imports(),
+        archkeel_facts::language::ImportEvidence::Symbols
+    );
     assert_eq!(statuses["rust"], "compiler_facts_required");
     assert_eq!(
         catalog["contract_limits"]["rust"],
