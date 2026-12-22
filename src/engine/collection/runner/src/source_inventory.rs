@@ -155,7 +155,11 @@ pub fn definition_body_digests(
                     .filter_map(|(i, b)| (*b == b'\n').then_some(i + 1)),
             )
             .collect();
-        for span in file_spans {
+        // Generated sources can put many definitions on the same line.
+        for group in
+            file_spans.chunk_by(|a, b| a.start_line == b.start_line && a.end_line == b.end_line)
+        {
+            let span = group[0];
             if span.start_line == 0
                 || span.start_line > span.end_line
                 || span.end_line > starts.len()
@@ -169,7 +173,11 @@ pub fn definition_body_digests(
             let end = starts
                 .get(span.end_line)
                 .map_or(bytes.len(), |next| next - 1);
-            digests.insert(span.id.clone(), sha256_hex(&bytes[start..end]));
+            let digest = sha256_hex(&bytes[start..end]);
+            for other in &group[1..] {
+                digests.insert(other.id.clone(), digest.clone());
+            }
+            digests.insert(span.id.clone(), digest);
         }
     }
     Ok(digests)
