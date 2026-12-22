@@ -34,6 +34,8 @@ directives. A dependency rule could use some of them without a compiler.
   section have different meanings. Model derives relations. A joined profile
   needs coverage from every part. Eval owns the rule scope and the verdict.
   Core uses the same scope test at admission.
+- Python has five default construct checks. A profile alone cannot prove
+  selector coverage. Model reads that evidence from the validated reply.
 - A Rust source import can name a symbol even when the compiler did not
   run. Keep that observation. Boundary checks still require the compiler
   bindings in [AD-3426](ad-3426-one-path-for-the-compiler-evidence-of-a-rust-scan.md).
