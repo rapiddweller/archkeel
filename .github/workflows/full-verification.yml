@@ -25,12 +25,12 @@ concurrency:
   group: full-verification-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
+# AD-341, AD-1251. Cold release builds with tests can take more than 40 minutes.
 jobs:
   full-suite-and-reports:
     name: Architecture, build and report checks
     runs-on: ubuntu-24.04
-    # A hang guard, not a budget (AD-341): about twice the slowest measured job. A slow job never fails a PR.
-    timeout-minutes: 40
+    timeout-minutes: 80
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -79,8 +79,7 @@ jobs:
   tests:
     name: "Tests: ${{ matrix.area }}"
     runs-on: ubuntu-24.04
-    # A hang guard, not a budget (AD-341): about twice the slowest measured job. A slow job never fails a PR.
-    timeout-minutes: 40
+    timeout-minutes: ${{ (matrix.area == 'core scans' || matrix.area == 'CLI and core') && 80 || 40 }}
     strategy:
       fail-fast: false
       matrix:
@@ -176,8 +175,7 @@ jobs:
   shell-compat:
     name: "Linux: shell and package on Python 3.12"
     runs-on: ubuntu-24.04
-    # A hang guard, not a budget (AD-341): about twice the slowest measured job. A slow job never fails a PR.
-    timeout-minutes: 40
+    timeout-minutes: 80
     # Python 3.11 is covered by the full Linux suite; repeat the shell tests on 3.12 only.
     steps:
       - name: Check out source
