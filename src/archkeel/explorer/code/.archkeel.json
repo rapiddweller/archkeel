@@ -23,7 +23,7 @@
     },
     {
       "component": "shell-publish",
-      "rationale": "Match both the Base inputs and the Code profile before reuse. The architect approved both identity fields.",
+      "rationale": "Match both the Base inputs and the Code profile before reuse. The architect approved both identity fields, and code_fresh for the provisional code_search answer (AD-4463), December 2026.",
       "decided_by": "architect",
       "through": ["prepare.current_store", "prepare.probe_identity"],
       "types": ["CurrentStore"],
