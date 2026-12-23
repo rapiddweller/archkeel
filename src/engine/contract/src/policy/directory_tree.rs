@@ -16,7 +16,7 @@ use crate::grammar::semantic::{check, holds, parts, Entry};
 use crate::graph::check_declared_graph;
 use crate::model::{Component, ContractDigest, ItemId};
 use crate::node::NODE_FILE;
-use crate::policy::reference::safe;
+use crate::paths::safe;
 use crate::policy::scope::{provenance_paths, scope_key};
 use crate::policy::tree::{finish, ContractTree, InsideMount, MAX_DEPTH, MAX_DIRECTORY_FILES};
 use crate::policy::{ContractRevision, ReadFailure, TreeError, TreeReader};

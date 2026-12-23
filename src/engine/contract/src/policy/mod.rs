@@ -9,7 +9,6 @@
 
 mod directory_tree;
 mod issue;
-pub(crate) mod reference;
 mod revision;
 mod scope;
 mod tree;

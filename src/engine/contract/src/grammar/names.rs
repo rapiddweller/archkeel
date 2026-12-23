@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 //! The validated names, paths and lists of the marker-6 grammar (`archkeel-contract-6`). Each newtype
-//! calls the predicate that the grammar already owns (`names.rs`, `policy/reference.rs`): there is one
+//! calls the predicate that the grammar already owns (`names.rs`, `paths.rs`): there is one
 //! definition of each constraint. The pattern in the schema is a hint written beside the predicate; it
 //! never rejects a text that the predicate accepts.
 
@@ -14,7 +14,7 @@ use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::names::{ascii_identifier, component_slug, dotted_name, has_text, public_entry};
-use crate::policy::reference::safe;
+use crate::paths::safe;
 
 const BUILTIN: [&str; 6] = ["bool", "integer", "number", "text", "bytes", "unit"];
 
@@ -94,7 +94,7 @@ checked!(
     r"[^\t-\r \u001c-\u001f\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]"
 );
 checked!(
-    /// A path below the repository root: `safe` (policy/reference.rs:34). No empty or `.` part, no `..` part, no colon, no backslash.
+    /// A path below the repository root: `safe` (paths.rs). No empty or `.` part, no `..` part, no colon, no backslash.
     SafePath,
     safe,
     r"^(?!/)(?!.*//)(?!.*/$)(?!(.*/)?\.\.?(/|$))[^\\:\u0000]+$(?!\n)"
