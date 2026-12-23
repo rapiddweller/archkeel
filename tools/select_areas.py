@@ -93,20 +93,6 @@ def plan_of_change(
     if event not in PLAN_EVENTS:
         raise ValueError(f"unknown event: {event}")
     is_draft = event == "pull_request" and draft
-    if event == "merge_group":
-        return _plan_dict(
-            need_core=True,
-            run_base=True,
-            run_lint=True,
-            run_studio_check=True,
-            areas=list(AREAS),
-            run_rust_checks=True,
-            run_rust_compiler_tests=True,
-            run_workflow_lint=True,
-            run_wheel_e2e=True,
-            fetch=True,
-            is_draft=False,
-        )
     matched = [(path, rule_for_path(path)) for path in paths]
     if matched and all(rule.docs_only for _, rule in matched):
         return _plan_dict(is_draft=is_draft)
@@ -156,7 +142,7 @@ def plan_of_change(
 def _parse_plan_args(argv: list[str]) -> tuple[str, str, bool]:
     if len(argv) != 6 or argv[0] != "--plan" or argv[2] != "--event" or argv[4] != "--draft":
         raise ValueError(
-            "usage: select_areas --plan <base> --event <pull_request|merge_group|workflow_dispatch>"
+            "usage: select_areas --plan <base> --event <pull_request|workflow_dispatch>"
             " --draft <true|false>"
         )
     base, event, draft_raw = argv[1], argv[3], argv[5].lower()
@@ -164,16 +150,15 @@ def _parse_plan_args(argv: list[str]) -> tuple[str, str, bool]:
         raise ValueError(f"unknown event: {event}")
     if draft_raw not in {"true", "false"}:
         raise ValueError(f"invalid --draft value: {argv[5]}")
-    if event != "merge_group" and not base:
-        raise ValueError("base ref is required unless --event is merge_group")
+    if not base:
+        raise ValueError("base ref is required")
     return base, event, draft_raw == "true"
 
 
 def main(argv: list[str]) -> int:
     if argv[:1] == ["--plan"]:
         base, event, draft = _parse_plan_args(argv)
-        paths = [] if event == "merge_group" else changed(base)
-        print(json.dumps(plan_of_change(paths, event=event, draft=draft), sort_keys=True))
+        print(json.dumps(plan_of_change(changed(base), event=event, draft=draft), sort_keys=True))
         return 0
     if len(argv) == 2 and argv[0] == "--fetch":
         print("fetch" if fetch_sources(changed(argv[1])) else "skip")

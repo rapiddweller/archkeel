@@ -81,9 +81,7 @@ def test_every_concurrency_group_follows_the_standard() -> None:
                 "validate": None,
                 "publish": ("main-build-publish-${{ github.ref }}", "false"),
             }
-        elif re.search(
-            r"^  (push|pull_request|merge_group|workflow_dispatch|schedule):", head, re.MULTILINE
-        ):
+        elif re.search(r"^  (push|pull_request|workflow_dispatch|schedule):", head, re.MULTILINE):
             assert top is not None, path.name
             assert all(v is None for j, v in own.items() if not j.startswith("publish")), path.name
             group, cancel = top

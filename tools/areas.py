@@ -388,7 +388,7 @@ def parallel_areas(paths: list[str]) -> list[str]:
 NATIVE = "native"
 SHELL_AREAS = (*CLI_AREAS, "self-check and CI")
 STUDIO_AREAS = ("CLI and core", "reports")
-PLAN_EVENTS = frozenset({"pull_request", "merge_group", "workflow_dispatch"})
+PLAN_EVENTS = frozenset({"pull_request", "workflow_dispatch"})
 
 
 @dataclass(frozen=True)
