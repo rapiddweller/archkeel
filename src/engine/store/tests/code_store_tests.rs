@@ -10,9 +10,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use archkeel_store::{
     probe_store, write_code_store, ArtifactKind, CodeBodyRow, CodeCoverageRow, CodeFileGapRow,
-    CodeFileRow, CodeNavigationRow, CodeStoreInput, CodeTables, ElementRow, LayerKind, LocationRow,
-    ProbeOutcome, RelationEvidenceRow, RelationRow, SnapshotMeta, SourceFileRow, StoreError,
-    StoreIdentityCheck, StorePlan, BUILDING_PREFIX,
+    CodeFileRow, CodeStoreInput, CodeTables, ElementRow, LayerKind, LocationRow, ProbeOutcome,
+    RelationEvidenceRow, RelationRow, SnapshotMeta, SourceFileRow, StoreError, StoreIdentityCheck,
+    StorePlan, BUILDING_PREFIX,
 };
 use rusqlite::Connection;
 
@@ -131,18 +131,6 @@ fn sample_code_tables() -> CodeTables {
             evidence_id: None,
         }],
         code_superseded_relation: vec!["relation:call:prod".to_owned()],
-        code_navigation: vec![CodeNavigationRow {
-            call_id: "call-1".to_owned(),
-            part: None,
-            declaration_id: "callee".to_owned(),
-            binding_kind: "import".to_owned(),
-            constructor_id: None,
-            class_id: None,
-            import_id: Some("imp-1".to_owned()),
-            export_id: None,
-            evidence_ids_json: "[\"ev1\",\"ev2\"]".to_owned(),
-            trust: "linked".to_owned(),
-        }],
         code_coverage: Some(CodeCoverageRow {
             test_definitions: 1,
             unlinked_calls: 0,
@@ -201,21 +189,14 @@ fn write_code_store_persists_all_typed_delta_tables_and_probes_cleanly() {
     .expect("write code store");
 
     let conn = Connection::open(&code_path).expect("open code store");
-    let (test_defs, candidates, nav_kind, superseded_cnt, body_digest): (
-        i64,
-        i64,
-        String,
-        i64,
-        String,
-    ) = conn
+    let (test_defs, candidates, superseded_cnt, body_digest): (i64, i64, i64, String) = conn
         .query_row(
-            "SELECT cc.test_definitions, cc.source_candidates, cn.binding_kind, \
+            "SELECT cc.test_definitions, cc.source_candidates, \
              (SELECT count(*) FROM code_superseded_relation), cb.digest \
              FROM code_coverage cc \
-             JOIN code_navigation cn ON cn.call_id = 'call-1' \
              JOIN code_body cb ON cb.id = 'definition:test_fn'",
             [],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
         )
         .expect("query populated code tables");
     assert_eq!(test_defs, 1);
@@ -228,7 +209,6 @@ fn write_code_store_persists_all_typed_delta_tables_and_probes_cleanly() {
         )
         .expect("navigation count");
     assert_eq!(linked, 2);
-    assert_eq!(nav_kind, "import");
     assert_eq!(superseded_cnt, 1);
     assert_eq!(body_digest, "b".repeat(64));
 

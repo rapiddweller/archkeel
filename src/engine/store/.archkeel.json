@@ -303,23 +303,6 @@
     },
     {
       "kind": "record",
-      "name": "CodeNavigationRow",
-      "binding": "native.archkeel_store:CodeNavigationRow",
-      "fields": [
-        { "name": "call_id", "type": "text" },
-        { "name": "part", "type": { "optional": "text" } },
-        { "name": "declaration_id", "type": "text" },
-        { "name": "binding_kind", "type": "text" },
-        { "name": "constructor_id", "type": { "optional": "text" } },
-        { "name": "class_id", "type": { "optional": "text" } },
-        { "name": "import_id", "type": { "optional": "text" } },
-        { "name": "export_id", "type": { "optional": "text" } },
-        { "name": "evidence_ids_json", "type": "text" },
-        { "name": "trust", "type": "text" }
-      ]
-    },
-    {
-      "kind": "record",
       "name": "CodeCoverageRow",
       "binding": "native.archkeel_store:CodeCoverageRow",
       "fields": [
@@ -345,7 +328,6 @@
         { "name": "code_relation", "type": { "list": "RelationRow" } },
         { "name": "code_relation_evidence", "type": { "list": "RelationEvidenceRow" } },
         { "name": "code_superseded_relation", "type": { "list": "text" } },
-        { "name": "code_navigation", "type": { "list": "CodeNavigationRow" } },
         { "name": "code_coverage", "type": { "optional": "CodeCoverageRow" } }
       ]
     },
