@@ -15,8 +15,9 @@ use ruff_text_size::TextRange;
 use super::super::binders::Binders;
 use super::super::class_writes::ClassWrites;
 use super::super::module_scopes::Scope;
-use super::super::{statement, targets, uses_scan::Scan};
+use super::super::{statement, targets};
 use super::proof::Origin;
+use super::scan::Scan;
 use crate::module::{EvidenceMap, Module};
 
 /// The attributes of a module that are its namespace.

@@ -68,7 +68,6 @@ mod targets;
 pub(crate) mod ty_navigation;
 mod typing_count;
 mod uses;
-mod uses_scan;
 mod value;
 mod walks;
 pub(crate) struct Survey {

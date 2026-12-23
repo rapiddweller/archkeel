@@ -33,8 +33,8 @@ use super::bound::Bound;
 use super::class_writes::ClassWrites;
 use super::imports::Collected;
 use super::module_scopes::{Kind, Scope};
-use super::uses_scan::Scan;
 use proof::Origin;
+use scan::Scan;
 pub(crate) use state::Escapes;
 use state::{Site, Uses, NAMESPACE};
 
@@ -42,6 +42,8 @@ use state::{Site, Uses, NAMESPACE};
 mod own_state;
 #[path = "uses_proof.rs"]
 pub(super) mod proof;
+#[path = "uses_scan.rs"]
+mod scan;
 #[path = "uses_state.rs"]
 mod state;
 #[path = "uses_visit.rs"]

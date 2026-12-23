@@ -6,8 +6,8 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::package_body::Lookup;
-use super::uses::proof::{Origin, Unproven};
+use super::super::package_body::Lookup;
+use super::proof::{Origin, Unproven};
 
 /// The facts that the visitor reads about the scan.
 pub(super) struct Scan<'m> {
