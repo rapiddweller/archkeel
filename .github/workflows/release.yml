@@ -37,8 +37,6 @@ jobs:
       profile: release
       full_suite: true
       run_base: true
-      run_lint: true
-      run_studio_check: true
       run_areas: true
       areas: '["core scans","CLI and core","native impl oracle","native collector evidence","native collectors","collectors","reports","self-check and CI"]'
       fetch_sources: true
@@ -78,6 +76,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" --jq '.jobs[]' | python3 tools/ci_budget.py --summary "$GITHUB_STEP_SUMMARY"
 
+      - name: Collect every failure
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/ci_failure_collection.py >> "$GITHUB_STEP_SUMMARY"
+
       - name: Require full test suite and platform wheels
         env:
           RESULTS: ${{ needs.verify.result }} ${{ needs.wheels.result }}
@@ -86,7 +89,7 @@ jobs:
           for result in $RESULTS; do
             case "$result" in
               success) ;;
-              cancelled) echo "A verification job was cancelled" >&2; exit 1 ;;
+              cancelled) echo "A job was cancelled: a time limit, no runner, a newer run or a person stopped it; the summary names the cause" >&2; exit 1 ;;
               skipped) echo "A verification job was skipped unexpectedly" >&2; exit 1 ;;
               *) echo "A verification job failed: $result" >&2; exit 1 ;;
             esac

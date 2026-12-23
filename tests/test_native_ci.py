@@ -202,66 +202,48 @@ def test_only_a_verdict_of_the_bundled_core_passes_the_installed_run() -> None:
     assert "exit code 0 differs" in release_core.undecided(good, 0)
 
 
-def _matrix_artifacts(job: str, linux_only: bool, main_only: bool) -> list[str]:
+def _matrix_artifacts(job: str, scope: str) -> list[str]:
     import json
 
-    match = re.search(r"include: \$\{\{ fromJSON\((.+)\) \}\}", job)
+    match = re.search(r"include: \$\{\{ fromJSON\('(.+)'\)\[inputs\.scope\] \}\}", job)
     assert match is not None
-    expr = match[1]
-    cond_part, branches = expr.split(" && '", 1)
-    true_json, rest = branches.split("' || '", 1)
-    false_json = rest.removesuffix("'")
-    if "inputs.linux_x86_64_only || inputs.main_wheels_only" in cond_part:
-        selected = linux_only or main_only
-    elif cond_part == "inputs.main_wheels_only":
-        selected = main_only
-    else:
-        raise AssertionError(f"Unexpected matrix condition: {cond_part}")
-    return [entry["artifact"] for entry in json.loads(true_json if selected else false_json)]
+    return [entry["artifact"] for entry in json.loads(match[1])[scope]]
 
 
 @pytest.mark.parametrize(
-    ("linux_only", "main_only", "expected_linux", "expected_macos", "macos_runs"),
+    ("scope", "expected_linux", "expected_macos"),
     [
-        (True, False, ["manylinux-x86_64"], ["macos-x86_64", "macos-arm64"], False),
-        (False, True, ["manylinux-x86_64"], ["macos-arm64"], True),
-        (True, True, ["manylinux-x86_64"], ["macos-arm64"], False),
+        ("pr", ["manylinux-x86_64"], []),
+        ("main", ["manylinux-x86_64"], ["macos-arm64"]),
         (
-            False,
-            False,
+            "all",
             ["manylinux-x86_64", "manylinux-aarch64", "musllinux-x86_64"],
             ["macos-x86_64", "macos-arm64"],
-            True,
         ),
     ],
 )
-def test_native_wheels_matrix_selection(
-    linux_only: bool,
-    main_only: bool,
-    expected_linux: list[str],
-    expected_macos: list[str],
-    macos_runs: bool,
+def test_wheels_matrix_selection(
+    scope: str, expected_linux: list[str], expected_macos: list[str]
 ) -> None:
-    jobs = _jobs("native-wheels.yml")
+    jobs = _jobs("_wheels.yml")
     linux = jobs["native-wheel-linux"]
     macos = jobs["native-wheel-macos"]
-    assert "if: ${{ !inputs.linux_x86_64_only }}" in macos
-    assert (not linux_only) is macos_runs
-    assert _matrix_artifacts(linux, linux_only, main_only) == expected_linux
-    assert _matrix_artifacts(macos, linux_only, main_only) == expected_macos
+    assert "if: inputs.scope != 'pr'" in macos
+    assert _matrix_artifacts(linux, scope) == expected_linux
+    assert (_matrix_artifacts(macos, scope) if scope != "pr" else []) == expected_macos
 
 
 def test_native_wheels_callers_select_expected_platforms() -> None:
-    pr_gate = _jobs("pr-gate.yml")["wheel-e2e"]
-    assert "linux_x86_64_only: true" in pr_gate
-    assert "main_wheels_only" not in pr_gate
-    ci = _jobs("ci.yml")["native-wheels"]
-    assert "main_wheels_only: true" in ci
-    assert "linux_x86_64_only" not in ci
-    full = _jobs("full-verification.yml")["native-wheels"]
-    assert "main_wheels_only" not in full and "linux_x86_64_only" not in full
-    release = _jobs("release.yml")["verify"]
-    assert "main_wheels_only" not in release and "linux_x86_64_only" not in release
-    wheels = (WORKFLOWS / "native-wheels.yml").read_text()
-    assert re.search(r"main_wheels_only:.*?\n\s+default: false\b", wheels, re.DOTALL)
-    assert re.search(r"linux_x86_64_only:.*?\n\s+default: false\b", wheels, re.DOTALL)
+    assert not (WORKFLOWS / "native-wheels.yml").exists()
+    callers = {
+        ("pr-gate.yml", "wheel-e2e"): "pr",
+        ("check.yml", "wheels"): "pr",
+        ("ci.yml", "native-wheels"): "main",
+        ("main.yml", "wheels"): "main",
+        ("full-verification.yml", "wheels"): "all",
+        ("release.yml", "wheels"): "all",
+    }
+    for (workflow, job), scope in callers.items():
+        body = _jobs(workflow)[job]
+        assert "uses: ./.github/workflows/_wheels.yml" in body, workflow
+        assert f"scope: {scope}\n" in body, workflow

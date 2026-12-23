@@ -251,9 +251,9 @@ jobs:
   wheel-e2e:
     # C3: draft PRs run only fast checks; ready PRs and workflow_dispatch run wheel-e2e.
     if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft == true) }}
-    uses: ./.github/workflows/native-wheels.yml
+    uses: ./.github/workflows/_wheels.yml
     with:
-      linux_x86_64_only: true
+      scope: pr
 
   # C3: draft PRs report green when fast checks pass and red only when a fast check fails, cancels, or skips.
   draft-checks:

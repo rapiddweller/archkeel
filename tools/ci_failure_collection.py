@@ -11,6 +11,8 @@ import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+NO_STEP = ": no step ran, because no runner took the job or the run stopped first; no check failed"
+
 
 def report(jobs: list[dict], directory: Path) -> str:
     lines = ["## Verification failures", ""]
@@ -21,7 +23,9 @@ def report(jobs: list[dict], directory: Path) -> str:
             if step["conclusion"] in ("failure", "cancelled", "timed_out")
         ]
         if job["conclusion"] in ("failure", "cancelled", "timed_out", "action_required"):
-            lines.append(f"- Job `{job['name']}`: {job['conclusion']}")
+            # #3024: a job without a step had no runner or was stopped first, so no check ran in it.
+            cause = "" if job.get("steps") else NO_STEP
+            lines.append(f"- Job `{job['name']}`: {job['conclusion']}{cause}")
         elif failed_steps:
             lines.append(f"- Job `{job['name']}`: {job['conclusion']} (non-blocking)")
         else:

@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -217,8 +218,28 @@ def test_failure_collection_lists_non_blocking_step_failures_and_omits_clean_job
     assert "  - Step `timed out`: timed_out" in text
 
 
+def test_failure_collection_tells_a_job_without_a_runner_from_a_failed_step(tmp_path: Path) -> None:
+    jobs = [
+        {"name": "No runner", "conclusion": "cancelled", "steps": []},
+        {
+            "name": "Time limit",
+            "conclusion": "cancelled",
+            "steps": [{"name": "run", "conclusion": "cancelled"}],
+        },
+        {
+            "name": "Failed",
+            "conclusion": "failure",
+            "steps": [{"name": "test", "conclusion": "failure"}],
+        },
+    ]
+    text = report(jobs, tmp_path)
+    assert "- Job `No runner`: cancelled: no step ran, because no runner took the job" in text
+    assert "- Job `Time limit`: cancelled\n  - Step `run`: cancelled" in text
+    assert "- Job `Failed`: failure\n  - Step `test`: failure" in text
+
+
 def test_native_wheels_omits_windows_while_2911_is_open() -> None:
-    wheels = (ROOT / ".github/workflows/native-wheels.yml").read_text()
+    wheels = (ROOT / ".github/workflows/_wheels.yml").read_text()
     assert "native-wheel-windows" not in wheels
     assert "allow_windows_failure" not in wheels
     pr_gate = (ROOT / ".github/workflows/pr-gate.yml").read_text()
@@ -228,21 +249,21 @@ def test_native_wheels_omits_windows_while_2911_is_open() -> None:
 
 
 def test_native_wheels_allows_macos_x86_64_failure_only_on_non_release_callers() -> None:
-    wheels = (ROOT / ".github/workflows/native-wheels.yml").read_text()
+    wheels = (ROOT / ".github/workflows/_wheels.yml").read_text()
     assert "allow_macos_x86_64_failure:" in wheels
     assert (
         "continue-on-error: ${{ matrix.artifact == 'macos-x86_64' "
         "&& inputs.allow_macos_x86_64_failure }}" in wheels
     )
     ci = (ROOT / ".github/workflows/ci.yml").read_text()
-    assert "main_wheels_only: true" in ci and "allow_macos_x86_64_failure" not in ci
+    assert "scope: main" in ci and "allow_macos_x86_64_failure" not in ci
     full = (ROOT / ".github/workflows/full-verification.yml").read_text()
+    # Full runs only by schedule and dispatch, so it always allows the macOS x86_64 failure.
+    assert "allow_macos_x86_64_failure: true" in full and "workflow_call" not in full
     expr = (
         "github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' "
         "|| inputs.allow_macos_x86_64_failure"
     )
-    assert expr in full
-    assert "default: false" in full
     release = (ROOT / ".github/workflows/release.yml").read_text()
     assert expr in release and "default: false" in release
     for caller in ("check.yml", "main.yml"):
@@ -379,11 +400,15 @@ def _collected(
 def test_every_test_file_belongs_to_one_area_and_ci_runs_every_area() -> None:
     files = sorted(path.name for path in (ROOT / "tests").rglob("test_*.py"))
     assert [name for name in files if area_of(name) is None] == []
-    for workflow in ("area-checks.yml", "full-verification.yml"):
+    text = (ROOT / ".github/workflows/area-checks.yml").read_text()
+    listed = re.search(r"\n        area:\n((?:          - .+\n)+)", text)
+    assert listed is not None
+    assert [line.split("- ", 1)[1].strip('"') for line in listed[1].splitlines()] == list(AREAS)
+    for workflow in ("full-verification.yml", "release.yml"):
         text = (ROOT / ".github/workflows" / workflow).read_text()
-        listed = re.search(r"\n        area:\n((?:          - .+\n)+)", text)
-        assert listed is not None, workflow
-        assert [line.split("- ", 1)[1].strip('"') for line in listed[1].splitlines()] == list(AREAS)
+        areas = re.search(r"\n      areas: '(.+)'\n", text)
+        assert areas is not None, workflow
+        assert json.loads(areas[1]) == list(AREAS), workflow
 
 
 def test_an_area_selects_only_its_files_and_fails_closed_when_empty() -> None:
@@ -482,7 +507,7 @@ def test_native_wheel_installs_cargo_auditable_only_when_missing_or_stale(
 
 
 def test_native_wheels_timeouts_and_caches_cover_every_platform() -> None:
-    jobs = _jobs("native-wheels.yml")
+    jobs = _jobs("_wheels.yml")
     macos = jobs["native-wheel-macos"]
     match = re.search(r"^    timeout-minutes: .* && (\d+) \|\| (\d+) }}$", macos, re.MULTILINE)
     assert match is not None and min(map(int, match.groups())) >= 45
