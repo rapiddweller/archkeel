@@ -38,7 +38,7 @@ pub struct ExplorerPart {
     pub(crate) calls: Option<Vec<Call>>,
     pub(crate) imports: Option<Vec<Import>>,
     /// The entry points that manifests and files prove; null when the language has no reader.
-    entry_points: Option<EntryPoints>,
+    pub(crate) entry_points: Option<EntryPoints>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) source_call_candidates: Vec<SourceCallCandidate>,
 }
@@ -296,29 +296,29 @@ pub(crate) struct Call {
 #[derive(Serialize, JsonSchema)]
 pub(crate) struct Import {
     pub(crate) id: FactId,
-    provenance: RelationProvenance,
-    evidence_class: &'static str,
-    source_module: String,
-    source_file: FileReference,
-    target_module: String,
-    target_file: Option<FileReference>,
-    symbol: Option<String>,
-    specifier: Option<String>,
+    pub(crate) provenance: RelationProvenance,
+    pub(crate) evidence_class: &'static str,
+    pub(crate) source_module: String,
+    pub(crate) source_file: FileReference,
+    pub(crate) target_module: String,
+    pub(crate) target_file: Option<FileReference>,
+    pub(crate) symbol: Option<String>,
+    pub(crate) specifier: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Vec<String>")]
-    reexport_chain: Option<Vec<String>>,
+    pub(crate) reexport_chain: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(with = "bool")]
-    route_complete: Option<bool>,
+    pub(crate) route_complete: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(with = "String")]
-    published_as: Option<String>,
+    pub(crate) published_as: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(with = "String")]
-    binding: Option<String>,
+    pub(crate) binding: Option<String>,
     pub(crate) inferred_receiver: bool,
-    resolution: &'static str,
-    reason: Option<String>,
+    pub(crate) resolution: &'static str,
+    pub(crate) reason: Option<String>,
     pub(crate) evidence_ids: Vec<EvidenceId>,
 }
 

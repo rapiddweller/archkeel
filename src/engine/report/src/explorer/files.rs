@@ -15,12 +15,12 @@ use serde::Serialize;
 #[derive(Clone, Serialize, JsonSchema)]
 #[schemars(description = "")]
 pub struct ObservedFile {
-    id: FactId,
-    module: String,
+    pub(crate) id: FactId,
+    pub(crate) module: String,
     pub(crate) path: String,
-    evidence_id: EvidenceId,
+    pub(crate) evidence_id: EvidenceId,
     #[serde(skip_serializing_if = "Option::is_none")]
-    physical_lines: Option<u64>,
+    pub(crate) physical_lines: Option<u64>,
 }
 
 impl From<&FileFact> for ObservedFile {

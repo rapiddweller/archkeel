@@ -11,14 +11,13 @@ use archkeel_store::{RelationEvidenceRow, RelationKind, RelationRow};
 use serde_json::{Map, Value};
 
 use super::call_rows::{call_parts, written_view};
+use super::import_rows::{import_ends, import_key, import_parts};
 use super::location_index::{
     array_objs, canonical_map_json, compact_json, opt_text, record_key, LocationIndex,
 };
 use super::metrics::{resolve_observed_module, BuiltGraphContext, SourceFile};
 use super::relation_body::{assemble_relation, build_relation_with_evidence, SectionKind};
-use super::relation_records::{
-    build_connector_call_rows, build_import_site_rows, update_import_targets,
-};
+use super::relation_records::{build_connector_call_rows, update_import_targets};
 use super::source_call_rows::source_call_parts;
 use crate::explorer::ExplorerPart;
 use crate::location::Location;
@@ -92,12 +91,30 @@ pub(crate) fn build_relations(
     }
 
     for (section, base_kind, domain, rows) in collect_sections(topology, locations)? {
-        // Source calls follow the calls and connectors in the location order.
-        if section == SectionKind::ImportSite {
+        // Typed source calls and imports follow the calls and connectors in the location order.
+        if section == SectionKind::Interface {
             for part in explorer {
                 let scope = part.part.as_deref();
                 for record in &part.source_call_candidates {
                     let relation = source_call_parts(record, scope, ctx, recorded)?;
+                    let (row, evidence) = assemble_relation(relation, ctx, index)?;
+                    acc.relations.push(row);
+                    acc.evidence_rows.extend(evidence);
+                }
+            }
+            for part in explorer {
+                let scope = part.part.as_deref();
+                for record in part.imports.iter().flatten() {
+                    let ends = import_ends(record, scope, ctx)?;
+                    acc.imports.record(
+                        ends.kind,
+                        ends.source.as_deref(),
+                        ends.target.as_deref(),
+                        Some(record.resolution),
+                        &part.part,
+                    );
+                    let key = import_key(record, scope)?;
+                    let relation = import_parts(record, ends, key, scope, ctx, recorded)?;
                     let (row, evidence) = assemble_relation(relation, ctx, index)?;
                     acc.relations.push(row);
                     acc.evidence_rows.extend(evidence);
@@ -133,12 +150,6 @@ fn collect_sections(
             RelationKind::Call,
             None,
             build_connector_call_rows(topology, locations)?,
-        ),
-        (
-            SectionKind::ImportSite,
-            RelationKind::ImportSite,
-            Some(DomainKind::Module),
-            build_import_site_rows(topology, locations),
         ),
         (
             SectionKind::Interface,

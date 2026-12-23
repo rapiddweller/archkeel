@@ -320,6 +320,7 @@ fn decode_escape(bytes: &[u8], start: usize) -> Option<(char, usize)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::explorer::{ExplorerPart, FileReference, Import, ObservedFile, RelationProvenance};
 
     #[test]
     fn preserves_nullable_signature_fields() {
@@ -395,61 +396,82 @@ mod tests {
 
     #[test]
     fn unresolved_and_wrong_file_imports_never_inflate_measured_targets() {
-        let imports: Vec<_> = (0..14)
-            .map(|i| {
-                json!({
-                    "id": format!("site{i}"), "source_module": "reader",
-                    "source_file": {"kind": "observed", "id": "R"},
-                    "target_module": format!("lib{i}"), "resolution": "external"
-                })
-            })
-            .collect();
+        let import = |id: &str, file: &str, resolution: &'static str, target: &str| Import {
+            id: serde_json::from_value(json!(id)).expect("id"),
+            provenance: RelationProvenance::Observed,
+            evidence_class: "fact",
+            source_module: "reader".to_owned(),
+            source_file: FileReference::Observed {
+                id: serde_json::from_value(json!(file)).expect("file"),
+            },
+            target_module: target.to_owned(),
+            target_file: None,
+            symbol: None,
+            specifier: None,
+            reexport_chain: None,
+            route_complete: None,
+            published_as: None,
+            binding: None,
+            inferred_receiver: false,
+            resolution,
+            reason: None,
+            evidence_ids: Vec::new(),
+        };
         let topology = json!({
             "coverage": [{"part": null, "states": {"source": "complete"}}],
             "explorer": [{
                 "language": "python",
                 "files": [{"module": "reader", "path": "reader.py", "id": "R"}],
-                "imports": imports
+                "imports": []
             }]
         });
 
         for (extra, lower_bound, level) in [
             (None, false, "normal"),
             (
-                Some(json!({
-                    "id": "unresolved", "source_module": "reader",
-                    "source_file": {"kind": "observed", "id": "R"},
-                    "target_module": "other", "resolution": "unresolved"
-                })),
+                Some(("unresolved", "R", "unresolved", "other")),
                 true,
                 "unknown",
             ),
             (
-                Some(json!({
-                    "id": "mismatch", "source_module": "reader",
-                    "source_file": {"kind": "observed", "id": "X"},
-                    "target_module": "extra", "resolution": "external"
-                })),
+                Some(("mismatch", "X", "external", "extra")),
                 true,
                 "unknown",
             ),
         ] {
+            let mut imports: Vec<_> = (0..14)
+                .map(|i| import(&format!("site{i}"), "R", "external", &format!("lib{i}")))
+                .collect();
             let expected_relations = if extra.is_some() { 15 } else { 14 };
-            let mismatched = extra.as_ref().and_then(|row| row["id"].as_str()) == Some("mismatch");
-            let mut input = topology.clone();
-            if let Some(extra) = extra {
-                input["explorer"][0]["imports"]
-                    .as_array_mut()
-                    .expect("imports")
-                    .push(extra);
+            let mismatched = extra.is_some_and(|(id, ..)| id == "mismatch");
+            if let Some((id, file, resolution, target)) = extra {
+                imports.push(import(id, file, resolution, target));
             }
+            let part = ExplorerPart {
+                part: None,
+                language: "python",
+                files: vec![ObservedFile {
+                    id: serde_json::from_value(json!("R")).expect("file"),
+                    module: "reader".to_owned(),
+                    path: "reader.py".to_owned(),
+                    evidence_id: serde_json::from_value(json!("E")).expect("evidence"),
+                    physical_lines: None,
+                }],
+                measures: None,
+                symbols: None,
+                calls: None,
+                imports: Some(imports),
+                entry_points: None,
+                source_call_candidates: Vec::new(),
+            };
+            let input = topology.clone();
             let input = input.as_object().expect("topology");
             let mut index = LocationIndex::new(BTreeMap::new());
             let mut graph = super::super::graph_rows::build_elements(input, &mut index)
                 .expect("project the recorded file");
             let (relations, _) = super::super::relation_rows::build_relations(
                 input,
-                &[],
+                std::slice::from_ref(&part),
                 &Default::default(),
                 &mut graph,
                 &mut index,

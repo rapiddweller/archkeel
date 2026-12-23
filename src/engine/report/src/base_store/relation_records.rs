@@ -135,51 +135,6 @@ fn collect_connector_evidence(
     evidence
 }
 
-pub(crate) fn build_import_site_rows(
-    topology: &Map<String, Value>,
-    locations: &Map<String, Value>,
-) -> Vec<Map<String, Value>> {
-    let mut rows = Vec::new();
-    for part_obj in array_objs(topology.get("explorer")) {
-        let scope = part_obj.get("part").cloned().unwrap_or(Value::Null);
-        for imp in array_objs(part_obj.get("imports")) {
-            let mut row = (*imp).clone();
-            row.insert(
-                "fact_id".to_owned(),
-                imp.get("id").cloned().unwrap_or(Value::Null),
-            );
-            row.insert("part".to_owned(), scope.clone());
-            row.insert(
-                "source".to_owned(),
-                imp.get("source_module").cloned().unwrap_or(Value::Null),
-            );
-            row.insert(
-                "target".to_owned(),
-                imp.get("target_module").cloned().unwrap_or(Value::Null),
-            );
-            row.insert(
-                "evidence".to_owned(),
-                Value::Array(fact_locations(imp, locations)),
-            );
-            rows.push(row);
-        }
-    }
-    rows
-}
-
-pub(crate) fn fact_locations(
-    record: &Map<String, Value>,
-    locations: &Map<String, Value>,
-) -> Vec<Value> {
-    let Some(ids) = record.get("evidence_ids").and_then(Value::as_array) else {
-        return Vec::new();
-    };
-    ids.iter()
-        .filter_map(Value::as_str)
-        .filter_map(|id| evidence_location(locations, id).map(Value::Object))
-        .collect()
-}
-
 fn evidence_location(locations: &Map<String, Value>, id: &str) -> Option<Map<String, Value>> {
     let mut site = locations.get(id)?.as_object()?.clone();
     site.insert("evidence_id".to_owned(), Value::String(id.to_owned()));

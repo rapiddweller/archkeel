@@ -120,7 +120,6 @@ pub(crate) fn build_code_tables(
         code_parts,
         &topology,
         &nav.locations,
-        &values,
         &nav.links_by_part,
         context,
         &mut index,

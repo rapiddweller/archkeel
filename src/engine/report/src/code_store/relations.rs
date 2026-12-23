@@ -7,32 +7,25 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_facts::envelope::CollectionState;
-use archkeel_store::{RelationEvidenceRow, RelationKind, RelationResolution, RelationRow};
+use archkeel_store::{RelationEvidenceRow, RelationResolution, RelationRow};
 use serde_json::{Map, Value};
 
 use super::call_upgrade::{project_code_call, NavigationContext};
 use super::navigation::UpgradedCallLink;
 use super::types::{CodePartInput, CodeStoreContext, PartInventoryCounts};
 use crate::base_store::call_rows::call_parts;
-use crate::base_store::location_index::{array_objs, opt_text, LocationIndex};
+use crate::base_store::import_rows::{import_ends, import_key, import_parts};
+use crate::base_store::location_index::LocationIndex;
 use crate::base_store::metrics::BuiltGraphContext;
-use crate::base_store::relation_body::{
-    assemble_relation, build_relation_with_evidence, SectionKind,
-};
-use crate::base_store::relation_records::fact_locations;
-use crate::base_store::relation_rows::{
-    compute_relation_key, is_known_resolution, published_kind, relation_key, resolve_endpoints,
-    DomainKind, ImportCoverage, RecordFiles,
-};
+use crate::base_store::relation_body::{assemble_relation, SectionKind};
+use crate::base_store::relation_rows::{relation_key, ImportCoverage};
 use crate::base_store::source_call_rows::source_call_parts;
 use crate::location::Location;
 
 pub(super) type ProjectedCodeRelations = (Vec<RelationRow>, Vec<RelationEvidenceRow>, Vec<String>);
 
 struct CodeRelationState<'a> {
-    part_ids: Option<BTreeSet<String>>,
     context: &'a CodeStoreContext<'a>,
-    locations: &'a Map<String, Value>,
     recorded: &'a BTreeMap<String, Location>,
     index: &'a mut LocationIndex,
     ctx: &'a mut BuiltGraphContext,
@@ -41,7 +34,6 @@ struct CodeRelationState<'a> {
     evidence_rows: Vec<RelationEvidenceRow>,
     superseded: BTreeSet<String>,
     seen_rel_ids: BTreeSet<String>,
-    declarations: BTreeMap<String, usize>,
 }
 
 #[expect(
@@ -52,21 +44,14 @@ pub(crate) fn project_code_relations(
     code_parts: &[CodePartInput<'_>],
     topology: &Map<String, Value>,
     recorded: &BTreeMap<String, Location>,
-    locations: &Map<String, Value>,
     links_by_part: &[BTreeMap<String, UpgradedCallLink>],
     context: &CodeStoreContext<'_>,
     index: &mut LocationIndex,
     ctx: &mut BuiltGraphContext,
     counts: &mut PartInventoryCounts,
 ) -> Result<ProjectedCodeRelations, String> {
-    let ids: BTreeSet<String> = code_parts
-        .iter()
-        .filter_map(|part| part.scope().map(str::to_owned))
-        .collect();
     let mut state = CodeRelationState {
-        part_ids: (!ids.is_empty()).then_some(ids),
         context,
-        locations,
         recorded,
         index,
         ctx,
@@ -75,12 +60,11 @@ pub(crate) fn project_code_relations(
         evidence_rows: Vec::new(),
         superseded: BTreeSet::new(),
         seen_rel_ids: BTreeSet::new(),
-        declarations: BTreeMap::new(),
     };
 
     project_calls_delta(code_parts, links_by_part, &mut state)?;
     project_source_calls_delta(code_parts, &mut state)?;
-    let imports = project_imports_delta(code_parts, topology, &mut state)?;
+    let imports = project_imports_delta(code_parts, &mut state)?;
     imports.apply(topology, state.ctx)?;
 
     Ok((
@@ -220,7 +204,6 @@ fn project_source_calls_delta(
 
 fn project_imports_delta(
     code_parts: &[CodePartInput<'_>],
-    topology: &Map<String, Value>,
     state: &mut CodeRelationState<'_>,
 ) -> Result<ImportCoverage, String> {
     let mut complete_parts = BTreeSet::new();
@@ -235,118 +218,49 @@ fn project_imports_delta(
     }
     let mut imports = ImportCoverage::new(complete_parts);
 
-    for part_obj in array_objs(topology.get("explorer")) {
-        let scope = opt_text(part_obj.get("part"));
-        for imp in array_objs(part_obj.get("imports")) {
-            let row = build_import_row(imp, scope.as_ref(), state.locations);
-            let relation_kind = published_kind(RelationKind::ImportSite, &row);
-            let raw_source = opt_text(row.get("source"));
-            let raw_target = opt_text(row.get("target"));
-            let res = opt_text(row.get("resolution")).filter(|r| is_known_resolution(r));
-            let (source, target) = resolve_endpoints(
-                Some(DomainKind::Module),
-                relation_kind,
-                res.as_deref(),
-                raw_source.as_deref(),
-                raw_target.as_deref(),
-                scope.as_deref(),
-                RecordFiles::of_row(&row),
-                &state.ctx.module_fact_ids,
-            )?;
-
+    for part in code_parts {
+        let scope = part.scope().map(str::to_owned);
+        for record in part.explorer.imports.iter().flatten() {
+            let ends = import_ends(record, scope.as_deref(), state.ctx)?;
             imports.record(
-                relation_kind,
-                source.as_deref(),
-                target.as_deref(),
-                res.as_deref(),
+                ends.kind,
+                ends.source.as_deref(),
+                ends.target.as_deref(),
+                Some(record.resolution),
                 &scope,
             );
-
-            if let Some(ev_path) = first_row_evidence_path(&row) {
+            if let Some(place) = record
+                .evidence_ids
+                .iter()
+                .find_map(|id| state.recorded.get(id.as_str()))
+            {
                 state
                     .counts
                     .relations
-                    .entry((scope.clone(), ev_path))
+                    .entry((scope.clone(), place.path.clone()))
                     .or_insert((0, 0, 0))
                     .0 += 1;
             }
-
-            let key = compute_relation_key(
-                SectionKind::ImportSite,
-                &row,
-                source.as_deref(),
-                target.as_deref(),
-                scope.as_deref(),
-                &mut state.declarations,
-            )?;
+            let key = import_key(record, scope.as_deref())?;
             if state.context.base_index.relation_ids.contains(&key)
                 || !state.seen_rel_ids.insert(key.clone())
             {
                 continue;
             }
-            let (rel, ev) = build_relation_with_evidence(
-                SectionKind::ImportSite,
-                RelationKind::ImportSite,
-                relation_kind,
-                true,
+            let relation = import_parts(
+                record,
+                ends,
                 key,
-                row,
-                raw_source,
-                raw_target,
-                source,
-                target,
-                scope.clone(),
+                scope.as_deref(),
                 state.ctx,
-                state.locations,
-                state.part_ids.as_ref(),
-                state.index,
+                state.recorded,
             )?;
+            let (rel, ev) = assemble_relation(relation, state.ctx, state.index)?;
             state.relations.push(rel);
             state.evidence_rows.extend(ev);
         }
     }
     Ok(imports)
-}
-
-fn build_import_row(
-    imp: &Map<String, Value>,
-    scope: Option<&String>,
-    locations: &Map<String, Value>,
-) -> Map<String, Value> {
-    let mut row = Map::new();
-    for (k, v) in imp {
-        row.insert(k.clone(), v.clone());
-    }
-    row.insert(
-        "fact_id".to_owned(),
-        imp.get("id").cloned().unwrap_or(Value::Null),
-    );
-    if let Some(p) = scope {
-        row.insert("part".to_owned(), Value::String(p.clone()));
-    }
-    row.insert(
-        "source".to_owned(),
-        imp.get("source_module").cloned().unwrap_or(Value::Null),
-    );
-    row.insert(
-        "target".to_owned(),
-        imp.get("target_module").cloned().unwrap_or(Value::Null),
-    );
-    row.insert(
-        "evidence".to_owned(),
-        Value::Array(fact_locations(imp, locations)),
-    );
-    row
-}
-
-fn first_row_evidence_path(row: &Map<String, Value>) -> Option<String> {
-    row.get("evidence")?
-        .as_array()?
-        .first()?
-        .as_object()?
-        .get("path")?
-        .as_str()
-        .map(str::to_owned)
 }
 
 #[cfg(test)]

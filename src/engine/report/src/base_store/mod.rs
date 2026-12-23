@@ -15,6 +15,7 @@ mod finding_owners;
 mod finding_rows;
 mod graph_rows;
 pub(crate) mod handover;
+pub(crate) mod import_rows;
 pub(crate) mod location_index;
 pub(crate) mod metrics;
 pub(crate) mod origin_sites;
