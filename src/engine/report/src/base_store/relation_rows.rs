@@ -14,14 +14,30 @@ use super::call_rows::{call_parts, written_view};
 use super::location_index::{
     array_objs, canonical_map_json, compact_json, opt_text, record_key, LocationIndex,
 };
-use super::metrics::{resolve_module_endpoint, BuiltGraphContext};
+use super::metrics::{resolve_observed_module, BuiltGraphContext, SourceFile};
 use super::relation_body::{assemble_relation, build_relation_with_evidence, SectionKind};
 use super::relation_records::{
-    build_connector_call_rows, build_import_site_rows, build_source_call_rows,
-    update_import_targets,
+    build_connector_call_rows, build_import_site_rows, update_import_targets,
 };
+use super::source_call_rows::source_call_parts;
 use crate::explorer::ExplorerPart;
 use crate::location::Location;
+
+/// What a relation record says about the files of its endpoints.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct RecordFiles<'a> {
+    pub(crate) source: SourceFile<'a>,
+    pub(crate) target: SourceFile<'a>,
+}
+
+impl<'a> RecordFiles<'a> {
+    pub(crate) fn of_row(row: &'a Map<String, Value>) -> Self {
+        Self {
+            source: SourceFile::of_value(row.get("source_file")),
+            target: SourceFile::of_value(row.get("target_file")),
+        }
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum DomainKind {
@@ -76,6 +92,18 @@ pub(crate) fn build_relations(
     }
 
     for (section, base_kind, domain, rows) in collect_sections(topology, locations)? {
+        // Source calls follow the calls and connectors in the location order.
+        if section == SectionKind::ImportSite {
+            for part in explorer {
+                let scope = part.part.as_deref();
+                for record in &part.source_call_candidates {
+                    let relation = source_call_parts(record, scope, ctx, recorded)?;
+                    let (row, evidence) = assemble_relation(relation, ctx, index)?;
+                    acc.relations.push(row);
+                    acc.evidence_rows.extend(evidence);
+                }
+            }
+        }
         for row in rows {
             process_relation_row(
                 section,
@@ -105,12 +133,6 @@ fn collect_sections(
             RelationKind::Call,
             None,
             build_connector_call_rows(topology, locations)?,
-        ),
-        (
-            SectionKind::SourceCall,
-            RelationKind::SourceCall,
-            Some(DomainKind::Module),
-            build_source_call_rows(topology, locations)?,
         ),
         (
             SectionKind::ImportSite,
@@ -174,8 +196,7 @@ fn process_relation_row(
         raw_source.as_deref(),
         raw_target.as_deref(),
         part.as_deref(),
-        row.get("source_file"),
-        row.get("target_file"),
+        RecordFiles::of_row(&row),
         &ctx.module_fact_ids,
     )?;
 
@@ -338,8 +359,7 @@ pub(crate) fn resolve_endpoints(
     raw_source: Option<&str>,
     raw_target: Option<&str>,
     part: Option<&str>,
-    source_file: Option<&Value>,
-    target_file: Option<&Value>,
+    files: RecordFiles<'_>,
     module_fact_ids: &BTreeMap<String, Option<String>>,
 ) -> Result<(Option<String>, Option<String>), String> {
     let Some(dom) = domain else {
@@ -347,7 +367,7 @@ pub(crate) fn resolve_endpoints(
     };
     let source = match (dom, raw_source) {
         (DomainKind::Module, Some(s)) => {
-            resolve_module_endpoint(s, part, source_file, module_fact_ids)?
+            resolve_observed_module(s, part, files.source, module_fact_ids)?
         }
         (DomainKind::Part, Some(s)) => Some(record_key("part", s, None)?),
         (DomainKind::Component, Some(s)) => Some(record_key("component", s, None)?),
@@ -366,7 +386,7 @@ pub(crate) fn resolve_endpoints(
         None
     } else if dom == DomainKind::Module {
         match raw_target {
-            Some(t) => resolve_module_endpoint(t, part, target_file, module_fact_ids)?,
+            Some(t) => resolve_observed_module(t, part, files.target, module_fact_ids)?,
             None => None,
         }
     } else {

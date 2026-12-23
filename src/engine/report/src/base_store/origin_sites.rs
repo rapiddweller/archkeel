@@ -23,19 +23,19 @@ pub(crate) struct EvidenceSite {
 
 /// The sites of written evidence IDs that name a real line.
 pub(crate) fn evidence_sites<'a>(
-    ids: impl IntoIterator<Item = &'a str>,
+    ids: impl IntoIterator<Item = (&'a str, Option<&'static str>)>,
     part: Option<&str>,
     locations: &BTreeMap<String, Location>,
 ) -> Vec<EvidenceSite> {
     ids.into_iter()
-        .filter_map(|id| {
+        .filter_map(|(id, role)| {
             let place = locations.get(id).filter(|place| place.line >= 1)?;
             Some(EvidenceSite {
                 path: place.path.clone(),
                 line: place.line,
                 end_line: place.end_line,
                 col: place.column,
-                role: None,
+                role: role.map(str::to_owned),
                 part: part.map(str::to_owned),
                 evidence_id: Some(id.to_owned()),
             })

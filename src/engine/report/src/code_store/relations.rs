@@ -19,11 +19,12 @@ use crate::base_store::metrics::BuiltGraphContext;
 use crate::base_store::relation_body::{
     assemble_relation, build_relation_with_evidence, SectionKind,
 };
-use crate::base_store::relation_records::{build_source_call_rows, fact_locations};
+use crate::base_store::relation_records::fact_locations;
 use crate::base_store::relation_rows::{
     compute_relation_key, is_known_resolution, published_kind, relation_key, resolve_endpoints,
-    DomainKind, ImportCoverage,
+    DomainKind, ImportCoverage, RecordFiles,
 };
+use crate::base_store::source_call_rows::source_call_parts;
 use crate::location::Location;
 
 pub(super) type ProjectedCodeRelations = (Vec<RelationRow>, Vec<RelationEvidenceRow>, Vec<String>);
@@ -78,7 +79,7 @@ pub(crate) fn project_code_relations(
     };
 
     project_calls_delta(code_parts, links_by_part, &mut state)?;
-    project_source_calls_delta(topology, &mut state)?;
+    project_source_calls_delta(code_parts, &mut state)?;
     let imports = project_imports_delta(code_parts, topology, &mut state)?;
     imports.apply(topology, state.ctx)?;
 
@@ -193,56 +194,26 @@ fn record_call_counts(
 }
 
 fn project_source_calls_delta(
-    topology: &Map<String, Value>,
+    parts: &[CodePartInput<'_>],
     state: &mut CodeRelationState<'_>,
 ) -> Result<(), String> {
-    for row in build_source_call_rows(topology, state.locations)? {
-        let raw_source = opt_text(row.get("source"));
-        let raw_target = opt_text(row.get("target"));
-        let part = opt_text(row.get("part"));
-        let (source, target) = resolve_endpoints(
-            Some(DomainKind::Module),
-            RelationKind::SourceCall,
-            None,
-            raw_source.as_deref(),
-            raw_target.as_deref(),
-            part.as_deref(),
-            row.get("source_file"),
-            row.get("target_file"),
-            &state.ctx.module_fact_ids,
-        )?;
-        let key = compute_relation_key(
-            SectionKind::SourceCall,
-            &row,
-            source.as_deref(),
-            target.as_deref(),
-            part.as_deref(),
-            &mut state.declarations,
-        )?;
-        if state.context.base_index.relation_ids.contains(&key)
-            || !state.seen_rel_ids.insert(key.clone())
-        {
-            continue;
+    for part in parts {
+        let scope = part.scope();
+        for record in &part.explorer.source_call_candidates {
+            let relation = source_call_parts(record, scope, state.ctx, state.recorded)?;
+            if state
+                .context
+                .base_index
+                .relation_ids
+                .contains(&relation.key)
+                || !state.seen_rel_ids.insert(relation.key.clone())
+            {
+                continue;
+            }
+            let (rel, ev) = assemble_relation(relation, state.ctx, state.index)?;
+            state.relations.push(rel);
+            state.evidence_rows.extend(ev);
         }
-        let (rel, ev) = build_relation_with_evidence(
-            SectionKind::SourceCall,
-            RelationKind::SourceCall,
-            RelationKind::SourceCall,
-            true,
-            key,
-            row,
-            raw_source,
-            raw_target,
-            source,
-            target,
-            part,
-            state.ctx,
-            state.locations,
-            state.part_ids.as_ref(),
-            state.index,
-        )?;
-        state.relations.push(rel);
-        state.evidence_rows.extend(ev);
     }
     Ok(())
 }
@@ -279,8 +250,7 @@ fn project_imports_delta(
                 raw_source.as_deref(),
                 raw_target.as_deref(),
                 scope.as_deref(),
-                row.get("source_file"),
-                row.get("target_file"),
+                RecordFiles::of_row(&row),
                 &state.ctx.module_fact_ids,
             )?;
 

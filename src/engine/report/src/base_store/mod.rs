@@ -21,6 +21,7 @@ pub(crate) mod origin_sites;
 pub(crate) mod relation_body;
 pub(crate) mod relation_records;
 pub(crate) mod relation_rows;
+pub(crate) mod source_call_rows;
 pub(crate) mod symbol_rows;
 mod system_map;
 mod target_rows;

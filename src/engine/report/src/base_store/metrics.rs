@@ -24,9 +24,10 @@ pub(crate) struct BuiltGraphContext {
 }
 
 /// What a record says about the file of its module.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 pub(crate) enum SourceFile<'a> {
     /// No file is named, so the module name alone decides.
+    #[default]
     Unconstrained,
     /// The record names a file that cannot prove the module.
     Unmatched,
@@ -42,7 +43,7 @@ impl<'a> SourceFile<'a> {
         }
     }
 
-    fn of_value(file: Option<&'a Value>) -> Self {
+    pub(crate) fn of_value(file: Option<&'a Value>) -> Self {
         let Some(file) = file.filter(|v| !v.is_null()) else {
             return Self::Unconstrained;
         };

@@ -16,7 +16,7 @@ use serde::Serialize;
 
 use super::location_index::{compact_json, record_key};
 use super::metrics::{resolve_observed_module, BuiltGraphContext, SourceFile};
-use super::origin_sites::{evidence_sites, EvidenceSite};
+use super::origin_sites::evidence_sites;
 use super::relation_body::{can_reconstruct_source_file, RelationParts, SectionKind};
 use super::relation_rows::relation_key;
 use crate::explorer::{Call, FileReference, RelationProvenance};
@@ -86,7 +86,11 @@ pub(crate) fn call_parts(
     locations: &BTreeMap<String, Location>,
 ) -> Result<RelationParts, String> {
     let key = relation_key(SectionKind::Call, call.id.as_str().to_owned(), scope)?;
-    let sites: Vec<EvidenceSite> = evidence_sites(view.evidence_ids, scope, locations);
+    let sites = evidence_sites(
+        view.evidence_ids.into_iter().map(|id| (id, None)),
+        scope,
+        locations,
+    );
     let observed_file = match &call.source_file {
         FileReference::Observed { id } => Some(id.as_str()),
         FileReference::NotObserved | FileReference::Ambiguous => None,
