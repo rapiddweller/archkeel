@@ -322,9 +322,9 @@ def _collect_sites(
         body: Row = json.loads(str(raw)) if raw else {}
         body["part"] = part
         if res is not None:
-            body.setdefault("resolution", res)
+            body["resolution"] = res
         if fact_id is not None:
-            body.setdefault("fact_id", fact_id)
+            body["fact_id"] = fact_id
         if source_name is not None:
             body.setdefault("source_name", source_name)
         if target_name is not None:

@@ -207,7 +207,7 @@ fn write_code_store_persists_all_typed_delta_tables_and_probes_cleanly() {
             [],
             |r| r.get(0),
         )
-        .expect("navigation count");
+        .expect("resolved call count");
     assert_eq!(linked, 2);
     assert_eq!(superseded_cnt, 1);
     assert_eq!(body_digest, "b".repeat(64));

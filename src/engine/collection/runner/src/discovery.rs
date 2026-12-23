@@ -289,8 +289,9 @@ fn collect_batch(
         if owners.contains_key(&project.manifest) || languages.contains(&project.language) {
             continue;
         }
+        // A collected project that is not yet applied also holds its language.
+        languages.push(project.language);
         if let Some(prepared) = project.prepared.take() {
-            languages.push(project.language);
             batch.push((index, prepared));
         }
     }

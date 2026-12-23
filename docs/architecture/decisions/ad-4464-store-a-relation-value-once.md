@@ -1,6 +1,6 @@
 # AD-4464 Store a relation value once
 
-**Status.** Proposal for owner review. Raises the store format to 35.
+**Status.** Accepted. Raises the store format to 35.
 
 ## Reason
 
@@ -23,5 +23,5 @@ That gives a second source of truth.
 
 ## Checks
 
-Readers give the same answers on stores of format 34 and 35 of one repository.
+A one-off script compared reader answers on stores of format 34 and 35. No committed test proves this.
 An old store has another format number, so the Explorer builds it again.
