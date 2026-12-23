@@ -18,8 +18,8 @@ use archkeel_report::{
     CodeProjectGap, CodeStoreContext, ExplorerPart,
 };
 use archkeel_runner::{
-    definition_body_digests, DefinitionBodySpan, Identity, LanguagePrepared, PhaseClock,
-    PrepareError, Scanned,
+    definition_body_digests, ContractFiles, DefinitionBodySpan, Identity, LanguagePrepared,
+    PhaseClock, PrepareError, Scanned,
 };
 use archkeel_store::{
     probe_store, read_base_index, write_code_store, ArtifactKind, CodeStoreInput, LayerKind,
@@ -229,10 +229,14 @@ fn collect_code_scans(
     if artifact_kind == ArtifactKind::Discovery {
         // Discovery Base always runs `prepare_discovery` (never `.archkeel.json` system parts),
         // so Code Discovery must use the same discovery part scheme to keep delta IDs aligned.
+        let directories =
+            ContractFiles::directory(scan_id, MAX_BYTES, Some(pre.inventory.listing.clone()))
+                .map_err(|refusal| (2, refusal.to_string()))?;
         let prepared = LanguagePrepared::prepare_discovery(
             scan_id,
+            &directories,
             request.is_config_optional(),
-            Some((request.index_options(), &pre.inventory.listing)),
+            Some(request.index_options()),
             Some(clock),
         )
         .map_err(|err| {
@@ -274,6 +278,7 @@ fn collect_code_scans(
         MAX_BYTES,
         request.is_config_optional(),
         true,
+        Some(&pre.inventory.listing),
         None,
     )
     .map_err(|e| (2, e.to_string()))?;
@@ -284,7 +289,7 @@ fn collect_code_scans(
         .map_or(".", |(d, _)| if d.is_empty() { "." } else { d });
     ready
         .collector
-        .include_tests(config_dir, request.index_options(), &pre.inventory.listing)
+        .include_tests(config_dir, request.index_options())
         .map_err(|r| (2, r.to_string()))?;
     let scanned = ready
         .collector

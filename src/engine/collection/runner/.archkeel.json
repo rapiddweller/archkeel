@@ -80,12 +80,8 @@
           "members": ["navigation"]
         },
         {
-          "type": "GitListing",
-          "members": ["of"]
-        },
-        {
           "type": "ContractDirectories",
-          "members": ["open", "directory", "git_state", "root_name", "child_dirs", "exclusive", "guarded", "read", "write"]
+          "members": ["open", "directory", "git_state", "listing", "root_name", "child_dirs", "exclusive", "guarded", "read", "write"]
         },
         {
           "type": "ContractFiles",
@@ -154,6 +150,9 @@
         },
         {
           "name": "directory"
+        },
+        {
+          "name": "listing"
         },
         {
           "name": "git_state"
@@ -536,12 +535,7 @@
       "kind": "record",
       "name": "GitListing",
       "binding": "native.archkeel_runner:GitListing",
-      "projection": [],
-      "methods": [
-        {
-          "name": "of"
-        }
-      ]
+      "projection": []
     },
     {
       "kind": "opaque",

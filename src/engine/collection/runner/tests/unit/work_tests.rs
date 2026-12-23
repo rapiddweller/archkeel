@@ -17,6 +17,7 @@ fn preparation_timing_includes_the_producer() {
     let clock = PhaseClock::stepping();
     let scanned = LanguagePrepared::prepare(
         &identity(root.to_str().unwrap()),
+        &crate::ContractFiles::directory(&identity(root.to_str().unwrap()), 1 << 26, None).unwrap(),
         Some(1 << 26),
         Some(&clock),
         false,

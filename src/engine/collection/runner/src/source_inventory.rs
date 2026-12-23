@@ -39,13 +39,6 @@ pub struct SourceInventory {
     pub listing: GitListing,
 }
 
-impl GitListing {
-    /// List the work tree of `identity` for a run that computes no `SourceInventory`.
-    pub fn of(identity: &Identity<'_>) -> Result<Self, Refusal> {
-        git::listing(repository::root_of(identity)?.path())
-    }
-}
-
 impl SourceInventory {
     /// The state or digest of a listed file or of an extra producer input.
     pub(crate) fn state_of(&self, path: &str) -> Option<&String> {
@@ -93,6 +86,7 @@ pub struct DefinitionBodySpan {
 /// An absent extra input has the state `missing`, so its creation changes the digests.
 pub(crate) fn snapshot_digests(
     identity: &Identity<'_>,
+    listing: &GitListing,
     extra_paths: &[String],
     extra_inputs: &[ExtraInput],
 ) -> Result<SourceInventory, Refusal> {
@@ -108,7 +102,6 @@ pub(crate) fn snapshot_digests(
         let status = std::thread::Builder::new()
             .spawn_scoped(scope, || git::dirty(root.path()))
             .map_err(|why| refused("dirty", format!("cannot start Git status check: {why}")))?;
-        let listing = git::listing(root.path())?;
         let tracked = with_extra_paths(listing.paths(), identity.config, extra_paths)?;
         let named: BTreeSet<String> = tracked
             .iter()
@@ -148,7 +141,7 @@ pub(crate) fn snapshot_digests(
             file_count,
             entries,
             supplemental: hashed.into_iter().collect(),
-            listing,
+            listing: listing.clone(),
         })
     })
 }

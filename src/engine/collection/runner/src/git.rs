@@ -22,6 +22,8 @@ use std::sync::atomic::AtomicUsize;
 static HEAD_COUNT: AtomicUsize = AtomicUsize::new(0);
 #[cfg(feature = "test-prep-count")]
 static DIRTY_COUNT: AtomicUsize = AtomicUsize::new(0);
+#[cfg(feature = "test-prep-count")]
+static LISTING_COUNT: AtomicUsize = AtomicUsize::new(0);
 
 /// Number of `git::head` calls recorded under `test-prep-count`.
 #[cfg(feature = "test-prep-count")]
@@ -33,6 +35,12 @@ pub(crate) fn head_count() -> usize {
 #[cfg(feature = "test-prep-count")]
 pub(crate) fn dirty_count() -> usize {
     crate::prep_counter::get(&DIRTY_COUNT)
+}
+
+/// Number of full `git::listing` calls recorded under `test-prep-count`.
+#[cfg(feature = "test-prep-count")]
+pub(crate) fn listing_count() -> usize {
+    crate::prep_counter::get(&LISTING_COUNT)
 }
 
 /// The longest file of the Git directory that the core reads.
@@ -155,6 +163,8 @@ impl GitListing {
 
 /// The one full listing of a run.
 pub(crate) fn listing(root: &Path) -> Result<GitListing, Refusal> {
+    #[cfg(feature = "test-prep-count")]
+    crate::prep_counter::bump(&LISTING_COUNT);
     let listing = files(root, &[], &[STORY_EXCLUDE.to_owned()])
         .map_err(|why| refused("collector", format!("cannot list source files: {why}")))?;
     if !listing.status.success() {

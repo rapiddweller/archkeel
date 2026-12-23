@@ -109,13 +109,14 @@ pub use crate::source_inventory::{definition_body_digests, DefinitionBodySpan, S
 /// Collect the source inventory with the extra inputs that the producers declare.
 pub fn snapshot_digests(
     identity: &Identity<'_>,
+    listing: &GitListing,
     extra_paths: &[String],
 ) -> Result<SourceInventory, Refusal> {
     let declared: Vec<_> = archkeel_facts::envelope::Profile::ALL
         .iter()
         .filter_map(|&profile| producers::registered(profile).extra_input)
         .collect();
-    source_inventory::snapshot_digests(identity, extra_paths, &declared)
+    source_inventory::snapshot_digests(identity, listing, extra_paths, &declared)
 }
 
 use crate::producers::{built, test_features};
@@ -132,6 +133,8 @@ pub struct LanguagePrepared {
     pub language: archkeel_facts::language::Language,
     producer: producers::Plan,
     root: repository::Root,
+    // The one Git listing of the run, from the run's `ContractDirectories` (#3013).
+    listing: GitListing,
     request: Prepared<Resolver, Scope>,
     implicit: bool,
     prepared: Duration,
@@ -269,31 +272,36 @@ impl LanguagePrepared {
     /// Read the configuration and contract without running a collector.
     pub fn prepare(
         identity: &Identity<'_>,
+        directories: &ContractDirectories,
         contract_budget: Option<u64>,
         clock: Option<&PhaseClock>,
         _explorer: bool,
     ) -> Result<LanguagePrepared, PrepareError> {
         let started = clock.map(PhaseClock::now);
         built(test_features())?;
-        let root = repository::root_of(identity)?;
+        let root = directories.root().clone();
+        let listing = directories.listing()?;
         let config = config_resolve::resolve(
             &root,
             "",
             TomlSource::Explicit(identity.config),
             None,
             contract_budget.is_some(),
-            contract_budget,
+            contract_budget.map(|budget| (budget, listing)),
         )?;
         let source_input = repository::verify_source_input(&root, identity)?;
         let contract = config
             .contract
             .as_ref()
             .zip(contract_budget)
-            .map(|(path, budget)| ContractFiles::read(root.clone(), path.clone(), budget))
+            .map(|(path, budget)| {
+                ContractFiles::read(root.clone(), path.clone(), budget, listing.clone())
+            })
             .transpose()?;
         Ok(finish_prepared(
             root,
             source_input,
+            listing.clone(),
             config,
             contract,
             PhaseClock::elapsed(clock, started),
@@ -327,11 +335,18 @@ impl LanguagePrepared {
             })?;
         let config =
             config_resolve::resolve(repo.root(), part_dir, toml, declared.as_ref(), true, None)?;
-        let contract = include_contract
-            .then(|| ContractFiles::from_verified(repo.root().clone(), repo.file.clone(), None));
+        let contract = include_contract.then(|| {
+            ContractFiles::from_verified(
+                repo.root().clone(),
+                repo.file.clone(),
+                None,
+                repo.listing().clone(),
+            )
+        });
         Ok(finish_prepared(
             repo.root().clone(),
             source_input,
+            repo.listing().clone(),
             config,
             contract,
             PhaseClock::elapsed(clock, started),
@@ -419,6 +434,12 @@ impl LanguagePrepared {
         git::dirty_count()
     }
 
+    /// Number of full Git listings recorded inside `with_prep_counts`.
+    #[cfg(feature = "test-prep-count")]
+    pub fn git_listing_count() -> usize {
+        git::listing_count()
+    }
+
     /// Number of `repository::root_of` calls recorded inside `with_prep_counts`.
     #[cfg(feature = "test-prep-count")]
     pub fn root_resolution_count() -> usize {
@@ -435,6 +456,7 @@ impl LanguagePrepared {
 fn finish_prepared(
     root: repository::Root,
     source_input: SourceInput,
+    listing: GitListing,
     config: config::Config,
     contract: Option<ContractFiles>,
     prepared: Duration,
@@ -446,6 +468,7 @@ fn finish_prepared(
         language: config.profile.language(),
         producer,
         root,
+        listing,
         config,
         request: Prepared::new(request),
         // Explorer changes the projection, not the Verification collection scope.

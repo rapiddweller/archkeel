@@ -96,8 +96,9 @@ impl LanguagePrepared {
     /// Prepare a Discovery scan without requiring `archkeel.toml` when `config_optional` is true.
     pub fn prepare_discovery(
         identity: &Identity<'_>,
+        directories: &crate::ContractDirectories,
         config_optional: bool,
-        code_index: Option<(crate::CodeIndex, &crate::git::GitListing)>,
+        code_index: Option<crate::CodeIndex>,
         clock: Option<&PhaseClock>,
     ) -> Result<DiscoveryPlan, PrepareError> {
         let started = clock.map(PhaseClock::now);
@@ -110,11 +111,18 @@ impl LanguagePrepared {
             shared,
         } = resolve_discovery_configs(identity, config_optional)?;
         let source_input = repository::verify_source_input(&root, identity)?;
+        let listing = directories.listing()?;
         let mut projects = Vec::with_capacity(configs.len());
         let mut elapsed = PhaseClock::elapsed(clock, started);
         for (dir, manifest, config) in configs {
-            let mut prepared =
-                finish_prepared(root.clone(), source_input.clone(), config, None, elapsed);
+            let mut prepared = finish_prepared(
+                root.clone(),
+                source_input.clone(),
+                listing.clone(),
+                config,
+                None,
+                elapsed,
+            );
             elapsed = Duration::ZERO;
             let language = prepared.language;
             let id = if shared.contains(&dir) {
@@ -125,8 +133,8 @@ impl LanguagePrepared {
             if automatic {
                 prepared.producer.manifest = Some(manifest.clone());
             }
-            if let Some((index, listing)) = code_index {
-                prepared.include_project_tests(&dir, &dirs, index, listing)?;
+            if let Some(index) = code_index {
+                prepared.include_project_tests(&dir, &dirs, index)?;
             }
             projects.push(Project {
                 id,
@@ -160,6 +168,7 @@ impl LanguagePrepared {
             let prepared = finish_prepared(
                 root.clone(),
                 source_input.clone(),
+                inventory.listing.clone(),
                 config,
                 None,
                 Duration::ZERO,

@@ -15,8 +15,8 @@ use archkeel_contract::{Limit, Rule, ScanScope};
 use archkeel_facts::data::file_sizes::FileSizeInventory;
 use archkeel_runner::migration::MIGRATION_HINT;
 use archkeel_runner::{
-    ContractDirectories, ContractFiles, Identity, LanguagePrepared, PhaseClock, PrepareError,
-    Refusal, RefusalKind, Scanned,
+    ContractDirectories, ContractFiles, GitListing, Identity, LanguagePrepared, PhaseClock,
+    PrepareError, Refusal, RefusalKind, Scanned,
 };
 
 use crate::contract::{self, Usable};
@@ -191,7 +191,7 @@ pub(crate) fn preflight(
     explorer: bool,
     clock: Option<&PhaseClock>,
 ) -> Result<Preflight, Error> {
-    preflight_single(identity, max_bytes, false, explorer, clock)
+    preflight_single(identity, max_bytes, false, explorer, None, clock)
 }
 
 /// Preflight a single-part verification scan with optional or explicit `archkeel.toml`, loading
@@ -201,15 +201,16 @@ pub(crate) fn preflight_single(
     max_bytes: u64,
     config_optional: bool,
     _explorer: bool,
+    listing: Option<&GitListing>,
     clock: Option<&PhaseClock>,
 ) -> Result<Preflight, Error> {
     if !config_optional {
         // Preserve strict explicit-config preflight ordering (e.g., missing explicit `--config`
         // refuses before reporting unrelated contract errors, and invalid config still validates
         // the contract if present).
-        return preflight_explicit(identity, max_bytes, clock);
+        return preflight_explicit(identity, max_bytes, listing, clock);
     }
-    let directories = match ContractFiles::directory(identity, max_bytes) {
+    let directories = match ContractFiles::directory(identity, max_bytes, listing.cloned()) {
         Ok(directories) => directories,
         Err(refusal) => return map_input_refusal(refusal),
     };
@@ -251,9 +252,15 @@ pub(crate) fn preflight_single(
 fn preflight_explicit(
     identity: &Identity<'_>,
     max_bytes: u64,
+    listing: Option<&GitListing>,
     clock: Option<&PhaseClock>,
 ) -> Result<Preflight, Error> {
-    let mut collector = match LanguagePrepared::prepare(identity, Some(max_bytes), clock, false) {
+    let directories = match ContractFiles::directory(identity, max_bytes, listing.cloned()) {
+        Ok(directories) => directories,
+        Err(refusal) => return map_input_refusal(refusal),
+    };
+    let prepared = LanguagePrepared::prepare(identity, &directories, Some(max_bytes), clock, false);
+    let mut collector = match prepared {
         Ok(prepared) => prepared,
         Err(PrepareError::Configuration { refusal, contract }) => {
             if let Some(files) = contract {

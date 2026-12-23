@@ -12,6 +12,7 @@ use archkeel_facts::request::{Request, Scope, SourceInput};
 
 use crate::config::{self, Config};
 use crate::config_scope::DeclaredScan;
+use crate::git::GitListing;
 use crate::producers::settings;
 use crate::project_detect;
 use crate::refusal::{refused, Refusal};
@@ -45,7 +46,7 @@ impl From<Refusal> for ResolveError {
 }
 
 /// Resolve the single effective `Config` for `base_dir` inside `root`.
-/// `contract_budget` is `Some` only when a rejected config still needs to read `.archkeel.json`
+/// `contract_read` is `Some` only when a rejected config still needs to read `.archkeel.json`
 /// for preflight contract error reporting; `prepare_part` already validated the contract tree.
 pub(crate) fn resolve(
     root: &Root,
@@ -53,11 +54,11 @@ pub(crate) fn resolve(
     toml: TomlSource<'_>,
     contract_scan: Option<&DeclaredScan>,
     verification: bool,
-    contract_budget: Option<u64>,
+    contract_read: Option<(u64, &GitListing)>,
 ) -> Result<Config, ResolveError> {
     match toml {
         TomlSource::Explicit(path) => {
-            read_required_toml(root, path, contract_scan, verification, contract_budget)
+            read_required_toml(root, path, contract_scan, verification, contract_read)
         }
         TomlSource::Optional(path) => {
             check_safe_path(path)?;
@@ -68,7 +69,7 @@ pub(crate) fn resolve(
                     path,
                     contract_scan,
                     verification,
-                    contract_budget,
+                    contract_read,
                 ),
                 Err(Over(_)) => Err(too_large(path)),
                 Ok(None) if !root.absent(path) => {
@@ -95,7 +96,7 @@ fn read_required_toml(
     path: &str,
     contract_scan: Option<&DeclaredScan>,
     verification: bool,
-    contract_budget: Option<u64>,
+    contract_read: Option<(u64, &GitListing)>,
 ) -> Result<Config, ResolveError> {
     check_safe_path(path)?;
     match root.read(path, repository::MAX_CONFIG_BYTES) {
@@ -105,7 +106,7 @@ fn read_required_toml(
             path,
             contract_scan,
             verification,
-            contract_budget,
+            contract_read,
         ),
         Ok(None) => Err(refused("config", format!("cannot read {path}")).into()),
         Err(Over(_)) => Err(too_large(path)),
@@ -132,11 +133,11 @@ fn parse_payload(
     path: &str,
     contract_scan: Option<&DeclaredScan>,
     verification: bool,
-    contract_budget: Option<u64>,
+    contract_read: Option<(u64, &GitListing)>,
 ) -> Result<Config, ResolveError> {
     match settings::parse_with_defaults(payload, path, verification, contract_scan) {
         Ok(config) => Ok(config),
-        Err(rejected) => Err(rejected_to_error(root, rejected, contract_budget)?),
+        Err(rejected) => Err(rejected_to_error(root, rejected, contract_read)?),
     }
 }
 
@@ -162,13 +163,15 @@ pub(super) fn resolve_without_toml(
 fn rejected_to_error(
     root: &Root,
     rejected: config::Rejected,
-    contract_budget: Option<u64>,
+    contract_read: Option<(u64, &GitListing)>,
 ) -> Result<ResolveError, ResolveError> {
     let refusal = rejected.reason.refusal();
     let contract = rejected
         .contract
-        .zip(contract_budget)
-        .map(|(path, budget)| ContractFiles::read(root.clone(), path, budget))
+        .zip(contract_read)
+        .map(|(path, (budget, listing))| {
+            ContractFiles::read(root.clone(), path, budget, listing.clone())
+        })
         .transpose()?;
     Ok(ResolveError::Configuration { refusal, contract })
 }
@@ -196,7 +199,7 @@ pub(crate) fn code_index_sources(
     config: &mut Config,
     part_dir: &str,
     project_dirs: &std::collections::BTreeSet<String>,
-    listing: &crate::git::GitListing,
+    listing: &GitListing,
     producer: &mut crate::producers::Plan,
 ) -> Result<Vec<String>, Refusal> {
     let Some(tests) = crate::producers::registered(config.profile).tests else {

@@ -151,7 +151,8 @@ fn scan_with_options(
     clock: Option<&PhaseClock>,
     explorer: bool,
 ) -> Result<Scanned, Refusal> {
-    LanguagePrepared::prepare(identity, Some(budget), clock, explorer)
+    let directories = crate::ContractFiles::directory(identity, 1 << 26, None)?;
+    LanguagePrepared::prepare(identity, &directories, Some(budget), clock, explorer)
         .map_err(|error| match error {
             PrepareError::Input(refusal) | PrepareError::Configuration { refusal, .. } => refusal,
         })?
@@ -268,8 +269,9 @@ fn discovery_collects_when_the_configured_contract_is_missing() {
     fs::remove_file(root.join(".archkeel.json")).unwrap();
     let input = identity(root.to_str().unwrap());
     let clock = None;
-    assert!(LanguagePrepared::prepare(&input, Some(1 << 26), clock, true).is_err());
-    let scanned = LanguagePrepared::prepare(&input, None, clock, true)
+    let directories = crate::ContractFiles::directory(&input, 1 << 26, None).unwrap();
+    assert!(LanguagePrepared::prepare(&input, &directories, Some(1 << 26), clock, true).is_err());
+    let scanned = LanguagePrepared::prepare(&input, &directories, None, clock, true)
         .unwrap()
         .collect(clock, true)
         .unwrap();

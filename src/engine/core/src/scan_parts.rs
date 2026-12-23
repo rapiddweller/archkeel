@@ -45,7 +45,7 @@ fn prepare_system_parts(
     identity: &Identity<'_>,
     directories: &archkeel_runner::ContractDirectories,
     auth: &AuthoritativeTree,
-    tests: Option<&GitListing>,
+    index_tests: bool,
 ) -> Result<Vec<(String, LanguagePrepared)>, String> {
     let AuthoritativeTree {
         usable,
@@ -85,9 +85,9 @@ fn prepare_system_parts(
             };
             format!("part {}: {reason}", part.id)
         })?;
-        if let Some(listing) = tests {
+        if index_tests {
             collector
-                .include_tests(&part.dir, request.index_options(), listing)
+                .include_tests(&part.dir, request.index_options())
                 .map_err(|why| format!("part {}: {why}", part.id))?;
         }
         scan_contracts::bind_part_capabilities(&mut collector, usable)
@@ -107,7 +107,7 @@ pub(super) fn parts_run(
     // Pass no clock into `prepare_system_parts` so this single outer span covers the guarded
     // contract tree assembly, part discovery, repo survey/Git state, every part's config +
     // capability preflight, and `check_inputs` without overlapping `scanned.prepared`.
-    let directories = match ContractFiles::directory(identity, MAX_BYTES) {
+    let directories = match ContractFiles::directory(identity, MAX_BYTES, None) {
         Ok(directories) => directories,
         Err(reason) => return stopped(request, &format!("system: {reason}")),
     };
@@ -115,12 +115,8 @@ pub(super) fn parts_run(
         Ok(tree) => tree,
         Err(error) => return stopped(request, &format!("system: {}", error.reason())),
     };
-    let listing = match request.test_listing(identity) {
-        Ok(listing) => listing,
-        Err(reason) => return stopped(request, &format!("system: {reason}")),
-    };
     let prepared =
-        match prepare_system_parts(request, identity, &directories, &auth, listing.as_ref()) {
+        match prepare_system_parts(request, identity, &directories, &auth, request.code_index) {
             Ok(ready) => ready,
             Err(reason) => return stopped(request, &format!("system: {reason}")),
         };
@@ -192,6 +188,7 @@ pub(crate) fn parts_evaluated(
     auth: AuthoritativeTree,
     request: &ScanRequest,
     identity: &Identity<'_>,
+    listing: Option<&GitListing>,
     clock: Option<&PhaseClock>,
 ) -> Result<crate::dual_run::EvaluatedScan, crate::refusal::Error> {
     let timing = StoreTiming::new(
@@ -199,12 +196,9 @@ pub(crate) fn parts_evaluated(
         StoreLayer::BaseVerification,
     );
     let preparing = clock.map(PhaseClock::now);
-    let directories =
-        ContractFiles::directory(identity, MAX_BYTES).map_err(crate::refusal::Error::Refused)?;
-    let listing = request
-        .test_listing(identity)
+    let directories = ContractFiles::directory(identity, MAX_BYTES, listing.cloned())
         .map_err(crate::refusal::Error::Refused)?;
-    let prepared = prepare_system_parts(request, identity, &directories, &auth, listing.as_ref())
+    let prepared = prepare_system_parts(request, identity, &directories, &auth, request.code_index)
         .map_err(|reason| crate::refusal::Error::Request(format!("system: {reason}")))?;
     let usable = auth.usable;
     let mut prepare_total = PhaseClock::elapsed(clock, preparing);
@@ -271,10 +265,9 @@ pub(crate) fn parts_code_scans(
     listing: &GitListing,
     clock: Option<&PhaseClock>,
 ) -> Result<Vec<(String, Scanned)>, crate::refusal::Error> {
-    let directories =
-        ContractFiles::directory(identity, MAX_BYTES).map_err(crate::refusal::Error::Refused)?;
-    let tests = request.code_index.then_some(listing);
-    let prepared = prepare_system_parts(request, identity, &directories, auth, tests)
+    let directories = ContractFiles::directory(identity, MAX_BYTES, Some(listing.clone()))
+        .map_err(crate::refusal::Error::Refused)?;
+    let prepared = prepare_system_parts(request, identity, &directories, auth, request.code_index)
         .map_err(|reason| crate::refusal::Error::Request(format!("system: {reason}")))?;
     // Run at most two collectors at a time. Join both before applying errors in contract order.
     let mut scans = Vec::with_capacity(prepared.len());
