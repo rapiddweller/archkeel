@@ -89,6 +89,7 @@ mod proof;
 mod provider_door;
 mod published;
 mod receipts;
+mod reexport_aliases;
 mod requires;
 mod requires_cause;
 mod requires_written;

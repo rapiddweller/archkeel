@@ -11,7 +11,7 @@ use archkeel_model::{owner_of, Graph, Model, SymbolEntity, Symbols};
 
 use crate::crossing::{covers_port, PortQuery};
 use crate::decide::{AccessDecision, AccessVerdict};
-use crate::requires::requires_aliases::ReexportAliases;
+use crate::reexport_aliases::ReexportAliases;
 
 #[derive(Default)]
 pub(crate) struct UsesAudit {

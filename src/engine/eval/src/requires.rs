@@ -17,8 +17,6 @@ use crate::crossing::{
 use crate::provider_door::import_publication;
 use crate::violation::Violation;
 
-#[path = "requires_aliases.rs"]
-pub(crate) mod requires_aliases;
 #[path = "requires_grants.rs"]
 pub(crate) mod requires_grants;
 

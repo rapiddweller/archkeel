@@ -4,7 +4,7 @@
 
 //! Proof of a projection on a resolved symbol site (AD-4114).
 
-use crate::requires::requires_aliases::ReexportAliases;
+use crate::reexport_aliases::ReexportAliases;
 use archkeel_contract::{Component, DeclaredTypeKind, EntityKind, MemberUse, VisibilityKind};
 use archkeel_model::{owner_of, Model, SymbolEntity, Symbols};
 

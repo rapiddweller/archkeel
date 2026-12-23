@@ -7,7 +7,7 @@
 use archkeel_contract::{Component, DeclaredTypeKind, EntityKind, Requirement};
 use archkeel_facts::door::UnresolvedCause;
 
-use crate::requires::requires_aliases::ReexportAliases;
+use crate::reexport_aliases::ReexportAliases;
 use archkeel_model::{in_scope, owner_of, Import, InterfaceGap, Model, SignatureRelation};
 
 /// Keep the grant that proved a written crossing. A later search can pick an unrelated port.

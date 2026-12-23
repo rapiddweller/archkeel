@@ -19,7 +19,7 @@ pub(super) mod audit;
 mod projection;
 
 use crate::cited::Cited;
-use crate::requires::requires_aliases::ReexportAliases;
+use crate::reexport_aliases::ReexportAliases;
 use crate::requires_cause::RequiresCause;
 use crate::violation::Violation;
 use audit::{entity_module_of, entity_owner, short_name_of, UsesAudit};
