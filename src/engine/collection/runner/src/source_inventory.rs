@@ -7,6 +7,7 @@
 #[path = "source_inventory_hash.rs"]
 mod hash;
 
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use archkeel_facts::identity::sha256_hex;
@@ -193,32 +194,38 @@ pub fn definition_body_digests(
                     .filter_map(|(i, b)| (*b == b'\n').then_some(i + 1)),
             )
             .collect();
-        // Generated sources can put many definitions on the same line.
-        for group in
-            file_spans.chunk_by(|a, b| a.start_line == b.start_line && a.end_line == b.end_line)
-        {
-            let span = group[0];
-            if span.start_line == 0
-                || span.start_line > span.end_line
-                || span.end_line > starts.len()
-            {
-                return Err(refused(
-                    "collector",
-                    format!("definition {} outside measured source {}", span.id, path),
-                ));
-            }
-            let start = starts[span.start_line - 1];
-            let end = starts
-                .get(span.end_line)
-                .map_or(bytes.len(), |next| next - 1);
-            let digest = sha256_hex(&bytes[start..end]);
-            for other in &group[1..] {
-                digests.insert(other.id.clone(), digest.clone());
-            }
-            digests.insert(span.id.clone(), digest);
+        // Generated sources can put many definitions on the same line. Span order does not group them.
+        let mut ranges = BTreeMap::new();
+        for span in file_spans {
+            let digest = match ranges.entry((span.start_line, span.end_line)) {
+                Entry::Occupied(known) => known.into_mut(),
+                Entry::Vacant(range) => range.insert(body_digest(&bytes, &starts, span)?),
+            };
+            digests.insert(span.id.clone(), digest.clone());
         }
     }
     Ok(digests)
+}
+
+fn body_digest(
+    bytes: &[u8],
+    starts: &[usize],
+    span: &DefinitionBodySpan,
+) -> Result<String, Refusal> {
+    if span.start_line == 0 || span.start_line > span.end_line || span.end_line > starts.len() {
+        return Err(refused(
+            "collector",
+            format!(
+                "definition {} outside measured source {}",
+                span.id, span.path
+            ),
+        ));
+    }
+    let start = starts[span.start_line - 1];
+    let end = starts
+        .get(span.end_line)
+        .map_or(bytes.len(), |next| next - 1);
+    Ok(sha256_hex(&bytes[start..end]))
 }
 
 fn is_contract_node(path: &str) -> bool {
