@@ -698,7 +698,6 @@
             "code_relation",
             "code_relation_evidence",
             "code_superseded_relation",
-            "code_navigation",
             "code_coverage"
           ]
         },
@@ -722,10 +721,6 @@
         {
           "type": "CodeBodyRow",
           "members": ["id", "digest"]
-        },
-        {
-          "type": "CodeNavigationRow",
-          "members": ["call_id", "part", "declaration_id", "binding_kind", "constructor_id", "class_id", "import_id", "export_id", "evidence_ids_json", "trust"]
         },
         {
           "type": "CodeCoverageRow",
