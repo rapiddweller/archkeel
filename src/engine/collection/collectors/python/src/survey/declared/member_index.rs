@@ -480,7 +480,7 @@ impl Context<'_> {
     }
 
     pub(super) fn non_local_name(&self, module: &str, id: &str, binders: &Binders) -> bool {
-        if crate::survey::call_count::builtin(id)
+        if builtin_roles::is_builtin(id)
             && binders.builtin_visible(id)
             && self
                 .imports

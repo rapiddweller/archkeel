@@ -318,7 +318,7 @@ impl Walk<'_> {
             self.settle(self.aliases.annotation_star && self.binders.names_any(expr));
         } else {
             let plain = (builtin_roles::has(id, Role::ANNOTATION)
-                || crate::survey::call_count::builtin_exception(id))
+                || builtin_roles::has(id, Role::EXCEPTION))
                 && self.binders.annotation_count(id) == Some(0);
             self.result.unread |= !plain && !self.types.known(expr, self.binders, self.head);
         }

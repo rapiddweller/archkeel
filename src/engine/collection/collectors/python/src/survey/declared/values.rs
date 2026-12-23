@@ -21,7 +21,7 @@ use super::found::Alias;
 use super::kind::{imported, Reading, ROUNDS};
 use super::reader::{header, Reader};
 use super::sites::{qualified_name, TypeRef};
-use crate::module::Module;
+use crate::module::{builtin_roles, Module};
 use crate::survey::bound::Bound;
 
 /// Record each occurrence after indexing. A facade keeps its own site and the origin's gap.
@@ -202,7 +202,7 @@ impl AliasReader<'_> {
     /// An operand needs a written binding that is available where the assignment runs.
     fn named(&self, expr: &Expr) -> Result<String, AliasGap> {
         let name = qualified_name(expr).ok_or(AliasGap::Opaque)?;
-        if self.bound.unbound(&name) && crate::survey::call_count::builtin(&name) {
+        if self.bound.unbound(&name) && builtin_roles::is_builtin(&name) {
             return Ok(format!("builtins.{name}"));
         }
         let first = crate::module::first_part(&name);
