@@ -93,6 +93,7 @@ mod explorer;
 mod head;
 mod kind;
 mod limit_reading;
+mod location;
 mod requested_sections;
 mod rule_publication;
 mod ruling;
@@ -134,6 +135,7 @@ pub(crate) use engine_frame::FrameError;
 pub use explorer::{explorer_parts, ExplorerPart, ObservedFile};
 #[cfg(test)]
 pub(crate) use head::Status;
+pub use location::{recorded_locations, Location};
 pub use requested_sections::Section;
 pub use ruling::{render_ruling, Explain, Named, RuleReasons, Ruling};
 pub use sections::{answer_sections, split_sections, SectionAnswer};

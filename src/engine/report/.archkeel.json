@@ -41,6 +41,10 @@
           "binding": "native.archkeel_report:explorer_parts"
         },
         {
+          "name": "recorded_locations",
+          "binding": "native.archkeel_report:recorded_locations"
+        },
+        {
           "name": "prepare_base_store",
           "binding": "native.archkeel_report:prepare_base_store"
         },
@@ -173,6 +177,29 @@
           "type": {
             "optional": "native-contract.FixedRuntimeLoadRule"
           }
+        }
+      ]
+    },
+    {
+      "kind": "record",
+      "name": "Location",
+      "binding": "native.archkeel_report:Location",
+      "fields": [
+        {
+          "name": "path",
+          "type": "text"
+        },
+        {
+          "name": "line",
+          "type": "integer"
+        },
+        {
+          "name": "end_line",
+          "type": { "optional": "integer" }
+        },
+        {
+          "name": "column",
+          "type": { "optional": "integer" }
         }
       ]
     },

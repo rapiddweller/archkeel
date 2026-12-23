@@ -15,6 +15,7 @@ use super::location_index::{
     array_objs, compact_json, opt_text, record_key, text_or, LocationIndex,
 };
 use super::metrics::BuiltGraphContext;
+use super::origin_sites::EvidenceSite;
 use super::relation_records::{build_evidence_sites, resolve_display_names};
 
 const RELATION_EXTRA_STRIP: &[&str] = &[
@@ -87,10 +88,12 @@ pub(crate) fn build_requires_uses(eff: &Value) -> Value {
     Value::Array(uses)
 }
 
-fn can_reconstruct_source_file(
-    row: &Map<String, Value>,
+/// The reader restores an observed source file from the module element at the first site.
+pub(crate) fn can_reconstruct_source_file(
     relation_kind: RelationKind,
     part: Option<&str>,
+    source_module: Option<&str>,
+    observed_file: Option<&str>,
     first_path: Option<&str>,
     ctx: &BuiltGraphContext,
 ) -> bool {
@@ -100,23 +103,12 @@ fn can_reconstruct_source_file(
     ) {
         return false;
     }
-    let (Some(path), Some(smod)) = (first_path, row.get("source_module").and_then(Value::as_str))
-    else {
+    let (Some(path), Some(smod), Some(fid)) = (first_path, source_module, observed_file) else {
         return false;
     };
-    let Some(sf) = row.get("source_file").and_then(Value::as_object) else {
-        return false;
-    };
-    if sf.get("kind").and_then(Value::as_str) != Some("observed") {
+    if !fid.starts_with("FILE-") {
         return false;
     }
-    let Some(fid) = sf
-        .get("id")
-        .and_then(Value::as_str)
-        .filter(|id| id.starts_with("FILE-"))
-    else {
-        return false;
-    };
     let Ok(mod_key) = record_key("module", smod, part) else {
         return false;
     };
@@ -157,6 +149,78 @@ pub(crate) fn build_relation_body(
     compact_json(&body)
 }
 
+/// One relation before its sites get store locations.
+pub(crate) struct RelationParts {
+    pub(crate) key: String,
+    pub(crate) base_kind: RelationKind,
+    pub(crate) kind: RelationKind,
+    pub(crate) has_domain: bool,
+    pub(crate) raw_source: Option<String>,
+    pub(crate) raw_target: Option<String>,
+    pub(crate) source: Option<String>,
+    pub(crate) target: Option<String>,
+    pub(crate) part: Option<String>,
+    pub(crate) resolution: Option<RelationResolution>,
+    pub(crate) fact_id: Option<String>,
+    pub(crate) edge_id: Option<String>,
+    pub(crate) count: Option<i64>,
+    pub(crate) sites: Vec<EvidenceSite>,
+    pub(crate) incomplete: bool,
+    pub(crate) body: String,
+}
+
+/// The one writer of a relation row and its evidence, for typed and map records.
+pub(crate) fn assemble_relation(
+    relation: RelationParts,
+    ctx: &BuiltGraphContext,
+    index: &mut LocationIndex,
+) -> Result<(RelationRow, Vec<RelationEvidenceRow>), String> {
+    let ev_count = i64::try_from(relation.sites.len()).unwrap_or(i64::MAX);
+    let mut primary_loc_id = None;
+    let mut evidence_rows = Vec::with_capacity(relation.sites.len());
+    for (seq, r) in relation.sites.into_iter().enumerate() {
+        let loc_id = index.register_site(&r.path, r.line, r.end_line, r.col)?;
+        primary_loc_id.get_or_insert(loc_id);
+        evidence_rows.push(RelationEvidenceRow {
+            relation_id: relation.key.clone(),
+            seq: i64::try_from(seq).unwrap_or(i64::MAX),
+            loc_id,
+            role: r.role,
+            part: r.part,
+            evidence_id: r.evidence_id,
+        });
+    }
+
+    let (source_name, target_name) = resolve_display_names(
+        relation.has_domain,
+        relation.base_kind,
+        relation.raw_source,
+        relation.raw_target,
+        relation.source.as_deref(),
+        relation.target.as_deref(),
+        &ctx.elem_meta,
+    );
+
+    let row = RelationRow {
+        id: relation.key,
+        source: relation.source.unwrap_or_default(),
+        target: relation.target,
+        kind: relation.kind,
+        part: relation.part,
+        resolution: relation.resolution,
+        fact_id: relation.fact_id,
+        edge_id: relation.edge_id,
+        loc_id: primary_loc_id,
+        count: relation.count,
+        evidence_count: ev_count,
+        origin_incomplete: relation.incomplete,
+        source_name,
+        target_name,
+        body: relation.body,
+    };
+    Ok((row, evidence_rows))
+}
+
 #[expect(
     clippy::too_many_arguments,
     reason = "shared relation row builder for Base and Code stores"
@@ -178,38 +242,20 @@ pub(crate) fn build_relation_with_evidence(
     part_ids: Option<&BTreeSet<String>>,
     index: &mut LocationIndex,
 ) -> Result<(RelationRow, Vec<RelationEvidenceRow>), String> {
-    let (refs, incomplete) = build_evidence_sites(&row, part.as_deref(), locations, part_ids);
+    let (sites, incomplete) = build_evidence_sites(&row, part.as_deref(), locations, part_ids);
+    let observed_file = row
+        .get("source_file")
+        .and_then(Value::as_object)
+        .filter(|file| file.get("kind").and_then(Value::as_str) == Some("observed"))
+        .and_then(|file| file.get("id"))
+        .and_then(Value::as_str);
     let strip_source_file = can_reconstruct_source_file(
-        &row,
         relation_kind,
         part.as_deref(),
-        refs.first().map(|r| r.path.as_str()),
+        row.get("source_module").and_then(Value::as_str),
+        observed_file,
+        sites.first().map(|r| r.path.as_str()),
         ctx,
-    );
-    let ev_count = i64::try_from(refs.len()).unwrap_or(i64::MAX);
-    let mut primary_loc_id = None;
-    let mut evidence_rows = Vec::with_capacity(refs.len());
-    for (seq, r) in refs.into_iter().enumerate() {
-        let loc_id = index.register_site(&r.path, r.line, r.end_line, r.col)?;
-        primary_loc_id.get_or_insert(loc_id);
-        evidence_rows.push(RelationEvidenceRow {
-            relation_id: key.clone(),
-            seq: i64::try_from(seq).unwrap_or(i64::MAX),
-            loc_id,
-            role: r.role,
-            part: r.part,
-            evidence_id: r.evidence_id,
-        });
-    }
-
-    let (source_name, target_name) = resolve_display_names(
-        has_domain,
-        base_kind,
-        raw_source,
-        raw_target,
-        source.as_deref(),
-        target.as_deref(),
-        &ctx.elem_meta,
     );
 
     let resolution = match row.get("resolution") {
@@ -231,7 +277,7 @@ pub(crate) fn build_relation_with_evidence(
     .flatten()
     .or_else(|| opt_text(row.get("edge_id")));
     let count = relation_count(section, &row);
-    let body_json = build_relation_body(
+    let body = build_relation_body(
         row,
         section,
         edge_id.as_deref(),
@@ -239,24 +285,28 @@ pub(crate) fn build_relation_with_evidence(
         strip_source_file,
     )?;
 
-    let relation = RelationRow {
-        id: key,
-        source: source.unwrap_or_default(),
-        target,
-        kind: relation_kind,
-        part,
-        resolution,
-        fact_id,
-        edge_id,
-        loc_id: primary_loc_id,
-        count,
-        evidence_count: ev_count,
-        origin_incomplete: incomplete,
-        source_name,
-        target_name,
-        body: body_json,
-    };
-    Ok((relation, evidence_rows))
+    assemble_relation(
+        RelationParts {
+            key,
+            base_kind,
+            kind: relation_kind,
+            has_domain,
+            raw_source,
+            raw_target,
+            source,
+            target,
+            part,
+            resolution,
+            fact_id,
+            edge_id,
+            count,
+            sites,
+            incomplete,
+            body,
+        },
+        ctx,
+        index,
+    )
 }
 
 fn relation_count(section: SectionKind, row: &Map<String, Value>) -> Option<i64> {

@@ -26,7 +26,7 @@ pub(super) struct Joined {
 /// The frame rows that the parts of a system add to: one set of rows, each row naming its part.
 pub(super) struct Rows<'a> {
     pub(super) explorer: &'a mut Vec<archkeel_report::ExplorerPart>,
-    pub(super) locations: &'a mut BTreeMap<String, frame_parts::Location>,
+    pub(super) locations: &'a mut BTreeMap<String, archkeel_report::Location>,
     pub(super) gaps: &'a mut Vec<frame_parts::CollectionGap>,
 }
 

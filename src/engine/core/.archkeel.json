@@ -436,7 +436,7 @@
     },
     {
       "component": "native-report",
-      "rationale": "core publishes the result and projects Base and Code store tables only through the report crate (#2913, Owner approval (18 December 2026), Owner pre-approval (19 December 2026)).",
+      "rationale": "core publishes the result and projects Base and Code store tables only through the report crate (#2913, Owner approval (18 December 2026), Owner pre-approval (19 December 2026); owner approved for the typed row projection (P9), December 2026).",
       "decided_by": "architect",
       "through": [
         "public.answer_sections",
@@ -447,6 +447,7 @@
         "public.prepare_discovery_base_store",
         "public.prepare_target_store",
         "public.project_topology",
+        "public.recorded_locations",
         "public.render_ruling",
         "public.split_sections",
         "ruling"
@@ -480,6 +481,10 @@
         {
           "type": "ExplorerPart",
           "members": ["set_part"]
+        },
+        {
+          "type": "Location",
+          "members": ["path", "line", "end_line", "column"]
         },
         {
           "type": "RuleReasons",

@@ -15,7 +15,7 @@ mod finding_rows;
 mod graph_rows;
 pub(crate) mod location_index;
 pub(crate) mod metrics;
-mod origin_sites;
+pub(crate) mod origin_sites;
 pub(crate) mod relation_body;
 pub(crate) mod relation_records;
 pub(crate) mod relation_rows;

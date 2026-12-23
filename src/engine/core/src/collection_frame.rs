@@ -21,9 +21,9 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 
 use super::frame_parts::{
-    collection_gaps, Collect, CollectionGap, Location, Phases, RunMode, RunStop, COMPLETED, ENGINE,
+    collection_gaps, Collect, CollectionGap, Phases, RunMode, RunStop, COMPLETED, ENGINE,
 };
-use archkeel_report::{explorer_parts, ExplorerPart, ObservedFile};
+use archkeel_report::{explorer_parts, recorded_locations, ExplorerPart, Location, ObservedFile};
 
 /// Keep the large Discovery projection typed until the response is written.
 #[derive(Serialize)]
@@ -91,7 +91,9 @@ pub(super) fn locations(
     bytes: &[u8],
     settings: &Settings,
 ) -> BTreeMap<String, Location> {
-    let mut found = recorded_locations(reply);
+    let mut found = reply
+        .map(|reply| recorded_locations(reply.facts()))
+        .unwrap_or_default();
     if let Some(cite) = settings.contract_evidence(&sha256_hex(bytes)) {
         if let Some(line) = [0, 1]
             .into_iter()
@@ -108,24 +110,6 @@ pub(super) fn locations(
         }
     }
     found
-}
-
-fn recorded_locations(reply: Option<&Ingested>) -> BTreeMap<String, Location> {
-    reply
-        .into_iter()
-        .flat_map(|reply| &reply.facts().evidence)
-        .map(|evidence| {
-            (
-                evidence.id.as_str().to_owned(),
-                Location {
-                    path: evidence.file.clone(),
-                    line: evidence.line.max(0),
-                    end_line: Some(evidence.end_line),
-                    column: Some(evidence.column),
-                },
-            )
-        })
-        .collect()
 }
 
 /// The producer, snapshot and selected inputs of one collection.
@@ -359,7 +343,7 @@ pub(crate) fn discovered(
         }
         frame.explorer.extend(inventory);
         frame.collection_gaps.extend(gaps);
-        frame.locations.extend(recorded_locations(Some(reply)));
+        frame.locations.extend(recorded_locations(reply.facts()));
         match &reply.facts().limitations {
             Some(items) => frame.limitations.extend_from_slice(items),
             None => frame.limitations_recorded = false,

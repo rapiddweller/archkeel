@@ -10,14 +10,14 @@ use serde_json::{Map, Value};
 
 use super::location_index::extract_site_coords;
 
-pub(super) struct EvidenceSite {
-    pub(super) path: String,
-    pub(super) line: i64,
-    pub(super) end_line: Option<i64>,
-    pub(super) col: Option<i64>,
-    pub(super) role: Option<String>,
-    pub(super) part: Option<String>,
-    pub(super) evidence_id: Option<String>,
+pub(crate) struct EvidenceSite {
+    pub(crate) path: String,
+    pub(crate) line: i64,
+    pub(crate) end_line: Option<i64>,
+    pub(crate) col: Option<i64>,
+    pub(crate) role: Option<String>,
+    pub(crate) part: Option<String>,
+    pub(crate) evidence_id: Option<String>,
 }
 
 pub(super) fn resolve_origin_sites(

@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use archkeel_admission::Ingested;
 use archkeel_contract::RuleKind;
 use archkeel_facts::request::Request;
+use archkeel_report::Location;
 use serde::Serialize;
 
 use crate::section_rows::SectionRow;
@@ -177,16 +178,6 @@ pub(super) fn collection_gaps(reply: Option<&Ingested>) -> Vec<CollectionGap> {
             detail: gap.payload().collector_message(),
         })
         .collect()
-}
-
-#[derive(Default, PartialEq, Eq, Serialize, ::schemars::JsonSchema)]
-pub(super) struct Location {
-    pub(super) path: String,
-    pub(super) line: i64,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) end_line: Option<i64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) column: Option<i64>,
 }
 
 #[derive(Serialize, ::schemars::JsonSchema)]
