@@ -1,6 +1,6 @@
 # AD-4465 Publish written calls of Java and Kotlin
 
-**Status.** Proposal for owner review. The owner approved the contract rights for this change.
+**Status.** Accepted. The owner approved this change and its contract rights, 2026-12-23.
 Extends [AD-4453](ad-4453-return-typed-syntax-replies.md).
 
 ## Reason
