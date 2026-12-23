@@ -185,7 +185,7 @@ fn process_relation_row(
         relation_kind,
         domain.is_some(),
         key,
-        &row,
+        row,
         raw_source,
         raw_target,
         source,

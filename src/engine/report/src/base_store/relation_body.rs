@@ -126,13 +126,12 @@ fn can_reconstruct_source_file(
 }
 
 pub(crate) fn build_relation_body(
-    row: &Map<String, Value>,
+    mut body: Map<String, Value>,
     section: SectionKind,
     edge_id: Option<&str>,
     incomplete: bool,
     strip_source_file: bool,
 ) -> Result<String, String> {
-    let mut body = row.clone();
     if section == SectionKind::Requires {
         if let Some(eff) = body.remove("effective_uses") {
             body.insert("uses".to_owned(), build_requires_uses(&eff));
@@ -168,7 +167,7 @@ pub(crate) fn build_relation_with_evidence(
     relation_kind: RelationKind,
     has_domain: bool,
     key: String,
-    row: &Map<String, Value>,
+    row: Map<String, Value>,
     raw_source: Option<String>,
     raw_target: Option<String>,
     source: Option<String>,
@@ -179,9 +178,9 @@ pub(crate) fn build_relation_with_evidence(
     part_ids: Option<&BTreeSet<String>>,
     index: &mut LocationIndex,
 ) -> Result<(RelationRow, Vec<RelationEvidenceRow>), String> {
-    let (refs, incomplete) = build_evidence_sites(row, part.as_deref(), locations, part_ids);
+    let (refs, incomplete) = build_evidence_sites(&row, part.as_deref(), locations, part_ids);
     let strip_source_file = can_reconstruct_source_file(
-        row,
+        &row,
         relation_kind,
         part.as_deref(),
         refs.first().map(|r| r.path.as_str()),
@@ -231,6 +230,7 @@ pub(crate) fn build_relation_with_evidence(
     .then(|| opt_text(row.get("id")))
     .flatten()
     .or_else(|| opt_text(row.get("edge_id")));
+    let count = relation_count(section, &row);
     let body_json = build_relation_body(
         row,
         section,
@@ -238,7 +238,6 @@ pub(crate) fn build_relation_with_evidence(
         incomplete,
         strip_source_file,
     )?;
-    let count = relation_count(section, row);
 
     let relation = RelationRow {
         id: key,
