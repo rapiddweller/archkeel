@@ -33,8 +33,9 @@ pub(crate) struct Prepared {
 
 impl Prepared {
     /// Resolve the target of a request inside the collector, without running Python.
-    /// The standalone collector binary serves no store, so it reads the whole tree.
+    /// The standalone collector binary reads the whole tree; its AD-334 request has no listing.
     pub(crate) fn of(request: &PythonRequest) -> Result<Self, String> {
+        // Whole tree: the binary serves no store, so its read cannot change a stored verdict.
         Self::at(request, None, ReadScope::Whole)
     }
 

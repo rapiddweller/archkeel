@@ -177,6 +177,12 @@ pub(crate) fn listing(root: &Path) -> Result<GitListing, Refusal> {
     if !listing.status.success() {
         return Err(refused("collector", "cannot list source files with Git"));
     }
+    if let Some(directory) = unread_directory(&listing.stderr) {
+        return Err(refused(
+            "collector",
+            format!("Git cannot read the directory {directory}, so the listing misses its files"),
+        ));
+    }
     let mut paths = BTreeSet::new();
     for raw in listing
         .stdout
@@ -196,6 +202,23 @@ pub(crate) fn listing(root: &Path) -> Result<GitListing, Refusal> {
         }
     }
     Ok(GitListing(Arc::new(paths)))
+}
+
+/// Git skips a directory that it cannot open, writes this warning and still exits with 0. The
+/// other `ls-files` warnings, such as an unreadable ignore file, drop no listed file.
+/// `work_tree` clears the locale, so Git writes the untranslated text.
+const UNREAD_DIRECTORY: &str = "warning: could not open directory '";
+
+/// The first directory that a listing skipped, from the stderr of `ls-files`.
+fn unread_directory(stderr: &[u8]) -> Option<String> {
+    String::from_utf8_lossy(stderr).lines().find_map(|line| {
+        let rest = line.strip_prefix(UNREAD_DIRECTORY)?;
+        Some(
+            rest.split_once("': ")
+                .map_or(rest, |(path, _)| path)
+                .to_owned(),
+        )
+    })
 }
 
 pub(crate) fn is_safe_relative(path: &str) -> bool {
