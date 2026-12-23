@@ -49,7 +49,6 @@ archkeel-contract = { path = "../contract", features = ["test-parse-count", "tes
 archkeel-eval = { path = "../eval", features = ["test-rule-count"] }
 archkeel-rust-collector = { path = "../collection/collectors/rust" }
 flate2.workspace = true
-rusqlite.workspace = true
 
 [lints]
 workspace = true

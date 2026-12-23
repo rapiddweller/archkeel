@@ -161,3 +161,19 @@ fn the_walk_without_links_lists_and_reads_only_the_inventory() {
     assert!(source_tree.read_walked("lib/a.dart").is_some());
     assert!(source_tree.problems.is_empty());
 }
+
+// A dangling link names no entry. It stays a hidden entry and is not refused, as in the whole
+// tree, so it cannot add a gap that the whole tree does not have (D1).
+#[test]
+fn a_dangling_link_is_not_refused() {
+    let tree = Tree::new(&[("a.py", "")]);
+    symlink("nowhere", tree.root.join("gone")).unwrap();
+    let mut source_tree = scoped(&tree, &["a.py", "gone"]);
+    assert!(!source_tree.is_file("gone"));
+    assert_eq!(source_tree.real("gone"), None);
+    assert!(source_tree.refused().is_empty());
+    assert_eq!(
+        source_tree.hidden_entries("."),
+        [Hidden::Dangling("gone".to_owned())]
+    );
+}

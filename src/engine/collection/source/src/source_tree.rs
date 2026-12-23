@@ -153,10 +153,12 @@ impl SourceTree {
                     None
                 }
             },
-            Err(_) => {
+            Err(error) => {
                 let link = fs::symlink_metadata(self.absolute(rel))
                     .is_ok_and(|found| found.file_type().is_symlink());
-                if link && matches!(self.scope, ReadScope::Inventory(_)) {
+                // A dangling link names no entry, so it hides nothing, as in the whole tree (D1).
+                let refused = link && error.kind() != std::io::ErrorKind::NotFound;
+                if refused && matches!(self.scope, ReadScope::Inventory(_)) {
                     self.refused.insert(normpath(rel));
                 }
                 None
