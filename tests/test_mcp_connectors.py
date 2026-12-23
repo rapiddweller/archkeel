@@ -57,7 +57,7 @@ def _callers(
     with ExitStack() as lease:
         project = ProjectRoot.of(root, _PYTHON + "archkeel.toml")
         tools = open_code_tools(project, core, True, None, lease)
-        seeds = tools.code_search(endpoint)
+        seeds = tools.code_search(endpoint, wait=True)
         assert seeds["truncated"] is False
         assert seeds["next_cursor"] is None
         assert len(seeds["items"]) == seeds["total_returned_by_scan"]
@@ -276,6 +276,6 @@ def test_system_index_with_separate_typescript_and_python_parts(
     prepare_disposable_git(root)
     with ExitStack() as lease:
         api = open_code_tools(ProjectRoot.of(root, None), release_core, True, None, lease)
-        hits = api.code_search("")["items"]
+        hits = api.code_search("", wait=True)["items"]
         assert len({item["part"] for item in hits}) == 2
         assert expected | {_PYTHON + "x.py"} <= {item["path"] for item in hits}

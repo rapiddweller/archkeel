@@ -8,6 +8,7 @@ import json
 import re
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -32,7 +33,7 @@ def test_code_stdio(tmp_path: Path, release_core: Path) -> None:
             assert {"code_search", "code_source", "call_paths", "change_impact"} <= set(
                 info["available_tools"]
             )
-            args = {"text": "calculate"}
+            args = {"text": "calculate", "wait": True}
             found = (await client.call_tool("code_search", args)).structured_content
             (seed,) = found["items"]
             snapshot = found["snapshot"]
@@ -41,13 +42,14 @@ def test_code_stdio(tmp_path: Path, release_core: Path) -> None:
             assert excerpt["path"] == "src/app/logic.py" and excerpt["line"] == 1
             assert (seed["path"], seed["line"], seed["end_line"]) == ("src/app/logic.py", 1, 2)
             outline = (
-                await client.call_tool("code_search", {"file": "src/app/logic.py", "text": ""})
+                await client.call_tool(
+                    "code_search", args | {"file": "src/app/logic.py", "text": ""}
+                )
             ).structured_content
             assert [r["line"] for r in outline["items"]] == [1, 5]
             calls = (
                 await client.call_tool(
-                    "code_search",
-                    {"text": "calculate", "scope": "calls", "file": "tests/test_logic.py"},
+                    "code_search", args | {"scope": "calls", "file": "tests/test_logic.py"}
                 )
             ).structured_content
             (site,) = calls["items"]
@@ -91,11 +93,11 @@ def test_code_stdio(tmp_path: Path, release_core: Path) -> None:
             result = (await client.call_tool("call_paths", outbound)).structured_content
             assert any(r["symbol"]["id"] == seed["id"] for r in result["items"])
             first = (
-                await client.call_tool("code_search", {"text": "", "limit": 1})
+                await client.call_tool("code_search", {"text": "", "limit": 1, "wait": True})
             ).structured_content
             assert first["snapshot"] == snapshot and first["next_cursor"]
             logic.write_text(PYTHON_LOGIC.replace("return 1", "return 2"))
-            page = {"text": "", "cursor": first["next_cursor"]}
+            page = {"text": "", "cursor": first["next_cursor"], "wait": True}
             assert (await client.call_tool("code_search", page)).structured_content[
                 "snapshot"
             ] == snapshot
@@ -129,13 +131,13 @@ def test_untracked_rename_and_removed_body(
     with ExitStack() as lease:
         api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
         with ThreadPoolExecutor(max_workers=2) as pool:
-            initial, second = pool.map(api.code_search, ("calculate", "helper"))
+            initial, second = pool.map(partial(api.code_search, wait=True), ("calculate", "helper"))
         assert initial["snapshot"] == second["snapshot"]
         extra = root / "src/app/extra.py"
         extra.write_text("def calculate():\n    return 22\n")
-        assert api.code_search("calculate")["snapshot"] == initial["snapshot"]
+        assert api.code_search("calculate", wait=True)["snapshot"] == initial["snapshot"]
         now_mono[0] += 2.1
-        both = api.code_search("calculate")
+        both = api.code_search("calculate", wait=True)
         assert len(both["items"]) == 2 and initial["snapshot"] != both["snapshot"]
         for item in both["items"]:
             calls = api.call_paths(item["id"], both["snapshot"])
@@ -143,7 +145,7 @@ def test_untracked_rename_and_removed_body(
                 assert len(calls["items"]) == 1
         extra.rename(root / "src/app/moved.py")
         now_mono[0] += 2.1
-        assert api.code_search("calculate")["snapshot"] != both["snapshot"]
+        assert api.code_search("calculate", wait=True)["snapshot"] != both["snapshot"]
         logic.write_text("")
         delta = api.change_impact(changed_file="src/app/logic.py")
         assert delta["files"] == 1
@@ -172,7 +174,7 @@ def test_literal_import_uses_the_same_package_as_static_imports(
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     with ExitStack() as lease:
         api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
-        result = api.code_search("calculate")
+        result = api.code_search("calculate", wait=True)
         assert result["items"][0]["name"] == "pkg.sub.calculate"
 
 
@@ -273,7 +275,7 @@ def test_compiler_binding_requires_current_configuration(
     with ExitStack() as lease:
         api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
         for text in ("x.run", "local", "make"):
-            lookup = api.code_search(text, scope="calls")
+            lookup = api.code_search(text, scope="calls", wait=True)
             assert lookup["coverage"]["source_candidates"] == 3
             assert lookup["coverage"]["statically_resolved_calls"] == 3
             assert lookup["coverage"]["unlinked_calls"] == 0
@@ -283,11 +285,11 @@ def test_compiler_binding_requires_current_configuration(
         config.write_text('{"compilerOptions":{"importsNotUsedAsValues":"preserve"}}')
         now_mono[0] += 2.1
         with pytest.raises(CoreRefused, match="TS5023.*importsNotUsedAsValues"):
-            api.code_search("invoke")
+            api.code_search("invoke", wait=True)
         config.write_text('{"extends":"./missing.json"}')
         now_mono[0] += 2.1
         with pytest.raises(CoreRefused, match=r"TS5083.*\./missing\.json"):
-            api.code_search("invoke")
+            api.code_search("invoke", wait=True)
 
 
 def test_constructed_receiver_requires_unmodified_lookup(
@@ -340,7 +342,7 @@ def test_hook():
             assert info["capabilities"]["code_analysis"] is True
             assert info["capabilities"]["verification_queries"] is False
             search = (
-                await client.call_tool("code_search", {"text": "Base.run"})
+                await client.call_tool("code_search", {"text": "Base.run", "wait": True})
             ).structured_content
             (seed,) = search["items"]
             query = {"symbol": seed["id"], "snapshot": search["snapshot"]}
@@ -376,15 +378,13 @@ def test_compiler_selects_siblings_and_git_tests(
     prepare_disposable_git(root)
     with ExitStack() as lease:
         api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
-        assert {v["path"] for v in api.code_search("entry")["items"]} == {
-            "src/entry.ts",
-            "shared/entry.ts",
-        }
+        search = partial(api.code_search, wait=True)
+        assert {v["path"] for v in search("entry")["items"]} == {"src/entry.ts", "shared/entry.ts"}
         expected = {"tests/ts.test.ts"}
         if allow_js:
             expected.add("tests/js.test.js")
-        assert {v["path"] for v in api.code_search("", scope="tests")["items"]} == expected
-        assert {v["path"] for v in api.code_search("entry", scope="calls")["items"]} == expected
+        assert {v["path"] for v in search("", scope="tests")["items"]} == expected
+        assert {v["path"] for v in search("entry", scope="calls")["items"]} == expected
 
 
 def test_compiler_gap_is_stable_across_git_copies(tmp_path: Path, release_core: Path) -> None:
@@ -419,7 +419,7 @@ def test_code_tools_do_not_compile_even_when_builds_are_allowed(
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     with ExitStack() as lease:
         api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
-        found = api.code_search("entry")
+        found = api.code_search("entry", wait=True)
         (item,) = found["items"]
         traced = api.call_paths(item["id"], found["snapshot"])
         # Cargo rejects this manifest on check. Ordinary queries must never request that check.
@@ -446,7 +446,7 @@ def test_cargo_metadata_refusal_gives_unknown_gap_not_scan_refusal(
     use_worker_facts_cache(tmp_path, monkeypatch)
     with ExitStack() as lease:
         api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
-        found = api.code_search("entry")
+        found = api.code_search("entry", wait=True)
         gaps = found["coverage"]["collection_gaps"]
         assert gaps, found
         assert any(
@@ -477,13 +477,13 @@ def test_code_index_hashes_inputs_at_publication_and_reuse(
     monkeypatch.setattr(identity, "exchange", spy_exchange)
     with ExitStack() as lease:
         api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
-        first = api.code_search("calculate")
+        first = api.code_search("calculate", wait=True)
         # Check once before publication and again before issuing the snapshot.
         assert check_calls == 2
-        assert api.code_search("helper")["snapshot"] == first["snapshot"]
+        assert api.code_search("helper", wait=True)["snapshot"] == first["snapshot"]
         assert check_calls == 2
         now_mono[0] += 2.1
-        assert api.code_search("helper")["snapshot"] == first["snapshot"]
+        assert api.code_search("helper", wait=True)["snapshot"] == first["snapshot"]
         assert check_calls == 3
 
         real_publish = identity.publish_rust_store

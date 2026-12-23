@@ -601,7 +601,11 @@ profile without a contract, or `--system` for the declared parts of a system.
 Check `session_info(expected_root=...)` and `capabilities.code_analysis`.
 Target and pinned sessions do not expose these tools.
 
-1. Call `code_search(text="calculate")`. Keep the snapshot and definition ID.
+1. Call `code_search(text="calculate", wait=true)`. Keep the snapshot and definition ID.
+   Without `wait`, an answer that has `index_state: "building"` comes from the
+   verification store while the code index builds. It omits test files and some calls,
+   and it has no snapshot. Repeat the search with `wait=true` before you rely on it.
+   See [AD-4463](architecture/decisions/ad-4463-answer-code-search-before-the-code-index-is-ready.md).
 2. Call `call_paths(symbol=id, snapshot=snapshot, direction="in")` for callers.
    Use `direction="out"` for callees. A row with `symbol.is_test=true` identifies
    a test. Each linked direct call gets a row, including a recursive call.

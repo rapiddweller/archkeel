@@ -45,9 +45,9 @@
     },
     {
       "component": "shell-snapshot",
-      "rationale": "Use immutable snapshot identity and lifetime operations; architect approved shell components, December 2026.",
+      "rationale": "Use immutable snapshot identity and lifetime operations; architect approved shell components, December 2026. The architect approved the Base read for the provisional code_search answer (AD-4463), December 2026.",
       "decided_by": "agent",
-      "through": ["identity.build_allowed", "snapshots.open_code_store"],
+      "through": ["identity.build_allowed", "snapshots.open_code_store", "snapshots.open_snapshot"],
       "uses": [{"type": "SnapshotIdentity", "members": ["contract", "source"]}],
       "constants": ["CARGO_LOCK", "CARGO_MANIFEST", "CONNECTORS"]
     },

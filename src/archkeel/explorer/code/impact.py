@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import sqlite3
 from collections.abc import Iterator, Mapping
+from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -26,7 +27,7 @@ from ..source.call_paths import ChangedLines, continued_definitions, paths
 from ..source.compare import compare
 from ..source.impact_dependency import DependencyImpact, SourcePath, dependency_impact
 from ..source.impact_git import FileChange, ImpactMode, ImpactSnapshot, prepare_impact
-from .impact_scope import prepare_code_index, stage_local_lock
+from .impact_scope import prepare_base_store, prepare_code_index, stage_local_lock
 
 _RENAMED = "renamed"
 _BEFORE = "before"
@@ -122,9 +123,13 @@ class _CodeAnalysis:
         self._active: tuple[CodeIdentity, _PublishedIndex] | None = None
         self._issued: dict[str, tuple[Path, Path] | None] = {}
         self._lease = ExitStack()
+        # One worker: two code index builds would compete for memory and publish locks.
+        self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="archkeel-code")
+        self._warming: tuple[CodeIdentity, Future[None]] | None = None
 
     def close(self) -> None:
-        """Release the active code index with the MCP connection."""
+        """Wait for a running build, then release the active code index."""
+        self._worker.shutdown(cancel_futures=True)
         self._lease.close()
         self._issued.clear()
 
@@ -177,6 +182,43 @@ class _CodeAnalysis:
         index, checked_at = self._current_index(identity)
         return (*index.files, checked_at) if include_checked_at else index.files
 
+    def provisional(self, lease: ExitStack) -> tuple[Path, str | None] | None:
+        """Return the Base store while the Code index builds, or None when queries can use it.
+
+        The caller's lease protects the store until its read ends.
+        """
+        current_id, checked_at = self._identity(cached=True)
+        if self._active is not None and self._active[0] == current_id:
+            return None
+        pending = self._warming
+        if pending is not None and pending[0] == current_id and pending[1].done():
+            return None
+        base_path = prepare_base_store(self.project, self.binary, lease, system=self.system)
+        if pending is None or pending[0] != current_id:
+            if pending is not None:
+                pending[1].cancel()
+            self._warming = current_id, self._worker.submit(self._warm)
+        return base_path, checked_at
+
+    def _warm(self) -> None:
+        """Publish the code index ahead of the query that takes it."""
+        with ExitStack() as lease:
+            prepare_code_index(
+                self.project, self.binary, lease, cache=None, system=self.system, cached=True
+            )
+
+    def _settle(self, current_id: CodeIdentity) -> None:
+        """Wait for the background build. Raise its error once if it had these inputs."""
+        if self._warming is None:
+            return
+        (key, build), self._warming = self._warming, None
+        if key != current_id:
+            build.cancel()
+        # An older build can still run after its successor was cancelled.
+        self._worker.submit(lambda: None).result()
+        if key == current_id:
+            build.result()
+
     def _current_index(self, identity: CodeIdentity | None) -> tuple[_PublishedIndex, str | None]:
         """Reuse only an index whose inputs still match the selected worktree."""
         if self._active is not None:
@@ -188,6 +230,7 @@ class _CodeAnalysis:
                 return self._active[1], checked_at
         else:
             current_id = identity if identity is not None else self._identity()[0]
+        self._settle(current_id)
         before = current_id
         with ExitStack() as lease:
             base_path, code_path, built = prepare_code_index(

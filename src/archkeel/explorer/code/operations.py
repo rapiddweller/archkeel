@@ -20,7 +20,7 @@ from ..query.dispatch import query
 from ..records.locations import Row
 from ..records.pages import ANSWER_BYTES
 from ..records.rows import row_iter
-from ..snapshot.store import open_code_store
+from ..snapshot.store import open_code_store, open_snapshot
 from ..source.call_evidence import CallQuery, DefinitionQuery, read_calls, read_definitions
 from ..source.call_paths import inventory, paths
 from ..source.files import check_index_coverage, search_code
@@ -144,25 +144,42 @@ class _CodeTools:
         limit: int = 25,
         file: str = "",
         scope: SearchScope = SearchScope.DEFINITIONS,
+        wait: bool = False,
     ) -> Row:
         """Find definitions, tests or written calls. Use file for an exact relative path.
 
         Use empty text and a file for an outline in line order. A matching call
         expression alone does not establish a target. Check resolution and reason.
-        After an edit, check freshness_checked_at. Live queries can reuse an
+        While the code index builds, the answer comes from the verification store and has
+        index_state "building". It omits test files, TypeScript calls and some Python
+        calls, and has no snapshot. Set wait=true for the complete index. scope="tests"
+        always waits. After an edit, check freshness_checked_at. Live queries can reuse an
         input check for two seconds. Start a new search after that interval.
         """
         scope = SearchScope(scope)
 
-        def search(db: sqlite3.Connection) -> Row:
+        def search(db: sqlite3.Connection, base_only: bool = False) -> Row:
             if scope == SearchScope.CALLS:
-                return {**read_calls(db, CallQuery(text, file or None))}
-            request = DefinitionQuery(text, file or None, tests_only=scope == SearchScope.TESTS)
+                return {**read_calls(db, CallQuery(text, file or None, base_only))}
+            request = DefinitionQuery(text, file or None, scope == SearchScope.TESTS, base_only)
             return {**read_definitions(db, request)}
 
-        return self._page(
-            ("code_search", text, file, scope), lambda: self._live(search), cursor, limit
-        )
+        def answer() -> Row:
+            # Test files are only in the code index.
+            if not wait and scope != SearchScope.TESTS:
+                with ExitStack() as lease:
+                    early = self.index.provisional(lease)
+                    if early is not None:
+                        base_path, checked_at = early
+                        with open_snapshot(base_path) as db:
+                            return search(db, base_only=True) | {
+                                "freshness_checked_at": checked_at,
+                                "index_state": "building",
+                                "gaps": ["code_index_building"],
+                            }
+            return self._live(search)
+
+        return self._page(("code_search", text, file, scope, wait), answer, cursor, limit)
 
     def code_source(
         self, snapshot: str, reference: str, limit: int = 20, start: int | None = None

@@ -148,7 +148,7 @@ async def _pages(client: "Client", tool: str, **args: object) -> tuple[Row, list
 
 
 async def _trace(client: "Client", name: str) -> tuple[Row, Row, list[Row]]:
-    search = await _mcp(client, "code_search", text=name)
+    search = await _mcp(client, "code_search", text=name, wait=True)
     (hit,) = [row for row in search["items"] if row["name"] == name]
     _, rows = await _pages(client, "call_paths", symbol=hit["id"], snapshot=search["snapshot"])
     return search, hit, rows
@@ -185,7 +185,12 @@ async def _tls(client: "Client", root: Path, base: str) -> None:
     expected = _calls(root, "tests/test_config.py", "httpx.create_ssl_context")
     assert len({name for name, _ in expected}) == len(expected) == 11
     _, sites = await _pages(
-        client, "code_search", text="create_ssl_context", scope="calls", file="tests/test_config.py"
+        client,
+        "code_search",
+        text="create_ssl_context",
+        scope="calls",
+        file="tests/test_config.py",
+        wait=True,
     )
     assert len(sites) == len(expected)
     assert {site["line"] for site in sites} == {line for _, line in expected}
@@ -256,7 +261,7 @@ async def _stream(client: "Client", root: Path, head: str) -> None:
         await _stream_diff(client, expected)
         path.write_bytes(original.replace(marker, marker + b'    yield b""\n'))
         await asyncio.sleep(_AFTER_FRESHNESS_TTL)
-        inserted = await _mcp(client, "code_search", text=_STREAM)
+        inserted = await _mcp(client, "code_search", text=_STREAM, wait=True)
         assert inserted["snapshot"] != search["snapshot"]
         assert inserted["items"] == [dict(hit, end_line=hit["end_line"] + 1)]
         assert (await client.call_tool("code_source", source, raise_on_error=False)).is_error
@@ -268,10 +273,10 @@ async def _stream(client: "Client", root: Path, head: str) -> None:
         if path.read_bytes() != original:
             path.write_bytes(original)
     await asyncio.sleep(_AFTER_FRESHNESS_TTL)
-    refreshed = await _mcp(client, "code_search", text=_STREAM)
+    refreshed = await _mcp(client, "code_search", text=_STREAM, wait=True)
     assert refreshed["snapshot"] != inserted["snapshot"]
     assert refreshed["items"] == search["items"]
-    current = await _mcp(client, "code_search", text=_STREAM)
+    current = await _mcp(client, "code_search", text=_STREAM, wait=True)
     assert current["snapshot"] == refreshed["snapshot"]
     restored = await _mcp(
         client, "code_source", snapshot=current["snapshot"], reference=hit["reference"]
