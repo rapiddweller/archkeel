@@ -18,12 +18,13 @@ use crate::topology::TargetHolds;
 
 pub(crate) fn populate_windows_and_engineering(
     doc: &Map<String, Value>,
+    explorer: &Value,
     tables: &mut BaseTables,
 ) -> Result<(), String> {
     populate_window_and_premise_tables(doc, tables)?;
     populate_rust_indirect_calls(doc, &mut tables.rust_indirect_call)?;
     populate_collection_gaps(doc, &mut tables.collection_gap)?;
-    populate_coverage_parts(doc, &mut tables.coverage_part)?;
+    populate_coverage_parts(doc, explorer, &mut tables.coverage_part)?;
     Ok(())
 }
 
@@ -126,6 +127,7 @@ pub(crate) fn populate_collection_gaps(
 
 pub(crate) fn populate_coverage_parts(
     doc: &Map<String, Value>,
+    explorer: &Value,
     out: &mut Vec<CoveragePartRow>,
 ) -> Result<(), String> {
     let mut cov_by_part: BTreeMap<String, &Map<String, Value>> = BTreeMap::new();
@@ -136,7 +138,7 @@ pub(crate) fn populate_coverage_parts(
         }
     }
     let mut exp_by_part: BTreeMap<String, &Map<String, Value>> = BTreeMap::new();
-    if let Some(arr) = doc.get("explorer").and_then(Value::as_array) {
+    if let Some(arr) = explorer.as_array() {
         for item in arr.iter().filter_map(Value::as_object) {
             let p = opt_text(item.get("part")).unwrap_or_default();
             exp_by_part.insert(p, item);
@@ -144,7 +146,7 @@ pub(crate) fn populate_coverage_parts(
     }
     let mut parts: Vec<String> = Vec::new();
     let mut seen: BTreeSet<String> = BTreeSet::new();
-    if let Some(arr) = doc.get("explorer").and_then(Value::as_array) {
+    if let Some(arr) = explorer.as_array() {
         for item in arr.iter().filter_map(Value::as_object) {
             let p = opt_text(item.get("part")).unwrap_or_default();
             if seen.insert(p.clone()) {
@@ -363,7 +365,7 @@ mod tests {
         }))
         .expect("doc");
         let mut out = Vec::new();
-        populate_coverage_parts(&doc, &mut out).expect("cov");
+        populate_coverage_parts(&doc, &Value::Null, &mut out).expect("cov");
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].inputs_count, Some(2));
         assert_eq!(out[0].gap_ids_json.as_deref(), Some(r#"["G1","G2"]"#));

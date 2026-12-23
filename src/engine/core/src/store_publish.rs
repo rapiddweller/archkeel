@@ -197,8 +197,9 @@ fn publish_verification(
         .verification
         .take()
         .ok_or_else(|| (2, "verification needs a contract tree".to_owned()))?;
-    let evaluated = run_verification_evaluated(*auth, request, &scan_id, Some(clock))
+    let mut evaluated = run_verification_evaluated(*auth, request, &scan_id, Some(clock))
         .map_err(|e| (2, e.to_string()))?;
+    let (explorer, locations) = evaluated.take_records();
     let (_, engine_frame, _, phases) = evaluated
         .into_ruling_and_frame(Some(clock), true)
         .map_err(|e| (2, e))?;
@@ -222,7 +223,8 @@ fn publish_verification(
         contract_revision: contract_meta.revision,
     };
     timing.record(StorePhase::PrepareBaseProjection);
-    let tables = prepare_base_store(&engine_frame, &context).map_err(|e| (2, e))?;
+    let tables =
+        prepare_base_store(&engine_frame, &context, &explorer, &locations).map_err(|e| (2, e))?;
     timing.record(StorePhase::ProjectStoreRows);
     let exit_code = tables.verification_summary.as_ref().map(|v| v.exit_code);
     let frame_doc = engine_frame.into_document();
@@ -303,12 +305,15 @@ fn publish_discovery(
     let scan_id = scan_identity(request, &pre.response);
     let answered =
         run_discovery_answered(request, &scan_id, Some(clock)).map_err(|e| (2, e.to_string()))?;
-    let frame_map = match answered.frame {
-        Frame::Document(m) => m,
-        Frame::Discovery(d) => match serde_json::to_value(d).map_err(|e| (2, e.to_string()))? {
-            Value::Object(m) => m,
-            _ => return Err((2, "discovery frame was not a JSON object".to_owned())),
-        },
+    let (frame_map, (explorer, locations)) = match answered.frame {
+        Frame::Document(m) => (m, Default::default()),
+        Frame::Discovery(mut d) => {
+            let records = d.take_records();
+            match serde_json::to_value(d).map_err(|e| (2, e.to_string()))? {
+                Value::Object(m) => (m, records),
+                _ => return Err((2, "discovery frame was not a JSON object".to_owned())),
+            }
+        }
     };
     timing.record(StorePhase::DiscoveryFrame);
     let post = compute_with_inventory(&id_req).map_err(|e| (2, e.to_string()))?;
@@ -323,7 +328,8 @@ fn publish_discovery(
         file_digests: post.inventory.entries,
         frame: frame_map,
     };
-    let tables = prepare_discovery_base_store(context).map_err(|e| (2, e))?;
+    let tables =
+        prepare_discovery_base_store(context, &explorer, &locations).map_err(|e| (2, e))?;
     let meta = SnapshotMeta {
         artifact_kind: ArtifactKind::Discovery,
         evidence_key: &pre.response.evidence_key,

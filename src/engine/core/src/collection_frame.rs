@@ -290,6 +290,16 @@ pub(crate) struct Discovered {
     limitations_recorded: bool,
 }
 
+impl Discovered {
+    /// The store projects these records from their types, not from the serialized frame.
+    pub(crate) fn take_records(&mut self) -> (Vec<ExplorerPart>, BTreeMap<String, Location>) {
+        (
+            std::mem::take(&mut self.explorer),
+            std::mem::take(&mut self.locations),
+        )
+    }
+}
+
 /// Publish validated collector records without creating a model or invoking eval.
 pub(crate) fn discovered(
     scans: &[(String, Scanned)],

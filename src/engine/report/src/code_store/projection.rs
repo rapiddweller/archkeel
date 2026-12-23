@@ -13,6 +13,7 @@ use super::files::{build_code_coverage, build_code_files};
 use super::navigation::build_navigation_and_gaps;
 use super::relations::project_code_relations;
 use super::types::{CodePartInput, CodeStoreContext, DefinitionBodyTarget, PartInventoryCounts};
+use crate::base_store::handover::explorer_values;
 use crate::base_store::location_index::{
     array_objs, extract_site_coords, is_sha256_hex, opt_text, record_key, text_or, LocationIndex,
 };
@@ -83,7 +84,7 @@ pub(crate) fn build_code_tables(
     context: &CodeStoreContext<'_>,
 ) -> Result<CodeTables, String> {
     let nav = build_navigation_and_gaps(code_parts, context.project_gaps)?;
-    let topology = code_topology(code_parts).map_err(|error| error.to_string())?;
+    let topology = code_topology(code_parts)?;
     let explorers = array_objs(topology.get("explorer"));
     let lines = line_counts(&topology);
     let measures = measure_map(&topology)?;
@@ -151,30 +152,9 @@ pub(crate) fn build_code_tables(
     })
 }
 
-fn code_topology(code_parts: &[CodePartInput<'_>]) -> serde_json::Result<Map<String, Value>> {
-    use serde_json::to_value;
-
-    // Calls use the typed records directly. Locations come from navigation.
-    let mut explorers = Vec::with_capacity(code_parts.len());
-    for part in code_parts {
-        let data = part.explorer;
-        explorers.push(Value::Object(Map::from_iter([
-            ("part".into(), to_value(part.scope())?),
-            ("language".into(), to_value(data.language)?),
-            ("files".into(), to_value(&data.files)?),
-            ("measures".into(), to_value(&data.measures)?),
-            ("symbols".into(), to_value(&data.symbols)?),
-            ("imports".into(), to_value(&data.imports)?),
-            (
-                "source_call_candidates".into(),
-                to_value(&data.source_call_candidates)?,
-            ),
-        ])));
-    }
-    Ok(Map::from_iter([(
-        "explorer".into(),
-        Value::Array(explorers),
-    )]))
+fn code_topology(code_parts: &[CodePartInput<'_>]) -> Result<Map<String, Value>, String> {
+    let explorers = explorer_values(code_parts.iter().map(|part| (part.scope(), part.explorer)))?;
+    Ok(Map::from_iter([("explorer".to_owned(), explorers)]))
 }
 
 fn project_code_modules(

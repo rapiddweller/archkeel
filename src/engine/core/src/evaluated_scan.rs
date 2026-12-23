@@ -4,6 +4,8 @@
 
 //! The evaluated scan before it is published alone or joined into a system.
 
+use std::collections::BTreeMap;
+
 use archkeel_runner::PhaseClock;
 
 use serde::Serialize;
@@ -34,6 +36,19 @@ pub(crate) struct EvaluatedScan {
 }
 
 impl EvaluatedScan {
+    /// The store projects these records from their types, so the frame does not carry the explorer.
+    pub(crate) fn take_records(
+        &mut self,
+    ) -> (
+        Vec<archkeel_report::ExplorerPart>,
+        BTreeMap<String, archkeel_report::Location>,
+    ) {
+        (
+            std::mem::take(&mut self.parts.explorer),
+            self.parts.locations.clone(),
+        )
+    }
+
     pub(crate) fn into_ruling_and_frame(
         self,
         clock: Option<&PhaseClock>,

@@ -125,8 +125,10 @@ pub use code_store::{
 pub fn prepare_base_store(
     frame: &EngineFrame,
     context: &BaseStoreContext,
+    explorer: &[ExplorerPart],
+    locations: &std::collections::BTreeMap<String, Location>,
 ) -> Result<archkeel_store::BaseTables, String> {
-    base_store::build_verification_tables(frame.document(), context)
+    base_store::build_verification_tables(frame.document(), context, explorer, locations)
 }
 pub use build_error::BuildError;
 pub use engine_frame::EngineFrame;

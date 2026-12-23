@@ -13,6 +13,7 @@ mod coverage_rows;
 mod finding_owners;
 mod finding_rows;
 mod graph_rows;
+pub(crate) mod handover;
 pub(crate) mod location_index;
 pub(crate) mod metrics;
 pub(crate) mod origin_sites;
@@ -28,10 +29,13 @@ mod window_rows;
 
 pub use target_rows::TargetStoreContext;
 
+use crate::explorer::ExplorerPart;
+use crate::location::Location;
 use coverage_rows::{
     populate_collection_gaps, populate_coverage_parts, populate_sources_and_excluded,
     populate_windows_and_engineering,
 };
+use handover::{explorer_values, location_values};
 use location_index::{extract_site_coords, opt_text, LocationIndex};
 use metrics::array_objs;
 use relation_rows::build_relations;
@@ -77,8 +81,11 @@ pub struct DiscoveryStoreContext {
 pub(crate) fn build_verification_tables(
     doc: &Map<String, Value>,
     context: &BaseStoreContext,
+    explorer: &[ExplorerPart],
+    locations: &BTreeMap<String, Location>,
 ) -> Result<BaseTables, String> {
-    let mut topology = build_verification_topology(doc, context)?;
+    let records = explorer_values(explorer.iter().map(|part| (None, part)))?;
+    let mut topology = build_verification_topology(doc, context, &records, locations)?;
     let holds = coverage_rows::take_target_holds(&mut topology).map_err(|e| e.to_string())?;
     let mut tables = BaseTables::default();
     let mut extra_site_digests: BTreeMap<String, String> = BTreeMap::new();
@@ -92,7 +99,7 @@ pub(crate) fn build_verification_tables(
         &mut extra_site_digests,
         &mut site_paths,
     )?;
-    populate_windows_and_engineering(doc, &mut tables)?;
+    populate_windows_and_engineering(doc, &records, &mut tables)?;
     if let Some(layers) = topology.get("layers").and_then(Value::as_array) {
         for (seq, layer) in layers.iter().enumerate() {
             let part = layer.get("part").and_then(Value::as_str).map(str::to_owned);
@@ -150,26 +157,32 @@ pub(crate) fn build_verification_tables(
 }
 
 /// Project a Discovery (observed-only, `code_index = false`) scan frame into Base-layer SQLite rows.
-pub fn prepare_discovery_base_store(context: DiscoveryStoreContext) -> Result<BaseTables, String> {
+pub fn prepare_discovery_base_store(
+    context: DiscoveryStoreContext,
+    explorer: &[ExplorerPart],
+    locations: &BTreeMap<String, Location>,
+) -> Result<BaseTables, String> {
     let mut doc = context.frame;
     let mut tables = BaseTables::default();
     verdict_rows::populate_limitations(&doc, &mut tables.limitation)?;
     populate_collection_gaps(&doc, &mut tables.collection_gap)?;
-    populate_coverage_parts(&doc, &mut tables.coverage_part)?;
+    let records = explorer_values(explorer.iter().map(|part| (None, part)))?;
+    populate_coverage_parts(&doc, &records, &mut tables.coverage_part)?;
 
     let mut topology = Map::new();
     topology.insert("version".to_owned(), Value::Number(1u64.into()));
     for key in ["components", "modules", "edges"] {
         topology.insert(key.to_owned(), Value::Array(Vec::new()));
     }
-    for key in ["explorer", "connectors"] {
-        let rows = doc.remove(key).unwrap_or_else(|| Value::Array(Vec::new()));
-        topology.insert(key.to_owned(), rows);
-    }
-    let locations = doc
-        .remove("locations")
-        .unwrap_or_else(|| Value::Object(Map::new()));
-    topology.insert("locations".to_owned(), locations);
+    let connectors = doc
+        .remove("connectors")
+        .unwrap_or_else(|| Value::Array(Vec::new()));
+    topology.insert("connectors".to_owned(), connectors);
+    topology.insert("explorer".to_owned(), records);
+    topology.insert(
+        "locations".to_owned(),
+        Value::Object(location_values(locations)),
+    );
     for key in ["coverage", "collection_gaps", "file_sizes"] {
         if let Some(value) = doc.remove(key) {
             topology.insert(key.to_owned(), value);
@@ -199,6 +212,8 @@ pub fn prepare_target_store(context: &TargetStoreContext) -> Result<BaseTables, 
 fn build_verification_topology(
     doc: &Map<String, Value>,
     context: &BaseStoreContext,
+    records: &Value,
+    locations: &BTreeMap<String, Location>,
 ) -> Result<Map<String, Value>, String> {
     let mut topology = doc
         .get("topology")
@@ -206,14 +221,12 @@ fn build_verification_topology(
         .cloned()
         .ok_or_else(|| "the core did not give Explorer topology".to_owned())?;
 
-    for key in [
-        "explorer",
-        "locations",
-        "connectors",
-        "file_sizes",
-        "coverage",
-        "contract_revision",
-    ] {
+    topology.insert("explorer".to_owned(), records.clone());
+    topology.insert(
+        "locations".to_owned(),
+        Value::Object(location_values(locations)),
+    );
+    for key in ["connectors", "file_sizes", "coverage", "contract_revision"] {
         if let Some(v) = doc.get(key) {
             topology.insert(key.to_owned(), v.clone());
         }

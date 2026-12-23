@@ -70,7 +70,13 @@ fn base_keeps_review_evidence_separate_from_published_premises() {
         verification,
     )
     .unwrap();
-    let tables = crate::prepare_base_store(&frame, &BaseStoreContext::default()).unwrap();
+    let tables = crate::prepare_base_store(
+        &frame,
+        &BaseStoreContext::default(),
+        &[],
+        &Default::default(),
+    )
+    .unwrap();
     let doc = frame.into_document();
     assert_eq!(tables.rule_premise.len(), 4);
     for (index, row) in tables.rule_premise.iter().enumerate() {
@@ -120,7 +126,9 @@ fn target_holds_link_only_unambiguous_part_qualified_evidence() {
         file_digests: BTreeMap::from([("a.py".to_owned(), "c".repeat(64))]),
         ..BaseStoreContext::default()
     };
-    let tables = build_verification_tables(doc.as_object().unwrap(), &context).unwrap();
+    let tables =
+        build_verification_tables(doc.as_object().unwrap(), &context, &[], &Default::default())
+            .unwrap();
     let holds = &tables.topology_target_hold;
     assert_eq!(holds.len(), 2);
     assert_eq!(
@@ -157,9 +165,13 @@ fn scope_inventory_keeps_all_causes_and_its_own_completeness() {
                  "link": {"kind": "door", "rule": "PRIVATE"}}
             ]}}
         });
-        let tables =
-            build_verification_tables(doc.as_object().unwrap(), &BaseStoreContext::default())
-                .unwrap();
+        let tables = build_verification_tables(
+            doc.as_object().unwrap(),
+            &BaseStoreContext::default(),
+            &[],
+            &Default::default(),
+        )
+        .unwrap();
         let summary = tables.verification_summary.unwrap();
         assert_eq!(summary.scope_holds, Some(false));
         let view: Value = serde_json::from_str(&summary.verdict_view_json.unwrap()).unwrap();
@@ -173,8 +185,13 @@ fn truncated_target_holds_keep_their_total_without_a_delivered_item() {
         "verification": {"status": "UNKNOWN", "findings": []},
         "topology": {"target_holds": {"total": 2, "truncated": true, "items": []}}
     });
-    let tables =
-        build_verification_tables(doc.as_object().unwrap(), &BaseStoreContext::default()).unwrap();
+    let tables = build_verification_tables(
+        doc.as_object().unwrap(),
+        &BaseStoreContext::default(),
+        &[],
+        &Default::default(),
+    )
+    .unwrap();
     assert!(tables.topology_target_hold.is_empty());
     let summary = tables.verification_summary.unwrap();
     let view: Value = serde_json::from_str(&summary.verdict_view_json.unwrap()).unwrap();
@@ -210,8 +227,13 @@ fn finding_owners_follow_the_unwrapped_topology_and_retain_coverage() {
         ],
         ..BaseStoreContext::default()
     };
-    let tables =
-        build_verification_tables(doc.as_object().expect("frame"), &context).expect("rows");
+    let tables = build_verification_tables(
+        doc.as_object().expect("frame"),
+        &context,
+        &[],
+        &Default::default(),
+    )
+    .expect("rows");
     let finding = tables.violation.first().expect("finding");
     let body: Value = serde_json::from_str(&finding.body_json).expect("body");
     assert_eq!(body["components"], json!(["inner"]));

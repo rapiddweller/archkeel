@@ -12,10 +12,12 @@ use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::FactId;
 use archkeel_facts::nested::{NavigationBinding, NavigationTrust};
 use archkeel_store::CodeFileGapRow;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value};
 
 use super::types::{CodePartInput, CodeProjectGap};
+use crate::base_store::handover::location_values;
 use crate::base_store::location_index::{compact_json, extract_site_coords};
+use crate::location::recorded_locations;
 
 #[derive(Clone)]
 pub(crate) struct UpgradedCallLink {
@@ -65,25 +67,12 @@ pub(crate) fn build_navigation_and_gaps(
 }
 
 pub(crate) fn collect_locations(code_parts: &[CodePartInput<'_>]) -> Map<String, Value> {
-    let mut locations = Map::new();
-    for part in code_parts {
-        let Some(facts) = part.facts else {
-            continue;
-        };
-        for ev in &facts.evidence {
-            locations.insert(
-                ev.id.as_str().to_owned(),
-                json!({
-                    "evidence_id": ev.id,
-                    "path": ev.file,
-                    "line": ev.line.max(0),
-                    "end_line": ev.end_line,
-                    "column": ev.column,
-                }),
-            );
-        }
-    }
-    locations
+    let locations: BTreeMap<_, _> = code_parts
+        .iter()
+        .filter_map(|part| part.facts)
+        .flat_map(recorded_locations)
+        .collect();
+    location_values(&locations)
 }
 
 fn resolve_part_navigation(
