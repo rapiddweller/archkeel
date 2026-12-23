@@ -245,6 +245,57 @@ fn reference(node: Node<'_>, source: &str, package: Option<&str>) -> Option<Item
     })
 }
 
+/// A region that can own methods or calls.
+struct Scope {
+    end: usize,
+    /// The class that owns the methods written here.
+    owner: Option<Range<usize>>,
+    /// The published method that the calls written here name.
+    caller: Option<Range<usize>>,
+}
+
+impl Scope {
+    fn closed(end: usize) -> Self {
+        Self {
+            end,
+            owner: None,
+            caller: None,
+        }
+    }
+}
+
+fn leave_and_enter(scopes: &mut Vec<Scope>, node: Node<'_>) {
+    while scopes
+        .last()
+        .is_some_and(|scope| scope.end <= node.start_byte())
+    {
+        scopes.pop();
+    }
+    // The body of an anonymous class is no part of the method around it.
+    if node.kind() == "class_body"
+        && node
+            .parent()
+            .is_some_and(|parent| parent.kind() == "object_creation_expression")
+    {
+        scopes.push(Scope::closed(node.end_byte()));
+    }
+}
+
+/// Publish a method of a supported class. Only such a method is the caller of its calls.
+fn method(scopes: &mut Vec<Scope>, name: Range<usize>, end: usize) -> Item {
+    let owner = scopes.last().and_then(|scope| scope.owner.clone());
+    let caller = owner.is_some().then(|| name.clone());
+    scopes.push(Scope {
+        end,
+        owner: None,
+        caller,
+    });
+    match owner {
+        Some(owner) => Item::Method { name, owner },
+        None => Item::SymbolGap(name),
+    }
+}
+
 fn declarations(source: &str) -> Result<Vec<Item>, String> {
     let tree = parse(source).map_err(|error| format!("Java parser: {error:?}"))?;
     let mut result = Vec::new();
@@ -263,7 +314,7 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
     let intact = |end| uncertain.is_none_or(|offset| end <= offset);
     let mut package = None;
     // A nested type or anonymous class must not contribute methods to the enclosing class.
-    let mut scopes: Vec<(usize, Option<Range<usize>>)> = Vec::new();
+    let mut scopes: Vec<Scope> = Vec::new();
     walk(&tree, |node| {
         if node.is_error() || node.is_missing() {
             result.push(Item::Gap(node.byte_range()));
@@ -276,13 +327,8 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
         if let Some(use_site) = reference(node, source, package.as_deref()) {
             result.push(use_site);
         }
+        leave_and_enter(&mut scopes, node);
         let Some(site) = observe(node) else { return };
-        while scopes
-            .last()
-            .is_some_and(|(end, _)| *end <= site.extent.start)
-        {
-            scopes.pop();
-        }
         let name = site.name;
         let end = site.extent.end;
         if scopes.is_empty()
@@ -299,19 +345,14 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
         }
         match site.kind {
             Kind::Class if scopes.is_empty() => {
-                scopes.push((end, Some(name.clone())));
+                scopes.push(Scope {
+                    end,
+                    owner: Some(name.clone()),
+                    caller: None,
+                });
                 result.push(Item::Class(name));
             }
-            Kind::Method => {
-                result.push(match scopes.last() {
-                    Some((_, Some(owner))) => Item::Method {
-                        name,
-                        owner: owner.clone(),
-                    },
-                    _ => Item::SymbolGap(name),
-                });
-                scopes.push((end, None));
-            }
+            Kind::Method => result.push(method(&mut scopes, name, end)),
             Kind::Class
             | Kind::Interface
             | Kind::Record
@@ -319,9 +360,16 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
             | Kind::Annotation
             | Kind::Constructor => {
                 result.push(Item::SymbolGap(name));
-                scopes.push((end, None));
+                scopes.push(Scope::closed(end));
             }
-            Kind::ConstructorCall => scopes.push((end, None)),
+            Kind::Call | Kind::ConstructorCall => result.push(Item::Call {
+                callee: match site.kind {
+                    Kind::Call => site.extent.start..name.end,
+                    _ => name,
+                },
+                site: site.extent,
+                caller: scopes.last().and_then(|scope| scope.caller.clone()),
+            }),
             Kind::Package if intact(end) => {
                 package = package_name(&tree, name.clone(), source);
                 if package.is_none() {
@@ -341,7 +389,7 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
                 name,
                 format!("Unresolved directive {}", &source[site.extent]),
             )),
-            Kind::Package | Kind::Call => {}
+            Kind::Package => {}
         }
     });
     if uncertain.is_some() || tree.root_node().has_error() {
@@ -365,6 +413,41 @@ mod tests {
                 && &source[nested_class.clone()] == "B" && &source[nested_method.clone()] == "nested"
             ),
             "{items:?}"
+        );
+    }
+
+    #[test]
+    fn calls_name_only_the_published_method_around_them() {
+        let source = "class A { int f = field(); A() { ctor(); } void m() { x.a().b(); run(() -> lambda()); \
+            new B(arg()) { int v = anonymous(); void n() { inner(); } }; after(); } \
+            void o() { class L { void p() { local(); } } } }";
+        let calls: Vec<_> = declarations(source)
+            .unwrap()
+            .into_iter()
+            .filter_map(|item| match item {
+                Item::Call { callee, caller, .. } => {
+                    Some((&source[callee], caller.map(|name| &source[name])))
+                }
+                _ => None,
+            })
+            .collect();
+        let m = Some("m");
+        assert_eq!(
+            calls,
+            [
+                ("field", None),
+                ("ctor", None),
+                ("x.a().b", m),
+                ("x.a", m),
+                ("run", m),
+                ("lambda", m),
+                ("B", m),
+                ("arg", m),
+                ("anonymous", None),
+                ("inner", None),
+                ("after", m),
+                ("local", None),
+            ]
         );
     }
 }

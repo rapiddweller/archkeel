@@ -26,7 +26,7 @@
       "kind": "enumeration",
       "name": "Declaration",
       "binding": "native.archkeel_syntax_inventory:Declaration",
-      "values": ["Class", "Method", "Function", "Gap", "SymbolGap", "ModuleName", "Import", "ImportGap", "IncompleteNames", "ImplicitName"]
+      "values": ["Class", "Method", "Function", "Gap", "SymbolGap", "ModuleName", "Import", "ImportGap", "IncompleteNames", "ImplicitName", "Call"]
     }
   ],
   "requires": [
@@ -57,10 +57,10 @@
     },
     {
       "component": "native-facts",
-      "rationale": "Bind each part to its selected files and to the other inputs used to check declaration names. Report the limits of syntax evidence (AD-4461).",
+      "rationale": "Bind each part to its selected files and to the other inputs used to check declaration names. Report the limits of syntax evidence (AD-4461). Publish written calls without targets; the owner approved these rights for that change.",
       "decided_by": "agent",
       "through": ["evidence-identity.stable_id", "public.reply_version", "public.package_of"],
-      "types": ["Provenance"],
+      "types": ["Provenance", "Status"],
       "uses": [
         {"type": "Request", "members": ["protocol_version", "source", "scope"]},
         {"type": "SourceInput", "projection": true},
@@ -74,6 +74,9 @@
         {"type": "Evidence", "projection": true, "members": ["at"]},
         {"type": "EvidenceId", "members": ["as_str"]},
         {"type": "Record", "members": ["fact", "linked_gap", "unknown_gap", "gap_site_mut"]},
+        {"type": "CallFact", "members": ["Calls"]},
+        {"type": "CallData", "members": ["new", "source_file", "source_definition_id", "reason"]},
+        {"type": "Nullable", "members": ["Absent", "Value"]},
         {"type": "SymbolFact", "members": ["Class", "Method", "Function"]},
         {"type": "Declared", "members": ["module", "package", "name", "qualified_name", "parent", "lexical_parent_id", "unique", "visibility"]},
         {"type": "VisibilityDetail", "projection": true},

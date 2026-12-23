@@ -100,8 +100,8 @@ def test_studio_links_method_to_checked_input(
             assert part["language"] == language
             assert part["facts"]["symbols"] >= 2
             if language in {"java", "kotlin"}:
-                # A missing stream must not appear as a complete inventory of zero calls.
-                assert part["facts"]["calls"] is None
+                # The source writes no call. The count says nothing about runtime calls.
+                assert part["facts"]["calls"] == 0
             classes = page["items"]
             (service,) = [item for item in classes if item["name"] == "shop.Orders.PaymentService"]
             assert service["kind"] == "class"

@@ -19,7 +19,7 @@ use archkeel_facts::ids::EvidenceId;
 use archkeel_facts::language::ImportEvidence;
 use archkeel_facts::protocol::reply_version;
 use archkeel_facts::request::{Request, Scope, SyntaxSettings};
-use archkeel_facts::{GapFact, ImportFact, SymbolFact};
+use archkeel_facts::{CallFact, GapFact, ImportFact, SymbolFact};
 use archkeel_source::SourceTree;
 use archkeel_wire::stream::{Head, SectionSink, Tail};
 use std::collections::BTreeMap;
@@ -136,7 +136,7 @@ fn assemble<R: SyntaxSettings>(
             .to_owned()
             .into());
     }
-    sections.push(SectionName::Unknowns);
+    sections.extend([SectionName::Unknowns, SectionName::Calls]);
     let (imports, targets) = inventory.imports.finish(
         names,
         &selected_files,
@@ -181,6 +181,7 @@ fn assemble<R: SyntaxSettings>(
             writer.write_typed_section::<ImportFact>(|out| out.write_all(&imports))?;
         }
         writer.write_typed_section::<GapFact>(|out| out.write_all(&tail.gaps))?;
+        writer.write_typed_section::<CallFact>(|out| out.write_all(&inventory.calls))?;
         Ok(tail)
     })?;
     reply.facts.profile_limits = Some(ProfileLimits {
