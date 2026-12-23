@@ -18,16 +18,12 @@ This is evidence acquisition ([AD-4406](ad-4406-measure-deeply-govern-structural
 - A call is unresolved and has no target. It changes no rule verdict.
 - A call names a published function or method. Any other call belongs to its module.
 - The Kotlin collector removes a prefix operator from the callee (issue #3015).
-- Only the code index holds the calls. The pass that builds it already sets `code_index` in the
+- Only the code index holds the calls. The calls stream exists only when `code_index` is set. The pass that builds it already sets `code_index` in the
   resolver settings of Python and Rust. Java and Kotlin now take the same value.
   A check and the Discovery Base have no call consumer and do not pay
   ([AD-4454](ad-4454-budget-evidence-collection-by-consumer-and-cost.md), B).
 - `code_search` with `scope="calls"` always waits for the code index (PR #3017).
   Views that read only the Base show no Java or Kotlin call.
-- The Kotlin collector removes a prefix operator from the callee (issue #3015).
-- The calls stream exists only when the request asks for Explorer evidence. A check has no call
-  consumer and does not pay ([AD-4454](ad-4454-budget-evidence-collection-by-consumer-and-cost.md)).
-  This is the switch of the Dart collector (AD-2883).
 
 Rejected: the inventory derives the caller from source extents. Each parser would have to
 report each unpublished scope too.
@@ -59,9 +55,15 @@ Base from 0.58 s and 410 MiB to 1.07 s and 920 MiB.
 
 - Java method references and enum constants with arguments are not calls.
 - A Java constructor is not a published symbol. Its calls belong to the module.
+- Calls in a Kotlin secondary constructor, `init` block, getter or local function also belong
+  to the module.
+- An explicit Java method type argument stays in the callee (`x.<T>f`). The callee is one
+  written range.
 - A Kotlin annotation with arguments is a written constructor invocation, so it is a call.
 - Implicit Kotlin operator calls are not listed.
 
 ## Tests
 
-`tests/test_cli_jvm_written_calls.py` and the unit tests of both collectors.
+`tests/test_cli_jvm_written_calls.py` publishes a verification store with and without the code
+index: the Base store is the same, and only the code store holds calls. The unit tests of both
+collectors check the callee and the caller.

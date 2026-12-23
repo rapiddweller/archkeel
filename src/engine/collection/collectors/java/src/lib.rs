@@ -245,6 +245,14 @@ fn reference(node: Node<'_>, source: &str, package: Option<&str>) -> Option<Item
     })
 }
 
+// `new a.B<C>()` calls `a.B`, as a Kotlin call does.
+fn without_type_arguments(node: Node<'_>) -> Option<Range<usize>> {
+    let written = node.child_by_field_name("type")?;
+    (written.kind() == "generic_type")
+        .then(|| written.named_child(0))?
+        .map(|bare| bare.byte_range())
+}
+
 /// A region that can own methods or calls.
 struct Scope {
     end: usize,
@@ -365,7 +373,7 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
             Kind::Call | Kind::ConstructorCall => result.push(Item::Call {
                 callee: match site.kind {
                     Kind::Call => site.extent.start..name.end,
-                    _ => name,
+                    _ => without_type_arguments(node).unwrap_or(name),
                 },
                 site: site.extent,
                 caller: scopes.last().and_then(|scope| scope.caller.clone()),
@@ -449,5 +457,19 @@ mod tests {
                 ("local", None),
             ]
         );
+    }
+
+    #[test]
+    fn a_created_type_is_named_without_its_type_arguments() {
+        let source = "class A { void m() { new ArrayList<String>(); new a.b.C<>(); } }";
+        let callees: Vec<_> = declarations(source)
+            .unwrap()
+            .into_iter()
+            .filter_map(|item| match item {
+                Item::Call { callee, .. } => Some(&source[callee]),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(callees, ["ArrayList", "a.b.C"]);
     }
 }
