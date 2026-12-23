@@ -3,13 +3,12 @@
 // SPDX-License-Identifier: MIT
 
 //! TypeScript selects the collection mode from the manifest and requested inventory.
-use super::declared::DeclaredLanguage;
 use super::interface::{DetectedProject, DetectionInput, ProjectFiles, TestSources};
 use super::interface::{Producer, Registration, Scan, ScannedFile};
 use super::project_files::{dir_or_dot, fallback_namespace, join_rel, sanitize_identifier};
 use crate::config::Config;
 use crate::config::{flag, invalid, posix, safe_path, Refused};
-use crate::config_scope::DeclaredScan;
+use crate::config_scope::{DeclaredLanguage, DeclaredScan};
 use crate::entry_points::{declared, scope, MAX_MANIFEST_BYTES};
 use crate::observations::{no_navigation, ClaimFailure, Observations, Production};
 use crate::refusal::{refused, Refusal};
@@ -168,7 +167,9 @@ pub(super) fn inherit_project_file(table: &mut Table, language: &DeclaredLanguag
 pub(crate) fn project_file(scan: &Table, profile: Profile) -> Result<String, Refused> {
     match scan.get("tsconfig") {
         None => Ok("tsconfig.json".to_owned()),
-        Some(_) if profile != Profile::TypeScript => Err(super::declared::foreign_project_file()),
+        Some(_) if profile != Profile::TypeScript => {
+            Err(crate::config_scope::foreign_project_file())
+        }
         Some(value) => safe_path(value, "scan.tsconfig", false),
     }
 }

@@ -4,7 +4,6 @@
 
 //! Static dispatch for linked language producers.
 mod dart;
-pub(crate) mod declared;
 pub(crate) mod interface;
 // Source inventory needs the extra paths before a producer can read the inventory.
 #[path = "rust/inventory.rs"]

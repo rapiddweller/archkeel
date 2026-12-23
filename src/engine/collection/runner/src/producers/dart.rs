@@ -3,12 +3,11 @@
 // SPDX-License-Identifier: MIT
 
 //! Dart uses a package manifest and binds the live source listing.
-use super::declared::DeclaredLanguage;
 use super::interface::{DetectedProject, DetectionInput, ProjectFiles};
 use super::interface::{Producer, Registration, Scan};
 use super::project_files::{dir_or_dot, join_rel, sanitize_identifier};
 use crate::config::Config;
-use crate::config_scope::DeclaredScan;
+use crate::config_scope::{DeclaredLanguage, DeclaredScan};
 use crate::observations::ClaimFailure;
 use crate::observations::{no_navigation, Observations, Production};
 use crate::refusal::Refusal;
