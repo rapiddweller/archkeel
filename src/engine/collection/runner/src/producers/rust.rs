@@ -67,6 +67,7 @@ impl Producer for Rust {
         manifest: Option<&str>,
         _: &[ScannedFile<'_>],
         resolver: Option<&Resolver>,
+        _: &archkeel_source::ReadScope,
     ) -> Option<EntryPoints> {
         let mut found = EntryPoints::default();
         let scope = scope(manifest);

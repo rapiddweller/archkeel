@@ -88,6 +88,7 @@ dependencies = [
  "archkeel-store",
  "cap",
  "flate2",
+ "rusqlite",
  "schemars",
  "serde",
  "serde_json",

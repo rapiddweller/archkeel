@@ -212,7 +212,7 @@ fn parts(
     build: &Build<'_>,
 ) -> Result<(Head, Records), String> {
     let request = &prepared.request;
-    let mut source_tree = SourceTree::new(&request.source.root);
+    let mut source_tree = SourceTree::scoped(&request.source.root, prepared.scope.clone());
     let selected = survey.coverage.selected_files.clone();
     let (inputs, source_digest) = inputs::inputs(
         &mut source_tree,

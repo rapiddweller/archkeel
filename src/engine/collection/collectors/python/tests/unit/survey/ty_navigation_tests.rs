@@ -386,8 +386,14 @@ fn lane_t_audit_repo() {
     };
 
     CAPTURE.with(|c| c.set(true));
-    let (reply, state) =
-        crate::typed_reply_with_navigation(&request, true, &[], Some("pyproject.toml")).unwrap();
+    let (reply, state) = crate::typed_reply_with_navigation(
+        &request,
+        true,
+        &[],
+        Some("pyproject.toml"),
+        archkeel_source::ReadScope::Whole,
+    )
+    .unwrap();
     CAPTURE.with(|c| c.set(false));
     let ty_raw = CAPTURED.with(|cell| std::mem::take(&mut *cell.borrow_mut()));
     crate::claims::check(&reply.facts).expect("claims check passes");

@@ -37,6 +37,7 @@ impl Producer for Python {
         process_launches: true,
         features: archkeel_python_collector::TEST_FEATURES,
         tests: Some(TestSources::Python),
+        reads_inventory: true,
         ..Registration::EXPLICIT_ROOTS
     };
 
@@ -45,11 +46,12 @@ impl Producer for Python {
         manifest: Option<&str>,
         files: &[ScannedFile<'_>],
         _: Option<&Resolver>,
+        scope: &archkeel_source::ReadScope,
     ) -> Option<EntryPoints> {
         let mut found = EntryPoints::default();
         let manifest = manifest.unwrap_or("pyproject.toml");
         match root.path().to_str() {
-            Some(text) => match archkeel_python_collector::scripts(text, manifest) {
+            Some(text) => match archkeel_python_collector::scripts(text, manifest, scope.clone()) {
                 Ok(scripts) => found
                     .entries
                     .extend(scripts.iter().map(|script| script_entry(script, manifest))),
@@ -170,6 +172,7 @@ impl Producer for Python {
             explorer,
             &inputs.excluded,
             inputs.manifest.as_deref(),
+            inputs.scope,
         )?;
         Ok(Observations::new(
             reply,

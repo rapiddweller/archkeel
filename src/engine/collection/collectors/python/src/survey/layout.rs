@@ -29,6 +29,7 @@ pub(super) const DUPLICATE: &str = "duplicate_module";
 pub(super) const OUTSIDE_LAYOUT: &str = "module_outside_layout";
 pub(super) const FOREIGN: &str = "stub_or_compiled_module";
 pub(super) const UNREADABLE: &str = "unreadable_source";
+const REFUSED_LINK: &str = "the link target is outside the Git inventory or the repository";
 pub(super) const LINKED: &str = "linked_source";
 
 /// The collection gap of one file. Its title is its reason, so the frame names the gap.
@@ -255,6 +256,14 @@ pub(super) fn problems(problems: &BTreeSet<String>) -> Vec<Record<GapFact>> {
                 GapFact::CollectionGap(data),
             )
         })
+        .collect()
+}
+
+/// A gap for each listed link whose target is outside the Git inventory or the root (#3013).
+pub(super) fn refused(paths: &BTreeSet<String>) -> Vec<Record<GapFact>> {
+    paths
+        .iter()
+        .map(|rel| file_gap(rel, &format!("{UNREADABLE}: {REFUSED_LINK}: {rel}")))
         .collect()
 }
 

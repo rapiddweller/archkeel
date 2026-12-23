@@ -18,6 +18,15 @@ use crate::repository;
 
 use crate::git::{self, GitListing};
 
+/// The paths that the evidence key binds: `tracked` and each declared input beside a tracked file.
+/// A collector reads only these paths (#3013).
+pub(crate) fn key_inputs(tracked: &BTreeSet<String>, inputs: &[ExtraInput]) -> BTreeSet<String> {
+    let beside = tracked
+        .iter()
+        .flat_map(|path| inputs.iter().filter_map(|input| input.beside(path)));
+    tracked.iter().cloned().chain(beside).collect()
+}
+
 /// Canonical repository file inventory, live Git state, and source digest.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SourceInventory {
@@ -104,11 +113,10 @@ pub(crate) fn snapshot_digests(
             .spawn_scoped(scope, || git::dirty(root.path()))
             .map_err(|why| refused("dirty", format!("cannot start Git status check: {why}")))?;
         let tracked = with_extra_paths(listing.paths(), identity.config, extra_paths)?;
-        let named: BTreeSet<String> = tracked
-            .iter()
-            .flat_map(|path| extra_inputs.iter().filter_map(|input| input.beside(path)))
+        let extra: Vec<_> = key_inputs(&tracked, extra_inputs)
+            .difference(&tracked)
+            .cloned()
             .collect();
-        let extra: Vec<_> = named.difference(&tracked).cloned().collect();
         let linked = hash::below_links(&root, &extra);
         let all_paths: Vec<_> = tracked
             .iter()

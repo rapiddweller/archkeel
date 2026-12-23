@@ -19,6 +19,8 @@ use crate::{file_sizes, implicit_scope};
 /// The result of one scan: what the core needs to decide the run.
 pub struct Scanned {
     pub(crate) manifest: Option<String>,
+    // The paths that the collector read, for a later read of the same run (`entry_points`).
+    pub(crate) read_scope: archkeel_source::ReadScope,
     /// The profile whose collector made the reply; the core reads its name (`collector`).
     pub(crate) profile: Profile,
     /// The scan roots of the contract.
@@ -75,6 +77,7 @@ impl Scanned {
             self.manifest.as_deref(),
             &files,
             Some(&self.request.resolver),
+            &self.read_scope,
         )
     }
 

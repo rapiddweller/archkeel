@@ -14,6 +14,14 @@ use archkeel_facts::cargo::CargoMetadataState;
 use archkeel_facts::data::entry_points::{EntryBasis, EntryKind, EntryPoints};
 use archkeel_facts::envelope::Profile;
 use archkeel_facts::request::{Resolver, RustSettings};
+use archkeel_source::ReadScope;
+
+/// The read scope of a Python run on the files of `tree`: the files that it wrote.
+fn inventory(files: &[(&str, &str)]) -> ReadScope {
+    ReadScope::Inventory(std::sync::Arc::new(
+        files.iter().map(|(path, _)| (*path).to_owned()).collect(),
+    ))
+}
 
 fn tree(files: &[(&str, &str)]) -> (Scratch, Root) {
     let base = scratch("entry");
@@ -54,19 +62,21 @@ fn read_rust(root: &Root, files: &[ScannedFile<'_>]) -> EntryPoints {
             cargo_metadata: state,
             ..Default::default()
         })),
+        &ReadScope::Whole,
     )
     .unwrap()
 }
 
 #[test]
 fn python_scripts_and_a_main_module_each_carry_their_evidence() {
-    let (_base, root) = tree(&[
+    let files = [
         (
             "pyproject.toml",
             "[project.scripts]\ntool = \"pkg.cli:main\"\n[project.gui-scripts]\nwin = \"pkg.gui:run\"\n",
         ),
         ("pkg/__main__.py", "print('x')\n"),
-    ]);
+    ];
+    let (_base, root) = tree(&files);
     let found = entry_points(
         Profile::Python,
         &root,
@@ -82,6 +92,7 @@ fn python_scripts_and_a_main_module_each_carry_their_evidence() {
             },
         ],
         None,
+        &inventory(&files),
     )
     .unwrap();
     assert_eq!(
@@ -106,15 +117,25 @@ fn python_scripts_and_a_main_module_each_carry_their_evidence() {
 
 #[test]
 fn a_python_project_without_entry_evidence_has_an_empty_proven_read() {
-    let (_base, root) = tree(&[("pkg/a.py", "x = 1\n")]);
-    let found = entry_points(Profile::Python, &root, None, &scanned(&["pkg/a.py"]), None).unwrap();
+    let files = [("pkg/a.py", "x = 1\n")];
+    let (_base, root) = tree(&files);
+    let found = entry_points(
+        Profile::Python,
+        &root,
+        None,
+        &scanned(&["pkg/a.py"]),
+        None,
+        &inventory(&files),
+    )
+    .unwrap();
     assert_eq!(found, EntryPoints::default());
 }
 
 #[test]
 fn an_unreadable_pyproject_is_unread_not_empty() {
-    let (_base, root) = tree(&[("pyproject.toml", "[project\n")]);
-    let found = entry_points(Profile::Python, &root, None, &[], None).unwrap();
+    let files = [("pyproject.toml", "[project\n")];
+    let (_base, root) = tree(&files);
+    let found = entry_points(Profile::Python, &root, None, &[], None, &inventory(&files)).unwrap();
     assert!(found.entries.is_empty());
     assert_eq!(found.unread, ["pyproject.toml: cannot be read"]);
 }
@@ -230,6 +251,7 @@ fn not_provided_cargo_metadata_is_unread_never_empty() {
             cargo_metadata: CargoMetadataState::NotProvided,
             ..Default::default()
         })),
+        &ReadScope::Whole,
     )
     .unwrap();
     assert!(found.entries.is_empty());
@@ -249,6 +271,7 @@ fn nested_package_does_not_inherit_the_repository_command() {
         Some("web/tsconfig.json"),
         &files,
         None,
+        &ReadScope::Whole,
     )
     .unwrap();
     assert_eq!(found.entries.len(), 1);
@@ -275,6 +298,7 @@ fn package_json_declares_bin_and_main() {
         None,
         &scanned(&["src/index.ts", "tools/run.ts"]),
         None,
+        &ReadScope::Whole,
     )
     .unwrap();
     assert_eq!(
@@ -295,7 +319,15 @@ fn package_json_declares_bin_and_main() {
 #[test]
 fn a_package_json_that_cannot_be_read_is_unread() {
     let (_base, root) = tree(&[("package.json", "{\"bin\": 3, \"main\": []}")]);
-    let found = entry_points(Profile::TypeScript, &root, None, &[], None).unwrap();
+    let found = entry_points(
+        Profile::TypeScript,
+        &root,
+        None,
+        &[],
+        None,
+        &ReadScope::Whole,
+    )
+    .unwrap();
     assert!(found.entries.is_empty());
     assert_eq!(found.unread.len(), 2);
 }
@@ -303,7 +335,10 @@ fn a_package_json_that_cannot_be_read_is_unread() {
 #[test]
 fn a_language_without_a_reader_has_no_list() {
     let (_base, root) = tree(&[("pubspec.yaml", "name: x\n")]);
-    assert_eq!(entry_points(Profile::Dart, &root, None, &[], None), None);
+    assert_eq!(
+        entry_points(Profile::Dart, &root, None, &[], None, &ReadScope::Whole),
+        None
+    );
 }
 
 #[test]
@@ -324,6 +359,7 @@ fn a_scoped_package_name_installs_its_last_part_as_the_command() {
         None,
         &scanned(&["x/a.ts"]),
         None,
+        &ReadScope::Whole,
     )
     .unwrap();
     assert_eq!(

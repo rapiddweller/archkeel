@@ -212,7 +212,7 @@
     },
     {
       "component": "native-source",
-      "rationale": "Read the source tree and attach its physical line counts to Python files (AD-1870).",
+      "rationale": "Read the source tree and attach its physical line counts to Python files (AD-1870). Read only the paths of the read scope, and report each refused link as a gap (#3013).",
       "decided_by": "architect",
       "through": ["public.is_cache_tag", "public.join"],
       "uses": [
@@ -233,12 +233,14 @@
             "listing",
             "real",
             "size_gap",
-            "inputs"
+            "inputs",
+            "scoped",
+            "refused"
           ]
         }
       ],
       "constants": ["CACHE_TAG"],
-      "types": ["Entry", "Hidden", "RootCheck"]
+      "types": ["Entry", "Hidden", "ReadScope", "RootCheck"]
     },
     {
       "component": "native-wire",
