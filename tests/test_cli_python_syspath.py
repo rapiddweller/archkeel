@@ -363,7 +363,8 @@ def test_a_resolver_link_outside_the_snapshot_holds_written_rules(
     assert {found[name] for name in ("ASSIGN", "CYCLES", "FORBID")} == {"UNKNOWN"}, found
     assert "coverage gap" in result["frame"]["explained"]["ASSIGN"]
     assert any(
-        gap["reason"] == "unreadable_source: Resolver symlink outside snapshot"
+        gap["reason"]
+        == "unreadable_source: the link target is outside the Git inventory or the repository: out"
         for gap in result["frame"]["collection_gaps"]
     )
 
