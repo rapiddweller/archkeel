@@ -1,6 +1,6 @@
 # AD-4461 Match rule scope to live evidence
 
-**Status.** Proposal for owner review. Amends [AD-4453](ad-4453-return-typed-syntax-replies.md).
+**Status.** Accepted. Owner decision of 2026-12-23. Amends [AD-4453](ad-4453-return-typed-syntax-replies.md).
 The evidence budget in [AD-4454](ad-4454-budget-evidence-collection-by-consumer-and-cost.md) applies.
 
 ## Reason
