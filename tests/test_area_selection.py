@@ -224,7 +224,7 @@ def test_a_source_change_selects_the_areas_that_it_can_reach() -> None:
     for path in (
         "src/archkeel/exchange/native_scan.py",
         "Makefile",
-        ".github/workflows/pr-gate.yml",
+        ".github/workflows/check.yml",
     ):
         assert areas_of_change([path]) == list(AREAS)
 
@@ -308,25 +308,6 @@ def test_tool_changes_run_each_selected_area_job(
     monkeypatch.setattr(select_areas, "changed", lambda base: ["tools/self_check_summary.py"])
     assert select_areas.main(["--job", area, "base"]) == 0
     assert capsys.readouterr().out == "run\n"
-
-
-def test_pr_aggregate_refuses_failed_or_skipped_jobs() -> None:
-    workflow = (ROOT / ".github/workflows/pr-gate.yml").read_text()
-    script = workflow.split("      - name: Require every check\n", 1)[1].split(
-        "        run: |\n", 1
-    )[1]
-    for results, expected in (
-        ("success success", 0),
-        ("success failure", 1),
-        ("success skipped", 1),
-    ):
-        done = subprocess.run(
-            ["bash", "-c", script],
-            env={**os.environ, "RESULTS": results},
-            capture_output=True,
-            check=False,
-        )
-        assert done.returncode == expected
 
 
 def test_a_test_session_under_make_never_builds_the_shared_core(

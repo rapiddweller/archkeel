@@ -1,12 +1,9 @@
-# AD-341, AD-674, AD-732, AD-754, AD-2240, AD-4402, AD-4420, AD-4440: selective PR check and full Merge Queue gate.
+# AD-341, AD-674, AD-732, AD-754, AD-2240, AD-4402, AD-4420, AD-4440: the one PR pipeline: a selective PR check (#3024).
 name: Check
 
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-  merge_group:
-    branches: [main]
-    types: [checks_requested]
   workflow_dispatch:
     inputs:
       base:
@@ -20,7 +17,7 @@ permissions:
 env:
   ARCHKEEL_CORE_PROFILE: gate
 
-# Isolate PR runs by PR number and merge queue entries by their unique merge_group github.ref.
+# Isolate PR runs by PR number and dispatch runs by their ref.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
@@ -67,9 +64,7 @@ jobs:
           set -euo pipefail
           base="${PR_BASE:-${INPUT_BASE:-}}"
           draft="${PR_DRAFT:-false}"
-          if [ "$EVENT" != "merge_group" ]; then
-            python3 tools/fetch_history.py "$base"
-          fi
+          python3 tools/fetch_history.py "$base"
           plan_json="$(python3 -m tools.select_areas --plan "$base" --event "$EVENT" --draft "$draft")"
           echo "$plan_json"
           PLAN_JSON="$plan_json" python3 - <<'PY'

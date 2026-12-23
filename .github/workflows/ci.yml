@@ -25,7 +25,8 @@ jobs:
   build-core:
     name: Build core
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # #3024: about 1.5 times the longest of the last 10 successful runs (18.7 min).
+    timeout-minutes: 30
     outputs:
       native_tree: ${{ steps.native.outputs.hash }}
       core_artifact: prebuilt-core-gate
@@ -65,9 +66,9 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             src/engine/target
-          key: rust-gate-main-${{ runner.os }}-${{ hashFiles('src/engine/Cargo.lock', 'src/engine/rust-toolchain.toml') }}-${{ github.sha }}
+          key: rust-deps-v1-${{ runner.os }}-${{ hashFiles('src/engine/Cargo.lock', 'src/engine/rust-toolchain.toml') }}-${{ github.sha }}
           restore-keys: |
-            rust-gate-main-${{ runner.os }}-${{ hashFiles('src/engine/Cargo.lock', 'src/engine/rust-toolchain.toml') }}-
+            rust-deps-v1-${{ runner.os }}-${{ hashFiles('src/engine/Cargo.lock', 'src/engine/rust-toolchain.toml') }}-
 
       # AD-732: the core is built in its own step and saved only after it succeeded.
       - name: Build the core
@@ -103,7 +104,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             src/engine/target
-          key: rust-gate-main-${{ runner.os }}-${{ hashFiles('src/engine/Cargo.lock', 'src/engine/rust-toolchain.toml') }}-${{ github.sha }}
+          key: rust-deps-v1-${{ runner.os }}-${{ hashFiles('src/engine/Cargo.lock', 'src/engine/rust-toolchain.toml') }}-${{ github.sha }}
 
       # AD-674: a PR gate whose src/engine/ tree is the same downloads this core and builds nothing.
       - name: Save the core for this native tree
@@ -240,15 +241,19 @@ jobs:
         if: failure()
         run: "printf 'FAIL: ci lint\\nReproduce: make ci-pr-static && make self-check\\n'"
 
-  area-checks:
+  # #3024: the same job definitions as the PR gate (check.yml), with every area.
+  tests:
     needs: [build-core]
-    uses: ./.github/workflows/area-checks.yml
+    uses: ./.github/workflows/_tests.yml
     with:
+      has_core: true
       native_tree: ${{ needs.build-core.outputs.native_tree }}
-      core_artifact: ${{ needs.build-core.outputs.core_artifact }}
+      run_areas: true
+      run_rust_checks: true
+      run_rust_compiler_tests: true
 
   # AD-317, AD-436, B3: build, install and run manylinux x86_64 and macOS arm64 on main merges.
-  # Nightly Full verification and release.yml build all five non-Windows wheels (#2911, #2923).
+  # The nightly Release run builds all five non-Windows wheels (#2911, #2923).
   native-wheels:
     uses: ./.github/workflows/_wheels.yml
     with:
@@ -256,7 +261,7 @@ jobs:
 
   check:
     name: All checks passed
-    needs: [build-core, lint, area-checks, native-wheels]
+    needs: [build-core, lint, tests, native-wheels]
     # AD-4440: the aggregate also runs when a job fails (a skipped aggregate would count as passed),
     # but not in a cancelled run: a condition that ignores the cancel kept CI #3077 open for a runner.
     if: ${{ !cancelled() }}

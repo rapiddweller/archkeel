@@ -52,9 +52,9 @@ RUNS = [
     _run(2, "CI", "11:00:00", "11:10:00"),
     _run(3, "CI", "12:00:00", "12:00:05"),
     _run(4, "CI", "12:00:00", "12:40:00", attempt=2),
-    _run(5, "Full verification", "02:17:00", "02:47:00", branch="main", conclusion="failure"),
-    _run(6, "Full verification", "05:17:00", "05:47:00", branch="main"),
-    _run(7, "Full verification", "13:00:00", "13:20:00"),
+    _run(5, "Release", "02:17:00", "02:47:00", branch="main", conclusion="failure"),
+    _run(6, "Release", "05:17:00", "05:47:00", branch="main"),
+    _run(7, "Release", "13:00:00", "13:20:00"),
 ]
 NOW = datetime(2026, 11, 10, 20, tzinfo=UTC)
 
@@ -69,7 +69,7 @@ def test_the_line_uses_the_slowest_starting_job_and_drops_skipped_work() -> None
 
 
 def test_an_open_red_run_counts_to_now_and_a_day_without_runs_gives_n_a() -> None:
-    open_red = [_run(5, "Full verification", "18:00:00", "18:30:00", "main", conclusion="failure")]
+    open_red = [_run(5, "Release", "18:00:00", "18:30:00", "main", conclusion="failure")]
     assert "red main 2.0 h" in daily_line(open_red, lambda run_id: [], DAY, NOW)
     assert daily_line([], lambda run_id: [], DAY, NOW) == (
         "2026-11-10: CI wall n/a (median of 0), CI queue median n/a, p90 n/a, max n/a, "
@@ -81,7 +81,7 @@ def test_a_red_that_began_the_day_before_carries_into_the_day() -> None:
     """AD-736: the red of the night before counts from midnight, not only the runs of `day`."""
     yesterday = [
         {
-            **_run(8, "Full verification", "22:00:00", "22:30:00", "main", conclusion="failure"),
+            **_run(8, "Release", "22:00:00", "22:30:00", "main", conclusion="failure"),
             "createdAt": "2026-11-09T22:00:00Z",
             "updatedAt": "2026-11-09T22:30:00Z",
         }
@@ -91,9 +91,7 @@ def test_a_red_that_began_the_day_before_carries_into_the_day() -> None:
 
 
 def test_a_timed_out_full_run_is_red_and_a_cancelled_one_is_not() -> None:
-    timed = [_run(9, "Full verification", "10:00:00", "10:40:00", "main", conclusion="timed_out")]
+    timed = [_run(9, "Release", "10:00:00", "10:40:00", "main", conclusion="timed_out")]
     assert daily_line(timed, lambda run_id: [], DAY, NOW).endswith("red main 10.0 h")
-    cancelled = [
-        _run(9, "Full verification", "10:00:00", "10:40:00", "main", conclusion="cancelled")
-    ]
+    cancelled = [_run(9, "Release", "10:00:00", "10:40:00", "main", conclusion="cancelled")]
     assert daily_line(cancelled, lambda run_id: [], DAY, NOW).endswith("red main 0.0 h")

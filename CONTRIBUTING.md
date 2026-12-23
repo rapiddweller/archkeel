@@ -109,14 +109,14 @@ The test checks the result and its evidence. It does not require the CE contract
 Without `ARCHKEEL_DATAMIMIC_CE_ROOT`, pytest skips the test.
 No new recordings replace the other Dart project tests.
 
-The scheduled **Full verification** workflow runs `make ci-core-check SKIP_TESTS=1`, which
+The nightly **Release** run and a dispatch of **Full verification** run the Full jobs. They run `make ci-core-check SKIP_TESTS=1`, which
 includes the UML TypeScript compiler check. It also runs `make self-check`. It runs the whole suite in area jobs on Linux/Python 3.11, and the shell tests
-and the package check on Linux/Python 3.12. Manual dispatch uses the same checks.
+and the package check on Linux/Python 3.12.
 Full and Release call the same reusable jobs (`_tests.yml`, `_wheels.yml`) with the same time
 limits (#3024). A release tag runs them before package build and publication. Use `make ci BASE=origin/main` locally for the complete gate.
 Jobs run on pinned images (`ubuntu-24.04`, `ubuntu-24.04-arm`, `windows-2025`, `macos-15`,
 `macos-15-intel`). The Linux wheel jobs use manylinux and musllinux images pinned by digest. A move
-to a new image is a deliberate change. The PR needs the local gate; CI and Full on `main` check the image after the merge.
+to a new image is a deliberate change. The PR needs the local gate; CI and the nightly Release run on `main` check the image after the merge.
 
 Use existing Make targets or dispatch Full verification for diagnostics; do not add temporary
 workflows. A new workflow file needs the approval of the owner in its PR text (AD-1251).
@@ -128,31 +128,31 @@ Each aggregate uses `${{ !cancelled() }}`. It must report failed checks and stop
 | Workflow and job | Runs on | Command to reproduce |
 |---|---|---|
 | CI: Lint, types and architecture | push to `main` or by dispatch | `make ci-pr-static`, then `make self-check` |
-| PR gate: PR gate | pull request or dispatch | `make pr-gate PR_BASE=<base-sha>` |
-| PR gate: wheel-e2e / Native wheel: manylinux x86_64 | same as above | `make native-wheel NATIVE_TAG=py3-none-manylinux_2_17_x86_64` in the pinned image, then the acceptance with `ARCHKEEL_E2E_WHEEL` ([AD-4420](docs/architecture/decisions/ad-4420-the-pr-gate-runs-the-installed-wheel-acceptance-on-linux.md)) |
-| CI: Tests: `<area>` | push to `main` or by dispatch | `make fast-test AREA="<area>"` |
-| CI: Native: Rust checks and dependency policy | push to `main` or by dispatch | `make native-check` |
-| CI: Native wheel: `<target>` (six targets) | push to `main` or by dispatch | `make native-wheel NATIVE_TAG=<tag>` on the target |
+| Check: PR gate | pull request or dispatch | `make pr-gate PR_BASE=<base-sha>` |
+| Check: wheels / Native wheel: manylinux x86_64 | same as above, when the plan selects it | `make native-wheel NATIVE_TAG=py3-none-manylinux_2_17_x86_64` in the pinned image, then the acceptance with `ARCHKEEL_E2E_WHEEL` ([AD-4420](docs/architecture/decisions/ad-4420-the-pr-gate-runs-the-installed-wheel-acceptance-on-linux.md)) |
+| CI: tests / Tests: `<area>` | push to `main` or by dispatch | `make fast-test AREA="<area>"` |
+| CI: tests / Native: Rust checks and dependency policy | push to `main` or by dispatch | `make native-check` |
+| CI: native-wheels / Native wheel: `<target>` (manylinux x86_64, macOS arm64) | push to `main` or by dispatch | `make native-wheel NATIVE_TAG=<tag>` on the target |
 | Publish main build: Validate and publish | a successful CI push run of `main` (`workflow_run`), or dispatch on `main` with `run_id` | `python3 tools/publish_main_build.py` with `BUILD_SHA` and `BUILD_RUN_ID` of that run ([AD-4440](docs/architecture/decisions/ad-4440-a-newer-run-cancels-the-whole-older-run.md)) |
 | CI: All checks passed | push to `main` or by dispatch | none: it needs every CI job and reports the time of each job ([AD-341](docs/architecture/decisions/ad-341-ci-has-a-time-budget-and-a-test-runs-on-any-free-worker.md)) |
-| Full: verify / Base checks | nightly, dispatch | `make ci-core-check self-check SKIP_TESTS=1` |
+| Full: verify / Base checks | dispatch (Release runs the same jobs nightly) | `make ci-core-check self-check SKIP_TESTS=1` |
 | Full: verify / Tests: `<area>` | same as above | `make full-test AREA="<area>"` |
 | Full: verify / Linux: shell and package on Python 3.12 | same as above | `make shell-compat`, then `make sdist smoke` |
 | Full: wheels / Native wheel: `<target>` (five targets) | same as above | `make native-wheel NATIVE_TAG=<tag>` on the target |
 | Full: All Full checks passed | same as above | none: it needs every Full job; a job without a step had no runner, not a failed check |
-| Release: Full, build and draft | each version tag | `make sdist plugin-release VERSION=<version>`, then `python3 -m tools.publish_release draft` |
+| Release: Full, build and draft | nightly (Full only), each version tag | `make sdist plugin-release VERSION=<version>`, then `python3 -m tools.publish_release draft` |
 | Release: publish | the owner publishes the draft release | `python3 -m tools.publish_release fetch`, then `uv publish` of `dist/` |
 
 To run the hosted PR gate, fetch the base branch and supply its full commit SHA. For a PR into `main`:
 
 ```bash
 git fetch origin main
-gh workflow run pr-gate.yml --ref <pr-branch> -f base="$(git rev-parse origin/main)"
+gh workflow run check.yml --ref <pr-branch> -f base="$(git rev-parse origin/main)"
 ```
 
 The dispatch checks the selected branch. Use a branch that contains the intended merge result when
 you need to check that result. Full dispatch runs all areas.
-On a pull request, the PR gate calls the area workflow once.
+On a pull request, the PR gate calls `_tests.yml` with the areas that its plan selects.
 
 The final 5.0.0 release also checks the complete system frame with its candidate wheel
 ([AD-991](docs/architecture/decisions/ad-991-final-5-0-requires-the-complete-system-frame.md)).

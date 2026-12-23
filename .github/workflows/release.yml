@@ -38,7 +38,6 @@ jobs:
       full_suite: true
       run_base: true
       run_areas: true
-      areas: '["core scans","CLI and core","native impl oracle","native collector evidence","native collectors","collectors","reports","self-check and CI"]'
       fetch_sources: true
       run_rust_checks: true
       run_rust_compiler_tests: true

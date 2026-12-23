@@ -1,10 +1,8 @@
 name: Full verification
 
-# Full runs nightly on main and by dispatch (AD-348). No PR runs it.
+# Full runs only by dispatch (AD-348). Release runs the same jobs nightly (#3024). No PR runs it.
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "17 2 * * *"
 
 permissions:
   contents: read
@@ -24,11 +22,10 @@ jobs:
       full_suite: true
       run_base: true
       run_areas: true
-      areas: '["core scans","CLI and core","native impl oracle","native collector evidence","native collectors","collectors","reports","self-check and CI"]'
       fetch_sources: true
       run_shell_compat: true
 
-  # #2923: macos-15-intel is non-blocking on scheduled and manual Full runs until 5.0 is stable
+  # #2923: macos-15-intel is non-blocking on manual Full runs until 5.0 is stable
   # (candidate fix: cross-compile on arm64). Release tag pushes stay strict.
   wheels:
     uses: ./.github/workflows/_wheels.yml

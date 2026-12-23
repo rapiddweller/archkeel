@@ -81,9 +81,7 @@ def test_every_concurrency_group_follows_the_standard() -> None:
                 "validate": None,
                 "publish": ("main-build-publish-${{ github.ref }}", "false"),
             }
-        elif re.search(
-            r"^  (push|pull_request|merge_group|workflow_dispatch|schedule):", head, re.MULTILINE
-        ):
+        elif re.search(r"^  (push|pull_request|workflow_dispatch|schedule):", head, re.MULTILINE):
             assert top is not None, path.name
             assert all(v is None for j, v in own.items() if not j.startswith("publish")), path.name
             group, cancel = top
@@ -134,26 +132,22 @@ def test_main_build_uses_only_the_validated_push_run() -> None:
 
 
 def test_pr_and_manual_runs_keep_their_base_commit() -> None:
-    gate = (ROOT / ".github/workflows/pr-gate.yml").read_text()
-    areas = (ROOT / ".github/workflows/area-checks.yml").read_text()
-    assert gate.count("github.event.pull_request.base.sha || inputs.base") == 4
-    assert "required: true" in gate.split("\npermissions:", 1)[0]
-    # The job `native-compiler` (AD-3421) reads the base in four places, as the job `native`
-    # does: 12 + 4.
-    assert areas.count("inputs.base || github.event.pull_request.base.sha") == 16
-    assert (
-        "types: [opened, synchronize, reopened, ready_for_review]"
-        in gate.split("\npermissions:", 1)[0]
-    )
-    assert "uses: ./.github/workflows/area-checks.yml" in gate
-    assert "base: ${{ github.event.pull_request.base.sha || inputs.base }}" in gate
+    head = (ROOT / ".github/workflows/check.yml").read_text().split("\npermissions:", 1)[0]
+    assert "required: true" in head
+    assert "types: [opened, synchronize, reopened, ready_for_review]" in head
+    for forbidden in ("labeled", "unlabeled", "edited", "converted_to_draft"):
+        assert forbidden not in head
+    plan = _jobs("check.yml")["plan"]
+    assert "PR_BASE: ${{ github.event.pull_request.base.sha }}" in plan
+    assert "INPUT_BASE: ${{ inputs.base }}" in plan
+    assert 'python3 -m tools.select_areas --plan "$base"' in plan
 
 
 def test_native_wheels_omits_windows_while_2911_is_open() -> None:
     wheels = (ROOT / ".github/workflows/_wheels.yml").read_text()
     assert "native-wheel-windows" not in wheels
     assert "allow_windows_failure" not in wheels
-    pr_gate = (ROOT / ".github/workflows/pr-gate.yml").read_text()
+    pr_gate = (ROOT / ".github/workflows/check.yml").read_text()
     assert "windows-native" not in pr_gate
     full = (ROOT / ".github/workflows/full-verification.yml").read_text()
     assert "windows-cache" not in full
@@ -177,8 +171,7 @@ def test_native_wheels_allows_macos_x86_64_failure_only_on_non_release_callers()
     )
     release = (ROOT / ".github/workflows/release.yml").read_text()
     assert expr in release and "default: false" in release
-    for caller in ("check.yml", "main.yml"):
-        assert "allow_macos_x86_64_failure" not in (ROOT / ".github/workflows" / caller).read_text()
+    assert "allow_macos_x86_64_failure" not in (ROOT / ".github/workflows/check.yml").read_text()
 
     # In workflow_call, github.event_name is inherited from the caller (push/release).
     def _allow(event: str, allow_input: bool = False) -> bool:
@@ -311,15 +304,21 @@ def _collected(
 def test_every_test_file_belongs_to_one_area_and_ci_runs_every_area() -> None:
     files = sorted(path.name for path in (ROOT / "tests").rglob("test_*.py"))
     assert [name for name in files if area_of(name) is None] == []
-    text = (ROOT / ".github/workflows/area-checks.yml").read_text()
-    listed = re.search(r"\n        area:\n((?:          - .+\n)+)", text)
-    assert listed is not None
-    assert [line.split("- ", 1)[1].strip('"') for line in listed[1].splitlines()] == list(AREAS)
-    for workflow in ("full-verification.yml", "release.yml"):
-        text = (ROOT / ".github/workflows" / workflow).read_text()
-        areas = re.search(r"\n      areas: '(.+)'\n", text)
-        assert areas is not None, workflow
-        assert json.loads(areas[1]) == list(AREAS), workflow
+    # The default of `_tests.yml` is the one list; CI, Full and Release use it.
+    text = (ROOT / ".github/workflows/_tests.yml").read_text()
+    areas = re.search(r"\n      areas: \{ type: string, default: '(.+)' \}\n", text)
+    assert areas is not None
+    assert json.loads(areas[1]) == list(AREAS)
+    for workflow, job in (
+        ("ci.yml", "tests"),
+        ("full-verification.yml", "verify"),
+        ("release.yml", "verify"),
+    ):
+        body = _jobs(workflow)[job]
+        assert "uses: ./.github/workflows/_tests.yml" in body and "run_areas: true" in body, (
+            workflow
+        )
+        assert "areas:" not in body.replace("run_areas:", ""), workflow
 
 
 def test_an_area_selects_only_its_files_and_fails_closed_when_empty() -> None:
@@ -431,5 +430,5 @@ def test_native_wheels_timeouts_and_caches_cover_every_platform() -> None:
         "sudo chown -R" in linux
         and "if: matrix.artifact == 'manylinux-x86_64'\n        run: sudo chown" not in linux
     )
-    areas = _jobs("area-checks.yml")["tests"]
+    areas = _jobs("_tests.yml")["areas"]
     assert "matrix.area == 'reports'" in areas and "make studio-ui-check" in areas

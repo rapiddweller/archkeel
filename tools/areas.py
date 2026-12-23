@@ -205,9 +205,9 @@ TOUCHES: tuple[tuple[str, tuple[str, ...] | str], ...] = (
     ("tools/select_areas.py", ALL),
     ("tools/rustc-facts/*", ALL),
     ("tools/*", ("self-check and CI", "reports")),
-    (".github/workflows/area-checks.yml", ALL),
+    (".github/workflows/_tests.yml", ALL),
     (".github/workflows/ci.yml", ALL),
-    (".github/workflows/pr-gate.yml", ALL),
+    (".github/workflows/check.yml", ALL),
     ("tests/*_support.py", ALL),
     ("tests/*_plants.py", ALL),
     ("tests/*", ("self-check and CI",)),
@@ -347,9 +347,9 @@ GATE_FILES = frozenset(
         "tests/areas.py",
         "tools/areas.py",
         "tools/select_areas.py",
-        ".github/workflows/area-checks.yml",
+        ".github/workflows/_tests.yml",
+        ".github/workflows/check.yml",
         ".github/workflows/ci.yml",
-        ".github/workflows/pr-gate.yml",
     }
 )
 
@@ -369,7 +369,7 @@ FETCH_FILES = frozenset(
         "tools/fixture_source.py",
         "tools/fixture_tree.py",
         "tests/test_cli_fixture_matrix.py",
-        ".github/workflows/area-checks.yml",
+        ".github/workflows/_tests.yml",
     }
 )
 
@@ -388,7 +388,7 @@ def parallel_areas(paths: list[str]) -> list[str]:
 NATIVE = "native"
 SHELL_AREAS = (*CLI_AREAS, "self-check and CI")
 STUDIO_AREAS = ("CLI and core", "reports")
-PLAN_EVENTS = frozenset({"pull_request", "merge_group", "workflow_dispatch"})
+PLAN_EVENTS = frozenset({"pull_request", "workflow_dispatch"})
 
 
 @dataclass(frozen=True)

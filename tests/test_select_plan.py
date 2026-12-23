@@ -187,25 +187,6 @@ PLAN_CASES: tuple[tuple[str, list[str], str, bool, dict[str, Any]], ...] = (
         ),
     ),
     (
-        "merge-group-runs-everything",
-        ["docs/roadmap.md"],
-        "merge_group",
-        False,
-        _expect(
-            need_core=True,
-            run_base=True,
-            run_lint=True,
-            run_studio_check=True,
-            run_areas=True,
-            areas=ALL_AREAS,
-            run_rust_checks=True,
-            run_rust_compiler_tests=True,
-            run_workflow_lint=True,
-            run_wheel_e2e=True,
-            fetch_sources=True,
-        ),
-    ),
-    (
         "unmapped-path-fails-closed",
         ["unknown_dir/mystery.bin"],
         "pull_request",
@@ -251,18 +232,11 @@ def test_cli_plan_prints_one_flat_json_object_and_validates_flags(
     assert set(parsed) == set(BASE_PLAN)
     assert parsed["run_workflow_lint"] is True and parsed["run_base"] is True
 
-    # merge_group needs no base diff.
-    def _no_diff(base: str) -> list[str]:
-        raise AssertionError(base)
-
-    monkeypatch.setattr(select_areas, "changed", _no_diff)
-    assert select_areas.main(["--plan", "", "--event", "merge_group", "--draft", "false"]) == 0
-    merge_plan = json.loads(capsys.readouterr().out)
-    assert merge_plan["run_wheel_e2e"] is True and merge_plan["areas"] == ALL_AREAS
-
     for bad_args in (
         ["--plan", "base"],
         ["--plan", "base", "--event", "push", "--draft", "false"],
+        # #3033: no merge queue, so the plan refuses the merge_group event.
+        ["--plan", "base", "--event", "merge_group", "--draft", "false"],
         ["--plan", "base", "--event", "pull_request", "--draft", "maybe"],
         ["--plan", "", "--event", "pull_request", "--draft", "false"],
     ):
