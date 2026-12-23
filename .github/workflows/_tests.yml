@@ -12,7 +12,8 @@ on:
       run_lint: { type: boolean, default: false }
       run_studio_check: { type: boolean, default: false }
       run_areas: { type: boolean, default: false }
-      areas: { type: string, default: '["self-check and CI"]' }
+      # One entry for each area in tools/areas.py. check.yml passes the areas that its plan selects.
+      areas: { type: string, default: '["core scans","CLI and core","native impl oracle","native collector evidence","native collectors","collectors","reports","self-check and CI"]' }
       run_changed_tests: { type: boolean, default: false }
       test_files: { type: string, default: "[]" }
       fetch_sources: { type: boolean, default: false }

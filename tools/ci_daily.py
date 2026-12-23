@@ -7,7 +7,8 @@ The line has the median CI wall time; the median, p90 and maximum CI queue wait 
 slowest-starting job that ran: its start minus the run creation); the median Full wall time on
 `main`; the number of Full runs; the re-runs; and the hours that `main` was red (from the first
 failed Full run to the next green one). A re-run (attempt above 1) and a run with only skipped jobs
-are not in the CI wall and queue. The data comes from
+are not in the CI wall and queue. A Full run is a run of the nightly Release workflow: it runs
+the Full jobs (#3024). The data comes from
 `gh run list` and `gh run view --json jobs`; `daily_line` takes both as values, so a test needs no
 network.
 """
@@ -25,6 +26,7 @@ Job = Mapping[str, str]
 RUN_FIELDS = "databaseId,workflowName,headBranch,createdAt,updatedAt,attempt,conclusion"
 HOUR = 3600
 RED = {"failure", "timed_out"}
+FULL_WORKFLOW = "Release"
 
 
 def _time(value: object) -> datetime:
@@ -97,12 +99,10 @@ def daily_line(
         if jobs:
             ci.append(run)
             queues.append(_queue(run, jobs))
-    full = [run for run in today if run["workflowName"] == "Full verification"]
+    full = [run for run in today if run["workflowName"] == FULL_WORKFLOW]
     full_main = [run for run in full if run["headBranch"] == "main"]
     full_main_ever = [
-        run
-        for run in runs
-        if run["workflowName"] == "Full verification" and run["headBranch"] == "main"
+        run for run in runs if run["workflowName"] == FULL_WORKFLOW and run["headBranch"] == "main"
     ]
     return (
         f"{day}: CI wall {_stat(_walls(ci), 'median')} (median of {len(ci)}), "

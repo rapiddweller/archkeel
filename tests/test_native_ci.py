@@ -236,10 +236,8 @@ def test_wheels_matrix_selection(
 def test_native_wheels_callers_select_expected_platforms() -> None:
     assert not (WORKFLOWS / "native-wheels.yml").exists()
     callers = {
-        ("pr-gate.yml", "wheel-e2e"): "pr",
         ("check.yml", "wheels"): "pr",
         ("ci.yml", "native-wheels"): "main",
-        ("main.yml", "wheels"): "main",
         ("full-verification.yml", "wheels"): "all",
         ("release.yml", "wheels"): "all",
     }

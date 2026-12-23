@@ -6,16 +6,21 @@ Reuse one verified frame for identical inputs. Coordinate Cargo builds and reuse
 
 A job has no condition that
 can skip it; only an aggregate job uses `if: ${{ !cancelled() }}`. No workflow uses `always()`: it keeps a cancelled run alive
-(AD-4440). The exceptions are the main build publisher of `main-build.yml` (AD-824, AD-1223, AD-4401, AD-4440), Full's scheduled Windows cache job (AD-1390), the two events of `release.yml`:
+(AD-4440). The exceptions are the main build publisher of `main-build.yml` (AD-824, AD-1223, AD-4401, AD-4440), the two events of `release.yml`:
 a tag push drafts, a published release uploads (AD-4401), and the platform selection of `_wheels.yml`:
 with `scope: pr` (the PR gate) the macOS job skips and the Linux job builds and accepts only the
 manylinux x86_64 wheel (AD-4420); with `scope: main` (main merges, B3) only manylinux x86_64 and
-macOS arm64 run; nightly and release runs use `scope: all` for all five non-Windows wheels (#2911), and the draft fast-check selection (C3): on a draft PR, `area-checks.yml` skips `tests` and `native-compiler` when `draft_fast_only` is true, `pr-gate.yml` skips `wheel-e2e` and `pr-gate`, and `draft-checks` reports green when `build-core`, `base`, and `area-checks` pass and red only on a real failure, cancel, or skip. Do not add temporary or diagnostic workflows;
+macOS arm64 run; nightly and release runs use `scope: all` for all five non-Windows wheels (#2911), and the plan of `check.yml` (the one PR pipeline, #3024): the job `plan` selects the jobs from
+`tools/areas.py` `PLAN_RULES`, and a job that the plan does not select skips. The aggregate `PR gate`
+fails when a selected job does not succeed or a job that the plan did not select runs. On a draft PR
+(C3), `Draft checks` replaces `PR gate` and checks only the planned fast checks. Do not add temporary or diagnostic workflows;
 use existing Make targets or dispatch Full verification. A new workflow file needs the owner's
 approval in its PR text: no test lists the workflow files (AD-1251).
 
 Run hosted checks for a PR with the existing workflows.
-No label or edit trigger may start `pr-gate.yml`: a skipped run replaces the required `PR gate` check (AD-1061). `ready_for_review` starts `pr-gate.yml` to run the full gate after a draft PR ran only fast checks.
+No label or edit trigger may start `check.yml`: a skipped run replaces the required `PR gate` check (AD-1061). `ready_for_review` starts `check.yml` to run the full gate after a draft PR ran only fast checks.
+One pipeline runs on each push to `main`: `ci.yml`. `main-build.yml` publishes its wheels after a successful run.
+Release is the nightly run. Full verification runs only by dispatch (#3024).
 
 Every PR text follows [pull_request_template.md](pull_request_template.md). It is the merge baseline: the first section is "## Explained simply".
 

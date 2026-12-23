@@ -21,7 +21,7 @@ from __future__ import annotations
 import subprocess
 import sys
 
-# 20 commits hold the 8 first-parent ancestors that the base-result reuse reads (`pr-gate.yml`).
+# 20 commits hold the 8 first-parent ancestors that the base-result reuse of the PR gate reads.
 DEPTHS: tuple[int | None, ...] = (20, 100, 500, None)
 MAIN = "+refs/heads/main:refs/remotes/origin/main"
 
