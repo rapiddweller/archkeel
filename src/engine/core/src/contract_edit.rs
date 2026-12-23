@@ -196,7 +196,7 @@ pub(crate) fn edit(
     expected: &str,
     request: &serde_json::Value,
 ) -> EditResult {
-    let store = match ContractFiles::directory(identity, budget) {
+    let store = match ContractFiles::directory(identity, budget, None) {
         Ok(directories) => RepositoryReader(directories),
         Err(error) => return refused(Cause::Store, error.to_string(), None),
     };

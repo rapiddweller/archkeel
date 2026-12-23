@@ -197,7 +197,8 @@ fn publish_verification(
         .verification
         .take()
         .ok_or_else(|| (2, "verification needs a contract tree".to_owned()))?;
-    let evaluated = run_verification_evaluated(*auth, request, &scan_id, Some(clock))
+    let listing = &pre.inventory.listing;
+    let evaluated = run_verification_evaluated(*auth, request, &scan_id, listing, Some(clock))
         .map_err(|e| (2, e.to_string()))?;
     let (_, engine_frame, _, phases) = evaluated
         .into_ruling_and_frame(Some(clock), true)
@@ -301,8 +302,8 @@ fn publish_discovery(
     timing.record(StorePhase::IdentityAndProbeMiss);
 
     let scan_id = scan_identity(request, &pre.response);
-    let answered =
-        run_discovery_answered(request, &scan_id, Some(clock)).map_err(|e| (2, e.to_string()))?;
+    let answered = run_discovery_answered(request, &scan_id, &pre.inventory.listing, Some(clock))
+        .map_err(|e| (2, e.to_string()))?;
     let frame_map = match answered.frame {
         Frame::Document(m) => m,
         Frame::Discovery(d) => match serde_json::to_value(d).map_err(|e| (2, e.to_string()))? {
@@ -379,7 +380,10 @@ fn publish_target(
         dirty: request.dirty,
     };
     let canonical_root = if request.discover_root {
-        archkeel_runner::snapshot_digests(&identity, &[])
+        archkeel_runner::ContractFiles::directory(&identity, MAX_BYTES, None)
+            .and_then(|directories| {
+                archkeel_runner::snapshot_digests(&identity, directories.listing()?, &[])
+            })
             .map_err(|e| (2, e.to_string()))?
             .canonical_root
     } else {

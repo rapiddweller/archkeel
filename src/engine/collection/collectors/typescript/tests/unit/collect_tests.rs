@@ -265,7 +265,7 @@ fn the_index_does_not_observe_ignored_code_or_script_hosts() {
         &mut source_tree,
         &request(&tree, false),
         &["src".to_owned()],
-        Some("src/visible.ts\0"),
+        Some(&["src/visible.ts".to_owned()].into()),
     );
     assert!(paths.pages.is_empty());
     assert_eq!(

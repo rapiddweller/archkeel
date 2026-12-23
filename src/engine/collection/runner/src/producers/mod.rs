@@ -163,7 +163,7 @@ pub(crate) fn built(features: &[&str]) -> Result<(), Refusal> {
 pub(crate) struct Plan {
     pub(crate) manifest: Option<String>,
     excluded: Vec<String>,
-    listing: Option<String>,
+    listing: Option<crate::git::GitListing>,
     compiler: Option<rust::Planning>,
     java_part: Option<Box<Reply>>,
 }
@@ -200,7 +200,7 @@ impl Plan {
         Ok(())
     }
 
-    pub(crate) fn keep_listing(&mut self, listing: String) {
+    pub(crate) fn keep_listing(&mut self, listing: crate::git::GitListing) {
         self.listing = Some(listing)
     }
     pub(crate) fn code_index(

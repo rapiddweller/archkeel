@@ -208,13 +208,13 @@ pub(super) fn run(
     request: &TypeScriptRequest,
     scope: Scope,
     mode: Mode,
-    inventory: Option<&str>,
+    inventory: Option<&BTreeSet<String>>,
 ) -> std::result::Result<Output, CollectorFailure> {
     let request = Request {
         root: request.source.root.clone(),
         config: request.resolver.tsconfig.clone(),
         scope,
-        inventory: inventory.map(|paths| paths.split_terminator('\0').map(str::to_owned).collect()),
+        inventory: inventory.cloned(),
         mode,
     };
     compile(request)

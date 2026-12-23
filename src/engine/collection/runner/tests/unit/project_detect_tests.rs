@@ -142,7 +142,7 @@ fn declared_and_explicit_scans_have_the_same_policy() {
     std::fs::write(root.join(".archkeel.json"), "{}").unwrap();
     crate::tests::commit(&root);
     let id = crate::tests::identity(root.to_str().unwrap());
-    let dirs = ContractFiles::directory(&id, 1 << 26).unwrap();
+    let dirs = ContractFiles::directory(&id, 1 << 26, None).unwrap();
     let repo =
         ContractFiles::prepare_repository(&dirs, &id, (".archkeel.json".into(), vec![])).unwrap();
     let roots = ["src".to_owned()];

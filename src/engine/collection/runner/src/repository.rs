@@ -9,6 +9,7 @@
 //! out of the root give no bytes. The root comes from the caller; nothing here reads an
 //! environment variable, `PATH` or a directory beside the binary.
 
+use crate::git::GitListing;
 use crate::identity::Identity;
 use crate::refusal::{refused, Refusal};
 #[cfg(test)]
@@ -21,7 +22,7 @@ use archkeel_source::paths::{is_cache_tag, CACHE_SIGNATURE, CACHE_TAG};
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 #[cfg(feature = "test-prep-count")]
 use std::sync::atomic::AtomicUsize;
@@ -49,18 +50,35 @@ pub struct ContractDirectories {
     unix: crate::repository_directory_unix::UnixDirectories,
     #[cfg(not(unix))]
     fallback: crate::repository_directory::FallbackDirectories,
+    // The one Git listing of the run (#3013): listed on first use, or handed over by the run.
+    listing: OnceLock<GitListing>,
 }
 
 impl ContractDirectories {
-    fn new(root: Root, bytes: u64) -> Result<Self, DirectoryReadError> {
+    fn new(
+        root: Root,
+        bytes: u64,
+        listing: OnceLock<GitListing>,
+    ) -> Result<Self, DirectoryReadError> {
         #[cfg(unix)]
         return Ok(Self {
             unix: crate::repository_directory_unix::UnixDirectories::new(root, bytes)?,
+            listing,
         });
         #[cfg(not(unix))]
         return Ok(Self {
             fallback: crate::repository_directory::FallbackDirectories::new(root, bytes)?,
+            listing,
         });
+    }
+
+    /// The one Git listing of the run. The first call lists the work tree; later calls reuse it.
+    pub fn listing(&self) -> Result<&GitListing, Refusal> {
+        if let Some(listing) = self.listing.get() {
+            return Ok(listing);
+        }
+        let listed = crate::git::listing(self.root().path())?;
+        Ok(self.listing.get_or_init(|| listed))
     }
 
     /// The physical name of the repository root, when it has a directory name.
@@ -139,6 +157,7 @@ const MAX_TOTAL_BYTES: u64 = 1 << 30;
 struct ContractState {
     root: Root,
     source_input: Option<SourceInput>,
+    listing: GitListing,
 }
 
 /// Root contract bytes and the repository boundary for its mounts.
@@ -197,9 +216,15 @@ pub(crate) fn verify_source_input(
 
 impl ContractFiles {
     /// Open the repository boundary for a directory walk without reading a root contract first.
-    pub fn directory(identity: &Identity<'_>, budget: u64) -> Result<ContractDirectories, Refusal> {
+    /// `listing` is the Git listing that the run already holds; without one, the handle lists once.
+    pub fn directory(
+        identity: &Identity<'_>,
+        budget: u64,
+        listing: Option<GitListing>,
+    ) -> Result<ContractDirectories, Refusal> {
         let root = root_of(identity)?;
-        ContractDirectories::new(root, budget)
+        let listing = listing.map_or_else(OnceLock::new, OnceLock::from);
+        ContractDirectories::new(root, budget, listing)
             .map_err(|_| Refusal::contract("the repository directory cannot be opened"))
     }
 
@@ -213,7 +238,13 @@ impl ContractFiles {
     ) -> Result<Self, Refusal> {
         let root = directories.root().clone();
         let source_input = verify_source_input(&root, identity)?;
-        Ok(Self::from_verified(root, root_contract, Some(source_input)))
+        let listing = directories.listing()?.clone();
+        Ok(Self::from_verified(
+            root,
+            root_contract,
+            Some(source_input),
+            listing,
+        ))
     }
 
     /// Bind an already-verified inventory's Git state onto open directories without repeating
@@ -241,16 +272,27 @@ impl ContractFiles {
             git_head: git_head.to_owned(),
             dirty: Dirty::Known(dirty),
         };
-        Ok(Self::from_verified(root, root_contract, Some(source_input)))
+        let listing = directories.listing()?.clone();
+        Ok(Self::from_verified(
+            root,
+            root_contract,
+            Some(source_input),
+            listing,
+        ))
     }
 
     pub(crate) fn from_verified(
         root: Root,
         file: (String, Vec<u8>),
         source_input: Option<SourceInput>,
+        listing: GitListing,
     ) -> Self {
         Self {
-            state: Arc::new(ContractState { root, source_input }),
+            state: Arc::new(ContractState {
+                root,
+                source_input,
+                listing,
+            }),
             file,
         }
     }
@@ -263,7 +305,17 @@ impl ContractFiles {
         self.state.source_input.as_ref()
     }
 
-    pub(crate) fn read(root: Root, path: String, budget: u64) -> Result<Self, Refusal> {
+    /// The one Git listing of the run that opened this contract.
+    pub(crate) fn listing(&self) -> &GitListing {
+        &self.state.listing
+    }
+
+    pub(crate) fn read(
+        root: Root,
+        path: String,
+        budget: u64,
+        listing: GitListing,
+    ) -> Result<Self, Refusal> {
         let bytes = match root.read(&path, budget) {
             Ok(Some((_, bytes))) => bytes,
             Ok(None) => {
@@ -278,12 +330,13 @@ impl ContractFiles {
                 )))
             }
         };
-        Ok(Self::from_verified(root, (path, bytes), None))
+        Ok(Self::from_verified(root, (path, bytes), None, listing))
     }
 
     /// The directory reader of the repository that holds this contract, for a directory contract.
     pub fn directories(&self, budget: u64) -> Result<ContractDirectories, Refusal> {
-        ContractDirectories::new(self.state.root.clone(), budget)
+        let listing = OnceLock::from(self.state.listing.clone());
+        ContractDirectories::new(self.state.root.clone(), budget, listing)
             .map_err(|_| Refusal::contract("the repository directory cannot be opened"))
     }
 

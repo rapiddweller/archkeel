@@ -45,7 +45,7 @@
         },
         {
           "type": "SourceInventory",
-          "members": ["canonical_root", "git_head", "dirty", "digest", "file_count", "entries"]
+          "members": ["canonical_root", "git_head", "dirty", "digest", "file_count", "entries", "listing"]
         },
         {
           "type": "DefinitionBodySpan",
@@ -81,7 +81,7 @@
         },
         {
           "type": "ContractDirectories",
-          "members": ["open", "directory", "git_state", "root_name", "child_dirs", "exclusive", "guarded", "read", "write"]
+          "members": ["open", "directory", "git_state", "listing", "root_name", "child_dirs", "exclusive", "guarded", "read", "write"]
         },
         {
           "type": "ContractFiles",
@@ -150,6 +150,9 @@
         },
         {
           "name": "directory"
+        },
+        {
+          "name": "listing"
         },
         {
           "name": "git_state"
@@ -524,8 +527,15 @@
         { "name": "dirty", "type": "bool" },
         { "name": "digest", "type": "text" },
         { "name": "file_count", "type": "integer" },
-        { "name": "entries", "type": { "map": ["text", "text"] } }
+        { "name": "entries", "type": { "map": ["text", "text"] } },
+        { "name": "listing", "type": "GitListing" }
       ]
+    },
+    {
+      "kind": "record",
+      "name": "GitListing",
+      "binding": "native.archkeel_runner:GitListing",
+      "projection": []
     },
     {
       "kind": "opaque",

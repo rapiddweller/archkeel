@@ -90,7 +90,7 @@ impl Inventory {
         source_tree: &mut SourceTree,
         request: &TypeScriptRequest,
         roots: &[String],
-        listing: &str,
+        listing: &BTreeSet<String>,
     ) -> Self {
         let mut inventory = Self::default();
         let roots: BTreeSet<_> = roots.iter().map(std::path::Path::new).collect();
@@ -98,7 +98,7 @@ impl Inventory {
             let path = std::path::Path::new(file);
             roots.contains(std::path::Path::new(".")) || path.ancestors().any(|p| roots.contains(p))
         };
-        let paths = listing.split_terminator('\0').filter(selected);
+        let paths = listing.iter().map(String::as_str).filter(selected);
         for path in paths {
             if source_tree.is_file(path) {
                 inventory.inspect(path.to_owned(), source_tree, request);
@@ -111,7 +111,7 @@ impl Inventory {
         source_tree: &mut SourceTree,
         request: &TypeScriptRequest,
         roots: &[String],
-        git: Option<&str>,
+        git: Option<&BTreeSet<String>>,
     ) -> Self {
         if let Some(listing) = git {
             return Self::from_git(source_tree, request, roots, listing);
@@ -228,7 +228,7 @@ fn observe(
     sources: &mut HashMap<String, Vec<String>>,
     roots: &[String],
     mode: compiler::Mode,
-    inventory: Option<&str>,
+    inventory: Option<&BTreeSet<String>>,
 ) -> Result<(Scan, compiler::Document), CollectorFailure> {
     let page_inputs = page_loads::page_inputs(
         source_tree,
@@ -256,7 +256,7 @@ pub(crate) fn gather(
     request: &TypeScriptRequest,
     provenance: Provenance,
     mode: compiler::Mode,
-    inventory: Option<&str>,
+    inventory: Option<&BTreeSet<String>>,
 ) -> Result<Collected, CollectorFailure> {
     let mut source_tree = SourceTree::new(&request.source.root);
     let roots: Vec<_> = request

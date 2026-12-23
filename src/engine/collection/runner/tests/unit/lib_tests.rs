@@ -15,6 +15,34 @@ use serde_json::Value;
 use super::*;
 use crate::repository::tests::scratch;
 
+/// A project in no Git repository refuses at its Git head, before any listing (#3027).
+#[test]
+fn a_project_outside_any_repository_refuses_at_its_git_head() {
+    let root = scratch("no-repository");
+    fs::create_dir_all(root.join("src/shop")).unwrap();
+    fs::write(root.join("src/shop/__init__.py"), "").unwrap();
+    fs::write(
+        root.join("archkeel.toml"),
+        "[scan]\nlanguage = 'python'\nroots = ['src']\nnamespace = 'shop'\n",
+    )
+    .unwrap();
+    let identity = Identity {
+        root: root.to_str().unwrap(),
+        config: "archkeel.toml",
+        discover_root: false,
+        git_head: None,
+        dirty: None,
+    };
+    let head = git::head(&root).unwrap_err();
+    assert_eq!(head.part, "git head");
+    let refused = scan(&identity, 1 << 26).err().expect("the scan is refused");
+    assert_eq!((refused.part, refused.kind), (head.part, head.kind));
+    assert_eq!(refused.reason, head.reason);
+    let directories = crate::ContractFiles::directory(&identity, 1 << 26, None).unwrap();
+    let listed = directories.listing().unwrap_err();
+    assert_eq!((listed.part, listed.reason), (head.part, head.reason));
+}
+
 #[test]
 fn explicit_roots_select_the_configured_profile_and_language() {
     use archkeel_facts::language::Language;
@@ -151,7 +179,8 @@ fn scan_with_options(
     clock: Option<&PhaseClock>,
     explorer: bool,
 ) -> Result<Scanned, Refusal> {
-    LanguagePrepared::prepare(identity, Some(budget), clock, explorer)
+    let directories = crate::ContractFiles::directory(identity, 1 << 26, None)?;
+    LanguagePrepared::prepare(identity, &directories, Some(budget), clock, explorer)
         .map_err(|error| match error {
             PrepareError::Input(refusal) | PrepareError::Configuration { refusal, .. } => refusal,
         })?
@@ -268,8 +297,9 @@ fn discovery_collects_when_the_configured_contract_is_missing() {
     fs::remove_file(root.join(".archkeel.json")).unwrap();
     let input = identity(root.to_str().unwrap());
     let clock = None;
-    assert!(LanguagePrepared::prepare(&input, Some(1 << 26), clock, true).is_err());
-    let scanned = LanguagePrepared::prepare(&input, None, clock, true)
+    let directories = crate::ContractFiles::directory(&input, 1 << 26, None).unwrap();
+    assert!(LanguagePrepared::prepare(&input, &directories, Some(1 << 26), clock, true).is_err());
+    let scanned = LanguagePrepared::prepare(&input, &directories, None, clock, true)
         .unwrap()
         .collect(clock, true)
         .unwrap();

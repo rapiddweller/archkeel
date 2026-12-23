@@ -11,7 +11,13 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use archkeel_facts::identity::sha256_hex;
 
-use crate::{definition_body_digests, snapshot_digests, DefinitionBodySpan, Identity};
+use crate::{definition_body_digests, DefinitionBodySpan, Identity, Refusal, SourceInventory};
+
+/// The inventory of one run: the run's `ContractDirectories` lists the work tree once.
+fn snapshot_digests(identity: &Identity<'_>, extra: &[String]) -> Result<SourceInventory, Refusal> {
+    let directories = crate::ContractFiles::directory(identity, 1 << 26, None)?;
+    crate::snapshot_digests(identity, directories.listing()?, extra)
+}
 
 static SEQ: AtomicU64 = AtomicU64::new(1);
 

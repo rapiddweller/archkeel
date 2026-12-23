@@ -40,7 +40,7 @@ fn read_failure(error: DirectoryReadError) -> ReadFailure {
 }
 
 pub(crate) fn read(identity: &Identity<'_>, budget: u64) -> ContractResult {
-    let reader = match ContractFiles::directory(identity, budget) {
+    let reader = match ContractFiles::directory(identity, budget, None) {
         Ok(directories) => RepositoryReader(directories),
         Err(error) => {
             return refused(Issue {

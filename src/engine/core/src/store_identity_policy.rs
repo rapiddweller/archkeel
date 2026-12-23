@@ -73,7 +73,10 @@ pub(super) fn compute_discovery_inputs<'a>(
     } else {
         Vec::new()
     };
-    let inventory = snapshot_digests(identity, &extra).map_err(Error::Refused)?;
+    let directories =
+        ContractFiles::directory(identity, MAX_BYTES, None).map_err(Error::Refused)?;
+    let listing = directories.listing().map_err(Error::Refused)?;
+    let inventory = snapshot_digests(identity, listing, &extra).map_err(Error::Refused)?;
     let policies =
         LanguagePrepared::prepare_discovery_policies(identity, query.config_optional, &inventory)
             .map_err(|err| match err {
@@ -122,13 +125,15 @@ pub(super) fn compute_verification_inputs<'a>(
     } else {
         vec![query.config_path.to_owned()]
     };
+    let directories =
+        ContractFiles::directory(identity, MAX_BYTES, None).map_err(Error::Refused)?;
+    // A listing error joins with the inventory, so a contract error keeps its precedence.
+    let listing = directories.listing().cloned();
     let (tree_res, inv_res) = std::thread::scope(|scope| {
-        let tree_h = scope.spawn(|| {
-            let directories =
-                ContractFiles::directory(identity, MAX_BYTES).map_err(Error::Refused)?;
-            load_authoritative_tree(directories, true)
+        let tree_h = scope.spawn(|| load_authoritative_tree(directories, true));
+        let inv_h = scope.spawn(|| {
+            listing.and_then(|listing| snapshot_digests(identity, &listing, &initial_extra))
         });
-        let inv_h = scope.spawn(|| snapshot_digests(identity, &initial_extra));
         let tree = tree_h.join();
         let inv = inv_h.join();
         (tree, inv)
@@ -144,7 +149,9 @@ pub(super) fn compute_verification_inputs<'a>(
             .iter()
             .any(|p| !inventory.entries.contains_key(p))
         {
-            inventory = snapshot_digests(identity, &extra_paths).map_err(Error::Refused)?;
+            let listing = inventory.listing.clone();
+            inventory =
+                snapshot_digests(identity, &listing, &extra_paths).map_err(Error::Refused)?;
         }
     }
     let prov_digest = provenance_docs_digest(&directories, &auth.usable, &inventory)?;

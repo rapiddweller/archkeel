@@ -9,16 +9,13 @@ mod hash;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use archkeel_facts::identity::{inside, sha256_hex};
+use archkeel_facts::identity::sha256_hex;
 
 use crate::identity::Identity;
 use crate::refusal::{refused, Refusal};
 use crate::repository;
 
-use crate::git;
-
-const STORY_EXCLUDE: &str = ".archkeel/stories/*.story.json";
-const DRAFT_PATH: &str = ".archkeel.draft.json";
+use crate::git::{self, GitListing};
 
 /// Canonical repository file inventory, live Git state, and source digest.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -38,6 +35,8 @@ pub struct SourceInventory {
     pub entries: BTreeMap<String, String>,
     /// Producer-requested paths absent from the source listing, outside the Base digest.
     pub(crate) supplemental: BTreeMap<String, String>,
+    /// The Git listing that `entries` digests.
+    pub listing: GitListing,
 }
 
 impl SourceInventory {
@@ -87,6 +86,7 @@ pub struct DefinitionBodySpan {
 /// An absent extra input has the state `missing`, so its creation changes the digests.
 pub(crate) fn snapshot_digests(
     identity: &Identity<'_>,
+    listing: &GitListing,
     extra_paths: &[String],
     extra_inputs: &[ExtraInput],
 ) -> Result<SourceInventory, Refusal> {
@@ -102,12 +102,7 @@ pub(crate) fn snapshot_digests(
         let status = std::thread::Builder::new()
             .spawn_scoped(scope, || git::dirty(root.path()))
             .map_err(|why| refused("dirty", format!("cannot start Git status check: {why}")))?;
-        let listing = git::files(root.path(), &[], &[STORY_EXCLUDE.to_owned()])
-            .map_err(|why| refused("collector", format!("cannot list source files: {why}")))?;
-        if !listing.status.success() {
-            return Err(refused("collector", "cannot list source files with Git"));
-        }
-        let tracked = collect_tracked_paths(&listing.stdout, identity.config, extra_paths)?;
+        let tracked = with_extra_paths(listing.paths(), identity.config, extra_paths)?;
         let named: BTreeSet<String> = tracked
             .iter()
             .flat_map(|path| extra_inputs.iter().filter_map(|input| input.beside(path)))
@@ -146,6 +141,7 @@ pub(crate) fn snapshot_digests(
             file_count,
             entries,
             supplemental: hashed.into_iter().collect(),
+            listing: listing.clone(),
         })
     })
 }
@@ -217,43 +213,21 @@ pub fn definition_body_digests(
     Ok(digests)
 }
 
-fn is_safe_relative(path: &str) -> bool {
-    !path.is_empty()
-        && inside(path)
-        && !path.contains('\0')
-        && path
-            .split('/')
-            .all(|seg| !seg.is_empty() && seg != "." && seg != "..")
-}
-
 fn is_contract_node(path: &str) -> bool {
     path == ".archkeel.json" || path.ends_with("/.archkeel.json")
 }
 
-fn collect_tracked_paths(
-    stdout: &[u8],
+fn with_extra_paths(
+    listed: &BTreeSet<String>,
     config: &str,
     extra_paths: &[String],
 ) -> Result<BTreeSet<String>, Refusal> {
-    let mut paths = BTreeSet::new();
-    for raw in stdout.split(|&b| b == 0).filter(|raw| !raw.is_empty()) {
-        let text = std::str::from_utf8(raw)
-            .map_err(|_| refused("collector", "a Git source path is not UTF-8"))?;
-        if !is_safe_relative(text) {
-            return Err(refused(
-                "collector",
-                format!("snapshot path leaves the project root: {text}"),
-            ));
-        }
-        if text != DRAFT_PATH {
-            paths.insert(text.to_owned());
-        }
-    }
+    let mut paths = listed.clone();
     for extra in std::iter::once(config).chain(extra_paths.iter().map(String::as_str)) {
         if extra.is_empty() {
             continue;
         }
-        if !is_safe_relative(extra) {
+        if !git::is_safe_relative(extra) {
             return Err(refused(
                 "config",
                 format!("snapshot input path leaves the project root: {extra}"),

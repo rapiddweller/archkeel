@@ -20,6 +20,7 @@ mod records;
 mod runtime;
 mod test_sources;
 
+use std::collections::BTreeSet;
 use std::io::Write;
 
 use archkeel_facts::Section;
@@ -64,7 +65,7 @@ pub fn typed_reply(
     provenance: Provenance,
     version: Version,
     mode: Mode,
-    inventory: Option<&str>,
+    inventory: Option<&BTreeSet<String>>,
 ) -> Result<Reply, CollectorFailure> {
     if request.resolver.test_sources.is_some() != inventory.is_some()
         || (mode == Mode::CodeIndex) != inventory.is_some()

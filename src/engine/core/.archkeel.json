@@ -81,7 +81,7 @@
     },
     {
       "component": "native-runner",
-      "rationale": "Core invokes the runner, dispatches collection commands (AD-4412, AD-3426), suppresses compiler-fact builds on Code-layer scans (#2913, Owner pre-approval (19 December 2026)), hashes definition body spans, tracks progress and reads the monotonic phase clock. MIGRATION_HINT is the one text of the 4.x migration step that Core's missing-root refusal repeats.",
+      "rationale": "Core invokes the runner, dispatches collection commands (AD-4412, AD-3426), suppresses compiler-fact builds on Code-layer scans (#2913, Owner pre-approval (19 December 2026)), hashes definition body spans, tracks progress and reads the monotonic phase clock. MIGRATION_HINT is the one text of the 4.x migration step that Core's missing-root refusal repeats. The run's `ContractDirectories` own its one Git listing; a store run hands its inventory listing to each later handle (#3013).",
       "decided_by": "architect",
       "constants": ["MIGRATION_HINT"],
       "through": [
@@ -94,7 +94,7 @@
         "discovery",
         "scan-inputs"
       ],
-      "types": ["DirectoryReadError", "Over", "PartPolicy", "PrepareError"],
+      "types": ["DirectoryReadError", "GitListing", "Over", "PartPolicy", "PrepareError"],
       "uses": [
         {
           "type": "DefinitionBodySpan",
@@ -110,7 +110,7 @@
         },
         {
           "type": "SourceInventory",
-          "members": ["canonical_root", "git_head", "dirty", "digest", "file_count", "entries"]
+          "members": ["canonical_root", "git_head", "dirty", "digest", "file_count", "entries", "listing"]
         }
       ]
     },

@@ -14,10 +14,16 @@ fn system_reviews_require_the_same_linked_checkout_and_contract_for_each_part() 
         git_head: None,
         dirty: None,
     };
-    let scan = archkeel_runner::LanguagePrepared::prepare(&identity, None, None, false)
-        .unwrap()
-        .collect(None, false)
-        .unwrap();
+    let scan = archkeel_runner::LanguagePrepared::prepare(
+        &identity,
+        &archkeel_runner::ContractFiles::directory(&identity, 1 << 26, None).unwrap(),
+        None,
+        None,
+        false,
+    )
+    .unwrap()
+    .collect(None, false)
+    .unwrap();
     let snapshot = scan.request.source.clone();
     let files = std::collections::BTreeMap::from([(".archkeel.json".to_owned(), "a".repeat(64))]);
     let trust = dual_run::linked_trust(

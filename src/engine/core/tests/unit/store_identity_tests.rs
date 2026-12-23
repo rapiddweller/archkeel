@@ -174,7 +174,7 @@ fn condition_4_rule_only_edit_preserves_evidence_key_and_admitted_facts_bytes() 
         git_head: None,
         dirty: None,
     };
-    let prepared_before = preflight_single(&id, 64 << 20, false, false, None)
+    let prepared_before = preflight_single(&id, 64 << 20, false, false, None, None)
         .unwrap()
         .unwrap();
     let scanned_before = prepared_before.collector.collect(None, false).unwrap();
@@ -183,7 +183,7 @@ fn condition_4_rule_only_edit_preserves_evidence_key_and_admitted_facts_bytes() 
     // Edit ONLY rule predicates/thresholds/rationales (`limit.max`, `forbidden_dependency`, `rationale`).
     write_python_fixture(r, 750, "pkg.c", "Updated rule rationale.", "pkg/*.py");
     let after = compute(&ident_req(r, None)).unwrap();
-    let prepared_after = preflight_single(&id, 64 << 20, false, false, None)
+    let prepared_after = preflight_single(&id, 64 << 20, false, false, None, None)
         .unwrap()
         .unwrap();
     let scanned_after = prepared_after.collector.collect(None, false).unwrap();
@@ -216,7 +216,7 @@ fn condition_4_rule_only_edit_preserves_evidence_key_and_admitted_facts_bytes() 
     // Second rule-only edit (same `git_head` and `dirty = true`): raw serialized `Facts` bytes are byte-equal.
     write_python_fixture(r, 900, "pkg.d", "Third rule rationale.", "pkg/*.py");
     let after2 = compute(&ident_req(r, None)).unwrap();
-    let prepared_after2 = preflight_single(&id, 64 << 20, false, false, None)
+    let prepared_after2 = preflight_single(&id, 64 << 20, false, false, None, None)
         .unwrap()
         .unwrap();
     let scanned_after2 = prepared_after2.collector.collect(None, false).unwrap();

@@ -31,10 +31,16 @@ fn a_linked_rust_inventory_is_complete_coverage() -> Result<(), &'static str> {
         git_head: None,
         dirty: None,
     };
-    let scanned = archkeel_runner::LanguagePrepared::prepare(&identity, None, None, false)
-        .unwrap()
-        .collect(None, false)
-        .unwrap();
+    let scanned = archkeel_runner::LanguagePrepared::prepare(
+        &identity,
+        &archkeel_runner::ContractFiles::directory(&identity, 1 << 26, None).unwrap(),
+        None,
+        None,
+        false,
+    )
+    .unwrap()
+    .collect(None, false)
+    .unwrap();
     let mut reply = scanned.reply.reply().clone();
     let evidence = reply.facts.evidence.first().unwrap().id.as_str().to_owned();
     reply.facts.written_sites = Some(archkeel_facts::door::WrittenSites {

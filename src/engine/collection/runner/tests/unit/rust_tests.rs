@@ -238,6 +238,7 @@ fn hostile_gap(text: &str, reason: &str) {
     let root = repository();
     let prepared = LanguagePrepared::prepare(
         &identity(root.to_str().unwrap()),
+        &crate::ContractFiles::directory(&identity(root.to_str().unwrap()), 1 << 26, None).unwrap(),
         Some(1 << 26),
         None,
         false,
@@ -335,6 +336,8 @@ fn ignored_rust_inputs_cannot_hide_a_target_or_create_a_gap() {
     let collect = || {
         let mut prepared = LanguagePrepared::prepare(
             &identity(root.to_str().unwrap()),
+            &crate::ContractFiles::directory(&identity(root.to_str().unwrap()), 1 << 26, None)
+                .unwrap(),
             Some(1 << 26),
             None,
             false,
@@ -373,9 +376,14 @@ fn ignored_rust_inputs_cannot_hide_a_target_or_create_a_gap() {
 #[test]
 fn disabled_verification_keeps_the_compiler_cause_without_rule_input() {
     let root = repository();
-    let mut prepared =
-        LanguagePrepared::prepare(&identity(root.to_str().unwrap()), Some(1 << 26), None, true)
-            .expect("prepare rust repo");
+    let mut prepared = LanguagePrepared::prepare(
+        &identity(root.to_str().unwrap()),
+        &crate::ContractFiles::directory(&identity(root.to_str().unwrap()), 1 << 26, None).unwrap(),
+        Some(1 << 26),
+        None,
+        true,
+    )
+    .expect("prepare rust repo");
     prepared.disable_rustc_facts();
 
     let scanned = prepared
@@ -412,9 +420,15 @@ fn disabled_verification_keeps_the_compiler_cause_without_rule_input() {
 #[test]
 fn disabled_code_index_does_not_report_an_unrequested_compiler_run_as_failed() {
     let root = repository();
-    let mut prepared =
-        LanguagePrepared::prepare(&identity(root.to_str().unwrap()), Some(1 << 26), None, true)
-            .unwrap();
+    let identity = identity(root.to_str().unwrap());
+    let mut prepared = LanguagePrepared::prepare(
+        &identity,
+        &crate::ContractFiles::directory(&identity, 1 << 26, None).unwrap(),
+        Some(1 << 26),
+        None,
+        true,
+    )
+    .unwrap();
     prepared
         .include_tests(
             "",

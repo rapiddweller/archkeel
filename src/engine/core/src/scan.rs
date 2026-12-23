@@ -86,24 +86,28 @@ pub(crate) fn decode_store_scan_request(
     Ok(request)
 }
 
+/// A stored verification: `listing` is the Git listing of the run's inventory.
 pub(crate) fn run_verification_evaluated(
     auth: scan_contracts::AuthoritativeTree,
     request: &ScanRequest,
     identity: &Identity<'_>,
+    listing: &archkeel_runner::GitListing,
     clock: Option<&PhaseClock>,
 ) -> Result<dual_run::EvaluatedScan, crate::refusal::Error> {
     if request.system {
-        return parts_evaluated(auth, request, identity, clock);
+        return parts_evaluated(auth, request, identity, Some(listing), clock);
     }
-    one_evaluated(request, identity, clock)
+    one_evaluated(request, identity, Some(listing), clock)
 }
 
+/// A stored Discovery: `listing` is the Git listing of the run's inventory.
 pub(crate) fn run_discovery_answered(
     request: &ScanRequest,
     identity: &Identity<'_>,
+    listing: &archkeel_runner::GitListing,
     clock: Option<&PhaseClock>,
 ) -> Result<Answered, crate::refusal::Error> {
-    discover(request, identity, clock, request.timings)
+    discover(request, identity, Some(listing), clock, request.timings)
 }
 
 /// Read declared architecture or run collection as specified by the scan request.
@@ -179,7 +183,7 @@ fn of_request(
     clock: Option<&PhaseClock>,
 ) -> Result<Answered, crate::refusal::Error> {
     if matches!(mode, dual_run::RunMode::Discovery) && !(request.system && request.code_index) {
-        return discover(request, identity, clock, false);
+        return discover(request, identity, None, clock, false);
     }
     if request.system {
         return parts_run(request, identity, clock);
@@ -190,11 +194,16 @@ fn of_request(
 fn discover(
     request: &ScanRequest,
     identity: &Identity<'_>,
+    listing: Option<&archkeel_runner::GitListing>,
     clock: Option<&PhaseClock>,
     store_timings: bool,
 ) -> Result<Answered, crate::refusal::Error> {
+    let directories =
+        archkeel_runner::ContractFiles::directory(identity, MAX_BYTES, listing.cloned())
+            .map_err(crate::refusal::Error::Refused)?;
     let prepared = archkeel_runner::LanguagePrepared::prepare_discovery(
         identity,
+        &directories,
         request.is_config_optional(),
         request.code_index.then(|| request.index_options()),
         clock,
@@ -223,6 +232,7 @@ fn discover(
 fn one_evaluated(
     request: &ScanRequest,
     identity: &Identity<'_>,
+    listing: Option<&archkeel_runner::GitListing>,
     clock: Option<&PhaseClock>,
 ) -> Result<dual_run::EvaluatedScan, crate::refusal::Error> {
     let preparing = clock.map(PhaseClock::now);
@@ -233,6 +243,7 @@ fn one_evaluated(
         MAX_BYTES,
         request.is_config_optional(),
         request.explorer,
+        listing,
         None,
     )?;
     if let Ok(ready) = &part {
@@ -255,7 +266,7 @@ fn one(
     identity: &Identity<'_>,
     clock: Option<&PhaseClock>,
 ) -> Result<Answered, crate::refusal::Error> {
-    one_evaluated(request, identity, clock)?
+    one_evaluated(request, identity, None, clock)?
         .publish(clock, true)
         .map_err(Into::into)
 }
@@ -299,6 +310,9 @@ pub(crate) fn derived(frame: &Value) -> Option<&Value> {
     frame.get("self_test")?.get("collect")?.get("request")
 }
 
+#[cfg(test)]
+#[path = "../tests/unit/scan_listing_tests.rs"]
+mod listing_tests;
 #[cfg(test)]
 #[path = "../tests/unit/scan_optional_config_tests.rs"]
 mod optional_config_tests;

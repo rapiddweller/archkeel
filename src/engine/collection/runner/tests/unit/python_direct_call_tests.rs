@@ -146,7 +146,8 @@ fn a_shop_direct_call_needs_its_binding_and_not_whole_scan_coverage() {
             ..crate::tests::identity(root.to_str().unwrap())
         };
         let clock = None;
-        LanguagePrepared::prepare(&identity, Some(1 << 26), clock, true)
+        let directories = crate::ContractFiles::directory(&identity, 1 << 26, None).unwrap();
+        LanguagePrepared::prepare(&identity, &directories, Some(1 << 26), clock, true)
             .unwrap()
             .collect(clock, true)
             .unwrap()
