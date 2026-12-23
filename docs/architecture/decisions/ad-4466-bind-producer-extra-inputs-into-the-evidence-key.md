@@ -1,6 +1,6 @@
 # AD-4466 Bind producer extra inputs into the evidence key
 
-**Status.** Proposal for owner review. Part 1 of #3013. Closes the
+**Status.** Accepted. The owner approved this change and its contract diff. Part 1 of #3013. Closes the
 cause of #3005. Changes one statement of
 [AD-4448](ad-4448-keep-source-locations-local-to-each-store.md).
 
