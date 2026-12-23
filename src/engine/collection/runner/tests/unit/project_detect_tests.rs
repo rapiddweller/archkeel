@@ -3,22 +3,33 @@
 // SPDX-License-Identifier: MIT
 
 use super::*;
+use crate::repository::Root;
+
+/// The probes of one run: the run lists the work tree once (#3013).
+fn tree(root: &Root) -> ProjectTree<'_> {
+    ProjectTree::new(root, &crate::git::listing(root.path()).unwrap()).unwrap()
+}
 
 #[cfg(all(test, unix))]
 #[test]
 fn discovery_refuses_unreadable_inputs_but_allows_absent_manifests() {
     let dir = crate::repository::tests::scratch("project-detect");
-    let root = Root::of(dir.to_str().unwrap()).unwrap();
-    assert!(root.read_file("Cargo.toml").unwrap().is_none());
     std::fs::write(dir.join("LICENSE"), "").unwrap();
-    assert!(root.child_names(".").unwrap().is_empty());
+    crate::tests::commit(&dir);
+    let root = Root::of(dir.to_str().unwrap()).unwrap();
+    let mut files = tree(&root);
+    assert!(files.read_file("Cargo.toml").unwrap().is_none());
+    assert!(files.child_names(".").unwrap().is_empty());
     for name in ["tsconfig.json", "pyproject.toml", "setup.py"] {
         std::os::unix::fs::symlink("missing", dir.join(name)).unwrap();
-        assert!(ProjectFiles::is_file(&root, name).is_err());
     }
     std::os::unix::fs::symlink("missing", dir.join("Cargo.toml")).unwrap();
-    assert!(root.read_file("Cargo.toml").is_err());
-    assert!(root.child_names(".").is_err());
+    crate::tests::commit(&dir);
+    for name in ["tsconfig.json", "pyproject.toml", "setup.py"] {
+        assert!(tree(&root).is_file(name).is_err());
+    }
+    assert!(tree(&root).read_file("Cargo.toml").is_err());
+    assert!(tree(&root).child_names(".").is_err());
 }
 
 #[test]
@@ -41,22 +52,22 @@ fn discovery_only_probes_git_visible_manifests() {
     let root = Root::of(dir.to_str().unwrap()).unwrap();
     let mut cargo = Detection::default();
     let mut failures = Vec::new();
-    let projects = discovery_projects(&root, &mut cargo, &mut failures).unwrap();
+    let projects = discovery_projects(&mut tree(&root), &mut cargo, &mut failures).unwrap();
     assert_eq!(
         projects.iter().map(|p| p.1.as_str()).collect::<Vec<_>>(),
         ["app/setup.py"]
     );
     assert!(failures.is_empty());
+    // The ignored Cargo.toml is no input of the run, so the root has no project (#3013).
     assert_eq!(
-        detect_single_language(&root, &mut cargo, ".")
-            .unwrap()
-            .language
-            .as_str(),
-        "rust"
+        detect_single_language(&mut tree(&root), &mut cargo, ".")
+            .unwrap_err()
+            .to_string(),
+        no_project().to_string()
     );
 
     fs::write(dir.join(".gitignore"), "pyproject.toml\n").unwrap();
-    let projects = discovery_projects(&root, &mut cargo, &mut failures).unwrap();
+    let projects = discovery_projects(&mut tree(&root), &mut cargo, &mut failures).unwrap();
     assert_eq!(
         projects.iter().map(|p| p.1.as_str()).collect::<Vec<_>>(),
         ["Cargo.toml", "app/setup.py"]
@@ -64,7 +75,7 @@ fn discovery_only_probes_git_visible_manifests() {
     assert!(failures.is_empty());
 
     fs::write(dir.join(".gitignore"), "").unwrap();
-    let projects = discovery_projects(&root, &mut cargo, &mut failures).unwrap();
+    let projects = discovery_projects(&mut tree(&root), &mut cargo, &mut failures).unwrap();
     assert_eq!(projects.len(), 1);
     assert_eq!(projects[0].1, "Cargo.toml");
     assert_eq!(failures.len(), 1);
@@ -97,7 +108,8 @@ fn workspace_names_are_local_to_one_discovery() {
     let root = Root::of(dir.to_str().unwrap()).unwrap();
     let discover = || {
         let mut failures = Vec::new();
-        let projects = discovery_projects(&root, &mut Detection::default(), &mut failures).unwrap();
+        let projects =
+            discovery_projects(&mut tree(&root), &mut Detection::default(), &mut failures).unwrap();
         assert_eq!(failures.len(), 1);
         assert_eq!(failures[0].manifest, "broken/Cargo.toml");
         projects
@@ -127,10 +139,11 @@ fn standalone_keeps_detector_order_when_one_manifest_is_invalid() {
     std::fs::create_dir(dir.join("pkg")).unwrap();
     std::fs::write(dir.join("pkg/__init__.py"), "").unwrap();
     std::fs::write(dir.join("pubspec.yaml"), "version: 1.0.0").unwrap();
+    crate::tests::commit(&dir);
     let root = Root::of(dir.to_str().unwrap()).unwrap();
     let mut cargo = Detection::default();
     assert!(matches!(
-        probe_standalone(&root, &mut cargo, ".").unwrap(),
+        probe_standalone(&mut tree(&root), &mut cargo, ".").unwrap(),
         StandaloneMatch::Ambiguous(languages) if languages == ["rust", "typescript", "dart", "python"]
     ));
 }

@@ -17,6 +17,7 @@ use archkeel_facts::identity::sha256_hex;
 use archkeel_text::line_count;
 
 use crate::paths::{is_outside, join, normpath};
+use crate::read_scope::ReadScope;
 
 const OUTSIDE: &str = "Resolver input outside snapshot";
 const SYMLINK: &str = "Resolver symlink outside snapshot";
@@ -60,6 +61,7 @@ impl ReadInput {
 /// A read-only view of one source tree that every collector reads through, so that all collectors see the same files.
 pub struct SourceTree {
     root: PathBuf,
+    scope: ReadScope,
     // The directories above the root, which the format lookup must also cover.
     depth: usize,
     inputs: BTreeMap<String, ReadInput>,
@@ -71,6 +73,8 @@ pub struct SourceTree {
     walked: HashSet<String>,
     /// Problems become collection gaps.
     pub problems: BTreeSet<String>,
+    // Listed links whose target is outside the scope, outside the root, or unresolvable (D1).
+    refused: BTreeSet<String>,
 }
 
 impl SourceTree {
@@ -87,8 +91,13 @@ impl SourceTree {
         }
     }
 
-    /// Opens the view of the tree at `root`.
+    /// Opens the view of the whole tree at `root`, for a tree that no evidence key covers.
     pub fn new(root: &str) -> Self {
+        Self::scoped(root, ReadScope::Whole)
+    }
+
+    /// Opens the view of the tree at `root`; a collector reads only the paths of `scope`.
+    pub fn scoped(root: &str, scope: ReadScope) -> Self {
         let root = fs::canonicalize(root).unwrap_or_else(|_| PathBuf::from(root));
         let depth = root
             .to_string_lossy()
@@ -97,6 +106,7 @@ impl SourceTree {
             - 1;
         Self {
             root,
+            scope,
             depth,
             inputs: BTreeMap::new(),
             captured: HashMap::new(),
@@ -104,6 +114,7 @@ impl SourceTree {
             oversized: BTreeSet::new(),
             walked: HashSet::new(),
             problems: BTreeSet::new(),
+            refused: BTreeSet::new(),
         }
     }
 
@@ -125,24 +136,68 @@ impl SourceTree {
     }
 
     /// The real path of an existing entry, relative to the source tree; `None` when absent or escaping.
+    ///
+    /// A path outside the read scope is not looked up on disk.
     pub fn real(&mut self, rel: &str) -> Option<String> {
-        if is_outside(rel) {
+        if is_outside(rel) || !self.scope.names(rel) {
             return None;
         }
         if let Some(known) = self.reals.get(rel) {
             return known.clone();
         }
-        let real = fs::canonicalize(self.absolute(rel)).ok().and_then(|real| {
-            match real.strip_prefix(&self.root) {
+        let real = match fs::canonicalize(self.absolute(rel)) {
+            Ok(real) => match real.strip_prefix(&self.root) {
                 Ok(inside) => Some(relative_text(inside)),
                 Err(_) => {
-                    self.problems.insert(SYMLINK.to_owned());
+                    self.refuse(rel, SYMLINK);
                     None
                 }
+            },
+            Err(_) => {
+                let link = fs::symlink_metadata(self.absolute(rel))
+                    .is_ok_and(|found| found.file_type().is_symlink());
+                if link && matches!(self.scope, ReadScope::Inventory(_)) {
+                    self.refused.insert(normpath(rel));
+                }
+                None
             }
-        });
+        };
         self.reals.insert(rel.to_owned(), real.clone());
         real
+    }
+
+    /// Record a listed path whose link leaves the read scope. The whole tree keeps its problem.
+    fn refuse(&mut self, rel: &str, problem: &str) {
+        match self.scope {
+            ReadScope::Whole => self.problems.insert(problem.to_owned()),
+            ReadScope::Inventory(_) => self.refused.insert(normpath(rel)),
+        };
+    }
+
+    /// The real path of `rel` when it resolves to an entry of the read scope, as a file or as a
+    /// directory. A listed link to an entry outside the scope is refused.
+    fn in_scope(&mut self, rel: &str, directory: bool) -> Option<String> {
+        let real = self.real(rel)?;
+        let found = fs::metadata(self.absolute(&real)).ok()?;
+        let kind = if directory {
+            found.is_dir()
+        } else {
+            found.is_file()
+        };
+        (kind && self.target_listed(rel, &real, directory)).then_some(real)
+    }
+
+    /// Whether the resolved target `real` of the listed path `rel` is in the read scope.
+    fn target_listed(&mut self, rel: &str, real: &str, directory: bool) -> bool {
+        let listed = if directory {
+            self.scope.directory(real)
+        } else {
+            self.scope.file(real)
+        };
+        if !listed {
+            self.refused.insert(normpath(rel));
+        }
+        listed
     }
 
     /// True when `rel` is a file inside the source tree.
@@ -153,14 +208,18 @@ impl SourceTree {
             }
             return false;
         }
-        self.real(rel)
-            .is_some_and(|real| self.absolute(&real).is_file())
+        self.in_scope(rel, false).is_some()
     }
 
     /// True when `rel` is a directory inside the source tree.
     pub fn is_dir(&mut self, rel: &str) -> bool {
-        self.real(rel)
-            .is_some_and(|real| self.absolute(&real).is_dir())
+        self.in_scope(rel, true).is_some()
+    }
+
+    /// The listed paths that a link resolves outside the read scope, outside the root, or to
+    /// nothing. Each one becomes a collection gap that names the path.
+    pub fn refused(&self) -> &BTreeSet<String> {
+        &self.refused
     }
 
     /// Read and digest a file; its input role stays the one it already has.
@@ -283,8 +342,12 @@ impl SourceTree {
                 continue;
             };
             match fs::metadata(self.absolute(&real)) {
-                Ok(found) if found.is_dir() => directories.push(name),
-                Ok(found) if found.is_file() => files.push(name),
+                Ok(found) if found.is_dir() && self.target_listed(&child, &real, true) => {
+                    directories.push(name);
+                }
+                Ok(found) if found.is_file() && self.target_listed(&child, &real, false) => {
+                    files.push(name);
+                }
                 Ok(_) => {}
                 Err(_) => {
                     self.problems
@@ -307,6 +370,10 @@ impl SourceTree {
         };
         let mut found = Vec::new();
         for entry in listing.flatten() {
+            let name = entry.file_name();
+            if !self.scope.names(&join(rel, &name.to_string_lossy())) {
+                continue;
+            }
             let item = hidden(&entry).or_else(|| self.special(rel, &entry));
             found.extend(item);
         }
@@ -386,3 +453,7 @@ pub(crate) mod listing;
 #[cfg(test)]
 #[path = "../tests/unit/source_tree_tests.rs"]
 mod tests;
+
+#[cfg(all(test, unix))]
+#[path = "../tests/unit/read_scope_tests.rs"]
+mod read_scope_tests;

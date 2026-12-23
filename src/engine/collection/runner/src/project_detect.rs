@@ -8,12 +8,12 @@
 //! use the same detectors. Only Discovery may admit independent scopes in one directory.
 
 use crate::config_scope::DeclaredScan;
-use crate::producers::interface::{DetectedProject, DetectionInput, ProjectFiles};
-use crate::producers::project_files::{join_rel, IGNORED_DIRS};
+use crate::producers::interface::{DetectedProject, DetectionInput};
+use crate::producers::project_files::{join_rel, ProjectTree, IGNORED_DIRS};
 use crate::producers::Detection;
 use crate::producers::{detect, registered};
 use crate::refusal::{refused, ProjectFailure, Refusal, RefusalKind};
-use crate::repository::{ContractDirectories, Root};
+use crate::repository::ContractDirectories;
 use archkeel_facts::envelope::Profile;
 use std::collections::BTreeMap;
 
@@ -31,7 +31,12 @@ pub(crate) fn standalone_project_roots(
     };
     let mut detection = Detection::default();
     let display_dir = if base_dir.is_empty() { "." } else { base_dir };
-    match probe_standalone(directories.root(), &mut detection, base_dir)
+    let listing = directories
+        .listing()
+        .map_err(|refusal| refusal.to_string())?;
+    let mut files =
+        ProjectTree::new(directories.root(), listing).map_err(|refusal| refusal.to_string())?;
+    match probe_standalone(&mut files, &mut detection, base_dir)
         .map_err(|refusal| refusal.to_string())?
     {
         StandaloneMatch::None => Ok(None),
@@ -46,11 +51,11 @@ pub(crate) fn standalone_project_roots(
 /// Detect deterministic single-language project evidence in `base_dir`.
 /// Refuses when zero languages match or when more than one language matches (never guesses).
 pub(crate) fn detect_single_language(
-    root: &Root,
+    files: &mut ProjectTree<'_>,
     detection: &mut Detection,
     base_dir: &str,
 ) -> Result<DeclaredScan, Refusal> {
-    one_project(root, detection, base_dir)?.ok_or_else(no_project)
+    one_project(files, detection, base_dir)?.ok_or_else(no_project)
 }
 
 fn no_project() -> Refusal {
@@ -58,11 +63,11 @@ fn no_project() -> Refusal {
 }
 
 fn one_project(
-    root: &Root,
+    files: &mut ProjectTree<'_>,
     detection: &mut Detection,
     base_dir: &str,
 ) -> Result<Option<DeclaredScan>, Refusal> {
-    match probe_standalone(root, detection, base_dir)? {
+    match probe_standalone(files, detection, base_dir)? {
         StandaloneMatch::None => Ok(None),
         StandaloneMatch::One(project) => Ok(Some(project.scan)),
         StandaloneMatch::Ambiguous(languages) => Err(refused(
@@ -82,14 +87,14 @@ enum StandaloneMatch {
 }
 
 fn probe_standalone(
-    root: &Root,
+    files: &mut ProjectTree<'_>,
     detection: &mut Detection,
     base_dir: &str,
 ) -> Result<StandaloneMatch, Refusal> {
     let detectors = detectors();
     let mut errors = Vec::new();
     let mut found = probe_directory(
-        root,
+        files,
         detection,
         base_dir,
         &detectors,
@@ -146,7 +151,7 @@ fn detectors() -> Vec<Profile> {
 }
 
 fn probe_directory(
-    root: &Root,
+    files: &mut ProjectTree<'_>,
     detection: &mut Detection,
     base_dir: &str,
     detectors: &[Profile],
@@ -161,12 +166,12 @@ fn probe_directory(
                 continue;
             }
             let path = join_rel(dir, name);
-            if !ProjectFiles::is_file(root, &path)? {
+            if !files.is_file(&path)? {
                 continue;
             }
             let result = detect(
                 profile,
-                root,
+                files,
                 detection,
                 DetectionInput {
                     base_dir: dir,
@@ -199,7 +204,7 @@ mod tests;
 
 /// Git supplies the candidate manifests. The shared detectors interpret them in priority order.
 pub(super) fn discovery_projects(
-    root: &Root,
+    files: &mut ProjectTree<'_>,
     detection: &mut Detection,
     failures: &mut Vec<ProjectFailure>,
 ) -> Result<Vec<(String, String, DeclaredScan)>, Refusal> {
@@ -209,7 +214,7 @@ pub(super) fn discovery_projects(
         .flat_map(|&profile| registered(profile).manifests)
         .map(|name| format!("**/{name}"))
         .collect();
-    let names = crate::git::project_files(root.path(), &paths)?;
+    let names = crate::git::project_files(files.root().path(), &paths)?;
     let mut dirs: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for path in names.iter().map(String::as_str) {
         let (dir, manifest) = path.rsplit_once('/').unwrap_or((".", path));
@@ -226,7 +231,7 @@ pub(super) fn discovery_projects(
             manifests: &manifests,
             failures,
         };
-        for project in probe_directory(root, detection, dir, &detectors, purpose)? {
+        for project in probe_directory(files, detection, dir, &detectors, purpose)? {
             projects.push((dir.to_owned(), project.manifest, project.scan));
         }
     }

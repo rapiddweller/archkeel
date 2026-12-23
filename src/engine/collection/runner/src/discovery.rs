@@ -8,6 +8,8 @@ use super::{
     built, config_resolve, finish_prepared, project_detect, refused, repository, test_features,
     Duration, Identity, LanguagePrepared, PhaseClock, PrepareError, Refusal, Scanned, TomlSource,
 };
+use crate::git::GitListing;
+use crate::producers::project_files::ProjectTree;
 use crate::refusal::ProjectFailure;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -45,6 +47,7 @@ struct DiscoveryConfigs {
 fn resolve_discovery_configs(
     identity: &Identity<'_>,
     config_optional: bool,
+    listing: &GitListing,
 ) -> Result<DiscoveryConfigs, PrepareError> {
     built(test_features())?;
     let root = repository::root_of(identity)?;
@@ -63,10 +66,12 @@ fn resolve_discovery_configs(
     let mut detection = crate::producers::Detection::default();
     let mut failures = Vec::new();
     let configs = if automatic {
-        project_detect::discovery_projects(&root, &mut detection, &mut failures)?
+        let mut files = ProjectTree::new(&root, listing)?;
+        project_detect::discovery_projects(&mut files, &mut detection, &mut failures)?
             .into_iter()
             .map(|(dir, manifest, scan)| {
-                let config = config_resolve::resolve_without_toml(&root, &dir, Some(&scan), false)?;
+                let config =
+                    config_resolve::resolve_without_toml(&root, listing, &dir, Some(&scan), false)?;
                 Ok::<_, PrepareError>((dir, manifest, config))
             })
             .collect::<Result<Vec<_>, _>>()?
@@ -74,7 +79,7 @@ fn resolve_discovery_configs(
         vec![(
             ".".to_owned(),
             identity.config.to_owned(),
-            config_resolve::resolve(&root, "", source, None, false, None)?,
+            config_resolve::resolve(&root, listing, "", source, None, false, None)?,
         )]
     };
     let mut dirs = BTreeSet::new();
@@ -102,6 +107,7 @@ impl LanguagePrepared {
         clock: Option<&PhaseClock>,
     ) -> Result<DiscoveryPlan, PrepareError> {
         let started = clock.map(PhaseClock::now);
+        let listing = directories.listing()?;
         let DiscoveryConfigs {
             root,
             automatic,
@@ -109,9 +115,8 @@ impl LanguagePrepared {
             failures,
             dirs,
             shared,
-        } = resolve_discovery_configs(identity, config_optional)?;
+        } = resolve_discovery_configs(identity, config_optional, listing)?;
         let source_input = repository::verify_source_input(&root, identity)?;
-        let listing = directories.listing()?;
         let mut projects = Vec::with_capacity(configs.len());
         let mut elapsed = PhaseClock::elapsed(clock, started);
         for (dir, manifest, config) in configs {
@@ -157,7 +162,7 @@ impl LanguagePrepared {
             configs,
             shared,
             ..
-        } = resolve_discovery_configs(identity, config_optional)?;
+        } = resolve_discovery_configs(identity, config_optional, &inventory.listing)?;
         let source_input = archkeel_facts::request::SourceInput {
             root: inventory.canonical_root.clone(),
             git_head: inventory.git_head.clone(),

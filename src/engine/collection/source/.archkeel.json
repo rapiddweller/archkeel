@@ -94,6 +94,25 @@
     },
     {
       "kind": "enumeration",
+      "name": "ReadScope",
+      "binding": "native.archkeel_source:ReadScope",
+      "values": [
+        {
+          "name": "Inventory",
+          "fields": [
+            {
+              "name": "value",
+              "type": {
+                "set": "text"
+              }
+            }
+          ]
+        },
+        "Whole"
+      ]
+    },
+    {
+      "kind": "enumeration",
       "name": "Hidden",
       "binding": "native.archkeel_source:Hidden",
       "values": [
@@ -149,6 +168,12 @@
         }
       ],
       "methods": [
+        {
+          "name": "scoped"
+        },
+        {
+          "name": "refused"
+        },
         {
           "name": "new"
         },

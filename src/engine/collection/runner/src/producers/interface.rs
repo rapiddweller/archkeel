@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 //! Operations on a concrete producer. Detection and collection state stay local to it.
+use super::project_files::ProjectTree;
 use crate::config::Config;
 use crate::config_scope::DeclaredScan;
 use crate::observations::{ClaimFailure, Production};
@@ -13,6 +14,7 @@ use archkeel_facts::data::entry_points::EntryPoints;
 use archkeel_facts::envelope::{Facts, Reply};
 use archkeel_facts::protocol::Version;
 use archkeel_facts::request::{Request, Resolver};
+use archkeel_source::ReadScope;
 
 /// Preferences for a requested Code index. Each producer applies its own default.
 #[derive(Clone, Copy)]
@@ -110,7 +112,7 @@ pub(crate) trait Producer {
         None
     }
     fn detect(
-        _: &Root,
+        _: &mut ProjectTree<'_>,
         _: &mut Self::Detection,
         _: DetectionInput<'_>,
     ) -> Result<Option<DetectedProject>, Refusal> {
@@ -126,17 +128,9 @@ pub(crate) trait Producer {
     }
     fn collect(inputs: Self::Prepared, request: Request, explorer: bool) -> Production;
     fn check(facts: &Facts, scanned: Option<Scan<'_>>) -> Result<(), ClaimFailure>;
-    fn bind(root: &Root, reply: &Reply) -> Result<(), Refusal> {
-        crate::input_binding::bound(root, reply).map_err(|why| refused("collector", why))
+    fn bind(root: &Root, scope: &ReadScope, reply: &Reply) -> Result<(), Refusal> {
+        crate::input_binding::bound(root, scope, reply).map_err(|why| refused("collector", why))
     }
-}
-
-pub(crate) trait ProjectFiles {
-    fn root_name(&self) -> Option<&str>;
-    fn read_file(&self, path: &str) -> Result<Option<Vec<u8>>, Refusal>;
-    fn is_file(&self, path: &str) -> Result<bool, Refusal>;
-    fn is_dir(&self, path: &str) -> Result<bool, Refusal>;
-    fn child_names(&self, dir: &str) -> Result<Vec<String>, Refusal>;
 }
 
 pub(crate) struct DetectionInput<'a> {

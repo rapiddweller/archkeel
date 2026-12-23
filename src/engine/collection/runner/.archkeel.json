@@ -738,11 +738,17 @@
     },
     {
       "component": "native-source",
-      "rationale": "Bound every read on the collector thread before a collector parses bytes (`bounded`, AD-420), and decide repository paths with the source rules: normalise (`normpath`), contain (`within`) and skip a cache directory (`is_cache_tag`).",
+      "rationale": "Bound every read on the collector thread before a collector parses bytes (`bounded`, AD-420), and decide repository paths with the source rules: normalise (`normpath`), contain (`within`) and skip a cache directory (`is_cache_tag`). Probe the project files and read the collector inputs again through the read scope of the run, so a file outside the Git inventory is never read (#3013).",
       "decided_by": "agent",
       "through": ["public.bounded", "public.normpath", "public.within", "public.is_cache_tag", "public.join"],
+      "uses": [
+        {
+          "type": "SourceTree",
+          "members": ["scoped", "is_file", "is_dir", "read", "size_gap", "entries", "refused", "problems"]
+        }
+      ],
       "constants": ["CACHE_SIGNATURE", "CACHE_TAG"],
-      "types": ["WorkLimit"]
+      "types": ["ReadScope", "WorkLimit"]
     },
     {
       "component": "native-admission",

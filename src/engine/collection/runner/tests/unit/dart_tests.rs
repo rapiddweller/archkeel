@@ -5,6 +5,7 @@
 // Consumer: `scan` binds a Dart reply to the source tree, and admission accepts only a complete and
 // consistent import survey (AD-468). Each planted claim refuses the reply.
 
+use archkeel_source::ReadScope;
 use std::fs;
 
 use archkeel_facts::envelope::{OwnedFile, Profile, Reply, Target};
@@ -70,7 +71,7 @@ fn admission_accepts_the_survey_with_its_part_owner() {
     assert_eq!(reply.facts.owned_files[0].owner.as_str(), "shop.a");
     assert_eq!(reply.facts.coverage.files_parsed, 3);
     assert!(reply.facts.coverage.full_scope);
-    bound(&root(&tree), &reply).unwrap();
+    bound(&root(&tree), &ReadScope::Whole, &reply).unwrap();
     archkeel_admission::ingest_typed(reply).unwrap();
 }
 
@@ -112,12 +113,12 @@ fn a_changed_input_or_source_digest_is_refused() {
     let tree = project();
     let mut reply = reply(&tree);
     reply.facts.source.source_digest = "0".repeat(64);
-    assert!(bound(&root(&tree), &reply)
+    assert!(bound(&root(&tree), &ReadScope::Whole, &reply)
         .unwrap_err()
         .contains("source digest"));
     let reply = self::reply(&tree);
     fs::write(tree.root.join("lib/b.dart"), "// changed\n").unwrap();
-    assert!(bound(&root(&tree), &reply)
+    assert!(bound(&root(&tree), &ReadScope::Whole, &reply)
         .unwrap_err()
         .contains("differs from its digest"));
 }
@@ -264,7 +265,7 @@ fn admission_accepts_physical_part_symbol_evidence_and_rejects_foreign_sites() {
     )
     .unwrap();
     let reply = reply(&tree);
-    bound(&root(&tree), &reply).unwrap();
+    bound(&root(&tree), &ReadScope::Whole, &reply).unwrap();
     archkeel_admission::ingest_typed(reply.clone()).unwrap();
     let mut invalid = reply;
     let other = invalid

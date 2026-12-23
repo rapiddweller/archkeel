@@ -5,6 +5,7 @@
 // Consumer: `scan` binds a Python reply to the source tree before the model reads it (AD-450). Each
 // planted difference between the reply and the files refuses the reply.
 
+use archkeel_source::ReadScope;
 use std::fs;
 
 use archkeel_facts::envelope::{Profile, Reply};
@@ -65,7 +66,7 @@ fn a_reply_of_the_snapshot_is_bound_to_it() {
         Some(archkeel_facts::envelope::TargetSource::Requirement)
     );
     assert!(reply.facts.inputs.len() >= 4, "{:?}", reply.facts.inputs);
-    assert_eq!(bound(&root, &reply), Ok(()));
+    assert_eq!(bound(&root, &ReadScope::Whole, &reply), Ok(()));
 }
 
 #[test]
@@ -73,7 +74,7 @@ fn binding_uses_path_order_even_when_the_reply_lists_inputs_in_reverse() {
     let tree = project();
     let mut reply = reply(&tree);
     reply.facts.inputs.reverse();
-    assert_eq!(bound(&root(&tree), &reply), Ok(()));
+    assert_eq!(bound(&root(&tree), &ReadScope::Whole, &reply), Ok(()));
 }
 
 #[test]
@@ -193,24 +194,28 @@ fn a_planted_digest_or_a_changed_file_refuses_the_reply() {
 
     let mut fake = original.clone();
     fake.facts.inputs[0].digest = "0".repeat(64);
-    assert!(bound(&root, &fake)
+    assert!(bound(&root, &ReadScope::Whole, &fake)
         .unwrap_err()
         .contains("differs from its digest"));
 
     let mut fake = original.clone();
     fake.facts.source.source_digest = "0".repeat(64);
-    assert!(bound(&root, &fake).unwrap_err().contains("source digest"));
+    assert!(bound(&root, &ReadScope::Whole, &fake)
+        .unwrap_err()
+        .contains("source digest"));
 
     let mut fake = original.clone();
     fake.facts.inputs.pop();
-    assert!(bound(&root, &fake).unwrap_err().contains("source digest"));
+    assert!(bound(&root, &ReadScope::Whole, &fake)
+        .unwrap_err()
+        .contains("source digest"));
 
     fs::write(tree.root.join("src/app/service.py"), "VALUE = 2\n").unwrap();
-    assert!(bound(&root, &original)
+    assert!(bound(&root, &ReadScope::Whole, &original)
         .unwrap_err()
         .contains("differs from its digest"));
     fs::remove_file(tree.root.join("src/app/service.py")).unwrap();
-    assert!(bound(&root, &original)
+    assert!(bound(&root, &ReadScope::Whole, &original)
         .unwrap_err()
         .contains("cannot be read again"));
 }

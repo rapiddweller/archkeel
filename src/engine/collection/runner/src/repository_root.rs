@@ -191,28 +191,6 @@ impl Root {
         Ok(Some((identity, bytes)))
     }
 
-    /// Sorted directory names, optionally including files for listing inputs (AD-538).
-    /// A link counts as its target. An unreadable entry invalidates the listing.
-    pub(crate) fn names_of(&self, relative: &str, include_files: bool) -> Option<Vec<String>> {
-        let path = self.contained(relative.trim_end_matches('/'))?;
-        let mut names = Vec::new();
-        for entry in std::fs::read_dir(path).ok()? {
-            let entry = entry.ok()?;
-            let name = entry.file_name().into_string().ok()?;
-            let kind = std::fs::metadata(entry.path()).ok()?;
-            if kind.is_dir() || (include_files && kind.is_file()) {
-                names.push(name);
-            }
-        }
-        names.sort();
-        Some(names)
-    }
-
-    pub(crate) fn is_dir_or_file(&self, relative: &str, file_too: bool) -> bool {
-        self.contained(relative)
-            .is_some_and(|target| target.is_dir() || (file_too && target.is_file()))
-    }
-
     /// `load_config`: the path is a contained file.
     pub(crate) fn is_file(&self, relative: &str) -> bool {
         self.contained(relative)

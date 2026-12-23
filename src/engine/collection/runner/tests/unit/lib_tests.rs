@@ -371,9 +371,9 @@ fn a_configuration_that_points_out_of_the_root_is_refused() {
     replaced("roots = [\"src\"]", "roots = [\"up\"]");
     #[cfg(unix)]
     std::os::unix::fs::symlink("..", root.join("up")).unwrap();
-    assert!(refusal(&root)
-        .reason
-        .contains("scan root is not a directory"));
+    assert!(refusal(&root).reason.contains(
+        "cannot inspect up: the link target is outside the Git inventory or the repository"
+    ));
     let identity = Identity {
         config: "../archkeel.toml",
         ..identity(root.to_str().unwrap())

@@ -3,11 +3,12 @@
 // SPDX-License-Identifier: MIT
 
 //! Read project files and derive paths and namespaces for manifest detection.
-use super::interface::ProjectFiles;
+use crate::git::GitListing;
 use crate::refusal::{refused, Refusal};
 use crate::repository::{self, Root};
 use archkeel_facts::envelope::CollectorFailure;
 use archkeel_facts::request::{Request, SyntaxSettings};
+use archkeel_source::{ReadScope, SourceTree};
 
 pub(super) fn syntax_candidates<S: SyntaxSettings>(
     request: &Request<S>,
@@ -78,41 +79,77 @@ pub(crate) const IGNORED_DIRS: [&str; 10] = [
     "__tests__",
 ];
 
-fn entry_type(root: &Root, path: &str) -> Result<Option<std::fs::FileType>, Refusal> {
-    match root.contained(path) {
-        Some(target) => target
-            .metadata()
-            .map(|m| Some(m.file_type()))
-            .map_err(|_| refused("config", format!("cannot inspect {path}"))),
-        None if root.absent(path) => Ok(None),
-        None => Err(refused("config", format!("cannot inspect {path}"))),
-    }
+/// The project files of one run that `detect` probes: the paths of its Git listing (#3013).
+pub(crate) struct ProjectTree<'a> {
+    root: &'a Root,
+    tree: SourceTree,
 }
 
-impl ProjectFiles for Root {
-    fn root_name(&self) -> Option<&str> {
-        self.path().file_name().and_then(|name| name.to_str())
+impl<'a> ProjectTree<'a> {
+    pub(crate) fn new(root: &'a Root, listing: &GitListing) -> Result<Self, Refusal> {
+        let text = root
+            .path()
+            .to_str()
+            .ok_or_else(|| refused("root", "the root is not UTF-8"))?;
+        Ok(Self {
+            root,
+            tree: SourceTree::scoped(text, ReadScope::Inventory(listing.shared())),
+        })
     }
 
-    fn read_file(&self, path: &str) -> Result<Option<Vec<u8>>, Refusal> {
-        match self.read(path, repository::MAX_CONFIG_BYTES) {
-            Ok(Some((_, bytes))) => Ok(Some(bytes)),
-            Ok(None) if self.absent(path) => Ok(None),
-            Ok(None) => Err(refused("config", format!("cannot read {path}"))),
-            Err(repository::Over(_)) => Err(refused("config", format!("{path} is too large"))),
+    pub(crate) fn root(&self) -> &Root {
+        self.root
+    }
+
+    /// A refused link is an error, not an absent file (D1).
+    fn checked(&self, path: &str, found: bool) -> Result<bool, Refusal> {
+        if self.tree.refused().contains(path) {
+            return Err(refused(
+                "config",
+                format!("cannot inspect {path}: the link target is outside the Git inventory or the repository"),
+            ));
+        }
+        Ok(found)
+    }
+
+    pub(crate) fn root_name(&self) -> Option<&str> {
+        self.root.path().file_name().and_then(|name| name.to_str())
+    }
+
+    pub(crate) fn read_file(&mut self, path: &str) -> Result<Option<Vec<u8>>, Refusal> {
+        if !self.is_file(path)? {
+            return Ok(None);
+        }
+        match self.tree.read(path) {
+            Some(bytes) if bytes.len() as u64 > repository::MAX_CONFIG_BYTES => {
+                Err(refused("config", format!("{path} is too large")))
+            }
+            Some(bytes) => Ok(Some(bytes)),
+            None if self.tree.size_gap(path).is_some() => {
+                Err(refused("config", format!("{path} is too large")))
+            }
+            None => Err(refused("config", format!("cannot read {path}"))),
         }
     }
 
-    fn is_file(&self, path: &str) -> Result<bool, Refusal> {
-        Ok(entry_type(self, path)?.is_some_and(|kind| kind.is_file()))
+    pub(crate) fn is_file(&mut self, path: &str) -> Result<bool, Refusal> {
+        let found = self.tree.is_file(path);
+        self.checked(path, found)
     }
 
-    fn is_dir(&self, path: &str) -> Result<bool, Refusal> {
-        Ok(entry_type(self, path)?.is_some_and(|kind| kind.is_dir()))
+    pub(crate) fn is_dir(&mut self, path: &str) -> Result<bool, Refusal> {
+        let found = self.tree.is_dir(path);
+        self.checked(path, found)
     }
 
-    fn child_names(&self, dir: &str) -> Result<Vec<String>, Refusal> {
-        self.names_of(dir, false)
-            .ok_or_else(|| refused("config", format!("cannot list {dir}")))
+    pub(crate) fn child_names(&mut self, dir: &str) -> Result<Vec<String>, Refusal> {
+        let before = (self.tree.problems.len(), self.tree.refused().len());
+        let (_, mut directories) = self.tree.entries(dir);
+        // A refused link in the directory can hide a package, so the listing is unsound (D1).
+        if (self.tree.problems.len(), self.tree.refused().len()) != before {
+            return Err(refused("config", format!("cannot list {dir}")));
+        }
+        directories.sort();
+        Ok(directories)
     }
 }

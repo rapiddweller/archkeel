@@ -4,9 +4,9 @@
 
 //! Rust prepares Cargo inputs and checks claims against scan settings.
 use super::declared::DeclaredLanguage;
-use super::interface::{CodeIndex, DetectedProject, DetectionInput, ProjectFiles};
+use super::interface::{CodeIndex, DetectedProject, DetectionInput};
 use super::interface::{Producer, Registration, Scan, ScannedFile};
-use super::project_files::{dir_or_dot, fallback_namespace, sanitize_identifier};
+use super::project_files::{dir_or_dot, fallback_namespace, sanitize_identifier, ProjectTree};
 use crate::cargo_metadata::CargoMetadata;
 use crate::config::Config;
 use crate::config_scope::DeclaredScan;
@@ -112,13 +112,13 @@ impl Producer for Rust {
         Some(found)
     }
     fn detect(
-        fs: &Root,
+        fs: &mut ProjectTree<'_>,
         names: &mut Self::Detection,
         DetectionInput {
             base_dir, manifest, ..
         }: DetectionInput<'_>,
     ) -> Result<Option<DetectedProject>, Refusal> {
-        let root_path = fs.path();
+        let root_path = fs.root().path();
         let manifest_abs = root_path.join(manifest);
         let canon_manifest = manifest_abs
             .canonicalize()
@@ -181,7 +181,7 @@ impl Producer for Rust {
         })
     }
 
-    fn bind(_: &Root, _: &Reply) -> Result<(), Refusal> {
+    fn bind(_: &Root, _: &archkeel_source::ReadScope, _: &Reply) -> Result<(), Refusal> {
         Ok(())
     }
 }

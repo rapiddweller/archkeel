@@ -1,0 +1,163 @@
+// Archkeel
+// Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
+// SPDX-License-Identifier: MIT
+
+// Consumer: every collector that reads through `SourceTree::scoped` (#3013). A stored verdict
+// stays valid only while its inputs stay the same, so a path outside the evidence key must be
+// invisible: not read, not listed, not probed, and no problem.
+
+use std::os::unix::fs::symlink;
+use std::sync::Arc;
+
+use super::*;
+use crate::test_tree::Tree;
+
+fn scoped(tree: &Tree, listed: &[&str]) -> SourceTree {
+    let paths = listed.iter().map(|path| (*path).to_owned()).collect();
+    SourceTree::scoped(&tree.path(), ReadScope::Inventory(Arc::new(paths)))
+}
+
+#[test]
+fn a_file_outside_the_inventory_is_not_read_listed_or_probed() {
+    let tree = Tree::new(&[
+        ("src/a.py", "a"),
+        ("src/gen.py", "ignored"),
+        ("gen/x.py", "x"),
+    ]);
+    let mut source_tree = scoped(&tree, &["src/a.py"]);
+    assert_eq!(
+        source_tree.read("src/a.py").as_deref(),
+        Some(b"a".as_slice())
+    );
+    assert!(source_tree.read("src/gen.py").is_none());
+    assert!(!source_tree.is_file("src/gen.py"));
+    assert!(!source_tree.readable("src/gen.py"));
+    assert!(!source_tree.is_dir("gen"));
+    assert_eq!(
+        source_tree.entries("src"),
+        (vec!["a.py".to_owned()], Vec::new())
+    );
+    assert_eq!(
+        source_tree.entries("."),
+        (Vec::new(), vec!["src".to_owned()])
+    );
+    assert!(!source_tree.reals.contains_key("src/gen.py"));
+    assert!(!source_tree.reals.contains_key("gen"));
+    assert!(source_tree.problems.is_empty());
+    assert!(source_tree.refused().is_empty());
+    assert_eq!(
+        source_tree.inputs(|path, _, _| path.to_owned()),
+        ["src/a.py"]
+    );
+}
+
+#[test]
+fn the_whole_tree_still_reads_every_file() {
+    let tree = Tree::new(&[("src/gen.py", "ignored")]);
+    let mut source_tree = SourceTree::new(&tree.path());
+    assert!(source_tree.read("src/gen.py").is_some());
+}
+
+#[test]
+fn a_link_to_a_tracked_file_is_read_with_the_digest_of_its_target() {
+    let tree = Tree::new(&[("a.py", "same")]);
+    symlink("a.py", tree.root.join("b.py")).unwrap();
+    let mut source_tree = scoped(&tree, &["a.py", "b.py"]);
+    assert_eq!(
+        source_tree.read("b.py").as_deref(),
+        Some(b"same".as_slice())
+    );
+    source_tree.read("a.py").unwrap();
+    assert_eq!(
+        source_tree.input_digest("a.py"),
+        source_tree.input_digest("b.py")
+    );
+    assert!(source_tree.refused().is_empty());
+}
+
+#[test]
+fn a_link_to_an_ignored_file_is_refused_as_a_gap() {
+    let tree = Tree::new(&[("gen.py", "ignored")]);
+    symlink("gen.py", tree.root.join("b.py")).unwrap();
+    let mut source_tree = scoped(&tree, &["b.py"]);
+    assert!(source_tree.read("b.py").is_none());
+    assert_eq!(source_tree.entries("."), (Vec::new(), Vec::new()));
+    assert_eq!(source_tree.refused().iter().collect::<Vec<_>>(), ["b.py"]);
+    assert!(source_tree.problems.is_empty());
+}
+
+#[test]
+fn a_link_outside_the_root_is_refused_as_a_gap() {
+    let outside = Tree::new(&[("x.py", "outside")]);
+    let tree = Tree::new(&[]);
+    symlink(outside.root.join("x.py"), tree.root.join("b.py")).unwrap();
+    let mut source_tree = scoped(&tree, &["b.py"]);
+    assert!(source_tree.read("b.py").is_none());
+    assert_eq!(source_tree.refused().iter().collect::<Vec<_>>(), ["b.py"]);
+    assert!(source_tree.problems.is_empty());
+}
+
+#[test]
+fn a_link_to_a_directory_follows_the_same_rule() {
+    let tree = Tree::new(&[("src/a.py", "a"), ("gen/x.py", "ignored")]);
+    symlink("src", tree.root.join("lib")).unwrap();
+    symlink("gen", tree.root.join("out")).unwrap();
+    let mut source_tree = scoped(&tree, &["src/a.py", "lib", "out"]);
+    assert_eq!(
+        source_tree.entries("lib"),
+        (vec!["a.py".to_owned()], Vec::new())
+    );
+    assert_eq!(
+        source_tree.read("lib/a.py").as_deref(),
+        Some(b"a".as_slice())
+    );
+    assert!(!source_tree.is_dir("out"));
+    assert!(source_tree.read("out/x.py").is_none());
+    assert_eq!(
+        source_tree.refused().iter().collect::<Vec<_>>(),
+        ["out", "out/x.py"]
+    );
+}
+
+#[test]
+fn a_link_cycle_ends_with_a_refusal() {
+    let tree = Tree::new(&[]);
+    symlink("c2", tree.root.join("c1")).unwrap();
+    symlink("c1", tree.root.join("c2")).unwrap();
+    let mut source_tree = scoped(&tree, &["c1", "c2"]);
+    assert!(!source_tree.is_file("c1"));
+    assert_eq!(source_tree.entries("."), (Vec::new(), Vec::new()));
+    assert_eq!(
+        source_tree.refused().iter().collect::<Vec<_>>(),
+        ["c1", "c2"]
+    );
+}
+
+#[test]
+fn hidden_entries_name_only_listed_entries() {
+    let tree = Tree::new(&[]);
+    symlink("missing.py", tree.root.join("listed.py")).unwrap();
+    symlink("missing.py", tree.root.join("ignored.py")).unwrap();
+    let mut source_tree = scoped(&tree, &["listed.py"]);
+    assert_eq!(
+        source_tree.hidden_entries("."),
+        [Hidden::Dangling("listed.py".to_owned())]
+    );
+}
+
+#[test]
+fn the_walk_without_links_lists_and_reads_only_the_inventory() {
+    let tree = Tree::new(&[("lib/a.dart", "a"), ("lib/gen.dart", "ignored")]);
+    let mut source_tree = scoped(&tree, &["lib/a.dart"]);
+    assert_eq!(source_tree.check_root("lib"), listing::RootCheck::Contained);
+    let names: Vec<_> = source_tree
+        .listing("lib")
+        .unwrap()
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+    assert_eq!(names, ["a.dart"]);
+    assert!(source_tree.read_walked("lib/gen.dart").is_none());
+    assert!(source_tree.read_walked("lib/a.dart").is_some());
+    assert!(source_tree.problems.is_empty());
+}

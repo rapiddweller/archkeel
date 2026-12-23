@@ -7,13 +7,15 @@
 use archkeel_facts::envelope::Reply;
 use archkeel_facts::identity::sha256_hex;
 
+use archkeel_source::ReadScope;
+
 use crate::input_binding::reread;
 use crate::repository::Root;
 
 /// Bind the Python reply to the ordered paths and bytes in the source tree.
-pub(crate) fn bound(root: &Root, reply: &Reply) -> Result<(), String> {
+pub(crate) fn bound(root: &Root, scope: &ReadScope, reply: &Reply) -> Result<(), String> {
     let mut source = Vec::new();
-    reread(root, &reply.observations().inputs, |path, bytes| {
+    reread(root, scope, &reply.observations().inputs, |path, bytes| {
         source.extend_from_slice(path.as_bytes());
         source.push(0);
         source.extend_from_slice(bytes);

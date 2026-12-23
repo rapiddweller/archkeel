@@ -4,12 +4,14 @@
 
 //! Combine declared scope and language-specific settings into one validated scan.
 
+use super::project_files::ProjectTree;
 use super::{python, typescript};
 use crate::config::{
     collector_limits, invalid, parse_raw_scan, roots, stated_root, Config, Refused, Rejected,
     CONTRACT_FILE,
 };
 use crate::config_scope::DeclaredScan;
+use crate::git::GitListing;
 use crate::refusal::{refused, Refusal};
 use crate::repository::Root;
 use archkeel_facts::envelope::Profile;
@@ -286,15 +288,21 @@ fn check_declared_scope(
     typescript::check_declared_scope(name, effective, expected)
 }
 
-pub(crate) fn check_inputs(root: &Root, config: &Config) -> Result<(), Refusal> {
+pub(crate) fn check_inputs(
+    root: &Root,
+    listing: &GitListing,
+    config: &Config,
+) -> Result<(), Refusal> {
     if config.contract.is_some() && !config.exclude_test_sources {
         return Err(refused(
             "config",
             "Verification checks production code only. Remove exclude_test_sources = false. Use Discovery to inspect tests.",
         ));
     }
+    // A scan root that only an ignored path provides is no root of the run (#3013).
+    let mut files = ProjectTree::new(root, listing)?;
     for relative in &config.roots {
-        if !root.is_dir_or_file(relative, true) {
+        if !(files.is_dir(relative)? || files.is_file(relative)?) {
             return Err(refused(
                 "config",
                 format!("scan root is not a directory or file: {relative}"),
