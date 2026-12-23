@@ -85,9 +85,16 @@ pub fn evidence_id(rel_path: &str, line: i64, end_line: i64, column: i64) -> Str
 
 /// The lowercase hex SHA-256 digest of `data`.
 pub fn sha256_hex(data: &[u8]) -> String {
-    Sha256::digest(data)
+    hex(&Sha256::digest(data))
+}
+
+// One `format!` for each byte cost more than the hash itself on the store rows.
+fn hex(digest: &[u8]) -> String {
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
+    digest
         .iter()
-        .map(|byte| format!("{byte:02x}"))
+        .flat_map(|byte| [byte >> 4, byte & 15])
+        .map(|nibble| char::from(DIGITS[usize::from(nibble)]))
         .collect()
 }
 
@@ -105,11 +112,7 @@ impl Sha256Stream {
     /// The lowercase hex digest of every chunk, in order.
     #[must_use]
     pub fn finish_hex(self) -> String {
-        self.0
-            .finalize()
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect()
+        hex(&self.0.finalize())
     }
 }
 
