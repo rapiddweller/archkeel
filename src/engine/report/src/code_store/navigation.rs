@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Source navigation witness resolution (`code_navigation`, call upgrade links) and
+//! Source navigation witness resolution (call upgrade links) and
 //! `code_file_gap` projection.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -11,7 +11,7 @@ use archkeel_facts::envelope::SourceCallCandidate;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::FactId;
 use archkeel_facts::nested::{NavigationBinding, NavigationTrust};
-use archkeel_store::{CodeFileGapRow, CodeNavigationRow};
+use archkeel_store::CodeFileGapRow;
 use serde_json::{json, Map, Value};
 
 use super::types::{CodePartInput, CodeProjectGap};
@@ -27,7 +27,6 @@ pub(crate) struct UpgradedCallLink {
 pub(crate) struct NavigationAndGaps {
     pub(crate) locations: Map<String, Value>,
     pub(crate) links_by_part: Vec<BTreeMap<String, UpgradedCallLink>>,
-    pub(crate) code_navigation: Vec<CodeNavigationRow>,
     pub(crate) code_file_gap: Vec<CodeFileGapRow>,
     pub(crate) gapped_paths: BTreeSet<(Option<String>, String)>,
 }
@@ -37,21 +36,22 @@ pub(crate) fn build_navigation_and_gaps(
     standalone_gaps: &[CodeProjectGap],
 ) -> Result<NavigationAndGaps, String> {
     let locations = collect_locations(code_parts);
-    let mut nav_by_call_id: BTreeMap<String, CodeNavigationRow> = BTreeMap::new();
+    let mut seen = BTreeSet::new();
+    let mut repeated = BTreeSet::new();
     let mut links_by_part = Vec::with_capacity(code_parts.len());
 
     for part in code_parts {
-        let links = resolve_part_navigation(part, &locations, &mut nav_by_call_id)?;
-        links_by_part.push(links);
+        links_by_part.push(resolve_part_navigation(
+            part,
+            &locations,
+            &mut seen,
+            &mut repeated,
+        ));
     }
 
-    let ambiguous_call_ids: BTreeSet<String> = nav_by_call_id
-        .iter()
-        .filter(|(_, row)| row.trust == "ambiguous")
-        .map(|(call_id, _)| call_id.clone())
-        .collect();
+    // A call ID that two parts claim has no single target.
     for links in &mut links_by_part {
-        links.retain(|call_id, _| !ambiguous_call_ids.contains(call_id));
+        links.retain(|call_id, _| !repeated.contains(call_id));
     }
 
     let (code_file_gap, gapped_paths) = collect_file_gaps(code_parts, standalone_gaps, &locations)?;
@@ -59,7 +59,6 @@ pub(crate) fn build_navigation_and_gaps(
     Ok(NavigationAndGaps {
         locations,
         links_by_part,
-        code_navigation: nav_by_call_id.into_values().collect(),
         code_file_gap,
         gapped_paths,
     })
@@ -90,11 +89,12 @@ pub(crate) fn collect_locations(code_parts: &[CodePartInput<'_>]) -> Map<String,
 fn resolve_part_navigation(
     part: &CodePartInput<'_>,
     locations: &Map<String, Value>,
-    nav_by_call_id: &mut BTreeMap<String, CodeNavigationRow>,
-) -> Result<BTreeMap<String, UpgradedCallLink>, String> {
+    seen: &mut BTreeSet<String>,
+    repeated: &mut BTreeSet<String>,
+) -> BTreeMap<String, UpgradedCallLink> {
     let candidates_list = &part.explorer.source_call_candidates;
     if candidates_list.is_empty() {
-        return Ok(BTreeMap::new());
+        return BTreeMap::new();
     }
     let mut candidates: BTreeMap<String, &SourceCallCandidate> = BTreeMap::new();
     let mut ambiguous: BTreeSet<String> = BTreeSet::new();
@@ -116,55 +116,19 @@ fn resolve_part_navigation(
         }
     }
 
-    let scope = part.scope().map(str::to_owned);
     let mut links = BTreeMap::new();
-
     for (key, row) in &candidates {
-        let link = (!ambiguous.contains(key))
-            .then(|| build_verified_link(row, &candidates, &ambiguous, &imports, locations))
-            .flatten();
-
-        let (binding_kind, constructor_id, class_id, import_id, export_id) =
-            binding_columns(&row.binding);
-        let ev_ids_json = match &link {
-            Some(resolved) => compact_json(&resolved.evidence_ids)?,
-            None => compact_json(&[
-                row.call_evidence.as_str(),
-                row.declaration_evidence.as_str(),
-            ])?,
-        };
-        let trust = if ambiguous.contains(key) && row.trust == NavigationTrust::Linked {
-            "ambiguous"
-        } else {
-            match row.trust {
-                NavigationTrust::Linked => "linked",
-                NavigationTrust::Unverified => "unverified",
-            }
-        };
-
-        let mut nav_row = CodeNavigationRow {
-            call_id: key.clone(),
-            part: scope.clone(),
-            declaration_id: row.declaration_id.as_str().to_owned(),
-            binding_kind: binding_kind.to_owned(),
-            constructor_id,
-            class_id,
-            import_id,
-            export_id,
-            evidence_ids_json: ev_ids_json,
-            trust: trust.to_owned(),
-        };
-        if let Some(existing) = nav_by_call_id.get_mut(key) {
-            existing.trust = "ambiguous".to_owned();
-        } else {
-            if let Some(resolved) = link {
-                links.insert(key.clone(), resolved);
-            }
-            nav_row.trust = trust.to_owned();
-            nav_by_call_id.insert(key.clone(), nav_row);
+        if !seen.insert(key.clone()) {
+            repeated.insert(key.clone());
+        }
+        if ambiguous.contains(key) {
+            continue;
+        }
+        if let Some(link) = build_verified_link(row, &candidates, &ambiguous, &imports, locations) {
+            links.insert(key.clone(), link);
         }
     }
-    Ok(links)
+    links
 }
 
 fn build_verified_link(
@@ -232,55 +196,6 @@ fn binding_import_fields(binding: &NavigationBinding) -> Vec<&str> {
             export_id,
         } => vec![import_id.as_str(), export_id.as_str()],
         _ => Vec::new(),
-    }
-}
-
-type BindingCols = (
-    &'static str,
-    Option<String>,
-    Option<String>,
-    Option<String>,
-    Option<String>,
-);
-
-fn binding_columns(binding: &NavigationBinding) -> BindingCols {
-    match binding {
-        NavigationBinding::Module => ("module", None, None, None, None),
-        NavigationBinding::Import { import_id } => (
-            "import",
-            None,
-            None,
-            Some(import_id.as_str().to_owned()),
-            None,
-        ),
-        NavigationBinding::StarExport {
-            import_id,
-            export_id,
-        } => (
-            "star_export",
-            None,
-            None,
-            Some(import_id.as_str().to_owned()),
-            Some(export_id.as_str().to_owned()),
-        ),
-        NavigationBinding::Constructed {
-            constructor_id,
-            class_id,
-        } => (
-            "constructed",
-            Some(constructor_id.as_str().to_owned()),
-            Some(class_id.as_str().to_owned()),
-            None,
-            None,
-        ),
-        NavigationBinding::Receiver { class_id } => (
-            "receiver",
-            None,
-            Some(class_id.as_str().to_owned()),
-            None,
-            None,
-        ),
-        NavigationBinding::Analyzer { .. } => ("analyzer", None, None, None, None),
     }
 }
 

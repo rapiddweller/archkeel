@@ -148,7 +148,6 @@ fn assert_code_tables_present(conn: &Connection) -> rusqlite::Result<()> {
         "code_relation",
         "code_relation_evidence",
         "code_superseded_relation",
-        "code_navigation",
     ] {
         let count: i64 = conn.query_row(
             "SELECT count(*) FROM code.sqlite_schema WHERE type = 'table' AND name = ?1",

@@ -147,7 +147,6 @@ pub(crate) fn build_code_tables(
         code_relation: code_relations,
         code_relation_evidence: code_evidence,
         code_superseded_relation: superseded,
-        code_navigation: nav.code_navigation,
         code_coverage,
     })
 }
