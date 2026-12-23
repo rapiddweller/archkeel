@@ -321,3 +321,7 @@ fn collect_batch(
         Ok(())
     })
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/discovery_tests.rs"]
+mod tests;
