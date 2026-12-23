@@ -8,6 +8,7 @@ use crate::config_scope::DeclaredScan;
 use crate::observations::{ClaimFailure, Production};
 use crate::refusal::{refused, Refusal};
 use crate::repository::Root;
+use crate::source_inventory::ExtraInput;
 use archkeel_facts::data::entry_points::EntryPoints;
 use archkeel_facts::envelope::{Facts, Reply};
 use archkeel_facts::protocol::Version;
@@ -20,9 +21,11 @@ pub struct CodeIndex {
     pub navigation: Option<bool>,
 }
 
-/// Optional tool inputs for the Code and decision layers.
+/// Optional inputs outside the source listing for the Base, Code and decision layers.
 #[derive(Default)]
 pub struct ToolchainIdentity {
+    /// Digest of the extra inputs that the selected producers read, also when Git ignores them.
+    pub base: Option<String>,
     /// Digest of navigation inputs for this scope.
     pub code: Option<String>,
     /// Digest of authorized compiler inputs for this scope.
@@ -62,6 +65,8 @@ pub(crate) struct Registration {
     pub(crate) manifests: &'static [&'static str],
     pub(crate) priority: u8,
     pub(crate) tests: Option<TestSources>,
+    /// The extra input that the producer reads beside a listed file, for example its lock.
+    pub(crate) extra_input: Option<ExtraInput>,
     pub(super) features: &'static [&'static str],
     pub(super) http_get_routes: bool,
     pub(super) process_launches: bool,
@@ -74,6 +79,7 @@ impl Registration {
         manifests: &[],
         priority: u8::MAX,
         tests: None,
+        extra_input: None,
         features: &[],
         http_get_routes: false,
         process_launches: false,

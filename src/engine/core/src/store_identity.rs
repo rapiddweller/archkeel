@@ -207,6 +207,7 @@ pub(crate) fn compute_with_inventory(
         CURRENT_STORE_FORMAT,
         &build_id,
         &inventory.digest,
+        &tools.base,
         &collection_policy,
     ))?;
     let code_key = hash_json(&(CURRENT_STORE_FORMAT, &evidence_key, &build_id, &tools.code))?;

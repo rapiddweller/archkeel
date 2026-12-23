@@ -13,7 +13,7 @@
 pub(crate) mod binding;
 mod budget;
 pub(crate) mod claims;
-mod config;
+pub(crate) mod config;
 mod edges;
 pub(crate) mod index;
 pub(crate) mod names;

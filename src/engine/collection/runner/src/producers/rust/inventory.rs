@@ -2,20 +2,12 @@
 // Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 // SPDX-License-Identifier: MIT
 
-//! Additional source paths required by Rust toolchain identity.
+//! The extra input of the Rust producer: the lock that Cargo reads beside a manifest.
 
-use std::collections::BTreeSet;
+use crate::source_inventory::ExtraInput;
 
-pub(super) fn sibling_lock(path: &str) -> Option<String> {
-    match path {
-        "Cargo.toml" => Some("Cargo.lock".to_owned()),
-        _ => path
-            .strip_suffix("/Cargo.toml")
-            .map(|dir| format!("{dir}/Cargo.lock")),
-    }
-}
-
-/// Include ignored and missing locks in the same contained read as listed files.
-pub(crate) fn supplemental_paths(paths: &BTreeSet<String>) -> BTreeSet<String> {
-    paths.iter().filter_map(|path| sibling_lock(path)).collect()
-}
+/// Cargo reads the lock beside each `Cargo.toml`. Git often ignores it (#3005).
+pub(crate) const CARGO_LOCK: ExtraInput = ExtraInput {
+    next_to: "Cargo.toml",
+    path: "Cargo.lock",
+};

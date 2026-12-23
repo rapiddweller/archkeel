@@ -103,9 +103,19 @@ pub(crate) use crate::run::Prepared;
 #[cfg(test)]
 pub(crate) use crate::rustc_facts_preparation::ALLOW_BUILD;
 pub use crate::scanned::Scanned;
-pub use crate::source_inventory::{
-    definition_body_digests, snapshot_digests, DefinitionBodySpan, SourceInventory,
-};
+pub use crate::source_inventory::{definition_body_digests, DefinitionBodySpan, SourceInventory};
+
+/// Collect the source inventory with the extra inputs that the producers declare.
+pub fn snapshot_digests(
+    identity: &Identity<'_>,
+    extra_paths: &[String],
+) -> Result<SourceInventory, Refusal> {
+    let declared: Vec<_> = archkeel_facts::envelope::Profile::ALL
+        .iter()
+        .filter_map(|&profile| producers::registered(profile).extra_input)
+        .collect();
+    source_inventory::snapshot_digests(identity, extra_paths, &declared)
+}
 
 use crate::producers::{built, test_features};
 pub use crate::producers::{

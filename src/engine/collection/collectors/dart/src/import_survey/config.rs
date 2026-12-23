@@ -20,7 +20,8 @@ use serde_json::Value;
 
 use super::names::{GapName, Gaps, Place};
 
-pub(crate) const CONFIG: &str = ".dart_tool/package_config.json";
+/// The path of the package configuration below a package directory. The runner keys it (#3013).
+pub const PACKAGE_CONFIG: &str = ".dart_tool/package_config.json";
 
 /// Check the configuration of `source tree` for the own package `own` in the package directory
 /// `dir`. Give its input when it is read. A package below the source tree root (#1539) has its
@@ -34,9 +35,9 @@ pub(crate) fn config_gaps(
 ) -> Option<Input> {
     if !str::is_empty(dir) {
         let mut path = dir.to_owned();
-        let mut places = vec![CONFIG.to_owned()];
+        let mut places = vec![PACKAGE_CONFIG.to_owned()];
         while !String::is_empty(&path) {
-            places.push(format!("{path}/{CONFIG}"));
+            places.push(format!("{path}/{PACKAGE_CONFIG}"));
             path = path
                 .rsplit_once('/')
                 .map_or(String::new(), |(head, _)| head.to_owned());
@@ -50,27 +51,31 @@ pub(crate) fn config_gaps(
         }
         return None;
     }
-    if !SourceTree::is_link(source_tree, CONFIG)
-        && !source_tree.is_file(CONFIG)
+    if !SourceTree::is_link(source_tree, PACKAGE_CONFIG)
+        && !source_tree.is_file(PACKAGE_CONFIG)
         && !SourceTree::is_link(source_tree, ".dart_tool")
     {
         return None;
     }
-    let raw = (!SourceTree::is_link(source_tree, CONFIG)
+    let raw = (!SourceTree::is_link(source_tree, PACKAGE_CONFIG)
         && !SourceTree::is_link(source_tree, ".dart_tool"))
-    .then(|| source_tree.read(CONFIG))
+    .then(|| source_tree.read(PACKAGE_CONFIG))
     .flatten();
     let Some(raw) = raw else {
         let message = "the package configuration is a link or cannot be read";
-        gaps.named(GapName::PackageConfig, Place::File(CONFIG), message);
+        gaps.named(GapName::PackageConfig, Place::File(PACKAGE_CONFIG), message);
         return None;
     };
     if let Err(message) = check(&raw, root, own) {
-        gaps.named(GapName::PackageConfig, Place::File(CONFIG), &message);
+        gaps.named(
+            GapName::PackageConfig,
+            Place::File(PACKAGE_CONFIG),
+            &message,
+        );
     }
     Some(Input {
         digest: sha256_hex(&raw),
-        path: CONFIG.to_owned(),
+        path: PACKAGE_CONFIG.to_owned(),
         role: Role::Resolution,
     })
 }

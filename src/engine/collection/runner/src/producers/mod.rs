@@ -6,7 +6,7 @@
 mod dart;
 pub(crate) mod declared;
 pub(crate) mod interface;
-// Source inventory needs the extra paths before a producer can read the inventory.
+// A dependency-free leaf: the Rust toolchain and the Rust registration share the lock path.
 #[path = "rust/inventory.rs"]
 pub(crate) mod inventory;
 mod java;
@@ -38,21 +38,41 @@ use archkeel_facts::{CallFact, CommonData, IntoSection, Section};
 use interface::{DetectedProject, DetectionInput};
 use interface::{Files, Producer, Registration};
 pub(crate) use interface::{Scan, ScannedFile};
+use std::collections::{BTreeMap, BTreeSet};
 
 pub use interface::{CodeIndex, ToolchainIdentity};
 pub use rust::run_collection_command;
 
-/// Only the linked Rust producer reads external tool inputs for a selected scope.
+/// The selected producers bind their extra inputs into Base; only Rust reads external tools.
 pub fn scope_toolchain_identity<'a>(
-    mut parts: impl Iterator<Item = &'a settings::PartPolicy>,
+    parts: impl Iterator<Item = &'a settings::PartPolicy>,
     inventory: &mut crate::source_inventory::SourceInventory,
     index: CodeIndex,
 ) -> Result<ToolchainIdentity, Refusal> {
-    if parts.any(|part| part.profile == Profile::Rust) {
-        rust::toolchain::identity(inventory, index)
+    let profiles: BTreeSet<Profile> = parts.map(|part| part.profile).collect();
+    let extras: BTreeMap<String, Option<String>> = profiles
+        .iter()
+        .flat_map(|&profile| {
+            let input = registered(profile).extra_input;
+            let listed = inventory.entries.keys();
+            listed.filter_map(move |path| input.and_then(|input| input.beside(path)))
+        })
+        .map(|path| {
+            let state = inventory.state_of(&path).cloned();
+            (path, state)
+        })
+        .collect();
+    let mut tools = if profiles.contains(&Profile::Rust) {
+        rust::toolchain::identity(inventory, index)?
     } else {
-        Ok(ToolchainIdentity::default())
+        ToolchainIdentity::default()
+    };
+    if !extras.is_empty() {
+        let bytes = serde_json::to_vec(&extras)
+            .map_err(|why| refused("collector", format!("cannot encode extra inputs: {why}")))?;
+        tools.base = Some(archkeel_facts::identity::sha256_hex(&bytes));
     }
+    Ok(tools)
 }
 
 #[derive(Default)]

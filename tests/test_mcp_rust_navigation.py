@@ -114,7 +114,7 @@ def test_changed_navigation_inputs_replace_only_code(
             old = api.code_search("execute")["snapshot"]
         lock.write_text(lock.read_text() + "# revised lock\n")
         new_base, new_code = files()
-        assert new_base == base
+        assert new_base != base
         assert new_code != code
         assert files() == (new_base, new_code)
         if not staged:

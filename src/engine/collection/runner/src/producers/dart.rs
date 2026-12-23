@@ -13,6 +13,7 @@ use crate::observations::ClaimFailure;
 use crate::observations::{no_navigation, Observations, Production};
 use crate::refusal::Refusal;
 use crate::repository::Root;
+use crate::source_inventory::ExtraInput;
 use archkeel_facts::envelope::{CollectionState, Facts};
 use archkeel_facts::language::Language;
 use archkeel_facts::protocol::reply_version;
@@ -20,11 +21,18 @@ use archkeel_facts::request::{DartSettings, Request, Resolver};
 
 pub(crate) struct Dart;
 
+const PUBSPEC: &str = "pubspec.yaml";
+
 impl Producer for Dart {
     type Detection = ();
     type Prepared = ();
     const REGISTRATION: Registration = Registration {
-        manifests: &["pubspec.yaml"],
+        manifests: &[PUBSPEC],
+        // The survey reads the configuration that `pub get` writes (AD-454).
+        extra_input: Some(ExtraInput {
+            next_to: PUBSPEC,
+            path: archkeel_dart_collector::PACKAGE_CONFIG,
+        }),
         priority: 2,
         features: archkeel_dart_collector::TEST_FEATURES,
         ..Registration::EXPLICIT_ROOTS
