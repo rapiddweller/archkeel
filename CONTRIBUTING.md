@@ -112,8 +112,8 @@ No new recordings replace the other Dart project tests.
 The scheduled **Full verification** workflow runs `make ci-core-check SKIP_TESTS=1`, which
 includes the UML TypeScript compiler check. It also runs `make self-check`. It runs the whole suite in area jobs on Linux/Python 3.11, and the shell tests
 and the package check on Linux/Python 3.12. Manual dispatch uses the same checks.
-Release tags call that workflow before package build and
-publication. Use `make ci BASE=origin/main` locally for the complete gate.
+Full and Release call the same reusable jobs (`_tests.yml`, `_wheels.yml`) with the same time
+limits (#3024). A release tag runs them before package build and publication. Use `make ci BASE=origin/main` locally for the complete gate.
 Jobs run on pinned images (`ubuntu-24.04`, `ubuntu-24.04-arm`, `windows-2025`, `macos-15`,
 `macos-15-intel`). The Linux wheel jobs use manylinux and musllinux images pinned by digest. A move
 to a new image is a deliberate change. The PR needs the local gate; CI and Full on `main` check the image after the merge.
@@ -134,13 +134,12 @@ Each aggregate uses `${{ !cancelled() }}`. It must report failed checks and stop
 | CI: Native: Rust checks and dependency policy | push to `main` or by dispatch | `make native-check` |
 | CI: Native wheel: `<target>` (six targets) | push to `main` or by dispatch | `make native-wheel NATIVE_TAG=<tag>` on the target |
 | Publish main build: Validate and publish | a successful CI push run of `main` (`workflow_run`), or dispatch on `main` with `run_id` | `python3 tools/publish_main_build.py` with `BUILD_SHA` and `BUILD_RUN_ID` of that run ([AD-4440](docs/architecture/decisions/ad-4440-a-newer-run-cancels-the-whole-older-run.md)) |
-| Full: Save the Windows check cache | nightly on `main` | `cargo check --locked --tests` in `src/engine/` on Windows |
 | CI: All checks passed | push to `main` or by dispatch | none: it needs every CI job and reports the time of each job ([AD-341](docs/architecture/decisions/ad-341-ci-has-a-time-budget-and-a-test-runs-on-any-free-worker.md)) |
-| Full: Architecture, build and report checks | nightly, dispatch, release | `make ci-core-check self-check SKIP_TESTS=1` |
-| Full: Tests: `<area>` | same as above | `make full-test AREA="<area>"` |
-| Full: Linux: shell and package on Python 3.12 | same as above | `make shell-compat`, then `make build smoke` |
-| Full: Native wheel: `<target>` (six targets) | same as above | `make native-wheel NATIVE_TAG=<tag>` on the target |
-| Full: All Full checks passed | same as above | none: it needs every Full job |
+| Full: verify / Base checks | nightly, dispatch | `make ci-core-check self-check SKIP_TESTS=1` |
+| Full: verify / Tests: `<area>` | same as above | `make full-test AREA="<area>"` |
+| Full: verify / Linux: shell and package on Python 3.12 | same as above | `make shell-compat`, then `make sdist smoke` |
+| Full: wheels / Native wheel: `<target>` (five targets) | same as above | `make native-wheel NATIVE_TAG=<tag>` on the target |
+| Full: All Full checks passed | same as above | none: it needs every Full job; a job without a step had no runner, not a failed check |
 | Release: Full, build and draft | each version tag | `make sdist plugin-release VERSION=<version>`, then `python3 -m tools.publish_release draft` |
 | Release: publish | the owner publishes the draft release | `python3 -m tools.publish_release fetch`, then `uv publish` of `dist/` |
 

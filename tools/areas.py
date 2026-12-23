@@ -91,6 +91,7 @@ AREAS: dict[str, tuple[str, ...]] = {
         "test_self_check_gate.py",
         "test_self_check_summary.py",
         "test_ci_budget.py",
+        "test_ci_failure_collection.py",
         "test_ci_failure_summary.py",
         "test_phase_timings.py",
         "test_ci_daily.py",

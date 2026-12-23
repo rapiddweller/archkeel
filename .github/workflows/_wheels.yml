@@ -20,7 +20,8 @@ jobs:
   native-wheel-linux:
     name: "Native wheel: ${{ matrix.target }}"
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 35
+    # #3024: about 1.5 times the longest of the last 10 successful runs (musllinux 40.9 min, others 23.8 min).
+    timeout-minutes: ${{ matrix.artifact == 'musllinux-x86_64' && 65 || 40 }}
     strategy:
       fail-fast: false
       matrix:
@@ -151,7 +152,8 @@ jobs:
     if: inputs.scope != 'pr'
     name: "Native wheel: ${{ matrix.target }}"
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
+    # #3024: about 1.5 times the longest of the last 10 successful runs (x86_64 60.7 min, arm64 39.2 min).
+    timeout-minutes: ${{ matrix.artifact == 'macos-x86_64' && 95 || 60 }}
     # Keep macos-15-intel non-blocking only on callers that explicitly opt in (#2923).
     continue-on-error: ${{ matrix.artifact == 'macos-x86_64' && inputs.allow_macos_x86_64_failure }}
     strategy:

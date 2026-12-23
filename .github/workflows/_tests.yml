@@ -32,7 +32,8 @@ jobs:
     name: Base checks
     if: inputs.run_base
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    # #3024: about 1.5 times the longest of the last 10 successful runs (full 38.9 min, gate 6.3 min).
+    timeout-minutes: ${{ inputs.full_suite && 60 || 10 }}
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -145,7 +146,8 @@ jobs:
     name: "Tests: ${{ matrix.area }}"
     if: inputs.run_areas
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    # #3024: about 1.5 times the longest area of the last 10 successful runs (full 52.4 min, gate 18.0 min).
+    timeout-minutes: ${{ inputs.full_suite && 80 || 30 }}
     strategy:
       fail-fast: false
       matrix:
@@ -358,6 +360,7 @@ jobs:
     name: "Native: Rust checks and dependency policy"
     if: inputs.run_rust_checks
     runs-on: ubuntu-24.04
+    # #3024: about 1.5 times the longest of the last 10 successful runs (11.3 min).
     timeout-minutes: 20
     steps:
       - name: Check out source
@@ -397,7 +400,8 @@ jobs:
     name: "Native: Rust tests with compiler facts"
     if: inputs.run_rust_compiler_tests
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # #3024: about 1.5 times the longest of the last 10 successful runs (12.3 min).
+    timeout-minutes: 20
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -453,7 +457,8 @@ jobs:
     name: "Linux: shell and package on Python 3.12"
     if: inputs.run_shell_compat
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    # #3024: about 1.5 times the longest of the last 10 successful runs (43.3 min).
+    timeout-minutes: 65
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

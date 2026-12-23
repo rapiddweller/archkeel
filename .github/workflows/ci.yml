@@ -250,9 +250,9 @@ jobs:
   # AD-317, AD-436, B3: build, install and run manylinux x86_64 and macOS arm64 on main merges.
   # Nightly Full verification and release.yml build all five non-Windows wheels (#2911, #2923).
   native-wheels:
-    uses: ./.github/workflows/native-wheels.yml
+    uses: ./.github/workflows/_wheels.yml
     with:
-      main_wheels_only: true
+      scope: main
 
   check:
     name: All checks passed

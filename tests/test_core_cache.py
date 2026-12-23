@@ -346,5 +346,4 @@ def test_make_core_defaults_to_gate_profile_and_allows_release_override(
 
 def test_full_verification_keeps_release_profile_explicitly() -> None:
     text = (ROOT / ".github/workflows/full-verification.yml").read_text(encoding="utf-8")
-    head = text.split("\njobs:\n", 1)[0]
-    assert "ARCHKEEL_CORE_PROFILE: release" in head
+    assert "uses: ./.github/workflows/_tests.yml\n    with:\n      profile: release\n" in text
