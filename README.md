@@ -101,7 +101,7 @@ Call `session_info` first. It reports the repository, the session mode and `avai
 | Ask the agent | MCP tools |
 | --- | --- |
 | Where is this function defined? | `code_search` finds indexed symbols. `search_code` finds text in project files. |
-| Who calls it? | Pass the definition ID and snapshot from `code_search` to `call_paths`. If calls are unlinked, use `code_search(text="name", scope="calls")` to inspect written calls. A name match does not prove the target. |
+| Who calls it? | Pass the definition ID and snapshot from `code_search(wait=true)` to `call_paths`. If calls are unlinked, use `code_search(text="name", scope="calls")` to inspect written calls. A name match does not prove the target. |
 | Which modules does this module import? | `query_graph` with an `IMPORTS` pattern. `get_graph_schema` lists the patterns. |
 | Which callers and tests does this change affect? | `change_impact` compares static paths on both sides of a Git change. |
 | Did the index include this directory? | `check_index_coverage` reports exclusions and missing evidence for each file. |

@@ -11,7 +11,7 @@ import sqlite3
 import time
 from collections.abc import Callable
 from contextlib import ExitStack
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
@@ -78,6 +78,7 @@ class CodeIdentity:
 
     base: SnapshotIdentity
     code_key: str
+    code_fresh: bool = field(compare=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,7 +97,6 @@ class CurrentStore:
     config_path: str
     system_mode: bool
     discovery: bool
-
     _changes: ChangedInputs | None = None
 
     def changed_inputs(self) -> ChangedInputs | None:
@@ -182,10 +182,9 @@ def _call_check_identity(
     core = Path(os.path.abspath(binary))
     key = root, project.config, core, discovery, system, allow_build, cache_root.resolve()
     if cached and compare_snapshot is None:
-        now = _monotonic()
         with _CACHE_LOCK:
             entry = _CACHE.get(key)
-            if entry is not None and now - entry.checked_mono < _FRESHNESS_TTL_SECONDS:
+            if entry is not None and _monotonic() - entry.checked_mono < _FRESHNESS_TTL_SECONDS:
                 return entry, entry.base_state, entry.code_state
     req: dict[str, object] = {
         "root": str(root),
@@ -329,7 +328,7 @@ def probe_identity(
     project: ProjectRoot, binary: Path, *, system: bool, cached: bool
 ) -> tuple[CodeIdentity, datetime]:
     """Measure live inputs without publishing a store or running collectors."""
-    entry, _, _ = _call_check_identity(
+    entry, _, code = _call_check_identity(
         project,
         binary,
         discovery=not system,
@@ -338,7 +337,8 @@ def probe_identity(
         cached=cached,
     )
     base = SnapshotIdentity(entry.git_head, entry.decision_key, entry.evidence_key)
-    return CodeIdentity(base, entry.code_key), datetime.fromisoformat(entry.checked_at)
+    fresh = code is StoreState.FRESH
+    return CodeIdentity(base, entry.code_key, fresh), datetime.fromisoformat(entry.checked_at)
 
 
 def current_store(

@@ -150,23 +150,24 @@ class _CodeTools:
 
         Use empty text and a file for an outline in line order. A matching call
         expression alone does not establish a target. Check resolution and reason.
-        While the code index builds, the answer comes from the verification store and has
-        index_state "building". It omits test files, TypeScript calls and some Python
-        calls, and has no snapshot. Set wait=true for the complete index. scope="tests"
-        always waits. After an edit, check freshness_checked_at. Live queries can reuse an
-        input check for two seconds. Start a new search after that interval.
+        While the code index builds, a definition search answers from the verification
+        store, with index_state "building" and no snapshot. It can lack definitions, also
+        nested functions and closures, and test files. The same limit applies to Rust. A
+        missing row is not proof of absence. Set wait=true for the complete index. scope
+        "calls" and "tests" always wait. After an edit, check freshness_checked_at. Live
+        queries can reuse an input check for two seconds. Start a new search after that.
         """
         scope = SearchScope(scope)
 
         def search(db: sqlite3.Connection, base_only: bool = False) -> Row:
             if scope == SearchScope.CALLS:
-                return {**read_calls(db, CallQuery(text, file or None, base_only))}
+                return {**read_calls(db, CallQuery(text, file or None))}
             request = DefinitionQuery(text, file or None, scope == SearchScope.TESTS, base_only)
             return {**read_definitions(db, request)}
 
         def answer() -> Row:
-            # Test files are only in the code index.
-            if not wait and scope != SearchScope.TESTS:
+            # The code index adds test files and can supersede a call resolution of Base.
+            if not wait and scope == SearchScope.DEFINITIONS:
                 with ExitStack() as lease:
                     early = self.index.provisional(lease)
                     if early is not None:
@@ -179,7 +180,7 @@ class _CodeTools:
                             }
             return self._live(search)
 
-        return self._page(("code_search", text, file, scope, wait), answer, cursor, limit)
+        return self._page(("code_search", text, file, scope), answer, cursor, limit)
 
     def code_source(
         self, snapshot: str, reference: str, limit: int = 20, start: int | None = None

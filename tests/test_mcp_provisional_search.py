@@ -47,20 +47,43 @@ def test_search_answers_from_base_while_the_index_builds(
     with ExitStack() as lease:
         api = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
         early = api.code_search("calculate")
-        sites = api.code_search("calculate", scope="calls")
-        assert early["index_state"] == sites["index_state"] == "building"
+        assert early["index_state"] == "building"
         assert early["gaps"] == ["code_index_building"]
         assert early["freshness_checked_at"]
         assert "snapshot" not in early
         assert [row["path"] for row in early["items"]] == ["src/app/logic.py"]
+        # A cursor continues the stored answer, so wait cannot turn it into a complete one.
+        cursor = api.code_search("", limit=1)["next_cursor"]
+        page = api.code_search("", cursor=cursor, limit=1, wait=True)
+        assert page["index_state"] == "building" and "snapshot" not in page
+        assert page["gaps"] == ["code_index_building"]
         # Test files are not in Base. A provisional answer must not claim them.
-        assert not any(row["path"].startswith("tests/") for row in sites["items"])
-        release_build.set()
-        full = api.code_search("calculate", scope="calls", wait=True)
+        tests = api.code_search("", file="tests/test_logic.py")
+        assert tests["index_state"] == "building" and not tests["items"]
+        # A call resolution of Base can be superseded, so a call search waits.
+        with ThreadPoolExecutor(max_workers=1) as client:
+            calls = client.submit(api.code_search, "calculate", scope="calls")
+            assert not wait([calls], timeout=0.2).done
+            release_build.set()
+            full = calls.result(timeout=60)
         assert "index_state" not in full and full["snapshot"]
         assert any(row["path"] == "tests/test_logic.py" for row in full["items"])
         later = api.code_search("calculate")
         assert "index_state" not in later and later["snapshot"] == full["snapshot"]
+
+
+def test_a_published_code_index_answers_a_new_connection_at_once(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, release_build: Event
+) -> None:
+    root = open_project(tmp_path, monkeypatch)
+    with ExitStack() as lease:
+        first = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
+        published = first.code_search("", wait=True, limit=1)
+        assert first.code_search("", cursor=published["next_cursor"], limit=1)["items"]
+    with ExitStack() as lease:
+        second = open_code_tools(ProjectRoot.of(root, None), release_core, False, None, lease)
+        found = second.code_search("calculate")
+        assert "index_state" not in found and found["snapshot"] == published["snapshot"]
 
 
 def test_test_search_waits_for_the_complete_index(

@@ -27,7 +27,7 @@
       "decided_by": "architect",
       "through": ["prepare.current_store", "prepare.probe_identity"],
       "types": ["CurrentStore"],
-      "uses": [{"type": "CodeIdentity", "members": ["base", "code_key"]}]
+      "uses": [{"type": "CodeIdentity", "members": ["base", "code_fresh", "code_key"]}]
     },
     {
       "component": "shell-query",

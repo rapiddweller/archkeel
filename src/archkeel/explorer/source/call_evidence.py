@@ -77,15 +77,14 @@ ALL_REL_EVIDENCE_CTE = (
     + ")"
 )
 # Join before UNION ALL so SQLite can use each store's (relation_id, seq) key.
-_CALL_SELECT = (
+_CALL_SITES = _visible_rows(
     _RELATION_COLUMNS + ", sf.path, l.ref_id, l.line, l.end_line, l.col "
     "FROM {relation} r "
     "LEFT JOIN {relation}_evidence re ON re.relation_id=r.id AND re.seq=0 "
     "LEFT JOIN {store}.location l ON l.loc_id=re.loc_id "
-    "LEFT JOIN {store}.source_file sf ON sf.file_id=l.file_id"
+    "LEFT JOIN {store}.source_file sf ON sf.file_id=l.file_id",
+    key="r.id",
 )
-_CALL_SITES = _visible_rows(_CALL_SELECT, key="r.id")
-_BASE_CALL_SITES = _CALL_SELECT.format(store="main", relation="main.relation")
 
 
 def locations(body: Row, field: str) -> list[Row]:
@@ -182,7 +181,6 @@ class CallQuery:
 
     text: str
     file: str | None = None
-    base_only: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -241,9 +239,8 @@ def read_calls(db: sqlite3.Connection, query: CallQuery) -> CallPage:
     """Select the first evidence site of each indexed call."""
     # A nullable condition prevents SQLite from using the path index for missing files.
     file_filter = "AND r.path=:file " if query.file is not None else ""
-    sites = _BASE_CALL_SITES if query.base_only else _CALL_SITES
     rows = db.execute(
-        f"WITH sites AS ({sites}) "
+        f"WITH sites AS ({_CALL_SITES}) "
         "SELECT r.id, json_extract(r.body,'$.expression') AS expression, r.kind, "
         "r.source AS caller, r.target AS callee, r.resolution, "
         "json_extract(r.body,'$.reason') AS reason, "

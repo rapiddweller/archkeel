@@ -97,7 +97,7 @@ def test_code_stdio(tmp_path: Path, release_core: Path) -> None:
             ).structured_content
             assert first["snapshot"] == snapshot and first["next_cursor"]
             logic.write_text(PYTHON_LOGIC.replace("return 1", "return 2"))
-            page = {"text": "", "cursor": first["next_cursor"], "wait": True}
+            page = {"text": "", "cursor": first["next_cursor"]}
             assert (await client.call_tool("code_search", page)).structured_content[
                 "snapshot"
             ] == snapshot

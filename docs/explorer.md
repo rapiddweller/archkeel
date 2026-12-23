@@ -602,9 +602,11 @@ Check `session_info(expected_root=...)` and `capabilities.code_analysis`.
 Target and pinned sessions do not expose these tools.
 
 1. Call `code_search(text="calculate", wait=true)`. Keep the snapshot and definition ID.
-   Without `wait`, an answer that has `index_state: "building"` comes from the
-   verification store while the code index builds. It omits test files and some calls,
-   and it has no snapshot. Repeat the search with `wait=true` before you rely on it.
+   Without `wait`, a definition search can answer from the verification store while
+   the code index builds. That answer has `index_state: "building"` and no snapshot.
+   It can lack definitions, also nested functions and closures, and test files. The
+   same limit applies to Rust. A missing row is not proof of absence.
+   `scope="calls"` and `scope="tests"` always wait.
    See [AD-4463](architecture/decisions/ad-4463-answer-code-search-before-the-code-index-is-ready.md).
 2. Call `call_paths(symbol=id, snapshot=snapshot, direction="in")` for callers.
    Use `direction="out"` for callees. A row with `symbol.is_test=true` identifies

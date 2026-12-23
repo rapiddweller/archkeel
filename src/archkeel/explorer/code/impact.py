@@ -188,7 +188,7 @@ class _CodeAnalysis:
         The caller's lease protects the store until its read ends.
         """
         current_id, checked_at = self._identity(cached=True)
-        if self._active is not None and self._active[0] == current_id:
+        if current_id.code_fresh:
             return None
         pending = self._warming
         if pending is not None and pending[0] == current_id and pending[1].done():
