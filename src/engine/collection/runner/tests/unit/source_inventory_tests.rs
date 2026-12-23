@@ -157,6 +157,7 @@ fn definition_body_digests_matches_exact_line_slices_and_rejects_out_of_range() 
     )
     .unwrap();
     let root_str = r.to_str().unwrap();
+    // `def-2` separates the two spans of lines 1 to 2.
     let spans = vec![
         DefinitionBodySpan {
             id: "def-1".to_owned(),
@@ -170,12 +171,19 @@ fn definition_body_digests_matches_exact_line_slices_and_rejects_out_of_range() 
             start_line: 4,
             end_line: 5,
         },
+        DefinitionBodySpan {
+            id: "same-lines".to_owned(),
+            path: "src/mod.py".to_owned(),
+            start_line: 1,
+            end_line: 2,
+        },
     ];
     let got = definition_body_digests(root_str, false, &spans, 1 << 20).unwrap();
     assert_eq!(
         got.get("def-1"),
         Some(&sha256_hex(b"def f1():\n    return 1"))
     );
+    assert_eq!(got.get("same-lines"), got.get("def-1"));
     assert_eq!(
         got.get("def-2"),
         Some(&sha256_hex(b"def f2():\n    return 2"))
@@ -184,6 +192,7 @@ fn definition_body_digests_matches_exact_line_slices_and_rejects_out_of_range() 
     fs::write(r.join("src/mod.py"), b"one\r\ntwo\r\n\nlast\n").unwrap();
     let got = definition_body_digests(root_str, false, &spans, 1 << 20).unwrap();
     assert_eq!(got.get("def-1"), Some(&sha256_hex(b"one\r\ntwo\r")));
+    assert_eq!(got.get("same-lines"), Some(&sha256_hex(b"one\r\ntwo\r")));
     assert_eq!(got.get("def-2"), Some(&sha256_hex(b"last\n")));
 
     let bad = vec![DefinitionBodySpan {
