@@ -165,6 +165,8 @@ impl GitListing {
 pub(crate) fn listing(root: &Path) -> Result<GitListing, Refusal> {
     #[cfg(feature = "test-prep-count")]
     crate::prep_counter::bump(&LISTING_COUNT);
+    // A root in no repository refuses as `git head`, whichever Git step a run takes first.
+    git_directory(root).map_err(head_unavailable)?;
     let listing = files(root, &[], &[STORY_EXCLUDE.to_owned()])
         .map_err(|why| refused("collector", format!("cannot list source files: {why}")))?;
     if !listing.status.success() {
@@ -218,11 +220,15 @@ pub(crate) fn head(root: &Path) -> Result<String, Refusal> {
     crate::prep_counter::bump(&HEAD_COUNT);
     git_directory(root)
         .and_then(read_head)
-        .map_err(|reason| Refusal {
-            kind: RefusalKind::GitHeadUnavailable,
-            part: "git head",
-            reason,
-        })
+        .map_err(head_unavailable)
+}
+
+fn head_unavailable(reason: String) -> Refusal {
+    Refusal {
+        kind: RefusalKind::GitHeadUnavailable,
+        part: "git head",
+        reason,
+    }
 }
 
 fn read_head(git: PathBuf) -> Result<String, String> {
