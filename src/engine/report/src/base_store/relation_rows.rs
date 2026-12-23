@@ -10,14 +10,18 @@ use archkeel_facts::identity::sha256_hex;
 use archkeel_store::{RelationEvidenceRow, RelationKind, RelationRow};
 use serde_json::{Map, Value};
 
+use super::call_rows::{call_parts, written_view};
 use super::location_index::{
     array_objs, canonical_map_json, compact_json, opt_text, record_key, LocationIndex,
 };
 use super::metrics::{resolve_module_endpoint, BuiltGraphContext};
-use super::relation_body::{build_relation_with_evidence, SectionKind};
+use super::relation_body::{assemble_relation, build_relation_with_evidence, SectionKind};
 use super::relation_records::{
-    build_call_rows, build_import_site_rows, build_source_call_rows, update_import_targets,
+    build_connector_call_rows, build_import_site_rows, build_source_call_rows,
+    update_import_targets,
 };
+use crate::explorer::ExplorerPart;
+use crate::location::Location;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum DomainKind {
@@ -42,6 +46,8 @@ struct RelationAcc {
 
 pub(crate) fn build_relations(
     topology: &Map<String, Value>,
+    explorer: &[ExplorerPart],
+    recorded: &BTreeMap<String, Location>,
     ctx: &mut BuiltGraphContext,
     index: &mut LocationIndex,
 ) -> Result<(Vec<RelationRow>, Vec<RelationEvidenceRow>), String> {
@@ -58,7 +64,18 @@ pub(crate) fn build_relations(
         evidence_rows: Vec::new(),
     };
 
-    for (section, base_kind, domain, rows) in collect_sections(topology, ctx, locations)? {
+    for part in explorer {
+        let scope = part.part.as_deref();
+        for call in part.calls.iter().flatten() {
+            let view = written_view(call, scope, ctx)?;
+            let relation = call_parts(call, view, scope, ctx, recorded)?;
+            let (row, evidence) = assemble_relation(relation, ctx, index)?;
+            acc.relations.push(row);
+            acc.evidence_rows.extend(evidence);
+        }
+    }
+
+    for (section, base_kind, domain, rows) in collect_sections(topology, locations)? {
         for row in rows {
             process_relation_row(
                 section,
@@ -80,7 +97,6 @@ pub(crate) fn build_relations(
 
 fn collect_sections(
     topology: &Map<String, Value>,
-    ctx: &BuiltGraphContext,
     locations: &Map<String, Value>,
 ) -> Result<Vec<SectionGroup>, String> {
     Ok(vec![
@@ -88,7 +104,7 @@ fn collect_sections(
             SectionKind::Call,
             RelationKind::Call,
             None,
-            build_call_rows(topology, ctx, locations)?,
+            build_connector_call_rows(topology, locations)?,
         ),
         (
             SectionKind::SourceCall,

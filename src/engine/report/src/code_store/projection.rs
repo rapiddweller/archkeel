@@ -13,7 +13,7 @@ use super::files::{build_code_coverage, build_code_files};
 use super::navigation::build_navigation_and_gaps;
 use super::relations::project_code_relations;
 use super::types::{CodePartInput, CodeStoreContext, DefinitionBodyTarget, PartInventoryCounts};
-use crate::base_store::handover::explorer_values;
+use crate::base_store::handover::{explorer_values, location_values};
 use crate::base_store::location_index::{
     array_objs, extract_site_coords, is_sha256_hex, opt_text, record_key, text_or, LocationIndex,
 };
@@ -85,6 +85,7 @@ pub(crate) fn build_code_tables(
 ) -> Result<CodeTables, String> {
     let nav = build_navigation_and_gaps(code_parts, context.project_gaps)?;
     let topology = code_topology(code_parts)?;
+    let values = location_values(&nav.locations);
     let explorers = array_objs(topology.get("explorer"));
     let lines = line_counts(&topology);
     let measures = measure_map(&topology)?;
@@ -108,7 +109,7 @@ pub(crate) fn build_code_tables(
     )?;
     project_code_symbols(
         &explorers,
-        &nav.locations,
+        &values,
         &context.base_index.element_ids,
         &mut index,
         &mut ctx,
@@ -119,6 +120,7 @@ pub(crate) fn build_code_tables(
         code_parts,
         &topology,
         &nav.locations,
+        &values,
         &nav.links_by_part,
         context,
         &mut index,

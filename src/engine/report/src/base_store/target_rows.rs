@@ -135,7 +135,13 @@ pub(crate) fn build_target_tables(ctx: &TargetStoreContext) -> Result<BaseTables
 
     let mut index = LocationIndex::new(BTreeMap::new());
     let mut graph_ctx = build_elements(&topology, &mut index)?;
-    let (relations, relation_evidence) = build_relations(&topology, &mut graph_ctx, &mut index)?;
+    let (relations, relation_evidence) = build_relations(
+        &topology,
+        &[],
+        &Default::default(),
+        &mut graph_ctx,
+        &mut index,
+    )?;
     let (source_file, location) = index.into_rows();
 
     tables.source_file = source_file;

@@ -10,73 +10,10 @@ use archkeel_store::RelationKind;
 use serde_json::{Map, Value};
 
 use super::location_index::{array_objs, extract_site_coords, opt_text, record_key, text_or};
-use super::metrics::{metric_hint, resolve_module_endpoint, BuiltGraphContext};
+use super::metrics::{metric_hint, BuiltGraphContext};
 use super::origin_sites::{resolve_origin_sites, EvidenceSite};
 
-pub(crate) fn build_call_rows(
-    topology: &Map<String, Value>,
-    ctx: &BuiltGraphContext,
-    locations: &Map<String, Value>,
-) -> Result<Vec<Map<String, Value>>, String> {
-    let mut rows = Vec::new();
-    for part_obj in array_objs(topology.get("explorer")) {
-        let scope = opt_text(part_obj.get("part"));
-        for data in array_objs(part_obj.get("calls")) {
-            let origin = match opt_text(data.get("source_definition_id")).filter(|s| !s.is_empty())
-            {
-                Some(def_id) => Some(record_key("definition", &def_id, scope.as_deref())?),
-                None => resolve_module_endpoint(
-                    &text_or(data.get("source_module"), ""),
-                    scope.as_deref(),
-                    data.get("source_file"),
-                    &ctx.module_fact_ids,
-                )?,
-            };
-            let target = opt_text(data.get("target_definition_id"))
-                .filter(|s| !s.is_empty())
-                .map(|def_id| record_key("definition", &def_id, scope.as_deref()))
-                .transpose()?;
-            let status = text_or(data.get("status"), "");
-            let resolution = if target.is_none() && status == "resolved" {
-                "unresolved".to_owned()
-            } else {
-                status
-            };
-            let evidence = fact_locations(data, locations);
-            let mut row = (*data).clone();
-            row.insert(
-                "fact_id".to_owned(),
-                data.get("id").cloned().unwrap_or(Value::Null),
-            );
-            row.insert(
-                "part".to_owned(),
-                scope.clone().map_or(Value::Null, Value::String),
-            );
-            row.insert(
-                "source".to_owned(),
-                origin.map_or(Value::Null, Value::String),
-            );
-            row.insert(
-                "target".to_owned(),
-                target.map_or(Value::Null, Value::String),
-            );
-            row.insert("kind".to_owned(), Value::String("call".to_owned()));
-            row.insert(
-                "candidates".to_owned(),
-                data.get("targets")
-                    .cloned()
-                    .unwrap_or_else(|| Value::Array(Vec::new())),
-            );
-            row.insert("resolution".to_owned(), Value::String(resolution));
-            row.insert("evidence".to_owned(), Value::Array(evidence));
-            rows.push(row);
-        }
-    }
-    rows.extend(build_connector_call_rows(topology, locations)?);
-    Ok(rows)
-}
-
-fn build_connector_call_rows(
+pub(crate) fn build_connector_call_rows(
     topology: &Map<String, Value>,
     locations: &Map<String, Value>,
 ) -> Result<Vec<Map<String, Value>>, String> {
@@ -280,7 +217,10 @@ pub(crate) fn build_import_site_rows(
     rows
 }
 
-fn fact_locations(record: &Map<String, Value>, locations: &Map<String, Value>) -> Vec<Value> {
+pub(crate) fn fact_locations(
+    record: &Map<String, Value>,
+    locations: &Map<String, Value>,
+) -> Vec<Value> {
     let Some(ids) = record.get("evidence_ids").and_then(Value::as_array) else {
         return Vec::new();
     };
@@ -386,8 +326,6 @@ pub(crate) fn resolve_display_names(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::base_store::graph_rows::build_elements;
-    use crate::base_store::location_index::LocationIndex;
     use serde_json::json;
 
     #[test]
@@ -436,35 +374,5 @@ mod tests {
                 "path": "app.py", "line": 4, "role": "call_site", "evidence_id": "call"
             }])
         );
-    }
-
-    #[test]
-    fn call_name_resolution_does_not_bind_a_target_endpoint() {
-        let call = json!({
-            "id": "SITE-probe", "source_definition_id": "SYM-caller",
-            "expression": "_port_or_default", "status": "resolved",
-            "targets": ["httpx._client._port_or_default"], "evidence_ids": ["EVD-call"],
-            "target_definition_id": null
-        });
-        let mut linked = call.clone();
-        linked["target_definition_id"] = json!("SYM-port");
-        let topology = json!({"explorer": [{"calls": [call, linked]}]});
-        let locations = json!({"EVD-call": {"path": "httpx/_client.py", "line": 90}});
-        let topo = topology.as_object().unwrap();
-        let ctx = build_elements(topo, &mut LocationIndex::new(BTreeMap::new())).unwrap();
-        let rows = build_call_rows(topo, &ctx, locations.as_object().unwrap()).unwrap();
-        assert_eq!(rows.len(), 2);
-        assert!(rows[0]["target"].is_null());
-        assert_eq!(rows[0]["resolution"], "unresolved");
-        assert_eq!(rows[0]["status"], "resolved");
-        assert_eq!(rows[0]["candidates"], call["targets"]);
-        assert_eq!(
-            rows[0]["evidence"],
-            json!([{
-                "path": "httpx/_client.py", "line": 90, "evidence_id": "EVD-call"
-            }])
-        );
-        assert_eq!(rows[1]["target"], "definition:SYM-port");
-        assert_eq!(rows[1]["resolution"], "resolved");
     }
 }

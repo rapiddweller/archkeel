@@ -11,6 +11,7 @@ use serde_json::{json, Map, Value};
 
 pub(crate) use super::location_index::array_objs;
 use super::location_index::{opt_text, record_key, text_or, LocationIndex};
+use crate::explorer::FileReference;
 
 pub(crate) type MeasureMap = BTreeMap<(String, String), Map<String, Value>>;
 pub(crate) type FileFields = (Vec<(String, Value)>, Option<i64>);
@@ -22,35 +23,63 @@ pub(crate) struct BuiltGraphContext {
     pub(crate) module_fact_ids: BTreeMap<String, Option<String>>,
 }
 
+/// What a record says about the file of its module.
+#[derive(Clone, Copy)]
+pub(crate) enum SourceFile<'a> {
+    /// No file is named, so the module name alone decides.
+    Unconstrained,
+    /// The record names a file that cannot prove the module.
+    Unmatched,
+    Observed(&'a str),
+}
+
+impl<'a> SourceFile<'a> {
+    pub(crate) fn of(file: Option<&'a FileReference>) -> Self {
+        match file {
+            None => Self::Unconstrained,
+            Some(FileReference::Observed { id }) => Self::Observed(id.as_str()),
+            Some(FileReference::NotObserved | FileReference::Ambiguous) => Self::Unmatched,
+        }
+    }
+
+    fn of_value(file: Option<&'a Value>) -> Self {
+        let Some(file) = file.filter(|v| !v.is_null()) else {
+            return Self::Unconstrained;
+        };
+        file.as_object()
+            .filter(|obj| obj.get("kind").and_then(Value::as_str) == Some("observed"))
+            .and_then(|obj| obj.get("id").and_then(Value::as_str))
+            .map_or(Self::Unmatched, Self::Observed)
+    }
+}
+
 pub(crate) fn resolve_module_endpoint(
     name: &str,
     part: Option<&str>,
     file: Option<&Value>,
     module_fact_ids: &BTreeMap<String, Option<String>>,
 ) -> Result<Option<String>, String> {
+    resolve_observed_module(name, part, SourceFile::of_value(file), module_fact_ids)
+}
+
+pub(crate) fn resolve_observed_module(
+    name: &str,
+    part: Option<&str>,
+    file: SourceFile<'_>,
+    module_fact_ids: &BTreeMap<String, Option<String>>,
+) -> Result<Option<String>, String> {
     if name.is_empty() {
         return Ok(None);
     }
     let key = record_key("module", name, part)?;
-    let Some(file_val) = file.filter(|v| !v.is_null()) else {
-        return Ok(Some(key));
+    let proven = match file {
+        SourceFile::Unconstrained => true,
+        SourceFile::Unmatched => false,
+        SourceFile::Observed(id) => {
+            module_fact_ids.get(&key).and_then(Option::as_deref) == Some(id)
+        }
     };
-    if file_val.is_string() {
-        return Ok(None);
-    }
-    let Some(obj) = file_val.as_object() else {
-        return Ok(None);
-    };
-    if obj.get("kind").and_then(Value::as_str) != Some("observed") {
-        return Ok(None);
-    }
-    let fid = obj.get("id").and_then(Value::as_str);
-    let expected = module_fact_ids.get(&key).and_then(Option::as_deref);
-    if expected.is_some() && expected == fid {
-        Ok(Some(key))
-    } else {
-        Ok(None)
-    }
+    Ok(proven.then_some(key))
 }
 
 pub(crate) fn push_element(
@@ -417,9 +446,14 @@ mod tests {
             let mut index = LocationIndex::new(BTreeMap::new());
             let mut graph = super::super::graph_rows::build_elements(input, &mut index)
                 .expect("project the recorded file");
-            let (relations, _) =
-                super::super::relation_rows::build_relations(input, &mut graph, &mut index)
-                    .expect("project the import evidence");
+            let (relations, _) = super::super::relation_rows::build_relations(
+                input,
+                &[],
+                &Default::default(),
+                &mut graph,
+                &mut index,
+            )
+            .expect("project the import evidence");
             assert_eq!(relations.len(), expected_relations);
             if mismatched {
                 let relation = relations

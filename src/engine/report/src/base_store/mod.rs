@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use archkeel_store::{AccessConformanceRow, BaseTables};
 use serde_json::{Map, Value};
 
+pub(crate) mod call_rows;
 mod coverage_rows;
 mod finding_owners;
 mod finding_rows;
@@ -144,7 +145,8 @@ pub(crate) fn build_verification_tables(
     topology.insert("observed_only".to_owned(), Value::Bool(false));
 
     let mut graph_ctx = graph_rows::build_elements(&topology, &mut index)?;
-    let (relations, relation_evidence) = build_relations(&topology, &mut graph_ctx, &mut index)?;
+    let (relations, relation_evidence) =
+        build_relations(&topology, explorer, locations, &mut graph_ctx, &mut index)?;
     let (source_file, location) = index.into_rows();
 
     tables.source_file = source_file;
@@ -192,7 +194,8 @@ pub fn prepare_discovery_base_store(
 
     let mut index = LocationIndex::new(context.file_digests);
     let mut graph_ctx = graph_rows::build_elements(&topology, &mut index)?;
-    let (relations, relation_evidence) = build_relations(&topology, &mut graph_ctx, &mut index)?;
+    let (relations, relation_evidence) =
+        build_relations(&topology, explorer, locations, &mut graph_ctx, &mut index)?;
     let (source_file, location) = index.into_rows();
 
     tables.source_file = source_file;

@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Map, Value};
 
 use super::location_index::extract_site_coords;
+use crate::location::Location;
 
 pub(crate) struct EvidenceSite {
     pub(crate) path: String,
@@ -18,6 +19,28 @@ pub(crate) struct EvidenceSite {
     pub(crate) role: Option<String>,
     pub(crate) part: Option<String>,
     pub(crate) evidence_id: Option<String>,
+}
+
+/// The sites of written evidence IDs that name a real line.
+pub(crate) fn evidence_sites<'a>(
+    ids: impl IntoIterator<Item = &'a str>,
+    part: Option<&str>,
+    locations: &BTreeMap<String, Location>,
+) -> Vec<EvidenceSite> {
+    ids.into_iter()
+        .filter_map(|id| {
+            let place = locations.get(id).filter(|place| place.line >= 1)?;
+            Some(EvidenceSite {
+                path: place.path.clone(),
+                line: place.line,
+                end_line: place.end_line,
+                col: place.column,
+                role: None,
+                part: part.map(str::to_owned),
+                evidence_id: Some(id.to_owned()),
+            })
+        })
+        .collect()
 }
 
 pub(super) fn resolve_origin_sites(

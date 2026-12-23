@@ -10,17 +10,21 @@ use archkeel_facts::envelope::CollectionState;
 use archkeel_store::{RelationEvidenceRow, RelationKind, RelationResolution, RelationRow};
 use serde_json::{Map, Value};
 
-use super::call_upgrade::{fact_locations, project_code_call, NavigationContext};
+use super::call_upgrade::{project_code_call, NavigationContext};
 use super::navigation::UpgradedCallLink;
 use super::types::{CodePartInput, CodeStoreContext, PartInventoryCounts};
+use crate::base_store::call_rows::call_parts;
 use crate::base_store::location_index::{array_objs, opt_text, LocationIndex};
 use crate::base_store::metrics::BuiltGraphContext;
-use crate::base_store::relation_body::{build_relation_with_evidence, SectionKind};
-use crate::base_store::relation_records::build_source_call_rows;
+use crate::base_store::relation_body::{
+    assemble_relation, build_relation_with_evidence, SectionKind,
+};
+use crate::base_store::relation_records::{build_source_call_rows, fact_locations};
 use crate::base_store::relation_rows::{
     compute_relation_key, is_known_resolution, published_kind, relation_key, resolve_endpoints,
     DomainKind, ImportCoverage,
 };
+use crate::location::Location;
 
 pub(super) type ProjectedCodeRelations = (Vec<RelationRow>, Vec<RelationEvidenceRow>, Vec<String>);
 
@@ -28,6 +32,7 @@ struct CodeRelationState<'a> {
     part_ids: Option<BTreeSet<String>>,
     context: &'a CodeStoreContext<'a>,
     locations: &'a Map<String, Value>,
+    recorded: &'a BTreeMap<String, Location>,
     index: &'a mut LocationIndex,
     ctx: &'a mut BuiltGraphContext,
     counts: &'a mut PartInventoryCounts,
@@ -45,6 +50,7 @@ struct CodeRelationState<'a> {
 pub(crate) fn project_code_relations(
     code_parts: &[CodePartInput<'_>],
     topology: &Map<String, Value>,
+    recorded: &BTreeMap<String, Location>,
     locations: &Map<String, Value>,
     links_by_part: &[BTreeMap<String, UpgradedCallLink>],
     context: &CodeStoreContext<'_>,
@@ -60,6 +66,7 @@ pub(crate) fn project_code_relations(
         part_ids: (!ids.is_empty()).then_some(ids),
         context,
         locations,
+        recorded,
         index,
         ctx,
         counts,
@@ -105,11 +112,11 @@ fn project_calls_delta(
                 base_target,
                 links,
                 graph: state.ctx,
-                locations: state.locations,
+                locations: state.recorded,
                 typescript: part.explorer.language == "typescript",
             };
             let projected = project_code_call(call, &navigation).map_err(|e| e.to_string())?;
-            let row = projected.relation_body(&navigation);
+            let evidence_path = projected.first_evidence_path(&navigation);
             let indexed =
                 indexed_resolution(projected.project_target().is_some(), projected.resolution);
             let in_base = base.relation_ids.contains(&key);
@@ -129,38 +136,20 @@ fn project_calls_delta(
             };
             if reuse {
                 record_call_counts(
-                    &row,
+                    evidence_path,
                     scope.as_ref(),
                     Some(RelationResolution::Resolved),
                     state.counts,
                 );
                 continue;
             }
-            record_call_counts(&row, scope.as_ref(), indexed, state.counts);
+            record_call_counts(evidence_path, scope.as_ref(), indexed, state.counts);
             if in_base {
                 state.superseded.insert(key.clone());
             }
-            let source = projected
-                .relation_source(&navigation)
-                .map_err(|e| e.to_string())?;
-            let target = projected.project_target().map(str::to_owned);
-            let (rel, ev) = build_relation_with_evidence(
-                SectionKind::Call,
-                RelationKind::Call,
-                RelationKind::Call,
-                false,
-                key,
-                row,
-                source.clone(),
-                target.clone(),
-                source,
-                target,
-                scope.clone(),
-                state.ctx,
-                state.locations,
-                state.part_ids.as_ref(),
-                state.index,
-            )?;
+            let view = projected.view(&navigation).map_err(|e| e.to_string())?;
+            let relation = call_parts(call, view, scope.as_deref(), state.ctx, state.recorded)?;
+            let (rel, ev) = assemble_relation(relation, state.ctx, state.index)?;
             state.relations.push(rel);
             state.evidence_rows.extend(ev);
         }
@@ -181,7 +170,7 @@ fn indexed_resolution(
 }
 
 fn record_call_counts(
-    row: &Map<String, Value>,
+    evidence_path: Option<&str>,
     scope: Option<&String>,
     indexed: Option<RelationResolution>,
     counts: &mut PartInventoryCounts,
@@ -192,12 +181,12 @@ fn record_call_counts(
     } else {
         counts.unlinked_calls += 1;
     }
-    let Some(ev_path) = first_row_evidence_path(row) else {
+    let Some(ev_path) = evidence_path else {
         return;
     };
     let entry = counts
         .relations
-        .entry((scope.cloned(), ev_path))
+        .entry((scope.cloned(), ev_path.to_owned()))
         .or_insert((0, 0, 0));
     entry.1 += 1;
     entry.2 += i64::from(indexed.is_none());
@@ -392,9 +381,7 @@ fn first_row_evidence_path(row: &Map<String, Value>) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        indexed_resolution, record_call_counts, Map, PartInventoryCounts, RelationResolution,
-    };
+    use super::{indexed_resolution, record_call_counts, PartInventoryCounts, RelationResolution};
 
     #[test]
     fn navigation_counts_require_one_target_but_no_file_position() {
@@ -407,7 +394,7 @@ mod tests {
             (true, RelationResolution::PartiallyResolved),
         ] {
             let indexed = indexed_resolution(target, status);
-            record_call_counts(&Map::new(), None, indexed, &mut counts);
+            record_call_counts(None, None, indexed, &mut counts);
         }
         assert_eq!(counts.statically_resolved_calls, 2);
         assert_eq!(counts.source_candidates, 1);

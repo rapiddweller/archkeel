@@ -261,35 +261,35 @@ fn symbol(row: &Record<SymbolFact>, files: &Files<'_>) -> Symbol {
 
 #[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
-enum RelationProvenance {
+pub(crate) enum RelationProvenance {
     Observed,
 }
 
 #[derive(Serialize, JsonSchema)]
 pub(crate) struct Call {
     pub(crate) id: FactId,
-    provenance: RelationProvenance,
-    evidence_class: &'static str,
+    pub(crate) provenance: RelationProvenance,
+    pub(crate) evidence_class: &'static str,
     pub(crate) source_module: String,
     pub(crate) source_file: FileReference,
     #[serde(skip_serializing_if = "Nullable::is_absent")]
     pub(crate) source_definition_id: Nullable<FactId>,
     pub(crate) target_definition_id: Option<FactId>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    written_operation: Option<CallOperation>,
+    pub(crate) written_operation: Option<CallOperation>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    expression_evidence_id: Option<EvidenceId>,
+    pub(crate) expression_evidence_id: Option<EvidenceId>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    written_source_root: Option<ModuleName>,
+    pub(crate) written_source_root: Option<ModuleName>,
     #[serde(skip_serializing_if = "Nullable::is_absent")]
-    binding_import_id: Nullable<FactId>,
+    pub(crate) binding_import_id: Nullable<FactId>,
     pub(crate) expression: String,
     pub(crate) targets: Vec<String>,
     #[schemars(with = "String")]
     pub(crate) status: Status,
     pub(crate) reason: Option<String>,
-    candidates_truncated: bool,
-    candidate_count: i64,
+    pub(crate) candidates_truncated: bool,
+    pub(crate) candidate_count: i64,
     pub(crate) evidence_ids: Vec<EvidenceId>,
 }
 

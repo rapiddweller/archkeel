@@ -21,14 +21,17 @@ pub(crate) fn explorer_values<'a>(
         .map(Value::Array)
 }
 
+/// One location as the record rows publish it.
+pub(crate) fn location_value(id: &str, place: &Location) -> Value {
+    let mut row = serde_json::json!(place);
+    row["evidence_id"] = Value::String(id.to_owned());
+    row
+}
+
 /// Temporary: the map view of the recorded locations.
 pub(crate) fn location_values(locations: &BTreeMap<String, Location>) -> Map<String, Value> {
     locations
         .iter()
-        .map(|(id, place)| {
-            let mut row = serde_json::json!(place);
-            row["evidence_id"] = Value::String(id.clone());
-            (id.clone(), row)
-        })
+        .map(|(id, place)| (id.clone(), location_value(id, place)))
         .collect()
 }
