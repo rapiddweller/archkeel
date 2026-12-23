@@ -150,48 +150,34 @@ pub(crate) fn build_verification_tables(
 }
 
 /// Project a Discovery (observed-only, `code_index = false`) scan frame into Base-layer SQLite rows.
-pub fn prepare_discovery_base_store(context: &DiscoveryStoreContext) -> Result<BaseTables, String> {
-    let doc = &context.frame;
+pub fn prepare_discovery_base_store(context: DiscoveryStoreContext) -> Result<BaseTables, String> {
+    let mut doc = context.frame;
     let mut tables = BaseTables::default();
-    verdict_rows::populate_limitations(doc, &mut tables.limitation)?;
-    populate_collection_gaps(doc, &mut tables.collection_gap)?;
-    populate_coverage_parts(doc, &mut tables.coverage_part)?;
+    verdict_rows::populate_limitations(&doc, &mut tables.limitation)?;
+    populate_collection_gaps(&doc, &mut tables.collection_gap)?;
+    populate_coverage_parts(&doc, &mut tables.coverage_part)?;
 
     let mut topology = Map::new();
     topology.insert("version".to_owned(), Value::Number(1u64.into()));
-    topology.insert("components".to_owned(), Value::Array(Vec::new()));
-    topology.insert("modules".to_owned(), Value::Array(Vec::new()));
-    topology.insert("edges".to_owned(), Value::Array(Vec::new()));
-    topology.insert(
-        "explorer".to_owned(),
-        doc.get("explorer")
-            .cloned()
-            .unwrap_or_else(|| Value::Array(Vec::new())),
-    );
-    topology.insert(
-        "locations".to_owned(),
-        doc.get("locations")
-            .cloned()
-            .unwrap_or_else(|| Value::Object(Map::new())),
-    );
-    topology.insert(
-        "connectors".to_owned(),
-        doc.get("connectors")
-            .cloned()
-            .unwrap_or_else(|| Value::Array(Vec::new())),
-    );
-    if let Some(cov) = doc.get("coverage") {
-        topology.insert("coverage".to_owned(), cov.clone());
+    for key in ["components", "modules", "edges"] {
+        topology.insert(key.to_owned(), Value::Array(Vec::new()));
     }
-    if let Some(cg) = doc.get("collection_gaps") {
-        topology.insert("collection_gaps".to_owned(), cg.clone());
+    for key in ["explorer", "connectors"] {
+        let rows = doc.remove(key).unwrap_or_else(|| Value::Array(Vec::new()));
+        topology.insert(key.to_owned(), rows);
     }
-    if let Some(fs) = doc.get("file_sizes") {
-        topology.insert("file_sizes".to_owned(), fs.clone());
+    let locations = doc
+        .remove("locations")
+        .unwrap_or_else(|| Value::Object(Map::new()));
+    topology.insert("locations".to_owned(), locations);
+    for key in ["coverage", "collection_gaps", "file_sizes"] {
+        if let Some(value) = doc.remove(key) {
+            topology.insert(key.to_owned(), value);
+        }
     }
     topology.insert("observed_only".to_owned(), Value::Bool(true));
 
-    let mut index = LocationIndex::new(context.file_digests.clone());
+    let mut index = LocationIndex::new(context.file_digests);
     let mut graph_ctx = graph_rows::build_elements(&topology, &mut index)?;
     let (relations, relation_evidence) = build_relations(&topology, &mut graph_ctx, &mut index)?;
     let (source_file, location) = index.into_rows();
