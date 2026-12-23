@@ -75,7 +75,8 @@ def test_compiler_policy_reaches_both_children_and_freshness_probe(
     assert fresh is not None
     assert fresh.identity() == explicit_id
     assert fresh.state is publisher.StoreState.FRESH
-    assert calls == [("check-identity", "0"), ("check-identity", "1")]
+    # The publication already confirmed the compiler identity, so only the ordinary check runs.
+    assert calls == [("check-identity", "0")]
 
     calls.clear()
     fresh_ordinary = publisher.check_store_identity(ordinary, root, binary, cached=True)

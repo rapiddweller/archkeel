@@ -11,9 +11,10 @@ import sqlite3
 import time
 from collections.abc import Callable
 from contextlib import ExitStack
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from enum import StrEnum
+from functools import partial
 from pathlib import Path
 from threading import Lock
 from typing import TypedDict
@@ -376,11 +377,12 @@ def current_store(
     code_path = entry.code_path if code_layer else None
     if verify_revision and entry.built_at_head != entry.git_head:
         base_state = StoreState.STALE
-    if (
+    rebuild = (
         base_state is not StoreState.FRESH
         or not base_path.is_file()
         or (code_layer and (code_state is not StoreState.FRESH or not entry.code_path.is_file()))
-    ):
+    )
+    if rebuild:
         request: dict[str, object] = {
             "protocol": SCAN_PROTOCOL,
             "mode": "discovery" if discovery else "verification",
@@ -405,9 +407,6 @@ def current_store(
             allow_build=collect_compiler_facts,
             probe=entry,
         )
-        # Publication changes the probed layers. Only the core can confirm the new state.
-        with _CACHE_LOCK:
-            _CACHE.pop(entry.cache_key, None)
     else:
         published = _snapshot_identity(base_path, code_path, lease)
     # A content cache hit can still carry the HEAD of an earlier evaluation.
@@ -416,6 +415,18 @@ def current_store(
         and published.revision != entry.git_head
     ):
         raise CoreError("tree changed during store publication")
+    if rebuild:
+        # Core rechecked the inputs before publishing. Only it can name a moved (revision) slot.
+        with _CACHE_LOCK:
+            _CACHE.pop(entry.cache_key, None)
+            if base_path.name == entry.base_path.name:
+                _CACHE[entry.cache_key] = replace(
+                    entry,
+                    base_state=StoreState.FRESH,
+                    code_state=StoreState.FRESH if code_layer else entry.code_state,
+                    built_at_head=published.revision,
+                    checked_mono=_monotonic(),
+                )
     return CurrentStore(
         base_path=base_path,
         code_path=code_path,
@@ -445,38 +456,27 @@ def check_store_identity(
     try:
         with open_snapshot(snapshot) as db:
             context = read_snapshot_context(db)
-            if context is None:
-                return None
-        if config is not None and config != context.config_path:
+        if context is None or config not in (None, context.config_path):
             return None
         project = ProjectRoot.of(root, context.config_path)
-        core = binary or locate_core()
-        cache_root = _cache_root(root)
-        entry, _, _ = _call_check_identity(
+        check = partial(
+            _call_check_identity,
             project,
-            core,
+            binary or locate_core(),
             discovery=context.discovery,
             system=context.system_mode,
-            cache_root=cache_root,
+            cache_root=_cache_root(root),
             cached=cached,
             compare_snapshot=snapshot if describe_changes else None,
         )
+        entry, _, _ = check()
         if (
             not context.discovery
             and context.identity.source == entry.evidence_key
             and context.identity.contract != entry.decision_key
             and _explicit_collection_allowed()
         ):
-            enabled, _, _ = _call_check_identity(
-                project,
-                core,
-                discovery=False,
-                system=context.system_mode,
-                cache_root=cache_root,
-                cached=cached,
-                compare_snapshot=snapshot if describe_changes else None,
-                allow_build=True,
-            )
+            enabled, _, _ = check(allow_build=True)
             if context.identity.contract == enabled.decision_key:
                 entry = enabled
         # The supplied snapshot can be a copy outside the probed cache.

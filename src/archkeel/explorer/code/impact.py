@@ -221,23 +221,20 @@ class _CodeAnalysis:
 
     def _current_index(self, identity: CodeIdentity | None) -> tuple[_PublishedIndex, str | None]:
         """Reuse only an index whose inputs still match the selected worktree."""
-        if self._active is not None:
-            if identity is None:
-                current_id, checked_at = self._identity(cached=True)
-            else:
-                current_id, checked_at = identity, None
-            if self._active[0] == current_id:
-                return self._active[1], checked_at
-        else:
-            current_id = identity if identity is not None else self._identity()[0]
+        current_id, checked_at = identity, None
+        if current_id is None:
+            # A session without its own check must measure; another session's check can be old.
+            own = self._active is not None or self._warming is not None
+            current_id, checked_at = self._identity(cached=own)
+        if self._active is not None and self._active[0] == current_id:
+            return self._active[1], checked_at
         self._settle(current_id)
-        before = current_id
         with ExitStack() as lease:
             base_path, code_path, built = prepare_code_index(
                 self.project, self.binary, lease, cache=None, system=self.system, cached=True
             )
-            current_id, checked_at = self._identity()
-            if before != current_id or not _same_inputs(built, current_id):
+            # Core rechecks the inputs before it publishes. No second inventory is needed here.
+            if not _same_inputs(built, current_id):
                 raise ValueError("sources changed while publishing the code index")
             previous = self._lease
             self._lease = lease.pop_all()

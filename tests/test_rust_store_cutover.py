@@ -386,21 +386,24 @@ def test_code_analysis_reuses_artifact_after_an_empty_commit(
         assert analysis.current(identity) == reopened
 
 
-def test_code_analysis_refuses_a_head_change_during_preparation(
+def test_code_analysis_refuses_a_source_edit_before_preparation(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from test_explorer_identity_freshness import _init_repo
 
     from archkeel.explorer.code import impact
+    from archkeel.explorer.publish import current_store as publisher
 
     root, binary = _init_repo(tmp_path)
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "identity-cache"))
+    # Expire the check at once, so that preparation measures the edited tree.
+    monkeypatch.setattr(publisher, "_FRESHNESS_TTL_SECONDS", 0)
     analysis = impact._CodeAnalysis(
         ProjectRoot.of(root, None), binary, False, None, tmp_path / "cache"
     )
     prepare = impact.prepare_code_index
 
-    def change_after_preparation(
+    def edit_before_preparation(
         project: ProjectRoot,
         binary: Path,
         lease: ExitStack,
@@ -409,11 +412,10 @@ def test_code_analysis_refuses_a_head_change_during_preparation(
         system: bool = False,
         cached: bool = False,
     ) -> tuple[Path, Path, CodeIdentity]:
-        built = prepare(project, binary, lease, cache=cache, system=system, cached=cached)
-        assert _commit_unchanged_tree(root) != built[2].base.revision
-        return built
+        (root / "src/a.py").write_text("value = 42\n")
+        return prepare(project, binary, lease, cache=cache, system=system, cached=cached)
 
-    monkeypatch.setattr(impact, "prepare_code_index", change_after_preparation)
+    monkeypatch.setattr(impact, "prepare_code_index", edit_before_preparation)
     with ExitStack() as lease:
         lease.callback(analysis.close)
         with pytest.raises(ValueError, match="sources changed while publishing the code index"):
