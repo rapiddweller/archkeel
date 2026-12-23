@@ -18,6 +18,13 @@ This is evidence acquisition ([AD-4406](ad-4406-measure-deeply-govern-structural
 - A call is unresolved and has no target. It changes no rule verdict.
 - A call names a published function or method. Any other call belongs to its module.
 - The Kotlin collector removes a prefix operator from the callee (issue #3015).
+- Only the code index holds the calls. The pass that builds it already sets `code_index` in the
+  resolver settings of Python and Rust. Java and Kotlin now take the same value.
+  A check and the Discovery Base have no call consumer and do not pay
+  ([AD-4454](ad-4454-budget-evidence-collection-by-consumer-and-cost.md), B).
+- `code_search` with `scope="calls"` always waits for the code index (PR #3017).
+  Views that read only the Base show no Java or Kotlin call.
+- The Kotlin collector removes a prefix operator from the callee (issue #3015).
 - The calls stream exists only when the request asks for Explorer evidence. A check has no call
   consumer and does not pay ([AD-4454](ad-4454-budget-evidence-collection-by-consumer-and-cost.md)).
   This is the switch of the Dart collector (AD-2883).
@@ -30,24 +37,23 @@ report each unpublished scope too.
 [AD-4454](ad-4454-budget-evidence-collection-by-consumer-and-cost.md), section B.
 
 - **Consumer.** MCP `code_search` with `scope="calls"`.
-- **Stage.** The request with Explorer evidence. This includes the Discovery Base.
+- **Stage.** The code index, on request.
 - **Cost.** The ArchKeel repository has no Java or Kotlin source, so its cost does not change.
-  The table gives two public projects, median of 3 runs, baseline `e6981a7f1`.
+  The table gives two public projects, median of 3 runs, baseline `e6981a7f1`. Other builds ran
+  on the machine (load 7 to 9). Base and new runs alternate.
 
-| Measure | jsoup before | jsoup after | kotlinpoet before | kotlinpoet after |
+| Base with code index | jsoup before | jsoup after | kotlinpoet before | kotlinpoet after |
 |---|---:|---:|---:|---:|
 | Call rows | 0 | 36 475 | 0 | 14 967 |
-| Discovery Base time | 0.58 s | 1.07 s | 0.18 s | 0.37 s |
-| Discovery Base peak RSS | 410 MiB | 920 MiB | 65 MiB | 298 MiB |
-| Discovery Base store | 26.9 MB | 61.9 MB | 4.5 MB | 20.1 MB |
-| Base with code index, time | 1.11 s | 2.07 s | 0.33 s | 0.69 s |
-| Base with code index, store | 54.8 MB | 127.1 MB | 7.1 MB | 39.2 MB |
+| Time | 1.19 s | 1.59 s | 0.35 s | 0.51 s |
+| Peak RSS | 489 MiB | 674 MiB | 72 MiB | 156 MiB |
+| Store | 54.8 MB | 88.6 MB | 7.1 MB | 22.2 MB |
 
-A request without Explorer evidence has no call consumer. Its reply has the same byte size as
-before this change. Its time and peak RSS are equal within noise.
+A check, a verification and the Discovery Base have the baseline cost: the same reply and store
+bytes, and time and peak RSS within noise.
 
-The Base holds the calls because the Dart switch covers the Base. The owner can move the calls
-to the code index stage.
+Rejected: calls in the Discovery Base. No reader needs them there, and on jsoup they took the
+Base from 0.58 s and 410 MiB to 1.07 s and 920 MiB.
 
 ## Limits
 

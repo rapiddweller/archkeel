@@ -93,7 +93,7 @@ fn prepare_system_parts(
             .map_err(|error| format!("part {}: {}", part.id, error.reason()))?;
         prepared.push((part.id.clone(), collector));
     }
-    LanguagePrepared::prepare_system_inputs(&mut prepared, request.explorer)?;
+    LanguagePrepared::prepare_system_inputs(&mut prepared)?;
     Ok(prepared)
 }
 

@@ -15,18 +15,13 @@ impl Producer for Kotlin {
     type Detection = ();
     type Prepared = Files;
     fn configure(_: &Config) -> Resolver {
-        Resolver::Kotlin(KotlinSettings {})
+        Resolver::Kotlin(KotlinSettings { code_index: false })
     }
 
     fn collect(inputs: Self::Prepared, request: Request, explorer: bool) -> Production {
         let request = request.kotlin()?;
         let candidates = super::project_files::syntax_candidates(&request)?;
-        let reply = archkeel_kotlin_collector::typed_reply(
-            request,
-            candidates,
-            &inputs.excluded,
-            explorer,
-        )?;
+        let reply = archkeel_kotlin_collector::typed_reply(request, candidates, &inputs.excluded)?;
         Ok(Observations::new(
             reply,
             CollectionState::Unsupported,

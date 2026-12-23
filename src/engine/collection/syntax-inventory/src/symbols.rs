@@ -22,7 +22,7 @@ pub(super) struct Inventory {
     pub(super) imports: super::imports::Imports,
     pub(super) files: Vec<FileFact>,
     pub(super) symbols: Vec<Record<SymbolFact>>,
-    /// Present only when the request asks for call sites (AD-4465).
+    /// Present only when the request collects for the code index (AD-4465).
     pub(super) calls: Option<Vec<Record<CallFact>>>,
     pub(super) gaps: Vec<Record<GapFact>>,
     pub(super) evidence: BTreeMap<String, Evidence>,
@@ -120,7 +120,7 @@ impl Inventory {
         None
     }
 
-    /// Keep a written call if the request asks for call sites. A call in a published function
+    /// Keep a written call for the code index. A call in a published function
     /// or method names it. Any other call belongs to its module.
     fn call(
         &mut self,

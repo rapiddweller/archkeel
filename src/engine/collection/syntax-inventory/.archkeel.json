@@ -62,7 +62,7 @@
       "through": ["evidence-identity.stable_id", "public.reply_version", "public.package_of"],
       "types": ["Provenance", "Status"],
       "uses": [
-        {"type": "Request", "members": ["protocol_version", "source", "scope"]},
+        {"type": "Request", "members": ["protocol_version", "source", "scope", "resolver"]},
         {"type": "SourceInput", "projection": true},
         {"type": "Scope", "projection": true},
         {"type": "Profile", "members": ["as_str", "language"]},
@@ -103,7 +103,7 @@
         {"type": "ImportData", "members": ["module_level"]},
         {"type": "Target", "members": ["Local", "Unresolved"]},
         {"type": "GapEffect", "members": ["Edges", "Modules", "Symbols"]},
-        {"type": "SyntaxSettings", "members": ["profile", "extension"]}
+        {"type": "SyntaxSettings", "members": ["profile", "extension", "code_index"]}
       ]
     }
   ]

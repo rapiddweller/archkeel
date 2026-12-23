@@ -20,9 +20,8 @@ pub fn typed_reply(
     request: KotlinRequest,
     candidates: Vec<String>,
     excluded: &[String],
-    call_sites: bool,
 ) -> Result<Reply, CollectorFailure> {
-    archkeel_syntax_inventory::collect(request, candidates, excluded, call_sites, declarations)
+    archkeel_syntax_inventory::collect(request, candidates, excluded, declarations)
 }
 
 /// A written declaration with a name.

@@ -201,7 +201,7 @@ checks both links, then deletes the file and expects HTTP 409.
 
 The syntax profiles publish top-level classes and their direct methods.
 Kotlin also publishes top-level functions. Member coverage remains partial.
-With Explorer evidence, both profiles publish written calls without targets. A call names the
+For the code index, both profiles publish written calls without targets. A call names the
 published method or function around it. Calls change no rule verdict.
 Runtime windows and call targets are unsupported. A file limit can pass
 while both runtime checks stay unknown. Neither profile accepts replay

@@ -18,7 +18,6 @@ pub(crate) enum Inputs {
 
 pub(super) fn collect_parts(
     parts: Vec<(Request, &[String])>,
-    explorer: bool,
 ) -> Result<Vec<Reply>, CollectorFailure> {
     let requests = parts
         .into_iter()
@@ -28,19 +27,19 @@ pub(super) fn collect_parts(
         .first()
         .ok_or_else(|| "missing Java request".to_owned())?;
     let candidates = super::project_files::syntax_candidates(&first.0)?;
-    archkeel_java_collector::typed_replies(requests, candidates, explorer)
+    archkeel_java_collector::typed_replies(requests, candidates)
 }
 
 impl Producer for Java {
     type Detection = ();
     type Prepared = Inputs;
     fn configure(_: &Config) -> Resolver {
-        Resolver::Java(JavaSettings {})
+        Resolver::Java(JavaSettings { code_index: false })
     }
 
     fn collect(inputs: Self::Prepared, request: Request, explorer: bool) -> Production {
         let reply = match inputs {
-            Inputs::Single(files) => collect_parts(vec![(request, &files.excluded)], explorer)?
+            Inputs::Single(files) => collect_parts(vec![(request, &files.excluded)])?
                 .pop()
                 .ok_or_else(|| "missing Java reply".to_owned())?,
             Inputs::Joint(reply) => *reply,

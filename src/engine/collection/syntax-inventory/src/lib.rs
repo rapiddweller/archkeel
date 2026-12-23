@@ -32,15 +32,13 @@ fn cite(sites: &mut BTreeMap<String, Evidence>, evidence: Evidence) -> EvidenceI
 }
 
 /// Read the selected files and bind the parser evidence to their digests.
-/// `call_sites` adds the `calls` section: only source navigation reads it.
 pub fn collect<R: SyntaxSettings>(
     request: Request<R>,
     candidates: Vec<String>,
     excluded: &[String],
-    call_sites: bool,
     parse: impl Fn(&str) -> Result<Vec<Declaration>, String>,
 ) -> Result<Reply, CollectorFailure> {
-    let mut replies = collect_parts(vec![(request, excluded)], candidates, call_sites, parse)?;
+    let mut replies = collect_parts(vec![(request, excluded)], candidates, parse)?;
     replies
         .pop()
         .ok_or_else(|| "missing syntax inventory".to_owned().into())
@@ -50,7 +48,6 @@ pub fn collect<R: SyntaxSettings>(
 pub fn collect_parts<R: SyntaxSettings>(
     requests: Vec<(Request<R>, &[String])>,
     candidates: Vec<String>,
-    call_sites: bool,
     parse: impl Fn(&str) -> Result<Vec<Declaration>, String>,
 ) -> Result<Vec<Reply>, CollectorFailure> {
     let source = &requests
@@ -69,7 +66,7 @@ pub fn collect_parts<R: SyntaxSettings>(
             return Err("syntax parts name different snapshots".to_owned().into());
         }
         let mut inventory = symbols::Inventory {
-            calls: call_sites.then(Vec::new),
+            calls: request.resolver.code_index().then(Vec::new),
             ..Default::default()
         };
         let selection = selected(&files, &request.scope, excluded)?;

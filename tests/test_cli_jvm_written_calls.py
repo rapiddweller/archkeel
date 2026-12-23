@@ -69,15 +69,16 @@ def test_written_calls_are_unresolved_and_change_no_verdict(
         root = tmp_path / name
         project(root, language, source)
         frames.append(json.loads(command(release_core, root, "--json").stdout)["frame"])
-    # Only an Explorer request has a consumer of the calls (AD-4465).
-    for explorer in (False, True):
+    # Only the code index has a consumer of the calls (AD-4465).
+    for code_index in (False, True):
         request = {
             "protocol": "archkeel-core-scan-2",
             "root": str(tmp_path / "calls"),
             "config": "archkeel.toml",
             "discover_root": False,
             "mode": "discovery",
-            "explorer": explorer,
+            "explorer": True,
+            "code_index": code_index,
         }
         reply = subprocess.run(
             [release_core, "scan"],
@@ -86,7 +87,7 @@ def test_written_calls_are_unresolved_and_change_no_verdict(
             text=True,
             check=True,
         )
-        assert ("stock.reserve" in reply.stdout) is explorer
+        assert ("stock.reserve" in reply.stdout) is code_index
     calls, quiet = frames
     assert calls["rules"] == quiet["rules"]
     for key in ("gaps", "status"):
