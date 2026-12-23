@@ -11,7 +11,6 @@
 #![forbid(unsafe_code)]
 #![deny(unreachable_pub)]
 mod call_sites;
-mod calls;
 mod directives;
 mod discover;
 mod import_survey;
@@ -20,7 +19,6 @@ mod nesting;
 mod parse;
 mod pubspec;
 mod records;
-mod symbols;
 mod syntax;
 mod tree;
 

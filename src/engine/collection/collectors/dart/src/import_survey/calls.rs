@@ -7,8 +7,8 @@
 
 use std::collections::HashMap;
 
-use crate::import_survey::index::{Index, Owners};
-use crate::import_survey::names::Gaps;
+use super::index::{Index, Owners};
+use super::names::Gaps;
 use archkeel_facts::data::CallData;
 use archkeel_facts::identity::{stable_id, Part};
 use archkeel_facts::ids::{EvidenceId, FactId, ModuleName};
@@ -22,7 +22,7 @@ const NO_RESOLVER: &str = "no Dart call resolver ran";
 /// One unresolved call record for each written call of a source with a proven module. A call in
 /// a published function or method names it as its source definition; any other call belongs to
 /// its module.
-pub(crate) fn records(
+pub(super) fn records(
     index: &Index<'_>,
     owners: &Owners,
     symbols: &[Record<SymbolFact>],
@@ -43,7 +43,7 @@ pub(crate) fn records(
     }
     let mut records = Vec::new();
     for (at, calls) in index.calls.iter().enumerate() {
-        let Some(library) = crate::symbols::library_of(index, owners, at) else {
+        let Some(library) = super::symbols::library_of(index, owners, at) else {
             continue;
         };
         let source = &index.sources[at];
@@ -102,5 +102,5 @@ pub(crate) fn records(
 }
 
 #[cfg(test)]
-#[path = "../tests/unit/calls_tests.rs"]
+#[path = "../../tests/unit/import_survey/calls_tests.rs"]
 mod tests;

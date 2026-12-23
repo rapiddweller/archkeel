@@ -12,6 +12,7 @@
 
 pub(crate) mod binding;
 mod budget;
+mod calls;
 pub(crate) mod claims;
 mod config;
 mod edges;
@@ -22,6 +23,7 @@ mod package_map;
 mod parts;
 mod pubspec_keys;
 pub(crate) mod reply;
+mod symbols;
 pub(crate) mod uri;
 mod workspace;
 
@@ -128,9 +130,9 @@ pub(crate) fn survey(request: &DartRequest, call_sites: bool) -> Result<Survey, 
             part_module: ModuleName::new(&found.sources[*part].module),
         })
         .collect();
-    let symbols = crate::symbols::records(&index, &owners, &mut gaps);
+    let symbols = symbols::records(&index, &owners, &mut gaps);
     let calls = if call_sites {
-        crate::calls::records(&index, &owners, &symbols, &mut gaps)
+        calls::records(&index, &owners, &symbols, &mut gaps)
     } else {
         Vec::new()
     };

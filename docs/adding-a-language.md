@@ -46,7 +46,7 @@ in both scans. Only the dependency changed.
 
 If the class is missing, follow these checkpoints in order.
 
-1. [Dart](../src/engine/collection/collectors/dart/src/symbols.rs) emits a
+1. [Dart](../src/engine/collection/collectors/dart/src/import_survey/symbols.rs) emits a
    `SymbolFact::Class` with its module, definition ID and source evidence.
    [Runner](../src/engine/collection/runner/src/lib.rs) checks the request
    and reply, runs Admission and the registered claims, then binds the inputs.

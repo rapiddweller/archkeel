@@ -4,8 +4,8 @@
 
 //! Symbol facts from indexed Dart declarations.
 
-use crate::import_survey::index::{Index, Kind, Owners};
-use crate::import_survey::names::Gaps;
+use super::index::{Index, Kind, Owners};
+use super::names::Gaps;
 use crate::syntax::{DeclarationBody, Method, Span};
 use archkeel_facts::data::{CallableData, ClassData, Declared, ValueData};
 use archkeel_facts::identity::{package_of, stable_id, Part};
@@ -46,7 +46,7 @@ fn identity(prefix: &str, path: &str, name: &str, site: &Span) -> String {
 
 /// The library that owns the source `at`: itself, the owner of a part, or none for a source
 /// without a proven module.
-pub(crate) fn library_of(index: &Index<'_>, owners: &Owners, at: usize) -> Option<usize> {
+pub(super) fn library_of(index: &Index<'_>, owners: &Owners, at: usize) -> Option<usize> {
     match index.kinds[at] {
         Kind::Library => Some(at),
         Kind::Part => owners.get(&at).copied(),
@@ -54,7 +54,7 @@ pub(crate) fn library_of(index: &Index<'_>, owners: &Owners, at: usize) -> Optio
     }
 }
 
-pub(crate) fn records(
+pub(super) fn records(
     index: &Index<'_>,
     owners: &Owners,
     gaps: &mut Gaps,
