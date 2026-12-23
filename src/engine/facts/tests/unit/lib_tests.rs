@@ -24,8 +24,14 @@ fn syntax_profiles_have_distinct_identities_without_wire_replay_or_closure_proof
     use crate::request::{JavaSettings, KotlinSettings, Request, Resolver, Scope, SourceInput};
 
     for (profile, resolver) in [
-        (Profile::Java, Resolver::Java(JavaSettings {})),
-        (Profile::Kotlin, Resolver::Kotlin(KotlinSettings {})),
+        (
+            Profile::Java,
+            Resolver::Java(JavaSettings { code_index: false }),
+        ),
+        (
+            Profile::Kotlin,
+            Resolver::Kotlin(KotlinSettings { code_index: false }),
+        ),
     ] {
         assert_eq!(profile.language_name(), resolver.language().as_str());
         assert_eq!(Profile::parse(profile.as_str()), Some(profile));

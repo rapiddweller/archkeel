@@ -19,7 +19,7 @@ use archkeel_facts::ids::EvidenceId;
 use archkeel_facts::language::ImportEvidence;
 use archkeel_facts::protocol::reply_version;
 use archkeel_facts::request::{Request, Scope, SyntaxSettings};
-use archkeel_facts::{GapFact, ImportFact, SymbolFact};
+use archkeel_facts::{CallFact, GapFact, ImportFact, SymbolFact};
 use archkeel_source::SourceTree;
 use archkeel_wire::stream::{Head, SectionSink, Tail};
 use std::collections::BTreeMap;
@@ -65,7 +65,10 @@ pub fn collect_parts<R: SyntaxSettings>(
         if request.source != *source {
             return Err("syntax parts name different snapshots".to_owned().into());
         }
-        let mut inventory = symbols::Inventory::default();
+        let mut inventory = symbols::Inventory {
+            calls: request.resolver.code_index().then(Vec::new),
+            ..Default::default()
+        };
         let selection = selected(&files, &request.scope, excluded)?;
         if selection.is_empty() {
             return Err(CollectorFailure::Project(format!(
@@ -137,6 +140,9 @@ fn assemble<R: SyntaxSettings>(
             .into());
     }
     sections.push(SectionName::Unknowns);
+    if inventory.calls.is_some() {
+        sections.push(SectionName::Calls);
+    }
     let (imports, targets) = inventory.imports.finish(
         names,
         &selected_files,
@@ -181,6 +187,9 @@ fn assemble<R: SyntaxSettings>(
             writer.write_typed_section::<ImportFact>(|out| out.write_all(&imports))?;
         }
         writer.write_typed_section::<GapFact>(|out| out.write_all(&tail.gaps))?;
+        if let Some(calls) = &inventory.calls {
+            writer.write_typed_section::<CallFact>(|out| out.write_all(calls))?;
+        }
         Ok(tail)
     })?;
     reply.facts.profile_limits = Some(ProfileLimits {

@@ -122,7 +122,9 @@ A missing worker answer is a coverage gap. An examined site with no target
 is still an observation. Neither permits inventing a link.
 
 For a syntax inventory, follow [Java](../src/engine/collection/collectors/java/src/lib.rs).
-Implement [`SyntaxSettings`](../src/engine/facts/src/request.rs) for the typed request settings.
+Implement [`SyntaxSettings`](../src/engine/facts/src/request/syntax.rs) for the typed request
+settings. A new syntax profile must answer `code_index()`. When it is true, the shared inventory
+publishes the written calls.
 Runner and the [shared inventory](../src/engine/collection/syntax-inventory/src/lib.rs)
 use the same extension. Runner lists Git candidates. The inventory reads files in
 scope through Source and calls the supplied parser. Set the import evidence in
@@ -201,6 +203,8 @@ checks both links, then deletes the file and expects HTTP 409.
 
 The syntax profiles publish top-level classes and their direct methods.
 Kotlin also publishes top-level functions. Member coverage remains partial.
+For the code index, both profiles publish written calls without targets. A call names the
+published method or function around it. Calls change no rule verdict.
 Runtime windows and call targets are unsupported. A file limit can pass
 while both runtime checks stay unknown. Neither profile accepts replay
 through protocol 15. Use explicit roots. Automatic build discovery, scripts

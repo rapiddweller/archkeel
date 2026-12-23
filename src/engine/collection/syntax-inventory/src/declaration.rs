@@ -30,6 +30,15 @@ pub enum Declaration {
     },
     /// A top-level function.
     Function(Range<usize>),
+    /// A written call. It names no target.
+    Call {
+        /// The written callee.
+        callee: Range<usize>,
+        /// The full call. Its ends identify the site.
+        site: Range<usize>,
+        /// Name of the enclosing function or method, if written.
+        caller: Option<Range<usize>>,
+    },
     /// The grammar saw the declaration but cannot report the symbol or its owner.
     SymbolGap(Range<usize>),
     /// The grammar cannot bound the effect of this gap.

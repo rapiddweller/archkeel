@@ -9,10 +9,10 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use archkeel_store::{
-    probe_store, write_code_store, ArtifactKind, CodeBodyRow, CodeCoverageRow, CodeFileGapRow,
-    CodeFileRow, CodeNavigationRow, CodeStoreInput, CodeTables, ElementRow, LayerKind, LocationRow,
-    ProbeOutcome, RelationEvidenceRow, RelationRow, SnapshotMeta, SourceFileRow, StoreError,
-    StoreIdentityCheck, StorePlan, BUILDING_PREFIX,
+    probe_store, write_base_store, write_code_store, ArtifactKind, BaseStoreInput, BaseTables,
+    CodeBodyRow, CodeCoverageRow, CodeFileGapRow, CodeFileRow, CodeNavigationRow, CodeStoreInput,
+    CodeTables, ElementRow, LayerKind, LocationRow, ProbeOutcome, RelationEvidenceRow, RelationRow,
+    SnapshotMeta, SourceFileRow, StoreError, StoreIdentityCheck, StorePlan, BUILDING_PREFIX,
 };
 use rusqlite::Connection;
 
@@ -310,4 +310,57 @@ fn write_code_store_precheck_failure_aborts_publication_and_leaves_no_building_f
         leftover.is_empty(),
         "aborted precheck must remove temporary building file: {leftover:?}"
     );
+}
+
+#[test]
+fn probe_never_serves_a_base_store_as_a_code_index() {
+    // A Base reply carries no written calls, so the layer alone must refuse it, even when the keys match.
+    let tmp = TempRoot::new("code-layer").expect("create temp dir");
+    let repo_hash = "8".repeat(64);
+    let key = "9".repeat(64);
+    let plan = StorePlan {
+        cache_root: tmp.path().to_path_buf(),
+        repo_hash: repo_hash.clone(),
+        final_path: tmp.path().join(&repo_hash).join(format!("{key}.sqlite3")),
+        max_cache_bytes: 16 << 20,
+        max_generation_bytes: 16 << 20,
+    };
+    let meta = SnapshotMeta {
+        artifact_kind: ArtifactKind::Verification,
+        evidence_key: &key,
+        decision_key: Some(&key),
+        code_key: Some(&key),
+        compiler_evidence_key: None,
+        eval_build: None,
+        root: "/repo",
+        contract_revision: None,
+        contract_digest: None,
+        built_at_head: Some("0123456789abcdef"),
+        built_dirty: Some(false),
+        system_id: None,
+        system_name: None,
+        limitations_recorded: true,
+        config_path: "archkeel.toml",
+        system_mode: false,
+    };
+    let tables = BaseTables::default();
+    write_base_store(
+        &plan,
+        BaseStoreInput {
+            meta,
+            tables: &tables,
+        },
+    )
+    .expect("write base store");
+    let check = StoreIdentityCheck {
+        canonical_root: "/repo",
+        layer: LayerKind::Code,
+        evidence_key: &key,
+        secondary_key: &key,
+        eval_build: None,
+    };
+    assert!(matches!(
+        probe_store(&plan, &check).expect("probe as code"),
+        ProbeOutcome::Incompatible { .. }
+    ));
 }

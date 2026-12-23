@@ -34,7 +34,7 @@ impl Producer for Java {
     type Detection = ();
     type Prepared = Inputs;
     fn configure(_: &Config) -> Resolver {
-        Resolver::Java(JavaSettings {})
+        Resolver::Java(JavaSettings { code_index: false })
     }
 
     fn collect(inputs: Self::Prepared, request: Request, explorer: bool) -> Production {

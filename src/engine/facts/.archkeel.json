@@ -4791,9 +4791,10 @@
       ]
     },
     {
-      "kind": "opaque",
+      "kind": "record",
       "name": "JavaSettings",
-      "binding": "native.archkeel_facts.request:JavaSettings"
+      "binding": "native.archkeel_facts.request:JavaSettings",
+      "projection": []
     },
     {
       "kind": "record",
@@ -4819,9 +4820,10 @@
       ]
     },
     {
-      "kind": "opaque",
+      "kind": "record",
       "name": "KotlinSettings",
-      "binding": "native.archkeel_facts.request:KotlinSettings"
+      "binding": "native.archkeel_facts.request:KotlinSettings",
+      "projection": []
     },
     {
       "kind": "opaque",
@@ -7647,6 +7649,9 @@
         },
         {
           "name": "extension"
+        },
+        {
+          "name": "code_index"
         }
       ]
     }

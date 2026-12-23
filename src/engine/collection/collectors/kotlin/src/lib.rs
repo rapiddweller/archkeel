@@ -143,6 +143,20 @@ fn child<'tree>(node: Node<'tree>, kind: &str) -> Option<Node<'tree>> {
     found
 }
 
+// The grammar puts a prefix operator on the first name of a callee: `!a.b()` (#3015).
+fn without_prefix(callee: Node<'_>) -> Range<usize> {
+    let mut start = callee.start_byte();
+    let mut first = Some(callee);
+    while let Some(node) = first {
+        first = node.child(0);
+        if node.kind() == "unary_expression" && first.is_some_and(|operator| !operator.is_named()) {
+            first = node.child_by_field_name("argument");
+            start = first.map_or(start, |argument| argument.start_byte());
+        }
+    }
+    start..callee.end_byte()
+}
+
 fn observe(node: Node<'_>) -> Option<Syntax> {
     if node.is_error() || node.is_missing() {
         return Some(Syntax::Gap);
@@ -190,7 +204,7 @@ fn observe(node: Node<'_>) -> Option<Syntax> {
             return Some(
                 callee
                     .filter(|child| !child.is_missing())
-                    .map_or(Syntax::Gap, |expr| Syntax::Call(expr.byte_range())),
+                    .map_or(Syntax::Gap, |expr| Syntax::Call(without_prefix(expr))),
             );
         }
         "enum_entry" => (Declaration::EnumEntry, child(node, "identifier")),
@@ -224,6 +238,18 @@ fn observe(node: Node<'_>) -> Option<Syntax> {
     )
 }
 
+// A call in a property belongs to the function around the property.
+fn caller(sites: &[Site], mut enclosing: Option<usize>) -> Option<Range<usize>> {
+    while let Some(site) = enclosing.and_then(|index| sites.get(index)) {
+        match &site.syntax {
+            Syntax::Definition(Declaration::Property, _) => enclosing = site.enclosing,
+            Syntax::Definition(Declaration::Function, name) => return Some(name.clone()),
+            _ => break,
+        }
+    }
+    None
+}
+
 fn declarations(source: &str) -> Result<Vec<Item>, String> {
     let sites = collect(source).map_err(|error| format!("Kotlin parser: {error:?}"))?;
     let mut result = Vec::new();
@@ -237,9 +263,15 @@ fn declarations(source: &str) -> Result<Vec<Item>, String> {
                 continue;
             }
             Syntax::Definition(kind, name) => (*kind, name.clone()),
-            Syntax::Package(_) | Syntax::Annotation | Syntax::Import { .. } | Syntax::Call(_) => {
-                continue
+            Syntax::Call(callee) => {
+                result.push(Item::Call {
+                    callee: callee.clone(),
+                    site: site.span.clone(),
+                    caller: caller(&sites, site.enclosing),
+                });
+                continue;
             }
+            Syntax::Package(_) | Syntax::Annotation | Syntax::Import { .. } => continue,
         };
         if site.span.start < gap_end {
             continue;

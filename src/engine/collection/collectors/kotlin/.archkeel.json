@@ -24,7 +24,7 @@
       "decided_by": "agent",
       "through": ["public.collect"],
       "uses": [
-        {"type": "Declaration", "members": ["Class", "Method", "Gap", "Function"]}
+        {"type": "Declaration", "members": ["Class", "Method", "Gap", "Function", "Call"]}
       ]
     }
   ],

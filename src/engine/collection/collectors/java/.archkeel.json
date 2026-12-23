@@ -23,7 +23,7 @@
       "decided_by": "agent",
       "through": ["public.collect_parts"],
       "uses": [
-        {"type": "Declaration", "members": ["Class", "Method", "Gap", "SymbolGap", "ModuleName", "Import", "ImportGap", "IncompleteNames", "ImplicitName"]}
+        {"type": "Declaration", "members": ["Class", "Method", "Gap", "SymbolGap", "ModuleName", "Import", "ImportGap", "IncompleteNames", "ImplicitName", "Call"]}
       ]
     }
   ],

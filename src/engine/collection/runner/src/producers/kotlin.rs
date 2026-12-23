@@ -15,7 +15,7 @@ impl Producer for Kotlin {
     type Detection = ();
     type Prepared = Files;
     fn configure(_: &Config) -> Resolver {
-        Resolver::Kotlin(KotlinSettings {})
+        Resolver::Kotlin(KotlinSettings { code_index: false })
     }
 
     fn collect(inputs: Self::Prepared, request: Request, explorer: bool) -> Production {

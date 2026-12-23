@@ -211,3 +211,28 @@ fn flat_inventory_does_not_attribute_companion_methods_to_a_class() {
         "{items:?}"
     );
 }
+
+#[test]
+fn a_prefix_operator_is_not_part_of_the_callee() -> Result<(), Failure> {
+    let source = "fun f() {\n !e()\n ++a.b()\n a!!()\n !e(x)(y)\n (!a).b()\n}\n";
+    let sites = collect(source)?;
+    let callees: Vec<_> = calls(source, &sites).into_iter().map(|c| c.0).collect();
+    assert_eq!(callees, ["e", "a.b", "a!!", "e(x)", "e", "(!a).b"]);
+    Ok(())
+}
+
+#[test]
+fn calls_name_the_function_around_them() {
+    let source = "val top = a()\nclass C {\n val p = b()\n fun m() {\n val v = c()\n }\n}\n";
+    let callers: Vec<_> = declarations(source)
+        .unwrap()
+        .into_iter()
+        .filter_map(|item| match item {
+            Item::Call { callee, caller, .. } => {
+                Some((&source[callee], caller.map(|name| &source[name])))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(callers, [("a", None), ("b", None), ("c", Some("m"))]);
+}

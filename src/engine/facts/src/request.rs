@@ -7,6 +7,9 @@
 
 mod paths;
 
+mod syntax;
+pub use syntax::{JavaSettings, KotlinSettings, SyntaxSettings};
+
 use schemars::JsonSchema;
 use serde::{Deserialize, Deserializer, Serialize};
 
@@ -17,7 +20,6 @@ pub use crate::cargo::{
 };
 use crate::envelope::source::Dirty;
 pub use crate::envelope::source::SourceKind;
-use crate::envelope::Profile;
 use crate::identity::is_identifier;
 use crate::protocol::Version;
 use crate::pyminor::PythonVersion;
@@ -190,40 +192,6 @@ pub struct RustAnalyzer {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DartSettings {}
-
-/// Java syntax collection takes no external resolver settings.
-#[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct JavaSettings {}
-
-/// Kotlin syntax collection takes no external resolver settings.
-#[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct KotlinSettings {}
-
-/// Keep the Git selection and the reply tied to the same request type.
-pub trait SyntaxSettings {
-    /// The profile of the linked parser.
-    fn profile() -> Profile;
-    /// File extension without the dot.
-    fn extension() -> &'static str;
-}
-
-impl SyntaxSettings for JavaSettings {
-    fn profile() -> Profile {
-        Profile::Java
-    }
-    fn extension() -> &'static str {
-        "java"
-    }
-}
-
-impl SyntaxSettings for KotlinSettings {
-    fn profile() -> Profile {
-        Profile::Kotlin
-    }
-    fn extension() -> &'static str {
-        "kt"
-    }
-}
 
 /// The settings of the Python collector (AD-334). Only protocol 19.0.0 carries them.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]

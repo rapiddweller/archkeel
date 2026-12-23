@@ -193,7 +193,9 @@ impl Plan {
             Resolver::Python(settings) => settings.code_index = true,
             Resolver::Rust(settings) => rust::code_index(settings, index),
             Resolver::TypeScript(settings) => settings.test_sources = Some(sources),
-            Resolver::Dart(_) | Resolver::Java(_) | Resolver::Kotlin(_) => {}
+            Resolver::Java(settings) => settings.code_index = true,
+            Resolver::Kotlin(settings) => settings.code_index = true,
+            Resolver::Dart(_) => {}
         }
         if let Some(plan) = &mut self.compiler {
             plan.code_index();

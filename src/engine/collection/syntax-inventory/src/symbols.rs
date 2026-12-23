@@ -5,15 +5,16 @@
 //! Source anchors and written declarations shared by the two syntax profiles.
 use super::declaration::Declaration;
 use super::imports::Reference;
-use archkeel_facts::data::{CallableData, ClassData, Declared, GapData, GapEffect};
+use archkeel_facts::data::{CallData, CallableData, ClassData, Declared, GapData, GapEffect};
 use archkeel_facts::envelope::{Evidence, FileFact};
 use archkeel_facts::identity::{package_of, stable_id, Part};
 use archkeel_facts::ids::{FactId, ModuleName, PackageName};
 use archkeel_facts::nested::{MemberInventory, VisibilityDetail};
+use archkeel_facts::nullable::Nullable;
 use archkeel_facts::vocab::{
-    Area, ClassKind, ExceptionName, InventoryStatus, MemberKind, SymbolCategory,
+    Area, ClassKind, ExceptionName, InventoryStatus, MemberKind, Status, SymbolCategory,
 };
-use archkeel_facts::{GapFact, Record, SymbolFact};
+use archkeel_facts::{CallFact, GapFact, Record, SymbolFact};
 use std::collections::BTreeMap;
 
 #[derive(Default)]
@@ -21,6 +22,8 @@ pub(super) struct Inventory {
     pub(super) imports: super::imports::Imports,
     pub(super) files: Vec<FileFact>,
     pub(super) symbols: Vec<Record<SymbolFact>>,
+    /// Present only when the request collects for the code index (AD-4465).
+    pub(super) calls: Option<Vec<Record<CallFact>>>,
     pub(super) gaps: Vec<Record<GapFact>>,
     pub(super) evidence: BTreeMap<String, Evidence>,
 }
@@ -91,6 +94,72 @@ impl Inventory {
         ));
     }
 
+    /// Keep an observation that publishes no symbol. Return the evidence of a symbol.
+    fn note(
+        &mut self,
+        (path, module): (&str, &str),
+        site: &Declaration,
+        name: &str,
+        evidence: Evidence,
+    ) -> Option<Evidence> {
+        let reference = match site {
+            Declaration::Import(_) => Reference::Import(name.to_owned()),
+            Declaration::ImplicitName(_, candidate) => Reference::Implicit(candidate.clone()),
+            Declaration::ImportGap(_, reason) => Reference::Gap(reason.clone()),
+            Declaration::SymbolGap(_) => {
+                self.declaration_gap(path, evidence, Some(module));
+                return None;
+            }
+            Declaration::Gap(_) => {
+                self.declaration_gap(path, evidence, None);
+                return None;
+            }
+            _ => return Some(evidence),
+        };
+        self.imports.observe(module, reference, evidence);
+        None
+    }
+
+    /// Keep a written call for the code index. A call in a published function
+    /// or method names it. Any other call belongs to its module.
+    fn call(
+        &mut self,
+        (path, module, text): (&str, &str, &str),
+        starts: &[usize],
+        expression: &str,
+        caller: Option<&(FactId, String)>,
+        site: &std::ops::Range<usize>,
+    ) -> Result<(), String> {
+        let Some(calls) = &mut self.calls else {
+            return Ok(());
+        };
+        let cited = super::cite(&mut self.evidence, anchor(path, text, starts, site)?);
+        let scope = caller.map_or(module, |(_, name)| name).to_owned();
+        let mut data = CallData::new(
+            expression.to_owned(),
+            (ModuleName::new(module), scope.clone()),
+            Status::Unresolved,
+            Vec::new(),
+        );
+        data.source_file = Some(path.to_owned());
+        data.source_definition_id =
+            caller.map_or(Nullable::Absent, |(id, _)| Nullable::Value(id.clone()));
+        data.reason = Some("no call resolver ran".into());
+        let number = |n| Part::Number(i64::try_from(n).unwrap_or(i64::MAX));
+        calls.push(Record::fact(
+            FactId::new(stable_id(
+                "CALL",
+                &[Part::Text(path), number(site.start), number(site.end)],
+            )),
+            Area::Source,
+            format!("Unresolved call to {expression}"),
+            vec![scope],
+            vec![cited],
+            CallFact::Calls(data),
+        ));
+        Ok(())
+    }
+
     fn register_file(&mut self, path: &str, module: &str, text: &str) {
         let first = text.lines().next().unwrap_or_default().trim_end();
         let start = i64::from(!first.is_empty());
@@ -125,6 +194,8 @@ impl Inventory {
                     .push(identity(path, name.start));
             }
         }
+        // A caller always precedes its calls in source order.
+        let mut callables = BTreeMap::<usize, (FactId, String)>::new();
         for site in sites {
             let range = match &site {
                 Declaration::ModuleName(name) => {
@@ -141,38 +212,21 @@ impl Inventory {
                 | Declaration::Class(name)
                 | Declaration::Method { name, .. }
                 | Declaration::Function(name)
+                | Declaration::Call { callee: name, .. }
                 | Declaration::SymbolGap(name)
                 | Declaration::Gap(name) => name,
             };
             let offset = range.start;
             let name = text.get(range.clone()).ok_or("invalid declaration span")?;
-            let evidence = anchor(path, text, &starts, range)?;
-            match site {
-                Declaration::Import(_) => {
-                    self.imports
-                        .observe(module, Reference::Import(name.to_owned()), evidence);
-                    continue;
-                }
-                Declaration::ImplicitName(_, candidate) => {
-                    self.imports
-                        .observe(module, Reference::Implicit(candidate), evidence);
-                    continue;
-                }
-                Declaration::ImportGap(_, reason) => {
-                    self.imports
-                        .observe(module, Reference::Gap(reason), evidence);
-                    continue;
-                }
-                Declaration::SymbolGap(_) => {
-                    self.declaration_gap(path, evidence, Some(module));
-                    continue;
-                }
-                Declaration::Gap(_) => {
-                    self.declaration_gap(path, evidence, None);
-                    continue;
-                }
-                _ => {}
+            if let Declaration::Call { site, caller, .. } = &site {
+                let caller = caller.as_ref().and_then(|at| callables.get(&at.start));
+                self.call((path, module, text), &starts, name, caller, site)?;
+                continue;
             }
+            let evidence = anchor(path, text, &starts, range)?;
+            let Some(evidence) = self.note((path, module), &site, name, evidence) else {
+                continue;
+            };
             let cited = super::cite(&mut self.evidence, evidence);
             let (parent, lexical_parent_id) =
                 if let Declaration::Method { owner: range, .. } = &site {
@@ -197,6 +251,9 @@ impl Inventory {
                     spelling: name.to_owned(),
                 },
             };
+            if !matches!(site, Declaration::Class(_)) {
+                callables.insert(offset, (identity(path, offset), qualified.clone()));
+            }
             let data = symbol(path, site, header, methods.remove(&offset));
             self.symbols.push(Record::fact(
                 identity(path, offset),

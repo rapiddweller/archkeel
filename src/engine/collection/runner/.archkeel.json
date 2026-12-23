@@ -670,6 +670,14 @@
         {
           "type": "SyntaxSettings",
           "members": ["extension"]
+        },
+        {
+          "type": "JavaSettings",
+          "projection": true
+        },
+        {
+          "type": "KotlinSettings",
+          "projection": true
         }
       ],
       "constants": ["MAX_FEATURES"]
