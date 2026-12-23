@@ -39,6 +39,35 @@ pub(super) fn hash_all_paths(
     return hash_all_paths_fallback(root, paths);
 }
 
+/// Give each extra input below a linked directory a fixed state. The hash never reads through it.
+///
+/// Git lists no path below a link, but a producer can name one, for example a linked `.dart_tool`.
+pub(super) fn below_links(root: &Root, paths: &[String]) -> BTreeMap<String, String> {
+    let mut linked = BTreeMap::new();
+    for path in paths {
+        let Some((dirs, _)) = path.rsplit_once('/') else {
+            continue;
+        };
+        let mut parent = String::new();
+        for segment in dirs.split('/') {
+            if !parent.is_empty() {
+                parent.push('/');
+            }
+            parent.push_str(segment);
+            match std::fs::symlink_metadata(root.path().join(&parent)) {
+                Ok(meta) if meta.file_type().is_symlink() => {
+                    linked.insert(path.clone(), format!("linked-parent:{parent}"));
+                    break;
+                }
+                Ok(meta) if meta.is_dir() => {}
+                // A missing parent gives `missing`, and another error stays with the hash.
+                _ => break,
+            }
+        }
+    }
+    linked
+}
+
 #[cfg(unix)]
 fn hash_all_paths_unix(root: &Root, paths: &[String]) -> Result<HashMap<String, String>, Refusal> {
     let dir_flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;

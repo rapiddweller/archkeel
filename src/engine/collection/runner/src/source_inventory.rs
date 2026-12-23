@@ -40,6 +40,35 @@ pub struct SourceInventory {
     pub(crate) supplemental: BTreeMap<String, String>,
 }
 
+impl SourceInventory {
+    /// The state or digest of a listed file or of an extra producer input.
+    pub(crate) fn state_of(&self, path: &str) -> Option<&String> {
+        self.entries
+            .get(path)
+            .or_else(|| self.supplemental.get(path))
+    }
+}
+
+/// A file that a producer reads beside each listed `next_to` file, also when Git ignores it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct ExtraInput {
+    /// The file name of the listed file, for example a manifest.
+    pub(crate) next_to: &'static str,
+    /// The path of the extra input relative to the directory of that file.
+    pub(crate) path: &'static str,
+}
+
+impl ExtraInput {
+    /// The path of this input beside `listed`, or `None` when `listed` is not a `next_to` file.
+    pub(crate) fn beside(&self, listed: &str) -> Option<String> {
+        if listed == self.next_to {
+            return Some(self.path.to_owned());
+        }
+        let dir = listed.strip_suffix(self.next_to)?.strip_suffix('/')?;
+        Some(format!("{dir}/{}", self.path))
+    }
+}
+
 /// One single-location definition span for body digest calculation.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DefinitionBodySpan {
@@ -54,9 +83,12 @@ pub struct DefinitionBodySpan {
 }
 
 /// Collect the canonical repository file inventory and live Git state in one pass.
-pub fn snapshot_digests(
+/// The inventory hashes each declared extra input in the same read, also when Git ignores it.
+/// An absent extra input has the state `missing`, so its creation changes the digests.
+pub(crate) fn snapshot_digests(
     identity: &Identity<'_>,
     extra_paths: &[String],
+    extra_inputs: &[ExtraInput],
 ) -> Result<SourceInventory, Refusal> {
     let root = repository::root_of(identity)?;
     let root_text = root
@@ -76,9 +108,19 @@ pub fn snapshot_digests(
             return Err(refused("collector", "cannot list source files with Git"));
         }
         let tracked = collect_tracked_paths(&listing.stdout, identity.config, extra_paths)?;
-        let additional = crate::producers::inventory::supplemental_paths(&tracked);
-        let all_paths: Vec<_> = tracked.union(&additional).cloned().collect();
+        let named: BTreeSet<String> = tracked
+            .iter()
+            .flat_map(|path| extra_inputs.iter().filter_map(|input| input.beside(path)))
+            .collect();
+        let extra: Vec<_> = named.difference(&tracked).cloned().collect();
+        let linked = hash::below_links(&root, &extra);
+        let all_paths: Vec<_> = tracked
+            .iter()
+            .chain(extra.iter().filter(|path| !linked.contains_key(*path)))
+            .cloned()
+            .collect();
         let mut hashed = hash::hash_all_paths(&root, &all_paths)?;
+        hashed.extend(linked);
         let mut entries = BTreeMap::new();
         for path in tracked {
             let Some(digest) = hashed.remove(&path) else {

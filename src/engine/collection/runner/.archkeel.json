@@ -41,7 +41,7 @@
       "uses": [
         {
           "type": "ToolchainIdentity",
-          "members": ["code", "compiler"]
+          "members": ["base", "code", "compiler"]
         },
         {
           "type": "SourceInventory",
@@ -509,6 +509,7 @@
       "name": "ToolchainIdentity",
       "binding": "native.archkeel_runner:ToolchainIdentity",
       "fields": [
+        { "name": "base", "type": { "optional": "text" } },
         { "name": "code", "type": { "optional": "text" } },
         { "name": "compiler", "type": { "optional": "text" } }
       ]
@@ -567,9 +568,9 @@
   "requires": [
     {
       "component": "native-dart",
-      "rationale": "Run the Dart survey of a scan (typed reply, provenance, claims check) and parse pubspec.yaml package names through Dart's authoritative YAML parser (AD-468, OD-4).",
+      "rationale": "Run the Dart survey of a scan (typed reply, provenance, claims check) and parse pubspec.yaml package names through Dart's authoritative YAML parser (AD-468, OD-4). Key the package configuration that the survey reads at the path that the survey owns (#3013).",
       "through": ["public.typed_reply", "public.provenance", "public.check", "public.package_name"],
-      "constants": ["TEST_FEATURES"]
+      "constants": ["PACKAGE_CONFIG", "TEST_FEATURES"]
     },
     {
       "component": "native-facts",

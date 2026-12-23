@@ -106,7 +106,7 @@
         },
         {
           "type": "ToolchainIdentity",
-          "members": ["code", "compiler"]
+          "members": ["base", "code", "compiler"]
         },
         {
           "type": "SourceInventory",

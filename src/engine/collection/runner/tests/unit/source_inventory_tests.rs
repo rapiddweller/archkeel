@@ -318,7 +318,7 @@ fn rust_identity_tracks_ignored_sibling_locks_without_changing_base_entries() {
                 },
             )
             .unwrap();
-            (inv.digest, tools.code)
+            (inv.digest, tools.base)
         };
         let (base, code) = scoped(&[&rust]);
         assert_eq!(scoped(&[&python, &rust]), (base.clone(), code.clone()));
@@ -345,4 +345,86 @@ fn rust_identity_tracks_ignored_sibling_locks_without_changing_base_entries() {
     let (tracked, same) = keys();
     assert_ne!(base, tracked);
     assert_eq!(last, same);
+}
+
+fn scope_policy(language: &str) -> crate::PartPolicy {
+    let config = format!("[scan]\nlanguage = '{language}'\nroots = ['src']\nnamespace = 'app'\n");
+    crate::PartPolicy::from_config(
+        &crate::producers::settings::parse(config.as_bytes(), "archkeel.toml", true).unwrap(),
+    )
+}
+
+/// The Base part of the toolchain identity of `parts` for the live tree.
+fn base_inputs(ident: &Identity<'_>, parts: &[&crate::PartPolicy]) -> Option<String> {
+    let mut inventory = snapshot_digests(ident, &[]).unwrap();
+    let index = crate::CodeIndex {
+        navigation: Some(false),
+    };
+    crate::scope_toolchain_identity(parts.iter().copied(), &mut inventory, index)
+        .unwrap()
+        .base
+}
+
+/// Change each Git-ignored extra input in turn and check the Base part of the selected scope.
+fn assert_extra_inputs_bind_base(language: &str, ignored: &str, listed: &[&str], extras: &[&str]) {
+    let repo = TempGitRepo::new(language);
+    let r = repo.path();
+    git(r, &["init", "-q"]);
+    fs::write(r.join(".gitignore"), format!("{ignored}\nscratch/\n")).unwrap();
+    for path in listed {
+        fs::create_dir_all(r.join(path).parent().unwrap()).unwrap();
+        fs::write(r.join(path), "[workspace]\n").unwrap();
+    }
+    commit_all(r, "init");
+    let ident = crate::tests::identity(r.to_str().unwrap());
+    let (scope, python) = (scope_policy(language), scope_policy("python"));
+    assert_eq!(base_inputs(&ident, &[&python]), None);
+    let mut last = base_inputs(&ident, &[&scope]).unwrap();
+    for (path, bytes) in extras
+        .iter()
+        .flat_map(|path| [(path, "1\n"), (path, "2\n")])
+    {
+        fs::create_dir_all(r.join(path).parent().unwrap()).unwrap();
+        fs::write(r.join(path), bytes).unwrap();
+        let next = base_inputs(&ident, &[&scope, &python, &scope]).unwrap();
+        assert_ne!(last, next, "{path} {bytes}");
+        assert_eq!(base_inputs(&ident, &[&python]), None);
+        last = next;
+    }
+    // #3013 keeps this part open: an ignored file that no producer names stays outside the keys.
+    fs::create_dir(r.join("scratch")).unwrap();
+    fs::write(r.join("scratch/gen.txt"), "x\n").unwrap();
+    assert_eq!(base_inputs(&ident, &[&scope]).unwrap(), last);
+}
+
+#[test]
+fn ignored_package_configs_bind_the_base_part_of_a_dart_scope() {
+    let listed = ["pubspec.yaml", "pkg/pubspec.yaml"];
+    let extras = [
+        ".dart_tool/package_config.json",
+        "pkg/.dart_tool/package_config.json",
+    ];
+    assert_extra_inputs_bind_base("dart", ".dart_tool/", &listed, &extras);
+}
+
+#[cfg(unix)]
+#[test]
+fn extra_input_below_a_linked_directory_is_a_state_and_no_refusal() {
+    let repo = TempGitRepo::new("dart-link");
+    let target = TempGitRepo::new("dart-link-target");
+    let r = repo.path();
+    git(r, &["init", "-q"]);
+    fs::write(r.join(".gitignore"), ".dart_tool\n").unwrap();
+    fs::write(r.join("pubspec.yaml"), "name: app\n").unwrap();
+    commit_all(r, "init");
+    fs::write(target.path().join("package_config.json"), "{}\n").unwrap();
+    std::os::unix::fs::symlink(target.path(), r.join(".dart_tool")).unwrap();
+    let ident = crate::tests::identity(r.to_str().unwrap());
+    let inventory = snapshot_digests(&ident, &[]).unwrap();
+    assert_eq!(
+        inventory
+            .state_of(".dart_tool/package_config.json")
+            .map(String::as_str),
+        Some("linked-parent:.dart_tool")
+    );
 }

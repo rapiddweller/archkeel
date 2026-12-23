@@ -56,6 +56,7 @@ impl Producer for Rust {
     const REGISTRATION: Registration = Registration {
         manifests: &["Cargo.toml"],
         priority: 0,
+        extra_input: Some(super::inventory::CARGO_LOCK),
         written_targets: true,
         features: archkeel_rust_collector::TEST_FEATURES,
         ..Registration::EXPLICIT_ROOTS

@@ -4,7 +4,7 @@
 
 //! Rust tool inputs for the selected scope.
 use crate::producers::interface::{CodeIndex, ToolchainIdentity};
-use crate::producers::inventory::sibling_lock;
+use crate::producers::inventory::CARGO_LOCK;
 use crate::refusal::{refused, Refusal};
 use crate::rustc_facts::{self, channel, output_of, FactsTools};
 use crate::source_inventory::SourceInventory;
@@ -26,32 +26,24 @@ pub(in crate::producers) fn identity(
     inventory: &mut SourceInventory,
     index: CodeIndex,
 ) -> Result<ToolchainIdentity, Refusal> {
-    let mut manifests = BTreeMap::new();
-    let mut locks = BTreeMap::new();
-    for (path, hash) in &inventory.entries {
-        if let Some(lock) = sibling_lock(path) {
-            manifests.insert(path, hash);
-            if let Some(value) = inventory
-                .entries
-                .get(&lock)
-                .or_else(|| inventory.supplemental.get(&lock))
-            {
-                locks.insert(lock, value);
-            }
-        }
-    }
+    // The locks enter the evidence key once, through `ToolchainIdentity::base`; the Code and
+    // decision keys contain the evidence key.
+    let manifests: BTreeMap<_, _> = inventory
+        .entries
+        .iter()
+        .filter(|(path, _)| CARGO_LOCK.beside(path).is_some())
+        .collect();
     let inventory_version = (!manifests.is_empty()).then(|| {
         crate::cargo_metadata::cargo_version()
             .unwrap_or_else(|why| format!("cargo --version unavailable: {why}"))
     });
     let enabled = navigation_enabled(index);
     let library = enabled.then(rust_navigation_available).flatten();
-    let code = Some(digest(&(enabled, library, &locks))?);
+    let code = Some(digest(&(enabled, library))?);
     let compiler = if crate::rustc_facts_preparation::build_allowed() {
         Some(digest(&(
             rustc_facts::sha256(),
             channel(),
-            &locks,
             &manifests,
             format!("{}-{}", std::env::consts::ARCH, std::env::consts::OS),
         ))?)
@@ -61,7 +53,11 @@ pub(in crate::producers) fn identity(
     if let Some(version) = inventory_version {
         inventory.digest = digest(&(&inventory.entries, version))?;
     }
-    Ok(ToolchainIdentity { code, compiler })
+    Ok(ToolchainIdentity {
+        base: None,
+        code,
+        compiler,
+    })
 }
 
 /// Return the `rust-src` standard library path when installed for the pinned toolchain.

@@ -42,7 +42,7 @@ A change outside recorded definitions keeps its coverage warning.
 
 Publish returns the Base identity and the Code key in one CodeIdentity.
 Code compares both before it reuses an active or staged index. A change
-to an ignored Cargo.lock can invalidate Code while Base remains valid.
+to an ignored Cargo.lock invalidates Base and Code (AD-4466).
 An empty commit can reuse the files. A change of HEAD during publication
 still invalidates the operation.
 Each code snapshot handle identifies both stores. A previous handle stays
