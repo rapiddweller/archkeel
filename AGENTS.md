@@ -149,8 +149,9 @@ Guidance for coding agents that change Archkeel. People and agents follow the sa
   Replace a proven input with an opaque one: the result must not get stronger.
 - Quality criteria, for ArchKeel's own code and for every contract it checks:
   one source of truth for each piece of logic (SPOT); separation of concerns (each file belongs to one
-  component and holds none of its `forbidden_responsibilities`); at most 500 lines in each file
-  (the `limit` rules); explicit interfaces and typed data. `Any`, `object` as a data type, `cast`,
+  component and holds none of its `forbidden_responsibilities`); at most 500 lines in each production
+  file (the `limit` rules; test files are exempt since #3029); explicit interfaces and typed data.
+  `Any`, `object` as a data type, `cast`,
   `type: ignore`, computed attribute access, string-shaped types and string-driven control flow deserve
   engineering review. A language construct alone does not establish an architecture violation.
 - Interfaces and ports. A provider publishes named capabilities in `provides`. Consumers select them
