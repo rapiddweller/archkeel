@@ -13,10 +13,14 @@ use crate::producers::project_files::ProjectTree;
 use crate::refusal::ProjectFailure;
 use std::collections::{BTreeMap, BTreeSet};
 
+type Collected = Option<Result<Scanned, Refusal>>;
+
 struct Project {
     id: String,
     manifest: String,
-    prepared: LanguagePrepared,
+    language: archkeel_facts::language::Language,
+    /// Empty after its collector ran.
+    prepared: Option<LanguagePrepared>,
 }
 
 /// Independent projects bound to the same verified repository source input.
@@ -144,7 +148,8 @@ impl LanguagePrepared {
             projects.push(Project {
                 id,
                 manifest,
-                prepared,
+                language,
+                prepared: Some(prepared),
             });
         }
         Ok(DiscoveryPlan { projects, failures })
@@ -192,8 +197,8 @@ impl LanguagePrepared {
 impl DiscoveryPlan {
     /// Collect Code for each project without compiler builds.
     pub fn collect_code(mut self, clock: Option<&PhaseClock>) -> Result<DiscoveryResult, Refusal> {
-        for project in &mut self.projects {
-            project.prepared.disable_rustc_facts();
+        for prepared in self.projects.iter_mut().filter_map(|p| p.prepared.as_mut()) {
+            prepared.disable_rustc_facts();
         }
         self.collect(clock, true)
     }
@@ -207,16 +212,28 @@ impl DiscoveryPlan {
         let mut owners = BTreeMap::new();
         let mut scans = Vec::new();
         let mut failures = self.failures;
-        for Project {
-            id,
-            manifest,
-            prepared,
-        } in self.projects
-        {
-            if owners.contains_key(&manifest) {
+        let mut projects = self.projects;
+        let mut collected: Vec<Collected> = projects.iter().map(|_| None).collect();
+        for index in 0..projects.len() {
+            if owners.contains_key(&projects[index].manifest) {
                 continue;
             }
-            let scanned = match prepared.collect(clock, explorer) {
+            if collected[index].is_none() {
+                collect_batch(
+                    &mut projects,
+                    &mut collected,
+                    index,
+                    &owners,
+                    clock,
+                    explorer,
+                )?;
+            }
+            let Some(result) = collected[index].take() else {
+                return Err(refused("collector", "a project has no collection result"));
+            };
+            let id = std::mem::take(&mut projects[index].id);
+            let manifest = std::mem::take(&mut projects[index].manifest);
+            let scanned = match result {
                 Ok(scan) => scan,
                 Err(error) if error.kind == super::RefusalKind::Project => {
                     failures.push(ProjectFailure {
@@ -266,4 +283,55 @@ impl DiscoveryPlan {
             scoped,
         })
     }
+}
+
+/// Collect the project at `first` together with the next open project of each other language.
+/// One language runs one collector at a time: the memory limit of a Rust navigation worker is per
+/// process, and an earlier project of the same language can own a later manifest.
+/// The caller applies ownership in the original order.
+fn collect_batch(
+    projects: &mut [Project],
+    collected: &mut [Collected],
+    first: usize,
+    owners: &BTreeMap<String, String>,
+    clock: Option<&PhaseClock>,
+    explorer: bool,
+) -> Result<(), Refusal> {
+    let mut batch = Vec::new();
+    let mut languages = Vec::new();
+    for (index, project) in projects.iter_mut().enumerate().skip(first) {
+        if owners.contains_key(&project.manifest) || languages.contains(&project.language) {
+            continue;
+        }
+        if let Some(prepared) = project.prepared.take() {
+            languages.push(project.language);
+            batch.push((index, prepared));
+        }
+    }
+    let timed = clock.is_some();
+    let mut batch = batch.into_iter();
+    let Some((index, prepared)) = batch.next() else {
+        return Ok(());
+    };
+    std::thread::scope(|scope| {
+        let mut others = Vec::new();
+        for (other, prepared) in batch {
+            let handle = std::thread::Builder::new()
+                .spawn_scoped(scope, move || {
+                    let local = timed.then(PhaseClock::monotonic);
+                    prepared.collect(local.as_ref(), explorer)
+                })
+                .map_err(|why| refused("collector", format!("cannot start collector: {why}")))?;
+            others.push((other, handle));
+        }
+        collected[index] = Some(prepared.collect(clock, explorer));
+        for (other, handle) in others {
+            collected[other] = Some(
+                handle
+                    .join()
+                    .map_err(|_| refused("collector", "the collector stopped with a panic"))?,
+            );
+        }
+        Ok(())
+    })
 }
