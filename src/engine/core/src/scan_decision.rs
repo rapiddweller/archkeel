@@ -82,6 +82,16 @@ impl ScanRequest {
         }
     }
 
+    /// The Git listing for Code index test sources, for a run that computes no inventory.
+    pub(crate) fn test_listing(
+        &self,
+        identity: &archkeel_runner::Identity<'_>,
+    ) -> Result<Option<archkeel_runner::GitListing>, archkeel_runner::Refusal> {
+        self.code_index
+            .then(|| archkeel_runner::GitListing::of(identity))
+            .transpose()
+    }
+
     /// Effective configuration path string, defaulting to `archkeel.toml` when omitted or empty.
     pub(crate) fn config_path(&self) -> &str {
         match self.config.as_deref() {

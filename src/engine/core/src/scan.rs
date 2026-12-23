@@ -193,10 +193,15 @@ fn discover(
     clock: Option<&PhaseClock>,
     store_timings: bool,
 ) -> Result<Answered, crate::refusal::Error> {
+    let listing = request
+        .test_listing(identity)
+        .map_err(crate::refusal::Error::Refused)?;
     let prepared = archkeel_runner::LanguagePrepared::prepare_discovery(
         identity,
         request.is_config_optional(),
-        request.code_index.then(|| request.index_options()),
+        listing
+            .as_ref()
+            .map(|listing| (request.index_options(), listing)),
         clock,
     )
     .map_err(|error| {

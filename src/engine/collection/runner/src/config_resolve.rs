@@ -196,21 +196,17 @@ pub(crate) fn code_index_sources(
     config: &mut Config,
     part_dir: &str,
     project_dirs: &std::collections::BTreeSet<String>,
+    listing: &crate::git::GitListing,
     producer: &mut crate::producers::Plan,
 ) -> Result<Vec<String>, Refusal> {
     let Some(tests) = crate::producers::registered(config.profile).tests else {
         return Ok(Vec::new());
     };
-    let listing = crate::git::files(root.path(), &[], &[])
-        .map_err(|why| refused("collector", format!("cannot list test sources: {why}")))?;
-    if !listing.status.success() {
-        return Err(refused("collector", "cannot list test sources with Git"));
-    }
-    let listing = String::from_utf8(listing.stdout)
-        .map_err(|_| refused("collector", "a Git source path is not UTF-8"))?;
     let scope_dir = if part_dir.is_empty() { "." } else { part_dir };
     let sources: Vec<String> = listing
-        .split('\0')
+        .paths()
+        .iter()
+        .map(String::as_str)
         .filter(|file| archkeel_source::paths::within(scope_dir, file))
         .filter(|file| tests.contains(file))
         // Expand only the nearest project. Keep the explicit production roots intact.
@@ -236,6 +232,6 @@ pub(crate) fn code_index_sources(
         .cloned()
         .collect();
     roots.extend(additional);
-    producer.keep_listing(listing);
+    producer.keep_listing(listing.clone());
     Ok(sources)
 }

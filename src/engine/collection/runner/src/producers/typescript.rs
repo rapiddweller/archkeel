@@ -30,18 +30,21 @@ pub(crate) enum ModeState {
     #[default]
     Verification,
     Exports,
-    Index(String),
+    Index(crate::git::GitListing),
 }
 
 impl ModeState {
     pub(crate) fn inputs(
         &self,
         automatic: bool,
-    ) -> (archkeel_typescript_collector::Mode, Option<&str>) {
+    ) -> (
+        archkeel_typescript_collector::Mode,
+        Option<&BTreeSet<String>>,
+    ) {
         use archkeel_typescript_collector::Mode;
 
         match self {
-            Self::Index(listing) => (Mode::CodeIndex, Some(listing.as_str())),
+            Self::Index(listing) => (Mode::CodeIndex, Some(listing.paths())),
             Self::Exports => (Mode::Exports, None),
             Self::Verification if automatic => (Mode::Discovery, None),
             Self::Verification => (Mode::Verification, None),
@@ -251,7 +254,11 @@ pub(crate) struct Prepared {
     mode: ModeState,
     automatic: bool,
 }
-pub(super) fn prepare(config: &Config, listing: Option<String>, automatic: bool) -> Prepared {
+pub(super) fn prepare(
+    config: &Config,
+    listing: Option<crate::git::GitListing>,
+    automatic: bool,
+) -> Prepared {
     let mode = match listing {
         Some(paths) => ModeState::Index(paths),
         None if config.typescript_declarations => ModeState::Exports,

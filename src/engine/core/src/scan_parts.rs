@@ -15,7 +15,7 @@ use crate::phase_timings::{StoreLayer, StoreTiming};
 use archkeel_contract::policy::NODE_FILE;
 use archkeel_facts::data::file_sizes::FileSizeInventory;
 use archkeel_runner::{
-    ContractFiles, Identity, LanguagePrepared, PhaseClock, PrepareError, Scanned,
+    ContractFiles, GitListing, Identity, LanguagePrepared, PhaseClock, PrepareError, Scanned,
 };
 
 use super::decision::{decide, refused, ScanRequest, MAX_BYTES};
@@ -45,6 +45,7 @@ fn prepare_system_parts(
     identity: &Identity<'_>,
     directories: &archkeel_runner::ContractDirectories,
     auth: &AuthoritativeTree,
+    tests: Option<&GitListing>,
 ) -> Result<Vec<(String, LanguagePrepared)>, String> {
     let AuthoritativeTree {
         usable,
@@ -84,9 +85,9 @@ fn prepare_system_parts(
             };
             format!("part {}: {reason}", part.id)
         })?;
-        if request.code_index {
+        if let Some(listing) = tests {
             collector
-                .include_tests(&part.dir, request.index_options())
+                .include_tests(&part.dir, request.index_options(), listing)
                 .map_err(|why| format!("part {}: {why}", part.id))?;
         }
         scan_contracts::bind_part_capabilities(&mut collector, usable)
@@ -114,10 +115,15 @@ pub(super) fn parts_run(
         Ok(tree) => tree,
         Err(error) => return stopped(request, &format!("system: {}", error.reason())),
     };
-    let prepared = match prepare_system_parts(request, identity, &directories, &auth) {
-        Ok(ready) => ready,
+    let listing = match request.test_listing(identity) {
+        Ok(listing) => listing,
         Err(reason) => return stopped(request, &format!("system: {reason}")),
     };
+    let prepared =
+        match prepare_system_parts(request, identity, &directories, &auth, listing.as_ref()) {
+            Ok(ready) => ready,
+            Err(reason) => return stopped(request, &format!("system: {reason}")),
+        };
     let usable = auth.usable;
     let mut prepare_total = PhaseClock::elapsed(clock, preparing);
     let mut producer_prepare_total = Duration::ZERO;
@@ -195,7 +201,10 @@ pub(crate) fn parts_evaluated(
     let preparing = clock.map(PhaseClock::now);
     let directories =
         ContractFiles::directory(identity, MAX_BYTES).map_err(crate::refusal::Error::Refused)?;
-    let prepared = prepare_system_parts(request, identity, &directories, &auth)
+    let listing = request
+        .test_listing(identity)
+        .map_err(crate::refusal::Error::Refused)?;
+    let prepared = prepare_system_parts(request, identity, &directories, &auth, listing.as_ref())
         .map_err(|reason| crate::refusal::Error::Request(format!("system: {reason}")))?;
     let usable = auth.usable;
     let mut prepare_total = PhaseClock::elapsed(clock, preparing);
@@ -259,11 +268,13 @@ pub(crate) fn parts_code_scans(
     auth: &AuthoritativeTree,
     request: &ScanRequest,
     identity: &Identity<'_>,
+    listing: &GitListing,
     clock: Option<&PhaseClock>,
 ) -> Result<Vec<(String, Scanned)>, crate::refusal::Error> {
     let directories =
         ContractFiles::directory(identity, MAX_BYTES).map_err(crate::refusal::Error::Refused)?;
-    let prepared = prepare_system_parts(request, identity, &directories, auth)
+    let tests = request.code_index.then_some(listing);
+    let prepared = prepare_system_parts(request, identity, &directories, auth, tests)
         .map_err(|reason| crate::refusal::Error::Request(format!("system: {reason}")))?;
     // Run at most two collectors at a time. Join both before applying errors in contract order.
     let mut scans = Vec::with_capacity(prepared.len());

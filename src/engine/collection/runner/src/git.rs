@@ -8,9 +8,12 @@
 //! error. For the dirty state and the file inventory, call the fixed Git executable without `PATH`.
 
 use crate::refusal::{refused, Refusal, RefusalKind};
+use archkeel_facts::identity::inside;
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+use std::sync::Arc;
 
 #[cfg(feature = "test-prep-count")]
 use std::sync::atomic::AtomicUsize;
@@ -128,6 +131,63 @@ pub(crate) fn files(
         .args(include.iter().map(|path| format!(":(glob){path}")))
         .args(exclude.iter().map(|path| format!(":(exclude,glob){path}")))
         .output()
+}
+
+const STORY_EXCLUDE: &str = ".archkeel/stories/*.story.json";
+const DRAFT_PATH: &str = ".archkeel.draft.json";
+
+/// The files that Git lists for the work tree: tracked files and untracked files that Git
+/// does not ignore. One listing serves the digest and every collector of a run.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct GitListing(Arc<BTreeSet<String>>);
+
+impl GitListing {
+    #[cfg(test)]
+    pub(crate) fn from_paths(paths: BTreeSet<String>) -> Self {
+        Self(Arc::new(paths))
+    }
+
+    /// The listed repository-relative paths, sorted.
+    pub(crate) fn paths(&self) -> &BTreeSet<String> {
+        &self.0
+    }
+}
+
+/// The one full listing of a run.
+pub(crate) fn listing(root: &Path) -> Result<GitListing, Refusal> {
+    let listing = files(root, &[], &[STORY_EXCLUDE.to_owned()])
+        .map_err(|why| refused("collector", format!("cannot list source files: {why}")))?;
+    if !listing.status.success() {
+        return Err(refused("collector", "cannot list source files with Git"));
+    }
+    let mut paths = BTreeSet::new();
+    for raw in listing
+        .stdout
+        .split(|&b| b == 0)
+        .filter(|raw| !raw.is_empty())
+    {
+        let text = std::str::from_utf8(raw)
+            .map_err(|_| refused("collector", "a Git source path is not UTF-8"))?;
+        if !is_safe_relative(text) {
+            return Err(refused(
+                "collector",
+                format!("snapshot path leaves the project root: {text}"),
+            ));
+        }
+        if text != DRAFT_PATH {
+            paths.insert(text.to_owned());
+        }
+    }
+    Ok(GitListing(Arc::new(paths)))
+}
+
+pub(crate) fn is_safe_relative(path: &str) -> bool {
+    !path.is_empty()
+        && inside(path)
+        && !path.contains('\0')
+        && path
+            .split('/')
+            .all(|seg| !seg.is_empty() && seg != "." && seg != "..")
 }
 
 /// The same tracked and unignored project paths for discovery and collection.

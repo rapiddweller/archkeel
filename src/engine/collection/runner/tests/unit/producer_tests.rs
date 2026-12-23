@@ -11,9 +11,13 @@ fn typescript_requires_inventory_only_for_the_index() {
 
     for automatic in [false, true] {
         assert_eq!(ModeState::Exports.inputs(automatic), (Mode::Exports, None));
-        for listing in ["", "src/a.ts\0"] {
-            let index = ModeState::Index(listing.to_owned());
-            assert_eq!(index.inputs(automatic), (Mode::CodeIndex, Some(listing)));
+        for paths in [vec![], vec!["src/a.ts".to_owned()]] {
+            let listing = crate::git::GitListing::from_paths(paths.into_iter().collect());
+            let index = ModeState::Index(listing.clone());
+            assert_eq!(
+                index.inputs(automatic),
+                (Mode::CodeIndex, Some(listing.paths()))
+            );
         }
     }
     assert_eq!(

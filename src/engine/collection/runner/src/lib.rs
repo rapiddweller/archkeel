@@ -23,6 +23,7 @@
 mod cargo_config;
 #[path = "producers/rust/cargo_metadata.rs"]
 mod cargo_metadata;
+mod code_index_scope;
 mod config;
 mod config_resolve;
 mod config_scope;
@@ -77,7 +78,6 @@ mod rustc_facts_windowed;
 mod scanned;
 mod source_inventory;
 
-use std::collections::BTreeSet;
 use std::time::Duration;
 
 use archkeel_admission::Ingested;
@@ -89,6 +89,7 @@ use archkeel_facts::request::{Resolver, Scope, SourceInput};
 
 use crate::config_resolve::{request, ResolveError, TomlSource};
 use crate::config_scope::DeclaredScan;
+pub use crate::git::GitListing;
 pub use crate::identity::Identity;
 pub use crate::phase_clock::PhaseClock;
 pub use crate::producers::settings::PartPolicy;
@@ -299,32 +300,6 @@ impl LanguagePrepared {
         ))
     }
 
-    /// Expand the prepared scope for Discovery code indexing within the part directory.
-    pub fn include_tests(&mut self, part_dir: &str, index: CodeIndex) -> Result<(), Refusal> {
-        self.include_project_tests(part_dir, &BTreeSet::new(), index)
-    }
-
-    fn include_project_tests(
-        &mut self,
-        part_dir: &str,
-        project_dirs: &BTreeSet<String>,
-        index: CodeIndex,
-    ) -> Result<(), Refusal> {
-        let sources = config_resolve::code_index_sources(
-            &self.root,
-            &mut self.config,
-            part_dir,
-            project_dirs,
-            &mut self.producer,
-        )?;
-        // System Discovery starts from the same part configuration as verification.
-        self.config.contract = None;
-        self.config.exclude_test_sources = false;
-        let mut ask = request(self.request.request.source.clone(), &self.config);
-        self.producer.code_index(&mut ask.resolver, sources, index);
-        self.request = Prepared::new(ask);
-        Ok(())
-    }
     /// Prepare one part (or a single-part verification) against an already-verified repository
     /// source input and root contract buffer without re-running `root_of`, `git`, or `survey`.
     pub fn prepare_part(

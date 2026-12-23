@@ -97,7 +97,7 @@ impl LanguagePrepared {
     pub fn prepare_discovery(
         identity: &Identity<'_>,
         config_optional: bool,
-        code_index: Option<crate::CodeIndex>,
+        code_index: Option<(crate::CodeIndex, &crate::git::GitListing)>,
         clock: Option<&PhaseClock>,
     ) -> Result<DiscoveryPlan, PrepareError> {
         let started = clock.map(PhaseClock::now);
@@ -125,8 +125,8 @@ impl LanguagePrepared {
             if automatic {
                 prepared.producer.manifest = Some(manifest.clone());
             }
-            if let Some(index) = code_index {
-                prepared.include_project_tests(&dir, &dirs, index)?;
+            if let Some((index, listing)) = code_index {
+                prepared.include_project_tests(&dir, &dirs, index, listing)?;
             }
             projects.push(Project {
                 id,

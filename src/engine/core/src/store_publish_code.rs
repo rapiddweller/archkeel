@@ -232,7 +232,7 @@ fn collect_code_scans(
         let prepared = LanguagePrepared::prepare_discovery(
             scan_id,
             request.is_config_optional(),
-            Some(request.index_options()),
+            Some((request.index_options(), &pre.inventory.listing)),
             Some(clock),
         )
         .map_err(|err| {
@@ -258,8 +258,14 @@ fn collect_code_scans(
     }
     if request.system {
         let auth = pre.contract().map_err(|e| (2, e.to_string()))?;
-        let scans = crate::scan::parts_code_scans(auth, request, scan_id, Some(clock))
-            .map_err(|e| (2, e.to_string()))?;
+        let scans = crate::scan::parts_code_scans(
+            auth,
+            request,
+            scan_id,
+            &pre.inventory.listing,
+            Some(clock),
+        )
+        .map_err(|e| (2, e.to_string()))?;
         return Ok((scans, true, Vec::new()));
     }
 
@@ -278,7 +284,7 @@ fn collect_code_scans(
         .map_or(".", |(d, _)| if d.is_empty() { "." } else { d });
     ready
         .collector
-        .include_tests(config_dir, request.index_options())
+        .include_tests(config_dir, request.index_options(), &pre.inventory.listing)
         .map_err(|r| (2, r.to_string()))?;
     let scanned = ready
         .collector
