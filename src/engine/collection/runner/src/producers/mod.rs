@@ -162,7 +162,10 @@ impl Plan {
         matches!(request.resolver, Resolver::Java(_))
     }
 
-    pub(crate) fn prepare_shared_inputs(parts: Vec<(&Request, &mut Self)>) -> Result<(), String> {
+    pub(crate) fn prepare_shared_inputs(
+        parts: Vec<(&Request, &mut Self)>,
+        explorer: bool,
+    ) -> Result<(), String> {
         let requests = parts
             .iter()
             .map(|(request, plan)| {
@@ -170,7 +173,7 @@ impl Plan {
                 Ok(((*request).clone(), plan.excluded.as_slice()))
             })
             .collect::<Result<Vec<_>, String>>()?;
-        let replies = java::collect_parts(requests).map_err(|why| why.to_string())?;
+        let replies = java::collect_parts(requests, explorer).map_err(|why| why.to_string())?;
         if replies.len() != parts.len() {
             return Err("incomplete Java part inventory".to_owned());
         }

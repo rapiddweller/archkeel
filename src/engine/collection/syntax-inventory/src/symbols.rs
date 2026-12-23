@@ -22,7 +22,8 @@ pub(super) struct Inventory {
     pub(super) imports: super::imports::Imports,
     pub(super) files: Vec<FileFact>,
     pub(super) symbols: Vec<Record<SymbolFact>>,
-    pub(super) calls: Vec<Record<CallFact>>,
+    /// Present only when the request asks for call sites (AD-4465).
+    pub(super) calls: Option<Vec<Record<CallFact>>>,
     pub(super) gaps: Vec<Record<GapFact>>,
     pub(super) evidence: BTreeMap<String, Evidence>,
 }
@@ -35,40 +36,6 @@ fn identity(path: &str, offset: usize) -> FactId {
             Part::Number(i64::try_from(offset).unwrap_or(i64::MAX)),
         ],
     ))
-}
-
-/// A call in a published function or method names it. Any other call belongs to its module.
-fn call(
-    path: &str,
-    module: &str,
-    expression: &str,
-    caller: Option<&(FactId, String)>,
-    site: &std::ops::Range<usize>,
-    cited: archkeel_facts::ids::EvidenceId,
-) -> Record<CallFact> {
-    let scope = caller.map_or(module, |(_, name)| name).to_owned();
-    let mut data = CallData::new(
-        expression.to_owned(),
-        (ModuleName::new(module), scope.clone()),
-        Status::Unresolved,
-        Vec::new(),
-    );
-    data.source_file = Some(path.to_owned());
-    data.source_definition_id =
-        caller.map_or(Nullable::Absent, |(id, _)| Nullable::Value(id.clone()));
-    data.reason = Some("no call resolver ran".into());
-    let number = |n| Part::Number(i64::try_from(n).unwrap_or(i64::MAX));
-    Record::fact(
-        FactId::new(stable_id(
-            "CALL",
-            &[Part::Text(path), number(site.start), number(site.end)],
-        )),
-        Area::Source,
-        format!("Unresolved call to {expression}"),
-        vec![scope],
-        vec![cited],
-        CallFact::Calls(data),
-    )
 }
 
 fn anchor(
@@ -153,6 +120,46 @@ impl Inventory {
         None
     }
 
+    /// Keep a written call if the request asks for call sites. A call in a published function
+    /// or method names it. Any other call belongs to its module.
+    fn call(
+        &mut self,
+        (path, module, text): (&str, &str, &str),
+        starts: &[usize],
+        expression: &str,
+        caller: Option<&(FactId, String)>,
+        site: &std::ops::Range<usize>,
+    ) -> Result<(), String> {
+        let Some(calls) = &mut self.calls else {
+            return Ok(());
+        };
+        let cited = super::cite(&mut self.evidence, anchor(path, text, starts, site)?);
+        let scope = caller.map_or(module, |(_, name)| name).to_owned();
+        let mut data = CallData::new(
+            expression.to_owned(),
+            (ModuleName::new(module), scope.clone()),
+            Status::Unresolved,
+            Vec::new(),
+        );
+        data.source_file = Some(path.to_owned());
+        data.source_definition_id =
+            caller.map_or(Nullable::Absent, |(id, _)| Nullable::Value(id.clone()));
+        data.reason = Some("no call resolver ran".into());
+        let number = |n| Part::Number(i64::try_from(n).unwrap_or(i64::MAX));
+        calls.push(Record::fact(
+            FactId::new(stable_id(
+                "CALL",
+                &[Part::Text(path), number(site.start), number(site.end)],
+            )),
+            Area::Source,
+            format!("Unresolved call to {expression}"),
+            vec![scope],
+            vec![cited],
+            CallFact::Calls(data),
+        ));
+        Ok(())
+    }
+
     fn register_file(&mut self, path: &str, module: &str, text: &str) {
         let first = text.lines().next().unwrap_or_default().trim_end();
         let start = i64::from(!first.is_empty());
@@ -212,10 +219,8 @@ impl Inventory {
             let offset = range.start;
             let name = text.get(range.clone()).ok_or("invalid declaration span")?;
             if let Declaration::Call { site, caller, .. } = &site {
-                let cited = super::cite(&mut self.evidence, anchor(path, text, &starts, site)?);
                 let caller = caller.as_ref().and_then(|at| callables.get(&at.start));
-                self.calls
-                    .push(call(path, module, name, caller, site, cited));
+                self.call((path, module, text), &starts, name, caller, site)?;
                 continue;
             }
             let evidence = anchor(path, text, &starts, range)?;

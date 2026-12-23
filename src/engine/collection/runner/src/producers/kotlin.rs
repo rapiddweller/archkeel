@@ -21,7 +21,12 @@ impl Producer for Kotlin {
     fn collect(inputs: Self::Prepared, request: Request, explorer: bool) -> Production {
         let request = request.kotlin()?;
         let candidates = super::project_files::syntax_candidates(&request)?;
-        let reply = archkeel_kotlin_collector::typed_reply(request, candidates, &inputs.excluded)?;
+        let reply = archkeel_kotlin_collector::typed_reply(
+            request,
+            candidates,
+            &inputs.excluded,
+            explorer,
+        )?;
         Ok(Observations::new(
             reply,
             CollectionState::Unsupported,

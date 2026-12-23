@@ -174,7 +174,10 @@ impl LanguagePrepared {
     }
 
     /// Check all parts before a producer reads evidence shared by the system.
-    pub fn prepare_system_inputs(parts: &mut [(String, Self)]) -> Result<(), String> {
+    pub fn prepare_system_inputs(
+        parts: &mut [(String, Self)],
+        explorer: bool,
+    ) -> Result<(), String> {
         let mut group = Vec::new();
         for (id, part) in parts {
             part.check_inputs()
@@ -185,7 +188,7 @@ impl LanguagePrepared {
             }
         }
         if group.len() > 1 {
-            run::isolated(move || producers::Plan::prepare_shared_inputs(group))
+            run::isolated(move || producers::Plan::prepare_shared_inputs(group, explorer))
                 .map_err(|why| why.to_string())??;
         }
         Ok(())

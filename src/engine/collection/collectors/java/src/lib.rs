@@ -15,8 +15,9 @@ use tree_sitter::{Node, Parser, Tree};
 pub fn typed_replies(
     requests: Vec<(JavaRequest, &[String])>,
     candidates: Vec<String>,
+    call_sites: bool,
 ) -> Result<Vec<Reply>, CollectorFailure> {
-    archkeel_syntax_inventory::collect_parts(requests, candidates, declarations)
+    archkeel_syntax_inventory::collect_parts(requests, candidates, call_sites, declarations)
 }
 
 /// Syntax visible at a source location.

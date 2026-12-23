@@ -4,6 +4,7 @@
 """Publish written JVM calls as observations that change no verdict."""
 
 import json
+import subprocess
 from contextlib import ExitStack
 from pathlib import Path
 
@@ -68,6 +69,24 @@ def test_written_calls_are_unresolved_and_change_no_verdict(
         root = tmp_path / name
         project(root, language, source)
         frames.append(json.loads(command(release_core, root, "--json").stdout)["frame"])
+    # Only an Explorer request has a consumer of the calls (AD-4465).
+    for explorer in (False, True):
+        request = {
+            "protocol": "archkeel-core-scan-2",
+            "root": str(tmp_path / "calls"),
+            "config": "archkeel.toml",
+            "discover_root": False,
+            "mode": "discovery",
+            "explorer": explorer,
+        }
+        reply = subprocess.run(
+            [release_core, "scan"],
+            input=json.dumps(request),
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        assert ("stock.reserve" in reply.stdout) is explorer
     calls, quiet = frames
     assert calls["rules"] == quiet["rules"]
     for key in ("gaps", "status"):

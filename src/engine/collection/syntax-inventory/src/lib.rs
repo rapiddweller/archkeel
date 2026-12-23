@@ -32,13 +32,15 @@ fn cite(sites: &mut BTreeMap<String, Evidence>, evidence: Evidence) -> EvidenceI
 }
 
 /// Read the selected files and bind the parser evidence to their digests.
+/// `call_sites` adds the `calls` section: only source navigation reads it.
 pub fn collect<R: SyntaxSettings>(
     request: Request<R>,
     candidates: Vec<String>,
     excluded: &[String],
+    call_sites: bool,
     parse: impl Fn(&str) -> Result<Vec<Declaration>, String>,
 ) -> Result<Reply, CollectorFailure> {
-    let mut replies = collect_parts(vec![(request, excluded)], candidates, parse)?;
+    let mut replies = collect_parts(vec![(request, excluded)], candidates, call_sites, parse)?;
     replies
         .pop()
         .ok_or_else(|| "missing syntax inventory".to_owned().into())
@@ -48,6 +50,7 @@ pub fn collect<R: SyntaxSettings>(
 pub fn collect_parts<R: SyntaxSettings>(
     requests: Vec<(Request<R>, &[String])>,
     candidates: Vec<String>,
+    call_sites: bool,
     parse: impl Fn(&str) -> Result<Vec<Declaration>, String>,
 ) -> Result<Vec<Reply>, CollectorFailure> {
     let source = &requests
@@ -65,7 +68,10 @@ pub fn collect_parts<R: SyntaxSettings>(
         if request.source != *source {
             return Err("syntax parts name different snapshots".to_owned().into());
         }
-        let mut inventory = symbols::Inventory::default();
+        let mut inventory = symbols::Inventory {
+            calls: call_sites.then(Vec::new),
+            ..Default::default()
+        };
         let selection = selected(&files, &request.scope, excluded)?;
         if selection.is_empty() {
             return Err(CollectorFailure::Project(format!(
@@ -136,7 +142,10 @@ fn assemble<R: SyntaxSettings>(
             .to_owned()
             .into());
     }
-    sections.extend([SectionName::Unknowns, SectionName::Calls]);
+    sections.push(SectionName::Unknowns);
+    if inventory.calls.is_some() {
+        sections.push(SectionName::Calls);
+    }
     let (imports, targets) = inventory.imports.finish(
         names,
         &selected_files,
@@ -181,7 +190,9 @@ fn assemble<R: SyntaxSettings>(
             writer.write_typed_section::<ImportFact>(|out| out.write_all(&imports))?;
         }
         writer.write_typed_section::<GapFact>(|out| out.write_all(&tail.gaps))?;
-        writer.write_typed_section::<CallFact>(|out| out.write_all(&inventory.calls))?;
+        if let Some(calls) = &inventory.calls {
+            writer.write_typed_section::<CallFact>(|out| out.write_all(calls))?;
+        }
         Ok(tail)
     })?;
     reply.facts.profile_limits = Some(ProfileLimits {
