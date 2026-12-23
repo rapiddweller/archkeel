@@ -108,7 +108,7 @@ pub(crate) fn entry_points(
 }
 pub(crate) fn detect(
     profile: Profile,
-    root: &Root,
+    root: &mut project_files::ProjectTree<'_>,
     state: &mut Detection,
     input: DetectionInput<'_>,
 ) -> Result<Option<DetectedProject>, Refusal> {
@@ -131,14 +131,19 @@ pub(crate) fn configure(config: &Config) -> (Version, Resolver) {
         Profile::Kotlin => (Kotlin::version(config), Kotlin::configure(config)),
     }
 }
-pub(crate) fn bind(profile: Profile, root: &Root, reply: &Reply) -> Result<(), Refusal> {
+pub(crate) fn bind(
+    profile: Profile,
+    root: &Root,
+    scope: &archkeel_source::ReadScope,
+    reply: &Reply,
+) -> Result<(), Refusal> {
     match profile {
-        Profile::Python => Python::bind(root, reply),
-        Profile::Dart => Dart::bind(root, reply),
-        Profile::Rust => Rust::bind(root, reply),
-        Profile::TypeScript => TypeScript::bind(root, reply),
-        Profile::Java => Java::bind(root, reply),
-        Profile::Kotlin => Kotlin::bind(root, reply),
+        Profile::Python => Python::bind(root, scope, reply),
+        Profile::Dart => Dart::bind(root, scope, reply),
+        Profile::Rust => Rust::bind(root, scope, reply),
+        Profile::TypeScript => TypeScript::bind(root, scope, reply),
+        Profile::Java => Java::bind(root, scope, reply),
+        Profile::Kotlin => Kotlin::bind(root, scope, reply),
     }
 }
 pub(crate) fn test_features() -> &'static [&'static str] {

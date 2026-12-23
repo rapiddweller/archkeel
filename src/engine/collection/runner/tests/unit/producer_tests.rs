@@ -139,7 +139,13 @@ fn direct_import_coverage_needs_both_sections_a_live_reply_and_unchanged_sources
     archive.profile_limits = None;
     assert_eq!(archive.analysis_capabilities().layout, Layout::Other);
     fs::write(dir.join("src/Order.java"), "class Changed {}").unwrap();
-    let error = bind(result.profile, &result.root, result.reply.reply()).unwrap_err();
+    let error = bind(
+        result.profile,
+        &result.root,
+        &archkeel_source::ReadScope::Whole,
+        result.reply.reply(),
+    )
+    .unwrap_err();
     assert!(error
         .reason
         .contains("src/Order.java differs from its digest"));

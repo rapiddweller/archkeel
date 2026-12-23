@@ -14,6 +14,7 @@
 
 mod nesting;
 pub mod paths;
+mod read_scope;
 mod source_tree;
 pub mod work;
 // The temporary tree of the unit tests. A test of another crate enables the `test-tree` feature.
@@ -24,5 +25,6 @@ pub mod work;
 )]
 pub mod test_tree;
 
+pub use read_scope::ReadScope;
 pub use source_tree::listing::{Entry, RootCheck};
 pub use source_tree::{Hidden, SourceTree, MAX_FILE_BYTES};

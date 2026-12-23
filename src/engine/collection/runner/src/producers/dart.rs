@@ -4,15 +4,14 @@
 
 //! Dart uses a package manifest and binds the live source listing.
 use super::declared::DeclaredLanguage;
-use super::interface::{DetectedProject, DetectionInput, ProjectFiles};
+use super::interface::{DetectedProject, DetectionInput};
 use super::interface::{Producer, Registration, Scan};
-use super::project_files::{dir_or_dot, join_rel, sanitize_identifier};
+use super::project_files::{dir_or_dot, join_rel, sanitize_identifier, ProjectTree};
 use crate::config::Config;
 use crate::config_scope::DeclaredScan;
 use crate::observations::ClaimFailure;
 use crate::observations::{no_navigation, Observations, Production};
 use crate::refusal::Refusal;
-use crate::repository::Root;
 use crate::source_inventory::ExtraInput;
 use archkeel_facts::envelope::{CollectionState, Facts};
 use archkeel_facts::language::Language;
@@ -39,7 +38,7 @@ impl Producer for Dart {
     };
 
     fn detect(
-        fs: &Root,
+        fs: &mut ProjectTree<'_>,
         _: &mut Self::Detection,
         DetectionInput {
             base_dir,

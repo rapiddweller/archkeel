@@ -184,7 +184,7 @@ impl LanguagePrepared {
 
     /// Check the collector inputs after the contract has been validated.
     pub fn check_inputs(&self) -> Result<(), Refusal> {
-        producers::settings::check_inputs(&self.root, &self.config)
+        producers::settings::check_inputs(&self.root, &self.listing, &self.config)
     }
 
     /// Check all parts before a producer reads evidence shared by the system.
@@ -232,6 +232,7 @@ impl LanguagePrepared {
             DeclaredScan::from_tuple(Some(contract_scan)).map_err(config::Refused::refusal)?;
         let config = config_resolve::resolve(
             &self.root,
+            &self.listing,
             "",
             TomlSource::Explicit(config_path),
             declared.as_ref(),
@@ -283,11 +284,12 @@ impl LanguagePrepared {
         let listing = directories.listing()?;
         let config = config_resolve::resolve(
             &root,
+            listing,
             "",
             TomlSource::Explicit(identity.config),
             None,
             contract_budget.is_some(),
-            contract_budget.map(|budget| (budget, listing)),
+            contract_budget,
         )?;
         let source_input = repository::verify_source_input(&root, identity)?;
         let contract = config
@@ -333,8 +335,15 @@ impl LanguagePrepared {
                 refusal: why.refusal(),
                 contract: None,
             })?;
-        let config =
-            config_resolve::resolve(repo.root(), part_dir, toml, declared.as_ref(), true, None)?;
+        let config = config_resolve::resolve(
+            repo.root(),
+            repo.listing(),
+            part_dir,
+            toml,
+            declared.as_ref(),
+            true,
+            None,
+        )?;
         let contract = include_contract.then(|| {
             ContractFiles::from_verified(
                 repo.root().clone(),
@@ -390,7 +399,9 @@ impl LanguagePrepared {
         )?;
         {
             let started = clock.map(PhaseClock::now);
-            producers::bind(profile, &root, reply.reply())?;
+            // Each collector still reads the whole tree, so its inputs are read again the same way.
+            let scope = archkeel_source::ReadScope::Whole;
+            producers::bind(profile, &root, &scope, reply.reply())?;
             validated += PhaseClock::elapsed(clock, started);
         }
         Ok(Scanned {
@@ -408,48 +419,6 @@ impl LanguagePrepared {
             implicit_test_exclusion: implicit,
             root,
         })
-    }
-
-    /// Serialize `test-prep-count` assertions and count only increments from the calling thread.
-    #[cfg(feature = "test-prep-count")]
-    pub fn with_prep_counts<T>(run: impl FnOnce() -> T) -> T {
-        prep_counter::with_prep_counts(run)
-    }
-
-    /// Number of `repository::survey` calls recorded inside `with_prep_counts`.
-    #[cfg(feature = "test-prep-count")]
-    pub fn survey_count() -> usize {
-        repository::survey_count()
-    }
-
-    /// Number of `git::head` calls recorded inside `with_prep_counts`.
-    #[cfg(feature = "test-prep-count")]
-    pub fn git_head_count() -> usize {
-        git::head_count()
-    }
-
-    /// Number of `git::dirty` calls recorded inside `with_prep_counts`.
-    #[cfg(feature = "test-prep-count")]
-    pub fn git_dirty_count() -> usize {
-        git::dirty_count()
-    }
-
-    /// Number of full Git listings recorded inside `with_prep_counts`.
-    #[cfg(feature = "test-prep-count")]
-    pub fn git_listing_count() -> usize {
-        git::listing_count()
-    }
-
-    /// Number of `repository::root_of` calls recorded inside `with_prep_counts`.
-    #[cfg(feature = "test-prep-count")]
-    pub fn root_resolution_count() -> usize {
-        repository::root_resolution_count()
-    }
-
-    /// Root contract filename read by the collector (exposed only for cross-crate consistency tests).
-    #[cfg(feature = "test-prep-count")]
-    pub fn contract_file() -> &'static str {
-        config::CONTRACT_FILE
     }
 }
 
@@ -484,6 +453,10 @@ pub use producers::oracle_encoded_reply;
 #[cfg(test)]
 #[path = "../tests/unit/lib_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../tests/unit/read_scope_inputs_tests.rs"]
+mod read_scope_inputs_tests;
 
 #[cfg(test)]
 #[path = "../tests/unit/rust_tests.rs"]

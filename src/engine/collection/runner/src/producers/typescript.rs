@@ -4,9 +4,11 @@
 
 //! TypeScript selects the collection mode from the manifest and requested inventory.
 use super::declared::DeclaredLanguage;
-use super::interface::{DetectedProject, DetectionInput, ProjectFiles, TestSources};
+use super::interface::{DetectedProject, DetectionInput, TestSources};
 use super::interface::{Producer, Registration, Scan, ScannedFile};
-use super::project_files::{dir_or_dot, fallback_namespace, join_rel, sanitize_identifier};
+use super::project_files::{
+    dir_or_dot, fallback_namespace, join_rel, sanitize_identifier, ProjectTree,
+};
 use crate::config::Config;
 use crate::config::{flag, invalid, posix, safe_path, Refused};
 use crate::config_scope::DeclaredScan;
@@ -77,7 +79,7 @@ impl Producer for TypeScript {
         Some(found)
     }
     fn detect(
-        fs: &Root,
+        fs: &mut ProjectTree<'_>,
         _: &mut Self::Detection,
         DetectionInput {
             base_dir,
@@ -155,7 +157,7 @@ impl Producer for TypeScript {
         Ok(())
     }
 
-    fn bind(_: &Root, _: &Reply) -> Result<(), Refusal> {
+    fn bind(_: &Root, _: &archkeel_source::ReadScope, _: &Reply) -> Result<(), Refusal> {
         Ok(())
     }
 }

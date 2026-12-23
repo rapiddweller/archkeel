@@ -59,6 +59,9 @@ impl SourceTree {
         if is_outside(rel) {
             return RootCheck::Escapes;
         }
+        if !self.scope.names(rel) {
+            return RootCheck::NotDirectory;
+        }
         let path = self.absolute(rel);
         if fs::symlink_metadata(&path).is_ok_and(|found| found.file_type().is_symlink()) {
             return RootCheck::Link;
@@ -121,6 +124,9 @@ impl SourceTree {
                     continue;
                 }
             };
+            if !self.scope.names(&join(rel, &name)) {
+                continue;
+            }
             let kind = match self.kind(rel, &entry) {
                 Ok(kind) => kind,
                 Err(message) => {
@@ -164,6 +170,9 @@ impl SourceTree {
             "" => ".",
             parent => parent,
         };
+        if !self.scope.names(rel) {
+            return None;
+        }
         if is_outside(rel) || !self.walked.contains(parent) {
             self.problems
                 .insert(format!("Source outside a checked root: {rel}"));

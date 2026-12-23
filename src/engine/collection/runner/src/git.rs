@@ -155,6 +155,11 @@ impl GitListing {
         Self(Arc::new(paths))
     }
 
+    /// The listed paths, shared without a copy.
+    pub(crate) fn shared(&self) -> Arc<BTreeSet<String>> {
+        Arc::clone(&self.0)
+    }
+
     /// The listed repository-relative paths, sorted.
     pub(crate) fn paths(&self) -> &BTreeSet<String> {
         &self.0

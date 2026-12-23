@@ -4,9 +4,9 @@
 
 //! Python reports navigation coverage and binds ordered source bytes.
 use super::declared::DeclaredLanguage;
-use super::interface::{DetectedProject, DetectionInput, ProjectFiles, TestSources};
+use super::interface::{DetectedProject, DetectionInput, TestSources};
 use super::interface::{Files, Producer, Registration, Scan, ScannedFile};
-use super::project_files::{dir_or_dot, join_rel, IGNORED_DIRS};
+use super::project_files::{dir_or_dot, join_rel, ProjectTree, IGNORED_DIRS};
 use crate::config::Config;
 use crate::config::{flag, invalid, namespace, Refused};
 use crate::config_scope::DeclaredScan;
@@ -22,6 +22,7 @@ use archkeel_facts::language::Language;
 use archkeel_facts::protocol::Version;
 use archkeel_facts::request::{PythonPhase, PythonSettings, Request, Resolver};
 use archkeel_python_collector::{Script, ScriptTable};
+use archkeel_source::ReadScope;
 use toml::{Table, Value};
 
 pub(crate) struct Python;
@@ -68,7 +69,7 @@ impl Producer for Python {
         Some(found)
     }
     fn detect(
-        fs: &Root,
+        fs: &mut ProjectTree<'_>,
         _: &mut Self::Detection,
         DetectionInput {
             base_dir,
@@ -184,8 +185,8 @@ impl Producer for Python {
         })
     }
 
-    fn bind(root: &Root, reply: &Reply) -> Result<(), Refusal> {
-        crate::python::bound(root, reply).map_err(|why| refused("collector", why))
+    fn bind(root: &Root, scope: &ReadScope, reply: &Reply) -> Result<(), Refusal> {
+        crate::python::bound(root, scope, reply).map_err(|why| refused("collector", why))
     }
 }
 
@@ -217,7 +218,7 @@ pub(crate) fn import_scope(scan: &Table, profile: Profile) -> Result<(String, bo
     Ok((namespace, ambiguous))
 }
 
-fn regular_python_packages(fs: &impl ProjectFiles, dir: &str) -> Result<Vec<String>, Refusal> {
+fn regular_python_packages(fs: &mut ProjectTree<'_>, dir: &str) -> Result<Vec<String>, Refusal> {
     let mut pkgs = Vec::new();
     for name in fs.child_names(dir)? {
         if !name.is_empty()
