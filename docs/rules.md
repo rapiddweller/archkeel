@@ -335,7 +335,8 @@ choose both rules if both matter. Known SCC contractions can shrink baselines.
 `external_dependency_scope.ecosystem` names the ecosystem of the dependency: `cargo`, `pypi`,
 `npm`, `pub`, `maven` or `{"standard": "<language>"}`. Then only a library of exactly that
 ecosystem matches. Without the field, the rule reads the ecosystem of its sources. If the project
-uses the name in two ecosystems, the rule is UNKNOWN and the reason names each use (#3055).
+uses the name in two ecosystems, the rule reads it in each ecosystem: never PASS; FAIL when one reading has a violation; UNKNOWN when none has.
+The reason names each use (#3055).
 
 An exception entry that no subject of its rule uses is a named defect
 ([AD-1070](architecture/decisions/ad-1070-an-exception-entry-that-no-subject-uses-is-a-named-gap.md)).
