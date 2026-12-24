@@ -469,3 +469,131 @@ fn an_unsupported_signature_form_links_nothing_and_passes_the_claim_check() {
         .unwrap_err()
         .contains("invalid Rust signature claim"));
 }
+
+/// #3053: the name of a macro settles its call tokens only. The compiler states what the body adds. A call
+/// that the driver did not read has no record, an empty one or `unread`: each gives the gap of the call.
+#[test]
+fn a_macro_call_without_a_stated_result_is_a_gap() {
+    let gap = |found: &[&str]| {
+        let mut records = vec![BINDING.to_owned()];
+        for found in found {
+            records.push(format!(
+                r#"{{"k":"macro_call","file":1,"line":1,"col":13,"found":[{found}]}}"#
+            ));
+        }
+        let reply = typed_source(
+            reach("app", APP_FILE, &records.join("\n")),
+            "pub fn g() { assert_eq!(1, 1); }",
+        );
+        serde_json::to_string(&reply)
+            .unwrap()
+            .contains("The macro assert_eq! is no macro_rules!")
+    };
+    let read = r#""language","standard_library""#;
+    assert!(!gap(&[read]));
+    assert!(!gap(&[r#""not_built""#]));
+    assert!(gap(&[]));
+    assert!(gap(&[""]));
+    assert!(gap(&[r#""unread""#]));
+    // One configuration that did not read the call is enough.
+    assert!(gap(&[read, r#""standard_library","unread""#]));
+    for known in [
+        "site",
+        "language",
+        "standard_library",
+        "outside_crate",
+        "same_module",
+        "not_built",
+    ] {
+        assert!(!gap(&[&format!(r#""{known}""#)]), "{known}");
+        assert!(gap(&[&format!(r#""{known}","unread""#)]), "{known}");
+    }
+    // A configuration that built the call counts, also where another one removed it.
+    assert!(!gap(&[r#""not_built""#, read]));
+    assert!(gap(&[r#""not_built""#, r#""unread""#]));
+}
+
+/// #3059, C2: a file of an `include!` is no module. An unread call in it stays a gap. The module that includes
+/// the file holds it, or each module with an `include!` of an unreadable path. Else the gap names no module.
+#[test]
+fn an_unread_macro_call_in_a_file_that_is_no_module_stays_a_gap() {
+    let gap = |found: &str| {
+        let files = format!("{APP_FILE}\",\"crates/app/src/part.in");
+        let call = format!(r#"{{"k":"macro_call","file":2,"line":1,"col":0,"found":["{found}"]}}"#);
+        let reply = typed(reach("app", &files, &format!("{BINDING}\n{call}")));
+        let text = serde_json::to_string(&reply).unwrap();
+        text.contains("A macro call that the syntax scan does not list was not read completely")
+            && text.contains("crates/app/src/part.in")
+    };
+    assert!(gap("unread"));
+    assert!(!gap("standard_library"));
+
+    let sources = |file: &str, source: &str| -> Vec<String> {
+        let call = r#"{"k":"macro_call","file":2,"line":1,"col":0,"found":["unread"]}"#;
+        let files = format!("{APP_FILE}\",\"{file}");
+        let reply = typed_source(reach("app", &files, &format!("{BINDING}\n{call}")), source);
+        (reply.observations().coverage.gaps.iter())
+            .filter_map(|gap| match gap.payload() {
+                archkeel_facts::GapFact::CollectionGap(data)
+                    if gap.title.contains("does not list") =>
+                {
+                    Some(data.source_module.as_ref())
+                }
+                _ => None,
+            })
+            .map(|module| module.map_or(String::new(), |module| module.as_str().to_owned()))
+            .collect()
+    };
+    let outside = "crates/gen/part.in";
+    assert_eq!(
+        sources(outside, r#"include!("../../gen/part.in");"#),
+        ["ns.app"]
+    );
+    assert_eq!(sources(outside, ""), [""]);
+    assert_eq!(
+        sources(outside, r#"include!(concat!("../../gen", "/part.in"));"#),
+        ["ns.app"]
+    );
+}
+
+/// #3053: the syntax scan lists the call and reads the whole body. The compiler row alone keeps the gap.
+#[test]
+fn an_unread_call_of_a_macro_that_the_scan_can_read_is_a_gap() {
+    let gaps = |found: &str| {
+        let call =
+            format!(r#"{{"k":"macro_call","file":1,"line":2,"col":13,"found":["{found}"]}}"#);
+        let source = "macro_rules! own { () => { 1 }; }\npub fn f() { own!(); }\n";
+        let reply = typed_source(
+            reach("app", APP_FILE, &format!("{BINDING}\n{call}")),
+            source,
+        );
+        (reply.observations().coverage.gaps.iter())
+            .filter(|gap| gap.title.contains("A macro call was not read completely"))
+            .count()
+    };
+    assert_eq!(gaps("unread"), 1);
+    assert_eq!(gaps("standard_library"), 0);
+}
+
+/// #3053: a macro or `include!` can open a file that the only written `mod` line leaves out.
+#[test]
+fn a_file_that_the_compiler_opened_is_not_covered_by_a_platform_row() {
+    use crate::builder::unopened;
+    let line = |file: &str, line| (file.to_owned(), vec![(line, 0)]);
+    let declared = [
+        ("sys.rs".to_owned(), vec![line("lib.rs", 2)]),
+        ("sys/deep.rs".to_owned(), vec![line("sys.rs", 1)]),
+        ("other.rs".to_owned(), vec![line("lib.rs", 4)]),
+    ]
+    .into();
+    let mut platform = crate::builder::PlatformSites::default();
+    platform.excluded.insert(("lib.rs".to_owned(), 2, 0));
+    let covered = |opened: &[&'static str]| {
+        unopened(&declared, &platform, &opened.iter().copied().collect())
+            .into_iter()
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(covered(&[]), ["sys.rs", "sys/deep.rs"]);
+    assert_eq!(covered(&["sys/deep.rs"]), ["sys.rs"]);
+    assert!(covered(&["sys.rs"]).is_empty());
+}

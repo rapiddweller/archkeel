@@ -111,7 +111,7 @@ impl<'tcx> Written<'_, 'tcx> {
         };
         let source = at.owner.def_id.to_def_id();
         // A derive writes this code. It belongs to the door of the type (AD-2260 rule 2), not to an author.
-        if crate::body::derived(self.tcx, source) {
+        if self.derived(source, expr.span) {
             return;
         }
         let span = match expr.kind {
@@ -125,7 +125,7 @@ impl<'tcx> Written<'_, 'tcx> {
                 return;
             }
         };
-        let Some(source) = self.origin(source, span) else {
+        let Some((source, span)) = self.site_origin(source, span) else {
             return;
         };
         match expr.kind {
@@ -175,7 +175,7 @@ impl<'tcx> Written<'_, 'tcx> {
                         let cause = if bound
                             && local
                             && matches!(kind, ty::Param(_))
-                            && !span.from_expansion()
+                            && !expr.span.from_expansion()
                             && !callee.span.from_expansion()
                         {
                             let signature = self
@@ -350,8 +350,8 @@ impl<'tcx> Written<'_, 'tcx> {
         let TyKind::Path(QPath::TypeRelative(_, segment)) = ty.kind else {
             return;
         };
-        let span = segment.ident.span;
-        let Some(source) = self.origin(ty.hir_id.owner.def_id.to_def_id(), span) else {
+        let owner = ty.hir_id.owner.def_id.to_def_id();
+        let Some((source, span)) = self.site_origin(owner, segment.ident.span) else {
             return;
         };
         // `lower_ty` can fail inside a body: the type that its typeck recorded is the compiler fact there.

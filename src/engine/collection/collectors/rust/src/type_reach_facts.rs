@@ -73,6 +73,7 @@ impl Facts {
                         .read(kind, record, names, target_kind, member)?;
                 }
             }
+            "macro_call" => self.written.macro_calls.read(record, names)?,
             "signature_type" => {
                 let receipt = serde_json::from_value(record.clone()).ok()?;
                 self.written.signature_types.push(receipt);

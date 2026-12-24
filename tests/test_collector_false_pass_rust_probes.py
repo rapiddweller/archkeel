@@ -304,11 +304,13 @@ HIDDEN_DEPENDENCY = {
         ("d",),
         "FAIL",
     ),
+    # #3053: rustc binds `::base_crate::make()` of the macro body in `app`, so the edge is proved:
+    # FAIL, as for the proc macro above. The old scan did not see the call: a wrong PASS.
     "an exported macro of a crate outside the scan": (
         {**VENDOR_FILES, **_app(VENDOR_DEPS, src__lib="pub fn f() { c::call_b!(); }\n")},
         ("base", "app"),
         (),
-        "PASS",
+        "FAIL",
     ),
     "a derive helper of a crate outside the scan": (
         {

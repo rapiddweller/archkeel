@@ -187,6 +187,33 @@ def test_variant_and_lexical_macro_bindings(tmp_path: Path, release_core: Path) 
     assert all(name != "block" for _, name, _ in bindings)
 
 
+def test_the_driver_lists_each_expansion_of_the_pinned_compiler(
+    tmp_path: Path, release_core: Path
+) -> None:
+    """rustc 1.100.0 (`tools/rustc-facts/rust-toolchain.toml`) gives no count of its expansions.
+
+    The driver makes a new one and takes its index as the end of the list. If a later compiler
+    changes this order, a lost call reads `not_built`, and that would count as read.
+    """
+    text = """#![doc = concat!("a", "b")]
+macro_rules! two { () => { (stringify!(x), vec![1u8]) }; }
+macro_rules! item { () => { pub fn made() -> usize { line!() as usize } }; }
+item!();
+pub mod inner { pub fn run() { let _ = (two!(), two!()); assert!(true); } }
+pub fn last() -> String { format!("{}", 1) }
+"""
+    rows, _ = _receipt(tmp_path, release_core, text)
+    calls = [row for row in rows if row["k"] == "macro_call"]
+    written = {(row["line"], row["col"]) for row in calls}
+    lines = text.splitlines()
+    names_at = sorted(lines[line - 1][column:].split("!")[0] for line, column in written)
+    assert names_at == sorted(
+        ["concat", "stringify", "vec", "line", "item", "two", "two", "assert", "format"]
+    )
+    assert len(calls) == len(written)
+    assert not [row for row in calls if {"not_built", "unread"} & set(row["found"])], calls
+
+
 def test_generated_enum_import_does_not_create_an_authored_route(
     tmp_path: Path, release_core: Path
 ) -> None:
@@ -212,7 +239,11 @@ proc_hidden::generate!(use Choice::First; let _ = First;);
         source.splitlines().index("proc_hidden::generate!(use Choice::First; let _ = First;);") + 1
     )
     sites = [row for row in rows if row["k"] == "door_site" and row["line"] == line]
-    [invocation] = [row["site"] for row in sites if row["site"] is not None]
-    assert invocation[0] == 3 and names[invocation[1]] == "proc_hidden"
+    bound = [row["site"] for row in sites if row["site"] is not None]
+    # The macro body writes `use crate::facade::Choice`: the call is the site of that use.
+    assert sorted((site[0], names[site[1]]) for site in bound) == [
+        (0, "probe::facade"),
+        (3, "proc_hidden"),
+    ]
     gaps = [row for row in sites if row["site"] is None]
     assert gaps and all(row["cause"] == "unresolved_binding" for row in gaps)

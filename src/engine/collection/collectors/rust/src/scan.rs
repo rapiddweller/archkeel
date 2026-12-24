@@ -11,6 +11,7 @@
 use std::collections::BTreeSet;
 
 use proc_macro2::Span;
+use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
 use syn::{
     Attribute, Expr, ExprLit, Item, ItemExternCrate, ItemMacro, ItemMod, ItemUse, Lit, Macro, Meta,
@@ -55,6 +56,7 @@ pub(crate) fn scan_sources(
             features,
             scope,
             inline: Vec::new(),
+            inline_starts: Vec::new(),
             absolute_use: false,
             public_use: false,
             in_macro: None,
@@ -349,6 +351,14 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
         let span = node.mod_token.span;
         attributes::gate(&mut self.walker, &node.attrs, "module", span);
         let name = plain(&node.ident);
+        let start = match &node.vis {
+            syn::Visibility::Inherited => span,
+            visible => visible.span(),
+        }
+        .start();
+        self.walker
+            .inline_starts
+            .push((to_i64(start.line), to_i64(start.column)));
         if node.content.is_none() {
             match path_literal(&node.attrs) {
                 Ok(path) => {
@@ -365,6 +375,7 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
                             .then(|| gates::module_cfg(&node.attrs))
                             .flatten(),
                         gate_site: self.walker.site(span),
+                        starts: self.walker.inline_starts.clone(),
                         site,
                     });
                 }
@@ -373,6 +384,7 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
             for attr in &node.attrs {
                 self.attribute(attr);
             }
+            self.walker.inline_starts.pop();
             return;
         }
         for attr in &node.attrs {
@@ -390,6 +402,7 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
         }
         self.walker.gates.leave();
         self.walker.inline.pop();
+        self.walker.inline_starts.pop();
     }
 }
 

@@ -423,18 +423,17 @@ fn read_unit(
 }
 
 fn observe(rows: &[Value], sites: &mut BTreeMap<IndirectSite, ObservedSite>) -> bool {
-    let (complete, calls) = match rows.split_first() {
+    let (mut complete, calls) = match rows.split_first() {
         Some((inventory, calls)) if inventory["k"] == "indirect_inventory" => (
             inventory.get("complete").and_then(Value::as_bool) == Some(true),
             calls,
         ),
         _ => (false, rows),
     };
-    let mut complete = complete;
     for call in calls {
         match call.get("k").and_then(Value::as_str).unwrap_or_default() {
             // Written rows belong to the written reader. A row kind that no reader knows keeps the unit incomplete.
-            "door_bindings" | "door_site" | "door_unlocated" | "signature_type" => continue,
+            "door_bindings" | "door_site" | "door_unlocated" | "macro_call" | "signature_type" => {}
             "indirect_call" => complete &= observe_call(call, sites).is_some(),
             _ => complete = false,
         }

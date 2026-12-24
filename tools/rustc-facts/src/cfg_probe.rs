@@ -12,7 +12,7 @@
 
 use rustc_ast::ast_traits::HasAttrs;
 use rustc_ast::visit::{self, Visitor};
-use rustc_ast::{AssocItem, Attribute, ForeignItem, Item, MetaItemInner};
+use rustc_ast::{AssocItem, Attribute, ForeignItem, Item, MacCall, MetaItemInner};
 use rustc_errors::{emitter::SilentEmitter, DiagCtxt};
 use rustc_middle::ty::TyCtxt;
 use rustc_parse::lexer::StripTokens;
@@ -23,6 +23,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+
+use crate::written::macros;
 
 pub(crate) type ParsedFiles = Arc<Mutex<BTreeSet<PathBuf>>>;
 pub(crate) type BinaryFiles = Arc<Mutex<BTreeMap<PathBuf, SourceFileHash>>>;
@@ -338,6 +340,14 @@ impl<'a> Visitor<'a> for Scan<'_> {
     fn visit_foreign_item(&mut self, item: &'a ForeignItem) {
         self.gate(item.attrs(), item.span);
         visit::walk_item(self, item);
+    }
+
+    fn visit_mac_call(&mut self, call: &'a MacCall) {
+        if let Some(name) = macros::name(call) {
+            let (file, line, column, ..) = self.position(name);
+            macros::remember((file, line, column));
+        }
+        visit::walk_mac(self, call);
     }
 
     /// The one hook of the attributes: each `cfg` and `cfg_attr` is read wherever it stands.

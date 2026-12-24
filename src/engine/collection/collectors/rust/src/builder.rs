@@ -24,6 +24,8 @@ use crate::workspace::Problem;
 #[path = "builder_gap_record.rs"]
 mod gap_record;
 mod written;
+#[cfg(test)]
+pub(crate) use written::unopened;
 
 use gap_record::CompactPairGap;
 
@@ -141,6 +143,8 @@ pub(crate) struct Builder {
     pub(crate) navigation_limitations: Vec<String>,
     /// Why the scan has no compiler facts, when it has none (AD-2260 rule 14).
     pub(crate) facts_missing: Option<archkeel_facts::door::Unavailability>,
+    /// The macro calls that the compiler expanded. None without a complete inventory.
+    pub(crate) examined_macros: Option<crate::type_reach_macros::Examined>,
 }
 
 impl Builder {
@@ -212,6 +216,12 @@ impl Builder {
             reason: reason_id,
             evidence: evidence_id,
         });
+    }
+
+    /// Whether a call at this evidence has a gap already.
+    pub(crate) fn has_pair_gap(&mut self, evidence: &str) -> bool {
+        let evidence = self.strings.intern(evidence);
+        self.pair_gaps.iter().any(|gap| gap.evidence == evidence)
     }
 
     pub(crate) fn cite(&mut self, rel: &str, site: &Site) -> String {

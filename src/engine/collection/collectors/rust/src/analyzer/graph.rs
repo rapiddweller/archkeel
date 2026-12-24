@@ -93,15 +93,11 @@ pub(super) fn plan(
     (root, library): (&str, Option<&str>),
     limitations: &mut Vec<String>,
 ) -> Result<Plan, String> {
-    use archkeel_source::paths::{dirname, join};
     let mut includes = std::collections::BTreeSet::new();
     for module in modules {
-        for path in &module.scan.includes {
-            let rel = path
-                .as_ref()
-                .and_then(|path| crate::paths::normalize(&join(dirname(&module.rel), path)))
-                .ok_or_else(|| format!("Cannot locate include! in {}", module.rel))?;
-            includes.insert(rel);
+        for (rel, _) in module.scan.included(&module.rel) {
+            includes
+                .insert(rel.ok_or_else(|| format!("Cannot locate include! in {}", module.rel))?);
         }
     }
     for rel in includes {

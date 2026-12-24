@@ -6,19 +6,108 @@
 
 use rustc_hir::def::{DefKind, Res};
 use rustc_hir::def_id::{CrateNum, DefId, LocalDefId};
-use rustc_hir::{Item, ItemKind, Node, Path, QPath, TyKind};
+use rustc_hir::{Item, ItemKind, Node, Path, QPath, TyKind, UseKind};
 use rustc_metadata::creader::CStore;
-use rustc_middle::ty;
+use rustc_middle::ty::{self, TyCtxt};
 use rustc_span::{Span, Symbol};
 use std::collections::HashSet;
 
-use super::{module_of, Written};
+use super::{module_of, Cause, Written};
+
+/// Each name that the crate binds in some scope. A path head that is not in the set comes from the extern
+/// prelude: no item can shadow it.
+pub(super) fn bound_names(tcx: TyCtxt<'_>) -> HashSet<Symbol> {
+    let mut names = HashSet::new();
+    for id in tcx.hir_crate_items(()).free_items() {
+        let item = tcx.hir_item(id);
+        let ItemKind::Use(tree) = item.kind else {
+            names.extend(item.kind.ident().map(|ident| ident.name));
+            continue;
+        };
+        super::use_leaves(
+            tree,
+            id.owner_id.def_id,
+            &mut Vec::new(),
+            &mut |_, path, kind| {
+                if let UseKind::Single(ident) = kind {
+                    names.insert(ident.name);
+                    return;
+                }
+                for res in path.res.iter().flatten() {
+                    match res {
+                        Res::Def(DefKind::Enum, def) => {
+                            names.extend(tcx.adt_def(*def).variants().iter().map(|one| one.name));
+                        }
+                        // The items of a local module are in the set already.
+                        Res::Def(_, def) if !def.is_local() => {
+                            names
+                                .extend(tcx.module_children(*def).iter().map(|one| one.ident.name));
+                        }
+                        _ => {}
+                    }
+                }
+            },
+        );
+    }
+    names
+}
 
 impl<'tcx> Written<'_, 'tcx> {
     pub(super) fn external_head(&mut self, source: DefId, span: Span, name: Symbol, def: DefId) {
         // An imported module can bind to a different crate root. Its import owns that route.
         if self.extern_binding(name) == Some(def.krate) {
             self.external(source, span, def.krate, None);
+        }
+    }
+
+    pub(super) fn glob(
+        &mut self,
+        source: DefId,
+        declaration: DefId,
+        span: Span,
+        resolutions: &[Res],
+    ) {
+        if matches!(resolutions, [Res::Def(DefKind::Enum, _)]) {
+            return; // The written enum path checks the owner of all of its variants.
+        }
+        let [Res::Def(DefKind::Mod, module)] = resolutions else {
+            self.unresolved(source, span, Cause::UnresolvedBinding);
+            return;
+        };
+        if !crate::body::inside(self.state, self.tcx, *module) {
+            return;
+        }
+        let parent = self.tcx.parent(source);
+        if self.tcx.def_kind(parent) != DefKind::Mod {
+            self.unresolved(source, span, Cause::UnresolvedBinding);
+            return;
+        }
+        let parent = parent.expect_local();
+        let imported = |child: &rustc_middle::middle::resolve::ModChild| {
+            child.reexport_chain.first().and_then(|hop| hop.id()) == Some(declaration)
+        };
+        let ambiguous = self
+            .tcx
+            .resolutions(())
+            .ambig_module_children
+            .get(&parent)
+            .is_some_and(|children| {
+                children
+                    .iter()
+                    .any(|child| imported(&child.main) || imported(&child.second))
+            });
+        if ambiguous {
+            self.unresolved(source, span, Cause::UnresolvedBinding);
+        }
+        for child in self
+            .tcx
+            .module_children_local(parent)
+            .iter()
+            .filter(|child| imported(child))
+        {
+            if let Res::Def(_, def) = child.res {
+                self.entry(source, span, *module, child.ident.name, def, false);
+            }
         }
     }
 
@@ -52,8 +141,9 @@ impl<'tcx> Written<'_, 'tcx> {
         let Some(krate) = self.tcx.extern_mod_stmt_cnum(item.owner_id.def_id) else {
             return;
         };
-        if let Some(author) = self.origin(item.owner_id.def_id.to_def_id(), item.span) {
-            self.external(author, item.span, krate, None);
+        let source = item.owner_id.def_id.to_def_id();
+        if let Some((author, span)) = self.site_origin(source, item.span) {
+            self.external(author, span, krate, None);
         }
     }
 }

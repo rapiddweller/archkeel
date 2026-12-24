@@ -14,10 +14,11 @@ use rustc_hir::{
     ItemKind, Node, Path, QPath, TraitItem, TraitItemKind, TyKind, UseKind,
 };
 use rustc_middle::hir::nested_filter::OnlyBodies;
-use rustc_middle::ty::TyCtxt;
+use rustc_middle::ty::{self, TyCtxt};
 use rustc_span::{kw, Span};
 use rustc_structures::CrateType;
 
+use super::macros::Found;
 use super::{module_of, Cause, Written};
 
 impl Written<'_, '_> {
@@ -82,6 +83,7 @@ impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
 
     fn visit_item(&mut self, item: &'tcx Item<'tcx>) {
         let source = item.owner_id.def_id.to_def_id();
+        self.found(item.span, Found::Language);
         if matches!(self.tcx.def_kind(source), DefKind::Macro(_))
             && self.tcx.def_kind(self.tcx.parent(source)) == DefKind::Mod
         {
@@ -105,7 +107,7 @@ impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
                             self.record_enum_route(source, path, ident.name, &resolutions);
                         }
                         self.path(path, source, &resolutions, true);
-                        if let Some(author) = self.origin(source, path.span) {
+                        if let Some((author, span)) = self.site_origin(source, path.span) {
                             let public = self.tcx.parent(source) == CRATE_DEF_ID.to_def_id()
                                 && self.tcx.visibility(source).is_public()
                                 && self
@@ -115,7 +117,7 @@ impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
                                     .any(|kind| *kind != CrateType::Executable);
                             match kind {
                                 UseKind::Glob => {
-                                    self.glob(author, id.to_def_id(), path.span, &resolutions);
+                                    self.glob(author, id.to_def_id(), span, &resolutions);
                                     if public {
                                         let module = module_of(self.tcx, source).expect_local();
                                         for child in self.tcx.module_children_local(module) {
@@ -126,11 +128,7 @@ impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
                                                     .and_then(|entry| entry.id())
                                                     == Some(id.to_def_id())
                                             {
-                                                self.publication(
-                                                    author,
-                                                    path.span,
-                                                    child.ident.name,
-                                                );
+                                                self.publication(author, span, child.ident.name);
                                             }
                                         }
                                     }
@@ -177,43 +175,58 @@ impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
         };
         if let Some((segment, implicit_owner, base)) = associated {
             let source = at.owner.def_id.to_def_id();
-            if crate::body::derived(self.tcx, source) {
+            if self.derived(source, segment.ident.span) {
                 // A generated path can still own an anonymous const body.
                 intravisit::walk_qpath(self, path, at);
                 return;
             }
-            if let Some(source) = self.origin(source, segment.ident.span) {
+            let origin = self.site_origin(source, segment.ident.span);
+            if let Some((source, span)) = origin {
                 if let Some(types) = self.typeck(at) {
                     match types.qpath_res(path, at) {
                         Res::Def(DefKind::AssocFn | DefKind::AssocConst, def) => {
+                            // A `for` in a macro names its callee without own type arguments.
+                            let args = match types.node_type_opt(at).map(|ty| *ty.kind()) {
+                                Some(ty::FnDef(_, args)) => args.no_bound_vars(),
+                                _ => None,
+                            };
                             self.bound_operation(
                                 source,
-                                segment.ident.span,
+                                span,
                                 at,
                                 def,
-                                types.node_args(at),
-                                implicit_owner,
+                                args.unwrap_or_else(|| types.node_args(at)),
+                                // The body of a macro named the trait. The caller wrote no path to a door.
+                                implicit_owner || span != segment.ident.span,
                             );
                             if let Some(base) = base {
-                                self.type_item(source, segment.ident.span, base, types);
+                                self.type_item(source, span, base, types);
                             }
                         }
                         Res::Def(DefKind::Variant | DefKind::Ctor(CtorOf::Variant, _), _) => {
                             if let Some(base) = base {
-                                self.type_item(source, segment.ident.span, base, types);
+                                self.type_item(source, span, base, types);
                             }
                         }
-                        Res::Err => {
-                            self.unresolved(source, segment.ident.span, Cause::UnresolvedBinding)
-                        }
+                        Res::Err => self.unresolved(source, span, Cause::UnresolvedBinding),
                         _ => {}
                     }
                 } else if segment.res == Res::Err {
-                    self.unresolved(source, segment.ident.span, Cause::NoTypeck);
+                    self.unresolved(source, span, Cause::NoTypeck);
                 }
             }
         }
         intravisit::walk_qpath(self, path, at);
+    }
+
+    fn visit_pat(&mut self, pat: &'tcx rustc_hir::Pat<'tcx>) {
+        self.read_pattern(pat);
+        intravisit::walk_pat(self, pat);
+    }
+
+    fn visit_stmt(&mut self, statement: &'tcx rustc_hir::Stmt<'tcx>) {
+        self.read_statement(statement);
+        intravisit::walk_stmt(self, statement);
     }
 
     fn visit_ty(&mut self, ty: &'tcx rustc_hir::Ty<'tcx, AmbigArg>) {
@@ -222,7 +235,7 @@ impl<'tcx> Visitor<'tcx> for Written<'_, 'tcx> {
     }
 
     fn visit_expr(&mut self, expr: &'tcx Expr<'tcx>) {
-        self.expression(expr);
+        self.read_expression(expr);
         self.handover(expr);
         intravisit::walk_expr(self, expr);
     }

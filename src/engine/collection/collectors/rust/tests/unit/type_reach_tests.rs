@@ -424,6 +424,22 @@ fn only_the_expected_release_units_can_supply_written_bindings() {
         verified[0].1.insert("app".into(), unit(inventory));
         assert!(analysis_written(&analysis, &verified, &binding, &scan()).is_none());
     }
+    // The driver and the collector each define `Found`. A value that only the driver knows stops the unit (#3053).
+    let found = |value: &str| {
+        let call = json!({"k":"macro_call","file":1,"line":1,"col":0,"found":["site", value]});
+        text.replace(
+            "{\"k\":\"end\",\"lines\":4}",
+            &format!("{call}\n{}", json!({"k":"end","lines":5})),
+        )
+    };
+    for (value, read) in [("unread", true), ("a_later_value", false)] {
+        verified[0].1.insert("app".into(), found(value));
+        assert_eq!(
+            analysis_written(&analysis, &verified, &binding, &scan()).is_some(),
+            read,
+            "{value}"
+        );
+    }
     verified[0].1.insert("app".into(), text.clone());
     verified[0].1.insert("extra".into(), text);
     assert!(analysis_written(&analysis, &verified, &binding, &scan()).is_none());
