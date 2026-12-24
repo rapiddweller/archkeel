@@ -91,6 +91,7 @@ def test_a_nested_selection_joins_and_a_bad_line_hides_the_totals(
         "protocol": _PROTOCOL,
         "clock": "monotonic",
         "unit": "seconds",
+        "start": None,
         "running": None,
         "last": None,
     }
@@ -194,6 +195,7 @@ def test_a_cold_and_a_warm_start_report_the_base_scan(tmp_path: Path, release_co
 
     cold = asyncio.run(start())
     assert cold["running"] is None
+    assert cold["start"] == cold["last"]
     last = cold["last"]
     assert isinstance(last, dict) and last["outcome"] == "finished"
     assert last["startup_check_seconds"] > 0
@@ -216,7 +218,7 @@ def test_a_code_session_reports_the_code_scan_of_its_first_query(
     async def drive() -> None:
         async with client_for(root, tmp_path / "cache", "--code") as client:
             before = _timings((await client.call_tool("session_info", {})).structured_content)
-            assert before["running"] is before["last"] is None
+            assert before["start"] is before["running"] is before["last"] is None
             await client.call_tool("code_search", {"text": "calculate"})
             info = (await client.call_tool("session_info", {})).structured_content
             last = _timings(info)["last"]
@@ -226,6 +228,8 @@ def test_a_code_session_reports_the_code_scan_of_its_first_query(
             assert last["code_scan_seconds"] > 0
             layers = {s["layer"] for s in last["samples"]}
             assert layers == {"identity", "base_discovery", "code"}
+            # A code session has no start-up scan.
+            assert _timings(info)["start"] is None
 
     asyncio.run(drive())
 
@@ -249,6 +253,11 @@ def test_the_first_code_query_of_a_default_start_reports_the_code_scan(
             assert isinstance(start, dict) and start["code_scan_seconds"] is None
             await client.call_tool("code_search", {"text": "value"})
             first = await last(client)
+            info = (await client.call_tool("session_info", {})).structured_content
+            # The start-up selection stays, with its Verification Base.
+            assert _timings(info)["start"] == start
+            assert start["base_scan_seconds"] > 0
+            assert {s["layer"] for s in start["samples"]} == {"identity", "base_verification"}
             assert first["startup_check_seconds"] > 0
             # The code index reads a Discovery Base, not the Verification Base of the start.
             assert first["base_scan_seconds"] > 0

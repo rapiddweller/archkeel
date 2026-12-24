@@ -336,7 +336,7 @@ def current_store(
     verify_revision: bool = False,
 ) -> CurrentStore:
     """Check tree identity via `check-identity` (2 s TTL) and build via `scan --store` if stale."""
-    with store_selection(project.path):
+    with store_selection(project.path, start=startup is not None):
         if collect_compiler_facts:
             if discovery or code_layer:
                 raise CoreError("Compiler facts require a Verification Base scan.")

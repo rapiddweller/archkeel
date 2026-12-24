@@ -26,7 +26,10 @@ read these three times for one session, cold and warm.
    publication and the check after it. A nested selection of the same root joins the outer one.
    `last` keeps one selection. In a verification session the first code query replaces the
    start-up selection, and its `base_scan_seconds` is the Discovery Base of the code index.
-4. `session_info` shows `scan_timings` with the running and the last finished scan:
+4. `session_info` shows `scan_timings` with three selections of the same shape: `start` (the
+   start-up scan of the session; a code query or a rescan never replaces it; `null` in a `--code`
+   session), `running` and `last` (the last finished selection). A client reads the start-up scan
+   without polling during the scans (#3042). Each selection has these totals:
 
    | Field | Sum of the interval samples with layer | `null` when |
    |---|---|---|
@@ -66,4 +69,5 @@ read these three times for one session, cold and warm.
   equal the lines of the same core run; a nested selection joins; an unreadable line hides the
   totals; a refusal after a timing line stays a typed refusal; the first code query of a default
   start shows the Code scan, and a second query does not replace it; an observer that raises
-  neither blocks nor fails the core call.
+  neither blocks nor fails the core call; after the first code query `start` still shows the
+  Verification Base of the start-up scan.

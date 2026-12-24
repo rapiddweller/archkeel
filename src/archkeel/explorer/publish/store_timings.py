@@ -48,11 +48,12 @@ class ScanRow(TypedDict):
 
 
 class ScanTimings(TypedDict):
-    """The running and the last finished store selection of one root."""
+    """The start-up, the running and the last finished store selection of one root."""
 
     protocol: str
     clock: str
     unit: str
+    start: ScanRow | None
     running: ScanRow | None
     last: ScanRow | None
 
@@ -109,17 +110,19 @@ class _Scan:
 _LOCK = Lock()
 _RUNNING: dict[Path, _Scan] = {}
 _LAST: dict[Path, _Scan] = {}
+_START: dict[Path, _Scan] = {}
 
 
 _ACTIVE: ContextVar[_Scan | None] = ContextVar("store_selection", default=None)
 
 
 @contextmanager
-def store_selection(root: Path) -> Iterator[None]:
+def store_selection(root: Path, *, start: bool = False) -> Iterator[None]:
     """Record the store timings of the core calls in this context as one store selection of `root`.
 
     A nested selection of the same root joins the outer one. A selection of another root, such as
-    a peer of a comparison, keeps its own record."""
+    a peer of a comparison, keeps its own record. `start` marks the start-up scan of a session: it
+    stays in `start` when later selections replace `last`."""
     key = root.resolve()
     outer = _ACTIVE.get()
     if outer is not None and outer.root == key:
@@ -141,17 +144,21 @@ def store_selection(root: Path) -> Iterator[None]:
             if _RUNNING.get(key) is scan:
                 del _RUNNING[key]
             _LAST[key] = scan
+            if start:
+                _START[key] = scan
 
 
 def scan_timings(root: Path) -> ScanTimings:
-    """Return the stage times of the running and the last finished store selection of `root`."""
+    """Return the stage times of the start-up, the running and the last finished store selection
+    of `root`."""
     key = root.resolve()
     with _LOCK:
-        running, last = _RUNNING.get(key), _LAST.get(key)
+        start, running, last = _START.get(key), _RUNNING.get(key), _LAST.get(key)
     return {
         "protocol": STORE_TIMINGS_PROTOCOL,
         "clock": "monotonic",
         "unit": "seconds",
+        "start": start.row() if start is not None else None,
         "running": running.row() if running is not None else None,
         "last": last.row() if last is not None else None,
     }
