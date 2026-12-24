@@ -28,7 +28,7 @@ from ..source.compare import compare
 from ..source.impact_dependency import DependencyImpact, SourcePath, dependency_impact
 from ..source.impact_git import FileChange, ImpactMode, ImpactSnapshot, prepare_impact
 from .impact_scope import prepare_code_index, prepare_scan_store, stage_local_lock
-from .index_build import EarlyStore, IndexBuild, IndexStatus
+from .index_build import EarlyStore, IndexStatus, open_index_build
 
 _RENAMED = "renamed"
 _BEFORE = "before"
@@ -124,7 +124,7 @@ class _CodeAnalysis:
         self._active: tuple[CodeIdentity, _PublishedIndex] | None = None
         self._issued: dict[str, tuple[Path, Path] | None] = {}
         self._lease = ExitStack()
-        self._build = IndexBuild(self._publish_ahead)
+        self._build = open_index_build(self._publish_ahead)
 
     def close(self) -> None:
         """Stop a background build and its core process, then release the active code index."""

@@ -44,7 +44,12 @@ class EarlyStore:
     error: str | None
 
 
-class IndexBuild:
+def open_index_build(build: Callable[[], None]) -> _IndexBuild:
+    """Run `build` in the background for the connection that owns the result."""
+    return _IndexBuild(build)
+
+
+class _IndexBuild:
     """Run at most one code index build at a time and keep the last failure of each input."""
 
     def __init__(self, build: Callable[[], None]) -> None:
