@@ -13,8 +13,11 @@ questions, then reads the stage times once from `session_info` `scan_timings` (i
 to the answer. The bench takes no other time of its own.
 
 `scan_timings` holds two scans. `start` is the start-up scan of the default start; a code query
-never replaces it. `last` is the last finished scan: the code-index scan of the first
-`code_search`. When that query reuses the index, `last` equals `start`.
+never replaces it. `last` is the last finished scan: the code-index scan of the first code
+query. A first definition answer does not wait for that scan, so the bench reads `last` only
+after `session_info.code_index.state` has left `building`. When the first code query reuses the
+index, `last` equals `start`. "First caller" waits for the complete code index: a `calls` search
+always waits.
 
 ```mermaid
 sequenceDiagram
@@ -28,7 +31,7 @@ sequenceDiagram
     Note right of B: First definition
     B->>S: code_search {"text": name, "scope": "calls"}
     Note right of B: First caller
-    loop until scan_timings.running is null
+    loop while scan_timings.running is set or code_index.state is "building"
         B->>S: session_info
     end
     Note right of B: read start and last
@@ -37,7 +40,7 @@ sequenceDiagram
 | Value | What it measures |
 |---|---|
 | Initialize | the time to the answer of the MCP `initialize` request |
-| First definition | the time to the first answer of `code_search {"text": name}`, sent right after initialize |
+| First definition | the time to the first answer of `code_search {"text": name}`, sent right after initialize. The answer must name the definition `name`, else the bench stops. The cell names the `index_state` of the answers: `building` is a first answer from the project scan store (AD-4463), `complete` is the code index. A commit before AD-4463 gives no state; its answer waited for the code index |
 | First caller | the time to the first answer of `code_search {"text": name, "scope": "calls"}` |
 | Startup check (start) | `start.startup_check_seconds`: the one `check-identity` core run of the start |
 | Base scan (start) | `start.base_scan_seconds`: the Base layer of `scan --store`. The cell names the layer of the samples: `base_verification` or `base_discovery` (the ArchKeel repository starts with Discovery) |

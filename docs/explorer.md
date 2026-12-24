@@ -454,6 +454,10 @@ A store selection is the start-up scan, a rescan, or the code-index preparation 
 `start` keeps the start-up scan; no later selection replaces it (`null` in a `--code` session). The
 first code query of a session builds the code index and replaces `last`. Its Base is a Discovery
 Base, also in a verification session. A later query that reuses the index does not replace `last`.
+`running` shows the latest of the running selections: a selection that ends does not hide another.
+A first definition answer reads the project scan store in a selection of its own; the code index
+then builds in the background in the next one. A client that reads `scan_timings` after a first
+answer waits while `session_info.code_index.state` is `building`.
 
 | Field | Meaning |
 |---|---|
@@ -621,10 +625,12 @@ Target and pinned sessions do not expose these tools.
 
 1. Call `code_search(text="calculate", answer="complete")`. Keep the snapshot and definition ID.
    With the default `answer="first"`, a definition search with hits answers while the code index builds.
-   That answer has `index_state: "building"`, no snapshot and no total: test files and
-   nested definitions can be missing. A search without hits waits for the complete index.
-   After an edit, the next definition search answers early again until the index is
-   rebuilt. `session_info.code_index` shows the state and a build error. See
+   That answer has `index_state: "building"`, no snapshot, no total and `truncated: null`:
+   test files and nested definitions can be missing. A search without hits waits for the
+   complete index. After an edit, the next definition search answers early again until the
+   index is rebuilt. After a failed build, the next search waits and reports its own error.
+   `session_info.code_index` shows the state for the current inputs and the error of a failed
+   build. See
    [AD-4463](architecture/decisions/ad-4463-answer-a-definition-search-while-the-code-index-builds.md).
 2. Call `call_paths(symbol=id, snapshot=snapshot, direction="in")` for callers.
    Use `direction="out"` for callees. A row with `symbol.is_test=true` identifies
@@ -646,7 +652,8 @@ each side of a comparison. When present, `collection_gaps_total` counts all
 reported gaps. The response can show fewer details to stay within its size limit.
 A missing call path cannot rule out an effect when collection is incomplete.
 
-Use `code_search(text="", file="src/app.py")` for a file outline in line order.
+Use `code_search(text="", file="src/app.py", answer="complete")` for a full file outline in
+line order. The default first answer can miss nested definitions.
 Use `scope="tests"` to search only test definitions, including supported
 pytest markers and methods of plain `Test*` classes. This counts definitions.
 Parameter sets and runtime registration can change the number of test cases.
