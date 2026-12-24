@@ -41,6 +41,8 @@ pub struct ExplorerPart {
     entry_points: Option<EntryPoints>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) source_call_candidates: Vec<SourceCallCandidate>,
+    #[serde(skip)]
+    pub(crate) signature_call_candidates: bool,
 }
 
 impl ExplorerPart {
@@ -423,10 +425,10 @@ fn project(
     entry_points: Option<EntryPoints>,
     measures: Option<&[FileMeasures]>,
 ) -> ExplorerPart {
-    let language = facts.analysis_capabilities().language.as_str();
+    let analysis = facts.analysis_capabilities();
     let mut part = ExplorerPart {
         part: None,
-        language,
+        language: analysis.language.as_str(),
         files: facts.files.iter().map(ObservedFile::from).collect(),
         measures: measures.map(<[_]>::to_vec),
         symbols: None,
@@ -434,6 +436,7 @@ fn project(
         source_call_candidates: facts.source_call_candidates.clone(),
         imports: None,
         entry_points,
+        signature_call_candidates: analysis.signature_call_candidates,
     };
     let targets: HashMap<_, _> = facts.imports.iter().map(|t| (t.import_id(), t)).collect();
     let direct: HashMap<_, _> = facts
