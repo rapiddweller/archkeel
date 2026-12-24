@@ -44,7 +44,7 @@ fn discovered(dir: &Path) -> Vec<(String, Language, Vec<String>)> {
 }
 
 #[test]
-fn a_maven_project_scans_its_main_and_test_java_sources() {
+fn a_maven_project_scans_its_main_java_sources() {
     let dir = project(
         "jvm-maven",
         &[
@@ -56,9 +56,9 @@ fn a_maven_project_scans_its_main_and_test_java_sources() {
             ("src/test/resources/sample/src/main/java/Other.java", ""),
         ],
     );
-    // The collector leaves the test set out of a production scan and states it; the
-    // multi-release directory is no root.
-    let roots = ["src/main/java/org/shop", "src/test/java/org/shop"];
+    // Standalone reads the production set; the collector states the test set and the
+    // multi-release directory, which are no roots.
+    let roots = ["src/main/java/org/shop"];
     assert_eq!(
         standalone(&dir),
         Ok((
@@ -92,15 +92,12 @@ fn a_gradle_build_scans_the_sets_of_every_module() {
             ),
         ],
     );
-    // The Java fixture lies only in a test set, so the production scope decides: Kotlin. Its
-    // root joins the scan, so the collector states the Java file instead of leaving it unseen.
+    // The Java fixture lies only in a test set, so the production sets decide: Kotlin. The
+    // collector states the test files, which are no roots.
     let roots = [
         "interop/ksp/src/main/kotlin/shop",
-        "interop/ksp/src/test/kotlin/shop",
         "lib/src/commonMain/kotlin/shop",
         "lib/src/jvmMain/kotlin/shop",
-        "lib/src/jvmTest/java/shop",
-        "lib/src/jvmTest/kotlin/shop",
     ];
     assert_eq!(
         standalone(&dir),

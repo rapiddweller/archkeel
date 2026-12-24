@@ -214,8 +214,8 @@ fn assemble<R: SyntaxSettings>(
     Ok(reply)
 }
 
-/// The files of another JVM language under the roots: the scan does not read them, so it
-/// states them.
+/// The files of another JVM language under the roots, and its test set files beside them in a
+/// production scan: the scan does not read them, so it states them.
 fn other_language(names: &[String], scope: &Scope, excluded: &[String]) -> Vec<ExcludedSource> {
     names
         .iter()
@@ -225,6 +225,7 @@ fn other_language(names: &[String], scope: &Scope, excluded: &[String]) -> Vec<E
                 .roots
                 .iter()
                 .any(|dir| dir == "." || Path::new(name).starts_with(dir))
+                || unread_test_set(name, scope)
         })
         .map(|name| ExcludedSource {
             path: name.clone(),
@@ -233,8 +234,15 @@ fn other_language(names: &[String], scope: &Scope, excluded: &[String]) -> Vec<E
         .collect()
 }
 
+/// A test set file outside every root of a production scan. It can lie in a module that has no
+/// production root, so the whole candidate list is searched, not the modules of the roots.
+fn unread_test_set(name: &str, scope: &Scope) -> bool {
+    scope.exclude_test_sources == Some(true) && layout::is_test_set_source(name)
+}
+
 /// The selected files with their module and test flag, and the files that the scope leaves out
-/// on purpose: test sources of a production scan and multi-release directories.
+/// on purpose: test sources of a production scan that no root names, test set files beside the
+/// roots and multi-release directories.
 type Selection<'a> = (Vec<(&'a str, String, bool)>, Vec<ExcludedSource>);
 
 fn selected<'a>(
@@ -250,14 +258,14 @@ fn selected<'a>(
         if excluded.iter().any(|dir| path.starts_with(dir)) {
             continue;
         }
-        let Some(relative) = scope.roots.iter().find_map(|dir| {
+        let Some((root, relative)) = scope.roots.iter().find_map(|dir| {
             if dir == "." {
-                Some(path)
+                Some((dir, path))
             } else {
-                path.strip_prefix(dir).ok()
+                path.strip_prefix(dir).ok().map(|relative| (dir, relative))
             }
         }) else {
-            if layout::is_release_source(name, &scope.roots) {
+            if layout::is_release_source(name, &scope.roots) || unread_test_set(name, scope) {
                 dropped.push(ExcludedSource {
                     path: name.clone(),
                     module: None,
@@ -275,7 +283,7 @@ fn selected<'a>(
             module.push_str(part);
         }
         let test = layout::is_test_source(name);
-        if test && scope.exclude_test_sources == Some(true) {
+        if scope.exclude_test_sources == Some(true) && layout::is_unnamed_test_source(name, root) {
             dropped.push(ExcludedSource {
                 path: name.clone(),
                 module: Some(ModuleName::new(&module)),
@@ -332,6 +340,43 @@ mod tests {
                 .map(|file| file.path.as_str())
                 .collect::<Vec<_>>(),
             ["src/test/X.java", "src/tests/X.java"]
+        );
+    }
+
+    #[test]
+    fn a_named_test_set_is_checked_and_every_other_test_set_is_stated() {
+        let scope = Scope {
+            roots: vec!["src/main/java".into(), "src/jvmTest/java".into()],
+            namespace: "demo".into(),
+            exclude_test_sources: Some(true),
+        };
+        // `it` has a test set and no production root.
+        let candidates = [
+            "src/main/java/A.java",
+            "src/jvmTest/java/ATest.java",
+            "src/test/java/BTest.java",
+            "it/src/test/java/CTest.java",
+            "docs/test/D.java",
+        ]
+        .map(String::from)
+        .to_vec();
+        let (selected, dropped) = selected(&candidates, &scope, &[]).unwrap();
+        assert_eq!(
+            selected,
+            [
+                ("src/jvmTest/java/ATest.java", "demo.ATest".into(), true),
+                ("src/main/java/A.java", "demo.A".into(), false),
+            ]
+        );
+        assert_eq!(
+            dropped
+                .iter()
+                .map(|file| (file.path.as_str(), file.module.is_none()))
+                .collect::<Vec<_>>(),
+            [
+                ("src/test/java/BTest.java", true),
+                ("it/src/test/java/CTest.java", true),
+            ]
         );
     }
 

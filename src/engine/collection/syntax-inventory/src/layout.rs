@@ -4,18 +4,49 @@
 
 //! The source-set positions of the Maven and Gradle layout that decide the scope of a file.
 
-/// A test source: a path part `test` or `tests`, or the Gradle test set position
-/// `src/<set>Test/<java|kotlin>/`. A package or class directory that ends in `Test` is no
-/// test set: only the directory right under `src` names the set.
+/// The test directories of `path`, each as the number of its leading path parts: a part `test`
+/// or `tests`, and the set directory of the test set position `src/<set>/<java|kotlin>/` with
+/// the set `test` or `<x>Test`. A package or class directory that ends in `Test` is no test set:
+/// only the directory right under `src` names the set.
+fn test_dirs<'a>(parts: &'a [&'a str]) -> impl Iterator<Item = usize> + 'a {
+    parts.iter().enumerate().filter_map(|(at, part)| {
+        if matches!(*part, "test" | "tests") {
+            return Some(at + 1);
+        }
+        test_set(parts.get(at..at + 3)?).then_some(at + 2)
+    })
+}
+
+fn test_set(window: &[&str]) -> bool {
+    let set = window[1];
+    window[0] == "src"
+        && (set == "test" || (set.len() > "Test".len() && set.ends_with("Test")))
+        && matches!(window[2], "java" | "kotlin")
+}
+
+/// A test source: the file lies in a test directory.
 pub(crate) fn is_test_source(path: &str) -> bool {
     let parts: Vec<&str> = path.split('/').collect();
-    parts.iter().any(|part| *part == "test" || *part == "tests")
-        || parts.windows(3).any(|window| {
-            window[0] == "src"
-                && window[1].len() > "Test".len()
-                && window[1].ends_with("Test")
-                && matches!(window[2], "java" | "kotlin")
-        })
+    test_dirs(&parts).next().is_some()
+}
+
+/// A test source that `root` does not name: one of its test directories lies below the root.
+/// A root at or inside the test directory names it, so a production scan checks its files.
+pub(crate) fn is_unnamed_test_source(path: &str, root: &str) -> bool {
+    let depth = if root == "." {
+        0
+    } else {
+        root.split('/').count()
+    };
+    let parts: Vec<&str> = path.split('/').collect();
+    test_dirs(&parts).any(|end| end > depth)
+}
+
+/// A file of a test set, `src/test/<java|kotlin>/` or `src/<x>Test/<java|kotlin>/`: a production
+/// scan that does not read it states it.
+pub(crate) fn is_test_set_source(path: &str) -> bool {
+    let parts: Vec<&str> = path.split('/').collect();
+    parts.windows(3).any(test_set)
 }
 
 /// The multi-release directory `src/<set>/java<N>/` of a file beside a scanned
@@ -53,6 +84,37 @@ mod tests {
         assert!(!is_test_source("src/main/kotlin/org/jvmTest/kotlin/A.kt"));
         assert!(!is_test_source("src/jvmTest/resources/A.java"));
         assert!(!is_test_source("src/Test/java/A.java"));
+        assert!(!is_test_source("src/latest/java/A.java"));
+        assert!(!is_test_source("src/contest/java/A.java"));
+        assert!(!is_test_source("lib/fooTest/java/A.java"));
+    }
+
+    #[test]
+    fn a_root_at_or_inside_a_test_directory_names_it() {
+        let file = "m/src/jvmTest/java/shop/A.java";
+        for root in [
+            "m/src/jvmTest",
+            "m/src/jvmTest/java",
+            "m/src/jvmTest/java/shop",
+        ] {
+            assert!(!is_unnamed_test_source(file, root), "{root}");
+        }
+        for root in [".", "m", "m/src"] {
+            assert!(is_unnamed_test_source(file, root), "{root}");
+        }
+        // A project below `tests/`: the root lies in that directory, so it names it.
+        let below = "tests/demo/src/main/java/shop/A.java";
+        assert!(!is_unnamed_test_source(
+            below,
+            "tests/demo/src/main/java/shop"
+        ));
+        assert!(is_unnamed_test_source(
+            "tests/demo/src/test/java/shop/ATest.java",
+            "tests/demo/src"
+        ));
+        assert!(is_test_set_source("it/src/test/kotlin/shop/A.kt"));
+        assert!(!is_test_set_source("fixtures/test/A.java"));
+        assert!(!is_test_set_source("src/main/java/shop/fooTest/A.java"));
     }
 
     #[test]

@@ -30,7 +30,9 @@ BOUNDARY = {
 }
 
 
-def write(root: Path, files: dict[str, str], *, rule: bool | None) -> None:
+def write(
+    root: Path, files: dict[str, str], *, rule: bool | None, scan: dict[str, Any] | None = None
+) -> None:
     """Write the files; `rule` None writes no contract, False a contract without rules."""
     for path, text in files.items():
         (root / path).parent.mkdir(parents=True, exist_ok=True)
@@ -38,13 +40,15 @@ def write(root: Path, files: dict[str, str], *, rule: bool | None) -> None:
     if rule is not None:
         (root / "docs").mkdir(exist_ok=True)
         (root / "docs/target.md").write_text("# Target\n", encoding="utf-8")
-        contract = {
+        contract: dict[str, Any] = {
             "schema": "archkeel-contract-6",
             "id": "shop",
             "decided_by": "architect",
             "responsibilities": ["Process orders."],
             "rules": [BOUNDARY] if rule else [],
         }
+        if scan is not None:
+            contract["scan"] = scan
         (root / ".archkeel.json").write_text(json.dumps(contract), encoding="utf-8")
     commit_tree(root)
 
@@ -87,7 +91,7 @@ def test_a_maven_project_opens_without_archkeel_toml(
     write(tmp_path, files, rule=True)
     found = frame(release_core, tmp_path)
     assert boundary(found) == expected, found["rules"]
-    assert scope(found)["roots"] == ["src/main/java/shop", "src/test/java/shop"], scope(found)
+    assert scope(found)["roots"] == ["src/main/java/shop"], scope(found)
     assert scope(found)["namespace"] == "shop", scope(found)
     assert found["excluded_sources"] == [probe], found["excluded_sources"]
 
@@ -99,11 +103,12 @@ def test_a_gradle_kotlin_build_opens_without_archkeel_toml(
     files = {
         "build.gradle.kts": "",
         "src/jvmMain/kotlin/shop/orders/Order.kt": "package shop.orders\nclass Order\n",
+        "src/jvmMain/kotlin/shop/stock/Stock.kt": "package shop.stock\nclass Stock\n",
         probe: "package shop\nclass Probe\n",
     }
     write(tmp_path, files, rule=False)
     found = frame(release_core, tmp_path)
-    assert scope(found)["roots"] == ["src/jvmMain/kotlin/shop", "src/jvmTest/kotlin/shop"]
+    assert scope(found)["roots"] == ["src/jvmMain/kotlin/shop"], scope(found)
     assert scope(found)["namespace"] == "shop", scope(found)
     assert found["excluded_sources"] == [probe], found["excluded_sources"]
 
@@ -133,39 +138,133 @@ def test_java_only_in_a_test_set_does_not_make_a_kotlin_build_ambiguous(
     }
     write(tmp_path, files, rule=False)
     found = frame(release_core, tmp_path)
-    assert scope(found)["roots"] == ["src/jvmMain/kotlin/shop", "src/jvmTest/java/shop"]
-    assert fixture in found["excluded_sources"], found["excluded_sources"]
+    assert scope(found)["roots"] == ["src/jvmMain/kotlin/shop"], scope(found)
+    assert found["excluded_sources"] == [fixture], found["excluded_sources"]
 
 
-@pytest.mark.parametrize(
-    ("folder", "expected"),
-    [("jvmTest/java/shop/orders", "PASS"), ("jvmMain/java/shop/orders/LoadTest", "FAIL")],
-)
-def test_a_gradle_test_set_leaves_a_production_rule_and_is_listed(
-    release_core: Path, tmp_path: Path, folder: str, expected: str
+def test_a_test_only_module_is_listed_in_a_multi_module_build(
+    release_core: Path, tmp_path: Path
 ) -> None:
-    """A file of a Gradle test set is no production code, also with an explicit scan.
-
-    Before #3038 the file of `src/jvmTest/java` was read as production code and the rule was
-    FAIL. A production package directory whose name ends in Test stays production code.
-    """
-    use = f"src/{folder}/Use.java"
-    package = folder.split("/", 2)[2].replace("/", ".")
+    """A module without a production set gives no root; its test files are still stated."""
     files = {
-        "build.gradle.kts": "",
-        "archkeel.toml": (
-            '[scan]\nlanguage = "java"\n'
-            'roots = ["src/jvmMain/java/shop", "src/jvmTest/java/shop"]\nnamespace = "shop"\n'
+        "pom.xml": "",
+        "core/pom.xml": "",
+        "core/src/main/java/shop/orders/Order.java": "package shop.orders;\nclass Order {}\n",
+        "core/src/main/java/shop/stock/Stock.java": STOCK_JAVA,
+        "it/pom.xml": "",
+        "it/src/test/java/shop/OrderIT.java": "package shop;\nclass OrderIT {}\n",
+    }
+    write(tmp_path, files, rule=False)
+    found = frame(release_core, tmp_path)
+    assert scope(found)["roots"] == ["core/src/main/java/shop"], scope(found)
+    assert found["excluded_sources"] == ["it/src/test/java/shop/OrderIT.java"]
+
+
+def test_a_project_below_a_tests_directory_is_checked(release_core: Path, tmp_path: Path) -> None:
+    """The roots lie in `tests/`, so they name it; only the test set of the project is left out."""
+    probe = "tests/demo/src/test/java/shop/Probe.java"
+    files = {
+        "tests/demo/pom.xml": "",
+        "tests/demo/src/main/java/shop/orders/Order.java": (
+            "package shop.orders;\nimport shop.stock.Stock;\nclass Order {}\n"
         ),
-        "src/jvmMain/java/shop/stock/Stock.java": STOCK_JAVA,
-        "src/jvmMain/java/shop/orders/Order.java": "package shop.orders;\nclass Order {}\n",
-        "src/jvmTest/java/shop/Probe.java": "package shop;\nclass Probe {}\n",
-        use: f"package {package};\nimport shop.stock.Stock;\nclass Use {{}}\n",
+        "tests/demo/src/main/java/shop/stock/Stock.java": STOCK_JAVA,
+        probe: "package shop;\nclass Probe {}\n",
     }
     write(tmp_path, files, rule=True)
     found = frame(release_core, tmp_path)
-    assert boundary(found) == expected, found["rules"]
-    assert (use in found["excluded_sources"]) == (expected == "PASS"), found["excluded_sources"]
+    assert scope(found)["roots"] == ["tests/demo/src/main/java/shop"], scope(found)
+    assert boundary(found) == "FAIL", found["rules"]
+    assert found["excluded_sources"] == [probe], found["excluded_sources"]
+
+
+USE = "import shop.stock.Stock;\nclass Use {}\n"
+MAIN = "src/jvmMain/java/shop"
+DECLARED = {
+    "build.gradle.kts": "",
+    f"{MAIN}/stock/Stock.java": STOCK_JAVA,
+    f"{MAIN}/orders/Order.java": "package shop.orders;\nclass Order {}\n",
+}
+
+
+def declare(root: Path, files: dict[str, str], roots: list[str], namespace: str, how: str) -> None:
+    """Write the files with a scan in `archkeel.toml` or in the `scan` of `.archkeel.json`."""
+    scan = {"language": "java", "roots": roots, "namespace": namespace}
+    if how == "toml":
+        files = {
+            **files,
+            "archkeel.toml": "[scan]\n"
+            + "".join(f"{key} = {json.dumps(value)}\n" for key, value in scan.items()),
+        }
+    write(root, files, rule=True, scan=scan if how == "contract" else None)
+
+
+@pytest.mark.parametrize("how", ["toml", "contract"])
+@pytest.mark.parametrize(
+    "folder",
+    [
+        "src/jvmTest/java/shop/orders",
+        "src/test/java/shop/orders",
+        "src/jvmMain/java/shop/orders/LoadTest",
+        "src/jvmMain/java/shop/orders/fooTest",
+        "src/latest/java/shop/orders",
+        "src/contest/java/shop/orders",
+        "lib/fooTest/java/shop/orders",
+    ],
+)
+def test_a_declared_root_is_checked(
+    release_core: Path, tmp_path: Path, folder: str, how: str
+) -> None:
+    """A root that lies in a test set names it, so its violation reads FAIL.
+
+    The other folders are production directories with a similar name: they stay FAIL too.
+    """
+    use = f"{folder}/Use.java"
+    package = folder.split("/java/", 1)[1].replace("/", ".")
+    set_root = folder.split("/java/", 1)[0] + "/java/shop"
+    files = {**DECLARED, use: f"package {package};\n{USE}"}
+    declare(tmp_path, files, sorted({MAIN, set_root}), "shop", how)
+    found = frame(release_core, tmp_path)
+    assert boundary(found) == "FAIL", found["rules"]
+    assert use not in (found["excluded_sources"] or []), found["excluded_sources"]
+
+
+@pytest.mark.parametrize("how", ["toml", "contract"])
+@pytest.mark.parametrize(
+    ("roots", "checked", "listed"),
+    [
+        (["src"], [], ["src/jvmTest/java/shop/orders/Use.java", "src/test/java/shop/Other.java"]),
+        (["."], [], ["src/jvmTest/java/shop/orders/Use.java", "src/test/java/shop/Other.java"]),
+        (
+            ["src/jvmMain/java", "src/jvmTest/java"],
+            ["src/jvmTest/java/shop/orders/Use.java"],
+            ["src/test/java/shop/Other.java"],
+        ),
+    ],
+)
+def test_a_wider_root_does_not_name_a_test_set(
+    release_core: Path,
+    tmp_path: Path,
+    roots: list[str],
+    checked: list[str],
+    listed: list[str],
+    how: str,
+) -> None:
+    """Only a root at or inside the test set names it; `src` or `.` leave its files out.
+
+    Java needs a namespace, so these roots give no package module names and the rule decides
+    nothing: the test checks which files the scan reads and which it states.
+    """
+    files = {
+        **DECLARED,
+        "src/jvmTest/java/shop/orders/Use.java": f"package shop.orders;\n{USE}",
+        "src/test/java/shop/Other.java": "package shop;\nclass Other {}\n",
+    }
+    declare(tmp_path, files, roots, "app", how)
+    found = frame(release_core, tmp_path)
+    assert found["excluded_sources"] == listed, found["excluded_sources"]
+    for path in checked:
+        assert path not in found["excluded_sources"]
 
 
 SOURCES = {

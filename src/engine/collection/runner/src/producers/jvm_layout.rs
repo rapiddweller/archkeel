@@ -6,9 +6,10 @@
 //!
 //! A build file does not name its language, so the tracked sources decide it. A source root is
 //! `<module>/src/<set>/java` or `<module>/src/<set>/kotlin` of a production set (`main`, a Kotlin
-//! Multiplatform `<target>Main`) or a test set (`test`, `<target>Test`). The collector leaves the
-//! test sets out of a production scan and states each file it leaves out. Git lists the files, so
-//! an ignored build file or source takes no part (#3013).
+//! Multiplatform `<target>Main`) or a test set (`test`, `<target>Test`). A Standalone scan reads
+//! the production sets only; the collector states each test file that it leaves out. Discovery
+//! reads the test sets as test code. Git lists the files, so an ignored build file or source
+//! takes no part (#3013).
 
 use super::declared::DeclaredLanguage;
 use super::interface::{DetectedProject, DetectionInput};
@@ -36,10 +37,9 @@ const SUFFIXES: [(Language, &str); 2] = [(Language::Java, ".java"), (Language::K
 /// The project of `language` in `input.base_dir`.
 ///
 /// Discovery admits a language whose source sets hold a file of it, so a module with Java and
-/// Kotlin sources gives one scope for each language. Standalone admits a language whose
-/// production sets hold a file of it: production Java and Kotlin together refuse as ambiguous.
-/// The test files of the other language join the roots of a Standalone scan when that language
-/// has no production file, so the collector states them instead of leaving them out unseen.
+/// Kotlin sources gives one scope for each language. Standalone reads the production sets only:
+/// a language without a production file takes no part, and production Java and Kotlin together
+/// refuse as ambiguous.
 pub(super) fn detect(
     fs: &ProjectTree<'_>,
     input: DetectionInput<'_>,
@@ -64,31 +64,17 @@ pub(super) fn detect(
             .chain([base])
             .collect()
     };
-    let sources_of = |suffix: &str| -> Vec<(String, bool, &str)> {
-        listed
-            .iter()
-            .filter(|path| path.ends_with(suffix))
-            .filter_map(|path| source_root(&modules, path))
-            .collect()
-    };
-    let (own, other): (Vec<_>, Vec<_>) = SUFFIXES
-        .iter()
-        .map(|(lang, suffix)| (*lang, sources_of(suffix)))
-        .partition(|(lang, _)| *lang == language);
-    let mut sources = own
-        .into_iter()
-        .flat_map(|(_, files)| files)
-        .collect::<Vec<_>>();
-    let produces = |files: &[(String, bool, &str)]| files.iter().any(|(_, main, _)| *main);
-    if sources.is_empty() || !(input.discovery || produces(&sources)) {
+    let Some((_, suffix)) = SUFFIXES.iter().find(|(lang, _)| *lang == language) else {
         return Ok(None);
-    }
-    if !input.discovery {
-        for (_, files) in other {
-            if !produces(&files) {
-                sources.extend(files);
-            }
-        }
+    };
+    let sources: Vec<(String, bool, &str)> = listed
+        .iter()
+        .filter(|path| path.ends_with(suffix))
+        .filter_map(|path| source_root(&modules, path))
+        .filter(|(_, production, _)| input.discovery || *production)
+        .collect();
+    if sources.is_empty() {
+        return Ok(None);
     }
     // Only Python scans without a namespace, so the package directory that every file shares
     // becomes the namespace, and each root moves down to it: module names stay package names.
