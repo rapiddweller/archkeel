@@ -1,11 +1,12 @@
 # Archkeel
 # Copyright (c) 2026 Rapiddweller Asia Co., Ltd.
 # SPDX-License-Identifier: MIT
-"""#3038 B1: without archkeel.toml, the scan states every tracked source file of its language.
+"""#3038 B1: without archkeel.toml, a JVM scan states every tracked Java and Kotlin file.
 
-ArchKeel selects the roots here, so each tracked file is selected, or listed in
-`excluded_sources` as test code or a multi-release source, or named by the refusal. A file
-in none of these places can hide a violation behind a PASS.
+ArchKeel selects the roots here, so each tracked file of either JVM language is selected, or
+listed in `excluded_sources` as test code or a multi-release source, or named by the refusal.
+A file in none of these places can hide a violation behind a PASS: both languages compile in
+the same build.
 """
 
 import json
@@ -63,18 +64,22 @@ CASES: dict[str, dict[str, str]] = {
     },
     "test set": {**MAVEN, "src/test/java/shop/orders/UseTest.java": USE},
     "production set with a test-like name": {**MAVEN, "src/latest/java/shop/orders/Use.java": USE},
+    "Kotlin file beside a detected Java project": {
+        **MAVEN,
+        "src/shop/orders/Use.kt": "package shop.orders\nimport shop.stock.Stock\n",
+    },
 }
 
 
-def tracked(root: Path, suffix: str) -> list[str]:
-    listed = subprocess.check_output(["git", "ls-files", f"*{suffix}"], cwd=root, text=True)
+def tracked(root: Path) -> list[str]:
+    listed = subprocess.check_output(["git", "ls-files", "*.java", "*.kt"], cwd=root, text=True)
     return listed.split()
 
 
-def stated(core: Path, root: Path, suffix: str) -> dict[str, Any]:
-    """Each tracked file and where the run states it, or the refusal text."""
+def stated(core: Path, root: Path) -> dict[str, Any]:
+    """Each tracked JVM file and where the run states it, or the refusal text."""
     doc = json.loads(command(core, root, "--json").stdout)
-    files = tracked(root, suffix)
+    files = tracked(root)
     frame = doc.get("frame")
     if frame is None:
         message: str = (doc.get("refusal") or {}).get("message", "")
@@ -88,11 +93,11 @@ def stated(core: Path, root: Path, suffix: str) -> dict[str, Any]:
 
 
 @pytest.mark.parametrize("case", sorted(CASES))
-def test_every_tracked_java_file_is_read_listed_or_named(
+def test_every_tracked_jvm_file_is_read_listed_or_named(
     release_core: Path, tmp_path: Path, case: str
 ) -> None:
     write(tmp_path, CASES[case], rule=True)
-    found = stated(release_core, tmp_path, ".java")
+    found = stated(release_core, tmp_path)
     if "refusal" in found:
         outside = [path for path in found["files"] if not path.startswith(f"{MAIN}/")]
         assert outside, found
@@ -102,18 +107,52 @@ def test_every_tracked_java_file_is_read_listed_or_named(
         assert found["unstated"] == [], found
 
 
-def test_a_kotlin_file_outside_the_kotlin_roots_is_named(
-    release_core: Path, tmp_path: Path
+KOTLIN = {
+    "build.gradle.kts": "",
+    "src/jvmMain/kotlin/shop/stock/Stock.kt": "package shop.stock\nclass Stock\n",
+}
+
+
+@pytest.mark.parametrize(
+    "probe",
+    ["src/shop/orders/Use.kt", "src/shop/orders/Use.java"],
+    ids=["kotlin", "java beside kotlin"],
+)
+def test_a_jvm_file_outside_the_kotlin_roots_is_named(
+    release_core: Path, tmp_path: Path, probe: str
 ) -> None:
-    files = {
-        "build.gradle.kts": "",
-        "src/jvmMain/kotlin/shop/stock/Stock.kt": "package shop.stock\nclass Stock\n",
-        "src/shop/orders/Use.kt": "package shop.orders\nclass Use\n",
-    }
-    write(tmp_path, files, rule=False)
+    package = "package shop.orders" + (";" if probe.endswith(".java") else "") + "\n"
+    write(tmp_path, {**KOTLIN, probe: package}, rule=False)
     result = command(release_core, tmp_path, "--json")
     message = json.loads(result.stdout).get("refusal", {}).get("message", "")
-    assert "src/shop/orders/Use.kt" in message, result
+    assert probe in message, result
+    assert ".java or .kt" in message, message
+
+
+def test_a_production_set_of_the_other_jvm_language_stays_ambiguous(
+    release_core: Path, tmp_path: Path
+) -> None:
+    files = {**MAVEN, "src/main/kotlin/shop/orders/Use.kt": "package shop.orders\n"}
+    write(tmp_path, files, rule=False)
+    message = json.loads(command(release_core, tmp_path, "--json").stdout)["refusal"]["message"]
+    assert "ambiguous project layout (java, kotlin)" in message, message
+
+
+def test_a_stray_java_file_beside_a_python_project_keeps_the_python_scan(
+    release_core: Path, tmp_path: Path
+) -> None:
+    """No JVM project is detected without a production source set, as on main."""
+    files = {
+        "pyproject.toml": "[project]\nname = 'shop'\n",
+        "shop/__init__.py": "",
+        "shop/a.py": "X = 1\n",
+        "pom.xml": "",
+        "tools/X.java": "class X {}\n",
+    }
+    write(tmp_path, files, rule=False)
+    doc = json.loads(command(release_core, tmp_path, "--json").stdout)
+    assert "frame" in doc, doc
+    assert doc["frame"]["self_test"]["collect"]["request"]["scope"]["roots"] == ["."], doc
 
 
 def test_the_refusal_names_five_files_and_the_count(release_core: Path, tmp_path: Path) -> None:
