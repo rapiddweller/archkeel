@@ -67,3 +67,15 @@ fn syntax_profiles_have_distinct_identities_without_wire_replay_or_closure_proof
         assert!(request.validate().is_err());
     }
 }
+
+/// The script file test that Admission binds a runtime-effect gap with keeps its three suffixes.
+#[test]
+fn a_script_file_is_a_js_ts_or_tsx_file() {
+    use crate::language::script_file;
+    for path in ["a/b.js", "a/b.ts", "a/b.tsx"] {
+        assert!(script_file(path), "{path}");
+    }
+    for path in ["a/b.mjs", "a/b.jsx", "a/b.d.mts", "a/b.py", "a/ts"] {
+        assert!(!script_file(path), "{path}");
+    }
+}

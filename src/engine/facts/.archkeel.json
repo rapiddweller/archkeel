@@ -467,7 +467,12 @@
     },
     {
       "id": "language-identity",
-      "operations": [],
+      "operations": [
+        {
+          "name": "script_file",
+          "binding": "native.archkeel_facts.language:script_file"
+        }
+      ],
       "uses": [
         {
           "type": "Language",

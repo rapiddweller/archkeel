@@ -113,3 +113,11 @@ impl Language {
         }
     }
 }
+
+/// Whether a file holds script source: a runtime-effect gap binds to its script namespace effect
+/// only in such a file (AD-4059).
+pub fn script_file(path: &str) -> bool {
+    [".js", ".ts", ".tsx"]
+        .iter()
+        .any(|suffix| path.ends_with(suffix))
+}
