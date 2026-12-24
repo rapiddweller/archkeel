@@ -135,7 +135,7 @@ fn row(violation: &Violation) -> Value {
             &[child],
             json!({"root": root, "child": child, "allowed_children": allowed}),
         ),
-        // The frame record keeps the fields of main; the finding text and the `EcosystemUnnamed`
+        // The frame record keeps its fields; the finding text and the `EcosystemUnnamed`
         // hold of the rule carry the readings of an open rule (#3055).
         Violation::OutsideScope {
             id,

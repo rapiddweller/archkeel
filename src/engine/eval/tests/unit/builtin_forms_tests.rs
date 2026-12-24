@@ -429,7 +429,7 @@ fn sources_of_two_languages_keep_the_hold_of_a_builtin_with_several_forms() {
 }
 
 /// Review row `x5` (probe 11): sources of Python and TypeScript, and only npm uses `foo`, inside
-/// them. The rule names the npm package and declares the import: PASS for both rules, as on main.
+/// them. The rule names the npm package and declares the import: PASS for both rules.
 #[test]
 fn sources_of_two_languages_declare_the_one_use_of_the_name() {
     let parts = [

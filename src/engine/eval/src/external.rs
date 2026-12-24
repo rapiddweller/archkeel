@@ -120,7 +120,7 @@ impl<'a> Named<'a> {
 
     /// True when the rule names one library: it names the ecosystem, or the project uses the name
     /// in at most one ecosystem and the sources have at most one ecosystem or include that one.
-    /// Each other reading of the name then has no use, as on main. Sources without a language name
+    /// Each other reading of the name then has no use. Sources without a language name
     /// no ecosystem, so only the uses can make the name ambiguous. An ambiguous rule (owner
     /// condition (b)): never PASS; FAIL when one reading has a violation; UNKNOWN when none has.
     fn definite(&self) -> bool {

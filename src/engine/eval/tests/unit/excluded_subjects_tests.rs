@@ -188,7 +188,7 @@ fn a_scope_with_production_and_excluded_modules_stays_as_today() {
     only_the_cause_changes(construct("WHOLE", "shop", None), "shop.legacy.old", None);
 }
 
-/// Review F3 (#3055): a left-out module has the builtin names of its part, as on main. A
+/// Review F3 (#3055): a left-out module has the builtin names of its part. A
 /// `forbidden_dependency` from a source that only the excluded sources hold to the builtin `fs`
 /// names the excluded side, not "no rule subjects".
 #[test]

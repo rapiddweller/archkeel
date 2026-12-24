@@ -431,18 +431,18 @@ fn a_python_scope_rule_does_not_govern_a_rust_crate_of_its_name() {
 }
 
 /// #3055, lead decision of 24 December 2026 after probe 9: sources of two languages, and only
-/// Cargo uses the name. The PyPI reading has no use, so the rule names the crate, as on main.
+/// Cargo uses the name. The PyPI reading has no use, so the rule names the crate.
 #[test]
 fn a_rule_of_two_languages_reads_the_one_ecosystem_that_uses_its_name() {
     let joined = [RUST_TOML, python_importing("tempfile")];
-    // (b) `native.a` imports `toml` outside the allowed sources: FAIL, as on main.
+    // (b) `native.a` imports `toml` outside the allowed sources: FAIL.
     let scope = scope_rule("toml", &["pyapp", "native.b"]);
     assert_eq!(with_scope(scope.clone(), "SCOPE", &joined), "FAIL");
-    // (a) One Python and one Rust module, the one use inside: PASS, as on main.
+    // (a) One Python and one Rust module, the one use inside: PASS.
     let both = scope_rule("toml", &["pyapp.a", "native.a"]);
     let (word, holds) = judge_rules(vec![both.clone()], "SCOPE", node("py"), node("rs"), &joined);
     assert_eq!(word, "PASS", "{holds:?}");
-    // (e) The rule declares the Cargo import for `complete_external_scope`: PASS, as on main.
+    // (e) The rule declares the Cargo import for `complete_external_scope`: PASS.
     assert_eq!(with_scope(both.clone(), "R", &joined), "PASS");
     // (d) An unresolved Python import of `toml`: a second ecosystem can use the name, no PASS.
     let unresolved = StdPart {
@@ -912,7 +912,7 @@ fn a_finding_carries_the_readings_only_when_its_rule_is_open() {
         readings_of(vec![cargo], "SCOPE", &both),
         vec![Vec::<Ecosystem>::new()]
     );
-    // Sources of two languages, and only Cargo uses the name: definite, as on main.
+    // Sources of two languages, and only Cargo uses the name: definite.
     let joined = [RUST_TOML, python_importing("tempfile")];
     let scope = scope_rule("toml", &["pyapp", "native.b"]);
     assert_eq!(
@@ -1183,7 +1183,7 @@ fn the_ecosystem_field_reads_the_proven_kind_of_an_import_in_each_language() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// #3055 review F1: a rule cannot name `node:path` (the grammar refuses it, as on main), so the
+/// #3055 review F1: a rule cannot name `node:path` (the grammar refuses it), so the
 /// prefix form is checked by `complete_external_scope`: a proven builtin is declared by its
 /// language, an undeclared npm package is not.
 #[test]

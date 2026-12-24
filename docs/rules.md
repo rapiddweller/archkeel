@@ -340,7 +340,7 @@ The reason names each use (#3055). The text of such a FAIL, for `external_depend
 `complete_external_scope`, says that the rule does not name its library, names the uses in the
 values of the field (for example `"cargo", "pypi"`), and names the field `ecosystem` as the way to
 make the rule exact. A rule whose sources have two languages names one library when only one
-ecosystem uses the name and the sources include that ecosystem: it reads as on main.
+ecosystem uses the name and the sources include that ecosystem. Then it governs that library.
 
 A TypeScript or JavaScript builtin has more than one written form: `events` and `node:events`,
 `fs` and `fs/promises`. A rule that names such a builtin is never PASS when it can read a
