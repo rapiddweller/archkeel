@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Collection
 from pathlib import Path
 from typing import Any
@@ -147,8 +148,7 @@ def test_a_macro_of_another_crate_that_names_a_third_crate(
         for name in ("EXT", "EITHER")
     }
     assert sources == {
-        # The compiler locates only the first `ext::` of a crate. The other calls keep an open row.
-        "EXT": {"native.app.own_member"},
+        "EXT": {f"native.app.{name}" for name in THIRD},
         "EITHER": {"native.app.bare_lib"},
     }
 
@@ -168,8 +168,7 @@ def test_a_macro_of_another_crate_that_names_a_third_crate(
 def test_a_node_that_the_walk_did_not_read_is_a_gap(
     tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, name: str, unread: bool
 ) -> None:
-    """The gap stays next to a site: `hold!` has both. One workspace holds one call, because the
-    compiler locates only the first `ext::` of a crate."""
+    """The gap stays next to a site: `hold!` has both."""
     use_worker_facts_cache(tmp_path, monkeypatch)
     result = validate(_outside(tmp_path / "repo", release_core, [name]))
     assert runtime_statuses(result)["EXT-SCOPE"] == "FAIL"
@@ -299,3 +298,306 @@ def test_a_macro_call_in_a_file_outside_the_scan_is_an_unresolved_row(
     ]
     assert receipts
     assert all('"k":"door_unlocated"' in text for text in receipts)
+
+
+NESTED = {
+    "m": "macro_rules! outer { () => { crate::b::inner!() }; }\npub(crate) use outer;\n",
+    "b": "macro_rules! inner { () => { 1 }; }\npub(crate) use inner;\n",
+    "one": _run("let _ = crate::m::outer!();"),
+    "two": _run("let _ = crate::m::outer!();"),
+    # The body of `json!` calls a macro of its crate at one place for each call.
+    "json_one": _run('let _ = serde_json::json!({"a": 1});'),
+    "json_two": _run('let _ = serde_json::json!({"a": 1});'),
+}
+
+
+def test_each_caller_of_a_nested_macro_has_its_own_use(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The order of a compiler span ignores the expansion. The second caller was dropped (#3053)."""
+    use_worker_facts_cache(tmp_path, monkeypatch)
+    manifest = (
+        '[package]\nname = "app"\nversion = "0.0.0"\nedition = "2021"\n'
+        '[dependencies]\nserde_json = "=1.0.157"\n'
+    )
+    root = repository(
+        tmp_path / "repo",
+        release_core,
+        {
+            "crates/app/Cargo.toml": manifest,
+            "crates/app/src/lib.rs": "".join(f"pub mod {name};\n" for name in NESTED),
+            **{f"crates/app/src/{name}.rs": text for name, text in NESTED.items()},
+        },
+        rules=(
+            *(
+                rule(
+                    f"NO-{name.upper()}",
+                    "forbidden_dependency",
+                    source=f"native.app.{name}",
+                    target="native.app.b",
+                    include_type_checking=True,
+                )
+                for name in ("one", "two")
+            ),
+            rule(
+                "JSON",
+                "external_dependency_scope",
+                dependency="serde_json",
+                allowed_sources=["native.base_crate"],
+            ),
+        ),
+    )
+    result = validate(root)
+    found = runtime_statuses(result)
+    assert (found["NO-ONE"], found["NO-TWO"]) == ("FAIL", "FAIL")
+    sources = {row["source"] for row in result["frame"]["details"]["JSON"]}
+    assert {"native.app.json_one", "native.app.json_two"} <= sources
+
+
+UNREAD_GAPS = ("is no macro_rules! of the workspace", "was not read completely")
+
+
+def _unread(result: dict[str, Any]) -> set[str]:
+    """The files of the gaps for a macro call that nobody read."""
+    return {
+        result["frame"]["locations"][gap["evidence"][0]]["path"]
+        for gap in result["frame"]["collection_gaps"]
+        if any(text in gap["reason"] for text in UNREAD_GAPS)
+    }
+
+
+# One crate for each way to bind the name `ext`. The outside crates `ext` and `other` have the same
+# macro. `FIRST` holds the only lookup that the compiler locates. The definition decides
+# the last call.
+FIRST = "pub mod first { pub fn run() { let _ = ::ext::same!(1u8, 1u8); } }\n"
+CALL = "pub fn run() { let _ = ext::same!(1u8, 1u8); }\n"
+BY_MACRO = "macro_rules! make {{ () => {{ {} }}; }}\nmake!();\n"
+# Case -> (source, the crate that the row of the last line names). None: the row stays open.
+HEADS: dict[str, tuple[str, str | None]] = {
+    "plain": (FIRST + CALL, "ext"),
+    "cfg_off": (FIRST + "#[cfg(any())]\nuse other as ext;\n" + CALL, "ext"),
+    "renamed": (FIRST + CALL, "other"),
+    # `ext` hands on a macro of `other`: the head and the definition name two crates.
+    "handed_on": (FIRST + "pub fn run() { let _ = ext::moved!(1u8, 1u8); }\n", None),
+    "alias": (FIRST + "use other as ext;\n" + CALL, None),
+    "cfg_on": (FIRST + "#[cfg(all())]\nuse other as ext;\n" + CALL, None),
+    # The module hands on the macro of `ext`: the module is a door of its own.
+    "module": (FIRST + "mod ext { pub use ::ext::same; }\n" + CALL, None),
+    "block_use": (
+        FIRST + "pub fn run() { use other as ext; let _ = ext::same!(1u8, 1u8); }\n",
+        None,
+    ),
+    "block_mod": (
+        FIRST + "pub fn run() { mod ext { pub use other::same; } let _ = ext::same!(1u8, 1u8); }\n",
+        None,
+    ),
+    "extern_other": ("extern crate other as ext;\n" + CALL, None),
+    "extern_self": (
+        "extern crate self as ext;\n"
+        "#[macro_export] macro_rules! same { ($l:expr, $r:expr) => { $l == $r }; }\n"
+        "pub mod user { " + CALL.strip() + " }\n",
+        "extern_self",
+    ),
+}
+# With a dependency `ext`, the compiler rejects these names as ambiguous (E0659).
+WITHOUT_EXT: dict[str, tuple[str, str | None]] = {
+    "glob": ("mod inner { pub use other as ext; }\nuse inner::*;\n" + CALL, None),
+    "outside_glob": ("use other::scope::*;\n" + CALL, None),
+    "written_use": (BY_MACRO.format("use other as ext;") + CALL, None),
+    "written_mod": (BY_MACRO.format("mod ext { pub use other::same; }") + CALL, None),
+}
+
+
+def test_the_row_of_a_macro_path_names_the_crate_that_defines_the_macro(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The expanded definition names the owner. A name that the crate binds keeps the row open."""
+    monkeypatch.setenv("ARCHKEEL_FACTS_CACHE", str(tmp_path / "cache"))
+    package = '[package]\nname = "{}"\nversion = "0.0.0"\nedition = "2021"\n[dependencies]\n'
+    same = "#[macro_export] macro_rules! same { ($l:expr, $r:expr) => { $l == $r }; }\n"
+    other = 'other = { path = "../../vendor/other" }\n'
+    needs = {
+        **dict.fromkeys(HEADS, other + 'ext = { path = "../../vendor/ext" }\n'),
+        **dict.fromkeys(WITHOUT_EXT, other),
+        "renamed": 'ext = { path = "../../vendor/other", package = "other" }\n',
+    }
+    cases = {**HEADS, **WITHOUT_EXT}
+    files = {
+        "vendor/other/Cargo.toml": package.format("other"),
+        "vendor/other/src/lib.rs": same
+        + "pub mod scope { pub mod ext { pub use crate::same; } }\n",
+        "vendor/ext/Cargo.toml": package.format("ext") + 'other = { path = "../other" }\n',
+        "vendor/ext/src/lib.rs": same + "pub use other::same as moved;\n",
+    }
+    members = ", ".join(f'"{name}"' for name in ("base", "app", *cases))
+    files["crates/Cargo.toml"] = f'[workspace]\nresolver = "2"\nmembers = [{members}]\n'
+    for case, (source, _) in cases.items():
+        files[f"crates/{case}/Cargo.toml"] = package.format(case) + needs[case]
+        files[f"crates/{case}/src/lib.rs"] = source
+    # Without a path there is no head to bind. The scan does not know the macro: a gap.
+    files["crates/app/Cargo.toml"] = package.format("app") + other
+    files["crates/app/src/lib.rs"] = (
+        "#[macro_use] extern crate other;\npub fn run() { let _ = same!(1u8, 1u8); }\n"
+    )
+    result = validate(repository(tmp_path / "repo", release_core, files))
+    assert "crates/app/src/lib.rs" in _unread(result)
+    found = {}
+    for case, (source, _) in cases.items():
+        rows = []
+        for path in (tmp_path / "cache").rglob(f"default/raw/{case}-*.jsonl"):
+            records = [json.loads(line) for line in path.read_text().splitlines()]
+            names = next(row["v"] for row in records if row["k"] == "str")
+            rows += [
+                row["site"] and names[row["site"][1]]
+                for row in records
+                if row["k"] == "door_site"
+                and row["line"] == source.count("\n")
+                # A row with the path of the macro, or an open row.
+                and (row["site"] is None or row["site"][0] in (0, 1) or len(row["site"]) == 4)
+            ]
+        found[case] = set(rows)
+    assert found == {case: {owner} for case, (_, owner) in cases.items()}
+
+
+QUIET = """macro_rules! named { ($name:ident) => {
+    #[doc = concat!("The type ", stringify!($name))]
+    #[derive(Clone, Debug, Default, PartialEq)]
+    pub struct $name { pub value: Vec<String> }
+    impl $name {
+        pub const TEXT: &'static str = concat!("a ", stringify!($name), env!("CARGO_PKG_NAME"));
+        pub fn text() -> String { format!("{} {}", stringify!($name), Self::TEXT) }
+    }
+}; }
+named!(Row);
+macro_rules! add { ($l:expr, $r:expr) => { $l.checked_add($r)? }; }
+pub fn run() -> Option<usize> { Some(add!(1usize, 2usize)) }
+"""
+
+
+def test_a_literal_or_a_derive_in_a_macro_is_no_gap(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`concat!` takes the literal of `stringify!`. A derive belongs to the door of its type."""
+    use_worker_facts_cache(tmp_path, monkeypatch)
+    root = repository(tmp_path / "repo", release_core, {"crates/app/src/lib.rs": QUIET})
+    gaps = [gap["reason"] for gap in validate(root)["frame"]["collection_gaps"]]
+    unread = ("is no macro_rules! of the workspace", "was not read completely")
+    assert not [gap for gap in gaps if any(text in gap for text in unread)]
+
+
+def test_a_macro_call_in_a_file_that_no_configuration_opened(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """AD-2406: a platform row covers the written module tree below its `mod` line.
+
+    Each `mod` line that reaches the file needs the row. Without it the call is unread. The name of
+    the macro decides nothing.
+    """
+    use_worker_facts_cache(tmp_path, monkeypatch)
+    body = _run('let _ = format!("{}", 1); let _ = matches!(1, 1);')
+    source = "crates/app/src"
+    root = repository(
+        tmp_path / "repo",
+        release_core,
+        {
+            f"{source}/lib.rs": """#[cfg(not(any(unix, windows)))]
+pub mod covered;
+#[cfg(not(any(unix, windows)))]
+mod inline { pub mod held; }
+#[cfg(custom_flag)]
+mod uncovered;
+#[cfg(custom_flag)]
+#[path = "covered/twice.rs"]
+mod second;
+""",
+            f"{source}/covered.rs": "mod below;\nmod twice;\n" + body,
+            f"{source}/covered/below.rs": "mod deep;\n" + body,
+            f"{source}/covered/below/deep.rs": body,
+            f"{source}/covered/twice.rs": body,
+            f"{source}/inline/held.rs": body,
+            f"{source}/uncovered.rs": body,
+        },
+    )
+    result = validate(root)
+    rows = [(row["file"], row["line"]) for row in result["frame"]["platform_coverage"]]
+    assert rows == [(f"{source}/lib.rs", 2), (f"{source}/lib.rs", 4)]
+    assert _unread(result) == {f"{source}/uncovered.rs", f"{source}/covered/twice.rs"}
+
+
+# `parse` gives each token the span of the call: the nodes and the call have one position.
+SAME_SPAN = """extern crate proc_macro;
+use proc_macro::TokenStream;
+#[proc_macro] pub fn hold(_: TokenStream) -> TokenStream {
+    "{ let held = crate::factory::guard(); held == crate::factory::guard() }".parse().unwrap()
+}
+#[proc_macro] pub fn compare(_: TokenStream) -> TokenStream {
+    "crate::factory::guard() == crate::factory::guard()".parse().unwrap()
+}
+#[proc_macro] pub fn module(_: TokenStream) -> TokenStream {
+    "{ mod written { pub fn run() {} } written::run() }".parse().unwrap()
+}
+"""
+
+
+@pytest.mark.parametrize(
+    ("name", "unread"), [("hold", True), ("compare", False), ("module", False)]
+)
+def test_an_unread_node_at_the_position_of_its_call_is_a_gap(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch, name: str, unread: bool
+) -> None:
+    use_worker_facts_cache(tmp_path, monkeypatch)
+    package = '[package]\nname = "{}"\nversion = "0.0.0"\nedition = "2021"\n{}'
+    library = package.format("pm", "[lib]\nproc-macro = true\n[workspace]\n")
+    needs = 'base-crate = { path = "../base" }\npm = { path = "../../vendor/pm" }\n'
+    root = repository(
+        tmp_path / "repo",
+        release_core,
+        {
+            "vendor/pm/Cargo.toml": library,
+            "vendor/pm/src/lib.rs": SAME_SPAN,
+            "crates/app/Cargo.toml": package.format("app", "[dependencies]\n" + needs),
+            "crates/base/src/lib.rs": MEMBER,
+            "crates/app/src/lib.rs": "pub mod factory;\npub mod case;\n",
+            "crates/app/src/factory.rs": FACTORY,
+            "crates/app/src/case.rs": _run(f"let _ = pm::{name}!();"),
+        },
+        rules=(
+            rule(
+                "PM",
+                "external_dependency_scope",
+                dependency="pm",
+                allowed_sources=["native.base_crate"],
+            ),
+        ),
+    )
+    result = validate(root)
+    # The call belongs to the module that writes it, not to a module that the macro writes there.
+    assert {row["source"] for row in result["frame"]["details"]["PM"]} == {"native.app.case"}
+    assert _unread(result) == ({"crates/app/src/case.rs"} if unread else set())
+
+
+def test_derived_code_at_the_position_of_a_call_is_not_part_of_the_call(
+    tmp_path: Path, release_core: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`schema_with` puts a `concat!` and other derived code at the position of its literal."""
+    use_worker_facts_cache(tmp_path, monkeypatch)
+    source = """pub mod shapes;
+use shapes::shape;
+#[derive(schemars::JsonSchema)]
+pub struct Form { #[schemars(schema_with = "shape")] pub field: u8 }
+"""
+    shapes = """pub fn shape(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    schemars::Schema::from(true)
+}
+"""
+    root = repository(
+        tmp_path / "repo",
+        release_core,
+        {
+            "crates/app/Cargo.toml": '[package]\nname = "app"\nversion = "0.0.0"\n'
+            'edition = "2021"\n[dependencies]\nschemars = "=1.2.3"\n',
+            "crates/app/src/lib.rs": source,
+            "crates/app/src/shapes.rs": shapes,
+        },
+    )
+    assert _unread(validate(root)) == set()

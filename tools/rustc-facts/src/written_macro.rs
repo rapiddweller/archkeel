@@ -6,10 +6,10 @@
 
 use rustc_ast::MacCall;
 use rustc_hir::def::Res;
-use rustc_hir::def_id::{CrateNum, DefId, CRATE_DEF_ID};
-use rustc_hir::ItemKind;
+use rustc_hir::def_id::{CrateNum, DefId, CRATE_DEF_ID, LOCAL_CRATE};
+use rustc_hir::{find_attr, ItemKind};
 use rustc_span::hygiene::{ExpnData, ExpnKind, MacroKind};
-use rustc_span::{kw, BytePos, FileName, LocalExpnId, Span, DUMMY_SP};
+use rustc_span::{kw, sym, BytePos, FileName, LocalExpnId, Span, DUMMY_SP};
 use std::collections::BTreeSet;
 use std::sync::Mutex;
 
@@ -50,8 +50,9 @@ impl Found {
     }
 }
 
-/// A written call: the module that holds it and the results of its nodes.
+/// A written call: its position, the module that holds it and the results of its nodes.
 pub(super) struct Call {
+    span: Span,
     module: DefId,
     found: BTreeSet<Found>,
 }
@@ -73,6 +74,18 @@ pub(crate) fn name(call: &MacCall) -> Option<Span> {
     names
         .find(|name| name.name != kw::PathRoot)
         .map(|name| name.span)
+}
+
+/// The expansions that wrote the node, the inner one first. Other code can have the position of a call, so
+/// only this chain shows that a node is part of it. A derive writes code of its own: the chain ends there.
+fn expansions(mut node: Span) -> impl Iterator<Item = u32> {
+    std::iter::from_fn(move || {
+        let expansion = node.from_expansion().then(|| node.ctxt().outer_expn())?;
+        let data = expansion.expn_data();
+        node = data.call_site;
+        (!matches!(data.kind, ExpnKind::Macro(MacroKind::Derive, _))).then_some(expansion)
+    })
+    .filter_map(|expansion| Some(expansion.as_local()?.as_u32()))
 }
 
 /// A derive writes code of its own. It belongs to the door of its type (AD-2260 rule 2).
@@ -119,10 +132,20 @@ impl<'tcx> Written<'_, 'tcx> {
                 continue;
             }
             let module = module_at(&modules, data.call_site);
-            self.calls.entry(data.call_site).or_insert(Call {
-                module,
-                found: BTreeSet::new(),
-            });
+            // The compiler itself writes the result of a builtin macro. It can end in the literal of an outer
+            // `concat!`, without a node of its own. The file of an `include!` is code.
+            let builtin = find_attr!(self.tcx, definition, RustcBuiltinMacro { .. })
+                && self.tcx.item_name(definition) != sym::include;
+            let found = builtin.then_some(Found::Language).into_iter().collect();
+            let span = data.call_site;
+            self.calls.insert(
+                index,
+                Call {
+                    span,
+                    module,
+                    found,
+                },
+            );
             if !data.call_site.from_expansion()
                 && !crate::body::inside(self.state, self.tcx, definition)
                 && self.macros.insert(data.call_site)
@@ -138,6 +161,10 @@ impl<'tcx> Written<'_, 'tcx> {
         let mut modules = vec![(CRATE_DEF_ID.to_def_id(), root)];
         for id in self.tcx.hir_crate_items(()).free_items() {
             if let ItemKind::Mod(_, module) = self.tcx.hir_item(id).kind {
+                // A module that a macro writes can have the position of the call. It does not hold the call.
+                if module.spans.inner_span.from_expansion() {
+                    continue;
+                }
                 modules.push((id.owner_id.def_id.to_def_id(), module.spans.inner_span));
             }
         }
@@ -145,26 +172,24 @@ impl<'tcx> Written<'_, 'tcx> {
     }
 
     /// Whether the code comes from a written function-like call.
-    pub(super) fn in_call(&self, mut span: Span) -> bool {
-        while span.from_expansion() {
-            span = span.ctxt().outer_expn_data().call_site;
-            if self.calls.contains_key(&span) {
-                return true;
-            }
-        }
-        false
+    pub(super) fn in_call(&self, span: Span) -> bool {
+        expansions(span).any(|call| self.calls.contains_key(&call))
     }
 
-    /// Note the result at each written call that encloses the span.
-    pub(super) fn found(&mut self, mut span: Span, found: Found) {
-        loop {
-            if let Some(known) = self.calls.get_mut(&span) {
+    /// The node that a site stands for.
+    fn node(&self, span: Span) -> Span {
+        match self.node {
+            Some((site, node)) if site == span => node,
+            _ => span,
+        }
+    }
+
+    /// Note the result at each written call that wrote the node.
+    pub(super) fn found(&mut self, span: Span, found: Found) {
+        for call in expansions(self.node(span)) {
+            if let Some(known) = self.calls.get_mut(&call) {
                 known.found.insert(found);
             }
-            if !span.from_expansion() {
-                return;
-            }
-            span = span.ctxt().outer_expn_data().call_site;
         }
     }
 
@@ -178,7 +203,7 @@ impl<'tcx> Written<'_, 'tcx> {
             }
         } else if module_of(self.tcx, target) == module_of(self.tcx, source) {
             Found::SameModule
-        } else if self.calls.contains_key(&span) || self.outside_call(span).is_some() {
+        } else if self.outside_call(self.node(span)).is_some() {
             Found::Unread
         } else {
             // The author wrote this name. Its `use` or the module path is the door.
@@ -199,7 +224,10 @@ impl<'tcx> Written<'_, 'tcx> {
         }
     }
 
-    fn toolchain(&self, krate: CrateNum) -> bool {
+    pub(super) fn toolchain(&self, krate: CrateNum) -> bool {
+        if krate == LOCAL_CRATE {
+            return false;
+        }
         let sysroot = self.tcx.sess.opts.sysroot.path();
         let mut paths = self.tcx.used_crate_source(krate).paths().peekable();
         paths.peek().is_some() && paths.all(|path| path.starts_with(sysroot))
@@ -209,7 +237,12 @@ impl<'tcx> Written<'_, 'tcx> {
     pub(super) fn macro_rows(&mut self) {
         let mut rows = BTreeSet::new();
         let mut expanded = BTreeSet::new();
-        for (span, Call { module, mut found }) in std::mem::take(&mut self.calls) {
+        for call in std::mem::take(&mut self.calls).into_values() {
+            let Call {
+                span,
+                module,
+                mut found,
+            } = call;
             let place = self.place(span);
             let Some(place) = place.filter(|place| place.0.starts_with(&self.state.root)) else {
                 // No file of the scan can hold the result: the module gets an unresolved row.

@@ -50,6 +50,11 @@ impl Builder {
         compiled: &CompiledMacros<'_>,
     ) {
         let module = local.module;
+        // As for hand-written code, the platform row covers the file (AD-2406).
+        if (self.examined_macros.as_ref()).is_some_and(|calls| calls.unopened.contains(&module.rel))
+        {
+            return;
+        }
         // The name of the macro settles the call tokens. Only the compiler shows what the body adds (#3053).
         let examined = self.examined_macros.as_ref().is_none_or(|calls| {
             calls

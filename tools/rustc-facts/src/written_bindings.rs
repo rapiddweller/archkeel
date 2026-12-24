@@ -6,13 +6,51 @@
 
 use rustc_hir::def::{DefKind, Res};
 use rustc_hir::def_id::{CrateNum, DefId, LocalDefId};
-use rustc_hir::{Item, ItemKind, Node, Path, QPath, TyKind};
+use rustc_hir::{Item, ItemKind, Node, Path, QPath, TyKind, UseKind};
 use rustc_metadata::creader::CStore;
-use rustc_middle::ty;
+use rustc_middle::ty::{self, TyCtxt};
 use rustc_span::{Span, Symbol};
 use std::collections::HashSet;
 
 use super::{module_of, Cause, Written};
+
+/// Each name that the crate binds in some scope. A path head that is not in the set comes from the extern
+/// prelude: no item can shadow it.
+pub(super) fn bound_names(tcx: TyCtxt<'_>) -> HashSet<Symbol> {
+    let mut names = HashSet::new();
+    for id in tcx.hir_crate_items(()).free_items() {
+        let item = tcx.hir_item(id);
+        let ItemKind::Use(tree) = item.kind else {
+            names.extend(item.kind.ident().map(|ident| ident.name));
+            continue;
+        };
+        super::use_leaves(
+            tree,
+            id.owner_id.def_id,
+            &mut Vec::new(),
+            &mut |_, path, kind| {
+                if let UseKind::Single(ident) = kind {
+                    names.insert(ident.name);
+                    return;
+                }
+                for res in path.res.iter().flatten() {
+                    match res {
+                        Res::Def(DefKind::Enum, def) => {
+                            names.extend(tcx.adt_def(*def).variants().iter().map(|one| one.name));
+                        }
+                        // The items of a local module are in the set already.
+                        Res::Def(_, def) if !def.is_local() => {
+                            names
+                                .extend(tcx.module_children(*def).iter().map(|one| one.ident.name));
+                        }
+                        _ => {}
+                    }
+                }
+            },
+        );
+    }
+    names
+}
 
 impl<'tcx> Written<'_, 'tcx> {
     pub(super) fn external_head(&mut self, source: DefId, span: Span, name: Symbol, def: DefId) {

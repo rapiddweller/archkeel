@@ -79,6 +79,8 @@ pub(crate) struct Child {
     pub gates: Option<Vec<String>>,
     /// The module keyword identifies a gated item in compiler coverage.
     pub gate_site: Site,
+    /// Line and column of each enclosing inline module and of the declaration, at the start of the item.
+    pub starts: Vec<(i64, i64)>,
     pub site: Site,
 }
 
@@ -250,6 +252,8 @@ pub(super) struct Walker<'a> {
     pub(super) features: &'a BTreeSet<String>,
     pub(super) scope: crate::attrs::Scope<'a>,
     pub(super) inline: Vec<String>,
+    /// The start of each of these modules.
+    pub(super) inline_starts: Vec<(i64, i64)>,
     /// The `use` item that the walk is in starts with `::`.
     pub(super) absolute_use: bool,
     /// The `use` item that the walk is in is `pub`: it re-exports.

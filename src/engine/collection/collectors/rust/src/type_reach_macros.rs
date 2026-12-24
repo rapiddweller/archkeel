@@ -64,4 +64,15 @@ pub(crate) struct Examined {
     pub(crate) read: BTreeSet<Place>,
     /// Some configuration skipped a node or found nothing.
     pub(crate) unread: BTreeSet<Place>,
+    /// The files that only another platform builds. A platform row covers them.
+    pub(crate) unopened: BTreeSet<String>,
+}
+
+impl Examined {
+    /// The files in which the compiler expanded a macro call.
+    pub(crate) fn opened(&self) -> BTreeSet<&str> {
+        (self.read.iter().chain(&self.unread))
+            .map(|(file, _, _)| file.as_str())
+            .collect()
+    }
 }

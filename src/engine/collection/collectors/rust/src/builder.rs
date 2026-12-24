@@ -25,6 +25,8 @@ use crate::workspace::Problem;
 mod gap_record;
 mod written;
 pub(crate) use written::nearest;
+#[cfg(test)]
+pub(crate) use written::unopened;
 
 use gap_record::CompactPairGap;
 

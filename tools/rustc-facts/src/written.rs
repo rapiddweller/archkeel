@@ -9,7 +9,7 @@ use rustc_hir::def_id::{DefId, LocalDefId, CRATE_DEF_ID};
 use rustc_hir::{ItemKind, Path, PathSegment, UseKind, UsePath, UseTree};
 use rustc_middle::ty::{self, TyCtxt};
 use rustc_span::{kw, FileName, Span, Symbol};
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::items::absolute;
 use crate::state::State;
@@ -44,9 +44,14 @@ struct Written<'a, 'tcx> {
     tcx: TyCtxt<'tcx>,
     state: &'a mut State,
     lines: &'a mut Vec<String>,
-    macros: BTreeSet<Span>,
-    /// The results at each written macro call.
-    calls: BTreeMap<Span, macros::Call>,
+    /// The order of `Span` ignores the expansion. The hash does not: a nested call counts for each caller.
+    macros: HashSet<Span>,
+    /// The results of each written macro call, by its expansion.
+    calls: BTreeMap<u32, macros::Call>,
+    /// The last site and the node that it stands for. The site of a macro is its call.
+    node: Option<(Span, Span)>,
+    /// Each name that an item, a `use` or a glob of the crate binds.
+    bound_names: HashSet<Symbol>,
     macro_bindings: HashMap<DefId, Vec<DefId>>,
     visited_items: HashSet<LocalDefId>,
     visited_bodies: HashSet<LocalDefId>,
@@ -97,8 +102,10 @@ pub(crate) fn write(
         tcx,
         state,
         lines,
-        macros: BTreeSet::new(),
+        macros: HashSet::new(),
         calls: BTreeMap::new(),
+        node: None,
+        bound_names: bindings::bound_names(tcx),
         macro_bindings: HashMap::new(),
         visited_items: HashSet::new(),
         visited_bodies: HashSet::new(),
@@ -322,7 +329,9 @@ impl<'tcx> Written<'_, 'tcx> {
                 let root = matches!(name, kw::Crate | kw::SelfLower | kw::Super | kw::PathRoot);
                 if let Some(source) = author {
                     // `$crate` in another crate's macro is no written path of the caller (AD-2550).
-                    let named = name != kw::DollarCrate || span == segment.ident.span;
+                    // A path to the toolchain in its body is no choice of the caller.
+                    let named = span == segment.ident.span
+                        || name != kw::DollarCrate && !self.toolchain(def.krate);
                     if index == head && !root && module && def.is_crate_root() && named {
                         self.external_head(source, span, name, def);
                     }

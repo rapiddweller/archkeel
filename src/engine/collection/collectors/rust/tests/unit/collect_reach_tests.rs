@@ -527,3 +527,26 @@ fn an_unread_macro_call_in_a_file_that_is_no_module_stays_a_gap() {
     assert!(gap("unread"));
     assert!(!gap("standard_library"));
 }
+
+/// #3053: a macro or `include!` can open a file that the only written `mod` line leaves out.
+#[test]
+fn a_file_that_the_compiler_opened_is_not_covered_by_a_platform_row() {
+    use crate::builder::unopened;
+    let line = |file: &str, line| (file.to_owned(), vec![(line, 0)]);
+    let declared = [
+        ("sys.rs".to_owned(), vec![line("lib.rs", 2)]),
+        ("sys/deep.rs".to_owned(), vec![line("sys.rs", 1)]),
+        ("other.rs".to_owned(), vec![line("lib.rs", 4)]),
+    ]
+    .into();
+    let mut platform = crate::builder::PlatformSites::default();
+    platform.excluded.insert(("lib.rs".to_owned(), 2, 0));
+    let covered = |opened: &[&'static str]| {
+        unopened(&declared, &platform, &opened.iter().copied().collect())
+            .into_iter()
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(covered(&[]), ["sys.rs", "sys/deep.rs"]);
+    assert_eq!(covered(&["sys/deep.rs"]), ["sys.rs"]);
+    assert!(covered(&["sys.rs"]).is_empty());
+}

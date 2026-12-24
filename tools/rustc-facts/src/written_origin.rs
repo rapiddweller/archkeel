@@ -12,6 +12,18 @@ use rustc_span::{kw, BytePos, Span, Symbol};
 use super::macros::Found;
 use super::{Cause, Written};
 
+/// A macro that calls itself repeats one written call. The first call stands for all of them.
+fn first_call(mut call: Span) -> Span {
+    while call.from_expansion() {
+        let outer = call.ctxt().outer_expn_data().call_site;
+        if !call.source_equal(outer) {
+            break;
+        }
+        call = outer;
+    }
+    call
+}
+
 impl Written<'_, '_> {
     fn authored_owner(&self, mut source: DefId) -> DefId {
         while self.tcx.def_span(source).from_expansion() {
@@ -33,11 +45,12 @@ impl Written<'_, '_> {
         let data = span.ctxt().outer_expn_data();
         let definition = data.macro_def_id?;
         let caller = self.authored_owner(source);
-        if self.macros.insert(data.call_site) {
-            if let Some(author) = self.origin(caller, data.call_site) {
+        let call = first_call(data.call_site);
+        if self.macros.insert(call) {
+            if let Some(author) = self.origin(caller, call) {
                 self.operation(
                     author,
-                    data.call_site,
+                    call,
                     definition,
                     Some(definition),
                     None,
@@ -62,13 +75,15 @@ impl Written<'_, '_> {
     /// the site. The resolved owner then decides if the use is a door (AD-2260 rule 1).
     pub(super) fn site_origin(&mut self, source: DefId, span: Span) -> Option<(DefId, Span)> {
         if let Some(author) = self.origin(source, span) {
+            self.node = Some((span, span));
             return Some((author, span));
         }
         let site = self
             .outside_call(span)
             .and_then(|call| Some((self.origin(source, call)?, call)));
-        if site.is_none() {
-            self.found(span, Found::Unread);
+        match site {
+            Some((_, call)) => self.node = Some((call, span)),
+            None => self.found(span, Found::Unread),
         }
         site
     }
@@ -114,9 +129,13 @@ impl Written<'_, '_> {
         ) {
             return;
         }
+        // The compiler locates only the first extern lookup of a crate. For the other calls, the definition
+        // that it expanded proves the owner. A local module of the same name can re-export that macro and is a
+        // door of its own, so a bound name keeps the row open.
         let krate = self.extern_binding(name).filter(|&krate| {
-            // A relative head can be shadowed. The compiler must locate the extern lookup at this site.
             (absolute && site.edition().at_least_rust_2018())
+                || data.macro_def_id.is_some_and(|def| def.krate == krate)
+                    && !self.bound_names.contains(&name)
                 || self.tcx.extern_crate(krate).is_some_and(|external| {
                     external.is_direct()
                         && matches!(external.src, ExternCrateSource::Path)

@@ -128,6 +128,13 @@ impl<'tcx> Written<'_, 'tcx> {
         let Some(args) = args.no_bound_vars() else {
             return self.found(expr.span, Found::Unread);
         };
+        // The residual of an `Option` holds no error.
+        if args.types().any(|ty| {
+            ty.ty_adt_def()
+                .is_some_and(|adt| self.tcx.is_lang_item(adt.did(), LangItem::Option))
+        }) {
+            return;
+        }
         let error = |ty: Ty<'tcx>| match ty.kind() {
             ty::Adt(_, args) => args.types().last().unwrap_or(ty),
             _ => ty,
