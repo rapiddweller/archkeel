@@ -900,19 +900,62 @@ struct LanguageRow {
     expected: [&'static str; 6],
 }
 
-fn language_part(
+/// The collector profile of a language, its standard key and names, and its contract word.
+struct Language {
     profile: Profile,
     key: &'static str,
-    standard: &'static [&'static str],
-    imports: &'static str,
-    form: Form,
-) -> StdPart {
+    names: &'static [&'static str],
+    word: &'static str,
+}
+
+const PYTHON: Language = Language {
+    profile: Profile::Python,
+    key: "archkeel-python-analyzer",
+    names: &["os", "tempfile", "typing"],
+    word: "python",
+};
+const RUST: Language = Language {
+    profile: Profile::Rust,
+    key: "archkeel-rust-imports",
+    names: &["alloc", "core", "std"],
+    word: "rust",
+};
+const TYPESCRIPT: Language = Language {
+    profile: Profile::TypeScript,
+    key: "archkeel-typescript-imports",
+    names: &[],
+    word: "typescript",
+};
+const DART: Language = Language {
+    profile: Profile::Dart,
+    key: "archkeel-dart-analyzer",
+    names: &["dart"],
+    word: "dart",
+};
+const JAVA: Language = Language {
+    profile: Profile::Java,
+    key: "archkeel-java-syntax",
+    names: &[],
+    word: "java",
+};
+const KOTLIN: Language = Language {
+    profile: Profile::Kotlin,
+    key: "archkeel-kotlin-syntax",
+    names: &[],
+    word: "kotlin",
+};
+
+fn language_part(language: &Language, imports: &'static str, form: Form) -> StdPart {
     StdPart {
-        profile,
-        key,
-        standard,
+        profile: language.profile,
+        key: language.key,
+        standard: language.names,
         namespace: "lang",
-        dir: if profile == Profile::Rust { "rs" } else { "py" },
+        dir: if language.profile == Profile::Rust {
+            "rs"
+        } else {
+            "py"
+        },
         imports,
         form,
         unread: false,
@@ -933,12 +976,120 @@ fn joined_with_other(part: &StdPart) -> [StdPart; 2] {
     [StdPart { ..*part }, other]
 }
 
-const PYTHON_NAMES: &[&str] = &["os", "tempfile", "typing"];
-const RUST_NAMES: &[&str] = &["alloc", "core", "std"];
-const PY: &str = "archkeel-python-analyzer";
-const RS: &str = "archkeel-rust-imports";
-const TS: &str = "archkeel-typescript-imports";
-const DART: &str = "archkeel-dart-analyzer";
+/// The word of a scope rule for the import of `part`, with `value` in the field `ecosystem`. A
+/// panic is a word, so one wrong row does not end the table.
+fn judge_row(part: &StdPart, value: Option<&serde_json::Value>, allowed: &str) -> String {
+    let mut scope = scope_rule(part.imports, &[allowed]);
+    if let Some(value) = value {
+        scope["ecosystem"] = value.clone();
+    }
+    let parts = joined_with_other(part);
+    let judged = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        judge_rules(vec![scope], "SCOPE", node("py"), node("rs"), &parts).0
+    }));
+    judged.unwrap_or_else(|_| "PANIC".to_owned())
+}
+
+/// One case of the language table: label, language, imported name, collector form, package value.
+type Case = (&'static str, Language, &'static str, Form, &'static str);
+
+/// The rows of one expected class: inside and outside the sources, for the standard value, the
+/// package value and no field. The expected words are written before the run.
+fn rows_of(expected: [&'static str; 6], cases: Vec<Case>) -> Vec<LanguageRow> {
+    (cases.into_iter())
+        .map(|(label, language, imports, form, package)| LanguageRow {
+            label,
+            part: language_part(&language, imports, form),
+            standard: json!({ "standard": language.word }),
+            package,
+            expected,
+        })
+        .collect()
+}
+
+/// A proven builtin, or a name in the list of its language: of the standard library.
+fn standard_rows() -> Vec<LanguageRow> {
+    use Form::{Builtin, External};
+    rows_of(
+        ["PASS", "FAIL", "UNKNOWN", "UNKNOWN", "PASS", "FAIL"],
+        vec![
+            ("python os (builtin, listed)", PYTHON, "os", Builtin, "pypi"),
+            ("rust std (compiler site)", RUST, "std", External, "cargo"),
+            ("rust core (compiler site)", RUST, "core", External, "cargo"),
+            (
+                "rust alloc (compiler site)",
+                RUST,
+                "alloc",
+                External,
+                "cargo",
+            ),
+            (
+                "typescript events (builtin)",
+                TYPESCRIPT,
+                "events",
+                Builtin,
+                "npm",
+            ),
+            (
+                "dart dart.core (builtin, listed)",
+                DART,
+                "dart.core",
+                Builtin,
+                "pub",
+            ),
+        ],
+    )
+}
+
+/// A package of the ecosystem of its language.
+fn package_rows() -> Vec<LanguageRow> {
+    use Form::External;
+    rows_of(
+        ["UNKNOWN", "UNKNOWN", "PASS", "FAIL", "PASS", "FAIL"],
+        vec![
+            (
+                "python requests (package)",
+                PYTHON,
+                "requests",
+                External,
+                "pypi",
+            ),
+            ("rust toml (compiler site)", RUST, "toml", External, "cargo"),
+            (
+                "typescript foo (package)",
+                TYPESCRIPT,
+                "foo",
+                External,
+                "npm",
+            ),
+            ("dart http (package)", DART, "http", External, "pub"),
+        ],
+    )
+}
+
+/// An import whose kind no collector proves and no list names: never a PASS.
+fn unproven_rows() -> Vec<LanguageRow> {
+    use Form::Unresolved;
+    rows_of(
+        ["UNKNOWN"; 6],
+        vec![
+            (
+                "java java.util (no proof)",
+                JAVA,
+                "java.util",
+                Unresolved,
+                "maven",
+            ),
+            (
+                "kotlin kotlin.collections (no proof)",
+                KOTLIN,
+                "kotlin.collections",
+                Unresolved,
+                "maven",
+            ),
+        ],
+    )
+}
 
 /// #3055 review F1, all languages. A proven builtin, or a name in the list of its language, is of
 /// the standard library: the standard value passes inside and fails outside, and the package value
@@ -946,132 +1097,17 @@ const DART: &str = "archkeel-dart-analyzer";
 /// and stays as before. An import whose kind no collector proves (Java, Kotlin) is UNKNOWN.
 #[test]
 fn the_ecosystem_field_reads_the_proven_kind_of_an_import_in_each_language() {
-    use Form::{Builtin, External, Unresolved};
-    let standard = ["PASS", "FAIL", "UNKNOWN", "UNKNOWN", "PASS", "FAIL"];
-    let package = ["UNKNOWN", "UNKNOWN", "PASS", "FAIL", "PASS", "FAIL"];
-    let unknown = ["UNKNOWN"; 6];
-    let row = |label, part, language: &str, package_value, expected| LanguageRow {
-        label,
-        part,
-        standard: json!({ "standard": language }),
-        package: package_value,
-        expected,
-    };
-    let rows = [
-        row(
-            "python os (builtin, listed)",
-            language_part(Profile::Python, PY, PYTHON_NAMES, "os", Builtin),
-            "python",
-            "pypi",
-            standard,
-        ),
-        row(
-            "python requests (package)",
-            language_part(Profile::Python, PY, PYTHON_NAMES, "requests", External),
-            "python",
-            "pypi",
-            package,
-        ),
-        row(
-            "rust std (compiler site)",
-            language_part(Profile::Rust, RS, RUST_NAMES, "std", External),
-            "rust",
-            "cargo",
-            standard,
-        ),
-        row(
-            "rust core (compiler site)",
-            language_part(Profile::Rust, RS, RUST_NAMES, "core", External),
-            "rust",
-            "cargo",
-            standard,
-        ),
-        row(
-            "rust alloc (compiler site)",
-            language_part(Profile::Rust, RS, RUST_NAMES, "alloc", External),
-            "rust",
-            "cargo",
-            standard,
-        ),
-        row(
-            "rust toml (compiler site)",
-            language_part(Profile::Rust, RS, RUST_NAMES, "toml", External),
-            "rust",
-            "cargo",
-            package,
-        ),
-        row(
-            "typescript events (builtin)",
-            language_part(Profile::TypeScript, TS, &[], "events", Builtin),
-            "typescript",
-            "npm",
-            standard,
-        ),
-        row(
-            "typescript foo (package)",
-            language_part(Profile::TypeScript, TS, &[], "foo", External),
-            "typescript",
-            "npm",
-            package,
-        ),
-        row(
-            "dart dart.core (builtin, listed)",
-            language_part(Profile::Dart, DART, &["dart"], "dart.core", Builtin),
-            "dart",
-            "pub",
-            standard,
-        ),
-        row(
-            "dart http (package)",
-            language_part(Profile::Dart, DART, &["dart"], "http", External),
-            "dart",
-            "pub",
-            package,
-        ),
-        row(
-            "java java.util (no proof, no list)",
-            language_part(
-                Profile::Java,
-                "archkeel-java-syntax",
-                &[],
-                "java.util",
-                Unresolved,
-            ),
-            "java",
-            "maven",
-            unknown,
-        ),
-        row(
-            "kotlin kotlin.collections (no proof, no list)",
-            language_part(
-                Profile::Kotlin,
-                "archkeel-kotlin-syntax",
-                &[],
-                "kotlin.collections",
-                Unresolved,
-            ),
-            "kotlin",
-            "maven",
-            unknown,
-        ),
-    ];
     let mut wrong = Vec::new();
-    for row in &rows {
-        let parts = joined_with_other(&row.part);
+    let groups = [standard_rows(), package_rows(), unproven_rows()];
+    let rows: Vec<LanguageRow> = groups.into_iter().flatten().collect();
+    assert_eq!(rows.len(), 12);
+    for row in rows {
         let values = [Some(row.standard.clone()), Some(json!(row.package)), None];
-        let mut words = Vec::new();
-        for value in &values {
-            for allowed in ["lang.a", "lang.b"] {
-                let mut scope = scope_rule(row.part.imports, &[allowed]);
-                if let Some(value) = value {
-                    scope["ecosystem"] = value.clone();
-                }
-                let judged = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    judge_rules(vec![scope], "SCOPE", node("py"), node("rs"), &parts).0
-                }));
-                words.push(judged.unwrap_or_else(|_| "PANIC".to_owned()));
-            }
-        }
+        let words: Vec<String> = (values.iter())
+            .flat_map(|value| {
+                ["lang.a", "lang.b"].map(|allowed| judge_row(&row.part, value.as_ref(), allowed))
+            })
+            .collect();
         println!(
             "LANGUAGE-ROW {} | standard in {} out {} | {} in {} out {} | no field in {} out {}",
             row.label, words[0], words[1], row.package, words[2], words[3], words[4], words[5]
@@ -1094,17 +1130,17 @@ fn a_node_builtin_with_the_prefix_is_standard_for_the_complete_scope() {
     let rows = [
         (
             "node:path (builtin)",
-            language_part(Profile::TypeScript, TS, &[], "node:path", Form::Builtin),
+            language_part(&TYPESCRIPT, "node:path", Form::Builtin),
             "PASS",
         ),
         (
             "events (builtin)",
-            language_part(Profile::TypeScript, TS, &[], "events", Form::Builtin),
+            language_part(&TYPESCRIPT, "events", Form::Builtin),
             "PASS",
         ),
         (
             "foo (package, no rule)",
-            language_part(Profile::TypeScript, TS, &[], "foo", Form::External),
+            language_part(&TYPESCRIPT, "foo", Form::External),
             "FAIL",
         ),
     ];
