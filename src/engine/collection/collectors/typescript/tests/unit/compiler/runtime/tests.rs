@@ -118,6 +118,7 @@ fn runtime_checks_wrapper_and_fragment_spans_before_admitting_page_effects() {
             source,
             false,
             Some(&[start..end, (end + 1)..last]),
+            &project.library,
         )
         .unwrap();
         assert!(facts.valid);
@@ -132,6 +133,7 @@ fn runtime_checks_wrapper_and_fragment_spans_before_admitting_page_effects() {
             source,
             false,
             Some(&[start..end, (end + 1)..last - 1]),
+            &project.library,
         )
         .unwrap();
         assert!(!refused.valid);
