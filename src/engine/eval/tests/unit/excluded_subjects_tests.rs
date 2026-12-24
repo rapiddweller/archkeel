@@ -42,6 +42,10 @@ fn run(
             name,
             target,
         );
+        // `add_import` takes the first name segment as the package; this module lies in `shop.src`.
+        let mut value = serde_json::to_value(&observed).expect("reply as JSON");
+        set_source_package(&mut value, "IMP-builtin", "shop.src");
+        observed = serde_json::from_value(value).expect("reply from JSON");
     }
     if let Some(module) = excluded {
         observed.facts.excluded_sources.push(ExcludedSource {
@@ -200,4 +204,19 @@ fn an_excluded_source_and_a_builtin_target_name_the_excluded_side() {
         Some(Cause::ExcludedSubjectsOnly(id.to_owned())),
         Some("fs"),
     );
+}
+
+fn set_source_package(value: &mut Value, id: &str, package: &str) {
+    match value {
+        Value::Object(map) if map.get("id").and_then(Value::as_str) == Some(id) => {
+            map["data"]["source_package"] = json!(package);
+        }
+        Value::Object(map) => map
+            .values_mut()
+            .for_each(|item| set_source_package(item, id, package)),
+        Value::Array(items) => {
+            (items.iter_mut()).for_each(|item| set_source_package(item, id, package))
+        }
+        _ => {}
+    }
 }
