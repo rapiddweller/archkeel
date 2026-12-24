@@ -17,6 +17,7 @@ use super::project_files::{join_rel, ProjectTree, IGNORED_DIRS};
 use crate::config_scope::DeclaredScan;
 use crate::refusal::Refusal;
 use archkeel_facts::language::Language;
+use archkeel_facts::request::SyntaxSettings;
 use std::collections::BTreeSet;
 
 /// The files that mark a Maven or Gradle project, in the order that detection tries them.
@@ -31,20 +32,19 @@ pub(super) const MANIFESTS: &[&str] = &[
 /// The build files that mark one module of a multi-module build.
 const MODULE_FILES: &[&str] = &["pom.xml", "build.gradle.kts", "build.gradle"];
 const SOURCE_DIRS: &[&str] = &["java", "kotlin"];
-/// The suffix of the sources of each JVM language.
-const SUFFIXES: [(Language, &str); 2] = [(Language::Java, ".java"), (Language::Kotlin, ".kt")];
 
-/// The project of `language` in `input.base_dir`.
+/// The project of the language of the syntax settings `S` in `input.base_dir`.
 ///
 /// Discovery admits a language whose source sets hold a file of it, so a module with Java and
 /// Kotlin sources gives one scope for each language. Standalone reads the production sets only:
 /// a language without a production file takes no part, and production Java and Kotlin together
 /// refuse as ambiguous.
-pub(super) fn detect(
+pub(super) fn detect<S: SyntaxSettings>(
     fs: &ProjectTree<'_>,
     input: DetectionInput<'_>,
-    language: Language,
 ) -> Result<Option<DetectedProject>, Refusal> {
+    let language = S::profile().language();
+    let suffix = format!(".{}", S::extension());
     let base = input.base_dir;
     let under = |name: &str| join_rel(base, &format!("**/{name}"));
     let mut patterns: Vec<String> = MODULE_FILES.iter().map(|name| under(name)).collect();
@@ -64,12 +64,9 @@ pub(super) fn detect(
             .chain([base])
             .collect()
     };
-    let Some((_, suffix)) = SUFFIXES.iter().find(|(lang, _)| *lang == language) else {
-        return Ok(None);
-    };
     let sources: Vec<(String, bool, &str)> = listed
         .iter()
-        .filter(|path| path.ends_with(suffix))
+        .filter(|path| path.ends_with(&suffix))
         .filter_map(|path| source_root(&modules, path))
         .filter(|(_, production, _)| input.discovery || *production)
         .collect();

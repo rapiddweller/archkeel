@@ -10,7 +10,6 @@ use crate::config::Config;
 use crate::observations::{no_navigation, ClaimFailure, Observations, Production};
 use crate::refusal::Refusal;
 use archkeel_facts::envelope::{CollectionState, Facts};
-use archkeel_facts::language::Language;
 use archkeel_facts::request::{KotlinSettings, Request, Resolver};
 
 pub(crate) struct Kotlin;
@@ -28,7 +27,7 @@ impl Producer for Kotlin {
         _: &mut Self::Detection,
         input: DetectionInput<'_>,
     ) -> Result<Option<DetectedProject>, Refusal> {
-        jvm_layout::detect(fs, input, Language::Kotlin)
+        jvm_layout::detect::<KotlinSettings>(fs, input)
     }
 
     type Prepared = Files;

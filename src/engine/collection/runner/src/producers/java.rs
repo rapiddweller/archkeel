@@ -10,7 +10,6 @@ use crate::config::Config;
 use crate::observations::{no_navigation, ClaimFailure, Observations, Production};
 use crate::refusal::Refusal;
 use archkeel_facts::envelope::{CollectionState, CollectorFailure, Facts, Reply};
-use archkeel_facts::language::Language;
 use archkeel_facts::request::{JavaSettings, Request, Resolver};
 
 pub(crate) struct Java;
@@ -47,7 +46,7 @@ impl Producer for Java {
         _: &mut Self::Detection,
         input: DetectionInput<'_>,
     ) -> Result<Option<DetectedProject>, Refusal> {
-        jvm_layout::detect(fs, input, Language::Java)
+        jvm_layout::detect::<JavaSettings>(fs, input)
     }
 
     type Prepared = Inputs;
